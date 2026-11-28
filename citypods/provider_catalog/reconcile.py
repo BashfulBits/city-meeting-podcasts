@@ -417,6 +417,20 @@ def measurement_plan(
             ).get("measure_attempts")
             or 0
         )
+        output_open = not (axes.get("output") or {}).get("admitted") and not (
+            (axes.get("output") or {}).get("published")
+            or ((discovery or {}).get("litellm") or {}).get("output")
+        )
+        # A 429-drained search that already holds a verified admitted size, and was tried once
+        # more, is a usable lower bound: measure the missing output axis next instead of
+        # re-sending the same huge input probe every day (which can starve other candidates).
+        lower_bound_ready = bool(
+            discovery
+            and (axes.get("input") or {}).get("admitted")
+            and discovery.get("reason") in PARTIAL_INPUT_REASONS
+            and attempts >= 1
+            and output_open
+        )
         if not discovery or discovery.get("reason") in DEFERRED_DISCOVERY_REASONS:
             axis = "input"
         elif (
@@ -427,6 +441,7 @@ def measurement_plan(
             )
             and discovery.get("reason") not in STUB_DISCOVERY_REASONS
             and attempts < MAX_AUTO_MEASURE_ATTEMPTS
+            and not lower_bound_ready
         ):
             # Interrupted or inconclusive input search (outage, stalled 400s, ...): try again.
             axis = "input"
@@ -1863,8 +1878,10 @@ def reconcile(
                 """
                 waited = quota_waits.get(candidate.key, 0)
                 last_wait = _quota_wait_seconds(waited - 1) if waited else 0
-                if last_wait >= QUOTA_BACKOFF_MAX_SECONDS or (
-                    waited >= QUOTA_SPENT_AFTER_WAITS and _refused_even_when_halved(artifact)
+                if (
+                    last_wait >= QUOTA_BACKOFF_MAX_SECONDS
+                    or (waited >= QUOTA_SPENT_AFTER_WAITS and _refused_even_when_halved(artifact))
+                    or (waited >= QUOTA_WAITS_WITH_ADMISSION and _admitted_then_refused(artifact))
                 ):
                     candidate.discovery["quota_gave_up"] = True
                     candidate.discovery["quota_waits"] = waited
@@ -1941,6 +1958,12 @@ def reconcile(
                     "method": method,
                     "structured_results": _evidence,
                 }
+                if memory and memory.get("measure_attempts"):
+                    # The daily health check rewrites this row; the try counter must survive it,
+                    # or every model reads "try 2 of 4" forever and never spends its budget.
+                    canary_memory[f"{provider}/{model}"]["measure_attempts"] = memory[
+                        "measure_attempts"
+                    ]
                 if result.verdict != "proven":
                     # Report-safe note and status (never a body): why a route stays inconclusive.
                     canary_memory[f"{provider}/{model}"]["reason"] = result.reason
@@ -2437,6 +2460,22 @@ def _refused_even_when_halved(artifact: Mapping[str, Any]) -> bool:
         len(rows) == 2
         and all(obs.get("outcome") == "quota" for _, obs in rows)
         and (rows[1][0].get("target") or 0) < (rows[0][0].get("target") or 0)
+    )
+
+
+# A session that already holds a verified admission and is then refused with a 429 has found the
+# provider's rate window, not a bug: one spaced retry is enough. The old 7 identical ~500k-token
+# retries spent ~45 minutes a day and starved every other candidate in the run.
+QUOTA_WAITS_WITH_ADMISSION = 1
+
+
+def _admitted_then_refused(artifact: Mapping[str, Any]) -> bool:
+    """An input probe was admitted and verified, and the session still ended on a 429."""
+    obs = [(a.get("observation") or {}) for a in artifact.get("attempts") or []]
+    return (
+        bool(obs)
+        and obs[-1].get("outcome") == "quota"
+        and any(o.get("outcome") == "admitted" and o.get("verified") for o in obs)
     )
 
 
