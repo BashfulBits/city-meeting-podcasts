@@ -128,7 +128,7 @@ def test_archive_replays_first_response_without_extracting_paths(tmp_path, monke
 
     manifest = json.loads((scorer.ROOT / "evals/judge/manifest.json").read_text())
     item = scorer.evaluator.frozen_units(manifest)[0][0]
-    route = "nvidia_gemma_4_31b_it_free"
+    route = "openrouter_google_gemma_4_31b_it_free"
     packet = {
         "request": {"messages": [{"content": json.dumps({"items": [{"id": item.qid}]})}]},
         "response": {"raw": "first"},
@@ -144,7 +144,7 @@ def test_archive_replays_first_response_without_extracting_paths(tmp_path, monke
                 {
                     "packet": 0,
                     "source": "initial",
-                    "actual_route": "actual_nvidia",
+                    "actual_route": "actual_openrouter",
                     "credential_env_used": "PRIMARY_KEY_ENV",
                 }
             ],
@@ -166,6 +166,6 @@ def test_archive_replays_first_response_without_extracting_paths(tmp_path, monke
     monkeypatch.setattr(scorer.evaluator, "inspect_reply", inspect)
     observations = scorer.replay_archive(archive, manifest)
     assert seen == [{"raw": "first"}]
-    assert observations[0]["actual_routes"] == ["actual_nvidia"]
+    assert observations[0]["actual_routes"] == ["actual_openrouter"]
     assert observations[0]["actual_credentials"] == ["PRIMARY_KEY_ENV"]
     assert observations[0]["decisions"][item.subjects[0].subject_id] is None

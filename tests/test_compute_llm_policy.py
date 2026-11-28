@@ -44,14 +44,14 @@ def test_policy_and_route_dataclasses_and_token_estimate():
 
 
 def test_generated_catalog_deduplicates_logical_models_across_direct_routes():
-    # One logical model, five physical routes across four providers (the llama-3.3 example this
-    # test used was removed with its last, paused route on 2026-09-24).
+    # One logical model, four physical routes across three providers (the llama-3.3 example this
+    # test used was removed with its last, paused route on 2026-09-24; NVIDIA's Gemma leg was
+    # retired 2026-11-27).
     candidates = ROUTE_CANDIDATES["google/gemma-4-31b-it"]
     assert {candidate.provider for candidate in candidates} == {
         "gemini",
         "sambanova",
         "openrouter",
-        "nvidia",
     }
     assert len({candidate.route_id for candidate in candidates}) == len(candidates)
     assert all(set(candidate.transports) == {"direct"} for candidate in candidates)
