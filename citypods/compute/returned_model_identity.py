@@ -16,6 +16,20 @@ RETURNED_MODEL_ALIASES: dict[tuple[str, str], tuple[str, ...]] = {
     ("orcarouter_zai_glm_5_3_flash_free", "z-ai/glm-5.3-flash-free"): ("zai-org/glm-5.3-flash",),
 }
 
+# PROPOSED, NOT ADMITTED (#2257). Evidence is in review/51 "Provider identity evidence addendum".
+# Nothing here is consulted by `returned_model_status` or `accepted_returned_models`; a returned
+# name stays "unknown" until the maintainer approves and moves the entry into the registry above.
+PROPOSED_RETURNED_MODEL_ALIASES: dict[tuple[str, str], tuple[str, ...]] = {
+    ("orcarouter_zai_glm_5_3_flash_free", "z-ai/glm-5.3-flash-free"): ("glm-5.3-flash",),
+}
+
+
+def is_proposed_alias(route_id: str, requested: str, returned: object) -> bool:
+    """True only for an exact, route-scoped, still-unapproved candidate; never an admission."""
+    return isinstance(returned, str) and returned in PROPOSED_RETURNED_MODEL_ALIASES.get(
+        (route_id, requested), ()
+    )
+
 
 def accepted_returned_models(route_id: str, requested: str) -> tuple[str, ...]:
     """Return exact upstream and explicitly reviewed aliases for this physical route."""
