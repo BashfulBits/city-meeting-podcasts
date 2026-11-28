@@ -4894,10 +4894,13 @@ class MinutesTextStage:
             except Exception as exc:
                 ep.minutes_text_attempts += 1
                 ep.minutes_text_last_attempt = now.isoformat()
-                if (
-                    _permanent_http_miss(exc)
-                    and ep.minutes_text_attempts >= MINUTES_DEAD_LINK_ATTEMPTS
-                ):
+                if not _permanent_http_miss(exc):
+                    ep.minutes_text_miss = {}  # a non-404 failure breaks the consecutive run
+                else:
+                    prior = ep.minutes_text_miss or {}
+                    count = int(prior.get("count") or 0) if prior.get("url") == minutes_url else 0
+                    ep.minutes_text_miss = {"url": minutes_url, "count": count + 1}
+                if ep.minutes_text_miss.get("count", 0) >= MINUTES_DEAD_LINK_ATTEMPTS:
                     ep.minutes_text_dead_url = minutes_url
                     stats.quality("minutes-link-dead")
                 else:
@@ -4905,7 +4908,7 @@ class MinutesTextStage:
         return stats
 
 
-# Consecutive failed fetches, the latest a 404/410, before a minutes URL is declared dead. With the
+# Consecutive 404/410 answers for one URL before a minutes URL is declared dead. With the
 # 1-day-doubling backoff this is about a week of evidence, which absorbs a CMS that flaps.
 MINUTES_DEAD_LINK_ATTEMPTS = 3
 

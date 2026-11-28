@@ -1348,6 +1348,7 @@ def episode_to_record(ep: Episode) -> dict:
             "attempts": ep.minutes_text_attempts,
             "last_attempt": ep.minutes_text_last_attempt,
             "dead_url": ep.minutes_text_dead_url,
+            "miss": ep.minutes_text_miss or None,
         }
         if ep.minutes_text_url or ep.minutes_text_attempts
         else None,
@@ -1635,6 +1636,7 @@ def record_to_episode(rec: dict) -> Episode:
         minutes_text_attempts=_coerce_non_negative_int(minutes.get("attempts")),
         minutes_text_last_attempt=minutes.get("last_attempt"),
         minutes_text_dead_url=minutes.get("dead_url"),
+        minutes_text_miss=(minutes.get("miss") if isinstance(minutes.get("miss"), dict) else {}),
         minutes_votes_url=votes.get("url"),
         minutes_votes=votes.get("items") if isinstance(votes.get("items"), list) else [],
         minutes_roster_url=roster.get("url"),

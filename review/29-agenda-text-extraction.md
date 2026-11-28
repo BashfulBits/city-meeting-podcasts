@@ -614,6 +614,6 @@ Addison (`addison-tx`) publishes agendas through Swagit (`/videos/{id}/agenda` r
 (Destiny). Agenda coverage is already 57/58 via Swagit, so no new provider is needed; `config/`
 is unchanged. Minutes URLs derived from agenda text for older meetings now 404 (the generic
 `agenda_publish.cfm` host path), which kept ~971 episodes in `minutes-text-backoff`.
-`MinutesTextStage` marks a URL dead (`minutes_text_dead_url`) after 3 attempts ending in 404/410 and
+`MinutesTextStage` marks a URL dead (`minutes_text_dead_url`) after 3 consecutive 404/410 answers (counted per URL; other failures reset the run) and
 stops retrying until the URL changes (`minutes-link-dead` quality counter). The exact stored 404 URLs
 were not inspectable from the repo; confirm the counter after the next audio run.

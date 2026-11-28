@@ -2950,7 +2950,7 @@ def test_minutes_stage_keeps_a_staff_only_scan_eligible_for_ocr_after_a_retry(mo
 
 
 def _run_minutes_stage_http_miss(
-    monkeypatch, status, *, attempts, dead_url=None, minutes_url="https://a.example/m"
+    monkeypatch, status, *, attempts, miss=0, dead_url=None, minutes_url="https://a.example/m"
 ):
     import requests
 
@@ -2972,13 +2972,15 @@ def _run_minutes_stage_http_miss(
     ep.links = {"minutes": minutes_url}
     ep.minutes_text_attempts = attempts
     ep.minutes_text_dead_url = dead_url
+    if miss:
+        ep.minutes_text_miss = {"url": minutes_url, "count": miss}
     ep.minutes_text_last_attempt = "2020-01-01T00:00:00+00:00"  # long past: not in backoff
     stats = stages.MinutesTextStage().process(None, _city(), [ep], ctx)
     return stats, ep
 
 
 def test_minutes_link_that_keeps_404ing_becomes_a_terminal_dead_link(monkeypatch):
-    stats, ep = _run_minutes_stage_http_miss(monkeypatch, 404, attempts=2)
+    stats, ep = _run_minutes_stage_http_miss(monkeypatch, 404, attempts=2, miss=2)
     assert ep.minutes_text_dead_url == "https://a.example/m"
     assert stats.errors == [] and stats.quality_counts.get("minutes-link-dead") == 1
     # Next run: terminal -- no fetch, so the attempt counter does not move.
@@ -2996,8 +2998,11 @@ def test_minutes_link_that_keeps_404ing_becomes_a_terminal_dead_link(monkeypatch
 def test_early_404_and_server_errors_are_not_declared_dead(monkeypatch):
     _, ep = _run_minutes_stage_http_miss(monkeypatch, 404, attempts=0)
     assert ep.minutes_text_dead_url is None and ep.minutes_text_attempts == 1
-    _, ep = _run_minutes_stage_http_miss(monkeypatch, 503, attempts=5)
-    assert ep.minutes_text_dead_url is None
+    _, ep = _run_minutes_stage_http_miss(monkeypatch, 503, attempts=5, miss=2)
+    assert ep.minutes_text_dead_url is None and ep.minutes_text_miss == {}
+    # Timeouts earlier do not count: attempts is high but only one 404 was seen.
+    _, ep = _run_minutes_stage_http_miss(monkeypatch, 404, attempts=2)
+    assert ep.minutes_text_dead_url is None and ep.minutes_text_miss["count"] == 1
 
 
 def test_dead_minutes_marker_survives_a_record_round_trip_and_gates_the_fetch(monkeypatch):
