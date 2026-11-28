@@ -464,6 +464,47 @@ def detect_silences(
         return [], None, None
 
 
+def measure_decoded_duration(
+    path: str,
+    ffmpeg_binary: str = "ffmpeg",
+    timeout: float | None = None,
+    threads: int | None = None,
+) -> float | None:
+    """Return *path*'s decoded audio length on the GH#702 sample clock, or ``None`` on failure.
+
+    The same decode pass and clock as :func:`detect_silences` (``asetpts=N/SR/TB`` ahead of the
+    null sink, final ``time=`` stats timestamp) without the silence filter, for planners that need
+    the playable length but no trim candidates. A header/``ffprobe`` duration is *not* a
+    substitute: an upstream MP4 whose ``moov`` describes the full recording but whose ``mdat`` was
+    cut short reports the full length in every header field while decoding to a fraction of it
+    (Austin Parks 2009-11-24 segment ``-37``: header 429.76s, decoded 51.84s).
+    """
+    cmd = [
+        ffmpeg_binary,
+        "-y",
+        "-loglevel",
+        "info",
+        "-protocol_whitelist",
+        "file,crypto,data,http,https,tcp,tls",
+        *(["-threads", str(threads)] if threads is not None else []),
+        "-i",
+        path,
+        "-vn",
+        "-af",
+        "asetpts=N/SR/TB",
+        "-f",
+        "null",
+        "-",
+    ]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError):
+        return None
+    if result.returncode != 0:
+        return None
+    return _parse_ffmpeg_decoded_end(result.stderr)
+
+
 # ---------------------------------------------------------------------------
 # TimelinePlanner plugin
 # ---------------------------------------------------------------------------

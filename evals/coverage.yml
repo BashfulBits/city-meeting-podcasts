@@ -1,0 +1,48 @@
+# Eval coverage registry for every purpose in `config/site_config.yml`'s `llm_lanes` (GH#1852).
+#
+# One entry per lane, with exactly one of:
+#
+#   eval_dir: evals/<purpose>
+#       A committed evaluation set: frozen inputs, separate truth and a scorer. The directory must
+#       exist and must have a README.md recording provenance and limits. A mapped directory can
+#       still have documented gaps (holdout, gold provenance, admission rule); those are the
+#       inventory table in review/11 §4, not an implicit pass.
+#
+#   exempt: {date, reason}
+#       The lane has no eval set yet. `date` records when the gap was accepted and `reason` says in
+#       one line what is missing. Burn an exemption down by replacing it with a real directory,
+#       never by editing the reason.
+#
+# `tests/test_eval_coverage.py` fails when a lane is missing here, names a retired lane, points at
+# a directory that does not exist, or carries an exemption without a date and reason.
+lanes:
+  chapter-agenda:
+    eval_dir: evals/chapter-agenda
+  chapter-locator:
+    eval_dir: evals/chapter-locator
+  topic-tags:tagger:
+    exempt:
+      date: 2026-11-28
+      reason: >-
+        No set: evals/judge/tag/gold.json is empty and open-weight-decision scores judge
+        decisions, not tag generation.
+  r6-moments:
+    exempt:
+      date: 2026-11-28
+      reason: >-
+        No set: open-weight-decision's moment cases are judge-decision gold (34 of 60
+        model-labeled), not moment-generation gold.
+  judge:anchor:
+    eval_dir: evals/judge
+  judge:sibling:
+    eval_dir: evals/judge
+  judge:adjudicator:
+    eval_dir: evals/judge
+  interactive-classify:
+    exempt:
+      date: 2026-11-28
+      reason: >-
+        No set: evals/remedy exercises the remedy classifier only; onboarding classification
+        has no frozen inputs or gold.
+  remedy:p3:
+    eval_dir: evals/remedy

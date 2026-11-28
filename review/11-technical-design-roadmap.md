@@ -663,6 +663,7 @@ or backfill change.
 ### Cross-cutting / ongoing · sketches §5.5
 | Item | #/GH | Maturity |
 |---|---|---|
+| **Committed per-task evaluation coverage** | [GH#1852](https://github.com/BashfulBits/city-meeting-podcasts/issues/1852) | L3 · **in progress** · [inventory](#per-task-llm-evaluation-coverage-gh1852) · `evals/coverage.yml` maps every `llm_lanes` purpose to a committed eval directory or a dated exemption, and `tests/test_eval_coverage.py` fails a lane with neither. Three lanes have no set yet (`topic-tags:tagger`, `r6-moments`, `interactive-classify`) and three are partial (`chapter-locator`, the three `judge:*` roles, `remedy:p3`); `chapter-agenda` is complete. No shared runner and no new eval set in this change. |
 | Deferred Decision API batches (GLiDE on Cloud Run L4) | new (Infra) | L2 · [review/59](59-deferred-decision-batches.md) · **model choice superseded by [review/60](60-open-weight-decision-model-evaluation.md) §9 (Karpo 9B FP8 on an L4 replaces GLiDE-9B as the candidate); the loader, launcher and transport stand.** Original pilot: GLiDE-9B shadow tags and moments, a $4/month gross allowance, and intended delayed dispatch at a measured fill target or 24 hours from oldest enqueue. Benchmark about 400 decisions with the implemented authenticated eight-reader loader. Delayed provisioning may add up to 12 hours after submission. The manual workflow remains disabled: revise the 300-second timeout and admission cap with a safe bounded ceiling and budget, and complete scale and model qualification before production. Recurring aggregation is not implemented. The reusable GPU launcher (`citypods/gpu_launch`) now plans the GPU, timeout and ledger reservation from measured calibrations for eight models and ships committed fla configs; the planner, not a fixed 300-second cap, bounds each launch. |
 | Strong Towns-focused city discovery | #27/#32 (rescoped) | L1 |
 | City-request issue + `/approve` onboarding | #28 | L1 |
@@ -673,6 +674,64 @@ or backfill change.
 | Catalog scaling readiness (10→500 cities) | new (Infra) | L2 · **trigger-gated, not active-phase work** — [`review/16`](16-scaling-review-plan.md); R4 owns the search-size spike/partitioned-search launch, while S0–S4 promote one tranche at a time only when their city/metric gates are reached. GH#1014 shipped the conditional-refresh substrate; GH#1023's follow-on topology design is broken out in [`review/38`](38-discovery-centralization.md) |
 | **State-store backend + Interaction seam** (coordination → R2/CAS · records → managed SQL · dynamic edge tier for alerts/API/personalization) | new (Infra) | Coordination (leases/work-queue/budget) → R2/CAS: **L3, shipped as H17**; [`review/17`](17-state-store-backend-evaluation.md). Records→SQL + Interaction seam: **L1, post-1.0** (inline sketch: §5.5) — **reprioritized 2026-07-12:** records→managed-SQL (D1/Turso, kept open) moves decisively **past 1.0** and merges with the [review/25 §3.1](25-future-features-and-architecture.md#31-the-central-recommendation-a-dynamic-edge-tier-the-interaction-seam) "Interaction seam" proposal (Cloudflare Worker + D1 + Vectorize + Queues/DO) into one initiative — design the managed-SQL store, the entity-model schema (Person/Body/AgendaItem/Vote/Document, per review/25 §3.4), and the Worker tier together when the trigger fires (federated query need, a public API, a search partition exceeding budget, or the full custom-query feed builder — review/17 §1.4), rather than scoping the DB now and the Worker tier later. Not yet promoted past L1/sketch; break out to its own `review/NN` when it becomes next-up. |
 | Work distribution & sharding for distributed ASR workers | new (Infra) | L2 · Stage 1/Stage 2 substrate shipped as **H17** (closed); the remaining §6 step 4 in-Actions migration is now tracked as **H19** (its trigger fired — H14b/H14c are live); [`review/18`](18-work-distribution-sharding.md) |
+
+### Per-task LLM evaluation coverage (GH#1852)
+
+Inventory taken 2026-11-28 from each eval set's own README (provenance is quoted, not inferred),
+covering every purpose currently in `config/site_config.yml`'s `llm_lanes` (nine lanes). Purposes
+the issue also named but which no longer dispatch (`topic-tags:prelabeler`, `r6-judge`,
+`tournament:*`, `r5-benchmark:*`) are out of scope. `evals/coverage.yml` is the machine-checked
+registry behind this table: `tests/test_eval_coverage.py` fails when a lane has neither an eval
+directory nor a dated exemption, so a new task cannot ship unevaluated by omission. A mapped
+directory is not by itself a pass; the missing dimensions are listed under the table.
+
+| Lane | Eval set | Frozen inputs | Independent gold | Scorer | Disjoint holdout | Admission rule |
+|---|---|---|---|---|---|---|
+| `chapter-agenda` | `evals/chapter-agenda` | Yes (v1, 2026-09-24) | Yes — provider-published chapters | Yes (`scripts/eval_chapter_agenda.py`) | Yes (24 meetings, meeting-disjoint) | Yes (2026-09-24) |
+| `chapter-locator` | `evals/chapter-locator` | Yes (dataset v3, 2026-09-26) | Yes — provider chapters; human crosswalk (39 meetings) | Yes (`manual-review-v2/score_model_arms.py`) | No — the v3 test split was spent on exploratory route selection | No — admission bar not frozen |
+| `topic-tags:tagger` | None | No | No — `evals/judge/tag/gold.json` is empty | No | No | No |
+| `r6-moments` | None | No | Partial — 60 decision cases, 26 human + 34 model-labeled | No generator scorer | No | No |
+| `judge:anchor` | `evals/judge` | Yes (v1, 2026-09-30) | Partial — synthetic/planted truth; real-item gold empty | Yes (`scripts/eval_judge.py`, `eval_judge_contract.py`) | No | Partial — per-experiment rules, no role bar |
+| `judge:sibling` | `evals/judge` | Yes (v1, 2026-09-30) | Partial — synthetic/planted truth; real-item gold empty | Yes (`scripts/eval_judge.py`, `eval_judge_contract.py`) | No | Partial — per-experiment rules, no role bar |
+| `judge:adjudicator` | `evals/judge` | Yes (v1, 2026-09-30) | Partial — synthetic/planted truth; real-item gold empty | Yes (`scripts/eval_judge.py`, `eval_judge_contract.py`) | No | Partial — per-experiment rules, no role bar |
+| `interactive-classify` | None | No | No | No | No | No |
+| `remedy:p3` | `evals/remedy` | Yes (v2, 2026-10-02) | Partial — 27 seeds are regression truth; 10-case independent holdout | Yes (`scripts/eval_remedy.py`) | Yes, narrow — 4 recordings / 10 cases | Yes (`config/remedy.yml` five-hash gates) |
+
+Provenance notes, from the READMEs:
+
+- **`chapter-agenda`** — provider chapters are independent of any model; the holdout is disjoint by
+  meeting but shares most cities and providers, and agendas are mostly short.
+- **`chapter-locator`** — provider chapters are the target; the 16-meeting test matrix was
+  human-adjudicated (`manual-review-v2`), while the wider crosswalk is an automated proxy. The test
+  split is no longer blind, and "what remains before treating the matrix as an admission test" is
+  still open in its README.
+- **`judge:*`** — the bundling items are synthetic, the context-ladder controls are the only truth
+  for real items, and there is no quality truth for quote types; `judge/tag/gold.json` and
+  `judge/moment/gold.json` are empty.
+- **`r6-moments`** — `evals/open-weight-decision`'s moments lane is judge-decision gold (58 of 60
+  `supported`, 34 evidence passages rebuilt and labeled by Claude), so it does not establish
+  moment-generation quality; `judge/moment/gold.json` is empty.
+- **`remedy:p3`** — the migrated 27 seeds are explicitly "regression inputs, not an independent
+  holdout or admission evidence"; the approved Denton holdout is 10 cases over 4 recordings, and
+  the multi-city holdout is candidate inventory only, not frozen truth.
+
+#### Gaps, in priority order
+
+1. **`topic-tags:tagger`** — no frozen inputs, generator gold, scorer or admission rule; the empty
+   `judge/tag` gold and the decision-only `open-weight-decision` tags lane do not cover generation,
+   and this is the highest-volume generation lane.
+2. **`r6-moments`** — no generator inputs, gold, scorer or rule; only decision gold exists, and it
+   is 34/60 model-labeled and 58/60 one-sided.
+3. **`interactive-classify`** — no frozen inputs, gold, scorer or rule for the onboarding
+   classifier; `evals/remedy` exercises only the remedy caller.
+4. **`judge:anchor` / `judge:sibling` / `judge:adjudicator`** — frozen inputs and scorers exist,
+   but real-item gold is missing, there is no holdout, and no per-role admission bar is written.
+5. **`chapter-locator`** — provider gold and a scorer exist; a fresh unseen holdout and a frozen
+   admission bar are missing.
+6. **`remedy:p3`** — manifest, scorer and gates exist; independent truth beyond one 10-case,
+   4-recording holdout is missing.
+7. **`chapter-agenda`** — no structural gap; only the documented provider/length/holdout-sharing
+   limits remain.
 
 ### Deferred backlog (ongoing) — §6
 #9 translation · #24 bitrate ladders · #25 intro/outro stinger (GH#153) · #34 config-via-issue-comments · #40 B2 actual-cost dashboard · #42 **directory** index sharding

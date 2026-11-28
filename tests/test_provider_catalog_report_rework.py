@@ -622,3 +622,45 @@ def test_measurement_plan_remeasures_an_input_bound_that_stalled():
 
     state = {"last_full": {"candidates": [cand("stuck", "stalled"), cand("edge", "complete")]}}
     assert measurement_plan(state, 10.0, 16, per_provider=False) == {"gemini/stuck": "input"}
+
+
+def test_measurement_plan_moves_on_to_output_after_a_drained_input_bound_was_tried():
+    """Admitted-then-429 input is a lower bound; do not re-send it daily (#2554)."""
+    from citypods.provider_catalog.reconcile import measurement_plan
+
+    discovery = {
+        "reason": "quota_deferred",
+        "retryable": True,
+        "axes": [{"axis": "input", "admitted": 484_083, "reason": "quota_deferred"}],
+    }
+    row = {"provider": "beatapi_secondary", "model": "hy4", "score": None, "discovery": discovery}
+    state = {
+        "last_full": {"candidates": [row]},
+        "canaries": {"beatapi_secondary/hy4": {"measure_attempts": 1}},
+    }
+    assert measurement_plan(state, 10.0, 16, per_provider=False) == {
+        "beatapi_secondary/hy4": "output"
+    }
+    state["canaries"]["beatapi_secondary/hy4"]["measure_attempts"] = 0
+    assert measurement_plan(state, 10.0, 16, per_provider=False) == {
+        "beatapi_secondary/hy4": "input"
+    }
+
+
+def test_admitted_then_refused_session_gives_up_the_quota_retry_loop():
+    from citypods.provider_catalog.reconcile import _admitted_then_refused
+
+    admitted = {"observation": {"outcome": "admitted", "verified": True}}
+    quota = {"observation": {"outcome": "quota"}}
+    assert _admitted_then_refused({"attempts": [admitted, quota]})
+    assert not _admitted_then_refused({"attempts": [quota, quota]})  # never admitted: keep waiting
+    assert not _admitted_then_refused({"attempts": [quota, admitted]})  # last answer was fine
+
+
+def test_usage_total_accepts_unitemised_thought_tokens_but_not_a_short_total():
+    from citypods.provider_catalog.rules import _usage_total
+
+    base = {"prompt_tokens": 12_000, "completion_tokens": 100}
+    assert _usage_total({**base, "total_tokens": 12_400}) == 12_400  # thoughts in total only
+    assert _usage_total({**base, "total_tokens": 12_000}) == 12_100  # short total stays invalid
+    assert _usage_total({**base, "total_tokens": 99_000}) == 12_100  # absurd total stays invalid

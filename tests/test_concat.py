@@ -22,10 +22,17 @@ SEG_OBJS = [(SEG_URL_0, "Call to Order"), (SEG_URL_1, "Item 1")]
 # ---------------------------------------------------------------------------
 
 
-def _make_ctx(ffmpeg_binary="ffmpeg", timeout=None):
+def _make_ctx(ffmpeg_binary="ffmpeg", timeout=None, source_cache=None):
     ctx = MagicMock()
     ctx.ffmpeg.binary = ffmpeg_binary
     ctx.ffmpeg.timeout_seconds = timeout
+    ctx.ffmpeg.threads = None
+    # No source cache → header-probe durations under the legacy ``stream-sample`` basis.
+    ctx.source_cache = source_cache
+    ctx.native_work_gate = None
+    ctx.silence_noise_db = -40.0
+    ctx.silence_min_served_seconds = 5.0
+    ctx.silence_min_served_fraction = 0.02
     return ctx
 
 
@@ -443,3 +450,125 @@ class TestProbeDurationUrlSsrfGate:
             result = _probe_duration_url("https://169.254.169.254/x.mp4")
         assert result is None
         mock_run.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Decoded segment durations (Austin Parks 2009-11-24: truncated upstream segment)
+# ---------------------------------------------------------------------------
+
+
+def _verdict(confirmed: bool):
+    verdict = MagicMock()
+    verdict.is_confirmed_partial.return_value = confirmed
+    return verdict
+
+
+class TestDecodedSegmentDurations:
+    """With a source cache the EDL is planned on each segment's decoded length, not its header."""
+
+    def _run(self, *, header=(1800.0, 2700.0), decoded=(1800.0, 2700.0), verdict=None, local=True):
+        planner = SwagitConcatPlanner()
+        ep = _make_ep()
+        ep.uid = "uid1"
+        ep.timeline_defer_reason = ""
+        cache = MagicMock()
+        cache.get_or_fetch.side_effect = lambda key, url, **kw: (
+            f"/tmp/{key.replace(':', '-')}.mka" if local else None
+        )
+        ctx = _make_ctx(source_cache=cache)
+        header_iter = iter(header)
+        decoded_iter = iter(decoded)
+        with (
+            patch("citypods.concat.shutil.which", return_value="ffmpeg"),
+            patch(
+                "citypods.concat._probe_duration_url",
+                side_effect=lambda *a, **kw: next(header_iter),
+            ),
+            patch(
+                "citypods.silence.measure_decoded_duration",
+                side_effect=lambda *a, **kw: next(decoded_iter),
+            ),
+            patch("citypods.silence._stamp_availability", return_value=verdict) as mock_stamp,
+            patch("citypods.media.record_materialize_failure") as mock_record_media,
+            patch("citypods.concat.record_materialize_failure") as mock_record,
+        ):
+            tl = planner.plan(_make_provider(), _make_city(), ep, ctx, None)
+        return tl, ep, cache, mock_stamp, mock_record, mock_record_media
+
+    def test_segments_fetched_under_audio_stage_concat_cache_keys(self):
+        _, _, cache, *_ = self._run()
+        keys = [call.args[0] for call in cache.get_or_fetch.call_args_list]
+        assert keys == ["uid1:s0", "uid1:s1"]
+
+    def test_healthy_segments_plan_on_decoded_basis(self):
+        tl, ep, _, mock_stamp, *_ = self._run(decoded=(1799.98, 2700.02))
+        assert [src.duration_basis for src in ep.sources] == ["decoded", "decoded"]
+        assert [src.duration for src in ep.sources] == [1799.98, 2700.02]
+        assert tl.segments[-1].served_end == pytest.approx(4500.0)
+        assert mock_stamp.call_args.args[1] == "playable"
+
+    def test_unconfirmed_short_segment_defers_without_touching_sources(self):
+        tl, ep, _, mock_stamp, _, mock_record_media = self._run(
+            header=(55.008, 429.76), decoded=(55.008, 51.84), verdict=_verdict(False)
+        )
+        assert tl is None
+        assert ep.sources == []
+        assert ep.timeline_defer_reason == "deferred_partial_source"
+        assert mock_stamp.call_args.args[1] == "partial"
+        mock_record_media.assert_called_once_with(ep, "timeline-partial-source")
+
+    def test_confirmed_short_segment_plans_on_decoded_length(self):
+        """The EDL, chapters and render must all agree on the 51.84s the file actually holds."""
+        tl, ep, *_ = self._run(
+            header=(55.008, 429.76), decoded=(55.008, 51.84), verdict=_verdict(True)
+        )
+        assert tl is not None
+        assert tl.segments[1].source_end == 51.84
+        assert tl.segments[-1].served_end == pytest.approx(55.008 + 51.84)
+        assert ep.chapters[-1]["end"] == pytest.approx(55.008 + 51.84)
+
+    def test_cache_miss_defers_and_records_segment(self):
+        tl, ep, _, _, mock_record, _ = self._run(local=False)
+        assert tl is None
+        mock_record.assert_called_once_with(ep, "concat-cache:s0")
+
+    def test_decode_failure_defers_and_records_segment(self):
+        tl, ep, _, _, mock_record, _ = self._run(decoded=(1800.0, None))
+        assert tl is None
+        mock_record.assert_called_once_with(ep, "concat-decode:s1")
+
+
+def test_measure_decoded_duration_sees_through_truncated_mp4_header(tmp_path):
+    """Integration: an MP4 whose mdat is cut short keeps a full-length header; only a decode
+    reveals the real length (the Austin Parks failure mode)."""
+    import shutil
+    import subprocess
+
+    from citypods.silence import measure_decoded_duration
+
+    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+        pytest.skip("ffmpeg/ffprobe not installed")
+    full = tmp_path / "full.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "sine=f=440:r=32000:d=60",
+            "-c:a", "aac", "-movflags", "+faststart", str(full),
+        ],
+        check=True,
+    )  # fmt: skip
+    data = full.read_bytes()
+    truncated = tmp_path / "truncated.mp4"
+    truncated.write_bytes(data[: len(data) // 4])
+    header = float(
+        subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+             "stream=duration", "-of", "csv=p=0", str(truncated)],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+    )  # fmt: skip
+    decoded = measure_decoded_duration(str(truncated))
+    assert header == pytest.approx(60.0, abs=0.1)
+    assert decoded is not None
+    assert decoded < 0.5 * header
+    assert measure_decoded_duration(str(full)) == pytest.approx(60.0, abs=0.1)

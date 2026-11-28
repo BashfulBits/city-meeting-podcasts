@@ -4669,6 +4669,41 @@ it does not claim the implementation is merged, deployed or operationally verifi
   and 24-hour evidence freshness. Daily coordination retains R2 CAS. Qualified alias types remain
   empty; no direct feed changes or automatic remedy merges are enabled.
 
+### Provider identity evidence addendum (#2257, 2026-11-28)
+
+Offline only: retained `evals/remedy/results/` artifacts and public documentation; no provider
+calls. A returned name is an identity signal, not weight or billing attestation. Flash, FlashX,
+full, version and family stay distinct.
+
+**Provider documentation.**
+- OrcaRouter ([chat API](https://docs.orcarouter.ai/api-reference/chat/create-a-chat-completion.md),
+  [billing](https://docs.orcarouter.ai/operations/billing-and-usage.md)): response `model` is only
+  `type: string`; no meaning is documented. Usage lists only prompt/completion/total tokens. The
+  `X-Orca-Resolved-Model` header is for named routers; it is not a body serving-family field.
+- Z.ai ([GLM-5.3-Flash](https://docs.z.ai/guides/vlm/glm-5.3-flash.md),
+  [chat API](https://docs.z.ai/api-reference/llm/chat-completion.md)): the page lists
+  "Model Code" `glm-5.3-flash`, alongside distinct `glm-5.3-flashx`. Response `model` is
+  "Model name". `zai-org/glm-5.3-flash` appears on none of the pages read.
+- BeatAPI: its documentation could not be fetched; `usage_source`/`billing_usage` meaning is
+  therefore undocumented here. Supplying a BeatAPI docs URL is a maintainer action.
+
+**Classification.**
+
+| Route / returned name | Class | Basis |
+|---|---|---|
+| OrcaRouter Flash: `z-ai/glm-5.3-flash-free`, `zai-org/glm-5.3-flash` | verified alias (already admitted, #2755) | Maintainer-approved; not found in Z.ai docs, so it rests on that decision. |
+| OrcaRouter Flash: `glm-5.3-flash` | **proposed alias, not admitted** | 20/20 valid replies; catalog confirms the requested ID as "GLM 5.3 Flash (Free)"; equals Z.ai's own Flash model code. Free-tier vs paid and weights remain unattested. |
+| `glm-5.3-flashx*`, `glm-5.3`, `z-ai/glm-5.3`, other versions | unknown / distinct | Different models; rejected by exact match. |
+| BeatAPI `gpt-6.1-sol-free`, `gpt-6-astra-free` returned names | name exact | Echo the request in the retained observations. |
+| BeatAPI GPT serving family | **contradictory** | Every retained response has `usage_source=anthropic`, `usage_semantic=openai` and `billing_usage.source=claude_messages` with Claude-style cache fields, versus a GPT label. |
+
+`citypods/compute/returned_model_identity.py` now holds `PROPOSED_RETURNED_MODEL_ALIASES` and
+`is_proposed_alias`. Neither is consulted by `returned_model_status` or
+`accepted_returned_models`, so `glm-5.3-flash` remains `unknown` and held until the maintainer
+approves and moves it. No BeatAPI alias is proposed; the `serving_family_held` flag stays. No
+further alias is supported by retained evidence (the `glm-5.3-free` and `z-ai/glm-5.3` names in
+other artifacts belong to different routes/models).
+
 ### Measured evidence and accepted limitations
 
 The original 60-case Flash/DeepSeek cohort had 53 agreements: 51 original-gold correct and two

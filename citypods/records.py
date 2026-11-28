@@ -1353,6 +1353,8 @@ def episode_to_record(ep: Episode) -> dict:
             "url": ep.minutes_text_url,
             "attempts": ep.minutes_text_attempts,
             "last_attempt": ep.minutes_text_last_attempt,
+            "dead_url": ep.minutes_text_dead_url,
+            "miss": ep.minutes_text_miss or None,
         }
         if ep.minutes_text_url or ep.minutes_text_attempts
         else None,
@@ -1639,6 +1641,8 @@ def record_to_episode(rec: dict) -> Episode:
         minutes_text_url=minutes.get("url"),
         minutes_text_attempts=_coerce_non_negative_int(minutes.get("attempts")),
         minutes_text_last_attempt=minutes.get("last_attempt"),
+        minutes_text_dead_url=minutes.get("dead_url"),
+        minutes_text_miss=(minutes.get("miss") if isinstance(minutes.get("miss"), dict) else {}),
         minutes_votes_url=votes.get("url"),
         minutes_votes=votes.get("items") if isinstance(votes.get("items"), list) else [],
         minutes_roster_url=roster.get("url"),
@@ -2114,6 +2118,28 @@ def _preserve_remote_planning_if_better(
             rec.pop(key, None)
 
 
+def _preserve_remote_planning_if_audio_protected(
+    rec: dict, remote_rec: dict, protected: frozenset[str]
+) -> None:
+    """Keep remote's planning when this lane does not own audio.
+
+    The planning fields are produced only by the audio lane's ``chapters``/``timeline``/``remap``
+    stages (``stages.LANE_STAGES``), and the hosted audio is rendered from them, so they belong
+    with the audio block. A lane that does not own audio keeps remote's audio (``protected``), so
+    it must keep remote's planning too; otherwise its start-of-run snapshot regresses a fresh
+    re-plan while the matching fresh audio survives. Example: Dallas Landmark a1de3377, Nov 2026.
+    The moments lane read the source at 19:27 and pushed at 19:49, after the audio lane had
+    re-planned and rendered it. The stale decoded-basis plan outranked the fresh stream-sample
+    one under ``_preserve_remote_planning_if_better``, leaving the new 7249 s audio under the old
+    7490 s timeline, which the integrity audit then re-flagged every run. Same keep-when-remote-
+    has-it rule as the protected artifact blocks in ``merge_preserving_foreign``."""
+    if "audio" not in protected:
+        return
+    for key in PLANNING_FIELDS:
+        if key in remote_rec:
+            rec[key] = remote_rec[key]
+
+
 def _preserve_remote_served_duration_if_protected(
     rec: dict, remote_rec: dict, protected: frozenset[str]
 ) -> None:
@@ -2281,7 +2307,11 @@ def merge_preserving_foreign(
                 if block in remote_rec:
                     rec[block] = remote_rec[block]
             _preserve_remote_served_duration_if_protected(rec, remote_rec, protected)
+            # Rank guard first: when remote's plan is strictly better it also reconciles artifact
+            # blocks built on the old plan (e.g. a stale transcript yields to remote's). Copying
+            # remote's planning first would tie the ranks and skip that reconciliation.
             _preserve_remote_planning_if_better(rec, remote_rec, protected)
+            _preserve_remote_planning_if_audio_protected(rec, remote_rec, protected)
         merged[uid] = rec
     return merged
 

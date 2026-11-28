@@ -1439,3 +1439,27 @@ limit, it triggers the same independent provider re-check. It cannot replace can
 merely because the Worker encountered exhaustion. Trusted numeric provider errors supply provider
 evidence only when the parser establishes exact scope and semantics. No active daily/monthly
 quota exhaustion is introduced.
+
+
+## Addendum: unattended-measurement defects found via #2554 (2026-11-28)
+
+Run history showed `/apply` waiting days on models the daily run kept "testing". Causes and fixes:
+
+- **Try counter erased.** The daily health check rewrote each candidate's canary row and dropped
+  `measure_attempts`, so every model read "try 2 of 4" indefinitely and the 4-try budget never
+  ended in the "tick add to queue one more test" state. The counter is now carried over.
+- **429 retry loop after a verified admission.** A session admitted at ~500k tokens whose next
+  probe got a 429 was re-queued up to seven times (30 s doubling to 10 min), ~45 minutes of
+  identical probes per day that exhausted the run's time budget before other candidates ran. A
+  session that already holds a verified admission now gets one spaced retry
+  (`QUOTA_WAITS_WITH_ADMISSION`).
+- **Output axis never reached.** A drained input search with an admitted lower bound was re-planned
+  as `input` every day. After one counted try it now plans the missing `output` axis; the lower
+  bound keeps its existing "budget-limited, not an exact maximum" wording.
+- **Gemini totals.** `total_tokens` that exceeds prompt + completion by un-itemised thought tokens
+  (bounded by the prompt + completion sum) no longer turns a correct input admission into
+  `api_input_usage_incomplete`. Admission still rests on provider-counted `prompt_tokens`; a short
+  or absurd total stays invalid.
+
+Timeouts (`worker_response_timeout`) remain inconclusive, never evidence, per the live re-check
+rules.
