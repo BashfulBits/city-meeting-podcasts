@@ -605,3 +605,15 @@ cities in the meantime.
 9. **New, Phase 2, proposed as an R11 follow-on, not this item:** Legistar Web API
    `EventItems?Attachments=true` per-item attachment discovery (§3a), feeding `source: "legistar-attachment-api"`
    entries into the same `agenda_backup` JSON shape once built.
+
+
+## Minutes dead-link terminal state (GH#1727 / #2804, 2026-11)
+
+Addison (`addison-tx`) publishes agendas through Swagit (`/videos/{id}/agenda` redirecting to
+`one_meeting_agenda`) with AgendaQuick documents on `agendas.addisontx.gov/agenda_publish.cfm`
+(Destiny). Agenda coverage is already 57/58 via Swagit, so no new provider is needed; `config/`
+is unchanged. Minutes URLs derived from agenda text for older meetings now 404 (the generic
+`agenda_publish.cfm` host path), which kept ~971 episodes in `minutes-text-backoff`.
+`MinutesTextStage` marks a URL dead (`minutes_text_dead_url`) after 3 attempts ending in 404/410 and
+stops retrying until the URL changes (`minutes-link-dead` quality counter). The exact stored 404 URLs
+were not inspectable from the repo; confirm the counter after the next audio run.

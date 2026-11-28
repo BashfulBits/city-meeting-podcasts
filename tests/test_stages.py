@@ -2947,3 +2947,64 @@ def test_minutes_stage_keeps_a_staff_only_scan_eligible_for_ocr_after_a_retry(mo
     )
     assert stats.skipped == 1  # deferred: the member roll call still needs OCR
     assert ep.minutes_roster_status is None
+
+
+def _run_minutes_stage_http_miss(
+    monkeypatch, status, *, attempts, dead_url=None, minutes_url="https://a.example/m"
+):
+    import requests
+
+    import citypods.http as http
+    import citypods.stages as stages
+
+    def boom(*a, **k):
+        resp = requests.Response()
+        resp.status_code = status
+        raise requests.HTTPError(f"{status} Client Error", response=resp)
+
+    monkeypatch.setattr(http, "make_session", lambda: object())
+    monkeypatch.setattr(http, "fetch_document_bytes", boom)
+    monkeypatch.setattr(stages, "_validated_document_url", lambda city, url: url)
+    ctx = StageContext(
+        storage=object(), ffmpeg=None, max_kbps=96, dry_run=False, stop=lambda: False
+    )
+    ep = _ep("m1")
+    ep.links = {"minutes": minutes_url}
+    ep.minutes_text_attempts = attempts
+    ep.minutes_text_dead_url = dead_url
+    ep.minutes_text_last_attempt = "2020-01-01T00:00:00+00:00"  # long past: not in backoff
+    stats = stages.MinutesTextStage().process(None, _city(), [ep], ctx)
+    return stats, ep
+
+
+def test_minutes_link_that_keeps_404ing_becomes_a_terminal_dead_link(monkeypatch):
+    stats, ep = _run_minutes_stage_http_miss(monkeypatch, 404, attempts=2)
+    assert ep.minutes_text_dead_url == "https://a.example/m"
+    assert stats.errors == [] and stats.quality_counts.get("minutes-link-dead") == 1
+    # Next run: terminal -- no fetch, so the attempt counter does not move.
+    stats, ep = _run_minutes_stage_http_miss(
+        monkeypatch, 404, attempts=3, dead_url="https://a.example/m"
+    )
+    assert ep.minutes_text_attempts == 3 and stats.quality_counts["minutes-link-dead"] == 1
+    # A different URL is retried immediately.
+    _, ep = _run_minutes_stage_http_miss(
+        monkeypatch, 503, attempts=1, dead_url="https://a.example/old"
+    )
+    assert ep.minutes_text_attempts == 2
+
+
+def test_early_404_and_server_errors_are_not_declared_dead(monkeypatch):
+    _, ep = _run_minutes_stage_http_miss(monkeypatch, 404, attempts=0)
+    assert ep.minutes_text_dead_url is None and ep.minutes_text_attempts == 1
+    _, ep = _run_minutes_stage_http_miss(monkeypatch, 503, attempts=5)
+    assert ep.minutes_text_dead_url is None
+
+
+def test_dead_minutes_marker_survives_a_record_round_trip_and_gates_the_fetch(monkeypatch):
+    from citypods.records import episode_to_record, record_to_episode
+
+    ep = _ep("m1")
+    ep.links = {"minutes": "https://a.example/m"}
+    ep.minutes_text_attempts = 3
+    ep.minutes_text_dead_url = "https://a.example/m"
+    assert record_to_episode(episode_to_record(ep)).minutes_text_dead_url == "https://a.example/m"
