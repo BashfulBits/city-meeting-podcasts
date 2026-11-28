@@ -2057,6 +2057,24 @@ def test_ffmpeg_native_jobs_pin_noble_runner(workflow_path):
             assert job["runs-on"] == "ubuntu-24.04", f"{workflow_path.name}:{name}"
 
 
+def test_search_index_build_pins_the_noble_runner():
+    """It is the longest-running job (21-140 min), so it must not ride `ubuntu-latest`'s 26.04
+    migration -- the widest window in the repo for a mid-build runner reclaim."""
+    _, job = _job("search.yml", "build")
+    assert job["runs-on"] == "ubuntu-24.04"
+
+
+def test_beam_deploy_retries_its_remote_build():
+    """The remote build container's apt installs have failed on mirror hiccups (2026-11-24/25), so
+    the deploy retries -- while a real build error still ends in a non-zero exit."""
+    _, job = _job("beam-deploy.yml", "deploy")
+    script = next(s["run"] for s in job["steps"] if s.get("name") == "Deploy Beam pull worker")
+    assert "for attempt in 1 2 3" in script
+    assert "beam deploy scripts/compute/beam_app.py:run_scheduled" in script
+    assert "sleep" in script
+    assert script.rstrip().endswith("exit 1")
+
+
 # ---- review/58 WP6b: Worker-cron repository_dispatch trigger + schedule fallback guard --------
 
 _PRODUCER_TRIGGERS = yaml.safe_load(

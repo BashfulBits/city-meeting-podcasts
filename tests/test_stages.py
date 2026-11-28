@@ -3013,3 +3013,44 @@ def test_dead_minutes_marker_survives_a_record_round_trip_and_gates_the_fetch(mo
     ep.minutes_text_attempts = 3
     ep.minutes_text_dead_url = "https://a.example/m"
     assert record_to_episode(episode_to_record(ep)).minutes_text_dead_url == "https://a.example/m"
+
+
+def test_timeline_repair_flag_dirties_timeline_and_audio_stages_once_per_cohort():
+    """A persisted repair flag must reach TimelineStage/AudioStage (it was never consumed)."""
+    from citypods.integrity import set_timeline_audio_integrity
+    from citypods.stages import AudioStage, TimelineStage
+
+    city = _city()
+    episode = _ep("repair")
+    healthy = {
+        name: stage_input_fingerprint(name, episode, city)
+        for name in ("timeline", "audio", "links")
+    }
+    set_timeline_audio_integrity(
+        episode,
+        {
+            "status": "rendered-duration-mismatch",
+            "repair": ["timeline-replan", "audio-rematerialize"],
+            "repair_cohort": "issue-1-20260101",
+        },
+    )
+    flagged = {name: stage_input_fingerprint(name, episode, city) for name in healthy}
+    assert flagged["timeline"] != healthy["timeline"]
+    assert flagged["audio"] != healthy["audio"]
+    assert flagged["links"] == healthy["links"]
+
+    for stage in (TimelineStage, AudioStage):
+        name = stage.name
+        episode.stage_completion[name] = {
+            "state": "complete",
+            "version": stage.version,
+            "input_fingerprint": healthy[name],
+            "output": None,
+        }
+    assert stage_is_dirty(TimelineStage(), episode, city)
+
+    # Once processed under this cohort the stage is clean again; a new cohort re-dirties it.
+    episode.stage_completion["timeline"]["input_fingerprint"] = flagged["timeline"]
+    assert not stage_is_dirty(TimelineStage(), episode, city)
+    set_timeline_audio_integrity(episode, {"repair_cohort": "issue-2-20260102"})
+    assert stage_is_dirty(TimelineStage(), episode, city)

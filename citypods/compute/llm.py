@@ -55,6 +55,7 @@ from citypods.compute.llm_failure_class import (
     _is_upstream_404,
     classify_provider_failure,
 )
+from citypods.compute.llm_lanes import PRODUCER_PURPOSES
 from citypods.compute.llm_policy import (
     DEFAULT_OUTPUT_TOKEN_MARGIN,
     ROUTE_CANDIDATES,
@@ -152,6 +153,74 @@ _SAFE_DIAGNOSTICS_ENV = "LLM_SAFE_DIAGNOSTICS"
 _PACING_POLL_CAP_SECONDS = 10.0
 # Tiny floor so an "eligible now, but the reserve just lost a race" retry can't hot-spin the CPU.
 _PACING_MIN_SLEEP_SECONDS = 0.2
+
+
+@dataclass
+class PacingStat:
+    """Per-lane-run pacing accounting; printed as one line at the end of the run."""
+
+    waited_seconds: float = 0.0
+    deferrals: int = 0
+
+
+# How long a batch producer lane may pace IN TOTAL before leaving work deferred for the sweep.
+# ``policy.deadline_at`` alone is the lane's whole multi-hour window, so a producer whose routes are
+# momentarily full could sleep for hours on a paid runner doing nothing -- the 2026-11-24..28 runner
+# losses were exactly that shape (five producer lanes stuck at 52-54 min against a 14-17 min pass,
+# then killed with no result). Producers enqueue and exit (review/58); the next sweep collects the
+# deferred handle. Scoped to ``PRODUCER_PURPOSES``; a live lane keeps pacing to its own deadline.
+_PACING_WAIT_BUDGET_SECONDS = 600.0
+
+# Run-wide pacing accounting, keyed by lane purpose. Module-wide rather than per backend because a
+# combined enrich run builds a separate backend per lane (tag, moments, judge, chapter), so a
+# summary read from any one of them would omit the lanes that actually paced.
+_PACING_STATS: dict[str, PacingStat] = {}
+_PACING_LOCK = threading.Lock()
+
+
+def reset_pacing_stats() -> None:
+    """Clear the run's pacing accounting (a fresh ``build()``, and tests)."""
+    with _PACING_LOCK:
+        _PACING_STATS.clear()
+
+
+def _pacing_budget_remaining(purpose: str) -> float:
+    """Seconds of this purpose's run-wide pacing budget still unspent; ``inf`` if unbounded."""
+    if purpose not in PRODUCER_PURPOSES:
+        return math.inf
+    with _PACING_LOCK:
+        spent = _PACING_STATS.get(purpose, PacingStat()).waited_seconds
+    return max(0.0, _PACING_WAIT_BUDGET_SECONDS - spent)
+
+
+def _record_pacing(purpose: str, *, seconds: float = 0.0, deferred: bool = False) -> None:
+    with _PACING_LOCK:
+        stat = _PACING_STATS.setdefault(purpose, PacingStat())
+        stat.waited_seconds += seconds
+        stat.deferrals += int(deferred)
+
+
+def pacing_summary() -> str:
+    """One line of per-purpose pacing time and deferrals for this run.
+
+    The verification hook for the 2026-11-28 producer budget: a healthy lane run reports its waits
+    and zero deferrals, or a deferral at the budget that finishes in minutes instead of the 52-54
+    minute silence the runner used to die in.
+    """
+    with _PACING_LOCK:
+        rows = sorted(
+            (purpose, stat.waited_seconds, stat.deferrals)
+            for purpose, stat in _PACING_STATS.items()
+            if stat.waited_seconds or stat.deferrals
+        )
+    if not rows:
+        return "[llm] pacing summary: no producer pacing waits"
+    parts = [
+        f"{purpose} waited={waited:.0f}s deferred={deferred}" for purpose, waited, deferred in rows
+    ]
+    return "[llm] pacing summary: " + " | ".join(parts)
+
+
 # The ingress Worker caps both enqueue and poll payloads at this many jobs.
 _WORKER_BATCH_LIMIT = 1000
 # Small recovery sets are cheaper and easier to diagnose one at a time. Larger sets stay batched
@@ -1973,13 +2042,16 @@ class LiteLLMBackend(Backend):
         up on: this waits until a route is predicted to free up and retries, so one run drains its
         full *daily* quota while respecting average-rate spacing instead of bursting and stopping.
         It gives up (returns the deferred handle for the sweep / a later
-        run) only when nothing frees up before ``policy.deadline_at`` -- i.e. the daily quota is
-        genuinely spent, or the run's own wall-clock budget would elapse first. With no
+        run) when nothing frees up before ``policy.deadline_at`` -- the daily quota is genuinely
+        spent, or the run's own wall-clock budget would elapse first -- or once it has paced for
+        ``_PACING_WAIT_BUDGET_SECONDS``, so a producer never parks a runner on a route window
+        (producers enqueue and exit; review/58). With no
         ``deadline_at`` set there is nothing to pace against, so it behaves exactly like the
         unpaced path (one attempt, then defer). Reservations are settled/released inside each
         ``_run_policy_job`` attempt exactly as before; no intermediate deferred record is written
         between retries (the caller writes only the final outcome), so a paced retry never leaves a
         stale pending handle behind."""
+        waited = 0.0
         while True:
             result = self._run_policy_job(job, policy, structured, messages)
             if isinstance(result, JobResult) or policy.deadline_at is None:
@@ -1998,16 +2070,37 @@ class LiteLLMBackend(Backend):
                         flush=True,
                     )
                     return result
-                print(
-                    f"llm rate limit: {job.task} recipe={job.recipe_hash[:12]} pacing "
-                    f"{wait:.0f}s ({_format_rejected(selection.rejected)})",
-                    flush=True,
-                )
-                self._sleep(max(wait, _PACING_MIN_SLEEP_SECONDS))
+                step = max(wait, _PACING_MIN_SLEEP_SECONDS)
+                reason = _format_rejected(selection.rejected)
             else:
                 # A route freed up between the deferral and this check (the minute rolled). Retry
-                # immediately, but with a tiny floor so a persistent reserve race can't hot-spin.
-                self._sleep(_PACING_MIN_SLEEP_SECONDS)
+                # with only the tiny anti-hot-spin floor -- but the budget still applies here too,
+                # so a persistent reserve race cannot outlast it either.
+                step = _PACING_MIN_SLEEP_SECONDS
+                reason = "reservation race"
+            remaining = _pacing_budget_remaining(policy.purpose)
+            if step > remaining:
+                # Deferred, not failed: the sweep collects this handle on a later run. The budget
+                # is cumulative per lane purpose, so later dispatches in this run cannot add back
+                # up to the multi-dispatch hang this exists to prevent.
+                print(
+                    f"llm rate limit: {job.task} recipe={job.recipe_hash[:12]} deferring "
+                    f"after {waited:.0f}s in this call "
+                    f"({_PACING_WAIT_BUDGET_SECONDS - remaining:.0f}s of a "
+                    f"{_PACING_WAIT_BUDGET_SECONDS:.0f}s lane budget) ({reason})",
+                    flush=True,
+                )
+                _record_pacing(policy.purpose, deferred=True)
+                return result
+            if selection.model is None:
+                print(
+                    f"llm rate limit: {job.task} recipe={job.recipe_hash[:12]} pacing "
+                    f"{wait:.0f}s ({reason})",
+                    flush=True,
+                )
+            self._sleep(step)
+            _record_pacing(policy.purpose, seconds=step)
+            waited += step
 
     def _next_dispatch_eligibility(
         self,
