@@ -63,8 +63,6 @@ test("every compiled route pins its timeout; only the slow reasoning routes use 
     }
   }
   for (const routeId of SLOW_ROUTES) assert.ok(LIMITS.routes_by_id[routeId], routeId);
-  // Gemma 4 31B on NVIDIA is left at the ordinary value (review/58 §12.5: no lever applies).
-  assert.equal(LIMITS.routes_by_id.nvidia_gemma_4_31b_it_free.response_timeout_seconds, 720);
 });
 
 test("the result write timeout comes from the tuning, with a 30 s fallback", () => {

@@ -212,7 +212,7 @@ test("modelForRouteId caches per dispatchLimits object identity, not globally", 
   assert.equal(modelForRouteId("route-1", catalogB), "model-b");
 });
 
-test("Gemma routes enforce hard_input_ceiling while reopened legs remain eligible", () => {
+test("Gemma routes enforce hard_input_ceiling while independent legs remain eligible", () => {
   const jobUnderCeiling = {
     policy_json: JSON.stringify({
       allowed_models: ["google/gemma-4-31b-it"],
@@ -224,12 +224,11 @@ test("Gemma routes enforce hard_input_ceiling while reopened legs remain eligibl
   const underIds = routesEligibleFor(jobUnderCeiling, DISPATCH_LIMITS).map((r) => r.route_id);
   assert.ok(underIds.includes("gemma_4_31b_primary"));
   assert.ok(underIds.includes("gemma_4_31b_secondary"));
-  // These legs are eligible under the shared OpenRouter provider-wide daily pool.
-  assert.ok(underIds.includes("nvidia_gemma_4_31b_it_free"));
+  // This leg is eligible under the shared OpenRouter provider-wide daily pool.
   assert.ok(underIds.includes("openrouter_google_gemma_4_31b_it_free"));
 
   // The larger job exceeds the Google routes' conservative admission ceiling; the independent
-  // SambaNova and reopened legs remain eligible under their own unchanged token bounds.
+  // SambaNova and OpenRouter legs remain eligible under their own unchanged token bounds.
   const jobOverCeiling = {
     policy_json: JSON.stringify({
       allowed_models: ["google/gemma-4-31b-it"],
@@ -242,28 +241,20 @@ test("Gemma routes enforce hard_input_ceiling while reopened legs remain eligibl
   assert.ok(!overIds.includes("gemma_4_31b_primary"));
   assert.ok(!overIds.includes("gemma_4_31b_secondary"));
   assert.deepEqual(new Set(overIds), new Set([
-    "sambanova_gemma_4_31b_it_primary", "nvidia_gemma_4_31b_it_free",
-    "openrouter_google_gemma_4_31b_it_free",
+    "sambanova_gemma_4_31b_it_primary", "openrouter_google_gemma_4_31b_it_free",
   ]));
 });
 
-test("the OpenRouter shared pool and NVIDIA Gemma allowance admit free-policy jobs", () => {
-  // OpenRouter's free routes share 1,000 RPD at provider scope. NVIDIA's 31B leg was raised
-  // to 800 RPD on 2026-10-16
-  // and holds one of the provider's four shared slots (two on 2026-10-17, back to one on
-  // 2026-10-19 when hung calls rose), so slow Gemma calls cannot starve Ultra.
+test("the OpenRouter shared pool admits free-policy jobs for its pooled Gemma routes", () => {
+  // OpenRouter's free routes share 1,000 RPD at provider scope. NVIDIA's 31B leg was retired
+  // 2026-11-27 (HTTP 410); the provider keeps four shared slots for its remaining models.
   assert.equal(DISPATCH_LIMITS.providers.openrouter.rpd, 1000);
+  assert.equal(DISPATCH_LIMITS.providers.nvidia.concurrency, 4);
   for (const id of [
     "openrouter_google_gemma_4_31b_it_free",
     "openrouter_google_gemma_4_26b_a4b_it_free",
   ]) {
     assert.equal(DISPATCH_LIMITS.routes_by_id[id].rpd, null);
-  }
-  const rpd = { nvidia_gemma_4_31b_it_free: 800 };
-  assert.equal(DISPATCH_LIMITS.routes_by_id.nvidia_gemma_4_31b_it_free.concurrency, 1);
-  assert.equal(DISPATCH_LIMITS.providers.nvidia.concurrency, 4);
-  for (const id of Object.keys(rpd)) {
-    assert.equal(DISPATCH_LIMITS.routes_by_id[id].rpd, rpd[id]);
     const job = { policy_json: JSON.stringify({
       allowed_models: [modelForRouteId(id, DISPATCH_LIMITS)], allow_paid: false,
     }), input_token_estimate: 8000, max_output_token_estimate: 1000 };
@@ -513,7 +504,7 @@ test("quota exclusions preserve model, physical pin, paid and context restrictio
   assert.ok(remaining.length > 0);
   assert.ok(remaining.every(route => route.provider !== "gemini" && route.model === model));
   assert.deepEqual(routes({ allowed_route_ids: ["gemma_4_31b_primary"] }), []);
-  const overflowId = "nvidia_gemma_4_31b_it_free";
+  const overflowId = "openrouter_google_gemma_4_31b_it_free";
   assert.deepEqual(routes({ allowed_route_ids: [overflowId] }).map(r => r.route_id), [overflowId]);
   catalog.routes_by_id[overflowId].free = false;
   assert.deepEqual(routes({ allowed_route_ids: [overflowId] }), []);
