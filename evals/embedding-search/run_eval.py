@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -87,6 +88,14 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b, strict=True))
 
 
+def _input_hash(model: str, task_type: str, dim: int, texts: list[str]) -> str:
+    blob = json.dumps(
+        {"model": model, "task_type": task_type, "dim": dim, "texts": texts},
+        sort_keys=True,
+    ).encode()
+    return hashlib.sha256(blob).hexdigest()
+
+
 def embed_gemini(
     texts: list[str],
     *,
@@ -96,9 +105,10 @@ def embed_gemini(
     cache_name: str,
 ) -> dict[str, Any]:
     cache_path = CACHE_DIR / "gemini" / f"{cache_name}_d{dim}.json"
+    inp_hash = _input_hash("gemini-embedding-2", task_type, dim, texts)
     if cache_path.exists():
         cached = json.loads(cache_path.read_text())
-        if cached.get("status") == 200:
+        if cached.get("status") == 200 and cached.get("input_sha256") == inp_hash:
             return cached
 
     url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:batchEmbedContents"
@@ -142,6 +152,7 @@ def embed_gemini(
         "status": 200,
         "model": "gemini-embedding-2",
         "dim": dim,
+        "input_sha256": inp_hash,
         "count": len(all_vecs),
         "latencies_s": latencies,
         "vectors": all_vecs,
@@ -158,9 +169,10 @@ def embed_cloudflare(
     cache_name: str,
 ) -> dict[str, Any]:
     cache_path = CACHE_DIR / "cloudflare" / f"{cache_name}.json"
+    inp_hash = _input_hash("@cf/google/embeddinggemma-2", "default", 768, texts)
     if cache_path.exists():
         cached = json.loads(cache_path.read_text())
-        if cached.get("status") == 200:
+        if cached.get("status") == 200 and cached.get("input_sha256") == inp_hash:
             return cached
 
     url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/@cf/google/embeddinggemma-2"
@@ -190,6 +202,7 @@ def embed_cloudflare(
         "status": 200,
         "model": "@cf/google/embeddinggemma-2",
         "dim": len(all_vecs[0]) if all_vecs else 0,
+        "input_sha256": inp_hash,
         "count": len(all_vecs),
         "latencies_s": latencies,
         "vectors": all_vecs,
@@ -279,19 +292,39 @@ def score_retrieval(
     }
 
 
+SRC_TO_CITY = {
+    "19c2ffe87d08": "pflugerville",
+    "1e4cde904833": "austin",
+    "3b7588310856": "denton",
+    "6540eef2dc2e": "fort_worth",
+    "7039dbcce556": "austin",
+    "76869ed1994f": "dallas",
+    "9a95e7173fe6": "austin",
+    "9bf21e6e48e4": "austin",
+    "9f866f8efbf2": "austin",
+    "aaec584a06da": "austin",
+    "abbf5e25e078": "addison",
+    "c059c1a28111": "austin",
+    "ecc3710ac47f": "arlington",
+    "f9afe970563e": "austin",
+    "fe4d235eef5a": "austin",
+}
+
+
 def score_cross_city_clustering(
     docs: list[dict[str, Any]], doc_vecs: list[list[float]], k: int = 3
 ) -> dict[str, Any]:
-    """For each doc with tags, measure tag overlap with top-k nearest neighbors from OTHER srcs."""
+    """For each doc with tags, measure tag overlap with top-k neighbors from OTHER cities."""
     pairs = 0
     hits = 0
     for i, d in enumerate(docs):
         tags_i = set(d["gold_tags"] or d["suggested_tags"])
         if not tags_i:
             continue
+        city_i = SRC_TO_CITY.get(d["src"], d["src"])
         sims = []
         for j, other in enumerate(docs):
-            if other["src"] == d["src"]:
+            if SRC_TO_CITY.get(other["src"], other["src"]) == city_i:
                 continue
             sims.append((_cosine(doc_vecs[i], doc_vecs[j]), other))
         sims.sort(key=lambda row: row[0], reverse=True)

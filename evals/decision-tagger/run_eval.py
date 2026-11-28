@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import time
@@ -109,7 +110,7 @@ def run_decisions(
     key: str,
     pace: float,
     max_requests: int | None,
-) -> int:
+) -> tuple[int, int]:
     taxonomy = inputs["taxonomy"]
     questions = {
         tag["id"]: {
@@ -131,7 +132,7 @@ def run_decisions(
                     continue
             if max_requests is not None and sent >= max_requests:
                 print(f"Reached --max-requests={max_requests}; stopping cleanly.")
-                return 0
+                return 0, sent
             if sent > 0:
                 time.sleep(pace)
             body = {"model": model_id, "state": _chapter_state(ch), "questions": questions}
@@ -154,8 +155,16 @@ def run_decisions(
             )
             if status == 429:
                 print("Hit 429 rate limit; cached and stopping for resume.")
-                return 2
-    return 0
+                return 2, sent
+    return 0, sent
+
+
+def _extraction_fingerprint(model_id: str, state: str, fields: dict[str, Any]) -> str:
+    blob = json.dumps(
+        {"model": model_id, "state": state, "fields": fields},
+        sort_keys=True,
+    ).encode()
+    return hashlib.sha256(blob).hexdigest()
 
 
 def run_extractions(
@@ -165,7 +174,7 @@ def run_extractions(
     pace: float,
     threshold: float,
     max_requests: int | None,
-) -> int:
+) -> tuple[int, int]:
     tax_by_id = {t["id"]: t for t in inputs["taxonomy"]}
     sent = 0
     for alias in model_aliases:
@@ -182,36 +191,14 @@ def run_extractions(
             if dec.get("status") != 200:
                 continue
             answers = dec["response"].get("answers", {})
-            selected = [
+            selected = sorted(
                 tid
                 for tid, ans in answers.items()
                 if isinstance(ans, dict)
                 and isinstance(ans.get("noul"), (int, float))
                 and float(ans["noul"]) >= threshold
-            ]
-            cache_path = ext_dir / f"{cid}.json"
-            if cache_path.exists():
-                existing = json.loads(cache_path.read_text())
-                if existing.get("status") in (200, "skipped_no_selected"):
-                    continue
-            if not selected:
-                _write_atomic(
-                    cache_path,
-                    {
-                        "model_alias": alias,
-                        "model_id": model_id,
-                        "chapter_id": cid,
-                        "status": "skipped_no_selected",
-                        "selected_tags": [],
-                        "response": {},
-                    },
-                )
-                continue
-            if max_requests is not None and sent >= max_requests:
-                print(f"Reached --max-requests={max_requests}; stopping cleanly.")
-                return 0
-            if sent > 0:
-                time.sleep(pace)
+            )
+            state = _chapter_state(ch)
             fields = {
                 tid: {
                     "type": "text",
@@ -220,19 +207,54 @@ def run_extractions(
                         f"'{tax_by_id[tid]['label']}': {tax_by_id[tid]['description']}"
                     ),
                 }
-                for tid in sorted(selected)
+                for tid in selected
                 if tid in tax_by_id
             }
-            body = {"model": model_id, "state": _chapter_state(ch), "fields": fields}
+            req_fp = _extraction_fingerprint(model_id, state, fields)
+            cache_path = ext_dir / f"{cid}.json"
+            if cache_path.exists():
+                existing = json.loads(cache_path.read_text())
+                cached_fp = existing.get("request_sha256")
+                fp_ok = (
+                    (cached_fp == req_fp)
+                    if cached_fp
+                    else (
+                        existing.get("selected_tags") == selected
+                        and existing.get("model_id") == model_id
+                    )
+                )
+                if fp_ok and existing.get("status") in (200, "skipped_no_selected"):
+                    continue
+            if not selected:
+                _write_atomic(
+                    cache_path,
+                    {
+                        "model_alias": alias,
+                        "model_id": model_id,
+                        "chapter_id": cid,
+                        "request_sha256": req_fp,
+                        "status": "skipped_no_selected",
+                        "selected_tags": [],
+                        "response": {},
+                    },
+                )
+                continue
+            if max_requests is not None and sent >= max_requests:
+                print(f"Reached --max-requests={max_requests}; stopping cleanly.")
+                return 0, sent
+            if sent > 0:
+                time.sleep(pace)
+            body = {"model": model_id, "state": state, "fields": fields}
             status, payload, elapsed = _call_with_retry(EXTRACTIONS_URL, key, body)
             sent += 1
             record = {
                 "model_alias": alias,
                 "model_id": model_id,
                 "chapter_id": cid,
+                "request_sha256": req_fp,
                 "status": status,
                 "elapsed_s": round(elapsed, 3),
-                "selected_tags": sorted(selected),
+                "selected_tags": selected,
                 "response": payload,
             }
             _write_atomic(cache_path, record)
@@ -242,8 +264,8 @@ def run_extractions(
             )
             if status == 429:
                 print("Hit 429 rate limit; cached and stopping for resume.")
-                return 2
-    return 0
+                return 2, sent
+    return 0, sent
 
 
 def main() -> int:
@@ -265,13 +287,16 @@ def main() -> int:
 
     inputs = json.loads(INPUTS_PATH.read_text())
     aliases = list(MODELS.keys()) if args.model == "all" else [args.model]
+    remaining = args.max_requests
 
     if args.op in ("decisions", "all"):
-        rc = run_decisions(inputs, aliases, key, args.pace, args.max_requests)
+        rc, sent = run_decisions(inputs, aliases, key, args.pace, remaining)
         if rc != 0:
             return rc
+        if remaining is not None:
+            remaining = max(0, remaining - sent)
     if args.op in ("extractions", "all"):
-        rc = run_extractions(inputs, aliases, key, args.pace, args.threshold, args.max_requests)
+        rc, _ = run_extractions(inputs, aliases, key, args.pace, args.threshold, remaining)
         if rc != 0:
             return rc
     return 0

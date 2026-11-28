@@ -224,7 +224,7 @@ def score_model(
             continue
         ext_ok += 1
         state = _chapter_state(ch)
-        state_lower = state.lower()
+        transcript = ch["text"]
         answers = erec["response"].get("answers", {})
         for tid in erec.get("selected_tags", []):
             span_total += 1
@@ -232,7 +232,7 @@ def score_model(
             val = ans.get("value") if isinstance(ans, dict) else None
             if isinstance(val, str) and val.strip():
                 span_non_null += 1
-                if val.strip().lower() in state_lower:
+                if val.strip() in transcript:
                     span_verbatim += 1
                 sp = ans.get("span")
                 if isinstance(sp, list) and len(sp) == 2 and all(isinstance(x, int) for x in sp):

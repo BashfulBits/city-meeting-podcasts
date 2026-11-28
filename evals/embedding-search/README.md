@@ -43,17 +43,17 @@ compared against a lexical BM25 baseline modeling CityPods' current client-side 
 | Model / Baseline | Dim | Overall NDCG@10 | Overall R@10 | Overall MRR | Exact NDCG@10 | Paraphrased NDCG@10 | Cross-City Topic Overlap@3 |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `bm25_lexical` | — | **0.9445** | **1.0000** | 0.9271 | **1.0000** | **0.9048** | — |
-| `@cf/google/embeddinggemma-2` | 768 | 0.9433 | **1.0000** | **0.9313** | **1.0000** | 0.9028 | **0.3944** |
-| `@cf/google/embeddinggemma-2` | 256 | 0.9269 | **1.0000** | 0.9122 | **1.0000** | 0.8747 | **0.3944** |
-| `gemini-embedding-2` | 768 | 0.5597 | 0.9583 | 0.4425 | 0.7266 | 0.4404 | 0.3278 |
-| `gemini-embedding-2` | 256 | 0.3419 | 0.7083 | 0.2596 | 0.5000 | 0.2290 | 0.2833 |
+| `@cf/google/embeddinggemma-2` | 768 | 0.9433 | **1.0000** | **0.9313** | **1.0000** | 0.9028 | **0.4278** |
+| `@cf/google/embeddinggemma-2` | 256 | 0.9269 | **1.0000** | 0.9122 | **1.0000** | 0.8747 | 0.4167 |
+| `gemini-embedding-2` | 768 | 0.5597 | 0.9583 | 0.4425 | 0.7266 | 0.4404 | 0.3444 |
+| `gemini-embedding-2` | 256 | 0.3419 | 0.7083 | 0.2596 | 0.5000 | 0.2290 | 0.3111 |
 
 ### Key Retrieval Findings
 
 - **`@cf/google/embeddinggemma-2` matches BM25 and clearly outperforms `gemini-embedding-2`:**
   On ~10k-char (~2,000-token) municipal meeting chapters, Cloudflare's `embeddinggemma-2` achieved
   `100%` Recall@10 and `0.9433` NDCG@10 at 768 dims (`0.9313` MRR, slightly edging out BM25's
-  `0.9271`), plus `0.3944` cross-city topic overlap@3. Even truncated to **256 dims**, it kept
+  `0.9271`), plus `0.4278` cross-city topic overlap@3. Even truncated to **256 dims**, it kept
   `98.3%` of its 768-dim NDCG@10 (`0.9269`, `100%` Recall@10).
 - **`gemini-embedding-2` struggled on full-chapter text:** Despite `95.8%` Recall@10 at 768 dims,
   `gemini-embedding-2` ranked exact chapters much lower (`MRR = 0.4425`, `NDCG@10 = 0.5597`) and
@@ -102,8 +102,10 @@ Assuming ~25,000 historical meetings × ~25,000 transcript tokens/meeting = **~6
     improvement.
   - **Paid Batch API:** Avoids free-tier logging and TPM bottlenecks (pricing per Gemini API docs).
 - **Re-embedding Lock-In:** Vector spaces are incompatible across models (`embeddinggemma-2` vs
-  `gemini-embedding-2`) and dimensions. Any model switch requires re-embedding all 25k historical
-  meetings and rebuilding the entire index.
+  `gemini-embedding-2`) and across dimension changes that cannot be derived from retained vectors.
+  Any model switch requires re-embedding all 25k historical meetings and rebuilding the index;
+  deriving 256-dim vectors from retained 768-dim Matryoshka vectors avoids re-embedding but still
+  requires rebuilding the reduced index.
 
 ## How to Reproduce
 

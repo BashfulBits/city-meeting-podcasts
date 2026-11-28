@@ -627,8 +627,8 @@
         "non_null_values": 14,
         "span_offsets_present": 14,
         "exact_offset_matches": 14,
-        "verbatim_substring_matches": 14,
-        "verbatim_recovery_rate": 0.1573,
+        "verbatim_substring_matches": 13,
+        "verbatim_recovery_rate": 0.1461,
         "meets_95pct_gate": false
       },
       "prefilter_variant": {

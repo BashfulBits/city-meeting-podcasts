@@ -48,7 +48,7 @@ quotas were touched.
 | Agreement with current tagger (Jaccard / kappa) | 1.000 / 1.000 | 0.295 / 0.332 | 0.292 / 0.331 |
 | Mean input / output tokens per chapter | — | 7,158.3 / 38 | 7,158.3 / 38 |
 | Mean latency per chapter (`decisions`) | — | 0.782 s | **0.300 s** |
-| **Span recovery (`extractions` verbatim in state)** | — | **8.6% (5 / 58)** | **15.7% (14 / 89)** |
+| **Span recovery (`extractions` verbatim in transcript)** | — | **8.6% (5 / 58)** | **14.6% (13 / 89)** |
 | **Meets >= 95% span-recovery gate (#2675)?** | — | **No** | **No** |
 
 ### Why Span Recovery Failed
@@ -56,9 +56,8 @@ quotas were touched.
 OpenRouter `/api/alpha/decisions` accepts only `noul | choice | score | box` (not `locate`).
 Perplexity Decider's span-localization capability lives on `/api/alpha/extractions` (`fields` with
 `type: "text"`), which behaves as a short-entity extractive QA head rather than a topic-quote
-finder: it returned `"value": null` for 53/58 (`v1.3`) and 75/89 (`flash-v1.3`) selected tags. When
-it did return a non-null string, `span: [start, end]` offsets matched `state[start:end]` 100% of
-the time (5/5 and 14/14).
+finder: it returned `"value": null` for 53/58 (`v1.3`) and 75/89 (`flash-v1.3`) selected tags. `span: [start, end]` offsets matched `state[start:end]` 100% of the time (5/5 and 14/14, though
+1 `flash-v1.3` match was in the chapter title rather than transcript text).
 
 ### Pre-Filter Variant (38 Tags -> Shortlist Before Chat Tagger)
 
@@ -73,7 +72,7 @@ the time (5/5 and 14/14).
 
 - **Standalone tagger: DO NOT ADOPT.** Both models match or beat the raw current tagger's
   precision at equal recall (`0.650` / `0.639` vs `0.365`), but fail the mandatory `>= 95%`
-  evidence-span recovery gate (`8.6%` and `15.7%`).
+  evidence-span recovery gate (`8.6%` and `14.6%`).
 - **Pre-filter variant: PROMISING (secondary).** At `p >= 0.05` (`v1.3`) or `p >= 0.10`
   (`flash-v1.3`), a single 0.3–0.8s decision pass narrows 38 taxonomy tags down to ~7.7 tags
   (~80% taxonomy prompt reduction) at 98–100% gold recall before the chat tagger produces final

@@ -73,7 +73,7 @@
       },
       "cross_city_clustering": {
         "cross_city_neighbor_pairs": 180,
-        "topic_overlap_at_3": 0.3278
+        "topic_overlap_at_3": 0.3444
       },
       "index_size": {
         "sample_docs": 60,
@@ -134,7 +134,7 @@
       },
       "cross_city_clustering": {
         "cross_city_neighbor_pairs": 180,
-        "topic_overlap_at_3": 0.2833
+        "topic_overlap_at_3": 0.3111
       },
       "index_size": {
         "sample_docs": 60,
@@ -190,7 +190,7 @@
       },
       "cross_city_clustering": {
         "cross_city_neighbor_pairs": 180,
-        "topic_overlap_at_3": 0.3944
+        "topic_overlap_at_3": 0.4278
       },
       "index_size": {
         "sample_docs": 60,
@@ -246,7 +246,7 @@
       },
       "cross_city_clustering": {
         "cross_city_neighbor_pairs": 180,
-        "topic_overlap_at_3": 0.3944
+        "topic_overlap_at_3": 0.4167
       },
       "index_size": {
         "sample_docs": 60,
