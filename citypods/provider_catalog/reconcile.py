@@ -1952,18 +1952,19 @@ def reconcile(
                     )
                     continue
                 discovery_pending_on = memory.get("discovery_pending_on") if memory else None
+                prior_attempts = (canary_memory.get(f"{provider}/{model}") or {}).get(
+                    "measure_attempts"
+                )
                 canary_memory[f"{provider}/{model}"] = {
                     "verdict": result.verdict,
                     "on": today.isoformat(),
                     "method": method,
                     "structured_results": _evidence,
                 }
-                if memory and memory.get("measure_attempts"):
+                if prior_attempts:
                     # The daily health check rewrites this row; the try counter must survive it,
                     # or every model reads "try 2 of 4" forever and never spends its budget.
-                    canary_memory[f"{provider}/{model}"]["measure_attempts"] = memory[
-                        "measure_attempts"
-                    ]
+                    canary_memory[f"{provider}/{model}"]["measure_attempts"] = prior_attempts
                 if result.verdict != "proven":
                     # Report-safe note and status (never a body): why a route stays inconclusive.
                     canary_memory[f"{provider}/{model}"]["reason"] = result.reason
