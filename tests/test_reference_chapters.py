@@ -97,3 +97,13 @@ def test_label_scoring_binds_label_to_candidate():
     row["candidate"] = "a different candidate"
     with pytest.raises(ValueError, match="does not match"):
         score({row["id"]: row})
+
+
+def test_identity_without_source_chapters_uses_the_supplied_served_chapter():
+    ep = Episode(guid="a", title="Meeting", published=datetime.now(UTC), video_url="")
+    ep.chapters = [{"start": 80, "title": "Item 3A"}, {"start": 100, "title": "Item 3B"}]
+    # This supplied chapter has a source index that is not an index into the served list.
+    supplied = {"start": 80, "title": "Item 3A", "source_index": 1}
+    expected = chapter_id(ep, supplied, 0)
+    plain = Episode(guid="b", title="Meeting", published=datetime.now(UTC), video_url="")
+    assert chapter_id(plain, supplied, 0) == expected

@@ -72,6 +72,7 @@ def episode_public_chapters(
         for index, chapter in enumerate(canonical):
             overlay = ep.reference_chapter_overlays.get(chapter_id(ep, chapter, index))
             if isinstance(overlay, str) and overlay:
+                chapter["_provider_title"] = chapter.get("title")
                 chapter["title"] = overlay
             if not with_source_index:
                 chapter.pop("source_index", None)

@@ -4440,6 +4440,7 @@ class AgendaTextStage:
                         ep.links.pop("agenda_backup_artifact", None)
                         ep.links.pop("agenda_backup_artifact_key", None)
                         ep.agenda_backup_url = None
+                        ep.reference_chapter_overlays = {}
                     continue
                 ep.agenda_text_url = selected_url
                 ep.agenda_text_quality = quality

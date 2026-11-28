@@ -25,7 +25,7 @@ def reference_match(title: str) -> re.Match[str] | None:
 def resolve_reference_title(title: str, agenda_text: str) -> str | None:
     """Return a readable candidate only when every reference identifies one readable line.
 
-    A range or multipart chapter is left unresolved: it cannot safely be represented by one line.
+    A range is left unresolved: it cannot safely be represented by one line.
     Unique structural matches are candidates, not independently verified correct matches.
     """
     match = reference_match(title)

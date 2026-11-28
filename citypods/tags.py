@@ -781,9 +781,11 @@ def chapter_id(ep: Any, chapter: dict[str, Any], index: int) -> str:
     if not isinstance(lookup_index, int):
         lookup_index = index
     source = chapter
-    source_chapters = getattr(ep, "source_chapters", None) or getattr(ep, "chapters", None) or []
+    source_chapters = getattr(ep, "source_chapters", None) or []
     if 0 <= lookup_index < len(source_chapters) and isinstance(source_chapters[lookup_index], dict):
         source = source_chapters[lookup_index]
+    elif "_provider_title" in chapter:
+        source = dict(chapter, title=chapter["_provider_title"])
     payload = {
         "index": lookup_index,
         "start": source.get("start"),

@@ -1254,6 +1254,7 @@ def test_agenda_stage_retains_last_accepted_artifact_on_new_document_rejection(
     import citypods.stages as stages
 
     ep = _ep("g1")
+    ep.reference_chapter_overlays = {"ch": "Item 1 · Old agenda"}
     ep.links = {
         "agenda": "https://example.test/new-shell.pdf",
         "agenda_text_artifact": "https://cdn/old-agenda.txt",
@@ -1297,6 +1298,7 @@ def test_agenda_stage_retains_last_accepted_artifact_on_new_document_rejection(
     assert ep.agenda_backup_url == "https://cdn/old-backup.txt"
     assert ep.links["agenda_text_artifact_key"].endswith("agenda-old")
     assert ep.agenda_text_quality["status"] == "accepted"
+    assert ep.reference_chapter_overlays == {"ch": "Item 1 · Old agenda"}
     assert ep.agenda_text_quality["last_assessment"]["status"] == "rejected"
 
     # Backoff-skipped runs do not count, but a later actual assessment of the same replacement
@@ -2984,3 +2986,35 @@ def test_agenda_stage_reference_overlay_is_opt_in(tmp_path, monkeypatch, enabled
     AgendaTextStage().process(None, _city(), [ep], ctx)
     assert bool(ep.reference_chapter_overlays) is enabled
     assert ep.source_chapters == before
+
+
+def test_agenda_stage_withdrawal_clears_reference_overlays(tmp_path, monkeypatch):
+    import hashlib
+
+    import citypods.agenda_text as agenda_text
+    import citypods.http as http
+    import citypods.stages as stages
+
+    ep = _ep("g1")
+    url = "https://example.test/agenda.pdf"
+    ep.links = {"agenda": url, "agenda_text_artifact_key": "old-key"}
+    ep.agenda_text_url = url
+    ep.agenda_text_quality = {
+        "status": "accepted",
+        "source_url": url,
+        "document_hash": hashlib.sha256(b"shell").hexdigest(),
+    }
+    ep.reference_chapter_overlays = {"ch": "Item 1 · Old agenda"}
+    monkeypatch.setattr(http, "fetch_document_bytes", lambda *args, **kwargs: (b"shell", "pdf"))
+    monkeypatch.setattr(stages, "_validated_document_url", lambda city, value: value)
+    monkeypatch.setattr(
+        agenda_text,
+        "assess_agenda_document",
+        lambda *args, **kwargs: (
+            AgendaTextAssessment("", url, "pdf", "none", "rejected", "unknown", "ambiguous"),
+            [],
+        ),
+    )
+    AgendaTextStage().process(None, _city(), [ep], _ctx(tmp_path))
+    assert not ep.reference_chapter_overlays
+    assert "agenda_text_artifact_key" not in ep.links
