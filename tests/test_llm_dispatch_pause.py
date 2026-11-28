@@ -140,6 +140,42 @@ def test_a_probe_that_outlives_its_pause_is_contended_unless_renewed():
     assert not renewed.pause_expired and not renewed.contended
 
 
+def test_a_renew_that_times_out_is_contended_rather_than_fatal(monkeypatch):
+    """A ReadTimeout while re-arming must not abort the caller (2026-11-25 failed a provider-catalog
+    reconcile this way): the results are simply reported as contended and the pause expires on its
+    own Worker-side."""
+    import requests
+
+    import citypods.compute.llm_dispatch_pause as pause_mod
+
+    monkeypatch.setattr(pause_mod, "PAUSE_RETRY_WAITS_SECONDS", ())  # one request per arm
+
+    class _FlakyRenew(FakeSession):
+        def __init__(self) -> None:
+            super().__init__([0])
+            self.pauses = 0
+
+        def request(self, method, url, headers=None, json=None, timeout=None):
+            if url.endswith("dispatch:pause"):
+                self.pauses += 1
+                if self.pauses > 2:  # the initial arm and the pre-probe re-arm succeed
+                    self.calls.append((method, url, json, headers or {}))
+                    raise requests.ReadTimeout("worker slow")
+            return super().request(method, url, headers, json, timeout)
+
+    session = _FlakyRenew()
+    clock = FakeClock()
+    with paused(
+        Selection("global"), seconds=60, client=_client(session), sleep=clock.sleep, clock=clock
+    ) as outcome:
+        clock.now += 50
+        outcome.renew()  # must not raise
+    # Only `renew_failed` is set by the wrapper: `pause_expired` keeps its single meaning (the
+    # pause could have lapsed before the probe finished) and is still false at 50s of a 60s pause.
+    assert outcome.renew_failed and outcome.contended
+    assert not outcome.pause_expired
+
+
 def test_a_status_without_a_valid_in_flight_count_is_an_error_not_a_drain():
     for bad in (None, "0", -1, 1.5):
 

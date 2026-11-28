@@ -75,13 +75,15 @@ class PauseOutcome:
     in_flight_at_start: int
     waited_seconds: float
     pause_expired: bool = False
+    # A renew failed in transport, so the pause may have lapsed under the probe.
+    renew_failed: bool = False
     # Re-arms the pause for another full window; call it between steps of a long probe.
     renew: Callable[[], None] = field(default=lambda: None, repr=False, compare=False)
 
     @property
     def contended(self) -> bool:
         """Probe results may reflect production traffic, not the model alone."""
-        return not self.drained or self.pause_expired
+        return not self.drained or self.pause_expired or self.renew_failed
 
 
 @dataclass(frozen=True)
@@ -469,6 +471,27 @@ def paused(
 
     arm()
     outcome: PauseOutcome | None = None
+
+    def renew() -> None:
+        """Re-arm for another window, treating a transport failure as a contended result.
+
+        A ``ReadTimeout`` here used to abort the whole caller -- ``DispatchPauseError`` from
+        ``v2/dispatch:pause request failed: ReadTimeout`` failed a provider-catalog reconcile on
+        2026-11-25. The pause still expires Worker-side on its own, and a lapsed pause only means
+        production traffic may overlap the probe, which ``contended`` already reports.
+        """
+        try:
+            arm()
+        except DispatchPauseError as exc:
+            if outcome is not None:
+                # Only the renew's own state: ``pause_expired`` is computed once at block exit
+                # from the deadline actually armed, and keeps that single meaning.
+                outcome.renew_failed = True
+            print(
+                f"warning: pause renew failed ({exc}); treating results as contended",
+                file=sys.stderr,
+            )
+
     try:
         start = clock()
         in_flight = client.in_flight(selection)
@@ -485,7 +508,7 @@ def paused(
             drained=in_flight == 0,
             in_flight_at_start=first,
             waited_seconds=waited,
-            renew=arm,
+            renew=renew,
         )
         yield outcome
     finally:
