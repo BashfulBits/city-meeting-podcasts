@@ -15,6 +15,31 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Per-task LLM evaluation coverage inventory (GH#1852).** `evals/coverage.yml` maps every
+  `llm_lanes` purpose to a committed evaluation directory or a dated exemption, and
+  `tests/test_eval_coverage.py` fails a lane with neither. `review/11` now carries the
+  provenance-checked inventory and prioritized gap list: `chapter-agenda` is complete,
+  `chapter-locator`, the three `judge:*` roles and `remedy:p3` are partial, and
+  `topic-tags:tagger`, `r6-moments` and `interactive-classify` have no set yet. No shared
+  runner, new eval set, model call, lane edit or pipeline-version change.
+
+- **Permanent 404 minutes links no longer sit in `minutes-text-backoff` forever (#1727, #2804).**
+  `MinutesTextStage` now records `minutes_text_dead_url` (in the existing `minutes_text` record
+  block, additive) when a minutes URL answers HTTP 404/410 three times in a row. While
+  an episode still points at that URL the stage skips it and counts `minutes-link-dead` as a
+  quality state instead of a deferral; a changed URL retries at once. No stage version bump, so
+  nothing is re-fetched; UIDs, audio and existing records are untouched. This clears the
+  ~971 Addison episodes whose derived `agenda_publish.cfm` minutes links 404.
+
+- Swagit concat planning now measures each cached segment on the decoded clock instead of
+  trusting the mp4 header, which can overstate a truncated segment (Austin Parks 2009-11-24:
+  header 429.76 s, decoded 51.84 s). Short segments go through the GH#851 partial-source gate.
+  No planner version bump: only repair-flagged episodes re-plan.
+- A fresh audio-lane re-plan is no longer reverted by a non-audio lane's stale snapshot. Lanes
+  that do not own audio already kept remote's audio. They now also keep remote's timeline,
+  sources and chapters, so audio and the EDL it was rendered from stay together. Previously the
+  moments lane left Dallas Landmark a1de3377 with new audio under its old timeline.
+
 - Record a proposed, unadmitted route-scoped returned-name candidate (`glm-5.3-flash`) and its
   evidence for #2257; the identity gate is unchanged and the name stays held (#2257).
 
