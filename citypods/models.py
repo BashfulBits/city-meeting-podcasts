@@ -118,6 +118,12 @@ class Episode:
     minutes_text_url: str | None = None
     minutes_text_attempts: int = 0
     minutes_text_last_attempt: str | None = None
+    # Minutes URL that answered HTTP 404/410 repeatedly: a permanent miss, not an outage. While the
+    # episode still points at this URL the stage stops retrying; a changed URL retries immediately.
+    minutes_text_dead_url: str | None = None
+    # {"url": ..., "count": n}: consecutive 404/410 answers for that URL only (timeouts, OCR retries
+    # and storage failures never count toward declaring a link dead).
+    minutes_text_miss: dict = field(default_factory=dict)
     minutes_votes_url: str | None = None
     minutes_roster_url: str | None = None
     minutes_votes: list[dict] = field(default_factory=list)

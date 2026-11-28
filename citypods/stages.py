@@ -4762,6 +4762,11 @@ class MinutesTextStage:
                 if stored is not None:
                     cached_text, page_count, stored_method = stored
             now = datetime.now(UTC)
+            if ep.minutes_text_dead_url and ep.minutes_text_dead_url == minutes_url:
+                # Terminal: this exact URL has answered 404/410 repeatedly. Counted as a quality
+                # state (not a deferral) so it neither retries forever nor inflates the backlog.
+                stats.quality("minutes-link-dead")
+                continue
             if minutes_text_backoff_until(ep) and minutes_text_backoff_until(ep) > now:
                 stats.defer("minutes-text-backoff")
                 continue
@@ -4913,8 +4918,28 @@ class MinutesTextStage:
             except Exception as exc:
                 ep.minutes_text_attempts += 1
                 ep.minutes_text_last_attempt = now.isoformat()
-                stats.errors.append(f"{ep.uid or ep.guid}: {exc}")
+                if not _permanent_http_miss(exc):
+                    ep.minutes_text_miss = {}  # a non-404 failure breaks the consecutive run
+                else:
+                    prior = ep.minutes_text_miss or {}
+                    count = int(prior.get("count") or 0) if prior.get("url") == minutes_url else 0
+                    ep.minutes_text_miss = {"url": minutes_url, "count": count + 1}
+                if ep.minutes_text_miss.get("count", 0) >= MINUTES_DEAD_LINK_ATTEMPTS:
+                    ep.minutes_text_dead_url = minutes_url
+                    stats.quality("minutes-link-dead")
+                else:
+                    stats.errors.append(f"{ep.uid or ep.guid}: {exc}")
         return stats
+
+
+# Consecutive 404/410 answers for one URL before a minutes URL is declared dead. With the
+# 1-day-doubling backoff this is about a week of evidence, which absorbs a CMS that flaps.
+MINUTES_DEAD_LINK_ATTEMPTS = 3
+
+
+def _permanent_http_miss(exc: Exception) -> bool:
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    return status in (404, 410)
 
 
 def _previous_same_body(ep: Episode, episodes: list[Episode]) -> Episode | None:
