@@ -27,7 +27,10 @@ jobs:
       contents: read
       pages: read
       actions: write  # request the deploy run that publishes this index
-    runs-on: ubuntu-latest
+    # Pinned like ci.yml: `ubuntu-latest` is migrating to 26.04, and this is the longest-running
+    # job in the repo (successful builds take 21-140 min), so it has the largest window in which a
+    # runner can be reclaimed mid-build.
+    runs-on: ubuntu-24.04
     # 120-minute indexing budget (site_config search_index_budget_minutes) plus the render, setup,
     # checkpoint save and artifact upload around it. Kept well above the budget so the graceful
     # "deferred, retain prior index" exit always wins.

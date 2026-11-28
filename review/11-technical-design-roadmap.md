@@ -1334,6 +1334,37 @@ same interface.
 
 ---
 
+### Producer-lane runner reliability (2026-11-28)
+
+**Shipped.** A 4-day Actions audit (2026-11-24..28, 960 runs) found 21 of 26 `failure` runs were
+"The hosted runner lost communication with the server" in the five LLM producer lanes
+(`chapter-agenda`, `chapter-locator`, `tag`, `judge`, `moments`), plus `search` and one ASR shard.
+Every one died at 52-54 min (search 2h) against a 14-17 min normal pass, so they were hung, not
+slow, and GitHub discarded their logs. All five lanes block on dispatch pacing, so the fix bounds
+that wait rather than the lane window: `_run_policy_job_paced` leaves the handle deferred after
+`_PACING_WAIT_BUDGET_SECONDS` (600s default, **cumulative per lane purpose**) **for
+`PRODUCER_PURPOSES` only**, and the run exits; a live or interactive lane keeps pacing to its own
+deadline because its caller needs the result in that run. That exit is the documented producer
+contract ("enqueue and exit, never poll") and is what keeps `llm-deferred-sweep` at 128/128 green.
+A newly registered lane must also be classified producer-or-live: `validate_lane_classification`
+makes an unclassified lane a hard error instead of silently restoring unbounded pacing.
+
+Verification is one log line per LLM-capable run: `[llm] pacing summary: <purpose> waited=<n>s
+deferred=<n>`, from a run-wide registry keyed by purpose (each lane builds its own backend, so
+backend-local counters would miss the lanes that paced). Green producer runs should show waits and
+zero deferrals, or a deferral that ends the run in minutes rather than at 52.
+Chosen trade-off: a lane that would have placed work after 10-20 min of pacing now defers it to the
+hourly sweep instead of keeping a paid runner. Three smaller items ride along: a failed pause renew
+is contended rather than fatal (it failed a provider-catalog reconcile), the Beam deploy retries its
+apt-mirror-sensitive remote build, and `search.yml` is pinned to `ubuntu-24.04`.
+
+**Not done (follow-ups).** `search.yml` still renders and indexes in one 180-min job; sharding the
+index build (no current `search-index --shard`) would cut its runner-reclaim exposure further. A
+hard stall-exit for a run that stops making progress (the heartbeat already dumps thread stacks
+after 600s) is still only a design idea.
+
+---
+
 ## §6. Deferred backlog (ongoing)
 
 **Provider limit revalidation and burst/refill characterization — L2, #2264.**
