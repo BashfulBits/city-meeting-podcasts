@@ -2947,3 +2947,40 @@ def test_minutes_stage_keeps_a_staff_only_scan_eligible_for_ocr_after_a_retry(mo
     )
     assert stats.skipped == 1  # deferred: the member roll call still needs OCR
     assert ep.minutes_roster_status is None
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_agenda_stage_reference_overlay_is_opt_in(tmp_path, monkeypatch, enabled):
+    import citypods.agenda_text as agenda_text
+    import citypods.http as http
+    import citypods.stages as stages
+
+    ep = _ep("g1")
+    ep.links = {"agenda": "https://example.test/agenda.pdf"}
+    ep.source_chapters = [{"start": 1, "title": "Item 3A"}]
+    ep.reference_chapter_overlays = {"old": "stale title"}
+    before = [dict(ch) for ch in ep.source_chapters]
+    monkeypatch.setattr(http, "fetch_document_bytes", lambda *args, **kwargs: (b"agenda", "txt"))
+    monkeypatch.setattr(stages, "_validated_document_url", lambda city, url: url)
+    monkeypatch.setattr(
+        agenda_text,
+        "assess_agenda_document",
+        lambda *args, **kwargs: (
+            AgendaTextAssessment(
+                "3. Business\na. Election of Officers",
+                kwargs["source_url"],
+                "txt",
+                "native",
+                "accepted",
+                "agenda",
+                "complete",
+            ),
+            [],
+        ),
+    )
+    monkeypatch.setattr(stages, "_store_document", lambda *args, **kwargs: "https://cdn/agenda")
+    ctx = _ctx(tmp_path)
+    ctx.reference_chapter_overlays_enabled = enabled
+    AgendaTextStage().process(None, _city(), [ep], ctx)
+    assert bool(ep.reference_chapter_overlays) is enabled
+    assert ep.source_chapters == before

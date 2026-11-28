@@ -161,3 +161,13 @@ score is identical, and no previously valid episode became invalid.
 - Most invalid responses were validator false positives on grounded items (a composed display
   reference such as `4.A`, straight vs curly quote marks, page footers), and one bad item rejects
   the whole response; see the validator-repair recommendation on PR #1851.
+
+## Reference-only provider title candidates (#1855)
+
+Run `python scripts/eval_reference_chapters.py --sheet <path>` for the frozen main set only.
+The sheet contains candidate IDs, feed, body, provider title and proposed title; the UID and
+chapter index in each ID locate the source agenda in `manifest.json` and chapter in `gold.json`.
+An independent reviewer should set `correct` to `true` or `false`, leaving uncertain rows null.
+Run with `--labels <path>` to report per-feed precision over labeled candidates only. Unlabeled
+candidates have no measured precision. The checked-in sheet is unreviewed; this experiment makes
+no model calls and does not inspect the held-out split.

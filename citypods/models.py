@@ -138,6 +138,7 @@ class Episode:
     generated_agenda_candidates: dict = field(default_factory=dict)
     generated_chapters: list[dict] = field(default_factory=list)
     generated_chapters_spec_hash: str | None = None
+    reference_chapter_overlays: dict[str, str] = field(default_factory=dict)
     summary: str = ""
     # R6 moment candidates are additive and remain separate from the provider/legacy summary.
     moment_summary_candidates: list[dict] = field(default_factory=list)
