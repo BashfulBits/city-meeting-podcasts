@@ -115,6 +115,7 @@ from citypods.integrity import (
     REPAIR_TRANSCRIPT_REGENERATE,
     ensure_timeline_audio_repair_token,
     needs_timeline_audio_repair,
+    timeline_audio_integrity,
     timeline_audio_repair_token,
 )
 from citypods.known_text import provider_align_ineligible, provider_sections
@@ -739,6 +740,21 @@ def stage_output_pointer(name: str, ep: Episode) -> str | None:
     return None
 
 
+_TIMELINE_REPAIR_STAGE_ACTIONS: dict[str, tuple[str, ...]] = {
+    "timeline": (REPAIR_TIMELINE_REPLAN,),
+    "audio": (REPAIR_TIMELINE_REPLAN, REPAIR_AUDIO_REMATERIALIZE),
+}
+
+
+def _timeline_repair_cohort(stage_name: str, ep: Episode) -> str:
+    """The repair cohort marking ``ep`` for ``stage_name``, or ``""`` when it is not flagged."""
+    actions = _TIMELINE_REPAIR_STAGE_ACTIONS.get(stage_name)
+    if not actions or not any(needs_timeline_audio_repair(ep, action) for action in actions):
+        return ""
+    block = timeline_audio_integrity(ep)
+    return str(block.get("repair_cohort") or "unspecified")
+
+
 def stage_input_fingerprint(
     stage: EnrichmentStage | str,
     ep: Episode,
@@ -754,6 +770,14 @@ def stage_input_fingerprint(
     """
     name = stage if isinstance(stage, str) else stage.name
     common = {"uid": ep.uid or ep.guid, "provider": city.provider, "stage": name}
+    # An audit-persisted timeline repair flag is an input to the stages that consume it. Without
+    # it the stage looks clean (the flag never changed its other inputs), ``run_stages`` never
+    # hands the episode to ``process``, and the flag is never acted on. Keyed by the dispatch
+    # cohort so one dispatch re-processes once; only flagged episodes gain the key, so every
+    # unflagged episode keeps its existing fingerprint (no mass invalidation).
+    repair_cohort = _timeline_repair_cohort(name, ep)
+    if repair_cohort:
+        common["timeline_repair"] = repair_cohort
     if name in {"links", "agenda_text", "minutes_text"}:
         payload = {**common, "links": ep.links or {}, "video": ep.video_url}
     elif name == "chapters":

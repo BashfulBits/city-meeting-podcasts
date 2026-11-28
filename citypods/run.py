@@ -4471,6 +4471,11 @@ def build(
 ) -> list[CityResult]:
     """Run a build and always close a subprocess-backed compute backend."""
     compute_backend_holder: list[object] = []
+    # One CLI process is one run; start its pacing accounting clean so a reused process cannot
+    # carry a previous run's budget (and its summary) into this one.
+    from citypods.compute.llm import reset_pacing_stats
+
+    reset_pacing_stats()
     maintenance_lease: MaintenanceLease | CompositeMaintenanceLease | None = None
     if lane in {"chapter-agenda", "chapter-locator", "chapter"} and not dry_run:
         raw_lease_key = os.environ.get("CITYPODS_MAINTENANCE_LEASE_KEY")
@@ -4520,6 +4525,14 @@ def build(
     finally:
         if maintenance_lease is not None:
             maintenance_lease.release()
+        if compute_backend_holder:
+            # Cheap run-level verification of the producer pacing budget (2026-11-28): one line of
+            # per-purpose wait time and deferrals, so a producer run's log shows whether it paced
+            # and deferred instead of dying silently at 52 minutes. Read from the module registry,
+            # not a backend: each lane builds its own backend in a combined enrich run.
+            from citypods.compute.llm import pacing_summary
+
+            print(pacing_summary(), flush=True)
         for compute_backend in reversed(compute_backend_holder):
             close_compute = getattr(compute_backend, "close", None)
             if callable(close_compute):
