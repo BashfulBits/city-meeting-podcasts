@@ -115,6 +115,102 @@ def _probe_duration_url(
             return None
 
 
+def _decoded_segment_durations(
+    ep: Episode,
+    seg_objs: list[tuple[str, str]],
+    header_durations: list[float],
+    ctx,
+) -> tuple[list[float], str] | None:
+    """Return ``(durations, duration_basis)`` for the concat EDL, or ``None`` to defer.
+
+    Each segment is fetched through the run's source cache under the same
+    ``f"{uid}:{source_id}"`` key :meth:`~citypods.media.SourceCache.get_or_fetch_concat` uses, so
+    AudioStage renders from these exact local copies rather than downloading them again, then
+    measured with :func:`~citypods.silence.measure_decoded_duration` (the GH#702 decoded clock
+    ``SilencePlanner`` already plans on).
+
+    Header durations alone made the EDL claim audio a truncated upstream segment does not contain:
+    the render then came up short by exactly the missing span, every re-encode reproduced it, and
+    AudioStage's 50% source-cache truncation guard rejected the short copy and fell back to a live
+    multi-URL render that published it anyway (Austin Parks 2009-11-24: 9150.112s EDL vs 8772.192s
+    hosted). Planning on the decoded length keeps EDL, chapters and render on one clock.
+
+    Without a source cache or uid (unit/preview contexts) the header durations are returned under
+    the legacy ``stream-sample`` basis, unchanged from before.
+    """
+    from citypods.silence import (
+        _SOURCE_TRUNCATION_MIN_RATIO,
+        DEFER_PARTIAL_SOURCE,
+        _availability_profile,
+        _defer_timeline_plan,
+        _stamp_availability,
+        measure_decoded_duration,
+    )
+
+    cache = getattr(ctx, "source_cache", None)
+    uid = str(ep.uid or ep.guid or "")
+    if cache is None or not uid:
+        return header_durations, "stream-sample"
+
+    ffmpeg_binary = getattr(ctx.ffmpeg, "binary", "ffmpeg")
+    timeout = getattr(ctx.ffmpeg, "timeout_seconds", None)
+    threads = getattr(ctx.ffmpeg, "threads", None)
+    gate = getattr(ctx, "native_work_gate", None)
+    stop = getattr(ctx, "stop", None)
+    decoded: list[float] = []
+    for i, ((url, _title), header) in enumerate(zip(seg_objs, header_durations, strict=True)):
+        try:
+            local = cache.get_or_fetch(f"{uid}:s{i}", url)
+        except StopRequested:
+            return None
+        if local is None:
+            record_materialize_failure(ep, f"concat-cache:s{i}")
+            return None
+        acquired = False
+        if gate is not None:
+            acquired = gate.acquire(kind="audio", label=uid, stop=stop)
+            if not acquired:
+                return None  # budget/queue pressure: defer, not a source failure
+        try:
+            dur = measure_decoded_duration(
+                str(local), ffmpeg_binary, timeout=timeout, threads=threads
+            )
+        finally:
+            if acquired:
+                gate.release(kind="audio")
+        if dur is None or dur <= 0:
+            record_materialize_failure(ep, f"concat-decode:s{i}")
+            return None
+        if abs(dur - header) > 1.0:
+            print(
+                f"[enrich] concat segment decoded length differs from header "
+                f"uid={uid} segment=s{i} header={header:.3f}s decoded={dur:.3f}s",
+                flush=True,
+            )
+        decoded.append(dur)
+
+    # GH#851 partial-source gate, per segment: a decode far short of what the segment's own header
+    # advertises is either a transient truncated fetch or a genuinely incomplete upstream file.
+    # Only a second independent fetch reproducing it (confirmed_partial) may author a shorter EDL;
+    # until then defer, exactly as SilencePlanner does for a single-file source.
+    profile = _availability_profile(ctx)
+    short = [
+        f"s{i} decoded {dur:.1f}s of {header:.1f}s"
+        for i, (dur, header) in enumerate(zip(decoded, header_durations, strict=True))
+        if dur < _SOURCE_TRUNCATION_MIN_RATIO * header
+    ]
+    if short:
+        verdict = _stamp_availability(
+            ep, "partial", profile, reason="concat segment short: " + "; ".join(short)
+        )
+        if verdict is None or not verdict.is_confirmed_partial():
+            _defer_timeline_plan(ep, DEFER_PARTIAL_SOURCE, failure_code="timeline-partial-source")
+            return None
+    else:
+        _stamp_availability(ep, "playable", profile)
+    return decoded, "decoded"
+
+
 class SwagitConcatPlanner:
     """TimelinePlanner that materializes legacy multi-segment Swagit meetings (#122).
 
@@ -191,6 +287,14 @@ class SwagitConcatPlanner:
                 return None  # probe failed → defer; backoff handles retry
             durations.append(dur)
 
+        # The header probe above only proves each segment is reachable and well-formed; it is not
+        # the segment's playable length. Re-measure on the decoded sample clock from the run's
+        # source cache (the same local copies AudioStage's concat render reuses).
+        decoded = _decoded_segment_durations(ep, seg_objs, durations, ctx)
+        if decoded is None:
+            return None
+        durations, duration_basis = decoded
+
         sources = [
             SourceMedia(
                 id=f"s{i}",
@@ -199,7 +303,7 @@ class SwagitConcatPlanner:
                 media_kind="direct",
                 duration=dur,
                 watch_url=(ep.links or {}).get("canonical_video"),
-                duration_basis="stream-sample",
+                duration_basis=duration_basis,
             )
             for i, ((url, _), dur) in enumerate(zip(seg_objs, durations, strict=True))
         ]
