@@ -2127,6 +2127,46 @@ def test_poll_batch_retires_consumed_jobs_after_deleting_their_b2_objects():
     assert storage.get_bytes("payloads/pending/request.json") is not None
 
 
+def test_failed_job_retired_only_after_marker_persisted():
+    """P6: a failed job's payload and row go only after the sweep's failure marker is durable."""
+    from citypods.compute.llm import LLMDispatchTerminalError
+
+    storage = MockStorage()
+    storage.put_cas("payloads/f/request.json", b"{}", "application/json")
+    calls = []
+
+    def _retire(_url, json=None, **_kw):
+        calls.append(json["items"])
+        return _mock_response(status_code=200, json_data={"retired": ["f"], "ignored": []})
+
+    session = MagicMock()
+    session.post.side_effect = _router({":retire-batch": _retire})
+    backend = LiteLLMBackend(
+        LLMBackendConfig(
+            model="gemini/gemini-3-flash-preview",
+            dispatch_v2_url="https://dispatch-v2.example.com",
+        ),
+        http_session=session,
+        storage=storage,
+    )
+    handle = JobHandle(task="tag", recipe_hash="r-f", backend="llm-dispatch-v2", ref="f")
+    error = LLMDispatchTerminalError("failed", payload_key="payloads/f/request.json")
+
+    assert backend.retire_failed_dispatched(storage, handle, error) is False
+    assert calls == [] and storage.get_bytes("payloads/f/request.json") is not None
+
+    error.marker_persisted = True
+    assert backend.retire_failed_dispatched(storage, handle, error) is True
+    assert calls == [[{"id": "f", "state": "failed", "payload_key": "payloads/f/request.json"}]]
+    assert storage.get_bytes("payloads/f/request.json") is None
+
+    # An older Worker reports no payload key for a failed job: nothing is deleted or retired.
+    legacy = LLMDispatchTerminalError("failed")
+    legacy.marker_persisted = True
+    assert backend.retire_failed_dispatched(storage, handle, legacy) is False
+    assert len(calls) == 1
+
+
 def test_client_retire_can_be_disabled():
     config = LLMBackendConfig(
         model="gemini/gemini-3-flash-preview",

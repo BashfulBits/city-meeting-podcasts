@@ -327,9 +327,14 @@ class LLMDispatchTerminalError(LLMBackendError):
         terminal_reason: str | None = None,
         terminal_catalog_digest: str | None = None,
         diagnostic: dict[str, Any] | None = None,
+        payload_key: str | None = None,
     ) -> None:
         super().__init__(message)
         self.diagnostic = diagnostic or {}
+        # The failed row's payload key, for consumption-based retirement (P6). Never persisted.
+        self.payload_key = payload_key if isinstance(payload_key, str) and payload_key else None
+        # Set by the sweep once a durable failure marker exists, which is what permits retiring.
+        self.marker_persisted = False
         # Unknown future reasons retain generic failure semantics. A structural disposition
         # requires both recognized metadata and a nonempty catalog identity.
         self.terminal_reason = (
@@ -2900,6 +2905,7 @@ class LiteLLMBackend(Backend):
                     terminal_reason=st.get("terminal_reason"),
                     terminal_catalog_digest=st.get("terminal_catalog_digest"),
                     diagnostic=st.get("terminal_diagnostic"),
+                    payload_key=st.get("payload_key"),
                 )
             else:
                 results[h.ref] = None
@@ -3020,14 +3026,60 @@ class LiteLLMBackend(Backend):
         headers = {"content-type": "application/json"}
         if self.config.dispatch_v2_auth_token:
             headers["authorization"] = f"Bearer {self.config.dispatch_v2_auth_token}"
+        retired = self._post_retire_items(
+            [{"id": ref, "result_key": key} for ref, key in deleted], headers
+        )
+        _emit_v2_dispatch_event(
+            "retire-batch", batch_size=len(consumed), deleted=len(deleted), retired=len(retired)
+        )
+        return retired
+
+    def retire_failed_dispatched(self, storage, handle: JobHandle, error: Exception) -> bool:
+        """Retire a failed v2 job by consumption (P6). Best-effort; True once the row is gone.
+
+        Call only after the terminal failure is durably recorded client-side (the sweep's failure
+        marker, written before the pending handle is deleted). Deletes the failed row's B2
+        payload, then asks the coordinator to delete the row only while it is still ``failed``
+        with that same ``payload_key``. Anything else -- no payload key from an older Worker, a
+        delete failure, a superseded row -- falls back to the Worker's age-based cleanup.
+        Schema correction re-reads *completed* results only, so it is unaffected; the failure
+        itself stays visible in the marker, ``route_failures`` and the AI Gateway log.
+        """
+        payload_key = getattr(error, "payload_key", None)
+        if (
+            not getattr(error, "marker_persisted", False)
+            or handle.backend != "llm-dispatch-v2"
+            or not payload_key
+            or not self.config.dispatch_v2_client_retire
+            or not self.config.dispatch_v2_url
+            or storage is None
+            or not hasattr(storage, "delete")
+        ):
+            return False
+        try:
+            storage.delete(payload_key)
+        except Exception:  # noqa: BLE001 -- leave this job to the Worker's cleanup
+            return False
+        headers = {"content-type": "application/json"}
+        if self.config.dispatch_v2_auth_token:
+            headers["authorization"] = f"Bearer {self.config.dispatch_v2_auth_token}"
+        retired = self._post_retire_items(
+            [{"id": handle.ref, "state": "failed", "payload_key": payload_key}], headers
+        )
+        _emit_v2_dispatch_event(
+            "retire-batch", batch_size=1, deleted=1, retired=len(retired), state="failed"
+        )
+        return handle.ref in retired
+
+    def _post_retire_items(self, items: list[dict[str, str]], headers: dict[str, str]) -> set[str]:
         url = urljoin(self.config.dispatch_v2_url.rstrip("/") + "/", "v2/jobs:retire-batch")
         retired: set[str] = set()
-        for start in range(0, len(deleted), _WORKER_BATCH_LIMIT):
-            chunk = deleted[start : start + _WORKER_BATCH_LIMIT]
+        for start in range(0, len(items), _WORKER_BATCH_LIMIT):
+            chunk = items[start : start + _WORKER_BATCH_LIMIT]
             try:
                 response = self._session.post(
                     url,
-                    json={"items": [{"id": ref, "result_key": key} for ref, key in chunk]},
+                    json={"items": chunk},
                     headers=headers,
                     timeout=self.config.timeout_seconds,
                 )
@@ -3041,11 +3093,8 @@ class LiteLLMBackend(Backend):
             reported = body.get("retired") if isinstance(body, dict) else None
             if not isinstance(reported, list):
                 continue
-            sent = {ref for ref, _key in chunk}
+            sent = {item["id"] for item in chunk}
             retired.update(ref for ref in reported if isinstance(ref, str) and ref in sent)
-        _emit_v2_dispatch_event(
-            "retire-batch", batch_size=len(consumed), deleted=len(deleted), retired=len(retired)
-        )
         return retired
 
     def _ack_batch(self, refs: Sequence[str]) -> None:

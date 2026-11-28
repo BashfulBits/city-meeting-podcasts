@@ -156,6 +156,59 @@ export class MeasureDO extends LLMSchedulerDO {
     return summarize(out, n);
   }
 
+  /** P6: n jobs that end `failed` (a 400 request defect), then the consumed-failure retirement
+   * (`retire=1`, the sweep's path after it records the marker) or the age-based fallback
+   * (ack is refused for failed jobs: purge_pending transition + confirmPurge). */
+  async measureFailed({ n = 20, retire = false }) {
+    this._getSql();
+    const t0 = Date.now();
+    await this.claimDispatchWindow(t0, 30); this._take();
+    await this.enqueueBatch(Array.from({ length: n }, (_, i) => job(i, "chapter-agenda", NEMOTRON)));
+    const out = { enqueue: this._take() };
+    let now = t0 + 61_000;
+    const ids = new Set();
+    out.claim = { w: 0 }; out.complete = { w: 0 };
+    for (let tick = 0; tick < 400 && ids.size < n; tick += 1, now += 61_000) {
+      const plan = await this.claimDispatchWindow(now, 30);
+      out.claim.w += this._take().w;
+      if (!plan.jobs?.length) continue;
+      await this.completeBatch(plan.bundle_id, plan.execution_token, plan.jobs.map((j) => {
+        ids.add(j.id);
+        return {
+          job_id: j.id, lease_token: j.lease_token, attempt_id: crypto.randomUUID(),
+          planned_at: j.not_before_at, actual_start_at: now + 100, actual_end_at: now + 5000,
+          outcome: "terminal_error", provider_status_code: 400, failure_class: "request_defect",
+        };
+      }));
+      out.complete.w += this._take().w;
+    }
+    const polled = await this.pollBatch([...ids]);
+    out.poll = this._take();
+    const failed = polled.statuses.filter((s) => s.state === "failed");
+    out.failed_jobs = failed.length;
+    if (retire) {
+      await this.retireConsumed(failed.map((s) => ({ id: s.id, state: "failed", payload_key: s.payload_key })));
+      out.retire = this._take();
+    } else {
+      let purged = 0, rounds = 0;
+      // Age the failed rows past COMPLETED_RETENTION_DAYS (setup, not measured).
+      this.sql.exec("UPDATE jobs SET updated_at = 1 WHERE state = 'failed'"); this._take();
+      out.purge = { purgePendingBatchW: 0, confirmPurgeW: 0 };
+      while (purged < ids.size && rounds < 100) {
+        rounds += 1;
+        const pending = await this.purgePendingBatch(15);
+        out.purge.purgePendingBatchW += this._take().w;
+        const pj = (pending.jobs || []).map((j) => j.id);
+        if (pj.length === 0) break;
+        await this.confirmPurge(pj);
+        out.purge.confirmPurgeW += this._take().w;
+        purged += pj.length;
+      }
+    }
+    out.prune_w = this._measurePrune(now);
+    return summarize(out, n);
+  }
+
   async measureRetry() {
     // One job, one retryable 5xx then success: the extra cost of a retried attempt.
     this._getSql();
@@ -434,6 +487,9 @@ export default {
     if (url.pathname === "/manual-context") return Response.json(await stub.measureManualContext());
     if (url.pathname === "/schema") return Response.json(await stub.measureSchema());
     if (url.pathname === "/accounting") return Response.json(await stub.measureAccounting());
+    if (url.pathname === "/failed") return Response.json(await stub.measureFailed({
+      n: Number(url.searchParams.get("n") || 20), retire: url.searchParams.get("retire") === "1",
+    }));
     if (url.pathname === "/retry") return Response.json(await stub.measureRetry());
     if (url.pathname === "/r429") return Response.json(await stub.measure429());
     if (url.pathname === "/ingress") return Response.json(await stub.measureIngress({

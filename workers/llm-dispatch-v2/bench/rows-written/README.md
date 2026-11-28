@@ -13,6 +13,7 @@ npx wrangler@4 dev --local --port 8799 -c bench/rows-written/wrangler.jsonc
 curl -s "http://127.0.0.1:8799/?name=run1&n=60&retire=1"   # full lifecycle, 60 one-model jobs, client retire
 curl -s "http://127.0.0.1:8799/?name=run2&n=60"            # same, ack + scheduled-cleanup path
 curl -s "http://127.0.0.1:8799/?name=run3&n=30&bundle=1"   # one-job bundles (per-bundle vs per-job split)
+curl -s "http://127.0.0.1:8799/failed?name=run8&n=20&retire=1" # failed jobs retired by consumption (omit retire=1 for the fallback)
 curl -s "http://127.0.0.1:8799/retry?name=run4"            # a retried (requeued) attempt
 curl -s "http://127.0.0.1:8799/r429?name=run5"             # an in-lease 429 retry authorization
 curl -s "http://127.0.0.1:8799/ingress?name=run6&purpose=chapter-locator&models=gemini/gemini-3.5-flash-lite,deepseek/deepseek-v4-pro,moonshotai/kimi-k3&n=200"
@@ -155,6 +156,16 @@ bundle delete (1): claim 312 -> 267 and completion 303 -> 288 over 15 bundles. A
 outcome now costs 1 row (idle tick 0.2 -> 0.1), and a one-job requeue costs 9 + 10 instead of
 12 + 12. `ROWS_PER_BUNDLE` falls from 8 to 4 and `ROWS_PER_LEASE_WORST` from 21 to 20.
 The table is dropped at migration after its active bundles are copied, which bills one row.
+
+### P5 + P6 (#1844, 2026-11-28)
+
+Idle ticks: the review/57 recovery telemetry had made every idle tick write the scheduler row
+again (`idle_tick_w` 1.0 over 20 ticks); idle recovery checks are now held and persisted with the
+claim outcome every ten minutes: 0.15 (3 rows in 20 ticks). Failed jobs (`/failed?n=20`): retired
+by consumption (`retire=1`) 20.15 lifecycle / 20.5 total per job; the age-based fallback 22.3 /
+22.65 (purge_pending transition 42 + confirmPurge 22 + accounting over 20 jobs against 21 for the
+retire). First-try one-model jobs are unchanged: 16.28 lifecycle / 16.35 total (retire) and
+18.35 / 18.42 (ack + cleanup); a retried attempt is 13 (claim) + 11 (requeue) for a one-job bundle.
 
 ### Where this leaves a job (2026-10-07)
 

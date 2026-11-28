@@ -497,6 +497,12 @@ def main(argv: list[str] | None = None) -> int:
             storage, target_snapshot, handle, exc, structural=exc.structural
         )
         recovered_terminal_failures += 1
+        retire_failed = getattr(backend, "retire_failed_dispatched", None)
+        if retire_failed is not None:
+            try:
+                retire_failed(storage, handle, exc)
+            except Exception:  # noqa: BLE001 -- best effort; the Worker's cleanup is the fallback
+                pass
         disposition = (
             "structurally blocked; awaiting eligible route or rebatching"
             if exc.structural

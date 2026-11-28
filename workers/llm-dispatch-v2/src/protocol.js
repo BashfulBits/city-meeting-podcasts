@@ -167,7 +167,9 @@ export function validateResolveUnknownBatchRequest(body) {
 
 /**
  * `POST /v2/jobs:retire-batch` -- `{items: [{id, result_key}]}`: completed jobs the caller has
- * durably consumed and whose B2 objects it has already deleted (see retireConsumed).
+ * durably consumed and whose B2 objects it has already deleted (see retireConsumed). An item
+ * `{id, state: "failed", payload_key}` retires a failed job whose terminal failure the caller has
+ * durably recorded and whose payload it has already deleted.
  */
 export function validateRetireBatchRequest(body, maxBatchSize = 1000) {
   if (!body || typeof body !== "object" || !Array.isArray(body.items)) {
@@ -190,13 +192,15 @@ export function validateRetireBatchRequest(body, maxBatchSize = 1000) {
       typeof item !== "object" ||
       typeof item.id !== "string" ||
       !item.id.trim() ||
-      typeof item.result_key !== "string" ||
-      !item.result_key.trim()
+      !(item.state === "failed"
+        ? typeof item.payload_key === "string" && item.payload_key.trim()
+        : item.state === undefined && typeof item.result_key === "string" && item.result_key.trim())
     ) {
       return {
         valid: false,
         error: "invalid_request",
-        detail: `items[${i}] must have non-empty string 'id' and 'result_key'`,
+        detail: `items[${i}] must have a non-empty string 'id' and either 'result_key' ` +
+          "(completed) or state 'failed' with 'payload_key'",
       };
     }
   }
