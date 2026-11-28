@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 60,
+    "routes_count": 61,
     "providers_count": 13,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
@@ -2323,6 +2323,36 @@
       "reset_timezone": "UTC",
       "provider_rpm": 35,
       "provider_concurrency": 4
+    },
+    {
+      "route_id": "gemini_gemini_flash_lite_latest",
+      "model": "gemini/gemini-flash-lite-latest",
+      "provider": "gemini",
+      "upstream_model": "gemini-flash-lite-latest",
+      "account_id": "project_primary",
+      "input_context_limit": 1048576,
+      "hard_input_ceiling": 127473,
+      "structured_output_method": "json_schema",
+      "structured_output_verified_on": "2026-11-28",
+      "rpm": 1,
+      "concurrency": 1,
+      "free": true,
+      "response_timeout_seconds": 720,
+      "output_context_limit": 65536,
+      "structured_output_method_source": "route",
+      "structured_output_response_format": "json_schema",
+      "structured_output_include_schema_in_prompt": false,
+      "structured_output_schema_strip_keys": [],
+      "transports": [
+        "direct"
+      ],
+      "direct_model": "gemini/gemini-flash-lite-latest",
+      "api_base": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "ai_gateway_slug": "google-ai-studio",
+      "ai_gateway_chat_path": "/v1beta/openai/chat/completions",
+      "chat_path": "/chat/completions",
+      "api_key_env": "GEMINI_API_KEY",
+      "reset_timezone": "America/Los_Angeles"
     }
   ]
 }
