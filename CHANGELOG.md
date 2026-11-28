@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Record a proposed, unadmitted route-scoped returned-name candidate (`glm-5.3-flash`) and its
+  evidence for #2257; the identity gate is unchanged and the name stays held (#2257).
+
 - Provider catalog (#2554): the daily health check no longer erases a candidate's automatic-try
   counter (every model read "try 2 of 4" forever and never spent its budget); a 429 after a
   verified input admission is retried once, not seven times (~45 min/day of identical ~500k-token
