@@ -806,11 +806,9 @@ def parse_site_lanes(
     raw_site: Mapping[str, Any], *, tuning_path: str | Path
 ) -> dict[str, LaneConfig]:
     """Parse ``llm_lanes`` from a whole site config, splitting reservations by ratio."""
-    lanes = parse_lanes(
+    return parse_lanes(
         raw_site.get("llm_lanes"), budget=resolve_lane_budget(raw_site, tuning_path=tuning_path)
     )
-    validate_lane_classification(lanes)
-    return lanes
 
 
 _CACHE: dict[str, dict[str, LaneConfig]] = {}
@@ -852,6 +850,12 @@ def load_lanes(*, path: str | Path = DEFAULT_SITE_CONFIG_PATH) -> dict[str, Lane
 
     raw = yaml.safe_load(Path(key).read_text()) or {}
     lanes = parse_site_lanes(raw, tuning_path=tuning_path_for(key))
+    if Path(key).resolve() == DEFAULT_SITE_CONFIG_PATH.resolve():
+        # Classification is a property of the COMMITTED registry, so it is enforced here rather
+        # than in `parse_site_lanes`: callers and tests parse synthetic lane sets (a lone "lane",
+        # "a"/"b") that are not the repository's lane registry and must not be held to it. Every
+        # pipeline caller reaches the committed file through this function.
+        validate_lane_classification(lanes)
     with _CACHE_LOCK:
         _CACHE[key] = lanes
     return lanes
