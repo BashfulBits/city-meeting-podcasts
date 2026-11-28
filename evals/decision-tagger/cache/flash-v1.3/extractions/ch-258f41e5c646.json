@@ -1,0 +1,53 @@
+{
+  "chapter_id": "ch-258f41e5c646",
+  "elapsed_s": 0.283,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "affordable-housing": {
+        "confidence": 0.9963818788528442,
+        "span": [
+          7370,
+          7486
+        ],
+        "type": "text",
+        "value": "20% of the total units are affordable to 80% area median family income, and they would be de-restricted for 15 years"
+      },
+      "debt-bonds-tif-subsidies": {
+        "type": "text",
+        "value": null
+      },
+      "housing-supply": {
+        "type": "text",
+        "value": null
+      },
+      "infill-redevelopment": {
+        "type": "text",
+        "value": null
+      },
+      "neighborhood-planning": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893343-UQcHehYaB097MVXTJex2",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2719,
+      "output_tokens": 5,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "affordable-housing",
+    "debt-bonds-tif-subsidies",
+    "housing-supply",
+    "infill-redevelopment",
+    "neighborhood-planning"
+  ],
+  "status": 200
+}

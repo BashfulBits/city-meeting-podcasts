@@ -1,0 +1,43 @@
+{
+  "chapter_id": "ch-5d41b563bc4f",
+  "elapsed_s": 0.214,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "annexation-outward-expansion": {
+        "type": "text",
+        "value": null
+      },
+      "neighborhood-engagement": {
+        "type": "text",
+        "value": null
+      },
+      "neighborhood-planning": {
+        "type": "text",
+        "value": null
+      },
+      "rezoning": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893309-5nK8SxFC9YFqnyUnxS4y",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 554,
+      "output_tokens": 4,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "annexation-outward-expansion",
+    "neighborhood-engagement",
+    "neighborhood-planning",
+    "rezoning"
+  ],
+  "status": 200
+}

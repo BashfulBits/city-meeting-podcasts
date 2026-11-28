@@ -1,0 +1,33 @@
+{
+  "chapter_id": "ch-2899aab6d5fb",
+  "elapsed_s": 1.265,
+  "model_alias": "v1.3",
+  "model_id": "perplexity/pplx-decider-v1.3:free",
+  "response": {
+    "answers": {
+      "neighborhood-planning": {
+        "type": "text",
+        "value": null
+      },
+      "zoning-reform": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893250-eeiNyqTHWNirZsy96vW1",
+    "model": "perplexity/pplx-decider-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2449,
+      "output_tokens": 2,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "neighborhood-planning",
+    "zoning-reform"
+  ],
+  "status": 200
+}

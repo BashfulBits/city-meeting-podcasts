@@ -1,0 +1,48 @@
+{
+  "chapter_id": "ch-4a96efd7d15f",
+  "elapsed_s": 0.239,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "housing-supply": {
+        "type": "text",
+        "value": null
+      },
+      "infill-redevelopment": {
+        "confidence": 0.8485280871391296,
+        "span": [
+          8631,
+          8667
+        ],
+        "type": "text",
+        "value": "it's an exemplary project for infill"
+      },
+      "neighborhood-planning": {
+        "type": "text",
+        "value": null
+      },
+      "rezoning": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893305-LAcVMOE43YYpzu41LoHP",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2570,
+      "output_tokens": 4,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "housing-supply",
+    "infill-redevelopment",
+    "neighborhood-planning",
+    "rezoning"
+  ],
+  "status": 200
+}

@@ -1,0 +1,38 @@
+{
+  "chapter_id": "ch-6461f8243de5",
+  "elapsed_s": 0.188,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "parks-recreation": {
+        "type": "text",
+        "value": null
+      },
+      "placemaking-public-space": {
+        "type": "text",
+        "value": null
+      },
+      "public-art-culture": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893364-lPBOXpkI3dHf3oTiYGLd",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2183,
+      "output_tokens": 3,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "parks-recreation",
+    "placemaking-public-space",
+    "public-art-culture"
+  ],
+  "status": 200
+}
