@@ -15,6 +15,15 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- The feed-health audit's GH#849 served-duration self-heal now writes the top-level
+  `served_duration_seconds` as well as the legacy `audio.duration_served`. The top-level field
+  wins on read, and lane merges re-derive the legacy field from it. Healing only the legacy field
+  was a no-op that the next merge reverted, so a probed `--persist-timeline-integrity` pass never
+  cleared a stale value and the no-probe `timeline-duration-mismatch` /
+  `timeline-short-coverage` checks re-filed it every day. Denton Public Utilities Board 3ebb6a9a
+  hit this: the hosted audio probes at 4006.614 s, matching its EDL, but the record was stuck at
+  4009.972 s.
+
 - **Compile-constraints behaviour tests no longer fail off Linux/amd64.** The linux/amd64 target
   gate added to `scripts/compile_constraints.sh` (GLiDE GPU runtime lock, #2846 series) exits before
   the timeout/retry logic, so `tests/test_ci_install_ffmpeg_libs.py`'s two
