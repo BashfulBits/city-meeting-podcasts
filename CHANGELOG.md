@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Prepare default-off reference-only chapter title overlays and an offline main-set labeling
+  scorer. Provider chapters remain unchanged; no LLM calls, backfill, or pipeline-version bump.
+
 - **Per-task LLM evaluation coverage inventory (GH#1852).** `evals/coverage.yml` maps every
   `llm_lanes` purpose to a committed evaluation directory or a dated exemption, and
   `tests/test_eval_coverage.py` fails a lane with neither. `review/11` now carries the
