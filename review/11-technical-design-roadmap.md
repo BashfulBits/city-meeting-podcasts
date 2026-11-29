@@ -1435,6 +1435,9 @@ after 600s) is still only a design idea.
 Periodic cap/throughput verification, exact quota scopes, production daily/monthly evidence,
 provider-canonical re-check and dispatcher feedback/parity are future work. This must not block
 review/48 route additions/removals or its bounded discovery-time request-cap search.
+**2026-11-29:** bounded L3 design in review/54 §8.16 maps what §8.14/review/55/rate sampling already cover and
+recommends keeping active burst/refill probing Deferred; optional no-spend steps (passive snapshot,
+provenance sidecar) wait for maintainer priority and activation approval.
 
 **Replace WhisperX alignment with the in-repo MMS_FA CTC aligner — low priority, #2318.**
 WhisperX 3.8.x pins `torch~=2.8.0`, which blocks the torch security fixes and ASR Python 3.14

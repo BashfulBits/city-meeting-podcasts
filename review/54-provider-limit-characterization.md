@@ -3,7 +3,8 @@
 **Status: §8.14 (configured-route input/output cap re-measurement) is implemented (approved L3
 2026-11-21; first live run is the next Monday weekly run); the rest of this document stays
 Deferred, L2; §8.15 (one quota authority, #2249) is an L2 design
-only.** Tracking issue:
+only. §8.16 (2026-11-29) is the bounded L3 design for the remaining gap and recommends keeping
+active probing Deferred.** Tracking issue:
 [#2264](https://github.com/BashfulBits/city-meeting-podcasts/issues/2264).
 
 **Maintainer scope correction — 2026-10-11.** Review/48 remains new-route discovery,
@@ -553,6 +554,129 @@ bound is per call, not for the sequence), route A removes the need for §8.15.D 
 cutover entirely. If it is not, build route B. Route A also still needs step 1 of §8.15.B (which
 pools are shared) for any caller that keeps calling a provider directly, and §8.15.C's per-pool
 counting if it does.
+
+## 8.16 Recurring provider-limit maintenance: remaining gap and recommendation — L3 design, 2026-11-29
+
+**Status: design only. Recommendation: keep the active-probing part Deferred (do nothing now).**
+No live call, quota or config change, or deployment is authorized by this section. Building any
+step below needs the maintainer's priority and an explicit activation approval, as #2264 requires.
+Facts below are from the code and docs at `main` 153df212; items marked *(verify)* were read from
+the code path and not re-run.
+
+### 8.16.A What is already covered
+
+| Concern from #2264 | Covered by | State |
+|---|---|---|
+| Verify/refine request caps (input, output) of configured routes | §8.14 weekly re-measure plus the daily slice (≤10% of a provider's request limit); raises in one session, reductions on two days; `/apply`; producer-review issue per reduction; cheap confirm; 28-day cadence | Shipped, running. #2554 fixes (PR #2853: try counter, 429 loop after an admission, output axis, Gemini totals) removed the stalls that starved it |
+| Learn input limits from real traffic | review/55 `routes.input_accepted_max` / `input_rejected_min` (7-day expiry), admission skips, size-rejection overflow to a sibling route | Shipped. Runtime authority between config changes |
+| Established-route output canary (#2222) | §8.14 output axis | Shipped; superseded |
+| RPM/TPM/RPD of configured routes | Weekly rate sampling and typed 429s: `rate_observations`, `configured_limit_changes`, `rate_edit_plan`, `early_rate_routes` (≥3 own_rpm/own_tpm/unknown_429 failures in a UTC day schedules a check). Offers go through `/apply`. Sampling runs only at a configured pace ≤1 rpm on a route that already succeeded *(verify)* | Shipped, conservative |
+| Runtime adaptation to quota | Worker cooldowns on 429, per-minute reservation, `control.reserve` for canaries and measurement | Shipped; stays the baseline |
+| One quota authority | §8.15 route A (interactive callers queue at priority 0; measuring stays direct under the dispatch pause) | Shipped |
+| Provider-canonical vs empirical | `next_constraint_probe` reports `provider_recheck_required` and never replaces a declared value (offline; §8.13.D) | Logic only. No schema, no re-fetch |
+
+**True remaining gap**, in order of how much it could matter:
+
+1. **Burst, refill and oversized-request debt.** No code measures whether a request larger than the
+   per-minute token budget is admitted, whether the bucket goes negative, or how long it takes to
+   refill. The Worker never needs this to stay correct: review/55 treats `Limit L, Requested R` as a
+   size rejection and the 429 cooldown self-corrects. The value is throughput on free tiers only.
+2. **Provenance schema.** Config values are numbers plus `observed_on`. Nothing records whether a
+   value is provider-canonical, empirical, operational or `legacy_unknown`, so a mismatch cannot
+   open an independent re-check.
+3. **Independent provider re-check** on a discrepancy (quota API, headers, docs, second day).
+4. **TPD/RPD/monthly** with scoped accounting. Only RPD is handled, via typed 429s.
+5. **Python/v2 parity** for any new field. Nothing consumes burst/refill today, so there is no
+   divergence yet.
+
+Not a gap: input/output caps (§8.14) and new-route discovery (review/48).
+
+### 8.16.B Minimal recurring scheme for the gap
+
+Spend rises by tier. A tier runs only if the one below it cannot answer the question.
+
+- **Tier 0, passive (no provider calls).** Weekly, inside the existing reconcile job, snapshot
+  `/v2/stats?routes=1`, `/v2/calibration` and the typed failure counters into the discovery
+  evidence artifact (review/55 notes the Durable Object state expires). Compare against the
+  configured and declared values and write a discrepancy list (observed own_rpm/own_tpm 429s while
+  config is higher, sustained successes above config, accepted/refused sizes versus §8.14 caps).
+- **Tier 1, authoritative read.** For a discrepancy only: re-fetch the provider's quota API or
+  documented headers (a different source from the one that set the value, on a different UTC day
+  from the first sighting). A single read-only call per route, no search.
+- **Tier 2, active characterization.** Only for a route with a tier 0/1 discrepancy, or a manual
+  dispatch naming the route. Inside the provider's existing drain. Steps: (a) confirm RPM/TPM at
+  the configured value; (b) *only if* `hard_input_ceiling` exceeds the route's `tpm`, send up to 3
+  oversized requests at 1.0×, 1.5×, 2.0× TPM, spaced a full window apart, to see admit/refuse; (c)
+  if admitted, refill sampling with tiny requests every 10 s for at most 5 minutes to find the debt
+  recovery time. Results are intervals, never exact values.
+- **Daily/monthly.** No experiment, ever. A value is recorded only from an authoritative source or
+  typed exhaustion with the §8.13.D accounting (period start counter, all consumers, retries,
+  provider counting rules); stored as an interval and as empirical. Gaps (DO outage, direct-path
+  usage) keep it a lower bound.
+- **Provenance** is a sidecar record per (identity, metric): `class` in
+  `provider_canonical | empirical | operational | legacy_unknown`, source reference, parser
+  version, retrieved-at, period, scope. It does not change config values or the compiled limits.
+  Existing numbers start as `legacy_unknown` and are never relabelled without a source. A probe
+  cannot overwrite `provider_canonical`; a comparable contradiction sets `provider_recheck_required`
+  and pauses offers on that axis until a fresh independent source resolves it (§8.13.D).
+- **Python/v2 policy.** Any adopted field enters once, in the config schema consumed by
+  `scripts/compile_llm_limits.py` (which emits both `llm_routes.json` and `dispatch_limits.json`),
+  with a parity test over both outputs. Burst/refill stays report-only until a separate design
+  (not this issue) says how the dispatcher uses it.
+
+**Budget and quota-spend bounds per run (tier 2).** Per provider per run: one route at a time,
+at most 40 provider calls, and never more than 10% of the route's `rpd` (and of the shared pool's)
+after what the daily slice already spent that day (reuse `REMEASURE_DAILY_RPD_SHARE` and the
+`remeasure_daily` marker). Tokens: oversized probes total at most 4× the route's `tpm` per run.
+Wall clock: 15 minutes per route, 90 minutes per provider, three providers concurrent, within the
+existing `REMEASURE_SECONDS` window and weekly job timeout; 1 route per provider per week by
+rotation. A scarce route (≤50 rpd) is skipped unless remaining quota is known and covers it.
+
+**Stop conditions.** Any of: 5xx, outage or timeout (inconclusive, never evidence); a typed daily or
+monthly exhaustion (stop the provider, record, do not retry); two consecutive 429s after a spaced
+wait; an unparsed 400; spend at the cap; dispatch pause contended; artifact room gone; the job
+nearing its timeout. A stopped session is partial and does not mark the axis measured.
+
+**How results reach the maintainer.** The existing rolling issue gets a "Provider limits" block
+(sources, discrepancies, intervals). Rate-field changes (rpm/tpm/rpd) reuse `rate_edit_plan` and the
+`/apply` tick with the stale-tick rules; reductions also reuse the producer-review issue. Burst,
+refill, TPD and monthly values are shown but have no tick. Nothing is edited, merged or deployed
+automatically.
+
+### 8.16.C Recommendation
+
+**Do nothing for tier 2 now.** Reasons: §8.14 plus review/55 already cover the failure that
+actually hurt (stale request caps); Worker cooldowns already absorb rate-limit surprises; burst/refill
+knowledge changes throughput on free tiers only and nothing consumes it; active probes spend scarce
+free quota and add maintenance (provider parsers drift). The honest cost of doing nothing: a
+provider that quietly lowers RPM/TPM is found by 429 counters (`early_rate_routes`), not by
+characterization, and burst credit is left unused.
+
+**Optional, cheap, no provider calls: tier 0 plus the provenance sidecar (steps 1–2).** Worth building
+only if the maintainer wants the discrepancy list or provenance for audit; otherwise wait for a
+trigger: repeated own_rpm/own_tpm 429s on a route whose declared limit is higher, a measured
+throughput bottleneck from the judge/remedy stack, or a provider announcing new limits.
+
+### 8.16.D PR-sized steps if built
+
+1. **Tier 0 snapshot and discrepancy report** (read-only; no provider calls; artifact plus issue
+   block; tests). Activation approval: none beyond merge, since no spend.
+2. **Provenance sidecar and recheck state** (schema, `legacy_unknown` backfill, `provider_recheck_required`
+   handling in offers; no re-fetch yet).
+3. **Tier 1 re-fetch** for providers that publish a quota API or headers, one parser per provider.
+   Activation approval per provider (read-only calls).
+4. **Tier 2 manual-dispatch probe, one route** (e.g. a Groq route). Explicit activation approval and
+   the bounds above; report only.
+5. **Weekly rotation and `/apply` for rate fields.** Separate approval after step 4's result.
+6. **Dispatcher consumption of burst/refill and Python/v2 parity** — its own design; not part of
+   this issue's maintenance.
+
+### 8.16.E Maintainer decisions needed
+
+1. Keep tier 2 Deferred (recommended), or prioritize it and which provider first?
+2. Build steps 1–2 now (no spend) for audit/provenance, or wait for a trigger?
+3. Is report-only burst/refill acceptable until a dispatcher design exists?
+4. Confirm the per-run bounds (10% of `rpd`, 40 calls, 4× `tpm`, 15 min per route).
 
 ## Retained prior design and local prototype notes
 
