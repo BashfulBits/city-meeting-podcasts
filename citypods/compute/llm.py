@@ -99,6 +99,7 @@ LLM_TASKS: frozenset[Task] = frozenset(
         "agenda-chapter-locate",
         "moment-extraction",
         "judge",
+        "chapter-title",
     }
 )
 TASK_VERSIONS: dict[Task, str] = {
@@ -110,6 +111,7 @@ TASK_VERSIONS: dict[Task, str] = {
     "agenda-chapter-locate": "1",
     "moment-extraction": "1",
     "judge": "1",
+    "chapter-title": "1",
 }
 
 TASK_PROMPTS: dict[Task, str] = {
@@ -137,6 +139,8 @@ TASK_PROMPTS: dict[Task, str] = {
     # review/53: judge packets always carry their own messages (sibling) or systemone questions
     # (JEV); this default is never sent.
     "judge": "Judge only the supplied evidence. Never rewrite, repair, or create a candidate.",
+    # review/62: title jobs always carry their own messages; this default is never sent.
+    "chapter-title": "Title provider chapters only from the supplied agenda text.",
 }
 
 SUPPORTED_MODELS = frozenset(ROUTE_CANDIDATES)

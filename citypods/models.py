@@ -145,6 +145,11 @@ class Episode:
     generated_chapters: list[dict] = field(default_factory=list)
     generated_chapters_spec_hash: str | None = None
     reference_chapter_overlays: dict[str, str] = field(default_factory=dict)
+    # review/62 (GH#2859): agenda-grounded titles for provider chapters, with provenance, keyed by
+    # ``tags.chapter_id``. Display text only: provider chapters stay canonical, and audio never
+    # embeds these. Its own block, written only by the chapter-titles lane (see
+    # ``citypods.provider_chapter_titles``).
+    provider_chapter_titles: dict = field(default_factory=dict)
     summary: str = ""
     # R6 moment candidates are additive and remain separate from the provider/legacy summary.
     moment_summary_candidates: list[dict] = field(default_factory=list)

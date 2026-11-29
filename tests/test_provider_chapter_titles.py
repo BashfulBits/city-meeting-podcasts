@@ -1,0 +1,604 @@
+"""Agenda-grounded provider chapter titles (review/62, GH#2859)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import UTC, datetime
+
+import pytest
+
+from citypods import provider_chapter_titles as pct
+from citypods.chapters import episode_public_chapters, episode_served_chapters
+from citypods.compute.base import JobHandle, JobResult
+from citypods.compute.llm import (
+    LLMDispatchMissingError,
+    LLMDispatchTerminalError,
+    LLMStructuredOutputError,
+)
+from citypods.models import City, Episode
+from citypods.records import audio_spec_hash, episode_to_record, record_to_episode
+from citypods.stages import (
+    ProviderChapterTitlesStage,
+    StageContext,
+    _is_chapter_title_model_failure,
+    episode_needs_chapter_titles,
+)
+from citypods.storage.local import LocalStorage
+from citypods.tags import chapter_id
+
+AGENDA = "\n".join(
+    [
+        "CITY COUNCIL REGULAR MEETING",
+        "1. CALL TO ORDER",
+        "2. Consider a contract with Acme Paving for Main Street repairs.",
+        "3. Public hearing on the rezoning of 100 Oak Street.",
+        "4. ADJOURNMENT",
+    ]
+)
+AGENDA_KEY = "agendas/ep-1.txt"
+CHAPTERS = [
+    {"start": 0.0, "title": "Item 2"},
+    {"start": 120.0, "title": "Item 3"},
+    {"start": 300.0, "title": "Item 4"},
+]
+# A right answer for each chapter, keyed by provider title.
+RIGHT = {
+    "Item 2": {
+        "match": "item",
+        "line_start": 3,
+        "line_end": 3,
+        "evidence_quote": "Consider a contract with Acme Paving for Main Street repairs.",
+        "short_title": "Acme Paving street contract",
+        "standard_title": "Acme Paving contract for Main Street repairs",
+    },
+    "Item 3": {
+        "match": "item",
+        "line_start": 4,
+        "line_end": 4,
+        "evidence_quote": "Public hearing on the rezoning of 100 Oak Street.",
+        "short_title": "100 Oak Street rezoning",
+        "standard_title": "Public hearing: rezoning of 100 Oak Street",
+    },
+    "Item 4": {
+        "match": "procedural",
+        "line_start": 5,
+        "line_end": 5,
+        "evidence_quote": "ADJOURNMENT",
+        "short_title": "Adjournment",
+        "standard_title": "Adjournment",
+    },
+}
+# Cites the wrong agenda line: every mechanical check passes, only the locator catches it.
+WRONG_ITEM = dict(RIGHT["Item 3"])
+
+
+def _city() -> City:
+    return City(
+        slug="austin-tx",
+        provider="civicplus",
+        source={"feed_url": "https://example.com/feed"},
+        podcast_title="Austin Council",
+        podcast_author="City of Austin",
+        podcast_email="test@example.com",
+        podcast_description="Austin meeting recordings",
+    )
+
+
+def _episode(uid: str = "ep-1") -> Episode:
+    ep = Episode(
+        guid=f"guid-{uid}",
+        uid=uid,
+        title="City Council Regular Meeting",
+        published=datetime(2026, 8, 1, tzinfo=UTC),
+        video_url="https://example.com/video.mp4",
+        media_kind="direct",
+        body="City Council",
+    )
+    ep.source_chapters = [dict(ch) for ch in CHAPTERS]
+    ep.links = {"agenda_text_artifact_key": AGENDA_KEY}
+    return ep
+
+
+def _storage(tmp_path, agenda: str = AGENDA) -> LocalStorage:
+    storage = LocalStorage(tmp_path / "store", "https://example.com")
+    path = storage._path(AGENDA_KEY)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(agenda.encode())
+    return storage
+
+
+def _ctx(storage, **kw) -> StageContext:
+    return StageContext(
+        storage=storage,
+        ffmpeg=None,
+        max_kbps=96,
+        dry_run=False,
+        provider_chapter_titles_enabled=kw.pop("enabled", True),
+        **kw,
+    )
+
+
+def _ids(ep: Episode) -> list[str]:
+    return [chapter_id(ep, ch, i) for i, ch in enumerate(episode_served_chapters(ep))]
+
+
+def _reply(answers: dict[str, dict]) -> dict:
+    content = json.dumps({"chapters": [{"id": cid, **a} for cid, a in answers.items()]})
+    return {"choices": [{"message": {"content": content}}]}
+
+
+class FakeDispatch:
+    """Stands in for `dispatch_job_batch`: each model answers via a callable of (ids, titles)."""
+
+    def __init__(self, answer_by_model):
+        self.answer_by_model = answer_by_model
+        self.calls: list[tuple[str, list[str]]] = []
+
+    def __call__(self, _backend, jobs):
+        out = []
+        for job in jobs:
+            model = job.inputs["llm_policy"].allowed_models[0]
+            user = job.inputs["messages"][1]["content"]
+            ids = re.findall(r"^Chapter id: (\S+)$", user, re.M)
+            titles = re.findall(r"^Provider title: (.+)$", user, re.M)
+            self.calls.append((model, ids))
+            answer = self.answer_by_model[model]
+            result = answer(ids, titles, job)
+            out.append(result)
+        return out
+
+
+def _answers(fn):
+    """Build a model reply from a per-title answer function (None drops that chapter)."""
+
+    def answer(ids, titles, job):
+        picked = {cid: fn(title) for cid, title in zip(ids, titles, strict=True)}
+        return JobResult(
+            task=job.task,
+            recipe_hash=job.recipe_hash,
+            output=_reply({cid: a for cid, a in picked.items() if a is not None}),
+            route_id="route-x",
+        )
+
+    return answer
+
+
+@pytest.fixture
+def chain(monkeypatch):
+    models = ("model-a", "model-b", "model-c")
+    monkeypatch.setattr(pct, "chain_models", lambda: models)
+    monkeypatch.setattr("citypods.compute.llm_deferred.look_up_deferred", lambda *_a: None)
+    monkeypatch.setattr("citypods.stages._chapter_llm_backend", lambda ctx: object())
+    return models
+
+
+def _run(monkeypatch, storage, eps, answer_by_model, **ctx_kw):
+    fake = FakeDispatch(answer_by_model)
+    monkeypatch.setattr("citypods.compute.llm.dispatch_job_batch", fake)
+    ctx = _ctx(storage, **ctx_kw)
+    stats = ProviderChapterTitlesStage().process(None, _city(), eps, ctx)
+    return stats, fake
+
+
+# --- validation --------------------------------------------------------------------------------
+
+
+def test_right_answers_pass_every_runtime_check():
+    for title, cand in RIGHT.items():
+        failures, span = pct.runtime_failures(cand, AGENDA, title)
+        assert failures == [], title
+        assert span == (cand["line_start"], cand["line_end"])
+
+
+def test_wrong_item_is_caught_only_by_the_locator_cross_check():
+    flags, _span = pct.candidate_flags(WRONG_ITEM, AGENDA, "Item 2")
+    assert not any(flags[k] for k in pct.HARD_FLAGS)
+    failures, _span = pct.runtime_failures(WRONG_ITEM, AGENDA, "Item 2")
+    assert failures == ["locator_disagrees"]
+
+
+def test_no_single_anchor_means_no_item_check():
+    # "Item 9" has no agenda line, so an abstention stands on its own checks.
+    none = {"match": "none", "short_title": "Item 9", "standard_title": "Item 9"}
+    assert pct.locate_expected("Item 9", AGENDA)["status"] == "absent"
+    assert pct.runtime_failures(none, AGENDA, "Item 9")[0] == []
+    # Where the locator does find one anchor, an abstention is a disagreement.
+    assert pct.runtime_failures(none, AGENDA, "Item 2")[0] == ["locator_disagrees"]
+
+
+def test_hard_flags_and_missing_answers_fail():
+    assert pct.runtime_failures(None, AGENDA, "Item 2")[0] == ["missing"]
+    invented = dict(RIGHT["Item 2"], standard_title="Acme Paving contract approved")
+    assert "invented_outcome" in pct.runtime_failures(invented, AGENDA, "Item 2")[0]
+    clipped = dict(RIGHT["Item 2"], standard_title="Acme Paving contract for")
+    assert "clipped" in pct.runtime_failures(clipped, AGENDA, "Item 2")[0]
+    unverified = dict(RIGHT["Item 2"], evidence_quote="A sentence that is not in the agenda")
+    assert "evidence_unverified" in pct.runtime_failures(unverified, AGENDA, "Item 2")[0]
+
+
+def test_model_failure_classification():
+    assert _is_chapter_title_model_failure(LLMStructuredOutputError("bad json"))
+    assert _is_chapter_title_model_failure(LLMDispatchTerminalError("provider failed"))
+    assert not _is_chapter_title_model_failure(LLMDispatchMissingError("lost"))
+    assert not _is_chapter_title_model_failure(TimeoutError("network"))
+
+
+def test_production_prompt_is_the_frozen_eval_prompt():
+    from scripts import eval_chapter_titles
+
+    assert eval_chapter_titles.SYSTEM_PROMPT is pct.SYSTEM_PROMPT
+    assert pct.PROMPT_VERSION == "titles-v1"
+
+
+def test_recipe_is_pinned_to_the_model_and_the_chapter_text():
+    ep = _episode()
+    chapters = episode_served_chapters(ep, with_source_index=True)
+    rows = list(zip(_ids(ep), range(3), strict=True))
+    kw = dict(
+        episode_uid="ep-1",
+        body="City Council",
+        published="2026-08-01",
+        agenda_text=AGENDA,
+        agenda_source_hash="h",
+        chapters=chapters,
+        rows=rows,
+    )
+    a = pct.build_title_job(**kw, model="model-a")
+    assert a.inputs["llm_policy"].allowed_models == ("model-a",)
+    assert a.inputs["llm_policy"].purpose == "chapter-titles"
+    assert a.recipe_hash != pct.build_title_job(**kw, model="model-b").recipe_hash
+    edited = [dict(ch) for ch in chapters]
+    edited[0]["title"] = "Item 2 (edited)"
+    assert a.recipe_hash != pct.build_title_job(**{**kw, "chapters": edited}, model="model-a")
+
+
+def test_chain_is_the_configured_lane():
+    assert pct.chain_models() == (
+        "particle-ai/particle-1",
+        "openrouter/nvidia/nemotron-3.5-super-vl:free",
+        "z-ai/glm-5.3-flash",
+    )
+
+
+# --- stage ---------------------------------------------------------------------------------------
+
+
+def test_flag_off_queues_nothing(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    stats, fake = _run(monkeypatch, _storage(tmp_path), [ep], {}, enabled=False)
+    assert fake.calls == [] and ep.provider_chapter_titles == {}
+    assert stats.ran == 0
+
+
+def test_a_failed_chapter_goes_to_the_next_model(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    ids = _ids(ep)
+    storage = _storage(tmp_path)
+    answers = {
+        # model-a answers Item 2 at the wrong agenda line and drops Item 4.
+        "model-a": _answers(
+            lambda t: WRONG_ITEM if t == "Item 2" else None if t == "Item 4" else RIGHT[t]
+        ),
+        "model-b": _answers(lambda t: RIGHT[t]),
+    }
+    stats, fake = _run(monkeypatch, storage, [ep], answers)
+    assert fake.calls == [("model-a", ids)]
+    state = ep.provider_chapter_titles
+    assert set(state["titles"]) == {ids[1]}
+    assert state["failures"][ids[0]] == [{"model": "model-a", "reasons": ["locator_disagrees"]}]
+    assert state["failures"][ids[2]] == [{"model": "model-a", "reasons": ["missing"]}]
+    assert state["status"] == "pending" and state["provider_fallbacks"] == []
+    assert episode_needs_chapter_titles(ep)
+
+    stats, fake = _run(monkeypatch, storage, [ep], answers)
+    # Only the failed chapters are asked again, and of the next model.
+    assert fake.calls == [("model-b", [ids[0], ids[2]])]
+    state = ep.provider_chapter_titles
+    assert set(state["titles"]) == set(ids)
+    assert state["titles"][ids[0]]["model"] == "model-b"
+    assert state["titles"][ids[1]]["model"] == "model-a"
+    assert state["status"] == "completed"
+    assert not episode_needs_chapter_titles(ep)
+    assert stats.ran == 1
+
+
+def test_provider_title_is_kept_only_when_every_model_fails(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    ids = _ids(ep)
+    storage = _storage(tmp_path)
+    answers = {
+        "model-a": _answers(lambda t: WRONG_ITEM if t == "Item 2" else RIGHT[t]),
+        "model-b": _answers(lambda t: WRONG_ITEM),
+        "model-c": lambda ids_, titles, job: LLMStructuredOutputError("bad json"),
+    }
+    for _ in range(3):
+        _run(monkeypatch, storage, [ep], answers)
+    state = ep.provider_chapter_titles
+    assert state["status"] == "completed"
+    assert state["provider_fallbacks"] == [ids[0]]
+    assert [a["model"] for a in state["failures"][ids[0]]] == list(chain)
+    assert state["failures"][ids[0]][-1]["reasons"] == ["LLMStructuredOutputError"]
+    served = episode_public_chapters(ep, include_reference_overlays=True)
+    assert served[0]["title"] == "Item 2"
+    assert served[1]["title"] == RIGHT["Item 3"]["standard_title"]
+    # A fourth run asks nobody.
+    _stats, fake = _run(monkeypatch, storage, [ep], answers)
+    assert fake.calls == []
+
+
+def test_transient_errors_retry_the_same_model(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    storage = _storage(tmp_path)
+    flaky = {"model-a": lambda ids_, titles, job: TimeoutError("network")}
+    stats, _fake = _run(monkeypatch, storage, [ep], flaky)
+    state = ep.provider_chapter_titles
+    assert state["failures"] == {} and len(state["pending"]) == 1
+    assert state["pending"][0]["job_ref"] is None and stats.errors
+    recipe = state["pending"][0]["recipe"]
+    _stats, fake = _run(monkeypatch, storage, [ep], {"model-a": _answers(lambda t: RIGHT[t])})
+    assert [m for m, _ in fake.calls] == ["model-a"]
+    assert ep.provider_chapter_titles["status"] == "completed"
+    assert recipe  # the resubmitted job is the same recipe (stored result reused on the Worker)
+
+
+def test_a_queued_handle_stays_pending(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    storage = _storage(tmp_path)
+
+    def queued(ids_, titles, job):
+        return JobHandle(task=job.task, recipe_hash=job.recipe_hash, backend="v2", ref="job-1")
+
+    stats, _fake = _run(monkeypatch, storage, [ep], {"model-a": queued})
+    state = ep.provider_chapter_titles
+    assert state["status"] == "pending" and state["pending"][0]["job_ref"] == "job-1"
+    assert stats.skipped == 1
+
+
+def test_agenda_change_resets_the_state(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    storage = _storage(tmp_path)
+    good = {"model-a": _answers(lambda t: RIGHT[t])}
+    _run(monkeypatch, storage, [ep], good)
+    assert ep.provider_chapter_titles["status"] == "completed"
+    # A provider title edit is a new chapter identity: titled again from scratch.
+    ep.source_chapters[1]["title"] = "Item 3"  # unchanged text...
+    ep.source_chapters[1]["start"] = 125.0  # ...but a new start is a new chapter id
+    assert episode_needs_chapter_titles(ep)
+    _stats, fake = _run(monkeypatch, storage, [ep], good)
+    assert len(fake.calls) == 1 and len(fake.calls[0][1]) == 3
+    # A new agenda is a new (content-addressed) artifact key: it starts over too.
+    new_key = "agendas/ep-1.v2.txt"
+    path = storage._path(new_key)
+    path.write_bytes((AGENDA + "\n").encode())
+    ep.links = {"agenda_text_artifact_key": new_key}
+    assert episode_needs_chapter_titles(ep)
+    _stats, fake = _run(monkeypatch, storage, [ep], good)
+    assert len(fake.calls[0][1]) == 3
+    state = ep.provider_chapter_titles
+    assert state["source_artifact"] == new_key and state["status"] == "completed"
+    assert state["source_hash"] == hashlib.sha256((AGENDA + "\n").encode()).hexdigest()
+
+
+def test_new_bytes_under_the_same_key_discard_earlier_answers(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    storage = _storage(tmp_path)
+    half = {"model-a": _answers(lambda t: WRONG_ITEM if t == "Item 2" else RIGHT[t])}
+    _run(monkeypatch, storage, [ep], half)
+    assert len(ep.provider_chapter_titles["titles"]) == 2
+    _storage(tmp_path, AGENDA + "\n")
+    _stats, fake = _run(monkeypatch, storage, [ep], {"model-a": _answers(lambda t: RIGHT[t])})
+    assert fake.calls[0][0] == "model-a" and len(fake.calls[0][1]) == 3
+    assert ep.provider_chapter_titles["failures"] == {}
+
+
+def test_dispatch_cap_defers(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    stats, fake = _run(
+        monkeypatch,
+        _storage(tmp_path),
+        [ep],
+        {"model-a": _answers(lambda t: RIGHT[t])},
+        chapter_titles_max_dispatches=0,
+    )
+    assert fake.calls == [] and stats.skipped == 1
+
+
+# --- reversibility (review/62 §9) ---------------------------------------------------------------
+
+
+def _titled_episode() -> Episode:
+    ep = _episode()
+    ids = _ids(ep)
+    ep.provider_chapter_titles = {
+        "titles": {
+            ids[0]: {"standard": "Acme Paving contract", "short": "Acme"},
+            ids[1]: {"standard": "Oak Street rezoning", "short": "Oak"},
+        },
+        "abstained": [],
+        "failures": {ids[2]: [{"model": "m", "reasons": ["missing"]}]},
+        "status": "completed",
+        "source_artifact": AGENDA_KEY,
+    }
+    return ep
+
+
+def test_flag_off_feed_and_page_are_byte_identical():
+    from citypods.feeds import chapters_json
+    from citypods.records import feed_content_hash
+    from citypods.site import render_meeting_page
+
+    plain, titled = _episode(), _titled_episode()
+    assert chapters_json(titled) == chapters_json(plain)
+    assert feed_content_hash([titled], "fp") == feed_content_hash([plain], "fp")
+    city = _city()
+    assert render_meeting_page(city, titled, "https://x") == render_meeting_page(
+        city, plain, "https://x"
+    )
+    assert chapters_json(titled, include_reference_overlays=True) != chapters_json(plain)
+    assert feed_content_hash([titled], "fp", include_reference_overlays=True) != (
+        feed_content_hash([plain], "fp")
+    )
+
+
+def test_audio_never_sees_the_titles():
+    plain, titled = _episode(), _titled_episode()
+    assert audio_spec_hash(titled, max_kbps=96) == audio_spec_hash(plain, max_kbps=96)
+    assert episode_served_chapters(titled) == episode_served_chapters(plain)
+
+
+def test_deleting_the_block_restores_provider_titles():
+    ep = record_to_episode(episode_to_record(_titled_episode()))
+    assert ep.provider_chapter_titles["titles"]
+    ep.provider_chapter_titles = {}
+    served = episode_public_chapters(ep, include_reference_overlays=True)
+    assert [ch["title"] for ch in served] == [ch["title"] for ch in CHAPTERS]
+
+
+def test_overlay_changes_only_titles_and_skips_untitled_chapters():
+    ep = _titled_episode()
+    base = episode_public_chapters(ep)
+    served = episode_public_chapters(ep, include_reference_overlays=True)
+    assert [ch["start"] for ch in served] == [ch["start"] for ch in base]
+    assert [chapter_id(ep, ch, i) for i, ch in enumerate(served)] == _ids(ep)
+    assert [ch["title"] for ch in served] == [
+        "Acme Paving contract",
+        "Oak Street rezoning",
+        "Item 4",
+    ]
+    assert served[0]["_provider_title"] == "Item 2" and "_provider_title" not in served[2]
+
+
+def test_titles_win_over_the_reference_overlay():
+    ep = _titled_episode()
+    ids = _ids(ep)
+    ep.reference_chapter_overlays = {ids[0]: "Item 2 · Contract", ids[2]: "Item 4 · Adjournment"}
+    served = episode_public_chapters(ep, include_reference_overlays=True)
+    assert served[0]["title"] == "Acme Paving contract"
+    assert served[2]["title"] == "Item 4 · Adjournment"
+
+
+def test_record_round_trip():
+    ep = _titled_episode()
+    restored = record_to_episode(episode_to_record(ep))
+    assert restored.provider_chapter_titles == ep.provider_chapter_titles
+    assert "provider_chapter_titles" not in episode_to_record(_episode()) or (
+        episode_to_record(_episode())["provider_chapter_titles"] is None
+    )
+
+
+def test_titles_for_an_older_agenda_are_not_served():
+    from citypods.feeds import chapters_json
+
+    ep = _titled_episode()
+    assert episode_public_chapters(ep, include_reference_overlays=True)[0]["title"] == (
+        "Acme Paving contract"
+    )
+    ep.links = {"agenda_text_artifact_key": "agendas/ep-1.v2.txt"}
+    served = episode_public_chapters(ep, include_reference_overlays=True)
+    assert [ch["title"] for ch in served] == [ch["title"] for ch in CHAPTERS]
+    assert chapters_json(ep, include_reference_overlays=True) == chapters_json(_episode())
+
+
+# --- held-back work (review fixes) --------------------------------------------------------------
+
+
+def _stored(monkeypatch, results: dict):
+    """Make `look_up_deferred` return a stored result for the given recipes."""
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.look_up_deferred", lambda _s, recipe: results.get(recipe)
+    )
+
+
+def test_a_capped_group_does_not_hide_a_stored_result(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    ids = _ids(ep)
+    storage = _storage(tmp_path)
+    # First run: model-a titles Item 3 only; Items 2 and 4 fail and move to model-b.
+    first = {"model-a": _answers(lambda t: RIGHT[t] if t == "Item 3" else WRONG_ITEM)}
+    _run(monkeypatch, storage, [ep], first)
+    # Rebuild the model-b job the stage will send and store its result, as the Worker would.
+    chapters = episode_served_chapters(ep, with_source_index=True)
+    job = pct.build_title_job(
+        episode_uid="ep-1",
+        body="City Council",
+        published=ep.published.isoformat(),
+        agenda_text=AGENDA,
+        agenda_source_hash=ep.provider_chapter_titles["source_hash"],
+        chapters=chapters,
+        rows=[(ids[0], 0), (ids[2], 2)],
+        model="model-b",
+    )
+    stored = _answers(lambda t: RIGHT[t])([ids[0], ids[2]], ["Item 2", "Item 4"], job)
+    _stored(monkeypatch, {job.recipe_hash: stored})
+    stats, fake = _run(
+        monkeypatch,
+        storage,
+        [ep],
+        {"model-b": lambda *_a: stored},
+        chapter_titles_max_dispatches=0,
+    )
+    # The cap blocks only new submissions: the stored result is still applied.
+    assert fake.calls == [("model-b", [ids[0], ids[2]])]
+    assert ep.provider_chapter_titles["status"] == "completed"
+    assert stats.skipped == 0
+
+
+def test_a_stop_still_applies_stored_results(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    storage = _storage(tmp_path)
+    stats, fake = _run(
+        monkeypatch, storage, [ep], {"model-a": _answers(lambda t: RIGHT[t])}, stop=lambda: True
+    )
+    # Nothing was stored, so the stop holds the new job back.
+    assert fake.calls == [] and stats.skipped == 1
+    assert stats.defer_reasons.get("stop-signal") == 1
+    # Once the Worker has stored that job's result, a stopped run still applies it.
+    ids = _ids(ep)
+    job = pct.build_title_job(
+        episode_uid="ep-1",
+        body="City Council",
+        published=ep.published.isoformat(),
+        agenda_text=AGENDA,
+        agenda_source_hash=hashlib.sha256(AGENDA.encode()).hexdigest(),
+        chapters=episode_served_chapters(ep, with_source_index=True),
+        rows=list(zip(ids, range(3), strict=True)),
+        model="model-a",
+    )
+    stored = _answers(lambda t: RIGHT[t])(ids, [c["title"] for c in CHAPTERS], job)
+    _stored(monkeypatch, {job.recipe_hash: stored})
+    _stats, fake = _run(
+        monkeypatch, storage, [ep], {"model-a": lambda *_a: stored}, stop=lambda: True
+    )
+    assert len(fake.calls) == 1
+    assert ep.provider_chapter_titles["status"] == "completed"
+
+
+def test_a_rebuilt_recipe_retires_the_stale_pending_entry(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    ids = _ids(ep)
+    storage = _storage(tmp_path)
+    flaky = {"model-a": lambda *_a: TimeoutError("network")}
+    _run(monkeypatch, storage, [ep], flaky)
+    stale = ep.provider_chapter_titles["pending"][0]["recipe"]
+    ep.body = "City Council (corrected)"
+    _stats, fake = _run(monkeypatch, storage, [ep], {"model-a": _answers(lambda t: RIGHT[t])})
+    assert fake.calls == [("model-a", ids)]
+    state = ep.provider_chapter_titles
+    assert state["pending"] == [] and state["status"] == "completed"
+    assert all(entry["recipe"] != stale for entry in state["pending"])
+
+
+def test_a_failed_batch_releases_its_reservations(tmp_path, monkeypatch, chain):
+    ep = _episode()
+
+    def boom(_backend, _jobs):
+        raise RuntimeError("bad LLM_MODE")
+
+    monkeypatch.setattr("citypods.compute.llm.dispatch_job_batch", boom)
+    ctx = _ctx(_storage(tmp_path), chapter_titles_max_dispatches=1)
+    with pytest.raises(RuntimeError):
+        ProviderChapterTitlesStage().process(None, _city(), [ep], ctx)
+    assert ctx.chapter_titles_dispatches_reserved == 0
+    assert ctx.reserve_chapter_titles_dispatch()

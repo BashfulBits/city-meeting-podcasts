@@ -1,0 +1,583 @@
+"""Agenda-grounded titles for provider chapters (GH#2859, review/62 §12).
+
+A provider chapter keeps its timing, order, count and ``chapter_id``; only its display title can
+change. One job titles up to ``CHAPTERS_PER_JOB`` chapters of a meeting against the whole numbered
+agenda (review/62 variant d, prompt ``titles-v1``). Each chapter's answer is checked
+mechanically, and where the deterministic agenda locator finds one anchor line for the provider
+title, the answer must cite it. A chapter that fails goes to the next model of the
+``chapter-titles`` lane, in order. It keeps its provider title only when every model has failed it.
+
+The prompt, the validators and the locator are the ones the offline eval froze
+(``scripts/eval_chapter_titles.py`` imports them from here), so the eval measures this code.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import json
+import re
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from citypods.chapter_titles import _evidence_comparison_text, _evidence_span
+
+CONTRACT = "provider-chapter-titles"
+TASK = "chapter-title"
+PURPOSE = "chapter-titles"
+PROMPT_VERSION = "titles-v1"
+# Validation and state handling. Part of every recipe: changing it re-titles the catalog.
+PIPELINE_VERSION = "1"
+# The eval called with at most 10 chapters of one meeting per request (review/62 §3), so
+# production stays inside the measured regime. A longer meeting takes several jobs.
+CHAPTERS_PER_JOB = 10
+# The Worker sends the chosen route's output limit; this is the scheduling reservation.
+OUTPUT_TOKENS_PER_CHAPTER = 400
+
+SHORT_LIMIT, STANDARD_LIMIT = 35, 65
+# Over these a title is flagged as overlong (a small tolerance over the asked-for length).
+SHORT_FLAG, STANDARD_FLAG = 45, 75
+MATCH_KINDS = ("item", "section", "multiple", "procedural", "none")
+# The mechanical checks that reject an answer. ``wrong_item`` (eval) / ``locator_disagrees``
+# (production) are added by the item check.
+HARD_FLAGS = ("bad_match_kind", "empty_title", "clipped", "evidence_unverified", "invented_outcome")
+
+SYSTEM_PROMPT = f"""You title chapters of a city government meeting recording for a podcast.
+Each chapter already has a title from the video provider. Those titles are often bare agenda
+positions ("Item 3B") or long, clipped agenda text. Using ONLY the agenda text given, find the
+agenda line(s) each chapter covers and write two titles for it.
+
+Rules:
+- Match the exact item. "3B" is item B under section 3: not 3A, not 3C, not section 3 itself.
+- match: "item" (one agenda item), "multiple" (the chapter covers several items, e.g. "Items
+  4-6"), "section" (a section heading), "procedural" (call to order, roll call, pledge,
+  invocation, minutes, public comment, adjournment, recess), or "none" (you cannot find it).
+- line_start/line_end: the agenda line numbers of the matched lines. evidence_quote: text copied
+  VERBATIM from those lines (at least the item's own words). For "none", use null, null and "".
+- short_title: at most {SHORT_LIMIT} characters. standard_title: at most {STANDARD_LIMIT}.
+- Describe what the item is about in plain words a resident understands. Lead with the subject,
+  not with "Consider", "Discuss" or "Approval of".
+- Never state an outcome. An agenda lists what will be considered, not what happened: never write
+  approved, passed, adopted, denied, awarded or rejected.
+- Use only facts in the agenda text. Do not guess names, amounts, places or purposes.
+- Spell out an acronym unless it is common knowledge (e.g. ISD, EMS). Keep proper names.
+- Never cut a title off mid-phrase or end with "..."; write a shorter title instead.
+- For "procedural" chapters keep a plain title (e.g. "Call to Order", "Public Comment").
+- For "none", repeat the provider's title as both titles.
+Return JSON only: {{"chapters": [{{"id": ..., "match": ..., "line_start": ..., "line_end": ...,
+"evidence_quote": ..., "short_title": ..., "standard_title": ...}}]}} with one entry per chapter
+id given, ids unchanged."""
+
+
+# ---------------------------------------------------------------------------------------------
+# Text helpers and the deterministic agenda locator
+# ---------------------------------------------------------------------------------------------
+
+_PROCEDURAL = re.compile(
+    r"^\W*(?:[ivxlcdm]+\.|\d+\.|\d+\)|[a-z]\.)?\s*(?:call(?:ed)? to order|adjourn|pledge|"
+    r"invocation|roll call|approval of (?:the )?consent|approval of .{0,40}minutes|minutes|"
+    r"consent (?:agenda|motion)"
+    r"|reading of the agenda|public (?:communication|comment|hearing\b(?! (?:on|regarding)))|"
+    r"citizen (?:comments|presentations|reports)|open microphone|(?:county )?announcements?|"
+    r"executive session|closed meeting|work session|regular meeting|future agenda items|"
+    r"(?:city council )?requests? for (?:future|clarification)|"
+    r"items? (?:to be )?(?:withdrawn|continued)|"
+    r"items for deferral|recess|concluding items|report of city staff|council action|"
+    r"public comments|written reports|consideration of written reports|action items|date of next)",
+    re.IGNORECASE,
+)
+_LEADING_MARKER = re.compile(r"^\s*\(?([0-9]{1,3}|[ivxlcdm]{1,6}|[a-z]{1,2})\s*[.)]", re.I)
+_ITEM_REF = re.compile(
+    r"^\s*(?P<addendum>addendum\s+)?items?\s+(?P<ref>[a-z]{0,2}-?\d{1,3}[a-z]?)", re.I
+)
+_STRIP_MARKER = re.compile(r"^\s*\(?(?:[0-9]{1,3}|[ivxlcdm]{1,6}|[a-z]{1,2})\s*[.)]\s*", re.I)
+
+
+def clean_title(title: str) -> str:
+    return html.unescape(title.replace("\\u0026", "&")).strip()
+
+
+def _norm(value: str) -> str:
+    return _evidence_comparison_text(value.replace("\xa0", " ").replace("‐", "-")).casefold()
+
+
+def _marker_lines(lines: list[str], marker: str) -> list[int]:
+    pattern = re.compile(rf"^\s*\(?{re.escape(marker)}\s*[.):\s]", re.I)
+    return [i for i, line in enumerate(lines, 1) if pattern.match(line.replace("\xa0", " "))]
+
+
+def locate_expected(title: str, agenda_text: str) -> dict[str, Any]:
+    """Deterministic expected agenda anchor line(s) for one provider chapter (1-based).
+
+    ``status``: ``located`` (one anchor), ``ambiguous`` (several candidate anchors, listed),
+    ``absent`` (no agenda line found). Position-only titles resolve by outline reference;
+    others by the provider title's own text (its outline marker stripped). These are machine
+    labels: the eval reviewed ambiguous/absent ones by hand; production checks only ``located``.
+    """
+    lines = agenda_text.splitlines()
+    t = clean_title(title)
+    m = _ITEM_REF.match(t)
+    if m:
+        ref = m["ref"]
+        if m["addendum"]:
+            header = [i for i, line in enumerate(lines, 1) if re.search(r"addendum", line, re.I)]
+            if not header:
+                return {"status": "absent", "reason": "no addendum in agenda text"}
+            candidates = [i for i in _marker_lines(lines, ref) if i > header[0]]
+        else:
+            compact = re.fullmatch(r"(\d{1,3})([a-z])", ref, re.I)
+            if compact:
+                parents = _marker_lines(lines, compact[1])
+                candidates = []
+                for parent in parents:
+                    nxt = next(
+                        (p for p in _marker_lines(lines, str(int(compact[1]) + 1)) if p > parent),
+                        len(lines) + 1,
+                    )
+                    candidates += [c for c in _marker_lines(lines, compact[2]) if parent < c < nxt]
+            else:
+                candidates = _marker_lines(lines, ref)
+                if not candidates and re.fullmatch(r"[a-z]{1,2}-?\d{1,3}", ref, re.I):
+                    letters, digits = re.match(r"([a-z]+)-?(\d+)", ref, re.I).groups()
+                    # "C8" is usually item 8 under a "C." section heading (Austin boards);
+                    # only then fall back to a line starting with the identifier itself.
+                    # Section headings use the capital letter; "c." sub-items do not count.
+                    headers = [
+                        h
+                        for h in _marker_lines(lines, letters)
+                        if lines[h - 1].lstrip(" (").startswith(letters.upper())
+                    ]
+                    if len(headers) == 1:
+                        nxt = next(
+                            (
+                                h
+                                for h in _marker_lines(lines, chr(ord(letters[-1].upper()) + 1))
+                                if h > headers[0]
+                            ),
+                            len(lines) + 1,
+                        )
+                        candidates = [
+                            c for c in _marker_lines(lines, digits) if headers[0] < c < nxt
+                        ]
+                    if not candidates:
+                        pattern = re.compile(rf"^\s*{letters}\s*-?\s*{digits}\b", re.I)
+                        candidates = [i for i, ln in enumerate(lines, 1) if pattern.match(ln)]
+    else:
+        text = _norm(_STRIP_MARKER.sub("", t))[:60].strip()
+        if not text:
+            return {"status": "absent", "reason": "empty title text"}
+        candidates = []
+        for i in range(1, len(lines) + 1):
+            if not _norm(lines[i - 1]):
+                continue  # a blank line is never an anchor (its window starts on the next one)
+            window = _norm(" ".join(lines[i - 1 : i + 3]))
+            if window.startswith(text[:25]) or (
+                text in window and text[:12] in _norm(lines[i - 1])
+            ):
+                candidates.append(i)
+        if len(candidates) > 1:
+            # Look-alike items ("Consideration and Approval of FY 2012 Budget Adjustment to the
+            # ...") share a 25-character head: keep the line(s) sharing the longest prefix with
+            # the whole title text.
+            full = _norm(_STRIP_MARKER.sub("", t))
+
+            def shared(i: int) -> int:
+                window = _norm(" ".join(lines[i - 1 : i + 3]))
+                n = 0
+                for a, b in zip(full, window, strict=False):
+                    if a != b:
+                        break
+                    n += 1
+                return n
+
+            best = max(shared(c) for c in candidates)
+            candidates = [c for c in candidates if shared(c) == best]
+        # A title spanning several lines matches at each of its first lines; keep the first.
+        candidates = [c for c in candidates if c - 1 not in candidates]
+    if not candidates:
+        return {"status": "absent", "reason": "no matching agenda line"}
+    if len(candidates) > 1:
+        return {"status": "ambiguous", "candidates": candidates}
+    return {"status": "located", "anchor": candidates[0]}
+
+
+# ---------------------------------------------------------------------------------------------
+# Prompt
+# ---------------------------------------------------------------------------------------------
+
+
+def numbered(lines: list[str], start: int, end: int) -> str:
+    return "\n".join(f"{i}: {lines[i - 1]}" for i in range(start, end + 1))
+
+
+def chapter_block(cid: str, chapters: Sequence[Mapping[str, Any]], index: int) -> str:
+    prev_t = chapters[index - 1]["title"] if index > 0 else "(none: first chapter)"
+    next_t = chapters[index + 1]["title"] if index + 1 < len(chapters) else "(none: last chapter)"
+    return (
+        f"Chapter id: {cid}\nProvider title: {clean_title(chapters[index]['title'])}\n"
+        f"Previous chapter: {clean_title(prev_t)}\nNext chapter: {clean_title(next_t)}"
+    )
+
+
+def build_messages(
+    *,
+    body: str,
+    published: str,
+    agenda_text: str,
+    chapters: Sequence[Mapping[str, Any]],
+    rows: Sequence[tuple[str, int]],
+) -> list[dict]:
+    """The frozen variant-d messages: the whole numbered agenda and one block per chapter.
+
+    ``chapters`` is the meeting's full served chapter list (for previous/next titles); ``rows``
+    are the ``(chapter_id, index)`` pairs this request titles.
+    """
+    lines = agenda_text.splitlines()
+    head = f"Meeting: {body or ''} ({(published or '')[:10]})"
+    blocks = "\n\n".join(chapter_block(cid, chapters, index) for cid, index in rows)
+    user = (
+        f"{head}\n\nAGENDA (numbered lines):\n{numbered(lines, 1, len(lines))}\n\n"
+        f"CHAPTERS:\n{blocks}"
+    )
+    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+
+
+def ensure_contract(name: str = CONTRACT):
+    from pydantic import BaseModel, ConfigDict, Field
+
+    from citypods.compute.structured import register_response_model
+
+    class Chapter(BaseModel):
+        model_config = ConfigDict(extra="ignore")
+        id: str
+        match: str
+        line_start: int | None = None
+        line_end: int | None = None
+        evidence_quote: str = ""
+        short_title: str = Field(default="", max_length=200)
+        standard_title: str = Field(default="", max_length=300)
+
+    class Response(BaseModel):
+        model_config = ConfigDict(extra="ignore")
+        chapters: list[Chapter] = Field(default_factory=list, max_length=300)
+
+    return register_response_model(name, Response)
+
+
+# ---------------------------------------------------------------------------------------------
+# Mechanical validation. Every check is deterministic; none is a quality judgment.
+# ---------------------------------------------------------------------------------------------
+
+_OUTCOME = re.compile(
+    r"\b(?:approved|passed|adopted|denied|awarded|rejected|tabled|ratified|failed|"
+    r"approves|passes|adopts|denies|awards|rejects)\b",
+    re.I,
+)
+_CLIPPED_END = re.compile(
+    r"(?:\.\.\.|…|\b(?:and|or|of|for|the|a|an|to|in|on|with|by|from|at|regarding|including)"
+    r")\s*$",
+    re.I,
+)
+_ACRONYM = re.compile(r"\b[A-Z]{2,6}s?\b")
+COMMON_ACRONYMS = {
+    "TX",
+    "US",
+    "USA",
+    "ISD",
+    "EMS",
+    "FY",
+    "LLC",
+    "INC",
+    "AM",
+    "PM",
+    "ADA",
+    "HVAC",
+    "II",
+    "III",
+    "IV",
+    "VI",
+    "VII",
+    "VIII",
+    "IX",
+    "XI",
+    "XII",
+    "HOA",
+    "DFW",
+    "ID",
+    "TV",
+    "PD",
+    "CEO",
+    "CPA",
+}
+
+
+def sibling_overreach(lines: list[str], anchor: int, start: int, end: int) -> bool:
+    """The cited span runs into another item of the anchor's own outline level (3A -> 3B)."""
+    head = _LEADING_MARKER.match(lines[anchor - 1].replace("\xa0", " "))
+    if not head:
+        return False
+    # Numbers vs letters only: a single "c." or "i." is as often a letter item as a numeral.
+    kind = head[1].isdigit()
+    for i in range(start, end + 1):
+        if i == anchor:
+            continue
+        m = _LEADING_MARKER.match(lines[i - 1].replace("\xa0", " "))
+        if m and m[1].isdigit() == kind:
+            return True
+    return False
+
+
+def candidate_flags(
+    cand: Mapping[str, Any], agenda_text: str, provider_title: str
+) -> tuple[dict[str, Any], tuple[int, int] | None]:
+    """Mechanical flags for one answer, and its verified agenda span (None when unverified)."""
+    lines = agenda_text.splitlines()
+    flags: dict[str, Any] = {}
+    short = (cand.get("short_title") or "").strip()
+    standard = (cand.get("standard_title") or "").strip()
+    match = cand.get("match")
+    flags["bad_match_kind"] = match not in MATCH_KINDS
+    flags["empty_title"] = not short or not standard
+    flags["short_overlong"] = len(short) > SHORT_FLAG
+    flags["standard_overlong"] = len(standard) > STANDARD_FLAG
+    flags["clipped"] = bool(_CLIPPED_END.search(short) or _CLIPPED_END.search(standard)) or any(
+        t.count("(") != t.count(")") for t in (short, standard)
+    )
+    quote = cand.get("evidence_quote") or ""
+    span = None
+    if match in {"item", "section", "multiple", "procedural"} and quote:
+        start, end = cand.get("line_start"), cand.get("line_end")
+        if isinstance(start, int) and isinstance(end, int) and 1 <= start <= end <= len(lines):
+            try:
+                s, e, _moved = _evidence_span(
+                    lines, line_start=start, line_end=end, evidence_quote=quote
+                )
+                span = (s, e)
+            except ValueError:
+                span = None
+        flags["evidence_unverified"] = span is None
+    elif match in {"item", "section", "multiple"}:
+        flags["evidence_unverified"] = True
+    else:
+        flags["evidence_unverified"] = False
+    source = (
+        (quote + " " + agenda_text).casefold()
+        if span is None
+        else _norm(" ".join(lines[span[0] - 1 : span[1]]))
+    )
+    flags["invented_outcome"] = any(
+        w.casefold() not in source for t in (short, standard) for w in _OUTCOME.findall(t)
+    )
+    acronyms = {a.rstrip("s") for t in (short, standard) for a in _ACRONYM.findall(t)}
+    flags["unexplained_acronyms"] = sorted(a for a in acronyms - COMMON_ACRONYMS if len(a) > 1)
+    flags["unchanged"] = clean_title(provider_title).casefold() == standard.casefold()
+    return flags, span
+
+
+def item_agrees(
+    match: Any, span: tuple[int, int] | None, lines: list[str], anchor: Mapping[str, Any] | None
+) -> bool | None:
+    """Whether an answer cites the expected agenda item. None when there is nothing to check.
+
+    ``anchor`` is a gold label (eval) or a :func:`locate_expected` result (production); an
+    ``expect: procedural`` hint exists only on gold labels.
+    """
+    if not anchor:
+        return None
+    status = anchor.get("status")
+    if status == "absent":
+        # Abstaining is right; a procedural chapter may also be named as procedural.
+        allowed = {"none", "procedural"} if anchor.get("expect") == "procedural" else {"none"}
+        return match in allowed
+    if status != "located":
+        return None
+    line = anchor["anchor"]
+    if match in {"item", "multiple", "section"}:
+        return (
+            span is not None
+            and span[0] <= line <= span[1]
+            and not (match == "item" and sibling_overreach(lines, line, *span))
+        )
+    if match == "procedural":
+        # A procedural answer is right when the gold says so, or when its verified span covers
+        # the anchor and that agenda line is itself procedural (a provider title padded with
+        # page-header text can be classed "item" while the agenda line is ADJOURNMENT).
+        return anchor.get("expect") == "procedural" or (
+            span is not None
+            and span[0] <= line <= span[1]
+            and bool(_PROCEDURAL.search(lines[line - 1]))
+        )
+    return False
+
+
+def runtime_failures(
+    cand: Mapping[str, Any] | None, agenda_text: str, provider_title: str
+) -> tuple[list[str], tuple[int, int] | None]:
+    """Why production rejects one chapter's answer (empty: accepted), and its verified span.
+
+    The eval's hard failures, plus the item check: when the locator finds exactly one anchor
+    line for the provider title, the answer must cite it (an abstention there fails too). With
+    no single anchor there is nothing to check against, and the answer stands on its own checks.
+    """
+    if cand is None:
+        return ["missing"], None
+    flags, span = candidate_flags(cand, agenda_text, provider_title)
+    failures = [k for k in HARD_FLAGS if flags[k]]
+    located = locate_expected(provider_title, agenda_text)
+    if located["status"] == "located":
+        if item_agrees(cand.get("match"), span, agenda_text.splitlines(), located) is False:
+            failures.append("locator_disagrees")
+    return failures, span
+
+
+# ---------------------------------------------------------------------------------------------
+# Jobs
+# ---------------------------------------------------------------------------------------------
+
+
+def chain_models() -> tuple[str, ...]:
+    """The fallback order: the ``chapter-titles`` lane's ``models``, first to last."""
+    from citypods.compute.llm_lanes import lane_for
+
+    return lane_for(PURPOSE).models
+
+
+def chapters_hash(chapters: Sequence[Mapping[str, Any]], ids: Sequence[str]) -> str:
+    """Identity of the provider chapter list a title state was built for."""
+    payload = [
+        [cid, clean_title(str(ch.get("title") or ""))]
+        for cid, ch in zip(ids, chapters, strict=True)
+    ]
+    return hashlib.sha256(json.dumps(payload, separators=(",", ":")).encode()).hexdigest()[:16]
+
+
+def build_title_job(
+    *,
+    episode_uid: str,
+    body: str,
+    published: str,
+    agenda_text: str,
+    agenda_source_hash: str,
+    chapters: Sequence[Mapping[str, Any]],
+    rows: Sequence[tuple[str, int]],
+    model: str,
+):
+    """One request pinned to ``model``: a later model is a new recipe, never a retry of this one."""
+    from citypods.chapter_artifacts import recipe_hash
+    from citypods.compute.base import InferenceJob
+    from citypods.compute.llm import TASK_VERSIONS
+    from citypods.compute.llm_policy import LLMRequestPolicy
+
+    ensure_contract()
+    messages = build_messages(
+        body=body, published=published, agenda_text=agenda_text, chapters=chapters, rows=rows
+    )
+    recipe = recipe_hash(
+        task=TASK,
+        task_version=TASK_VERSIONS[TASK],
+        episode_uid=episode_uid,
+        source_hash=agenda_source_hash,
+        model=model,
+        prompt_version=PROMPT_VERSION,
+        pipeline_version=PIPELINE_VERSION,
+        # The exact chapter text sent, so a provider title edit is a new recipe.
+        messages_hash=hashlib.sha256(json.dumps(messages).encode()).hexdigest(),
+    )
+    return InferenceJob(
+        task=TASK,
+        recipe_hash=recipe,
+        inputs={
+            "messages": messages,
+            "structured_output": CONTRACT,
+            "max_tokens": OUTPUT_TOKENS_PER_CHAPTER * len(rows) + OUTPUT_TOKENS_PER_CHAPTER,
+            "max_tokens_mode": "route_max",
+            "llm_policy": LLMRequestPolicy(
+                allowed_models=(model,),
+                purpose=PURPOSE,
+                # Finalized on a later pass of the lane, so Worker-owned queueing is safer than a
+                # runner-side deadline (as for chapter-agenda).
+                queue_only=True,
+            ),
+        },
+    )
+
+
+def parse_answers(output: Any) -> dict[str, dict]:
+    """Per-chapter answers by id. Raises ValueError on an unparseable reply."""
+    from citypods.chapter_jobs import _response_content
+    from citypods.compute.structured import parse_structured_json
+
+    model = ensure_contract()
+    content = _response_content(output)
+    parsed = model.model_validate(parse_structured_json(content, context="chapter titles"))
+    return {c.id: c.model_dump() for c in parsed.chapters}
+
+
+def finalize_titles(
+    answers: Mapping[str, Mapping[str, Any]],
+    *,
+    agenda_text: str,
+    chapters: Sequence[Mapping[str, Any]],
+    rows: Sequence[tuple[str, int]],
+    model: str,
+    route_id: str | None,
+    recipe: str,
+) -> tuple[dict[str, dict], list[str], dict[str, list[str]]]:
+    """Split one job's answers into accepted titles, abstentions and failures, by chapter id.
+
+    An accepted title carries its provenance. An abstention (``match: none`` that passes every
+    check) is final: no overlay, and no later model is asked. A failure goes to the next model.
+    """
+    accepted: dict[str, dict] = {}
+    abstained: list[str] = []
+    failed: dict[str, list[str]] = {}
+    for cid, index in rows:
+        provider_title = str(chapters[index].get("title") or "")
+        cand = answers.get(cid)
+        failures, span = runtime_failures(cand, agenda_text, provider_title)
+        if failures:
+            failed[cid] = failures
+            continue
+        assert cand is not None
+        if cand.get("match") == "none":
+            abstained.append(cid)
+            continue
+        accepted[cid] = {
+            "standard": cand["standard_title"].strip(),
+            "short": cand["short_title"].strip(),
+            "match": cand["match"],
+            "line_start": span[0] if span else None,
+            "line_end": span[1] if span else None,
+            "evidence_quote": cand.get("evidence_quote") or "",
+            "provider_title": clean_title(provider_title),
+            "model": model,
+            "route_id": route_id,
+            "recipe": recipe,
+            "prompt_version": PROMPT_VERSION,
+            "pipeline_version": PIPELINE_VERSION,
+        }
+    return accepted, abstained, failed
+
+
+def current_state(ep: Any) -> Mapping[str, Any]:
+    """The stored title state, or empty once the episode's agenda artifact has moved on.
+
+    Titles are validated against one agenda artifact (its key is content-addressed). Until the
+    lane re-titles the meeting, a newer agenda serves the provider title (or #1855 overlay),
+    never a title checked against the old one.
+    """
+    state = getattr(ep, "provider_chapter_titles", None)
+    if not isinstance(state, Mapping) or not state:
+        return {}
+    agenda_key = (getattr(ep, "links", None) or {}).get("agenda_text_artifact_key")
+    return state if agenda_key and state.get("source_artifact") == agenda_key else {}
+
+
+def served_title(state: Mapping[str, Any] | None, cid: str) -> str | None:
+    """The standard title to serve for one chapter, or None to keep what is served today."""
+    if not isinstance(state, Mapping):
+        return None
+    titles = state.get("titles")
+    entry = titles.get(cid) if isinstance(titles, Mapping) else None
+    title = entry.get("standard") if isinstance(entry, Mapping) else None
+    return title if isinstance(title, str) and title.strip() else None

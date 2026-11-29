@@ -20,6 +20,8 @@ lanes:
     eval_dir: evals/chapter-agenda
   chapter-locator:
     eval_dir: evals/chapter-locator
+  chapter-titles:
+    eval_dir: evals/chapter-titles
   topic-tags:tagger:
     exempt:
       date: 2026-11-28

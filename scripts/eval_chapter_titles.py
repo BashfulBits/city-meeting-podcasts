@@ -17,7 +17,6 @@ from __future__ import annotations
 import argparse
 import copy
 import hashlib
-import html
 import json
 import re
 import sys
@@ -29,6 +28,21 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+from citypods.provider_chapter_titles import (  # noqa: E402 -- the frozen prompt + checks
+    _LEADING_MARKER,
+    _PROCEDURAL,
+    HARD_FLAGS,
+    PROMPT_VERSION,
+    SYSTEM_PROMPT,
+    _norm,
+    candidate_flags,
+    chapter_block,
+    clean_title,
+    ensure_contract,
+    item_agrees,
+    locate_expected,
+    numbered,
+)
 from citypods.reference_chapters import reference_match  # noqa: E402
 
 AGENDA_DIR = REPO_ROOT / "evals" / "chapter-agenda"
@@ -51,19 +65,6 @@ PINNED = {
     "bb3b621d230b9812": ["4) COA11-78 1615 6th Avenue"],  # rooftop solar historic case
 }
 
-_PROCEDURAL = re.compile(
-    r"^\W*(?:[ivxlcdm]+\.|\d+\.|\d+\)|[a-z]\.)?\s*(?:call(?:ed)? to order|adjourn|pledge|"
-    r"invocation|roll call|approval of (?:the )?consent|approval of .{0,40}minutes|minutes|"
-    r"consent (?:agenda|motion)"
-    r"|reading of the agenda|public (?:communication|comment|hearing\b(?! (?:on|regarding)))|"
-    r"citizen (?:comments|presentations|reports)|open microphone|(?:county )?announcements?|"
-    r"executive session|closed meeting|work session|regular meeting|future agenda items|"
-    r"(?:city council )?requests? for (?:future|clarification)|"
-    r"items? (?:to be )?(?:withdrawn|continued)|"
-    r"items for deferral|recess|concluding items|report of city staff|council action|"
-    r"public comments|written reports|consideration of written reports|action items|date of next)",
-    re.IGNORECASE,
-)
 _ADDENDUM_REF = re.compile(r"^\s*addendum\s+items?\s+[0-9a-z]", re.IGNORECASE)
 # "Items 74 - 76 & Items 32 & 33": several reference lists joined, still position-only.
 _REFERENCE_LIST = re.compile(
@@ -71,11 +72,6 @@ _REFERENCE_LIST = re.compile(
     r"(?:(?:addendum\s+)?items?\s+)?[0-9a-z]{1,4})+\s*$",
     re.IGNORECASE,
 )
-_LEADING_MARKER = re.compile(r"^\s*\(?([0-9]{1,3}|[ivxlcdm]{1,6}|[a-z]{1,2})\s*[.)]", re.I)
-
-
-def clean_title(title: str) -> str:
-    return html.unescape(title.replace("\\u0026", "&")).strip()
 
 
 def classify(title: str, agenda_text: str) -> list[str]:
@@ -220,118 +216,6 @@ def freeze_set() -> dict[str, Any]:
         },
         "chapters": chapters,
     }
-
-
-def _norm(value: str) -> str:
-    from citypods.chapter_titles import _evidence_comparison_text
-
-    return _evidence_comparison_text(value.replace("\xa0", " ").replace("‐", "-")).casefold()
-
-
-_ITEM_REF = re.compile(
-    r"^\s*(?P<addendum>addendum\s+)?items?\s+(?P<ref>[a-z]{0,2}-?\d{1,3}[a-z]?)", re.I
-)
-_STRIP_MARKER = re.compile(r"^\s*\(?(?:[0-9]{1,3}|[ivxlcdm]{1,6}|[a-z]{1,2})\s*[.)]\s*", re.I)
-
-
-def _marker_lines(lines: list[str], marker: str) -> list[int]:
-    pattern = re.compile(rf"^\s*\(?{re.escape(marker)}\s*[.):\s]", re.I)
-    return [i for i, line in enumerate(lines, 1) if pattern.match(line.replace("\xa0", " "))]
-
-
-def locate_expected(title: str, agenda_text: str) -> dict[str, Any]:
-    """Deterministic expected agenda anchor line(s) for one provider chapter (1-based).
-
-    ``status``: ``located`` (one anchor), ``ambiguous`` (several candidate anchors, listed),
-    ``absent`` (no agenda line found). Position-only titles resolve by outline reference;
-    others by the provider title's own text (its outline marker stripped). These are machine
-    labels; ambiguous/absent ones are reviewed by hand and stored with ``method: agent``.
-    """
-    lines = agenda_text.splitlines()
-    t = clean_title(title)
-    m = _ITEM_REF.match(t)
-    if m:
-        ref = m["ref"]
-        if m["addendum"]:
-            header = [i for i, line in enumerate(lines, 1) if re.search(r"addendum", line, re.I)]
-            if not header:
-                return {"status": "absent", "reason": "no addendum in agenda text"}
-            candidates = [i for i in _marker_lines(lines, ref) if i > header[0]]
-        else:
-            compact = re.fullmatch(r"(\d{1,3})([a-z])", ref, re.I)
-            if compact:
-                parents = _marker_lines(lines, compact[1])
-                candidates = []
-                for parent in parents:
-                    nxt = next(
-                        (p for p in _marker_lines(lines, str(int(compact[1]) + 1)) if p > parent),
-                        len(lines) + 1,
-                    )
-                    candidates += [c for c in _marker_lines(lines, compact[2]) if parent < c < nxt]
-            else:
-                candidates = _marker_lines(lines, ref)
-                if not candidates and re.fullmatch(r"[a-z]{1,2}-?\d{1,3}", ref, re.I):
-                    letters, digits = re.match(r"([a-z]+)-?(\d+)", ref, re.I).groups()
-                    # "C8" is usually item 8 under a "C." section heading (Austin boards);
-                    # only then fall back to a line starting with the identifier itself.
-                    # Section headings use the capital letter; "c." sub-items do not count.
-                    headers = [
-                        h
-                        for h in _marker_lines(lines, letters)
-                        if lines[h - 1].lstrip(" (").startswith(letters.upper())
-                    ]
-                    if len(headers) == 1:
-                        nxt = next(
-                            (
-                                h
-                                for h in _marker_lines(lines, chr(ord(letters[-1].upper()) + 1))
-                                if h > headers[0]
-                            ),
-                            len(lines) + 1,
-                        )
-                        candidates = [
-                            c for c in _marker_lines(lines, digits) if headers[0] < c < nxt
-                        ]
-                    if not candidates:
-                        pattern = re.compile(rf"^\s*{letters}\s*-?\s*{digits}\b", re.I)
-                        candidates = [i for i, ln in enumerate(lines, 1) if pattern.match(ln)]
-    else:
-        text = _norm(_STRIP_MARKER.sub("", t))[:60].strip()
-        if not text:
-            return {"status": "absent", "reason": "empty title text"}
-        candidates = []
-        for i in range(1, len(lines) + 1):
-            if not _norm(lines[i - 1]):
-                continue  # a blank line is never an anchor (its window starts on the next one)
-            window = _norm(" ".join(lines[i - 1 : i + 3]))
-            if window.startswith(text[:25]) or (
-                text in window and text[:12] in _norm(lines[i - 1])
-            ):
-                candidates.append(i)
-        if len(candidates) > 1:
-            # Look-alike items ("Consideration and Approval of FY 2012 Budget Adjustment to the
-            # ...") share a 25-character head: keep the line(s) sharing the longest prefix with
-            # the whole title text.
-            full = _norm(_STRIP_MARKER.sub("", t))
-
-            def shared(i: int) -> int:
-                window = _norm(" ".join(lines[i - 1 : i + 3]))
-                n = 0
-                for a, b in zip(full, window, strict=False):
-                    if a != b:
-                        break
-                    n += 1
-                return n
-
-            best = max(shared(c) for c in candidates)
-            candidates = [c for c in candidates if shared(c) == best]
-        # A title spanning several lines matches at each of its first lines; keep the first.
-        candidates = [c for c in candidates if c - 1 not in candidates]
-    if not candidates:
-        return {"status": "absent", "reason": "no matching agenda line"}
-    if len(candidates) > 1:
-        return {"status": "ambiguous", "candidates": candidates}
-    return {"status": "located", "anchor": candidates[0]}
 
 
 class CaptureStorage:
@@ -525,67 +409,17 @@ def build_spans(split: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------------------------
 
 TITLE_CONTRACT = "chapter-title-eval"
-SHORT_LIMIT, STANDARD_LIMIT = 35, 65
-# Over these a title is flagged as overlong (a small tolerance over the asked-for length).
-SHORT_FLAG, STANDARD_FLAG = 45, 75
 WINDOW_BEFORE, WINDOW_AFTER, WINDOW_MAX_LINES = 6, 24, 90
 BACKUP_CHARS = 4000
 # (e) carries several documents per call, so each is capped near the supplement's median length.
 BACKUP_CHARS_PER_ITEM = 2500
-MATCH_KINDS = ("item", "section", "multiple", "procedural", "none")
-
-PROMPT_VERSION = "titles-v1"
-SYSTEM_PROMPT = f"""You title chapters of a city government meeting recording for a podcast.
-Each chapter already has a title from the video provider. Those titles are often bare agenda
-positions ("Item 3B") or long, clipped agenda text. Using ONLY the agenda text given, find the
-agenda line(s) each chapter covers and write two titles for it.
-
-Rules:
-- Match the exact item. "3B" is item B under section 3: not 3A, not 3C, not section 3 itself.
-- match: "item" (one agenda item), "multiple" (the chapter covers several items, e.g. "Items
-  4-6"), "section" (a section heading), "procedural" (call to order, roll call, pledge,
-  invocation, minutes, public comment, adjournment, recess), or "none" (you cannot find it).
-- line_start/line_end: the agenda line numbers of the matched lines. evidence_quote: text copied
-  VERBATIM from those lines (at least the item's own words). For "none", use null, null and "".
-- short_title: at most {SHORT_LIMIT} characters. standard_title: at most {STANDARD_LIMIT}.
-- Describe what the item is about in plain words a resident understands. Lead with the subject,
-  not with "Consider", "Discuss" or "Approval of".
-- Never state an outcome. An agenda lists what will be considered, not what happened: never write
-  approved, passed, adopted, denied, awarded or rejected.
-- Use only facts in the agenda text. Do not guess names, amounts, places or purposes.
-- Spell out an acronym unless it is common knowledge (e.g. ISD, EMS). Keep proper names.
-- Never cut a title off mid-phrase or end with "..."; write a shorter title instead.
-- For "procedural" chapters keep a plain title (e.g. "Call to Order", "Public Comment").
-- For "none", repeat the provider's title as both titles.
-Return JSON only: {{"chapters": [{{"id": ..., "match": ..., "line_start": ..., "line_end": ...,
-"evidence_quote": ..., "short_title": ..., "standard_title": ...}}]}} with one entry per chapter
-id given, ids unchanged."""
 
 
 def ensure_title_contract():
-    from pydantic import BaseModel, ConfigDict, Field
-
-    from citypods.compute.structured import register_response_model
-
-    class Chapter(BaseModel):
-        model_config = ConfigDict(extra="ignore")
-        id: str
-        match: str
-        line_start: int | None = None
-        line_end: int | None = None
-        evidence_quote: str = ""
-        short_title: str = Field(default="", max_length=200)
-        standard_title: str = Field(default="", max_length=300)
-
-    class Response(BaseModel):
-        model_config = ConfigDict(extra="ignore")
-        chapters: list[Chapter] = Field(default_factory=list, max_length=300)
-
-    return register_response_model(TITLE_CONTRACT, Response)
+    return ensure_contract(TITLE_CONTRACT)
 
 
-def _numbered(lines: list[str], start: int, end: int) -> str:
-    return "\n".join(f"{i}: {lines[i - 1]}" for i in range(start, end + 1))
+_numbered = numbered
 
 
 def local_window(title: str, lines: list[str], index: int, count: int) -> tuple[int, int]:
@@ -613,13 +447,7 @@ def local_window(title: str, lines: list[str], index: int, count: int) -> tuple[
     return start, end
 
 
-def _chapter_block(cid: str, chapters: list[dict], index: int) -> str:
-    prev_t = chapters[index - 1]["title"] if index > 0 else "(none: first chapter)"
-    next_t = chapters[index + 1]["title"] if index + 1 < len(chapters) else "(none: last chapter)"
-    return (
-        f"Chapter id: {cid}\nProvider title: {clean_title(chapters[index]['title'])}\n"
-        f"Previous chapter: {clean_title(prev_t)}\nNext chapter: {clean_title(next_t)}"
-    )
+_chapter_block = chapter_block
 
 
 def build_messages(
@@ -946,150 +774,19 @@ def run_variant(
 # Mechanical validation. Every check is deterministic; none is a quality judgment.
 # ---------------------------------------------------------------------------------------------
 
-_OUTCOME = re.compile(
-    r"\b(?:approved|passed|adopted|denied|awarded|rejected|tabled|ratified|failed|"
-    r"approves|passes|adopts|denies|awards|rejects)\b",
-    re.I,
-)
-_CLIPPED_END = re.compile(
-    r"(?:\.\.\.|…|\b(?:and|or|of|for|the|a|an|to|in|on|with|by|from|at|regarding|including)"
-    r")\s*$",
-    re.I,
-)
-_ACRONYM = re.compile(r"\b[A-Z]{2,6}s?\b")
-COMMON_ACRONYMS = {
-    "TX",
-    "US",
-    "USA",
-    "ISD",
-    "EMS",
-    "FY",
-    "LLC",
-    "INC",
-    "AM",
-    "PM",
-    "ADA",
-    "HVAC",
-    "II",
-    "III",
-    "IV",
-    "VI",
-    "VII",
-    "VIII",
-    "IX",
-    "XI",
-    "XII",
-    "HOA",
-    "DFW",
-    "ID",
-    "TV",
-    "PD",
-    "CEO",
-    "CPA",
-}
-
-
-def _sibling_overreach(lines: list[str], anchor: int, start: int, end: int) -> bool:
-    """The cited span runs into another item of the anchor's own outline level (3A -> 3B)."""
-    head = _LEADING_MARKER.match(lines[anchor - 1].replace("\xa0", " "))
-    if not head:
-        return False
-    # Numbers vs letters only: a single "c." or "i." is as often a letter item as a numeral.
-    kind = head[1].isdigit()
-    for i in range(start, end + 1):
-        if i == anchor:
-            continue
-        m = _LEADING_MARKER.match(lines[i - 1].replace("\xa0", " "))
-        if m and m[1].isdigit() == kind:
-            return True
-    return False
-
 
 def validate_candidate(
     cand: dict, gold: dict | None, agenda_text: str, provider_title: str
 ) -> dict[str, Any]:
-    """Flags for one candidate. ``item_match`` is None when the gold is unknown or ambiguous."""
-    from citypods.chapter_titles import _evidence_span
+    """Flags for one candidate. ``item_match`` is None when the gold is unknown or ambiguous.
 
-    lines = agenda_text.splitlines()
-    flags: dict[str, Any] = {}
-    short, standard = (cand.get("short_title") or "").strip(), (cand.get("standard_title") or "")
-    standard = standard.strip()
-    match = cand.get("match")
-    flags["bad_match_kind"] = match not in MATCH_KINDS
-    flags["empty_title"] = not short or not standard
-    flags["short_overlong"] = len(short) > SHORT_FLAG
-    flags["standard_overlong"] = len(standard) > STANDARD_FLAG
-    flags["clipped"] = bool(_CLIPPED_END.search(short) or _CLIPPED_END.search(standard)) or any(
-        t.count("(") != t.count(")") for t in (short, standard)
-    )
-    quote = cand.get("evidence_quote") or ""
-    span = None
-    if match in {"item", "section", "multiple", "procedural"} and quote:
-        start, end = cand.get("line_start"), cand.get("line_end")
-        if isinstance(start, int) and isinstance(end, int) and 1 <= start <= end <= len(lines):
-            try:
-                s, e, _moved = _evidence_span(
-                    lines, line_start=start, line_end=end, evidence_quote=quote
-                )
-                span = (s, e)
-            except ValueError:
-                span = None
-        flags["evidence_unverified"] = span is None
-    elif match in {"item", "section", "multiple"}:
-        flags["evidence_unverified"] = True
-    else:
-        flags["evidence_unverified"] = False
-    source = (
-        (quote + " " + agenda_text).casefold()
-        if span is None
-        else _norm(" ".join(lines[span[0] - 1 : span[1]]))
-    )
-    flags["invented_outcome"] = any(
-        w.casefold() not in source for t in (short, standard) for w in _OUTCOME.findall(t)
-    )
-    acronyms = {a.rstrip("s") for t in (short, standard) for a in _ACRONYM.findall(t)}
-    flags["unexplained_acronyms"] = sorted(a for a in acronyms - COMMON_ACRONYMS if len(a) > 1)
-    flags["unchanged"] = clean_title(provider_title).casefold() == standard.casefold()
-    # Item correctness against the gold anchor.
-    item_match = None
-    if gold:
-        status = gold.get("status")
-        if status == "absent":
-            # Abstaining is right; a procedural chapter may also be named as procedural.
-            allowed = {"none", "procedural"} if gold.get("expect") == "procedural" else {"none"}
-            item_match = match in allowed
-        elif status == "located" and match in {"item", "multiple", "section"}:
-            anchor = gold["anchor"]
-            item_match = (
-                span is not None
-                and span[0] <= anchor <= span[1]
-                and not (match == "item" and _sibling_overreach(lines, anchor, *span))
-            )
-        elif status == "located" and match == "procedural":
-            # A procedural answer is right when the gold says so, or when its verified span covers
-            # the gold anchor and that agenda line is itself procedural (a provider title padded
-            # with page-header text can be classed "item" while the agenda line is ADJOURNMENT).
-            anchor = gold["anchor"]
-            item_match = gold.get("expect") == "procedural" or (
-                span is not None
-                and span[0] <= anchor <= span[1]
-                and bool(_PROCEDURAL.search(lines[anchor - 1]))
-            )
-        elif status == "located":
-            item_match = False
+    The mechanical flags and the item check are production's
+    (``citypods.provider_chapter_titles``); only the gold anchor is eval-specific.
+    """
+    flags, span = candidate_flags(cand, agenda_text, provider_title)
+    item_match = item_agrees(cand.get("match"), span, agenda_text.splitlines(), gold)
     flags["item_match"] = item_match
-    hard = [
-        k
-        for k in (
-            "bad_match_kind",
-            "empty_title",
-            "clipped",
-            "evidence_unverified",
-            "invented_outcome",
-        )
-        if flags[k]
-    ]
+    hard = [k for k in HARD_FLAGS if flags[k]]
     if item_match is False:
         hard.append("wrong_item")
     flags["hard_failures"] = hard

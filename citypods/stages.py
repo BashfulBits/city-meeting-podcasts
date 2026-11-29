@@ -308,6 +308,10 @@ class StageContext:
     max_kbps: int
     dry_run: bool
     reference_chapter_overlays_enabled: bool = False
+    # review/62: whether the chapter-titles lane may queue title jobs (site_config
+    # `provider_chapter_titles_enabled`, default false). Serving is gated separately, by
+    # `reference_chapter_overlays_enabled`.
+    provider_chapter_titles_enabled: bool = False
     # GPU/ASR execution backend (H13). The pluggable seam ``TranscriptStage`` routes inference
     # through — ``local`` (in-process faster-whisper/WhisperX) by default; H14 swaps in the
     # Modal/Beam dispatch adapters here with no stage change. None ⇒ build an in-process
@@ -525,6 +529,12 @@ class StageContext:
     chapter_locator_dispatches_count: int = 0
     chapter_locator_dispatches_reserved: int = 0
     chapter_locator_dispatches_lock: threading.Lock = field(default_factory=threading.Lock)
+    # Per-run producer cap for provider chapter title jobs (llm_lanes: chapter-titles).
+    chapter_titles_dispatch_exhausted: threading.Event = field(default_factory=threading.Event)
+    chapter_titles_max_dispatches: int | None = None
+    chapter_titles_dispatches_count: int = 0
+    chapter_titles_dispatches_reserved: int = 0
+    chapter_titles_dispatches_lock: threading.Lock = field(default_factory=threading.Lock)
     # UTC wall-clock deadline handed to the LLM tag scheduler as its dispatch ``deadline_at``.
     # Topic tags use asynchronous dispatch without an artificial deadline (None), avoiding
     # runner-side sleep pacing and preventing queued worker tasks from timing out.
@@ -593,6 +603,38 @@ class StageContext:
                 and self.chapter_agenda_dispatches_count >= self.chapter_agenda_max_dispatches
             ):
                 self.chapter_agenda_dispatch_exhausted.set()
+
+    def reserve_chapter_titles_dispatch(self) -> bool:
+        """Atomically reserve one per-run chapter-titles dispatch slot before submitting work."""
+        with self.chapter_titles_dispatches_lock:
+            if self.chapter_titles_dispatch_exhausted.is_set():
+                return False
+            if (
+                self.chapter_titles_max_dispatches is not None
+                and self.chapter_titles_dispatches_count + self.chapter_titles_dispatches_reserved
+                >= self.chapter_titles_max_dispatches
+            ):
+                # Only committed dispatches may latch exhaustion for the rest of the run.
+                if self.chapter_titles_dispatches_count >= self.chapter_titles_max_dispatches:
+                    self.chapter_titles_dispatch_exhausted.set()
+                return False
+            self.chapter_titles_dispatches_reserved += 1
+            return True
+
+    def settle_chapter_titles_dispatch(self, dispatched: bool) -> None:
+        """Release a title reservation and count it only when work was queued."""
+        with self.chapter_titles_dispatches_lock:
+            self.chapter_titles_dispatches_reserved = max(
+                0, self.chapter_titles_dispatches_reserved - 1
+            )
+            if not dispatched:
+                return
+            self.chapter_titles_dispatches_count += 1
+            if (
+                self.chapter_titles_max_dispatches is not None
+                and self.chapter_titles_dispatches_count >= self.chapter_titles_max_dispatches
+            ):
+                self.chapter_titles_dispatch_exhausted.set()
 
     def reserve_chapter_locator_dispatch(self) -> bool:
         """Atomically reserve one per-run locator dispatch slot before submitting work."""
@@ -1049,6 +1091,9 @@ def stage_is_dirty(
     # stale locator result's metadata otherwise strands the episode as "ready" but never planned.
     if stage.name == "chapter_locator" and episode_needs_chapter_locator(ep):
         return True
+    # review/62: dirty exactly while a provider chapter's title is missing, stale or in flight.
+    if stage.name == "chapter_titles":
+        return episode_needs_chapter_titles(ep)
     marker = ep.stage_completion.get(stage.name) if isinstance(ep.stage_completion, dict) else None
     if stage.name == "native_diarize" and isinstance(marker, dict):
         # A prior R7 run could have marked an unselected or prerequisite-missing episode complete
@@ -9681,6 +9726,361 @@ class AgendaChapterCandidatesStage(LLMProducerStage):
         return stats
 
 
+def _chapter_title_rows(ep: Episode) -> tuple[list[dict], list[str]]:
+    """The served provider chapters a title state is keyed to, and their ``chapter_id`` values."""
+    from citypods.chapters import episode_served_chapters
+    from citypods.tags import chapter_id
+
+    chapters = episode_served_chapters(ep, with_source_index=True)
+    return chapters, [chapter_id(ep, ch, index) for index, ch in enumerate(chapters)]
+
+
+def _chapter_titles_identity(ep: Episode, chapters: list[dict], ids: list[str]) -> dict:
+    from citypods.provider_chapter_titles import PIPELINE_VERSION, PROMPT_VERSION, chapters_hash
+
+    return {
+        "pipeline_version": PIPELINE_VERSION,
+        "prompt_version": PROMPT_VERSION,
+        "source_artifact": (ep.links or {}).get("agenda_text_artifact_key"),
+        "chapters_hash": chapters_hash(chapters, ids),
+    }
+
+
+def _chapter_titles_current(state: Mapping[str, Any], identity: Mapping[str, Any]) -> bool:
+    return all(state.get(key) == value for key, value in identity.items())
+
+
+def _chapter_title_next_model(
+    state: Mapping[str, Any], cid: str, chain: Sequence[str]
+) -> str | None:
+    """The first model of the chain that has not yet failed this chapter (None: all have)."""
+    tried = {
+        attempt.get("model")
+        for attempt in (state.get("failures") or {}).get(cid) or []
+        if isinstance(attempt, Mapping)
+    }
+    return next((model for model in chain if model not in tried), None)
+
+
+def _chapter_titles_open(state: Mapping[str, Any], ids: Sequence[str], chain) -> list[str]:
+    """Chapters with neither a title nor an abstention that a model is still left to try."""
+    titles = state.get("titles") or {}
+    abstained = set(state.get("abstained") or ())
+    return [
+        cid
+        for cid in ids
+        if cid not in titles
+        and cid not in abstained
+        and _chapter_title_next_model(state, cid, chain) is not None
+    ]
+
+
+def episode_needs_chapter_titles(ep: Episode) -> bool:
+    """Provider-chaptered episode with an agenda whose titles are missing, stale or in flight."""
+    if not ep.source_chapters or not (ep.links or {}).get("agenda_text_artifact_key"):
+        return False
+    chapters, ids = _chapter_title_rows(ep)
+    if not chapters:
+        return False
+    state = ep.provider_chapter_titles or {}
+    if not _chapter_titles_current(state, _chapter_titles_identity(ep, chapters, ids)):
+        return True
+    return state.get("status") != "completed"
+
+
+def _is_chapter_title_model_failure(error: Exception) -> bool:
+    """A failure of the model's own answer, which moves the chapters to the next model.
+
+    Anything else (transport, storage, a lost handle) is transient: the same job is retried on a
+    later pass, so an outage never spends a model of the chain.
+    """
+    from citypods.compute.llm import (
+        LLMDispatchMissingError,
+        LLMDispatchRejectedError,
+        LLMDispatchTerminalError,
+        LLMStructuredOutputError,
+    )
+
+    if isinstance(error, LLMDispatchMissingError):
+        return False
+    return isinstance(
+        error, LLMDispatchTerminalError | LLMStructuredOutputError | LLMDispatchRejectedError
+    )
+
+
+class ProviderChapterTitlesStage(LLMProducerStage):
+    """Agenda-grounded display titles for provider chapters (review/62 §12, GH#2859).
+
+    Provider chapters stay canonical: this writes only ``ep.provider_chapter_titles``, which the
+    feed chapters JSON and meeting page project behind ``reference_chapter_overlays_enabled``;
+    audio never embeds it. Each job titles up to ten chapters of one meeting and is pinned to one
+    model of the ``chapter-titles`` lane. A chapter whose answer fails is asked again of the next
+    model, and keeps its provider title only when every model has failed it.
+    """
+
+    name = "chapter_titles"
+    version = "1"
+
+    def telemetry_purposes(self, ctx):
+        enabled = ctx.provider_chapter_titles_enabled and ctx.storage is not None
+        return ("chapter-titles",) if enabled and not ctx.dry_run else ()
+
+    def work_items(self, city, episodes, ctx):
+        if not self.telemetry_purposes(ctx):
+            return
+        for ep in episodes:
+            uid = ep.uid or ep.guid
+            if not ep.source_chapters or not uid:
+                continue
+            if not (ep.links or {}).get("agenda_text_artifact_key"):
+                yield "chapter-titles", uid, "blocked"
+                continue
+            yield "chapter-titles", uid, "ready" if episode_needs_chapter_titles(ep) else "reused"
+
+    def process(
+        self, provider, city: City, episodes: list[Episode], ctx: StageContext
+    ) -> StageStats:
+        from citypods.compute.base import JobHandle, JobResult
+        from citypods.compute.llm import dispatch_job_batch
+        from citypods.compute.llm_deferred import look_up_deferred
+        from citypods.provider_chapter_titles import (
+            CHAPTERS_PER_JOB,
+            build_title_job,
+            chain_models,
+            finalize_titles,
+            parse_answers,
+        )
+
+        stats = StageStats(self.name)
+        self.census(city, episodes, ctx)
+        if not self.telemetry_purposes(ctx):
+            return stats
+        chain = chain_models()
+        materialized = sorted(
+            _materialize_set(
+                episodes,
+                city.full_artifact_episodes,
+                feed_visible_per_body=city.max_episodes,
+                policy=ctx.backlog_policy,
+                city_slug=city.slug,
+                work_class="chapter-titles",
+            ),
+            # Newest meetings first (review/62 §9): they are the ones people open.
+            key=lambda e: e.published,
+            reverse=True,
+        )
+
+        # Pass 1: per episode, the jobs this pass submits -- every pending job whose handle is no
+        # longer pending (resubmitting the same recipe returns its stored result), plus new jobs
+        # for open chapters, grouped by each chapter's next model.
+        prepared: list[tuple[Episode, dict, dict, Any, bool]] = []
+        context: dict[int, tuple[str, list[dict], list[str]]] = {}
+        for ep in materialized:
+            uid = ep.uid or ep.guid
+            if not uid or not episode_needs_chapter_titles(ep):
+                continue
+            work = ctx.llm_work.item("chapter-titles", uid, producer=self.name)
+            chapters, ids = _chapter_title_rows(ep)
+            identity = _chapter_titles_identity(ep, chapters, ids)
+            state = dict(ep.provider_chapter_titles or {})
+            if not _chapter_titles_current(state, identity):
+                if state.get("pending"):
+                    _cancel_chapter_fallbacks(ctx, stats, list(state["pending"]))
+                state = {**identity, "titles": {}, "abstained": [], "failures": {}, "pending": []}
+            pending = [p for p in state.get("pending") or [] if isinstance(p, dict)]
+            in_flight: list[dict] = []
+            resubmit: list[dict] = []
+            for entry in pending:
+                cached = look_up_deferred(ctx.storage, entry["recipe"])
+                (in_flight if isinstance(cached, JobHandle) else resubmit).append(entry)
+            held = {cid for entry in pending for cid in entry.get("ids") or ()}
+            fresh = [cid for cid in _chapter_titles_open(state, ids, chain) if cid not in held]
+            if not resubmit and not fresh:
+                ep.provider_chapter_titles = _settle_chapter_titles(state, ids, chain)
+                if in_flight:
+                    work.defer("queued")
+                    stats.defer("llm-pending")
+                else:
+                    work.consumed()
+                    stats.ran += 1
+                continue
+            raw = _read_storage_bytes(ctx.storage, identity["source_artifact"])
+            if raw is None:
+                work.defer("blocked")
+                stats.defer("agenda-artifact-key-present-but-unreadable", sample=uid)
+                continue
+            source_hash = hashlib.sha256(raw).hexdigest()
+            if state.get("source_hash") not in {None, source_hash}:
+                # Same key, new bytes: nothing already answered describes this agenda.
+                _cancel_chapter_fallbacks(ctx, stats, pending)
+                state = {**identity, "titles": {}, "abstained": [], "failures": {}, "pending": []}
+                in_flight, resubmit = [], []
+                fresh = _chapter_titles_open(state, ids, chain)
+            state["source_hash"] = source_hash
+            # A resubmitted job leaves `pending` only once its result is applied in pass 3, so a
+            # cap or stop before it is sent keeps its exact recipe (and stored result) for later.
+            state["pending"] = in_flight + resubmit
+            ep.provider_chapter_titles = state
+            agenda_text = raw.decode("utf-8", errors="replace")
+            context[id(ep)] = (agenda_text, chapters, ids)
+            index_of = {cid: index for index, cid in enumerate(ids)}
+            groups: list[tuple[str, list[str], str | None]] = [
+                (entry["model"], list(entry["ids"]), entry["recipe"]) for entry in resubmit
+            ]
+            by_model: dict[str, list[str]] = {}
+            for cid in fresh:
+                by_model.setdefault(_chapter_title_next_model(state, cid, chain), []).append(cid)
+            for model, cids in by_model.items():
+                groups += [
+                    (model, cids[i : i + CHAPTERS_PER_JOB], None)
+                    for i in range(0, len(cids), CHAPTERS_PER_JOB)
+                ]
+            held_back: str | None = None
+            for model, cids, stored_recipe in groups:
+                rows = [(cid, index_of[cid]) for cid in cids if cid in index_of]
+                if not rows:
+                    continue
+                try:
+                    job = build_title_job(
+                        episode_uid=uid,
+                        body=ep.body or "",
+                        published=ep.published.isoformat(),
+                        agenda_text=agenda_text,
+                        agenda_source_hash=source_hash,
+                        chapters=chapters,
+                        rows=rows,
+                        model=model,
+                    )
+                except Exception as exc:  # noqa: BLE001 -- one bad episode must not stop the pass
+                    work.defer("errored")
+                    stats.errors.append(f"{uid}: chapter titles: {exc}")
+                    break
+                if stored_recipe is not None and stored_recipe != job.recipe_hash:
+                    # The prompt inputs moved (e.g. a corrected body label): the stored recipe
+                    # can never be resubmitted, so retire it rather than leave it pending.
+                    state["pending"] = [
+                        p for p in state["pending"] if p.get("recipe") != stored_recipe
+                    ]
+                cached = look_up_deferred(ctx.storage, job.recipe_hash)
+                is_new = not (
+                    isinstance(cached, JobResult)
+                    or (isinstance(cached, JobHandle) and cached.deferred_request is None)
+                )
+                # The stop signal and the cap gate only new work: a group whose result is already
+                # stored is still applied, and a held-back group stays pending for a later run.
+                if is_new and ctx.stop is not None and ctx.stop():
+                    held_back = held_back or "stopped"
+                    continue
+                if is_new and not ctx.reserve_chapter_titles_dispatch():
+                    held_back = held_back or "ingress_limited"
+                    continue
+                group = {"recipe": job.recipe_hash, "model": model, "ids": [c for c, _ in rows]}
+                prepared.append((ep, state, group, work.bind(job), is_new))
+            if held_back is not None:
+                work.defer(held_back)
+                stats.defer("stop-signal" if held_back == "stopped" else "producer-cap")
+
+        if not prepared:
+            return stats
+
+        # Pass 2: one dispatch for the whole batch.
+        try:
+            results = dispatch_job_batch(_chapter_llm_backend(ctx), [p[3] for p in prepared])
+        except Exception:
+            # Nothing was admitted: release this run's reservations before the stage fails.
+            for _ep, _state, _group, _job, is_new in prepared:
+                if is_new:
+                    ctx.settle_chapter_titles_dispatch(dispatched=False)
+            raise
+
+        # Pass 3: apply each job's answers to its episode's state.
+        touched: dict[int, Episode] = {}
+        for (ep, state, group, job, is_new), result in zip(prepared, results, strict=True):
+            uid = ep.uid or ep.guid
+            work = ctx.llm_work.item("chapter-titles", uid, producer=self.name)
+            if is_new:
+                ctx.settle_chapter_titles_dispatch(dispatched=not isinstance(result, Exception))
+            work.result(job, result)
+            touched[id(ep)] = ep
+            agenda_text, chapters, ids = context[id(ep)]
+            model = group["model"]
+            state["pending"] = [p for p in state["pending"] if p.get("recipe") != group["recipe"]]
+            if isinstance(result, JobHandle):
+                state["pending"].append({**group, "job_ref": result.ref})
+                continue
+            failure: list[str] | None = None
+            answers: dict = {}
+            if isinstance(result, Exception):
+                if not _is_chapter_title_model_failure(result):
+                    # Transient: keep the job pending so a later pass submits it again.
+                    state["pending"].append({**group, "job_ref": None})
+                    stats.errors.append(f"{uid}: chapter titles model={model}: {result}")
+                    continue
+                failure = [type(result).__name__]
+            elif isinstance(result, JobResult):
+                try:
+                    answers = parse_answers(result.output)
+                except Exception as exc:  # noqa: BLE001 -- an unparseable reply is the model's
+                    failure = [f"unparseable: {type(exc).__name__}"]
+            else:
+                failure = ["unexpected-result"]
+            index_of = {cid: index for index, cid in enumerate(ids)}
+            rows = [(cid, index_of[cid]) for cid in group["ids"] if cid in index_of]
+            if failure is None:
+                accepted, abstained, failed = finalize_titles(
+                    answers,
+                    agenda_text=agenda_text,
+                    chapters=chapters,
+                    rows=rows,
+                    model=model,
+                    route_id=getattr(result, "route_id", None),
+                    recipe=group["recipe"],
+                )
+            else:
+                accepted, abstained, failed = {}, [], {cid: failure for cid, _ in rows}
+            state.setdefault("titles", {}).update(accepted)
+            state["abstained"] = sorted({*(state.get("abstained") or ()), *abstained})
+            failures = state.setdefault("failures", {})
+            for cid, reasons in failed.items():
+                failures.setdefault(cid, []).append({"model": model, "reasons": reasons})
+            for reason in sorted({r for reasons in failed.values() for r in reasons}):
+                stats.quality(f"rejected:{reason}")
+            stats.quality("accepted", len(accepted))
+
+        for ep in touched.values():
+            _agenda, _chapters, ids = context[id(ep)]
+            state = _settle_chapter_titles(ep.provider_chapter_titles, ids, chain)
+            ep.provider_chapter_titles = state
+            work = ctx.llm_work.item("chapter-titles", ep.uid or ep.guid, producer=self.name)
+            if state["status"] == "completed":
+                work.consumed()
+                stats.ran += 1
+            else:
+                work.defer("queued")
+                stats.defer("llm-pending")
+        return stats
+
+
+def _settle_chapter_titles(state: Mapping[str, Any], ids: Sequence[str], chain) -> dict:
+    """Mark the state completed once no job is pending and no chapter has a model left to try.
+
+    ``provider_fallbacks`` lists the chapters every model failed: they keep the provider title.
+    """
+    out = dict(state)
+    titles = out.get("titles") or {}
+    abstained = set(out.get("abstained") or ())
+    done = not out.get("pending") and not _chapter_titles_open(out, ids, chain)
+    out["status"] = "completed" if done else "pending"
+    out["provider_fallbacks"] = [
+        cid
+        for cid in ids
+        if cid not in titles
+        and cid not in abstained
+        and _chapter_title_next_model(out, cid, chain) is None
+    ]
+    return out
+
+
 class ChapterBoundaryLocatorStage(LLMProducerStage):
     """Locate agenda candidates in the complete timed transcript."""
 
@@ -10542,6 +10942,7 @@ LANE_STAGES: dict[str, frozenset[str]] = {
     "chapter-agenda": frozenset({"chapter_agenda"}),
     "chapter-locator": frozenset({"chapter_locator", "generated_chapters"}),
     "chapter": frozenset({"chapter_agenda", "chapter_locator", "generated_chapters"}),
+    "chapter-titles": frozenset({"chapter_titles"}),
     # review/53: the judge stack runs in its own lane and only reads persisted candidates.
     "judge": frozenset({"judge"}),
     # review/61: video slide detection reads records and writes only the `slides` block.

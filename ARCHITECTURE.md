@@ -2537,3 +2537,12 @@ by provider chapter identity can be projected by `episode_public_chapters` only 
 canonical. When enabled, newly extracted accepted agenda text builds candidates in the audio lane;
 reused artifacts are not reprocessed. Candidate uniqueness is not
 precision; independent review is required before activation. No pipeline backfill is triggered.
+
+Agenda-grounded titles for provider chapters (review/62 §12.2) are written by the `chapter-titles`
+lane (`ProviderChapterTitlesStage`, `citypods/provider_chapter_titles.py`) into their own lane-owned
+block, `ep.provider_chapter_titles`, keyed by `chapter_id`. Each job is pinned to one model, and a
+chapter that fails validation or the deterministic locator item check is sent to the next model
+of the lane's ordered `models`. It keeps its provider title only when every model has failed it.
+Generation is behind `provider_chapter_titles_enabled`, which defaults off. Serving is behind the
+same `reference_chapter_overlays_enabled` flag, and a validated standard title takes precedence
+over the reference overlay. Audio embeds provider titles only.

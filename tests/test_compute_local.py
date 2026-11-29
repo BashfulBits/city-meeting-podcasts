@@ -83,6 +83,8 @@ class TestInterface:
             "agenda-chapter-locate",
             "moment-extraction",
             "judge",
+            # review/62 (GH#2859): agenda-grounded provider chapter titles.
+            "chapter-title",
         }
 
     def test_make_compute_defaults_to_local(self):
