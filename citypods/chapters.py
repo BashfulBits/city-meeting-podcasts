@@ -67,10 +67,15 @@ def episode_public_chapters(
         ep, with_source_index=with_source_index or include_reference_overlays
     )
     if canonical and include_reference_overlays:
+        from citypods.provider_chapter_titles import current_state, served_title
         from citypods.tags import chapter_id
 
+        titles_state = current_state(ep)
         for index, chapter in enumerate(canonical):
-            overlay = ep.reference_chapter_overlays.get(chapter_id(ep, chapter, index))
+            cid = chapter_id(ep, chapter, index)
+            # review/62: a validated agenda-grounded title wins over the deterministic #1855
+            # reference overlay; either way the provider title stays in `_provider_title`.
+            overlay = served_title(titles_state, cid) or (ep.reference_chapter_overlays.get(cid))
             if isinstance(overlay, str) and overlay:
                 chapter["_provider_title"] = chapter.get("title")
                 chapter["title"] = overlay

@@ -1306,6 +1306,7 @@ def episode_to_record(ep: Episode) -> dict:
         "generated_chapters": ep.generated_chapters or None,
         "generated_chapters_spec_hash": ep.generated_chapters_spec_hash,
         "reference_chapter_overlays": ep.reference_chapter_overlays or None,
+        "provider_chapter_titles": ep.provider_chapter_titles or None,
         "summary": ep.summary,
         "moments": {
             "summary_candidates": ep.moment_summary_candidates or None,
@@ -1664,6 +1665,11 @@ def record_to_episode(rec: dict) -> Episode:
             if isinstance(rec.get("reference_chapter_overlays"), dict)
             else {}
         ),
+        provider_chapter_titles=(
+            rec.get("provider_chapter_titles")
+            if isinstance(rec.get("provider_chapter_titles"), dict)
+            else {}
+        ),
         provider_transcript=(
             rec.get("provider_transcript")
             if isinstance(rec.get("provider_transcript"), dict)
@@ -1852,6 +1858,7 @@ ARTIFACT_BLOCKS: frozenset[str] = frozenset(
         "generated_chapters",
         "generated_chapters_spec_hash",
         "reference_chapter_overlays",
+        "provider_chapter_titles",
         "moments",
         "judging",
         "slides",
@@ -1913,6 +1920,9 @@ _LANE_OWNED_BLOCKS: dict[str, frozenset[str]] = {
             "generated_chapters_spec_hash",
         }
     ),
+    # review/62: provider chapter titles live in their own block, so this lane never rewrites
+    # the deterministic overlay the audio lane's agenda_text stage owns.
+    "chapter-titles": frozenset({"provider_chapter_titles"}),
 }
 
 _LANE_OWNED_STAGE_STATUS: dict[str, frozenset[str]] = {
@@ -1930,6 +1940,7 @@ _LANE_OWNED_STAGE_STATUS: dict[str, frozenset[str]] = {
     "chapter-agenda": frozenset({"chapter_agenda"}),
     "chapter-locator": frozenset({"chapter_locator", "generated_chapters"}),
     "chapter": frozenset({"chapter_agenda", "chapter_locator", "generated_chapters"}),
+    "chapter-titles": frozenset({"chapter_titles"}),
 }
 
 # The derived agenda-document ``links`` keys a maintenance reset (``scripts/reset_agenda_
@@ -2449,6 +2460,9 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
         if "reference_chapter_overlays" in rec:
             overlays = rec["reference_chapter_overlays"]
             ep.reference_chapter_overlays = overlays if isinstance(overlays, dict) else {}
+        if "provider_chapter_titles" in rec:
+            titles = rec["provider_chapter_titles"]
+            ep.provider_chapter_titles = titles if isinstance(titles, dict) else {}
         ep.judging = rec.get("judging") if isinstance(rec.get("judging"), dict) else ep.judging
         ep.slides = rec.get("slides") if isinstance(rec.get("slides"), dict) else ep.slides
         ep.tags = rec.get("tags") or ep.tags

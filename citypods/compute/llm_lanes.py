@@ -56,6 +56,7 @@ PRODUCER_PURPOSES = frozenset(
     {
         "chapter-agenda",
         "chapter-locator",
+        "chapter-titles",
         "topic-tags:tagger",
         "r6-moments",
         "judge:anchor",

@@ -1203,6 +1203,11 @@
       "rpd": 200,
       "hard_input_ceiling": 249027,
       "free": true,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        }
+      },
       "input_per_token": 0.0,
       "output_per_token": 0.0,
       "observed_on": "2026-10-31",
@@ -1280,6 +1285,11 @@
       "free": true,
       "observed_on": "2026-10-17",
       "observed_input_ceiling": 249027,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        }
+      },
       "input_per_token": 0.0,
       "output_per_token": 0.0,
       "structured_output_method": "json_schema",
@@ -1358,6 +1368,13 @@
       "rpm": 4,
       "concurrency": 4,
       "free": true,
+      "reasoning_controls": {
+        "off": {
+          "chat_template_kwargs": {
+            "enable_thinking": false
+          }
+        }
+      },
       "input_per_token": 0.0,
       "output_per_token": 0.0,
       "observed_on": "2026-10-17",
@@ -2243,6 +2260,11 @@
       "rpm": 1,
       "concurrency": 1,
       "free": true,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        }
+      },
       "response_timeout_seconds": 720,
       "output_context_limit": 4096,
       "structured_output_method_source": "route",

@@ -1,0 +1,83 @@
+name: Provider chapter titles
+
+# review/62 (GH#2859): agenda-grounded titles for provider chapters. Manual dispatch only while
+# `provider_chapter_titles_enabled` is false (config/site_config.yml): with the flag off the lane
+# opens nothing and exits clean. The rollout step adds a schedule plus a producer_triggers.yml
+# entry. No maintenance lease: the lane owns only `provider_chapter_titles` and its own stage
+# status, which the lane-owned merge (records.py) writes without touching sibling blocks.
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: chapter-titles
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  titles:
+    runs-on: ubuntu-24.04
+    # Same shape as the chapter lanes: the in-process stop budget fires before the step timeout.
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[storage,llm]" -c constraints/prod.txt
+
+      - name: Capture starting LLM worker state
+        env:
+          CITYPODS_LLM_SUBMISSION_TELEMETRY_FILE: ${{ runner.temp }}/llm-submission-telemetry.jsonl
+          LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
+          LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
+        run: |
+          echo "CITYPODS_LLM_SUBMISSION_TELEMETRY_FILE=$CITYPODS_LLM_SUBMISSION_TELEMETRY_FILE" >> "$GITHUB_ENV"
+          python scripts/llm_submission_telemetry.py snapshot start
+
+      - name: Title provider chapters from the agenda
+        # A step timeout below the job's fails the step (red) instead of cancelling the run.
+        timeout-minutes: 225
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          # R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}  # uncomment for jurisdiction-specific buckets
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          LLM_MODE: dispatch
+          LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
+          LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
+        run: python -m citypods.cli enrich --lane chapter-titles
+
+      - name: Summarize LLM submission telemetry
+        if: always()
+        env:
+          LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
+          LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
+        run: |
+          python scripts/llm_submission_telemetry.py snapshot end
+          python scripts/llm_submission_telemetry.py report
+
+      - name: Upload LLM submission telemetry
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: llm-submission-telemetry-${{ github.run_id }}
+          path: ${{ runner.temp }}/llm-submission-telemetry.jsonl
+          if-no-files-found: ignore
+          retention-days: 30

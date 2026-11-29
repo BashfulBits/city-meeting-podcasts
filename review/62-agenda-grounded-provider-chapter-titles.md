@@ -205,10 +205,11 @@ takes a fraction of it):
 
 The overlay follows #1855 exactly:
 
-- **Storage.** Titles are stored in `ep.reference_chapter_overlays`, keyed by
-  `tags.chapter_id(ep, chapter, index)` (source index), with provenance: recipe/prompt version,
-  route, model, evidence lines and quote, and `match`. The provider title stays in the chapter.
-  Serving projects the overlay (`chapters.py`, `_provider_title` kept).
+- **Storage.** Titles are stored keyed by `tags.chapter_id(ep, chapter, index)` (source index),
+  with provenance: recipe/prompt version, route, model, evidence lines and quote, and `match`. The
+  provider title stays in the chapter. Serving projects the overlay (`chapters.py`,
+  `_provider_title` kept). *As built (§12.2):* in their own block, `ep.provider_chapter_titles`,
+  not in `ep.reference_chapter_overlays`.
 - **Flag.** `reference_chapter_overlays_enabled` (site config, default **false**). Off means the
   feed and pages are byte-identical to today's.
 - **Hashes.** The overlay feeds `feed_content_hash` and `page_hash` (run.py) only. Audio embeds
@@ -601,3 +602,85 @@ Its only failures are wrong items, which the fallback cannot see. That makes a r
 check the overlay PR's main open question, for example cross-checking the cited span against the
 deterministic locator. The three test chapters were not opened, to keep the split's outputs
 uninspected. Results: `results/chain-d-test.json`.
+
+### 12.2 Implementation: the default-off overlay (GH#2859)
+
+The overlay PR builds §12 into production, with generation and serving both off by default.
+
+- **Code.** `citypods/provider_chapter_titles.py` holds the prompt, validators, locator, job
+  builder and answer finalizer. The eval harness now imports these from that module instead of
+  keeping its own copies. Re-scoring all ten dev runs with the shared code gave byte-identical
+  results. `ProviderChapterTitlesStage` (`stages.py`) runs alone in the new `chapter-titles`
+  lane (`enrich --lane chapter-titles`, `.github/workflows/chapter-titles.yml`). The workflow is
+  manual dispatch only; the rollout step adds a schedule and a `producer_triggers.yml` entry.
+- **Its own block, not `reference_chapter_overlays`.** The audio lane owns the #1855 block, and
+  that block is rebuilt deterministically. The titles live in `ep.provider_chapter_titles`, which
+  only the `chapter-titles` lane writes (`_LANE_OWNED_BLOCKS`), so other lanes' merges never
+  touch it. Deleting the block restores what was served before.
+- **Serving precedence.** `episode_public_chapters` serves the validated standard title first,
+  then the #1855 reference overlay, then the provider title. Serving stays behind
+  `reference_chapter_overlays_enabled`. The feed chapters JSON and the meeting page get the
+  standard title. The short title is stored for later use. Audio is unchanged: the M4A still
+  embeds the provider titles.
+- **Generation flag.** `provider_chapter_titles_enabled` (site config, default false). While it
+  is false, the lane opens no work and queues nothing.
+- **Per-chapter chain.** Each job is pinned to one model (`dispatch_shape: per_model`) and titles
+  up to 10 chapters of one meeting. A chapter's next model is the first one in the lane's
+  `models` order that has not failed it. Failures are recorded per chapter and model, and a
+  chapter keeps its provider title (`provider_fallbacks`) only when every model has failed it.
+  - **Model failures** move the chapter on: a terminal dispatch error, a rejected job, a
+    malformed or unparseable reply, a missing chapter, or a run-time check failure.
+  - **Transient failures** do not spend a model: transport, storage, or a lost Worker handle
+    retries the same recipe on a later run.
+  - **Resets.** A new agenda artifact (the key is content-addressed), a provider chapter change
+    (`chapters_hash` over ids and titles), a prompt version change or a pipeline version change
+    discards the state and cancels any queued jobs.
+- **Run-time item check (locator cross-check).** When `locate_expected` finds exactly one anchor
+  line for the provider title, the answer must cite it: its verified span covers that line, with
+  no sibling overreach for `item`. Otherwise the chapter fails with `locator_disagrees` and goes
+  to the next model. An abstention at a located anchor fails the same way. With no single anchor
+  (absent or ambiguous), no item check applies.
+
+  Dev split only, using the stored runs (no new calls):
+
+  | Model | Wrong items caught | Wrong items missed | Correct answers rejected |
+  |---|---|---|---|
+  | Particle 1 | 3 | 0 | 1 of 145 |
+  | Nemotron 3.5 Super VL | 11 | 1 | 1 of 122 |
+  | GLM 5.3 flash | 3 | 0 | 1 of 144 |
+
+  Chain on 148 dev chapters:
+
+  | Checks | Wrong items | Titled by Particle / Nemotron | Provider fallbacks |
+  |---|---|---|---|
+  | Without the cross-check | 3 | 148 / 0 | 0 |
+  | With the cross-check | 0 | 144 / 2 | 2 |
+
+  This is circular in part, and so optimistic. Most gold anchors came from the same locator,
+  with ambiguous and absent cases reviewed by hand (§12). The sealed test split was not
+  re-scored with it.
+- **Routes.** The reasoning settings from §12 are declared on the routes themselves
+  (`reasoning_controls` in `provider_limits.yml`) and selected only by this lane's `reasoning`
+  map. The tagger and `judge:sibling` also route to Nemotron but set no level, so they are
+  unchanged. Verification status per route:
+
+  | Route | Request setting | Verified |
+  |---|---|---|
+  | Nemotron, OpenRouter | `reasoning_effort: none` | 2026-11-29 |
+  | Nemotron, NVIDIA | `chat_template_kwargs.enable_thinking: false` | in the eval |
+  | Nemotron, Kilo | `reasoning_effort: none` | **no**: the Kilo token was invalid. The same setting was verified on Kilo's Nemotron Ultra route |
+  | GLM 5.3 flash, NVIDIA | `reasoning_effort: low` | in the eval |
+
+  GLM's `enable_thinking: false` returned HTTP 504, so `low` is used instead.
+- **Reservation.** Ratio 25. It is sized to title about as many meetings a day as `chapter-agenda`
+  and `chapter-locator` serve, one job each at ratio 10. A meeting needs ceil(chapters / 10)
+  jobs, 2.23 on the eval's 35 meetings, plus roughly one fallback round (agent estimate).
+  - **This lane:** at the 90,000-row cap, 701 jobs/day, about 280 meetings.
+  - **Every other non-live lane** shrinks by about 15%, from 32.95 to 28.08 jobs per ratio
+    point: `chapter-agenda` and `chapter-locator` go from 329 to 280 jobs/day, and
+    `topic-tags:tagger` from 1,317 to 1,123.
+  - **Live pool:** unchanged.
+- **Reversibility.** The five tests from §9 are in `tests/test_provider_chapter_titles.py`, along
+  with tests for the chain, transient failures, the resets and the locator check.
+- **Gate before serving.** Before `reference_chapter_overlays_enabled` is turned on, the §9 check
+  of embedded versus sidecar titles in podcast apps must pass.

@@ -1765,7 +1765,11 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        }
+      }
     },
     "openrouter_nvidia_nemotron_3_ultra_550b_a55b_free": {
       "route_id": "openrouter_nvidia_nemotron_3_ultra_550b_a55b_free",
@@ -1865,7 +1869,11 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        }
+      }
     },
     "nvidia_nemotron_3_ultra_550b_a55b_free": {
       "route_id": "nvidia_nemotron_3_ultra_550b_a55b_free",
@@ -1967,7 +1975,13 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": {
+        "off": {
+          "chat_template_kwargs": {
+            "enable_thinking": false
+          }
+        }
+      }
     },
     "orcarouter_deepseek_v4_flash_free": {
       "route_id": "orcarouter_deepseek_v4_flash_free",
@@ -3171,7 +3185,11 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        }
+      }
     },
     "kilo_inclusionai_ling_3_2_flash_free": {
       "route_id": "kilo_inclusionai_ling_3_2_flash_free",

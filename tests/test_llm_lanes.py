@@ -49,6 +49,8 @@ DISPATCHING_PURPOSES = frozenset(
     {
         "chapter-agenda",
         "chapter-locator",
+        # review/62 (GH#2859): queued by ProviderChapterTitlesStage (flag-gated, default off).
+        "chapter-titles",
         "topic-tags:tagger",
         "r6-moments",
         # review/53: registered in PR2; anchor and sibling dispatched by the judge stage since PR4,

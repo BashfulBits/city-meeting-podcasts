@@ -98,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
             "chapter-agenda",
             "chapter-locator",
             "chapter",
+            "chapter-titles",
             "judge",
             "slides",
         ],
@@ -108,6 +109,7 @@ def main(argv: list[str] | None = None) -> int:
         "identities and queues private review candidates. "
         "'chapter-agenda' extracts agenda candidates; 'chapter-locator' locates them in the "
         "complete timed transcript; 'chapter' runs both chapter lanes; "
+        "'chapter-titles' writes agenda-grounded titles for provider chapters (review/62); "
         "'slides' detects video slides as chapter images. Default runs the full "
         "enrich (audio + transcript). The sharded workflows pin one lane "
         "so the two ASR models never co-load.",
