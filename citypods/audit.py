@@ -1922,12 +1922,20 @@ def sync_timeline_integrity_mutations(episodes: list[Episode], records: dict) ->
             records[uid] = {**records[uid], "integrity": ep.integrity}
         elif records[uid].get("integrity"):
             records[uid] = {**records[uid], "integrity": None}
+        # Write both served-duration fields. ``served_duration_seconds`` (H21) takes precedence
+        # over the legacy ``audio.duration_served`` on read (``record_served_duration_seconds``),
+        # and lane merges re-derive the legacy field from it. Healing only the legacy field
+        # therefore left the stale top-level value in charge, and the next merge copied it
+        # back (Denton 3ebb6a9a: probed 4006.614s, record stuck at 4009.972s).
+        served = ep.audio_duration_served
         stored_audio = records[uid].get("audio") or {}
-        if stored_audio.get("duration_served") != ep.audio_duration_served:
-            records[uid] = {
-                **records[uid],
-                "audio": {**stored_audio, "duration_served": ep.audio_duration_served},
-            }
+        if (
+            stored_audio.get("duration_served") != served
+            or records[uid].get("served_duration_seconds") != served
+        ):
+            healed = {**records[uid], "audio": dict(stored_audio)}
+            set_served_duration_seconds(healed, served)
+            records[uid] = healed
 
 
 def _load_run_history(state_dir: Path, *, limit: int = _STALL_LOOK_BACK) -> list[dict]:

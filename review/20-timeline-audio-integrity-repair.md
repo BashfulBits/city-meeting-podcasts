@@ -405,6 +405,15 @@ audit on every run. Planning fields are produced only by the audio lane's
 protected audio block: any lane that does not own audio keeps remote's planning
 (`_preserve_remote_planning_if_audio_protected`). The audio lane's rank guard is unchanged.
 
+The post-repair audit then surfaced Denton Public Utilities Board 3ebb6a9a, a fossil that never
+healed. Its hosted audio probes at 4006.614 s, matching the EDL, but the record still said
+4009.972 s, so every no-probe audit re-filed `timeline-duration-mismatch`. The cause:
+`sync_timeline_integrity_mutations` copied the #849 self-heal back only into the legacy
+`audio.duration_served`. The H21 top-level `served_duration_seconds` wins on read, and the next
+non-audio-lane merge (`_preserve_remote_served_duration_if_protected`) re-derived the legacy field
+from that stale top-level value. The sync now writes both fields through
+`set_served_duration_seconds`.
+
 Backfill story: targeted. Existing artifacts are not globally invalidated; only records with repair
 actions or later planner-version changes are reworked.
 
