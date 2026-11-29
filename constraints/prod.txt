@@ -6,7 +6,7 @@
 #
 aiohappyeyeballs==2.7.1
     # via aiohttp
-aiohttp==3.14.4
+aiohttp==3.14.5
     # via
     #   instructor
     #   litellm
@@ -81,6 +81,7 @@ httpcore==1.0.9
 httpx==0.28.1
     # via
     #   huggingface-hub
+    #   instructor
     #   litellm
     #   openai
 huggingface-hub==1.23.0
@@ -98,7 +99,7 @@ idna==3.18
     #   yarl
 importlib-metadata==8.9.0
     # via litellm
-instructor==1.17.0
+instructor==1.18.0
     # via -r constraints/prod.in
 jinja2==3.1.6
     # via
@@ -219,6 +220,7 @@ tokenizers==0.23.1
 tqdm==4.68.4
     # via
     #   huggingface-hub
+    #   instructor
     #   openai
 typer==0.27.0
     # via instructor
