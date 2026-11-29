@@ -15,6 +15,132 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Offline evaluation studies for #2675 and #2705.** Added standalone, cached evaluation harnesses,
+  frozen inputs, raw results, and reports under `evals/decision-tagger/` (Perplexity Decider V1.3
+  Free and Flash V1.3 Free on OpenRouter: match/beat raw tagger precision at equal recall, but
+  fail the >=95% span-recovery gate at 8.6%/14.6% via `/api/alpha/extractions`, so standalone
+  adoption is rejected; pre-filter shortlist retains 98–100% gold recall in ~7.7 tags) and
+  `evals/embedding-search/` (Workers AI `@cf/google/embeddinggemma-2` vs `gemini-embedding-2` and
+  lexical BM25 on 60 chapters / 24 queries: `embeddinggemma-2` scores `0.943`/`0.927` NDCG@10 at
+  768/256 dims vs Gemini's `0.560`/`0.342` and BM25's `0.945`, with shard-size and 25k-meeting
+  cost projections). No production routes, configs, or schemas changed.
+
+- **Review/62 agenda-grounded provider chapter titles: default-off overlay (GH#2859).** A new
+  `chapter-titles` lane (`enrich --lane chapter-titles`, manual-dispatch workflow) writes
+  validated agenda-grounded titles into a new lane-owned record block,
+  `provider_chapter_titles`.
+  - **Per-chapter chain.** Each job is pinned to one model of the chain Particle 1 → Nemotron 3.5
+    Super VL (thinking off) → GLM 5.3 flash (low reasoning). A chapter that fails a mechanical
+    check, or the new locator item cross-check, is asked again of the next model. It keeps its
+    provider title only when all three fail.
+  - **Two flags, both off.** Generation is gated by the new `provider_chapter_titles_enabled`.
+    Serving reuses `reference_chapter_overlays_enabled`: the standard title goes to the chapters
+    JSON and the meeting page, never to audio.
+  - **Reasoning settings** are declared on the Nemotron and GLM routes and chosen only by this
+    lane. The Kilo Nemotron setting is unverified.
+  - **Reservations re-split.** The lane reserves ratio 25 (about 700 jobs/day), so every other
+    non-live lane's reservation shrinks by about 15%. With the flag off, nothing is queued.
+  - **Unchanged:** audio, pipeline versions and served output.
+
+- **Review/62 agenda-grounded provider chapter titles (design + eval).** A frozen title-eval set
+  (`evals/chapter-titles/`: dev split, sealed test split, gold agenda anchors, and an exploratory
+  Denton County backup-document supplement) and an offline harness
+  (`scripts/eval_chapter_titles.py`). The harness compares five variants across free-tier models,
+  with deterministic validators, separate route-failure accounting, checkpointed resumable runs,
+  eval-only in-process route overrides (`--route`, `--request-param`, e.g. to turn reasoning
+  down) and blind ranking rounds. The frozen design is variant d with a per-chapter fallback chain
+  (Particle → Nemotron → GLM); the provider title is kept only when every model fails a chapter.
+  It was run once on the sealed test split. No production behavior, route, pipeline version or
+  audio changes.
+
+- The feed-health audit's GH#849 served-duration self-heal now writes the top-level
+  `served_duration_seconds` as well as the legacy `audio.duration_served`. The top-level field
+  wins on read, and lane merges re-derive the legacy field from it. Healing only the legacy field
+  was a no-op that the next merge reverted, so a probed `--persist-timeline-integrity` pass never
+  cleared a stale value and the no-probe `timeline-duration-mismatch` /
+  `timeline-short-coverage` checks re-filed it every day. Denton Public Utilities Board 3ebb6a9a
+  hit this: the hosted audio probes at 4006.614 s, matching its EDL, but the record was stuck at
+  4009.972 s.
+
+- **Compile-constraints behaviour tests no longer fail off Linux/amd64.** The linux/amd64 target
+  gate added to `scripts/compile_constraints.sh` (GLiDE GPU runtime lock, #2846 series) exits before
+  the timeout/retry logic, so `tests/test_ci_install_ffmpeg_libs.py`'s two
+  `test_compile_constraints_*` cases failed on every macOS/arm64 developer machine while passing in
+  CI. They now stub `uname` alongside the other external commands they already stub, so the tests
+  stay host-independent instead of only green on the CI runner.
+
+- Prepare default-off reference-only chapter title overlays and an offline main-set labeling
+  scorer. Provider chapters remain unchanged; no LLM calls, backfill, or pipeline-version bump.
+
+- **Per-task LLM evaluation coverage inventory (GH#1852).** `evals/coverage.yml` maps every
+  `llm_lanes` purpose to a committed evaluation directory or a dated exemption, and
+  `tests/test_eval_coverage.py` fails a lane with neither. `review/11` now carries the
+  provenance-checked inventory and prioritized gap list: `chapter-agenda` is complete,
+  `chapter-locator`, the three `judge:*` roles and `remedy:p3` are partial, and
+  `topic-tags:tagger`, `r6-moments` and `interactive-classify` have no set yet. No shared
+  runner, new eval set, model call, lane edit or pipeline-version change.
+
+- **Permanent 404 minutes links no longer sit in `minutes-text-backoff` forever (#1727, #2804).**
+  `MinutesTextStage` now records `minutes_text_dead_url` (in the existing `minutes_text` record
+  block, additive) when a minutes URL answers HTTP 404/410 three times in a row. While
+  an episode still points at that URL the stage skips it and counts `minutes-link-dead` as a
+  quality state instead of a deferral; a changed URL retries at once. No stage version bump, so
+  nothing is re-fetched; UIDs, audio and existing records are untouched. This clears the
+  ~971 Addison episodes whose derived `agenda_publish.cfm` minutes links 404.
+
+- Swagit concat planning now measures each cached segment on the decoded clock instead of
+  trusting the mp4 header, which can overstate a truncated segment (Austin Parks 2009-11-24:
+  header 429.76 s, decoded 51.84 s). Short segments go through the GH#851 partial-source gate.
+  No planner version bump: only repair-flagged episodes re-plan.
+- A fresh audio-lane re-plan is no longer reverted by a non-audio lane's stale snapshot. Lanes
+  that do not own audio already kept remote's audio. They now also keep remote's timeline,
+  sources and chapters, so audio and the EDL it was rendered from stay together. Previously the
+  moments lane left Dallas Landmark a1de3377 with new audio under its old timeline.
+
+- Record a proposed, unadmitted route-scoped returned-name candidate (`glm-5.3-flash`) and its
+  evidence for #2257; the identity gate is unchanged and the name stays held (#2257).
+
+- Provider catalog (#2554): the daily health check no longer erases a candidate's automatic-try
+  counter (every model read "try 2 of 4" forever and never spent its budget); a 429 after a
+  verified input admission is retried once, not seven times (~45 min/day of identical ~500k-token
+  probes that starved other candidates); such a lower bound moves on to the output axis instead of
+  re-searching input; Gemini usage totals that only add unitemised thought tokens no longer make a
+  correct input admission "inconclusive".
+
+- **Bounded producer pacing so a quota wait no longer parks a runner.** `_run_policy_job_paced` now
+  leaves the handle deferred for the sweep after `_PACING_WAIT_BUDGET_SECONDS` (600s) instead of
+  sleeping until the lane's multi-hour window ends. The budget is cumulative per lane purpose for
+  the whole run -- not per dispatch, which would let several paced calls add up to the same hang,
+  and not per backend, which serves several lanes in a combined enrich run. It is scoped to the
+  batch producer lanes (`PRODUCER_PURPOSES`); live/interactive lanes stay unbounded, and
+  `validate_lane_classification` refuses a newly registered lane that is in neither set, so a new
+  lane cannot silently revert to unbounded pacing. On 2026-11-24..28, 21 of 26 workflow failures
+  were "The hosted runner lost communication with the server" in the five producer lanes, every one
+  at 52-54 minutes against a 14-17 minute normal pass.
+- **Per-run pacing summary for verification.** Each LLM-capable build ends with one log line,
+  `[llm] pacing summary: <lane> waited=<n>s deferred=<n> ...`, from a run-wide registry keyed by
+  lane purpose (a combined enrich run builds a separate backend per lane, so backend-local counters
+  would miss the lanes that paced). A healthy run shows its waits and zero deferrals, or a deferral
+  at the budget that finishes in minutes instead of the 52-54 minute silence.
+- **Hardened dispatch-pause control.** A `ReadTimeout` while re-arming a pause is now reported as a
+  contended result (`PauseOutcome.renew_failed`) instead of raising `DispatchPauseError` and failing
+  the run; the pause still expires Worker-side, so a lapsed pause is a caveat, not an outage.
+- **Beam worker deploy retries its remote build.** Two deploys failed on an Ubuntu mirror hiccup
+  inside Beam's build container (`Unable to locate package curl`), not on our code; the deploy now
+  retries three times with backoff.
+- **Search index workflow pinned to `ubuntu-24.04`.** It was the last long-running job on
+  `ubuntu-latest`, which is migrating to 26.04; successful builds take 21-140 minutes, the widest
+  window in the repo for a mid-build runner reclaim.
+
+- Timeline repair flags stamped by the feed-health audit (`timeline-replan`,
+  `audio-rematerialize`) now make the `timeline` and `audio` stages dirty for the flagged
+  episode, so the repair is finally consumed. Previously the stage input fingerprints ignored
+  the flag, `run_stages` never passed those episodes to `process`, and the audit re-filed the
+  same duration mismatches (GH#2801, GH#2802, GH#2783) every cycle after a repair dispatch.
+  The fingerprint gains the repair cohort only for flagged episodes: every other episode
+  keeps its fingerprint, so there is no mass invalidation. Backfill story: only the ~45 flagged
+  episodes re-plan and re-encode, once per `timeline_repair_cohort`; no pipeline version bump.
+
 - **Search index OOM & runner-loss recovery.** Externalized per-source partial caches from the
   monolithic `.search-cache.json` into `.search-partials/<source>.json` (with automatic migration
   of legacy checkpoints), bounded the in-memory sidecar `artifact_cache` to 64 MiB with per-source

@@ -1,0 +1,43 @@
+{
+  "chapter_id": "ch-931dde609ea9",
+  "elapsed_s": 0.215,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "minimum-lot-size-setbacks": {
+        "type": "text",
+        "value": null
+      },
+      "missing-middle-housing": {
+        "type": "text",
+        "value": null
+      },
+      "neighborhood-planning": {
+        "type": "text",
+        "value": null
+      },
+      "rezoning": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893377-eRlvuZxglqCERztlZkRE",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 1300,
+      "output_tokens": 4,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "minimum-lot-size-setbacks",
+    "missing-middle-housing",
+    "neighborhood-planning",
+    "rezoning"
+  ],
+  "status": 200
+}

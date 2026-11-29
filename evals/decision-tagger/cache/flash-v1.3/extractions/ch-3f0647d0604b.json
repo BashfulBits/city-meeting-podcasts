@@ -1,0 +1,63 @@
+{
+  "chapter_id": "ch-3f0647d0604b",
+  "elapsed_s": 0.304,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "adaptive-reuse": {
+        "type": "text",
+        "value": null
+      },
+      "form-based-codes": {
+        "type": "text",
+        "value": null
+      },
+      "historic-preservation": {
+        "type": "text",
+        "value": null
+      },
+      "main-street": {
+        "type": "text",
+        "value": null
+      },
+      "minimum-lot-size-setbacks": {
+        "type": "text",
+        "value": null
+      },
+      "neighborhood-planning": {
+        "type": "text",
+        "value": null
+      },
+      "public-art-culture": {
+        "type": "text",
+        "value": null
+      },
+      "rezoning": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893357-IQcz8I1ok8kApHComt4v",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2664,
+      "output_tokens": 8,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "adaptive-reuse",
+    "form-based-codes",
+    "historic-preservation",
+    "main-street",
+    "minimum-lot-size-setbacks",
+    "neighborhood-planning",
+    "public-art-culture",
+    "rezoning"
+  ],
+  "status": 200
+}

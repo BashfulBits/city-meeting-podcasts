@@ -1,0 +1,48 @@
+{
+  "chapter_id": "ch-96b11284ac46",
+  "elapsed_s": 0.426,
+  "model_alias": "v1.3",
+  "model_id": "perplexity/pplx-decider-v1.3:free",
+  "response": {
+    "answers": {
+      "housing-supply": {
+        "type": "text",
+        "value": null
+      },
+      "incremental-development": {
+        "type": "text",
+        "value": null
+      },
+      "infill-redevelopment": {
+        "type": "text",
+        "value": null
+      },
+      "missing-middle-housing": {
+        "type": "text",
+        "value": null
+      },
+      "rezoning": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893232-OlqHuLR8iu7yy9Op8tGk",
+    "model": "perplexity/pplx-decider-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2150,
+      "output_tokens": 5,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "housing-supply",
+    "incremental-development",
+    "infill-redevelopment",
+    "missing-middle-housing",
+    "rezoning"
+  ],
+  "status": 200
+}

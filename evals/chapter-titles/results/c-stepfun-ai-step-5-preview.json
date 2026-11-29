@@ -1,0 +1,194 @@
+{
+ "variant": "c",
+ "model": "stepfun-ai/step-5-preview",
+ "split": "dev",
+ "prompt_version": "titles-v1",
+ "run_at": "2026-11-29T02:43:43+00:00",
+ "calls": [
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 21.6,
+   "ids": [
+    "de9ee374c48d8d82:4"
+   ],
+   "prompt_chars": 6819
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 13.9,
+   "ids": [
+    "de9ee374c48d8d82:11"
+   ],
+   "prompt_chars": 6278
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 24.2,
+   "ids": [
+    "de9ee374c48d8d82:12"
+   ],
+   "prompt_chars": 6607
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 36.6,
+   "ids": [
+    "de9ee374c48d8d82:25"
+   ],
+   "prompt_chars": 6861
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 29.3,
+   "ids": [
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 6844
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 28.5,
+   "ids": [
+    "108daa44c7343cd7:6"
+   ],
+   "prompt_chars": 7344
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 21.8,
+   "ids": [
+    "108daa44c7343cd7:7"
+   ],
+   "prompt_chars": 6875
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 22.7,
+   "ids": [
+    "108daa44c7343cd7:17"
+   ],
+   "prompt_chars": 8393
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 20.9,
+   "ids": [
+    "108daa44c7343cd7:18"
+   ],
+   "prompt_chars": 7685
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.9,
+   "ids": [
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 5478
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.1,
+   "ids": [
+    "a9430cb8fe723c02:4"
+   ],
+   "prompt_chars": 7182
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 26.1,
+   "ids": [
+    "a9430cb8fe723c02:10"
+   ],
+   "prompt_chars": 9599
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.2,
+   "ids": [
+    "a9430cb8fe723c02:11"
+   ],
+   "prompt_chars": 7699
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 19.1,
+   "ids": [
+    "a9430cb8fe723c02:13"
+   ],
+   "prompt_chars": 6484
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.2,
+   "ids": [
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 7784
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"251d59dbae31de0e:4\",\"match\":\"item\",\"line_start\":30,\"line_end\":30,\"evidence_quote\":\"A. Approval of a proclamation recognizing October 24, 2026, as World Polio Day and any appropriate action.  County Judge\",\"short_title\":\"World Polio Day Proclamation\",\"standard_title\":\"Proclamation Recognizing World Polio Day on October 24, 2026\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1791,
+   "completion_tokens": 498,
+   "route_errors": [],
+   "seconds": 25.1,
+   "ids": [
+    "251d59dbae31de0e:4"
+   ],
+   "prompt_chars": 7428
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 19.9,
+   "ids": [
+    "251d59dbae31de0e:5"
+   ],
+   "prompt_chars": 7352
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.9,
+   "ids": [
+    "251d59dbae31de0e:6"
+   ],
+   "prompt_chars": 7088
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.9,
+   "ids": [
+    "251d59dbae31de0e:13"
+   ],
+   "prompt_chars": 8865
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.3,
+   "ids": [
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 7305
+  }
+ ]
+}

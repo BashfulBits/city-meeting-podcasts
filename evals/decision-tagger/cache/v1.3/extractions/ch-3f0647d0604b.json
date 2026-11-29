@@ -1,0 +1,33 @@
+{
+  "chapter_id": "ch-3f0647d0604b",
+  "elapsed_s": 0.439,
+  "model_alias": "v1.3",
+  "model_id": "perplexity/pplx-decider-v1.3:free",
+  "response": {
+    "answers": {
+      "adaptive-reuse": {
+        "type": "text",
+        "value": null
+      },
+      "historic-preservation": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893262-oUFVp6wHaQePF7Dcjccd",
+    "model": "perplexity/pplx-decider-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2349,
+      "output_tokens": 2,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "adaptive-reuse",
+    "historic-preservation"
+  ],
+  "status": 200
+}

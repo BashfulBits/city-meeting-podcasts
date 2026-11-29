@@ -21,8 +21,11 @@ import pytest
 import yaml
 
 from citypods.compute.llm_lanes import (
+    LIVE_PURPOSES,
     NON_DISPATCHING_PURPOSES,
+    PRODUCER_PURPOSES,
     LaneConfig,
+    UnclassifiedLaneError,
     UnregisteredLaneError,
     clear_cache,
     lane_for,
@@ -30,6 +33,7 @@ from citypods.compute.llm_lanes import (
     load_lanes,
     parse_families,
     parse_lanes,
+    validate_lane_classification,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -45,6 +49,8 @@ DISPATCHING_PURPOSES = frozenset(
     {
         "chapter-agenda",
         "chapter-locator",
+        # review/62 (GH#2859): queued by ProviderChapterTitlesStage (flag-gated, default off).
+        "chapter-titles",
         "topic-tags:tagger",
         "r6-moments",
         # review/53: registered in PR2; anchor and sibling dispatched by the judge stage since PR4,
@@ -315,6 +321,16 @@ class TestLaneLookup:
 class TestRepositoryConfig:
     def test_every_dispatching_purpose_has_a_lane(self):
         assert DISPATCHING_PURPOSES <= set(load_lanes())
+
+    def test_every_lane_is_classified_for_the_producer_pacing_budget(self):
+        # A lane in neither set would silently keep the old unbounded pacing -- the 52-minute hang
+        # the producer budget exists to prevent. `load_lanes()` enforces this via
+        # `validate_lane_classification`, so an unclassified lane fails here, not in production.
+        assert set(load_lanes()) <= PRODUCER_PURPOSES | LIVE_PURPOSES
+
+    def test_an_unclassified_registered_lane_is_refused(self):
+        with pytest.raises(UnclassifiedLaneError, match="new-lane"):
+            validate_lane_classification({"topic-tags:tagger", "new-lane"})
 
     def test_no_lane_exists_for_a_purpose_nothing_dispatches(self):
         # A stale lane is not harmless: its reservation is subtracted from every other lane's

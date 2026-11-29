@@ -1,0 +1,2864 @@
+{
+ "version": 1,
+ "frozen_on": "2026-11-29",
+ "source": "evals/chapter-agenda main set v1",
+ "split_rule": "by meeting; test = ceil(share) of each provider x meeting-style group {'position_only': 2, 'titled': 3}, first by sha256(salt|uid), excluding pinned dev meetings",
+ "per_episode_cap": 10,
+ "counts": {
+  "dev": {
+   "procedural": 29,
+   "descriptive": 71,
+   "overlong": 38,
+   "ambiguous_marker": 39,
+   "position_only": 28,
+   "composite": 3,
+   "repeated": 6,
+   "chapters": 128,
+   "meetings": 18
+  },
+  "test": {
+   "procedural": 17,
+   "descriptive": 33,
+   "overlong": 22,
+   "ambiguous_marker": 18,
+   "position_only": 15,
+   "repeated": 4,
+   "chapters": 65,
+   "meetings": 11
+  }
+ },
+ "chapters": [
+  {
+   "id": "1c15d85a1dc9184d:0",
+   "uid": "1c15d85a1dc9184d",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "Call to Order",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1c15d85a1dc9184d:1",
+   "uid": "1c15d85a1dc9184d",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "3.A. Outdoor burning in the unincorporated areas of Travis County",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1c15d85a1dc9184d:2",
+   "uid": "1c15d85a1dc9184d",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "3.B. County response to natural disaster or other emergencies, including but not limited to necessary measures and actions related to Travis County’s response, operations, policies, emergency assistance, agreements, and measures necessary to preserve public health and safety and rehabilitation of property, and applicable orders, declarations or resolutions, and authorization for expenditure of funds and contracts related to disaster response and recovery efforts(Judge Brown)",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1c15d85a1dc9184d:3",
+   "uid": "1c15d85a1dc9184d",
+   "chapter_index": 3,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "2. Approve payment of claims by the County Treasurer. (Judge Brown)",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1c15d85a1dc9184d:4",
+   "uid": "1c15d85a1dc9184d",
+   "chapter_index": 4,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "34.A. Commissioner of Precinct 1 to move from Suite 2.200 on the 2nd floor and be allocated space in Suite 1510 on the 15th floor",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1c15d85a1dc9184d:8",
+   "uid": "1c15d85a1dc9184d",
+   "chapter_index": 8,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "16. Receive briefing from PBO as directed by Commissioners Court on potential options for changes to Longevity Pay for Fiscal Year 2027. (Commissioner Shea)",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1c15d85a1dc9184d:9",
+   "uid": "1c15d85a1dc9184d",
+   "chapter_index": 9,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "17. Consider and take appropriate action on the draft Travis County Foreign Trade Zone Policy and Guidelines for Consideration of Requests for Support for site activation. (Judge Brown)",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1c15d85a1dc9184d:10",
+   "uid": "1c15d85a1dc9184d",
+   "chapter_index": 10,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "41. Receive update on IJPA County Executive Recruitment in executive session.1&3 (Commissioner Travillion)",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1c15d85a1dc9184d:11",
+   "uid": "1c15d85a1dc9184d",
+   "chapter_index": 11,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "1. Approve a proclamation honoring Commissioner Margaret Gómez for her extraordinary service to Travis County. (Judge Brown)",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1c15d85a1dc9184d:12",
+   "uid": "1c15d85a1dc9184d",
+   "chapter_index": 12,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "Adjourn",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "c6dd69c07bf84f79:0",
+   "uid": "c6dd69c07bf84f79",
+   "chapter_index": 0,
+   "split": "test",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "Call to Order",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "c6dd69c07bf84f79:1",
+   "uid": "c6dd69c07bf84f79",
+   "chapter_index": 1,
+   "split": "test",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "1. Receive comments from County employees and retirees regarding compensation and benefits.",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "c6dd69c07bf84f79:2",
+   "uid": "c6dd69c07bf84f79",
+   "chapter_index": 2,
+   "split": "test",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "Adjourn",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0132e9a42f50488d:1",
+   "uid": "0132e9a42f50488d",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "Public Communication",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0132e9a42f50488d:2",
+   "uid": "0132e9a42f50488d",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "4.A. Outdoor burning in the unincorporated areas of Travis County",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0132e9a42f50488d:3",
+   "uid": "0132e9a42f50488d",
+   "chapter_index": 3,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "County Announcements",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0132e9a42f50488d:4",
+   "uid": "0132e9a42f50488d",
+   "chapter_index": 4,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "2. Approve payment of claims by the County Treasurer. (Judge Brown)",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0132e9a42f50488d:5",
+   "uid": "0132e9a42f50488d",
+   "chapter_index": 5,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "1. Approve a proclamation recognizing the week of July 6 - 10, 2026 as Summer Learning Week in Travis County. (Judge Brown)",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "e358d47bdd4bb4ad:1",
+   "uid": "e358d47bdd4bb4ad",
+   "chapter_index": 1,
+   "split": "test",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "Public Communication",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "e358d47bdd4bb4ad:2",
+   "uid": "e358d47bdd4bb4ad",
+   "chapter_index": 2,
+   "split": "test",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "Consent Motion",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bc168d331040c7a7:0",
+   "uid": "bc168d331040c7a7",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "Call to Order",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bc168d331040c7a7:2",
+   "uid": "bc168d331040c7a7",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "3.A. Outdoor burning in the unincorporated areas of Travis County",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bc168d331040c7a7:3",
+   "uid": "bc168d331040c7a7",
+   "chapter_index": 3,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "1. Approve a proclamation recognizing September 24, 2026, as Cathy McHorse Day in Travis County. (Judge Brown)",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bc168d331040c7a7:4",
+   "uid": "bc168d331040c7a7",
+   "chapter_index": 4,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "42. Consider and take appropriate action on Urban Empowerment Zone I, LLC (Supportive Housing Initiative Project, Contract Number 4600001020, with the Leasehold Deed of Trust with Security Agreement and Assignment of Rents, recorded in Document NO. 2025057539 of the Official Public Records of Travis County, Texas) request for Travis County as lien holder to execute two Lien Holder Consents for 1.013 Acres Out of Tract Three, one as to the Declaration of a Drainage Easement and Unified Development Agreement with Maintenance of Drainage Facilities Restrictive Covenant and one as to a Drainage Easement, each granted by Travis County Facilities Corporation as described in the documents, with the City of Austin as grantee. (Judge Brown)",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bc168d331040c7a7:5",
+   "uid": "bc168d331040c7a7",
+   "chapter_index": 5,
+   "split": "dev",
+   "feed": "travis-county-tx",
+   "body": "Commissioners Court",
+   "provider": "civicclerk",
+   "provider_title": "Adjourn",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1e33fee06ae9d526:0",
+   "uid": "1e33fee06ae9d526",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "arlington-tx",
+   "body": "Special Meeting and District 5 Town Hall",
+   "provider": "granicus",
+   "provider_title": "II. CALL TO ORDER",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1e33fee06ae9d526:1",
+   "uid": "1e33fee06ae9d526",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "arlington-tx",
+   "body": "Special Meeting and District 5 Town Hall",
+   "provider": "granicus",
+   "provider_title": "A. FIRST PUBLIC HEARING - Regarding the Fiscal Year 2009 Tax Rate for the City of Arlington",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "1e33fee06ae9d526:2",
+   "uid": "1e33fee06ae9d526",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "arlington-tx",
+   "body": "Special Meeting and District 5 Town Hall",
+   "provider": "granicus",
+   "provider_title": "IV. ADJOURN",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a7cafa96abee9fd4:0",
+   "uid": "a7cafa96abee9fd4",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "arlington-tx",
+   "body": "Special Joint Council-P&Z Meeting",
+   "provider": "granicus",
+   "provider_title": "I. CALL TO ORDER",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a7cafa96abee9fd4:1",
+   "uid": "a7cafa96abee9fd4",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "arlington-tx",
+   "body": "Special Joint Council-P&Z Meeting",
+   "provider": "granicus",
+   "provider_title": "A. City Council Vision",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a7cafa96abee9fd4:2",
+   "uid": "a7cafa96abee9fd4",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "arlington-tx",
+   "body": "Special Joint Council-P&Z Meeting",
+   "provider": "granicus",
+   "provider_title": "III. ADJOURN",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "eb3b5ff1a12f6d52:0",
+   "uid": "eb3b5ff1a12f6d52",
+   "chapter_index": 0,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Special Called Meeting Special Called Meeting",
+   "provider": "granicus",
+   "provider_title": "I. Call to Order",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "eb3b5ff1a12f6d52:1",
+   "uid": "eb3b5ff1a12f6d52",
+   "chapter_index": 1,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Special Called Meeting Special Called Meeting",
+   "provider": "granicus",
+   "provider_title": "II. Consideration of Resolution Regarding City of Fort Worth's Response to Request for Mutual Aid Assistance Pursuant to Chapter 418 of the Texas Government Code in Connection with the Effects of Hurricane Ike",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "eb3b5ff1a12f6d52:2",
+   "uid": "eb3b5ff1a12f6d52",
+   "chapter_index": 2,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Special Called Meeting Special Called Meeting",
+   "provider": "granicus",
+   "provider_title": "III. Adjournment",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "f27a5129e538201d:0",
+   "uid": "f27a5129e538201d",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting (Continued) Pre-Council Meeting (Continued)",
+   "provider": "granicus",
+   "provider_title": "6. Briefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements - Susan Alanis, Planning and Development, and Lena Ellis, Finance",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "f27a5129e538201d:1",
+   "uid": "f27a5129e538201d",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting (Continued) Pre-Council Meeting (Continued)",
+   "provider": "granicus",
+   "provider_title": "7. Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation - Kent Penney, Aviation",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "f27a5129e538201d:2",
+   "uid": "f27a5129e538201d",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting (Continued) Pre-Council Meeting (Continued)",
+   "provider": "granicus",
+   "provider_title": "8. City Council Requests for Future Agenda Items and/or Reports",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "f27a5129e538201d:3",
+   "uid": "f27a5129e538201d",
+   "chapter_index": 3,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting (Continued) Pre-Council Meeting (Continued)",
+   "provider": "granicus",
+   "provider_title": "9. Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today's City Council Agendas",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "e2d1da386eef35cc:0",
+   "uid": "e2d1da386eef35cc",
+   "chapter_index": 0,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Housing and Economic Development Committee Housing and Economic Development Committee",
+   "provider": "granicus",
+   "provider_title": "3. Update on the Housing and Economic Development Department - Jay Chapa, Director, Housing and Economic Development Department",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "e2d1da386eef35cc:1",
+   "uid": "e2d1da386eef35cc",
+   "chapter_index": 1,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Housing and Economic Development Committee Housing and Economic Development Committee",
+   "provider": "granicus",
+   "provider_title": "4. Discussion of the Annual Audit of Incentive Agreements - Mark Folden, Acting Economic Development Manager, Housing and Economic Development Department",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "e2d1da386eef35cc:2",
+   "uid": "e2d1da386eef35cc",
+   "chapter_index": 2,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Housing and Economic Development Committee Housing and Economic Development Committee",
+   "provider": "granicus",
+   "provider_title": "5. Briefing on the \"Doing Business with the City of Fort Worth\" Forum - William Johnson, Assistant Director, Housing and Economic Development Department",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "e2d1da386eef35cc:3",
+   "uid": "e2d1da386eef35cc",
+   "chapter_index": 3,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Housing and Economic Development Committee Housing and Economic Development Committee",
+   "provider": "granicus",
+   "provider_title": "6. Discussion of Re-establishing Public Improvement District Number One (PID #1 - Downtown) and Establishing Public Improvement District Number Fourteen (PID #14 - Trinity Bluff) - Mark Folden, Acting Economic Development Manager, Housing and Economic Development Department",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "e2d1da386eef35cc:4",
+   "uid": "e2d1da386eef35cc",
+   "chapter_index": 4,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Housing and Economic Development Committee Housing and Economic Development Committee",
+   "provider": "granicus",
+   "provider_title": "7. Consideration of Written Reports",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "e2d1da386eef35cc:5",
+   "uid": "e2d1da386eef35cc",
+   "chapter_index": 5,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Housing and Economic Development Committee Housing and Economic Development Committee",
+   "provider": "granicus",
+   "provider_title": "A. Mid-year Budget Revisions for Public Improvement Districts",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "e2d1da386eef35cc:6",
+   "uid": "e2d1da386eef35cc",
+   "chapter_index": 6,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Housing and Economic Development Committee Housing and Economic Development Committee",
+   "provider": "granicus",
+   "provider_title": "B. Update on the Minority and Woman-owned Business Enterprises (MWBE) Availability and Disparity Study and the MWBE Advisory Committee",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "e2d1da386eef35cc:8",
+   "uid": "e2d1da386eef35cc",
+   "chapter_index": 8,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Housing and Economic Development Committee Housing and Economic Development Committee",
+   "provider": "granicus",
+   "provider_title": "10. Date of Next Regular Meeting: August 4, 2009 - Chairman Jordan",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a3f4ee581555ebda:0",
+   "uid": "a3f4ee581555ebda",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting Pre-Council Meeting",
+   "provider": "granicus",
+   "provider_title": "1. Report of the City Manager - Dale Fisseler, City Manager",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a3f4ee581555ebda:1",
+   "uid": "a3f4ee581555ebda",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting Pre-Council Meeting",
+   "provider": "granicus",
+   "provider_title": "a. Changes to the City Council Agenda",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a3f4ee581555ebda:2",
+   "uid": "a3f4ee581555ebda",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting Pre-Council Meeting",
+   "provider": "granicus",
+   "provider_title": "b. Upcoming and Recent Events",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a3f4ee581555ebda:3",
+   "uid": "a3f4ee581555ebda",
+   "chapter_index": 3,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting Pre-Council Meeting",
+   "provider": "granicus",
+   "provider_title": "c. Organizational Updates and Employee Recognition(s)",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a3f4ee581555ebda:4",
+   "uid": "a3f4ee581555ebda",
+   "chapter_index": 4,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting Pre-Council Meeting",
+   "provider": "granicus",
+   "provider_title": "d. Informal Reports",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a3f4ee581555ebda:5",
+   "uid": "a3f4ee581555ebda",
+   "chapter_index": 5,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting Pre-Council Meeting",
+   "provider": "granicus",
+   "provider_title": "2. Questions Concerning Current Agenda Items - City Council Members",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a3f4ee581555ebda:7",
+   "uid": "a3f4ee581555ebda",
+   "chapter_index": 7,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting Pre-Council Meeting",
+   "provider": "granicus",
+   "provider_title": "5. Progress Report on Water Quality at Lake Como - Brian Boerner, Environmental Management Department",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a3f4ee581555ebda:8",
+   "uid": "a3f4ee581555ebda",
+   "chapter_index": 8,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting Pre-Council Meeting",
+   "provider": "granicus",
+   "provider_title": "6. Update on the Red Light Camera - William Verkest, Transportation and Public Works Department",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a3f4ee581555ebda:9",
+   "uid": "a3f4ee581555ebda",
+   "chapter_index": 9,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting Pre-Council Meeting",
+   "provider": "granicus",
+   "provider_title": "7. City Council Requests for Future Agenda Items and/or Reports",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a3f4ee581555ebda:10",
+   "uid": "a3f4ee581555ebda",
+   "chapter_index": 10,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Pre-Council Meeting Pre-Council Meeting",
+   "provider": "granicus",
+   "provider_title": "8. Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today's City Council Agendas",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fc9aeb11830c73f9:0",
+   "uid": "fc9aeb11830c73f9",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission",
+   "provider": "granicus",
+   "provider_title": "A. ANNOUNCEMENTS",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fc9aeb11830c73f9:1",
+   "uid": "fc9aeb11830c73f9",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission",
+   "provider": "granicus",
+   "provider_title": "B. APPROVAL OF THE DECEMBER 14, 2009 MEETING MINUTES",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fc9aeb11830c73f9:2",
+   "uid": "fc9aeb11830c73f9",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission",
+   "provider": "granicus",
+   "provider_title": "1. COA09-89 2339 W Rosedale South; Zoned A-5 / HC Applicant/Agent: George Hull, Aron Hull Mistletoe Heights",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fc9aeb11830c73f9:6",
+   "uid": "fc9aeb11830c73f9",
+   "chapter_index": 6,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission",
+   "provider": "granicus",
+   "provider_title": "3. TAX10-03 2204 5th Avenue; Zoned B / HC Applicant/Agent: Amy Ann Randall-Baker Fairmount",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fc9aeb11830c73f9:8",
+   "uid": "fc9aeb11830c73f9",
+   "chapter_index": 8,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission",
+   "provider": "granicus",
+   "provider_title": "5. TAX10-05 2104 Tremont Avenue; Zoned A-5 / HC Applicant/Agent: Jayle Baker, Jared Baker Historic Hillcrest",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fc9aeb11830c73f9:10",
+   "uid": "fc9aeb11830c73f9",
+   "chapter_index": 10,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission",
+   "provider": "granicus",
+   "provider_title": "7. TAX10-07 1523 Alston Avenue; Zoned C / HC Applicant/Agent: Nicole Dinger Fairmount",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fc9aeb11830c73f9:12",
+   "uid": "fc9aeb11830c73f9",
+   "chapter_index": 12,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission",
+   "provider": "granicus",
+   "provider_title": "2. COA10-02 1204 Buck Avenue; Zoned A-5 / HC Applicant/Agent: Bruce G. and Elizabeth S. Horn Mistletoe Heights",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fc9aeb11830c73f9:13",
+   "uid": "fc9aeb11830c73f9",
+   "chapter_index": 13,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission",
+   "provider": "granicus",
+   "provider_title": "3. COA10-03 1700 5th Avenue; Zoned C / HC Applicant/Agent: Angela Patterson Fairmount",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fc9aeb11830c73f9:16",
+   "uid": "fc9aeb11830c73f9",
+   "chapter_index": 16,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission",
+   "provider": "granicus",
+   "provider_title": "6. COA10-06 1225 W Arlington Avenue; Zoned B / HC Applicant/Agent: Angela Mello Fairmount",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fc9aeb11830c73f9:17",
+   "uid": "fc9aeb11830c73f9",
+   "chapter_index": 17,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission",
+   "provider": "granicus",
+   "provider_title": "III. ADJOURNMENT: Historic and Cultural Landmarks Commission Page 1 of 3 Updated 11 January 2010",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "c10c607c8ba4ef3f:1",
+   "uid": "c10c607c8ba4ef3f",
+   "chapter_index": 1,
+   "split": "test",
+   "feed": "arlington-tx",
+   "body": "Special Meeting-Phase I Gas Well Report",
+   "provider": "granicus",
+   "provider_title": "II. WORK SESSION",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "c10c607c8ba4ef3f:2",
+   "uid": "c10c607c8ba4ef3f",
+   "chapter_index": 2,
+   "split": "test",
+   "feed": "arlington-tx",
+   "body": "Special Meeting-Phase I Gas Well Report",
+   "provider": "granicus",
+   "provider_title": "A. Discussion on Phase 1 Gas Well Report",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "c10c607c8ba4ef3f:3",
+   "uid": "c10c607c8ba4ef3f",
+   "chapter_index": 3,
+   "split": "test",
+   "feed": "arlington-tx",
+   "body": "Special Meeting-Phase I Gas Well Report",
+   "provider": "granicus",
+   "provider_title": "III. ADJOURN",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bb3b621d230b9812:0",
+   "uid": "bb3b621d230b9812",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing",
+   "provider": "granicus",
+   "provider_title": "A. ANNOUNCEMENTS",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bb3b621d230b9812:2",
+   "uid": "bb3b621d230b9812",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing",
+   "provider": "granicus",
+   "provider_title": "C. CASE FOR RECONSIDERATION",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bb3b621d230b9812:3",
+   "uid": "bb3b621d230b9812",
+   "chapter_index": 3,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing",
+   "provider": "granicus",
+   "provider_title": "1) COA11-61 1960 Alston Avenue; Zoned B / HC Applicant/Agent: Levy’s Properties Inc Attn: Darrell Raymond Fairmount",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bb3b621d230b9812:5",
+   "uid": "bb3b621d230b9812",
+   "chapter_index": 5,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing",
+   "provider": "granicus",
+   "provider_title": "1) HD11-04 1314 Alston Avenue; NS-T4 / HC Applicant/Agent: Joe Bialek Fairmount",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bb3b621d230b9812:7",
+   "uid": "bb3b621d230b9812",
+   "chapter_index": 7,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing",
+   "provider": "granicus",
+   "provider_title": "1) COA11-75 924 E Dashwood Street; Zoned B / HC Applicant/Agent: Arthur Allen est. / City of Fort Worth Code Compliance Terrell Heights",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bb3b621d230b9812:10",
+   "uid": "bb3b621d230b9812",
+   "chapter_index": 10,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing",
+   "provider": "granicus",
+   "provider_title": "4) COA11-78 1615 6th Avenue; Zoned A-5 / HC Applicant/Agent: Meg & Jon Carney / Lyall Harrison Fairmount",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": true
+  },
+  {
+   "id": "bb3b621d230b9812:12",
+   "uid": "bb3b621d230b9812",
+   "chapter_index": 12,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing",
+   "provider": "granicus",
+   "provider_title": "6) COA11-80 TAX11-21 1314 Alston Avenue; NS-T4 / HC Applicant/Agent: Joe Bialek Fairmount",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bb3b621d230b9812:13",
+   "uid": "bb3b621d230b9812",
+   "chapter_index": 13,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing",
+   "provider": "granicus",
+   "provider_title": "7) COA11-81 1820 Washington Avenue; Zoned B / HC Applicant/Agent: Casement Homes / Mark Curtiss Fairmount",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bb3b621d230b9812:15",
+   "uid": "bb3b621d230b9812",
+   "chapter_index": 15,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing",
+   "provider": "granicus",
+   "provider_title": "9) COA11-83 TAX11-22 1937 Fairmount Avenue; B / HC Applicant/Agent: Tim & Emily McDermott / Michael McDermott Fairmount",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "bb3b621d230b9812:18",
+   "uid": "bb3b621d230b9812",
+   "chapter_index": 18,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing",
+   "provider": "granicus",
+   "provider_title": "12) COA11-86 1623 Alston Avenue; C / HC Applicant/Agent: Willem DeVijlder Fairmount",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6288faafe99115e5:0",
+   "uid": "6288faafe99115e5",
+   "chapter_index": 0,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Zoning Commission Zoning Commission",
+   "provider": "granicus",
+   "provider_title": "II. PUBLIC HEARING 10:00 AM Council Chamber",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6288faafe99115e5:1",
+   "uid": "6288faafe99115e5",
+   "chapter_index": 1,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Zoning Commission Zoning Commission",
+   "provider": "granicus",
+   "provider_title": "A. Approval of July 13, 2011 Meeting Minutes _________",
+   "strata": [
+    "procedural",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6288faafe99115e5:2",
+   "uid": "6288faafe99115e5",
+   "chapter_index": 2,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Zoning Commission Zoning Commission",
+   "provider": "granicus",
+   "provider_title": "1. ZC-11-049 VERTEX ASSET PARTNERS LP 2942 S. Riverside Dr. 8.87 ac. CD 8",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6288faafe99115e5:3",
+   "uid": "6288faafe99115e5",
+   "chapter_index": 3,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Zoning Commission Zoning Commission",
+   "provider": "granicus",
+   "provider_title": "2. ZC-11-040 F.W. MASON HEIGHTS L.P. 3670 Wichita St.; South of Berry St. between Mitchell Blvd. and Wichita St. 94.4 ac. CD 8",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6288faafe99115e5:4",
+   "uid": "6288faafe99115e5",
+   "chapter_index": 4,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Zoning Commission Zoning Commission",
+   "provider": "granicus",
+   "provider_title": "3. ZC-11-059 COBALT INDUSTRIAL REIT II 1301 Forum Way South 13.38 ac. CD 8",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6288faafe99115e5:5",
+   "uid": "6288faafe99115e5",
+   "chapter_index": 5,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Zoning Commission Zoning Commission",
+   "provider": "granicus",
+   "provider_title": "4. ZC-11-060 THOMAS BLANTON & KEYSTONE EQUITY PARTNERS LLC Generally bounded by Angle Ave., Old Decatur Rd. Loop 820 West, Meacham Airport and Limestone Terr. 405.13 ac. CD 2",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6288faafe99115e5:6",
+   "uid": "6288faafe99115e5",
+   "chapter_index": 6,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Zoning Commission Zoning Commission",
+   "provider": "granicus",
+   "provider_title": "5. ZC-11-061 FW MASON HEIGHTS LP./RENAISSANCE SQUARE 2600 - 3100 blocks of E. Berry & 3670 Wichita Street 67.54 ac. CD 8",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6288faafe99115e5:7",
+   "uid": "6288faafe99115e5",
+   "chapter_index": 7,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Zoning Commission Zoning Commission",
+   "provider": "granicus",
+   "provider_title": "6. ZC-11-062 TRIPLE T FARMS 6051 W. Bailey Boswell Road 16.16 ac. CD 7",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6288faafe99115e5:9",
+   "uid": "6288faafe99115e5",
+   "chapter_index": 9,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Zoning Commission Zoning Commission",
+   "provider": "granicus",
+   "provider_title": "8. ZC-11-064 DALTON AND EULINDA WHATLEY 13600 Oak Grove Rd. South 1.14 ac. CD 8",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6288faafe99115e5:10",
+   "uid": "6288faafe99115e5",
+   "chapter_index": 10,
+   "split": "test",
+   "feed": "fort-worth-tx",
+   "body": "Zoning Commission Zoning Commission",
+   "provider": "granicus",
+   "provider_title": "9. ZC-11-066 LINCOLN BEACH TARRANT LTD. 4532 N. Tarrant Pkwy. 0.64 ac. CD 4",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "cde6cca8adf956cf:1",
+   "uid": "cde6cca8adf956cf",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD",
+   "provider": "granicus",
+   "provider_title": "III. Announcements",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "cde6cca8adf956cf:2",
+   "uid": "cde6cca8adf956cf",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD",
+   "provider": "granicus",
+   "provider_title": "A. FY 2013 Citizen Budget Input Meeting to be held on March 8, 2012 - Shallah Graham",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "cde6cca8adf956cf:4",
+   "uid": "cde6cca8adf956cf",
+   "chapter_index": 4,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD",
+   "provider": "granicus",
+   "provider_title": "A. Heliport Update",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "cde6cca8adf956cf:5",
+   "uid": "cde6cca8adf956cf",
+   "chapter_index": 5,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD",
+   "provider": "granicus",
+   "provider_title": "B. 1st Quarter Program Report FY 2012",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "cde6cca8adf956cf:6",
+   "uid": "cde6cca8adf956cf",
+   "chapter_index": 6,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD",
+   "provider": "granicus",
+   "provider_title": "C. Fiscal Year 2013 Community Based Program Overview",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "cde6cca8adf956cf:7",
+   "uid": "cde6cca8adf956cf",
+   "chapter_index": 7,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD",
+   "provider": "granicus",
+   "provider_title": "D. Northside Weed and Seed Staff Action Report",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "cde6cca8adf956cf:8",
+   "uid": "cde6cca8adf956cf",
+   "chapter_index": 8,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD",
+   "provider": "granicus",
+   "provider_title": "V. Action Items",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "cde6cca8adf956cf:9",
+   "uid": "cde6cca8adf956cf",
+   "chapter_index": 9,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD",
+   "provider": "granicus",
+   "provider_title": "A. Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs - Captain Ken Dean/Shallah Graham",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "cde6cca8adf956cf:10",
+   "uid": "cde6cca8adf956cf",
+   "chapter_index": 10,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD",
+   "provider": "granicus",
+   "provider_title": "B. Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program - Shallah Graham",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "cde6cca8adf956cf:11",
+   "uid": "cde6cca8adf956cf",
+   "chapter_index": 11,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD",
+   "provider": "granicus",
+   "provider_title": "C. Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fddc80c2f5479eb8:0",
+   "uid": "fddc80c2f5479eb8",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "CITY COUNCIL MEETING CITY COUNCIL MEETING",
+   "provider": "granicus",
+   "provider_title": "V. OUTGOING REMARKS OF COUNCIL MEMBER KATHLEEN HICKS",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fddc80c2f5479eb8:1",
+   "uid": "fddc80c2f5479eb8",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "CITY COUNCIL MEETING CITY COUNCIL MEETING",
+   "provider": "granicus",
+   "provider_title": "VI. PRESENTATION FROM THE CITY COUNCIL AND OTHERS TO COUNCIL MEMBER KATHLEEN HICKS",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fddc80c2f5479eb8:7",
+   "uid": "fddc80c2f5479eb8",
+   "chapter_index": 7,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "CITY COUNCIL MEETING CITY COUNCIL MEETING",
+   "provider": "granicus",
+   "provider_title": "XIII. SPECIAL PRESENTATIONS, INTRODUCTIONS, ETC.",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fddc80c2f5479eb8:9",
+   "uid": "fddc80c2f5479eb8",
+   "chapter_index": 9,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "CITY COUNCIL MEETING CITY COUNCIL MEETING",
+   "provider": "granicus",
+   "provider_title": "XIV. ANNOUNCEMENTS BY CITY COUNCIL MEMBERS AND STAFF",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fddc80c2f5479eb8:12",
+   "uid": "fddc80c2f5479eb8",
+   "chapter_index": 12,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "CITY COUNCIL MEETING CITY COUNCIL MEETING",
+   "provider": "granicus",
+   "provider_title": "1. Changes in Membership on Boards and Commissions",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fddc80c2f5479eb8:15",
+   "uid": "fddc80c2f5479eb8",
+   "chapter_index": 15,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "CITY COUNCIL MEETING CITY COUNCIL MEETING",
+   "provider": "granicus",
+   "provider_title": "2. A Resolution Appointing a Resident of the City of Fort Worth to the Board of Trustees of the Employees' Retirement Fund of the City of Fort Worth",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fddc80c2f5479eb8:26",
+   "uid": "fddc80c2f5479eb8",
+   "chapter_index": 26,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "CITY COUNCIL MEETING CITY COUNCIL MEETING",
+   "provider": "granicus",
+   "provider_title": "8. ZC-12-051 - (CD 5) - Chickasaw Property Investments, 4215 Chickasaw Avenue; from: \"E\" Neighborhood Commercial to: \"PD/SU\" Planned Development/Specific Use for lumber yard with outdoor storage and drying kiln; site plan included. (Recommended for Approval by the Zoning Commission)",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fddc80c2f5479eb8:29",
+   "uid": "fddc80c2f5479eb8",
+   "chapter_index": 29,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "CITY COUNCIL MEETING CITY COUNCIL MEETING",
+   "provider": "granicus",
+   "provider_title": "11. ZC-12-055 - (CD 2) - Crown Valley Aquisitions South L. P., 11501 & 11601 Timberland Boulevard; from: \"CF\" Community Facilities and \"E\" Neighborhood Commercial to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fddc80c2f5479eb8:47",
+   "uid": "fddc80c2f5479eb8",
+   "chapter_index": 47,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "CITY COUNCIL MEETING CITY COUNCIL MEETING",
+   "provider": "granicus",
+   "provider_title": "c. Council Action",
+   "strata": [
+    "procedural",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fddc80c2f5479eb8:48",
+   "uid": "fddc80c2f5479eb8",
+   "chapter_index": 48,
+   "split": "dev",
+   "feed": "fort-worth-tx",
+   "body": "CITY COUNCIL MEETING CITY COUNCIL MEETING",
+   "provider": "granicus",
+   "provider_title": "5. M&C L-15396 - Conduct a Public Hearing and Authorize Subsurface Drilling and Extraction of Natural Gas Under Handley Park from an Off-Site Location (COUNCIL DISTRICT 5) (PUBLIC HEARING)",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "997bce026fa0627f:0",
+   "uid": "997bce026fa0627f",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 1",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "997bce026fa0627f:2",
+   "uid": "997bce026fa0627f",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 3A",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": true
+  },
+  {
+   "id": "997bce026fa0627f:3",
+   "uid": "997bce026fa0627f",
+   "chapter_index": 3,
+   "split": "dev",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 3B",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": true
+  },
+  {
+   "id": "997bce026fa0627f:4",
+   "uid": "997bce026fa0627f",
+   "chapter_index": 4,
+   "split": "dev",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 3C",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": true
+  },
+  {
+   "id": "997bce026fa0627f:5",
+   "uid": "997bce026fa0627f",
+   "chapter_index": 5,
+   "split": "dev",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 3D",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "997bce026fa0627f:7",
+   "uid": "997bce026fa0627f",
+   "chapter_index": 7,
+   "split": "dev",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 3F",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "997bce026fa0627f:9",
+   "uid": "997bce026fa0627f",
+   "chapter_index": 9,
+   "split": "dev",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 3I",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "997bce026fa0627f:11",
+   "uid": "997bce026fa0627f",
+   "chapter_index": 11,
+   "split": "dev",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 3K",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "997bce026fa0627f:12",
+   "uid": "997bce026fa0627f",
+   "chapter_index": 12,
+   "split": "dev",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 3G",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "997bce026fa0627f:13",
+   "uid": "997bce026fa0627f",
+   "chapter_index": 13,
+   "split": "dev",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Items 4 \\u0026 5",
+   "strata": [
+    "position_only",
+    "composite"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d85d96336314fbe9:3",
+   "uid": "d85d96336314fbe9",
+   "chapter_index": 3,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council Regular Meeting",
+   "provider": "swagit",
+   "provider_title": "3. Receive a report, hold a discussion, and give staff direction regarding Specific Use Permit (SUP) to allow construction of a wet weather pump station and detention facility use on a property located in a Neighborhood Residential 2 (NR-2) zoning and use district on approximately 65.94 acres. The subject property is generally located west of Country Club Road and KCS Railroad, east of Fort Worth Drive, and south of Bent Creek Estate residential subdivision. (S14-0002, Hickory Creek Denton Facility)",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d85d96336314fbe9:5",
+   "uid": "d85d96336314fbe9",
+   "chapter_index": 5,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council Regular Meeting",
+   "provider": "swagit",
+   "provider_title": "REGULAR MEETING",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d85d96336314fbe9:6",
+   "uid": "d85d96336314fbe9",
+   "chapter_index": 6,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council Regular Meeting",
+   "provider": "swagit",
+   "provider_title": "1. PLEDGE OF ALLEGIANCE",
+   "strata": [
+    "procedural",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d85d96336314fbe9:9",
+   "uid": "d85d96336314fbe9",
+   "chapter_index": 9,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council Regular Meeting",
+   "provider": "swagit",
+   "provider_title": "2. Drinking Water Week in Denton",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d85d96336314fbe9:10",
+   "uid": "d85d96336314fbe9",
+   "chapter_index": 10,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council Regular Meeting",
+   "provider": "swagit",
+   "provider_title": "3. Shelter Thy Neighbor Week",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d85d96336314fbe9:11",
+   "uid": "d85d96336314fbe9",
+   "chapter_index": 11,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council Regular Meeting",
+   "provider": "swagit",
+   "provider_title": "4. Exercise is Medicine Month",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d85d96336314fbe9:17",
+   "uid": "d85d96336314fbe9",
+   "chapter_index": 17,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council Regular Meeting",
+   "provider": "swagit",
+   "provider_title": "A. Consider approval of a resolution approving the naming of the Center for the Visual Arts after Fred and Patsy Patterson and Roy Appleton, Jr. and declaring an effective date.",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d85d96336314fbe9:21",
+   "uid": "d85d96336314fbe9",
+   "chapter_index": 21,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council Regular Meeting",
+   "provider": "swagit",
+   "provider_title": "E. Consider an appeal of the denial of a Certificate of Appropriateness by the Historic Landmark Commission to accept previously installed windows, flagstone on the floor of the front porch and a wood fence on the northeastern side of the property. The request also included approval of existing paint on the window trim, chimney of the house, and new construction of a driveway gate on the southeastern side of the house. The property is located at 1807 N. Bell Avenue and is within a Neighborhood Residential 3 (NR-3) zoning district and the Bell Avenue Historic Conservation District. On April 14, 2014, the Historic Landmark Commission denied the request (8-0).",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d85d96336314fbe9:23",
+   "uid": "d85d96336314fbe9",
+   "chapter_index": 23,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council Regular Meeting",
+   "provider": "swagit",
+   "provider_title": "B. Hold a public hearing and consider adoption of an ordinance amending Subchapter 35.5.7.3 of the Denton Development Code, \"General Regulations\", to change the Maximum Floor Area Ratio in the Industrial Center General zoning district from 0.4 to 2.0 in the City of Denton, Denton County, Texas; providing for a penalty in the maximum amount of $2,000.00 for violations thereof, severability and an effective date. (DCA14-0002, Floor Area ratio in Industrial Center General)",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d85d96336314fbe9:25",
+   "uid": "d85d96336314fbe9",
+   "chapter_index": 25,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council Regular Meeting",
+   "provider": "swagit",
+   "provider_title": "D. Hold a public hearing and consider adoption of an ordinance of the City of Denton, Texas, denying a request for an Environmentally Sensitive Area Alternative Development Plan on approximately 3.71 acres of land, generally located at the northeast corner of E. University Drive (U.S. 380) and Loop 288, within a Employment Center Industrial (EC-I) zoning district and legally described as within the W. Lloyd Survey, Abstract Number 774, in the City of Denton, Denton County, Texas; providing for a penalty in the maximum amount of $2,000.00 for violations thereof; providing a severability clause and an effective date. (ADP13-0004) The Planning and Zoning Commission recommended denial of this request (4-3). A SUPERMAJORITY VOTE BY COUNCIL IS REQUIRED FOR APPROVAL.",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d8d0a782d7ac8304:0",
+   "uid": "d8d0a782d7ac8304",
+   "chapter_index": 0,
+   "split": "test",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Special Public Health and Human Services Committee",
+   "provider": "swagit",
+   "provider_title": "Item 1",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "d8d0a782d7ac8304:1",
+   "uid": "d8d0a782d7ac8304",
+   "chapter_index": 1,
+   "split": "test",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Special Public Health and Human Services Committee",
+   "provider": "swagit",
+   "provider_title": "Item 2",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0fbe452f3144541a:0",
+   "uid": "0fbe452f3144541a",
+   "chapter_index": 0,
+   "split": "test",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Special Called Meetings",
+   "provider": "swagit",
+   "provider_title": "Item 1 (Part 1 of 2)",
+   "strata": [
+    "position_only",
+    "repeated"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0fbe452f3144541a:1",
+   "uid": "0fbe452f3144541a",
+   "chapter_index": 1,
+   "split": "test",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Special Called Meetings",
+   "provider": "swagit",
+   "provider_title": "Item 1 (Part 2 of 2)",
+   "strata": [
+    "position_only",
+    "repeated"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0fbe452f3144541a:2",
+   "uid": "0fbe452f3144541a",
+   "chapter_index": 2,
+   "split": "test",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Special Called Meetings",
+   "provider": "swagit",
+   "provider_title": "Item 2 (Part 1 of 2)",
+   "strata": [
+    "position_only",
+    "repeated"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0fbe452f3144541a:3",
+   "uid": "0fbe452f3144541a",
+   "chapter_index": 3,
+   "split": "test",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Special Called Meetings",
+   "provider": "swagit",
+   "provider_title": "Item 2 (Part 2 of 2)",
+   "strata": [
+    "position_only",
+    "repeated"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "252c2597998bb230:3",
+   "uid": "252c2597998bb230",
+   "chapter_index": 3,
+   "split": "dev",
+   "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
+   "body": "City Council Briefings",
+   "provider": "swagit",
+   "provider_title": "Items for Deferral (Part 1 of 2)",
+   "strata": [
+    "procedural",
+    "repeated"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "252c2597998bb230:4",
+   "uid": "252c2597998bb230",
+   "chapter_index": 4,
+   "split": "dev",
+   "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
+   "body": "City Council Briefings",
+   "provider": "swagit",
+   "provider_title": "Addendum Item 16",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": true
+  },
+  {
+   "id": "252c2597998bb230:9",
+   "uid": "252c2597998bb230",
+   "chapter_index": 9,
+   "split": "dev",
+   "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
+   "body": "City Council Briefings",
+   "provider": "swagit",
+   "provider_title": "Item 16",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": true
+  },
+  {
+   "id": "252c2597998bb230:20",
+   "uid": "252c2597998bb230",
+   "chapter_index": 20,
+   "split": "dev",
+   "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
+   "body": "City Council Briefings",
+   "provider": "swagit",
+   "provider_title": "Item 50",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "252c2597998bb230:22",
+   "uid": "252c2597998bb230",
+   "chapter_index": 22,
+   "split": "dev",
+   "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
+   "body": "City Council Briefings",
+   "provider": "swagit",
+   "provider_title": "Zoning Consent Agenda",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "252c2597998bb230:40",
+   "uid": "252c2597998bb230",
+   "chapter_index": 40,
+   "split": "dev",
+   "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
+   "body": "City Council Briefings",
+   "provider": "swagit",
+   "provider_title": "Item 52",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": true
+  },
+  {
+   "id": "252c2597998bb230:42",
+   "uid": "252c2597998bb230",
+   "chapter_index": 42,
+   "split": "dev",
+   "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
+   "body": "City Council Briefings",
+   "provider": "swagit",
+   "provider_title": "Addendum Items 1 - 3",
+   "strata": [
+    "position_only",
+    "composite"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "252c2597998bb230:43",
+   "uid": "252c2597998bb230",
+   "chapter_index": 43,
+   "split": "dev",
+   "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
+   "body": "City Council Briefings",
+   "provider": "swagit",
+   "provider_title": "Addendum Item 4",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "252c2597998bb230:51",
+   "uid": "252c2597998bb230",
+   "chapter_index": 51,
+   "split": "dev",
+   "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
+   "body": "City Council Briefings",
+   "provider": "swagit",
+   "provider_title": "Items 74 - 76 \\u0026 Items 32 \\u0026 33",
+   "strata": [
+    "position_only",
+    "composite"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "252c2597998bb230:54",
+   "uid": "252c2597998bb230",
+   "chapter_index": 54,
+   "split": "dev",
+   "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
+   "body": "City Council Briefings",
+   "provider": "swagit",
+   "provider_title": "Open Microphone Speakers",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fab77c1ac37c4f14:0",
+   "uid": "fab77c1ac37c4f14",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "denton-tx-agenda-committee",
+   "body": "Planning and Zoning Commission Meeting",
+   "provider": "swagit",
+   "provider_title": "WORK SESSION",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fab77c1ac37c4f14:1",
+   "uid": "fab77c1ac37c4f14",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "denton-tx-agenda-committee",
+   "body": "Planning and Zoning Commission Meeting",
+   "provider": "swagit",
+   "provider_title": "3. Hold a discussion on complementary amendments to the Denton Development Code, specifically Subchapters 5, 7, 16, and 22, relating to Gas Well Drilling and Production, Definitions, and Procedures, in light of City Council’s action to remand DCA14-0009 back to the Planning and Zoning Commission after the Governor signed House Bill 40 into law on May 18, 2015. (Darren Groth)",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fab77c1ac37c4f14:2",
+   "uid": "fab77c1ac37c4f14",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "denton-tx-agenda-committee",
+   "body": "Planning and Zoning Commission Meeting",
+   "provider": "swagit",
+   "provider_title": "1. Clarification and discussion of agenda items listed in the Regular Session agenda for this meeting, and discussion of issues not briefed in the written backup materials.",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fab77c1ac37c4f14:3",
+   "uid": "fab77c1ac37c4f14",
+   "chapter_index": 3,
+   "split": "dev",
+   "feed": "denton-tx-agenda-committee",
+   "body": "Planning and Zoning Commission Meeting",
+   "provider": "swagit",
+   "provider_title": "2. Receive a report and hold discussion on the implementation of the Travel Demand Model of the Denton roadway system, and the resulting proposed updates to the current Mobility Plan. (P.S. Arora)",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fab77c1ac37c4f14:4",
+   "uid": "fab77c1ac37c4f14",
+   "chapter_index": 4,
+   "split": "dev",
+   "feed": "denton-tx-agenda-committee",
+   "body": "Planning and Zoning Commission Meeting",
+   "provider": "swagit",
+   "provider_title": "1. PLEDGE OF ALLEGIANCE:",
+   "strata": [
+    "procedural",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fab77c1ac37c4f14:6",
+   "uid": "fab77c1ac37c4f14",
+   "chapter_index": 6,
+   "split": "dev",
+   "feed": "denton-tx-agenda-committee",
+   "body": "Planning and Zoning Commission Meeting",
+   "provider": "swagit",
+   "provider_title": "A. June 17, 2015",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fab77c1ac37c4f14:7",
+   "uid": "fab77c1ac37c4f14",
+   "chapter_index": 7,
+   "split": "dev",
+   "feed": "denton-tx-agenda-committee",
+   "body": "Planning and Zoning Commission Meeting",
+   "provider": "swagit",
+   "provider_title": "3. PUBLIC HEARINGS:",
+   "strata": [
+    "descriptive",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fab77c1ac37c4f14:8",
+   "uid": "fab77c1ac37c4f14",
+   "chapter_index": 8,
+   "split": "dev",
+   "feed": "denton-tx-agenda-committee",
+   "body": "Planning and Zoning Commission Meeting",
+   "provider": "swagit",
+   "provider_title": "A. Hold a public hearing and consider making a recommendation to City Council regarding amending a Detailed Plan for a single family development zoned Planned Development 12 (PD-12). The approximately 1.37 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive. (Z15-0021, Winston Addition, Ron Menguita)",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fab77c1ac37c4f14:9",
+   "uid": "fab77c1ac37c4f14",
+   "chapter_index": 9,
+   "split": "dev",
+   "feed": "denton-tx-agenda-committee",
+   "body": "Planning and Zoning Commission Meeting",
+   "provider": "swagit",
+   "provider_title": "B. Hold a public hearing and consider a Final Replat of Lots 1 through 9, Block B of the Winston Addition; being a residential replat of Tract A of the Wimbleton Village, Phase I, and being 5.89 acres out of the Gideon Walker Survey, Abstract No. 1330 and the M.E.P. & P.R.R. Survey, Abstract No. 950. The approximately 5.89 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive and is located within a Planned Development (PD-12) zoning district. (FR13-0032, Winston Addition, Ron Menguita)",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "fab77c1ac37c4f14:12",
+   "uid": "fab77c1ac37c4f14",
+   "chapter_index": 12,
+   "split": "dev",
+   "feed": "denton-tx-agenda-committee",
+   "body": "Planning and Zoning Commission Meeting",
+   "provider": "swagit",
+   "provider_title": "E. Hold a public hearing and consider making a recommendation to City Council regarding amending the Planning and Development Department Development Review Fee Schedule. (SI15-0018, Ron Menguita) This item has been withdrawn.",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6a7d36c378b3a842:1",
+   "uid": "6a7d36c378b3a842",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "austin-tx-zoning-and-platting-commission",
+   "body": "Zoning and Platting Commission",
+   "provider": "swagit",
+   "provider_title": "Reading of the Agenda",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6a7d36c378b3a842:2",
+   "uid": "6a7d36c378b3a842",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "austin-tx-zoning-and-platting-commission",
+   "body": "Zoning and Platting Commission",
+   "provider": "swagit",
+   "provider_title": "Approval of the Consent Agenda",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6a7d36c378b3a842:3",
+   "uid": "6a7d36c378b3a842",
+   "chapter_index": 3,
+   "split": "dev",
+   "feed": "austin-tx-zoning-and-platting-commission",
+   "body": "Zoning and Platting Commission",
+   "provider": "swagit",
+   "provider_title": "Item C8",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6a7d36c378b3a842:4",
+   "uid": "6a7d36c378b3a842",
+   "chapter_index": 4,
+   "split": "dev",
+   "feed": "austin-tx-zoning-and-platting-commission",
+   "body": "Zoning and Platting Commission",
+   "provider": "swagit",
+   "provider_title": "Item C1 (Part 1 of 5)",
+   "strata": [
+    "position_only",
+    "repeated"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6a7d36c378b3a842:5",
+   "uid": "6a7d36c378b3a842",
+   "chapter_index": 5,
+   "split": "dev",
+   "feed": "austin-tx-zoning-and-platting-commission",
+   "body": "Zoning and Platting Commission",
+   "provider": "swagit",
+   "provider_title": "Item C1 (Part 2 of 5)",
+   "strata": [
+    "position_only",
+    "repeated"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6a7d36c378b3a842:6",
+   "uid": "6a7d36c378b3a842",
+   "chapter_index": 6,
+   "split": "dev",
+   "feed": "austin-tx-zoning-and-platting-commission",
+   "body": "Zoning and Platting Commission",
+   "provider": "swagit",
+   "provider_title": "Item C1 (Part 3 of 5)",
+   "strata": [
+    "position_only",
+    "repeated"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6a7d36c378b3a842:7",
+   "uid": "6a7d36c378b3a842",
+   "chapter_index": 7,
+   "split": "dev",
+   "feed": "austin-tx-zoning-and-platting-commission",
+   "body": "Zoning and Platting Commission",
+   "provider": "swagit",
+   "provider_title": "Item C1 (Part 4 of 4)",
+   "strata": [
+    "position_only",
+    "repeated"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "6a7d36c378b3a842:8",
+   "uid": "6a7d36c378b3a842",
+   "chapter_index": 8,
+   "split": "dev",
+   "feed": "austin-tx-zoning-and-platting-commission",
+   "body": "Zoning and Platting Commission",
+   "provider": "swagit",
+   "provider_title": "Item C1 (Part 5 of 5)",
+   "strata": [
+    "position_only",
+    "repeated"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "94affd38019298a5:0",
+   "uid": "94affd38019298a5",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Special Called Budget Work Sessions",
+   "provider": "swagit",
+   "provider_title": "Call to Order",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "94affd38019298a5:1",
+   "uid": "94affd38019298a5",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Special Called Budget Work Sessions",
+   "provider": "swagit",
+   "provider_title": "Item 1",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "94affd38019298a5:2",
+   "uid": "94affd38019298a5",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Special Called Budget Work Sessions",
+   "provider": "swagit",
+   "provider_title": "Executive Session",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a8d98c6d0c589a25:0",
+   "uid": "a8d98c6d0c589a25",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Waste Management Policy Working Group",
+   "provider": "swagit",
+   "provider_title": "Call to Order",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a8d98c6d0c589a25:1",
+   "uid": "a8d98c6d0c589a25",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Waste Management Policy Working Group",
+   "provider": "swagit",
+   "provider_title": "Item 5",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a8d98c6d0c589a25:2",
+   "uid": "a8d98c6d0c589a25",
+   "chapter_index": 2,
+   "split": "dev",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Waste Management Policy Working Group",
+   "provider": "swagit",
+   "provider_title": "Item 2",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a8d98c6d0c589a25:3",
+   "uid": "a8d98c6d0c589a25",
+   "chapter_index": 3,
+   "split": "dev",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Waste Management Policy Working Group",
+   "provider": "swagit",
+   "provider_title": "Item 3",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "a8d98c6d0c589a25:4",
+   "uid": "a8d98c6d0c589a25",
+   "chapter_index": 4,
+   "split": "dev",
+   "feed": "austin-tx-all-boards-and-commissions",
+   "body": "Waste Management Policy Working Group",
+   "provider": "swagit",
+   "provider_title": "Item 6",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0543a8f4e9d81d69:0",
+   "uid": "0543a8f4e9d81d69",
+   "chapter_index": 0,
+   "split": "test",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Call to Order",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0543a8f4e9d81d69:1",
+   "uid": "0543a8f4e9d81d69",
+   "chapter_index": 1,
+   "split": "test",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 1",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0543a8f4e9d81d69:2",
+   "uid": "0543a8f4e9d81d69",
+   "chapter_index": 2,
+   "split": "test",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 2",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0543a8f4e9d81d69:3",
+   "uid": "0543a8f4e9d81d69",
+   "chapter_index": 3,
+   "split": "test",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 3A",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0543a8f4e9d81d69:4",
+   "uid": "0543a8f4e9d81d69",
+   "chapter_index": 4,
+   "split": "test",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 4A",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0543a8f4e9d81d69:5",
+   "uid": "0543a8f4e9d81d69",
+   "chapter_index": 5,
+   "split": "test",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 4B",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0543a8f4e9d81d69:6",
+   "uid": "0543a8f4e9d81d69",
+   "chapter_index": 6,
+   "split": "test",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 5A",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0543a8f4e9d81d69:7",
+   "uid": "0543a8f4e9d81d69",
+   "chapter_index": 7,
+   "split": "test",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 5B",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0543a8f4e9d81d69:8",
+   "uid": "0543a8f4e9d81d69",
+   "chapter_index": 8,
+   "split": "test",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 5C",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "0543a8f4e9d81d69:9",
+   "uid": "0543a8f4e9d81d69",
+   "chapter_index": 9,
+   "split": "test",
+   "feed": "austin-tx-zero-waste-advisory-commission",
+   "body": "Zero Waste Advisory Commission",
+   "provider": "swagit",
+   "provider_title": "Item 6",
+   "strata": [
+    "position_only"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "56e9ec0d67030444:0",
+   "uid": "56e9ec0d67030444",
+   "chapter_index": 0,
+   "split": "dev",
+   "feed": "addison-tx-board-of-zoning-adjustment",
+   "body": "Work Session - Economic Development Strategic Plan",
+   "provider": "swagit",
+   "provider_title": "1. Call to Order",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "56e9ec0d67030444:1",
+   "uid": "56e9ec0d67030444",
+   "chapter_index": 1,
+   "split": "dev",
+   "feed": "addison-tx-board-of-zoning-adjustment",
+   "body": "Work Session - Economic Development Strategic Plan",
+   "provider": "swagit",
+   "provider_title": "2.  Present and Discuss the Town of Addison\\u0026#39;s Draft Economic Development Strategic Plan.",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "b603957a1dc188bb:3",
+   "uid": "b603957a1dc188bb",
+   "chapter_index": 3,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council on 2020-07-21 1:00 PM",
+   "provider": "swagit",
+   "provider_title": "B. Receive a report, hold a discussion, and give staff direction regarding an update to the City of Denton’s COVID-19 response.",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "b603957a1dc188bb:5",
+   "uid": "b603957a1dc188bb",
+   "chapter_index": 5,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council on 2020-07-21 1:00 PM",
+   "provider": "swagit",
+   "provider_title": "D. Receive a report, hold a discussion on Police Department Information Session.",
+   "strata": [
+    "descriptive"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "b603957a1dc188bb:7",
+   "uid": "b603957a1dc188bb",
+   "chapter_index": 7,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council on 2020-07-21 1:00 PM",
+   "provider": "swagit",
+   "provider_title": "1. Closed Meeting:",
+   "strata": [
+    "procedural",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "b603957a1dc188bb:10",
+   "uid": "b603957a1dc188bb",
+   "chapter_index": 10,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council on 2020-07-21 1:00 PM",
+   "provider": "swagit",
+   "provider_title": "4. CONSENT AGENDA",
+   "strata": [
+    "procedural"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "b603957a1dc188bb:11",
+   "uid": "b603957a1dc188bb",
+   "chapter_index": 11,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council on 2020-07-21 1:00 PM",
+   "provider": "swagit",
+   "provider_title": "A. Consider adoption of an ordinance of the City of Denton approving and authorizing the City Manager or his designee to execute an Interlocal Cooperation Agreement between the City of Denton and Denton County for Ambulance Services; and declaring an effective date.",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "b603957a1dc188bb:12",
+   "uid": "b603957a1dc188bb",
+   "chapter_index": 12,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council on 2020-07-21 1:00 PM",
+   "provider": "swagit",
+   "provider_title": "B. Consider adoption of an ordinance of the City of Denton approving and authorizing the City Manager or his designee to execute an Interlocal Cooperation Agreement between the City of Denton and Denton County for Fire Protection Services; and declaring an effective date.",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "b603957a1dc188bb:14",
+   "uid": "b603957a1dc188bb",
+   "chapter_index": 14,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council on 2020-07-21 1:00 PM",
+   "provider": "swagit",
+   "provider_title": "G. Consider adoption of an ordinance of the City of Denton, a Texas home-rule municipal corporation, authorizing the City Manager, or his designee, to execute approval documents under the Joint Operating Agreement of the Texas Municipal Power Agency (“TMPA”) among and between the Texas Municipal Power Agency, City of Bryan, Texas, Denton, Texas, the City of Garland, Texas and the City of Greenville, Texas, regarding the TMPA budget for the fiscal year 2020; providing for the expenditure of funds therefore; and providing an effective date.",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "b603957a1dc188bb:17",
+   "uid": "b603957a1dc188bb",
+   "chapter_index": 17,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council on 2020-07-21 1:00 PM",
+   "provider": "swagit",
+   "provider_title": "A. Consider adoption of an ordinance of the City of Denton, a Texas home-rule municipal corporation, authorizing the City Manager to execute a contract with Rizikon, Inc., for municipal safety and training services; providing for the expenditure of funds therefor; and providing an effective date (RFP 7353 - awarded to Rizikon, Inc., in the three (3) year not-to-exceed amount of $2,155,554.27).",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "b603957a1dc188bb:19",
+   "uid": "b603957a1dc188bb",
+   "chapter_index": 19,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council on 2020-07-21 1:00 PM",
+   "provider": "swagit",
+   "provider_title": "C. Consider adoption of an ordinance of the City of Denton, a Texas home-rule municipal corporation, authorizing the City Manager to execute a contract with Stripe-A-Zone, Inc., for pavement marking services for the City of Denton; providing for the expenditure of funds therefor; and providing an effective date (RFP 7303 - awarded to Stripe-A-Zone, Inc. in the three (3) year not-to-exceed amount of $5,000,000).",
+   "strata": [
+    "descriptive",
+    "overlong"
+   ],
+   "pinned": false
+  },
+  {
+   "id": "b603957a1dc188bb:25",
+   "uid": "b603957a1dc188bb",
+   "chapter_index": 25,
+   "split": "test",
+   "feed": "denton-tx-agenda-committee",
+   "body": "City Council on 2020-07-21 1:00 PM",
+   "provider": "swagit",
+   "provider_title": "B. Hold a public hearing and consider a petition for voluntary annexation of approximately 140.607 acres of land, generally located on both sides of Vintage Boulevard and west of Fort Worth Drive by the City of Denton, Denton County, Texas. (A20-0002, Burch Tract, Ron Menguita)",
+   "strata": [
+    "descriptive",
+    "overlong",
+    "ambiguous_marker"
+   ],
+   "pinned": false
+  }
+ ]
+}

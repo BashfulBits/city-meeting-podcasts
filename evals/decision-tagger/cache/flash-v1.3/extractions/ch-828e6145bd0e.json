@@ -1,0 +1,38 @@
+{
+  "chapter_id": "ch-828e6145bd0e",
+  "elapsed_s": 0.272,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "placemaking-public-space": {
+        "type": "text",
+        "value": null
+      },
+      "public-art-culture": {
+        "confidence": 0.7355521321296692,
+        "span": [
+          7187,
+          7273
+        ],
+        "type": "text",
+        "value": "It is more than just art. It's an immersive, interactive window into multiple cultures"
+      }
+    },
+    "id": "gen-dec-1795893315-1zCoGFzc1x8AHrqvmWH6",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2477,
+      "output_tokens": 2,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "placemaking-public-space",
+    "public-art-culture"
+  ],
+  "status": 200
+}

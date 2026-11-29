@@ -28,6 +28,18 @@ def _stub(path: Path, body: str) -> None:
     path.chmod(0o755)
 
 
+def _stub_linux_target(bin_dir: Path) -> None:
+    """compile_constraints.sh refuses to compile outside linux/amd64 (the audio-runner target).
+
+    Stub ``uname`` so the compile-constraints tests keep exercising the timeout/retry logic on a
+    macOS or arm64 developer machine instead of failing at that gate before reaching it.
+    """
+    _stub(
+        bin_dir / "uname",
+        'case "${1:-}" in\n  -s) echo Linux ;;\n  -m) echo x86_64 ;;\n  *) echo Linux ;;\nesac\n',
+    )
+
+
 @pytest.fixture
 def env(tmp_path):
     bin_dir = tmp_path / "bin"
@@ -145,6 +157,7 @@ def test_compile_constraints_timeout_is_a_failure_not_a_skip(tmp_path):
     bin_dir.mkdir()
     runner = shutil.which("timeout") or shutil.which("gtimeout")
     _stub(bin_dir / "timeout", f'exec "{runner}" "$@"\n')
+    _stub_linux_target(bin_dir)
     _stub(bin_dir / "python", "exit 0\n")
     _stub(bin_dir / "pip-compile", "sleep 30\n")
     work = tmp_path / "repo"
@@ -170,6 +183,7 @@ def test_compile_constraints_real_resolution_failure_is_not_retried(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     _stub(bin_dir / "timeout", 'shift 2\nexec "$@"\n')
+    _stub_linux_target(bin_dir)
     _stub(bin_dir / "python", "exit 0\n")
     _stub(bin_dir / "pip-compile", 'echo "No matching distribution"; exit 2\n')
     work = tmp_path / "repo"

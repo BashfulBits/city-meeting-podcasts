@@ -1,0 +1,2080 @@
+{
+ "variant": "b",
+ "model": "google/gemma-4-31b-it",
+ "split": "dev",
+ "prompt_version": "titles-v1",
+ "run_at": "2026-11-29T02:45:45+00:00",
+ "calls": [
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 156.6,
+   "ids": [
+    "1c15d85a1dc9184d:0"
+   ],
+   "prompt_chars": 2906
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"1c15d85a1dc9184d:1\", \"match\": \"item\", \"line_start\": 93, \"line_end\": 93, \"evidence_quote\": \"A. Outdoor burning in the unincorporated areas of Travis County\", \"short_title\": \"Outdoor Burning\", \"standard_title\": \"Outdoor Burning in Unincorporated Travis County\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1175,
+   "completion_tokens": 91,
+   "route_errors": [],
+   "seconds": 15.8,
+   "ids": [
+    "1c15d85a1dc9184d:1"
+   ],
+   "prompt_chars": 4372
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 104.3,
+   "ids": [
+    "1c15d85a1dc9184d:2"
+   ],
+   "prompt_chars": 4494
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"1c15d85a1dc9184d:3\",\n      \"match\": \"item\",\n      \"line_start\": 86,\n      \"line_end\": 86,\n      \"evidence_quote\": \"2. Approve payment of claims by the County Treasurer. (Judge Brown)\",\n      \"short_title\": \"County Treasurer Claims\",\n      \"standard_title\": \"Payment of claims by the County Treasurer\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1151,
+   "completion_tokens": 123,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 131.9,
+   "ids": [
+    "1c15d85a1dc9184d:3"
+   ],
+   "prompt_chars": 4271
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"1c15d85a1dc9184d:4\",\n      \"match\": \"item\",\n      \"line_start\": 337,\n      \"line_end\": 338,\n      \"evidence_quote\": \"A. Commissioner of Precinct 1 to move from Suite 2.200 on the 2nd floor and be allocated space in Suite 1510 on the 15th floor\",\n      \"short_title\": \"Precinct 1 Office Relocation\",\n      \"standard_title\": \"Precinct 1 Office Relocation at Travis County Administration Building\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1165,
+   "completion_tokens": 161,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 40.2,
+   "ids": [
+    "1c15d85a1dc9184d:4"
+   ],
+   "prompt_chars": 3906
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 90.5,
+   "ids": [
+    "1c15d85a1dc9184d:8"
+   ],
+   "prompt_chars": 4038
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 143.8,
+   "ids": [
+    "1c15d85a1dc9184d:9"
+   ],
+   "prompt_chars": 3975
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"1c15d85a1dc9184d:10\", \"match\": \"item\", \"line_start\": 392, \"line_end\": 393, \"evidence_quote\": \"41. Receive update on IJPA County Executive Recruitment in executive session.1&3 (Commissioner Travillion)\", \"short_title\": \"IJPA Executive Recruitment\", \"standard_title\": \"IJPA County Executive Recruitment Update\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2142,
+   "completion_tokens": 242,
+   "route_errors": [],
+   "seconds": 45.5,
+   "ids": [
+    "1c15d85a1dc9184d:10"
+   ],
+   "prompt_chars": 3410
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 100.2,
+   "ids": [
+    "1c15d85a1dc9184d:11"
+   ],
+   "prompt_chars": 3447
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"1c15d85a1dc9184d:12\", \"match\": \"procedural\", \"line_start\": 399, \"line_end\": 399, \"evidence_quote\": \"ADJOURN\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 829,
+   "completion_tokens": 83,
+   "route_errors": [],
+   "seconds": 22.1,
+   "ids": [
+    "1c15d85a1dc9184d:12"
+   ],
+   "prompt_chars": 2768
+  },
+  {
+   "answered": true,
+   "content": " { \"chapters\": [ { \"id\": \"0132e9a42f50488d:1\", \"match\": \"procedural\", \"line_start\": 67, \"line_end\": 67, \"evidence_quote\": \"PUBLIC COMMUNICATION\", \"short_title\": \"Public Communication\", \"standard_title\": \"Public Communication\" } ] }",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 927,
+   "completion_tokens": 86,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 112.8,
+   "ids": [
+    "0132e9a42f50488d:1"
+   ],
+   "prompt_chars": 2966
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"0132e9a42f50488d:2\", \"match\": \"item\", \"line_start\": 97, \"line_end\": 97, \"evidence_quote\": \"A. Outdoor burning in the unincorporated areas of Travis County\", \"short_title\": \"Outdoor Burning\", \"standard_title\": \"Outdoor burning in unincorporated Travis County areas\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 988,
+   "completion_tokens": 92,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 68.6,
+   "ids": [
+    "0132e9a42f50488d:2"
+   ],
+   "prompt_chars": 3471
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 110.7,
+   "ids": [
+    "0132e9a42f50488d:3"
+   ],
+   "prompt_chars": 2959
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 131.5,
+   "ids": [
+    "0132e9a42f50488d:4"
+   ],
+   "prompt_chars": 3600
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 97.1,
+   "ids": [
+    "0132e9a42f50488d:5"
+   ],
+   "prompt_chars": 3588
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 139.3,
+   "ids": [
+    "bc168d331040c7a7:0"
+   ],
+   "prompt_chars": 2852
+  },
+  {
+   "answered": true,
+   "content": " {\"chapters\": [{\"id\": \"bc168d331040c7a7:2\", \"match\": \"item\", \"line_start\": 93, \"line_end\": 93, \"evidence_quote\": \"A. Outdoor burning in the unincorporated areas of Travis County\", \"short_title\": \"Outdoor Burning\", \"standard_title\": \"Outdoor burning in unincorporated Travis County areas\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1091,
+   "completion_tokens": 91,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 110.3,
+   "ids": [
+    "bc168d331040c7a7:2"
+   ],
+   "prompt_chars": 3884
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"bc168d331040c7a7:3\",\n      \"match\": \"none\",\n      \"line_start\": null,\n      \"line_end\": null,\n      \"evidence_quote\": \"\",\n      \"short_title\": \"Approve a proclamation recognizing September 24, 2026, as Cathy McHorse Day in Travis County. (Judge Brown)\",\n      \"standard_title\": \"Approve a proclamation recognizing September 24, 2026, as Cathy McHorse Day in Travis County. (Judge Brown)\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2428,
+   "completion_tokens": 150,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 49.9,
+   "ids": [
+    "bc168d331040c7a7:3"
+   ],
+   "prompt_chars": 7737
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"bc168d331040c7a7:4\",\n      \"match\": \"item\",\n      \"line_start\": 370,\n      \"line_end\": 379,\n      \"evidence_quote\": \"42. Consider and take appropriate action on Urban Empowerment Zone I, LLC (Supportive Housing Initiative Project, Contract Number 4600001020, with the Leasehold Deed of Trust with Security Agreement and Assignment of Rents, recorded in Document NO. 2025057539 of the Official Public Records of Travis County, Texas) request for Travis County as lien holder to execute two Lien Holder Consents for 1.013 Acres Out of Tract Three, one as to the Declaration of a Drainage Easement and Unified Development Agreement with Maintenance of Drainage Facilities Restrictive Covenant and one as to a Drainage Easement, each granted by Travis County Facilities Corporation as described in the documents, with the City of Austin as grantee. (Judge Brown)\",\n      \"short_title\": \"Urban Empowerment Zone I, LLC\",\n      \"standard_title\": \"Lien Holder Consents for Urban Empowerment Zone I, LLC\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2937,
+   "completion_tokens": 564,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 116.3,
+   "ids": [
+    "bc168d331040c7a7:4"
+   ],
+   "prompt_chars": 4480
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bc168d331040c7a7:5\", \"match\": \"procedural\", \"line_start\": 406, \"line_end\": 406, \"evidence_quote\": \"ADJOURN\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 976,
+   "completion_tokens": 82,
+   "route_errors": [],
+   "seconds": 4.9,
+   "ids": [
+    "bc168d331040c7a7:5"
+   ],
+   "prompt_chars": 3372
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 92.4,
+   "ids": [
+    "1e33fee06ae9d526:0"
+   ],
+   "prompt_chars": 3085
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 143.6,
+   "ids": [
+    "1e33fee06ae9d526:1"
+   ],
+   "prompt_chars": 3113
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 134.5,
+   "ids": [
+    "1e33fee06ae9d526:2"
+   ],
+   "prompt_chars": 3054
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 164.6,
+   "ids": [
+    "a7cafa96abee9fd4:0"
+   ],
+   "prompt_chars": 2884
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a7cafa96abee9fd4:1\",\"match\":\"item\",\"line_start\":14,\"line_end\":15,\"evidence_quote\":\"A. City Council Vision\",\"short_title\":\"City Council Vision\",\"standard_title\":\"City Council Vision\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2015,
+   "completion_tokens": 170,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 181.6,
+   "ids": [
+    "a7cafa96abee9fd4:1"
+   ],
+   "prompt_chars": 2969
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a7cafa96abee9fd4:2\",\"match\":\"procedural\",\"line_start\":19,\"line_end\":19,\"evidence_quote\":\"III. ADJOURN\",\"short_title\":\"Adjournment\",\"standard_title\":\"Adjournment\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1965,
+   "completion_tokens": 174,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 135.3,
+   "ids": [
+    "a7cafa96abee9fd4:2"
+   ],
+   "prompt_chars": 2930
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 116.8,
+   "ids": [
+    "f27a5129e538201d:0"
+   ],
+   "prompt_chars": 3228
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"f27a5129e538201d:1\",\n      \"match\": \"item\",\n      \"line_start\": 15,\n      \"line_end\": 15,\n      \"evidence_quote\": \"Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation - Kent Penney, Aviation\",\n      \"short_title\": \"Aviation Gas Well Revenues\",\n      \"standard_title\": \"Gas Well Revenues and Capital Improvement Projects for Aviation\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1884,
+   "completion_tokens": 266,
+   "route_errors": [],
+   "seconds": 71.1,
+   "ids": [
+    "f27a5129e538201d:1"
+   ],
+   "prompt_chars": 3223
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 94.5,
+   "ids": [
+    "f27a5129e538201d:2"
+   ],
+   "prompt_chars": 3214
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 140.4,
+   "ids": [
+    "f27a5129e538201d:3"
+   ],
+   "prompt_chars": 2912
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 144.7,
+   "ids": [
+    "a3f4ee581555ebda:0"
+   ],
+   "prompt_chars": 3178
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a3f4ee581555ebda:1\", \"match\": \"item\", \"line_start\": 14, \"line_end\": 14, \"evidence_quote\": \"Changes to the City Council Agenda\", \"short_title\": \"City Council Agenda Changes\", \"standard_title\": \"Changes to the City Council Agenda\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 976,
+   "completion_tokens": 85,
+   "route_errors": [],
+   "seconds": 15.1,
+   "ids": [
+    "a3f4ee581555ebda:1"
+   ],
+   "prompt_chars": 3275
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a3f4ee581555ebda:2\", \"match\": \"item\", \"line_start\": 16, \"line_end\": 16, \"evidence_quote\": \"Upcoming and Recent Events\", \"short_title\": \"Upcoming and Recent Events\", \"standard_title\": \"Upcoming and Recent Events\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 965,
+   "completion_tokens": 81,
+   "route_errors": [],
+   "seconds": 15.1,
+   "ids": [
+    "a3f4ee581555ebda:2"
+   ],
+   "prompt_chars": 3280
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 152.3,
+   "ids": [
+    "a3f4ee581555ebda:3"
+   ],
+   "prompt_chars": 3459
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"a3f4ee581555ebda:4\",\n      \"match\": \"section\",\n      \"line_start\": 20,\n      \"line_end\": 29,\n      \"evidence_quote\": \"d. Informal Reports\",\n      \"short_title\": \"Informal Reports\",\n      \"standard_title\": \"Informal Reports\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 979,
+   "completion_tokens": 107,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 38.2,
+   "ids": [
+    "a3f4ee581555ebda:4"
+   ],
+   "prompt_chars": 3429
+  },
+  {
+   "answered": true,
+   "content": " { \"chapters\": [ { \"id\": \"a3f4ee581555ebda:5\", \"match\": \"item\", \"line_start\": 30, \"line_end\": 30, \"evidence_quote\": \"Questions Concerning Current Agenda Items - City Council Members\", \"short_title\": \"City Council Agenda Questions\", \"standard_title\": \"City Council Member Questions Regarding Current Agenda Items\" } ] }",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 923,
+   "completion_tokens": 95,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 64.9,
+   "ids": [
+    "a3f4ee581555ebda:5"
+   ],
+   "prompt_chars": 3318
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a3f4ee581555ebda:7\", \"match\": \"item\", \"line_start\": 36, \"line_end\": 36, \"evidence_quote\": \"Progress Report on Water Quality at Lake Como - Brian Boerner, Environmental Management Department\", \"short_title\": \"Lake Como Water Quality Report\", \"standard_title\": \"Water Quality Progress Report for Lake Como\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 867,
+   "completion_tokens": 97,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 133.7,
+   "ids": [
+    "a3f4ee581555ebda:7"
+   ],
+   "prompt_chars": 3259
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 177.1,
+   "ids": [
+    "a3f4ee581555ebda:8"
+   ],
+   "prompt_chars": 3089
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a3f4ee581555ebda:9\",\"match\":\"item\",\"line_start\":40,\"line_end\":40,\"evidence_quote\":\"City Council Requests for Future Agenda Items and/or Reports\",\"short_title\":\"Future Agenda Item Requests\",\"standard_title\":\"City Council Requests for Future Agenda Items and Reports\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1835,
+   "completion_tokens": 202,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 57.6,
+   "ids": [
+    "a3f4ee581555ebda:9"
+   ],
+   "prompt_chars": 3169
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 112.8,
+   "ids": [
+    "a3f4ee581555ebda:10"
+   ],
+   "prompt_chars": 2929
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"fc9aeb11830c73f9:0\",\n      \"match\": \"procedural\",\n      \"line_start\": 18,\n      \"line_end\": 18,\n      \"evidence_quote\": \"ANNOUNCEMENTS\",\n      \"short_title\": \"Announcements\",\n      \"standard_title\": \"Announcements\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1032,
+   "completion_tokens": 107,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 64.2,
+   "ids": [
+    "fc9aeb11830c73f9:0"
+   ],
+   "prompt_chars": 3253
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 117.4,
+   "ids": [
+    "fc9aeb11830c73f9:1"
+   ],
+   "prompt_chars": 3328
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 111.6,
+   "ids": [
+    "fc9aeb11830c73f9:2"
+   ],
+   "prompt_chars": 3268
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 91.1,
+   "ids": [
+    "fc9aeb11830c73f9:6"
+   ],
+   "prompt_chars": 3233
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 153.2,
+   "ids": [
+    "fc9aeb11830c73f9:8"
+   ],
+   "prompt_chars": 3313
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 102.6,
+   "ids": [
+    "fc9aeb11830c73f9:10"
+   ],
+   "prompt_chars": 3338
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"fc9aeb11830c73f9:12\", \"match\": \"item\", \"line_start\": 74, \"line_end\": 81, \"evidence_quote\": \"COA10-02  1204 Buck Avenue; Zoned A-5 / HC\\nApplicant/Agent: Bruce G. and Elizabeth S. Horn\\nMistletoe Heights\\n1)\\nThree concrete piers faced with brick and topped with 8\\\" round wooden columns.\\n2)\\nA 2\\u2019x\\u20198\\u2019 wood frame with lattice work of 2\\u2019x6\\u2019 and 1\\u2019x4\\u2019 wood members.\\n3.\", \"short_title\": \"1204 Buck Avenue\", \"standard_title\": \"Improvements at 1204 Buck Avenue\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1117,
+   "completion_tokens": 218,
+   "route_errors": [],
+   "seconds": 11.7,
+   "ids": [
+    "fc9aeb11830c73f9:12"
+   ],
+   "prompt_chars": 3425
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"fc9aeb11830c73f9:13\", \"match\": \"item\", \"line_start\": 82, \"line_end\": 86, \"evidence_quote\": \"COA10-03  1700 5th Avenue; Zoned C / HC\\nApplicant/Agent: Angela Patterson\\nFairmount\\n1)\\nReplace (5) Folk Victorian style porch columns with (5) 8\\\" round wooden Doric porch columns.\", \"short_title\": \"1700 5th Avenue Porch Columns\", \"standard_title\": \"Porch columns replacement at 1700 5th Avenue\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1125,
+   "completion_tokens": 157,
+   "route_errors": [],
+   "seconds": 13.5,
+   "ids": [
+    "fc9aeb11830c73f9:13"
+   ],
+   "prompt_chars": 3467
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 85.7,
+   "ids": [
+    "fc9aeb11830c73f9:16"
+   ],
+   "prompt_chars": 4521
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"fc9aeb11830c73f9:17\",\n      \"match\": \"procedural\",\n      \"line_start\": 114,\n      \"line_end\": 114,\n      \"evidence_quote\": \"ADJOURNMENT:\",\n      \"short_title\": \"Adjournment\",\n      \"standard_title\": \"Adjournment\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1164,
+   "completion_tokens": 113,
+   "route_errors": [],
+   "seconds": 11.8,
+   "ids": [
+    "fc9aeb11830c73f9:17"
+   ],
+   "prompt_chars": 4232
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 96.4,
+   "ids": [
+    "bb3b621d230b9812:0"
+   ],
+   "prompt_chars": 3450
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 112.7,
+   "ids": [
+    "bb3b621d230b9812:2"
+   ],
+   "prompt_chars": 3402
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bb3b621d230b9812:3\", \"match\": \"item\", \"line_start\": 23, \"line_end\": 26, \"evidence_quote\": \"1) COA11-61  1960 Alston Avenue; Zoned B / HC Applicant/Agent: Levy\\u2019s Properties Inc Attn: Darrell Raymond Fairmount\", \"short_title\": \"1960 Alston Avenue\", \"standard_title\": \"1960 Alston Avenue Certificate of Appropriateness\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1062,
+   "completion_tokens": 133,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 102.6,
+   "ids": [
+    "bb3b621d230b9812:3"
+   ],
+   "prompt_chars": 3436
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bb3b621d230b9812:5\", \"match\": \"item\", \"line_start\": 65, \"line_end\": 68, \"evidence_quote\": \"1) HD11-04 1314 Alston Avenue; NS-T4 / HC Applicant/Agent: Joe Bialek Fairmount\", \"short_title\": \"1314 Alston Avenue\", \"standard_title\": \"Designation change for 1314 Alston Avenue\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1076,
+   "completion_tokens": 122,
+   "route_errors": [],
+   "seconds": 15.5,
+   "ids": [
+    "bb3b621d230b9812:5"
+   ],
+   "prompt_chars": 3354
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bb3b621d230b9812:7\", \"match\": \"item\", \"line_start\": 78, \"line_end\": 81, \"evidence_quote\": \"COA11-75  924 E Dashwood Street; Zoned B / HC\\nApplicant/Agent: Arthur Allen est. / City of Fort Worth Code\\nCompliance\\nTerrell Heights\", \"short_title\": \"924 E Dashwood Street\", \"standard_title\": \"Certificate of Appropriateness for 924 E Dashwood Street\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1113,
+   "completion_tokens": 136,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 51.0,
+   "ids": [
+    "bb3b621d230b9812:7"
+   ],
+   "prompt_chars": 3448
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bb3b621d230b9812:10\", \"match\": \"item\", \"line_start\": 92, \"line_end\": 97, \"evidence_quote\": \"4)\\nCOA11-78  1615 6th Avenue; Zoned A-5 / HC\\nApplicant/Agent: Meg & Jon Carney / Lyall Harrison\\nFairmount\\n1.\\n(1) paired rooftop solar panel with roof sensors\", \"short_title\": \"1615 6th Avenue Solar Panels\", \"standard_title\": \"Solar panels and roof sensors at 1615 6th Avenue\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1154,
+   "completion_tokens": 157,
+   "route_errors": [],
+   "seconds": 17.9,
+   "ids": [
+    "bb3b621d230b9812:10"
+   ],
+   "prompt_chars": 3541
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"bb3b621d230b9812:12\",\n      \"match\": \"item\",\n      \"line_start\": 103,\n      \"line_end\": 112,\n      \"evidence_quote\": \"COA11-80 TAX11-21 1314 Alston Avenue; NS-T4 / HC Applicant/Agent: Joe Bialek Fairmount 1. Add (1) door opening on the north elevation with wood door 2. Add a 9\\u0027 x 60\\u0027 wood deck with railing and stairs and pergola supported by square supports 3. A waiver from the Fairmount Historic District standards and guidelines for the use of a Lexan-type covering over the proposed pergola\",\n      \"short_title\": \"1314 Alston Avenue\",\n      \"standard_title\": \"Proposed door, deck, and pergola at 1314 Alston Avenue\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1113,
+   "completion_tokens": 241,
+   "route_errors": [],
+   "seconds": 23.8,
+   "ids": [
+    "bb3b621d230b9812:12"
+   ],
+   "prompt_chars": 3442
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"bb3b621d230b9812:13\",\n      \"match\": \"item\",\n      \"line_start\": 113,\n      \"line_end\": 138,\n      \"evidence_quote\": \"7) COA11-81 1820 Washington Avenue; Zoned B / HC Applicant/Agent: Casement Homes / Mark Curtiss Fairmount\",\n      \"short_title\": \"1820 Washington Avenue\",\n      \"standard_title\": \"1820 Washington Avenue Certificate of Appropriateness\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1133,
+   "completion_tokens": 153,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 39.4,
+   "ids": [
+    "bb3b621d230b9812:13"
+   ],
+   "prompt_chars": 3627
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bb3b621d230b9812:15\", \"match\": \"item\", \"line_start\": 150, \"line_end\": 164, \"evidence_quote\": \"9)\\nCOA11-83  TAX11-22\\n1937 Fairmount Avenue; B / HC\\nApplicant/Agent: Tim & Emily McDermott / Michael McDermott\\nFairmount\\n1.\\nReplace double main entry door with Craftsman style single wood and glass door with sidelights\\n2.\\nReplace single side entry door with Craftsman style wood and glass door\\n3.\\nReplace metal window on the front elevation with wood Crafstman style window\\n4.\\nInstall wood porch railing to match previous railing\\n5.\\nObtain a waiver from the Fairmount Historic District standards and guidelines to paint brick porch columns and aprons\", \"short_title\": \"1937 Fairmount Avenue\", \"standard_title\": \"1937 Fairmount Avenue exterior renovations\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1128,
+   "completion_tokens": 236,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 50.8,
+   "ids": [
+    "bb3b621d230b9812:15"
+   ],
+   "prompt_chars": 3582
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 97.8,
+   "ids": [
+    "bb3b621d230b9812:18"
+   ],
+   "prompt_chars": 4621
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"cde6cca8adf956cf:1\",\n      \"match\": \"section\",\n      \"line_start\": 17,\n      \"line_end\": 17,\n      \"evidence_quote\": \"Announcements\",\n      \"short_title\": \"Announcements\",\n      \"standard_title\": \"Announcements\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1008,
+   "completion_tokens": 100,
+   "route_errors": [],
+   "seconds": 9.2,
+   "ids": [
+    "cde6cca8adf956cf:1"
+   ],
+   "prompt_chars": 3518
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 19.0,
+   "ids": [
+    "cde6cca8adf956cf:2"
+   ],
+   "prompt_chars": 3476
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 107.3,
+   "ids": [
+    "cde6cca8adf956cf:4"
+   ],
+   "prompt_chars": 3375
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 86.1,
+   "ids": [
+    "cde6cca8adf956cf:5"
+   ],
+   "prompt_chars": 3383
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"cde6cca8adf956cf:6\", \"match\": \"item\", \"line_start\": 27, \"line_end\": 27, \"evidence_quote\": \"Fiscal Year 2013 Community Based Program Overview\", \"short_title\": \"FY 2013 Community Based Program\", \"standard_title\": \"Fiscal Year 2013 Community Based Program Overview\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 912,
+   "completion_tokens": 97,
+   "route_errors": [],
+   "seconds": 26.8,
+   "ids": [
+    "cde6cca8adf956cf:6"
+   ],
+   "prompt_chars": 3317
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 98.9,
+   "ids": [
+    "cde6cca8adf956cf:7"
+   ],
+   "prompt_chars": 3268
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"cde6cca8adf956cf:8\", \"match\": \"section\", \"line_start\": 30, \"line_end\": 31, \"evidence_quote\": \"V. Action Items\", \"short_title\": \"Action Items\", \"standard_title\": \"Action Items\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 896,
+   "completion_tokens": 74,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 48.4,
+   "ids": [
+    "cde6cca8adf956cf:8"
+   ],
+   "prompt_chars": 3349
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"cde6cca8adf956cf:9\", \"match\": \"item\", \"line_start\": 33, \"line_end\": 34, \"evidence_quote\": \"Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs - Captain Ken Dean/Shallah Graham\\nPowerPoint Presentation - Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs\", \"short_title\": \"FY 2012 Budget Adjustment\", \"standard_title\": \"FY 2012 Budget Adjustment for Zero Tolerance and Neighborhood Patrol Officers Programs\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 887,
+   "completion_tokens": 149,
+   "route_errors": [],
+   "seconds": 10.6,
+   "ids": [
+    "cde6cca8adf956cf:9"
+   ],
+   "prompt_chars": 3367
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 93.2,
+   "ids": [
+    "cde6cca8adf956cf:10"
+   ],
+   "prompt_chars": 3394
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"cde6cca8adf956cf:11\", \"match\": \"item\", \"line_start\": 39, \"line_end\": 39, \"evidence_quote\": \"Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane\", \"short_title\": \"2013 Community Based Program\", \"standard_title\": \"2013 Community Based Program and External Funding Policies\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 832,
+   "completion_tokens": 110,
+   "route_errors": [],
+   "seconds": 10.8,
+   "ids": [
+    "cde6cca8adf956cf:11"
+   ],
+   "prompt_chars": 3223
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"fddc80c2f5479eb8:0\",\"match\":\"item\",\"line_start\":21,\"line_end\":21,\"evidence_quote\":\"OUTGOING REMARKS OF COUNCIL MEMBER KATHLEEN HICKS\",\"short_title\":\"Council Member Kathleen Hicks\",\"standard_title\":\"Outgoing remarks of Council Member Kathleen Hicks\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2480,
+   "completion_tokens": 204,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 45.6,
+   "ids": [
+    "fddc80c2f5479eb8:0"
+   ],
+   "prompt_chars": 4047
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 101.3,
+   "ids": [
+    "fddc80c2f5479eb8:1"
+   ],
+   "prompt_chars": 4383
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 123.1,
+   "ids": [
+    "fddc80c2f5479eb8:7"
+   ],
+   "prompt_chars": 4480
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 92.0,
+   "ids": [
+    "fddc80c2f5479eb8:9"
+   ],
+   "prompt_chars": 4916
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 110.7,
+   "ids": [
+    "fddc80c2f5479eb8:12"
+   ],
+   "prompt_chars": 5546
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"fddc80c2f5479eb8:15\", \"match\": \"item\", \"line_start\": 170, \"line_end\": 171, \"evidence_quote\": \"2. A Resolution Appointing a Resident of the City of Fort Worth to the Board of Trustees of the Employees\\u2019 Retirement Fund of the City of Fort Worth\", \"short_title\": \"Employees' Retirement Fund Board\", \"standard_title\": \"Resident Appointment to Employees' Retirement Fund Board of Trustees\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1993,
+   "completion_tokens": 124,
+   "route_errors": [],
+   "seconds": 11.7,
+   "ids": [
+    "fddc80c2f5479eb8:15"
+   ],
+   "prompt_chars": 7074
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"fddc80c2f5479eb8:26\",\n      \"match\": \"item\",\n      \"line_start\": 195,\n      \"line_end\": 195,\n      \"evidence_quote\": \"ZC-12-051 - (CD 5) - Chickasaw Property Investments, 4215 Chickasaw Avenue; from: \\\"E\\\" Neighborhood Commercial to: \\\"PD/SU\\\" Planned Development/Specific Use for lumber yard with outdoor storage and drying kiln; site plan included.\",\n      \"short_title\": \"Lumber Yard at 4215 Chickasaw Avenue\",\n      \"standard_title\": \"Lumber Yard with Outdoor Storage and Drying Kiln at 4215 Chickasaw Avenue\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2248,
+   "completion_tokens": 197,
+   "route_errors": [],
+   "seconds": 30.0,
+   "ids": [
+    "fddc80c2f5479eb8:26"
+   ],
+   "prompt_chars": 7396
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 119.8,
+   "ids": [
+    "fddc80c2f5479eb8:29"
+   ],
+   "prompt_chars": 6523
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 92.1,
+   "ids": [
+    "fddc80c2f5479eb8:47"
+   ],
+   "prompt_chars": 2628
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 106.8,
+   "ids": [
+    "fddc80c2f5479eb8:48"
+   ],
+   "prompt_chars": 5710
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 110.7,
+   "ids": [
+    "997bce026fa0627f:0"
+   ],
+   "prompt_chars": 3412
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 134.5,
+   "ids": [
+    "997bce026fa0627f:2"
+   ],
+   "prompt_chars": 3349
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"997bce026fa0627f:3\", \"match\": \"item\", \"line_start\": 28, \"line_end\": 28, \"evidence_quote\": \"b. Discussion and Action \\u2013 Dirty MRF Resolution\", \"short_title\": \"Dirty MRF Resolution\", \"standard_title\": \"Dirty MRF Resolution\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1232,
+   "completion_tokens": 93,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 43.1,
+   "ids": [
+    "997bce026fa0627f:3"
+   ],
+   "prompt_chars": 3245
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"997bce026fa0627f:4\", \"match\": \"item\", \"line_start\": 29, \"line_end\": 29, \"evidence_quote\": \"c. Discussion and Action \\u2013 Residential Waste Disposal Resolution\", \"short_title\": \"Residential Waste Disposal\", \"standard_title\": \"Residential Waste Disposal Resolution\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1183,
+   "completion_tokens": 92,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 117.9,
+   "ids": [
+    "997bce026fa0627f:4"
+   ],
+   "prompt_chars": 3149
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"997bce026fa0627f:5\", \"match\": \"item\", \"line_start\": 30, \"line_end\": 30, \"evidence_quote\": \"d. Discussion and Action \\u2013 Toter Incorporated (Carts)\", \"short_title\": \"Toter Incorporated Carts\", \"standard_title\": \"Toter Incorporated Carts\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1176,
+   "completion_tokens": 97,
+   "route_errors": [],
+   "seconds": 24.0,
+   "ids": [
+    "997bce026fa0627f:5"
+   ],
+   "prompt_chars": 3143
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"997bce026fa0627f:7\",\n      \"match\": \"item\",\n      \"line_start\": 32,\n      \"line_end\": 33,\n      \"evidence_quote\": \"f. Discussion and Action \\u2013 Truck Purchase Request\",\n      \"short_title\": \"Truck Purchase Request\",\n      \"standard_title\": \"Truck Purchase Request\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1140,
+   "completion_tokens": 118,
+   "route_errors": [],
+   "seconds": 16.2,
+   "ids": [
+    "997bce026fa0627f:7"
+   ],
+   "prompt_chars": 3086
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 118.0,
+   "ids": [
+    "997bce026fa0627f:9"
+   ],
+   "prompt_chars": 2889
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 150.6,
+   "ids": [
+    "997bce026fa0627f:11"
+   ],
+   "prompt_chars": 2785
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"997bce026fa0627f:12\", \"match\": \"item\", \"line_start\": 34, \"line_end\": 34, \"evidence_quote\": \"g. Discussion and Action \\u2013 Single Use Bag Rules\", \"short_title\": \"Single Use Bag Rules\", \"standard_title\": \"Single Use Bag Rules\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1103,
+   "completion_tokens": 94,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 118.5,
+   "ids": [
+    "997bce026fa0627f:12"
+   ],
+   "prompt_chars": 3017
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 170.1,
+   "ids": [
+    "997bce026fa0627f:13"
+   ],
+   "prompt_chars": 2742
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 89.1,
+   "ids": [
+    "252c2597998bb230:3"
+   ],
+   "prompt_chars": 8261
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 119.0,
+   "ids": [
+    "252c2597998bb230:4"
+   ],
+   "prompt_chars": 8617
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"252c2597998bb230:9\", \"match\": \"item\", \"line_start\": 85, \"line_end\": 87, \"evidence_quote\": \"16. Authorize a professional services contract with the law firm of DLA Piper LLP (US) to provide expert advice regarding complex issues relating to the Dallas Police and Fire Pension System - Not to exceed $110,000 - Financing: Current Funds\", \"short_title\": \"Police and Fire Pension Advice\", \"standard_title\": \"Legal advice for the Dallas Police and Fire Pension System\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1229,
+   "completion_tokens": 140,
+   "route_errors": [],
+   "seconds": 15.0,
+   "ids": [
+    "252c2597998bb230:9"
+   ],
+   "prompt_chars": 4312
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 111.9,
+   "ids": [
+    "252c2597998bb230:20"
+   ],
+   "prompt_chars": 4643
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"252c2597998bb230:22\",\n      \"match\": \"none\",\n      \"line_start\": null,\n      \"line_end\": null,\n      \"evidence_quote\": \"\",\n      \"short_title\": \"Zoning Consent Agenda\",\n      \"standard_title\": \"Zoning Consent Agenda\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2621,
+   "completion_tokens": 103,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 60.2,
+   "ids": [
+    "252c2597998bb230:22"
+   ],
+   "prompt_chars": 8764
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"252c2597998bb230:40\",\n      \"match\": \"item\",\n      \"line_start\": 324,\n      \"line_end\": 327,\n      \"evidence_quote\": \"52. Authorize a thirty-six-month traffic signal construction services agreement with Roadway Solutions, Inc., lowest responsible bidder of two, for the installation of traffic signals and other traffic-related components - Not to exceed $4,759,854 - Financing: Current Funds (subject to annual appropriations)\",\n      \"short_title\": \"Traffic Signal Construction\",\n      \"standard_title\": \"Traffic Signal Construction Services Agreement\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1286,
+   "completion_tokens": 175,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 49.6,
+   "ids": [
+    "252c2597998bb230:40"
+   ],
+   "prompt_chars": 4405
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"252c2597998bb230:42\",\n      \"match\": \"none\",\n      \"line_start\": null,\n      \"line_end\": null,\n      \"evidence_quote\": \"\",\n      \"short_title\": \"Addendum Items 1 - 3\",\n      \"standard_title\": \"Addendum Items 1 - 3\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2368,
+   "completion_tokens": 111,
+   "route_errors": [],
+   "seconds": 9.0,
+   "ids": [
+    "252c2597998bb230:42"
+   ],
+   "prompt_chars": 8094
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 91.2,
+   "ids": [
+    "252c2597998bb230:43"
+   ],
+   "prompt_chars": 8091
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"252c2597998bb230:51\",\n      \"match\": \"multiple\",\n      \"line_start\": 450,\n      \"line_end\": 472,\n      \"evidence_quote\": \"74. Authorize acquisition, including the exercise of the right of eminent domain, if such becomes necessary, from Amrik Singh, of a subsurface easement under approximately 2,246 square feet of land located on Zenia Drive near its intersection with Rock Rose Drive for the Mill Creek/Peaks Branch/State Thomas Drainage Relief Tunnel Project - Not to exceed $12,721 ($10,721 plus closing costs and title expenses not to exceed $2,000) - Financing: General Obligation Commercial Paper Funds\\n\\n75. Authorize acquisition, including the exercise of the right of eminent domain, if such becomes necessary, from Lauren Ashlee Bennick, of a subsurface easement under approximately 1,972 square feet of land located on Zenia Drive at its intersection with Rock Rose Drive for the Mill Creek/Peaks Branch/State Thomas Drainage Relief Tunnel Project - Not to exceed $8,600 ($6,600 plus closing costs and title expenses not to exceed $2,000) - Financing: General Obligation Commercial Paper Funds\\n\\n76. Authorize acquisition, including the exercise of the right of eminent domain, if such becomes necessary, from Scott Rogers and Eugenie B. Robichaux, of a subsurface easement under approximately 1,778 square feet of land located on Zenia Drive at its intersection with Rock Rose Drive for the Mill Creek/Peaks Branch/State Thomas Drainage Relief Tunnel Project - Not to exceed $7,636 ($5,636 plus closing costs and title expenses not to and title expenses not to exceed $2,000) - Financing: General Obligation Commercial Paper Funds\",\n      \"short_title\": \"Drainage Relief Tunnel Easements\",\n      \"standard_title\": \"Subsurface Easements for Mill Creek/Peaks Branch/State Thomas Drainage Relief Tunnel Project\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1226,
+   "completion_tokens": 479,
+   "route_errors": [],
+   "seconds": 17.7,
+   "ids": [
+    "252c2597998bb230:51"
+   ],
+   "prompt_chars": 4241
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 125.9,
+   "ids": [
+    "252c2597998bb230:54"
+   ],
+   "prompt_chars": 3868
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de"
+   ],
+   "seconds": 119.9,
+   "ids": [
+    "fab77c1ac37c4f14:0"
+   ],
+   "prompt_chars": 6798
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 92.6,
+   "ids": [
+    "fab77c1ac37c4f14:1"
+   ],
+   "prompt_chars": 6899
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 178.5,
+   "ids": [
+    "fab77c1ac37c4f14:2"
+   ],
+   "prompt_chars": 6920
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 83.4,
+   "ids": [
+    "fab77c1ac37c4f14:3"
+   ],
+   "prompt_chars": 6518
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"fab77c1ac37c4f14:4\",\n      \"match\": \"procedural\",\n      \"line_start\": 23,\n      \"line_end\": 28,\n      \"evidence_quote\": \"PLEDGE OF ALLEGIANCE:\\nA. U.S. Flag\\nB. Texas Flag\",\n      \"short_title\": \"Pledge of Allegiance\",\n      \"standard_title\": \"Pledge of Allegiance\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1730,
+   "completion_tokens": 130,
+   "route_errors": [],
+   "seconds": 8.3,
+   "ids": [
+    "fab77c1ac37c4f14:4"
+   ],
+   "prompt_chars": 6604
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 91.4,
+   "ids": [
+    "fab77c1ac37c4f14:6"
+   ],
+   "prompt_chars": 6880
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"fab77c1ac37c4f14:7\",\n      \"match\": \"section\",\n      \"line_start\": 39,\n      \"line_end\": 40,\n      \"evidence_quote\": \"3.\\nPUBLIC HEARINGS:\",\n      \"short_title\": \"Public Hearings\",\n      \"standard_title\": \"Public Hearings\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1875,
+   "completion_tokens": 108,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de"
+   ],
+   "seconds": 64.5,
+   "ids": [
+    "fab77c1ac37c4f14:7"
+   ],
+   "prompt_chars": 6564
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"fab77c1ac37c4f14:8\",\n      \"match\": \"item\",\n      \"line_start\": 41,\n      \"line_end\": 42,\n      \"evidence_quote\": \"A. Hold a public hearing and consider making a recommendation to City Council regarding amending a Detailed Plan for a single family development zoned Planned Development 12 (PD-12). The approximately 1.37 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive. (Z15-0021, Winston Addition, Ron Menguita)\",\n      \"short_title\": \"Winston Addition Detailed Plan\",\n      \"standard_title\": \"Winston Addition Detailed Plan Amendment\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2002,
+   "completion_tokens": 198,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 91.5,
+   "ids": [
+    "fab77c1ac37c4f14:8"
+   ],
+   "prompt_chars": 7053
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 144.5,
+   "ids": [
+    "fab77c1ac37c4f14:9"
+   ],
+   "prompt_chars": 7327
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"fab77c1ac37c4f14:12\", \"match\": \"item\", \"line_start\": 50, \"line_end\": 50, \"evidence_quote\": \"Hold a public hearing and consider making a recommendation to City Council regarding amending the Planning and Development Department Development Review Fee Schedule. (SI15-0018, Ron Menguita) This item has been withdrawn.\", \"short_title\": \"Development Review Fee Schedule\", \"standard_title\": \"Planning and Development Department Development Review Fee Schedule\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2027,
+   "completion_tokens": 126,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 48.9,
+   "ids": [
+    "fab77c1ac37c4f14:12"
+   ],
+   "prompt_chars": 7211
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 139.2,
+   "ids": [
+    "6a7d36c378b3a842:1"
+   ],
+   "prompt_chars": 5306
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 157.0,
+   "ids": [
+    "6a7d36c378b3a842:2"
+   ],
+   "prompt_chars": 5687
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 166.4,
+   "ids": [
+    "6a7d36c378b3a842:3"
+   ],
+   "prompt_chars": 3317
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"6a7d36c378b3a842:4\",\n      \"match\": \"item\",\n      \"line_start\": 56,\n      \"line_end\": 63,\n      \"evidence_quote\": \"1.  Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10 \\n Location: 4205 Bull Creek Road, Shoal Creek Watershed \\n Owner/Applicant: ARG Bull Creek, Ltd. (Garrett Martin) \\n Agent: Thrower Design (A. Ron Thrower) \\n the Request: Unzoned to PUD \\n Staff Rec.: Recommended, with conditions \\n Staff: Sherri Sirwaitis, 512-974-3057 \\n Planning and Zoning Department\",\n      \"short_title\": \"The Grove at Shoal Creek PUD\",\n      \"standard_title\": \"The Grove at Shoal Creek Planned Unit Development\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2639,
+   "completion_tokens": 497,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 154.9,
+   "ids": [
+    "6a7d36c378b3a842:4"
+   ],
+   "prompt_chars": 3422
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"6a7d36c378b3a842:5\",\n      \"match\": \"item\",\n      \"line_start\": 56,\n      \"line_end\": 63,\n      \"evidence_quote\": \"1.  Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10 \\n Location: 4205 Bull Creek Road, Shoal Creek Watershed \\n Owner/Applicant: ARG Bull Creek, Ltd. (Garrett Martin) \\n Agent: Thrower Design (A. Ron Thrower) \\n Request: Unzoned to PUD\",\n      \"short_title\": \"The Grove at Shoal Creek PUD\",\n      \"standard_title\": \"The Grove at Shoal Creek Planned Unit Development\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1187,
+   "completion_tokens": 209,
+   "route_errors": [],
+   "seconds": 38.2,
+   "ids": [
+    "6a7d36c378b3a842:5"
+   ],
+   "prompt_chars": 3436
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"6a7d36c378b3a842:6\",\n      \"match\": \"item\",\n      \"line_start\": 56,\n      \"line_end\": 63,\n      \"evidence_quote\": \"1.  Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10 \\n Location: 4205 Bull Creek Road, Shoal Creek Watershed \\n Owner/Applicant: ARG Bull Creek, Ltd. (Garrett Martin) \\n Agent: Thrower Design (A. Ron Thrower) \\n Request: Unzoned to PUD\",\n      \"short_title\": \"The Grove at Shoal Creek PUD\",\n      \"standard_title\": \"The Grove at Shoal Creek Planned Unit Development\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1187,
+   "completion_tokens": 209,
+   "route_errors": [],
+   "seconds": 18.0,
+   "ids": [
+    "6a7d36c378b3a842:6"
+   ],
+   "prompt_chars": 3436
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"6a7d36c378b3a842:7\", \"match\": \"item\", \"line_start\": 56, \"line_end\": 63, \"evidence_quote\": \"1.  Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10 \\n Location: 4205 Bull Creek Road, Shoal Creek Watershed \\n Owner/Applicant: ARG Bull Creek, Ltd. (Garrett Martin) \\n Agent: Thrower Design (A. Ron Thrower) \\n Request: Unzoned to PUD\", \"short_title\": \"The Grove at Shoal Creek PUD\", \"standard_title\": \"The Grove at Shoal Creek Planned Unit Development\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2617,
+   "completion_tokens": 392,
+   "route_errors": [],
+   "seconds": 76.4,
+   "ids": [
+    "6a7d36c378b3a842:7"
+   ],
+   "prompt_chars": 3436
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 124.9,
+   "ids": [
+    "6a7d36c378b3a842:8"
+   ],
+   "prompt_chars": 3435
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 147.1,
+   "ids": [
+    "94affd38019298a5:0"
+   ],
+   "prompt_chars": 4653
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"94affd38019298a5:1\", \"match\": \"item\", \"line_start\": 40, \"line_end\": 41, \"evidence_quote\": \"1. Briefing and discussion related to the appointment of a new City Manager and an Interim City Manager.\", \"short_title\": \"City Manager Appointment\", \"standard_title\": \"City Manager and Interim City Manager Appointments\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2045,
+   "completion_tokens": 207,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 59.0,
+   "ids": [
+    "94affd38019298a5:1"
+   ],
+   "prompt_chars": 3221
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"94affd38019298a5:2\", \"match\": \"section\", \"line_start\": 47, \"line_end\": 47, \"evidence_quote\": \"Executive Session\", \"short_title\": \"Executive Session\", \"standard_title\": \"Executive Session\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2160,
+   "completion_tokens": 182,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 132.6,
+   "ids": [
+    "94affd38019298a5:2"
+   ],
+   "prompt_chars": 3507
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a8d98c6d0c589a25:0\", \"match\": \"procedural\", \"line_start\": 22, \"line_end\": 22, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1992,
+   "completion_tokens": 173,
+   "route_errors": [],
+   "seconds": 42.1,
+   "ids": [
+    "a8d98c6d0c589a25:0"
+   ],
+   "prompt_chars": 3207
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a8d98c6d0c589a25:1\", \"match\": \"section\", \"line_start\": 37, \"line_end\": 42, \"evidence_quote\": \"5) Solicitation details:\\n a)  Should materials be directed to or away from certain landfills in future solicitations?\\n b)  Should some contract or services be consolidated?\\n c)  Should the city set diversion requirements for City waste management contractors?\\n d)  Is there a preferred way to manage used utility poles?\\n e)  Is there a preferred policy for biosolids management?\", \"short_title\": \"Solicitation Details\", \"standard_title\": \"Waste Management Solicitation Details\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2034,
+   "completion_tokens": 350,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 172.1,
+   "ids": [
+    "a8d98c6d0c589a25:1"
+   ],
+   "prompt_chars": 3084
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a8d98c6d0c589a25:2\", \"match\": \"item\", \"line_start\": 26, \"line_end\": 26, \"evidence_quote\": \"2) Introductions, Purpose, and Schedule\", \"short_title\": \"Introductions and Schedule\", \"standard_title\": \"Introductions, Purpose, and Schedule\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 915,
+   "completion_tokens": 92,
+   "route_errors": [],
+   "seconds": 45.3,
+   "ids": [
+    "a8d98c6d0c589a25:2"
+   ],
+   "prompt_chars": 3097
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 116.8,
+   "ids": [
+    "a8d98c6d0c589a25:3"
+   ],
+   "prompt_chars": 3097
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 114.3,
+   "ids": [
+    "a8d98c6d0c589a25:4"
+   ],
+   "prompt_chars": 2918
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"56e9ec0d67030444:0\",\n      \"match\": \"procedural\",\n      \"line_start\": 13,\n      \"line_end\": 13,\n      \"evidence_quote\": \"Call to Order\",\n      \"short_title\": \"Call to Order\",\n      \"standard_title\": \"Call to Order\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2295,
+   "completion_tokens": 199,
+   "route_errors": [],
+   "seconds": 35.4,
+   "ids": [
+    "56e9ec0d67030444:0"
+   ],
+   "prompt_chars": 3746
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 146.2,
+   "ids": [
+    "56e9ec0d67030444:1"
+   ],
+   "prompt_chars": 3668
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 138.6,
+   "ids": [
+    "de9ee374c48d8d82:4"
+   ],
+   "prompt_chars": 3999
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"de9ee374c48d8d82:11\",\n      \"match\": \"item\",\n      \"line_start\": 53,\n      \"line_end\": 53,\n      \"evidence_quote\": \"5. B. Approval of the Denton County District Attorney’s Office Fiscal Year 2026 Equitable Sharing Agreement and Annual Certification Report for funds held under the U.S. Department of the Treasury Equitable Sharing Program, and any appropriate action.  County Auditor\",\n      \"short_title\": \"DA's Office Equitable Sharing\",\n      \"standard_title\": \"District Attorney's Office FY 2026 Equitable Sharing Agreement\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1309,
+   "completion_tokens": 172,
+   "route_errors": [],
+   "seconds": 16.3,
+   "ids": [
+    "de9ee374c48d8d82:11"
+   ],
+   "prompt_chars": 4766
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 160.2,
+   "ids": [
+    "de9ee374c48d8d82:12"
+   ],
+   "prompt_chars": 4806
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"de9ee374c48d8d82:25\",\n      \"match\": \"item\",\n      \"line_start\": 127,\n      \"line_end\": 127,\n      \"evidence_quote\": \"B. Approval of the request to hold a public hearing at 9:00 a.m. on December 15, 2026, for consideration of the Approval, Approval with Conditions, or Disapproval of the Westover Ranch Replat located in Commissioner Precinct 4, and any appropriate action.\",\n      \"short_title\": \"Westover Ranch Replat Hearing\",\n      \"standard_title\": \"Westover Ranch Replat Public Hearing Request\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1311,
+   "completion_tokens": 179,
+   "route_errors": [],
+   "seconds": 62.8,
+   "ids": [
+    "de9ee374c48d8d82:25"
+   ],
+   "prompt_chars": 4365
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 99.6,
+   "ids": [
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 4203
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"108daa44c7343cd7:6\",\n      \"match\": \"item\",\n      \"line_start\": 45,\n      \"line_end\": 45,\n      \"evidence_quote\": \"B. Approval of a Proclamation recognizing November as National Native American Heritage Month, and any appropriate action. County Judge.\",\n      \"short_title\": \"National Native American Heritage Month\",\n      \"standard_title\": \"Proclamation recognizing November as National Native American Heritage Month\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1280,
+   "completion_tokens": 135,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 46.3,
+   "ids": [
+    "108daa44c7343cd7:6"
+   ],
+   "prompt_chars": 4812
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 105.4,
+   "ids": [
+    "108daa44c7343cd7:7"
+   ],
+   "prompt_chars": 5029
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"108daa44c7343cd7:17\",\n      \"match\": \"item\",\n      \"line_start\": 95,\n      \"line_end\": 95,\n      \"evidence_quote\": \"A. Approval of Amendment No. 3 on the Department of State Health Services (DSHS) Public Health Infrastructure Grant (PHIG) to redistribute the fund amount to the Budget categories without changing the contract amount, and any appropriate action.\",\n      \"short_title\": \"Public Health Infrastructure Grant\",\n      \"standard_title\": \"Department of State Health Services Public Health Infrastructure Grant Amendment\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1210,
+   "completion_tokens": 160,
+   "route_errors": [],
+   "seconds": 44.9,
+   "ids": [
+    "108daa44c7343cd7:17"
+   ],
+   "prompt_chars": 4237
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 114.3,
+   "ids": [
+    "108daa44c7343cd7:18"
+   ],
+   "prompt_chars": 4487
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"108daa44c7343cd7:19\",\n      \"match\": \"item\",\n      \"line_start\": 109,\n      \"line_end\": 109,\n      \"evidence_quote\": \"A. Consideration of the Approval, Approval with Conditions, or Disapproval of the D&J Asset Group Addition Final Plat located in Commissioner Precinct 4, and any appropriate action.\",\n      \"short_title\": \"D&J Asset Group Addition Plat\",\n      \"standard_title\": \"D&J Asset Group Addition Final Plat in Precinct 4\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1247,
+   "completion_tokens": 154,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 61.4,
+   "ids": [
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 4216
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 109.6,
+   "ids": [
+    "a9430cb8fe723c02:4"
+   ],
+   "prompt_chars": 4419
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 95.6,
+   "ids": [
+    "a9430cb8fe723c02:10"
+   ],
+   "prompt_chars": 5443
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 105.3,
+   "ids": [
+    "a9430cb8fe723c02:11"
+   ],
+   "prompt_chars": 5454
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 125.9,
+   "ids": [
+    "a9430cb8fe723c02:13"
+   ],
+   "prompt_chars": 4806
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"a9430cb8fe723c02:15\",\n      \"match\": \"item\",\n      \"line_start\": 111,\n      \"line_end\": 111,\n      \"evidence_quote\": \"E. Approval of Laserfiche Subscription Expansion Orders, designated as Addendums 17, 18, and 19, to Master Services Agreement (MSA) No. 25824 with MCCi, LLC, in the total amount of $153,560.95, through Texas Department of Information Resources (DIR) contract #DIR-CPO-5332 and BuyBoard contract #716-23; and any appropriate action.\",\n      \"short_title\": \"Laserfiche Subscription Expansion\",\n      \"standard_title\": \"Laserfiche Subscription Expansion Orders\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1313,
+   "completion_tokens": 212,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 37.0,
+   "ids": [
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 4552
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 88.7,
+   "ids": [
+    "251d59dbae31de0e:4"
+   ],
+   "prompt_chars": 4342
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"251d59dbae31de0e:5\",\n      \"match\": \"item\",\n      \"line_start\": 34,\n      \"line_end\": 34,\n      \"evidence_quote\": \"B. Approval of a proclamation recognizing the ten-year anniversary of the Denton County Drug Treatment Court, and any appropriate action.  County Judge\",\n      \"short_title\": \"Drug Treatment Court Anniversary\",\n      \"standard_title\": \"Denton County Drug Treatment Court Ten-Year Anniversary Proclamation\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1236,
+   "completion_tokens": 141,
+   "route_errors": [],
+   "seconds": 63.1,
+   "ids": [
+    "251d59dbae31de0e:5"
+   ],
+   "prompt_chars": 4250
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"251d59dbae31de0e:6\",\n      \"match\": \"item\",\n      \"line_start\": 40,\n      \"line_end\": 40,\n      \"evidence_quote\": \"A. Approval of the expansion of Denton County Adult Drug Treatment Court to include a second docket in the 211th District Court, and any appropriate action.  211th and 462nd District Courts/Adult Drug Courts\",\n      \"short_title\": \"Adult Drug Treatment Court Expansion\",\n      \"standard_title\": \"Expansion of Denton County Adult Drug Treatment Court\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1267,
+   "completion_tokens": 160,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 127.5,
+   "ids": [
+    "251d59dbae31de0e:6"
+   ],
+   "prompt_chars": 4376
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"251d59dbae31de0e:13\", \"match\": \"item\", \"line_start\": 98, \"line_end\": 98, \"evidence_quote\": \"G. Approval of participation in the City of Oak Point Tax Increment Reinvestment Zone Number One, and any appropriate action. Commissioner Precinct 1\", \"short_title\": \"Oak Point TIRZ Number One\", \"standard_title\": \"Participation in City of Oak Point Tax Increment Reinvestment Zone Number One\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1241,
+   "completion_tokens": 117,
+   "route_errors": [],
+   "seconds": 20.0,
+   "ids": [
+    "251d59dbae31de0e:13"
+   ],
+   "prompt_chars": 4709
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"251d59dbae31de0e:16\",\n      \"match\": \"item\",\n      \"line_start\": 116,\n      \"line_end\": 116,\n      \"evidence_quote\": \"H. Approval of Request to Approve Resolution Authorizing the Denton County Housing Finance Corporation to Assign 2026 Single-Family Private Activity Bond Volume Cap to the Texas Department of Housing and Community Affairs, and any appropriate action.  County Judge\",\n      \"short_title\": \"HFC Bond Volume Cap\",\n      \"standard_title\": \"Denton County Housing Finance Corporation Bond Volume Cap\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1297,
+   "completion_tokens": 164,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 34.8,
+   "ids": [
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 4553
+  }
+ ]
+}

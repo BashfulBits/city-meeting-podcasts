@@ -772,6 +772,17 @@ def _usage_total(usage):
         and usage["total_tokens"] == expected + reasoning
     ):
         return expected + reasoning
+    total = usage.get("total_tokens")
+    if (
+        type(total) is int
+        and total > expected
+        and not (type(reasoning) is int and reasoning > 0)
+        and total - expected <= max(expected, 1)
+    ):
+        # Gemini thinking models may count thought tokens in the total without itemising them.
+        # Input admission rests on provider-counted prompt_tokens alone, so a total that only
+        # exceeds prompt + completion (by no more than that sum) is not a failed measurement.
+        return total
     return expected
 
 

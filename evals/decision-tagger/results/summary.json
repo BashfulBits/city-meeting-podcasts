@@ -1,0 +1,674 @@
+{
+  "chapters": 30,
+  "taxonomy_tags": 38,
+  "models": {
+    "v1.3": {
+      "completed_chapters": 30,
+      "threshold_metrics_on_shown_tags": {
+        "0.3": {
+          "tp": 41,
+          "fp": 23,
+          "fn": 10,
+          "precision": 0.6406,
+          "recall": 0.8039,
+          "f1": 0.713
+        },
+        "0.5": {
+          "tp": 33,
+          "fp": 10,
+          "fn": 18,
+          "precision": 0.7674,
+          "recall": 0.6471,
+          "f1": 0.7021
+        },
+        "0.7": {
+          "tp": 30,
+          "fp": 6,
+          "fn": 21,
+          "precision": 0.8333,
+          "recall": 0.5882,
+          "f1": 0.6897
+        },
+        "0.8": {
+          "tp": 27,
+          "fp": 4,
+          "fn": 24,
+          "precision": 0.871,
+          "recall": 0.5294,
+          "f1": 0.6585
+        },
+        "0.9": {
+          "tp": 25,
+          "fp": 1,
+          "fn": 26,
+          "precision": 0.9615,
+          "recall": 0.4902,
+          "f1": 0.6494
+        }
+      },
+      "current_tagger_baseline_on_shown_tags": {
+        "tp": 39,
+        "fp": 68,
+        "fn": 12,
+        "precision": 0.3645,
+        "recall": 0.7647,
+        "f1": 0.4937
+      },
+      "precision_at_baseline_recall": {
+        "threshold": 0.33,
+        "tp": 39,
+        "fp": 21,
+        "fn": 12,
+        "precision": 0.65,
+        "recall": 0.7647,
+        "f1": 0.7027
+      },
+      "per_tag_at_0.5": {
+        "adaptive-reuse": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "affordable-housing": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 3,
+          "precision": 1.0,
+          "recall": 0.25,
+          "f1": 0.4
+        },
+        "annexation-outward-expansion": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "anti-displacement-equity": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "budget-structural-balance": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "climate-resilience": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6667
+        },
+        "debt-bonds-tif-subsidies": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "historic-preservation": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "housing-supply": {
+          "tp": 1,
+          "fp": 2,
+          "fn": 2,
+          "precision": 0.3333,
+          "recall": 0.3333,
+          "f1": 0.3333
+        },
+        "infill-redevelopment": {
+          "tp": 4,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.8,
+          "recall": 1.0,
+          "f1": 0.8889
+        },
+        "minimum-lot-size-setbacks": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "missing-middle-housing": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.6667,
+          "recall": 1.0,
+          "f1": 0.8
+        },
+        "neighborhood-engagement": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "neighborhood-planning": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "parking-mandates": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "parks-recreation": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.75,
+          "f1": 0.8571
+        },
+        "placemaking-public-space": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6667
+        },
+        "public-art-culture": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6667
+        },
+        "rezoning": {
+          "tp": 8,
+          "fp": 2,
+          "fn": 0,
+          "precision": 0.8,
+          "recall": 1.0,
+          "f1": 0.8889
+        },
+        "street-safety-vision-zero": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "street-trees-green-infrastructure": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 3,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "third-places-public-life": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "transit-oriented-development": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "walk-bike-transit-access": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.6667,
+          "f1": 0.8
+        }
+      },
+      "agreement_with_current_tagger_all_38": {
+        "mean_jaccard": 0.2945,
+        "kappa": 0.3317,
+        "positive_overlap": {
+          "tp": 31,
+          "fp": 27,
+          "fn": 76,
+          "precision": 0.5345,
+          "recall": 0.2897,
+          "f1": 0.3758
+        }
+      },
+      "over_selection": {
+        "mean_selected_p05": 1.93,
+        "mean_selected_p07": 1.53,
+        "mean_current_tagger": 3.57,
+        "over_selection_ratio_p05": 0.54,
+        "length_correlation_p05": 0.1576
+      },
+      "tokens_and_latency": {
+        "mean_input_tokens": 7158.3,
+        "median_input_tokens": 7481.5,
+        "mean_output_tokens": 38,
+        "mean_latency_s": 0.782
+      },
+      "span_recovery_locate": {
+        "extraction_calls": 26,
+        "extraction_ok": 26,
+        "selected_tags_tested": 58,
+        "non_null_values": 5,
+        "span_offsets_present": 5,
+        "exact_offset_matches": 5,
+        "verbatim_substring_matches": 5,
+        "verbatim_recovery_rate": 0.0862,
+        "meets_95pct_gate": false
+      },
+      "prefilter_variant": {
+        "p>=0.05": {
+          "mean_shortlist_size": 7.7,
+          "shortlist_pct_of_38": 20.3,
+          "gold_recall": 1.0,
+          "current_tagger_recall": 0.5981
+        },
+        "p>=0.10": {
+          "mean_shortlist_size": 5.83,
+          "shortlist_pct_of_38": 15.4,
+          "gold_recall": 0.9412,
+          "current_tagger_recall": 0.5421
+        },
+        "p>=0.20": {
+          "mean_shortlist_size": 4.07,
+          "shortlist_pct_of_38": 10.7,
+          "gold_recall": 0.902,
+          "current_tagger_recall": 0.4019
+        },
+        "top_5": {
+          "mean_shortlist_size": 5,
+          "shortlist_pct_of_38": 13.2,
+          "gold_recall": 0.8824,
+          "current_tagger_recall": 0.486
+        },
+        "top_8": {
+          "mean_shortlist_size": 8,
+          "shortlist_pct_of_38": 21.1,
+          "gold_recall": 0.9216,
+          "current_tagger_recall": 0.6262
+        },
+        "top_10": {
+          "mean_shortlist_size": 10,
+          "shortlist_pct_of_38": 26.3,
+          "gold_recall": 0.9608,
+          "current_tagger_recall": 0.7103
+        }
+      }
+    },
+    "flash-v1.3": {
+      "completed_chapters": 30,
+      "threshold_metrics_on_shown_tags": {
+        "0.3": {
+          "tp": 45,
+          "fp": 34,
+          "fn": 6,
+          "precision": 0.5696,
+          "recall": 0.8824,
+          "f1": 0.6923
+        },
+        "0.5": {
+          "tp": 38,
+          "fp": 19,
+          "fn": 13,
+          "precision": 0.6667,
+          "recall": 0.7451,
+          "f1": 0.7037
+        },
+        "0.7": {
+          "tp": 29,
+          "fp": 11,
+          "fn": 22,
+          "precision": 0.725,
+          "recall": 0.5686,
+          "f1": 0.6374
+        },
+        "0.8": {
+          "tp": 28,
+          "fp": 5,
+          "fn": 23,
+          "precision": 0.8485,
+          "recall": 0.549,
+          "f1": 0.6667
+        },
+        "0.9": {
+          "tp": 21,
+          "fp": 2,
+          "fn": 30,
+          "precision": 0.913,
+          "recall": 0.4118,
+          "f1": 0.5676
+        }
+      },
+      "current_tagger_baseline_on_shown_tags": {
+        "tp": 39,
+        "fp": 68,
+        "fn": 12,
+        "precision": 0.3645,
+        "recall": 0.7647,
+        "f1": 0.4937
+      },
+      "precision_at_baseline_recall": {
+        "threshold": 0.49,
+        "tp": 39,
+        "fp": 22,
+        "fn": 12,
+        "precision": 0.6393,
+        "recall": 0.7647,
+        "f1": 0.6964
+      },
+      "per_tag_at_0.5": {
+        "adaptive-reuse": {
+          "tp": 1,
+          "fp": 3,
+          "fn": 0,
+          "precision": 0.25,
+          "recall": 1.0,
+          "f1": 0.4
+        },
+        "affordable-housing": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6667
+        },
+        "annexation-outward-expansion": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "anti-displacement-equity": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "budget-structural-balance": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "climate-resilience": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "debt-bonds-tif-subsidies": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "form-based-codes": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "historic-preservation": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.6667,
+          "recall": 1.0,
+          "f1": 0.8
+        },
+        "housing-supply": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.6667,
+          "f1": 0.8
+        },
+        "infill-redevelopment": {
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "main-street": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "minimum-lot-size-setbacks": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1": 0.6667
+        },
+        "missing-middle-housing": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.6667,
+          "recall": 1.0,
+          "f1": 0.8
+        },
+        "neighborhood-engagement": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 2,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "neighborhood-planning": {
+          "tp": 0,
+          "fp": 4,
+          "fn": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "parking-mandates": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "parks-recreation": {
+          "tp": 4,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.8,
+          "recall": 1.0,
+          "f1": 0.8889
+        },
+        "placemaking-public-space": {
+          "tp": 1,
+          "fp": 2,
+          "fn": 0,
+          "precision": 0.3333,
+          "recall": 1.0,
+          "f1": 0.5
+        },
+        "public-art-culture": {
+          "tp": 1,
+          "fp": 1,
+          "fn": 1,
+          "precision": 0.5,
+          "recall": 0.5,
+          "f1": 0.5
+        },
+        "rezoning": {
+          "tp": 8,
+          "fp": 2,
+          "fn": 0,
+          "precision": 0.8,
+          "recall": 1.0,
+          "f1": 0.8889
+        },
+        "street-safety-vision-zero": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "street-trees-green-infrastructure": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 3,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "transit-oriented-development": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "walk-bike-transit-access": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.6667,
+          "f1": 0.8
+        }
+      },
+      "agreement_with_current_tagger_all_38": {
+        "mean_jaccard": 0.292,
+        "kappa": 0.3307,
+        "positive_overlap": {
+          "tp": 38,
+          "fp": 51,
+          "fn": 69,
+          "precision": 0.427,
+          "recall": 0.3551,
+          "f1": 0.3878
+        }
+      },
+      "over_selection": {
+        "mean_selected_p05": 2.97,
+        "mean_selected_p07": 1.97,
+        "mean_current_tagger": 3.57,
+        "over_selection_ratio_p05": 0.83,
+        "length_correlation_p05": 0.0975
+      },
+      "tokens_and_latency": {
+        "mean_input_tokens": 7158.3,
+        "median_input_tokens": 7481.5,
+        "mean_output_tokens": 38,
+        "mean_latency_s": 0.3
+      },
+      "span_recovery_locate": {
+        "extraction_calls": 28,
+        "extraction_ok": 28,
+        "selected_tags_tested": 89,
+        "non_null_values": 14,
+        "span_offsets_present": 14,
+        "exact_offset_matches": 14,
+        "verbatim_substring_matches": 13,
+        "verbatim_recovery_rate": 0.1461,
+        "meets_95pct_gate": false
+      },
+      "prefilter_variant": {
+        "p>=0.05": {
+          "mean_shortlist_size": 10.47,
+          "shortlist_pct_of_38": 27.5,
+          "gold_recall": 0.9804,
+          "current_tagger_recall": 0.729
+        },
+        "p>=0.10": {
+          "mean_shortlist_size": 7.7,
+          "shortlist_pct_of_38": 20.3,
+          "gold_recall": 0.9804,
+          "current_tagger_recall": 0.6075
+        },
+        "p>=0.20": {
+          "mean_shortlist_size": 5.67,
+          "shortlist_pct_of_38": 14.9,
+          "gold_recall": 0.9608,
+          "current_tagger_recall": 0.514
+        },
+        "top_5": {
+          "mean_shortlist_size": 5,
+          "shortlist_pct_of_38": 13.2,
+          "gold_recall": 0.8824,
+          "current_tagger_recall": 0.486
+        },
+        "top_8": {
+          "mean_shortlist_size": 8,
+          "shortlist_pct_of_38": 21.1,
+          "gold_recall": 0.9608,
+          "current_tagger_recall": 0.6355
+        },
+        "top_10": {
+          "mean_shortlist_size": 10,
+          "shortlist_pct_of_38": 26.3,
+          "gold_recall": 0.9804,
+          "current_tagger_recall": 0.7196
+        }
+      }
+    }
+  }
+}

@@ -1254,6 +1254,7 @@ def test_agenda_stage_retains_last_accepted_artifact_on_new_document_rejection(
     import citypods.stages as stages
 
     ep = _ep("g1")
+    ep.reference_chapter_overlays = {"ch": "Item 1 · Old agenda"}
     ep.links = {
         "agenda": "https://example.test/new-shell.pdf",
         "agenda_text_artifact": "https://cdn/old-agenda.txt",
@@ -1297,6 +1298,7 @@ def test_agenda_stage_retains_last_accepted_artifact_on_new_document_rejection(
     assert ep.agenda_backup_url == "https://cdn/old-backup.txt"
     assert ep.links["agenda_text_artifact_key"].endswith("agenda-old")
     assert ep.agenda_text_quality["status"] == "accepted"
+    assert ep.reference_chapter_overlays == {"ch": "Item 1 · Old agenda"}
     assert ep.agenda_text_quality["last_assessment"]["status"] == "rejected"
 
     # Backoff-skipped runs do not count, but a later actual assessment of the same replacement
@@ -2947,3 +2949,179 @@ def test_minutes_stage_keeps_a_staff_only_scan_eligible_for_ocr_after_a_retry(mo
     )
     assert stats.skipped == 1  # deferred: the member roll call still needs OCR
     assert ep.minutes_roster_status is None
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_agenda_stage_reference_overlay_is_opt_in(tmp_path, monkeypatch, enabled):
+    import citypods.agenda_text as agenda_text
+    import citypods.http as http
+    import citypods.stages as stages
+
+    ep = _ep("g1")
+    ep.links = {"agenda": "https://example.test/agenda.pdf"}
+    ep.source_chapters = [{"start": 1, "title": "Item 3A"}]
+    ep.reference_chapter_overlays = {"old": "stale title"}
+    before = [dict(ch) for ch in ep.source_chapters]
+    monkeypatch.setattr(http, "fetch_document_bytes", lambda *args, **kwargs: (b"agenda", "txt"))
+    monkeypatch.setattr(stages, "_validated_document_url", lambda city, url: url)
+    monkeypatch.setattr(
+        agenda_text,
+        "assess_agenda_document",
+        lambda *args, **kwargs: (
+            AgendaTextAssessment(
+                "3. Business\na. Election of Officers",
+                kwargs["source_url"],
+                "txt",
+                "native",
+                "accepted",
+                "agenda",
+                "complete",
+            ),
+            [],
+        ),
+    )
+    monkeypatch.setattr(stages, "_store_document", lambda *args, **kwargs: "https://cdn/agenda")
+    ctx = _ctx(tmp_path)
+    ctx.reference_chapter_overlays_enabled = enabled
+    AgendaTextStage().process(None, _city(), [ep], ctx)
+    assert bool(ep.reference_chapter_overlays) is enabled
+    assert ep.source_chapters == before
+
+
+def test_agenda_stage_withdrawal_clears_reference_overlays(tmp_path, monkeypatch):
+    import hashlib
+
+    import citypods.agenda_text as agenda_text
+    import citypods.http as http
+    import citypods.stages as stages
+
+    ep = _ep("g1")
+    url = "https://example.test/agenda.pdf"
+    ep.links = {"agenda": url, "agenda_text_artifact_key": "old-key"}
+    ep.agenda_text_url = url
+    ep.agenda_text_quality = {
+        "status": "accepted",
+        "source_url": url,
+        "document_hash": hashlib.sha256(b"shell").hexdigest(),
+    }
+    ep.reference_chapter_overlays = {"ch": "Item 1 · Old agenda"}
+    monkeypatch.setattr(http, "fetch_document_bytes", lambda *args, **kwargs: (b"shell", "pdf"))
+    monkeypatch.setattr(stages, "_validated_document_url", lambda city, value: value)
+    monkeypatch.setattr(
+        agenda_text,
+        "assess_agenda_document",
+        lambda *args, **kwargs: (
+            AgendaTextAssessment("", url, "pdf", "none", "rejected", "unknown", "ambiguous"),
+            [],
+        ),
+    )
+    AgendaTextStage().process(None, _city(), [ep], _ctx(tmp_path))
+    assert not ep.reference_chapter_overlays
+    assert "agenda_text_artifact_key" not in ep.links
+
+
+def _run_minutes_stage_http_miss(
+    monkeypatch, status, *, attempts, miss=0, dead_url=None, minutes_url="https://a.example/m"
+):
+    import requests
+
+    import citypods.http as http
+    import citypods.stages as stages
+
+    def boom(*a, **k):
+        resp = requests.Response()
+        resp.status_code = status
+        raise requests.HTTPError(f"{status} Client Error", response=resp)
+
+    monkeypatch.setattr(http, "make_session", lambda: object())
+    monkeypatch.setattr(http, "fetch_document_bytes", boom)
+    monkeypatch.setattr(stages, "_validated_document_url", lambda city, url: url)
+    ctx = StageContext(
+        storage=object(), ffmpeg=None, max_kbps=96, dry_run=False, stop=lambda: False
+    )
+    ep = _ep("m1")
+    ep.links = {"minutes": minutes_url}
+    ep.minutes_text_attempts = attempts
+    ep.minutes_text_dead_url = dead_url
+    if miss:
+        ep.minutes_text_miss = {"url": minutes_url, "count": miss}
+    ep.minutes_text_last_attempt = "2020-01-01T00:00:00+00:00"  # long past: not in backoff
+    stats = stages.MinutesTextStage().process(None, _city(), [ep], ctx)
+    return stats, ep
+
+
+def test_minutes_link_that_keeps_404ing_becomes_a_terminal_dead_link(monkeypatch):
+    stats, ep = _run_minutes_stage_http_miss(monkeypatch, 404, attempts=2, miss=2)
+    assert ep.minutes_text_dead_url == "https://a.example/m"
+    assert stats.errors == [] and stats.quality_counts.get("minutes-link-dead") == 1
+    # Next run: terminal -- no fetch, so the attempt counter does not move.
+    stats, ep = _run_minutes_stage_http_miss(
+        monkeypatch, 404, attempts=3, dead_url="https://a.example/m"
+    )
+    assert ep.minutes_text_attempts == 3 and stats.quality_counts["minutes-link-dead"] == 1
+    # A different URL is retried immediately.
+    _, ep = _run_minutes_stage_http_miss(
+        monkeypatch, 503, attempts=1, dead_url="https://a.example/old"
+    )
+    assert ep.minutes_text_attempts == 2
+
+
+def test_early_404_and_server_errors_are_not_declared_dead(monkeypatch):
+    _, ep = _run_minutes_stage_http_miss(monkeypatch, 404, attempts=0)
+    assert ep.minutes_text_dead_url is None and ep.minutes_text_attempts == 1
+    _, ep = _run_minutes_stage_http_miss(monkeypatch, 503, attempts=5, miss=2)
+    assert ep.minutes_text_dead_url is None and ep.minutes_text_miss == {}
+    # Timeouts earlier do not count: attempts is high but only one 404 was seen.
+    _, ep = _run_minutes_stage_http_miss(monkeypatch, 404, attempts=2)
+    assert ep.minutes_text_dead_url is None and ep.minutes_text_miss["count"] == 1
+
+
+def test_dead_minutes_marker_survives_a_record_round_trip_and_gates_the_fetch(monkeypatch):
+    from citypods.records import episode_to_record, record_to_episode
+
+    ep = _ep("m1")
+    ep.links = {"minutes": "https://a.example/m"}
+    ep.minutes_text_attempts = 3
+    ep.minutes_text_dead_url = "https://a.example/m"
+    assert record_to_episode(episode_to_record(ep)).minutes_text_dead_url == "https://a.example/m"
+
+
+def test_timeline_repair_flag_dirties_timeline_and_audio_stages_once_per_cohort():
+    """A persisted repair flag must reach TimelineStage/AudioStage (it was never consumed)."""
+    from citypods.integrity import set_timeline_audio_integrity
+    from citypods.stages import AudioStage, TimelineStage
+
+    city = _city()
+    episode = _ep("repair")
+    healthy = {
+        name: stage_input_fingerprint(name, episode, city)
+        for name in ("timeline", "audio", "links")
+    }
+    set_timeline_audio_integrity(
+        episode,
+        {
+            "status": "rendered-duration-mismatch",
+            "repair": ["timeline-replan", "audio-rematerialize"],
+            "repair_cohort": "issue-1-20260101",
+        },
+    )
+    flagged = {name: stage_input_fingerprint(name, episode, city) for name in healthy}
+    assert flagged["timeline"] != healthy["timeline"]
+    assert flagged["audio"] != healthy["audio"]
+    assert flagged["links"] == healthy["links"]
+
+    for stage in (TimelineStage, AudioStage):
+        name = stage.name
+        episode.stage_completion[name] = {
+            "state": "complete",
+            "version": stage.version,
+            "input_fingerprint": healthy[name],
+            "output": None,
+        }
+    assert stage_is_dirty(TimelineStage(), episode, city)
+
+    # Once processed under this cohort the stage is clean again; a new cohort re-dirties it.
+    episode.stage_completion["timeline"]["input_fingerprint"] = flagged["timeline"]
+    assert not stage_is_dirty(TimelineStage(), episode, city)
+    set_timeline_audio_integrity(episode, {"repair_cohort": "issue-2-20260102"})
+    assert stage_is_dirty(TimelineStage(), episode, city)

@@ -1,0 +1,39 @@
+{
+ "round": "r2-pinned",
+ "answered": 2,
+ "none_acceptable": 0,
+ "cells": {
+  "d|particle-ai/particle-1": {
+   "shown": 2,
+   "mean_norm_rank": 0.0,
+   "first": 2,
+   "flags": {}
+  },
+  "d|z-ai/glm-5.3-flash": {
+   "shown": 2,
+   "mean_norm_rank": 0.333,
+   "first": 1,
+   "flags": {}
+  },
+  "d|openrouter/nvidia/nemotron-3.5-super-vl:free": {
+   "shown": 1,
+   "mean_norm_rank": 0.333,
+   "first": 0,
+   "flags": {}
+  },
+  "provider": {
+   "shown": 2,
+   "mean_norm_rank": 1.0,
+   "first": 0,
+   "flags": {}
+  }
+ },
+ "head_to_head": {
+  "d|openrouter/nvidia/nemotron-3.5-super-vl:free vs d|particle-ai/particle-1": "0-1",
+  "d|openrouter/nvidia/nemotron-3.5-super-vl:free vs d|z-ai/glm-5.3-flash": "1-0",
+  "d|openrouter/nvidia/nemotron-3.5-super-vl:free vs provider": "1-0",
+  "d|particle-ai/particle-1 vs d|z-ai/glm-5.3-flash": "1-0",
+  "d|particle-ai/particle-1 vs provider": "2-0",
+  "d|z-ai/glm-5.3-flash vs provider": "2-0"
+ }
+}

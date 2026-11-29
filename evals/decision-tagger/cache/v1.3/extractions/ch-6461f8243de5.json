@@ -1,0 +1,28 @@
+{
+  "chapter_id": "ch-6461f8243de5",
+  "elapsed_s": 0.448,
+  "model_alias": "v1.3",
+  "model_id": "perplexity/pplx-decider-v1.3:free",
+  "response": {
+    "answers": {
+      "parks-recreation": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893270-2Ez8tK1BimNYKTaCSGSG",
+    "model": "perplexity/pplx-decider-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2099,
+      "output_tokens": 1,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "parks-recreation"
+  ],
+  "status": 200
+}

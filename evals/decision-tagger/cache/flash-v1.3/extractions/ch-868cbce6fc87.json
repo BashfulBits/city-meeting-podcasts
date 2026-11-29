@@ -1,0 +1,28 @@
+{
+  "chapter_id": "ch-868cbce6fc87",
+  "elapsed_s": 0.206,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "budget-structural-balance": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893371-sO67BGwaBm2nHmwhmTzy",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 412,
+      "output_tokens": 1,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "budget-structural-balance"
+  ],
+  "status": 200
+}

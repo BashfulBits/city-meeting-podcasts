@@ -1,0 +1,428 @@
+{
+ "variant": "d",
+ "model": "qwen/qwen3.8-27b",
+ "split": "dev",
+ "prompt_version": "titles-v1",
+ "run_at": "2026-11-29T04:21:59+00:00",
+ "calls": [
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 337.2,
+   "ids": [
+    "1c15d85a1dc9184d:0",
+    "1c15d85a1dc9184d:1",
+    "1c15d85a1dc9184d:2",
+    "1c15d85a1dc9184d:3",
+    "1c15d85a1dc9184d:4",
+    "1c15d85a1dc9184d:8",
+    "1c15d85a1dc9184d:9",
+    "1c15d85a1dc9184d:10",
+    "1c15d85a1dc9184d:11",
+    "1c15d85a1dc9184d:12"
+   ],
+   "prompt_chars": 26824
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 385.9,
+   "ids": [
+    "0132e9a42f50488d:1",
+    "0132e9a42f50488d:2",
+    "0132e9a42f50488d:3",
+    "0132e9a42f50488d:4",
+    "0132e9a42f50488d:5"
+   ],
+   "prompt_chars": 18734
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie"
+   ],
+   "seconds": 441.2,
+   "ids": [
+    "bc168d331040c7a7:0",
+    "bc168d331040c7a7:2",
+    "bc168d331040c7a7:3",
+    "bc168d331040c7a7:4",
+    "bc168d331040c7a7:5"
+   ],
+   "prompt_chars": 25121
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"1e33fee06ae9d526:0\",\n      \"match\": \"procedural\",\n      \"line_start\": 13,\n      \"line_end\": 13,\n      \"evidence_quote\": \"CALL TO ORDER\",\n      \"short_title\": \"Call to Order\",\n      \"standard_title\": \"Call to Order\"\n    },\n    {\n      \"id\": \"1e33fee06ae9d526:1\",\n      \"match\": \"item\",\n      \"line_start\": 17,\n      \"line_end\": 17,\n      \"evidence_quote\": \"FIRST PUBLIC HEARING - Regarding the Fiscal Year 2009 Tax Rate for the City of Arlington\",\n      \"short_title\": \"FY 2009 Tax Rate Hearing\",\n      \"standard_title\": \"Public Hearing on FY 2009 Tax Rate\"\n    },\n    {\n      \"id\": \"1e33fee06ae9d526:2\",\n      \"match\": \"procedural\",\n      \"line_start\": 19,\n      \"line_end\": 19,\n      \"evidence_quote\": \"ADJOURN\",\n      \"short_title\": \"Adjournment\",\n      \"standard_title\": \"Adjournment\"\n    }\n  ]\n}",
+   "route_id": "groq_qwen_3_8_27b_primary",
+   "upstream_model": "qwen/qwen3.8-27b",
+   "prompt_tokens": 1387,
+   "completion_tokens": 321,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie"
+   ],
+   "seconds": 41.2,
+   "ids": [
+    "1e33fee06ae9d526:0",
+    "1e33fee06ae9d526:1",
+    "1e33fee06ae9d526:2"
+   ],
+   "prompt_chars": 3724
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"a7cafa96abee9fd4:0\",\n      \"match\": \"procedural\",\n      \"line_start\": 10,\n      \"line_end\": 11,\n      \"evidence_quote\": \"I.\\nCALL TO ORDER\",\n      \"short_title\": \"Call to Order\",\n      \"standard_title\": \"Call to Order\"\n    },\n    {\n      \"id\": \"a7cafa96abee9fd4:1\",\n      \"match\": \"multiple\",\n      \"line_start\": 14,\n      \"line_end\": 17,\n      \"evidence_quote\": \"A.\\nCity Council Vision\\nB.\\nPlanning and Zoning Commission Role\",\n      \"short_title\": \"Council & PZ Presentations\",\n      \"standard_title\": \"City Council Vision and Planning and Zoning Commission Role\"\n    },\n    {\n      \"id\": \"a7cafa96abee9fd4:2\",\n      \"match\": \"procedural\",\n      \"line_start\": 18,\n      \"line_end\": 19,\n      \"evidence_quote\": \"III.\\nADJOURN\",\n      \"short_title\": \"Adjourn\",\n      \"standard_title\": \"Adjourn\"\n    }\n  ]\n}",
+   "route_id": "groq_qwen_3_8_27b_primary",
+   "upstream_model": "qwen/qwen3.8-27b",
+   "prompt_tokens": 1288,
+   "completion_tokens": 307,
+   "route_errors": [],
+   "seconds": 0.7,
+   "ids": [
+    "a7cafa96abee9fd4:0",
+    "a7cafa96abee9fd4:1",
+    "a7cafa96abee9fd4:2"
+   ],
+   "prompt_chars": 3420
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 231.1,
+   "ids": [
+    "f27a5129e538201d:0",
+    "f27a5129e538201d:1",
+    "f27a5129e538201d:2",
+    "f27a5129e538201d:3"
+   ],
+   "prompt_chars": 4641
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie"
+   ],
+   "seconds": 391.4,
+   "ids": [
+    "a3f4ee581555ebda:0",
+    "a3f4ee581555ebda:1",
+    "a3f4ee581555ebda:2",
+    "a3f4ee581555ebda:3",
+    "a3f4ee581555ebda:4",
+    "a3f4ee581555ebda:5",
+    "a3f4ee581555ebda:7",
+    "a3f4ee581555ebda:8",
+    "a3f4ee581555ebda:9",
+    "a3f4ee581555ebda:10"
+   ],
+   "prompt_chars": 6495
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 336.0,
+   "ids": [
+    "fc9aeb11830c73f9:0",
+    "fc9aeb11830c73f9:1",
+    "fc9aeb11830c73f9:2",
+    "fc9aeb11830c73f9:6",
+    "fc9aeb11830c73f9:8",
+    "fc9aeb11830c73f9:10",
+    "fc9aeb11830c73f9:12",
+    "fc9aeb11830c73f9:13",
+    "fc9aeb11830c73f9:16",
+    "fc9aeb11830c73f9:17"
+   ],
+   "prompt_chars": 10621
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 335.9,
+   "ids": [
+    "bb3b621d230b9812:0",
+    "bb3b621d230b9812:2",
+    "bb3b621d230b9812:3",
+    "bb3b621d230b9812:5",
+    "bb3b621d230b9812:7",
+    "bb3b621d230b9812:10",
+    "bb3b621d230b9812:12",
+    "bb3b621d230b9812:13",
+    "bb3b621d230b9812:15",
+    "bb3b621d230b9812:18"
+   ],
+   "prompt_chars": 13976
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"cde6cca8adf956cf:1\",\n      \"match\": \"section\",\n      \"line_start\": 16,\n      \"line_end\": 17,\n      \"evidence_quote\": \"Announcements\",\n      \"short_title\": \"Announcements\",\n      \"standard_title\": \"Board Announcements\"\n    },\n    {\n      \"id\": \"cde6cca8adf956cf:2\",\n      \"match\": \"item\",\n      \"line_start\": 19,\n      \"line_end\": 19,\n      \"evidence_quote\": \"FY 2013 Citizen Budget Input Meeting to be held on March 8, 2012 - Shallah Graham\",\n      \"short_title\": \"FY13 Citizen Budget Input\",\n      \"standard_title\": \"FY 2013 Citizen Budget Input Meeting Announcement\"\n    },\n    {\n      \"id\": \"cde6cca8adf956cf:4\",\n      \"match\": \"item\",\n      \"line_start\": 23,\n      \"line_end\": 23,\n      \"evidence_quote\": \"Heliport Update\",\n      \"short_title\": \"Heliport Update\",\n      \"standard_title\": \"Heliport Status Update\"\n    },\n    {\n      \"id\": \"cde6cca8adf956cf:5\",\n      \"match\": \"item\",\n      \"line_start\": 25,\n      \"line_end\": 25,\n      \"evidence_quote\": \"1st Quarter Program Report FY 2012\",\n      \"short_title\": \"Q1 FY12 Program Report\",\n      \"standard_title\": \"First Quarter FY 2012 Program Report\"\n    },\n    {\n      \"id\": \"cde6cca8adf956cf:6\",\n      \"match\": \"item\",\n      \"line_start\": 27,\n      \"line_end\": 27,\n      \"evidence_quote\": \"Fiscal Year 2013 Community Based Program Overview\",\n      \"short_title\": \"FY13 Community Program\",\n      \"standard_title\": \"Fiscal Year 2013 Community Based Program Overview\"\n    },\n    {\n      \"id\": \"cde6cca8adf956cf:7\",\n      \"match\": \"item\",\n      \"line_start\": 29,\n      \"line_end\": 29,\n      \"evidence_quote\": \"Northside Weed and Seed Staff Action Report\",\n      \"short_title\": \"Northside Weed and Seed\",\n      \"standard_title\": \"Northside Weed and Seed Staff Action Report\"\n    },\n    {\n      \"id\": \"cde6cca8adf956cf:8\",\n      \"match\": \"section\",\n      \"line_start\": 30,\n      \"line_end\": 31,\n      \"evidence_quote\": \"Action Items\",\n      \"short_title\": \"Action Items\",\n      \"standard_title\": \"Action Items\"\n    },\n    {\n      \"id\": \"cde6cca8adf956cf:9\",\n      \"match\": \"item\",\n      \"line_start\": 33,\n      \"line_end\": 34,\n      \"evidence_quote\": \"Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs - Captain Ken Dean/Shallah Graham\",\n      \"short_title\": \"FY12 Patrol Budget Adj.\",\n      \"standard_title\": \"FY 2012 Budget Adjustment for Zero Tolerance and Patrol Programs\"\n    },\n    {\n      \"id\": \"cde6cca8adf956cf:10\",\n      \"match\": \"item\",\n      \"line_start\": 36,\n      \"line_end\": 37,\n      \"evidence_quote\": \"Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program - Shallah Graham\",\n      \"short_title\": \"FY12 Recruitment Budget\",\n      \"standard_title\": \"FY 2012 Budget Adjustment for Officer Recruitment\"\n    },\n    {\n      \"id\": \"cde6cca8adf956cf:11\",\n      \"match\": \"item\",\n      \"line_start\": 39,\n      \"line_end\": 39,\n      \"evidence_quote\": \"Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane\",\n      \"short_title\": \"FY13 Program Waiver\",\n      \"standard_title\": \"FY 2013 Community Program Policy Waiver\"\n    }\n  ]\n}",
+   "route_id": "groq_qwen_3_8_27b_primary",
+   "upstream_model": "qwen/qwen3.8-27b",
+   "prompt_tokens": 2026,
+   "completion_tokens": 1078,
+   "route_errors": [],
+   "seconds": 2.6,
+   "ids": [
+    "cde6cca8adf956cf:1",
+    "cde6cca8adf956cf:2",
+    "cde6cca8adf956cf:4",
+    "cde6cca8adf956cf:5",
+    "cde6cca8adf956cf:6",
+    "cde6cca8adf956cf:7",
+    "cde6cca8adf956cf:8",
+    "cde6cca8adf956cf:9",
+    "cde6cca8adf956cf:10",
+    "cde6cca8adf956cf:11"
+   ],
+   "prompt_chars": 6335
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 336.0,
+   "ids": [
+    "fddc80c2f5479eb8:0",
+    "fddc80c2f5479eb8:1",
+    "fddc80c2f5479eb8:7",
+    "fddc80c2f5479eb8:9",
+    "fddc80c2f5479eb8:12",
+    "fddc80c2f5479eb8:15",
+    "fddc80c2f5479eb8:26",
+    "fddc80c2f5479eb8:29",
+    "fddc80c2f5479eb8:47",
+    "fddc80c2f5479eb8:48"
+   ],
+   "prompt_chars": 38466
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 386.0,
+   "ids": [
+    "997bce026fa0627f:0",
+    "997bce026fa0627f:2",
+    "997bce026fa0627f:3",
+    "997bce026fa0627f:4",
+    "997bce026fa0627f:5",
+    "997bce026fa0627f:7",
+    "997bce026fa0627f:9",
+    "997bce026fa0627f:11",
+    "997bce026fa0627f:12",
+    "997bce026fa0627f:13"
+   ],
+   "prompt_chars": 5371
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 336.4,
+   "ids": [
+    "252c2597998bb230:3",
+    "252c2597998bb230:4",
+    "252c2597998bb230:9",
+    "252c2597998bb230:20",
+    "252c2597998bb230:22",
+    "252c2597998bb230:40",
+    "252c2597998bb230:42",
+    "252c2597998bb230:43",
+    "252c2597998bb230:51",
+    "252c2597998bb230:54"
+   ],
+   "prompt_chars": 54334
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie"
+   ],
+   "seconds": 236.1,
+   "ids": [
+    "fab77c1ac37c4f14:0",
+    "fab77c1ac37c4f14:1",
+    "fab77c1ac37c4f14:2",
+    "fab77c1ac37c4f14:3",
+    "fab77c1ac37c4f14:4",
+    "fab77c1ac37c4f14:6",
+    "fab77c1ac37c4f14:7",
+    "fab77c1ac37c4f14:8",
+    "fab77c1ac37c4f14:9",
+    "fab77c1ac37c4f14:12"
+   ],
+   "prompt_chars": 18000
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 231.4,
+   "ids": [
+    "6a7d36c378b3a842:1",
+    "6a7d36c378b3a842:2",
+    "6a7d36c378b3a842:3",
+    "6a7d36c378b3a842:4",
+    "6a7d36c378b3a842:5",
+    "6a7d36c378b3a842:6",
+    "6a7d36c378b3a842:7",
+    "6a7d36c378b3a842:8"
+   ],
+   "prompt_chars": 14396
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"94affd38019298a5:0\",\n      \"match\": \"procedural\",\n      \"line_start\": null,\n      \"line_end\": null,\n      \"evidence_quote\": \"\",\n      \"short_title\": \"Call to Order\",\n      \"standard_title\": \"Call to Order\"\n    },\n    {\n      \"id\": \"94affd38019298a5:1\",\n      \"match\": \"item\",\n      \"line_start\": 40,\n      \"line_end\": 41,\n      \"evidence_quote\": \"Briefing and discussion related to the appointment of a new City Manager and an Interim City Manager.\",\n      \"short_title\": \"City Manager Appointment\",\n      \"standard_title\": \"Briefing on New and Interim City Manager Appointment\"\n    },\n    {\n      \"id\": \"94affd38019298a5:2\",\n      \"match\": \"item\",\n      \"line_start\": 49,\n      \"line_end\": 50,\n      \"evidence_quote\": \"Discuss the appointment and duties of an interim City Manager (Personnel matter - Section 551.074 of the Government Code)\",\n      \"short_title\": \"Interim Manager Executive Session\",\n      \"standard_title\": \"Executive Session: Interim City Manager Appointment\"\n    }\n  ]\n}",
+   "route_id": "groq_qwen_3_8_27b_primary",
+   "upstream_model": "qwen/qwen3.8-27b",
+   "prompt_tokens": 1665,
+   "completion_tokens": 336,
+   "route_errors": [],
+   "seconds": 6.5,
+   "ids": [
+    "94affd38019298a5:0",
+    "94affd38019298a5:1",
+    "94affd38019298a5:2"
+   ],
+   "prompt_chars": 4889
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"a8d98c6d0c589a25:0\",\n      \"match\": \"procedural\",\n      \"line_start\": 22,\n      \"line_end\": 22,\n      \"evidence_quote\": \"CALL TO ORDER\",\n      \"short_title\": \"Call to Order\",\n      \"standard_title\": \"Call to Order\"\n    },\n    {\n      \"id\": \"a8d98c6d0c589a25:1\",\n      \"match\": \"item\",\n      \"line_start\": 37,\n      \"line_end\": 42,\n      \"evidence_quote\": \"5) Solicitation details: a) Should materials be directed to or away from certain landfills in future solicitations? b) Should some contract or services be consolidated? c) Should the city set diversion requirements for City waste management contractors? d) Is there a preferred way to manage used utility poles? e) Is there a preferred policy for biosolids management?\",\n      \"short_title\": \"Solicitation Details\",\n      \"standard_title\": \"Waste Management Solicitation Details and Contract Policies\"\n    },\n    {\n      \"id\": \"a8d98c6d0c589a25:2\",\n      \"match\": \"item\",\n      \"line_start\": 26,\n      \"line_end\": 26,\n      \"evidence_quote\": \"2) Introductions, Purpose, and Schedule\",\n      \"short_title\": \"Introductions and Purpose\",\n      \"standard_title\": \"Introductions, Purpose, and Meeting Schedule\"\n    },\n    {\n      \"id\": \"a8d98c6d0c589a25:3\",\n      \"match\": \"item\",\n      \"line_start\": 28,\n      \"line_end\": 28,\n      \"evidence_quote\": \"3) Staff Briefing\",\n      \"short_title\": \"Staff Briefing\",\n      \"standard_title\": \"Staff Briefing\"\n    },\n    {\n      \"id\": \"a8d98c6d0c589a25:4\",\n      \"match\": \"item\",\n      \"line_start\": 45,\n      \"line_end\": 46,\n      \"evidence_quote\": \"6) Service questions: a) Should Austin Resource Recovery provide special event services?\",\n      \"short_title\": \"Service Questions\",\n      \"standard_title\": \"Service Questions: Special Event Services\"\n    }\n  ]\n}",
+   "route_id": "groq_qwen_3_8_27b_primary",
+   "upstream_model": "qwen/qwen3.8-27b",
+   "prompt_tokens": 1791,
+   "completion_tokens": 588,
+   "route_errors": [],
+   "seconds": 120.9,
+   "ids": [
+    "a8d98c6d0c589a25:0",
+    "a8d98c6d0c589a25:1",
+    "a8d98c6d0c589a25:2",
+    "a8d98c6d0c589a25:3",
+    "a8d98c6d0c589a25:4"
+   ],
+   "prompt_chars": 5174
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 341.0,
+   "ids": [
+    "56e9ec0d67030444:0",
+    "56e9ec0d67030444:1"
+   ],
+   "prompt_chars": 4096
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 286.2,
+   "ids": [
+    "de9ee374c48d8d82:4",
+    "de9ee374c48d8d82:11",
+    "de9ee374c48d8d82:12",
+    "de9ee374c48d8d82:25",
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 21807
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie"
+   ],
+   "seconds": 391.1,
+   "ids": [
+    "108daa44c7343cd7:6",
+    "108daa44c7343cd7:7",
+    "108daa44c7343cd7:17",
+    "108daa44c7343cd7:18",
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 16581
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service tie",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 226.0,
+   "ids": [
+    "a9430cb8fe723c02:4",
+    "a9430cb8fe723c02:10",
+    "a9430cb8fe723c02:11",
+    "a9430cb8fe723c02:13",
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 20448
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service ti"
+   ],
+   "seconds": 331.2,
+   "ids": [
+    "251d59dbae31de0e:4",
+    "251d59dbae31de0e:5",
+    "251d59dbae31de0e:6",
+    "251d59dbae31de0e:13",
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 23031
+  }
+ ]
+}

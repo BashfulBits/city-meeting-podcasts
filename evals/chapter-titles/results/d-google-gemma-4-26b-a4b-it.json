@@ -1,0 +1,559 @@
+{
+ "variant": "d",
+ "model": "google/gemma-4-26b-a4b-it",
+ "split": "dev",
+ "prompt_version": "titles-v1",
+ "run_at": "2026-11-29T06:31:54+00:00",
+ "calls": [
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de",
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 129.8,
+   "ids": [
+    "1c15d85a1dc9184d:0",
+    "1c15d85a1dc9184d:1",
+    "1c15d85a1dc9184d:2",
+    "1c15d85a1dc9184d:3",
+    "1c15d85a1dc9184d:4",
+    "1c15d85a1dc9184d:8",
+    "1c15d85a1dc9184d:9",
+    "1c15d85a1dc9184d:10",
+    "1c15d85a1dc9184d:11",
+    "1c15d85a1dc9184d:12"
+   ],
+   "prompt_chars": 26824
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "gemini/gemma-4-26b-a4b-it",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 18734,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 139.9,
+   "ids": [
+    "0132e9a42f50488d:1",
+    "0132e9a42f50488d:2",
+    "0132e9a42f50488d:3",
+    "0132e9a42f50488d:4",
+    "0132e9a42f50488d:5"
+   ],
+   "prompt_chars": 18734
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"bc168d331040c7a7:0\",\"match\":\"procedural\",\"line_start\":64,\"line_end\":64,\"evidence_quote\":\"CALL TO ORDER\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"bc168d331040c7a7:2\",\"match\":\"item\",\"line_start\":93,\"line_end\":93,\"evidence_quote\":\"Outdoor burning in the unincorporated areas of Travis County\",\"short_title\":\"Outdoor Burning\",\"standard_title\":\"Outdoor Burning in Travis County Unincorporated Areas\"},{\"id\":\"|bc168d331040c7a7:3\",\"match\":\"item\",\"line_start\":80,\"line_end\":81,\"evidence_quote\":\"Approve a proclamation recognizing September 24, 2026 as Cathy McHorse Day in Travis County.\",\"short_title\":\"Cathy McHorse Day\",\"standard_title\":\"Proclamation for Cathy McHorse Day in Travis County\"},{\"id\":\"bc168d331040c7a7:4\",\"match\":\"item\",\"line_start\":42, \"line_end\":379,\"evidence_quote\":\"Consideration of Urban Empowerment Zone I, LLC request for Travis County to execute Lien Holder Consents for drainage easement and Unified Development Agreement.\",\"short_title\":\"Urban Empowerment Zone I, LLC\",\"standard_title\":\"Lien Holder Consents for Urban Empowerment Zone I, LLC Project Project\"},{\"id\":\"bc168d331040c7a7:5\",\"match\":\"procedural\",\"line_start\":406,\"line_end\":406,\"evidence_quote\":\"ADJOURN\",\"short_title\":\"Adjourn\",\"standard_title\":\"Adjourn\"}]}",
+   "route_id": "gemma_4_26b_primary",
+   "upstream_model": "gemma-4-26b-a4b-it",
+   "prompt_tokens": 7774,
+   "completion_tokens": 401,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de",
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de"
+   ],
+   "seconds": 125.5,
+   "ids": [
+    "bc168d331040c7a7:0",
+    "bc168d331040c7a7:2",
+    "bc168d331040c7a7:3",
+    "bc168d331040c7a7:4",
+    "bc168d331040c7a7:5"
+   ],
+   "prompt_chars": 25121
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"1e33fee06ae9d526:0\",\"match\":\"procedural\",\"line_start\":13,\"line_end\":13,\"evidence_quote\":\"CALL TO ORDER\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"}, {\"id\":\"1e33fee06ae9d526:1\",\"match\":\"item\",\"line_start\":17,\"line_end\":17,\"evidence_quote\":\"FIRST PUBLIC HEARING - Regarding the Fiscal Year 2009 Tax Rate for the City of Arlington\",\"short_title\":\"FY 2009 Tax Rate Public Hearing\",\"standard_title\":\"Public Hearing for the Fiscal Year 2009 Tax Rate\"}, {\"id\":\"1e33fee06ae9d526:2\",\"match\":\"procedural\",\"line_start\":19,\"line_end\":19,\"evidence_quote\":\"ADJOURN\",\"short_title\":\"Adjournment\",\"standard_title\":\"Adjournment\"}]}",
+   "route_id": "gemma_4_26b_primary",
+   "upstream_model": "gemma-4-26b-a4b-it",
+   "prompt_tokens": 1174,
+   "completion_tokens": 225,
+   "route_errors": [],
+   "seconds": 5.2,
+   "ids": [
+    "1e33fee06ae9d526:0",
+    "1e33fee06ae9d526:1",
+    "1e33fee06ae9d526:2"
+   ],
+   "prompt_chars": 3724
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a7cafa96abee9fd4:0\", \"match\": \"procedural\", \"line_start\": 11, \"line_end\": 11, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"a7cafa96abee9fd4:1\", \"match\": \"item\", \"line_start\": 14, \"line_end\": 15, \"evidence_quote\": \"A. City Council Vision\", \"short_title\": \"City Council Vision\", \"standard_title\": \"City Council Vision Presentation\"}, {\"id\": \"a7cafa96abee9fd4:2\", \"match\": \"procedural\", \"line_start\": 19, \"line_end\": 19, \"evidence_quote\": \"ADJOURN\", \"short_title\": \"Adjournment\", \"standard_title\": \"Adjournment\"}]}",
+   "route_id": "gemma_4_26b_primary",
+   "upstream_model": "gemma-4-26b-a4b-it",
+   "prompt_tokens": 3793,
+   "completion_tokens": 1824,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 156.7,
+   "ids": [
+    "a7cafa96abee9fd4:0",
+    "a7cafa96abee9fd4:1",
+    "a7cafa96abee9fd4:2"
+   ],
+   "prompt_chars": 3420
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"f27a5129e538201d:0\",\"match\":\"item\",\"line_start\":12,\"line_end\":13,\"evidence_quote\":\"Briefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements - Susan Alanis, Planning and Development, and Lena Ellis, Finance\",\"short_title\":\"Gas Lease Financial Report\",\"standard_title\":\"Gas Lease Financial Report and Financial Management Policy Statements\"},{\"id\":\"f27a5129e538201d:1\",\"match\":\"item\",\"line_start\":15,\"line_end\":16,\"evidence_quote\":\"Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation\",\"short_title\":\"Aviation Gas Well Revenues\",\"standard_title\":\"Gas Well Revenues and Capital Improvement Projects for Aviation\"},{\"id\":\"f27a5129e538201d:2\",\"match\":\"item\",\"line_start\":18,\"line_end\":18,\"evidence_quote\":\"City Council Requests for Future Agenda Items and/or Reports\",\"short_title\":\"Future Agenda Items\",\"standard_title\":\"City Council Requests for Future Agenda Items and/or Reports\"},{\"id\":\"f27a5129e538201d:3\",\"match\":\"procedural\",\"line_start\":20,\"line_end\":20,\"evidence_quote\":\"Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today’s City Council Agendas\",\"short_title\":\"Executive Session\",\"standard_title\":\"Executive Session\"},{\"id\":\"f27a5129e538201d:4\",\"match\":\"none\",\"line_start\":null,\"line_end\":null,\"evidence_quote\":\"\",\"short_title\":\"Executive Session\",\"standard_title\":\"Executive Session\"}]}",
+   "route_id": "gemma_4_26b_primary",
+   "upstream_model": "gemma-4-26b-a4b-it",
+   "prompt_tokens": 4508,
+   "completion_tokens": 2423,
+   "route_errors": [],
+   "seconds": 58.2,
+   "ids": [
+    "f27a5129e538201d:0",
+    "f27a5129e538201d:1",
+    "f27a5129e538201d:2",
+    "f27a5129e538201d:3"
+   ],
+   "prompt_chars": 4641
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "gemini/gemma-4-26b-a4b-it",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 6495,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 321.8,
+   "ids": [
+    "a3f4ee581555ebda:0",
+    "a3f4ee581555ebda:1",
+    "a3f4ee581555ebda:2",
+    "a3f4ee581555ebda:3",
+    "a3f4ee581555ebda:4",
+    "a3f4ee581555ebda:5",
+    "a3f4ee581555ebda:7",
+    "a3f4ee581555ebda:8",
+    "a3f4ee581555ebda:9",
+    "a3f4ee581555ebda:10"
+   ],
+   "prompt_chars": 6495
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "gemini/gemma-4-26b-a4b-it",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 10621,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 357.9,
+   "ids": [
+    "fc9aeb11830c73f9:0",
+    "fc9aeb11830c73f9:1",
+    "fc9aeb11830c73f9:2",
+    "fc9aeb11830c73f9:6",
+    "fc9aeb11830c73f9:8",
+    "fc9aeb11830c73f9:10",
+    "fc9aeb11830c73f9:12",
+    "fc9aeb11830c73f9:13",
+    "fc9aeb11830c73f9:16",
+    "fc9aeb11830c73f9:17"
+   ],
+   "prompt_chars": 10621
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "gemini/gemma-4-26b-a4b-it",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 13976,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 192.5,
+   "ids": [
+    "bb3b621d230b9812:0",
+    "bb3b621d230b9812:2",
+    "bb3b621d230b9812:3",
+    "bb3b621d230b9812:5",
+    "bb3b621d230b9812:7",
+    "bb3b621d230b9812:10",
+    "bb3b621d230b9812:12",
+    "bb3b621d230b9812:13",
+    "bb3b621d230b9812:15",
+    "bb3b621d230b9812:18"
+   ],
+   "prompt_chars": 13976
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"cde6cca8adf956cf:1\",\"match\":\"section\",\"line_start\":16,\"line_end\":17,\"evidence_quote\":\"III. Announcements\",\"short_title\":\"Announcements\",\"standard_title\":\"Announcements\"},{\"id\":\"cde6cca8adf956cf:2\",\"match\":\"item\",\"line_start\":18,\"line_end\":19,\"evidence_quote\":\"A. FY 2013 Citizen Budget Input Meeting to be held on March 8, 2012 - Shallah Graham\",\"short_title\":\"FY 2013 Budget Input Meeting\",\"standard_title\":\"FY 2013 Citizen Budget Input Meeting\"},{\"id\":\"cde6cca8adf956cf:4\",\"match\":\"item\",\"line_start\":22,\"line_end\":23,\"evidence_quote\":\"A. Heliport Update\",\"short_title\":\"Heliport Update\",\"standard_title\":\"Heliport Update\"}, {\"id\":\"cde6cca8adf956cf:5\",\"match\":\"item\",\"line_start\":24,\"line_end\":25,\"evidence_quote\":\"B. 1st Quarter Program Report FY 2012\",\"short_title\":\"1st Quarter Program Report\",\"standard_title\":\"1st Quarter Program Report FY 2012\"}, {\"id\":\"cde6cca8adf956cf:6\",\"match\":\"item\",\"line_start\":26,\"line_end\":27,\"evidence_quote\":\"C. Fiscal Year 2013 Community Based Program Overview\",\"short_title\":\"Community Based Program Overview\",\"standard_title\":\"Fiscal Year 2013 Community Based Program Overview\"}, {\"id\":\"cde6cca8adf956cf:7\",\"match\":\"item\",\"line_start\":28,\"line_end\":29,\"evidence_quote\":\"D. Northside Weed and Seed Staff Action Report\",\"short_title\":\"Northside Weed and Seed Report\",\"standard_title\":\"Northside Weed and Seed Staff Action Report\"}, {\"id\":\"cde6cca8adf956cf:8\",\"match\":\"item\",\"line_start\":30,\"line_end\":31,\"evidence_quote\":\"V. Action Items\",\"short_title\":\"Action Items\",\"standard_title\":\"Action Items\"}, {\"id\":\"cde6cca8adf956cf:9\",\"match\":\"item\",\"line_start\":32,\"line_end\":33,\"evidence_quote\":\"A. Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs - Captain Ken Dean/Shallah Graham\",\"short_title\":\"FY 2012 Budget Adjustment\",\"standard_title\":\"FY 2012 Budget Adjustment to Zero Tolerance and Neighborhood Patrol Programs\"}, {\"id\":\"cde6cca8adf956cf:10\",\"match\":\"item\",\"line_start\":35,\"line_end\":37,\"evidence_quote\":\"B. Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program - Shallah Graham\",\"short_title\":\"Officer Recruitment Program Budget Adjustment\",\"standard_title\":\"FY 2012 Budget Adjustment to the Officer Recruitment Program\"}, {\"id\":\"cde6cca8adf956cf:11\",\"match\":\"item\",\"line_start\":38,\"line_end\":39,\"evidence_quote\":\"C. Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane\",\"short_title\":\"FY 2013 Community Based Program\",\"standard_title\":\"FY 2013 Community Based Program and Waiver of External Funding Policies\"}, {\"id\":\"cde6cca8adf956cf:12\",\"match\":\"none\",\"line_end\":null,\"evidence_quote\":\"\",\"short_title\":\"Citizen Comments\",\"standard_title\":\"Citizen Comments\"}]}",
+   "route_id": "gemma_4_26b_primary",
+   "upstream_model": "gemma-4-26b-a4b-it",
+   "prompt_tokens": 1763,
+   "completion_tokens": 843,
+   "route_errors": [],
+   "seconds": 18.4,
+   "ids": [
+    "cde6cca8adf956cf:1",
+    "cde6cca8adf956cf:2",
+    "cde6cca8adf956cf:4",
+    "cde6cca8adf956cf:5",
+    "cde6cca8adf956cf:6",
+    "cde6cca8adf956cf:7",
+    "cde6cca8adf956cf:8",
+    "cde6cca8adf956cf:9",
+    "cde6cca8adf956cf:10",
+    "cde6cca8adf956cf:11"
+   ],
+   "prompt_chars": 6335
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "gemini/gemma-4-26b-a4b-it",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 38466,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 188.2,
+   "ids": [
+    "fddc80c2f5479eb8:0",
+    "fddc80c2f5479eb8:1",
+    "fddc80c2f5479eb8:7",
+    "fddc80c2f5479eb8:9",
+    "fddc80c2f5479eb8:12",
+    "fddc80c2f5479eb8:15",
+    "fddc80c2f5479eb8:26",
+    "fddc80c2f5479eb8:29",
+    "fddc80c2f5479eb8:47",
+    "fddc80c2f5479eb8:48"
+   ],
+   "prompt_chars": 38466
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "gemini/gemma-4-26b-a4b-it",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 5371,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 72.0,
+   "ids": [
+    "997bce026fa0627f:0",
+    "997bce026fa0627f:2",
+    "997bce026fa0627f:3",
+    "997bce026fa0627f:4",
+    "997bce026fa0627f:5",
+    "997bce026fa0627f:7",
+    "997bce026fa0627f:9",
+    "997bce026fa0627f:11",
+    "997bce026fa0627f:12",
+    "997bce026fa0627f:13"
+   ],
+   "prompt_chars": 5371
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de",
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de",
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de"
+   ],
+   "seconds": 126.8,
+   "ids": [
+    "252c2597998bb230:3",
+    "252c2597998bb230:4",
+    "252c2597998bb230:9",
+    "252c2597998bb230:20",
+    "252c2597998bb230:22",
+    "252c2597998bb230:40",
+    "252c2597998bb230:42",
+    "252c2597998bb230:43",
+    "252c2597998bb230:51",
+    "252c2597998bb230:54"
+   ],
+   "prompt_chars": 54334
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "gemini/gemma-4-26b-a4b-it",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 18000,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 502.2,
+   "ids": [
+    "fab77c1ac37c4f14:0",
+    "fab77c1ac37c4f14:1",
+    "fab77c1ac37c4f14:2",
+    "fab77c1ac37c4f14:3",
+    "fab77c1ac37c4f14:4",
+    "fab77c1ac37c4f14:6",
+    "fab77c1ac37c4f14:7",
+    "fab77c1ac37c4f14:8",
+    "fab77c1ac37c4f14:9",
+    "fab77c1ac37c4f14:12"
+   ],
+   "prompt_chars": 18000
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "gemini/gemma-4-26b-a4b-it",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 14396,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 134.1,
+   "ids": [
+    "6a7d36c378b3a842:1",
+    "6a7d36c378b3a842:2",
+    "6a7d36c378b3a842:3",
+    "6a7d36c378b3a842:4",
+    "6a7d36c378b3a842:5",
+    "6a7d36c378b3a842:6",
+    "6a7d36c378b3a842:7",
+    "6a7d36c378b3a842:8"
+   ],
+   "prompt_chars": 14396
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "gemini/gemma-4-26b-a4b-it",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 4889,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 46.5,
+   "ids": [
+    "94affd38019298a5:0",
+    "94affd38019298a5:1",
+    "94affd38019298a5:2"
+   ],
+   "prompt_chars": 4889
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a8d98c6d0c589a25:0\",\"match\":\"procedural\",\"line_start\":22,\"line_end\":22,\"evidence_quote\":\"CALL TO ORDER\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"a8d98c6d0c589a25:1\",\"match\":\"item\",\"line_start\":33,\"line_end\":35,\"evidence_quote\":\"4) Process questions: a) Should the city continue to competitively solicit waste management contracts? b) Should the city waive the Anti-lobbying ordinance for future solicitations?\",\"short_title\":\"Waste Management Process Questions\",\"standard_title\":\"Waste Management Process Questions Regarding Solicitation and Ordinance Waiver\"},{\"id\":\"a8d98c6d0c589a25:2\",\"match\":\"item\",\"line_start\":37,\"line_end\":42,\"evidence_quote\":\"5) Solicitation details: a) Should materials be directed to or away from certain landfills in future solicitations? b) Should some contract or services be consolidated? c) Should the city set diversion requirements for City waste management contractors? d) Is there a preferred way to manage used utility poles? e) Is there a preferred policy for biosolids management?\",\"short_title\":\"Waste Management Solicitation Details\",\"standard_title\":\"Waste Management Solicitation Details Regarding Landfills, Consolidation, and Biosolids Management\"},{\"id\":\"a8d98c6d0c589a25:3\",\"match\":\"item\",\"line_start\":45,\"line_end\":46,\"evidence_quote\":\"6) Service questions: a) Should Austin Resource Recovery provide special event services?\",\"short_title\":\"Service Questions\",\"standard_title\":\"Service Questions Regarding Austin Resource Recovery Special Event Services\"}] }",
+   "route_id": "gemma_4_26b_primary",
+   "upstream_model": "gemma-4-26b-a4b-it",
+   "prompt_tokens": 5708,
+   "completion_tokens": 2802,
+   "route_errors": [],
+   "seconds": 60.4,
+   "ids": [
+    "a8d98c6d0c589a25:0",
+    "a8d98c6d0c589a25:1",
+    "a8d98c6d0c589a25:2",
+    "a8d98c6d0c589a25:3",
+    "a8d98c6d0c589a25:4"
+   ],
+   "prompt_chars": 5174
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"56e9ec0d67030444:0\", \"match\": \"procedural\", \"line_start\": 13, \"line_end\": 13, \"evidence_quote\": \"Call to Order\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"56e9ec0d67030444:1\", \"match\": \"item\", \"line_start\": 15, \"line_end\": 16,\n\"evidence_quote\": \"Present and Discuss the Town of Addison's Draft Economic Development Strategic Plan.\", \"short_title\":\n\"Economic Development Strategic Plan\",\n\"standard_title\": \"Economic Development Strategic Plan Discussion\"}]}",
+   "route_id": "gemma_4_26b_primary",
+   "upstream_model": "gemma-4-26b-a4b-it",
+   "prompt_tokens": 1187,
+   "completion_tokens": 175,
+   "route_errors": [],
+   "seconds": 5.4,
+   "ids": [
+    "56e9ec0d67030444:0",
+    "56e9ec0d67030444:1"
+   ],
+   "prompt_chars": 4096
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "gemini/gemma-4-26b-a4b-it",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 21807,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 91.3,
+   "ids": [
+    "de9ee374c48d8d82:4",
+    "de9ee374c48d8d82:11",
+    "de9ee374c48d8d82:12",
+    "de9ee374c48d8d82:25",
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 21807
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"108daa44c7343cd7:6\",\"match\":\"item\",\"line_start\":45,\"line_end\":45,\"evidence_quote\":\"Approval of a Proclamation recognizing November as National Native American Heritage Month, and any appropriate action. County Judge.\",\"short_title\":\"Native American Heritage Month Proclamation\",\"standard_title\":\"National Native American Heritage Month Proclamation\"},{\"id\":\"108daa44c7343cd7:7\",\"match\":\"item\",\"line_start\":51,\"line_end\":51,\"evidence_quote\":\"9:00 A.M. PUBIC HEARING to discuss, consider, and take action on setting an amended rate for Fiscal Year 2027 for the Local Provider Participation Fund mandatory payment to be imposed exclusively and separately on net patient revenue attributable to inpatient hospital services and on net patient revenue attributable to outpatient hospital services, and how the revenue derived from those payments is to be spent,            and creation of a new LPPF bank account, and any appropriate action. County Judge\",\"short_title\":\"LPPF Rate Setting Public Hearing\",\"standard_title\":\"Local Provider Participation Fund Rate Setting Public Hearing\"},{\"id\":\"108daa44c7343cd7:17\",\"match\":\"item\",\"line_start\":95,\"line_end\":95,\"evidence_quote\":\"Approval of Amendment No. 3 on the Department of State Health Services (DSHS) Public Health Infrastructure Grant (PHIG) to redistribute the fund amount to the Budget categories without changing the contract amount, and any appropriate action.\",\"short_title\":\"DSHS PHIG Grant Amendment\",\"standard_title\":\"DSHS Public Health Infrastructure Grant Amendment No. 3\"},{\"id\":\"108daa44c7343cd7:18\",\"match\":\"item\",\"line_start\":101,\"line_end\":101,\"evidence_quote\":\"Approval of the Health and Human Services Commission (HHSC) Women, Infants, and Children (WIC), revised notice of award for FY2027, and any appropriate action.\",\"short_title\":\"HHSC WIC Award Notice\",\"standard_title\":\"WIC Revised Notice of Award for FY2027\"},{\"id\":\"108daa44c7343cd7:19\",\"match\":\"item\",\"line_start\":109,\"line_end\":109,\"evidence_quote\":\"Consideration of the Approval, Approval with Conditions, or Disapproval of the D&J Asset Group Addition Final Plat located in Commissioner Precinct 4,\",\"short_title\":\"D&J Asset Group Addition Final Plat\",\"standard_title\":\"D&J Asset Group Addition Final Plat Approval/Disapproval/Conditions\"},{\"id\":\"108daa44c7343cd7:19\",\"match\":\"item\",\"line_start\":109,\"line_end\":109,\"evidence_quote\":\"Consideration of the Approval,                , and any appropriate action.\",\"short_title\":\"D&J Asset Group Addition Final Plat\",\"standard_title\":\"D&J Asset Group Addition Final Plat Approval/Disapproval/Conditions\"}]}",
+   "route_id": "gemma_4_26b_primary",
+   "upstream_model": "gemma-4-26b-a4b-it",
+   "prompt_tokens": 4771,
+   "completion_tokens": 680,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: litellm.RateLimitError: geminiException - {\n  \"error\": {\n    \"code\": 429,\n    \"message\": \"You exceeded your current quota, please check your plan and billing de"
+   ],
+   "seconds": 117.0,
+   "ids": [
+    "108daa44c7343cd7:6",
+    "108daa44c7343cd7:7",
+    "108daa44c7343cd7:17",
+    "108daa44c7343cd7:18",
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 16581
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "gemini/gemma-4-26b-a4b-it",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 20448,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 229.5,
+   "ids": [
+    "a9430cb8fe723c02:4",
+    "a9430cb8fe723c02:10",
+    "a9430cb8fe723c02:11",
+    "a9430cb8fe723c02:13",
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 20448
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"251d59dbae31de0e:4\",\"match\":\"item\",\"line_start\":30,\"line_end\":30,\"evidence_quote\":\"Approval of a proclamation recognizing October 24, 2026, as World Polio Day and any appropriate action. County Judge\",\"short_title\":\"World Polio Day Proclamation\",\"standard_title\":\"World Polio Day Proclamation Recognition\"} ,{\"id\":\"251d59dbae31de0e:5\",\"match\":\"item\",\"line_start\":34,\"line_end\":34,\"evidence_quote\":\"Approval of a proclamation recognizing the ten-year anniversary of the Denton County Drug Treatment Court, and any appropriate action. County Judge\",\"short_title\":\"Drug Treatment Court 10th Anniversary\",\"standard_title\":\"Denton County Drug Treatment Court 10th Anniversary Proclamation\"} ,{\"id\":\"251d59dbae31de0e:6\",\"match\":\"item\",\"line_start\":40,\"line_end\":40,\"evidence_quote\":\"Approval of the expansion of Denton County Adult Drug Treatment Court to include a second docket in the 211th District Court, and any appropriate action. 211th and 462nd District Courts/Adult Drug Courts\",\"short_title\":\"Drug Treatment Court Expansion\",\"standard_title\":\"Expansion of Denton County Adult Drug Treatment Court to include a second docket in the 211th District Court\"} ,{\"id\":\"251d59dbae31de0e:13\",\"match\":\"item\",\"line_start\":98,\"line_end\":98,\"evidence_quote\":\"Approval of participation in the City of Oak Point Tax Increment Reinvestment Zone Number One, and any appropriate action. Commissioner Precinct 1\",\"short_title\":\"Oak Point TIRZ Participation\",\"standard_title\":\"Participation in the City of Oak Point Tax Increment Reinvestment Zone Number One\"} ,{\"id\":\"251d59dbae31de0e:16\",\"match\":\"item\",\"line_start\":116,\"line_end\":116,\"evidence_quote\":\"Resolution Authorizing the Denton County Housing Finance Corporation to Assign 2026 Single-Family Private Activity Bond Volume Cap to the Texas Department of Housing and Community Affairs, and any appropriate action. County Judge\",\"short_title\":\"Housing Finance Corporation Bond Assignment\",\"standard_title\":\"Assign 2026 Single-Family Private Activity Bond Volume Cap to Texas Department of Housing and Community Affairs\"} ]}",
+   "route_id": "gemma_4_26b_primary",
+   "upstream_model": "gemma-4-26b-a4b-it",
+   "prompt_tokens": 6592,
+   "completion_tokens": 546,
+   "route_errors": [],
+   "seconds": 12.1,
+   "ids": [
+    "251d59dbae31de0e:4",
+    "251d59dbae31de0e:5",
+    "251d59dbae31de0e:6",
+    "251d59dbae31de0e:13",
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 23031
+  }
+ ]
+}

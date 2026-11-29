@@ -118,6 +118,12 @@ class Episode:
     minutes_text_url: str | None = None
     minutes_text_attempts: int = 0
     minutes_text_last_attempt: str | None = None
+    # Minutes URL that answered HTTP 404/410 repeatedly: a permanent miss, not an outage. While the
+    # episode still points at this URL the stage stops retrying; a changed URL retries immediately.
+    minutes_text_dead_url: str | None = None
+    # {"url": ..., "count": n}: consecutive 404/410 answers for that URL only (timeouts, OCR retries
+    # and storage failures never count toward declaring a link dead).
+    minutes_text_miss: dict = field(default_factory=dict)
     minutes_votes_url: str | None = None
     minutes_roster_url: str | None = None
     minutes_votes: list[dict] = field(default_factory=list)
@@ -138,6 +144,12 @@ class Episode:
     generated_agenda_candidates: dict = field(default_factory=dict)
     generated_chapters: list[dict] = field(default_factory=list)
     generated_chapters_spec_hash: str | None = None
+    reference_chapter_overlays: dict[str, str] = field(default_factory=dict)
+    # review/62 (GH#2859): agenda-grounded titles for provider chapters, with provenance, keyed by
+    # ``tags.chapter_id``. Display text only: provider chapters stay canonical, and audio never
+    # embeds these. Its own block, written only by the chapter-titles lane (see
+    # ``citypods.provider_chapter_titles``).
+    provider_chapter_titles: dict = field(default_factory=dict)
     summary: str = ""
     # R6 moment candidates are additive and remain separate from the provider/legacy summary.
     moment_summary_candidates: list[dict] = field(default_factory=list)

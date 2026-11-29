@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import math
 import threading
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -44,6 +44,50 @@ DEFAULT_SITE_CONFIG_PATH = _REPO_ROOT / "config" / "site_config.yml"
 # moved onto the `interactive-classify` lane.) Listed explicitly -- rather than simply omitted --
 # so `tests/test_llm_lanes.py` can assert the split stays true if it ever starts dispatching.
 NON_DISPATCHING_PURPOSES = frozenset({"topic-tags:rules"})
+
+# The batch producer lanes (review/58): each enqueues durable work and exits instead of waiting for
+# it in the same run. ``citypods.compute.llm`` bounds their total pacing wait, so a momentarily-full
+# route defers the job to the sweep rather than parking a paid runner for hours. A live lane is
+# deliberately absent: its caller needs the result in this run, so it keeps pacing to its own
+# ``deadline_at``. Every registered lane must appear in exactly one of these two sets --
+# :func:`validate_lane_classification` makes an unclassified new lane a hard error rather than a
+# silent return to unbounded pacing.
+PRODUCER_PURPOSES = frozenset(
+    {
+        "chapter-agenda",
+        "chapter-locator",
+        "chapter-titles",
+        "topic-tags:tagger",
+        "r6-moments",
+        "judge:anchor",
+        "judge:sibling",
+        "judge:adjudicator",
+    }
+)
+
+# Lanes whose caller needs its result in the same run (interactive city onboarding, live remedy
+# probes), so they keep pacing to their own deadline.
+LIVE_PURPOSES = frozenset({"interactive-classify", "remedy:p3"})
+
+
+class UnclassifiedLaneError(ValueError):
+    """A registered lane is neither a batch producer nor a live lane."""
+
+
+def validate_lane_classification(purposes: Collection[str]) -> None:
+    """Fail loudly for a registered lane that nobody has classified.
+
+    Deliberately loud, like :class:`UnregisteredLaneError`. A lane added to the ``llm_lanes`` block
+    without a decision here would silently keep the old unbounded pacing -- the exact hang the
+    producer budget exists to prevent -- so the decision has to be explicit.
+    """
+    unclassified = set(purposes) - PRODUCER_PURPOSES - LIVE_PURPOSES - NON_DISPATCHING_PURPOSES
+    if unclassified:
+        raise UnclassifiedLaneError(
+            f"registered lane(s) {sorted(unclassified)} are classified neither as a batch producer "
+            "(PRODUCER_PURPOSES) nor as live (LIVE_PURPOSES) in citypods/compute/llm_lanes.py. "
+            "Add each one so its pacing budget is a decision rather than an accident."
+        )
 
 
 class UnregisteredLaneError(LookupError):
@@ -807,6 +851,12 @@ def load_lanes(*, path: str | Path = DEFAULT_SITE_CONFIG_PATH) -> dict[str, Lane
 
     raw = yaml.safe_load(Path(key).read_text()) or {}
     lanes = parse_site_lanes(raw, tuning_path=tuning_path_for(key))
+    if Path(key).resolve() == DEFAULT_SITE_CONFIG_PATH.resolve():
+        # Classification is a property of the COMMITTED registry, so it is enforced here rather
+        # than in `parse_site_lanes`: callers and tests parse synthetic lane sets (a lone "lane",
+        # "a"/"b") that are not the repository's lane registry and must not be held to it. Every
+        # pipeline caller reaches the committed file through this function.
+        validate_lane_classification(lanes)
     with _CACHE_LOCK:
         _CACHE[key] = lanes
     return lanes
@@ -874,7 +924,10 @@ __all__ = [
     "DEFAULT_SITE_CONFIG_PATH",
     "NON_DISPATCHING_PURPOSES",
     "LaneConfig",
+    "LIVE_PURPOSES",
+    "PRODUCER_PURPOSES",
     "LaneBudget",
+    "UnclassifiedLaneError",
     "UnregisteredLaneError",
     "allocate_reservations",
     "clear_cache",
@@ -889,4 +942,5 @@ __all__ = [
     "read_row_cap",
     "resolve_lane_budget",
     "tuning_path_for",
+    "validate_lane_classification",
 ]

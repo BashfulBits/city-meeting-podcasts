@@ -21,6 +21,12 @@ city_discovery:
 # frozen provider-chapter validation gate passes. When enabled, the served-time overlay fills only
 # episodes without canonical provider chapter markers; it never changes audio or provider data.
 generated_chapters_enabled: false
+# review/62 (GH#2859): agenda-grounded titles for PROVIDER chapters. This switch only lets the
+# chapter-titles lane queue title jobs (`llm_lanes["chapter-titles"]`); serving them is the
+# separate #1855 flag `reference_chapter_overlays_enabled` (unset = false), which feeds the chapters
+# JSON and meeting pages, never audio. Gate before serving: the conflicting embedded-vs-JSON
+# chapter title check in podcast apps (review/62 §9).
+provider_chapter_titles_enabled: false
 # R5 topic tagging. Rules are always available. Dispatch collects validated LLM candidates in
 # shadow storage; the generic calibration matrix controls visibility. The initial 1.0 fallback is
 # intentionally conservative and can be lowered only after the weekly human-review process has
@@ -187,6 +193,28 @@ llm_lanes:
     # Reservation ratio (review/58 section 12.11) = the jobs/day reserved and tested in #2677.
     # One job per meeting with a completed agenda (7.6% of meetings); second feeder.
     reservation_ratio: 10
+  chapter-titles:
+    telemetry: {producer: chapter_titles, unit: episode, completion: consumed, scope: retained_catalog}
+    # review/62 §12 (GH#2859): agenda-grounded titles for PROVIDER chapters. `models` is the
+    # fallback ORDER, not a pool: each job is pinned to one model (per_model), and a chapter whose
+    # answer fails validation or the locator item check is asked again of the next model. It keeps
+    # its provider title only when all three have failed it. Nothing enqueues here until
+    # `provider_chapter_titles_enabled` is true and the chapter-titles workflow runs.
+    models:
+      - "particle-ai/particle-1"
+      - "openrouter/nvidia/nemotron-3.5-super-vl:free"
+      - "z-ai/glm-5.3-flash"
+    dispatch_shape: per_model
+    # Measured in the eval (review/62 §11): Nemotron with thinking on fills its budget and returns
+    # nothing, and GLM at its default reasons for minutes. Each route declares its own switch.
+    # The tagger and judge:sibling also use Nemotron but set no level, so they are unchanged.
+    reasoning:
+      "openrouter/nvidia/nemotron-3.5-super-vl:free": "off"
+      "z-ai/glm-5.3-flash": "low"
+    # The same meetings a day as chapter-agenda and chapter-locator (ratio 10, one job each):
+    # a meeting takes ceil(chapters / 10) jobs, 2.23 on the eval's 35 provider-chapter meetings,
+    # plus about one more round for the chapters a first model fails (agent estimate).
+    reservation_ratio: 25
   topic-tags:tagger:
     telemetry: {producer: tags, unit: episode, completion: consumed, scope: retained_catalog}
     # Primary recipe route is Gemini 3.5 Flash Lite (AA 11.7, 1000/day, unshared quota).
@@ -357,6 +385,10 @@ llm_families:
   # anchor it takes the Google-produced entries, whose sibling is then Nemotron (review/58 12.9).
   "perplexity/pplx-decider-v1.3": qwen
   "tencent/hy3": tencent
+  # review/62 chapter-titles lane. Particle's base model is not published, so it is its own family.
+  "particle-ai/particle-1": particle
+  # NVIDIA's catalog key for GLM 5.3 Flash (the zai/ key is another route set for the same model).
+  "z-ai/glm-5.3-flash": zai
   "openai/gpt-6-astra": unverified-beatapi-gpt
   "openai/gpt-6.1-sol": unverified-beatapi-gpt
 # Judge stack switches (review/53). Enabled in PR4 (shadow: judgments only, no display change);

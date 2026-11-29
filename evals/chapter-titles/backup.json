@@ -1,0 +1,1221 @@
+{
+ "version": 1,
+ "fetched_on": "2026-11-29T01:07:47+00:00",
+ "method": "citypods.stages.AgendaTextStage.process on a fresh copy of each episode record, capture storage (no uploads); first manifest link with text per SOURCE chapter index",
+ "episodes": {
+  "0132e9a42f50488d": {
+   "stage_errors": [],
+   "links": 2,
+   "links_with_text": 1,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 2
+  },
+  "0543a8f4e9d81d69": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "0fbe452f3144541a": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "1c15d85a1dc9184d": {
+   "stage_errors": [],
+   "links": 2,
+   "links_with_text": 1,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": null
+  },
+  "1e33fee06ae9d526": {
+   "stage_errors": [],
+   "links": 3,
+   "links_with_text": 3,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 3
+  },
+  "252c2597998bb230": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "56e9ec0d67030444": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": false,
+   "stored_artifact_links": 9
+  },
+  "6288faafe99115e5": {
+   "stage_errors": [],
+   "links": 12,
+   "links_with_text": 11,
+   "attributed_links": 10,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 12
+  },
+  "6a7d36c378b3a842": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "94affd38019298a5": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "997bce026fa0627f": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "a3f4ee581555ebda": {
+   "stage_errors": [],
+   "links": 11,
+   "links_with_text": 11,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 11
+  },
+  "a7cafa96abee9fd4": {
+   "stage_errors": [],
+   "links": 3,
+   "links_with_text": 3,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 3
+  },
+  "a8d98c6d0c589a25": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "b603957a1dc188bb": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "bb3b621d230b9812": {
+   "stage_errors": [],
+   "links": 20,
+   "links_with_text": 19,
+   "attributed_links": 17,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 20
+  },
+  "bc168d331040c7a7": {
+   "stage_errors": [],
+   "links": 2,
+   "links_with_text": 1,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 2
+  },
+  "c10c607c8ba4ef3f": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "c6dd69c07bf84f79": {
+   "stage_errors": [],
+   "links": 1,
+   "links_with_text": 1,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 1
+  },
+  "cde6cca8adf956cf": {
+   "stage_errors": [],
+   "links": 16,
+   "links_with_text": 16,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 16
+  },
+  "d85d96336314fbe9": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "d8d0a782d7ac8304": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "e2d1da386eef35cc": {
+   "stage_errors": [],
+   "links": 10,
+   "links_with_text": 10,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 10
+  },
+  "e358d47bdd4bb4ad": {
+   "stage_errors": [],
+   "links": 1,
+   "links_with_text": 1,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 1
+  },
+  "eb3b5ff1a12f6d52": {
+   "stage_errors": [],
+   "links": 3,
+   "links_with_text": 3,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 3
+  },
+  "f27a5129e538201d": {
+   "stage_errors": [],
+   "links": 6,
+   "links_with_text": 6,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 6
+  },
+  "fab77c1ac37c4f14": {
+   "stage_errors": [],
+   "links": 0,
+   "links_with_text": 0,
+   "attributed_links": 0,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 0
+  },
+  "fc9aeb11830c73f9": {
+   "stage_errors": [],
+   "links": 19,
+   "links_with_text": 18,
+   "attributed_links": 16,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 19
+  },
+  "fddc80c2f5479eb8": {
+   "stage_errors": [],
+   "links": 51,
+   "links_with_text": 50,
+   "attributed_links": 14,
+   "agenda_text_matches_frozen": true,
+   "stored_artifact_links": 51
+  }
+ },
+ "chapters": {
+  "0132e9a42f50488d:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0132e9a42f50488d:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0132e9a42f50488d:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0132e9a42f50488d:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0132e9a42f50488d:5": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0543a8f4e9d81d69:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0543a8f4e9d81d69:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0543a8f4e9d81d69:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0543a8f4e9d81d69:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0543a8f4e9d81d69:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0543a8f4e9d81d69:5": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0543a8f4e9d81d69:6": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0543a8f4e9d81d69:7": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0543a8f4e9d81d69:8": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0543a8f4e9d81d69:9": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0fbe452f3144541a:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0fbe452f3144541a:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0fbe452f3144541a:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "0fbe452f3144541a:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "1c15d85a1dc9184d:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link"
+  },
+  "1c15d85a1dc9184d:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link"
+  },
+  "1c15d85a1dc9184d:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link"
+  },
+  "1c15d85a1dc9184d:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link"
+  },
+  "1c15d85a1dc9184d:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link"
+  },
+  "1c15d85a1dc9184d:8": {
+   "attributed_links": 0,
+   "status": "no-attributed-link"
+  },
+  "1c15d85a1dc9184d:9": {
+   "attributed_links": 0,
+   "status": "no-attributed-link"
+  },
+  "1c15d85a1dc9184d:10": {
+   "attributed_links": 0,
+   "status": "no-attributed-link"
+  },
+  "1c15d85a1dc9184d:11": {
+   "attributed_links": 0,
+   "status": "no-attributed-link"
+  },
+  "1c15d85a1dc9184d:12": {
+   "attributed_links": 0,
+   "status": "no-attributed-link"
+  },
+  "1e33fee06ae9d526:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "1e33fee06ae9d526:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "1e33fee06ae9d526:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "252c2597998bb230:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "252c2597998bb230:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "252c2597998bb230:9": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "252c2597998bb230:20": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "252c2597998bb230:22": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "252c2597998bb230:40": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "252c2597998bb230:42": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "252c2597998bb230:43": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "252c2597998bb230:51": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "252c2597998bb230:54": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "56e9ec0d67030444:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "56e9ec0d67030444:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "6288faafe99115e5:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "6288faafe99115e5:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "6288faafe99115e5:2": {
+   "attributed_links": 2,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133011",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133011"
+  },
+  "6288faafe99115e5:3": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133016",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133016"
+  },
+  "6288faafe99115e5:4": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133019",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133019"
+  },
+  "6288faafe99115e5:5": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133022",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133022"
+  },
+  "6288faafe99115e5:6": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133026",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133026"
+  },
+  "6288faafe99115e5:7": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133029",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133029"
+  },
+  "6288faafe99115e5:9": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133035",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133035"
+  },
+  "6288faafe99115e5:10": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133038",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=12&clip_id=1242&meta_id=133038"
+  },
+  "6a7d36c378b3a842:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "6a7d36c378b3a842:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "6a7d36c378b3a842:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "6a7d36c378b3a842:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "6a7d36c378b3a842:5": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "6a7d36c378b3a842:6": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "6a7d36c378b3a842:7": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "6a7d36c378b3a842:8": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "94affd38019298a5:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "94affd38019298a5:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "94affd38019298a5:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "997bce026fa0627f:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "997bce026fa0627f:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "997bce026fa0627f:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "997bce026fa0627f:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "997bce026fa0627f:5": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "997bce026fa0627f:7": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "997bce026fa0627f:9": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "997bce026fa0627f:11": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "997bce026fa0627f:12": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "997bce026fa0627f:13": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a3f4ee581555ebda:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a3f4ee581555ebda:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a3f4ee581555ebda:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a3f4ee581555ebda:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a3f4ee581555ebda:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a3f4ee581555ebda:5": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a3f4ee581555ebda:7": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a3f4ee581555ebda:8": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a3f4ee581555ebda:9": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a3f4ee581555ebda:10": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a7cafa96abee9fd4:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a7cafa96abee9fd4:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a7cafa96abee9fd4:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a8d98c6d0c589a25:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a8d98c6d0c589a25:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a8d98c6d0c589a25:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a8d98c6d0c589a25:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "a8d98c6d0c589a25:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "b603957a1dc188bb:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "b603957a1dc188bb:5": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "b603957a1dc188bb:7": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "b603957a1dc188bb:10": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "b603957a1dc188bb:11": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "b603957a1dc188bb:12": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "b603957a1dc188bb:14": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "b603957a1dc188bb:17": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "b603957a1dc188bb:19": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "b603957a1dc188bb:25": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "bb3b621d230b9812:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "bb3b621d230b9812:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "bb3b621d230b9812:3": {
+   "attributed_links": 2,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131121",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131121"
+  },
+  "bb3b621d230b9812:5": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131140",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131140"
+  },
+  "bb3b621d230b9812:7": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131144",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131144"
+  },
+  "bb3b621d230b9812:10": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131147",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131147"
+  },
+  "bb3b621d230b9812:12": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131150",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131150"
+  },
+  "bb3b621d230b9812:13": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131154",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131154"
+  },
+  "bb3b621d230b9812:15": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131172",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131172"
+  },
+  "bb3b621d230b9812:18": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131184",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=1226&meta_id=131184"
+  },
+  "bc168d331040c7a7:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "bc168d331040c7a7:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "bc168d331040c7a7:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "bc168d331040c7a7:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "bc168d331040c7a7:5": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "c10c607c8ba4ef3f:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "c10c607c8ba4ef3f:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "c10c607c8ba4ef3f:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "c6dd69c07bf84f79:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "c6dd69c07bf84f79:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "c6dd69c07bf84f79:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "cde6cca8adf956cf:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "cde6cca8adf956cf:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "cde6cca8adf956cf:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "cde6cca8adf956cf:5": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "cde6cca8adf956cf:6": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "cde6cca8adf956cf:7": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "cde6cca8adf956cf:8": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "cde6cca8adf956cf:9": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "cde6cca8adf956cf:10": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "cde6cca8adf956cf:11": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d85d96336314fbe9:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d85d96336314fbe9:5": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d85d96336314fbe9:6": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d85d96336314fbe9:9": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d85d96336314fbe9:10": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d85d96336314fbe9:11": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d85d96336314fbe9:17": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d85d96336314fbe9:21": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d85d96336314fbe9:23": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d85d96336314fbe9:25": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d8d0a782d7ac8304:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "d8d0a782d7ac8304:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "e2d1da386eef35cc:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "e2d1da386eef35cc:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "e2d1da386eef35cc:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "e2d1da386eef35cc:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "e2d1da386eef35cc:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "e2d1da386eef35cc:5": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "e2d1da386eef35cc:6": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "e2d1da386eef35cc:8": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "e358d47bdd4bb4ad:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "e358d47bdd4bb4ad:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "eb3b5ff1a12f6d52:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "eb3b5ff1a12f6d52:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "eb3b5ff1a12f6d52:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "f27a5129e538201d:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "f27a5129e538201d:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "f27a5129e538201d:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "f27a5129e538201d:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fab77c1ac37c4f14:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fab77c1ac37c4f14:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fab77c1ac37c4f14:2": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fab77c1ac37c4f14:3": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fab77c1ac37c4f14:4": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fab77c1ac37c4f14:6": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fab77c1ac37c4f14:7": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fab77c1ac37c4f14:8": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fab77c1ac37c4f14:9": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fab77c1ac37c4f14:12": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fc9aeb11830c73f9:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fc9aeb11830c73f9:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fc9aeb11830c73f9:2": {
+   "attributed_links": 2,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69137",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69137"
+  },
+  "fc9aeb11830c73f9:6": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69144",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69144"
+  },
+  "fc9aeb11830c73f9:8": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69146",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69146"
+  },
+  "fc9aeb11830c73f9:10": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69148",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69148"
+  },
+  "fc9aeb11830c73f9:12": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69152",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69152"
+  },
+  "fc9aeb11830c73f9:13": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69155",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69155"
+  },
+  "fc9aeb11830c73f9:16": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69164",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=760&meta_id=69164"
+  },
+  "fc9aeb11830c73f9:17": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fddc80c2f5479eb8:0": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fddc80c2f5479eb8:1": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fddc80c2f5479eb8:7": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fddc80c2f5479eb8:9": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fddc80c2f5479eb8:12": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fddc80c2f5479eb8:15": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fddc80c2f5479eb8:26": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=9&clip_id=1466&meta_id=170156",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=9&clip_id=1466&meta_id=170156"
+  },
+  "fddc80c2f5479eb8:29": {
+   "attributed_links": 1,
+   "status": "video-index",
+   "url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=9&clip_id=1466&meta_id=170159",
+   "stored_first_url": "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=9&clip_id=1466&meta_id=170159"
+  },
+  "fddc80c2f5479eb8:47": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  },
+  "fddc80c2f5479eb8:48": {
+   "attributed_links": 0,
+   "status": "no-attributed-link",
+   "stored_first_url": null
+  }
+ }
+}

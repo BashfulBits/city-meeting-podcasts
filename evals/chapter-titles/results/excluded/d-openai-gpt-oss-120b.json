@@ -1,0 +1,432 @@
+{
+ "variant": "d",
+ "model": "openai/gpt-oss-120b",
+ "split": "dev",
+ "prompt_version": "titles-v1",
+ "run_at": "2026-11-29T05:05:14+00:00",
+ "calls": [
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 442.1,
+   "ids": [
+    "1c15d85a1dc9184d:0",
+    "1c15d85a1dc9184d:1",
+    "1c15d85a1dc9184d:2",
+    "1c15d85a1dc9184d:3",
+    "1c15d85a1dc9184d:4",
+    "1c15d85a1dc9184d:8",
+    "1c15d85a1dc9184d:9",
+    "1c15d85a1dc9184d:10",
+    "1c15d85a1dc9184d:11",
+    "1c15d85a1dc9184d:12"
+   ],
+   "prompt_chars": 26824
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 440.9,
+   "ids": [
+    "0132e9a42f50488d:1",
+    "0132e9a42f50488d:2",
+    "0132e9a42f50488d:3",
+    "0132e9a42f50488d:4",
+    "0132e9a42f50488d:5"
+   ],
+   "prompt_chars": 18734
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.0,
+   "ids": [
+    "bc168d331040c7a7:0",
+    "bc168d331040c7a7:2",
+    "bc168d331040c7a7:3",
+    "bc168d331040c7a7:4",
+    "bc168d331040c7a7:5"
+   ],
+   "prompt_chars": 25121
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"1e33fee06ae9d526:0\",\"match\":\"procedural\",\"line_start\":13,\"line_end\":13,\"evidence_quote\":\"CALL TO ORDER\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"1e33fee06ae9d526:1\",\"match\":\"item\",\"line_start\":17,\"line_end\":17,\"evidence_quote\":\"FIRST PUBLIC HEARING - Regarding the Fiscal Year 2009 Tax Rate for the City of Arlington\",\"short_title\":\"First Public Hearing – FY 2009 Tax Rate\",\"standard_title\":\"First Public Hearing – Fiscal Year 2009 Tax Rate\"},{\"id\":\"1e33fee06ae9d526:2\",\"match\":\"procedural\",\"line_start\":19,\"line_end\":19,\"evidence_quote\":\"ADJOURN\",\"short_title\":\"Adjourn\",\"standard_title\":\"Adjourn\"}]}",
+   "route_id": "groq_gpt_oss_120b_primary",
+   "upstream_model": "openai/gpt-oss-120b",
+   "prompt_tokens": 1356,
+   "completion_tokens": 757,
+   "route_errors": [],
+   "seconds": 2.0,
+   "ids": [
+    "1e33fee06ae9d526:0",
+    "1e33fee06ae9d526:1",
+    "1e33fee06ae9d526:2"
+   ],
+   "prompt_chars": 3724
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a7cafa96abee9fd4:0\",\"match\":\"procedural\",\"line_start\":11,\"line_end\":11,\"evidence_quote\":\"CALL TO ORDER\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"a7cafa96abee9fd4:1\",\"match\":\"item\",\"line_start\":15,\"line_end\":15,\"evidence_quote\":\"City Council Vision\",\"short_title\":\"City Council Vision\",\"standard_title\":\"City Council Vision presentation\"},{\"id\":\"a7cafa96abee9fd4:2\",\"match\":\"procedural\",\"line_start\":19,\"line_end\":19,\"evidence_quote\":\"ADJOURN\",\"short_title\":\"Adjourn\",\"standard_title\":\"Adjourn\"}]}",
+   "route_id": "groq_gpt_oss_120b_primary",
+   "upstream_model": "openai/gpt-oss-120b",
+   "prompt_tokens": 1276,
+   "completion_tokens": 676,
+   "route_errors": [],
+   "seconds": 1.6,
+   "ids": [
+    "a7cafa96abee9fd4:0",
+    "a7cafa96abee9fd4:1",
+    "a7cafa96abee9fd4:2"
+   ],
+   "prompt_chars": 3420
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 440.8,
+   "ids": [
+    "f27a5129e538201d:0",
+    "f27a5129e538201d:1",
+    "f27a5129e538201d:2",
+    "f27a5129e538201d:3"
+   ],
+   "prompt_chars": 4641
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.0,
+   "ids": [
+    "a3f4ee581555ebda:0",
+    "a3f4ee581555ebda:1",
+    "a3f4ee581555ebda:2",
+    "a3f4ee581555ebda:3",
+    "a3f4ee581555ebda:4",
+    "a3f4ee581555ebda:5",
+    "a3f4ee581555ebda:7",
+    "a3f4ee581555ebda:8",
+    "a3f4ee581555ebda:9",
+    "a3f4ee581555ebda:10"
+   ],
+   "prompt_chars": 6495
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 440.9,
+   "ids": [
+    "fc9aeb11830c73f9:0",
+    "fc9aeb11830c73f9:1",
+    "fc9aeb11830c73f9:2",
+    "fc9aeb11830c73f9:6",
+    "fc9aeb11830c73f9:8",
+    "fc9aeb11830c73f9:10",
+    "fc9aeb11830c73f9:12",
+    "fc9aeb11830c73f9:13",
+    "fc9aeb11830c73f9:16",
+    "fc9aeb11830c73f9:17"
+   ],
+   "prompt_chars": 10621
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.3,
+   "ids": [
+    "bb3b621d230b9812:0",
+    "bb3b621d230b9812:2",
+    "bb3b621d230b9812:3",
+    "bb3b621d230b9812:5",
+    "bb3b621d230b9812:7",
+    "bb3b621d230b9812:10",
+    "bb3b621d230b9812:12",
+    "bb3b621d230b9812:13",
+    "bb3b621d230b9812:15",
+    "bb3b621d230b9812:18"
+   ],
+   "prompt_chars": 13976
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"cde6cca8adf956cf:1\",\"match\":\"section\",\"line_start\":16,\"line_end\":17,\"evidence_quote\":\"Announcements\",\"short_title\":\"Announcements\",\"standard_title\":\"Announcements\"},{\"id\":\"cde6cca8adf956cf:2\",\"match\":\"item\",\"line_start\":19,\"line_end\":19,\"evidence_quote\":\"FY 2013 Citizen Budget Input Meeting to be held on March 8, 2012 - Shallah Graham\",\"short_title\":\"FY 2013 Budget Input Meeting\",\"standard_title\":\"FY 2013 citizen budget input meeting scheduled for March 8, 2012\"},{\"id\":\"cde6cca8adf956cf:4\",\"match\":\"item\",\"line_start\":23,\"line_end\":23,\"evidence_quote\":\"Heliport Update\",\"short_title\":\"Heliport Update\",\"standard_title\":\"Heliport update report\"},{\"id\":\"cde6cca8adf956cf:5\",\"match\":\"item\",\"line_start\":25,\"line_end\":25,\"evidence_quote\":\"1st Quarter Program Report FY 2012\",\"short_title\":\"1st Quarter Program Report 2012\",\"standard_title\":\"First quarter program report for fiscal year 2012\"},{\"id\":\"cde6cca8adf956cf:6\",\"match\":\"item\",\"line_start\":27,\"line_end\":27,\"evidence_quote\":\"Fiscal Year 2013 Community Based Program Overview\",\"short_title\":\"FY 2013 Community Program Overview\",\"standard_title\":\"Overview of the fiscal year 2013 community based program\"},{\"id\":\"cde6cca8adf956cf:7\",\"match\":\"item\",\"line_start\":29,\"line_end\":29,\"evidence_quote\":\"Northside Weed and Seed Staff Action Report\",\"short_title\":\"Northside Weed and Seed Report\",\"standard_title\":\"Northside weed and seed staff action report\"},{\"id\":\"cde6cca8adf956cf:8\",\"match\":\"section\",\"line_start\":30,\"line_end\":31,\"evidence_quote\":\"Action Items\",\"short_title\":\"Action Items\",\"standard_title\":\"Action items for the board\"},{\"id\":\"cde6cca8adf956cf:9\",\"match\":\"item\",\"line_start\":33,\"line_end\":33,\"evidence_quote\":\"Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs - Captain Ken Dean/Shallah Graham\",\"short_title\":\"Zero Tolerance & Patrol Budget\",\"standard_title\":\"FY 2012 budget adjustment for Zero Tolerance Neighborhood Patrol\"},{\"id\":\"cde6cca8adf956cf:10\",\"match\":\"item\",\"line_start\":36,\"line_end\":36,\"evidence_quote\":\"Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program - Shallah Graham\",\"short_title\":\"Officer Recruitment Budget\",\"standard_title\":\"FY 2012 budget adjustment for Officer Recruitment program\"},{\"id\":\"cde6cca8adf956cf:11\",\"match\":\"item\",\"line_start\":39,\"line_end\":39,\"evidence_quote\":\"Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane\",\"short_title\":\"FY 2013 Community Program Waiver\",\"standard_title\":\"FY 2013 community program and waiver of funding policies\"}]}",
+   "route_id": "groq_gpt_oss_120b_primary",
+   "upstream_model": "openai/gpt-oss-120b",
+   "prompt_tokens": 1961,
+   "completion_tokens": 3862,
+   "route_errors": [],
+   "seconds": 8.9,
+   "ids": [
+    "cde6cca8adf956cf:1",
+    "cde6cca8adf956cf:2",
+    "cde6cca8adf956cf:4",
+    "cde6cca8adf956cf:5",
+    "cde6cca8adf956cf:6",
+    "cde6cca8adf956cf:7",
+    "cde6cca8adf956cf:8",
+    "cde6cca8adf956cf:9",
+    "cde6cca8adf956cf:10",
+    "cde6cca8adf956cf:11"
+   ],
+   "prompt_chars": 6335
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.0,
+   "ids": [
+    "fddc80c2f5479eb8:0",
+    "fddc80c2f5479eb8:1",
+    "fddc80c2f5479eb8:7",
+    "fddc80c2f5479eb8:9",
+    "fddc80c2f5479eb8:12",
+    "fddc80c2f5479eb8:15",
+    "fddc80c2f5479eb8:26",
+    "fddc80c2f5479eb8:29",
+    "fddc80c2f5479eb8:47",
+    "fddc80c2f5479eb8:48"
+   ],
+   "prompt_chars": 38466
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.0,
+   "ids": [
+    "997bce026fa0627f:0",
+    "997bce026fa0627f:2",
+    "997bce026fa0627f:3",
+    "997bce026fa0627f:4",
+    "997bce026fa0627f:5",
+    "997bce026fa0627f:7",
+    "997bce026fa0627f:9",
+    "997bce026fa0627f:11",
+    "997bce026fa0627f:12",
+    "997bce026fa0627f:13"
+   ],
+   "prompt_chars": 5371
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.3,
+   "ids": [
+    "252c2597998bb230:3",
+    "252c2597998bb230:4",
+    "252c2597998bb230:9",
+    "252c2597998bb230:20",
+    "252c2597998bb230:22",
+    "252c2597998bb230:40",
+    "252c2597998bb230:42",
+    "252c2597998bb230:43",
+    "252c2597998bb230:51",
+    "252c2597998bb230:54"
+   ],
+   "prompt_chars": 54334
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.0,
+   "ids": [
+    "fab77c1ac37c4f14:0",
+    "fab77c1ac37c4f14:1",
+    "fab77c1ac37c4f14:2",
+    "fab77c1ac37c4f14:3",
+    "fab77c1ac37c4f14:4",
+    "fab77c1ac37c4f14:6",
+    "fab77c1ac37c4f14:7",
+    "fab77c1ac37c4f14:8",
+    "fab77c1ac37c4f14:9",
+    "fab77c1ac37c4f14:12"
+   ],
+   "prompt_chars": 18000
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"6a7d36c378b3a842:1\",\"match\":\"procedural\",\"line_start\":16,\"line_end\":16,\"evidence_quote\":\"AGENDA\",\"short_title\":\"Reading of Agenda\",\"standard_title\":\"Reading of the Agenda\"},{\"id\":\"6a7d36c378b3a842:2\",\"match\":\"procedural\",\"line_start\":39,\"line_end\":41,\"evidence_quote\":\"B.  APPROVAL OF MINUTES\",\"short_title\":\"Approval of Minutes\",\"standard_title\":\"Approval of the Minutes\"},{\"id\":\"6a7d36c378b3a842:3\",\"match\":\"item\",\"line_start\":133,\"line_end\":140,\"evidence_quote\":\"8.  Final Plat: C8-2016-0116.0A - Avana Phase 1, Section 5; District 8\",\"short_title\":\"Avana Phase 1 Final Plat\",\"standard_title\":\"Final Plat – Avana Phase 1, Section 5 (District 8)\"},{\"id\":\"6a7d36c378b3a842:4\",\"match\":\"item\",\"line_start\":56,\"line_end\":63,\"evidence_quote\":\"1.  Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10\",\"short_title\":\"The Grove at Shoal Creek PUD\",\"standard_title\":\"Zoning – The Grove at Shoal Creek PUD (District 10)\"},{\"id\":\"6a7d36c378b3a842:5\",\"match\":\"item\",\"line_start\":56,\"line_end\":63,\"evidence_quote\":\"1.  Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10\",\"short_title\":\"The Grove at Shoal Creek PUD\",\"standard_title\":\"Zoning – The Grove at Shoal Creek PUD (District 10)\"},{\"id\":\"6a7d36c378b3a842:6\",\"match\":\"item\",\"line_start\":56,\"line_end\":63,\"evidence_quote\":\"1.  Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10\",\"short_title\":\"The Grove at Shoal Creek PUD\",\"standard_title\":\"Zoning – The Grove at Shoal Creek PUD (District 10)\"},{\"id\":\"6a7d36c378b3a842:7\",\"match\":\"item\",\"line_start\":56,\"line_end\":63,\"evidence_quote\":\"1.  Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10\",\"short_title\":\"The Grove at Shoal Creek PUD\",\"standard_title\":\"Zoning – The Grove at Shoal Creek PUD (District 10)\"},{\"id\":\"6a7d36c378b3a842:8\",\"match\":\"item\",\"line_start\":56,\"line_end\":63,\"evidence_quote\":\"1.  Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10\",\"short_title\":\"The Grove at Shoal Creek PUD\",\"standard_title\":\"Zoning – The Grove at Shoal Creek PUD (District 10)\"}]}",
+   "route_id": "groq_gpt_oss_120b_primary",
+   "upstream_model": "openai/gpt-oss-120b",
+   "prompt_tokens": 4762,
+   "completion_tokens": 1579,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 429.7,
+   "ids": [
+    "6a7d36c378b3a842:1",
+    "6a7d36c378b3a842:2",
+    "6a7d36c378b3a842:3",
+    "6a7d36c378b3a842:4",
+    "6a7d36c378b3a842:5",
+    "6a7d36c378b3a842:6",
+    "6a7d36c378b3a842:7",
+    "6a7d36c378b3a842:8"
+   ],
+   "prompt_chars": 14396
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.0,
+   "ids": [
+    "94affd38019298a5:0",
+    "94affd38019298a5:1",
+    "94affd38019298a5:2"
+   ],
+   "prompt_chars": 4889
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a8d98c6d0c589a25:0\",\"match\":\"procedural\",\"line_start\":22,\"line_end\":22,\"evidence_quote\":\"CALL TO ORDER\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"a8d98c6d0c589a25:1\",\"match\":\"item\",\"line_start\":37,\"line_end\":43,\"evidence_quote\":\"5) Solicitation details:\",\"short_title\":\"Solicitation details\",\"standard_title\":\"Solicitation details – landfill direction, diversion, biosolids\"},{\"id\":\"a8d98c6d0c589a25:2\",\"match\":\"item\",\"line_start\":25,\"line_end\":25,\"evidence_quote\":\"2) Introductions, Purpose, and Schedule\",\"short_title\":\"Introductions, purpose, schedule\",\"standard_title\":\"Introductions, purpose, and schedule for the working group\"},{\"id\":\"a8d98c6d0c589a25:3\",\"match\":\"item\",\"line_start\":28,\"line_end\":28,\"evidence_quote\":\"3) Staff Briefing\",\"short_title\":\"Staff briefing\",\"standard_title\":\"Staff briefing on waste management policy\"},{\"id\":\"a8d98c6d0c589a25:4\",\"match\":\"item\",\"line_start\":45,\"line_end\":46,\"evidence_quote\":\"6) Service questions:\",\"short_title\":\"Service questions\",\"standard_title\":\"Service questions – special event services\"}]}",
+   "route_id": "groq_gpt_oss_120b_primary",
+   "upstream_model": "openai/gpt-oss-120b",
+   "prompt_tokens": 1735,
+   "completion_tokens": 1544,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 384.4,
+   "ids": [
+    "a8d98c6d0c589a25:0",
+    "a8d98c6d0c589a25:1",
+    "a8d98c6d0c589a25:2",
+    "a8d98c6d0c589a25:3",
+    "a8d98c6d0c589a25:4"
+   ],
+   "prompt_chars": 5174
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.4,
+   "ids": [
+    "56e9ec0d67030444:0",
+    "56e9ec0d67030444:1"
+   ],
+   "prompt_chars": 4096
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.5,
+   "ids": [
+    "de9ee374c48d8d82:4",
+    "de9ee374c48d8d82:11",
+    "de9ee374c48d8d82:12",
+    "de9ee374c48d8d82:25",
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 21807
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 442.5,
+   "ids": [
+    "108daa44c7343cd7:6",
+    "108daa44c7343cd7:7",
+    "108daa44c7343cd7:17",
+    "108daa44c7343cd7:18",
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 16581
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.0,
+   "ids": [
+    "a9430cb8fe723c02:4",
+    "a9430cb8fe723c02:10",
+    "a9430cb8fe723c02:11",
+    "a9430cb8fe723c02:13",
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 20448
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service",
+    "RateLimitError: litellm.RateLimitError: RateLimitError: GroqException - {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kzj6rax4etzrnbt9pvcq2mte` service"
+   ],
+   "seconds": 441.2,
+   "ids": [
+    "251d59dbae31de0e:4",
+    "251d59dbae31de0e:5",
+    "251d59dbae31de0e:6",
+    "251d59dbae31de0e:13",
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 23031
+  }
+ ]
+}

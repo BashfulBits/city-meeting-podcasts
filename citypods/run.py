@@ -95,6 +95,7 @@ from citypods.ops.workqueue import (
     save_manifest,
 )
 from citypods.progress import PROGRESS, format_snapshot
+from citypods.provider_chapter_titles import current_state
 from citypods.provider_leases import DISTRIBUTED_PROVIDER_LEASES
 from citypods.providers import get_provider
 from citypods.providers.base import ProviderError, is_transient_provider_error
@@ -159,6 +160,7 @@ from citypods.stages import (
     LANE_STAGES,
     AgendaChapterCandidatesStage,
     ChapterBoundaryLocatorStage,
+    ProviderChapterTitlesStage,
     StageContext,
     StageStats,
     _materialize_set,
@@ -218,6 +220,7 @@ _RECORD_BACKED_LANES = frozenset(
         "chapter-agenda",
         "chapter-locator",
         "chapter",
+        "chapter-titles",
         "judge",
         "slides",
     }
@@ -1263,6 +1266,7 @@ def _process_city(
     defaults = site_config.get("defaults", {}) if isinstance(site_config, dict) else {}
     meeting_pages_enabled = bool(defaults.get("meeting_pages", True))
     include_generated_chapters = bool(site_config.get("generated_chapters_enabled", False))
+    include_reference_overlays = bool(site_config.get("reference_chapter_overlays_enabled", False))
 
     # feed_content_hash drives the re-render skip: hash the render-relevant fields + build
     # fingerprint. Unchanged + outputs present -> skip the (re-)render entirely. (Audio is a
@@ -1271,6 +1275,7 @@ def _process_city(
         feed_eps,
         fingerprint,
         include_generated_chapters=include_generated_chapters,
+        include_reference_overlays=include_reference_overlays,
     )
     new_entry = {"content_hash": content_hash}
     cache_entry = cache.get(city.slug)
@@ -1296,6 +1301,7 @@ def _process_city(
                 site_config,
                 page_cache,
                 include_generated_chapters=include_generated_chapters,
+                include_reference_overlays=include_reference_overlays,
             )
             new_entry["meeting_pages"] = rendered_page_cache
             meeting_outputs_changed = rendered_page_cache != page_cache
@@ -1359,6 +1365,7 @@ def _process_city(
             else feed_eps,
             base_url,
             include_generated_chapters=include_generated_chapters,
+            include_reference_overlays=include_reference_overlays,
         )
         # A valid selection must replace stale alternate items even without playable audio.
         if has_audio or selection_hash is not None or visibility_hash is not None:
@@ -2127,6 +2134,13 @@ def _run_enrich_global_queue(
         for state in prepared.values():
             state["candidate_episodes"] = [
                 ep for ep in state["candidate_episodes"] if episode_needs_chapter_locator(ep)
+            ]
+    elif ctx.lane == "chapter-titles":
+        from citypods.stages import episode_needs_chapter_titles
+
+        for state in prepared.values():
+            state["candidate_episodes"] = [
+                ep for ep in state["candidate_episodes"] if episode_needs_chapter_titles(ep)
             ]
     elif ctx.lane == "chapter":
         from citypods.stages import (
@@ -3032,6 +3046,7 @@ def _build_impl(
             "chapter-agenda",
             "chapter-locator",
             "chapter",
+            "chapter-titles",
             "judge",
             "slides",
         }
@@ -3124,6 +3139,8 @@ def _build_impl(
     tag_max_dispatches = lane_for("topic-tags:tagger").max_dispatches_per_run
     chapter_agenda_max_dispatches = lane_for("chapter-agenda").max_dispatches_per_run
     chapter_locator_max_dispatches = lane_for("chapter-locator").max_dispatches_per_run
+    chapter_titles_max_dispatches = lane_for("chapter-titles").max_dispatches_per_run
+    provider_chapter_titles_enabled = bool(site_config.get("provider_chapter_titles_enabled"))
     moment_max_dispatches = lane_for("r6-moments").max_dispatches_per_run
     # Ingress preflight: a lane the dispatch Worker would refuse today (daily DO row budget,
     # pending-queue cap, daily job cap, or its own budget) gets a zero per-run cap, so the stages
@@ -3142,6 +3159,8 @@ def _build_impl(
                 "topic-tags:tagger": tagging_config.get("enabled"),
                 "chapter-agenda": True,
                 "chapter-locator": True,
+                # review/62: only its own lane's run, and only once generation is switched on.
+                "chapter-titles": lane == "chapter-titles" and provider_chapter_titles_enabled,
                 "r6-moments": moments_config.get("enabled"),
                 # The judge lanes are preflighted only for the judge lane's own run: a Worker that
                 # is down or refusing ingress would otherwise cost a full planning pass (about 50
@@ -3160,6 +3179,8 @@ def _build_impl(
             chapter_agenda_max_dispatches = 0
         if "chapter-locator" in closed:
             chapter_locator_max_dispatches = 0
+        if "chapter-titles" in closed:
+            chapter_titles_max_dispatches = 0
         if "r6-moments" in closed:
             moment_max_dispatches = 0
     # Rendering is deliberately a no-LLM phase.  It restores already-persisted records and
@@ -3322,6 +3343,9 @@ def _build_impl(
         stages = [ChapterBoundaryLocatorStage()]
     elif lane == "chapter":
         stages = [AgendaChapterCandidatesStage(), ChapterBoundaryLocatorStage()]
+    elif lane == "chapter-titles":
+        # review/62: provider chapter display titles; never part of an audio or enrich run.
+        stages = [ProviderChapterTitlesStage()]
     elif lane == "slides":
         # review/61: on by default; `slides.enabled: false` in site_config is the kill switch.
         slides_site = site_config.get("slides") or {}
@@ -3435,7 +3459,7 @@ def _build_impl(
                     f"budget: {lane} window {slides_window_min:.0f}m × {safety} "
                     "(+ yield if superseded)"
                 )
-        elif lane in {"chapter-agenda", "chapter-locator", "chapter"}:
+        elif lane in {"chapter-agenda", "chapter-locator", "chapter", "chapter-titles"}:
             # Chapter jobs are queued rather than held on a runner. The wall-clock stop bounds
             # this producer pass only; accepted Worker jobs remain durable and drain afterward.
             chapter_window_min = float(defaults.get("chapter_run_time_budget_minutes", 240))
@@ -3604,6 +3628,10 @@ def _build_impl(
         ffmpeg=ffmpeg,
         max_kbps=max_kbps,
         dry_run=dry_run,
+        reference_chapter_overlays_enabled=bool(
+            site_config.get("reference_chapter_overlays_enabled", False)
+        ),
+        provider_chapter_titles_enabled=provider_chapter_titles_enabled,
         compute_backend=compute_backend,
         tag_backend=tag_backend,
         moment_backend=moment_backend,
@@ -3699,6 +3727,7 @@ def _build_impl(
         tag_max_dispatches=tag_max_dispatches,
         chapter_agenda_max_dispatches=chapter_agenda_max_dispatches,
         chapter_locator_max_dispatches=chapter_locator_max_dispatches,
+        chapter_titles_max_dispatches=chapter_titles_max_dispatches,
     )
     pipeline = SourcePipeline(
         state_dir=state_dir,
@@ -4230,7 +4259,7 @@ def _build_impl(
                 )
             elif lane == "slides":
                 _history_window_min = float(defaults.get("slides_run_time_budget_minutes", 150))
-            elif lane in {"chapter-agenda", "chapter-locator", "chapter"}:
+            elif lane in {"chapter-agenda", "chapter-locator", "chapter", "chapter-titles"}:
                 _history_window_min = float(defaults.get("chapter_run_time_budget_minutes", 240))
             _window = _history_window_min * 60 * _history_safety
             print("finalize: recording run history", flush=True)
@@ -4464,6 +4493,11 @@ def build(
 ) -> list[CityResult]:
     """Run a build and always close a subprocess-backed compute backend."""
     compute_backend_holder: list[object] = []
+    # One CLI process is one run; start its pacing accounting clean so a reused process cannot
+    # carry a previous run's budget (and its summary) into this one.
+    from citypods.compute.llm import reset_pacing_stats
+
+    reset_pacing_stats()
     maintenance_lease: MaintenanceLease | CompositeMaintenanceLease | None = None
     if lane in {"chapter-agenda", "chapter-locator", "chapter"} and not dry_run:
         raw_lease_key = os.environ.get("CITYPODS_MAINTENANCE_LEASE_KEY")
@@ -4513,6 +4547,14 @@ def build(
     finally:
         if maintenance_lease is not None:
             maintenance_lease.release()
+        if compute_backend_holder:
+            # Cheap run-level verification of the producer pacing budget (2026-11-28): one line of
+            # per-purpose wait time and deferrals, so a producer run's log shows whether it paced
+            # and deferred instead of dying silently at 52 minutes. Read from the module registry,
+            # not a backend: each lane builds its own backend in a combined enrich run.
+            from citypods.compute.llm import pacing_summary
+
+            print(pacing_summary(), flush=True)
         for compute_backend in reversed(compute_backend_holder):
             close_compute = getattr(compute_backend, "close", None)
             if callable(close_compute):
@@ -4601,6 +4643,7 @@ def _write_chapter_sidecars(
     base_url: str,
     *,
     include_generated_chapters: bool = False,
+    include_reference_overlays: bool = False,
 ) -> None:
     """Write each chaptered episode's Podcasting 2.0 chapters JSON to
     ``<slug>/chapters/<uid>.json`` (referenced by ``<podcast:chapters>``), and prune sidecars
@@ -4613,7 +4656,11 @@ def _write_chapter_sidecars(
             wanted.add(f"{ep.uid}.json")
             chap_dir.mkdir(parents=True, exist_ok=True)
             (chap_dir / f"{ep.uid}.json").write_text(
-                chapters_json(ep, include_generated=include_generated_chapters)
+                chapters_json(
+                    ep,
+                    include_generated=include_generated_chapters,
+                    include_reference_overlays=include_reference_overlays,
+                )
             )
     if chap_dir.exists():
         for stale in chap_dir.glob("*.json"):
@@ -4680,6 +4727,7 @@ def _write_meeting_pages(
     page_cache: dict,
     *,
     include_generated_chapters: bool = False,
+    include_reference_overlays: bool = False,
 ) -> dict:
     """Render retained meeting pages whose per-episode hashes or outputs changed."""
     pages_cache = dict(page_cache or {})
@@ -4703,6 +4751,11 @@ def _write_meeting_pages(
             base_url.rstrip("/"),
             site_config.get("github_repo"),
             include_generated_chapters,
+            *(
+                [ep.reference_chapter_overlays, current_state(ep).get("titles") or {}]
+                if include_reference_overlays
+                else []
+            ),
         ]
         page_hash = hashlib.sha256(
             json.dumps([meeting_page_hash(ep), page_context], separators=(",", ":")).encode()
@@ -4718,6 +4771,7 @@ def _write_meeting_pages(
                 base_url,
                 site_config=site_config,
                 include_generated_chapters=include_generated_chapters,
+                include_reference_overlays=include_reference_overlays,
             )
         )
         pages_cache[ep.uid] = page_hash

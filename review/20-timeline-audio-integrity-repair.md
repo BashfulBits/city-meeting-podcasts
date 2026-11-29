@@ -385,6 +385,35 @@ so tail-only trims cannot fall back to the legacy identity/copy branch while has
 treat them as real edits. `SwagitConcatPlanner` now asks ffprobe for stream `duration_ts * time_base`
 first and stores `duration_basis="stream-sample"` on segment sources.
 
+Follow-up (Nov 2026 feed-health triage): the segment header can lie. Swagit's Austin Parks
+2009-11-24 segment -37 reports 429.76 s in its mp4 header but decodes to only 51.84 s, so the
+concat EDL claimed audio past the segment's real end and the render came out short. When a source
+cache is configured, `SwagitConcatPlanner` now caches each segment (`<uid>:s<i>`) and measures it
+on the same decoded clock as `detect_silences` (`silence.measure_decoded_duration`), stamping
+`duration_basis="decoded"`. A segment that decodes below 90% of its header goes through the GH#851
+partial-source gate (defer until confirmed partial, then plan on the decoded length). The concat
+planner version is **not** bumped: no catalog-wide re-plan; repair-flagged episodes pick it up.
+
+The same triage found a cross-lane merge bug (Dallas Landmark a1de3377). The audio lane re-planned
+and re-rendered the episode (new audio 7249 s). Then the moments lane, whose snapshot dated from
+before the audio run, pushed the source. Its merge kept remote's audio (moments does not own it),
+but `_preserve_remote_planning_if_better` let the lane's own stale plan win, because the stale plan
+ranked as decoded and the fresh one as stream-sample (a tie would also have gone to the stale
+snapshot). The result was new audio under the old 7490 s timeline, re-flagged by the integrity
+audit on every run. Planning fields are produced only by the audio lane's
+`chapters`/`timeline`/`remap` stages, so `merge_preserving_foreign` now treats them like the
+protected audio block: any lane that does not own audio keeps remote's planning
+(`_preserve_remote_planning_if_audio_protected`). The audio lane's rank guard is unchanged.
+
+The post-repair audit then surfaced Denton Public Utilities Board 3ebb6a9a, a fossil that never
+healed. Its hosted audio probes at 4006.614 s, matching the EDL, but the record still said
+4009.972 s, so every no-probe audit re-filed `timeline-duration-mismatch`. The cause:
+`sync_timeline_integrity_mutations` copied the #849 self-heal back only into the legacy
+`audio.duration_served`. The H21 top-level `served_duration_seconds` wins on read, and the next
+non-audio-lane merge (`_preserve_remote_served_duration_if_protected`) re-derived the legacy field
+from that stale top-level value. The sync now writes both fields through
+`set_served_duration_seconds`.
+
 Backfill story: targeted. Existing artifacts are not globally invalidated; only records with repair
 actions or later planner-version changes are reworked.
 

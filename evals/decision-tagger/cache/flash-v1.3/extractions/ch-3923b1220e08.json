@@ -1,0 +1,38 @@
+{
+  "chapter_id": "ch-3923b1220e08",
+  "elapsed_s": 0.22,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "debt-bonds-tif-subsidies": {
+        "confidence": 0.9841791987419128,
+        "span": [
+          5844,
+          5860
+        ],
+        "type": "text",
+        "value": "$12 MILLION BOND"
+      },
+      "public-art-culture": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893353-3MZKD3FCe3q9Q1jnXfwP",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 3105,
+      "output_tokens": 2,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "debt-bonds-tif-subsidies",
+    "public-art-culture"
+  ],
+  "status": 200
+}

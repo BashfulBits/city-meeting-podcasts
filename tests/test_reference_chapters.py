@@ -1,0 +1,109 @@
+import json
+from datetime import UTC, datetime
+
+import pytest
+
+from citypods.chapters import episode_public_chapters
+from citypods.models import Episode
+from citypods.records import episode_to_record, record_to_episode
+from citypods.reference_chapters import (
+    build_reference_overlays,
+    reference_match,
+    resolve_reference_title,
+)
+from citypods.tags import chapter_id
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Item 1",
+        "Item R1",
+        "Item X",
+        "Item 16 (Part 1 of 2)",
+        "Item D3",
+        "Item 3A",
+        "Items 1 & 2",
+        "Items 1 &amp; 2",
+    ],
+)
+def test_detection(title):
+    assert reference_match(title)
+    assert not reference_match(title + " descriptive words")
+    assert not reference_match("Item of")
+
+
+def test_resolution_ambiguity_header_and_readability():
+    assert resolve_reference_title("Item 3A", "3. Business\na. Election of Officers") == (
+        "Item 3A · Election of Officers"
+    )
+    assert resolve_reference_title("Item 1", "1. Header\nAGENDA\n2. Real item") is None
+    assert resolve_reference_title("Item 1", "1. Header\n1. Real item") is None
+    assert resolve_reference_title("Item 3A", "3. Business\na. ALL CAPS") is None
+    assert resolve_reference_title("Item 3A", "3. Business\na. " + "x" * 121) is None
+    assert resolve_reference_title("Items 1 &amp; 2", "1. First item\n2. Second item") == (
+        "Items 1 & 2 · First item; Second item"
+    )
+
+
+def test_overlay_is_separate_persisted_and_default_off():
+    ep = Episode(guid="a", title="Meeting", published=datetime.now(UTC), video_url="")
+    ep.source_chapters = [{"start": 42, "title": "Item 3A"}]
+    before = json.dumps(ep.source_chapters)
+    ep.reference_chapter_overlays = build_reference_overlays(ep, "3. Business\na. Election")
+    restored = record_to_episode(episode_to_record(ep))
+    assert episode_public_chapters(restored)[0]["title"] == "Item 3A"
+    assert episode_public_chapters(restored, include_reference_overlays=True)[0]["title"] == (
+        "Item 3A · Election"
+    )
+    assert json.dumps(restored.source_chapters) == before
+
+
+def test_overlay_preserves_identity_for_served_only_provider_chapters():
+    ep = Episode(guid="a", title="Meeting", published=datetime.now(UTC), video_url="")
+    ep.chapters = [{"start": 42, "title": "Item 3A"}]
+    before = chapter_id(ep, ep.chapters[0], 0)
+    ep.reference_chapter_overlays = build_reference_overlays(ep, "3. Business\na. Election")
+    projected = episode_public_chapters(ep, include_reference_overlays=True)[0]
+    assert chapter_id(ep, projected, 0) == before
+
+
+def test_sidecar_and_render_hash_only_change_when_enabled():
+    from citypods.feeds import chapters_json
+    from citypods.records import feed_content_hash
+
+    ep = Episode(guid="a", title="Meeting", published=datetime.now(UTC), video_url="")
+    ep.uid = "meeting"
+    ep.source_chapters = [{"start": 42, "title": "Item 3A"}]
+    baseline = feed_content_hash([ep], "fingerprint")
+    ep.reference_chapter_overlays = build_reference_overlays(ep, "3. Business\na. Election")
+    assert feed_content_hash([ep], "fingerprint") == baseline
+    assert feed_content_hash([ep], "fingerprint", include_reference_overlays=True) != baseline
+    assert json.loads(chapters_json(ep))["chapters"][0]["title"] == "Item 3A"
+    assert (
+        json.loads(chapters_json(ep, include_reference_overlays=True))["chapters"][0]["title"]
+        == "Item 3A · Election"
+    )
+
+
+def test_label_scoring_binds_label_to_candidate():
+    from scripts.eval_reference_chapters import score
+
+    report, rows = score()
+    assert report["_total"]["references"] == 72
+    row = dict(rows[0], correct=True)
+    labeled, _ = score({row["id"]: row})
+    assert labeled[row["feed"]]["precision"] == 1.0
+    row["candidate"] = "a different candidate"
+    with pytest.raises(ValueError, match="does not match"):
+        score({row["id"]: row})
+
+
+def test_identity_without_source_chapters_uses_the_supplied_served_chapter():
+    ep = Episode(guid="a", title="Meeting", published=datetime.now(UTC), video_url="")
+    ep.chapters = [{"start": 80, "title": "Item 3A"}, {"start": 100, "title": "Item 3B"}]
+    # This supplied chapter has a source index that is not an index into the served list.
+    supplied = {"start": 80, "title": "Item 3A", "source_index": 1}
+    expected = chapter_id(ep, supplied, 0)
+    plain = Episode(guid="b", title="Meeting", published=datetime.now(UTC), video_url="")
+    assert chapter_id(plain, supplied, 0) == expected

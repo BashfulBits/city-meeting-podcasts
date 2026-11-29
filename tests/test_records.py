@@ -1701,6 +1701,7 @@ def test_protected_blocks_for_lane():
             "generated_agenda_candidates",
             "generated_chapters",
             "generated_chapters_spec_hash",
+            "provider_chapter_titles",
             "judging",
             "moments",
             "slides",
@@ -1727,6 +1728,8 @@ def test_protected_blocks_for_lane():
             "generated_agenda_candidates",
             "generated_chapters",
             "generated_chapters_spec_hash",
+            "provider_chapter_titles",
+            "reference_chapter_overlays",
             "judging",
             "moments",
             "slides",
@@ -1753,6 +1756,8 @@ def test_protected_blocks_for_lane():
             "generated_agenda_candidates",
             "generated_chapters",
             "generated_chapters_spec_hash",
+            "provider_chapter_titles",
+            "reference_chapter_overlays",
             "judging",
             "moments",
             "slides",
@@ -1780,6 +1785,8 @@ def test_protected_blocks_for_lane():
             "generated_agenda_candidates",
             "generated_chapters",
             "generated_chapters_spec_hash",
+            "provider_chapter_titles",
+            "reference_chapter_overlays",
             "judging",
             "moments",
             "slides",
@@ -1808,6 +1815,8 @@ def test_protected_blocks_for_lane():
             "generated_agenda_candidates",
             "generated_chapters",
             "generated_chapters_spec_hash",
+            "provider_chapter_titles",
+            "reference_chapter_overlays",
             "judging",
             "slides",
         }
@@ -1828,6 +1837,8 @@ def test_protected_blocks_for_lane():
             "generated_agenda_candidates",
             "generated_chapters",
             "generated_chapters_spec_hash",
+            "provider_chapter_titles",
+            "reference_chapter_overlays",
             "judging",
             "moments",
             "slides",
@@ -2391,6 +2402,100 @@ def test_merge_preserving_foreign_better_remote_plan_still_replaces_owned_from_t
     merged = merge_preserving_foreign(remote, local, protected_blocks_for_lane("audio"))
 
     assert merged["u1"]["audio"] == remote["u1"]["audio"]  # owned audio yields to fresher remote
+
+
+def _dallas_landmark_records() -> tuple[dict, dict]:
+    """Dallas Landmark a1de3377 (Nov 2026): the moments lane's start-of-run snapshot (stale
+    decoded plan + old audio) against remote after the audio lane re-planned (fresh concat plan,
+    stream-sample basis) and rendered new audio from it."""
+    stale = {
+        "uid": "u1",
+        "sources": [{"id": "s0", "duration": 7720.37, "duration_basis": "decoded"}],
+        "timeline": {"version": "silence:3+swagit-concat:1", "segments": ["stale"]},
+        "source_chapters": [{"title": "a", "start": 0}],
+        "chapters": [{"title": "a", "start": 0}],
+        "chapters_basis": "served",
+        "audio": {"key": "old-key", "duration_served": 7114.857},
+        "moments": {"items": ["fresh-moment"]},
+    }
+    fresh = {
+        "uid": "u1",
+        "sources": [
+            {"id": "s0", "duration": 7000.0, "duration_basis": "stream-sample"},
+            {"id": "s1", "duration": 343.46, "duration_basis": "stream-sample"},
+        ],
+        "timeline": {"version": "silence:3+swagit-concat:1", "segments": ["fresh"]},
+        "source_chapters": [{"title": "a", "start": 0}],
+        "chapters": [{"title": "a", "start": 12.0}],
+        "chapters_basis": "served",
+        "audio": {"key": "new-key", "duration_served": 7248.995},
+    }
+    return stale, fresh
+
+
+def test_merge_preserving_foreign_non_audio_lane_keeps_remote_plan_with_remote_audio():
+    """Regression (Dallas Landmark a1de3377): a lane that does not own audio keeps remote's audio,
+    so it must keep the plan that audio was rendered from. Before the fix the moments lane's stale
+    decoded plan outranked the fresh stream-sample plan and won, leaving new audio under the old
+    timeline -- re-flagged by the integrity audit on every run."""
+    stale, fresh = _dallas_landmark_records()
+
+    merged = merge_preserving_foreign(
+        {"u1": fresh}, {"u1": stale}, protected_blocks_for_lane("moments"), lane="moments"
+    )["u1"]
+
+    assert merged["audio"] == fresh["audio"]
+    for key in ("sources", "timeline", "source_chapters", "chapters", "chapters_basis"):
+        assert merged[key] == fresh[key], key
+    assert merged["moments"] == stale["moments"]  # the lane's own block is still written
+
+
+def test_merge_preserving_foreign_non_audio_lane_keeps_remote_plan_on_equal_rank():
+    # Same race once concat planning stamps a decoded basis: ranks tie, and a tie must not hand
+    # the plan to the stale non-audio snapshot either.
+    stale, fresh = _dallas_landmark_records()
+    for src in fresh["sources"]:
+        src["duration_basis"] = "decoded"
+
+    merged = merge_preserving_foreign(
+        {"u1": fresh}, {"u1": stale}, protected_blocks_for_lane("transcribe")
+    )["u1"]
+
+    assert merged["timeline"] == fresh["timeline"]
+    assert merged["sources"] == fresh["sources"]
+
+
+def test_merge_preserving_foreign_better_remote_plan_still_reconciles_owned_transcript():
+    # Ordering guard: the rank check runs before the audio-protected planning copy, so a strictly
+    # better remote plan still replaces a transcript the lane built on the old plan.
+    stale, fresh = _dallas_landmark_records()
+    for src in fresh["sources"]:
+        src["duration_basis"] = "decoded"
+    stale["sources"][0]["duration_basis"] = "container"
+    stale["transcript"] = {"key": "old-plan-transcript"}
+    fresh["transcript"] = {"key": "new-plan-transcript"}
+
+    merged = merge_preserving_foreign(
+        {"u1": fresh}, {"u1": stale}, protected_blocks_for_lane("transcribe")
+    )["u1"]
+
+    assert merged["transcript"] == fresh["transcript"]
+    assert merged["timeline"] == fresh["timeline"]
+
+
+def test_merge_preserving_foreign_audio_lane_still_writes_its_fresh_plan():
+    # The audio lane owns planning: its fresh re-plan replaces remote's equal-rank plan.
+    stale, fresh = _dallas_landmark_records()
+    for src in fresh["sources"]:
+        src["duration_basis"] = "decoded"
+
+    merged = merge_preserving_foreign(
+        {"u1": stale}, {"u1": fresh}, protected_blocks_for_lane("audio"), lane="audio"
+    )["u1"]
+
+    assert merged["audio"] == fresh["audio"]
+    assert merged["timeline"] == fresh["timeline"]
+    assert merged["sources"] == fresh["sources"]
 
 
 def test_merge_preserving_foreign_scoped_lane_does_not_clobber_fresher_links_key():

@@ -1,0 +1,686 @@
+# 62 — Agenda-grounded titles for provider chapters
+
+Status: **L1 — design + offline eval (this PR); no production change.** Tracks
+[GH#2859](https://github.com/BashfulBits/city-meeting-podcasts/issues/2859). Builds on the
+reference-only overlay of [GH#1855](https://github.com/BashfulBits/city-meeting-podcasts/issues/1855)
+(review/11 row "Reference-only provider chapter titles") and reuses the whole-agenda extraction of
+[review/40](40-generated-agenda-chapters.md). The production overlay is a follow-up PR, opened only
+after blind human ranking picks a winner (§10).
+
+## 1. Question
+
+Provider chapters (Swagit, Granicus, CivicClerk) carry the provider's own titles. Many are bare
+positions (`Item 3A`) or long, line-wrapped legal text. Can Citypods give each one a short title
+grounded in the agenda (about 35 characters) and a standard one (about 65), with these properties?
+
+- Provider titles, timing, order, identity and the source record stay authoritative.
+- An ambiguous, unsupported or unmatched result leaves the provider title in place.
+- No outcome is invented. An agenda proposal is not a vote.
+- Audio is not re-encoded.
+- The work fits the shared free-tier route capacity.
+
+## 2. Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | This PR is design + eval only. The overlay ships default-off in a follow-up once the rankings pick a winner | The issue asks for a reviewed design first. Pilot rankings were exploratory |
+| D2 | The provider-chapter gate in `GeneratedAgendaCandidates` (stages.py, `reason: provider_chapters`) **stays unchanged**. Titles arrive as an additive overlay through the #1855 mechanism | The gate stops generated chapters from *replacing* provider chapters. An overlay never changes chapter timing, order or count, so the gate needs no change and no roadmap deviation (§9) |
+| D3 | Every call returns both lengths (`short_title`, `standard_title`) | One call for two display surfaces (podcast app, website). Both are scored |
+| D4 | Variant (c), backup documents, is tested **only on an exploratory supplement**. Fixing production backup attribution is a separate follow-up | Production's own attribution finds no real backup document for any main-set chapter (§4). Maintainer chose "both" on 2026-11-28: defer (c) in the main comparison and run a labeled supplement |
+| D5 | The test split is sealed until `evals/chapter-titles/DESIGN_FROZEN` exists. The chapter-agenda holdout is not used | Keeps one untouched measurement for the overlay PR |
+| D6 | **Variant d** (one call per meeting) is the design; r2 picks the model (§10.1) | Ties b on quality in r1, won the pilot cases, ~12× fewer calls and ~65% fewer tokens |
+| D7 | Backup documents are an **optional per-item layer on d** (variant e), not a separate design. r2 ranks e beside d of the same model on supplement chapters | Maintainer, 2026-11-28: c is valuable, but not every chapter has backup material. e degrades to d exactly where none exists |
+
+## 3. Eval set
+
+`evals/chapter-titles/` (README there). The set is a stratified sample of 193 **main-set** provider
+chapters from `evals/chapter-agenda`, split **by meeting** into dev (128) and test (65). The issue's
+pilot examples are pinned to dev. The strata are:
+
+- position-only titles;
+- overlong descriptive titles;
+- descriptive titles;
+- procedural titles;
+- the three providers.
+
+Gold anchors (`spans.json`) come from two sources:
+
+- **auto**: the deterministic locator, production's `locate_expected` with four fixes (§5).
+- **agent**: labeled by the agent from the agenda text (9 dev chapters). These are **agent
+  judgments, not human labels**, and are marked `method: agent`.
+
+`status: absent` means the correct behavior is to abstain. Procedural chapters and agenda-addendum
+items not in the stored agenda text are both counted as absent. Dev coverage, including the
+supplement: 139 auto-located, 2 agent-located, 7 agent-absent.
+
+## 4. Finding: backup documents are not attributed in production
+
+Variant (c) was meant to add each item's first backup document. To check that, the harness re-ran
+production's `AgendaTextStage` attribution against capture storage. It found **no real document for
+any main-set chapter**: the Granicus "attachments" it attributes are MediaPlayer video-index pages,
+and Swagit feeds in the set carry no per-item documents.
+
+Real per-item documents do exist where Granicus MetaViewer links follow each item's MediaPlayer
+link in the manifest. Denton County Commissioners Court is one example: "AGENDA PLACEMENT MEMO"
+staff summaries, resolutions and proclamations.
+
+The supplement (`supplement.json`) has 30 chapters from 6 recent Denton County meetings. That feed
+is in neither chapter-agenda split. Its backup documents are attributed by **harness-only manifest
+order** (20 dev chapters / 10 test). The supplement's numbers are exploratory: one feed, harness
+attribution, small n.
+
+Follow-up: attribute MetaViewer documents to items by manifest order in production
+(`AgendaTextStage`), with its own tests. That is a separate issue, not part of this design.
+
+## 5. Variants
+
+| Variant | Calls | Input |
+|---|---|---|
+| **a** | none (reuse) | Stored whole-agenda extraction from `evals/chapter-agenda/results/` (review/40) + the crosswalk matcher |
+| **b** | one per chapter | Agenda window chosen from the provider title alone (production locator; several candidates widen the window, none falls back to a proportional slice), + neighbor chapter titles |
+| **c** | one per chapter | (b) + the first backup document, capped (supplement only) |
+| **d** | one per meeting | Full numbered agenda + every set chapter of that meeting |
+| **e** | one per meeting | (d) + each chapter's first backup document, when it has one, under that chapter (capped at 2,500 characters each). A chapter without one is exactly as in (d). Supplement meetings only |
+
+The window in (b) and (c) never uses a gold label, so the input does not leak the answer. Prompt
+`titles-v1` (scripts/eval_chapter_titles.py) asks for `match` (item / multiple / section /
+procedural / none), the matched line numbers, a verbatim evidence quote, and both titles. It
+forbids outcome words and guessed facts, asks for acronyms to be spelled out, and forbids clipped
+endings.
+
+Locator fixes made while building gold spans. These are eval-harness changes; the production
+locator is unchanged:
+
+- skip blank lines as anchors;
+- resolve look-alike items by longest shared prefix;
+- prefer a child under the capital-letter heading (`C8` under `C.`);
+- dedupe after the prefix filter;
+- sibling-overreach tests number vs. letter only (`c.` is not a roman numeral).
+
+## 6. Mechanical validation
+
+Every check is deterministic. None is a quality judgment. **Hard failures** never reach ranking:
+
+- unknown `match`;
+- empty title;
+- clipped ending or unbalanced parenthesis;
+- evidence not verbatim in the cited lines (`chapter_titles._evidence_span`, ±4-line drift);
+- an outcome word not present in the evidence;
+- a wrong item against the gold anchor, including a span that runs into a sibling (3B → 3C).
+
+**Soft flags**:
+
+- overlong (short > 45, standard > 75);
+- unexplained acronym;
+- title unchanged from the provider's.
+
+**Route failures** are provider or transport errors after two retries (20 s, 60 s). They are
+counted separately and never scored as quality. Answered calls are checkpointed, so a run resumes
+without repeating them.
+
+## 7. Results (dev)
+
+Mechanical scores on dev (148 chapters: 128 main-set + 20 supplement; variant a has main-set
+only; c has supplement only). These are deterministic validator rates, not quality: quality is
+decided by the blind rankings (§10). Four more models (Gemma 4 31B, gpt-oss-120b, Qwen 3.8 27B,
+Step 5 preview) are still running b/c/d; their rows are added as they finish.
+
+| Variant · model | n | Clean | Item match | Evidence unverified | Invented outcome | Short > 45 | Standard > 75 | Unchanged | Acronym |
+|---|---|---|---|---|---|---|---|---|---|
+| a · Nemotron 3 Ultra (stored extraction) | 128 | 0.648 | 0.648 | 0.055 | 0 | 0.453 | 0.219 | 0.336 | 0.062 |
+| b · Particle 1 | 148 | 0.980 | 0.980 | 0 | 0 | 0.007 | 0.041 | 0.115 | 0.122 |
+| c · Particle 1 (supplement) | 20 | 1.000 | 1.000 | 0 | 0 | 0 | 0 | 0 | 0.100 |
+| d · Particle 1 | 148 | 0.980 | 0.980 | 0 | 0 | 0 | 0 | 0.108 | 0.074 |
+| e · Particle 1 (supplement) | 20 | 1.000 | 1.000 | 0 | 0 | 0 | 0 | 0 | 0.050 |
+
+No route failures and no unparseable replies on these runs.
+
+Readings (agent's, preliminary; the rankings decide):
+
+- **Reuse (a) is not enough on its own.** A third of chapters stay unmatched (the crosswalk
+  abstains or the stored extraction has no item for them), 5.5% cite non-verbatim evidence, and the
+  stored titles were written as chapter titles with no length target, so 45% exceed the short
+  limit. Only 12 of 30 round-r1 chapters have a clean (a) candidate.
+- **Targeted calls (b, d) fix matching and length.** With the same model, (b) and (d) score the
+  same clean rate. (d) has fewer overlong and acronym flags, because it sees the whole agenda at
+  once.
+- **(c) is too small to separate from (b)** on 20 chapters. The rankings compare (c) against (b)
+  of the same model on the same chapters.
+
+## 8. Throughput, capacity and cost
+
+Catalog on 2026-11-28 (read-only count over records):
+
+| Measure | Value |
+|---|---|
+| Episodes | 18,126 |
+| Provider chapters | 210,466 (Swagit 108,927 · Granicus 101,426 · CivicClerk 113) |
+| …with agenda text | 183,731 chapters in 15,654 episodes |
+| …overlong provider titles | 78,526 |
+| …position-only | 41,721 |
+| …procedural | 33,329 |
+| Arrival, last 30 days | 77 episodes / 699 chapters (≈ 2.6 episodes, 23 chapters per day) |
+
+Measured tokens per call (Particle runs; the other models are similar, see §7):
+
+| Variant | Median prompt tokens | Median completion tokens | Max prompt tokens |
+|---|---|---|---|
+| b | 1,084 | 387 | 2,275 |
+| c | 1,792 | 412 | 2,400 |
+| d | 4,267 | 1,956 | 13,276 |
+
+Backfill arithmetic (eligible chapters with agenda text; tokens = measured mean prompt +
+completion; capacity = a route's whole daily limit, which production also uses, so real backfill
+takes a fraction of it):
+
+| | Variant b (per chapter) | Variant d (per meeting) |
+|---|---|---|
+| Calls | 183,731 | 15,654 |
+| Tokens per call (mean) | ≈ 1,555 | ≈ 6,480 |
+| Total tokens | ≈ 286 M | ≈ 101 M |
+| Days at Gemma 4 31B limits (14,400 RPD; 14,400 TPM ≈ 20.7 M tokens/day) | ≥ 13.8 (TPM-bound) | ≥ 4.9 (TPM-bound) |
+| Days at gpt-oss-120b limits (1,000 RPD) | ≥ 184 | ≥ 16 |
+| Steady state (last 30 days) | ≈ 23 calls/day | ≈ 2.6 calls/day |
+
+- **Backup documents (e) cost about 52% more prompt tokens** than d on meetings that have them
+  (supplement: 31.6k vs 20.8k prompt tokens over 4 calls; largest call 8.6k vs 5.7k). A meeting
+  with no documents costs exactly d.
+- **Steady state is trivial** for either variant on any route. The backfill is what needs
+  metering.
+- **(d) is about 12× fewer calls and about 65% fewer tokens.** The neighbors and section headings
+  that (b) repeats in every per-chapter window are sent once per meeting.
+- **(d)'s risk is the per-request ceiling.** The largest dev agenda is 13.3k prompt tokens. That
+  is more than one minute of TPM on Groq (gpt-oss 7,200; Qwen 6,300), so such a call cannot
+  succeed there. If (d) wins, the overlay PR sends agendas above a route's per-request ceiling
+  either as section chunks (each with its chapters) or to a route with headroom (Gemma). It
+  records them as route failures, never as quality failures.
+- **Cost.** Every route used is free tier: no marginal money cost. Shared capacity is the binding
+  cost.
+- **Latency observed (direct mode, shared quota reservations).** Particle answered in about 1.5 s
+  (b) and 5 s (d). Gemma's single calls took 14 to 105 s, with 503 "high demand" bursts. Groq
+  calls queued for many minutes behind production's use of the same daily quota. The harness's
+  route reservations stay in place; it never bypasses them.
+
+## 9. Backfill, pipeline version and reversibility
+
+The overlay follows #1855 exactly:
+
+- **Storage.** Titles are stored keyed by `tags.chapter_id(ep, chapter, index)` (source index),
+  with provenance: recipe/prompt version, route, model, evidence lines and quote, and `match`. The
+  provider title stays in the chapter. Serving projects the overlay (`chapters.py`,
+  `_provider_title` kept). *As built (§12.2):* in their own block, `ep.provider_chapter_titles`,
+  not in `ep.reference_chapter_overlays`.
+- **Flag.** `reference_chapter_overlays_enabled` (site config, default **false**). Off means the
+  feed and pages are byte-identical to today's.
+- **Hashes.** The overlay feeds `feed_content_hash` and `page_hash` (run.py) only. Audio embeds
+  `episode_served_chapters(ep)` *without* the overlay (media.py), so the overlay never changes
+  audio bytes or `audio_spec_hash`, and no audio is re-encoded.
+- **Version.** Its own recipe/prompt version (`titles-v1`), not the pipeline version. Changing the
+  prompt re-titles only episodes whose overlay recipe differs, and no other stage is invalidated.
+- **Backfill.** Metered through the shared LLM dispatch Worker / CAS quota controls (review/41,
+  review/58), at a low share of each route's daily limit, newest episodes first. Nothing bypasses
+  pacing or content filters.
+
+**Risk (unverified): embedded titles vs sidecar titles.** With the overlay on, the M4A's embedded
+chapters keep the provider titles and the `<podcast:chapters>` JSON carries the new ones. Neither
+Apple's chapter documentation nor Pocket Casts' says which source wins when both exist, or whether
+they merge (researched 2026-11-28). The overlay PR therefore starts with a conflicting-title check:
+one test episode whose embedded and JSON titles differ, viewed in Apple Podcasts, Pocket Casts,
+Overcast, AntennaPod and Podverse. Re-muxing chapter metadata into the audio is the fallback,
+decided on that evidence. It changes audio bytes and storage keys, so it needs its own cost plan,
+as with review/61 D3.
+
+**Reversibility, as tests in the overlay PR:**
+
+1. Flag off ⇒ the rendered feed and page equal the pre-overlay output, even with overlays stored.
+2. Flag on/off ⇒ `audio_spec_hash` and audio bytes unchanged.
+3. Deleting `reference_chapter_overlays` restores the provider titles exactly.
+4. A chapter with `match` none / ambiguous / failed validation gets no overlay entry.
+5. Provider timing, order, count and `chapter_id` are identical with and without overlays.
+
+**Roadmap gate.** This design doesn't remove or weaken the provider-chapter gate. Generated
+chapters still never replace provider chapters, and the overlay changes display text only, behind
+#1855's default-off flag. So it is not a deviation under AGENTS.md "When a change deviates from the
+plan". If a later change wants generated *chapters* (timing or splitting) for provider episodes,
+that change is a deviation and goes through the gate.
+
+## 10. Rounds and next steps
+
+Ranking page: a private claude.ai artifact (database-backed, readable only by the
+maintainer). It shows one chapter at a time:
+
+- the provider title, its neighbors, the agenda excerpt and, on supplement chapters, the backup
+  document;
+- candidates shuffled by a per-round hash and unlabeled, with the provider title as one of them;
+- ranking best to worst, per-candidate flags (wrong item, unsupported, misleading, awkward),
+  "none acceptable" and notes.
+
+Answers are written to `rounds/<round>/answers/<chapter>` and read back by `score-round`, which
+joins them to `rounds/<round>/key.json`.
+
+- **r1: which variant.** 30 dev chapters (stratified, pilot examples included). Candidates: (a),
+  Particle (b), (c) where there is backup text, (d), and the provider title. Holding the model
+  fixed isolates the variant.
+- **r2: which model, on the r1 winner.** Seeded once the four other models finish.
+
+### 10.1 Round r1 result (maintainer ranking, 2026-11-28; 30 of 30 chapters)
+
+Ranks are normalized per chapter (0 = best, 1 = worst), so chapters with fewer candidates weigh
+the same. Head-to-head counts only chapters where the two cells wrote different text; identical
+text is merged into one candidate and is a tie.
+
+| Cell | Shown | Mean rank | Ranked first | Flags |
+|---|---|---|---|---|
+| c · Particle (supplement only) | 8 | 0.167 | 5 | none |
+| b · Particle | 28 | 0.232 | 13 | none |
+| d · Particle | 28 | 0.280 | 13 | 1 awkward |
+| a · stored extraction | 12 | 0.472 | 3 | 1 awkward |
+| Provider title | 30 | 0.922 | 2 | 6 awkward |
+
+| Head-to-head | Result |
+|---|---|
+| b vs d | 13–10 |
+| c vs b | 6–2 |
+| c vs d | 6–2 |
+| b vs a | 9–2 |
+| d vs a | 7–3 |
+| b, c, d vs provider | 28–0, 8–0, 27–0 |
+| a vs provider | 10–1 |
+
+- **Generated titles beat the provider's on every chapter where one was shown.** The provider
+  title came first only twice. Both times it was the only candidate: one correct abstention, and
+  one validator bug.
+- **b and d are statistically tied.** b leads d 13–10 over 23 decided pairs, which is well within
+  chance.
+- **d won all three pilot cases the issue names:**
+  - 1615 6th Avenue: d wrote "COA11-78 solar panel at 1615 6th Avenue", the only candidate to
+    surface the solar detail.
+  - DLA Piper: d wrote "Legal advice on Dallas Police and Fire Pension System issues".
+  - Item 3B: d spelled out "Dirty Materials Recovery Facility"; b kept "MRF".
+- **c (backup document) beat b and d 6–2 on the supplement.** That is 8 chapters from one feed
+  with harness-only attribution, so it is exploratory only. It supports doing the attribution
+  follow-up (§4); it does not settle whether to use backup documents.
+- **The one "none acceptable"** was `Addendum Item 16`. The stored agenda has no addendum text, so
+  abstaining is the designed behavior and the provider title is all that can be shown. b titled it
+  with Item 16's subject (DLA Piper); the validator correctly rejected that as the wrong item.
+- **Validator bug found and fixed.** On "III. ADJOURNMENT: … Page 1 of 3 …", b and d both answered
+  `Adjournment` (`procedural`, citing the gold line). The validator rejected them because the gold
+  expected `item`. A procedural answer now passes when its verified span covers the gold anchor
+  and that line is itself procedural (regression test added). Re-scoring changed only this
+  chapter: b and d go from 0.973 to 0.980 clean.
+
+**Agent's recommendation:** take **d** (one call per meeting) to r2.
+
+- Its quality matches b.
+- It handled the pilot cases that b missed.
+- It needs about 12× fewer calls and about 65% fewer tokens (§8).
+- The cost is the per-request ceiling on large agendas (§8). If d is chosen, the overlay PR adds
+  section chunking. Backup documents come back as a later variant once production attribution
+  lands.
+
+**Decision (D6, maintainer, 2026-11-28): variant d goes to r2.**
+
+- b runs were stopped. Their checkpoints are kept: Gemma and Step finished all 148 dev calls,
+  gpt-oss 18 and Qwen 17.
+- r2 compares the five models on d.
+- r2 keeps the pinned pilot chapters and draws the rest fresh from dev chapters not ranked in r1,
+  so the ranker never re-judges candidates already seen. Each chapter shows every model's clean d
+  candidate.
+
+- **Freeze.** After r2: create `DESIGN_FROZEN`, add test-split anchors, run the winner on the
+  sealed test split once, and report those numbers in the overlay PR.
+
+Follow-ups:
+
+1. Production backup attribution by manifest order (§4).
+2. The overlay PR. It covers the matching/abstention rules from §6 as production validators,
+   storage under `reference_chapter_overlays` with provenance, the default-off flag, the five
+   reversibility tests (§9), and metered backfill.
+
+## 11. Route findings (2026-11-28)
+
+Five models were picked for uncontested capacity, at the maintainer's direction ("prioritize
+uncontested capacity and pick five models"). The first picks failed on their routes and were
+replaced. These are route failures, not quality results:
+
+| Model | Route | Failure |
+|---|---|---|
+| ERNIE | kilo | Kilo auth token rejected |
+| Ling | openrouter | No longer free |
+| Mistral | nvidia | "Invalid request" on every call |
+| GLM-4.7-flash | zai | Rejects `response_format` |
+| DeepSeek v4.1 | beatapi | Provider not recognized by LiteLLM |
+| Gemini 3.8 flash | gemini | 20 RPD: too low for even the dev set |
+
+Replacements:
+
+| Model | Route | Status 2026-11-28 |
+|---|---|---|
+| Particle 1 | openrouter / kilo | Fast; all b/c/d dev calls answered |
+| Gemma 4 31B | gemini | Answers, slowly. Intermittent 503 "high demand", recorded as route failures and retried on resume |
+| gpt-oss-120b | groq | Answers in about 2 s once admitted; admission waits behind production's shared daily quota |
+| Qwen 3.8 27B | groq | As gpt-oss. TPD 180,000 also caps it at about 115 (b) calls per day |
+| Step 5 preview | nvidia | 1 RPM; steady |
+
+Variant d route findings (r2 runs, 2026-11-28). These are capacity results, not quality:
+
+- **Groq (gpt-oss-120b, Qwen 3.8 27B).** A 10-chapter meeting is about 7k prompt tokens plus a
+  4.4k output budget. That is above the per-minute token limit (7,200 and 6,300), so the
+  provider answers 429 on every attempt; retrying cannot help. Without agenda chunking, d on Groq
+  only works for small meetings. This is the §8 per-request ceiling, observed.
+- **Step 5 preview (NVIDIA).** The route returns at most 4,080 output tokens. The harness first
+  asked for 400 per chapter plus 400 (4,400 for 10 chapters), which the backend refuses locally.
+  The harness now clamps the budget to the route's output limit. That was a harness bug, not a
+  route failure.
+- **Step 5 preview: reasoning exhausts the output budget.** It is a reasoning model whose hidden
+  reasoning counts against its 4,080-token output cap. Results:
+  - With 600 tokens per chapter (b), 116 of 148 replies were empty: `finish_reason=length`, all
+    600 tokens spent on reasoning.
+  - A probe with 3,000 tokens returned valid JSON after 2,868 reasoning tokens for **one** chapter.
+  - On d, 145 of 148 chapters were empty.
+
+  These are budget exhaustions, not title-quality results. The harness now records the backend's
+  safe diagnostic, so empty replies are visible. Step cannot run d on this route, so it is
+  **excluded from r2**.
+- **Gemma 4 31B (Gemini).** 503 "high demand" bursts, unrelated to request size. Failed calls are
+  retried on resume.
+
+Only the primary route is tried in direct mode: `ROUTE_CANDIDATES[model][0]`. Gemma also has
+SambaNova (90,000 TPM) and OpenRouter routes that the overlay's metered backfill could use.
+
+### 11.1 r2 pruning by lane subscription (2026-11-29)
+
+After two passes, Gemma 4 31B had answered 12 of 22 d calls, Qwen 3.8 27B 10 and gpt-oss-120b 8.
+At the maintainer's direction, every model that was not near complete was pruned from r2. Each was
+replaced only by a high-volume model that the existing lanes do not already heavily subscribe.
+
+**Subscription measure (corrected).** A first pass summed 2× `LaneConfig.max_jobs_per_day`, but
+that limit is computed from the shared `daily_write_units` (all lanes together), so it read like a
+write-unit reservation, not a lane's jobs. The corrected measure uses each lane's own reserved
+jobs per day, `reserved_write_units // ingress_write_units_per_job` (chapter-agenda, chapter-locator,
+r6-moments and judge:adjudicator 329; judge:anchor 658; judge:sibling 988; topic-tags:tagger 1,317;
+remedy:p3 100; interactive-classify 50), doubled.
+
+A model's feasible jobs per day is the smallest of `rpd`, `rpm`×1,440, `tpm`×1,440/6,500 and
+`tpd`/6,500 (6,500 tokens is the mean d request), capped by any shared provider pool. *Remaining*
+subtracts the doubled lane load. Each lane's jobs are split evenly across its eligible models; the
+number in brackets is the worst case, where one model takes a lane's whole reservation. Only models
+still offered by their providers (live-catalog check below) are listed.
+
+| AA | Model (route) | Max input | Remaining d jobs/day |
+|---|---|---|---|
+| 46.6 | Kimi K3.1 Pro | 967,842 | 1,220 (782) |
+| ≈32.4 | DeepSeek v4.1 flash (BeatAPI) | 128k | 1,571 (1,011): BeatAPI not usable in direct mode |
+| 31.3 | ERNIE | 957,162 | 1,818 (1,440) |
+| 29.1 | MiniMax (NVIDIA) | — | 1,220 (782) |
+| ≈28.5 | Step 5 preview (NVIDIA) | — | 1,440 |
+| 27.7 | GLM 5.3 flash (NVIDIA) | 501,462 | 1,440 |
+| ≈26.1 | Mistral Large 4 | — | 1,440 |
+| 13.6 | Nemotron 3.5 Super VL | — | 5,589 (4,223) |
+| 11.8 | Nemotron 3 Ultra | — | 6,191 |
+| 4.4 | Gemma 4 31B | — | 6,778 (pruned: Gemini 503s) |
+| 4.0 | Gemma 4 26B-A4B | — | 6,758 |
+| — | Particle 1 | — | 1,818 (1,440) |
+| — | Gemini decision 1 | — | 18,622 (Decision API, 1-token output) |
+
+Qwen 3.8 27B, HY3 and DeepSeek v4 flash have no remaining capacity; the Gemini flash family has
+20–40. AA is the Artificial Analysis quality index (≈ marks a near-name match). The NVIDIA pool
+(35 RPM shared, about 50,400 requests/day) holds most of the usable spare capacity.
+
+At the maintainer's direction, r2 runs d on Gemma 4 26B and, with reasoning turned down, on three
+NVIDIA models (Nemotron 3.5 Super VL, Step 5, GLM 5.3 flash; results below). r2 ranks:
+
+- Particle d, and Particle e on supplement chapters;
+- GLM 5.3 flash d;
+- Nemotron 3.5 Super VL d;
+- Gemma 4 26B d, only where its candidates pass validation.
+
+The pruned models' partial results stay in `results/` as capacity evidence and are not ranked.
+
+**Gemma 4 26B d result (2026-11-29).** All 22 calls finished, but only 0.266 of chapters are clean:
+
+- 11 calls (86 chapters) were unparseable. The backend recorded a `ValueError` with no Pydantic validation errors, meaning the reply was not JSON at all.
+- 20 chapters were route failures.
+
+Most of its replies are unusable, so Gemma 26B is not a d candidate. It is ranked in r2 only where its candidates pass validation.
+
+**Live-catalog check (2026-11-29).** Every route was checked against its provider's `/models` list. Nine models are no longer offered by any provider:
+
+- GPT-6.1 Sol, GPT-6 Astra, DeepSeek v4 pro, jev-1.13, and BeatAPI's MiniMax M3.1 flash and Gemini 3.8 flash-free;
+- pplx-decider-v1.3;
+- GLM-4.7 flash;
+- Ling 3.2 flash.
+
+DeepSeek v4-flash's BeatAPI route is also gone. The production lanes `judge:anchor` (pplx-decider) and `remedy:p3` (Sol, jev) still list removed models. That is outside this PR and needs a lane fix of its own.
+
+**Reasoning controls on NVIDIA (2026-11-29).** At the maintainer's direction, r2 also runs d on Nemotron 3.5 Super VL, Step 5 and GLM 5.3 flash, with reasoning turned down so the output budget holds the answer.
+
+None of these routes declares a reasoning control in config. The harness therefore applies one per run in process only (`run --route`, `--request-param`), and records it in the result file's `route_override`. Production routes are unchanged.
+
+Probe results: a one-line prompt first, then a real d prompt.
+
+| Model (NVIDIA route) | Control | Tiny prompt | Real d prompt | d result |
+|---|---|---|---|---|
+| Nemotron 3.5 Super VL | `chat_template_kwargs.enable_thinking: false` | — | 0 reasoning tokens, valid JSON | **valid 1.0, clean 0.824** |
+| Nemotron 3.5 Super VL | `reasoning_effort: low` | — | 1,200 of 1,200 spent on reasoning | (not run) |
+| Nemotron 3.5 Super VL | none (route default) | — | 1,200 of 1,200 reasoning, empty | valid 0.0 (all 22 calls empty) |
+| Step 5 preview | `reasoning_effort: low` | 209 reasoning tokens, valid | 2,400 of 2,400 reasoning, empty | valid 0.169 (17 of 22 calls empty) |
+| Step 5 preview | `none`, template flag | Budget exhausted | — | — |
+| Step 5 preview | `reasoning` object | HTTP 400 | — | — |
+| GLM 5.3 flash | `reasoning_effort: low` | 9 reasoning tokens, valid, but 247 s | valid JSON | **valid 1.0, clean 0.973** |
+| GLM 5.3 flash | template flag | HTTP 504 | — | — |
+
+Step 5 cannot run d on this route even at low effort. Its reasoning grows with the agenda and still fills the 4,080-token output cap, so it stays excluded. Its valid chapters are not ranked.
+
+GLM 5.3 flash at low effort finished all 22 calls with no route failures: clean 0.973, evidence
+unverified 0.007, standard overlong 0.027. That is close to Particle's 0.980, but each call is slow
+(minutes, not seconds) on the shared NVIDIA pool.
+
+**Round r2 (exported 2026-11-29, re-drawn the same day).** The first export repeated r1's seven
+pinned chapters at the front, and Particle's deterministic d titles on them matched r1. GLM often
+wrote the same text, which merges into one candidate. So r2 looked like r1 again. Later rounds now
+draw only chapters not ranked in any earlier round, pinned ones included.
+
+The re-drawn r2 has 30 chapters, none from r1, with 4 LLM slots. Cell usage:
+
+| Cell | Chapters |
+|---|---|
+| Particle d | 30 |
+| GLM d | 27 |
+| Nemotron d | 22 |
+| Particle e (all 8 supplement chapters, each paired with Particle d) | 8 |
+| Gemma 26B d | 6 |
+
+The two pinned chapters already ranked in the first export are kept apart as `rounds/r2-pinned`
+(in the artifact database and in the repo). They are scored separately, because their keys belong
+to that first draw.
+
+**Round r2 result (maintainer ranking, 2026-11-29; 30 of 30 chapters).** Same scoring as §10.1:
+mean rank 0 is best, and head-to-head counts only chapters where the two wrote different text.
+No candidate was flagged, no chapter was marked "none acceptable", and no notes were left.
+
+| Cell (variant d unless noted) | Shown | Mean rank | Ranked first | Mechanical clean rate |
+|---|---|---|---|---|
+| Nemotron 3.5 Super VL (thinking off) | 22 | 0.261 | 11 | 0.824 |
+| GLM 5.3 flash (low reasoning) | 27 | 0.299 | 11 | 0.973 |
+| Particle | 30 | 0.306 | 11 | 0.980 |
+| Particle e (supplement only) | 8 | 0.312 | 3 | 1.000 |
+| Gemma 4 26B | 6 | 0.458 | 2 | 0.266 |
+| Provider title | 30 | 0.975 | 0 | — |
+
+Head-to-head:
+
+- Nemotron beat Particle 12–8 and GLM 9–8.
+- Particle beat GLM 12–9.
+- Every model beat the provider title on 21 or more of its chapters; Particle lost to it once and
+  Nemotron once.
+- Particle e vs. Particle d: 3–4. On these 8 supplement chapters, the backup documents did not
+  help (r1's c vs. b leaned the other way, also on 8 chapters).
+
+The two `r2-pinned` chapters, ranked from the first draw, put Particle first on both.
+
+**Reading.** With one ranker and 22–30 chapters per cell, the three leading models are within
+noise of each other on preference. The difference that matters is mechanical:
+
+- Nemotron's titles fail validation on 17.6% of chapters. Those chapters would fall back to the
+  provider title, which loses nearly every comparison.
+- Particle and GLM fail on 2–3%.
+- GLM takes minutes per meeting on the shared NVIDIA pool.
+
+The overlay PR should therefore run Particle d as the primary model, with backups in this order:
+
+1. Nemotron 3.5 Super VL (thinking off), which has the most spare NVIDIA capacity (about 5,600
+   jobs/day);
+2. GLM 5.3 flash (low reasoning).
+
+Variant e is not adopted, since it showed no gain. This is a recommendation for the maintainer to
+confirm before `DESIGN_FROZEN` and the sealed test-split run.
+
+## 12. Frozen design (2026-11-29)
+
+The maintainer accepted the r2 recommendation, with one change: **a validation failure goes to
+the next model, not back to the provider title.**
+
+- **Variant d:** one call per meeting, with the full numbered agenda and every chapter in that
+  meeting. Prompt `titles-v1`, unchanged.
+- **Model chain (`FROZEN_CHAIN` in the harness):**
+
+  | Order | Model | Route | Request setting |
+  |---|---|---|---|
+  | 1 | Particle 1 | primary route | none |
+  | 2 | Nemotron 3.5 Super VL | NVIDIA | `chat_template_kwargs.enable_thinking: false` |
+  | 3 | GLM 5.3 flash | NVIDIA | `reasoning_effort: low` |
+
+  The overlay PR must declare these settings on the routes themselves. Here they are eval-only
+  overrides.
+- **Per-chapter fallback.** After each model answers, any chapter that fails a run-time check is
+  sent to the next model. That later call covers the same meeting and agenda, but asks only for
+  the failed chapters. The provider title is kept only when every model in the chain has failed
+  that chapter.
+
+  The run-time checks (`runtime_failures`) are:
+  - a route failure;
+  - an unparseable reply, or a chapter id omitted or changed;
+  - any hard failure other than wrong item: unknown match kind, empty title, clipped title or
+    unbalanced parenthesis, unverified evidence quote, or an outcome word not in the evidence.
+
+  An abstention (`match: none`) is a valid answer and is not retried.
+- **Wrong item is not a run-time check.** It is measured against the gold anchor, which
+  production does not have. The deterministic locator that produced most gold anchors could serve
+  as a run-time cross-check, but scoring with it here would be circular. It is left to the overlay
+  PR as an option.
+- **Variant e is not adopted.** Backup documents showed no gain in r2.
+
+Composed offline from the dev runs (`compose-chain`, no new calls), Particle passes the run-time
+checks on all 148 dev chapters, so the fallback never fires on dev. Its 2% wrong items are
+invisible at run time. The sealed test split is the first real exercise of the chain
+(`chain --split test`).
+
+### 12.1 Sealed test-split result (2026-11-29, run once)
+
+Before the run, test-split gold anchors were built with `spans --split test`. The locator placed
+74 of 75 chapters. The one it could not, a Travis County "Consent Motion" whose agenda has no
+consent item, was agent-labeled `absent`, so abstaining counts as correct. The labels were made
+from agenda text before any model saw the test split.
+
+`chain --split test` sent 13 meeting calls to Particle, covering 75 chapters (65 main, 10
+supplement), with no route failures:
+
+| Measure | Test | Dev (composed) |
+|---|---|---|
+| Chapters titled by Particle / Nemotron / GLM / provider | 75 / 0 / 0 / 0 | 148 / 0 / 0 / 0 |
+| Clean (no hard failure, wrong item included) | 0.960 | 0.980 |
+| Wrong item (gold only; not a run-time check) | 0.040 (3 chapters) | 0.020 |
+| Unchanged from the provider title | 0.080 | 0.108 |
+| Standard title overlong | 0.000 | 0.000 |
+
+Particle passed every run-time check, so the fallback stages were never called. The chain is
+covered by unit tests (`test_chain_sends_failed_chapters_to_next_model_before_provider_title`)
+but has not yet fired on real traffic.
+
+Its only failures are wrong items, which the fallback cannot see. That makes a run-time item
+check the overlay PR's main open question, for example cross-checking the cited span against the
+deterministic locator. The three test chapters were not opened, to keep the split's outputs
+uninspected. Results: `results/chain-d-test.json`.
+
+### 12.2 Implementation: the default-off overlay (GH#2859)
+
+The overlay PR builds §12 into production, with generation and serving both off by default.
+
+- **Code.** `citypods/provider_chapter_titles.py` holds the prompt, validators, locator, job
+  builder and answer finalizer. The eval harness now imports these from that module instead of
+  keeping its own copies. Re-scoring all ten dev runs with the shared code gave byte-identical
+  results. `ProviderChapterTitlesStage` (`stages.py`) runs alone in the new `chapter-titles`
+  lane (`enrich --lane chapter-titles`, `.github/workflows/chapter-titles.yml`). The workflow is
+  manual dispatch only; the rollout step adds a schedule and a `producer_triggers.yml` entry.
+- **Its own block, not `reference_chapter_overlays`.** The audio lane owns the #1855 block, and
+  that block is rebuilt deterministically. The titles live in `ep.provider_chapter_titles`, which
+  only the `chapter-titles` lane writes (`_LANE_OWNED_BLOCKS`), so other lanes' merges never
+  touch it. Deleting the block restores what was served before.
+- **Serving precedence.** `episode_public_chapters` serves the validated standard title first,
+  then the #1855 reference overlay, then the provider title. Serving stays behind
+  `reference_chapter_overlays_enabled`. The feed chapters JSON and the meeting page get the
+  standard title. The short title is stored for later use. Audio is unchanged: the M4A still
+  embeds the provider titles.
+- **Generation flag.** `provider_chapter_titles_enabled` (site config, default false). While it
+  is false, the lane opens no work and queues nothing.
+- **Per-chapter chain.** Each job is pinned to one model (`dispatch_shape: per_model`) and titles
+  up to 10 chapters of one meeting. A chapter's next model is the first one in the lane's
+  `models` order that has not failed it. Failures are recorded per chapter and model, and a
+  chapter keeps its provider title (`provider_fallbacks`) only when every model has failed it.
+  - **Model failures** move the chapter on: a terminal dispatch error, a rejected job, a
+    malformed or unparseable reply, a missing chapter, or a run-time check failure.
+  - **Transient failures** do not spend a model: transport, storage, or a lost Worker handle
+    retries the same recipe on a later run.
+  - **Resets.** A new agenda artifact (the key is content-addressed), a provider chapter change
+    (`chapters_hash` over ids and titles), a prompt version change or a pipeline version change
+    discards the state and cancels any queued jobs.
+- **Run-time item check (locator cross-check).** When `locate_expected` finds exactly one anchor
+  line for the provider title, the answer must cite it: its verified span covers that line, with
+  no sibling overreach for `item`. Otherwise the chapter fails with `locator_disagrees` and goes
+  to the next model. An abstention at a located anchor fails the same way. With no single anchor
+  (absent or ambiguous), no item check applies.
+
+  Dev split only, using the stored runs (no new calls):
+
+  | Model | Wrong items caught | Wrong items missed | Correct answers rejected |
+  |---|---|---|---|
+  | Particle 1 | 3 | 0 | 1 of 145 |
+  | Nemotron 3.5 Super VL | 11 | 1 | 1 of 122 |
+  | GLM 5.3 flash | 3 | 0 | 1 of 144 |
+
+  Chain on 148 dev chapters:
+
+  | Checks | Wrong items | Titled by Particle / Nemotron | Provider fallbacks |
+  |---|---|---|---|
+  | Without the cross-check | 3 | 148 / 0 | 0 |
+  | With the cross-check | 0 | 144 / 2 | 2 |
+
+  This is circular in part, and so optimistic. Most gold anchors came from the same locator,
+  with ambiguous and absent cases reviewed by hand (§12). The sealed test split was not
+  re-scored with it.
+- **Routes.** The reasoning settings from §12 are declared on the routes themselves
+  (`reasoning_controls` in `provider_limits.yml`) and selected only by this lane's `reasoning`
+  map. The tagger and `judge:sibling` also route to Nemotron but set no level, so they are
+  unchanged. Verification status per route:
+
+  | Route | Request setting | Verified |
+  |---|---|---|
+  | Nemotron, OpenRouter | `reasoning_effort: none` | 2026-11-29 |
+  | Nemotron, NVIDIA | `chat_template_kwargs.enable_thinking: false` | in the eval |
+  | Nemotron, Kilo | `reasoning_effort: none` | **no**: the Kilo token was invalid. The same setting was verified on Kilo's Nemotron Ultra route |
+  | GLM 5.3 flash, NVIDIA | `reasoning_effort: low` | in the eval |
+
+  GLM's `enable_thinking: false` returned HTTP 504, so `low` is used instead.
+- **Reservation.** Ratio 25. It is sized to title about as many meetings a day as `chapter-agenda`
+  and `chapter-locator` serve, one job each at ratio 10. A meeting needs ceil(chapters / 10)
+  jobs, 2.23 on the eval's 35 meetings, plus roughly one fallback round (agent estimate).
+  - **This lane:** at the 90,000-row cap, 701 jobs/day, about 280 meetings.
+  - **Every other non-live lane** shrinks by about 15%, from 32.95 to 28.08 jobs per ratio
+    point: `chapter-agenda` and `chapter-locator` go from 329 to 280 jobs/day, and
+    `topic-tags:tagger` from 1,317 to 1,123.
+  - **Live pool:** unchanged.
+- **Reversibility.** The five tests from §9 are in `tests/test_provider_chapter_titles.py`, along
+  with tests for the chain, transient failures, the resets and the locator check.
+- **Gate before serving.** Before `reference_chapter_overlays_enabled` is turned on, the §9 check
+  of embedded versus sidecar titles in podcast apps must pass.

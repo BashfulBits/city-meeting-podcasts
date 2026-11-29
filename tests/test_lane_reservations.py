@@ -33,6 +33,8 @@ ROW_CAP = TUNING["DO_ROWS_ENQUEUE_STOP"]
 RATIOS = {
     "chapter-agenda": 10,
     "chapter-locator": 10,
+    # review/62 (GH#2859): sized to title about as many meetings a day as the chapter lanes serve.
+    "chapter-titles": 25,
     "topic-tags:tagger": 40,
     "r6-moments": 10,
     "judge:anchor": 20,
@@ -44,15 +46,16 @@ RATIOS = {
 }
 LIVE = {"remedy:p3", "interactive-classify"}
 # At DO_ROWS_ENQUEUE_STOP 90,000: the live pool (100 remedy jobs x 18 rows plus 50 interactive
-# jobs x 24 rows) comes off the top, then k = 32.95 jobs per ratio point for the other lanes.
+# jobs x 24 rows) comes off the top, then k = 28.08 jobs per ratio point for the other lanes.
 RESERVED_JOBS = {
-    "chapter-agenda": 329,
-    "chapter-locator": 329,
-    "topic-tags:tagger": 1317,
-    "r6-moments": 329,
-    "judge:anchor": 658,
-    "judge:sibling": 988,
-    "judge:adjudicator": 329,
+    "chapter-agenda": 280,
+    "chapter-locator": 280,
+    "chapter-titles": 701,
+    "topic-tags:tagger": 1123,
+    "r6-moments": 280,
+    "judge:anchor": 561,
+    "judge:sibling": 842,
+    "judge:adjudicator": 280,
     "interactive-classify": 50,
     "remedy:p3": 100,
 }
@@ -86,12 +89,13 @@ class TestCommittedSplit:
 
     def test_reservations_split_the_row_cap(self):
         lanes = _lanes()
-        assert jobs_per_ratio_point(lanes, _budget()) == pytest.approx(32.948, abs=0.001)
+        assert jobs_per_ratio_point(lanes, _budget()) == pytest.approx(28.079, abs=0.001)
         assert {p: _jobs(lane) for p, lane in lanes.items()} == RESERVED_JOBS
-        assert sum(RESERVED_JOBS.values()) == 4_429
-        assert sum(lane.reserved_write_units for lane in lanes.values()) == 23_512
+        assert sum(RESERVED_JOBS.values()) == 4_497
+        assert sum(lane.reserved_write_units for lane in lanes.values()) == 22_957
         rows = _rows(lanes, _budget())
-        assert ROW_CAP - 100 < rows <= ROW_CAP
+        # Each lane floors to whole jobs, so ten lanes leave up to one job's rows each unspent.
+        assert ROW_CAP - 200 < rows <= ROW_CAP
 
     def test_every_lane_may_borrow_up_to_the_reserved_total(self):
         lanes = _lanes()
@@ -110,7 +114,7 @@ class TestCommittedSplit:
         remedy = _lanes()["remedy:p3"]
         assert _jobs(remedy) == 100
         assert SITE["llm_lane_budget"]["live_reservation_jobs"] == 150
-        assert remedy.daily_write_units == 23_512
+        assert remedy.daily_write_units == 22_957
         assert remedy.max_queued_jobs == 200
 
     def test_load_lanes_matches_the_split(self):
@@ -202,9 +206,9 @@ class TestLivePool:
         lanes = _lanes(block)
         budget = _budget()
         assert live_reservation_rows(lanes, budget) == 0
-        # k = 88,500 / 2,595 rows per ratio point with no pool taken off.
-        assert jobs_per_ratio_point(lanes, budget) == pytest.approx(34.104, abs=0.001)
-        assert _jobs(lanes["topic-tags:tagger"]) == 1364
+        # k = 88,500 / 3,045 rows per ratio point with no pool taken off.
+        assert jobs_per_ratio_point(lanes, budget) == pytest.approx(29.064, abs=0.001)
+        assert _jobs(lanes["topic-tags:tagger"]) == 1162
 
     def test_live_lanes_with_only_zero_ratios_fail(self):
         block = copy.deepcopy(SITE["llm_lanes"])
@@ -230,8 +234,8 @@ class TestCompileGuards:
             unit_budget=TUNING["MAX_INGRESS_WRITE_UNITS_PER_UTC_DAY"],
             job_budget=TUNING["MAX_JOBS_PER_UTC_DAY"],
         )
-        assert totals["jobs"] == 4_429
-        assert totals["units"] == 23_512
+        assert totals["jobs"] == 4_497
+        assert totals["units"] == 22_957
 
     def test_units_past_the_ingress_guard_fail_the_compile(self):
         from scripts import compile_llm_lanes

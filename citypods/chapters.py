@@ -50,7 +50,11 @@ def episode_served_chapters(ep: Episode, *, with_source_index: bool = False) -> 
 
 
 def episode_public_chapters(
-    ep: Episode, *, include_generated: bool = False, with_source_index: bool = False
+    ep: Episode,
+    *,
+    include_generated: bool = False,
+    with_source_index: bool = False,
+    include_reference_overlays: bool = False,
 ) -> list[dict]:
     """Return the publication view without replacing canonical provider chapters.
 
@@ -59,7 +63,24 @@ def episode_public_chapters(
     overlay for otherwise unchaptered episodes.  Generated starts are already in served time and
     therefore are not passed through the provider timeline remapper.
     """
-    canonical = episode_served_chapters(ep, with_source_index=with_source_index)
+    canonical = episode_served_chapters(
+        ep, with_source_index=with_source_index or include_reference_overlays
+    )
+    if canonical and include_reference_overlays:
+        from citypods.provider_chapter_titles import current_state, served_title
+        from citypods.tags import chapter_id
+
+        titles_state = current_state(ep)
+        for index, chapter in enumerate(canonical):
+            cid = chapter_id(ep, chapter, index)
+            # review/62: a validated agenda-grounded title wins over the deterministic #1855
+            # reference overlay; either way the provider title stays in `_provider_title`.
+            overlay = served_title(titles_state, cid) or (ep.reference_chapter_overlays.get(cid))
+            if isinstance(overlay, str) and overlay:
+                chapter["_provider_title"] = chapter.get("title")
+                chapter["title"] = overlay
+            if not with_source_index:
+                chapter.pop("source_index", None)
     if canonical or not include_generated:
         return canonical
     generated: list[dict] = []

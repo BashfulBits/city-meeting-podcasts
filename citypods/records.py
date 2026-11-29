@@ -549,6 +549,7 @@ def feed_content_hash(
     fingerprint: str,
     *,
     include_generated_chapters: bool = False,
+    include_reference_overlays: bool = False,
 ) -> str:
     """Hash of the render-relevant fields of the (filtered+capped) feed. Drives the
     re-render skip. Includes notes/summary/links/chapters so an enrichment change re-renders.
@@ -572,7 +573,11 @@ def feed_content_hash(
             e.transcript_synced,
             e.transcript_basis,
             sorted((e.links or {}).items()),
-            episode_public_chapters(e, include_generated=include_generated_chapters),
+            episode_public_chapters(
+                e,
+                include_generated=include_generated_chapters,
+                include_reference_overlays=include_reference_overlays,
+            ),
             e.generated_chapters,
             e.generated_chapters_spec_hash,
             e.chapters_basis,
@@ -1300,6 +1305,8 @@ def episode_to_record(ep: Episode) -> dict:
         "generated_agenda_candidates": ep.generated_agenda_candidates or None,
         "generated_chapters": ep.generated_chapters or None,
         "generated_chapters_spec_hash": ep.generated_chapters_spec_hash,
+        "reference_chapter_overlays": ep.reference_chapter_overlays or None,
+        "provider_chapter_titles": ep.provider_chapter_titles or None,
         "summary": ep.summary,
         "moments": {
             "summary_candidates": ep.moment_summary_candidates or None,
@@ -1347,6 +1354,8 @@ def episode_to_record(ep: Episode) -> dict:
             "url": ep.minutes_text_url,
             "attempts": ep.minutes_text_attempts,
             "last_attempt": ep.minutes_text_last_attempt,
+            "dead_url": ep.minutes_text_dead_url,
+            "miss": ep.minutes_text_miss or None,
         }
         if ep.minutes_text_url or ep.minutes_text_attempts
         else None,
@@ -1633,6 +1642,8 @@ def record_to_episode(rec: dict) -> Episode:
         minutes_text_url=minutes.get("url"),
         minutes_text_attempts=_coerce_non_negative_int(minutes.get("attempts")),
         minutes_text_last_attempt=minutes.get("last_attempt"),
+        minutes_text_dead_url=minutes.get("dead_url"),
+        minutes_text_miss=(minutes.get("miss") if isinstance(minutes.get("miss"), dict) else {}),
         minutes_votes_url=votes.get("url"),
         minutes_votes=votes.get("items") if isinstance(votes.get("items"), list) else [],
         minutes_roster_url=roster.get("url"),
@@ -1649,6 +1660,16 @@ def record_to_episode(rec: dict) -> Episode:
             rec.get("generated_chapters") if isinstance(rec.get("generated_chapters"), list) else []
         ),
         generated_chapters_spec_hash=rec.get("generated_chapters_spec_hash"),
+        reference_chapter_overlays=(
+            rec.get("reference_chapter_overlays")
+            if isinstance(rec.get("reference_chapter_overlays"), dict)
+            else {}
+        ),
+        provider_chapter_titles=(
+            rec.get("provider_chapter_titles")
+            if isinstance(rec.get("provider_chapter_titles"), dict)
+            else {}
+        ),
         provider_transcript=(
             rec.get("provider_transcript")
             if isinstance(rec.get("provider_transcript"), dict)
@@ -1836,6 +1857,8 @@ ARTIFACT_BLOCKS: frozenset[str] = frozenset(
         "generated_agenda_candidates",
         "generated_chapters",
         "generated_chapters_spec_hash",
+        "reference_chapter_overlays",
+        "provider_chapter_titles",
         "moments",
         "judging",
         "slides",
@@ -1856,6 +1879,7 @@ _LANE_OWNED_BLOCKS: dict[str, frozenset[str]] = {
             "audio",
             "media_availability",
             "agenda_text",
+            "reference_chapter_overlays",
             "agenda_backup",
             "minutes_text",
             "minutes_votes",
@@ -1896,6 +1920,9 @@ _LANE_OWNED_BLOCKS: dict[str, frozenset[str]] = {
             "generated_chapters_spec_hash",
         }
     ),
+    # review/62: provider chapter titles live in their own block, so this lane never rewrites
+    # the deterministic overlay the audio lane's agenda_text stage owns.
+    "chapter-titles": frozenset({"provider_chapter_titles"}),
 }
 
 _LANE_OWNED_STAGE_STATUS: dict[str, frozenset[str]] = {
@@ -1913,6 +1940,7 @@ _LANE_OWNED_STAGE_STATUS: dict[str, frozenset[str]] = {
     "chapter-agenda": frozenset({"chapter_agenda"}),
     "chapter-locator": frozenset({"chapter_locator", "generated_chapters"}),
     "chapter": frozenset({"chapter_agenda", "chapter_locator", "generated_chapters"}),
+    "chapter-titles": frozenset({"chapter_titles"}),
 }
 
 # The derived agenda-document ``links`` keys a maintenance reset (``scripts/reset_agenda_
@@ -2101,6 +2129,28 @@ def _preserve_remote_planning_if_better(
             rec.pop(key, None)
 
 
+def _preserve_remote_planning_if_audio_protected(
+    rec: dict, remote_rec: dict, protected: frozenset[str]
+) -> None:
+    """Keep remote's planning when this lane does not own audio.
+
+    The planning fields are produced only by the audio lane's ``chapters``/``timeline``/``remap``
+    stages (``stages.LANE_STAGES``), and the hosted audio is rendered from them, so they belong
+    with the audio block. A lane that does not own audio keeps remote's audio (``protected``), so
+    it must keep remote's planning too; otherwise its start-of-run snapshot regresses a fresh
+    re-plan while the matching fresh audio survives. Example: Dallas Landmark a1de3377, Nov 2026.
+    The moments lane read the source at 19:27 and pushed at 19:49, after the audio lane had
+    re-planned and rendered it. The stale decoded-basis plan outranked the fresh stream-sample
+    one under ``_preserve_remote_planning_if_better``, leaving the new 7249 s audio under the old
+    7490 s timeline, which the integrity audit then re-flagged every run. Same keep-when-remote-
+    has-it rule as the protected artifact blocks in ``merge_preserving_foreign``."""
+    if "audio" not in protected:
+        return
+    for key in PLANNING_FIELDS:
+        if key in remote_rec:
+            rec[key] = remote_rec[key]
+
+
 def _preserve_remote_served_duration_if_protected(
     rec: dict, remote_rec: dict, protected: frozenset[str]
 ) -> None:
@@ -2268,7 +2318,11 @@ def merge_preserving_foreign(
                 if block in remote_rec:
                     rec[block] = remote_rec[block]
             _preserve_remote_served_duration_if_protected(rec, remote_rec, protected)
+            # Rank guard first: when remote's plan is strictly better it also reconciles artifact
+            # blocks built on the old plan (e.g. a stale transcript yields to remote's). Copying
+            # remote's planning first would tie the ranks and skip that reconciliation.
             _preserve_remote_planning_if_better(rec, remote_rec, protected)
+            _preserve_remote_planning_if_audio_protected(rec, remote_rec, protected)
         merged[uid] = rec
     return merged
 
@@ -2403,6 +2457,12 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
         ep.generated_chapters_spec_hash = rec.get(
             "generated_chapters_spec_hash", ep.generated_chapters_spec_hash
         )
+        if "reference_chapter_overlays" in rec:
+            overlays = rec["reference_chapter_overlays"]
+            ep.reference_chapter_overlays = overlays if isinstance(overlays, dict) else {}
+        if "provider_chapter_titles" in rec:
+            titles = rec["provider_chapter_titles"]
+            ep.provider_chapter_titles = titles if isinstance(titles, dict) else {}
         ep.judging = rec.get("judging") if isinstance(rec.get("judging"), dict) else ep.judging
         ep.slides = rec.get("slides") if isinstance(rec.get("slides"), dict) else ep.slides
         ep.tags = rec.get("tags") or ep.tags

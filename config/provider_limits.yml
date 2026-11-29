@@ -1053,6 +1053,14 @@ routes:
     rpd: 200
     hard_input_ceiling: 249027
     free: true
+    # review/62 (GH#2859): used only by the chapter-titles lane, which sets "off". The Kilo gateway
+    # honors this switch on the Nemotron 3 Ultra leg (verified 2026-11-15, review/58 §12.5); on
+    # this leg it is UNVERIFIED (2026-11-29: the local Kilo key was rejected). If ignored, the
+    # model reasons and returns an empty or late answer, which fails validation and goes to the
+    # next model; nothing unvalidated is served.
+    reasoning_controls:
+      "off":  # quoted: bare `off` is YAML's boolean false
+        reasoning_effort: "none"
     input_per_token: 0.0
     output_per_token: 0.0
     observed_on: "2026-10-31"
@@ -1102,6 +1110,13 @@ routes:
     free: true
     observed_on: "2026-10-17"
     observed_input_ceiling: 249027
+    # Verified 2026-11-29 (review/62 §11): `reasoning_effort: "none"` returned 0 reasoning tokens
+    # and valid JSON on 2 of 2 real title prompts; with no switch the model spent its whole
+    # 1,200-token budget reasoning and returned nothing. `chat_template_kwargs` is ignored here.
+    # Only the chapter-titles lane sets "off"; other lanes are unchanged.
+    reasoning_controls:
+      "off":  # quoted: bare `off` is YAML's boolean false
+        reasoning_effort: "none"
     input_per_token: 0.0
     output_per_token: 0.0
 
@@ -1212,6 +1227,13 @@ routes:
     rpm: 4
     concurrency: 4
     free: true
+    # Verified 2026-11-28 (review/62 §11): `chat_template_kwargs.enable_thinking: false` returned
+    # no reasoning; `reasoning_effort: "low"` still filled the budget. Only the chapter-titles
+    # lane sets "off"; other lanes are unchanged.
+    reasoning_controls:
+      "off":  # quoted: bare `off` is YAML's boolean false
+        chat_template_kwargs:
+          enable_thinking: false
     input_per_token: 0.0
     output_per_token: 0.0
     observed_on: "2026-10-17"
@@ -1844,6 +1866,12 @@ routes:
     rpm: 1
     concurrency: 1
     free: true
+    # Verified 2026-11-29 (review/62 §11): `reasoning_effort: "low"` answered with 9 reasoning
+    # tokens; the default reasons for minutes and `enable_thinking: false` timed out (HTTP 504).
+    # Only the chapter-titles lane sets "low".
+    reasoning_controls:
+      low:
+        reasoning_effort: "low"
     response_timeout_seconds: 720
     output_context_limit: 4096
   # Added on the stored test result from 2026-11-18: today's re-check was rate-limited (HTTP 429
@@ -1894,3 +1922,26 @@ routes:
     free: true
     response_timeout_seconds: 720
     output_context_limit: 4080
+  # Input cap evidence: 127473 provider-counted input tokens admitted; 116 output tokens
+  # generated in the same request (control input:v2).
+  # The hard_input_ceiling is the admitted input lower bound; the estimated rejection is not
+  # used as a cap.
+  # Provider/catalog input_context_limit claim: 1048576; source:
+  # https://generativelanguage.googleapis.com/v1beta/models. Operational context is at least the
+  # empirically observed input plus generated output.
+  # Output context: configured value 65536 is sourced from the provider catalog and is subject
+  # to this PR's review.
+  - route_id: gemini_gemini_flash_lite_latest
+    model: gemini/gemini-flash-lite-latest
+    provider: gemini
+    upstream_model: gemini-flash-lite-latest
+    account_id: project_primary
+    input_context_limit: 1048576
+    hard_input_ceiling: 127473
+    structured_output_method: json_schema
+    structured_output_verified_on: '2026-11-28'
+    rpm: 1
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    output_context_limit: 65536
