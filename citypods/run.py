@@ -1263,6 +1263,7 @@ def _process_city(
     defaults = site_config.get("defaults", {}) if isinstance(site_config, dict) else {}
     meeting_pages_enabled = bool(defaults.get("meeting_pages", True))
     include_generated_chapters = bool(site_config.get("generated_chapters_enabled", False))
+    include_reference_overlays = bool(site_config.get("reference_chapter_overlays_enabled", False))
 
     # feed_content_hash drives the re-render skip: hash the render-relevant fields + build
     # fingerprint. Unchanged + outputs present -> skip the (re-)render entirely. (Audio is a
@@ -1271,6 +1272,7 @@ def _process_city(
         feed_eps,
         fingerprint,
         include_generated_chapters=include_generated_chapters,
+        include_reference_overlays=include_reference_overlays,
     )
     new_entry = {"content_hash": content_hash}
     cache_entry = cache.get(city.slug)
@@ -1296,6 +1298,7 @@ def _process_city(
                 site_config,
                 page_cache,
                 include_generated_chapters=include_generated_chapters,
+                include_reference_overlays=include_reference_overlays,
             )
             new_entry["meeting_pages"] = rendered_page_cache
             meeting_outputs_changed = rendered_page_cache != page_cache
@@ -1359,6 +1362,7 @@ def _process_city(
             else feed_eps,
             base_url,
             include_generated_chapters=include_generated_chapters,
+            include_reference_overlays=include_reference_overlays,
         )
         # A valid selection must replace stale alternate items even without playable audio.
         if has_audio or selection_hash is not None or visibility_hash is not None:
@@ -3604,6 +3608,9 @@ def _build_impl(
         ffmpeg=ffmpeg,
         max_kbps=max_kbps,
         dry_run=dry_run,
+        reference_chapter_overlays_enabled=bool(
+            site_config.get("reference_chapter_overlays_enabled", False)
+        ),
         compute_backend=compute_backend,
         tag_backend=tag_backend,
         moment_backend=moment_backend,
@@ -4614,6 +4621,7 @@ def _write_chapter_sidecars(
     base_url: str,
     *,
     include_generated_chapters: bool = False,
+    include_reference_overlays: bool = False,
 ) -> None:
     """Write each chaptered episode's Podcasting 2.0 chapters JSON to
     ``<slug>/chapters/<uid>.json`` (referenced by ``<podcast:chapters>``), and prune sidecars
@@ -4626,7 +4634,11 @@ def _write_chapter_sidecars(
             wanted.add(f"{ep.uid}.json")
             chap_dir.mkdir(parents=True, exist_ok=True)
             (chap_dir / f"{ep.uid}.json").write_text(
-                chapters_json(ep, include_generated=include_generated_chapters)
+                chapters_json(
+                    ep,
+                    include_generated=include_generated_chapters,
+                    include_reference_overlays=include_reference_overlays,
+                )
             )
     if chap_dir.exists():
         for stale in chap_dir.glob("*.json"):
@@ -4693,6 +4705,7 @@ def _write_meeting_pages(
     page_cache: dict,
     *,
     include_generated_chapters: bool = False,
+    include_reference_overlays: bool = False,
 ) -> dict:
     """Render retained meeting pages whose per-episode hashes or outputs changed."""
     pages_cache = dict(page_cache or {})
@@ -4716,6 +4729,7 @@ def _write_meeting_pages(
             base_url.rstrip("/"),
             site_config.get("github_repo"),
             include_generated_chapters,
+            *([ep.reference_chapter_overlays] if include_reference_overlays else []),
         ]
         page_hash = hashlib.sha256(
             json.dumps([meeting_page_hash(ep), page_context], separators=(",", ":")).encode()
@@ -4731,6 +4745,7 @@ def _write_meeting_pages(
                 base_url,
                 site_config=site_config,
                 include_generated_chapters=include_generated_chapters,
+                include_reference_overlays=include_reference_overlays,
             )
         )
         pages_cache[ep.uid] = page_hash

@@ -549,6 +549,7 @@ def feed_content_hash(
     fingerprint: str,
     *,
     include_generated_chapters: bool = False,
+    include_reference_overlays: bool = False,
 ) -> str:
     """Hash of the render-relevant fields of the (filtered+capped) feed. Drives the
     re-render skip. Includes notes/summary/links/chapters so an enrichment change re-renders.
@@ -572,7 +573,11 @@ def feed_content_hash(
             e.transcript_synced,
             e.transcript_basis,
             sorted((e.links or {}).items()),
-            episode_public_chapters(e, include_generated=include_generated_chapters),
+            episode_public_chapters(
+                e,
+                include_generated=include_generated_chapters,
+                include_reference_overlays=include_reference_overlays,
+            ),
             e.generated_chapters,
             e.generated_chapters_spec_hash,
             e.chapters_basis,
@@ -1300,6 +1305,7 @@ def episode_to_record(ep: Episode) -> dict:
         "generated_agenda_candidates": ep.generated_agenda_candidates or None,
         "generated_chapters": ep.generated_chapters or None,
         "generated_chapters_spec_hash": ep.generated_chapters_spec_hash,
+        "reference_chapter_overlays": ep.reference_chapter_overlays or None,
         "summary": ep.summary,
         "moments": {
             "summary_candidates": ep.moment_summary_candidates or None,
@@ -1653,6 +1659,11 @@ def record_to_episode(rec: dict) -> Episode:
             rec.get("generated_chapters") if isinstance(rec.get("generated_chapters"), list) else []
         ),
         generated_chapters_spec_hash=rec.get("generated_chapters_spec_hash"),
+        reference_chapter_overlays=(
+            rec.get("reference_chapter_overlays")
+            if isinstance(rec.get("reference_chapter_overlays"), dict)
+            else {}
+        ),
         provider_transcript=(
             rec.get("provider_transcript")
             if isinstance(rec.get("provider_transcript"), dict)
@@ -1840,6 +1851,7 @@ ARTIFACT_BLOCKS: frozenset[str] = frozenset(
         "generated_agenda_candidates",
         "generated_chapters",
         "generated_chapters_spec_hash",
+        "reference_chapter_overlays",
         "moments",
         "judging",
         "slides",
@@ -1860,6 +1872,7 @@ _LANE_OWNED_BLOCKS: dict[str, frozenset[str]] = {
             "audio",
             "media_availability",
             "agenda_text",
+            "reference_chapter_overlays",
             "agenda_backup",
             "minutes_text",
             "minutes_votes",
@@ -2433,6 +2446,9 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
         ep.generated_chapters_spec_hash = rec.get(
             "generated_chapters_spec_hash", ep.generated_chapters_spec_hash
         )
+        if "reference_chapter_overlays" in rec:
+            overlays = rec["reference_chapter_overlays"]
+            ep.reference_chapter_overlays = overlays if isinstance(overlays, dict) else {}
         ep.judging = rec.get("judging") if isinstance(rec.get("judging"), dict) else ep.judging
         ep.slides = rec.get("slides") if isinstance(rec.get("slides"), dict) else ep.slides
         ep.tags = rec.get("tags") or ep.tags

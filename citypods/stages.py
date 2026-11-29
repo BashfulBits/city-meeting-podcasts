@@ -307,6 +307,7 @@ class StageContext:
     ffmpeg: object
     max_kbps: int
     dry_run: bool
+    reference_chapter_overlays_enabled: bool = False
     # GPU/ASR execution backend (H13). The pluggable seam ``TranscriptStage`` routes inference
     # through — ``local`` (in-process faster-whisper/WhisperX) by default; H14 swaps in the
     # Modal/Beam dispatch adapters here with no stage change. None ⇒ build an in-process
@@ -4463,6 +4464,7 @@ class AgendaTextStage:
                         ep.links.pop("agenda_backup_artifact", None)
                         ep.links.pop("agenda_backup_artifact_key", None)
                         ep.agenda_backup_url = None
+                        ep.reference_chapter_overlays = {}
                     continue
                 ep.agenda_text_url = selected_url
                 ep.agenda_text_quality = quality
@@ -4487,11 +4489,19 @@ class AgendaTextStage:
                     flush=True,
                 )
                 if agenda_artifact_url:
+                    agenda_key = _document_key(src_key, ep.uid or ep.guid, "agenda", text.encode())
+                    if agenda_key != (ep.links or {}).get("agenda_text_artifact_key"):
+                        ep.reference_chapter_overlays = {}
+                    if (
+                        ctx.reference_chapter_overlays_enabled
+                        and assessment.eligibility == "agenda"
+                    ):
+                        from citypods.reference_chapters import build_reference_overlays
+
+                        ep.reference_chapter_overlays = build_reference_overlays(ep, text)
                     ep.links = dict(ep.links or {})
                     ep.links["agenda_text_artifact"] = agenda_artifact_url
-                    ep.links["agenda_text_artifact_key"] = _document_key(
-                        src_key, ep.uid or ep.guid, "agenda", text.encode()
-                    )
+                    ep.links["agenda_text_artifact_key"] = agenda_key
                 # Preserve a provider-supplied canonical link.  Otherwise retain the first
                 # agenda-discovered minutes URL as a derived candidate for the previous meeting.
                 if links:

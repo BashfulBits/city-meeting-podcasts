@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import html
 import json
 import re
 import sys
@@ -60,6 +59,7 @@ from citypods.chapter_jobs import (  # noqa: E402
 from citypods.chapter_titles import recover_agenda_item_extractor_response  # noqa: E402
 from citypods.compute.base import JobResult  # noqa: E402
 from citypods.compute.llm import LLMStructuredOutputError  # noqa: E402
+from citypods.reference_chapters import reference_match  # noqa: E402
 
 EVAL_DIR = REPO_ROOT / "evals" / "chapter-agenda"
 # `main` is the set results and repairs were studied on; `holdout` is never inspected while a
@@ -77,20 +77,6 @@ def _load(name: str, split: str = "main") -> dict[str, Any]:
     return json.loads((SPLIT_DIRS[split] / name).read_text(encoding="utf-8"))
 
 
-# A provider chapter titled only by its agenda position ("Item 3A", "Items 3A - 3C", "Item 16
-# (Part 1 of 2)"): 19% of main-set and 13% of holdout chapters. Text similarity cannot match these
-# to an item titled "Approve minutes of April 2", so they are matched by reference instead.
-# Separators never overlap the reference characters (linear matching, no ReDoS): `,` and `&` are
-# not reference characters, and a word or dash separator needs surrounding whitespace, which a
-# reference cannot contain. An unspaced dash stays inside one reference (`3A-3C`, `Z-24-17`).
-_REFERENCE_CHAPTER_RE = re.compile(
-    r"^\s*(?:agenda\s+)?items?\s*#?\s*"
-    r"(?P<refs>[\w.\-–]+(?:(?:\s*[,&]\s*|\s+(?:and|to|-|–)\s+)[\w.\-–]+)*)"
-    r"\s*(?:\(part \d+ of \d+\))?\s*$",
-    re.IGNORECASE,
-)
-
-
 def _reference_key(value: str) -> str:
     value = re.sub(r"^\s*(?:agenda\s+)?items?\s*#?\s*", "", value, flags=re.IGNORECASE)
     return re.sub(r"[^0-9a-z]", "", value.casefold())
@@ -99,7 +85,7 @@ def _reference_key(value: str) -> str:
 def _chapter_first_reference(title: str) -> str | None:
     """The reference a position-only chapter starts at (`Items 3A - 3C` -> `3a`), else None."""
     # Some stored provider titles carry an escaped ampersand ("Items 1 \\u0026 2").
-    match = _REFERENCE_CHAPTER_RE.match(html.unescape(title.replace("\\u0026", "&")))
+    match = reference_match(title)
     if not match:
         return None
     refs = match["refs"].strip()

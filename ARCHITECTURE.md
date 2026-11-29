@@ -2529,3 +2529,11 @@ Terminal dispatch failure markers may include bounded, text-free outcome, status
 attempt diagnostics. Exhausted tag-marker resets archive the previous marker and assign a fresh
 retry generation, so existing completed artifacts remain valid and a reset cannot replay a failed
 Worker idempotency key. Deploy both the producer and dispatcher before applying such a reset.
+
+Reference-only provider chapter candidates are generated offline by
+`citypods/reference_chapters.py` using agenda outline markers. A separately persisted mapping keyed
+by provider chapter identity can be projected by `episode_public_chapters` only with its explicit
+`reference_chapter_overlays_enabled` site setting; it defaults off. Provider chapter data remains
+canonical. When enabled, newly extracted accepted agenda text builds candidates in the audio lane;
+reused artifacts are not reprocessed. Candidate uniqueness is not
+precision; independent review is required before activation. No pipeline backfill is triggered.

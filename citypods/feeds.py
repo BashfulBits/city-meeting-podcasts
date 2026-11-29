@@ -163,14 +163,20 @@ def episode_notes_html(ep: Episode) -> str:
     return "".join(parts).replace("]]>", "]]&gt;")
 
 
-def chapters_json(ep: Episode, *, include_generated: bool = False) -> str:
+def chapters_json(
+    ep: Episode, *, include_generated: bool = False, include_reference_overlays: bool = False
+) -> str:
     """Render an episode's chapters as a Podcasting 2.0 chapters document (the JSON a
     ``<podcast:chapters>`` URL points to).
 
     Video slides (review/61) merge in as ``img`` on a matching agenda chapter or as extra
     ``"toc": false`` entries; an episode without slides renders exactly as before."""
     public = sorted(
-        episode_public_chapters(ep, include_generated=include_generated),
+        episode_public_chapters(
+            ep,
+            include_generated=include_generated,
+            include_reference_overlays=include_reference_overlays,
+        ),
         key=lambda c: float(c.get("start", 0)),
     )
     slides = episode_served_slides(ep)

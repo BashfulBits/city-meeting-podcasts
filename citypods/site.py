@@ -321,6 +321,7 @@ def render_meeting_page(
     *,
     site_config: dict | None = None,
     include_generated_chapters: bool = False,
+    include_reference_overlays: bool = False,
 ) -> str:
     """Render one stable meeting permalink with media, metadata, chapters, and transcript UI."""
     site = base_url.rstrip("/")
@@ -353,6 +354,7 @@ def render_meeting_page(
                 ep,
                 include_generated=include_generated_chapters,
                 with_source_index=True,
+                include_reference_overlays=include_reference_overlays,
             )
         )
     ]
