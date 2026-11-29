@@ -206,6 +206,7 @@ export class MeasureDO extends LLMSchedulerDO {
       }
     }
     out.prune_w = this._measurePrune(now);
+    if (ids.size < n || failed.length < n) return { error: "incomplete_run", failed_jobs: failed.length, expected: n };
     return summarize(out, n);
   }
 
