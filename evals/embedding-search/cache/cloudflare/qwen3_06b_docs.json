@@ -1,0 +1,20 @@
+{
+  "status": 400,
+  "error": {
+    "errors": [
+      {
+        "message": "AiError: AiError: input too big (b7afe0d5-cf2d-4a64-bc2e-71d493deaae2)",
+        "code": 3030
+      }
+    ],
+    "success": false,
+    "result": {},
+    "messages": []
+  },
+  "latencies_s": [
+    4.154,
+    2.888,
+    4.297,
+    2.962
+  ]
+}
