@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 61,
+    "routes_count": 62,
     "providers_count": 13,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
@@ -3334,6 +3334,54 @@
       "structured_output_schema_strip_keys": [],
       "request_params": null,
       "reasoning_controls": null
+    },
+    "gemini_gemini_4_hydrogen": {
+      "route_id": "gemini_gemini_4_hydrogen",
+      "stream_response": null,
+      "ai_gateway_max_attempts": null,
+      "model": "gemini/gemini-4-hydrogen",
+      "provider": "gemini",
+      "upstream_model": "gemini-4-hydrogen",
+      "input_context_limit": 1048576,
+      "output_context_limit": 65536,
+      "hard_input_ceiling": 16304,
+      "hard_input_ceiling_tolerance": null,
+      "response_timeout_seconds": 720,
+      "input_token_ratio": null,
+      "account_id": "project_primary",
+      "rpm": 1,
+      "rpd": null,
+      "tpd": null,
+      "tpm": null,
+      "concurrency": 1,
+      "request_start_margin_seconds": null,
+      "tpm_window_margin_seconds": null,
+      "free": true,
+      "input_per_token": null,
+      "output_per_token": null,
+      "pricing": null,
+      "reset_timezone": null,
+      "observed_on": null,
+      "observed_rpm": null,
+      "observed_burst": null,
+      "observed_input_ceiling": null,
+      "observed_recovery_seconds": null,
+      "retry_after_trustworthy": null,
+      "upstream_429_default": null,
+      "tier": null,
+      "api_shape": null,
+      "request_path": null,
+      "api_base": null,
+      "ai_gateway_slug": null,
+      "ai_gateway_chat_path": null,
+      "chat_path": null,
+      "yields_to": null,
+      "structured_output_method": "json_schema",
+      "structured_output_response_format": "json_schema",
+      "structured_output_include_schema_in_prompt": false,
+      "structured_output_schema_strip_keys": [],
+      "request_params": null,
+      "reasoning_controls": null
     }
   },
   "model_routes_map": {
@@ -3469,6 +3517,9 @@
     ],
     "gemini/gemini-flash-lite-latest": [
       "gemini_gemini_flash_lite_latest"
+    ],
+    "gemini/gemini-4-hydrogen": [
+      "gemini_gemini_4_hydrogen"
     ]
   },
   "model_aliases": {
@@ -3581,7 +3632,9 @@
     "stepfun-ai/step-5-preview": "stepfun-ai/step-5-preview",
     "nvidia/stepfun-ai/step-5-preview": "stepfun-ai/step-5-preview",
     "gemini-flash-lite-latest": "gemini/gemini-flash-lite-latest",
-    "gemini/gemini-flash-lite-latest": "gemini/gemini-flash-lite-latest"
+    "gemini/gemini-flash-lite-latest": "gemini/gemini-flash-lite-latest",
+    "gemini-4-hydrogen": "gemini/gemini-4-hydrogen",
+    "gemini/gemini-4-hydrogen": "gemini/gemini-4-hydrogen"
   },
   "model_routing": {
     "gemini/gemini-3.7-flash": [
