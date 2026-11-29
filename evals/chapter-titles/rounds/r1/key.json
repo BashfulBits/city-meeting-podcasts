@@ -1,0 +1,311 @@
+{
+ "round": "r1",
+ "key": {
+  "bb3b621d230b9812:10|51b77c5e": [
+   "provider"
+  ],
+  "bb3b621d230b9812:10|77cf2173": [
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)"
+  ],
+  "bb3b621d230b9812:10|9e726093": [
+   "b|particle-ai/particle-1"
+  ],
+  "bb3b621d230b9812:10|87d01887": [
+   "d|particle-ai/particle-1"
+  ],
+  "997bce026fa0627f:2|f83b0859": [
+   "provider"
+  ],
+  "997bce026fa0627f:2|15dfff06": [
+   "b|particle-ai/particle-1",
+   "d|particle-ai/particle-1"
+  ],
+  "997bce026fa0627f:3|fbe18477": [
+   "provider"
+  ],
+  "997bce026fa0627f:3|0aee6f7d": [
+   "b|particle-ai/particle-1"
+  ],
+  "997bce026fa0627f:3|88e0fa70": [
+   "d|particle-ai/particle-1"
+  ],
+  "997bce026fa0627f:4|8392543c": [
+   "provider"
+  ],
+  "997bce026fa0627f:4|5741ea35": [
+   "d|particle-ai/particle-1",
+   "b|particle-ai/particle-1"
+  ],
+  "252c2597998bb230:4|af1e0fa3": [
+   "provider",
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)",
+   "d|particle-ai/particle-1"
+  ],
+  "252c2597998bb230:9|8075c84c": [
+   "provider"
+  ],
+  "252c2597998bb230:9|3d8163f6": [
+   "b|particle-ai/particle-1"
+  ],
+  "252c2597998bb230:9|9998fc30": [
+   "d|particle-ai/particle-1"
+  ],
+  "252c2597998bb230:40|66004adf": [
+   "provider"
+  ],
+  "252c2597998bb230:40|28f91a7a": [
+   "b|particle-ai/particle-1"
+  ],
+  "252c2597998bb230:40|e0f7b5a4": [
+   "d|particle-ai/particle-1"
+  ],
+  "de9ee374c48d8d82:11|276b39d7": [
+   "provider"
+  ],
+  "de9ee374c48d8d82:11|bce5e57c": [
+   "c|particle-ai/particle-1"
+  ],
+  "de9ee374c48d8d82:11|87725d9b": [
+   "b|particle-ai/particle-1"
+  ],
+  "de9ee374c48d8d82:11|944e6360": [
+   "d|particle-ai/particle-1"
+  ],
+  "de9ee374c48d8d82:12|41489505": [
+   "provider"
+  ],
+  "de9ee374c48d8d82:12|dd12ee4a": [
+   "c|particle-ai/particle-1"
+  ],
+  "de9ee374c48d8d82:12|c7abdb31": [
+   "b|particle-ai/particle-1"
+  ],
+  "de9ee374c48d8d82:12|78c222ec": [
+   "d|particle-ai/particle-1"
+  ],
+  "de9ee374c48d8d82:26|fead4368": [
+   "provider"
+  ],
+  "de9ee374c48d8d82:26|7ae7ff5c": [
+   "c|particle-ai/particle-1"
+  ],
+  "de9ee374c48d8d82:26|74bfce4a": [
+   "b|particle-ai/particle-1"
+  ],
+  "de9ee374c48d8d82:26|51b3d879": [
+   "d|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:17|3d020625": [
+   "provider"
+  ],
+  "108daa44c7343cd7:17|68de4dc8": [
+   "c|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:17|21528b9a": [
+   "b|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:17|3f951e66": [
+   "d|particle-ai/particle-1"
+  ],
+  "a9430cb8fe723c02:13|59b5b6ed": [
+   "provider"
+  ],
+  "a9430cb8fe723c02:13|1692b6e6": [
+   "c|particle-ai/particle-1"
+  ],
+  "a9430cb8fe723c02:13|377c9b85": [
+   "b|particle-ai/particle-1"
+  ],
+  "a9430cb8fe723c02:13|eb146b87": [
+   "d|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:7|fb96b437": [
+   "provider"
+  ],
+  "108daa44c7343cd7:7|30af0a86": [
+   "c|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:7|9bf29fa4": [
+   "b|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:7|cbacafe6": [
+   "d|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:6|19c0c39b": [
+   "provider"
+  ],
+  "108daa44c7343cd7:6|714df0d7": [
+   "c|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:6|c0202b64": [
+   "b|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:6|95d78c4c": [
+   "d|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:18|9ca1d01f": [
+   "provider"
+  ],
+  "108daa44c7343cd7:18|32b1481a": [
+   "c|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:18|fcfc8c00": [
+   "b|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:18|5fe96d6e": [
+   "d|particle-ai/particle-1"
+  ],
+  "a3f4ee581555ebda:5|a4d8a836": [
+   "provider"
+  ],
+  "a3f4ee581555ebda:5|c2fe4ad4": [
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)"
+  ],
+  "a3f4ee581555ebda:5|5f7062a5": [
+   "b|particle-ai/particle-1"
+  ],
+  "a3f4ee581555ebda:5|4ead5bb6": [
+   "d|particle-ai/particle-1"
+  ],
+  "bb3b621d230b9812:18|adbd6327": [
+   "provider"
+  ],
+  "bb3b621d230b9812:18|6258410a": [
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)"
+  ],
+  "bb3b621d230b9812:18|b9e984ea": [
+   "b|particle-ai/particle-1"
+  ],
+  "bb3b621d230b9812:18|389aa7a6": [
+   "d|particle-ai/particle-1"
+  ],
+  "1c15d85a1dc9184d:11|d1183c06": [
+   "provider"
+  ],
+  "1c15d85a1dc9184d:11|cdc0c4aa": [
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)"
+  ],
+  "1c15d85a1dc9184d:11|e47caa79": [
+   "b|particle-ai/particle-1"
+  ],
+  "1c15d85a1dc9184d:11|5282f2c2": [
+   "d|particle-ai/particle-1"
+  ],
+  "fddc80c2f5479eb8:7|7e381cf1": [
+   "provider"
+  ],
+  "fddc80c2f5479eb8:7|ccd5ff55": [
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)"
+  ],
+  "fddc80c2f5479eb8:7|b41866d8": [
+   "b|particle-ai/particle-1"
+  ],
+  "fddc80c2f5479eb8:7|3e823ebb": [
+   "d|particle-ai/particle-1"
+  ],
+  "fab77c1ac37c4f14:3|2a578b83": [
+   "provider"
+  ],
+  "fab77c1ac37c4f14:3|6468a84d": [
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)"
+  ],
+  "fab77c1ac37c4f14:3|be70bdd3": [
+   "b|particle-ai/particle-1"
+  ],
+  "fab77c1ac37c4f14:3|ebe5abc5": [
+   "d|particle-ai/particle-1"
+  ],
+  "fc9aeb11830c73f9:8|a835abb6": [
+   "provider"
+  ],
+  "fc9aeb11830c73f9:8|a7691735": [
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)"
+  ],
+  "fc9aeb11830c73f9:8|66b71316": [
+   "b|particle-ai/particle-1"
+  ],
+  "fc9aeb11830c73f9:8|ac36da84": [
+   "d|particle-ai/particle-1"
+  ],
+  "6a7d36c378b3a842:5|df61c58d": [
+   "provider"
+  ],
+  "6a7d36c378b3a842:5|9e59c139": [
+   "b|particle-ai/particle-1"
+  ],
+  "6a7d36c378b3a842:5|249354f0": [
+   "d|particle-ai/particle-1"
+  ],
+  "fc9aeb11830c73f9:17|a2137762": [
+   "provider"
+  ],
+  "fc9aeb11830c73f9:12|726ca598": [
+   "provider"
+  ],
+  "fc9aeb11830c73f9:12|728bff1c": [
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)"
+  ],
+  "fc9aeb11830c73f9:12|132b80ae": [
+   "b|particle-ai/particle-1"
+  ],
+  "fc9aeb11830c73f9:12|dcd0b0ff": [
+   "d|particle-ai/particle-1"
+  ],
+  "bb3b621d230b9812:2|f8504a27": [
+   "provider"
+  ],
+  "bb3b621d230b9812:2|674ef6a7": [
+   "b|particle-ai/particle-1",
+   "d|particle-ai/particle-1"
+  ],
+  "fab77c1ac37c4f14:6|477fafe9": [
+   "provider"
+  ],
+  "fab77c1ac37c4f14:6|2171aba3": [
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)"
+  ],
+  "fab77c1ac37c4f14:6|a64f9c8c": [
+   "b|particle-ai/particle-1"
+  ],
+  "bc168d331040c7a7:2|278d36d1": [
+   "provider"
+  ],
+  "bc168d331040c7a7:2|8c556689": [
+   "d|particle-ai/particle-1"
+  ],
+  "bc168d331040c7a7:2|e053c35a": [
+   "b|particle-ai/particle-1"
+  ],
+  "1c15d85a1dc9184d:10|18d77bea": [
+   "provider"
+  ],
+  "1c15d85a1dc9184d:10|6735e005": [
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)"
+  ],
+  "1c15d85a1dc9184d:10|e734ecf3": [
+   "b|particle-ai/particle-1"
+  ],
+  "1c15d85a1dc9184d:10|afedea7c": [
+   "d|particle-ai/particle-1"
+  ],
+  "fddc80c2f5479eb8:12|84eefdfc": [
+   "provider"
+  ],
+  "fddc80c2f5479eb8:12|4a4c239b": [
+   "d|particle-ai/particle-1",
+   "b|particle-ai/particle-1"
+  ],
+  "cde6cca8adf956cf:11|3e939301": [
+   "provider"
+  ],
+  "cde6cca8adf956cf:11|e6382cc4": [
+   "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)"
+  ],
+  "cde6cca8adf956cf:11|4b5bf5d4": [
+   "d|particle-ai/particle-1"
+  ],
+  "cde6cca8adf956cf:11|56bc35c9": [
+   "b|particle-ai/particle-1"
+  ]
+ }
+}

@@ -1,0 +1,1639 @@
+{
+ "variant": "a",
+ "model": "nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)",
+ "source_results": "2026-11-15-nemotron-reasoning.json",
+ "run_at": "2026-11-29T01:11:07+00:00",
+ "candidates": {
+  "1c15d85a1dc9184d:0": {
+   "match": "item",
+   "line_start": 63,
+   "line_end": 66,
+   "evidence_quote": "CALL TO ORDER",
+   "short_title": "Call to Order",
+   "standard_title": "Call to Order",
+   "crosswalk": "strong"
+  },
+  "1c15d85a1dc9184d:1": {
+   "match": "item",
+   "line_start": 90,
+   "line_end": 93,
+   "evidence_quote": "3. Consider and take appropriate action regarding the following: \n    \n  A. Outdoor burning in the unincorporated areas of Travis County \n  B. County response to natural disaster or other emergencies, including but \nnot limited to necessary measures and actions related to Travis County’s \nresponse, operations, policies, emergency assistance, agreements, and \nmeasures necessary to preserve public health and safety and \nrehabilitation of property, and applicable orders, declarations or \nresolutions, and authorization for expenditure of funds and contracts \nrelated to disaster response and recovery efforts \n(Judge Brown)",
+   "short_title": "Consider and take appropriate action regarding outdoor burning in unincorporated areas and county emergency response",
+   "standard_title": "Consider and take appropriate action regarding outdoor burning in unincorporated areas and county emergency response",
+   "crosswalk": "strong"
+  },
+  "1c15d85a1dc9184d:2": {
+   "match": "item",
+   "line_start": 90,
+   "line_end": 93,
+   "evidence_quote": "3. Consider and take appropriate action regarding the following: \n    \n  A. Outdoor burning in the unincorporated areas of Travis County \n  B. County response to natural disaster or other emergencies, including but \nnot limited to necessary measures and actions related to Travis County’s \nresponse, operations, policies, emergency assistance, agreements, and \nmeasures necessary to preserve public health and safety and \nrehabilitation of property, and applicable orders, declarations or \nresolutions, and authorization for expenditure of funds and contracts \nrelated to disaster response and recovery efforts \n(Judge Brown)",
+   "short_title": "Consider and take appropriate action regarding outdoor burning in unincorporated areas and county emergency response",
+   "standard_title": "Consider and take appropriate action regarding outdoor burning in unincorporated areas and county emergency response",
+   "crosswalk": "strong"
+  },
+  "1c15d85a1dc9184d:3": {
+   "match": "item",
+   "line_start": 85,
+   "line_end": 88,
+   "evidence_quote": "2. Approve payment of claims by the County Treasurer. (Judge Brown)",
+   "short_title": "Approve payment of claims by the County Treasurer",
+   "standard_title": "Approve payment of claims by the County Treasurer",
+   "crosswalk": "strong"
+  },
+  "1c15d85a1dc9184d:4": {
+   "match": "item",
+   "line_start": 332,
+   "line_end": 335,
+   "evidence_quote": "34. Consider and take appropriate action to approve the allocation of office space at \nthe Travis County Administration Building, 700 Lavaca, Austin, Texas 78701 as \nfollows: \n    \n  A. Commissioner of Precinct 1 to move from Suite 2.200 on the 2nd floor \nand be allocated space in Suite 1510 on the 15th floor \n  B. Commissioner of Precinct 4 to move from Suite 1510 on the 15th floor \nand be allocated space in Suite 2.200 on the 2nd floor \n(Judge Brown & Commissioner Traviliion)",
+   "short_title": "Approve allocation of office space at Travis County Administration Building for Commissioner Precinct 1 and Precinct 4 moves",
+   "standard_title": "Approve allocation of office space at Travis County Administration Building for Commissioner Precinct 1 and Precinct 4 moves",
+   "crosswalk": "strong"
+  },
+  "1c15d85a1dc9184d:8": {
+   "match": "item",
+   "line_start": 225,
+   "line_end": 228,
+   "evidence_quote": "16. Receive briefing from PBO as directed by Commissioners Court on potential \noptions for changes to Longevity Pay for Fiscal Year 2027. (Commissioner \nShea)",
+   "short_title": "Receive briefing from PBO on potential changes to Longevity Pay for FY2027",
+   "standard_title": "Receive briefing from PBO on potential changes to Longevity Pay for FY2027",
+   "crosswalk": "strong"
+  },
+  "1c15d85a1dc9184d:9": {
+   "match": "item",
+   "line_start": 229,
+   "line_end": 232,
+   "evidence_quote": "17. Consider and take appropriate action on the draft Travis County Foreign Trade \nZone Policy and Guidelines for Consideration of Requests for Support for site \nactivation. (Judge Brown)",
+   "short_title": "Consider draft Travis County Foreign Trade Zone Policy and Guidelines",
+   "standard_title": "Consider draft Travis County Foreign Trade Zone Policy and Guidelines",
+   "crosswalk": "strong"
+  },
+  "1c15d85a1dc9184d:10": {
+   "match": "item",
+   "line_start": 391,
+   "line_end": 394,
+   "evidence_quote": "41. Receive update on IJPA County Executive Recruitment in executive session.1&3 \n(Commissioner Travillion)",
+   "short_title": "Executive Session: Receive update on IJPA County Executive Recruitment",
+   "standard_title": "Executive Session: Receive update on IJPA County Executive Recruitment",
+   "crosswalk": "strong"
+  },
+  "1c15d85a1dc9184d:11": {
+   "match": "item",
+   "line_start": 79,
+   "line_end": 82,
+   "evidence_quote": "1. Approve a proclamation honoring Commissioner Margaret Gómez for her \nextraordinary service to Travis County. (Judge Brown)",
+   "short_title": "Approve proclamation honoring Commissioner Margaret Gómez for her extraordinary service to Travis County",
+   "standard_title": "Approve proclamation honoring Commissioner Margaret Gómez for her extraordinary service to Travis County",
+   "crosswalk": "strong"
+  },
+  "1c15d85a1dc9184d:12": {
+   "match": "item",
+   "line_start": 397,
+   "line_end": 400,
+   "evidence_quote": "ADJOURN",
+   "short_title": "Adjourn",
+   "standard_title": "Adjourn",
+   "crosswalk": "strong"
+  },
+  "c6dd69c07bf84f79:0": {
+   "match": "item",
+   "line_start": 52,
+   "line_end": 55,
+   "evidence_quote": "CALL TO ORDER",
+   "short_title": "Call to Order",
+   "standard_title": "Call to Order",
+   "crosswalk": "strong"
+  },
+  "c6dd69c07bf84f79:1": {
+   "match": "item",
+   "line_start": 58,
+   "line_end": 61,
+   "evidence_quote": "1. Receive comments from County employees and retirees regarding \ncompensation and benefits.",
+   "short_title": "Receive comments from County employees and retirees regarding compensation and benefits",
+   "standard_title": "Receive comments from County employees and retirees regarding compensation and benefits",
+   "crosswalk": "strong"
+  },
+  "c6dd69c07bf84f79:2": {
+   "match": "item",
+   "line_start": 61,
+   "line_end": 64,
+   "evidence_quote": "ADJOURN",
+   "short_title": "Adjourn",
+   "standard_title": "Adjourn",
+   "crosswalk": "strong"
+  },
+  "0132e9a42f50488d:1": {
+   "match": "item",
+   "line_start": 44,
+   "line_end": 47,
+   "evidence_quote": "PUBLIC COMMUNICATION",
+   "short_title": "Public Communication",
+   "standard_title": "Public Communication",
+   "crosswalk": "strong"
+  },
+  "0132e9a42f50488d:2": {
+   "match": "item",
+   "line_start": 94,
+   "line_end": 97,
+   "evidence_quote": "4. Consider and take appropriate action regarding the following: \n    \n  A. Outdoor burning in the unincorporated areas of Travis County \n  B. County response to natural disaster or other emergencies, including but \nnot limited to necessary measures and actions related to the disaster or \nemergency, including Travis County’s response, operations, policies, \nemergency assistance, agreements, preparedness for future flood events \nand other disasters, and measures necessary to preserve public health \nand safety and rehabilitation of property, and applicable orders, \ndeclarations or resolutions, and authorization for expenditure of funds \nand contracts related to disaster response, preparedness and recovery \nefforts \n(Judge Brown)",
+   "short_title": "Consider action on outdoor burning and county emergency response",
+   "standard_title": "Consider action on outdoor burning and county emergency response",
+   "crosswalk": "strong"
+  },
+  "0132e9a42f50488d:3": {
+   "match": "item",
+   "line_start": 48,
+   "line_end": 51,
+   "evidence_quote": "COUNTY ANNOUNCEMENTS",
+   "short_title": "County Announcements",
+   "standard_title": "County Announcements",
+   "crosswalk": "strong"
+  },
+  "0132e9a42f50488d:4": {
+   "match": "item",
+   "line_start": 85,
+   "line_end": 88,
+   "evidence_quote": "2. Approve payment of claims by the County Treasurer. (Judge Brown)",
+   "short_title": "Approve payment of claims by the County Treasurer",
+   "standard_title": "Approve payment of claims by the County Treasurer",
+   "crosswalk": "strong"
+  },
+  "0132e9a42f50488d:5": {
+   "match": "item",
+   "line_start": 79,
+   "line_end": 82,
+   "evidence_quote": "1. Approve a proclamation recognizing the week of July 6 - 10, 2026 as Summer \nLearning Week in Travis County. (Judge Brown)",
+   "short_title": "Approve proclamation recognizing Summer Learning Week",
+   "standard_title": "Approve proclamation recognizing Summer Learning Week",
+   "crosswalk": "strong"
+  },
+  "e358d47bdd4bb4ad:1": {
+   "match": "item",
+   "line_start": 44,
+   "line_end": 47,
+   "evidence_quote": "PUBLIC COMMUNICATION",
+   "short_title": "Public Communication",
+   "standard_title": "Public Communication",
+   "crosswalk": "strong"
+  },
+  "e358d47bdd4bb4ad:2": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Consent Motion",
+   "standard_title": "Consent Motion",
+   "crosswalk": "unmatched"
+  },
+  "bc168d331040c7a7:0": {
+   "match": "item",
+   "line_start": 63,
+   "line_end": 66,
+   "evidence_quote": "CALL TO ORDER",
+   "short_title": "Call to Order",
+   "standard_title": "Call to Order",
+   "crosswalk": "strong"
+  },
+  "bc168d331040c7a7:2": {
+   "match": "item",
+   "line_start": 90,
+   "line_end": 93,
+   "evidence_quote": "3. Consider and take appropriate action regarding the following: \n    \n  A. Outdoor burning in the unincorporated areas of Travis County \n  B. County response to natural disaster or other emergencies, including but \nnot limited to necessary measures and actions related to the disaster or \nemergency, including Travis County’s response, operations, policies, \nemergency assistance, agreements, preparedness for future flood events \nand other disasters, and measures necessary to preserve public health \nand safety and rehabilitation of property, and applicable orders, \ndeclarations or resolutions, and authorization for expenditure of funds \nand contracts related to disaster response, preparedness and recovery \nefforts \n(Judge Brown)",
+   "short_title": "Consider and take appropriate action regarding outdoor burning and county emergency response",
+   "standard_title": "Consider and take appropriate action regarding outdoor burning and county emergency response",
+   "crosswalk": "strong"
+  },
+  "bc168d331040c7a7:3": {
+   "match": "item",
+   "line_start": 79,
+   "line_end": 82,
+   "evidence_quote": "1. Approve a proclamation recognizing September 24, 2026 as Cathy McHorse \nDay in Travis County. (Judge Brown)",
+   "short_title": "Approve proclamation recognizing September 24, 2026 as Cathy McHorse Day in Travis County",
+   "standard_title": "Approve proclamation recognizing September 24, 2026 as Cathy McHorse Day in Travis County",
+   "crosswalk": "strong"
+  },
+  "bc168d331040c7a7:4": {
+   "match": "item",
+   "line_start": 369,
+   "line_end": 372,
+   "evidence_quote": "42. Consider and take appropriate action on Urban Empowerment Zone I, LLC \n(Supportive Housing Initiative Project, Contract Number 4600001020, with the \nLeasehold Deed of Trust with Security Agreement and Assignment of Rents, \nrecorded in Document NO. 2025057539 of the Official Public Records of Travis \nCounty, Texas) request for Travis County as lien holder to execute two Lien \nHolder Consents for 1.013 Acres Out of Tract Three, one as to the Declaration \nof a Drainage Easement and Unified Development Agreement with Maintenance \nof Drainage Facilities Restrictive Covenant and one as to a Drainage Easement, \neach granted by Travis County Facilities Corporation as described in the \ndocuments, with the City of Austin as grantee. (Judge Brown)",
+   "short_title": "Consider and take action on Urban Empowerment Zone I, LLC request for Lien Holder Consents",
+   "standard_title": "Consider and take action on Urban Empowerment Zone I, LLC request for Lien Holder Consents",
+   "crosswalk": "strong"
+  },
+  "bc168d331040c7a7:5": {
+   "match": "item",
+   "line_start": 404,
+   "line_end": 407,
+   "evidence_quote": "ADJOURN",
+   "short_title": "Adjourn",
+   "standard_title": "Adjourn",
+   "crosswalk": "strong"
+  },
+  "1e33fee06ae9d526:0": {
+   "match": "item",
+   "line_start": 13,
+   "line_end": 16,
+   "evidence_quote": "CALL TO ORDER",
+   "short_title": "Call to Order",
+   "standard_title": "Call to Order",
+   "crosswalk": "strong"
+  },
+  "1e33fee06ae9d526:1": {
+   "match": "item",
+   "line_start": 16,
+   "line_end": 19,
+   "evidence_quote": "A.\nFIRST PUBLIC HEARING - Regarding the Fiscal Year 2009 Tax Rate for the City of Arlington",
+   "short_title": "First Public Hearing Regarding the Fiscal Year 2009 Tax Rate for the City of Arlington",
+   "standard_title": "First Public Hearing Regarding the Fiscal Year 2009 Tax Rate for the City of Arlington",
+   "crosswalk": "strong"
+  },
+  "1e33fee06ae9d526:2": {
+   "match": "item",
+   "line_start": 19,
+   "line_end": 22,
+   "evidence_quote": "ADJOURN",
+   "short_title": "Adjourn",
+   "standard_title": "Adjourn",
+   "crosswalk": "strong"
+  },
+  "a7cafa96abee9fd4:0": {
+   "match": "item",
+   "line_start": 10,
+   "line_end": 13,
+   "evidence_quote": "I.\nCALL TO ORDER",
+   "short_title": "Call to Order",
+   "standard_title": "Call to Order",
+   "crosswalk": "strong"
+  },
+  "a7cafa96abee9fd4:1": {
+   "match": "item",
+   "line_start": 14,
+   "line_end": 17,
+   "evidence_quote": "A.\nCity Council Vision",
+   "short_title": "Presentation: City Council Vision",
+   "standard_title": "Presentation: City Council Vision",
+   "crosswalk": "strong"
+  },
+  "a7cafa96abee9fd4:2": {
+   "match": "item",
+   "line_start": 18,
+   "line_end": 21,
+   "evidence_quote": "III.\nADJOURN",
+   "short_title": "Adjourn",
+   "standard_title": "Adjourn",
+   "crosswalk": "strong"
+  },
+  "eb3b5ff1a12f6d52:0": {
+   "match": "item",
+   "line_start": 12,
+   "line_end": 15,
+   "evidence_quote": "I.\nCall to Order",
+   "short_title": "Call to Order",
+   "standard_title": "Call to Order",
+   "crosswalk": "strong"
+  },
+  "eb3b5ff1a12f6d52:1": {
+   "match": "item",
+   "line_start": 14,
+   "line_end": 17,
+   "evidence_quote": "II.\nConsideration of Resolution Regarding City of Fort Worth’s Response to Request for Mutual Aid Assistance Pursuant to Chapter 418 of the Texas Government Code in Connection with the Effects of Hurricane Ike",
+   "short_title": "Consideration of Resolution Regarding City of Fort Worth's Response to Request for Mutual Aid Assistance Pursuant to Chapter 418 of the Texas Government Code in Connection with the Effects of Hurricane Ike",
+   "standard_title": "Consideration of Resolution Regarding City of Fort Worth's Response to Request for Mutual Aid Assistance Pursuant to Chapter 418 of the Texas Government Code in Connection with the Effects of Hurricane Ike",
+   "crosswalk": "strong"
+  },
+  "eb3b5ff1a12f6d52:2": {
+   "match": "item",
+   "line_start": 16,
+   "line_end": 17,
+   "evidence_quote": "III.\nAdjournment",
+   "short_title": "Adjournment",
+   "standard_title": "Adjournment",
+   "crosswalk": "strong"
+  },
+  "f27a5129e538201d:0": {
+   "match": "item",
+   "line_start": 11,
+   "line_end": 14,
+   "evidence_quote": "6.\nBriefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements - Susan Alanis, Planning and Development, and Lena Ellis, Finance\nAttachment - Gas Lease Financial Report & Policies",
+   "short_title": "Briefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements",
+   "standard_title": "Briefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements",
+   "crosswalk": "strong"
+  },
+  "f27a5129e538201d:1": {
+   "match": "item",
+   "line_start": 14,
+   "line_end": 17,
+   "evidence_quote": "7.\nBriefing on Gas Well Revenues and Capital Improvement Projects for Aviation - Kent Penney, Aviation\nAttachment - Gas Well Revenues and CIP for Aviation",
+   "short_title": "Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation",
+   "standard_title": "Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation",
+   "crosswalk": "strong"
+  },
+  "f27a5129e538201d:2": {
+   "match": "item",
+   "line_start": 17,
+   "line_end": 20,
+   "evidence_quote": "8.\nCity Council Requests for Future Agenda Items and/or Reports\n9.",
+   "short_title": "City Council Requests for Future Agenda Items and/or Reports",
+   "standard_title": "City Council Requests for Future Agenda Items and/or Reports",
+   "crosswalk": "strong"
+  },
+  "f27a5129e538201d:3": {
+   "match": "item",
+   "line_start": 19,
+   "line_end": 20,
+   "evidence_quote": "9.\nExecutive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today’s City Council Agendas",
+   "short_title": "Executive Session",
+   "standard_title": "Executive Session",
+   "crosswalk": "strong"
+  },
+  "e2d1da386eef35cc:0": {
+   "match": "item",
+   "line_start": 18,
+   "line_end": 21,
+   "evidence_quote": "3.\nUpdate on the Housing and Economic Development Department - Jay Chapa, Director, Housing and Economic Development Department",
+   "short_title": "Update on the Housing and Economic Development Department",
+   "standard_title": "Update on the Housing and Economic Development Department",
+   "crosswalk": "strong"
+  },
+  "e2d1da386eef35cc:1": {
+   "match": "item",
+   "line_start": 20,
+   "line_end": 23,
+   "evidence_quote": "4.\nDiscussion of the Annual Audit of Incentive Agreements - Mark Folden, Acting Economic Development Manager, Housing and Economic Development Department",
+   "short_title": "Discussion of the Annual Audit of Incentive Agreements",
+   "standard_title": "Discussion of the Annual Audit of Incentive Agreements",
+   "crosswalk": "strong"
+  },
+  "e2d1da386eef35cc:2": {
+   "match": "item",
+   "line_start": 22,
+   "line_end": 25,
+   "evidence_quote": "5.\nBriefing on the \"Doing Business with the City of Fort Worth\" Forum - William Johnson, Assistant Director, Housing and Economic Development Department",
+   "short_title": "Briefing on the 'Doing Business with the City of Fort Worth' Forum",
+   "standard_title": "Briefing on the 'Doing Business with the City of Fort Worth' Forum",
+   "crosswalk": "strong"
+  },
+  "e2d1da386eef35cc:3": {
+   "match": "item",
+   "line_start": 24,
+   "line_end": 27,
+   "evidence_quote": "6.\nDiscussion of Re-establishing Public Improvement District Number One (PID #1 - Downtown) and Establishing Public Improvement District Number Fourteen (PID #14 - Trinity Bluff) - Mark Folden, Acting Economic Development Manager, Housing and Economic Development Department",
+   "short_title": "Discussion of Re-establishing Public Improvement District Number One (PID #1 - Downtown) and Establishing Public Improvement District Number Fourteen (PID #14 - Trinity Bluff)",
+   "standard_title": "Discussion of Re-establishing Public Improvement District Number One (PID #1 - Downtown) and Establishing Public Improvement District Number Fourteen (PID #14 - Trinity Bluff)",
+   "crosswalk": "strong"
+  },
+  "e2d1da386eef35cc:4": {
+   "match": "item",
+   "line_start": 26,
+   "line_end": 29,
+   "evidence_quote": "7.\nConsideration of Written Reports",
+   "short_title": "Consideration of Written Reports",
+   "standard_title": "Consideration of Written Reports",
+   "crosswalk": "strong"
+  },
+  "e2d1da386eef35cc:5": {
+   "match": "item",
+   "line_start": 28,
+   "line_end": 31,
+   "evidence_quote": "A.\nMid-year  Budget Revisions for Public Improvement Districts",
+   "short_title": "Mid-year Budget Revisions for Public Improvement Districts",
+   "standard_title": "Mid-year Budget Revisions for Public Improvement Districts",
+   "crosswalk": "strong"
+  },
+  "e2d1da386eef35cc:6": {
+   "match": "item",
+   "line_start": 30,
+   "line_end": 33,
+   "evidence_quote": "B.\nUpdate on the Minority and Woman-owned Business Enterprises (MWBE) Availability and Disparity Study and the MWBE Advisory Committee",
+   "short_title": "Update on the Minority and Woman-owned Business Enterprises (MWBE) Availability and Disparity Study and the MWBE Advisory Committee",
+   "standard_title": "Update on the Minority and Woman-owned Business Enterprises (MWBE) Availability and Disparity Study and the MWBE Advisory Committee",
+   "crosswalk": "strong"
+  },
+  "e2d1da386eef35cc:8": {
+   "match": "item",
+   "line_start": 42,
+   "line_end": 45,
+   "evidence_quote": "10.\nDate of Next Regular Meeting: August 4, 2009 - Chairman Jordan",
+   "short_title": "Date of Next Regular Meeting: August 4, 2009",
+   "standard_title": "Date of Next Regular Meeting: August 4, 2009",
+   "crosswalk": "strong"
+  },
+  "a3f4ee581555ebda:0": {
+   "match": "item",
+   "line_start": 11,
+   "line_end": 14,
+   "evidence_quote": "1.\nReport of the City Manager - Dale Fisseler, City Manager",
+   "short_title": "Report of the City Manager by Dale Fisseler",
+   "standard_title": "Report of the City Manager by Dale Fisseler",
+   "crosswalk": "strong"
+  },
+  "a3f4ee581555ebda:1": {
+   "match": "item",
+   "line_start": 13,
+   "line_end": 16,
+   "evidence_quote": "a.\nChanges to the City Council Agenda",
+   "short_title": "Changes to the City Council Agenda",
+   "standard_title": "Changes to the City Council Agenda",
+   "crosswalk": "strong"
+  },
+  "a3f4ee581555ebda:2": {
+   "match": "item",
+   "line_start": 15,
+   "line_end": 18,
+   "evidence_quote": "b.\nUpcoming and Recent Events",
+   "short_title": "Upcoming and Recent Events",
+   "standard_title": "Upcoming and Recent Events",
+   "crosswalk": "strong"
+  },
+  "a3f4ee581555ebda:3": {
+   "match": "item",
+   "line_start": 17,
+   "line_end": 20,
+   "evidence_quote": "c.\nOrganizational Updates and Employee Recognition(s)",
+   "short_title": "Organizational Updates and Employee Recognition(s)",
+   "standard_title": "Organizational Updates and Employee Recognition(s)",
+   "crosswalk": "strong"
+  },
+  "a3f4ee581555ebda:4": {
+   "match": "item",
+   "line_start": 19,
+   "line_end": 22,
+   "evidence_quote": "d.\nInformal Reports",
+   "short_title": "Informal Reports",
+   "standard_title": "Informal Reports",
+   "crosswalk": "strong"
+  },
+  "a3f4ee581555ebda:5": {
+   "match": "item",
+   "line_start": 29,
+   "line_end": 32,
+   "evidence_quote": "2.\nQuestions Concerning Current Agenda Items - City Council Members",
+   "short_title": "Questions Concerning Current Agenda Items from City Council Members",
+   "standard_title": "Questions Concerning Current Agenda Items from City Council Members",
+   "crosswalk": "strong"
+  },
+  "a3f4ee581555ebda:7": {
+   "match": "item",
+   "line_start": 35,
+   "line_end": 38,
+   "evidence_quote": "5.\nProgress Report on Water Quality at Lake Como - Brian Boerner, Environmental Management Department",
+   "short_title": "Progress Report on Water Quality at Lake Como by Brian Boerner",
+   "standard_title": "Progress Report on Water Quality at Lake Como by Brian Boerner",
+   "crosswalk": "strong"
+  },
+  "a3f4ee581555ebda:8": {
+   "match": "item",
+   "line_start": 37,
+   "line_end": 40,
+   "evidence_quote": "6.\nUpdate on the Red Light Camera - William Verkest, Transportation and Public Works Department",
+   "short_title": "Update on the Red Light Camera by William Verkest",
+   "standard_title": "Update on the Red Light Camera by William Verkest",
+   "crosswalk": "strong"
+  },
+  "a3f4ee581555ebda:9": {
+   "match": "item",
+   "line_start": 39,
+   "line_end": 42,
+   "evidence_quote": "7.\nCity Council Requests for Future Agenda Items and/or Reports",
+   "short_title": "City Council Requests for Future Agenda Items and/or Reports",
+   "standard_title": "City Council Requests for Future Agenda Items and/or Reports",
+   "crosswalk": "strong"
+  },
+  "a3f4ee581555ebda:10": {
+   "match": "item",
+   "line_start": 41,
+   "line_end": 42,
+   "evidence_quote": "8.\nExecutive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today’s City Council Agendas",
+   "short_title": "Executive Session for Legal Advice per Section 551.071 Texas Government Code",
+   "standard_title": "Executive Session for Legal Advice per Section 551.071 Texas Government Code",
+   "crosswalk": "strong"
+  },
+  "fc9aeb11830c73f9:0": {
+   "match": "item",
+   "line_start": 17,
+   "line_end": 20,
+   "evidence_quote": "A.\nANNOUNCEMENTS",
+   "short_title": "Announcements",
+   "standard_title": "Announcements",
+   "crosswalk": "strong"
+  },
+  "fc9aeb11830c73f9:1": {
+   "match": "item",
+   "line_start": 19,
+   "line_end": 22,
+   "evidence_quote": "B.\nAPPROVAL OF THE DECEMBER 14, 2009 MEETING MINUTES",
+   "short_title": "Approval of December 14, 2009 Meeting Minutes",
+   "standard_title": "Approval of December 14, 2009 Meeting Minutes",
+   "crosswalk": "strong"
+  },
+  "fc9aeb11830c73f9:2": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "1. COA09-89 2339 W Rosedale South; Zoned A-5 / HC Applicant/Agent: George Hull, Aron Hull Mistletoe Heights",
+   "standard_title": "1. COA09-89 2339 W Rosedale South; Zoned A-5 / HC Applicant/Agent: George Hull, Aron Hull Mistletoe Heights",
+   "crosswalk": "ambiguous"
+  },
+  "fc9aeb11830c73f9:6": {
+   "match": "item",
+   "line_start": 45,
+   "line_end": 48,
+   "evidence_quote": "3.\nTAX10-03  2204 5th Avenue; Zoned B / HC\nApplicant/Agent: Amy Ann Randall-Baker\nFairmount",
+   "short_title": "Tax Case TAX10-03 - 2204 5th Avenue",
+   "standard_title": "Tax Case TAX10-03 - 2204 5th Avenue",
+   "crosswalk": "strong"
+  },
+  "fc9aeb11830c73f9:8": {
+   "match": "item",
+   "line_start": 53,
+   "line_end": 56,
+   "evidence_quote": "5.\nTAX10-05  2104 Tremont Avenue; Zoned A-5 / HC\nApplicant/Agent: Jayle Baker, Jared Baker\nHistoric Hillcrest",
+   "short_title": "Tax Case TAX10-05 - 2104 Tremont Avenue",
+   "standard_title": "Tax Case TAX10-05 - 2104 Tremont Avenue",
+   "crosswalk": "strong"
+  },
+  "fc9aeb11830c73f9:10": {
+   "match": "item",
+   "line_start": 61,
+   "line_end": 64,
+   "evidence_quote": "7.\nTAX10-07  1523 Alston Avenue; Zoned C / HC\nApplicant/Agent: Nicole Dinger\nFairmount",
+   "short_title": "Tax Case TAX10-07 - 1523 Alston Avenue",
+   "standard_title": "Tax Case TAX10-07 - 1523 Alston Avenue",
+   "crosswalk": "strong"
+  },
+  "fc9aeb11830c73f9:12": {
+   "match": "item",
+   "line_start": 73,
+   "line_end": 76,
+   "evidence_quote": "2.\nCOA10-02  1204 Buck Avenue; Zoned A-5 / HC\nApplicant/Agent: Bruce G. and Elizabeth S. Horn\nMistletoe Heights\n1)\nThree concrete piers faced with brick and topped with 8\" round wooden columns.\n2)\nA 2’x’8’ wood frame with lattice work of 2’x6’ and 1’x4’ wood members.",
+   "short_title": "New Case COA10-02 - 1204 Buck Avenue",
+   "standard_title": "New Case COA10-02 - 1204 Buck Avenue",
+   "crosswalk": "strong"
+  },
+  "fc9aeb11830c73f9:13": {
+   "match": "item",
+   "line_start": 81,
+   "line_end": 84,
+   "evidence_quote": "3.\nCOA10-03  1700 5th Avenue; Zoned C / HC\nApplicant/Agent: Angela Patterson\nFairmount\n1)\nReplace (5) Folk Victorian style porch columns with (5) 8\" round wooden Doric porch columns.",
+   "short_title": "New Case COA10-03 - 1700 5th Avenue",
+   "standard_title": "New Case COA10-03 - 1700 5th Avenue",
+   "crosswalk": "strong"
+  },
+  "fc9aeb11830c73f9:16": {
+   "match": "item",
+   "line_start": 107,
+   "line_end": 110,
+   "evidence_quote": "6.\nCOA10-06  1225 W Arlington Avenue; Zoned B / HC\nApplicant/Agent: Angela Mello\nFairmount\n1.\nPartial demolition of an existing rear detached garage.",
+   "short_title": "New Case COA10-06 - 1225 W Arlington Avenue",
+   "standard_title": "New Case COA10-06 - 1225 W Arlington Avenue",
+   "crosswalk": "strong"
+  },
+  "fc9aeb11830c73f9:17": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "III. ADJOURNMENT: Historic and Cultural Landmarks Commission Page 1 of 3 Updated 11 January 2010",
+   "standard_title": "III. ADJOURNMENT: Historic and Cultural Landmarks Commission Page 1 of 3 Updated 11 January 2010",
+   "crosswalk": "unmatched"
+  },
+  "c10c607c8ba4ef3f:1": {
+   "match": "item",
+   "line_start": 23,
+   "line_end": 26,
+   "evidence_quote": "A.  Discussion on Phase 1 Gas Well Report",
+   "short_title": "Work Session: Discussion on Phase 1 Gas Well Report",
+   "standard_title": "Work Session: Discussion on Phase 1 Gas Well Report",
+   "crosswalk": "possible"
+  },
+  "c10c607c8ba4ef3f:2": {
+   "match": "item",
+   "line_start": 23,
+   "line_end": 26,
+   "evidence_quote": "A.  Discussion on Phase 1 Gas Well Report",
+   "short_title": "Work Session: Discussion on Phase 1 Gas Well Report",
+   "standard_title": "Work Session: Discussion on Phase 1 Gas Well Report",
+   "crosswalk": "strong"
+  },
+  "c10c607c8ba4ef3f:3": {
+   "match": "item",
+   "line_start": 25,
+   "line_end": 28,
+   "evidence_quote": "III. ADJOURN",
+   "short_title": "Adjournment",
+   "standard_title": "Adjournment",
+   "crosswalk": "strong"
+  },
+  "bb3b621d230b9812:0": {
+   "match": "item",
+   "line_start": 17,
+   "line_end": 20,
+   "evidence_quote": "A.\nANNOUNCEMENTS",
+   "short_title": "Announcements",
+   "standard_title": "Announcements",
+   "crosswalk": "strong"
+  },
+  "bb3b621d230b9812:2": {
+   "match": "item",
+   "line_start": 23,
+   "line_end": 26,
+   "evidence_quote": "1)\nCOA11-61  1960 Alston Avenue; Zoned B / HC\nApplicant/Agent: Levy’s Properties Inc Attn: Darrell Raymond\nFairmount",
+   "short_title": "Case for Reconsideration - COA11-61 1960 Alston Avenue",
+   "standard_title": "Case for Reconsideration - COA11-61 1960 Alston Avenue",
+   "crosswalk": "possible"
+  },
+  "bb3b621d230b9812:3": {
+   "match": "item",
+   "line_start": 23,
+   "line_end": 26,
+   "evidence_quote": "1)\nCOA11-61  1960 Alston Avenue; Zoned B / HC\nApplicant/Agent: Levy’s Properties Inc Attn: Darrell Raymond\nFairmount",
+   "short_title": "Case for Reconsideration - COA11-61 1960 Alston Avenue",
+   "standard_title": "Case for Reconsideration - COA11-61 1960 Alston Avenue",
+   "crosswalk": "strong"
+  },
+  "bb3b621d230b9812:5": {
+   "match": "item",
+   "line_start": 65,
+   "line_end": 68,
+   "evidence_quote": "1)\nHD11-04  1314 Alston Avenue; NS-T4 / HC\nApplicant/Agent: Joe Bialek\nFairmount",
+   "short_title": "Designation Change - HD11-04 1314 Alston Avenue",
+   "standard_title": "Designation Change - HD11-04 1314 Alston Avenue",
+   "crosswalk": "strong"
+  },
+  "bb3b621d230b9812:7": {
+   "match": "item",
+   "line_start": 77,
+   "line_end": 80,
+   "evidence_quote": "1)\nCOA11-75  924 E Dashwood Street; Zoned B / HC\nApplicant/Agent: Arthur Allen est. / City of Fort Worth Code\nCompliance\nTerrell Heights",
+   "short_title": "New Case - COA11-75 924 E Dashwood Street",
+   "standard_title": "New Case - COA11-75 924 E Dashwood Street",
+   "crosswalk": "strong"
+  },
+  "bb3b621d230b9812:10": {
+   "match": "item",
+   "line_start": 92,
+   "line_end": 95,
+   "evidence_quote": "4)\nCOA11-78  1615 6th Avenue; Zoned A-5 / HC\nApplicant/Agent: Meg & Jon Carney / Lyall Harrison\nFairmount",
+   "short_title": "New Case - COA11-78 1615 6th Avenue",
+   "standard_title": "New Case - COA11-78 1615 6th Avenue",
+   "crosswalk": "strong"
+  },
+  "bb3b621d230b9812:12": {
+   "match": "item",
+   "line_start": 102,
+   "line_end": 105,
+   "evidence_quote": "6)\nCOA11-80  TAX11-21\n1314 Alston Avenue; NS-T4 / HC\nApplicant/Agent: Joe Bialek\nFairmount",
+   "short_title": "New Case - COA11-80 TAX11-21 1314 Alston Avenue",
+   "standard_title": "New Case - COA11-80 TAX11-21 1314 Alston Avenue",
+   "crosswalk": "strong"
+  },
+  "bb3b621d230b9812:13": {
+   "match": "item",
+   "line_start": 113,
+   "line_end": 116,
+   "evidence_quote": "7)\nCOA11-81  1820 Washington Avenue; Zoned B / HC\nApplicant/Agent: Casement Homes / Mark Curtiss\nFairmount",
+   "short_title": "New Case - COA11-81 1820 Washington Avenue",
+   "standard_title": "New Case - COA11-81 1820 Washington Avenue",
+   "crosswalk": "strong"
+  },
+  "bb3b621d230b9812:15": {
+   "match": "item",
+   "line_start": 150,
+   "line_end": 153,
+   "evidence_quote": "9)\nCOA11-83  TAX11-22\n1937 Fairmount Avenue; B / HC\nApplicant/Agent: Tim & Emily McDermott / Michael McDermott\nFairmount",
+   "short_title": "New Case - COA11-83 TAX11-22 1937 Fairmount Avenue",
+   "standard_title": "New Case - COA11-83 TAX11-22 1937 Fairmount Avenue",
+   "crosswalk": "strong"
+  },
+  "bb3b621d230b9812:18": {
+   "match": "item",
+   "line_start": 182,
+   "line_end": 185,
+   "evidence_quote": "12)\nCOA11-86  1623 Alston Avenue; C / HC\nApplicant/Agent: Willem DeVijlder\nFairmount",
+   "short_title": "New Case - COA11-86 1623 Alston Avenue",
+   "standard_title": "New Case - COA11-86 1623 Alston Avenue",
+   "crosswalk": "strong"
+  },
+  "6288faafe99115e5:0": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "II. PUBLIC HEARING 10:00 AM Council Chamber",
+   "standard_title": "II. PUBLIC HEARING 10:00 AM Council Chamber",
+   "crosswalk": "unmatched"
+  },
+  "6288faafe99115e5:1": {
+   "match": "item",
+   "line_start": 27,
+   "line_end": 30,
+   "evidence_quote": "A.\nApproval of July 13, 2011 Meeting Minutes      _________",
+   "short_title": "Approval of July 13, 2011 Meeting Minutes",
+   "standard_title": "Approval of July 13, 2011 Meeting Minutes",
+   "crosswalk": "strong"
+  },
+  "6288faafe99115e5:2": {
+   "match": "item",
+   "line_start": 31,
+   "line_end": 34,
+   "evidence_quote": "1.\nZC-11-049  VERTEX ASSET PARTNERS LP  2942 S. Riverside Dr.    8.87 ac.       CD 8",
+   "short_title": "Continued Case: ZC-11-049 Vertex Asset Partners LP - 2942 S. Riverside Dr.",
+   "standard_title": "Continued Case: ZC-11-049 Vertex Asset Partners LP - 2942 S. Riverside Dr.",
+   "crosswalk": "strong"
+  },
+  "6288faafe99115e5:3": {
+   "match": "item",
+   "line_start": 41,
+   "line_end": 44,
+   "evidence_quote": "2.\nZC-11-040  F.W. MASON HEIGHTS L.P.  3670 Wichita St.; South of Berry St. between Mitchell Blvd. and Wichita St.            94.4 ac.             CD 8",
+   "short_title": "New Case: ZC-11-040 F.W. Mason Heights L.P. - 3670 Wichita St.",
+   "standard_title": "New Case: ZC-11-040 F.W. Mason Heights L.P. - 3670 Wichita St.",
+   "crosswalk": "strong"
+  },
+  "6288faafe99115e5:4": {
+   "match": "item",
+   "line_start": 47,
+   "line_end": 50,
+   "evidence_quote": "3.\nZC-11-059  COBALT INDUSTRIAL REIT II  1301 Forum Way South    13.38 ac.       CD 8",
+   "short_title": "New Case: ZC-11-059 Cobalt Industrial REIT II - 1301 Forum Way South",
+   "standard_title": "New Case: ZC-11-059 Cobalt Industrial REIT II - 1301 Forum Way South",
+   "crosswalk": "strong"
+  },
+  "6288faafe99115e5:5": {
+   "match": "item",
+   "line_start": 53,
+   "line_end": 56,
+   "evidence_quote": "4.\nZC-11-060  THOMAS BLANTON & KEYSTONE EQUITY PARTNERS LLC  Generally bounded by Angle Ave., Old Decatur Rd. Loop 820 West, Meacham Airport and Limestone Terr.               405.13 ac.                CD 2",
+   "short_title": "New Case: ZC-11-060 Thomas Blanton & Keystone Equity Partners LLC - Generally bounded by Angle Ave., Old Decatur Rd. Loop 820 West, Meacham Airport and Limestone Terr.",
+   "standard_title": "New Case: ZC-11-060 Thomas Blanton & Keystone Equity Partners LLC - Generally bounded by Angle Ave., Old Decatur Rd. Loop 820 West, Meacham Airport and Limestone Terr.",
+   "crosswalk": "strong"
+  },
+  "6288faafe99115e5:6": {
+   "match": "item",
+   "line_start": 59,
+   "line_end": 62,
+   "evidence_quote": "5.\nZC-11-061  FW MASON HEIGHTS LP./RENAISSANCE SQUARE    2600 - 3100 blocks of E. Berry & 3670 Wichita Street                  67.54 ac.             CD 8",
+   "short_title": "New Case: ZC-11-061 FW Mason Heights LP./Renaissance Square - 2600 - 3100 blocks of E. Berry & 3670 Wichita Street",
+   "standard_title": "New Case: ZC-11-061 FW Mason Heights LP./Renaissance Square - 2600 - 3100 blocks of E. Berry & 3670 Wichita Street",
+   "crosswalk": "strong"
+  },
+  "6288faafe99115e5:7": {
+   "match": "item",
+   "line_start": 65,
+   "line_end": 68,
+   "evidence_quote": "6.\nZC-11-062  TRIPLE T FARMS    6051 W. Bailey Boswell Road         16.16 ac.        CD 7",
+   "short_title": "New Case: ZC-11-062 Triple T Farms - 6051 W. Bailey Boswell Road",
+   "standard_title": "New Case: ZC-11-062 Triple T Farms - 6051 W. Bailey Boswell Road",
+   "crosswalk": "strong"
+  },
+  "6288faafe99115e5:9": {
+   "match": "item",
+   "line_start": 77,
+   "line_end": 80,
+   "evidence_quote": "8.\nZC-11-064  DALTON AND EULINDA WHATLEY  13600 Oak Grove Rd. South 1.14  ac.           CD 8",
+   "short_title": "New Case: ZC-11-064 Dalton and Eulinda Whatley - 13600 Oak Grove Rd. South",
+   "standard_title": "New Case: ZC-11-064 Dalton and Eulinda Whatley - 13600 Oak Grove Rd. South",
+   "crosswalk": "strong"
+  },
+  "6288faafe99115e5:10": {
+   "match": "item",
+   "line_start": 83,
+   "line_end": 86,
+   "evidence_quote": "9.\nZC-11-066  LINCOLN BEACH TARRANT LTD.  4532 N. Tarrant Pkwy.  0.64 ac.       CD 4",
+   "short_title": "New Case: ZC-11-066 Lincoln Beach Tarrant Ltd. - 4532 N. Tarrant Pkwy.",
+   "standard_title": "New Case: ZC-11-066 Lincoln Beach Tarrant Ltd. - 4532 N. Tarrant Pkwy.",
+   "crosswalk": "strong"
+  },
+  "cde6cca8adf956cf:1": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "III. Announcements",
+   "standard_title": "III. Announcements",
+   "crosswalk": "unmatched"
+  },
+  "cde6cca8adf956cf:2": {
+   "match": "item",
+   "line_start": 18,
+   "line_end": 21,
+   "evidence_quote": "A.\nFY 2013 Citizen Budget Input Meeting to be held on March 8, 2012 - Shallah Graham",
+   "short_title": "Announcements: FY 2013 Citizen Budget Input Meeting",
+   "standard_title": "Announcements: FY 2013 Citizen Budget Input Meeting",
+   "crosswalk": "strong"
+  },
+  "cde6cca8adf956cf:4": {
+   "match": "item",
+   "line_start": 22,
+   "line_end": 25,
+   "evidence_quote": "A.\nHeliport Update",
+   "short_title": "Written Report: Heliport Update",
+   "standard_title": "Written Report: Heliport Update",
+   "crosswalk": "strong"
+  },
+  "cde6cca8adf956cf:5": {
+   "match": "item",
+   "line_start": 24,
+   "line_end": 27,
+   "evidence_quote": "B.\n1st Quarter Program Report FY 2012",
+   "short_title": "Written Report: 1st Quarter Program Report FY 2012",
+   "standard_title": "Written Report: 1st Quarter Program Report FY 2012",
+   "crosswalk": "strong"
+  },
+  "cde6cca8adf956cf:6": {
+   "match": "item",
+   "line_start": 26,
+   "line_end": 29,
+   "evidence_quote": "C.\nFiscal Year 2013 Community Based Program Overview",
+   "short_title": "Written Report: Fiscal Year 2013 Community Based Program Overview",
+   "standard_title": "Written Report: Fiscal Year 2013 Community Based Program Overview",
+   "crosswalk": "strong"
+  },
+  "cde6cca8adf956cf:7": {
+   "match": "item",
+   "line_start": 28,
+   "line_end": 31,
+   "evidence_quote": "D.\nNorthside Weed and Seed Staff Action Report",
+   "short_title": "Written Report: Northside Weed and Seed Staff Action Report",
+   "standard_title": "Written Report: Northside Weed and Seed Staff Action Report",
+   "crosswalk": "strong"
+  },
+  "cde6cca8adf956cf:8": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "V. Action Items",
+   "standard_title": "V. Action Items",
+   "crosswalk": "unmatched"
+  },
+  "cde6cca8adf956cf:9": {
+   "match": "item",
+   "line_start": 32,
+   "line_end": 35,
+   "evidence_quote": "A.\nConsideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs - Captain Ken Dean/Shallah Graham",
+   "short_title": "Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs",
+   "standard_title": "Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs",
+   "crosswalk": "strong"
+  },
+  "cde6cca8adf956cf:10": {
+   "match": "item",
+   "line_start": 35,
+   "line_end": 38,
+   "evidence_quote": "B.\nConsideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program - Shallah Graham",
+   "short_title": "Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program",
+   "standard_title": "Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program",
+   "crosswalk": "strong"
+  },
+  "cde6cca8adf956cf:11": {
+   "match": "item",
+   "line_start": 38,
+   "line_end": 41,
+   "evidence_quote": "C.\nDiscussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane",
+   "short_title": "Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies",
+   "standard_title": "Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies",
+   "crosswalk": "strong"
+  },
+  "fddc80c2f5479eb8:0": {
+   "match": "item",
+   "line_start": 20,
+   "line_end": 23,
+   "evidence_quote": "V.\nOUTGOING REMARKS OF COUNCIL MEMBER KATHLEEN HICKS",
+   "short_title": "Outgoing Remarks of Council Member Kathleen Hicks",
+   "standard_title": "Outgoing Remarks of Council Member Kathleen Hicks",
+   "crosswalk": "strong"
+  },
+  "fddc80c2f5479eb8:1": {
+   "match": "item",
+   "line_start": 22,
+   "line_end": 25,
+   "evidence_quote": "VI.\nPRESENTATION FROM THE CITY COUNCIL AND OTHERS TO COUNCIL MEMBER KATHLEEN HICKS",
+   "short_title": "Presentation from the City Council and Others to Council Member Kathleen Hicks",
+   "standard_title": "Presentation from the City Council and Others to Council Member Kathleen Hicks",
+   "crosswalk": "strong"
+  },
+  "fddc80c2f5479eb8:7": {
+   "match": "item",
+   "line_start": 151,
+   "line_end": 154,
+   "evidence_quote": "SPECIAL PRESENTATIONS, INTRODUCTIONS, ETC.\n1.\nPresentation of Proclamation of National Parks and Recreation Month",
+   "short_title": "Presentation of Proclamation of National Parks and Recreation Month",
+   "standard_title": "Presentation of Proclamation of National Parks and Recreation Month",
+   "crosswalk": "possible"
+  },
+  "fddc80c2f5479eb8:9": {
+   "match": "item",
+   "line_start": 155,
+   "line_end": 158,
+   "evidence_quote": "ANNOUNCEMENTS BY CITY COUNCIL MEMBERS AND STAFF\n1.\nUpcoming and Recent Events",
+   "short_title": "Upcoming and Recent Events",
+   "standard_title": "Upcoming and Recent Events",
+   "crosswalk": "strong"
+  },
+  "fddc80c2f5479eb8:12": {
+   "match": "item",
+   "line_start": 143,
+   "line_end": 146,
+   "evidence_quote": "PRESENTATIONS BY THE CITY COUNCIL\n1.\nChanges in Membership on Boards and Commissions",
+   "short_title": "Changes in Membership on Boards and Commissions",
+   "standard_title": "Changes in Membership on Boards and Commissions",
+   "crosswalk": "strong"
+  },
+  "fddc80c2f5479eb8:15": {
+   "match": "item",
+   "line_start": 170,
+   "line_end": 173,
+   "evidence_quote": "2.\nA Resolution Appointing a Resident of the City of Fort Worth to the Board of Trustees of the Employees’ Retirement Fund of the City of Fort Worth",
+   "short_title": "Resolution Appointing a Resident of the City of Fort Worth to the Board of Trustees of the Employees' Retirement Fund",
+   "standard_title": "Resolution Appointing a Resident of the City of Fort Worth to the Board of Trustees of the Employees' Retirement Fund",
+   "crosswalk": "strong"
+  },
+  "fddc80c2f5479eb8:26": {
+   "match": "item",
+   "line_start": 194,
+   "line_end": 197,
+   "evidence_quote": "8.\nZC-12-051 - (CD 5) - Chickasaw Property Investments, 4215 Chickasaw Avenue; from: \"E\" Neighborhood Commercial to: \"PD/SU\" Planned Development/Specific Use for lumber yard with outdoor storage and drying kiln; site plan included. (Recommended for Approval by the Zoning Commission)",
+   "short_title": "Zoning Hearing: ZC-12-051 - Chickasaw Property Investments",
+   "standard_title": "Zoning Hearing: ZC-12-051 - Chickasaw Property Investments",
+   "crosswalk": "strong"
+  },
+  "fddc80c2f5479eb8:29": {
+   "match": "item",
+   "line_start": 200,
+   "line_end": 203,
+   "evidence_quote": "11.\nZC-12-055 - (CD 2) - Crown Valley Aquisitions South L. P., 11501 & 11601 Timberland Boulevard; from: \"CF\" Community Facilities and \"E\" Neighborhood Commercial to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+   "short_title": "Zoning Hearing: ZC-12-055 - Crown Valley Acquisitions South L. P.",
+   "standard_title": "Zoning Hearing: ZC-12-055 - Crown Valley Acquisitions South L. P.",
+   "crosswalk": "strong"
+  },
+  "fddc80c2f5479eb8:47": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "c. Council Action",
+   "standard_title": "c. Council Action",
+   "crosswalk": "ambiguous"
+  },
+  "fddc80c2f5479eb8:48": {
+   "match": "item",
+   "line_start": 252,
+   "line_end": 255,
+   "evidence_quote": "5.\nM&C L-15396  - Conduct a Public Hearing and Authorize Subsurface Drilling and Extraction of Natural Gas Under Handley Park from an Off-Site Location (COUNCIL DISTRICT 5)   (PUBLIC HEARING)",
+   "short_title": "Conduct Public Hearing and Authorize Subsurface Drilling and Extraction of Natural Gas Under Handley Park (Public Hearing)",
+   "standard_title": "Conduct Public Hearing and Authorize Subsurface Drilling and Extraction of Natural Gas Under Handley Park (Public Hearing)",
+   "crosswalk": "strong"
+  },
+  "997bce026fa0627f:0": {
+   "match": "item",
+   "line_start": 19,
+   "line_end": 22,
+   "evidence_quote": "1.   CITIZEN COMMUNICATION: GENERAL",
+   "short_title": "Citizen Communication: General",
+   "standard_title": "Citizen Communication: General",
+   "crosswalk": "strong"
+  },
+  "997bce026fa0627f:2": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 3A",
+   "standard_title": "Item 3A",
+   "crosswalk": "unmatched"
+  },
+  "997bce026fa0627f:3": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 3B",
+   "standard_title": "Item 3B",
+   "crosswalk": "unmatched"
+  },
+  "997bce026fa0627f:4": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 3C",
+   "standard_title": "Item 3C",
+   "crosswalk": "unmatched"
+  },
+  "997bce026fa0627f:5": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 3D",
+   "standard_title": "Item 3D",
+   "crosswalk": "unmatched"
+  },
+  "997bce026fa0627f:7": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 3F",
+   "standard_title": "Item 3F",
+   "crosswalk": "unmatched"
+  },
+  "997bce026fa0627f:9": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 3I",
+   "standard_title": "Item 3I",
+   "crosswalk": "unmatched"
+  },
+  "997bce026fa0627f:11": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 3K",
+   "standard_title": "Item 3K",
+   "crosswalk": "unmatched"
+  },
+  "997bce026fa0627f:12": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 3G",
+   "standard_title": "Item 3G",
+   "crosswalk": "unmatched"
+  },
+  "997bce026fa0627f:13": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Items 4 & 5",
+   "standard_title": "Items 4 & 5",
+   "crosswalk": "unmatched"
+  },
+  "d85d96336314fbe9:3": {
+   "match": "item",
+   "line_start": 12,
+   "line_end": 15,
+   "evidence_quote": "3.\nReceive a report, hold a discussion, and give staff direction regarding Specific Use Permit (SUP) to allow construction of a wet weather pump station and detention facility use on a property located in a Neighborhood Residential 2 (NR-2) zoning and use district on approximately 65.94 acres. The subject property is generally located west of Country Club Road and KCS Railroad, east of Fort Worth Drive, and south of Bent Creek Estate residential subdivision. (S14-0002, Hickory Creek Denton Facility)\nFollowing the completion of the Work Session, the City Council will convene in a Closed Meeting to consider specific items when these items are listed below under the Closed Meeting section of this agenda.  The City Council reserves the right to adjourn into a Closed Meeting on any item on its Open Meeting agenda consistent with Chapter 551 of the Texas Government Code, as amended, or as otherwise allowed by law.",
+   "short_title": "Receive report and discussion on Specific Use Permit for wet weather pump station and detention facility (S14-0002, Hickory Creek Denton Facility)",
+   "standard_title": "Receive report and discussion on Specific Use Permit for wet weather pump station and detention facility (S14-0002, Hickory Creek Denton Facility)",
+   "crosswalk": "strong"
+  },
+  "d85d96336314fbe9:5": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "REGULAR MEETING",
+   "standard_title": "REGULAR MEETING",
+   "crosswalk": "unmatched"
+  },
+  "d85d96336314fbe9:6": {
+   "match": "item",
+   "line_start": 45,
+   "line_end": 48,
+   "evidence_quote": "1.\nPLEDGE OF ALLEGIANCE\nA.\nU.S. Flag\nB.\nTexas Flag \n\"Honor the Texas Flag - I pledge allegiance to thee, Texas, one state under God, one and indivisible.\"\n2.",
+   "short_title": "Pledge of Allegiance (U.S. Flag and Texas Flag)",
+   "standard_title": "Pledge of Allegiance (U.S. Flag and Texas Flag)",
+   "crosswalk": "strong"
+  },
+  "d85d96336314fbe9:9": {
+   "match": "item",
+   "line_start": 52,
+   "line_end": 55,
+   "evidence_quote": "2.\nPROCLAMATIONS/PRESENTATIONS\nA.\nProclamations/Awards\n1.\nMotorcycle Safety and Awareness Month\n2.\nDrinking Water Week in Denton\n3.\nShelter Thy Neighbor Week\n4.\nExercise is Medicine Month\n5.\nProclamation from the Denton Fire Department to recognize the heroic efforts of Denton Landfill Employees who administered aid to save the life of critically ill person.\n3.",
+   "short_title": "Proclamations and Presentations",
+   "standard_title": "Proclamations and Presentations",
+   "crosswalk": "strong"
+  },
+  "d85d96336314fbe9:10": {
+   "match": "item",
+   "line_start": 52,
+   "line_end": 55,
+   "evidence_quote": "2.\nPROCLAMATIONS/PRESENTATIONS\nA.\nProclamations/Awards\n1.\nMotorcycle Safety and Awareness Month\n2.\nDrinking Water Week in Denton\n3.\nShelter Thy Neighbor Week\n4.\nExercise is Medicine Month\n5.\nProclamation from the Denton Fire Department to recognize the heroic efforts of Denton Landfill Employees who administered aid to save the life of critically ill person.\n3.",
+   "short_title": "Proclamations and Presentations",
+   "standard_title": "Proclamations and Presentations",
+   "crosswalk": "strong"
+  },
+  "d85d96336314fbe9:11": {
+   "match": "item",
+   "line_start": 52,
+   "line_end": 55,
+   "evidence_quote": "2.\nPROCLAMATIONS/PRESENTATIONS\nA.\nProclamations/Awards\n1.\nMotorcycle Safety and Awareness Month\n2.\nDrinking Water Week in Denton\n3.\nShelter Thy Neighbor Week\n4.\nExercise is Medicine Month\n5.\nProclamation from the Denton Fire Department to recognize the heroic efforts of Denton Landfill Employees who administered aid to save the life of critically ill person.\n3.",
+   "short_title": "Proclamations and Presentations",
+   "standard_title": "Proclamations and Presentations",
+   "crosswalk": "strong"
+  },
+  "d85d96336314fbe9:17": {
+   "match": "item",
+   "line_start": 151,
+   "line_end": 154,
+   "evidence_quote": "A.\nConsider approval of a resolution approving the naming of the Center for the Visual Arts after Fred and Patsy Patterson and Roy Appleton, Jr. and declaring an effective date.\nB.",
+   "short_title": "Consider resolution naming Center for the Visual Arts after Fred and Patsy Patterson and Roy Appleton, Jr.",
+   "standard_title": "Consider resolution naming Center for the Visual Arts after Fred and Patsy Patterson and Roy Appleton, Jr.",
+   "crosswalk": "strong"
+  },
+  "d85d96336314fbe9:21": {
+   "match": "item",
+   "line_start": 159,
+   "line_end": 162,
+   "evidence_quote": "E.\nConsider an appeal of the denial of a Certificate of Appropriateness by the Historic Landmark Commission to accept previously installed windows, flagstone on the floor of the front porch and a wood fence on the northeastern side of the property.  The request also included approval of existing paint on the window trim, chimney of the house, and new construction of a driveway gate on the southeastern side of the house.  The property is located at 1807 N. Bell Avenue and is within a Neighborhood Residential 3 (NR-3) zoning district and the Bell Avenue Historic Conservation District. On April 14, 2014, the Historic Landmark Commission denied the request (8-0).\n5.",
+   "short_title": "Consider appeal of denial of Certificate of Appropriateness for 1807 N. Bell Avenue",
+   "standard_title": "Consider appeal of denial of Certificate of Appropriateness for 1807 N. Bell Avenue",
+   "crosswalk": "strong"
+  },
+  "d85d96336314fbe9:23": {
+   "match": "item",
+   "line_start": 169,
+   "line_end": 172,
+   "evidence_quote": "B.\nHold a public hearing and consider adoption of an ordinance amending Subchapter 35.5.7.3 of the Denton Development Code, \"General Regulations\", to change the Maximum Floor Area Ratio in the Industrial Center General zoning district from 0.4 to 2.0 in the City of Denton, Denton County, Texas; providing for a penalty in the maximum amount of $2,000.00 for violations thereof, severability and an effective date. (DCA14-0002, Floor Area ratio in Industrial Center General)",
+   "short_title": "Public hearing and consider ordinance amending Maximum Floor Area Ratio in Industrial Center General zoning district (DCA14-0002)",
+   "standard_title": "Public hearing and consider ordinance amending Maximum Floor Area Ratio in Industrial Center General zoning district (DCA14-0002)",
+   "crosswalk": "strong"
+  },
+  "d85d96336314fbe9:25": {
+   "match": "item",
+   "line_start": 173,
+   "line_end": 176,
+   "evidence_quote": "D.\nHold a public hearing and consider adoption of an ordinance of the City of Denton, Texas, denying a request for an Environmentally Sensitive Area Alternative Development Plan on approximately 3.71 acres of land, generally located at the northeast corner of E. University Drive (U.S. 380) and Loop 288, within a Employment Center Industrial (EC-I) zoning district and legally described as within the W. Lloyd Survey, Abstract Number 774, in the City of Denton, Denton County, Texas; providing for a penalty in the maximum amount of $2,000.00 for violations thereof; providing a severability clause and an effective date. (ADP13-0004) The Planning and Zoning Commission recommended denial of this request (4-3).  A SUPERMAJORITY VOTE BY COUNCIL IS REQUIRED FOR APPROVAL.\n8.",
+   "short_title": "Public hearing and consider ordinance denying Environmentally Sensitive Area Alternative Development Plan (ADP13-0004)",
+   "standard_title": "Public hearing and consider ordinance denying Environmentally Sensitive Area Alternative Development Plan (ADP13-0004)",
+   "crosswalk": "strong"
+  },
+  "d8d0a782d7ac8304:0": {
+   "match": "item",
+   "line_start": 22,
+   "line_end": 25,
+   "evidence_quote": "1. Citizen Communications.",
+   "short_title": "Citizen Communications",
+   "standard_title": "Citizen Communications",
+   "crosswalk": "strong"
+  },
+  "d8d0a782d7ac8304:1": {
+   "match": "item",
+   "line_start": 26,
+   "line_end": 29,
+   "evidence_quote": "2. Staff briefing on results and recommendations for the Social Services Contracts Request \nfor Applications (RFA) process and related procurement matters.  (Carlos Rivera, \nDirector, HHSD, Stephanie Hayden, Assistant Director, HHSD; Robert Kingham, \nManager, HHSD).",
+   "short_title": "Staff briefing on Social Services Contracts RFA process and procurement matters",
+   "standard_title": "Staff briefing on Social Services Contracts RFA process and procurement matters",
+   "crosswalk": "strong"
+  },
+  "0fbe452f3144541a:0": {
+   "match": "item",
+   "line_start": 44,
+   "line_end": 47,
+   "evidence_quote": "1. Council discussion addressing education support and issues relating to \nneighborhoods.",
+   "short_title": "Council Discussion on Education Support and Neighborhood Issues",
+   "standard_title": "Council Discussion on Education Support and Neighborhood Issues",
+   "crosswalk": "strong"
+  },
+  "0fbe452f3144541a:1": {
+   "match": "item",
+   "line_start": 44,
+   "line_end": 47,
+   "evidence_quote": "1. Council discussion addressing education support and issues relating to \nneighborhoods.",
+   "short_title": "Council Discussion on Education Support and Neighborhood Issues",
+   "standard_title": "Council Discussion on Education Support and Neighborhood Issues",
+   "crosswalk": "strong"
+  },
+  "0fbe452f3144541a:2": {
+   "match": "item",
+   "line_start": 47,
+   "line_end": 50,
+   "evidence_quote": "2. Discussion and possible action regarding council meeting procedures.",
+   "short_title": "Discussion and Possible Action on Council Meeting Procedures",
+   "standard_title": "Discussion and Possible Action on Council Meeting Procedures",
+   "crosswalk": "strong"
+  },
+  "0fbe452f3144541a:3": {
+   "match": "item",
+   "line_start": 47,
+   "line_end": 50,
+   "evidence_quote": "2. Discussion and possible action regarding council meeting procedures.",
+   "short_title": "Discussion and Possible Action on Council Meeting Procedures",
+   "standard_title": "Discussion and Possible Action on Council Meeting Procedures",
+   "crosswalk": "strong"
+  },
+  "252c2597998bb230:3": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Items for Deferral (Part 1 of 2)",
+   "standard_title": "Items for Deferral (Part 1 of 2)",
+   "crosswalk": "unmatched"
+  },
+  "252c2597998bb230:4": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Addendum Item 16",
+   "standard_title": "Addendum Item 16",
+   "crosswalk": "unmatched"
+  },
+  "252c2597998bb230:9": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 16",
+   "standard_title": "Item 16",
+   "crosswalk": "unmatched"
+  },
+  "252c2597998bb230:20": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 50",
+   "standard_title": "Item 50",
+   "crosswalk": "unmatched"
+  },
+  "252c2597998bb230:22": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Zoning Consent Agenda",
+   "standard_title": "Zoning Consent Agenda",
+   "crosswalk": "unmatched"
+  },
+  "252c2597998bb230:40": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 52",
+   "standard_title": "Item 52",
+   "crosswalk": "unmatched"
+  },
+  "252c2597998bb230:42": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Addendum Items 1 - 3",
+   "standard_title": "Addendum Items 1 - 3",
+   "crosswalk": "unmatched"
+  },
+  "252c2597998bb230:43": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Addendum Item 4",
+   "standard_title": "Addendum Item 4",
+   "crosswalk": "unmatched"
+  },
+  "252c2597998bb230:51": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Items 74 - 76 & Items 32 & 33",
+   "standard_title": "Items 74 - 76 & Items 32 & 33",
+   "crosswalk": "unmatched"
+  },
+  "252c2597998bb230:54": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Open Microphone Speakers",
+   "standard_title": "Open Microphone Speakers",
+   "crosswalk": "unmatched"
+  },
+  "fab77c1ac37c4f14:0": {
+   "match": "item",
+   "line_start": 10,
+   "line_end": 13,
+   "evidence_quote": "3.\nHold a discussion on complementary amendments to the Denton Development Code, specifically Subchapters 5, 7, 16, and 22, relating to Gas Well Drilling and Production, Definitions, and Procedures, in light of City Council’s action to remand DCA14-0009 back to the Planning and Zoning Commission after the Governor signed House Bill 40 into law on May 18, 2015. (Darren Groth)",
+   "short_title": "Work Session: Discussion on complementary DDC amendments for gas well drilling (Subchapters 5, 7, 16, 22) after HB 40 remand",
+   "standard_title": "Work Session: Discussion on complementary DDC amendments for gas well drilling (Subchapters 5, 7, 16, 22) after HB 40 remand",
+   "crosswalk": "strong"
+  },
+  "fab77c1ac37c4f14:1": {
+   "match": "item",
+   "line_start": 10,
+   "line_end": 13,
+   "evidence_quote": "3.\nHold a discussion on complementary amendments to the Denton Development Code, specifically Subchapters 5, 7, 16, and 22, relating to Gas Well Drilling and Production, Definitions, and Procedures, in light of City Council’s action to remand DCA14-0009 back to the Planning and Zoning Commission after the Governor signed House Bill 40 into law on May 18, 2015. (Darren Groth)",
+   "short_title": "Work Session: Discussion on complementary DDC amendments for gas well drilling (Subchapters 5, 7, 16, 22) after HB 40 remand",
+   "standard_title": "Work Session: Discussion on complementary DDC amendments for gas well drilling (Subchapters 5, 7, 16, 22) after HB 40 remand",
+   "crosswalk": "strong"
+  },
+  "fab77c1ac37c4f14:2": {
+   "match": "item",
+   "line_start": 18,
+   "line_end": 21,
+   "evidence_quote": "1.\nClarification and discussion of agenda items listed in the Regular Session agenda for this meeting, and discussion of issues not briefed in the written backup materials.",
+   "short_title": "Clarification and discussion of Regular Session agenda items and non-briefed issues",
+   "standard_title": "Clarification and discussion of Regular Session agenda items and non-briefed issues",
+   "crosswalk": "strong"
+  },
+  "fab77c1ac37c4f14:3": {
+   "match": "item",
+   "line_start": 20,
+   "line_end": 23,
+   "evidence_quote": "2.\nReceive a report and hold discussion on the implementation of the Travel Demand Model of the Denton roadway system, and the resulting proposed updates to the current Mobility Plan. (P.S. Arora)",
+   "short_title": "Report and discussion on Travel Demand Model implementation and Mobility Plan updates",
+   "standard_title": "Report and discussion on Travel Demand Model implementation and Mobility Plan updates",
+   "crosswalk": "strong"
+  },
+  "fab77c1ac37c4f14:4": {
+   "match": "item",
+   "line_start": 22,
+   "line_end": 25,
+   "evidence_quote": "1.\nPLEDGE OF ALLEGIANCE:\nA.\nU.S. Flag\nB.\nTexas Flag \n      “Honor the Texas Flag – I pledge allegiance to thee, Texas one state under God, \t \tone and indivisible.”",
+   "short_title": "Pledge of Allegiance (U.S. Flag and Texas Flag)",
+   "standard_title": "Pledge of Allegiance (U.S. Flag and Texas Flag)",
+   "crosswalk": "strong"
+  },
+  "fab77c1ac37c4f14:6": {
+   "match": "item",
+   "line_start": 33,
+   "line_end": 36,
+   "evidence_quote": "2.\nCONSIDER APPROVAL OF THE PLANNING AND ZONING COMMISSION MINUTES FOR:\nA.\nJune 17, 2015\nB.\nJuly 8, 2015",
+   "short_title": "Consider approval of Planning and Zoning Commission minutes for June 17, 2015 and July 8, 2015",
+   "standard_title": "Consider approval of Planning and Zoning Commission minutes for June 17, 2015 and July 8, 2015",
+   "crosswalk": "strong"
+  },
+  "fab77c1ac37c4f14:7": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "3. PUBLIC HEARINGS:",
+   "standard_title": "3. PUBLIC HEARINGS:",
+   "crosswalk": "unmatched"
+  },
+  "fab77c1ac37c4f14:8": {
+   "match": "item",
+   "line_start": 41,
+   "line_end": 44,
+   "evidence_quote": "A.\nHold a public hearing and consider making a recommendation to City Council regarding amending a Detailed Plan for a single family development zoned Planned Development 12 (PD-12).  The approximately 1.37 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive.  (Z15-0021, Winston Addition, Ron Menguita)",
+   "short_title": "Public Hearing: Amend Detailed Plan for single family development zoned PD-12 (Z15-0021, Winston Addition)",
+   "standard_title": "Public Hearing: Amend Detailed Plan for single family development zoned PD-12 (Z15-0021, Winston Addition)",
+   "crosswalk": "strong"
+  },
+  "fab77c1ac37c4f14:9": {
+   "match": "item",
+   "line_start": 43,
+   "line_end": 46,
+   "evidence_quote": "B.\nHold a public hearing and consider a Final Replat of Lots 1 through 9, Block B of the Winston Addition; being a residential replat of Tract A of the Wimbleton Village, Phase I, and being 5.89 acres out of the Gideon Walker Survey, Abstract No. 1330 and the M.E.P. & P.R.R. Survey, Abstract No. 950.  The approximately 5.89 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive and is located within a Planned Development (PD-12) zoning district.  (FR13-0032, Winston Addition, Ron Menguita)",
+   "short_title": "Public Hearing: Final Replat of Lots 1-9, Block B, Winston Addition (FR13-0032)",
+   "standard_title": "Public Hearing: Final Replat of Lots 1-9, Block B, Winston Addition (FR13-0032)",
+   "crosswalk": "strong"
+  },
+  "fab77c1ac37c4f14:12": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "E. Hold a public hearing and consider making a recommendation to City Council regarding amending the Planning and Development Department Development Review Fee Schedule. (SI15-0018, Ron Menguita) This item has been withdrawn.",
+   "standard_title": "E. Hold a public hearing and consider making a recommendation to City Council regarding amending the Planning and Development Department Development Review Fee Schedule. (SI15-0018, Ron Menguita) This item has been withdrawn.",
+   "crosswalk": "unmatched"
+  },
+  "6a7d36c378b3a842:1": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Reading of the Agenda",
+   "standard_title": "Reading of the Agenda",
+   "crosswalk": "unmatched"
+  },
+  "6a7d36c378b3a842:2": {
+   "match": "item",
+   "line_start": 24,
+   "line_end": 27,
+   "evidence_quote": "EXECUTIVE SESSION (No public discussion) \nThe Zoning & Platting Commission will announce it will go into Executive Session, if necessary, \npursuant to Chapter 551 of the Texas Government Code, to receive advice from Legal Counsel on \nmatters specifically listed on this agenda.  The commission may not conduct a closed meeting without \nthe approval of the city attorney. \nPrivate Consultation with Attorney – Section 551.071",
+   "short_title": "Executive Session Announcement",
+   "standard_title": "Executive Session Announcement",
+   "crosswalk": "possible"
+  },
+  "6a7d36c378b3a842:3": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item C8",
+   "standard_title": "Item C8",
+   "crosswalk": "unmatched"
+  },
+  "6a7d36c378b3a842:4": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item C1 (Part 1 of 5)",
+   "standard_title": "Item C1 (Part 1 of 5)",
+   "crosswalk": "unmatched"
+  },
+  "6a7d36c378b3a842:5": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item C1 (Part 2 of 5)",
+   "standard_title": "Item C1 (Part 2 of 5)",
+   "crosswalk": "unmatched"
+  },
+  "6a7d36c378b3a842:6": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item C1 (Part 3 of 5)",
+   "standard_title": "Item C1 (Part 3 of 5)",
+   "crosswalk": "unmatched"
+  },
+  "6a7d36c378b3a842:7": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item C1 (Part 4 of 4)",
+   "standard_title": "Item C1 (Part 4 of 4)",
+   "crosswalk": "unmatched"
+  },
+  "6a7d36c378b3a842:8": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item C1 (Part 5 of 5)",
+   "standard_title": "Item C1 (Part 5 of 5)",
+   "crosswalk": "unmatched"
+  },
+  "94affd38019298a5:0": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Call to Order",
+   "standard_title": "Call to Order",
+   "crosswalk": "unmatched"
+  },
+  "94affd38019298a5:1": {
+   "match": "item",
+   "line_start": 39,
+   "line_end": 42,
+   "evidence_quote": "1. Briefing and discussion related to the appointment of a new City Manager and \nan Interim City Manager.",
+   "short_title": "Briefing and discussion on appointment of new City Manager and Interim City Manager",
+   "standard_title": "Briefing and discussion on appointment of new City Manager and Interim City Manager",
+   "crosswalk": "strong"
+  },
+  "94affd38019298a5:2": {
+   "match": "item",
+   "line_start": 48,
+   "line_end": 51,
+   "evidence_quote": "3. Discuss the appointment and duties of an interim City Manager (Personnel \nmatter - Section 551.074 of the Government Code)",
+   "short_title": "Executive session to discuss appointment and duties of interim City Manager",
+   "standard_title": "Executive session to discuss appointment and duties of interim City Manager",
+   "crosswalk": "strong"
+  },
+  "a8d98c6d0c589a25:0": {
+   "match": "item",
+   "line_start": 20,
+   "line_end": 23,
+   "evidence_quote": "CALL TO ORDER",
+   "short_title": "Call to Order",
+   "standard_title": "Call to Order",
+   "crosswalk": "strong"
+  },
+  "a8d98c6d0c589a25:1": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 5",
+   "standard_title": "Item 5",
+   "crosswalk": "unmatched"
+  },
+  "a8d98c6d0c589a25:2": {
+   "match": "item",
+   "line_start": 25,
+   "line_end": 28,
+   "evidence_quote": "2) Introductions, Purpose, and Schedule",
+   "short_title": "Introductions, Purpose, and Schedule",
+   "standard_title": "Introductions, Purpose, and Schedule",
+   "crosswalk": "strong"
+  },
+  "a8d98c6d0c589a25:3": {
+   "match": "item",
+   "line_start": 27,
+   "line_end": 30,
+   "evidence_quote": "3) Staff Briefing",
+   "short_title": "Staff Briefing",
+   "standard_title": "Staff Briefing",
+   "crosswalk": "strong"
+  },
+  "a8d98c6d0c589a25:4": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 6",
+   "standard_title": "Item 6",
+   "crosswalk": "unmatched"
+  },
+  "0543a8f4e9d81d69:0": {
+   "match": "item",
+   "line_start": 17,
+   "line_end": 20,
+   "evidence_quote": "CALL TO ORDER",
+   "short_title": "Call to Order",
+   "standard_title": "Call to Order",
+   "crosswalk": "strong"
+  },
+  "0543a8f4e9d81d69:1": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 1",
+   "standard_title": "Item 1",
+   "crosswalk": "unmatched"
+  },
+  "0543a8f4e9d81d69:2": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 2",
+   "standard_title": "Item 2",
+   "crosswalk": "unmatched"
+  },
+  "0543a8f4e9d81d69:3": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 3A",
+   "standard_title": "Item 3A",
+   "crosswalk": "unmatched"
+  },
+  "0543a8f4e9d81d69:4": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 4A",
+   "standard_title": "Item 4A",
+   "crosswalk": "unmatched"
+  },
+  "0543a8f4e9d81d69:5": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 4B",
+   "standard_title": "Item 4B",
+   "crosswalk": "unmatched"
+  },
+  "0543a8f4e9d81d69:6": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 5A",
+   "standard_title": "Item 5A",
+   "crosswalk": "unmatched"
+  },
+  "0543a8f4e9d81d69:7": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 5B",
+   "standard_title": "Item 5B",
+   "crosswalk": "unmatched"
+  },
+  "0543a8f4e9d81d69:8": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 5C",
+   "standard_title": "Item 5C",
+   "crosswalk": "unmatched"
+  },
+  "0543a8f4e9d81d69:9": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "Item 6",
+   "standard_title": "Item 6",
+   "crosswalk": "unmatched"
+  },
+  "56e9ec0d67030444:0": {
+   "match": "item",
+   "line_start": 12,
+   "line_end": 15,
+   "evidence_quote": "1.\nCall to Order",
+   "short_title": "Call to Order",
+   "standard_title": "Call to Order",
+   "crosswalk": "strong"
+  },
+  "56e9ec0d67030444:1": {
+   "match": "item",
+   "line_start": 16,
+   "line_end": 19,
+   "evidence_quote": "Present and Discuss the Town of Addison's Draft Economic Development Strategic Plan.",
+   "short_title": "Present and Discuss the Town of Addison's Draft Economic Development Strategic Plan",
+   "standard_title": "Present and Discuss the Town of Addison's Draft Economic Development Strategic Plan",
+   "crosswalk": "strong"
+  },
+  "b603957a1dc188bb:3": {
+   "match": "item",
+   "line_start": 62,
+   "line_end": 65,
+   "evidence_quote": "Receive a report, hold a discussion, and give staff direction regarding an update to the \nCity of Denton’s COVID-19 response.\nID 20-1046B.",
+   "short_title": "Work Session Report: City of Denton COVID-19 Response Update",
+   "standard_title": "Work Session Report: City of Denton COVID-19 Response Update",
+   "crosswalk": "strong"
+  },
+  "b603957a1dc188bb:5": {
+   "match": "item",
+   "line_start": 62,
+   "line_end": 65,
+   "evidence_quote": "Receive a report, hold a discussion on Police Department Information Session.ID 20-1221D.",
+   "short_title": "Work Session Report: Police Department Information Session",
+   "standard_title": "Work Session Report: Police Department Information Session",
+   "crosswalk": "strong"
+  },
+  "b603957a1dc188bb:7": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "1. Closed Meeting:",
+   "standard_title": "1. Closed Meeting:",
+   "crosswalk": "ambiguous"
+  },
+  "b603957a1dc188bb:10": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "4. CONSENT AGENDA",
+   "standard_title": "4. CONSENT AGENDA",
+   "crosswalk": "ambiguous"
+  },
+  "b603957a1dc188bb:11": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "A. Consider adoption of an ordinance of the City of Denton approving and authorizing the City Manager or his designee to execute an Interlocal Cooperation Agreement between the City of Denton and Denton County for Ambulance Services; and declaring an effective date.",
+   "standard_title": "A. Consider adoption of an ordinance of the City of Denton approving and authorizing the City Manager or his designee to execute an Interlocal Cooperation Agreement between the City of Denton and Denton County for Ambulance Services; and declaring an effective date.",
+   "crosswalk": "ambiguous"
+  },
+  "b603957a1dc188bb:12": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "B. Consider adoption of an ordinance of the City of Denton approving and authorizing the City Manager or his designee to execute an Interlocal Cooperation Agreement between the City of Denton and Denton County for Fire Protection Services; and declaring an effective date.",
+   "standard_title": "B. Consider adoption of an ordinance of the City of Denton approving and authorizing the City Manager or his designee to execute an Interlocal Cooperation Agreement between the City of Denton and Denton County for Fire Protection Services; and declaring an effective date.",
+   "crosswalk": "ambiguous"
+  },
+  "b603957a1dc188bb:14": {
+   "match": "none",
+   "evidence_quote": "",
+   "short_title": "G. Consider adoption of an ordinance of the City of Denton, a Texas home-rule municipal corporation, authorizing the City Manager, or his designee, to execute approval documents under the Joint Operating Agreement of the Texas Municipal Power Agency (“TMPA”) among and between the Texas Municipal Power Agency, City of Bryan, Texas, Denton, Texas, the City of Garland, Texas and the City of Greenville, Texas, regarding the TMPA budget for the fiscal year 2020; providing for the expenditure of funds therefore; and providing an effective date.",
+   "standard_title": "G. Consider adoption of an ordinance of the City of Denton, a Texas home-rule municipal corporation, authorizing the City Manager, or his designee, to execute approval documents under the Joint Operating Agreement of the Texas Municipal Power Agency (“TMPA”) among and between the Texas Municipal Power Agency, City of Bryan, Texas, Denton, Texas, the City of Garland, Texas and the City of Greenville, Texas, regarding the TMPA budget for the fiscal year 2020; providing for the expenditure of funds therefore; and providing an effective date.",
+   "crosswalk": "unmatched"
+  },
+  "b603957a1dc188bb:17": {
+   "match": "item",
+   "line_start": 183,
+   "line_end": 186,
+   "evidence_quote": "Consider adoption of an ordinance of the City of Denton, a Texas home -rule municipal \ncorporation, authorizing the City Manager to execute a contract with Rizikon, Inc ., for \nmunicipal safety and training services; providing for the expenditure of funds therefor; and \nproviding an effective date (RFP 7353 - awarded to Rizikon, Inc ., in the three (3) year \nnot-to-exceed amount of $2,155,554.27).",
+   "short_title": "Items for Individual Consideration: Rizikon, Inc. Municipal Safety and Training Services Contract",
+   "standard_title": "Items for Individual Consideration: Rizikon, Inc. Municipal Safety and Training Services Contract",
+   "crosswalk": "strong"
+  },
+  "b603957a1dc188bb:19": {
+   "match": "item",
+   "line_start": 183,
+   "line_end": 186,
+   "evidence_quote": "Consider adoption of an ordinance of the City of Denton, a Texas home -rule municipal \ncorporation, authorizing the City Manager to execute a contract with Stripe -A-Zone, Inc ., \nfor pavement marking services for the City of Denton; providing for the expenditure of \nfunds therefor; and providing an effective date (RFP 7303 - awarded to Stripe -A-Zone, \nInc. in the three (3) year not-to-exceed amount of $5,000,000).",
+   "short_title": "Items for Individual Consideration: Stripe-A-Zone, Inc. Pavement Marking Services Contract",
+   "standard_title": "Items for Individual Consideration: Stripe-A-Zone, Inc. Pavement Marking Services Contract",
+   "crosswalk": "strong"
+  },
+  "b603957a1dc188bb:25": {
+   "match": "item",
+   "line_start": 593,
+   "line_end": 596,
+   "evidence_quote": "Hold a public hearing and consider a petition for voluntary annexation of approximately \n140.607 acres of land, generally located on both sides of Vintage Boulevard and west of \nFort Worth Drive by the City of Denton, Denton County, Texas. ( A20-0002, Burch \nTract, Ron Menguita)",
+   "short_title": "Public Hearing: Voluntary Annexation Petition - Burch Tract",
+   "standard_title": "Public Hearing: Voluntary Annexation Petition - Burch Tract",
+   "crosswalk": "strong"
+  }
+ }
+}

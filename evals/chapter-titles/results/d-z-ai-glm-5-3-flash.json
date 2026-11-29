@@ -1,0 +1,453 @@
+{
+ "variant": "d",
+ "model": "z-ai/glm-5.3-flash",
+ "split": "dev",
+ "prompt_version": "titles-v1",
+ "run_at": "2026-11-29T09:17:02+00:00",
+ "route_override": {
+  "route_id": "nvidia_z_ai_glm_5_3_flash",
+  "request_params": {
+   "reasoning_effort": "low"
+  }
+ },
+ "calls": [
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"1c15d85a1dc9184d:0\", \"match\": \"procedural\", \"line_start\": 64, \"line_end\": 64, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"1c15d85a1dc9184d:1\", \"match\": \"item\", \"line_start\": 93, \"line_end\": 93, \"evidence_quote\": \"A. Outdoor burning in the unincorporated areas of Travis County\", \"short_title\": \"Outdoor Burning Rules\", \"standard_title\": \"Outdoor Burning in Unincorporated Travis County\"}, {\"id\": \"1c15d85a1dc9184d:2\", \"match\": \"item\", \"line_start\": 94, \"line_end\": 101, \"evidence_quote\": \"B. County response to natural disaster or other emergencies, including but not limited to necessary measures and actions related to Travis County’s response, operations, policies, emergency assistance, agreements, and measures necessary to preserve public health and safety\", \"short_title\": \"Disaster & Emergency Response\", \"standard_title\": \"County Response to Natural Disaster or Other Emergencies\"}, {\"id\": \"1c15d85a1dc9184d:3\", \"match\": \"item\", \"line_start\": 86, \"line_end\": 86, \"evidence_quote\": \"2. Approve payment of claims by the County Treasurer.\", \"short_title\": \"Payment of Claims\", \"standard_title\": \"Payment of Claims by the County Treasurer\"}, {\"id\": \"1c15d85a1dc9184d:4\", \"match\": \"item\", \"line_start\": 337, \"line_end\": 341, \"evidence_quote\": \"A. Commissioner of Precinct 1 to move from Suite 2.200 on the 2nd floor and be allocated space in Suite 1510 on the 15th floor\", \"short_title\": \"Commissioner Office Space Moves\", \"standard_title\": \"Office Space Allocation for Precinct 1 and Precinct 4 Commissioners\"}, {\"id\": \"1c15d85a1dc9184d:8\", \"match\": \"item\", \"line_start\": 226, \"line_end\": 228, \"evidence_quote\": \"16. Receive briefing from PBO as directed by Commissioners Court on potential options for changes to Longevity Pay for Fiscal Year 2027.\", \"short_title\": \"Longevity Pay Options Briefing\", \"standard_title\": \"Briefing on Potential Changes to Longevity Pay for FY2027\"}, {\"id\": \"1c15d85a1dc9184d:9\", \"match\": \"item\", \"line_start\": 230, \"line_end\": 232, \"evidence_quote\": \"17. Consider and take appropriate action on the draft Travis County Foreign Trade Zone Policy and Guidelines for Consideration of Requests for Support for site activation.\", \"short_title\": \"Foreign Trade Zone Policy\", \"standard_title\": \"Draft Foreign Trade Zone Policy and Guidelines\"}, {\"id\": \"1c15d85a1dc9184d:10\", \"match\": \"item\", \"line_start\": 392, \"line_end\": 393, \"evidence_quote\": \"41. Receive update on IJPA County Executive Recruitment in executive session.1&3\", \"short_title\": \"County Executive Recruitment\", \"standard_title\": \"IJPA County Executive Recruitment Update in Executive Session\"}, {\"id\": \"1c15d85a1dc9184d:11\", \"match\": \"item\", \"line_start\": 80, \"line_end\": 81, \"evidence_quote\": \"1. Approve a proclamation honoring Commissioner Margaret Gómez for her extraordinary service to Travis County.\", \"short_title\": \"Proclamation: Commissioner Gómez\", \"standard_title\": \"Proclamation Honoring Commissioner Margaret Gómez's Service\"}, {\"id\": \"1c15d85a1dc9184d:12\", \"match\": \"procedural\", \"line_start\": 399, \"line_end\": 399, \"evidence_quote\": \"ADJOURN\", \"short_title\": \"Adjournment\", \"standard_title\": \"Adjournment\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 6961,
+   "completion_tokens": 935,
+   "route_errors": [],
+   "seconds": 283.6,
+   "ids": [
+    "1c15d85a1dc9184d:0",
+    "1c15d85a1dc9184d:1",
+    "1c15d85a1dc9184d:2",
+    "1c15d85a1dc9184d:3",
+    "1c15d85a1dc9184d:4",
+    "1c15d85a1dc9184d:8",
+    "1c15d85a1dc9184d:9",
+    "1c15d85a1dc9184d:10",
+    "1c15d85a1dc9184d:11",
+    "1c15d85a1dc9184d:12"
+   ],
+   "prompt_chars": 26824
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"0132e9a42f50488d:1\", \"match\": \"procedural\", \"line_start\": 67, \"line_end\": 67, \"evidence_quote\": \"PUBLIC COMMUNICATION\", \"short_title\": \"Public Communication\", \"standard_title\": \"Public Communication\"}, {\"id\": \"0132e9a42f50488d:2\", \"match\": \"item\", \"line_start\": 97, \"line_end\": 97, \"evidence_quote\": \"A. Outdoor burning in the unincorporated areas of Travis County\", \"short_title\": \"Outdoor Burning Rules\", \"standard_title\": \"Outdoor Burning in Unincorporated Travis County\"}, {\"id\": \"0132e9a42f50488d:3\", \"match\": \"procedural\", \"line_start\": 70, \"line_end\": 70, \"evidence_quote\": \"COUNTY ANNOUNCEMENTS\", \"short_title\": \"County Announcements\", \"standard_title\": \"County Announcements\"}, {\"id\": \"0132e9a42f50488d:4\", \"match\": \"item\", \"line_start\": 86, \"line_end\": 86, \"evidence_quote\": \"Approve payment of claims by the County Treasurer.\", \"short_title\": \"Payment of Claims\", \"standard_title\": \"Payment of Claims by the County Treasurer\"}, {\"id\": \"0132e9a42f50488d:5\", \"match\": \"item\", \"line_start\": 80, \"line_end\": 81, \"evidence_quote\": \"Approve a proclamation recognizing the week of July 6 - 10, 2026 as Summer Learning Week in Travis County.\", \"short_title\": \"Summer Learning Week\", \"standard_title\": \"Proclamation Recognizing Summer Learning Week\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 4937,
+   "completion_tokens": 404,
+   "route_errors": [],
+   "seconds": 279.9,
+   "ids": [
+    "0132e9a42f50488d:1",
+    "0132e9a42f50488d:2",
+    "0132e9a42f50488d:3",
+    "0132e9a42f50488d:4",
+    "0132e9a42f50488d:5"
+   ],
+   "prompt_chars": 18734
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bc168d331040c7a7:0\", \"match\": \"procedural\", \"line_start\": 64, \"line_end\": 64, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"bc168d331040c7a7:2\", \"match\": \"item\", \"line_start\": 93, \"line_end\": 93, \"evidence_quote\": \"Outdoor burning in the unincorporated areas of Travis County\", \"short_title\": \"Outdoor Burning Rules\", \"standard_title\": \"Outdoor Burning in Unincorporated Travis County\"}, {\"id\": \"bc168d331040c7a7:3\", \"match\": \"item\", \"line_start\": 80, \"line_end\": 81, \"evidence_quote\": \"Approve a proclamation recognizing September 24, 2026 as Cathy McHorse Day in Travis County.\", \"short_title\": \"Cathy McHorse Day Proclamation\", \"standard_title\": \"Proclamation Recognizing Cathy McHorse Day\"}, {\"id\": \"bc168d331040c7a7:4\", \"match\": \"item\", \"line_start\": 370, \"line_end\": 379, \"evidence_quote\": \"Consider and take appropriate action on Urban Empowerment Zone I, LLC\", \"short_title\": \"Supportive Housing Lien Consents\", \"standard_title\": \"Urban Empowerment Zone I Lien Holder Consents for Drainage Easements\"}, {\"id\": \"bc168d331040c7a7:5\", \"match\": \"procedural\", \"line_start\": 406, \"line_end\": 406, \"evidence_quote\": \"ADJOURN\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 6580,
+   "completion_tokens": 416,
+   "route_errors": [
+    "Timeout: litellm.Timeout: APITimeoutError - Request timed out. Error_str: Request timed out."
+   ],
+   "seconds": 1106.1,
+   "ids": [
+    "bc168d331040c7a7:0",
+    "bc168d331040c7a7:2",
+    "bc168d331040c7a7:3",
+    "bc168d331040c7a7:4",
+    "bc168d331040c7a7:5"
+   ],
+   "prompt_chars": 25121
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"1e33fee06ae9d526:0\", \"match\": \"procedural\", \"line_start\": 13, \"line_end\": 13, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"1e33fee06ae9d526:1\", \"match\": \"item\", \"line_start\": 17, \"line_end\": 17, \"evidence_quote\": \"FIRST PUBLIC HEARING - Regarding the Fiscal Year 2009 Tax Rate for the City of Arlington\", \"short_title\": \"FY 2009 Tax Rate Hearing\", \"standard_title\": \"Public Hearing on the Fiscal Year 2009 Tax Rate\"}, {\"id\": \"1e33fee06ae9d526:2\", \"match\": \"procedural\", \"line_start\": 19, \"line_end\": 19, \"evidence_quote\": \"ADJOURN\", \"short_title\": \"Adjournment\", \"standard_title\": \"Adjournment\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 1068,
+   "completion_tokens": 235,
+   "route_errors": [],
+   "seconds": 212.5,
+   "ids": [
+    "1e33fee06ae9d526:0",
+    "1e33fee06ae9d526:1",
+    "1e33fee06ae9d526:2"
+   ],
+   "prompt_chars": 3724
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a7cafa96abee9fd4:0\", \"match\": \"procedural\", \"line_start\": 10, \"line_end\": 11, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"a7cafa96abee9fd4:1\", \"match\": \"item\", \"line_start\": 14, \"line_end\": 15, \"evidence_quote\": \"A.\\nCity Council Vision\", \"short_title\": \"City Council Vision\", \"standard_title\": \"Presentation: City Council Vision\"}, {\"id\": \"a7cafa96abee9fd4:2\", \"match\": \"procedural\", \"line_start\": 18, \"line_end\": 19, \"evidence_quote\": \"ADJOURN\", \"short_title\": \"Adjournment\", \"standard_title\": \"Adjournment\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 986,
+   "completion_tokens": 233,
+   "route_errors": [],
+   "seconds": 154.2,
+   "ids": [
+    "a7cafa96abee9fd4:0",
+    "a7cafa96abee9fd4:1",
+    "a7cafa96abee9fd4:2"
+   ],
+   "prompt_chars": 3420
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"f27a5129e538201d:0\", \"match\": \"item\", \"line_start\": 11, \"line_end\": 13, \"evidence_quote\": \"Briefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements\", \"short_title\": \"Gas Lease Financial Report\", \"standard_title\": \"Gas Lease Financial Report and Financial Management Policies\"}, {\"id\": \"f27a5129e538201d:1\", \"match\": \"item\", \"line_start\": 14, \"line_end\": 16, \"evidence_quote\": \"Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation\", \"short_title\": \"Gas Well Revenues: Aviation\", \"standard_title\": \"Gas Well Revenues and Capital Improvement Projects for Aviation\"}, {\"id\": \"f27a5129e538201d:2\", \"match\": \"item\", \"line_start\": 17, \"line_end\": 18, \"evidence_quote\": \"City Council Requests for Future Agenda Items and/or Reports\", \"short_title\": \"Future Agenda Requests\", \"standard_title\": \"City Council Requests for Future Agenda Items and/or Reports\"}, {\"id\": \"f27a5129e538201d:3\", \"match\": \"item\", \"line_start\": 19, \"line_end\": 20, \"evidence_quote\": \"Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues\", \"short_title\": \"Executive Session\", \"standard_title\": \"Executive Session: Legal Advice from Attorneys\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 1178,
+   "completion_tokens": 355,
+   "route_errors": [],
+   "seconds": 181.3,
+   "ids": [
+    "f27a5129e538201d:0",
+    "f27a5129e538201d:1",
+    "f27a5129e538201d:2",
+    "f27a5129e538201d:3"
+   ],
+   "prompt_chars": 4641
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [\n{\"id\": \"a3f4ee581555ebda:0\", \"match\": \"item\", \"line_start\": 11, \"line_end\": 12, \"evidence_quote\": \"1. Report of the City Manager - Dale Fisseler, City Manager\", \"short_title\": \"City Manager's Report\", \"standard_title\": \"Report of the City Manager\"},\n{\"id\": \"a3f4ee581555ebda:1\", \"match\": \"item\", \"line_start\": 13, \"line_end\": 14, \"evidence_quote\": \"a. Changes to the City Council Agenda\", \"short_title\": \"Agenda Changes\", \"standard_title\": \"Changes to the City Council Agenda\"},\n{\"id\": \"a3f4ee581555ebda:2\", \"match\": \"item\", \"line_start\": 15, \"line_end\": 16, \"evidence_quote\": \"b. Upcoming and Recent Events\", \"short_title\": \"Upcoming and Recent Events\", \"standard_title\": \"Upcoming and Recent Events\"},\n{\"id\": \"a3f4ee581555ebda:3\", \"match\": \"item\", \"line_start\": 17, \"line_end\": 18, \"evidence_quote\": \"c. Organizational Updates and Employee Recognition(s)\", \"short_title\": \"Updates and Recognition\", \"standard_title\": \"Organizational Updates and Employee Recognition\"},\n{\"id\": \"a3f4ee581555ebda:4\", \"match\": \"item\", \"line_start\": 19, \"line_end\": 28, \"evidence_quote\": \"d. Informal Reports\", \"short_title\": \"Informal Reports\", \"standard_title\": \"Informal Reports: HUD Grant, ARRA, Sales Tax, Vehicles\"},\n{\"id\": \"a3f4ee581555ebda:5\", \"match\": \"item\", \"line_start\": 29, \"line_end\": 30, \"evidence_quote\": \"2. Questions Concerning Current Agenda Items - City Council Members\", \"short_title\": \"Council Questions on Agenda\", \"standard_title\": \"Council Questions on Current Agenda Items\"},\n{\"id\": \"a3f4ee581555ebda:7\", \"match\": \"item\", \"line_start\": 35, \"line_end\": 36, \"evidence_quote\": \"5. Progress Report on Water Quality at Lake Como\", \"short_title\": \"Lake Como Water Quality\", \"standard_title\": \"Progress Report on Water Quality at Lake Como\"},\n{\"id\": \"a3f4ee581555ebda:8\", \"match\": \"item\", \"line_start\": 37, \"line_end\": 38, \"evidence_quote\": \"6. Update on the Red Light Camera\", \"short_title\": \"Red Light Camera Update\", \"standard_title\": \"Update on the Red Light Camera\"},\n{\"id\": \"a3f4ee581555ebda:9\", \"match\": \"item\", \"line_start\": 39, \"line_end\": 40, \"evidence_quote\": \"7. City Council Requests for Future Agenda Items and/or Reports\", \"short_title\": \"Future Agenda Requests\", \"standard_title\": \"Council Requests for Future Agenda Items\"},\n{\"id\": \"a3f4ee581555ebda:10\", \"match\": \"item\", \"line_start\": 41, \"line_end\": 42, \"evidence_quote\": \"8. Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code\", \"short_title\": \"Executive Session\", \"standard_title\": \"Executive Session: Legal Advice from Attorneys\"}\n]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 1714,
+   "completion_tokens": 885,
+   "route_errors": [],
+   "seconds": 156.2,
+   "ids": [
+    "a3f4ee581555ebda:0",
+    "a3f4ee581555ebda:1",
+    "a3f4ee581555ebda:2",
+    "a3f4ee581555ebda:3",
+    "a3f4ee581555ebda:4",
+    "a3f4ee581555ebda:5",
+    "a3f4ee581555ebda:7",
+    "a3f4ee581555ebda:8",
+    "a3f4ee581555ebda:9",
+    "a3f4ee581555ebda:10"
+   ],
+   "prompt_chars": 6495
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"fc9aeb11830c73f9:0\", \"match\": \"item\", \"line_start\": 17, \"line_end\": 18, \"evidence_quote\": \"A.\\nANNOUNCEMENTS\", \"short_title\": \"Announcements\", \"standard_title\": \"Announcements\"}, {\"id\": \"fc9aeb11830c73f9:1\", \"match\": \"item\", \"line_start\": 19, \"line_end\": 20, \"evidence_quote\": \"B.\\nAPPROVAL OF THE DECEMBER 14, 2009 MEETING MINUTES\", \"short_title\": \"Dec. 14, 2009 Minutes\", \"standard_title\": \"Approval of the December 14, 2009 Meeting Minutes\"}, {\"id\": \"fc9aeb11830c73f9:2\", \"match\": \"item\", \"line_start\": 23, \"line_end\": 28, \"evidence_quote\": \"COA09-89  2339 W Rosedale South; Zoned A-5 / HC\", \"short_title\": \"COA09-89: 2339 W Rosedale\", \"standard_title\": \"COA09-89: Hardi Board Shingles at 2339 W Rosedale South\"}, {\"id\": \"fc9aeb11830c73f9:6\", \"match\": \"item\", \"line_start\": 45, \"line_end\": 48, \"evidence_quote\": \"TAX10-03  2204 5th Avenue; Zoned B / HC\\nApplicant/Agent: Amy Ann Randall-Baker\\nFairmount\", \"short_title\": \"TAX10-03: 2204 5th Ave\", \"standard_title\": \"Tax Case TAX10-03: 2204 5th Avenue, Fairmount\"}, {\"id\": \"fc9aeb11830c73f9:8\", \"match\": \"item\", \"line_start\": 53, \"line_end\": 56, \"evidence_quote\": \"TAX10-05  2104 Tremont Avenue; Zoned A-5 / HC\\nApplicant/Agent: Jayle Baker, Jared Baker\\nHistoric Hillcrest\", \"short_title\": \"TAX10-05: 2104 Tremont\", \"standard_title\": \"Tax Case TAX10-05: 2104 Tremont Avenue, Historic Hillcrest\"}, {\"id\": \"fc9aeb11830c73f9:10\", \"match\": \"item\", \"line_start\": 61, \"line_end\": 64, \"evidence_quote\": \"TAX10-07  1523 Alston Avenue; Zoned C / HC\\nApplicant/Agent: Nicole Dinger\\nFairmount\", \"short_title\": \"TAX10-07: 1523 Alston\", \"standard_title\": \"Tax Case TAX10-07: 1523 Alston Avenue, Fairmount\"}, {\"id\": \"fc9aeb11830c73f9:12\", \"match\": \"item\", \"line_start\": 73, \"line_end\": 80, \"evidence_quote\": \"COA10-02  1204 Buck Avenue; Zoned A-5 / HC\", \"short_title\": \"COA10-02: 1204 Buck\", \"standard_title\": \"COA10-02: Brick Piers and Wood Frame at 1204 Buck Avenue\"}, {\"id\": \"fc9aeb11830c73f9:13\", \"match\": \"item\", \"line_start\": 81, \"line_end\": 86, \"evidence_quote\": \"COA10-03  1700 5th Avenue; Zoned C / HC\", \"short_title\": \"COA10-03: 1700 5th Ave\", \"standard_title\": \"COA10-03: Porch Column Replacement at 1700 5th Avenue\"}, {\"id\": \"fc9aeb11830c73f9:16\", \"match\": \"item\", \"line_start\": 107, \"line_end\": 112, \"evidence_quote\": \"COA10-06  1225 W Arlington Avenue; Zoned B / HC\", \"short_title\": \"COA10-06: 1225 W Arlington\", \"standard_title\": \"COA10-06: Rear Garage Demolition at 1225 W Arlington Avenue\"}, {\"id\": \"fc9aeb11830c73f9:17\", \"match\": \"procedural\", \"line_start\": 113, \"line_end\": 117, \"evidence_quote\": \"ADJOURNMENT:\", \"short_title\": \"Adjournment\", \"standard_title\": \"Adjournment\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 3281,
+   "completion_tokens": 1019,
+   "route_errors": [],
+   "seconds": 144.4,
+   "ids": [
+    "fc9aeb11830c73f9:0",
+    "fc9aeb11830c73f9:1",
+    "fc9aeb11830c73f9:2",
+    "fc9aeb11830c73f9:6",
+    "fc9aeb11830c73f9:8",
+    "fc9aeb11830c73f9:10",
+    "fc9aeb11830c73f9:12",
+    "fc9aeb11830c73f9:13",
+    "fc9aeb11830c73f9:16",
+    "fc9aeb11830c73f9:17"
+   ],
+   "prompt_chars": 10621
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bb3b621d230b9812:0\", \"match\": \"procedural\", \"line_start\": 17, \"line_end\": 18, \"evidence_quote\": \"ANNOUNCEMENTS\", \"short_title\": \"Announcements\", \"standard_title\": \"Announcements\"}, {\"id\": \"bb3b621d230b9812:2\", \"match\": \"section\", \"line_start\": 21, \"line_end\": 22, \"evidence_quote\": \"CASE FOR RECONSIDERATION\", \"short_title\": \"Case for Reconsideration\", \"standard_title\": \"Case for Reconsideration\"}, {\"id\": \"bb3b621d230b9812:3\", \"match\": \"item\", \"line_start\": 23, \"line_end\": 26, \"evidence_quote\": \"COA11-61  1960 Alston Avenue; Zoned B / HC\", \"short_title\": \"Reconsideration: 1960 Alston Ave\", \"standard_title\": \"Reconsideration Case COA11-61: 1960 Alston Avenue\"}, {\"id\": \"bb3b621d230b9812:5\", \"match\": \"item\", \"line_start\": 65, \"line_end\": 68, \"evidence_quote\": \"HD11-04  1314 Alston Avenue; NS-T4 / HC\", \"short_title\": \"Designation Change: 1314 Alston\", \"standard_title\": \"Historic Designation Change HD11-04: 1314 Alston Ave\"}, {\"id\": \"bb3b621d230b9812:7\", \"match\": \"item\", \"line_start\": 77, \"line_end\": 81, \"evidence_quote\": \"COA11-75  924 E Dashwood Street; Zoned B / HC\", \"short_title\": \"New Case: 924 E Dashwood Street\", \"standard_title\": \"New Certificate Case COA11-75: 924 E Dashwood Street\"}, {\"id\": \"bb3b621d230b9812:10\", \"match\": \"item\", \"line_start\": 92, \"line_end\": 97, \"evidence_quote\": \"COA11-78  1615 6th Avenue; Zoned A-5 / HC\", \"short_title\": \"New Case: 1615 6th Avenue\", \"standard_title\": \"New Certificate Case COA11-78: 1615 6th Avenue\"}, {\"id\": \"bb3b621d230b9812:12\", \"match\": \"item\", \"line_start\": 102, \"line_end\": 112, \"evidence_quote\": \"COA11-80  TAX11-21\\n1314 Alston Avenue; NS-T4 / HC\", \"short_title\": \"COA11-80: 1314 Alston Avenue\", \"standard_title\": \"New Case COA11-80 and Tax Case TAX11-21: 1314 Alston Ave\"}, {\"id\": \"bb3b621d230b9812:13\", \"match\": \"item\", \"line_start\": 113, \"line_end\": 145, \"evidence_quote\": \"COA11-81  1820 Washington Avenue; Zoned B / HC\", \"short_title\": \"New Case: 1820 Washington Avenue\", \"standard_title\": \"New Certificate Case COA11-81: 1820 Washington Avenue\"}, {\"id\": \"bb3b621d230b9812:15\", \"match\": \"item\", \"line_start\": 150, \"line_end\": 164, \"evidence_quote\": \"COA11-83  TAX11-22\\n1937 Fairmount Avenue; B / HC\", \"short_title\": \"COA11-83: 1937 Fairmount Ave\", \"standard_title\": \"New and Tax Case COA11-83/TAX11-22: 1937 Fairmount Ave\"}, {\"id\": \"bb3b621d230b9812:18\", \"match\": \"item\", \"line_start\": 182, \"line_end\": 191, \"evidence_quote\": \"COA11-86  1623 Alston Avenue; C / HC\", \"short_title\": \"New Case: 1623 Alston Avenue\", \"standard_title\": \"New Certificate Case COA11-86: 1623 Alston Avenue\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 4208,
+   "completion_tokens": 1842,
+   "route_errors": [],
+   "seconds": 203.3,
+   "ids": [
+    "bb3b621d230b9812:0",
+    "bb3b621d230b9812:2",
+    "bb3b621d230b9812:3",
+    "bb3b621d230b9812:5",
+    "bb3b621d230b9812:7",
+    "bb3b621d230b9812:10",
+    "bb3b621d230b9812:12",
+    "bb3b621d230b9812:13",
+    "bb3b621d230b9812:15",
+    "bb3b621d230b9812:18"
+   ],
+   "prompt_chars": 13976
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"cde6cca8adf956cf:1\",\"match\":\"section\",\"line_start\":16,\"line_end\":17,\"evidence_quote\":\"Announcements\",\"short_title\":\"Announcements\",\"standard_title\":\"Announcements\"},{\"id\":\"cde6cca8adf956cf:2\",\"match\":\"item\",\"line_start\":18,\"line_end\":19,\"evidence_quote\":\"FY 2013 Citizen Budget Input Meeting to be held on March 8, 2012\",\"short_title\":\"FY 2013 Budget Input Meeting\",\"standard_title\":\"FY 2013 Citizen Budget Input Meeting on March 8, 2012\"},{\"id\":\"cde6cca8adf956cf:4\",\"match\":\"item\",\"line_start\":22,\"line_end\":23,\"evidence_quote\":\"Heliport Update\",\"short_title\":\"Heliport Update\",\"standard_title\":\"Heliport Update\"},{\"id\":\"cde6cca8adf956cf:5\",\"match\":\"item\",\"line_start\":24,\"line_end\":25,\"evidence_quote\":\"1st Quarter Program Report FY 2012\",\"short_title\":\"1st Quarter Program Report\",\"standard_title\":\"First Quarter Program Report FY 2012\"},{\"id\":\"cde6cca8adf956cf:6\",\"match\":\"item\",\"line_start\":26,\"line_end\":27,\"evidence_quote\":\"Fiscal Year 2013 Community Based Program Overview\",\"short_title\":\"FY 2013 Program Overview\",\"standard_title\":\"Fiscal Year 2013 Community Based Program Overview\"},{\"id\":\"cde6cca8adf956cf:7\",\"match\":\"item\",\"line_start\":28,\"line_end\":29,\"evidence_quote\":\"Northside Weed and Seed Staff Action Report\",\"short_title\":\"Weed and Seed Report\",\"standard_title\":\"Northside Weed and Seed Staff Action Report\"},{\"id\":\"cde6cca8adf956cf:8\",\"match\":\"section\",\"line_start\":30,\"line_end\":31,\"evidence_quote\":\"Action Items\",\"short_title\":\"Action Items\",\"standard_title\":\"Action Items\"},{\"id\":\"cde6cca8adf956cf:9\",\"match\":\"item\",\"line_start\":32,\"line_end\":34,\"evidence_quote\":\"FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs\",\"short_title\":\"Zero Tolerance Budget Shift\",\"standard_title\":\"FY 2012 Budget Adjustment: Zero Tolerance and Neighborhood Patrol Programs\"},{\"id\":\"cde6cca8adf956cf:10\",\"match\":\"item\",\"line_start\":35,\"line_end\":37,\"evidence_quote\":\"FY 2012 Budget Adjustment to the Officer Recruitment Program\",\"short_title\":\"Officer Recruitment Budget\",\"standard_title\":\"FY 2012 Budget Adjustment to Officer Recruitment Program\"},{\"id\":\"cde6cca8adf956cf:11\",\"match\":\"item\",\"line_start\":38,\"line_end\":39,\"evidence_quote\":\"FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies\",\"short_title\":\"FY 2013 Program, Waivers\",\"standard_title\":\"FY 2013 Community Program and Waiver of Funding Application Policies\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 1664,
+   "completion_tokens": 654,
+   "route_errors": [],
+   "seconds": 254.1,
+   "ids": [
+    "cde6cca8adf956cf:1",
+    "cde6cca8adf956cf:2",
+    "cde6cca8adf956cf:4",
+    "cde6cca8adf956cf:5",
+    "cde6cca8adf956cf:6",
+    "cde6cca8adf956cf:7",
+    "cde6cca8adf956cf:8",
+    "cde6cca8adf956cf:9",
+    "cde6cca8adf956cf:10",
+    "cde6cca8adf956cf:11"
+   ],
+   "prompt_chars": 6335
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [\n{\"id\": \"fddc80c2f5479eb8:0\", \"match\": \"item\", \"line_start\": 21, \"line_end\": 21,\n\"evidence_quote\": \"OUTGOING REMARKS OF COUNCIL MEMBER KATHLEEN HICKS\",\n\"short_title\": \"Outgoing Remarks: Kathleen Hicks\",\n\"standard_title\": \"Outgoing Remarks of Council Member Kathleen Hicks\"},\n{\"id\": \"fddc80c2f5479eb8:1\", \"match\": \"item\", \"line_start\": 23, \"line_end\": 23,\n\"evidence_quote\": \"PRESENTATION FROM THE CITY COUNCIL AND OTHERS TO COUNCIL MEMBER KATHLEEN HICKS\",\n\"short_title\": \"Presentation to Kathleen Hicks\",\n\"standard_title\": \"Presentation from the City Council and Others to Council Member Kathleen Hicks\"},\n{\"id\": \"fddc80c2f5479eb8:7\", \"match\": \"section\", \"line_start\": 151, \"line_end\": 153,\n\"evidence_quote\": \"SPECIAL PRESENTATIONS, INTRODUCTIONS, ETC.\\n1.\\nPresentation of Proclamation of National Parks and Recreation Month\",\n\"short_title\": \"Proclamation: Parks & Rec Month\",\n\"standard_title\": \"Proclamation of National Parks and Recreation Month\"},\n{\"id\": \"fddc80c2f5479eb8:9\", \"match\": \"section\", \"line_start\": 155, \"line_end\": 159,\n\"evidence_quote\": \"ANNOUNCEMENTS BY CITY COUNCIL MEMBERS AND STAFF\",\n\"short_title\": \"Council and Staff Announcements\",\n\"standard_title\": \"Announcements by City Council Members and Staff\"},\n{\"id\": \"fddc80c2f5479eb8:12\", \"match\": \"item\", \"line_start\": 163, \"line_end\": 163,\n\"evidence_quote\": \"Changes in Membership on Boards and Commissions\",\n\"short_title\": \"Boards and Commissions Changes\",\n\"standard_title\": \"Changes in Membership on Boards and Commissions\"},\n{\"id\": \"fddc80c2f5479eb8:15\", \"match\": \"item\", \"line_start\": 171, \"line_end\": 171,\n\"evidence_quote\": \"A Resolution Appointing a Resident of the City of Fort Worth to the Board of Trustees of the Employees’ Retirement Fund of the City of Fort Worth\",\n\"short_title\": \"Retirement Fund Board Appointment\",\n\"standard_title\": \"Appointing a Resident to the Employees' Retirement Fund Board of Trustees\"},\n{\"id\": \"fddc80c2f5479eb8:26\", \"match\": \"item\", \"line_start\": 195, \"line_end\": 195,\n\"evidence_quote\": \"ZC-12-051 - (CD 5) - Chickasaw Property Investments, 4215 Chickasaw Avenue; from: \\\"E\\\" Neighborhood Commercial to: \\\"PD/SU\\\" Planned Development/Specific Use for lumber yard with outdoor storage and drying kiln; site plan included.\",\n\"short_title\": \"Zoning: Lumber Yard on Chickasaw Ave\",\n\"standard_title\": \"Zoning: Chickasaw Avenue Lumber Yard with Outdoor Storage\"},\n{\"id\": \"fddc80c2f5479eb8:29\", \"match\": \"item\", \"line_start\": 201, \"line_end\": 201,\n\"evidence_quote\": \"ZC-12-055 - (CD 2) - Crown Valley Aquisitions South L. P., 11501 & 11601 Timberland Boulevard; from: \\\"CF\\\" Community Facilities and \\\"E\\\" Neighborhood Commercial to: \\\"A-5\\\" One-Family\",\n\"short_title\": \"Zoning: Timberland Blvd Rezoning\",\n\"standard_title\": \"Zoning: Timberland Boulevard Property to One-Family\"},\n{\"id\": \"fddc80c2f5479eb8:47\", \"match\": \"item\", \"line_start\": 281, \"line_end\": 281,\n\"evidence_quote\": \"c.\\nCouncil Action\",\n\"short_title\": \"Council Action\",\n\"standard_title\": \"Council Action\"},\n{\"id\": \"fddc80c2f5479eb8:48\", \"match\": \"item\", \"line_start\": 253, \"line_end\": 253,\n\"evidence_quote\": \"M&C L-15396 - Conduct a Public Hearing and Authorize Subsurface Drilling and Extraction of Natural Gas Under Handley Park from an Off-Site Location (COUNCIL DISTRICT 5)   (PUBLIC HEARING)\",\n\"short_title\": \"Gas Drilling Under Handley Park\",\n\"standard_title\": \"Public Hearing: Natural Gas Drilling Under Handley Park\"}\n]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 10735,
+   "completion_tokens": 1044,
+   "route_errors": [],
+   "seconds": 252.2,
+   "ids": [
+    "fddc80c2f5479eb8:0",
+    "fddc80c2f5479eb8:1",
+    "fddc80c2f5479eb8:7",
+    "fddc80c2f5479eb8:9",
+    "fddc80c2f5479eb8:12",
+    "fddc80c2f5479eb8:15",
+    "fddc80c2f5479eb8:26",
+    "fddc80c2f5479eb8:29",
+    "fddc80c2f5479eb8:47",
+    "fddc80c2f5479eb8:48"
+   ],
+   "prompt_chars": 38466
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"997bce026fa0627f:0\", \"match\": \"item\", \"line_start\": 20, \"line_end\": 22, \"evidence_quote\": \"1.   CITIZEN COMMUNICATION: GENERAL\", \"short_title\": \"Citizen Communication\", \"standard_title\": \"Citizen Communication: General\"}, {\"id\": \"997bce026fa0627f:2\", \"match\": \"item\", \"line_start\": 27, \"line_end\": 27, \"evidence_quote\": \"Discussion and Action ‐ Election of Officers\", \"short_title\": \"Election of Officers\", \"standard_title\": \"Election of Officers\"}, {\"id\": \"997bce026fa0627f:3\", \"match\": \"item\", \"line_start\": 28, \"line_end\": 28, \"evidence_quote\": \"Discussion and Action ‐ Dirty MRF Resolution\", \"short_title\": \"Dirty MRF Resolution\", \"standard_title\": \"Dirty MRF Resolution\"}, {\"id\": \"997bce026fa0627f:4\", \"match\": \"item\", \"line_start\": 29, \"line_end\": 29, \"evidence_quote\": \"Discussion and Action ‐ Residential Waste Disposal Resolution\", \"short_title\": \"Residential Waste Disposal\", \"standard_title\": \"Residential Waste Disposal Resolution\"}, {\"id\": \"997bce026fa0627f:5\", \"match\": \"item\", \"line_start\": 30, \"line_end\": 30, \"evidence_quote\": \"Discussion and Action ‐ Toter Incorporated (Carts)\", \"short_title\": \"Toter Incorporated Carts\", \"standard_title\": \"Toter Incorporated (Carts)\"}, {\"id\": \"997bce026fa0627f:7\", \"match\": \"item\", \"line_start\": 32, \"line_end\": 33, \"evidence_quote\": \"Discussion and Action ‐ Truck\\n Purchase Request\", \"short_title\": \"Truck Purchase Request\", \"standard_title\": \"Truck Purchase Request\"}, {\"id\": \"997bce026fa0627f:9\", \"match\": \"item\", \"line_start\": 36, \"line_end\": 36, \"evidence_quote\": \"Discussion and Action ‐ URO Outreach Contract\", \"short_title\": \"URO Outreach Contract\", \"standard_title\": \"URO Outreach Contract\"}, {\"id\": \"997bce026fa0627f:11\", \"match\": \"item\", \"line_start\": 38, \"line_end\": 38, \"evidence_quote\": \"Discussion and Action ‐ URO Quick Service\", \"short_title\": \"URO Quick Service\", \"standard_title\": \"URO Quick Service\"}, {\"id\": \"997bce026fa0627f:12\", \"match\": \"item\", \"line_start\": 34, \"line_end\": 34, \"evidence_quote\": \"Discussion and Action ‐ Single Use Bag Rules\", \"short_title\": \"Single Use Bag Rules\", \"standard_title\": \"Single Use Bag Rules\"}, {\"id\": \"997bce026fa0627f:13\", \"match\": \"multiple\", \"line_start\": 40, \"line_end\": 48, \"evidence_quote\": \"4. STAFF BRIEFINGS\", \"short_title\": \"Staff Briefings & Future Items\", \"standard_title\": \"Staff Briefings and Future Agenda Items\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 1858,
+   "completion_tokens": 761,
+   "route_errors": [],
+   "seconds": 268.8,
+   "ids": [
+    "997bce026fa0627f:0",
+    "997bce026fa0627f:2",
+    "997bce026fa0627f:3",
+    "997bce026fa0627f:4",
+    "997bce026fa0627f:5",
+    "997bce026fa0627f:7",
+    "997bce026fa0627f:9",
+    "997bce026fa0627f:11",
+    "997bce026fa0627f:12",
+    "997bce026fa0627f:13"
+   ],
+   "prompt_chars": 5371
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [\n{\"id\": \"252c2597998bb230:3\", \"match\": \"none\", \"line_start\": null, \"line_end\": null, \"evidence_quote\": \"\", \"short_title\": \"Items for Deferral (Part 1 of 2)\", \"standard_title\": \"Items for Deferral (Part 1 of 2)\"},\n{\"id\": \"252c2597998bb230:4\", \"match\": \"none\", \"line_start\": null, \"line_end\": null, \"evidence_quote\": \"\", \"short_title\": \"Addendum Item 16\", \"standard_title\": \"Addendum Item 16\"},\n{\"id\": \"252c2597998bb230:9\", \"match\": \"item\", \"line_start\": 85, \"line_end\": 87, \"evidence_quote\": \"Authorize a professional services contract with the law firm of DLA Piper LLP (US) to provide expert advice regarding complex issues relating to the Dallas Police and Fire Pension System\", \"short_title\": \"Police and Fire Pension Legal Advice\", \"standard_title\": \"Legal Advice on Dallas Police and Fire Pension System Issues\"},\n{\"id\": \"252c2597998bb230:20\", \"match\": \"item\", \"line_start\": 313, \"line_end\": 317, \"evidence_quote\": \"Authorize a professional services contract with Kimley-Horn and Associates, Inc. (KHA), most advantageous proposer of 13, to provide traffic signal design services for 18 traffic signals at various intersections\", \"short_title\": \"Traffic Signal Design Services\", \"standard_title\": \"Traffic Signal Design Services for 18 Intersections\"},\n{\"id\": \"252c2597998bb230:22\", \"match\": \"section\", \"line_start\": 497, \"line_end\": 568, \"evidence_quote\": \"ZONING CASES - CONSENT\", \"short_title\": \"Zoning Cases - Consent\", \"standard_title\": \"Zoning Cases - Consent Agenda Public Hearings\"},\n{\"id\": \"252c2597998bb230:40\", \"match\": \"item\", \"line_start\": 324, \"line_end\": 327, \"evidence_quote\": \"Authorize a thirty-six-month traffic signal construction services agreement with Roadway Solutions, Inc., lowest responsible bidder of two, for the installation of traffic signals and other traffic-related components\", \"short_title\": \"Traffic Signal Installation Contract\", \"standard_title\": \"Contract for Traffic Signal Installation Services\"},\n{\"id\": \"252c2597998bb230:42\", \"match\": \"none\", \"line_start\": null, \"line_end\": null, \"evidence_quote\": \"\", \"short_title\": \"Addendum Items 1 - 3\", \"standard_title\": \"Addendum Items 1 - 3\"},\n{\"id\": \"252c2597998bb230:43\", \"match\": \"none\", \"line_start\": null, \"line_end\": null, \"evidence_quote\": \"\", \"short_title\": \"Addendum Item 4\", \"standard_title\": \"Addendum Item 4\"},\n{\"id\": \"252c2597998bb230:51\", \"match\": \"multiple\", \"line_start\": 450, \"line_end\": 472, \"evidence_quote\": \"Authorize acquisition, including the exercise of the right of eminent domain, if such becomes necessary, from Amrik Singh, of a subsurface easement under approximately 2,246 square feet of land located on Zenia Drive\", \"short_title\": \"Drainage Tunnel Easements; Science Place\", \"standard_title\": \"Drainage Tunnel Easements and Science Place I Transfer\"},\n{\"id\": \"252c2597998bb230:54\", \"match\": \"procedural\", \"line_start\": 10, \"line_end\": 10, \"evidence_quote\": \"Agenda Item/Open Microphone Speakers\", \"short_title\": \"Open Microphone Speakers\", \"standard_title\": \"Open Microphone Speakers\"}\n]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 13847,
+   "completion_tokens": 1260,
+   "route_errors": [],
+   "seconds": 257.5,
+   "ids": [
+    "252c2597998bb230:3",
+    "252c2597998bb230:4",
+    "252c2597998bb230:9",
+    "252c2597998bb230:20",
+    "252c2597998bb230:22",
+    "252c2597998bb230:40",
+    "252c2597998bb230:42",
+    "252c2597998bb230:43",
+    "252c2597998bb230:51",
+    "252c2597998bb230:54"
+   ],
+   "prompt_chars": 54334
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [\n{\"id\": \"fab77c1ac37c4f14:0\", \"match\": \"section\", \"line_start\": 9, \"line_end\": 9, \"evidence_quote\": \"WORK SESSION\", \"short_title\": \"Work Session\", \"standard_title\": \"Work Session\"},\n{\"id\": \"fab77c1ac37c4f14:1\", \"match\": \"item\", \"line_start\": 11, \"line_end\": 11, \"evidence_quote\": \"Hold a discussion on complementary amendments to the Denton Development Code, specifically Subchapters 5, 7, 16, and 22, relating to Gas Well Drilling and Production, Definitions, and Procedures\", \"short_title\": \"Gas Well Code Amendments Talk\", \"standard_title\": \"Discussion: Denton Development Code Gas Well Amendments\"},\n{\"id\": \"fab77c1ac37c4f14:2\", \"match\": \"item\", \"line_start\": 19, \"line_end\": 19, \"evidence_quote\": \"Clarification and discussion of agenda items listed in the Regular Session agenda for this meeting\", \"short_title\": \"Regular Agenda Clarification\", \"standard_title\": \"Clarification of Regular Session Agenda Items\"},\n{\"id\": \"fab77c1ac37c4f14:3\", \"match\": \"item\", \"line_start\": 21, \"line_end\": 21, \"evidence_quote\": \"Receive a report and hold discussion on the implementation of the Travel Demand Model of the Denton roadway system, and the resulting proposed updates to the current Mobility Plan.\", \"short_title\": \"Travel Demand Model Report\", \"standard_title\": \"Travel Demand Model and Mobility Plan Updates\"},\n{\"id\": \"fab77c1ac37c4f14:4\", \"match\": \"procedural\", \"line_start\": 23, \"line_end\": 27, \"evidence_quote\": \"PLEDGE OF ALLEGIANCE:\", \"short_title\": \"Pledge of Allegiance\", \"standard_title\": \"Pledge of Allegiance\"},\n{\"id\": \"fab77c1ac37c4f14:6\", \"match\": \"procedural\", \"line_start\": 34, \"line_end\": 36, \"evidence_quote\": \"CONSIDER APPROVAL OF THE PLANNING AND ZONING COMMISSION MINUTES FOR:\\nA.\\nJune 17, 2015\", \"short_title\": \"Minutes: June 17, 2015\", \"standard_title\": \"Commission Minutes for June 17, 2015\"},\n{\"id\": \"fab77c1ac37c4f14:7\", \"match\": \"section\", \"line_start\": 40, \"line_end\": 40, \"evidence_quote\": \"PUBLIC HEARINGS:\", \"short_title\": \"Public Hearings\", \"standard_title\": \"Public Hearings\"},\n{\"id\": \"fab77c1ac37c4f14:8\", \"match\": \"item\", \"line_start\": 42, \"line_end\": 42, \"evidence_quote\": \"amending a Detailed Plan for a single family development zoned Planned Development 12 (PD-12).\", \"short_title\": \"Winston Addition Detailed Plan\", \"standard_title\": \"Public Hearing: Winston Addition PD-12 Detailed Plan\"},\n{\"id\": \"fab77c1ac37c4f14:9\", \"match\": \"item\", \"line_start\": 44, \"line_end\": 44, \"evidence_quote\": \"consider a Final Replat of Lots 1 through 9, Block B of the Winston Addition\", \"short_title\": \"Winston Addition Final Replat\", \"standard_title\": \"Public Hearing: Winston Addition Final Replat\"},\n{\"id\": \"fab77c1ac37c4f14:12\", \"match\": \"item\", \"line_start\": 50, \"line_end\": 50, \"evidence_quote\": \"amending the Planning and Development Department Development Review Fee Schedule.\", \"short_title\": \"Development Review Fee Schedule\", \"standard_title\": \"Development Review Fee Schedule (Withdrawn)\"}\n]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 4478,
+   "completion_tokens": 929,
+   "route_errors": [],
+   "seconds": 269.3,
+   "ids": [
+    "fab77c1ac37c4f14:0",
+    "fab77c1ac37c4f14:1",
+    "fab77c1ac37c4f14:2",
+    "fab77c1ac37c4f14:3",
+    "fab77c1ac37c4f14:4",
+    "fab77c1ac37c4f14:6",
+    "fab77c1ac37c4f14:7",
+    "fab77c1ac37c4f14:8",
+    "fab77c1ac37c4f14:9",
+    "fab77c1ac37c4f14:12"
+   ],
+   "prompt_chars": 18000
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"6a7d36c378b3a842:1\", \"match\": \"procedural\", \"line_start\": 16, \"line_end\": 16, \"evidence_quote\": \"AGENDA\", \"short_title\": \"Reading of the Agenda\", \"standard_title\": \"Reading of the Agenda\"}, {\"id\": \"6a7d36c378b3a842:2\", \"match\": \"none\", \"line_start\": null, \"line_end\": null, \"evidence_quote\": \"\", \"short_title\": \"Approval of the Consent Agenda\", \"standard_title\": \"Approval of the Consent Agenda\"}, {\"id\": \"6a7d36c378b3a842:3\", \"match\": \"item\", \"line_start\": 133, \"line_end\": 140, \"evidence_quote\": \"Final Plat: C8-2016-0116.0A - McCoy Oaks, District 2\", \"short_title\": \"McCoy Oaks Final Plat\", \"standard_title\": \"Final Plat: McCoy Oaks, 7016 Circle S Road\"}, {\"id\": \"6a7d36c378b3a842:4\", \"match\": \"item\", \"line_start\": 56, \"line_end\": 63, \"evidence_quote\": \"Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10\", \"short_title\": \"The Grove at Shoal Creek PUD\", \"standard_title\": \"Zoning Hearing: The Grove at Shoal Creek PUD\"}, {\"id\": \"6a7d36c378b3a842:5\", \"match\": \"item\", \"line_start\": 56, \"line_end\": 63, \"evidence_quote\": \"Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10\", \"short_title\": \"The Grove at Shoal Creek PUD\", \"standard_title\": \"Zoning Hearing: The Grove at Shoal Creek PUD\"}, {\"id\": \"6a7d36c378b3a842:6\", \"match\": \"item\", \"line_start\": 56, \"line_end\": 63, \"evidence_quote\": \"Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10\", \"short_title\": \"The Grove at Shoal Creek PUD\", \"standard_title\": \"Zoning Hearing: The Grove at Shoal Creek PUD\"}, {\"id\": \"6a7d36c378b3a842:7\", \"match\": \"item\", \"line_start\": 56, \"line_end\": 63, \"evidence_quote\": \"Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10\", \"short_title\": \"The Grove at Shoal Creek PUD\", \"standard_title\": \"Zoning Hearing: The Grove at Shoal Creek PUD\"}, {\"id\": \"6a7d36c378b3a842:8\", \"match\": \"item\", \"line_start\": 56, \"line_end\": 63, \"evidence_quote\": \"Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10\", \"short_title\": \"The Grove at Shoal Creek PUD\", \"standard_title\": \"Zoning Hearing: The Grove at Shoal Creek PUD\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 4644,
+   "completion_tokens": 874,
+   "route_errors": [],
+   "seconds": 289.9,
+   "ids": [
+    "6a7d36c378b3a842:1",
+    "6a7d36c378b3a842:2",
+    "6a7d36c378b3a842:3",
+    "6a7d36c378b3a842:4",
+    "6a7d36c378b3a842:5",
+    "6a7d36c378b3a842:6",
+    "6a7d36c378b3a842:7",
+    "6a7d36c378b3a842:8"
+   ],
+   "prompt_chars": 14396
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"94affd38019298a5:0\", \"match\": \"procedural\", \"line_start\": null, \"line_end\": null, \"evidence_quote\": \"\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"94affd38019298a5:1\", \"match\": \"item\", \"line_start\": 40, \"line_end\": 41, \"evidence_quote\": \"Briefing and discussion related to the appointment of a new City Manager and \\nan Interim City Manager.\", \"short_title\": \"City Manager Appointment\", \"standard_title\": \"Briefing on City Manager and Interim Appointment\"}, {\"id\": \"94affd38019298a5:2\", \"match\": \"item\", \"line_start\": 49, \"line_end\": 50, \"evidence_quote\": \"Discuss the appointment and duties of an interim City Manager (Personnel \\nmatter - Section 551.074 of the Government Code)\", \"short_title\": \"Interim City Manager (Closed)\", \"standard_title\": \"Closed Session: Interim City Manager Appointment\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 1332,
+   "completion_tokens": 404,
+   "route_errors": [],
+   "seconds": 253.9,
+   "ids": [
+    "94affd38019298a5:0",
+    "94affd38019298a5:1",
+    "94affd38019298a5:2"
+   ],
+   "prompt_chars": 4889
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a8d98c6d0c589a25:0\", \"match\": \"procedural\", \"line_start\": 22, \"line_end\": 22, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"a8d98c6d0c589a25:1\", \"match\": \"item\", \"line_start\": 37, \"line_end\": 42, \"evidence_quote\": \"5) Solicitation details:\", \"short_title\": \"Solicitation Details\", \"standard_title\": \"Solicitation Details: Landfills, Consolidation, Diversion\"}, {\"id\": \"a8d98c6d0c589a25:2\", \"match\": \"item\", \"line_start\": 26, \"line_end\": 26, \"evidence_quote\": \"2) Introductions, Purpose, and Schedule\", \"short_title\": \"Introductions and Purpose\", \"standard_title\": \"Introductions, Purpose, and Schedule\"}, {\"id\": \"a8d98c6d0c589a25:3\", \"match\": \"item\", \"line_start\": 28, \"line_end\": 28, \"evidence_quote\": \"3) Staff Briefing\", \"short_title\": \"Staff Briefing\", \"standard_title\": \"Staff Briefing\"}, {\"id\": \"a8d98c6d0c589a25:4\", \"match\": \"item\", \"line_start\": 45, \"line_end\": 46, \"evidence_quote\": \"6) Service questions: a) Should Austin Resource Recovery provide special event services?\", \"short_title\": \"Special Event Services\", \"standard_title\": \"Service Questions: Austin Resource Recovery Special Events\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 1465,
+   "completion_tokens": 481,
+   "route_errors": [],
+   "seconds": 204.9,
+   "ids": [
+    "a8d98c6d0c589a25:0",
+    "a8d98c6d0c589a25:1",
+    "a8d98c6d0c589a25:2",
+    "a8d98c6d0c589a25:3",
+    "a8d98c6d0c589a25:4"
+   ],
+   "prompt_chars": 5174
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"56e9ec0d67030444:0\", \"match\": \"procedural\", \"line_start\": 13, \"line_end\": 13, \"evidence_quote\": \"Call to Order\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"56e9ec0d67030444:1\", \"match\": \"item\", \"line_start\": 15, \"line_end\": 16, \"evidence_quote\": \"AI-2975 Present and Discuss the Town of Addison's Draft Economic Development Strategic Plan.\", \"short_title\": \"Draft Economic Development Plan\", \"standard_title\": \"Draft Economic Development Strategic Plan\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 1088,
+   "completion_tokens": 157,
+   "route_errors": [],
+   "seconds": 229.9,
+   "ids": [
+    "56e9ec0d67030444:0",
+    "56e9ec0d67030444:1"
+   ],
+   "prompt_chars": 4096
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"de9ee374c48d8d82:4\", \"match\": \"item\", \"line_start\": 39, \"line_end\": 39, \"evidence_quote\": \"A. Approval of a resolution recognizing Ruth Clark’s retirement, and any appropriate action. Human Resources\", \"short_title\": \"Resolution Recognizing Ruth Clark\", \"standard_title\": \"Resolution Recognizing Ruth Clark's Retirement\"}, {\"id\": \"de9ee374c48d8d82:11\", \"match\": \"item\", \"line_start\": 53, \"line_end\": 53, \"evidence_quote\": \"B. Approval of the Denton County District Attorney’s Office Fiscal Year 2026 Equitable Sharing Agreement and Annual Certification Report for funds held under the U.S. Department of the Treasury Equitable Sharing Program, and any appropriate action.  County Auditor\", \"short_title\": \"DA Equitable Sharing Agreement\", \"standard_title\": \"District Attorney FY2026 Equitable Sharing Agreement and Certification\"}, {\"id\": \"de9ee374c48d8d82:12\", \"match\": \"item\", \"line_start\": 59, \"line_end\": 59, \"evidence_quote\": \"A. Approval of Change Order #1 for the Elevator Upgrades to the Denton County Courthouse-on-the-Square in the amount of $14,921.50 and authorization to increase the purchase order to KONE issued under the Omnia Partners Cooperative Contract #EV2516; and any appropriate action.\", \"short_title\": \"Courthouse Elevator Upgrade\", \"standard_title\": \"Change Order #1 for Courthouse-on-the-Square Elevator Upgrades\"}, {\"id\": \"de9ee374c48d8d82:25\", \"match\": \"item\", \"line_start\": 127, \"line_end\": 127, \"evidence_quote\": \"B. Approval of the request to hold a public hearing at 9:00 a.m. on December 15, 2026, for consideration of the Approval, Approval with Conditions, or Disapproval of the Westover Ranch Replat located in Commissioner Precinct 4, and any appropriate action.\", \"short_title\": \"Westover Ranch Replat Hearing\", \"standard_title\": \"Public Hearing Request for Westover Ranch Replat\"}, {\"id\": \"de9ee374c48d8d82:26\", \"match\": \"item\", \"line_start\": 137, \"line_end\": 137, \"evidence_quote\": \"A. Approval of the Audit Report of the Denton County Sheriff’s Office Fiscal Year 2026 Chapter 59 Asset Forfeiture Report as required by Article 59 of the Texas Code of Criminal Procedure, and any appropriate action.\", \"short_title\": \"Sheriff Asset Forfeiture Audit\", \"standard_title\": \"Sheriff's Office FY2026 Asset Forfeiture Audit Report\"}]}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 5636,
+   "completion_tokens": 621,
+   "route_errors": [],
+   "seconds": 249.2,
+   "ids": [
+    "de9ee374c48d8d82:4",
+    "de9ee374c48d8d82:11",
+    "de9ee374c48d8d82:12",
+    "de9ee374c48d8d82:25",
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 21807
+  },
+  {
+   "answered": true,
+   "content": "{\n\"chapters\": [\n{\"id\": \"108daa44c7343cd7:6\", \"match\": \"item\", \"line_start\": 44, \"line_end\": 45, \"evidence_quote\": \"B. Approval of a Proclamation recognizing November as National Native American Heritage Month, and any appropriate action. County Judge.\", \"short_title\": \"Native American Heritage Month\", \"standard_title\": \"Proclamation Recognizing National Native American Heritage Month\"},\n{\"id\": \"108daa44c7343cd7:7\", \"match\": \"item\", \"line_start\": 50, \"line_end\": 51, \"evidence_quote\": \"A. 9:00 A.M. PUBIC HEARING to discuss, consider, and take action on setting an amended rate for Fiscal Year 2027 for the Local Provider Participation Fund\", \"short_title\": \"LPPF Rate Public Hearing\", \"standard_title\": \"Public Hearing on FY2027 Local Provider Participation Fund Rate\"},\n{\"id\": \"108daa44c7343cd7:17\", \"match\": \"item\", \"line_start\": 100, \"line_end\": 95, \"evidence_quote\": \"A. Approval of Amendment No. 3 on the Department of State Health Services (DSHS) Public Health Infrastructure Grant (PHIG)\", \"short_title\": \"Public Health Grant Amendment\", \"standard_title\": \"DSHS Public Health Infrastructure Grant Amendment No. 3\"},\n{\"id\": \"108daa44c7343cd7:18\", \"match\": \"item\", \"line_start\": 100, \"line_end\": 101, \"evidence_quote\": \"B. Approval of the Health and Human Services Commission (HHSC) Women, Infants, and Children (WIC), revised notice of award for FY2027\", \"short_title\": \"WIC Grant Award FY2027\", \"standard_title\": \"HHSC Women, Infants, and Children (WIC) Revised Notice of Award for FY2027\"},\n{\"id\": \"108daa44c7343cd7:19\", \"match\": \"item\", \"line_start\": 108, \"line_end\": 109, \"evidence_quote\": \"A. Consideration of the Approval, Approval with Conditions, or Disapproval of the D&J Asset Group Addition Final Plat located in Commissioner Precinct 4\", \"short_title\": \"D&J Asset Group Final Plat\", \"standard_title\": \"D&J Asset Group Addition Final Plat in Precinct 4\"}\n]\n}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 4204,
+   "completion_tokens": 536,
+   "route_errors": [
+    "Timeout: litellm.Timeout: APITimeoutError - Request timed out. Error_str: Request timed out."
+   ],
+   "seconds": 1209.6,
+   "ids": [
+    "108daa44c7343cd7:6",
+    "108daa44c7343cd7:7",
+    "108daa44c7343cd7:17",
+    "108daa44c7343cd7:18",
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 16581
+  },
+  {
+   "answered": true,
+   "content": "{\n\"chapters\": [\n{\n\"id\": \"a9430cb8fe723c02:4\",\n\"match\": \"item\",\n\"line_start\": 30,\n\"line_end\": 30,\n\"evidence_quote\": \"A. Approval of a resolution recognizing Sharon Aldenderfer’s retirement, and any appropriate action. Human Resources\",\n\"short_title\": \"Sharon Aldenderfer Retirement\",\n\"standard_title\": \"Resolution Recognizing Sharon Aldenderfer's Retirement\"\n},\n{\n\"id\": \"a9430cb8fe723c02:10\",\n\"match\": \"item\",\n\"line_start\": 79,\n\"line_end\": 79,\n\"evidence_quote\": \"B. APPROVAL TO RESCIND AND REPEAL the October 20, 2026 Denton County Commissioners Court Order No. 26-0835, and APPROVAL of all matters incident and related to the issuance and sale of \\\"Denton County, Texas, Tax Notes, Series 2026,\\\"\",\n\"short_title\": \"Tax Notes Series 2026\",\n\"standard_title\": \"Rescinding Order 26-0835; Tax Notes Series 2026 Issuance\"\n},\n{\n\"id\": \"a9430cb8fe723c02:11\",\n\"match\": \"item\",\n\"line_start\": 87,\n\"line_end\": 87,\n\"evidence_quote\": \"A. Approval of specifications and authority to advertise for CSP #26-2928, Preservation and Restoration of the Courthouse-on-the-Square;\",\n\"short_title\": \"Courthouse Restoration Bids\",\n\"standard_title\": \"Courthouse-on-the-Square Preservation and Restoration Project\"\n},\n{\n\"id\": \"a9430cb8fe723c02:13\",\n\"match\": \"item\",\n\"line_start\": 99,\n\"line_end\": 99,\n\"evidence_quote\": \"C. Approval of purchase of computers and related computer equipment for Denton County’s ongoing FY2027 hardware refresh project from Dell Marketing, LP, in the amount of $877,902,\",\n\"short_title\": \"FY2027 Computer Purchase\",\n\"standard_title\": \"Dell Computers for FY2027 Hardware Refresh Project\"\n},\n{\n\"id\": \"a9430cb8fe723c02:15\",\n\"match\": \"item\",\n\"line_start\": 111,\n\"line_end\": 111,\n\"evidence_quote\": \"E. Approval of Laserfiche Subscription Expansion Orders, designated as Addendums 17, 18, and 19, to Master Services Agreement (MSA) No. 25824 with MCCi, LLC, in the total amount of $153,560.95,\",\n\"short_title\": \"Laserfiche Subscription Expansion\",\n\"standard_title\": \"Laserfiche Subscription Expansion Orders with MCCi, LLC\"\n}\n]\n}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 5080,
+   "completion_tokens": 603,
+   "route_errors": [],
+   "seconds": 258.6,
+   "ids": [
+    "a9430cb8fe723c02:4",
+    "a9430cb8fe723c02:10",
+    "a9430cb8fe723c02:11",
+    "a9430cb8fe723c02:13",
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 20448
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"251d59dbae31de0e:4\",\n      \"match\": \"item\",\n      \"line_start\": 29,\n      \"line_end\": 30,\n      \"evidence_quote\": \"A. Approval of a proclamation recognizing October 24, 2026, as World Polio Day and any appropriate action.\",\n      \"short_title\": \"World Polio Day Proclamation\",\n      \"standard_title\": \"Proclamation Recognizing World Polio Day, October 24, 2026\"\n    },\n    {\n      \"id\": \"251d59dbae31de0e:5\",\n      \"match\": \"item\",\n      \"line_start\": 33,\n      \"line_end\": 34,\n      \"evidence_quote\": \"B. Approval of a proclamation recognizing the ten-year anniversary of the Denton County Drug Treatment Court, and any appropriate action.\",\n      \"short_title\": \"Drug Treatment Court 10 Years\",\n      \"standard_title\": \"Proclamation Recognizing Ten-Year Anniversary of Denton County Drug Treatment Court\"\n    },\n    {\n      \"id\": \"251d59dbae31de0e:6\",\n      \"match\": \"item\",\n      \"line_start\": 39,\n      \"line_end\": 40,\n      \"evidence_quote\": \"A. Approval of the expansion of Denton County Adult Drug Treatment Court to include a second docket in the 211th District Court, and any appropriate action.\",\n      \"short_title\": \"Adult Drug Court Expansion\",\n      \"standard_title\": \"Expanding Adult Drug Treatment Court With a Second 211th District Court Docket\"\n    },\n    {\n      \"id\": \"251d59dbae31de0e:13\",\n      \"match\": \"item\",\n      \"line_start\": 97,\n      \"line_end\": 98,\n      \"evidence_quote\": \"G. Approval of participation in the City of Oak Point Tax Increment Reinvestment Zone Number One, and any appropriate action.\",\n      \"short_title\": \"Oak Point TIRZ Participation\",\n      \"standard_title\": \"County Participation in City of Oak Point Tax Increment Reinvestment Zone No. 1\"\n    },\n    {\n      \"id\": \"251d59dbae31de0e:16\",\n      \"match\": \"item\",\n      \"line_start\": 115,\n      \"line_end\": 116,\n      \"evidence_quote\": \"H. Approval of Request to Approve Resolution Authorizing the Denton County Housing Finance Corporation to Assign 2026 Single-Family Private Activity Bond Volume Cap to the Texas Department of Housing and Community Affairs, and any appropriate action.\",\n      \"short_title\": \"Housing Bond Volume Cap\",\n      \"standard_title\": \"Assigning DCHFC 2026 Single-Family Bond Volume Cap to Texas Housing Agency\"\n    }\n  ]\n}",
+   "route_id": "nvidia_z_ai_glm_5_3_flash",
+   "upstream_model": "z-ai/glm-5.3-flash",
+   "prompt_tokens": 5754,
+   "completion_tokens": 602,
+   "route_errors": [],
+   "seconds": 876.0,
+   "ids": [
+    "251d59dbae31de0e:4",
+    "251d59dbae31de0e:5",
+    "251d59dbae31de0e:6",
+    "251d59dbae31de0e:13",
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 23031
+  }
+ ]
+}

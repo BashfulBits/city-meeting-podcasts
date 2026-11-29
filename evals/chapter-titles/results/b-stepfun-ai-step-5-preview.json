@@ -1,0 +1,1501 @@
+{
+ "variant": "b",
+ "model": "stepfun-ai/step-5-preview",
+ "split": "dev",
+ "prompt_version": "titles-v1",
+ "run_at": "2026-11-29T02:36:41+00:00",
+ "calls": [
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"1c15d85a1dc9184d:0\", \"match\": \"procedural\", \"line_start\": 64, \"line_end\": 64, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1681,
+   "completion_tokens": 1105,
+   "route_errors": [],
+   "seconds": 16.5,
+   "ids": [
+    "1c15d85a1dc9184d:0"
+   ],
+   "prompt_chars": 2906
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.1,
+   "ids": [
+    "1c15d85a1dc9184d:1"
+   ],
+   "prompt_chars": 4372
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.7,
+   "ids": [
+    "1c15d85a1dc9184d:2"
+   ],
+   "prompt_chars": 4494
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"1c15d85a1dc9184d:3\", \"match\": \"item\", \"line_start\": 86, \"line_end\": 86, \"evidence_quote\": \"2. Approve payment of claims by the County Treasurer. (Judge Brown)\", \"short_title\": \"Payment of County Claims\", \"standard_title\": \"Payment of Claims by the County Treasurer\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 2139,
+   "completion_tokens": 1108,
+   "route_errors": [],
+   "seconds": 12.9,
+   "ids": [
+    "1c15d85a1dc9184d:3"
+   ],
+   "prompt_chars": 4271
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.1,
+   "ids": [
+    "1c15d85a1dc9184d:4"
+   ],
+   "prompt_chars": 3906
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 13.7,
+   "ids": [
+    "1c15d85a1dc9184d:8"
+   ],
+   "prompt_chars": 4038
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.3,
+   "ids": [
+    "1c15d85a1dc9184d:9"
+   ],
+   "prompt_chars": 3975
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 12.8,
+   "ids": [
+    "1c15d85a1dc9184d:10"
+   ],
+   "prompt_chars": 3410
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.7,
+   "ids": [
+    "1c15d85a1dc9184d:11"
+   ],
+   "prompt_chars": 3447
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"1c15d85a1dc9184d:12\", \"match\": \"procedural\", \"line_start\": 399, \"line_end\": 399, \"evidence_quote\": \"ADJOURN\", \"short_title\": \"Adjournment\", \"standard_title\": \"Adjournment\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 746,
+   "completion_tokens": 417,
+   "route_errors": [],
+   "seconds": 7.3,
+   "ids": [
+    "1c15d85a1dc9184d:12"
+   ],
+   "prompt_chars": 2768
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"0132e9a42f50488d:1\",\"match\":\"procedural\",\"line_start\":67,\"line_end\":67,\"evidence_quote\":\"PUBLIC COMMUNICATION\",\"short_title\":\"Public Communication\",\"standard_title\":\"Public Communication\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 840,
+   "completion_tokens": 217,
+   "route_errors": [],
+   "seconds": 5.4,
+   "ids": [
+    "0132e9a42f50488d:1"
+   ],
+   "prompt_chars": 2966
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"0132e9a42f50488d:2\",\"match\":\"item\",\"line_start\":95,\"line_end\":97,\"evidence_quote\":\"4. Consider and take appropriate action regarding the following: A. Outdoor burning in the unincorporated areas of Travis County\",\"short_title\":\"Outdoor Burning in Travis County\",\"standard_title\":\"Outdoor Burning in the Unincorporated Areas of Travis County\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1813,
+   "completion_tokens": 1194,
+   "route_errors": [],
+   "seconds": 24.1,
+   "ids": [
+    "0132e9a42f50488d:2"
+   ],
+   "prompt_chars": 3471
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"0132e9a42f50488d:3\",\"match\":\"section\",\"line_start\":70,\"line_end\":73,\"evidence_quote\":\"COUNTY ANNOUNCEMENTS\",\"short_title\":\"County Announcements\",\"standard_title\":\"County Announcements\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 832,
+   "completion_tokens": 571,
+   "route_errors": [],
+   "seconds": 7.1,
+   "ids": [
+    "0132e9a42f50488d:3"
+   ],
+   "prompt_chars": 2959
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.7,
+   "ids": [
+    "0132e9a42f50488d:4"
+   ],
+   "prompt_chars": 3600
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 11.4,
+   "ids": [
+    "0132e9a42f50488d:5"
+   ],
+   "prompt_chars": 3588
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bc168d331040c7a7:0\", \"match\": \"procedural\", \"line_start\": 64, \"line_end\": 64, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 813,
+   "completion_tokens": 397,
+   "route_errors": [],
+   "seconds": 4.9,
+   "ids": [
+    "bc168d331040c7a7:0"
+   ],
+   "prompt_chars": 2852
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.4,
+   "ids": [
+    "bc168d331040c7a7:2"
+   ],
+   "prompt_chars": 3884
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 12.9,
+   "ids": [
+    "bc168d331040c7a7:3"
+   ],
+   "prompt_chars": 7737
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.8,
+   "ids": [
+    "bc168d331040c7a7:4"
+   ],
+   "prompt_chars": 4480
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"bc168d331040c7a7:5\",\"match\":\"procedural\",\"line_start\":406,\"line_end\":406,\"evidence_quote\":\"ADJOURN\",\"short_title\":\"Adjourn\",\"standard_title\":\"Adjournment\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1799,
+   "completion_tokens": 796,
+   "route_errors": [],
+   "seconds": 8.7,
+   "ids": [
+    "bc168d331040c7a7:5"
+   ],
+   "prompt_chars": 3372
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"1e33fee06ae9d526:0\",\"match\":\"procedural\",\"line_start\":12,\"line_end\":13,\"evidence_quote\":\"II.\\nCALL TO ORDER\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1819,
+   "completion_tokens": 1073,
+   "route_errors": [],
+   "seconds": 15.6,
+   "ids": [
+    "1e33fee06ae9d526:0"
+   ],
+   "prompt_chars": 3085
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 62.4,
+   "ids": [
+    "1e33fee06ae9d526:1"
+   ],
+   "prompt_chars": 3113
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"1e33fee06ae9d526:2\",\"match\":\"procedural\",\"line_start\":18,\"line_end\":19,\"evidence_quote\":\"IV.\\nADJOURN\",\"short_title\":\"Adjournment\",\"standard_title\":\"Adjournment\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1804,
+   "completion_tokens": 1067,
+   "route_errors": [],
+   "seconds": 47.5,
+   "ids": [
+    "1e33fee06ae9d526:2"
+   ],
+   "prompt_chars": 3054
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a7cafa96abee9fd4:0\",\"match\":\"procedural\",\"line_start\":10,\"line_end\":11,\"evidence_quote\":\"I.\\nCALL TO ORDER\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1707,
+   "completion_tokens": 858,
+   "route_errors": [],
+   "seconds": 11.1,
+   "ids": [
+    "a7cafa96abee9fd4:0"
+   ],
+   "prompt_chars": 2884
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.7,
+   "ids": [
+    "a7cafa96abee9fd4:1"
+   ],
+   "prompt_chars": 2969
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a7cafa96abee9fd4:2\",\"match\":\"procedural\",\"line_start\":18,\"line_end\":19,\"evidence_quote\":\"III.\\nADJOURN\",\"short_title\":\"Adjournment\",\"standard_title\":\"Adjournment\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 832,
+   "completion_tokens": 376,
+   "route_errors": [],
+   "seconds": 5.2,
+   "ids": [
+    "a7cafa96abee9fd4:2"
+   ],
+   "prompt_chars": 2930
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.4,
+   "ids": [
+    "f27a5129e538201d:0"
+   ],
+   "prompt_chars": 3228
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 22.5,
+   "ids": [
+    "f27a5129e538201d:1"
+   ],
+   "prompt_chars": 3223
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"f27a5129e538201d:2\",\"match\":\"item\",\"line_start\":18,\"line_end\":18,\"evidence_quote\":\"City Council Requests for Future Agenda Items and/or Reports\",\"short_title\":\"Future Agenda Item Requests\",\"standard_title\":\"City Council Requests for Future Agenda Items and/or Reports\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1647,
+   "completion_tokens": 1106,
+   "route_errors": [],
+   "seconds": 17.7,
+   "ids": [
+    "f27a5129e538201d:2"
+   ],
+   "prompt_chars": 3214
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.0,
+   "ids": [
+    "f27a5129e538201d:3"
+   ],
+   "prompt_chars": 2912
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 21.9,
+   "ids": [
+    "a3f4ee581555ebda:0"
+   ],
+   "prompt_chars": 3178
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a3f4ee581555ebda:1\",\"match\":\"item\",\"line_start\":13,\"line_end\":14,\"evidence_quote\":\"Changes to the City Council Agenda\",\"short_title\":\"City Council Agenda Changes\",\"standard_title\":\"Changes to the City Council Agenda\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 917,
+   "completion_tokens": 428,
+   "route_errors": [],
+   "seconds": 6.0,
+   "ids": [
+    "a3f4ee581555ebda:1"
+   ],
+   "prompt_chars": 3275
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 13.7,
+   "ids": [
+    "a3f4ee581555ebda:2"
+   ],
+   "prompt_chars": 3280
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.5,
+   "ids": [
+    "a3f4ee581555ebda:3"
+   ],
+   "prompt_chars": 3459
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.1,
+   "ids": [
+    "a3f4ee581555ebda:4"
+   ],
+   "prompt_chars": 3429
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 20.9,
+   "ids": [
+    "a3f4ee581555ebda:5"
+   ],
+   "prompt_chars": 3318
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.3,
+   "ids": [
+    "a3f4ee581555ebda:7"
+   ],
+   "prompt_chars": 3259
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.5,
+   "ids": [
+    "a3f4ee581555ebda:8"
+   ],
+   "prompt_chars": 3089
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.8,
+   "ids": [
+    "a3f4ee581555ebda:9"
+   ],
+   "prompt_chars": 3169
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.2,
+   "ids": [
+    "a3f4ee581555ebda:10"
+   ],
+   "prompt_chars": 2929
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"fc9aeb11830c73f9:0\",\"match\":\"section\",\"line_start\":17,\"line_end\":18,\"evidence_quote\":\"A.\\nANNOUNCEMENTS\",\"short_title\":\"Announcements\",\"standard_title\":\"Announcements\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1957,
+   "completion_tokens": 1038,
+   "route_errors": [],
+   "seconds": 13.1,
+   "ids": [
+    "fc9aeb11830c73f9:0"
+   ],
+   "prompt_chars": 3253
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 19.4,
+   "ids": [
+    "fc9aeb11830c73f9:1"
+   ],
+   "prompt_chars": 3328
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 13.3,
+   "ids": [
+    "fc9aeb11830c73f9:2"
+   ],
+   "prompt_chars": 3268
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.9,
+   "ids": [
+    "fc9aeb11830c73f9:6"
+   ],
+   "prompt_chars": 3233
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 38.7,
+   "ids": [
+    "fc9aeb11830c73f9:8"
+   ],
+   "prompt_chars": 3313
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.6,
+   "ids": [
+    "fc9aeb11830c73f9:10"
+   ],
+   "prompt_chars": 3338
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.9,
+   "ids": [
+    "fc9aeb11830c73f9:12"
+   ],
+   "prompt_chars": 3425
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.9,
+   "ids": [
+    "fc9aeb11830c73f9:13"
+   ],
+   "prompt_chars": 3467
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 20.6,
+   "ids": [
+    "fc9aeb11830c73f9:16"
+   ],
+   "prompt_chars": 4521
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.3,
+   "ids": [
+    "fc9aeb11830c73f9:17"
+   ],
+   "prompt_chars": 4232
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"bb3b621d230b9812:0\",\"match\":\"section\",\"line_start\":17,\"line_end\":18,\"evidence_quote\":\"A. ANNOUNCEMENTS\",\"short_title\":\"Announcements\",\"standard_title\":\"Announcements\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 993,
+   "completion_tokens": 437,
+   "route_errors": [],
+   "seconds": 6.6,
+   "ids": [
+    "bb3b621d230b9812:0"
+   ],
+   "prompt_chars": 3450
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.6,
+   "ids": [
+    "bb3b621d230b9812:2"
+   ],
+   "prompt_chars": 3402
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.8,
+   "ids": [
+    "bb3b621d230b9812:3"
+   ],
+   "prompt_chars": 3436
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.5,
+   "ids": [
+    "bb3b621d230b9812:5"
+   ],
+   "prompt_chars": 3354
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.3,
+   "ids": [
+    "bb3b621d230b9812:7"
+   ],
+   "prompt_chars": 3448
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.0,
+   "ids": [
+    "bb3b621d230b9812:10"
+   ],
+   "prompt_chars": 3541
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.1,
+   "ids": [
+    "bb3b621d230b9812:12"
+   ],
+   "prompt_chars": 3442
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.5,
+   "ids": [
+    "bb3b621d230b9812:13"
+   ],
+   "prompt_chars": 3627
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.1,
+   "ids": [
+    "bb3b621d230b9812:15"
+   ],
+   "prompt_chars": 3582
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.7,
+   "ids": [
+    "bb3b621d230b9812:18"
+   ],
+   "prompt_chars": 4621
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"cde6cca8adf956cf:1\",\"match\":\"section\",\"line_start\":16,\"line_end\":17,\"evidence_quote\":\"III. Announcements\",\"short_title\":\"Announcements\",\"standard_title\":\"Announcements\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1917,
+   "completion_tokens": 976,
+   "route_errors": [],
+   "seconds": 73.7,
+   "ids": [
+    "cde6cca8adf956cf:1"
+   ],
+   "prompt_chars": 3518
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 77.5,
+   "ids": [
+    "cde6cca8adf956cf:2"
+   ],
+   "prompt_chars": 3476
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.1,
+   "ids": [
+    "cde6cca8adf956cf:4"
+   ],
+   "prompt_chars": 3375
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 25.7,
+   "ids": [
+    "cde6cca8adf956cf:5"
+   ],
+   "prompt_chars": 3383
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 20.8,
+   "ids": [
+    "cde6cca8adf956cf:6"
+   ],
+   "prompt_chars": 3317
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"cde6cca8adf956cf:7\",\"match\":\"item\",\"line_start\":28,\"line_end\":29,\"evidence_quote\":\"D.\\nNorthside Weed and Seed Staff Action Report\",\"short_title\":\"Northside Weed and Seed Report\",\"standard_title\":\"Northside Weed and Seed Staff Action Report\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 840,
+   "completion_tokens": 552,
+   "route_errors": [],
+   "seconds": 13.8,
+   "ids": [
+    "cde6cca8adf956cf:7"
+   ],
+   "prompt_chars": 3268
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.7,
+   "ids": [
+    "cde6cca8adf956cf:8"
+   ],
+   "prompt_chars": 3349
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.3,
+   "ids": [
+    "cde6cca8adf956cf:9"
+   ],
+   "prompt_chars": 3367
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 13.4,
+   "ids": [
+    "cde6cca8adf956cf:10"
+   ],
+   "prompt_chars": 3394
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 20.6,
+   "ids": [
+    "cde6cca8adf956cf:11"
+   ],
+   "prompt_chars": 3223
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.7,
+   "ids": [
+    "fddc80c2f5479eb8:0"
+   ],
+   "prompt_chars": 4047
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"fddc80c2f5479eb8:1\",\"match\":\"section\",\"line_start\":22,\"line_end\":23,\"evidence_quote\":\"VI.\\nPRESENTATION FROM THE CITY COUNCIL AND OTHERS TO COUNCIL MEMBER KATHLEEN HICKS\",\"short_title\":\"Presentation to Kathleen Hicks\",\"standard_title\":\"Presentation to Council Member Kathleen Hicks\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1243,
+   "completion_tokens": 568,
+   "route_errors": [],
+   "seconds": 10.5,
+   "ids": [
+    "fddc80c2f5479eb8:1"
+   ],
+   "prompt_chars": 4383
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"fddc80c2f5479eb8:7\",\"match\":\"section\",\"line_start\":150,\"line_end\":151,\"evidence_quote\":\"XIII.\\nSPECIAL PRESENTATIONS, INTRODUCTIONS, ETC.\",\"short_title\":\"Special Presentations\",\"standard_title\":\"Special Presentations and Introductions\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1199,
+   "completion_tokens": 377,
+   "route_errors": [],
+   "seconds": 9.1,
+   "ids": [
+    "fddc80c2f5479eb8:7"
+   ],
+   "prompt_chars": 4480
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.8,
+   "ids": [
+    "fddc80c2f5479eb8:9"
+   ],
+   "prompt_chars": 4916
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"fddc80c2f5479eb8:12\",\"match\":\"item\",\"line_start\":163,\"line_end\":163,\"evidence_quote\":\"Changes in Membership on Boards and Commissions\",\"short_title\":\"Board and Commission Changes\",\"standard_title\":\"Board and Commission Membership Changes\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1481,
+   "completion_tokens": 513,
+   "route_errors": [],
+   "seconds": 7.6,
+   "ids": [
+    "fddc80c2f5479eb8:12"
+   ],
+   "prompt_chars": 5546
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 42.0,
+   "ids": [
+    "fddc80c2f5479eb8:15"
+   ],
+   "prompt_chars": 7074
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.5,
+   "ids": [
+    "fddc80c2f5479eb8:26"
+   ],
+   "prompt_chars": 7396
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.0,
+   "ids": [
+    "fddc80c2f5479eb8:29"
+   ],
+   "prompt_chars": 6523
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.1,
+   "ids": [
+    "fddc80c2f5479eb8:47"
+   ],
+   "prompt_chars": 2628
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.1,
+   "ids": [
+    "fddc80c2f5479eb8:48"
+   ],
+   "prompt_chars": 5710
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.0,
+   "ids": [
+    "997bce026fa0627f:0"
+   ],
+   "prompt_chars": 3412
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"997bce026fa0627f:2\",\"match\":\"item\",\"line_start\":27,\"line_end\":27,\"evidence_quote\":\"a. Discussion and Action ‐ Election of Officers\",\"short_title\":\"Election of Officers\",\"standard_title\":\"Election of Officers\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1070,
+   "completion_tokens": 415,
+   "route_errors": [],
+   "seconds": 5.3,
+   "ids": [
+    "997bce026fa0627f:2"
+   ],
+   "prompt_chars": 3349
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.9,
+   "ids": [
+    "997bce026fa0627f:3"
+   ],
+   "prompt_chars": 3245
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"997bce026fa0627f:4\", \"match\": \"item\", \"line_start\": 29, \"line_end\": 29, \"evidence_quote\": \"Discussion and Action ‐ Residential Waste Disposal Resolution\", \"short_title\": \"Residential Waste Disposal\", \"standard_title\": \"Residential Waste Disposal Resolution\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 991,
+   "completion_tokens": 587,
+   "route_errors": [],
+   "seconds": 6.6,
+   "ids": [
+    "997bce026fa0627f:4"
+   ],
+   "prompt_chars": 3149
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"997bce026fa0627f:5\",\"match\":\"item\",\"line_start\":30,\"line_end\":30,\"evidence_quote\":\"d. Discussion and Action ‐ Toter Incorporated (Carts)\",\"short_title\":\"Toter Incorporated Carts\",\"standard_title\":\"Toter Incorporated carts\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 987,
+   "completion_tokens": 448,
+   "route_errors": [],
+   "seconds": 13.5,
+   "ids": [
+    "997bce026fa0627f:5"
+   ],
+   "prompt_chars": 3143
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 19.3,
+   "ids": [
+    "997bce026fa0627f:7"
+   ],
+   "prompt_chars": 3086
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 22.6,
+   "ids": [
+    "997bce026fa0627f:9"
+   ],
+   "prompt_chars": 2889
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.1,
+   "ids": [
+    "997bce026fa0627f:11"
+   ],
+   "prompt_chars": 2785
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"997bce026fa0627f:12\",\"match\":\"item\",\"line_start\":34,\"line_end\":34,\"evidence_quote\":\"g. Discussion and Action ‐ Single Use Bag Rules\",\"short_title\":\"Single-use bag rules\",\"standard_title\":\"Rules for single-use bags\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1925,
+   "completion_tokens": 1023,
+   "route_errors": [],
+   "seconds": 12.0,
+   "ids": [
+    "997bce026fa0627f:12"
+   ],
+   "prompt_chars": 3017
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 12.7,
+   "ids": [
+    "997bce026fa0627f:13"
+   ],
+   "prompt_chars": 2742
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"252c2597998bb230:3\",\"match\":\"none\",\"line_start\":null,\"line_end\":null,\"evidence_quote\":\"\",\"short_title\":\"Items for Deferral (Part 1 of 2)\",\"standard_title\":\"Items for Deferral (Part 1 of 2)\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 4365,
+   "completion_tokens": 880,
+   "route_errors": [],
+   "seconds": 19.6,
+   "ids": [
+    "252c2597998bb230:3"
+   ],
+   "prompt_chars": 8261
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.2,
+   "ids": [
+    "252c2597998bb230:4"
+   ],
+   "prompt_chars": 8617
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 24.8,
+   "ids": [
+    "252c2597998bb230:9"
+   ],
+   "prompt_chars": 4312
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.2,
+   "ids": [
+    "252c2597998bb230:20"
+   ],
+   "prompt_chars": 4643
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 95.3,
+   "ids": [
+    "252c2597998bb230:22"
+   ],
+   "prompt_chars": 8764
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 38.4,
+   "ids": [
+    "252c2597998bb230:40"
+   ],
+   "prompt_chars": 4405
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"252c2597998bb230:42\",\"match\":\"none\",\"line_start\":null,\"line_end\":null,\"evidence_quote\":\"\",\"short_title\":\"Addendum Items 1 - 3\",\"standard_title\":\"Addendum Items 1 - 3\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 2010,
+   "completion_tokens": 404,
+   "route_errors": [],
+   "seconds": 5.8,
+   "ids": [
+    "252c2597998bb230:42"
+   ],
+   "prompt_chars": 8094
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 24.8,
+   "ids": [
+    "252c2597998bb230:43"
+   ],
+   "prompt_chars": 8091
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.6,
+   "ids": [
+    "252c2597998bb230:51"
+   ],
+   "prompt_chars": 4241
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"252c2597998bb230:54\",\"match\":\"procedural\",\"line_start\":10,\"line_end\":10,\"evidence_quote\":\"Agenda Item/Open Microphone Speakers\",\"short_title\":\"Open Microphone Speakers\",\"standard_title\":\"Agenda Items and Open Microphone Speakers\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1040,
+   "completion_tokens": 275,
+   "route_errors": [],
+   "seconds": 3.7,
+   "ids": [
+    "252c2597998bb230:54"
+   ],
+   "prompt_chars": 3868
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.2,
+   "ids": [
+    "fab77c1ac37c4f14:0"
+   ],
+   "prompt_chars": 6798
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.8,
+   "ids": [
+    "fab77c1ac37c4f14:1"
+   ],
+   "prompt_chars": 6899
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.1,
+   "ids": [
+    "fab77c1ac37c4f14:2"
+   ],
+   "prompt_chars": 6920
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 19.5,
+   "ids": [
+    "fab77c1ac37c4f14:3"
+   ],
+   "prompt_chars": 6518
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 20.3,
+   "ids": [
+    "fab77c1ac37c4f14:4"
+   ],
+   "prompt_chars": 6604
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.3,
+   "ids": [
+    "fab77c1ac37c4f14:6"
+   ],
+   "prompt_chars": 6880
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 12.6,
+   "ids": [
+    "fab77c1ac37c4f14:7"
+   ],
+   "prompt_chars": 6564
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.8,
+   "ids": [
+    "fab77c1ac37c4f14:8"
+   ],
+   "prompt_chars": 7053
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.0,
+   "ids": [
+    "fab77c1ac37c4f14:9"
+   ],
+   "prompt_chars": 7327
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.9,
+   "ids": [
+    "fab77c1ac37c4f14:12"
+   ],
+   "prompt_chars": 7211
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"6a7d36c378b3a842:1\",\"match\":\"procedural\",\"line_start\":null,\"line_end\":null,\"evidence_quote\":\"\",\"short_title\":\"Reading of the Agenda\",\"standard_title\":\"Reading of the Agenda\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1634,
+   "completion_tokens": 526,
+   "route_errors": [],
+   "seconds": 6.6,
+   "ids": [
+    "6a7d36c378b3a842:1"
+   ],
+   "prompt_chars": 5306
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 19.4,
+   "ids": [
+    "6a7d36c378b3a842:2"
+   ],
+   "prompt_chars": 5687
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.1,
+   "ids": [
+    "6a7d36c378b3a842:3"
+   ],
+   "prompt_chars": 3317
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.9,
+   "ids": [
+    "6a7d36c378b3a842:4"
+   ],
+   "prompt_chars": 3422
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 21.9,
+   "ids": [
+    "6a7d36c378b3a842:5"
+   ],
+   "prompt_chars": 3436
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 29.2,
+   "ids": [
+    "6a7d36c378b3a842:6"
+   ],
+   "prompt_chars": 3436
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 12.7,
+   "ids": [
+    "6a7d36c378b3a842:7"
+   ],
+   "prompt_chars": 3436
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.8,
+   "ids": [
+    "6a7d36c378b3a842:8"
+   ],
+   "prompt_chars": 3435
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.6,
+   "ids": [
+    "94affd38019298a5:0"
+   ],
+   "prompt_chars": 4653
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 17.6,
+   "ids": [
+    "94affd38019298a5:1"
+   ],
+   "prompt_chars": 3221
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 24.0,
+   "ids": [
+    "94affd38019298a5:2"
+   ],
+   "prompt_chars": 3507
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a8d98c6d0c589a25:0\",\"match\":\"procedural\",\"line_start\":22,\"line_end\":22,\"evidence_quote\":\"CALL TO ORDER\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1759,
+   "completion_tokens": 824,
+   "route_errors": [],
+   "seconds": 18.1,
+   "ids": [
+    "a8d98c6d0c589a25:0"
+   ],
+   "prompt_chars": 3207
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.1,
+   "ids": [
+    "a8d98c6d0c589a25:1"
+   ],
+   "prompt_chars": 3084
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.2,
+   "ids": [
+    "a8d98c6d0c589a25:2"
+   ],
+   "prompt_chars": 3097
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a8d98c6d0c589a25:3\",\"match\":\"item\",\"line_start\":28,\"line_end\":28,\"evidence_quote\":\"3) Staff Briefing\",\"short_title\":\"Staff Briefing\",\"standard_title\":\"Staff Briefing\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 844,
+   "completion_tokens": 584,
+   "route_errors": [],
+   "seconds": 8.0,
+   "ids": [
+    "a8d98c6d0c589a25:3"
+   ],
+   "prompt_chars": 3097
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.3,
+   "ids": [
+    "a8d98c6d0c589a25:4"
+   ],
+   "prompt_chars": 2918
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"56e9ec0d67030444:0\",\"match\":\"procedural\",\"line_start\":12,\"line_end\":13,\"evidence_quote\":\"1.\\nCall to Order\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 995,
+   "completion_tokens": 319,
+   "route_errors": [],
+   "seconds": 6.9,
+   "ids": [
+    "56e9ec0d67030444:0"
+   ],
+   "prompt_chars": 3746
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.0,
+   "ids": [
+    "56e9ec0d67030444:1"
+   ],
+   "prompt_chars": 3668
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 23.8,
+   "ids": [
+    "de9ee374c48d8d82:4"
+   ],
+   "prompt_chars": 3999
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.2,
+   "ids": [
+    "de9ee374c48d8d82:11"
+   ],
+   "prompt_chars": 4766
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.3,
+   "ids": [
+    "de9ee374c48d8d82:12"
+   ],
+   "prompt_chars": 4806
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.1,
+   "ids": [
+    "de9ee374c48d8d82:25"
+   ],
+   "prompt_chars": 4365
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 16.8,
+   "ids": [
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 4203
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.8,
+   "ids": [
+    "108daa44c7343cd7:6"
+   ],
+   "prompt_chars": 4812
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 20.3,
+   "ids": [
+    "108daa44c7343cd7:7"
+   ],
+   "prompt_chars": 5029
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 26.8,
+   "ids": [
+    "108daa44c7343cd7:17"
+   ],
+   "prompt_chars": 4237
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.0,
+   "ids": [
+    "108daa44c7343cd7:18"
+   ],
+   "prompt_chars": 4487
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.1,
+   "ids": [
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 4216
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 13.9,
+   "ids": [
+    "a9430cb8fe723c02:4"
+   ],
+   "prompt_chars": 4419
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.3,
+   "ids": [
+    "a9430cb8fe723c02:10"
+   ],
+   "prompt_chars": 5443
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 18.4,
+   "ids": [
+    "a9430cb8fe723c02:11"
+   ],
+   "prompt_chars": 5454
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.2,
+   "ids": [
+    "a9430cb8fe723c02:13"
+   ],
+   "prompt_chars": 4806
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 13.9,
+   "ids": [
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 4552
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 31.4,
+   "ids": [
+    "251d59dbae31de0e:4"
+   ],
+   "prompt_chars": 4342
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 14.5,
+   "ids": [
+    "251d59dbae31de0e:5"
+   ],
+   "prompt_chars": 4250
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 15.8,
+   "ids": [
+    "251d59dbae31de0e:6"
+   ],
+   "prompt_chars": 4376
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 27.1,
+   "ids": [
+    "251d59dbae31de0e:13"
+   ],
+   "prompt_chars": 4709
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "seconds": 21.7,
+   "ids": [
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 4553
+  }
+ ]
+}
