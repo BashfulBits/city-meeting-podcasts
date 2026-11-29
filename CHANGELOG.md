@@ -15,6 +15,17 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Review/62 agenda-grounded provider chapter titles (design + eval).** A frozen title-eval set
+  (`evals/chapter-titles/`: dev split, sealed test split, gold agenda anchors, and an exploratory
+  Denton County backup-document supplement) and an offline harness
+  (`scripts/eval_chapter_titles.py`). The harness compares five variants across free-tier models,
+  with deterministic validators, separate route-failure accounting, checkpointed resumable runs,
+  eval-only in-process route overrides (`--route`, `--request-param`, e.g. to turn reasoning
+  down) and blind ranking rounds. The frozen design is variant d with a per-chapter fallback chain
+  (Particle → Nemotron → GLM); the provider title is kept only when every model fails a chapter.
+  It was run once on the sealed test split. No production behavior, route, pipeline version or
+  audio changes.
+
 - The feed-health audit's GH#849 served-duration self-heal now writes the top-level
   `served_duration_seconds` as well as the legacy `audio.duration_served`. The top-level field
   wins on read, and lane merges re-derive the legacy field from it. Healing only the legacy field
