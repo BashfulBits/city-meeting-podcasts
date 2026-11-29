@@ -317,20 +317,182 @@
         "max_vecs_2mb_hard_int8_gz": 3383
       }
     },
-    "cf-qwen3-0.6b": {
-      "status": "error",
-      "doc_status": 400,
-      "query_status": 200,
-      "error": {
-        "errors": [
-          {
-            "message": "AiError: AiError: input too big (b7afe0d5-cf2d-4a64-bc2e-71d493deaae2)",
-            "code": 3030
-          }
-        ],
-        "success": false,
-        "result": {},
-        "messages": []
+    "cf-qwen3-0.6b-d1024": {
+      "status": "ok",
+      "dim": 1024,
+      "doc_batch_latencies_s": [
+        1.147,
+        0.372,
+        0.604,
+        0.87,
+        0.529,
+        1.443,
+        1.052,
+        1.39,
+        0.857,
+        1.558,
+        0.599,
+        0.965,
+        1.164,
+        0.455,
+        0.465,
+        1.109,
+        0.859,
+        1.218,
+        0.641,
+        1.137,
+        1.695,
+        0.994,
+        0.668,
+        2.083,
+        1.138,
+        1.351,
+        2.771,
+        0.668,
+        1.221,
+        0.914
+      ],
+      "query_batch_latencies_s": [
+        0.469,
+        0.342,
+        0.334,
+        0.328,
+        0.352,
+        0.178,
+        0.3,
+        1.017,
+        0.459,
+        0.353,
+        0.384,
+        0.184
+      ],
+      "retrieval": {
+        "overall": {
+          "n": 24,
+          "recall_at_5": 0.9583,
+          "recall_at_10": 0.9583,
+          "mrr": 0.8782,
+          "ndcg_at_10": 0.8915
+        },
+        "exact": {
+          "n": 10,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_10": 1.0
+        },
+        "paraphrased": {
+          "n": 14,
+          "recall_at_5": 0.9286,
+          "recall_at_10": 0.9286,
+          "mrr": 0.7912,
+          "ndcg_at_10": 0.8139
+        }
+      },
+      "cross_city_clustering": {
+        "cross_city_neighbor_pairs": 180,
+        "topic_overlap_at_3": 0.4056
+      },
+      "index_size": {
+        "sample_docs": 60,
+        "dim": 1024,
+        "json_bytes_per_vec": 22685.2,
+        "json_gzip_bytes_per_vec": 6448.5,
+        "raw_f32_gzip_bytes_per_vec": 2589.8,
+        "int8_gzip_bytes_per_vec": 597.8,
+        "max_vecs_1mb_soft_json_gz": 155,
+        "max_vecs_2mb_hard_json_gz": 310,
+        "max_vecs_1mb_soft_int8_gz": 1672,
+        "max_vecs_2mb_hard_int8_gz": 3345
+      }
+    },
+    "cf-qwen3-0.6b-d256": {
+      "status": "ok",
+      "dim": 256,
+      "doc_batch_latencies_s": [
+        1.147,
+        0.372,
+        0.604,
+        0.87,
+        0.529,
+        1.443,
+        1.052,
+        1.39,
+        0.857,
+        1.558,
+        0.599,
+        0.965,
+        1.164,
+        0.455,
+        0.465,
+        1.109,
+        0.859,
+        1.218,
+        0.641,
+        1.137,
+        1.695,
+        0.994,
+        0.668,
+        2.083,
+        1.138,
+        1.351,
+        2.771,
+        0.668,
+        1.221,
+        0.914
+      ],
+      "query_batch_latencies_s": [
+        0.469,
+        0.342,
+        0.334,
+        0.328,
+        0.352,
+        0.178,
+        0.3,
+        1.017,
+        0.459,
+        0.353,
+        0.384,
+        0.184
+      ],
+      "retrieval": {
+        "overall": {
+          "n": 24,
+          "recall_at_5": 0.9583,
+          "recall_at_10": 0.9583,
+          "mrr": 0.9111,
+          "ndcg_at_10": 0.9188
+        },
+        "exact": {
+          "n": 10,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_10": 1.0
+        },
+        "paraphrased": {
+          "n": 14,
+          "recall_at_5": 0.9286,
+          "recall_at_10": 0.9286,
+          "mrr": 0.8476,
+          "ndcg_at_10": 0.8608
+        }
+      },
+      "cross_city_clustering": {
+        "cross_city_neighbor_pairs": 180,
+        "topic_overlap_at_3": 0.4
+      },
+      "index_size": {
+        "sample_docs": 60,
+        "dim": 256,
+        "json_bytes_per_vec": 5598.1,
+        "json_gzip_bytes_per_vec": 2134.2,
+        "raw_f32_gzip_bytes_per_vec": 800.8,
+        "int8_gzip_bytes_per_vec": 171.3,
+        "max_vecs_1mb_soft_json_gz": 468,
+        "max_vecs_2mb_hard_json_gz": 937,
+        "max_vecs_1mb_soft_int8_gz": 5838,
+        "max_vecs_2mb_hard_int8_gz": 11677
       }
     },
     "cf-bge-small-en-v1.5-d384": {

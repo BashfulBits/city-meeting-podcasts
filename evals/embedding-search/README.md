@@ -30,9 +30,9 @@ No production code, search index, or config was modified.
 
 ## Known Limits & Failure Modes Observed
 
-1. **Cloudflare `@cf/qwen/qwen3-embedding-0.6b` payload/input limit (`400 code 3030`):**
-   Returned `AiError: input too big` on 10k-char (~2k-token) chapters despite Qwen3's 32k native
-   context, making it unusable on chapter-length transcripts without sub-chunking.
+1. **Cloudflare `@cf/qwen/qwen3-embedding-0.6b` batch size limit (`400 code 3030`):**
+   Returned `AiError: input too big` at `batch_size=10` (~100k chars/batch) despite succeeding
+   on individual 10,988-char chapters; re-running at `batch_size=2` succeeded cleanly.
 2. **BGE v1.5 512-token truncation:** `@cf/baai/bge-{small,base,large}-en-v1.5` have 512-token
    context windows and silently truncate longer chapters, hurting recall and ranking while costing
    12×–120× more neurons than `embeddinggemma-2`.
@@ -52,7 +52,8 @@ No production code, search index, or config was modified.
 | `@cf/baai/bge-large-en-v1.5` | 1024 | 0.9294 | 0.9583 | 0.9276 | 0.8790 | 0.3278 | 592.2 B (1,688 / 3,376) |
 | `@cf/baai/bge-base-en-v1.5` | 768 | 0.9167 | 0.9583 | 0.9047 | 0.8571 | 0.3333 | 462.8 B (2,160 / 4,321) |
 | `@cf/baai/bge-small-en-v1.5` | 384 | 0.8859 | 0.9167 | 0.8917 | 0.8044 | 0.3222 | 248.1 B (4,030 / 8,061) |
-| `@cf/qwen/qwen3-embedding-0.6b` | 1024 | *HTTP 400* | — | — | — | — | — |
+| `@cf/qwen/qwen3-embedding-0.6b` | 1024 | 0.8915 | 0.9583 | 0.8782 | 0.8139 | 0.4056 | 597.8 B (1,672 / 3,345) |
+| `@cf/qwen/qwen3-embedding-0.6b` | 256 | 0.9188 | 0.9583 | 0.9111 | 0.8608 | 0.4000 | 171.3 B (5,838 / 11,677) |
 | `gemini-embedding-2` | 768 | 0.5597 | 0.9583 | 0.4425 | 0.4404 | 0.3444 | 444.1 B (2,251 / 4,503) |
 | `gemini-embedding-2` | 256 | 0.3419 | 0.7083 | 0.2596 | 0.2290 | 0.3111 | 166.8 B (5,995 / 11,990) |
 
@@ -65,6 +66,7 @@ and Cloudflare's **$0.011 / 1,000 neurons** rate (**10,000 free neurons/day** = 
 |---|---:|---:|---:|---:|
 | **`@cf/google/embeddinggemma-2`** | **$0.0017** | **~155** | **~$1.06** | **~9.7 days** |
 | `@cf/baai/bge-m3` | $0.0120 | ~1,091 | ~$7.50 | ~68 days |
+| `@cf/qwen/qwen3-embedding-0.6b` | $0.0120 | ~1,091 | ~$7.50 | ~68 days |
 | `@cf/baai/bge-small-en-v1.5` | $0.0200 | ~1,818 | ~$12.50 | ~114 days |
 | `@cf/baai/bge-base-en-v1.5` | $0.0666 | ~6,058 | ~$41.63 | ~379 days |
 | `@cf/baai/bge-large-en-v1.5` | $0.2040 | ~18,582 | ~$127.50 | ~1,161 days |
@@ -81,8 +83,9 @@ and Cloudflare's **$0.011 / 1,000 neurons** rate (**10,000 free neurons/day** = 
   NDCG@10, `0.979` MRR, `0.946` paraphrased NDCG@10), at 7× the neuron cost (~$7.50 / ~68 days
   free tier) and 3.6× larger vectors (`591 B/vec` `int8` gzipped).
 - **Do not use:** `bge-{small,base,large}-en-v1.5` (512-token truncation, worse accuracy, 12×–120×
-  higher cost), `qwen3-embedding-0.6b` (`HTTP 400` input-size rejections on chapters), or
-  `gemini-embedding-2` (weak full-chapter ranking, 30k TPM ceiling, free-tier logging).
+  higher cost), `qwen3-embedding-0.6b` (`0.8915`/`0.9188` NDCG@10, 7× higher neuron cost, requires
+  `batch_size<=2` on chapters), or `gemini-embedding-2` (weak full-chapter ranking, 30k TPM
+  ceiling, free-tier logging).
 
 ## Audio vs. Text, Privacy & Re-Embedding Lock-In
 

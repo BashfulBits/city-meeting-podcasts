@@ -776,8 +776,9 @@ lexical BM25 baseline on 60 real municipal chapters and 24 queries:
   (`0.9685` NDCG@10, `0.9792` MRR), at **7×** the neuron cost (`$0.012 / 1M` ≈ `~$7.50` / ~68 days
   free tier) and `591.2 B/vec` `int8` gzipped (`1,691` vectors per `1 MB` shard).
 - **Rejected:** `bge-{small,base,large}-en-v1.5` (512-token truncation, worse accuracy, 12×–120×
-  higher neuron cost), `qwen3-embedding-0.6b` (`HTTP 400` input-too-big on 10k-char chapters), and
-  `gemini-embedding-2` (`0.5597` NDCG@10 at 768d, 30k TPM ceiling, free-tier logging).
+  higher neuron cost), `qwen3-embedding-0.6b` (`0.8915`/`0.9188` NDCG@10, 7× neuron cost, requires
+  `batch_size<=2`), and `gemini-embedding-2` (`0.5597` NDCG@10 at 768d, 30k TPM ceiling, free-tier
+  logging).
 - **Architecture note:** Text embedding of existing `.vtt` transcripts is strictly preferred over raw
   audio. If semantic search is added later, `256d int8` `embeddinggemma-2` can fit per-source chapter
   vectors inside static shards, whereas sub-chapter passage chunking or whole-catalog search points

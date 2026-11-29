@@ -166,6 +166,7 @@ def embed_cloudflare(
     *,
     model_id: str = "@cf/google/embeddinggemma-2",
     payload_key: str = "input",
+    batch_size: int = 10,
     acct: str,
     tok: str,
     cache_name: str,
@@ -183,7 +184,6 @@ def embed_cloudflare(
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {tok}"}
     all_vecs: list[list[float]] = []
     latencies: list[float] = []
-    batch_size = 10
     for i in range(0, len(texts), batch_size):
         chunk = texts[i : i + batch_size]
         status, payload, elapsed = _post_json(url, headers, {payload_key: chunk})
@@ -439,19 +439,20 @@ def main() -> int:
     cf_acct = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
     cf_tok = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
     cf_specs = [
-        ("@cf/google/embeddinggemma-2", "cf-embeddinggemma-2", "input", "", (768, 256)),
-        ("@cf/baai/bge-m3", "cf-bge-m3", "text", "bge_m3_", (1024,)),
-        ("@cf/qwen/qwen3-embedding-0.6b", "cf-qwen3-0.6b", "text", "qwen3_06b_", (1024, 256)),
-        ("@cf/baai/bge-small-en-v1.5", "cf-bge-small-en-v1.5", "text", "bge_small_", (384,)),
-        ("@cf/baai/bge-base-en-v1.5", "cf-bge-base-en-v1.5", "text", "bge_base_", (768,)),
-        ("@cf/baai/bge-large-en-v1.5", "cf-bge-large-en-v1.5", "text", "bge_large_", (1024,)),
+        ("@cf/google/embeddinggemma-2", "cf-embeddinggemma-2", "input", "", 10, (768, 256)),
+        ("@cf/baai/bge-m3", "cf-bge-m3", "text", "bge_m3_", 10, (1024,)),
+        ("@cf/qwen/qwen3-embedding-0.6b", "cf-qwen3-0.6b", "text", "qwen3_06b_", 2, (1024, 256)),
+        ("@cf/baai/bge-small-en-v1.5", "cf-bge-small-en-v1.5", "text", "bge_small_", 10, (384,)),
+        ("@cf/baai/bge-base-en-v1.5", "cf-bge-base-en-v1.5", "text", "bge_base_", 10, (768,)),
+        ("@cf/baai/bge-large-en-v1.5", "cf-bge-large-en-v1.5", "text", "bge_large_", 10, (1024,)),
     ]
     if not args.skip_cloudflare and cf_acct and cf_tok:
-        for model_id, label, pkey, cprefix, dims in cf_specs:
+        for model_id, label, pkey, cprefix, bsize, dims in cf_specs:
             d_cf = embed_cloudflare(
                 doc_texts,
                 model_id=model_id,
                 payload_key=pkey,
+                batch_size=bsize,
                 acct=cf_acct,
                 tok=cf_tok,
                 cache_name=f"{cprefix}docs",
@@ -460,6 +461,7 @@ def main() -> int:
                 query_texts,
                 model_id=model_id,
                 payload_key=pkey,
+                batch_size=bsize,
                 acct=cf_acct,
                 tok=cf_tok,
                 cache_name=f"{cprefix}queries",
