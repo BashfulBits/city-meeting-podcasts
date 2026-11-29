@@ -1186,11 +1186,55 @@ class TestSyncTimelineIntegrityMutations:
 
         assert records[ep.uid]["audio"]["duration_served"] == pytest.approx(3300.0)
         assert records[ep.uid]["audio"]["key"] == "k"  # untouched fields survive
+        assert records[ep.uid]["served_duration_seconds"] == pytest.approx(3300.0)
+
+    def test_heal_overrides_stale_top_level_served_duration(self):
+        """The H21 top-level field wins on read; healing only the legacy field was a no-op."""
+        from citypods.durations import record_served_duration_seconds
+
+        ep = _ep()
+        ep.audio_duration_served = 4006.614
+        records = {
+            ep.uid: {
+                "served_duration_seconds": 4009.972,
+                "audio": {"duration_served": 4009.972, "key": "k"},
+            }
+        }
+
+        sync_timeline_integrity_mutations([ep], records)
+
+        assert record_served_duration_seconds(records[ep.uid]) == pytest.approx(4006.614)
+        assert records[ep.uid]["audio"]["duration_served"] == pytest.approx(4006.614)
+        assert records[ep.uid]["audio"]["key"] == "k"
+
+    def test_healed_duration_survives_non_audio_lane_merge(self):
+        """A non-audio lane re-derives served duration from remote; the heal must stick."""
+        from citypods.durations import record_served_duration_seconds
+        from citypods.records import _preserve_remote_served_duration_if_protected
+
+        ep = _ep()
+        ep.audio_duration_served = 4006.614
+        records = {
+            ep.uid: {
+                "served_duration_seconds": 4009.972,
+                "audio": {"duration_served": 4009.972},
+            }
+        }
+        sync_timeline_integrity_mutations([ep], records)
+        remote = records[ep.uid]
+        lane_local = {"served_duration_seconds": 4009.972, "audio": {"duration_served": 4009.972}}
+
+        _preserve_remote_served_duration_if_protected(lane_local, remote, frozenset({"audio"}))
+
+        assert record_served_duration_seconds(lane_local) == pytest.approx(4006.614)
+        assert lane_local["audio"]["duration_served"] == pytest.approx(4006.614)
 
     def test_leaves_unchanged_served_duration_alone(self):
         ep = _ep()
         ep.audio_duration_served = 3300.0
-        records = {ep.uid: {"audio": {"duration_served": 3300.0}}}
+        records = {
+            ep.uid: {"served_duration_seconds": 3300.0, "audio": {"duration_served": 3300.0}}
+        }
         original_audio_dict = records[ep.uid]["audio"]
 
         sync_timeline_integrity_mutations([ep], records)
