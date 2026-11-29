@@ -1,0 +1,2624 @@
+{
+ "design": "d + fallback chain",
+ "split": "test",
+ "chain": [
+  "particle-ai/particle-1",
+  "openrouter/nvidia/nemotron-3.5-super-vl:free",
+  "z-ai/glm-5.3-flash"
+ ],
+ "run_at": "2026-11-29T19:16:14+00:00",
+ "stages": [
+  {
+   "variant": "d",
+   "model": "particle-ai/particle-1",
+   "split": "test",
+   "prompt_version": "titles-v1",
+   "run_at": "2026-11-29T19:16:14+00:00",
+   "route_override": null,
+   "calls": [
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"c6dd69c07bf84f79:0\", \"match\": \"procedural\", \"line_start\": 54, \"line_end\": 54, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"c6dd69c07bf84f79:1\", \"match\": \"item\", \"line_start\": 59, \"line_end\": 60, \"evidence_quote\": \"Receive comments from County employees and retirees regarding compensation and benefits.\", \"short_title\": \"Employee Compensation Comments\", \"standard_title\": \"Employee and retiree comments on compensation and benefits\"}, {\"id\": \"c6dd69c07bf84f79:2\", \"match\": \"procedural\", \"line_start\": 63, \"line_end\": 63, \"evidence_quote\": \"ADJOURN\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 1367,
+     "completion_tokens": 442,
+     "route_errors": [],
+     "seconds": 3.0,
+     "ids": [
+      "c6dd69c07bf84f79:0",
+      "c6dd69c07bf84f79:1",
+      "c6dd69c07bf84f79:2"
+     ],
+     "prompt_chars": 4805
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"e358d47bdd4bb4ad:1\",\"match\":\"procedural\",\"line_start\":67,\"line_end\":67,\"evidence_quote\":\"PUBLIC COMMUNICATION\",\"short_title\":\"Public Communication\",\"standard_title\":\"Public Communication\"},{\"id\":\"e358d47bdd4bb4ad:2\",\"match\":\"none\",\"line_start\":null,\"line_end\":null,\"evidence_quote\":\"\",\"short_title\":\"Consent Motion\",\"standard_title\":\"Consent Motion\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 3003,
+     "completion_tokens": 461,
+     "route_errors": [],
+     "seconds": 3.2,
+     "ids": [
+      "e358d47bdd4bb4ad:1",
+      "e358d47bdd4bb4ad:2"
+     ],
+     "prompt_chars": 11667
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"eb3b5ff1a12f6d52:0\",\"match\":\"procedural\",\"line_start\":12,\"line_end\":13,\"evidence_quote\":\"Call to Order\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"eb3b5ff1a12f6d52:1\",\"match\":\"item\",\"line_start\":15,\"line_end\":15,\"evidence_quote\":\"Consideration of Resolution Regarding City of Fort Worth’s Response to Request for Mutual Aid Assistance Pursuant to Chapter 418 of the Texas Government Code in Connection with the Effects of Hurricane Ike\",\"short_title\":\"Mutual Aid for Hurricane Ike\",\"standard_title\":\"City Mutual Aid Response to Hurricane Ike Effects\"},{\"id\":\"eb3b5ff1a12f6d52:2\",\"match\":\"procedural\",\"line_start\":16,\"line_end\":17,\"evidence_quote\":\"Adjournment\",\"short_title\":\"Adjournment\",\"standard_title\":\"Adjournment\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 989,
+     "completion_tokens": 814,
+     "route_errors": [],
+     "seconds": 2.8,
+     "ids": [
+      "eb3b5ff1a12f6d52:0",
+      "eb3b5ff1a12f6d52:1",
+      "eb3b5ff1a12f6d52:2"
+     ],
+     "prompt_chars": 3486
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"e2d1da386eef35cc:0\", \"match\": \"item\", \"line_start\": 18, \"line_end\": 19, \"evidence_quote\": \"Update on the Housing and Economic Development Department - Jay Chapa, Director, Housing and Economic Development Department\", \"short_title\": \"Housing Department Update\", \"standard_title\": \"Update on the Housing and Economic Development Department\"}, {\"id\": \"e2d1da386eef35cc:1\", \"match\": \"item\", \"line_start\": 20, \"line_end\": 21, \"evidence_quote\": \"Discussion of the Annual Audit of Incentive Agreements - Mark Folden, Acting Economic Development Manager, Housing and Economic Development Department\", \"short_title\": \"Audit of Incentive Agreements\", \"standard_title\": \"Annual Audit of Incentive Agreements\"}, {\"id\": \"e2d1da386eef35cc:2\", \"match\": \"item\", \"line_start\": 22, \"line_end\": 23, \"evidence_quote\": \"Briefing on the \\\"Doing Business with the City of Fort Worth\\\" Forum - William Johnson, Assistant Director, Housing and Economic Development Department\", \"short_title\": \"Doing Business with the City Forum\", \"standard_title\": \"Briefing on the Doing Business with the City of Fort Worth Forum\"}, {\"id\": \"e2d1da386eef35cc:3\", \"match\": \"item\", \"line_start\": 24, \"line_end\": 25, \"evidence_quote\": \"Discussion of Re-establishing Public Improvement District Number One (PID #1 - Downtown) and Establishing Public Improvement District Number Fourteen (PID #14 - Trinity Bluff) - Mark Folden, Acting Economic Development Manager, Housing and Economic Development Department\", \"short_title\": \"Downtown and Trinity Bluff Districts\", \"standard_title\": \"Public Improvement District #1 Downtown and #14 Trinity Bluff\"}, {\"id\": \"e2d1da386eef35cc:4\", \"match\": \"section\", \"line_start\": 26, \"line_end\": 27, \"evidence_quote\": \"Consideration of Written Reports\", \"short_title\": \"Written Reports\", \"standard_title\": \"Consideration of Written Reports\"}, {\"id\": \"e2d1da386eef35cc:5\", \"match\": \"item\", \"line_start\": 28, \"line_end\": 29, \"evidence_quote\": \"Mid-year  Budget Revisions for Public Improvement Districts\", \"short_title\": \"Mid-year District Budget Revisions\", \"standard_title\": \"Mid-year Budget Revisions for Public Improvement Districts\"}, {\"id\": \"e2d1da386eef35cc:6\", \"match\": \"item\", \"line_start\": 30, \"line_end\": 31, \"evidence_quote\": \"Update on the Minority and Woman-owned Business Enterprises (MWBE) Availability and Disparity Study and the MWBE Advisory Committee\", \"short_title\": \"Availability and Disparity Study\", \"standard_title\": \"Minority and Woman-owned Business Enterprises Study and Committee\"}, {\"id\": \"e2d1da386eef35cc:8\", \"match\": \"item\", \"line_start\": 42, \"line_end\": 43, \"evidence_quote\": \"Date of Next Regular Meeting: August 4, 2009 - Chairman Jordan\", \"short_title\": \"Next Regular Meeting Date\", \"standard_title\": \"Date of Next Regular Meeting: August 4, 2009\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 2357,
+     "completion_tokens": 2039,
+     "route_errors": [],
+     "seconds": 5.0,
+     "ids": [
+      "e2d1da386eef35cc:0",
+      "e2d1da386eef35cc:1",
+      "e2d1da386eef35cc:2",
+      "e2d1da386eef35cc:3",
+      "e2d1da386eef35cc:4",
+      "e2d1da386eef35cc:5",
+      "e2d1da386eef35cc:6",
+      "e2d1da386eef35cc:8"
+     ],
+     "prompt_chars": 9636
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"c10c607c8ba4ef3f:1\",\"match\":\"section\",\"line_start\":22,\"line_end\":22,\"evidence_quote\":\"II. WORK SESSION\",\"short_title\":\"Work Session\",\"standard_title\":\"Work Session\"},{\"id\":\"c10c607c8ba4ef3f:2\",\"match\":\"item\",\"line_start\":24,\"line_end\":24,\"evidence_quote\":\"A.  Discussion on Phase 1 Gas Well Report\",\"short_title\":\"Phase 1 Gas Well Report\",\"standard_title\":\"Phase 1 Gas Well Report\"},{\"id\":\"c10c607c8ba4ef3f:3\",\"match\":\"procedural\",\"line_start\":27,\"line_end\":27,\"evidence_quote\":\"III. ADJOURN\",\"short_title\":\"Adjournment\",\"standard_title\":\"Adjournment\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 1130,
+     "completion_tokens": 452,
+     "route_errors": [],
+     "seconds": 1.9,
+     "ids": [
+      "c10c607c8ba4ef3f:1",
+      "c10c607c8ba4ef3f:2",
+      "c10c607c8ba4ef3f:3"
+     ],
+     "prompt_chars": 3586
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"6288faafe99115e5:0\", \"match\": \"section\", \"line_start\": 22, \"line_end\": 22, \"evidence_quote\": \"PUBLIC HEARING 10:00 AM Council Chamber\", \"short_title\": \"Public Hearing\", \"standard_title\": \"Public Hearing 10:00 AM Council Chamber\"}, {\"id\": \"6288faafe99115e5:1\", \"match\": \"procedural\", \"line_start\": 27, \"line_end\": 28, \"evidence_quote\": \"Approval of July 13, 2011 Meeting Minutes\", \"short_title\": \"July 13, 2011 Meeting Minutes\", \"standard_title\": \"July 13, 2011 Meeting Minutes\"}, {\"id\": \"6288faafe99115e5:2\", \"match\": \"item\", \"line_start\": 32, \"line_end\": 36, \"evidence_quote\": \"ZC-11-049  VERTEX ASSET PARTNERS LP  2942 S. Riverside Dr.\", \"short_title\": \"S. Riverside Dr. Zoning Change\", \"standard_title\": \"S. Riverside Dr.: Planned Development to Urban Residential\"}, {\"id\": \"6288faafe99115e5:3\", \"match\": \"item\", \"line_start\": 42, \"line_end\": 46, \"evidence_quote\": \"ZC-11-040  F.W. MASON HEIGHTS L.P.  3670 Wichita St.; South of Berry St. between Mitchell Blvd. and Wichita St.\", \"short_title\": \"Wichita St. Planned Development\", \"standard_title\": \"3670 Wichita St. Planned Development for Multiple Uses\"}, {\"id\": \"6288faafe99115e5:4\", \"match\": \"item\", \"line_start\": 48, \"line_end\": 52, \"evidence_quote\": \"ZC-11-059  COBALT INDUSTRIAL REIT II  1301 Forum Way South\", \"short_title\": \"Heavy Industrial and Auto Recycling\", \"standard_title\": \"1301 Forum Way South: Heavy Industrial with Auto Recycling\"}, {\"id\": \"6288faafe99115e5:5\", \"match\": \"item\", \"line_start\": 54, \"line_end\": 58, \"evidence_quote\": \"ZC-11-060  THOMAS BLANTON & KEYSTONE EQUITY PARTNERS LLC\", \"short_title\": \"Heavy Industrial and Recycling Uses\", \"standard_title\": \"Planned Development for Heavy Industrial and Recycling Uses\"}, {\"id\": \"6288faafe99115e5:6\", \"match\": \"item\", \"line_start\": 60, \"line_end\": 64, \"evidence_quote\": \"ZC-11-061  FW MASON HEIGHTS LP./RENAISSANCE SQUARE\", \"short_title\": \"Renaissance Square PD Limits\", \"standard_title\": \"E. Berry and Wichita Street: Modify Planned Development Limits\"}, {\"id\": \"6288faafe99115e5:7\", \"match\": \"item\", \"line_start\": 66, \"line_end\": 70, \"evidence_quote\": \"ZC-11-062  TRIPLE T FARMS    6051 W. Bailey Boswell Road\", \"short_title\": \"Car Wash Added to Site Plan\", \"standard_title\": \"6051 W. Bailey Boswell Road: Amend Site Plan, Add Car Wash\"}, {\"id\": \"6288faafe99115e5:9\", \"match\": \"item\", \"line_start\": 78, \"line_end\": 82, \"evidence_quote\": \"ZC-11-064  DALTON AND EULINDA WHATLEY  13600 Oak Grove Rd. South\", \"short_title\": \"One-Family Residential Rezoning\", \"standard_title\": \"13600 Oak Grove Rd. South: Agricultural to One-Family Residential\"}, {\"id\": \"6288faafe99115e5:10\", \"match\": \"item\", \"line_start\": 84, \"line_end\": 88, \"evidence_quote\": \"ZC-11-066  LINCOLN BEACH TARRANT LTD.  4532 N. Tarrant Pkwy.\", \"short_title\": \"Neighborhood Commercial Rezoning\", \"standard_title\": \"4532 N. Tarrant Pkwy.: Neighborhood Commercial Zoning\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 4066,
+     "completion_tokens": 3436,
+     "route_errors": [],
+     "seconds": 8.6,
+     "ids": [
+      "6288faafe99115e5:0",
+      "6288faafe99115e5:1",
+      "6288faafe99115e5:2",
+      "6288faafe99115e5:3",
+      "6288faafe99115e5:4",
+      "6288faafe99115e5:5",
+      "6288faafe99115e5:6",
+      "6288faafe99115e5:7",
+      "6288faafe99115e5:9",
+      "6288faafe99115e5:10"
+     ],
+     "prompt_chars": 13225
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"d85d96336314fbe9:3\",\"match\":\"item\",\"line_start\":13,\"line_end\":13,\"evidence_quote\":\"Receive a report, hold a discussion, and give staff direction regarding Specific Use Permit (SUP) to allow construction of a wet weather pump station and detention facility use on a property located in a Neighborhood Residential 2 (NR-2) zoning and use district on approximately 65.94 acres.\",\"short_title\":\"Wet Weather Pump Station SUP\",\"standard_title\":\"Wet weather pump station and detention facility SUP\"},{\"id\":\"d85d96336314fbe9:5\",\"match\":\"procedural\",\"line_start\":44,\"line_end\":44,\"evidence_quote\":\"Regular Meeting of the City of Denton City Council at 6:30 p.m. in the Council Chambers at City Hall, 215 E. McKinney Street, Denton, Texas at which the following items will be considered:\",\"short_title\":\"Regular Meeting\",\"standard_title\":\"Regular Meeting\"},{\"id\":\"d85d96336314fbe9:6\",\"match\":\"procedural\",\"line_start\":45,\"line_end\":51,\"evidence_quote\":\"PLEDGE OF ALLEGIANCE\",\"short_title\":\"Pledge of Allegiance\",\"standard_title\":\"Pledge of Allegiance\"},{\"id\":\"d85d96336314fbe9:9\",\"match\":\"item\",\"line_start\":59,\"line_end\":59,\"evidence_quote\":\"Drinking Water Week in Denton\",\"short_title\":\"Drinking Water Week\",\"standard_title\":\"Drinking Water Week in Denton\"},{\"id\":\"d85d96336314fbe9:10\",\"match\":\"item\",\"line_start\":61,\"line_end\":61,\"evidence_quote\":\"Shelter Thy Neighbor Week\",\"short_title\":\"Shelter Thy Neighbor Week\",\"standard_title\":\"Shelter Thy Neighbor Week\"},{\"id\":\"d85d96336314fbe9:11\",\"match\":\"item\",\"line_start\":63,\"line_end\":63,\"evidence_quote\":\"Exercise is Medicine Month\",\"short_title\":\"Exercise is Medicine Month\",\"standard_title\":\"Exercise is Medicine Month\"},{\"id\":\"d85d96336314fbe9:17\",\"match\":\"item\",\"line_start\":152,\"line_end\":152,\"evidence_quote\":\"Consider approval of a resolution approving the naming of the Center for the Visual Arts after Fred and Patsy Patterson and Roy Appleton, Jr. and declaring an effective date.\",\"short_title\":\"Center for Visual Arts naming\",\"standard_title\":\"Center for the Visual Arts naming after Patterson and Appleton\"},{\"id\":\"d85d96336314fbe9:21\",\"match\":\"item\",\"line_start\":160,\"line_end\":160,\"evidence_quote\":\"Consider an appeal of the denial of a Certificate of Appropriateness by the Historic Landmark Commission to accept previously installed windows, flagstone on the floor of the front porch and a wood fence on the northeastern side of the property.\",\"short_title\":\"Historic Landmark appeal\",\"standard_title\":\"Appeal of Historic Landmark Commission certificate denial\"},{\"id\":\"d85d96336314fbe9:23\",\"match\":\"item\",\"line_start\":170,\"line_end\":170,\"evidence_quote\":\"Hold a public hearing and consider adoption of an ordinance amending Subchapter 35.5.7.3 of the Denton Development Code, \\\"General Regulations\\\", to change the Maximum Floor Area Ratio in the Industrial Center General zoning district from 0.4 to 2.0 in the City of Denton, Denton County, Texas; providing for a penalty in the maximum amount of $2,000.00 for violations thereof, severability and an effective date. (DCA14-0002, Floor Area ratio in Industrial Center General)\",\"short_title\":\"Industrial Center floor area ratio\",\"standard_title\":\"Maximum floor area ratio in Industrial Center General\"},{\"id\":\"d85d96336314fbe9:25\",\"match\":\"item\",\"line_start\":174,\"line_end\":174,\"evidence_quote\":\"Hold a public hearing and consider adoption of an ordinance of the City of Denton, Texas, denying a request for an Environmentally Sensitive Area Alternative Development Plan on approximately 3.71 acres of land, generally located at the northeast corner of E. University Drive (U.S. 380) and Loop 288, within a Employment Center Industrial (EC-I) zoning district and legally described as within the W. Lloyd Survey, Abstract Number 774, in the City of Denton, Denton County, Texas; providing for a penalty in the maximum amount of $2,000.00 for violations thereof; providing a severability clause and an effective date. (ADP13-0004)\",\"short_title\":\"Environmentally Sensitive Area Plan\",\"standard_title\":\"Environmentally Sensitive Area Alternative Development Plan\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 10861,
+     "completion_tokens": 4389,
+     "route_errors": [],
+     "seconds": 17.5,
+     "ids": [
+      "d85d96336314fbe9:3",
+      "d85d96336314fbe9:5",
+      "d85d96336314fbe9:6",
+      "d85d96336314fbe9:9",
+      "d85d96336314fbe9:10",
+      "d85d96336314fbe9:11",
+      "d85d96336314fbe9:17",
+      "d85d96336314fbe9:21",
+      "d85d96336314fbe9:23",
+      "d85d96336314fbe9:25"
+     ],
+     "prompt_chars": 48192
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"d8d0a782d7ac8304:0\", \"match\": \"procedural\", \"line_start\": 23, \"line_end\": 23, \"evidence_quote\": \"1. Citizen Communications.\", \"short_title\": \"Citizen Communications\", \"standard_title\": \"Citizen Communications\"}, {\"id\": \"d8d0a782d7ac8304:1\", \"match\": \"item\", \"line_start\": 27, \"line_end\": 30, \"evidence_quote\": \"2. Staff briefing on results and recommendations for the Social Services Contracts Request for Applications (RFA) process and related procurement matters.  (Carlos Rivera, Director, HHSD, Stephanie Hayden, Assistant Director, HHSD; Robert Kingham, Manager, HHSD).\", \"short_title\": \"Social Services Contract RFA Results\", \"standard_title\": \"Social Services Contracts Request for Applications Results\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 1106,
+     "completion_tokens": 804,
+     "route_errors": [],
+     "seconds": 2.4,
+     "ids": [
+      "d8d0a782d7ac8304:0",
+      "d8d0a782d7ac8304:1"
+     ],
+     "prompt_chars": 3739
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"0fbe452f3144541a:0\",\"match\":\"item\",\"line_start\":45,\"line_end\":46,\"evidence_quote\":\"Council discussion addressing education support and issues relating to neighborhoods.\",\"short_title\":\"Education and neighborhood issues\",\"standard_title\":\"Education support and issues relating to neighborhoods\"},{\"id\":\"0fbe452f3144541a:1\",\"match\":\"item\",\"line_start\":45,\"line_end\":46,\"evidence_quote\":\"Council discussion addressing education support and issues relating to neighborhoods.\",\"short_title\":\"Education and neighborhood issues\",\"standard_title\":\"Education support and issues relating to neighborhoods\"},{\"id\":\"0fbe452f3144541a:2\",\"match\":\"item\",\"line_start\":48,\"line_end\":48,\"evidence_quote\":\"Discussion and possible action regarding council meeting procedures.\",\"short_title\":\"Council meeting procedures\",\"standard_title\":\"Council meeting procedures and possible action\"},{\"id\":\"0fbe452f3144541a:3\",\"match\":\"item\",\"line_start\":48,\"line_end\":48,\"evidence_quote\":\"Discussion and possible action regarding council meeting procedures.\",\"short_title\":\"Council meeting procedures\",\"standard_title\":\"Council meeting procedures and possible action\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 1456,
+     "completion_tokens": 914,
+     "route_errors": [],
+     "seconds": 3.1,
+     "ids": [
+      "0fbe452f3144541a:0",
+      "0fbe452f3144541a:1",
+      "0fbe452f3144541a:2",
+      "0fbe452f3144541a:3"
+     ],
+     "prompt_chars": 4886
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"0543a8f4e9d81d69:0\", \"match\": \"procedural\", \"line_start\": 18, \"line_end\": 18, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"0543a8f4e9d81d69:1\", \"match\": \"item\", \"line_start\": 20, \"line_end\": 20, \"evidence_quote\": \"CITIZEN COMMUNICATION: GENERAL\", \"short_title\": \"Citizen Communication\", \"standard_title\": \"Citizen Communication: General\"}, {\"id\": \"0543a8f4e9d81d69:2\", \"match\": \"item\", \"line_start\": 25, \"line_end\": 25, \"evidence_quote\": \"APPROVAL OF November 14, 2018 MEETING MINUTES\", \"short_title\": \"November 2018 Minutes\", \"standard_title\": \"Approval of November 14, 2018 Meeting Minutes\"}, {\"id\": \"0543a8f4e9d81d69:3\", \"match\": \"item\", \"line_start\": 28, \"line_end\": 28, \"evidence_quote\": \"Discussion and Action ‐ Approval of October 10, 2018 meeting minutes\", \"short_title\": \"October 2018 Minutes\", \"standard_title\": \"Approval of October 10, 2018 Meeting Minutes\"}, {\"id\": \"0543a8f4e9d81d69:4\", \"match\": \"item\", \"line_start\": 32, \"line_end\": 33, \"evidence_quote\": \"Affordability Study Recommendations related to the Affordability Study presentation given on November 14, 2018.\", \"short_title\": \"Affordability Study Recommendations\", \"standard_title\": \"Affordability Study Recommendations Discussion\"}, {\"id\": \"0543a8f4e9d81d69:5\", \"match\": \"item\", \"line_start\": 34, \"line_end\": 34, \"evidence_quote\": \"Discussion and Action – Vote for URO Committee members.\", \"short_title\": \"URO Committee Member Vote\", \"standard_title\": \"Vote for URO Committee Members\"}, {\"id\": \"0543a8f4e9d81d69:6\", \"match\": \"item\", \"line_start\": 37, \"line_end\": 39, \"evidence_quote\": \"Director’s Report: Slow Down To Get Around – Resolution, China Report, Expansion of Household Hazardous Waste Program, Truck Breakdown Analysis, Solicitations Update, Statistical Reports and Performance Measures\", \"short_title\": \"Director's Report\", \"standard_title\": \"Director's Report: Slow Down To Get Around and Other Updates\"}, {\"id\": \"0543a8f4e9d81d69:7\", \"match\": \"item\", \"line_start\": 40, \"line_end\": 40, \"evidence_quote\": \"Curbside Composting Program Analysis – Presentation by ARR Staff\", \"short_title\": \"Curbside Composting Analysis\", \"standard_title\": \"Curbside Composting Program Analysis\"}, {\"id\": \"0543a8f4e9d81d69:8\", \"match\": \"item\", \"line_start\": 41, \"line_end\": 41, \"evidence_quote\": \"URO Educational Outreach Efforts – Presentation by ARR Staff\", \"short_title\": \"URO Educational Outreach\", \"standard_title\": \"URO Educational Outreach Efforts\"}, {\"id\": \"0543a8f4e9d81d69:9\", \"match\": \"section\", \"line_start\": 43, \"line_end\": 45, \"evidence_quote\": \"FUTURE AGENDA ITEMS\", \"short_title\": \"Future Agenda Items\", \"standard_title\": \"Future Agenda Items: Officer Elections, Recycling Contract\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 1947,
+     "completion_tokens": 4231,
+     "route_errors": [],
+     "seconds": 10.3,
+     "ids": [
+      "0543a8f4e9d81d69:0",
+      "0543a8f4e9d81d69:1",
+      "0543a8f4e9d81d69:2",
+      "0543a8f4e9d81d69:3",
+      "0543a8f4e9d81d69:4",
+      "0543a8f4e9d81d69:5",
+      "0543a8f4e9d81d69:6",
+      "0543a8f4e9d81d69:7",
+      "0543a8f4e9d81d69:8",
+      "0543a8f4e9d81d69:9"
+     ],
+     "prompt_chars": 5462
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"b603957a1dc188bb:3\", \"match\": \"item\", \"line_start\": 69, \"line_end\": 71, \"evidence_quote\": \"Receive a report, hold a discussion, and give staff direction regarding an update to the City of Denton’s COVID-19 response.\", \"short_title\": \"COVID-19 Response Update\", \"standard_title\": \"Update on the City of Denton's COVID-19 Response\"}, {\"id\": \"b603957a1dc188bb:5\", \"match\": \"item\", \"line_start\": 83, \"line_end\": 84, \"evidence_quote\": \"Receive a report, hold a discussion on Police Department Information Session.\", \"short_title\": \"Police Department Info Session\", \"standard_title\": \"Police Department Information Session\"}, {\"id\": \"b603957a1dc188bb:7\", \"match\": \"section\", \"line_start\": 104, \"line_end\": 104, \"evidence_quote\": \"1.  Closed Meeting:\", \"short_title\": \"Closed Meeting\", \"standard_title\": \"Closed Meeting\"}, {\"id\": \"b603957a1dc188bb:10\", \"match\": \"section\", \"line_start\": 170, \"line_end\": 170, \"evidence_quote\": \"4.  CONSENT AGENDA\", \"short_title\": \"Consent Agenda\", \"standard_title\": \"Consent Agenda\"}, {\"id\": \"b603957a1dc188bb:11\", \"match\": \"item\", \"line_start\": 183, \"line_end\": 187, \"evidence_quote\": \"Consider adoption of an ordinance of the City of Denton approving and authorizing the City Manager or his designee to execute an Interlocal Cooperation Agreement between the City of Denton and Denton County for Ambulance Services; and declaring an effective date.\", \"short_title\": \"Ambulance Agreement with County\", \"standard_title\": \"Ambulance Services Agreement with Denton County\"}, {\"id\": \"b603957a1dc188bb:12\", \"match\": \"item\", \"line_start\": 193, \"line_end\": 197, \"evidence_quote\": \"Consider adoption of an ordinance of the City of Denton approving and authorizing the City Manager or his designee to execute an Interlocal Cooperation Agreement between the City of Denton and Denton County for Fire Protection Services; and declaring an effective date.\", \"short_title\": \"Fire Services Agreement with County\", \"standard_title\": \"Fire Protection Services Agreement with Denton County\"}, {\"id\": \"b603957a1dc188bb:14\", \"match\": \"item\", \"line_start\": 242, \"line_end\": 249, \"evidence_quote\": \"Consider adoption of an ordinance of the City of Denton, a Texas home -rule municipal corporation,  authorizing the City Manager, or his designee, to execute approval documents under the Joint Operating Agreement of the Texas Municipal Power Agency (“TMPA”)\", \"short_title\": \"TMPA Budget for Fiscal Year 2020\", \"standard_title\": \"Texas Municipal Power Agency Budget for Fiscal Year 2020\"}, {\"id\": \"b603957a1dc188bb:17\", \"match\": \"item\", \"line_start\": 489, \"line_end\": 494, \"evidence_quote\": \"Consider adoption of an ordinance of the City of Denton, a Texas home -rule municipal corporation, authorizing the City Manager to execute a contract with Rizikon, Inc ., for municipal safety and training services; providing for the expenditure of funds therefor; and providing an effective date\", \"short_title\": \"Safety and Training Services\", \"standard_title\": \"Municipal Safety and Training Services Contract\"}, {\"id\": \"b603957a1dc188bb:19\", \"match\": \"item\", \"line_start\": 508, \"line_end\": 513, \"evidence_quote\": \"Consider adoption of an ordinance of the City of Denton, a Texas home -rule municipal corporation, authorizing the City Manager to execute a contract with Stripe -A-Zone, Inc ., for pavement marking services for the City of Denton; providing for the expenditure of funds therefor; and providing an effective date\", \"short_title\": \"Pavement Marking Services\", \"standard_title\": \"Pavement Marking Services Contract\"}, {\"id\": \"b603957a1dc188bb:25\", \"match\": \"item\", \"line_start\": 603, \"line_end\": 607, \"evidence_quote\": \"Hold a public hearing and consider a petition for voluntary annexation of approximately 140.607 acres of land, generally located on both sides of Vintage Boulevard and west of Fort Worth Drive by the City of Denton, Denton County, Texas. ( A20-0002, Burch Tract, Ron Menguita)\", \"short_title\": \"Voluntary Annexation Petition\", \"standard_title\": \"Public Hearing on Voluntary Annexation of 140.607 Acres\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 14078,
+     "completion_tokens": 3409,
+     "route_errors": [],
+     "seconds": 7.2,
+     "ids": [
+      "b603957a1dc188bb:3",
+      "b603957a1dc188bb:5",
+      "b603957a1dc188bb:7",
+      "b603957a1dc188bb:10",
+      "b603957a1dc188bb:11",
+      "b603957a1dc188bb:12",
+      "b603957a1dc188bb:14",
+      "b603957a1dc188bb:17",
+      "b603957a1dc188bb:19",
+      "b603957a1dc188bb:25"
+     ],
+     "prompt_chars": 56372
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"fad976fd21e98901:8\", \"match\": \"item\", \"line_start\": 45, \"line_end\": 46, \"evidence_quote\": \"Approval of the FY2027 Denton County Resolution for participation in the Texas Indigent Defense Commission (TIDC) Formula Grant Program; Authorizing the County Judge to act as the Authorized Official, and designating the County Auditor as the Financial Officer, and any appropriate action. County Auditor\", \"short_title\": \"Indigent Defense Grant Resolution\", \"standard_title\": \"Texas Indigent Defense Commission Formula Grant Participation\"}, {\"id\": \"fad976fd21e98901:11\", \"match\": \"item\", \"line_start\": 67, \"line_end\": 68, \"evidence_quote\": \"Approval of specifications for RFSQ #26-2936, Engineering Services for CUP Switchgear Controls Upgrade; and appointment of evaluation committee to include Byron Bruner, Construction Coordinator, Construction Management; Steve Pemble, Maintenance/Repair Specialist II, Public Facilities; and Brian Townley, Contract/Program Manager, Public Facilities; and any appropriate action.\", \"short_title\": \"Switchgear Controls Upgrade Design\", \"standard_title\": \"Engineering Services for Switchgear Controls Upgrade\"}, {\"id\": \"fad976fd21e98901:12\", \"match\": \"item\", \"line_start\": 73, \"line_end\": 74, \"evidence_quote\": \"Approval of a Laserfiche Scanning Order, designated as Addendum #20, to Master Services Agreement (MSA) #25824 with MCCi, LLC, in the amount of $23,802.46, through BuyBoard Cooperative Contract #716-23; and any appropriate action.\", \"short_title\": \"Laserfiche Scanning Order Addendum\", \"standard_title\": \"Laserfiche Scanning Order Addendum to MCCi Agreement\"}, {\"id\": \"fad976fd21e98901:15\", \"match\": \"item\", \"line_start\": 89, \"line_end\": 90, \"evidence_quote\": \"Approval of Project Budget Amendment Requests 2027-494 and 2027-495 to transfer $111,397, the remaining funds from Precinct #4, Trip-22 Dorman Road Project (PRJ-CV-1036), to  Precinct #4 Trip-22, Discretionary Funds (PRJ-CV-1187), due to the completion of the Dorman Road Project, and any appropriate action.\", \"short_title\": \"Dorman Road Project Fund Transfer\", \"standard_title\": \"Remaining Dorman Road Funds to Precinct 4 Discretionary\"}, {\"id\": \"fad976fd21e98901:20\", \"match\": \"item\", \"line_start\": 127, \"line_end\": 128, \"evidence_quote\": \"Approval of the 2026-2027 Interlocal Agreement for Shared Governance Communications and Dispatch Services System between Denton County and Justin Fire Department, and any appropriate action.\", \"short_title\": \"Justin Fire Dispatch Agreement\", \"standard_title\": \"Dispatch Services Agreement with Justin Fire Department\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 5429,
+     "completion_tokens": 1281,
+     "route_errors": [],
+     "seconds": 8.6,
+     "ids": [
+      "fad976fd21e98901:8",
+      "fad976fd21e98901:11",
+      "fad976fd21e98901:12",
+      "fad976fd21e98901:15",
+      "fad976fd21e98901:20"
+     ],
+     "prompt_chars": 21221
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"23c818a2659653f0:6\",\"match\":\"item\",\"line_start\":53,\"line_end\":54,\"evidence_quote\":\"D. Approval of a presentation and proclamation recognizing October 4 - 10, 2026, as National 4-H Week, and any appropriate action.  Texas AgriLife Extension\",\"short_title\":\"National 4-H Week proclamation\",\"standard_title\":\"National 4-H Week presentation and proclamation\"},{\"id\":\"23c818a2659653f0:9\",\"match\":\"item\",\"line_start\":57,\"line_end\":58,\"evidence_quote\":\"E. Approval of a proclamation recognizing Domestic Violence Awareness Month and October 19th as Domestic Violence Survivors’ Day, and any appropriate action.  County Judge\",\"short_title\":\"Domestic Violence Awareness Month\",\"standard_title\":\"Domestic Violence Awareness Month and Survivors’ Day proclamation\"},{\"id\":\"23c818a2659653f0:10\",\"match\":\"item\",\"line_start\":61,\"line_end\":62,\"evidence_quote\":\"F. Presentation and approval of the 2026 County Best Practices Award from the Texas Association of Counties to Denton County, and any appropriate action.  County Judge\",\"short_title\":\"County Best Practices Award\",\"standard_title\":\"2026 Texas Association of Counties Best Practices Award\"},{\"id\":\"23c818a2659653f0:11\",\"match\":\"item\",\"line_start\":67,\"line_end\":68,\"evidence_quote\":\"A. 9:00 a.m. PUBLIC HEARING to consider and take formal action on the approval of the Amended and Restated Interlocal Cooperation Agreement for Traffic Regulation in the Special District for The Lakes Fresh Water Supply District of Denton County, located in Denton County Commissioner Precinct #1, and any appropriate action.\",\"short_title\":\"The Lakes FWSD traffic agreement\",\"standard_title\":\"Public hearing on The Lakes Fresh Water Supply District traffic agreement\"},{\"id\":\"23c818a2659653f0:17\",\"match\":\"item\",\"line_start\":85,\"line_end\":86,\"evidence_quote\":\"B. Accept and approval of the FY2026 Financial Monthly Reports through August 2026, and any appropriate action.\",\"short_title\":\"FY2026 monthly financial reports\",\"standard_title\":\"FY2026 Financial Monthly Reports through August 2026\"}]}",
+     "route_id": "openrouter_particle_ai_particle_1_free",
+     "upstream_model": "particle-ai/particle-1:free",
+     "prompt_tokens": 7368,
+     "completion_tokens": 1863,
+     "route_errors": [],
+     "seconds": 9.6,
+     "ids": [
+      "23c818a2659653f0:6",
+      "23c818a2659653f0:9",
+      "23c818a2659653f0:10",
+      "23c818a2659653f0:11",
+      "23c818a2659653f0:17"
+     ],
+     "prompt_chars": 28895
+    }
+   ]
+  }
+ ],
+ "chapters": {
+  "c6dd69c07bf84f79:0": {
+   "candidate": {
+    "id": "c6dd69c07bf84f79:0",
+    "match": "procedural",
+    "line_start": 54,
+    "line_end": 54,
+    "evidence_quote": "CALL TO ORDER",
+    "short_title": "Call to Order",
+    "standard_title": "Call to Order"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": true,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "c6dd69c07bf84f79:1": {
+   "candidate": {
+    "id": "c6dd69c07bf84f79:1",
+    "match": "item",
+    "line_start": 59,
+    "line_end": 60,
+    "evidence_quote": "Receive comments from County employees and retirees regarding compensation and benefits.",
+    "short_title": "Employee Compensation Comments",
+    "standard_title": "Employee and retiree comments on compensation and benefits"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "c6dd69c07bf84f79:2": {
+   "candidate": {
+    "id": "c6dd69c07bf84f79:2",
+    "match": "procedural",
+    "line_start": 63,
+    "line_end": 63,
+    "evidence_quote": "ADJOURN",
+    "short_title": "Adjourn",
+    "standard_title": "Adjourn"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": true,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "e358d47bdd4bb4ad:1": {
+   "candidate": {
+    "id": "e358d47bdd4bb4ad:1",
+    "match": "procedural",
+    "line_start": 67,
+    "line_end": 67,
+    "evidence_quote": "PUBLIC COMMUNICATION",
+    "short_title": "Public Communication",
+    "standard_title": "Public Communication"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": true,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "e358d47bdd4bb4ad:2": {
+   "candidate": {
+    "id": "e358d47bdd4bb4ad:2",
+    "match": "none",
+    "line_start": null,
+    "line_end": null,
+    "evidence_quote": "",
+    "short_title": "Consent Motion",
+    "standard_title": "Consent Motion"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": true,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "eb3b5ff1a12f6d52:0": {
+   "candidate": {
+    "id": "eb3b5ff1a12f6d52:0",
+    "match": "procedural",
+    "line_start": 12,
+    "line_end": 13,
+    "evidence_quote": "Call to Order",
+    "short_title": "Call to Order",
+    "standard_title": "Call to Order"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "eb3b5ff1a12f6d52:1": {
+   "candidate": {
+    "id": "eb3b5ff1a12f6d52:1",
+    "match": "item",
+    "line_start": 15,
+    "line_end": 15,
+    "evidence_quote": "Consideration of Resolution Regarding City of Fort Worth’s Response to Request for Mutual Aid Assistance Pursuant to Chapter 418 of the Texas Government Code in Connection with the Effects of Hurricane Ike",
+    "short_title": "Mutual Aid for Hurricane Ike",
+    "standard_title": "City Mutual Aid Response to Hurricane Ike Effects"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "eb3b5ff1a12f6d52:2": {
+   "candidate": {
+    "id": "eb3b5ff1a12f6d52:2",
+    "match": "procedural",
+    "line_start": 16,
+    "line_end": 17,
+    "evidence_quote": "Adjournment",
+    "short_title": "Adjournment",
+    "standard_title": "Adjournment"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "e2d1da386eef35cc:0": {
+   "candidate": {
+    "id": "e2d1da386eef35cc:0",
+    "match": "item",
+    "line_start": 18,
+    "line_end": 19,
+    "evidence_quote": "Update on the Housing and Economic Development Department - Jay Chapa, Director, Housing and Economic Development Department",
+    "short_title": "Housing Department Update",
+    "standard_title": "Update on the Housing and Economic Development Department"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "e2d1da386eef35cc:1": {
+   "candidate": {
+    "id": "e2d1da386eef35cc:1",
+    "match": "item",
+    "line_start": 20,
+    "line_end": 21,
+    "evidence_quote": "Discussion of the Annual Audit of Incentive Agreements - Mark Folden, Acting Economic Development Manager, Housing and Economic Development Department",
+    "short_title": "Audit of Incentive Agreements",
+    "standard_title": "Annual Audit of Incentive Agreements"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "e2d1da386eef35cc:2": {
+   "candidate": {
+    "id": "e2d1da386eef35cc:2",
+    "match": "item",
+    "line_start": 22,
+    "line_end": 23,
+    "evidence_quote": "Briefing on the \"Doing Business with the City of Fort Worth\" Forum - William Johnson, Assistant Director, Housing and Economic Development Department",
+    "short_title": "Doing Business with the City Forum",
+    "standard_title": "Briefing on the Doing Business with the City of Fort Worth Forum"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "e2d1da386eef35cc:3": {
+   "candidate": {
+    "id": "e2d1da386eef35cc:3",
+    "match": "item",
+    "line_start": 24,
+    "line_end": 25,
+    "evidence_quote": "Discussion of Re-establishing Public Improvement District Number One (PID #1 - Downtown) and Establishing Public Improvement District Number Fourteen (PID #14 - Trinity Bluff) - Mark Folden, Acting Economic Development Manager, Housing and Economic Development Department",
+    "short_title": "Downtown and Trinity Bluff Districts",
+    "standard_title": "Public Improvement District #1 Downtown and #14 Trinity Bluff"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "e2d1da386eef35cc:4": {
+   "candidate": {
+    "id": "e2d1da386eef35cc:4",
+    "match": "section",
+    "line_start": 26,
+    "line_end": 27,
+    "evidence_quote": "Consideration of Written Reports",
+    "short_title": "Written Reports",
+    "standard_title": "Consideration of Written Reports"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "e2d1da386eef35cc:5": {
+   "candidate": {
+    "id": "e2d1da386eef35cc:5",
+    "match": "item",
+    "line_start": 28,
+    "line_end": 29,
+    "evidence_quote": "Mid-year  Budget Revisions for Public Improvement Districts",
+    "short_title": "Mid-year District Budget Revisions",
+    "standard_title": "Mid-year Budget Revisions for Public Improvement Districts"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "e2d1da386eef35cc:6": {
+   "candidate": {
+    "id": "e2d1da386eef35cc:6",
+    "match": "item",
+    "line_start": 30,
+    "line_end": 31,
+    "evidence_quote": "Update on the Minority and Woman-owned Business Enterprises (MWBE) Availability and Disparity Study and the MWBE Advisory Committee",
+    "short_title": "Availability and Disparity Study",
+    "standard_title": "Minority and Woman-owned Business Enterprises Study and Committee"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "e2d1da386eef35cc:8": {
+   "candidate": {
+    "id": "e2d1da386eef35cc:8",
+    "match": "item",
+    "line_start": 42,
+    "line_end": 43,
+    "evidence_quote": "Date of Next Regular Meeting: August 4, 2009 - Chairman Jordan",
+    "short_title": "Next Regular Meeting Date",
+    "standard_title": "Date of Next Regular Meeting: August 4, 2009"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "c10c607c8ba4ef3f:1": {
+   "candidate": {
+    "id": "c10c607c8ba4ef3f:1",
+    "match": "section",
+    "line_start": 22,
+    "line_end": 22,
+    "evidence_quote": "II. WORK SESSION",
+    "short_title": "Work Session",
+    "standard_title": "Work Session"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "c10c607c8ba4ef3f:2": {
+   "candidate": {
+    "id": "c10c607c8ba4ef3f:2",
+    "match": "item",
+    "line_start": 24,
+    "line_end": 24,
+    "evidence_quote": "A.  Discussion on Phase 1 Gas Well Report",
+    "short_title": "Phase 1 Gas Well Report",
+    "standard_title": "Phase 1 Gas Well Report"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "c10c607c8ba4ef3f:3": {
+   "candidate": {
+    "id": "c10c607c8ba4ef3f:3",
+    "match": "procedural",
+    "line_start": 27,
+    "line_end": 27,
+    "evidence_quote": "III. ADJOURN",
+    "short_title": "Adjournment",
+    "standard_title": "Adjournment"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "6288faafe99115e5:0": {
+   "candidate": {
+    "id": "6288faafe99115e5:0",
+    "match": "section",
+    "line_start": 22,
+    "line_end": 22,
+    "evidence_quote": "PUBLIC HEARING 10:00 AM Council Chamber",
+    "short_title": "Public Hearing",
+    "standard_title": "Public Hearing 10:00 AM Council Chamber"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "6288faafe99115e5:1": {
+   "candidate": {
+    "id": "6288faafe99115e5:1",
+    "match": "procedural",
+    "line_start": 27,
+    "line_end": 28,
+    "evidence_quote": "Approval of July 13, 2011 Meeting Minutes",
+    "short_title": "July 13, 2011 Meeting Minutes",
+    "standard_title": "July 13, 2011 Meeting Minutes"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "6288faafe99115e5:2": {
+   "candidate": {
+    "id": "6288faafe99115e5:2",
+    "match": "item",
+    "line_start": 32,
+    "line_end": 36,
+    "evidence_quote": "ZC-11-049  VERTEX ASSET PARTNERS LP  2942 S. Riverside Dr.",
+    "short_title": "S. Riverside Dr. Zoning Change",
+    "standard_title": "S. Riverside Dr.: Planned Development to Urban Residential"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "6288faafe99115e5:3": {
+   "candidate": {
+    "id": "6288faafe99115e5:3",
+    "match": "item",
+    "line_start": 42,
+    "line_end": 46,
+    "evidence_quote": "ZC-11-040  F.W. MASON HEIGHTS L.P.  3670 Wichita St.; South of Berry St. between Mitchell Blvd. and Wichita St.",
+    "short_title": "Wichita St. Planned Development",
+    "standard_title": "3670 Wichita St. Planned Development for Multiple Uses"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "6288faafe99115e5:4": {
+   "candidate": {
+    "id": "6288faafe99115e5:4",
+    "match": "item",
+    "line_start": 48,
+    "line_end": 52,
+    "evidence_quote": "ZC-11-059  COBALT INDUSTRIAL REIT II  1301 Forum Way South",
+    "short_title": "Heavy Industrial and Auto Recycling",
+    "standard_title": "1301 Forum Way South: Heavy Industrial with Auto Recycling"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "6288faafe99115e5:5": {
+   "candidate": {
+    "id": "6288faafe99115e5:5",
+    "match": "item",
+    "line_start": 54,
+    "line_end": 58,
+    "evidence_quote": "ZC-11-060  THOMAS BLANTON & KEYSTONE EQUITY PARTNERS LLC",
+    "short_title": "Heavy Industrial and Recycling Uses",
+    "standard_title": "Planned Development for Heavy Industrial and Recycling Uses"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "6288faafe99115e5:6": {
+   "candidate": {
+    "id": "6288faafe99115e5:6",
+    "match": "item",
+    "line_start": 60,
+    "line_end": 64,
+    "evidence_quote": "ZC-11-061  FW MASON HEIGHTS LP./RENAISSANCE SQUARE",
+    "short_title": "Renaissance Square PD Limits",
+    "standard_title": "E. Berry and Wichita Street: Modify Planned Development Limits"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "6288faafe99115e5:7": {
+   "candidate": {
+    "id": "6288faafe99115e5:7",
+    "match": "item",
+    "line_start": 66,
+    "line_end": 70,
+    "evidence_quote": "ZC-11-062  TRIPLE T FARMS    6051 W. Bailey Boswell Road",
+    "short_title": "Car Wash Added to Site Plan",
+    "standard_title": "6051 W. Bailey Boswell Road: Amend Site Plan, Add Car Wash"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "6288faafe99115e5:9": {
+   "candidate": {
+    "id": "6288faafe99115e5:9",
+    "match": "item",
+    "line_start": 78,
+    "line_end": 82,
+    "evidence_quote": "ZC-11-064  DALTON AND EULINDA WHATLEY  13600 Oak Grove Rd. South",
+    "short_title": "One-Family Residential Rezoning",
+    "standard_title": "13600 Oak Grove Rd. South: Agricultural to One-Family Residential"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "6288faafe99115e5:10": {
+   "candidate": {
+    "id": "6288faafe99115e5:10",
+    "match": "item",
+    "line_start": 84,
+    "line_end": 88,
+    "evidence_quote": "ZC-11-066  LINCOLN BEACH TARRANT LTD.  4532 N. Tarrant Pkwy.",
+    "short_title": "Neighborhood Commercial Rezoning",
+    "standard_title": "4532 N. Tarrant Pkwy.: Neighborhood Commercial Zoning"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d85d96336314fbe9:3": {
+   "candidate": {
+    "id": "d85d96336314fbe9:3",
+    "match": "item",
+    "line_start": 13,
+    "line_end": 13,
+    "evidence_quote": "Receive a report, hold a discussion, and give staff direction regarding Specific Use Permit (SUP) to allow construction of a wet weather pump station and detention facility use on a property located in a Neighborhood Residential 2 (NR-2) zoning and use district on approximately 65.94 acres.",
+    "short_title": "Wet Weather Pump Station SUP",
+    "standard_title": "Wet weather pump station and detention facility SUP"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [
+     "SUP"
+    ],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d85d96336314fbe9:5": {
+   "candidate": {
+    "id": "d85d96336314fbe9:5",
+    "match": "procedural",
+    "line_start": 44,
+    "line_end": 44,
+    "evidence_quote": "Regular Meeting of the City of Denton City Council at 6:30 p.m. in the Council Chambers at City Hall, 215 E. McKinney Street, Denton, Texas at which the following items will be considered:",
+    "short_title": "Regular Meeting",
+    "standard_title": "Regular Meeting"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": true,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d85d96336314fbe9:6": {
+   "candidate": {
+    "id": "d85d96336314fbe9:6",
+    "match": "procedural",
+    "line_start": 45,
+    "line_end": 51,
+    "evidence_quote": "PLEDGE OF ALLEGIANCE",
+    "short_title": "Pledge of Allegiance",
+    "standard_title": "Pledge of Allegiance"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d85d96336314fbe9:9": {
+   "candidate": {
+    "id": "d85d96336314fbe9:9",
+    "match": "item",
+    "line_start": 59,
+    "line_end": 59,
+    "evidence_quote": "Drinking Water Week in Denton",
+    "short_title": "Drinking Water Week",
+    "standard_title": "Drinking Water Week in Denton"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d85d96336314fbe9:10": {
+   "candidate": {
+    "id": "d85d96336314fbe9:10",
+    "match": "item",
+    "line_start": 61,
+    "line_end": 61,
+    "evidence_quote": "Shelter Thy Neighbor Week",
+    "short_title": "Shelter Thy Neighbor Week",
+    "standard_title": "Shelter Thy Neighbor Week"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d85d96336314fbe9:11": {
+   "candidate": {
+    "id": "d85d96336314fbe9:11",
+    "match": "item",
+    "line_start": 63,
+    "line_end": 63,
+    "evidence_quote": "Exercise is Medicine Month",
+    "short_title": "Exercise is Medicine Month",
+    "standard_title": "Exercise is Medicine Month"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d85d96336314fbe9:17": {
+   "candidate": {
+    "id": "d85d96336314fbe9:17",
+    "match": "item",
+    "line_start": 152,
+    "line_end": 152,
+    "evidence_quote": "Consider approval of a resolution approving the naming of the Center for the Visual Arts after Fred and Patsy Patterson and Roy Appleton, Jr. and declaring an effective date.",
+    "short_title": "Center for Visual Arts naming",
+    "standard_title": "Center for the Visual Arts naming after Patterson and Appleton"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d85d96336314fbe9:21": {
+   "candidate": {
+    "id": "d85d96336314fbe9:21",
+    "match": "item",
+    "line_start": 160,
+    "line_end": 160,
+    "evidence_quote": "Consider an appeal of the denial of a Certificate of Appropriateness by the Historic Landmark Commission to accept previously installed windows, flagstone on the floor of the front porch and a wood fence on the northeastern side of the property.",
+    "short_title": "Historic Landmark appeal",
+    "standard_title": "Appeal of Historic Landmark Commission certificate denial"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d85d96336314fbe9:23": {
+   "candidate": {
+    "id": "d85d96336314fbe9:23",
+    "match": "item",
+    "line_start": 170,
+    "line_end": 170,
+    "evidence_quote": "Hold a public hearing and consider adoption of an ordinance amending Subchapter 35.5.7.3 of the Denton Development Code, \"General Regulations\", to change the Maximum Floor Area Ratio in the Industrial Center General zoning district from 0.4 to 2.0 in the City of Denton, Denton County, Texas; providing for a penalty in the maximum amount of $2,000.00 for violations thereof, severability and an effective date. (DCA14-0002, Floor Area ratio in Industrial Center General)",
+    "short_title": "Industrial Center floor area ratio",
+    "standard_title": "Maximum floor area ratio in Industrial Center General"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d85d96336314fbe9:25": {
+   "candidate": {
+    "id": "d85d96336314fbe9:25",
+    "match": "item",
+    "line_start": 174,
+    "line_end": 174,
+    "evidence_quote": "Hold a public hearing and consider adoption of an ordinance of the City of Denton, Texas, denying a request for an Environmentally Sensitive Area Alternative Development Plan on approximately 3.71 acres of land, generally located at the northeast corner of E. University Drive (U.S. 380) and Loop 288, within a Employment Center Industrial (EC-I) zoning district and legally described as within the W. Lloyd Survey, Abstract Number 774, in the City of Denton, Denton County, Texas; providing for a penalty in the maximum amount of $2,000.00 for violations thereof; providing a severability clause and an effective date. (ADP13-0004)",
+    "short_title": "Environmentally Sensitive Area Plan",
+    "standard_title": "Environmentally Sensitive Area Alternative Development Plan"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d8d0a782d7ac8304:0": {
+   "candidate": {
+    "id": "d8d0a782d7ac8304:0",
+    "match": "procedural",
+    "line_start": 23,
+    "line_end": 23,
+    "evidence_quote": "1. Citizen Communications.",
+    "short_title": "Citizen Communications",
+    "standard_title": "Citizen Communications"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": false,
+    "hard_failures": [
+     "wrong_item"
+    ]
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "d8d0a782d7ac8304:1": {
+   "candidate": {
+    "id": "d8d0a782d7ac8304:1",
+    "match": "item",
+    "line_start": 27,
+    "line_end": 30,
+    "evidence_quote": "2. Staff briefing on results and recommendations for the Social Services Contracts Request for Applications (RFA) process and related procurement matters.  (Carlos Rivera, Director, HHSD, Stephanie Hayden, Assistant Director, HHSD; Robert Kingham, Manager, HHSD).",
+    "short_title": "Social Services Contract RFA Results",
+    "standard_title": "Social Services Contracts Request for Applications Results"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [
+     "RFA"
+    ],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0fbe452f3144541a:0": {
+   "candidate": {
+    "id": "0fbe452f3144541a:0",
+    "match": "item",
+    "line_start": 45,
+    "line_end": 46,
+    "evidence_quote": "Council discussion addressing education support and issues relating to neighborhoods.",
+    "short_title": "Education and neighborhood issues",
+    "standard_title": "Education support and issues relating to neighborhoods"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0fbe452f3144541a:1": {
+   "candidate": {
+    "id": "0fbe452f3144541a:1",
+    "match": "item",
+    "line_start": 45,
+    "line_end": 46,
+    "evidence_quote": "Council discussion addressing education support and issues relating to neighborhoods.",
+    "short_title": "Education and neighborhood issues",
+    "standard_title": "Education support and issues relating to neighborhoods"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0fbe452f3144541a:2": {
+   "candidate": {
+    "id": "0fbe452f3144541a:2",
+    "match": "item",
+    "line_start": 48,
+    "line_end": 48,
+    "evidence_quote": "Discussion and possible action regarding council meeting procedures.",
+    "short_title": "Council meeting procedures",
+    "standard_title": "Council meeting procedures and possible action"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0fbe452f3144541a:3": {
+   "candidate": {
+    "id": "0fbe452f3144541a:3",
+    "match": "item",
+    "line_start": 48,
+    "line_end": 48,
+    "evidence_quote": "Discussion and possible action regarding council meeting procedures.",
+    "short_title": "Council meeting procedures",
+    "standard_title": "Council meeting procedures and possible action"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0543a8f4e9d81d69:0": {
+   "candidate": {
+    "id": "0543a8f4e9d81d69:0",
+    "match": "procedural",
+    "line_start": 18,
+    "line_end": 18,
+    "evidence_quote": "CALL TO ORDER",
+    "short_title": "Call to Order",
+    "standard_title": "Call to Order"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": true,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0543a8f4e9d81d69:1": {
+   "candidate": {
+    "id": "0543a8f4e9d81d69:1",
+    "match": "item",
+    "line_start": 20,
+    "line_end": 20,
+    "evidence_quote": "CITIZEN COMMUNICATION: GENERAL",
+    "short_title": "Citizen Communication",
+    "standard_title": "Citizen Communication: General"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0543a8f4e9d81d69:2": {
+   "candidate": {
+    "id": "0543a8f4e9d81d69:2",
+    "match": "item",
+    "line_start": 25,
+    "line_end": 25,
+    "evidence_quote": "APPROVAL OF November 14, 2018 MEETING MINUTES",
+    "short_title": "November 2018 Minutes",
+    "standard_title": "Approval of November 14, 2018 Meeting Minutes"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0543a8f4e9d81d69:3": {
+   "candidate": {
+    "id": "0543a8f4e9d81d69:3",
+    "match": "item",
+    "line_start": 28,
+    "line_end": 28,
+    "evidence_quote": "Discussion and Action ‐ Approval of October 10, 2018 meeting minutes",
+    "short_title": "October 2018 Minutes",
+    "standard_title": "Approval of October 10, 2018 Meeting Minutes"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0543a8f4e9d81d69:4": {
+   "candidate": {
+    "id": "0543a8f4e9d81d69:4",
+    "match": "item",
+    "line_start": 32,
+    "line_end": 33,
+    "evidence_quote": "Affordability Study Recommendations related to the Affordability Study presentation given on November 14, 2018.",
+    "short_title": "Affordability Study Recommendations",
+    "standard_title": "Affordability Study Recommendations Discussion"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0543a8f4e9d81d69:5": {
+   "candidate": {
+    "id": "0543a8f4e9d81d69:5",
+    "match": "item",
+    "line_start": 34,
+    "line_end": 34,
+    "evidence_quote": "Discussion and Action – Vote for URO Committee members.",
+    "short_title": "URO Committee Member Vote",
+    "standard_title": "Vote for URO Committee Members"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [
+     "URO"
+    ],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0543a8f4e9d81d69:6": {
+   "candidate": {
+    "id": "0543a8f4e9d81d69:6",
+    "match": "item",
+    "line_start": 37,
+    "line_end": 39,
+    "evidence_quote": "Director’s Report: Slow Down To Get Around – Resolution, China Report, Expansion of Household Hazardous Waste Program, Truck Breakdown Analysis, Solicitations Update, Statistical Reports and Performance Measures",
+    "short_title": "Director's Report",
+    "standard_title": "Director's Report: Slow Down To Get Around and Other Updates"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0543a8f4e9d81d69:7": {
+   "candidate": {
+    "id": "0543a8f4e9d81d69:7",
+    "match": "item",
+    "line_start": 40,
+    "line_end": 40,
+    "evidence_quote": "Curbside Composting Program Analysis – Presentation by ARR Staff",
+    "short_title": "Curbside Composting Analysis",
+    "standard_title": "Curbside Composting Program Analysis"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0543a8f4e9d81d69:8": {
+   "candidate": {
+    "id": "0543a8f4e9d81d69:8",
+    "match": "item",
+    "line_start": 41,
+    "line_end": 41,
+    "evidence_quote": "URO Educational Outreach Efforts – Presentation by ARR Staff",
+    "short_title": "URO Educational Outreach",
+    "standard_title": "URO Educational Outreach Efforts"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [
+     "URO"
+    ],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "0543a8f4e9d81d69:9": {
+   "candidate": {
+    "id": "0543a8f4e9d81d69:9",
+    "match": "section",
+    "line_start": 43,
+    "line_end": 45,
+    "evidence_quote": "FUTURE AGENDA ITEMS",
+    "short_title": "Future Agenda Items",
+    "standard_title": "Future Agenda Items: Officer Elections, Recycling Contract"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "b603957a1dc188bb:3": {
+   "candidate": {
+    "id": "b603957a1dc188bb:3",
+    "match": "item",
+    "line_start": 69,
+    "line_end": 71,
+    "evidence_quote": "Receive a report, hold a discussion, and give staff direction regarding an update to the City of Denton’s COVID-19 response.",
+    "short_title": "COVID-19 Response Update",
+    "standard_title": "Update on the City of Denton's COVID-19 Response"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [
+     "COVID"
+    ],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "b603957a1dc188bb:5": {
+   "candidate": {
+    "id": "b603957a1dc188bb:5",
+    "match": "item",
+    "line_start": 83,
+    "line_end": 84,
+    "evidence_quote": "Receive a report, hold a discussion on Police Department Information Session.",
+    "short_title": "Police Department Info Session",
+    "standard_title": "Police Department Information Session"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "b603957a1dc188bb:7": {
+   "candidate": {
+    "id": "b603957a1dc188bb:7",
+    "match": "section",
+    "line_start": 104,
+    "line_end": 104,
+    "evidence_quote": "1.  Closed Meeting:",
+    "short_title": "Closed Meeting",
+    "standard_title": "Closed Meeting"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": false,
+    "hard_failures": [
+     "wrong_item"
+    ]
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "b603957a1dc188bb:10": {
+   "candidate": {
+    "id": "b603957a1dc188bb:10",
+    "match": "section",
+    "line_start": 170,
+    "line_end": 170,
+    "evidence_quote": "4.  CONSENT AGENDA",
+    "short_title": "Consent Agenda",
+    "standard_title": "Consent Agenda"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": false,
+    "hard_failures": [
+     "wrong_item"
+    ]
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "b603957a1dc188bb:11": {
+   "candidate": {
+    "id": "b603957a1dc188bb:11",
+    "match": "item",
+    "line_start": 183,
+    "line_end": 187,
+    "evidence_quote": "Consider adoption of an ordinance of the City of Denton approving and authorizing the City Manager or his designee to execute an Interlocal Cooperation Agreement between the City of Denton and Denton County for Ambulance Services; and declaring an effective date.",
+    "short_title": "Ambulance Agreement with County",
+    "standard_title": "Ambulance Services Agreement with Denton County"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "b603957a1dc188bb:12": {
+   "candidate": {
+    "id": "b603957a1dc188bb:12",
+    "match": "item",
+    "line_start": 193,
+    "line_end": 197,
+    "evidence_quote": "Consider adoption of an ordinance of the City of Denton approving and authorizing the City Manager or his designee to execute an Interlocal Cooperation Agreement between the City of Denton and Denton County for Fire Protection Services; and declaring an effective date.",
+    "short_title": "Fire Services Agreement with County",
+    "standard_title": "Fire Protection Services Agreement with Denton County"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "b603957a1dc188bb:14": {
+   "candidate": {
+    "id": "b603957a1dc188bb:14",
+    "match": "item",
+    "line_start": 242,
+    "line_end": 249,
+    "evidence_quote": "Consider adoption of an ordinance of the City of Denton, a Texas home -rule municipal corporation,  authorizing the City Manager, or his designee, to execute approval documents under the Joint Operating Agreement of the Texas Municipal Power Agency (“TMPA”)",
+    "short_title": "TMPA Budget for Fiscal Year 2020",
+    "standard_title": "Texas Municipal Power Agency Budget for Fiscal Year 2020"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [
+     "TMPA"
+    ],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "b603957a1dc188bb:17": {
+   "candidate": {
+    "id": "b603957a1dc188bb:17",
+    "match": "item",
+    "line_start": 489,
+    "line_end": 494,
+    "evidence_quote": "Consider adoption of an ordinance of the City of Denton, a Texas home -rule municipal corporation, authorizing the City Manager to execute a contract with Rizikon, Inc ., for municipal safety and training services; providing for the expenditure of funds therefor; and providing an effective date",
+    "short_title": "Safety and Training Services",
+    "standard_title": "Municipal Safety and Training Services Contract"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "b603957a1dc188bb:19": {
+   "candidate": {
+    "id": "b603957a1dc188bb:19",
+    "match": "item",
+    "line_start": 508,
+    "line_end": 513,
+    "evidence_quote": "Consider adoption of an ordinance of the City of Denton, a Texas home -rule municipal corporation, authorizing the City Manager to execute a contract with Stripe -A-Zone, Inc ., for pavement marking services for the City of Denton; providing for the expenditure of funds therefor; and providing an effective date",
+    "short_title": "Pavement Marking Services",
+    "standard_title": "Pavement Marking Services Contract"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "b603957a1dc188bb:25": {
+   "candidate": {
+    "id": "b603957a1dc188bb:25",
+    "match": "item",
+    "line_start": 603,
+    "line_end": 607,
+    "evidence_quote": "Hold a public hearing and consider a petition for voluntary annexation of approximately 140.607 acres of land, generally located on both sides of Vintage Boulevard and west of Fort Worth Drive by the City of Denton, Denton County, Texas. ( A20-0002, Burch Tract, Ron Menguita)",
+    "short_title": "Voluntary Annexation Petition",
+    "standard_title": "Public Hearing on Voluntary Annexation of 140.607 Acres"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "fad976fd21e98901:8": {
+   "candidate": {
+    "id": "fad976fd21e98901:8",
+    "match": "item",
+    "line_start": 45,
+    "line_end": 46,
+    "evidence_quote": "Approval of the FY2027 Denton County Resolution for participation in the Texas Indigent Defense Commission (TIDC) Formula Grant Program; Authorizing the County Judge to act as the Authorized Official, and designating the County Auditor as the Financial Officer, and any appropriate action. County Auditor",
+    "short_title": "Indigent Defense Grant Resolution",
+    "standard_title": "Texas Indigent Defense Commission Formula Grant Participation"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "fad976fd21e98901:11": {
+   "candidate": {
+    "id": "fad976fd21e98901:11",
+    "match": "item",
+    "line_start": 67,
+    "line_end": 68,
+    "evidence_quote": "Approval of specifications for RFSQ #26-2936, Engineering Services for CUP Switchgear Controls Upgrade; and appointment of evaluation committee to include Byron Bruner, Construction Coordinator, Construction Management; Steve Pemble, Maintenance/Repair Specialist II, Public Facilities; and Brian Townley, Contract/Program Manager, Public Facilities; and any appropriate action.",
+    "short_title": "Switchgear Controls Upgrade Design",
+    "standard_title": "Engineering Services for Switchgear Controls Upgrade"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "fad976fd21e98901:12": {
+   "candidate": {
+    "id": "fad976fd21e98901:12",
+    "match": "item",
+    "line_start": 73,
+    "line_end": 74,
+    "evidence_quote": "Approval of a Laserfiche Scanning Order, designated as Addendum #20, to Master Services Agreement (MSA) #25824 with MCCi, LLC, in the amount of $23,802.46, through BuyBoard Cooperative Contract #716-23; and any appropriate action.",
+    "short_title": "Laserfiche Scanning Order Addendum",
+    "standard_title": "Laserfiche Scanning Order Addendum to MCCi Agreement"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "fad976fd21e98901:15": {
+   "candidate": {
+    "id": "fad976fd21e98901:15",
+    "match": "item",
+    "line_start": 89,
+    "line_end": 90,
+    "evidence_quote": "Approval of Project Budget Amendment Requests 2027-494 and 2027-495 to transfer $111,397, the remaining funds from Precinct #4, Trip-22 Dorman Road Project (PRJ-CV-1036), to  Precinct #4 Trip-22, Discretionary Funds (PRJ-CV-1187), due to the completion of the Dorman Road Project, and any appropriate action.",
+    "short_title": "Dorman Road Project Fund Transfer",
+    "standard_title": "Remaining Dorman Road Funds to Precinct 4 Discretionary"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "fad976fd21e98901:20": {
+   "candidate": {
+    "id": "fad976fd21e98901:20",
+    "match": "item",
+    "line_start": 127,
+    "line_end": 128,
+    "evidence_quote": "Approval of the 2026-2027 Interlocal Agreement for Shared Governance Communications and Dispatch Services System between Denton County and Justin Fire Department, and any appropriate action.",
+    "short_title": "Justin Fire Dispatch Agreement",
+    "standard_title": "Dispatch Services Agreement with Justin Fire Department"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "23c818a2659653f0:6": {
+   "candidate": {
+    "id": "23c818a2659653f0:6",
+    "match": "item",
+    "line_start": 53,
+    "line_end": 54,
+    "evidence_quote": "D. Approval of a presentation and proclamation recognizing October 4 - 10, 2026, as National 4-H Week, and any appropriate action.  Texas AgriLife Extension",
+    "short_title": "National 4-H Week proclamation",
+    "standard_title": "National 4-H Week presentation and proclamation"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "23c818a2659653f0:9": {
+   "candidate": {
+    "id": "23c818a2659653f0:9",
+    "match": "item",
+    "line_start": 57,
+    "line_end": 58,
+    "evidence_quote": "E. Approval of a proclamation recognizing Domestic Violence Awareness Month and October 19th as Domestic Violence Survivors’ Day, and any appropriate action.  County Judge",
+    "short_title": "Domestic Violence Awareness Month",
+    "standard_title": "Domestic Violence Awareness Month and Survivors’ Day proclamation"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "23c818a2659653f0:10": {
+   "candidate": {
+    "id": "23c818a2659653f0:10",
+    "match": "item",
+    "line_start": 61,
+    "line_end": 62,
+    "evidence_quote": "F. Presentation and approval of the 2026 County Best Practices Award from the Texas Association of Counties to Denton County, and any appropriate action.  County Judge",
+    "short_title": "County Best Practices Award",
+    "standard_title": "2026 Texas Association of Counties Best Practices Award"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "23c818a2659653f0:11": {
+   "candidate": {
+    "id": "23c818a2659653f0:11",
+    "match": "item",
+    "line_start": 67,
+    "line_end": 68,
+    "evidence_quote": "A. 9:00 a.m. PUBLIC HEARING to consider and take formal action on the approval of the Amended and Restated Interlocal Cooperation Agreement for Traffic Regulation in the Special District for The Lakes Fresh Water Supply District of Denton County, located in Denton County Commissioner Precinct #1, and any appropriate action.",
+    "short_title": "The Lakes FWSD traffic agreement",
+    "standard_title": "Public hearing on The Lakes Fresh Water Supply District traffic agreement"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [
+     "FWSD"
+    ],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  },
+  "23c818a2659653f0:17": {
+   "candidate": {
+    "id": "23c818a2659653f0:17",
+    "match": "item",
+    "line_start": 85,
+    "line_end": 86,
+    "evidence_quote": "B. Accept and approval of the FY2026 Financial Monthly Reports through August 2026, and any appropriate action.",
+    "short_title": "FY2026 monthly financial reports",
+    "standard_title": "FY2026 Financial Monthly Reports through August 2026"
+   },
+   "flags": {
+    "bad_match_kind": false,
+    "empty_title": false,
+    "short_overlong": false,
+    "standard_overlong": false,
+    "clipped": false,
+    "evidence_unverified": false,
+    "invented_outcome": false,
+    "unexplained_acronyms": [],
+    "unchanged": false,
+    "item_match": true,
+    "hard_failures": []
+   },
+   "source": "particle-ai/particle-1",
+   "tried": [
+    {
+     "model": "particle-ai/particle-1",
+     "failed": []
+    }
+   ]
+  }
+ },
+ "summary": {
+  "chapters": 75,
+  "sources": {
+   "particle-ai/particle-1": 75
+  },
+  "provider_fallbacks": 0,
+  "clean_rate": 0.96,
+  "wrong_item_rate": 0.04,
+  "unchanged_rate": 0.08,
+  "standard_overlong_rate": 0.0
+ }
+}

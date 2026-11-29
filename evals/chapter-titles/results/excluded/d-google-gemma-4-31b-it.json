@@ -1,0 +1,443 @@
+{
+ "variant": "d",
+ "model": "google/gemma-4-31b-it",
+ "split": "dev",
+ "prompt_version": "titles-v1",
+ "run_at": "2026-11-29T05:35:06+00:00",
+ "calls": [
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"1c15d85a1dc9184d:0\",\n      \"match\": \"procedural\",\n      \"line_start\": 64,\n      \"line_end\": 64,\n      \"evidence_quote\": \"CALL TO ORDER\",\n      \"short_title\": \"Call to Order\",\n      \"standard_title\": \"Call to Order\"\n    },\n    {\n      \"id\": \"1c15d85a1dc9184d:1\",\n      \"match\": \"item\",\n      \"line_start\": 93,\n      \"line_end\": 93,\n      \"evidence_quote\": \"A. Outdoor burning in the unincorporated areas of Travis County\",\n      \"short_title\": \"Outdoor Burning\",\n      \"standard_title\": \"Outdoor burning in unincorporated Travis County\"\n    },\n    {\n      \"id\": \"1c15d85a1dc9184d:2\",\n      \"match\": \"item\",\n      \"line_start\": 94,\n      \"line_end\": 100,\n      \"evidence_quote\": \"B. County response to natural disaster or other emergencies, including but\\nnot limited to necessary measures and actions related to Travis County\\u2019s\\nresponse, operations, policies, emergency assistance, agreements, and\\nmeasures necessary to preserve public health and safety and\\nrehabilitation of property, and applicable orders, declarations or\\nresolutions, and authorization for expenditure of funds and contracts\\nrelated to disaster response and recovery efforts\",\n      \"short_title\": \"Disaster and Emergency Response\",\n      \"standard_title\": \"County response to natural disasters and other emergencies\"\n    },\n    {\n      \"id\": \"1c15d85a1dc9184d:3\",\n      \"match\": \"item\",\n      \"line_start\": 86,\n      \"line_end\": 86,\n      \"evidence_quote\": \"2. Approve payment of claims by the County Treasurer.\",\n      \"short_title\": \"County Treasurer Claims\",\n      \"standard_title\": \"Payment of claims by the County Treasurer\"\n    },\n    {\n      \"id\": \"1c15d85a1dc9184d:4\",\n      \"match\": \"item\",\n      \"line_start\": 337,\n      \"line_end\": 338,\n      \"evidence_quote\": \"A. Commissioner of Precinct 1 to move from Suite 2.200 on the 2nd floor\\nand be allocated space in Suite 1510 on the 15th floor\",\n      \"short_title\": \"Precinct 1 Office Move\",\n      \"standard_title\": \"Office space allocation for Commissioner of Precinct 1\"\n    },\n    {\n      \"id\": \"1c15d85a1dc9184d:8\",\n      \"match\": \"item\",\n      \"line_start\": 226,\n      \"line_end\": 228,\n      \"evidence_quote\": \"16. Receive briefing from PBO as directed by Commissioners Court on potential\\noptions for changes to Longevity Pay for Fiscal Year 2027. (Commissioner\\nShea)\",\n      \"short_title\": \"Longevity Pay Options\",\n      \"standard_title\": \"Longevity Pay options for Fiscal Year 2027\"\n    },\n    {\n      \"id\": \"1c15d85a1dc9184d:9\",\n      \"match\": \"item\",\n      \"line_start\": 230,\n      \"line_end\": 232,\n      \"evidence_quote\": \"17. Consider and take appropriate action on the draft Travis County Foreign Trade\\nZone Policy and Guidelines for Consideration of Requests for Support for site\\nactivation. (Judge Brown)\",\n      \"short_title\": \"Foreign Trade Zone Policy\",\n      \"standard_title\": \"Travis County Foreign Trade Zone Policy and Guidelines\"\n    },\n    {\n      \"id\": \"1c15d85a1dc9184d:10\",\n      \"match\": \"item\",\n      \"line_start\": 392,\n      \"line_end\": 393,\n      \"evidence_quote\": \"41. Receive update on IJPA County Executive Recruitment in executive session.1&3\\n(Commissioner Travillion)\",\n      \"short_title\": \"Executive Recruitment Update\",\n      \"standard_title\": \"Update on IJPA County Executive Recruitment\"\n    },\n    {\n      \"id\": \"1c15d85a1dc9184d:11\",\n      \"match\": \"item\",\n      \"line_start\": 80,\n      \"line_end\": 81,\n      \"evidence_quote\": \"1. Approve a proclamation honoring Commissioner Margaret Gómez for her\\nextraordinary service to Travis County. (Judge Brown)\",\n      \"short_title\": \"Honoring Commissioner Gómez\",\n      \"standard_title\": \"Proclamation honoring Commissioner Margaret Gómez\"\n    },\n    {\n      \"id\": \"1c15d85a1dc9184d:12\",\n      \"match\": \"procedural\",\n      \"line_start\": 399,\n      \"line_end\": 399,\n      \"evidence_quote\": \"ADJOURN\",\n      \"short_title\": \"Adjourn\",\n      \"standard_title\": \"Adjourn\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 8128,
+   "completion_tokens": 1288,
+   "route_errors": [],
+   "seconds": 59.7,
+   "ids": [
+    "1c15d85a1dc9184d:0",
+    "1c15d85a1dc9184d:1",
+    "1c15d85a1dc9184d:2",
+    "1c15d85a1dc9184d:3",
+    "1c15d85a1dc9184d:4",
+    "1c15d85a1dc9184d:8",
+    "1c15d85a1dc9184d:9",
+    "1c15d85a1dc9184d:10",
+    "1c15d85a1dc9184d:11",
+    "1c15d85a1dc9184d:12"
+   ],
+   "prompt_chars": 26824
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 115.5,
+   "ids": [
+    "0132e9a42f50488d:1",
+    "0132e9a42f50488d:2",
+    "0132e9a42f50488d:3",
+    "0132e9a42f50488d:4",
+    "0132e9a42f50488d:5"
+   ],
+   "prompt_chars": 18734
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 159.9,
+   "ids": [
+    "bc168d331040c7a7:0",
+    "bc168d331040c7a7:2",
+    "bc168d331040c7a7:3",
+    "bc168d331040c7a7:4",
+    "bc168d331040c7a7:5"
+   ],
+   "prompt_chars": 25121
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"1e33fee06ae9d526:0\", \"match\": \"procedural\", \"line_start\": 13, \"line_end\": 13, \"evidence_quote\": \"CALL TO ORDER\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"1e33fee06ae9d526:1\", \"match\": \"item\", \"line_start\": 17, \"line_end\": 17, \"evidence_quote\": \"FIRST PUBLIC HEARING - Regarding the Fiscal Year 2009 Tax Rate for the City of Arlington\", \"short_title\": \"Fiscal Year 2009 Tax Rate\", \"standard_title\": \"Public Hearing on Fiscal Year 2009 Tax Rate\"}, {\"id\": \"1e33fee06ae9d526:2\", \"match\": \"procedural\", \"line_start\": 19, \"line_end\": 19, \"evidence_quote\": \"ADJOURN\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1174,
+   "completion_tokens": 260,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 45.0,
+   "ids": [
+    "1e33fee06ae9d526:0",
+    "1e33fee06ae9d526:1",
+    "1e33fee06ae9d526:2"
+   ],
+   "prompt_chars": 3724
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 116.0,
+   "ids": [
+    "a7cafa96abee9fd4:0",
+    "a7cafa96abee9fd4:1",
+    "a7cafa96abee9fd4:2"
+   ],
+   "prompt_chars": 3420
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 123.4,
+   "ids": [
+    "f27a5129e538201d:0",
+    "f27a5129e538201d:1",
+    "f27a5129e538201d:2",
+    "f27a5129e538201d:3"
+   ],
+   "prompt_chars": 4641
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"a3f4ee581555ebda:0\",\n      \"match\": \"section\",\n      \"line_start\": 11,\n      \"line_end\": 12,\n      \"evidence_quote\": \"1.\\nReport of the City Manager - Dale Fisseler, City Manager\",\n      \"short_title\": \"City Manager Report\",\n      \"standard_title\": \"City Manager Report\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:1\",\n      \"match\": \"item\",\n      \"line_start\": 13,\n      \"line_end\": 14,\n      \"evidence_quote\": \"a.\\nChanges to the City Council Agenda\",\n      \"short_title\": \"Agenda Changes\",\n      \"standard_title\": \"City Council Agenda Changes\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:2\",\n      \"match\": \"item\",\n      \"line_start\": 15,\n      \"line_end\": 16,\n      \"evidence_quote\": \"b.\\nUpcoming and Recent Events\",\n      \"short_title\": \"Recent and Upcoming Events\",\n      \"standard_title\": \"Recent and Upcoming Events\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:3\",\n      \"match\": \"item\",\n      \"line_start\": 17,\n      \"line_end\": 18,\n      \"evidence_quote\": \"c.\\nOrganizational Updates and Employee Recognition(s)\",\n      \"short_title\": \"Organizational Updates\",\n      \"standard_title\": \"Organizational Updates and Employee Recognition\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:4\",\n      \"match\": \"item\",\n      \"line_start\": 19,\n      \"line_end\": 20,\n      \"evidence_quote\": \"d.\\nInformal Reports\",\n      \"short_title\": \"Informal Reports\",\n      \"standard_title\": \"Informal Reports\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:5\",\n      \"match\": \"item\",\n      \"line_start\": 29,\n      \"line_end\": 30,\n      \"evidence_quote\": \"2.\\nQuestions Concerning Current Agenda Items - City Council Members\",\n      \"short_title\": \"Agenda Item Questions\",\n      \"standard_title\": \"Questions Concerning Current Agenda Items\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:7\",\n      \"match\": \"item\",\n      \"line_start\": 35,\n      \"line_end\": 36,\n      \"evidence_quote\": \"5.\\nProgress Report on Water Quality at Lake Como - Brian Boerner, Environmental Management Department\",\n      \"short_title\": \"Lake Como Water Quality\",\n      \"standard_title\": \"Water Quality Progress Report for Lake Como\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:8\",\n      \"match\": \"item\",\n      \"line_start\": 37,\n      \"line_end\": 38,\n      \"evidence_quote\": \"6.\\nUpdate on the Red Light Camera - William Verkest, Transportation and Public Works Department\",\n      \"short_title\": \"Red Light Camera Update\",\n      \"standard_title\": \"Red Light Camera Update\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:9\",\n      \"match\": \"item\",\n      \"line_start\": 39,\n      \"line_end\": 40,\n      \"evidence_quote\": \"7.\\nCity Council Requests for Future Agenda Items and/or Reports\",\n      \"short_title\": \"Future Agenda Requests\",\n      \"standard_title\": \"City Council Requests for Future Agenda Items and Reports\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:10\",\n      \"match\": \"item\",\n      \"line_start\": 41,\n      \"line_end\": 42,\n      \"evidence_quote\": \"8.\\nExecutive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today\\u2019s City Council Agendas\",\n      \"short_title\": \"Executive Session\",\n      \"standard_title\": \"Executive Session\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1813,
+   "completion_tokens": 1112,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 134.3,
+   "ids": [
+    "a3f4ee581555ebda:0",
+    "a3f4ee581555ebda:1",
+    "a3f4ee581555ebda:2",
+    "a3f4ee581555ebda:3",
+    "a3f4ee581555ebda:4",
+    "a3f4ee581555ebda:5",
+    "a3f4ee581555ebda:7",
+    "a3f4ee581555ebda:8",
+    "a3f4ee581555ebda:9",
+    "a3f4ee581555ebda:10"
+   ],
+   "prompt_chars": 6495
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"fc9aeb11830c73f9:0\", \"match\": \"procedural\", \"line_start\": 18, \"line_end\": 18, \"evidence_quote\": \"ANNOUNCEMENTS\", \"short_title\": \"Announcements\", \"standard_title\": \"Announcements\"}, {\"id\": \"fc9aeb11830c73f9:1\", \"match\": \"procedural\", \"line_start\": 20, \"line_end\": 20, \"evidence_quote\": \"APPROVAL OF THE DECEMBER 14, 2009 MEETING MINUTES\", \"short_title\": \"Meeting Minutes\", \"standard_title\": \"December 14, 2009 Meeting Minutes\"}, {\"id\": \"fc9aeb11830c73f9:2\", \"match\": \"item\", \"line_start\": 23, \"line_end\": 28, \"evidence_quote\": \"1. COA09-89  2339 W Rosedale South; Zoned A-5 / HC\\nApplicant/Agent: George Hull, Aron Hull\\nMistletoe Heights\\n1) Use Hardi Board-type scallop shingles and shakes on the main structure and additions.\", \"short_title\": \"2339 W Rosedale South\", \"standard_title\": \"2339 W Rosedale South Shingles and Shakes\"}, {\"id\": \"fc9aeb11830c73f9:6\", \"match\": \"item\", \"line_start\": 45, \"line_end\": 48, \"evidence_quote\": \"3. TAX10-03  2204 5th Avenue; Zoned B / HC\\nApplicant/Agent: Amy Ann Randall-Baker\\nFairmount\", \"short_title\": \"2204 5th Avenue\", \"standard_title\": \"2204 5th Avenue Tax Case\"}, {\"id\": \"fc9aeb11830c73f9:8\", \"match\": \"item\", \"line_start\": 53, \"line_end\": 56, \"evidence_quote\": \"5. TAX10-05  2104 Tremont Avenue; Zoned A-5 / HC\\nApplicant/Agent: Jayle Baker, Jared Baker\\nHistoric Hillcrest\", \"short_title\": \"2104 Tremont Avenue\", \"standard_title\": \"2104 Tremont Avenue Tax Case\"}, {\"id\": \"fc9aeb11830c73f9:10\", \"match\": \"item\", \"line_start\": 61, \"line_end\": 64, \"evidence_quote\": \"7. TAX10-07  1523 Alston Avenue; Zoned C / HC\\nApplicant/Agent: Nicole Dinger\\nFairmount\", \"short_title\": \"1523 Alston Avenue\", \"standard_title\": \"1523 Alston Avenue Tax Case\"}, {\"id\": \"fc9aeb11830c73f9:12\", \"match\": \"item\", \"line_start\": 73, \"line_end\": 80, \"evidence_quote\": \"2. COA10-02  1204 Buck Avenue; Zoned A-5 / HC\\nApplicant/Agent: Bruce G. and Elizabeth S. Horn\\nMistletoe Heights\\n1) Three concrete piers faced with brick and topped with 8\\\" round wooden columns.\\n2) A 2\\u2019x\\u20198\\u2019 wood frame with lattice work of 2\\u2019x6\\u2019 and 1\\u2019x4\\u2019 wood members.\", \"short_title\": \"1204 Buck Avenue\", \"standard_title\": \"1204 Buck Avenue Porch Columns and Lattice Work\"}, {\"id\": \"fc9aeb11830c73f9:13\", \"match\": \"item\", \"line_start\": 81, \"line_end\": 86, \"evidence_quote\": \"3. COA10-03  1700 5th Avenue; Zoned C / HC\\nApplicant/Agent: Angela Patterson\\nFairmount\\n1) Replace (5) Folk Victorian style porch columns with (5) 8\\\" round wooden Doric porch columns.\", \"short_title\": \"1700 5th Avenue\", \"standard_title\": \"1700 5th Avenue Porch Columns\"}, {\"id\": \"fc9aeb11830c73f9:16\", \"match\": \"item\", \"line_start\": 107, \"line_end\": 112, \"evidence_quote\": \"6. COA10-06  1225 W Arlington Avenue; Zoned B / HC\\nApplicant/Agent: Angela Mello\\nFairmount\\n1. Partial demolition of an existing rear detached garage.\", \"short_title\": \"1225 W Arlington Avenue\", \"standard_title\": \"1225 W Arlington Avenue Garage Demolition\"}, {\"id\": \"fc9aeb11830c73f9:17\", \"match\": \"procedural\", \"line_start\": 114, \"line_end\": 114, \"evidence_quote\": \"ADJOURNMENT:\", \"short_title\": \"Adjournment\", \"standard_title\": \"Adjournment\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 3659,
+   "completion_tokens": 1269,
+   "route_errors": [],
+   "seconds": 44.5,
+   "ids": [
+    "fc9aeb11830c73f9:0",
+    "fc9aeb11830c73f9:1",
+    "fc9aeb11830c73f9:2",
+    "fc9aeb11830c73f9:6",
+    "fc9aeb11830c73f9:8",
+    "fc9aeb11830c73f9:10",
+    "fc9aeb11830c73f9:12",
+    "fc9aeb11830c73f9:13",
+    "fc9aeb11830c73f9:16",
+    "fc9aeb11830c73f9:17"
+   ],
+   "prompt_chars": 10621
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bb3b621d230b9812:0\", \"match\": \"procedural\", \"line_start\": 18, \"line_end\": 18, \"evidence_quote\": \"ANNOUNCEMENTS\", \"short_title\": \"Announcements\", \"standard_title\": \"Announcements\"}, {\"id\": \"bb3b621d230b9812:2\", \"match\": \"section\", \"line_start\": 22, \"line_end\": 22, \"evidence_quote\": \"CASE FOR RECONSIDERATION\", \"short_title\": \"Cases for Reconsideration\", \"standard_title\": \"Cases for Reconsideration\"}, {\"id\": \"bb3b621d230b9812:3\", \"match\": \"item\", \"line_start\": 24, \"line_end\": 26, \"evidence_quote\": \"COA11-61  1960 Alston Avenue; Zoned B / HC\\nApplicant/Agent: Levy\\u2019s Properties Inc Attn: Darrell Raymond\\nFairmount\", \"short_title\": \"1960 Alston Avenue\", \"standard_title\": \"1960 Alston Avenue in Fairmount\"}, {\"id\": \"bb3b621d230b9812:5\", \"match\": \"item\", \"line_start\": 66, \"line_end\": 68, \"evidence_quote\": \"HD11-04  1314 Alston Avenue; NS-T4 / HC\\nApplicant/Agent: Joe Bialek\\nFairmount\", \"short_title\": \"1314 Alston Avenue\", \"standard_title\": \"Designation Change for 1314 Alston Avenue in Fairmount\"}, {\"id\": \"bb3b621d230b9812:7\", \"match\": \"item\", \"line_start\": 78, \"line_end\": 81, \"evidence_quote\": \"COA11-75  924 E Dashwood Street; Zoned B / HC\\nApplicant/Agent: Arthur Allen est. / City of Fort Worth Code\\nCompliance\\nTerrell Heights\", \"short_title\": \"924 E Dashwood Street\", \"standard_title\": \"924 E Dashwood Street in Terrell Heights\"}, {\"id\": \"bb3b621d230b9812:10\", \"match\": \"item\", \"line_start\": 93, \"line_end\": 97, \"evidence_quote\": \"COA11-78  1615 6th Avenue; Zoned A-5 / HC\\nApplicant/Agent: Meg & Jon Carney / Lyall Harrison\\nFairmount\\n1.\\n(1) paired rooftop solar panel with roof sensors\", \"short_title\": \"1615 6th Avenue\", \"standard_title\": \"1615 6th Avenue in Fairmount\"}, {\"id\": \"bb3b621d230b9812:12\", \"match\": \"item\", \"line_start\": 103, \"line_end\": 112, \"evidence_quote\": \"COA11-80  TAX11-21\\n1314 Alston Avenue; NS-T4 / HC\\nApplicant/Agent: Joe Bialek\\nFairmount\\n1.\\nAdd (1) door opening on the north elevation with wood door\\n2.\\nAdd a 9\\u2019 x 60\\u2019 wood deck with railing and stairs and pergola supported by square supports\\n3.\\nA waiver from the Fairmount Historic District standards and guidelines for the use of a Lexan-type covering over the proposed pergola\", \"short_title\": \"1314 Alston Avenue\", \"standard_title\": \"1314 Alston Avenue in Fairmount\"}, {\"id\": \"bb3b621d230b9812:13\", \"match\": \"item\", \"line_start\": 114, \"line_end\": 145, \"evidence_quote\": \"COA11-81  1820 Washington Avenue; Zoned B / HC\\nApplicant/Agent: Casement Homes / Mark Curtiss\\nFairmount\\n1.\\nConcrete foundation\\n2.\\n117 wood siding with wood shingle accent\\n3.\\nSide gable roof with exposed rafter tails and front and rear dormers\\n4.\\nComposition roofing shingles\\n5.\\nA brick chimney\\n6.\\nA front porch under the main roof line with wooden railing and steps supported by tapered wooden posts on brick bases\\n7.\\nA rear porch under the main roof line supported by a tapered wood post on a brick base\\n8.\\n(3) paired and (6) single nine-over-one wood windows\\n9.\\n(4) three-over-one and (2) six-over-one wood windows\\n10.\\n(1) triple, one-over-one wood window\\n11.\\nCraftsman style wood front entry door with triple glass and shelf with brackets\\n12.\\nA 4\\u20190\\\" wide concrete front sidewalk and 10\\u20190\\\" wide front entry driveway with 2\\u20190\\\" concrete ribbons\\n13.\\nWaiver from the Fairmount Historic District Standards and Guidelines to use:\\nA steel and glass rear entry door\\nA steel one-car paneled garage door\\nA steel entry garage door\", \"short_title\": \"1820 Washington Avenue\", \"standard_title\": \"1820 Washington Avenue in Fairmount\"}, {\"id\": \"bb3b621d230b9812:15\", \"match\": \"item\", \"line_start\": 151, \"line_end\": 164, \"evidence_quote\": \"COA11-83  TAX11-22\\n1937 Fairmount Avenue; B / HC\\nApplicant/Agent: Tim & Emily McDermott / Michael McDermott\\nFairmount\\n1.\\nReplace double main entry door with Craftsman style single wood and glass door with sidelights\\n2.\\nReplace single side entry door with Craftsman style wood and glass door\\n3.\\nReplace metal window on the front elevation with wood Crafstman style window\\n4.\\nInstall wood porch railing to match previous railing\\n5.\\nObtain a waiver from the Fairmount Historic District standards and guidelines to paint brick porch columns and aprons\", \"short_title\": \"1937 Fairmount Avenue\", \"standard_title\": \"1937 Fairmount Avenue in Fairmount\"}, {\"id\": \"bb3b621d230b9812:18\", \"match\": \"item\", \"line_start\": 183, \"line_end\": 191, \"evidence_quote\": \"COA11-86  1623 Alston Avenue; C / HC\\nApplicant/Agent: Willem DeVijlder\\nFairmount\\n1.\\nReplace wooden front porch steps with concrete steps\\n2.\\nAdd brick apron and skirting around the front porch\\n3.\\nModify existing solid brick front porch supports to tapered wood supports on brick bases\", \"short_title\": \"1623 Alston Avenue\", \"standard_title\": \"1623 Alston Avenue in Fairmount\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 4795,
+   "completion_tokens": 1699,
+   "route_errors": [],
+   "seconds": 69.0,
+   "ids": [
+    "bb3b621d230b9812:0",
+    "bb3b621d230b9812:2",
+    "bb3b621d230b9812:3",
+    "bb3b621d230b9812:5",
+    "bb3b621d230b9812:7",
+    "bb3b621d230b9812:10",
+    "bb3b621d230b9812:12",
+    "bb3b621d230b9812:13",
+    "bb3b621d230b9812:15",
+    "bb3b621d230b9812:18"
+   ],
+   "prompt_chars": 13976
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 125.9,
+   "ids": [
+    "cde6cca8adf956cf:1",
+    "cde6cca8adf956cf:2",
+    "cde6cca8adf956cf:4",
+    "cde6cca8adf956cf:5",
+    "cde6cca8adf956cf:6",
+    "cde6cca8adf956cf:7",
+    "cde6cca8adf956cf:8",
+    "cde6cca8adf956cf:9",
+    "cde6cca8adf956cf:10",
+    "cde6cca8adf956cf:11"
+   ],
+   "prompt_chars": 6335
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"fddc80c2f5479eb8:0\",\n      \"match\": \"item\",\n      \"line_start\": 21,\n      \"line_end\": 21,\n      \"evidence_quote\": \"OUTGOING REMARKS OF COUNCIL MEMBER KATHLEEN HICKS\",\n      \"short_title\": \"Remarks from Kathleen Hicks\",\n      \"standard_title\": \"Outgoing Remarks of Council Member Kathleen Hicks\"\n    },\n    {\n      \"id\": \"fddc80c2f5479eb8:1\",\n      \"match\": \"item\",\n      \"line_start\": 23,\n      \"line_end\": 23,\n      \"evidence_quote\": \"PRESENTATION FROM THE CITY COUNCIL AND OTHERS TO COUNCIL MEMBER KATHLEEN HICKS\",\n      \"short_title\": \"Presentation for Kathleen Hicks\",\n      \"standard_title\": \"Presentation from City Council and Others to Council Member Kathleen Hicks\"\n    },\n    {\n      \"id\": \"fddc80c2f5479eb8:7\",\n      \"match\": \"section\",\n      \"line_start\": 151,\n      \"line_end\": 151,\n      \"evidence_quote\": \"SPECIAL PRESENTATIONS, INTRODUCTIONS, ETC.\",\n      \"short_title\": \"Special Presentations\",\n      \"standard_title\": \"Special Presentations, Introductions, and Other Items\"\n    },\n    {\n      \"id\": \"fddc80c2f5479eb8:9\",\n      \"match\": \"section\",\n      \"line_start\": 155,\n      \"line_end\": 155,\n      \"evidence_quote\": \"ANNOUNCEMENTS BY CITY COUNCIL MEMBERS AND STAFF\",\n      \"short_title\": \"Announcements\",\n      \"standard_title\": \"Announcements by City Council Members and Staff\"\n    },\n    {\n      \"id\": \"fddc80c2f5479eb8:12\",\n      \"match\": \"item\",\n      \"line_start\": 163,\n      \"line_end\": 163,\n      \"evidence_quote\": \"Changes in Membership on Boards and Commissions\",\n      \"short_title\": \"Board Membership Changes\",\n      \"standard_title\": \"Changes in Membership on Boards and Commissions\"\n    },\n    {\n      \"id\": \"fddc80c2f5479eb8:15\",\n      \"match\": \"item\",\n      \"line_start\": 171,\n      \"line_end\": 171,\n      \"evidence_quote\": \"A Resolution Appointing a Resident of the City of Fort Worth to the Board of Trustees of the Employees’ Retirement Fund of the City of Fort Worth\",\n      \"short_title\": \"Retirement Fund Board Appointment\",\n      \"standard_title\": \"Appointment of Resident to the Board of Trustees of the Employees' Retirement Fund\"\n    },\n    {\n      \"id\": \"fddc80c2f5479eb8:26\",\n      \"match\": \"item\",\n      \"line_start\": 195,\n      \"line_end\": 195,\n      \"evidence_quote\": \"ZC-12-051 - (CD 5) - Chickasaw Property Investments, 4215 Chickasaw Avenue; from: \\\"E\\\" Neighborhood Commercial to: \\\"PD/SU\\\" Planned Development/Specific Use for lumber yard with outdoor storage and drying kiln; site plan included.\",\n      \"short_title\": \"Zoning for 4215 Chickasaw Avenue\",\n      \"standard_title\": \"Zoning Change for Lumber Yard at 4215 Chickasaw Avenue\"\n    },\n    {\n      \"id\": \"fddc80c2f5479eb8:29\",\n      \"match\": \"item\",\n      \"line_start\": 201,\n      \"line_end\": 201,\n      \"evidence_quote\": \"ZC-12-055 - (CD 2) - Crown Valley Aquisitions South L. P., 11501 & 11601 Timberland Boulevard; from: \\\"CF\\\" Community Facilities and \\\"E\\\" Neighborhood Commercial to: \\\"A-5\\\" One-Family\",\n      \"short_title\": \"Zoning for 11501 & 11601 Timberland Blvd\",\n      \"standard_title\": \"Zoning Change for 11501 and 11601 Timberland Boulevard\"\n    },\n    {\n      \"id\": \"fddc80c2f5479eb8:47\",\n      \"match\": \"procedural\",\n      \"line_start\": 281,\n      \"line_end\": 281,\n      \"evidence_quote\": \"Council Action\",\n      \"short_title\": \"Council Action\",\n      \"standard_title\": \"Council Action on Redistricting Plan\"\n    },\n    {\n      \"id\": \"fddc80c2f5479eb8:48\",\n      \"match\": \"item\",\n      \"line_start\": 253,\n      \"line_end\": 253,\n      \"evidence_quote\": \"M&C L-15396  - Conduct a Public Hearing and Authorize Subsurface Drilling and Extraction of Natural Gas Under Handley Park from an Off-Site Location (COUNCIL DISTRICT 5)   (PUBLIC HEARING)\",\n      \"short_title\": \"Natural Gas Drilling at Handley Park\",\n      \"standard_title\": \"Public Hearing for Natural Gas Drilling and Extraction Under Handley Park\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 11782,
+   "completion_tokens": 1332,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 136.0,
+   "ids": [
+    "fddc80c2f5479eb8:0",
+    "fddc80c2f5479eb8:1",
+    "fddc80c2f5479eb8:7",
+    "fddc80c2f5479eb8:9",
+    "fddc80c2f5479eb8:12",
+    "fddc80c2f5479eb8:15",
+    "fddc80c2f5479eb8:26",
+    "fddc80c2f5479eb8:29",
+    "fddc80c2f5479eb8:47",
+    "fddc80c2f5479eb8:48"
+   ],
+   "prompt_chars": 38466
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"997bce026fa0627f:0\",\n      \"match\": \"item\",\n      \"line_start\": 20,\n      \"line_end\": 22,\n      \"evidence_quote\": \"1.   CITIZEN COMMUNICATION: GENERAL\",\n      \"short_title\": \"Citizen Communication\",\n      \"standard_title\": \"Citizen Communication: General\"\n    },\n    {\n      \"id\": \"997bce026fa0627f:2\",\n      \"match\": \"item\",\n      \"line_start\": 27,\n      \"line_end\": 27,\n      \"evidence_quote\": \"a. Discussion and Action ‐ Election of Officers\",\n      \"short_title\": \"Election of Officers\",\n      \"standard_title\": \"Election of Officers\"\n    },\n    {\n      \"id\": \"997bce026fa0627f:3\",\n      \"match\": \"item\",\n      \"line_start\": 28,\n      \"line_end\": 28,\n      \"evidence_quote\": \"b. Discussion and Action ‐ Dirty MRF Resolution\",\n      \"short_title\": \"Dirty MRF Resolution\",\n      \"standard_title\": \"Dirty Materials Recovery Facility Resolution\"\n    },\n    {\n      \"id\": \"997bce026fa0627f:4\",\n      \"match\": \"item\",\n      \"line_start\": 29,\n      \"line_end\": 29,\n      \"evidence_quote\": \"c. Discussion and Action ‐ Residential Waste Disposal Resolution\",\n      \"short_title\": \"Residential Waste Disposal\",\n      \"standard_title\": \"Residential Waste Disposal Resolution\"\n    },\n    {\n      \"id\": \"997bce026fa0627f:5\",\n      \"match\": \"item\",\n      \"line_start\": 30,\n      \"line_end\": 30,\n      \"evidence_quote\": \"d. Discussion and Action ‐ Toter Incorporated (Carts)\",\n      \"short_title\": \"Toter Incorporated Carts\",\n      \"standard_title\": \"Toter Incorporated Carts\"\n    },\n    {\n      \"id\": \"997bce026fa0627f:7\",\n      \"match\": \"item\",\n      \"line_start\": 32,\n      \"line_end\": 33,\n      \"evidence_quote\": \"f. Discussion and Action ‐ Truck\\nPurchase Request\",\n      \"short_title\": \"Truck Purchase Request\",\n      \"standard_title\": \"Truck Purchase Request\"\n    },\n    {\n      \"id\": \"997bce026fa0627f:9\",\n      \"match\": \"item\",\n      \"line_start\": 36,\n      \"line_end\": 36,\n      \"evidence_quote\": \"i. Discussion and Action ‐ URO Outreach Contract\",\n      \"short_title\": \"URO Outreach Contract\",\n      \"standard_title\": \"Universal Recycling Organization Outreach Contract\"\n    },\n    {\n      \"id\": \"997bce026fa0627f:11\",\n      \"match\": \"item\",\n      \"line_start\": 38,\n      \"line_end\": 38,\n      \"evidence_quote\": \"k. Discussion and Action ‐ URO Quick Service\",\n      \"short_title\": \"URO Quick Service\",\n      \"standard_title\": \"Universal Recycling Organization Quick Service\"\n    },\n    {\n      \"id\": \"997bce026fa0627f:12\",\n      \"match\": \"item\",\n      \"line_start\": 34,\n      \"line_end\": 34,\n      \"evidence_quote\": \"g. Discussion and Action ‐ Single Use Bag Rules\",\n      \"short_title\": \"Single Use Bag Rules\",\n      \"standard_title\": \"Single Use Bag Rules\"\n    },\n    {\n      \"id\": \"997bce026fa0627f:13\",\n      \"match\": \"multiple\",\n      \"line_start\": 40,\n      \"line_end\": 48,\n      \"evidence_quote\": \"4. STAFF BRIEFINGS\\na. Director’s Report\\nMaster Plan Activities, MRF, Waste‐to‐Energy, Council Items, Staffing, Performances Measures,\\nand Statistical Reports\\n\\n5. FUTURE AGENDA ITEMS\\n9 Zones Report ‐ November\\nRouting Efficiencies ‐ December\\nFood Trailer Recycling ‐ January\",\n      \"short_title\": \"Staff Briefings and Future Items\",\n      \"standard_title\": \"Staff Briefings and Future Agenda Items\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 2323,
+   "completion_tokens": 1284,
+   "route_errors": [],
+   "seconds": 63.6,
+   "ids": [
+    "997bce026fa0627f:0",
+    "997bce026fa0627f:2",
+    "997bce026fa0627f:3",
+    "997bce026fa0627f:4",
+    "997bce026fa0627f:5",
+    "997bce026fa0627f:7",
+    "997bce026fa0627f:9",
+    "997bce026fa0627f:11",
+    "997bce026fa0627f:12",
+    "997bce026fa0627f:13"
+   ],
+   "prompt_chars": 5371
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"252c2597998bb230:3\",\n      \"match\": \"none\",\n      \"line_start\": null,\n      \"line_end\": null,\n      \"evidence_quote\": \"\",\n      \"short_title\": \"Items for Deferral (Part 1 of 2)\",\n      \"standard_title\": \"Items for Deferral (Part 1 of 2)\"\n    },\n    {\n      \"id\": \"252c2597998bb230:4\",\n      \"match\": \"none\",\n      \"line_start\": null,\n      \"line_end\": null,\n      \"evidence_quote\": \"\",\n      \"short_title\": \"Addendum Item 16\",\n      \"standard_title\": \"Addendum Item 16\"\n    },\n    {\n      \"id\": \"252c2597998bb230:9\",\n      \"match\": \"item\",\n      \"line_start\": 85,\n      \"line_end\": 87,\n      \"evidence_quote\": \"16. Authorize a professional services contract with the law firm of DLA Piper LLP (US) to provide expert advice regarding complex issues relating to the Dallas Police and Fire Pension System\",\n      \"short_title\": \"Police and Fire Pension Advice\",\n      \"standard_title\": \"Legal advice regarding Dallas Police and Fire Pension System\"\n    },\n    {\n      \"id\": \"252c2597998bb230:20\",\n      \"match\": \"item\",\n      \"line_start\": 313,\n      \"line_end\": 317,\n      \"evidence_quote\": \"50. Authorize a professional services contract with Kimley-Horn and Associates, Inc. (KHA), most advantageous proposer of 13, to provide traffic signal design services for 18 traffic signals at various intersections\",\n      \"short_title\": \"Traffic Signal Design\",\n      \"standard_title\": \"Traffic signal design services for 18 intersections\"\n    },\n    {\n      \"id\": \"252c2597998bb230:22\",\n      \"match\": \"multiple\",\n      \"line_start\": 498,\n      \"line_end\": 568,\n      \"evidence_quote\": \"ZONING CASES - CONSENT\\n80. A public hearing to receive comments regarding an application for and an ordinance granting a CR Community Retail District on property zoned an R-7.5(A) Single Family District on the southeast line of East Ledbetter Drive, east of Corrigan Avenue\\n... \\n88. A public hearing to receive comments regarding an application for and an ordinance granting an amendment to a development/landscape plan within Planned Development District No. 730 on property fronting the southeast line of Macon Street and the northwest line of Starks Avenue, between Bexar Street and Slater Street\",\n      \"short_title\": \"Zoning Consent Agenda\",\n      \"standard_title\": \"Zoning Cases Consent Agenda\"\n    },\n    {\n      \"id\": \"252c2597998bb230:40\",\n      \"match\": \"item\",\n      \"line_start\": 324,\n      \"line_end\": 327,\n      \"evidence_quote\": \"52. Authorize a thirty-six-month traffic signal construction services agreement with Roadway Solutions, Inc., lowest responsible bidder of two, for the installation of traffic signals and other traffic-related components\",\n      \"short_title\": \"Traffic Signal Installation\",\n      \"standard_title\": \"Traffic signal and traffic-related component installation\"\n    },\n    {\n      \"id\": \"252c2597998bb230:42\",\n      \"match\": \"none\",\n      \"line_start\": null,\n      \"line_end\": null,\n      \"evidence_quote\": \"\",\n      \"short_title\": \"Addendum Items 1 - 3\",\n      \"standard_title\": \"Addendum Items 1 - 3\"\n    },\n    {\n      \"id\": \"252c2597998bb230:43\",\n      \"match\": \"none\",\n      \"line_start\": null,\n      \"line_end\": null,\n      \"evidence_quote\": \"\",\n      \"short_title\": \"Addendum Item 4\",\n      \"standard_title\": \"Addendum Item 4\"\n    },\n    {\n      \"id\": \"252c2597998bb230:51\",\n      \"match\": \"multiple\",\n      \"line_start\": 450,\n      \"line_end\": 472,\n      \"evidence_quote\": \"74. Authorize acquisition, including the exercise of the right of eminent domain, if such becomes necessary, from Amrik Singh, of a subsurface easement under approximately 2,246 square feet of land located on Zenia Drive near its intersection with Rock Rose Drive for the Mill Creek/Peaks Branch/State Thomas Drainage Relief Tunnel Project\\n75. Authorize acquisition, including the exercise of the right of eminent domain, if such becomes necessary, from Lauren Ashlee Bennick, of a subsurface easement under approximately 1,972 square feet of land located on Zenia Drive at its intersection with Rock Rose Drive for the Mill Creek/Peaks Branch/State Thomas Drainage Relief Tunnel Project\\n76. Authorize acquisition, including the exercise of the right of eminent domain, if such becomes necessary, from Scott Rogers and Eugenie B. Robichaux, of a subsurface easement under approximately 1,778 square feet of land located on Zenia Drive at its intersection with Rock Rose Drive for the Mill Creek/Peaks Branch/State Thomas Drainage Relief Tunnel Project\\n32. Authorize a public hearing to be held on August 12, 2015, to receive comments on the proposed change of use and sale of approximately 1.06 acres of land, being part of Buckner Park located at 4550 Worth Street, to the Dallas Independent School District\\n33. Authorize an amendment to the Memorandum of Agreement entered into between the Park and Recreation Board and the City Manager's Office, acting through its Office of Cultural Affairs to transfer the management and operation of Science Place I back to the Park and Recreation Board\",\n      \"short_title\": \"Drainage and Parks Items\",\n      \"standard_title\": \"Drainage tunnel easements and Buckner Park and Science Place I\"\n    },\n    {\n      \"id\": \"252c2597998bb230:54\",\n      \"match\": \"procedural\",\n      \"line_start\": 10,\n      \"line_end\": 10,\n      \"evidence_quote\": \"Agenda Item/Open Microphone Speakers\",\n      \"short_title\": \"Open Microphone Speakers\",\n      \"standard_title\": \"Open Microphone Speakers\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 16161,
+   "completion_tokens": 1610,
+   "route_errors": [],
+   "seconds": 107.2,
+   "ids": [
+    "252c2597998bb230:3",
+    "252c2597998bb230:4",
+    "252c2597998bb230:9",
+    "252c2597998bb230:20",
+    "252c2597998bb230:22",
+    "252c2597998bb230:40",
+    "252c2597998bb230:42",
+    "252c2597998bb230:43",
+    "252c2597998bb230:51",
+    "252c2597998bb230:54"
+   ],
+   "prompt_chars": 54334
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"fab77c1ac37c4f14:0\", \"match\": \"section\", \"line_start\": 9, \"line_end\": 9, \"evidence_quote\": \"WORK SESSION\", \"short_title\": \"Work Session\", \"standard_title\": \"Work Session\"}, {\"id\": \"fab77c1ac37c4f14:1\", \"match\": \"item\", \"line_start\": 10, \"line_end\": 11, \"evidence_quote\": \"3.\\nHold a discussion on complementary amendments to the Denton Development Code, specifically Subchapters 5, 7, 16, and 22, relating to Gas Well Drilling and Production, Definitions, and Procedures, in light of City Council\\u2019s action to remand DCA14-0009 back to the Planning and Zoning Commission after the Governor signed House Bill 40 into law on May 18, 2015. (Darren Groth)\", \"short_title\": \"Gas Well Drilling Regulations\", \"standard_title\": \"Denton Development Code amendments for Gas Well Drilling and Production\"}, {\"id\": \"fab77c1ac37c4f14:2\", \"match\": \"item\", \"line_start\": 18, \"line_end\": 19, \"evidence_quote\": \"1.\\nClarification and discussion of agenda items listed in the Regular Session agenda for this meeting, and discussion of issues not briefed in the written backup materials.\", \"short_title\": \"Agenda Clarification\", \"standard_title\": \"Clarification and discussion of Regular Session agenda items\"}, {\"id\": \"fab77c1ac37c4f14:3\", \"match\": \"item\", \"line_start\": 20, \"line_end\": 21, \"evidence_quote\": \"2.\\nReceive a report and hold discussion on the implementation of the Travel Demand Model of the Denton roadway system, and the resulting proposed updates to the current Mobility Plan. (P.S. Arora)\", \"short_title\": \"Roadway Travel Demand Model\", \"standard_title\": \"Travel Demand Model of the Denton roadway system and Mobility Plan updates\"}, {\"id\": \"fab77c1ac37c4f14:4\", \"match\": \"procedural\", \"line_start\": 22, \"line_end\": 27, \"evidence_quote\": \"1.\\nPLEDGE OF ALLEGIANCE:\", \"short_title\": \"Pledge of Allegiance\", \"standard_title\": \"Pledge of Allegiance\"}, {\"id\": \"fab77c1ac37c4f14:6\", \"match\": \"item\", \"line_start\": 34, \"line_end\": 36, \"evidence_quote\": \"CONSIDER APPROVAL OF THE PLANNING AND ZONING COMMISSION MINUTES FOR:\\nA.\\nJune 17, 2015\", \"short_title\": \"June 17 Minutes\", \"standard_title\": \"Planning and Zoning Commission minutes for June 17, 2015\"}, {\"id\": \"fab77c1ac37c4f14:7\", \"match\": \"section\", \"line_start\": 39, \"line_end\": 40, \"evidence_quote\": \"3.\\nPUBLIC HEARINGS:\", \"short_title\": \"Public Hearings\", \"standard_title\": \"Public Hearings\"}, {\"id\": \"fab77c1ac37c4f14:8\", \"match\": \"item\", \"line_start\": 41, \"line_end\": 42, \"evidence_quote\": \"A.\\nHold a public hearing and consider making a recommendation to City Council regarding amending a Detailed Plan for a single family development zoned Planned Development 12 (PD-12).  The approximately 1.37 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive.  (Z15-0021, Winston Addition, Ron Menguita)\", \"short_title\": \"Winston Addition Detailed Plan\", \"standard_title\": \"Detailed Plan amendment for Winston Addition single family development\"}, {\"id\": \"fab77c1ac37c4f14:9\", \"match\": \"item\", \"line_start\": 43, \"line_end\": 44, \"evidence_quote\": \"B.\\nHold a public hearing and consider a Final Replat of Lots 1 through 9, Block B of the Winston Addition; being a residential replat of Tract A of the Wimbleton Village, Phase I, and being 5.89 acres out of the Gideon Walker Survey, Abstract No. 1330 and the M.E.P. & P.R.R. Survey, Abstract No. 950.  The approximately 5.89 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive and is located within a Planned Development (PD-12) zoning district.  (FR13-0032, Winston Addition, Ron Menguita)\", \"short_title\": \"Winston Addition Final Replat\", \"standard_title\": \"Final Replat of Winston Addition Lots 1 through 9, Block B\"}, {\"id\": \"fab77c1ac37c4f14:12\", \"match\": \"item\", \"line_start\": 49, \"line_end\": 50, \"evidence_quote\": \"E.\\nHold a public hearing and consider making a recommendation to City Council regarding amending the Planning and Development Department Development Review Fee Schedule. (SI15-0018, Ron Menguita) This item has been withdrawn.\", \"short_title\": \"Development Review Fee Schedule\", \"standard_title\": \"Planning and Development Department Development Review Fee Schedule\"}]}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 4812,
+   "completion_tokens": 1311,
+   "route_errors": [],
+   "seconds": 51.5,
+   "ids": [
+    "fab77c1ac37c4f14:0",
+    "fab77c1ac37c4f14:1",
+    "fab77c1ac37c4f14:2",
+    "fab77c1ac37c4f14:3",
+    "fab77c1ac37c4f14:4",
+    "fab77c1ac37c4f14:6",
+    "fab77c1ac37c4f14:7",
+    "fab77c1ac37c4f14:8",
+    "fab77c1ac37c4f14:9",
+    "fab77c1ac37c4f14:12"
+   ],
+   "prompt_chars": 18000
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 121.1,
+   "ids": [
+    "6a7d36c378b3a842:1",
+    "6a7d36c378b3a842:2",
+    "6a7d36c378b3a842:3",
+    "6a7d36c378b3a842:4",
+    "6a7d36c378b3a842:5",
+    "6a7d36c378b3a842:6",
+    "6a7d36c378b3a842:7",
+    "6a7d36c378b3a842:8"
+   ],
+   "prompt_chars": 14396
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"94affd38019298a5:0\",\n      \"match\": \"procedural\",\n      \"line_start\": null,\n      \"line_end\": null,\n      \"evidence_quote\": \"\",\n      \"short_title\": \"Call to Order\",\n      \"standard_title\": \"Call to Order\"\n    },\n    {\n      \"id\": \"94affd38019298a5:1\",\n      \"match\": \"item\",\n      \"line_start\": 40,\n      \"line_end\": 41,\n      \"evidence_quote\": \"1. Briefing and discussion related to the appointment of a new City Manager and an Interim City Manager.\",\n      \"short_title\": \"City Manager Appointments\",\n      \"standard_title\": \"Appointment of a new City Manager and an Interim City Manager\"\n    },\n    {\n      \"id\": \"94affd38019298a5:2\",\n      \"match\": \"item\",\n      \"line_start\": 49,\n      \"line_end\": 50,\n      \"evidence_quote\": \"3. Discuss the appointment and duties of an interim City Manager (Personnel matter - Section 551.074 of the Government Code)\",\n      \"short_title\": \"Interim City Manager\",\n      \"standard_title\": \"Appointment and duties of an interim City Manager\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 1516,
+   "completion_tokens": 348,
+   "route_errors": [],
+   "seconds": 41.2,
+   "ids": [
+    "94affd38019298a5:0",
+    "94affd38019298a5:1",
+    "94affd38019298a5:2"
+   ],
+   "prompt_chars": 4889
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 102.4,
+   "ids": [
+    "a8d98c6d0c589a25:0",
+    "a8d98c6d0c589a25:1",
+    "a8d98c6d0c589a25:2",
+    "a8d98c6d0c589a25:3",
+    "a8d98c6d0c589a25:4"
+   ],
+   "prompt_chars": 5174
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 163.4,
+   "ids": [
+    "56e9ec0d67030444:0",
+    "56e9ec0d67030444:1"
+   ],
+   "prompt_chars": 4096
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 122.8,
+   "ids": [
+    "de9ee374c48d8d82:4",
+    "de9ee374c48d8d82:11",
+    "de9ee374c48d8d82:12",
+    "de9ee374c48d8d82:25",
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 21807
+  },
+  {
+   "answered": false,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual",
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 81.2,
+   "ids": [
+    "108daa44c7343cd7:6",
+    "108daa44c7343cd7:7",
+    "108daa44c7343cd7:17",
+    "108daa44c7343cd7:18",
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 16581
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"a9430cb8fe723c02:4\",\n      \"match\": \"item\",\n      \"line_start\": 30,\n      \"line_end\": 30,\n      \"evidence_quote\": \"A. Approval of a resolution recognizing Sharon Aldenderfer’s retirement, and any appropriate action. Human Resources\",\n      \"short_title\": \"Sharon Aldenderfer Retirement\",\n      \"standard_title\": \"Sharon Aldenderfer Retirement Recognition\"\n    },\n    {\n      \"id\": \"a9430cb8fe723c02:10\",\n      \"match\": \"item\",\n      \"line_start\": 79,\n      \"line_end\": 79,\n      \"evidence_quote\": \"B. APPROVAL TO RESCIND AND REPEAL the October 20, 2026 Denton County Commissioners Court Order No. 26-0835, and APPROVAL of all matters incident and related to the issuance and sale of \\\"Denton County, Texas, Tax Notes, Series 2026,\\\" including the adoption of an order authorizing the issuance of such notes, establishing parameters for the sale and issuance of such notes, delegating certain matters to an authorized official of the County, and resolving other matters incident and related thereto.  County Auditor\",\n      \"short_title\": \"2026 Tax Notes\",\n      \"standard_title\": \"Issuance and Sale of 2026 Tax Notes\"\n    },\n    {\n      \"id\": \"a9430cb8fe723c02:11\",\n      \"match\": \"item\",\n      \"line_start\": 87,\n      \"line_end\": 87,\n      \"evidence_quote\": \"A. Approval of specifications and authority to advertise for CSP #26-2928, Preservation and Restoration of the Courthouse-on-the-Square; and appointment of evaluation committee to include Chris Matheson, Facility Division Manager, Public Facilities; Alec Zavodny, Construction Coordinator, Construction Management; and Peggy Riddle, Director of Office of History and Culture; and any appropriate action.\",\n      \"short_title\": \"Courthouse-on-the-Square Restoration\",\n      \"standard_title\": \"Preservation and Restoration of the Courthouse-on-the-Square\"\n    },\n    {\n      \"id\": \"a9430cb8fe723c02:13\",\n      \"match\": \"item\",\n      \"line_start\": 99,\n      \"line_end\": 99,\n      \"evidence_quote\": \"C. Approval of purchase of computers and related computer equipment for Denton County’s ongoing FY2027 hardware refresh project from Dell Marketing, LP, in the amount of $877,902, through the Texas Department of Information Resources (DIR) Cooperative Contract #DIR-CPO-5792; and any appropriate action.\",\n      \"short_title\": \"FY2027 Computer Hardware Refresh\",\n      \"standard_title\": \"FY2027 Computer Hardware Refresh Project\"\n    },\n    {\n      \"id\": \"a9430cb8fe723c02:15\",\n      \"match\": \"item\",\n      \"line_start\": 111,\n      \"line_end\": 111,\n      \"evidence_quote\": \"E. Approval of Laserfiche Subscription Expansion Orders, designated as Addendums 17, 18, and 19, to Master Services Agreement (MSA) No. 25824 with MCCi, LLC, in the total amount of $153,560.95, through Texas Department of Information Resources (DIR) contract #DIR-CPO-5332 and BuyBoard contract #716-23; and any appropriate action.\",\n      \"short_title\": \"Laserfiche Subscription Expansion\",\n      \"standard_title\": \"Laserfiche Subscription Expansion Orders\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 5804,
+   "completion_tokens": 917,
+   "route_errors": [],
+   "seconds": 55.6,
+   "ids": [
+    "a9430cb8fe723c02:4",
+    "a9430cb8fe723c02:10",
+    "a9430cb8fe723c02:11",
+    "a9430cb8fe723c02:13",
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 20448
+  },
+  {
+   "answered": true,
+   "content": " {\n  \"chapters\": [\n    {\n      \"id\": \"251d59dbae31de0e:4\",\n      \"match\": \"item\",\n      \"line_start\": 30,\n      \"line_end\": 30,\n      \"evidence_quote\": \"A. Approval of a proclamation recognizing October 24, 2026, as World Polio Day and any appropriate action.  County Judge\",\n      \"short_title\": \"World Polio Day\",\n      \"standard_title\": \"World Polio Day Proclamation\"\n    },\n    {\n      \"id\": \"251d59dbae31de0e:5\",\n      \"match\": \"item\",\n      \"line_start\": 34,\n      \"line_end\": 34,\n      \"evidence_quote\": \"B. Approval of a proclamation recognizing the ten-year anniversary of the Denton County Drug Treatment Court, and any appropriate action.  County Judge\",\n      \"short_title\": \"Drug Treatment Court\",\n      \"standard_title\": \"Denton County Drug Treatment Court 10th Anniversary Proclamation\"\n    },\n    {\n      \"id\": \"251d59dbae31de0e:6\",\n      \"match\": \"item\",\n      \"line_start\": 40,\n      \"line_end\": 40,\n      \"evidence_quote\": \"A. Approval of the expansion of Denton County Adult Drug Treatment Court to include a second docket in the 211th District Court, and any appropriate action.  211th and 462nd District Courts/Adult Drug Courts\",\n      \"short_title\": \"Adult Drug Treatment Court\",\n      \"standard_title\": \"Denton County Adult Drug Treatment Court Expansion\"\n    },\n    {\n      \"id\": \"251d59dbae31de0e:13\",\n      \"match\": \"item\",\n      \"line_start\": 98,\n      \"line_end\": 98,\n      \"evidence_quote\": \"G. Approval of participation in the City of Oak Point Tax Increment Reinvestment Zone Number One, and any appropriate action. Commissioner Precinct 1\",\n      \"short_title\": \"Oak Point TIRZ #1\",\n      \"standard_title\": \"City of Oak Point Tax Increment Reinvestment Zone Number One\"\n    },\n    {\n      \"id\": \"251d59dbae31de0e:16\",\n      \"match\": \"item\",\n      \"line_start\": 116,\n      \"line_end\": 116,\n      \"evidence_quote\": \"H. Approval of Request to Approve Resolution Authorizing the Denton County Housing Finance Corporation to Assign 2026 Single-Family Private Activity Bond Volume Cap to the Texas Department of Housing and Community Affairs, and any appropriate action.  County Judge\",\n      \"short_title\": \"Housing Finance Corporation\",\n      \"standard_title\": \"Denton County Housing Finance Corporation Bond Volume Cap Assignment\"\n    }\n  ]\n}",
+   "route_id": "gemma_4_31b_primary",
+   "upstream_model": "gemma-4-31b-it",
+   "prompt_tokens": 6592,
+   "completion_tokens": 695,
+   "route_errors": [
+    "ServiceUnavailableError: litellm.ServiceUnavailableError: GeminiException - {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usual"
+   ],
+   "seconds": 93.8,
+   "ids": [
+    "251d59dbae31de0e:4",
+    "251d59dbae31de0e:5",
+    "251d59dbae31de0e:6",
+    "251d59dbae31de0e:13",
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 23031
+  }
+ ]
+}

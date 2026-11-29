@@ -1,0 +1,24 @@
+{
+ "round": "r2-pinned",
+ "key": {
+  "bb3b621d230b9812:10|5b2b1260": [
+   "provider"
+  ],
+  "bb3b621d230b9812:10|718ca127": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "bb3b621d230b9812:10|e8fc4b79": [
+   "d|particle-ai/particle-1"
+  ],
+  "bb3b621d230b9812:10|b302f94a": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "997bce026fa0627f:2|56054434": [
+   "provider"
+  ],
+  "997bce026fa0627f:2|037eb979": [
+   "d|z-ai/glm-5.3-flash",
+   "d|particle-ai/particle-1"
+  ]
+ }
+}

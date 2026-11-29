@@ -1,0 +1,1923 @@
+{
+ "meta": {
+  "round": "r1",
+  "items": 30,
+  "cell_usage": {
+   "b|particle-ai/particle-1": 28,
+   "c|particle-ai/particle-1": 8,
+   "d|particle-ai/particle-1": 28
+  }
+ },
+ "items": [
+  {
+   "id": "bb3b621d230b9812-10",
+   "chapter": "bb3b621d230b9812:10",
+   "position_in_round": 0,
+   "meeting": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing (fort-worth-tx, 2011-07-22)",
+   "position": "11 of 19",
+   "provider_title": "4) COA11-78 1615 6th Avenue; Zoned A-5 / HC Applicant/Agent: Meg & Jon Carney / Lyall Harrison Fairmount",
+   "previous": "3) COA11-77 1416 E Terrell Avenue; Zoned A-5 / HC Applicant/Agent: Juana Emilia Ramirez/ City of Fort Worth Code Compliance Terrell Heights",
+   "next": "5) COA11-79 5413 Cox Street; Zoned A-7.5 / HC Applicant/Agent: Johnny B. Nickerson Stop Six: Sunrise Edition",
+   "excerpt_start": 87,
+   "excerpt": [
+    "3)",
+    "COA11-77  1416 E Terrell Avenue; Zoned A-5 / HC",
+    "Applicant/Agent: Juana Emilia Ramirez/ City of Fort Worth Code",
+    "Compliance",
+    "Terrell Heights",
+    "4)",
+    "COA11-78  1615 6th Avenue; Zoned A-5 / HC",
+    "Applicant/Agent: Meg & Jon Carney / Lyall Harrison",
+    "Fairmount",
+    "1.",
+    "(1) paired rooftop solar panel with roof sensors",
+    "5)",
+    "COA11-79  5413 Cox Street; Zoned A-7.5 / HC",
+    "Applicant/Agent: Johnny B. Nickerson",
+    "Stop Six: Sunrise Edition",
+    "6)",
+    "COA11-80  TAX11-21",
+    "1314 Alston Avenue; NS-T4 / HC",
+    "Applicant/Agent: Joe Bialek",
+    "Fairmount",
+    "1.",
+    "Add (1) door opening on the north elevation with wood door",
+    "2.",
+    "Add a 9’ x 60’ wood deck with railing and stairs and pergola supported by square supports",
+    "3.",
+    "A waiver from the Fairmount Historic District standards and guidelines for the use of a Lexan-type covering over the proposed pergola",
+    "7)",
+    "COA11-81  1820 Washington Avenue; Zoned B / HC",
+    "Applicant/Agent: Casement Homes / Mark Curtiss",
+    "Fairmount",
+    "1."
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "51b77c5e",
+     "standard": "4) COA11-78 1615 6th Avenue; Zoned A-5 / HC Applicant/Agent: Meg & Jon Carney / Lyall Harrison Fairmount",
+     "short": "4) COA11-78 1615 6th Avenue; Zoned A-5 / HC Applicant/Agent: Meg & Jon Carney / Lyall Harrison Fairmount"
+    },
+    {
+     "key": "77cf2173",
+     "standard": "New Case - COA11-78 1615 6th Avenue",
+     "short": "New Case - COA11-78 1615 6th Avenue"
+    },
+    {
+     "key": "87d01887",
+     "standard": "COA11-78 solar panel at 1615 6th Avenue",
+     "short": "1615 6th Avenue Solar Panel"
+    },
+    {
+     "key": "9e726093",
+     "standard": "Certificate of Appropriateness COA11-78 for 1615 6th Avenue",
+     "short": "COA11-78: 1615 6th Avenue"
+    }
+   ]
+  },
+  {
+   "id": "997bce026fa0627f-2",
+   "chapter": "997bce026fa0627f:2",
+   "position_in_round": 1,
+   "meeting": "Zero Waste Advisory Commission (austin-tx-zero-waste-advisory-commission, 2012-10-10)",
+   "position": "3 of 14",
+   "provider_title": "Item 3A",
+   "previous": "Item 2",
+   "next": "Item 3B",
+   "excerpt_start": 21,
+   "excerpt": [
+    "The first four speakers signed up prior to the meeting being called to order will each be allowed a ",
+    "three‐minute allotment to address their concerns regarding items not posted on the agenda. ",
+    " ",
+    "2. APPROVAL OF AUGUST REGULAR MEETING MINUTES ",
+    " ",
+    "3. NEW BUSINESS ",
+    "a. Discussion and Action ‐ Election of Officers ",
+    "b. Discussion and Action ‐ Dirty MRF Resolution ",
+    "c. Discussion and Action ‐ Residential Waste Disposal Resolution ",
+    "d. Discussion and Action ‐ Toter Incorporated (Carts)   ",
+    "e. Discussion and Action ‐ A‐1 Service ",
+    "f. Discussion and Action ‐ Truck",
+    " Purchase Request ",
+    "g. Discussion and Action ‐ Single Use Bag Rules ",
+    "h. Discussion and Action ‐ Single Use Bag Education/Outreach Contract ",
+    "i. Discussion and Action ‐ URO Outreach Contract  ",
+    "j. Discussion and Action ‐ URO Decal Contract  ",
+    "k. Discussion and Action ‐ URO Quick Service  ",
+    " ",
+    "4. STAFF BRIEFINGS ",
+    "a. Director’s Report ",
+    "Master Plan Activities, MRF, Waste‐to‐Energy, Council Items, Staffing, Performances Measures, ",
+    "and Statistical Reports ",
+    " ",
+    "5. FUTURE AGENDA ITEMS ",
+    "9 Zones Report ‐ November ",
+    "Routing Efficiencies ‐ December ",
+    "Food Trailer Recycling ‐ January ",
+    " ",
+    "ADJOURNMENT ",
+    " "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "15dfff06",
+     "standard": "Election of Officers",
+     "short": "Election of Officers"
+    },
+    {
+     "key": "f83b0859",
+     "standard": "Item 3A",
+     "short": "Item 3A"
+    }
+   ]
+  },
+  {
+   "id": "997bce026fa0627f-3",
+   "chapter": "997bce026fa0627f:3",
+   "position_in_round": 2,
+   "meeting": "Zero Waste Advisory Commission (austin-tx-zero-waste-advisory-commission, 2012-10-10)",
+   "position": "4 of 14",
+   "provider_title": "Item 3B",
+   "previous": "Item 3A",
+   "next": "Item 3C",
+   "excerpt_start": 22,
+   "excerpt": [
+    "three‐minute allotment to address their concerns regarding items not posted on the agenda. ",
+    " ",
+    "2. APPROVAL OF AUGUST REGULAR MEETING MINUTES ",
+    " ",
+    "3. NEW BUSINESS ",
+    "a. Discussion and Action ‐ Election of Officers ",
+    "b. Discussion and Action ‐ Dirty MRF Resolution ",
+    "c. Discussion and Action ‐ Residential Waste Disposal Resolution ",
+    "d. Discussion and Action ‐ Toter Incorporated (Carts)   ",
+    "e. Discussion and Action ‐ A‐1 Service ",
+    "f. Discussion and Action ‐ Truck",
+    " Purchase Request ",
+    "g. Discussion and Action ‐ Single Use Bag Rules ",
+    "h. Discussion and Action ‐ Single Use Bag Education/Outreach Contract ",
+    "i. Discussion and Action ‐ URO Outreach Contract  ",
+    "j. Discussion and Action ‐ URO Decal Contract  ",
+    "k. Discussion and Action ‐ URO Quick Service  ",
+    " ",
+    "4. STAFF BRIEFINGS ",
+    "a. Director’s Report ",
+    "Master Plan Activities, MRF, Waste‐to‐Energy, Council Items, Staffing, Performances Measures, ",
+    "and Statistical Reports ",
+    " ",
+    "5. FUTURE AGENDA ITEMS ",
+    "9 Zones Report ‐ November ",
+    "Routing Efficiencies ‐ December ",
+    "Food Trailer Recycling ‐ January ",
+    " ",
+    "ADJOURNMENT ",
+    " "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "0aee6f7d",
+     "standard": "Dirty MRF Resolution",
+     "short": "Dirty MRF Resolution"
+    },
+    {
+     "key": "88e0fa70",
+     "standard": "Dirty Materials Recovery Facility Resolution",
+     "short": "Dirty Materials Recovery Facility"
+    },
+    {
+     "key": "fbe18477",
+     "standard": "Item 3B",
+     "short": "Item 3B"
+    }
+   ]
+  },
+  {
+   "id": "997bce026fa0627f-4",
+   "chapter": "997bce026fa0627f:4",
+   "position_in_round": 3,
+   "meeting": "Zero Waste Advisory Commission (austin-tx-zero-waste-advisory-commission, 2012-10-10)",
+   "position": "5 of 14",
+   "provider_title": "Item 3C",
+   "previous": "Item 3B",
+   "next": "Item 3D",
+   "excerpt_start": 23,
+   "excerpt": [
+    " ",
+    "2. APPROVAL OF AUGUST REGULAR MEETING MINUTES ",
+    " ",
+    "3. NEW BUSINESS ",
+    "a. Discussion and Action ‐ Election of Officers ",
+    "b. Discussion and Action ‐ Dirty MRF Resolution ",
+    "c. Discussion and Action ‐ Residential Waste Disposal Resolution ",
+    "d. Discussion and Action ‐ Toter Incorporated (Carts)   ",
+    "e. Discussion and Action ‐ A‐1 Service ",
+    "f. Discussion and Action ‐ Truck",
+    " Purchase Request ",
+    "g. Discussion and Action ‐ Single Use Bag Rules ",
+    "h. Discussion and Action ‐ Single Use Bag Education/Outreach Contract ",
+    "i. Discussion and Action ‐ URO Outreach Contract  ",
+    "j. Discussion and Action ‐ URO Decal Contract  ",
+    "k. Discussion and Action ‐ URO Quick Service  ",
+    " ",
+    "4. STAFF BRIEFINGS ",
+    "a. Director’s Report ",
+    "Master Plan Activities, MRF, Waste‐to‐Energy, Council Items, Staffing, Performances Measures, ",
+    "and Statistical Reports ",
+    " ",
+    "5. FUTURE AGENDA ITEMS ",
+    "9 Zones Report ‐ November ",
+    "Routing Efficiencies ‐ December ",
+    "Food Trailer Recycling ‐ January ",
+    " ",
+    "ADJOURNMENT ",
+    " "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "5741ea35",
+     "standard": "Residential Waste Disposal Resolution",
+     "short": "Residential Waste Disposal"
+    },
+    {
+     "key": "8392543c",
+     "standard": "Item 3C",
+     "short": "Item 3C"
+    }
+   ]
+  },
+  {
+   "id": "252c2597998bb230-4",
+   "chapter": "252c2597998bb230:4",
+   "position_in_round": 4,
+   "meeting": "City Council Briefings (dallas-tx-ad-hoc-committee-on-administrative-affairs, 2015-06-17)",
+   "position": "5 of 61",
+   "provider_title": "Addendum Item 16",
+   "previous": "Items for Deferral (Part 1 of 2)",
+   "next": "Consent Agenda",
+   "excerpt_start": 8,
+   "excerpt": [
+    "9:00 A. M. ",
+    "Invocation and Pledge of Allegiance (Council Chambers) ",
+    "Agenda Item/Open Microphone Speakers ",
+    "VOTING AGENDA ",
+    "1. Approval of Minutes of the June 3, 2015 City Council Meeting ",
+    "CONSENT AGENDA ",
+    "Business Development & Procurement Services ",
+    "2. Authorize a service contract to replace twenty-one interior scoreboards for Park & ",
+    "Recreation - Nevco, Inc., lowest responsible bidder of seven - Not to exceed $73,100 -",
+    "Financing: Park and Recreation Program Funds ",
+    "3. Authorize a service contract for the purchase and installation of two variable frequency ",
+    "drive assemblies - Winston Electric, Inc. dba Acme Electric Company, lowest ",
+    "responsible bidder of two - Not to exceed $91,818 - Financing: Water Utilities Current ",
+    "Funds ",
+    "4. Authorize a service contract for the purchase and installation of gymnasium bleachers ",
+    "at six recreation centers - John F. Clark Company, Inc. through the Texas Association ",
+    "of School Boards (Buyboard) - Not to exceed $168,069 - Financing: Current Funds ",
+    "($70,264) and Park and Recreation Program Funds ($97,805) ",
+    "",
+    "June 17, 2015 2 ",
+    "CONSENT AGENDA (Continued) ",
+    "Business Development & Procurement Services (Continued) ",
+    "5. Authorize a service contract for the purchase and installation of library furniture and ",
+    "shelving for Fretz Park Branch Library - Krueger International dba KI through the Texas ",
+    "Multiple Award Schedule in the amount of $164,065 and Library Interiors of Texas, LLC ",
+    "through the Texas Association of School Boards (BuyBoard) in the amount of $118,503 ",
+    "- Total not to exceed $282,568 - Financing: 2006 Bond Funds ",
+    "6. Authorize a two-year service contract for grounds maintenance services for library ",
+    "facilities - JBa Land Management, LLC, lowest responsible bidder of three - Not to ",
+    "exceed $524,260 - Financing: Current Funds (subject to annual appropriations) ",
+    "7. Authorize a three-year service contract for the maintenance and repair of fuel pumps, ",
+    "dispensing equipment, lines and fuel tanks - United Safeguard Pump Services, Ltd. dba ",
+    "United Pump Supply, lowest responsible bidder of three - Not to exceed $1,784,565 -",
+    "Financing: Current Funds ($1,134,205), 2006 Bond Funds ($562,720), Aviation Current ",
+    "Funds ($61,743), Water Utilities Current Funds ($19,565) and Stormwater Drainage ",
+    "Management Current Funds ($6,332) (subject to annual appropriations) ",
+    "8. Authorize a three-year service contract to recycle concrete rubble material to be utilized ",
+    "citywide - Big City Crushed Concrete in the amount of $1,538,750 and TBK Materials, ",
+    "LLC in the amount of $601,750, lowest responsible bidders of two - Total not to exceed ",
+    "$2,140,500 - Financing: Current Funds ($1,149,875), Stormwater Drainage ",
+    "Management Current Funds ($858,375) and Aviation Current Funds ($132,250) (subject ",
+    "to annual appropriations) ",
+    "9. Authorize a three-year service contract for grounds maintenance services for medians, ",
+    "rights-of-way, vacant lots and residential properties - Good Earth Corporation in the ",
+    "amount of $8,410,020 and T. Smith’s Lawn Service in the amount of $1,664,175, lowest ",
+    "responsible bidders of seven - Total not to exceed $10,074,195 - Financing: Current ",
+    "Funds ($9,794,720) and Stormwater Drainage Management Current Funds ($279,475) ",
+    "(subject to annual appropriations) ",
+    "10. Authorize a three-year service contract for inspection and maintenance of fire ",
+    "extinguishers and sprinkler systems for City departments - Total Fire & Safety, Inc. in ",
+    "the amount of $2,474,058 and Eagle Fire Extinguisher Co., Inc. in the amount of ",
+    "$1,746,257, lowest responsible bidders of three - Total not to exceed $4,220,315 -",
+    "Financing: Current Funds ($1,167,183), Convention and Event Services Current Funds ",
+    "($2,452,296), Aviation Current Funds ($298,240), Water Utilities Current Funds ",
+    "($281,131) and Stormwater Drainage Management Current Funds ($21,465) (subject to ",
+    "annual appropriations) ",
+    "11.  Authorize a five-year service contract to provide janitorial services for the Fire-Rescue ",
+    "Dolphin Road Facility and the Oak Cliff Municipal Center - Oriental Building Services, ",
+    "Inc. in the amount of $662,448 and Global Building Maintenance in the amount of ",
+    "$173,386, lowest responsible bidders of seven - Total not to exceed $835,834 -",
+    "Financing: Current Funds (subject to annual appropriations) ",
+    "",
+    "June 17, 2015 3 ",
+    "CONSENT AGENDA (Continued) ",
+    "Business Development & Procurement Services (Continued) ",
+    "12. Authorize the purchase of one thermoplastic pavement marking detail truck for Street ",
+    "Services - M-B Companies, Inc., lowest responsible bidder of six - Not to exceed ",
+    "$192,458 - Financing: Current Funds ",
+    "13. Authorize a three-year master agreement for traffic signal control equipment and ",
+    "cabinets to be used by Street Services - Brown Traffic Products, Inc., lowest ",
+    "responsible bidder of five - Not to exceed $4,418,925 - Financing: Current Funds ",
+    "14. Authorize a five-year master agreement for the purchase of enterprise servers - Hewlett ",
+    "Packard Company through the Department of Information Resources, State of Texas ",
+    "Cooperative - Not to exceed $2,499,998 - Financing: Current Funds ",
+    "15. Authorize a five-year master agreement for office supplies - Office Depot, Inc. through ",
+    "Public Sourcing Solutions - Not to exceed $5,625,143 - Financing: Current Funds ",
+    "City Attorney's Office ",
+    "16. Authorize a professional services contract with the law firm of DLA Piper LLP (US) to ",
+    "provide expert advice regarding complex issues relating to the Dallas Police and Fire ",
+    "Pension System - Not to exceed $110,000 - Financing: Current Funds ",
+    "Civil Service ",
+    "17. Authorize an amendment to Rule IX, Section 2 (A) (REGISTER OF ELIGIBLES) of the ",
+    "Civil Service Board Code of Rules and Regulations to allow all qualified candidates to ",
+    "remain on register of eligibles for six months, unless otherwise stated - Financing: No ",
+    "cost consideration to the City ",
+    "Communication and Information Services ",
+    "18. Authorize an acquisition contract to upgrade the City’s Symantec E-Discovery Platform ",
+    "system with TEQSYS, Inc., through the Department of Information Resources, State of ",
+    "Texas Cooperative - Not to exceed $418,875 - Financing: Current Funds ($10,090) and ",
+    "Municipal Lease Agreement Funds ($408,785) "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "af1e0fa3",
+     "standard": "Addendum Item 16",
+     "short": "Addendum Item 16"
+    }
+   ]
+  },
+  {
+   "id": "252c2597998bb230-9",
+   "chapter": "252c2597998bb230:9",
+   "position_in_round": 5,
+   "meeting": "City Council Briefings (dallas-tx-ad-hoc-committee-on-administrative-affairs, 2015-06-17)",
+   "position": "10 of 61",
+   "provider_title": "Item 16",
+   "previous": "Item 15",
+   "next": "Item 17",
+   "excerpt_start": 79,
+   "excerpt": [
+    "14. Authorize a five-year master agreement for the purchase of enterprise servers - Hewlett ",
+    "Packard Company through the Department of Information Resources, State of Texas ",
+    "Cooperative - Not to exceed $2,499,998 - Financing: Current Funds ",
+    "15. Authorize a five-year master agreement for office supplies - Office Depot, Inc. through ",
+    "Public Sourcing Solutions - Not to exceed $5,625,143 - Financing: Current Funds ",
+    "City Attorney's Office ",
+    "16. Authorize a professional services contract with the law firm of DLA Piper LLP (US) to ",
+    "provide expert advice regarding complex issues relating to the Dallas Police and Fire ",
+    "Pension System - Not to exceed $110,000 - Financing: Current Funds ",
+    "Civil Service ",
+    "17. Authorize an amendment to Rule IX, Section 2 (A) (REGISTER OF ELIGIBLES) of the ",
+    "Civil Service Board Code of Rules and Regulations to allow all qualified candidates to ",
+    "remain on register of eligibles for six months, unless otherwise stated - Financing: No ",
+    "cost consideration to the City ",
+    "Communication and Information Services ",
+    "18. Authorize an acquisition contract to upgrade the City’s Symantec E-Discovery Platform ",
+    "system with TEQSYS, Inc., through the Department of Information Resources, State of ",
+    "Texas Cooperative - Not to exceed $418,875 - Financing: Current Funds ($10,090) and ",
+    "Municipal Lease Agreement Funds ($408,785) ",
+    "Economic Development ",
+    "19. Authorize (1) a public hearing to be held on August 12, 2015, to receive comments ",
+    "concerning the renewal and expansion of the Lake Highlands Public Improvement ",
+    "District (District), in accordance with Chapter 372 of the Texas Local Government Code, ",
+    "for the specified area of the Lake Highlands Public Improvement District area, for the ",
+    "purpose of providing supplemental public services, to be funded by assessments on ",
+    "real property and real property improvements in the District; and, at the close of the ",
+    "public hearing (2) a resolution approving creation of the District for seven years and ",
+    "approval of the District’s Service Plan for calendar years 2016-2022 - Financing: No ",
+    "cost consideration to the City ",
+    "",
+    "June 17, 2015 4 "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "3d8163f6",
+     "standard": "DLA Piper contract for Dallas Police and Fire Pension System advice",
+     "short": "Pension legal advice contract"
+    },
+    {
+     "key": "8075c84c",
+     "standard": "Item 16",
+     "short": "Item 16"
+    },
+    {
+     "key": "9998fc30",
+     "standard": "Legal advice on Dallas Police and Fire Pension System issues",
+     "short": "Police and Fire Pension legal advice"
+    }
+   ]
+  },
+  {
+   "id": "252c2597998bb230-40",
+   "chapter": "252c2597998bb230:40",
+   "position_in_round": 6,
+   "meeting": "City Council Briefings (dallas-tx-ad-hoc-committee-on-administrative-affairs, 2015-06-17)",
+   "position": "41 of 61",
+   "provider_title": "Item 52",
+   "previous": "Item 51",
+   "next": "Item 48",
+   "excerpt_start": 318,
+   "excerpt": [
+    "51.  Authorize a professional services contract with Lee Engineering, LLC, most ",
+    "advantageous proposer of sixteen, to provide specialized services for conducting a ",
+    "minimum of 140 traffic studies, including, but not limited to: traffic signal warrant studies, ",
+    "left-turn signal studies, multi-way stop warrant studies and pedestrian crossing analysis ",
+    "studies - Not to exceed $517,755 - Financing: Current Funds (subject to annual ",
+    "appropriations) ",
+    "52. Authorize a thirty-six-month traffic signal construction services agreement with Roadway ",
+    "Solutions, Inc., lowest responsible bidder of two, for the installation of traffic signals and ",
+    "other traffic-related components - Not to exceed $4,759,854 - Financing: Current Funds ",
+    "(subject to annual appropriations) ",
+    "Sustainable Development and Construction ",
+    "53. Authorize settlement in lieu of proceeding with condemnation of a tract of land ",
+    "containing approximately 54,898 square feet from Schenk Family, Ltd. located near the ",
+    "intersection of Highland and Ferguson Roads for the White Rock Hills Park Project - Not ",
+    "to exceed $191,000, increased from $535,000 ($530,000, plus closing costs and title ",
+    "expenses not to exceed $5,000) to $726,000 ($719,765, plus closing costs and title ",
+    "expenses not to exceed $6,235) - Financing: 2006 Bond Funds ",
+    "54. Authorize acquisition from Barbara H. Coffman, of approximately 589,453 square feet of ",
+    "land located in Kaufman County for the Lake Tawakoni 144-inch Pipeline Project - Not ",
+    "to exceed $216,602 ($213,952, plus closing costs and title expenses not to exceed ",
+    "$2,650) - Financing: Water Utilities Capital Construction Funds ",
+    "",
+    "June 17, 2015 10 ",
+    "CONSENT AGENDA (Continued) ",
+    "Sustainable Development and Construction (Continued) ",
+    "55. A resolution authorizing the conveyance of a drainage easement containing ",
+    "approximately 8,589 square feet of land to the City of Rowlett for the construction and ",
+    "maintenance of drainage facilities across City-owned land at Lake Ray Hubbard located ",
+    "near the intersection of Liberty Grove Road and Esquire Lane - Financing: No cost ",
+    "consideration to the City ",
+    "56. A resolution authorizing the conveyance of a wastewater easement containing "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "28f91a7a",
+     "standard": "Traffic signal construction services agreement",
+     "short": "Traffic Signal Construction"
+    },
+    {
+     "key": "66004adf",
+     "standard": "Item 52",
+     "short": "Item 52"
+    },
+    {
+     "key": "e0f7b5a4",
+     "standard": "Traffic signal construction services agreement",
+     "short": "Traffic signal construction services"
+    }
+   ]
+  },
+  {
+   "id": "de9ee374c48d8d82-11",
+   "chapter": "de9ee374c48d8d82:11",
+   "position_in_round": 7,
+   "meeting": "Commissioners Court (denton-county-tx, 2026-11-17)",
+   "position": "12 of 39",
+   "provider_title": "5. B. Approval of the Denton County District Attorney's Office Fiscal Year 2026 Equitable Sharing Agreement and Annual Certification Report for funds held under the U.S. Department of the Treasury Equitable Sharing Program, and any appropriate action. County Auditor",
+   "previous": "5. A. Approval of Bill Report. (Payments from CSCD, Community Corrections, TAIP, Sheriff's Training, Sheriff's Forfeiture, VIT Interest, and DA Forfeiture Funds are presented for recording purposes only.)",
+   "next": "6. A. Approval of Change Order #1 for the Elevator Upgrades to the Denton County Courthouse-on-the-Square in the amount of $14,921.50 and authorization to increase the purchase order to KONE issued under the Omnia Partners Cooperative Contract #EV2516; and any appropriate action.",
+   "excerpt_start": 47,
+   "excerpt": [
+    "PUBLIC HEARINGS",
+    "5.",
+    "AUDITOR/TREASURER",
+    "5.",
+    "A. Approval of Bill Report. (Payments from CSCD, Community Corrections, TAIP, Sheriff’s Training, Sheriff’s Forfeiture, VIT Interest, and DA Forfeiture Funds are presented for recording purposes only.)",
+    "5.",
+    "B. Approval of the Denton County District Attorney’s Office Fiscal Year 2026 Equitable Sharing Agreement and Annual Certification Report for funds held under the U.S. Department of the Treasury Equitable Sharing Program, and any appropriate action.  County Auditor",
+    "Attachment:",
+    "DA_Treasury_Equitable_Sharing_Agenda_Memo_FY2026",
+    "6.",
+    "PURCHASING",
+    "6.",
+    "A. Approval of Change Order #1 for the Elevator Upgrades to the Denton County Courthouse-on-the-Square in the amount of $14,921.50 and authorization to increase the purchase order to KONE issued under the Omnia Partners Cooperative Contract #EV2516; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo - Change Order #1",
+    "Attachment:",
+    "Court Docs_Change Order 1",
+    "6.",
+    "B. Approval of renewal of TechShare Juvenile Maintenance and Operations from TechShare Local Government Corporation, in the amount of $181,592, through TechShare Juvenile Resource Sharing Addendum; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo",
+    "Attachment:",
+    "Court Docs",
+    "6.",
+    "C. Approval of renewal of Indigent Defense with Microsoft Azure Hosting Service from TechShare Local Government Corporation, in the amount of $58,087, through Master Interlocal Agreement for SaaS Participation in TechShare; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo",
+    "Attachment:",
+    "Court Docs",
+    "6.",
+    "D. Approval to enter into an Agreement for the Computer Aided Dispatch and Records Management System Software as a Service (SaaS) with Mark43, in the amount of $1,332,341.01 for the first year, through the Sourcewell Cooperative Contract #030425-MR43; and any appropriate action."
+   ],
+   "backup": "AGENDA PLACEMENT MEMO \nDate:  November 10, 2026 \nTo:  Commissioners Court \nFrom:  Denton County District Attorney’s Office \nSubject:  FY2026 Treasury Equitable Sharing Agreement & Certification \nREQUESTED ACTION/RECOMMENDATION: Approval of the Denton County District \nAttorney’s Office Fiscal Year 2026 Equitable Sharing Agreement and Annual Certification \nReport for funds held under the U.S. Department of the Treasury Equitable Sharing Program, \nand any appropriate action. \nBACKGROUND: The Denton County District Attorney’s Office participates in the U.S. \nDepartment of the Treasury Equitable Sharing Program. The annual certification reports \nactivity in the Office’s federal equitable sharing funds for Fiscal Year 2026. The FY2025 \ncertification reported Treasury funds only, with no Department of Justice fund activity. \nOPERATIONS AND MAINTENANCE: N/A \nLEGAL INFORMATION: Participating agencies must complete an annual Equitable Sharing \nAgreement and Certification. The certification requires signatures from the agency head and \nan authorized governing-body official. \nFINANCIAL IMPACT: Approval of the annual certification does not itself authorize additional \nCounty expenditures or budget amendments. \nPROJECT SCHEDULE: N/A \nPRECEDING COURT ACTION: No prior Commissioners Court action for the District \nAttorney’s Office has been confirmed. ",
+   "candidates": [
+    {
+     "key": "276b39d7",
+     "standard": "5. B. Approval of the Denton County District Attorney's Office Fiscal Year 2026 Equitable Sharing Agreement and Annual Certification Report for funds held under the U.S. Department of the Treasury Equitable Sharing Program, and any appropriate action. County Auditor",
+     "short": "5. B. Approval of the Denton County District Attorney's Office Fiscal Year 2026 Equitable Sharing Agreement and Annual Certification Report for funds held under the U.S. Department of the Treasury Equitable Sharing Program, and any appropriate action. County Auditor"
+    },
+    {
+     "key": "87725d9b",
+     "standard": "District Attorney Equitable Sharing Agreement Report",
+     "short": "DA Equitable Sharing Report"
+    },
+    {
+     "key": "944e6360",
+     "standard": "District Attorney Equitable Sharing Report for FY2026",
+     "short": "DA Equitable Sharing Report"
+    },
+    {
+     "key": "bce5e57c",
+     "standard": "District Attorney FY2026 equitable sharing certification report",
+     "short": "District Attorney sharing report"
+    }
+   ]
+  },
+  {
+   "id": "de9ee374c48d8d82-12",
+   "chapter": "de9ee374c48d8d82:12",
+   "position_in_round": 8,
+   "meeting": "Commissioners Court (denton-county-tx, 2026-11-17)",
+   "position": "13 of 39",
+   "provider_title": "6. A. Approval of Change Order #1 for the Elevator Upgrades to the Denton County Courthouse-on-the-Square in the amount of $14,921.50 and authorization to increase the purchase order to KONE issued under the Omnia Partners Cooperative Contract #EV2516; and any appropriate action.",
+   "previous": "5. B. Approval of the Denton County District Attorney's Office Fiscal Year 2026 Equitable Sharing Agreement and Annual Certification Report for funds held under the U.S. Department of the Treasury Equitable Sharing Program, and any appropriate action. County Auditor",
+   "next": "6. B. Approval of renewal of TechShare Juvenile Maintenance and Operations from TechShare Local Government Corporation, in the amount of $181,592, through TechShare Juvenile Resource Sharing Addendum; and any appropriate action.",
+   "excerpt_start": 53,
+   "excerpt": [
+    "B. Approval of the Denton County District Attorney’s Office Fiscal Year 2026 Equitable Sharing Agreement and Annual Certification Report for funds held under the U.S. Department of the Treasury Equitable Sharing Program, and any appropriate action.  County Auditor",
+    "Attachment:",
+    "DA_Treasury_Equitable_Sharing_Agenda_Memo_FY2026",
+    "6.",
+    "PURCHASING",
+    "6.",
+    "A. Approval of Change Order #1 for the Elevator Upgrades to the Denton County Courthouse-on-the-Square in the amount of $14,921.50 and authorization to increase the purchase order to KONE issued under the Omnia Partners Cooperative Contract #EV2516; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo - Change Order #1",
+    "Attachment:",
+    "Court Docs_Change Order 1",
+    "6.",
+    "B. Approval of renewal of TechShare Juvenile Maintenance and Operations from TechShare Local Government Corporation, in the amount of $181,592, through TechShare Juvenile Resource Sharing Addendum; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo",
+    "Attachment:",
+    "Court Docs",
+    "6.",
+    "C. Approval of renewal of Indigent Defense with Microsoft Azure Hosting Service from TechShare Local Government Corporation, in the amount of $58,087, through Master Interlocal Agreement for SaaS Participation in TechShare; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo",
+    "Attachment:",
+    "Court Docs",
+    "6.",
+    "D. Approval to enter into an Agreement for the Computer Aided Dispatch and Records Management System Software as a Service (SaaS) with Mark43, in the amount of $1,332,341.01 for the first year, through the Sourcewell Cooperative Contract #030425-MR43; and any appropriate action.",
+    "Attachment:",
+    "Agenda Memo - CAD_RMS Software",
+    "Attachment:",
+    "Court Docs_Mark43 CAD_RMS SaaS",
+    "6.",
+    "E. Approval of the purchase of Workers’ Compensation Insurance Coverage from Texas Association of Counties (TAC) Risk Management Pool for 2027; and any appropriate action."
+   ],
+   "backup": "AGENDA PLACEMENT MEMO \n \nDATE:  November 17, 2026 \n \nTO:   Commissioners Court \n \nFROM:  Scott Arledge, Director of Purchasing \n \nSUBJECT: Elevator Upgrades – CHOS, Change Order #1 \n \nREQUESTED ACTION/RECOMMENDATION \nApproval of Change Order #1 for the Elevator Upgrades to the Denton County \nCourthouse-on-the-Square in the amount of $14,921.50 and authorization to increase \nthe purchase order to KONE issued under the Omnia Partners Cooperative Contract \n#EV2516; and any appropriate action.  \n \nBACKGROUND \nThe request for Change Order #1 includes the demolition and replacement of the LVT \nelevator flooring, along with the rebalancing of the elevator once the flooring change is \ncomplete. \n \nAll Omnia Partners contracts are competitively bid. Contract #EV2516 was awarded on \nDecember 1, 2018, for an initial six (6) year agreement through November 30, 2024, \nwith the option to renew for five (5) additional one-year periods through November 30, \n2030. \n \nOPERATIONS AND MAINTENANCE \nAll work will be completed by KONE, Inc. \n \nLEGAL INFORMATION \nDenton County has statutory authority to enter into, modify, or terminate contracts. \n \nFINANCIAL IMPACT \nChange Order #1, in the amount of $14,921.50 will result in the increase of the contract \namount total from $496,815 to $511,736.50 with funding to come from Fund 1080 PIF \nCC_90100 PR_9010 SC_90007 (Improvements) Ledger 90000 (Capital Assets). \n \nPROJECT SCHEDULE \nThis will not impact the project schedule. \n \nPRECEDING COURT ACTION \nOn July 9, 2024, Commissioners Court approved to contract with KONE, Inc. through \nthe Omnia Partners Cooperative Contract, Court Order #24-0523.  ",
+   "candidates": [
+    {
+     "key": "41489505",
+     "standard": "6. A. Approval of Change Order #1 for the Elevator Upgrades to the Denton County Courthouse-on-the-Square in the amount of $14,921.50 and authorization to increase the purchase order to KONE issued under the Omnia Partners Cooperative Contract #EV2516; and any appropriate action.",
+     "short": "6. A. Approval of Change Order #1 for the Elevator Upgrades to the Denton County Courthouse-on-the-Square in the amount of $14,921.50 and authorization to increase the purchase order to KONE issued under the Omnia Partners Cooperative Contract #EV2516; and any appropriate action."
+    },
+    {
+     "key": "78c222ec",
+     "standard": "Courthouse-on-the-Square Elevator Upgrade Change Order",
+     "short": "Elevator Upgrade Change Order"
+    },
+    {
+     "key": "c7abdb31",
+     "standard": "Change Order #1 for Courthouse-on-the-Square Elevator Upgrades",
+     "short": "Elevator Upgrades Change Order #1"
+    },
+    {
+     "key": "dd12ee4a",
+     "standard": "Elevator upgrades change order for Courthouse-on-the-Square",
+     "short": "Courthouse elevator change order"
+    }
+   ]
+  },
+  {
+   "id": "de9ee374c48d8d82-26",
+   "chapter": "de9ee374c48d8d82:26",
+   "position_in_round": 9,
+   "meeting": "Commissioners Court (denton-county-tx, 2026-11-17)",
+   "position": "27 of 39",
+   "provider_title": "12. A. Approval of the Audit Report of the Denton County Sheriff's Office Fiscal Year 2026 Chapter 59 Asset Forfeiture Report as required by Article 59 of the Texas Code of Criminal Procedure, and any appropriate action.",
+   "previous": "10. B. Approval of the request to hold a public hearing at 9:00 a.m. on December 15, 2026, for consideration of the Approval, Approval with Conditions, or Disapproval of the Westover Ranch Replat located in Commissioner Precinct 4, and any appropriate action.",
+   "next": "13. B. Approval of Mobile Device Security Policy (TS-010 v1.0), as recommended by Kevin Carr, Chief Information Officer, and any appropriate action. Technology Services",
+   "excerpt_start": 131,
+   "excerpt": [
+    "01 - Westover Ranch - Replat 11-3-2026",
+    "11.",
+    "COUNTY CLERK",
+    "12.",
+    "SHERIFF",
+    "12.",
+    "A. Approval of the Audit Report of the Denton County Sheriff’s Office Fiscal Year 2026 Chapter 59 Asset Forfeiture Report as required by Article 59 of the Texas Code of Criminal Procedure, and any appropriate action.",
+    "Attachment:",
+    "AP Memo - Asset Forfeiture Annual AG Report FY26",
+    "Attachment:",
+    "FY26 Sheriff’s Office OAG Draft Report",
+    "13.",
+    "OTHER DEPARTMENTS",
+    "13.",
+    "A. Approval of the canvass of the November 3, 2026, General Election, and any appropriate action.  Elections Administration.",
+    "Attachment:",
+    "Agenda Placement Canvass for Nov 3 2026 General Election.docx",
+    "13.",
+    "B. Approval of Mobile Device Security Policy (TS-010 v1.0), as recommended by Kevin Carr, Chief Information Officer, and any appropriate action. Technology Services",
+    "Attachment:",
+    "MobileDeviceSecurityPolicy-TS-010v10",
+    "13.",
+    "C. Approval of request to accept Bureau of Justice Assistance FY2025 Veterans Treatment Court Program Grant; Award Number 15PBJA-25-GG-03774-VTCX in the amount of $993,920, and any appropriate action.  County Criminal Court #3",
+    "Attachment:",
+    "Placement Memo - Vet Court BJA Grant Request to Accept",
+    "Attachment:",
+    "Grant Financial Impact Summary - CCC #3 - Bureau of Justice Assistance FY25",
+    "Attachment:",
+    "TO BE SIGNED - Resolution - BJA Vet Court Request to Accept",
+    "Attachment:",
+    "Pre-Acceptance Award Package_"
+   ],
+   "backup": "AGENDA PLACEMENT MEMO \n \nDate:   November 17, 2026 \n \nTo:   Commissioners Court \n \nFrom:  Mary E. Miller, Assistant DA & Counsel to the Sheriff \n \nSubject: Chapter 59 Asset Forfeiture Audit Fiscal Year 2026 \n \nREQUESTED ACTION/RECOMMENDATION: Approval of the Audit Report of the \nDenton County Sheriff’s Office Fiscal Year 2026 Chapter 59 Asset Forfeiture \nReport as required by Article 59 of the Texas Code of Criminal Procedure, and any \nappropriate action. \n \nBACKGROUND: Under Chapter 59 of the Texas Code of Criminal Procedure, the \nDenton County Sheriff’s Office is required to annually provide a Fiscal Year Chapter 59 \nAsset Forfeiture Report to account for the seizure, forfeiture, receipt and specific \nexpenditure of all seized and forfeited contraband. The Annual Report must be Audited \nand Certified by the County Auditor and the Denton County Sheriff and formally \napproved by the Commissioners Court \n \nOPERATIONS AND MAINTENANCE: N/A \nLEGAL INFORMATION: This audit is required by Texas Code of Criminal Procedure \nArticle 59.06(g)(1), which provides that all law enforcement agencies and Attorneys \nrepresenting the State who receive proceeds or property under Chapter 59 of the Texas \nCode of Criminal Procedure shall account for the seizure, forfeiture, receipt, and specific \nexpenditure of all the proceeds and property in an Audit, which is to be performed \nannually by the Commissioners Court. The annual period of the Audit is the fiscal year \nof the county and the annual period for an attorney representing the state is the state \nfiscal year. The Audit must be completed on a form provided by the Attorney General \nand must include a detailed report and explanation of all expenditures, including \nsalaries and overtime pay, officer training, investigative equipment and supplies and \nother items. Certified copies of the Audit shall be delivered by the law Enforcement \nAgency to the Attorney General not later than the 60th day after the date on which the \nannual period that is the subject of the audit ends. \nFINANCIAL IMPACT: There is no financial impact to the County budget. Proceeds awarded to \nthe Denton County Sheriff’s Office through judicial forfeiture may only be spent for law \nenforcement efforts after a budget for the expenditure of the proceeds has been formally \napproved by the Commissioners Court. \nPROJECT SCHEDULE N/A \nPRECEDING COURT ACTION The Commissioners Court approved the \nannual Audit on December 2, 2025, via CO #25-01011. \n ",
+   "candidates": [
+    {
+     "key": "51b3d879",
+     "standard": "Sheriff FY2026 Chapter 59 Asset Forfeiture Audit Report",
+     "short": "Sheriff Asset Forfeiture Audit"
+    },
+    {
+     "key": "74bfce4a",
+     "standard": "Sheriff Asset Forfeiture Audit Report",
+     "short": "Sheriff Asset Forfeiture Audit"
+    },
+    {
+     "key": "7ae7ff5c",
+     "standard": "Sheriff Office Fiscal Year 2026 Asset Forfeiture Audit",
+     "short": "Sheriff Asset Forfeiture Audit"
+    },
+    {
+     "key": "fead4368",
+     "standard": "12. A. Approval of the Audit Report of the Denton County Sheriff's Office Fiscal Year 2026 Chapter 59 Asset Forfeiture Report as required by Article 59 of the Texas Code of Criminal Procedure, and any appropriate action.",
+     "short": "12. A. Approval of the Audit Report of the Denton County Sheriff's Office Fiscal Year 2026 Chapter 59 Asset Forfeiture Report as required by Article 59 of the Texas Code of Criminal Procedure, and any appropriate action."
+    }
+   ]
+  },
+  {
+   "id": "108daa44c7343cd7-17",
+   "chapter": "108daa44c7343cd7:17",
+   "position_in_round": 10,
+   "meeting": "Commissioners Court (denton-county-tx, 2026-11-03)",
+   "position": "18 of 28",
+   "provider_title": "9. A. Approval of Amendment No. 3 on the Department of State Health Services (DSHS) Public Health Infrastructure Grant (PHIG) to redistribute the fund amount to the Budget categories without changing the contract amount, and any appropriate action.",
+   "previous": "8. A. Report from Human Resources regarding hiring actions of elected officials, presented for recording purposes only.",
+   "next": "9. B. Approval of the Health and Human Services Commission (HHSC) Women, Infants, and Children (WIC), revised notice of award for FY2027, and any appropriate action.",
+   "excerpt_start": 89,
+   "excerpt": [
+    "HUMAN RESOURCES",
+    "8.",
+    "A. Report from Human Resources regarding hiring actions of elected officials, presented for recording purposes only.",
+    "9.",
+    "HEALTH",
+    "9.",
+    "A. Approval of Amendment No. 3 on the Department of State Health Services (DSHS) Public Health Infrastructure Grant (PHIG) to redistribute the fund amount to the Budget categories without changing the contract amount, and any appropriate action.",
+    "Attachment:",
+    "PHIG Amendment No 3",
+    "Attachment:",
+    "Grant Financial Impact Summary - PH- Public Health Infrastructure Grant (PHIG) Amendment #3 11-03-2026",
+    "9.",
+    "B. Approval of the Health and Human Services Commission (HHSC) Women, Infants, and Children (WIC), revised notice of award for FY2027, and any appropriate action.",
+    "Attachment:",
+    "LA35 HHS001503400022 FY27 Initial revised NOA",
+    "Attachment:",
+    "Grant FIS  WIC Services Grant - FY27 Revised",
+    "10.",
+    "TRANSPORTATION AND DEVELOPMENT",
+    "10.",
+    "A. Consideration of the Approval, Approval with Conditions, or Disapproval of the D&J Asset Group Addition Final Plat located in Commissioner Precinct 4, and any appropriate action.",
+    "Attachment:",
+    "00 - Agenda Placement Memo (11-3-2026)",
+    "Attachment:",
+    "01 - D&J Asset Group Addition - Final Plat",
+    "10.",
+    "B. Approval of the request to hold a public hearing at 9:00 a.m. on December 1, 2026, to consider the adoption of the amended Lake Ray Roberts Land Use Ordinance as recommended by the Lake Ray Roberts Planning Commission, and any appropriate action.",
+    "Attachment:",
+    "00 - Agenda Placement Memo",
+    "Attachment:",
+    "01 - Proposed Lake Ray Roberts Land Use Ordinance"
+   ],
+   "backup": "v.1.2 \n3.1.17 1  \n \n \nDEPARTMENT OF STATE HEALTH SERVICES  \nCONTRACT NO. HHS001311500001 \nAMENDMENT NO. 3 \n \n \nThe DEPARTMENT OF STATE HEALTH SERVICES (“System Agency” or “DSHS”) and DENTON \nCOUNTY PUBLIC HEALTH (\"Grantee\"), who are collectively referred to herein as the \"P arties\" to \nthat certain Center for Health Emergency Preparedness and Response Grant Contract effective \nMarch 29, 2023  and denominated DSHS Contract No. HHS001311500001 (“Contract”), as \namended, now desire to further amend the Contract. \n \nWHEREAS, the Parties desire to redistribute funds among the Budget categories without changing \nthe Contract amount;  \n  \nWHEREAS, the Parties desire to revise SECTION IX, FEDERAL AWARD INFORMATION, of the \nContract; and \n \nWHEREAS, the Parties desire to revise the Statement of Work, Budget, Contract Affirmations, and \nUniform Terms and Conditions. \n \nNOW, THEREFORE, the Parties hereby amend and modify the Contract as follows: \n \n1. SECTION IX, FEDERAL AWARD INFORMATION, of the Contract is hereby deleted in its entirety \nand replaced with the following: \n \n     GRANTEE’S UNIQUE ENTITY IDENTIFIER IS: HDKNE4T1LXG7 \n \nFederal funding under this Grant Agreement is a subaward under the following \nfederal award. \n \nFederal Award Identification Number (FAIN): NE11OE000001 \nA. Assistance Listings Title, Number, and Dollar Amount: \n• CDC’s Collaboration with Academia to Strengthen Public Health – 93.967 – \n$221,478,327.00 \nB. Federal Award Date: 11/29/2022 \nC. Federal Award Period: 12/1/2022-11/30/2027 \nD. Name of Federal Awarding Agency: Centers for Disease Control and Prevention Office \nof Financial Resources \nE. Federal Award Project Description: Texas DSHS Strengthening Public Health \nInfrastructure, Workforce and Data Systems \nF. Awarding Official Contact Information: Lakita Reid; wtl9@cdc.gov; 770-488-2742 \nG. Total Amount of Federal Funds Awarded to System Agency: $221,478,327.00 \nH. Amount of Funds Awarded to Grantee: $520,236.00 \nI. Identification of Whether the Award is for Research and Development: No \n \nDocusign Envelope ID: 48312BBC-3275-8AA6-81B0-4E0552138CB7\nv.1.2 \n3.1.17 2  \n \n2. ATTACHMENT A.2, REVISED STATEMENT OF WORK, of the Contract is deleted in its entirety \nand replaced with ATTACHMENT A.3, REVISED STATEMENT OF WORK, which is attached to \nthis Amendment and incorporated into and made part of the Contract. \n \n3. ATTACHMENT B, BUDGET, of the Contract  is deleted in its entirety and replaced with \nATTACHMENT B.1, REVISED BUDGET, which is attached to this Amendment and incorporated \ninto and made part of the Contract. \n \n4. ATTACHMENT C.1, CONTRACT AFFIRMATIONS (V. 2.3), of the Contract  is deleted in its \nentirety and replaced with ATTACHMENT C.2, CONTRACT AFFIRMATIONS (V. 2.9), MARCH \n2026, which is attached to this Amendment and incorporated into and made part of the \nContract. \n \n5. ATTACHMENT D.1, UNIFORM TERMS AND CONDITIONS – GRANT (V. 3.3), of the Contract is \ndeleted in its entirety and replaced with ATTACHMENT D.2, UNIFORM TERMS AND \nCONDITIONS – GRANT (V. 3.5), SEPTEMBER 2024, which is attached to this Amendment and \nincorporated into and made part of the Contract. \n \n6. This Amendment No. 3 shall be effective as of the date last signed below. \n \n7. Except as amended and modified by this Amendment No. 3, all terms and conditions of the \nContract, as amended, shall remain in full force and effect.  \n \n8. Any further revisions to the Contract shall be by written agreement of the Parties. \n \n9. Each Party represents and warrants that the individual executing this Amendment No. 3 on its \nrespective behalf has full power and authority to enter into this Amendment. \n \n \n \nSIGNATURE PAGE FOLLOWS \n  \nDocusign Envelope ID: 48312BBC-3275-8AA6-81B0-4E0552138CB7\nv.1.2 \n3.1.17 3  \n \nSIGNATURE PAGE FOR AMENDMENT NO. 3 \nDSHS CONTRACT NO. HHS001311500001 \n \n \nDEPARTMENT OF STATE HEALTH SERVICES DENTON COUNTY PUBLIC HEALTH \n \nBy: ___________________________ \nName: _______________________ \nTitle: __________________",
+   "candidates": [
+    {
+     "key": "21528b9a",
+     "standard": "Department of State Health Services public health infrastructure grant amendment",
+     "short": "DSHS public health grant amendment"
+    },
+    {
+     "key": "3d020625",
+     "standard": "9. A. Approval of Amendment No. 3 on the Department of State Health Services (DSHS) Public Health Infrastructure Grant (PHIG) to redistribute the fund amount to the Budget categories without changing the contract amount, and any appropriate action.",
+     "short": "9. A. Approval of Amendment No. 3 on the Department of State Health Services (DSHS) Public Health Infrastructure Grant (PHIG) to redistribute the fund amount to the Budget categories without changing the contract amount, and any appropriate action."
+    },
+    {
+     "key": "3f951e66",
+     "standard": "Budget Amendment to Public Health Infrastructure Grant",
+     "short": "Public Health Grant Amendment"
+    },
+    {
+     "key": "68de4dc8",
+     "standard": "Public Health Infrastructure Grant budget redistribution amendment",
+     "short": "Public health grant budget revision"
+    }
+   ]
+  },
+  {
+   "id": "a9430cb8fe723c02-13",
+   "chapter": "a9430cb8fe723c02:13",
+   "position_in_round": 11,
+   "meeting": "Commissioners Court (denton-county-tx, 2026-10-27)",
+   "position": "14 of 31",
+   "provider_title": "6. C. Approval of purchase of computers and related computer equipment for Denton County's ongoing FY2027 hardware refresh project from Dell Marketing, LP, in the amount of $877,902, through the Texas Department of Information Resources (DIR) Cooperative Contract #DIR-CPO-5792; and any appropriate action.",
+   "previous": "6. B. Approval of purchase of the Attorney Justice Premier Plus (DEMS), from Axon Enterprises, Inc., in the amount of $4,191,360, over 10 years, through the Sourcewell Cooperative Contract #101223-AXN; and any appropriate action.",
+   "next": "6. D. Approval of specifications for RFSQ #26-2937, Architectural Services - Miscellaneous Facility Projects; and appointment of the Evaluation Committee to include Chris Lanzi, Construction Coordinator, Construction Management; Chris Matheson, Facility Division Manager, Public Facilities; and Brian Townley, Contract/Program Manager, Public Facilities; and any appropriate action.",
+   "excerpt_start": 93,
+   "excerpt": [
+    "B. Approval of purchase of the Attorney Justice Premier Plus (DEMS), from Axon Enterprises, Inc., in the amount of $4,191,360, over 10 years, through the Sourcewell Cooperative Contract #101223-AXN; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo",
+    "Attachment:",
+    "Court Docs",
+    "6.",
+    "C. Approval of purchase of computers and related computer equipment for Denton County’s ongoing FY2027 hardware refresh project from Dell Marketing, LP, in the amount of $877,902, through the Texas Department of Information Resources (DIR) Cooperative Contract #DIR-CPO-5792; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo",
+    "Attachment:",
+    "Court Docs",
+    "6.",
+    "D. Approval of specifications for RFSQ #26-2937, Architectural Services - Miscellaneous Facility Projects; and appointment of the Evaluation Committee to include Chris Lanzi, Construction Coordinator, Construction Management; Chris Matheson, Facility Division Manager, Public Facilities; and Brian Townley, Contract/Program Manager, Public Facilities; and any appropriate action.",
+    "Attachment:",
+    "2937_Agenda Placement Specs",
+    "Attachment:",
+    "2937_Specifications",
+    "6.",
+    "E. Approval of Laserfiche Subscription Expansion Orders, designated as Addendums 17, 18, and 19, to Master Services Agreement (MSA) No. 25824 with MCCi, LLC, in the total amount of $153,560.95, through Texas Department of Information Resources (DIR) contract #DIR-CPO-5332 and BuyBoard contract #716-23; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo",
+    "Attachment:",
+    "Court Docs",
+    "7.",
+    "BUDGET",
+    "7.",
+    "A. Report for miscellaneous equipment and software/services (presented for recording purposes only), and any appropriate action.",
+    "Attachment:",
+    "October 27, 2026",
+    "8.",
+    "HUMAN RESOURCES"
+   ],
+   "backup": "AGENDA PLACEMENT MEMO \n \nDATE:  October 27, 2026 \n \nTO:   Commissioners Court \n \nFROM:  Scott Arledge, Director of Purchasing \n \nSUBJECT: Dell Computer Refresh Continued, Cooperative Contract \n \n \nREQUESTED ACTION/RECOMMENDATION  \nApproval of purchase of computers and related computer equipment for Denton \nCounty’s ongoing FY2027 hardware refresh project from Dell Marketing, LP, in the \namount of $877,902, through the Texas Department of Information Resources (DIR) \nCooperative Contract #DIR-CPO-5792; and any appropriate action.   \n \nBACKGROUND \nThis purchase includes Dell branded computers and related computer equipment to \nupgrade departmental technology across the County. The hardware refresh project is \ncompleted on an annual basis, over multiple purchases, to ensure continuity of \nequipment and service. Dell brand products are used county wide. \n \nAll Texas Department of Information Resources contracts are competitively bid. \nContract #DIR-CPO-5792 was awarded on April 4, 2025, and expires April 4, 2030. \n \nOPERATIONS AND MAINTENANCE \nThe Department of Technology Services will manage the project.  \n \nLEGAL INFORMATION \nThe purchase is allowed through 271.102 of the Local Government Code.  \n \nFINANCIAL IMPACT \nThe value of this purchase is $877,902 with funding to come from budget Fund 1001 / \nCC 10300 / SC 42021 / PR 1090 (Technology Equipment / County-Wide Technology) \n \nPROJECT SCHEDULE \nUpon approval from Commissioners Court, a purchase order will be issued. \n \nPRECEDING COURT ACTION \nN/A ",
+   "candidates": [
+    {
+     "key": "1692b6e6",
+     "standard": "Dell Computers for Ongoing FY2027 Hardware Refresh Project",
+     "short": "Dell Computers for FY2027 Refresh"
+    },
+    {
+     "key": "377c9b85",
+     "standard": "Dell Computers and Equipment for FY2027 Hardware Refresh",
+     "short": "FY2027 Computer Hardware Refresh"
+    },
+    {
+     "key": "59b5b6ed",
+     "standard": "6. C. Approval of purchase of computers and related computer equipment for Denton County's ongoing FY2027 hardware refresh project from Dell Marketing, LP, in the amount of $877,902, through the Texas Department of Information Resources (DIR) Cooperative Contract #DIR-CPO-5792; and any appropriate action.",
+     "short": "6. C. Approval of purchase of computers and related computer equipment for Denton County's ongoing FY2027 hardware refresh project from Dell Marketing, LP, in the amount of $877,902, through the Texas Department of Information Resources (DIR) Cooperative Contract #DIR-CPO-5792; and any appropriate action."
+    },
+    {
+     "key": "eb146b87",
+     "standard": "Buying Computers for FY2027 Hardware Refresh",
+     "short": "FY2027 Computer Hardware Refresh"
+    }
+   ]
+  },
+  {
+   "id": "108daa44c7343cd7-7",
+   "chapter": "108daa44c7343cd7:7",
+   "position_in_round": 12,
+   "meeting": "Commissioners Court (denton-county-tx, 2026-11-03)",
+   "position": "8 of 28",
+   "provider_title": "4. A. 9:00 A.M. PUBIC HEARING to discuss, consider, and take action on setting an amended rate for Fiscal Year 2027 for the Local Provider Participation Fund mandatory payment to be imposed exclusively and separately on net patient revenue attributable to inpatient hospital services and on net patient revenue attributable to outpatient hospital services, and how the revenue derived from those payments is to be spent, and creation of a new LPPF bank account for the mandatory payments, and any appropriate action. County Judge",
+   "previous": "3. B. Approval of a Proclamation recognizing November as National Native American Heritage Month, and any appropriate action. County Judge.",
+   "next": "13. A. Approval of an Order Adopting a New Rule for the Administration of the Denton County Health Care Funding District Local Provider Participation Fund (LPPF); and an Order Amending the FY2027 Mandatory Payment Rate for the Denton County Health Care Provider Participation Program, and any appropriate action. County Judge",
+   "excerpt_start": 45,
+   "excerpt": [
+    "B. Approval of a Proclamation recognizing November as National Native American Heritage Month, and any appropriate action. County Judge.",
+    "Attachment:",
+    "Natl Native American Heritage Month",
+    "4.",
+    "PUBLIC HEARINGS",
+    "4.",
+    "A. 9:00 A.M. PUBIC HEARING to discuss, consider, and take action on setting an amended rate for Fiscal Year 2027 for the Local Provider Participation Fund mandatory payment to be imposed exclusively and separately on net patient revenue attributable to inpatient hospital services and on net patient revenue attributable to outpatient hospital services, and how the revenue derived from those payments is to be spent, and creation of a new LPPF bank account for the mandatory payments, and any appropriate action.  County Judge",
+    "Attachment:",
+    "LPPF PHrg Agenda Items - Denton County",
+    "Attachment:",
+    "LPPF Public Hrg Notice - Denton County",
+    "5.",
+    "AUDITOR/TREASURER",
+    "5.",
+    "A. Approval of Bill Report. (Payments from CSCD, Community Corrections, TAIP, Sheriff’s Training, Sheriff’s Forfeiture, VIT Interest, and DA Forfeiture Funds are presented for recording purposes only.)",
+    "6.",
+    "PURCHASING",
+    "6.",
+    "A. Approval to declare miscellaneous vehicles and equipment as surplus, advertise, and place in Online Auction #26-2934, to be held in November 2026; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo",
+    "Attachment:",
+    "Lot List",
+    "6.",
+    "B. Approval to dispose of miscellaneous salvage items, in compliance with Section §263.152(a)(3) of the Local Government Code for Disposition of Surplus Property; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo Disposal of Salvage Items",
+    "Attachment:",
+    "Salvage Items Auction 26-2931",
+    "6.",
+    "C. Approval of renewal of Veracode SAST, DAST, and SCA Software and Support, from GB Tech Inc., in the amount of $138,249.11, through Texas Department of Information Resources (DIR) Cooperative Contract #DIR-CPO-5687; and any appropriate action."
+   ],
+   "backup": "DENTON COUNTY COMMISSIONERS COURT \nNovember 3, 2026 \n \na. Consider and take action on an order adopting a Local Provider Participation Fund (LPPF) rule to \nrequire that Denton County LPPF mandatory payments be imposed exclusively and separately on \nnet patient revenue attributable to inpatient hospital services and on net patient revenue \nattributable to outpatient services.   \n \n \nPUBLIC HEARING \n \na. Pursuant to section 292E.101 of the Texas Health and Safety Code, the Denton County \nCommissioners Court will hold a public hearing to discuss, consider, and take action on setting \nan amended rate for the Fiscal Year 2027 for the Local Provider Participation Fund mandatory \npayments. The mandatory payments will be imposed exclusively and separately on net patient \nrevenue attributable to inpatient hospital services and on net patient revenue attributable to \noutpatient hospital services (using the most recent Medicare Cost Reports based on the  Upper \nPayment Limit methodology), how the revenue derived from those payments is to be spent, and \ncreation of a new LPPF bank account for the mandatory payments. \n \nCLOSE PUBLIC HEARING \n \na. Discussion with possible action to approve the order implementing the amended rate for the \nDenton County FY27 LPPF mandatory payments to be imposed exclusively and separately on net \npatient revenue attributable to inpatient hospital services and on net patient revenue attributable \nto outpatient hospital services  (using most recent Medicare Cost Reports based on the  Upper \nPayment Limit methodology), how the revenue derived from those payments is to be spent, and \ncreation of a new LPPF bank account for the mandatory payments.  ",
+   "candidates": [
+    {
+     "key": "30af0a86",
+     "standard": "Public hearing on FY2027 Local Provider Participation Fund rate",
+     "short": "FY2027 provider fund payment rate"
+    },
+    {
+     "key": "9bf29fa4",
+     "standard": "Public Hearing on 2027 Hospital Payment Rate and Fund Account",
+     "short": "Hospital Fund Rate Hearing"
+    },
+    {
+     "key": "cbacafe6",
+     "standard": "Public Hearing on FY2027 Local Provider Participation Fund Rate",
+     "short": "Hospital Payment Rate Hearing"
+    },
+    {
+     "key": "fb96b437",
+     "standard": "4. A. 9:00 A.M. PUBIC HEARING to discuss, consider, and take action on setting an amended rate for Fiscal Year 2027 for the Local Provider Participation Fund mandatory payment to be imposed exclusively and separately on net patient revenue attributable to inpatient hospital services and on net patient revenue attributable to outpatient hospital services, and how the revenue derived from those payments is to be spent, and creation of a new LPPF bank account for the mandatory payments, and any appropriate action. County Judge",
+     "short": "4. A. 9:00 A.M. PUBIC HEARING to discuss, consider, and take action on setting an amended rate for Fiscal Year 2027 for the Local Provider Participation Fund mandatory payment to be imposed exclusively and separately on net patient revenue attributable to inpatient hospital services and on net patient revenue attributable to outpatient hospital services, and how the revenue derived from those payments is to be spent, and creation of a new LPPF bank account for the mandatory payments, and any appropriate action. County Judge"
+    }
+   ]
+  },
+  {
+   "id": "108daa44c7343cd7-6",
+   "chapter": "108daa44c7343cd7:6",
+   "position_in_round": 13,
+   "meeting": "Commissioners Court (denton-county-tx, 2026-11-03)",
+   "position": "7 of 28",
+   "provider_title": "3. B. Approval of a Proclamation recognizing November as National Native American Heritage Month, and any appropriate action. County Judge.",
+   "previous": "3. A. Approval of the Denton County Purchasing Department's 31st Annual Achievement of Excellence in Procurement Award for 2026; and any appropriate action. Purchasing",
+   "next": "4. A. 9:00 A.M. PUBIC HEARING to discuss, consider, and take action on setting an amended rate for Fiscal Year 2027 for the Local Provider Participation Fund mandatory payment to be imposed exclusively and separately on net patient revenue attributable to inpatient hospital services and on net patient revenue attributable to outpatient hospital services, and how the revenue derived from those payments is to be spent, and creation of a new LPPF bank account for the mandatory payments, and any appropriate action. County Judge",
+   "excerpt_start": 39,
+   "excerpt": [
+    "A. Approval of the Denton County Purchasing Department’s 31st Annual Achievement of Excellence in Procurement Award for 2026; and any appropriate action.  Purchasing",
+    "Attachment:",
+    "Agenda Memo, 2026 AEP Recognition",
+    "Attachment:",
+    "2026 NPI Achievement of Excellence In Procurement® Award Results",
+    "3.",
+    "B. Approval of a Proclamation recognizing November as National Native American Heritage Month, and any appropriate action. County Judge.",
+    "Attachment:",
+    "Natl Native American Heritage Month",
+    "4.",
+    "PUBLIC HEARINGS",
+    "4.",
+    "A. 9:00 A.M. PUBIC HEARING to discuss, consider, and take action on setting an amended rate for Fiscal Year 2027 for the Local Provider Participation Fund mandatory payment to be imposed exclusively and separately on net patient revenue attributable to inpatient hospital services and on net patient revenue attributable to outpatient hospital services, and how the revenue derived from those payments is to be spent, and creation of a new LPPF bank account for the mandatory payments, and any appropriate action.  County Judge",
+    "Attachment:",
+    "LPPF PHrg Agenda Items - Denton County",
+    "Attachment:",
+    "LPPF Public Hrg Notice - Denton County",
+    "5.",
+    "AUDITOR/TREASURER",
+    "5.",
+    "A. Approval of Bill Report. (Payments from CSCD, Community Corrections, TAIP, Sheriff’s Training, Sheriff’s Forfeiture, VIT Interest, and DA Forfeiture Funds are presented for recording purposes only.)",
+    "6.",
+    "PURCHASING",
+    "6.",
+    "A. Approval to declare miscellaneous vehicles and equipment as surplus, advertise, and place in Online Auction #26-2934, to be held in November 2026; and any appropriate action.",
+    "Attachment:",
+    "Agenda Placement Memo",
+    "Attachment:",
+    "Lot List",
+    "6.",
+    "B. Approval to dispose of miscellaneous salvage items, in compliance with Section §263.152(a)(3) of the Local Government Code for Disposition of Surplus Property; and any appropriate action."
+   ],
+   "backup": "COURT PROCLAMATION  \nRecognizing November as National Native American Heritage Month \n \n \nWHEREAS, National Native American Heritage Month provides an opportunity to recognize, honor, and \ncelebrate the rich histories and diverse cultures o f our great nation that have been significantly influenced by \nAmerican Indians and Indigenous peoples; and \n \nWHEREAS, the contributions of Native American communities have enhanced the freedom, prosperity, and \ngreatness of America today; and \n \nWHEREAS, Native American customs and traditions are respected and celebrated as part of a rich legacy \nthroughout the United States; and \n \nWHEREAS, Native American Awareness Week began in 1976, and recognition was expanded by Congress \nand approved by President George Bush in August 1990, designating the month of November  as National \nAmerican Indian Heritage Month; and \n \nWHEREAS, in honor of National American Indian Heritage Month, community celeb rations and numerous \ncultural, artistic, educational, and historical activities have been planned. \n \nNOW, THEREFORE, BE IT RESOLVED, that the Denton County Commissioners Court does hereby \nrecognize the month of November as National Native American Heritage Month, and encourage all people to \nlearn from and celebrate Native American achievements, support Indigenous communities, and foster a \ngreater understanding, respect, and appreciation for the diverse cultures and traditions that shape our shared \nfuture. \n \nDONE IN OPEN COURT, this the 3rd day of November 2026, upon a motion made by \n_________________________________ and seconded by ______ __________________________ and \n_____ members of the court being present and voting “aye.”  \n \n_______________________________________ \nANDY EADS, COUNTY JUDGE \n  \n  \n______________________________________    _______________________________________  \nRYAN WILLIAMS, COMMISSIONER      KEVIN W. FALCONER, COMMISSIONER  \nPRECINCT 1          \n  \n  \n  PRECINCT 2  \n_______________________________________    _______________________________________  \nBOBBIE J. MITCHELL, COMMISSIONER    DIANNE EDMONDSON, COMMISSIONER  \nPRECINCT 3            PRECINCT 4                                                                   \n  \nATTEST:  \nJULI LUKE, County Clerk and Ex-Officio  \nClerk of the Commissioners Court of Denton County, Texas  \n  \nBY: ____________________________________  \n  \n",
+   "candidates": [
+    {
+     "key": "19c0c39b",
+     "standard": "3. B. Approval of a Proclamation recognizing November as National Native American Heritage Month, and any appropriate action. County Judge.",
+     "short": "3. B. Approval of a Proclamation recognizing November as National Native American Heritage Month, and any appropriate action. County Judge."
+    },
+    {
+     "key": "714df0d7",
+     "standard": "Proclamation recognizing November as Native American Heritage Month",
+     "short": "Native American Heritage Month"
+    },
+    {
+     "key": "95d78c4c",
+     "standard": "Proclamation for National Native American Heritage Month",
+     "short": "Native American Heritage Month"
+    },
+    {
+     "key": "c0202b64",
+     "standard": "Proclamation recognizing Native American Heritage Month",
+     "short": "Native American Heritage Month"
+    }
+   ]
+  },
+  {
+   "id": "108daa44c7343cd7-18",
+   "chapter": "108daa44c7343cd7:18",
+   "position_in_round": 14,
+   "meeting": "Commissioners Court (denton-county-tx, 2026-11-03)",
+   "position": "19 of 28",
+   "provider_title": "9. B. Approval of the Health and Human Services Commission (HHSC) Women, Infants, and Children (WIC), revised notice of award for FY2027, and any appropriate action.",
+   "previous": "9. A. Approval of Amendment No. 3 on the Department of State Health Services (DSHS) Public Health Infrastructure Grant (PHIG) to redistribute the fund amount to the Budget categories without changing the contract amount, and any appropriate action.",
+   "next": "10. A. Consideration of the Approval, Approval with Conditions, or Disapproval of the D&J Asset Group Addition Final Plat located in Commissioner Precinct 4, and any appropriate action.",
+   "excerpt_start": 95,
+   "excerpt": [
+    "A. Approval of Amendment No. 3 on the Department of State Health Services (DSHS) Public Health Infrastructure Grant (PHIG) to redistribute the fund amount to the Budget categories without changing the contract amount, and any appropriate action.",
+    "Attachment:",
+    "PHIG Amendment No 3",
+    "Attachment:",
+    "Grant Financial Impact Summary - PH- Public Health Infrastructure Grant (PHIG) Amendment #3 11-03-2026",
+    "9.",
+    "B. Approval of the Health and Human Services Commission (HHSC) Women, Infants, and Children (WIC), revised notice of award for FY2027, and any appropriate action.",
+    "Attachment:",
+    "LA35 HHS001503400022 FY27 Initial revised NOA",
+    "Attachment:",
+    "Grant FIS  WIC Services Grant - FY27 Revised",
+    "10.",
+    "TRANSPORTATION AND DEVELOPMENT",
+    "10.",
+    "A. Consideration of the Approval, Approval with Conditions, or Disapproval of the D&J Asset Group Addition Final Plat located in Commissioner Precinct 4, and any appropriate action.",
+    "Attachment:",
+    "00 - Agenda Placement Memo (11-3-2026)",
+    "Attachment:",
+    "01 - D&J Asset Group Addition - Final Plat",
+    "10.",
+    "B. Approval of the request to hold a public hearing at 9:00 a.m. on December 1, 2026, to consider the adoption of the amended Lake Ray Roberts Land Use Ordinance as recommended by the Lake Ray Roberts Planning Commission, and any appropriate action.",
+    "Attachment:",
+    "00 - Agenda Placement Memo",
+    "Attachment:",
+    "01 - Proposed Lake Ray Roberts Land Use Ordinance",
+    "Attachment:",
+    "02 - DRC Memo",
+    "10.",
+    "C. Approval of a request to hold a public hearing at 9:00 A.M. on December 1, 2026, to consider removing the fees from the Lake Ray Roberts Land Use Ordinance and placing them in the Development Services stand-alone fee schedule, and any appropriate action.",
+    "Attachment:",
+    "00 - Agenda Placement Memo"
+   ],
+   "backup": " \nP.O. Box 13247  •  Austin, Texas  78711-3247  •  512-424-6500  •  hhs.texas.gov \nOctober 16, 2026 \nFabiola Vanegas, WIC Director \nDenton County, LA#35 \nRE: Revised Notice of Award \n Health and Human Services Commission (HHSC) Women, Infants and Children (WIC) Local \nAgency Contract #HHS001503400022. \nThis is a notification of your organization’s revised FY 2027 (October 1, 2026 to September 30, \n2027) WIC Local Agency funding. Please refer to the Surplus Pages Workbook, which will be \nprovided to you via email, to identify the Federal Award Identification Number (FAIN) for this \naward. \n \nYour organization will be receiving the funding listed below: \nProject Project Contact Project Total $ \nType of Allocation \nAdmin Nutrition Education Breast-feeding \nEstimated General \nAdmin Funding* \nCharles Rotan \ncharles.rotan1@hhs.texas.gov  $2,453,960 \n \nX X X \nPeer Counselor Asia Sartor asia.sartor@hhs.texas.gov  $265,000   X \nRegistered Dietitian Stephanie Holland stephanie.holland1@hhs.texas.gov  $80,000 X X X \nLactation Services Zoe Adams zoe.adams@hhs.texas.gov  $30,000   X \nLactation Support \nCenter \nBetzabel Botello \nbetzabel.botello@hhs.texas.gov  $0   X \nDietetic Internship Alexandria Dawson alexandria.dawson@hhs.texas.gov  $0  X  \nObesity Prevention Stephanie Holland stephanie.holland1@hhs.texas.gov $37,000  X  \nBreastfeeding Initiative Anna Garcia  anna.garcia@hhs.texas.gov  $33,000   X \nSummer Nutrition \nEducation Program \nMarissa Gregurek \nmarissa.gregurek@hhs.texas.gov  $0  X  \nPage 2 \n*Actual General Administrative funding amount is accrued monthly based on Funding Formula \nRate (FFR): $15.26 per participant plus any earned incentives. \nThis notice does not relieve the agency from seeking additional approvals as \nrequired by WIC Policy. \nFor HHSC to track Local Agency expenditures, please submit a separate WIC invoice for \nreimbursement of actual allowable costs associated with each project. If the reimbursement \nrequested amount is exceeded, the invoice will be returned to the Local Agency for correction \nand resubmission. \nFor questions regarding purchase requests, please contact WICLARequests@hhs.texas.gov. \nFor questions or additional information regarding funding, please contact the assigned Project \nContact listed in the table above or email the WIC Clinic Services Financial Liaison, Tammye \nFarmer-Holloman, at tammye.farmerholloman@hhs.texas.gov. \nSincerely, \nLeigh MacLean \nLeigh MacLean, WIC Director \ncc: Andy Eads, Denton County Judge \nProject Project Contact Project Total $ \nType of Allocation \nAdmin Nutrition Education Breast-feeding \nTXIN Internet Tammye Farmer-Holloman tammye.farmerholloman@hhs.texas.gov  $4,720 X   \nImproving Participant \nExperience \nDoreen La Duca \ndoreen.laduca@hhs.texas.gov  $9,700 X   \nNutrition Education Allison McAdow allison.mcadow@hhs.texas.gov  $4,000  X  \nOther \nTammye Farmer-Holloman \ntammye.farmerholloman@hhs.texas.gov $15,900 X   \nStrategic Projects Tammye Farmer-Holloman tammye.farmerholloman@hhs.texas.gov $0 X X X \nTotal  $2,933,280    ",
+   "candidates": [
+    {
+     "key": "32b1481a",
+     "standard": "WIC Program Grant Award Notice for Fiscal Year 2027",
+     "short": "WIC Grant Award Notice, FY2027"
+    },
+    {
+     "key": "5fe96d6e",
+     "standard": "Revised WIC Notice of Award for Fiscal Year 2027",
+     "short": "Women, Infants, and Children Award"
+    },
+    {
+     "key": "9ca1d01f",
+     "standard": "9. B. Approval of the Health and Human Services Commission (HHSC) Women, Infants, and Children (WIC), revised notice of award for FY2027, and any appropriate action.",
+     "short": "9. B. Approval of the Health and Human Services Commission (HHSC) Women, Infants, and Children (WIC), revised notice of award for FY2027, and any appropriate action."
+    },
+    {
+     "key": "fcfc8c00",
+     "standard": "Women, Infants, and Children (WIC) FY2027 Award Notice",
+     "short": "WIC FY2027 Award Notice"
+    }
+   ]
+  },
+  {
+   "id": "a3f4ee581555ebda-5",
+   "chapter": "a3f4ee581555ebda:5",
+   "position_in_round": 15,
+   "meeting": "Pre-Council Meeting Pre-Council Meeting (fort-worth-tx, 2009-06-16)",
+   "position": "6 of 11",
+   "provider_title": "2. Questions Concerning Current Agenda Items - City Council Members",
+   "previous": "d. Informal Reports",
+   "next": "4. Briefing on Samaritan House Back to Work Programs and Z's Cafe - Fernando Costa, City Manager's Office and Steven Dutton, Samaritan House, President & CEO",
+   "excerpt_start": 24,
+   "excerpt": [
+    "IR 9068: American Recovery and Reinvestment Act - Weekly Update",
+    "3.",
+    "IR 9069: June 2009 - Sales Tax Update",
+    "4.",
+    "IR 9070: Vehicle Replacement M&Cs",
+    "2.",
+    "Questions Concerning Current Agenda Items - City Council Members",
+    "3.",
+    "Responses to Items Continued from a Previous Week",
+    "4.",
+    "Briefing on Samaritan House Back to Work Programs and Z’s Cafe - Fernando Costa, City Manager’s Office and Steven Dutton, Samaritan House, President & CEO",
+    "5.",
+    "Progress Report on Water Quality at Lake Como - Brian Boerner, Environmental Management Department",
+    "6.",
+    "Update on the Red Light Camera - William Verkest, Transportation and Public Works Department",
+    "7.",
+    "City Council Requests for Future Agenda Items and/or Reports",
+    "8.",
+    "Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today’s City Council Agendas"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "4ead5bb6",
+     "standard": "Questions Concerning Current Agenda Items",
+     "short": "Council Questions on Agenda"
+    },
+    {
+     "key": "5f7062a5",
+     "standard": "Council Members' Questions on Current Agenda Items",
+     "short": "Questions on Current Agenda Items"
+    },
+    {
+     "key": "a4d8a836",
+     "standard": "2. Questions Concerning Current Agenda Items - City Council Members",
+     "short": "2. Questions Concerning Current Agenda Items - City Council Members"
+    },
+    {
+     "key": "c2fe4ad4",
+     "standard": "Questions Concerning Current Agenda Items from City Council Members",
+     "short": "Questions Concerning Current Agenda Items from City Council Members"
+    }
+   ]
+  },
+  {
+   "id": "bb3b621d230b9812-18",
+   "chapter": "bb3b621d230b9812:18",
+   "position_in_round": 16,
+   "meeting": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing (fort-worth-tx, 2011-07-22)",
+   "position": "19 of 19",
+   "provider_title": "12) COA11-86 1623 Alston Avenue; C / HC Applicant/Agent: Willem DeVijlder Fairmount",
+   "previous": "11) COA11-85 TAX11-23 1906 S Henderson Street; B / HC Applicant/Agent: Tarrant Properties / Jose Villalobos Fairmount",
+   "next": "",
+   "excerpt_start": 177,
+   "excerpt": [
+    "Remove south side addition to restore original front porch footprint",
+    "3.",
+    "Replace (5) square porch posts with (5) round wood columns",
+    "4.",
+    "Obtain a waiver from the Fairmount Historic District standards and guidelines to install metal panel garage doors",
+    "12)",
+    "COA11-86  1623 Alston Avenue; C / HC",
+    "Applicant/Agent: Willem DeVijlder",
+    "Fairmount",
+    "1.",
+    "Replace wooden front porch steps with concrete steps",
+    "2.",
+    "Add brick apron and skirting around the front porch",
+    "3.",
+    "Modify existing solid brick front porch supports to tapered wood supports on brick bases",
+    "III.",
+    "ADJOURNMENT:",
+    "ADJOURNMENT:",
+    "________________",
+    "ASSISTANCE AT THE PUBLIC MEETINGS:",
+    "Fort Worth City Hall is wheelchair accessible. Persons with disabilities who plan to attend this meeting and who may need accommodations, auxiliary aids, or services such as interpreters, readers, or large print are requested to contact the City's ADA Coordinator at (817) 392-8552 or e-mail ADA@FortWorthTexas.gov at least 48 hours prior to the meeting so that appropriate arrangements can be made.  If the City does not receive notification at least 48 hours prior to the meeting, the City will make a reasonable attempt to provide the necessary accommodations.",
+    "El City Hall de la Ciudad de Fort Worth es accesible parra silla de ruedas. Se solicita a las personas con discapacidades que planean asistir a esta reunion y que necesitan acomodaciones, ayudas auxiliares o servicios tales como interpretes, lectores o impresiones con letra grande, que se comuniquen con el Coordinador de la Asociacion Americana de Discapacitados (ADA) de la Ciudad llamando al telefono  (817) 392-8552 o por correo electronico a ADA@FortWorthTexas.gov por lo menos 48 horas antes de la reunion, de modo que puedan hacerse los arreglos adecuados. Si la Municipalidad no recibe una notificacion por lo menos 48 horas antes de la reunion, esta hara un intento razonable para proporcionar las acomodaciones necesarias.",
+    "Executive Session",
+    "A closed executive session may be held with respect to any posted agenda item to enable the Commission to receive advice from legal ",
+    "counsel, pursuant to Texas Government Code, Section 551.071."
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "389aa7a6",
+     "standard": "Front porch changes at 1623 Alston Avenue",
+     "short": "1623 Alston Avenue porch changes"
+    },
+    {
+     "key": "6258410a",
+     "standard": "New Case - COA11-86 1623 Alston Avenue",
+     "short": "New Case - COA11-86 1623 Alston Avenue"
+    },
+    {
+     "key": "adbd6327",
+     "standard": "12) COA11-86 1623 Alston Avenue; C / HC Applicant/Agent: Willem DeVijlder Fairmount",
+     "short": "12) COA11-86 1623 Alston Avenue; C / HC Applicant/Agent: Willem DeVijlder Fairmount"
+    },
+    {
+     "key": "b9e984ea",
+     "standard": "1623 Alston Avenue: porch steps, brick skirting and supports",
+     "short": "1623 Alston Avenue porch changes"
+    }
+   ]
+  },
+  {
+   "id": "1c15d85a1dc9184d-11",
+   "chapter": "1c15d85a1dc9184d:11",
+   "position_in_round": 17,
+   "meeting": "Commissioners Court (travis-county-tx, 2026-06-02)",
+   "position": "12 of 13",
+   "provider_title": "1. Approve a proclamation honoring Commissioner Margaret Gómez for her extraordinary service to Travis County. (Judge Brown)",
+   "previous": "41. Receive update on IJPA County Executive Recruitment in executive session.1&3 (Commissioner Travillion)",
+   "next": "Adjourn",
+   "excerpt_start": 74,
+   "excerpt": [
+    "TRAVIS COUNTY COMMISSIONERS COURT VOTING SESSION ",
+    "TUESDAY, JUNE 2, 2026 ",
+    "Page 2 of 8 ",
+    " ",
+    "RESOLUTIONS & PROCLAMATIONS ",
+    "  ",
+    "1. Approve a proclamation honoring Commissioner Margaret Gómez for her ",
+    "extraordinary service to Travis County. (Judge Brown) ",
+    "    ",
+    "  ",
+    "AUDITOR ",
+    "  ",
+    "2. Approve payment of claims by the County Treasurer. (Judge Brown) ",
+    "    ",
+    "  ",
+    "EMERGENCY SERVICES ",
+    "  ",
+    "3. Consider and take appropriate action regarding the following: ",
+    "    ",
+    "  A. Outdoor burning in the unincorporated areas of Travis County ",
+    "  B. County response to natural disaster or other emergencies, including but ",
+    "not limited to necessary measures and actions related to Travis County’s ",
+    "response, operations, policies, emergency assistance, agreements, and ",
+    "measures necessary to preserve public health and safety and ",
+    "rehabilitation of property, and applicable orders, declarations or ",
+    "resolutions, and authorization for expenditure of funds and contracts ",
+    "related to disaster response and recovery efforts ",
+    "(Judge Brown) ",
+    "  ",
+    "HEALTH & HUMAN SERVICES ",
+    "  "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "5282f2c2",
+     "standard": "Proclamation honoring Commissioner Margaret Gómez",
+     "short": "Proclamation Honoring Gómez"
+    },
+    {
+     "key": "cdc0c4aa",
+     "standard": "Approve proclamation honoring Commissioner Margaret Gómez for her extraordinary service to Travis County",
+     "short": "Approve proclamation honoring Commissioner Margaret Gómez for her extraordinary service to Travis County"
+    },
+    {
+     "key": "d1183c06",
+     "standard": "1. Approve a proclamation honoring Commissioner Margaret Gómez for her extraordinary service to Travis County. (Judge Brown)",
+     "short": "1. Approve a proclamation honoring Commissioner Margaret Gómez for her extraordinary service to Travis County. (Judge Brown)"
+    },
+    {
+     "key": "e47caa79",
+     "standard": "Proclamation honoring Commissioner Margaret Gómez for service to Travis County",
+     "short": "Proclamation for Commissioner Gómez"
+    }
+   ]
+  },
+  {
+   "id": "fddc80c2f5479eb8-7",
+   "chapter": "fddc80c2f5479eb8:7",
+   "position_in_round": 18,
+   "meeting": "CITY COUNCIL MEETING CITY COUNCIL MEETING (fort-worth-tx, 2012-07-10)",
+   "position": "8 of 65",
+   "provider_title": "XIII. SPECIAL PRESENTATIONS, INTRODUCTIONS, ETC.",
+   "previous": "XI. CONSENT AGENDA",
+   "next": "1. Presentation of Proclamation of National Parks and Recreation Month",
+   "excerpt_start": 145,
+   "excerpt": [
+    "OCS - 1855 - Notice of Claims for Alleged Damages and/or Injuries",
+    "C.",
+    "Land – Removed from Consent Agenda for Individual Consideration",
+    "2.",
+    "M&C L-15387  - Authorize Sale of Twenty-Eight Tax-Foreclosed Properties in Accordance with Section 272.001 of the Texas Local Government Code and Section 34.05 of the Texas Property Tax Code in the Amount of $206,303.34. (COUNCIL DISTRICTS 2, 3, 5, 7 and 8)",
+    "XIII.",
+    "SPECIAL PRESENTATIONS, INTRODUCTIONS, ETC.",
+    "1.",
+    "Presentation of Proclamation of National Parks and Recreation Month",
+    "XIV.",
+    "ANNOUNCEMENTS BY CITY COUNCIL MEMBERS AND STAFF",
+    "1.",
+    "Upcoming and Recent Events",
+    "2.",
+    "Recognition of Citizens",
+    "XV.",
+    "PRESENTATIONS BY THE CITY COUNCIL",
+    "1.",
+    "Changes in Membership on Boards and Commissions",
+    "XVI.",
+    "PRESENTATIONS AND/OR COMMUNICATIONS FROM BOARDS, COMMISSIONS AND/OR CITY COUNCIL COMMITTEES",
+    "XVII.",
+    "RESOLUTIONS",
+    "1.",
+    "A Resolution Appointing Kelly Allen Gray as a Member of the Boards of Various Non-Profit Corporations Benefitting the City of Fort Worth",
+    "2.",
+    "A Resolution Appointing a Resident of the City of Fort Worth to the Board of Trustees of the Employees’ Retirement Fund of the City of Fort Worth",
+    "3.",
+    "A Resolution to Notify the Board of Trustees of the Employees’ Retirement Fund of the City of Fort Worth that the Fort Worth City Council Intends to Consider and Vote On Amendments to the Retirement Ordinance for Non-Civil Service Employees Hired Before July 1, 2011, Police Officers Hired Before January 1, 2013, and Police Officers Hired On or After January 1, 2013, That Will Reduce a Non-Accrued Benefit Provided By the Retirement System - Cost of Living Adjustments",
+    "4.",
+    "A Resolution to Notify the Board of Trustees of the Employees’ Retirement Fund of the City of Fort Worth That the Fort Worth City Council Intends to Consider and Vote On Amendments to the Retirement Ordinance for Non-Civil Service Employees Hired Before July 1, 2011, Non-Civil Service Employees Hired After July 1, 2011, Police Officers Hired Before January 1, 2013, and Police Officers Hired On or After January 1, 2013, That Will Reduce a Non-Accrued Benefit Provided By the Retirement System - Benefit Reductions"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "3e823ebb",
+     "standard": "Special Presentations and Introductions",
+     "short": "Special Presentations"
+    },
+    {
+     "key": "7e381cf1",
+     "standard": "XIII. SPECIAL PRESENTATIONS, INTRODUCTIONS, ETC.",
+     "short": "XIII. SPECIAL PRESENTATIONS, INTRODUCTIONS, ETC."
+    },
+    {
+     "key": "b41866d8",
+     "standard": "Special Presentations, Introductions, Etc.",
+     "short": "Special Presentations, Introductions"
+    },
+    {
+     "key": "ccd5ff55",
+     "standard": "Presentation of Proclamation of National Parks and Recreation Month",
+     "short": "Presentation of Proclamation of National Parks and Recreation Month"
+    }
+   ]
+  },
+  {
+   "id": "fab77c1ac37c4f14-3",
+   "chapter": "fab77c1ac37c4f14:3",
+   "position_in_round": 19,
+   "meeting": "Planning and Zoning Commission Meeting (denton-tx-agenda-committee, 2015-07-22)",
+   "position": "4 of 14",
+   "provider_title": "2. Receive a report and hold discussion on the implementation of the Travel Demand Model of the Denton roadway system, and the resulting proposed updates to the current Mobility Plan. (P.S. Arora)",
+   "previous": "1. Clarification and discussion of agenda items listed in the Regular Session agenda for this meeting, and discussion of issues not briefed in the written backup materials.",
+   "next": "1. PLEDGE OF ALLEGIANCE:",
+   "excerpt_start": 15,
+   "excerpt": [
+    "Consultation with Attorneys—Under Texas Government Code Section 551.071.",
+    "A.",
+    "Consult with and provide direction to City’s attorneys regarding legal issues and strategies associated with the current Gas Well Ordinance, and proposed Gas Well Ordinance amendment, regulation of gas well drilling and production within the City Limits and the extraterritorial jurisdiction, including: Constitutional limitations, statutory limitations upon municipal regulatory authority; statutory preemption and vested rights; impacts of federal and state law and regulations; impacts of gas well drilling upon protected uses and vice-versa; current and proposed extension to moratorium on drilling and production; other concerns about municipal regulatory authority or matters relating to enforcement of the Gas Well Ordinance, both current and proposed; settlement matters concerning gas well drilling in the City; surface development issues involving surface and mineral estates; and legal matters associated with a citizen’s initiative ordinance and pending litigation styled George P. Bush, Commissioner, Texas General Land Office v. City of Denton Texas, Cause No. 15-02058-362 currently pending in the 362nd District Court of Denton County and Texas Oil and Gas Association v. City of Denton, Cause No. 14-08933-431 currently pending in the 431st District Court of Denton County regarding hydraulic fracturing where a public discussion of these legal matters would conflict with the duty of the City’s attorneys under the Texas Disciplinary Rules of Professional Conduct of the State Bar of Texas.",
+    "1.",
+    "Clarification and discussion of agenda items listed in the Regular Session agenda for this meeting, and discussion of issues not briefed in the written backup materials.",
+    "2.",
+    "Receive a report and hold discussion on the implementation of the Travel Demand Model of the Denton roadway system, and the resulting proposed updates to the current Mobility Plan. (P.S. Arora)",
+    "1.",
+    "PLEDGE OF ALLEGIANCE:",
+    "A.",
+    "U.S. Flag",
+    "B.",
+    "Texas Flag ",
+    "      “Honor the Texas Flag – I pledge allegiance to thee, Texas one state under God, \t \tone and indivisible.”",
+    "REGULAR MEETING",
+    "NOTE:  The Planning and Zoning Commission reserves the right to adjourn into a Closed Meeting on any item on its Work Session or Regular Session agendas at any time, consistent with Chapter 551 of the Texas Government Code, as amended, including without limitation, Sections 551.071-551.086 of the Texas Open Meetings Act.",
+    "After completing the Work Session, the Planning and Zoning Commission will convene a Regular Meeting of the Planning and Zoning Commission of the City of Denton, Texas which will be held on",
+    "Wednesday, July 22, 2015 and will begin at 6:30 p.m. in the City Council Chambers at City Hall, 215 E. McKinney at which time the following items will be considered:",
+    "2.",
+    "CONSIDER APPROVAL OF THE PLANNING AND ZONING COMMISSION MINUTES FOR:",
+    "A.",
+    "June 17, 2015",
+    "B.",
+    "July 8, 2015",
+    "3.",
+    "PUBLIC HEARINGS:",
+    "A.",
+    "Hold a public hearing and consider making a recommendation to City Council regarding amending a Detailed Plan for a single family development zoned Planned Development 12 (PD-12).  The approximately 1.37 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive.  (Z15-0021, Winston Addition, Ron Menguita)",
+    "B.",
+    "Hold a public hearing and consider a Final Replat of Lots 1 through 9, Block B of the Winston Addition; being a residential replat of Tract A of the Wimbleton Village, Phase I, and being 5.89 acres out of the Gideon Walker Survey, Abstract No. 1330 and the M.E.P. & P.R.R. Survey, Abstract No. 950.  The approximately 5.89 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive and is located within a Planned Development (PD-12) zoning district.  (FR13-0032, Winston Addition, Ron Menguita)",
+    "C."
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "2a578b83",
+     "standard": "2. Receive a report and hold discussion on the implementation of the Travel Demand Model of the Denton roadway system, and the resulting proposed updates to the current Mobility Plan. (P.S. Arora)",
+     "short": "2. Receive a report and hold discussion on the implementation of the Travel Demand Model of the Denton roadway system, and the resulting proposed updates to the current Mobility Plan. (P.S. Arora)"
+    },
+    {
+     "key": "6468a84d",
+     "standard": "Report and discussion on Travel Demand Model implementation and Mobility Plan updates",
+     "short": "Report and discussion on Travel Demand Model implementation and Mobility Plan updates"
+    },
+    {
+     "key": "be70bdd3",
+     "standard": "Travel Demand Model implementation and Mobility Plan updates",
+     "short": "Travel Demand Model updates"
+    },
+    {
+     "key": "ebe5abc5",
+     "standard": "Travel Demand Model and Mobility Plan updates",
+     "short": "Travel Demand Model updates"
+    }
+   ]
+  },
+  {
+   "id": "fc9aeb11830c73f9-8",
+   "chapter": "fc9aeb11830c73f9:8",
+   "position_in_round": 20,
+   "meeting": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission (fort-worth-tx, 2010-01-11)",
+   "position": "9 of 18",
+   "provider_title": "5. TAX10-05 2104 Tremont Avenue; Zoned A-5 / HC Applicant/Agent: Jayle Baker, Jared Baker Historic Hillcrest",
+   "previous": "4. TAX10-04 1808 Fairmount Avenue; Zoned B / HC Applicant/Agent: Shawn and Melinda Audlin Fairmount",
+   "next": "6. TAX10-06 2425 N Edgewood Terrace; Zoned A-5 / HC Applicant/Agent: Laurie Alsobrook Individual",
+   "excerpt_start": 48,
+   "excerpt": [
+    "Fairmount",
+    "4.",
+    "TAX10-04  1808 Fairmount Avenue; Zoned B / HC",
+    "Applicant/Agent: Shawn and Melinda Audlin",
+    "Fairmount",
+    "5.",
+    "TAX10-05  2104 Tremont Avenue; Zoned A-5 / HC",
+    "Applicant/Agent: Jayle Baker, Jared Baker",
+    "Historic Hillcrest",
+    "6.",
+    "TAX10-06  2425 N Edgewood Terrace; Zoned A-5 / HC",
+    "Applicant/Agent: Laurie Alsobrook",
+    "Individual",
+    "7.",
+    "TAX10-07  1523 Alston Avenue; Zoned C / HC",
+    "Applicant/Agent: Nicole Dinger",
+    "Fairmount",
+    "E.",
+    "NEW CASES",
+    "1.",
+    "COA10-01  1325 6th Avenue; Zoned C / HC",
+    "Applicant/Agent: Timothy & Angela Clive",
+    "Fairmount",
+    "1)",
+    "One glass block window on the driveway side of the house",
+    "2.",
+    "COA10-02  1204 Buck Avenue; Zoned A-5 / HC",
+    "Applicant/Agent: Bruce G. and Elizabeth S. Horn",
+    "Mistletoe Heights",
+    "1)",
+    "Three concrete piers faced with brick and topped with 8\" round wooden columns."
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "66b71316",
+     "standard": "TAX10-05 for 2104 Tremont Avenue in Historic Hillcrest",
+     "short": "2104 Tremont Avenue Tax Case"
+    },
+    {
+     "key": "a7691735",
+     "standard": "Tax Case TAX10-05 - 2104 Tremont Avenue",
+     "short": "Tax Case TAX10-05 - 2104 Tremont Avenue"
+    },
+    {
+     "key": "a835abb6",
+     "standard": "5. TAX10-05 2104 Tremont Avenue; Zoned A-5 / HC Applicant/Agent: Jayle Baker, Jared Baker Historic Hillcrest",
+     "short": "5. TAX10-05 2104 Tremont Avenue; Zoned A-5 / HC Applicant/Agent: Jayle Baker, Jared Baker Historic Hillcrest"
+    },
+    {
+     "key": "ac36da84",
+     "standard": "Tax case for 2104 Tremont Avenue in Historic Hillcrest",
+     "short": "2104 Tremont Avenue tax case"
+    }
+   ]
+  },
+  {
+   "id": "6a7d36c378b3a842-5",
+   "chapter": "6a7d36c378b3a842:5",
+   "position_in_round": 21,
+   "meeting": "Zoning and Platting Commission (austin-tx-zoning-and-platting-commission, 2016-06-21)",
+   "position": "6 of 9",
+   "provider_title": "Item C1 (Part 2 of 5)",
+   "previous": "Item C1 (Part 1 of 5)",
+   "next": "Item C1 (Part 3 of 5)",
+   "excerpt_start": 50,
+   "excerpt": [
+    "Facilitator: Ivan Naranjo, 512-974-7469 ",
+    "City Attorney:  Robert Davis, 512-974-2188 ",
+    " ",
+    "   ",
+    "C. PUBLIC HEARINGS ",
+    " ",
+    "1.  Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10 ",
+    " Location: 4205 Bull Creek Road, Shoal Creek Watershed ",
+    " Owner/Applicant: ARG Bull Creek, Ltd. (Garrett Martin) ",
+    " Agent: Thrower Design (A. Ron Thrower) ",
+    " Request: Unzoned to PUD ",
+    " Staff Rec.: Recommended, with conditions ",
+    " Staff: Sherri Sirwaitis, 512-974-3057 ",
+    "Planning and Zoning Department ",
+    " ",
+    "2.  Rezoning: C14-2016-0036 - Abhyas Kendra 1 Inc.; District 10 ",
+    " Location: 12636 Research Boulevard, Suite C-108, Walnut Creek Watershed ",
+    " Owner/Applicant: Hsu Realty Company, Inc. (Chi-Kao Hsu) ",
+    " Agent: Abhyas Kendra 1 Inc. (Venkataramana Gudipalli) ",
+    " Request: LO to LR ",
+    " Staff Rec.: Recommended ",
+    " Staff: Sherri Sirwaitis, 512-974-3057 ",
+    "Planning and Zoning Department ",
+    " ",
+    "3.  Rezoning: C14-2015-0163 - Wey Tract Rezoning; District 5 ",
+    " Location: 900 West Slaughter Lane, Slaughter Creek Watershed ",
+    " Owner/Applicant: Yuh-Jan and Yecu-Chyn Wey ",
+    " Agent: Coats Rose (John Joseph) ",
+    " Request: DR to SF-6 ",
+    " Staff Rec.: Postponement request by the Staff to July 5, 2016 ",
+    " Staff: Wendy Rhoades, 512-974-7719  "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "249354f0",
+     "standard": "Zoning for The Grove at Shoal Creek PUD",
+     "short": "The Grove at Shoal Creek PUD zoning"
+    },
+    {
+     "key": "9e59c139",
+     "standard": "The Grove at Shoal Creek PUD zoning request",
+     "short": "Grove at Shoal Creek PUD zoning"
+    },
+    {
+     "key": "df61c58d",
+     "standard": "Item C1 (Part 2 of 5)",
+     "short": "Item C1 (Part 2 of 5)"
+    }
+   ]
+  },
+  {
+   "id": "fc9aeb11830c73f9-17",
+   "chapter": "fc9aeb11830c73f9:17",
+   "position_in_round": 22,
+   "meeting": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission (fort-worth-tx, 2010-01-11)",
+   "position": "18 of 18",
+   "provider_title": "III. ADJOURNMENT: Historic and Cultural Landmarks Commission Page 1 of 3 Updated 11 January 2010",
+   "previous": "6. COA10-06 1225 W Arlington Avenue; Zoned B / HC Applicant/Agent: Angela Mello Fairmount",
+   "next": "",
+   "excerpt_start": 108,
+   "excerpt": [
+    "COA10-06  1225 W Arlington Avenue; Zoned B / HC",
+    "Applicant/Agent: Angela Mello",
+    "Fairmount",
+    "1.",
+    "Partial demolition of an existing rear detached garage.",
+    "III.",
+    "ADJOURNMENT:",
+    "Historic and Cultural Landmarks Commission Page 1 of 3",
+    "Updated 11 January 2010",
+    "ADJOURNMENT:",
+    "________________",
+    "ASSISTANCE AT THE PUBLIC MEETINGS:",
+    "Fort Worth City Hall is wheelchair accessible. Persons with disabilities who plan to attend this meeting and who may need accommodations, auxiliary aids, or services such as interpreters, readers, or large print are requested to contact the City's ADA Coordinator at (817) 392-8552 or e-mail ADA@FortWorthTexas.gov at least 48 hours prior to the meeting so that appropriate arrangements can be made.  If the City does not receive notification at least 48 hours prior to the meeting, the City will make a reasonable attempt to provide the necessary accommodations.",
+    "El City Hall de la Ciudad de Fort Worth es accesible parra silla de ruedas. Se solicita a las personas con discapacidades que planean asistir a esta reunion y que necesitan acomodaciones, ayudas auxiliares o servicios tales como interpretes, lectores o impresiones con letra grande, que se comuniquen con el Coordinador de la Asociacion Americana de Discapacitados (ADA) de la Ciudad llamando al telefono  (817) 392-8552 o por correo electronico a ADA@FortWorthTexas.gov por lo menos 48 horas antes de la reunion, de modo que puedan hacerse los arreglos adecuados. Si la Municipalidad no recibe una notificacion por lo menos 48 horas antes de la reunion, esta hara un intento razonable para proporcionar las acomodaciones necesarias.",
+    "Executive Session",
+    "A closed executive session may be held with respect to any posted agenda item to enable the Commission to receive advice from legal ",
+    "counsel, pursuant to Texas Government Code, Section 551.071."
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "a2137762",
+     "standard": "III. ADJOURNMENT: Historic and Cultural Landmarks Commission Page 1 of 3 Updated 11 January 2010",
+     "short": "III. ADJOURNMENT: Historic and Cultural Landmarks Commission Page 1 of 3 Updated 11 January 2010"
+    }
+   ]
+  },
+  {
+   "id": "fc9aeb11830c73f9-12",
+   "chapter": "fc9aeb11830c73f9:12",
+   "position_in_round": 23,
+   "meeting": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission (fort-worth-tx, 2010-01-11)",
+   "position": "13 of 18",
+   "provider_title": "2. COA10-02 1204 Buck Avenue; Zoned A-5 / HC Applicant/Agent: Bruce G. and Elizabeth S. Horn Mistletoe Heights",
+   "previous": "1. COA10-01 1325 6th Avenue; Zoned C / HC Applicant/Agent: Timothy & Angela Clive Fairmount",
+   "next": "3. COA10-03 1700 5th Avenue; Zoned C / HC Applicant/Agent: Angela Patterson Fairmount",
+   "excerpt_start": 68,
+   "excerpt": [
+    "COA10-01  1325 6th Avenue; Zoned C / HC",
+    "Applicant/Agent: Timothy & Angela Clive",
+    "Fairmount",
+    "1)",
+    "One glass block window on the driveway side of the house",
+    "2.",
+    "COA10-02  1204 Buck Avenue; Zoned A-5 / HC",
+    "Applicant/Agent: Bruce G. and Elizabeth S. Horn",
+    "Mistletoe Heights",
+    "1)",
+    "Three concrete piers faced with brick and topped with 8\" round wooden columns.",
+    "2)",
+    "A 2’x’8’ wood frame with lattice work of 2’x6’ and 1’x4’ wood members.",
+    "3.",
+    "COA10-03  1700 5th Avenue; Zoned C / HC",
+    "Applicant/Agent: Angela Patterson",
+    "Fairmount",
+    "1)",
+    "Replace (5) Folk Victorian style porch columns with (5) 8\" round wooden Doric porch columns.",
+    "4.",
+    "COA10-04  TAX10-09",
+    "1626 Lipscomb Street; Zoned C / HC",
+    "Applicant/Agent: Kurt W. and Michelle R. Howard",
+    "Fairmount",
+    "1)",
+    "Add (4) 8\" round wooden Doric columns to the front porch.",
+    "2)",
+    "Remove a partial section of a wall enclosure on the front porch.",
+    "3)",
+    "Historic Site Tax Exemption - Verification",
+    "5."
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "132b80ae",
+     "standard": "1204 Buck Avenue exterior changes",
+     "short": "1204 Buck Avenue changes"
+    },
+    {
+     "key": "726ca598",
+     "standard": "2. COA10-02 1204 Buck Avenue; Zoned A-5 / HC Applicant/Agent: Bruce G. and Elizabeth S. Horn Mistletoe Heights",
+     "short": "2. COA10-02 1204 Buck Avenue; Zoned A-5 / HC Applicant/Agent: Bruce G. and Elizabeth S. Horn Mistletoe Heights"
+    },
+    {
+     "key": "728bff1c",
+     "standard": "New Case COA10-02 - 1204 Buck Avenue",
+     "short": "New Case COA10-02 - 1204 Buck Avenue"
+    },
+    {
+     "key": "dcd0b0ff",
+     "standard": "Brick piers and wood lattice frame at 1204 Buck Avenue",
+     "short": "1204 Buck Avenue porch work"
+    }
+   ]
+  },
+  {
+   "id": "bb3b621d230b9812-2",
+   "chapter": "bb3b621d230b9812:2",
+   "position_in_round": 24,
+   "meeting": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing (fort-worth-tx, 2011-07-22)",
+   "position": "3 of 19",
+   "provider_title": "C. CASE FOR RECONSIDERATION",
+   "previous": "B. APPROVAL OF THE JUNE 13, 2011 REGULAR MEETING MINUTES AND THE JUNE 16, 2011 SPECIAL MEETING MINUTES",
+   "next": "1) COA11-61 1960 Alston Avenue; Zoned B / HC Applicant/Agent: Levy’s Properties Inc Attn: Darrell Raymond Fairmount",
+   "excerpt_start": 16,
+   "excerpt": [
+    "PUBLIC HEARING City Council Chambers, 2nd Floor City Hall 2:00 P.M.",
+    "A.",
+    "ANNOUNCEMENTS",
+    "B.",
+    "APPROVAL OF THE JUNE 13, 2011 REGULAR MEETING MINUTES AND THE JUNE 16, 2011 SPECIAL MEETING MINUTES",
+    "C.",
+    "CASE FOR RECONSIDERATION",
+    "1)",
+    "COA11-61  1960 Alston Avenue; Zoned B / HC",
+    "Applicant/Agent: Levy’s Properties Inc Attn: Darrell Raymond",
+    "Fairmount",
+    "D.",
+    "CONTINUED CASE",
+    "1)",
+    "COA11-60  2201 W. Magnolia Avenue; Zoned A-5 / HC",
+    "Applicant/Agent: Jeff & Ashley Guarnieri / Shawn Fite",
+    "Mistletoe Heights",
+    "1.",
+    "Concrete foundation",
+    "2.",
+    "Brick with 117 wood siding on the gables, dormer, and rear porch",
+    "3.",
+    "Side gable roof and front facing dormer with accent brackets",
+    "4.",
+    "A concrete front porch under the main roof supported by tapered wood posts on brick bases with picket style wood railing",
+    "5.",
+    "A concrete rear-facing porch under a gable roof with (3) square wood roof supports",
+    "6.",
+    "Composite roofing shingles",
+    "7.",
+    "A brick chimney"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "674ef6a7",
+     "standard": "Case for Reconsideration",
+     "short": "Case for Reconsideration"
+    },
+    {
+     "key": "f8504a27",
+     "standard": "C. CASE FOR RECONSIDERATION",
+     "short": "C. CASE FOR RECONSIDERATION"
+    }
+   ]
+  },
+  {
+   "id": "fab77c1ac37c4f14-6",
+   "chapter": "fab77c1ac37c4f14:6",
+   "position_in_round": 25,
+   "meeting": "Planning and Zoning Commission Meeting (denton-tx-agenda-committee, 2015-07-22)",
+   "position": "7 of 14",
+   "provider_title": "A. June 17, 2015",
+   "previous": "REGULAR MEETING",
+   "next": "3. PUBLIC HEARINGS:",
+   "excerpt_start": 30,
+   "excerpt": [
+    "NOTE:  The Planning and Zoning Commission reserves the right to adjourn into a Closed Meeting on any item on its Work Session or Regular Session agendas at any time, consistent with Chapter 551 of the Texas Government Code, as amended, including without limitation, Sections 551.071-551.086 of the Texas Open Meetings Act.",
+    "After completing the Work Session, the Planning and Zoning Commission will convene a Regular Meeting of the Planning and Zoning Commission of the City of Denton, Texas which will be held on",
+    "Wednesday, July 22, 2015 and will begin at 6:30 p.m. in the City Council Chambers at City Hall, 215 E. McKinney at which time the following items will be considered:",
+    "2.",
+    "CONSIDER APPROVAL OF THE PLANNING AND ZONING COMMISSION MINUTES FOR:",
+    "A.",
+    "June 17, 2015",
+    "B.",
+    "July 8, 2015",
+    "3.",
+    "PUBLIC HEARINGS:",
+    "A.",
+    "Hold a public hearing and consider making a recommendation to City Council regarding amending a Detailed Plan for a single family development zoned Planned Development 12 (PD-12).  The approximately 1.37 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive.  (Z15-0021, Winston Addition, Ron Menguita)",
+    "B.",
+    "Hold a public hearing and consider a Final Replat of Lots 1 through 9, Block B of the Winston Addition; being a residential replat of Tract A of the Wimbleton Village, Phase I, and being 5.89 acres out of the Gideon Walker Survey, Abstract No. 1330 and the M.E.P. & P.R.R. Survey, Abstract No. 950.  The approximately 5.89 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive and is located within a Planned Development (PD-12) zoning district.  (FR13-0032, Winston Addition, Ron Menguita)",
+    "C.",
+    "On remand from City Council, hold a public hearing and consider a recommendation to City Council regarding amendments to the Denton Development Code (DDC), specifically Subchapters 5, 7, 16, and 22, relating to Gas Well Drilling and Production, Definitions, and Procedures. (DCA14-0009, Subchapter 22, Darren Groth)",
+    "D.",
+    "Hold a public hearing and consider making a recommendation to City Council regarding repealing Ordinance Nos. 2010-158, 2011-225, 2009-169, 2009-117, 2008-319, 2008-316, 2008-284, 2008-018, 2007-110, 2007-109, and 2007-068 regarding the creation and regulation of the “Rayzor Ranch Overlay District”; re-establishing the new “Rayzor Ranch Overlay District Zone,” generally located on approximately the same 410 acres of land existing on both sides of US Route 380 and between IH-35 and Bonnie Brae Street in order to provide for the efficient regulation of land uses and development standards; rezoning the underlying zoning classifications for all zones in the district to an RCC-D zoning district, except for Zone 2, as indicated herein; rezoning the underlying zoning classification for Zone 2 to NRMU, NRMU-12, and NR-3 as indicated herein; amending Chapter 35, Subchapter 7 of the City of Denton Development Code to remove the former “Rayzor Ranch Overlay District” and replace it with the new “Rayzor Ranch Overlay District Zone”.  (SI15-0016, Rayzor Ranch Overlay District, Sophie Huemer)  This item has been withdrawn.",
+    "E.",
+    "Hold a public hearing and consider making a recommendation to City Council regarding amending the Planning and Development Department Development Review Fee Schedule. (SI15-0018, Ron Menguita) This item has been withdrawn.",
+    "4.",
+    "FUTURE AGENDA ITEMS:  Under Section 551.042 of the Texas Open Meetings Act, respond to inquiries from the Planning and Zoning Commission or the public with specific factual information or recitation of policy, or accept a proposal to place the matter on the agenda for an upcoming meeting.",
+    "5.",
+    "ADJOURN:",
+    "NOTE:",
+    "THE PLANNING AND ZONING COMMISSION RESERVES THE RIGHT TO ADJOURN INTO A CLOSED MEETING AT ANY TIME REGARDING ANY ITEM ON THE AGENDA FOR WHICH IT IS LEGALLY PERMISSIBLE.",
+    "NOTE:",
+    "THE CITY OF DENTON CITY COUNCIL ROOM IS ACCESSIBLE IN ACCORDANCE WITH THE AMERICANS WITH DISABILITIES ACT.  THE CITY WILL PROVIDE SIGN LANGUAGE INTERPRETERS FOR THE HEARING IMPAIRED IF REQUESTED AT LEAST 48 HOURS IN ADVANCE OF THE SCHEDULED MEETING.  PLEASE CALL THE CITY SECRETARY'S OFFICE AT 349-8309 OR USE TELECOMMUNICATIONS DEVICES FOR THE DEAF (TDD) BY CALLING 1-800-RELAY-TX SO THAT A SIGN LANGUAGE INTERPRETER CAN BE SCHEDULED THROUGH THE CITY SECRETARY'S OFFICE.",
+    "CERTIFICATE",
+    "I certify that the above notice of meeting was posted on the bulletin board at the City Hall of the City of Denton, Texas, on the ________ day of _________, 2015 at _________ o'clock (a.m.) (p.m.)"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "2171aba3",
+     "standard": "Consider approval of Planning and Zoning Commission minutes for June 17, 2015 and July 8, 2015",
+     "short": "Consider approval of Planning and Zoning Commission minutes for June 17, 2015 and July 8, 2015"
+    },
+    {
+     "key": "477fafe9",
+     "standard": "A. June 17, 2015",
+     "short": "A. June 17, 2015"
+    },
+    {
+     "key": "a64f9c8c",
+     "standard": "Planning and Zoning Commission Minutes: June 17, 2015",
+     "short": "Minutes: June 17, 2015"
+    }
+   ]
+  },
+  {
+   "id": "bc168d331040c7a7-2",
+   "chapter": "bc168d331040c7a7:2",
+   "position_in_round": 26,
+   "meeting": "Commissioners Court (travis-county-tx, 2026-09-22)",
+   "position": "3 of 6",
+   "provider_title": "3.A. Outdoor burning in the unincorporated areas of Travis County",
+   "previous": "Public Communication",
+   "next": "1. Approve a proclamation recognizing September 24, 2026, as Cathy McHorse Day in Travis County. (Judge Brown)",
+   "excerpt_start": 87,
+   "excerpt": [
+    "    ",
+    "  ",
+    "EMERGENCY SERVICES ",
+    "  ",
+    "3. Consider and take appropriate action regarding the following: ",
+    "    ",
+    "  A. Outdoor burning in the unincorporated areas of Travis County ",
+    "  B. County response to natural disaster or other emergencies, including but ",
+    "not limited to necessary measures and actions related to the disaster or ",
+    "emergency, including Travis County’s response, operations, policies, ",
+    "emergency assistance, agreements, preparedness for future flood events ",
+    "and other disasters, and measures necessary to preserve public health ",
+    "and safety and rehabilitation of property, and applicable orders, ",
+    "declarations or resolutions, and authorization for expenditure of funds ",
+    "and contracts related to disaster response, preparedness and recovery ",
+    "efforts ",
+    "(Judge Brown) ",
+    "4. Approve setting a public hearing on Tuesday, October 6, 2026, to consider and ",
+    "take appropriate action, as well as receive comments regarding the issuance of ",
+    "an outdoor music festival permit and a mass gathering permit for the Seismic 9.0 ",
+    "Dance Event, to be held on November 13-15, 2026, at 8509 Burleson Rd, ",
+    "Austin, TX 78719. (Judge Brown & Commissioner Shea) ",
+    "    ",
+    "  ",
+    "HEALTH & HUMAN SERVICES ",
+    "  ",
+    "5. Consider and take appropriate action to approve modification to Interlocal ",
+    "Agreement No. 4600001073 with Worksource – Greater Austin Area Workforce ",
+    "Board DBA Workforce Solutions – Capital Area Workforce Board, for the ",
+    "provision of Child Care Gap Funding Payments Program (Judge Brown & ",
+    "Commissioner Travillion) "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "278d36d1",
+     "standard": "3.A. Outdoor burning in the unincorporated areas of Travis County",
+     "short": "3.A. Outdoor burning in the unincorporated areas of Travis County"
+    },
+    {
+     "key": "8c556689",
+     "standard": "Outdoor burning in unincorporated Travis County",
+     "short": "Outdoor Burning"
+    },
+    {
+     "key": "e053c35a",
+     "standard": "Outdoor burning rules in unincorporated Travis County",
+     "short": "Outdoor burning in unincorporated areas"
+    }
+   ]
+  },
+  {
+   "id": "1c15d85a1dc9184d-10",
+   "chapter": "1c15d85a1dc9184d:10",
+   "position_in_round": 27,
+   "meeting": "Commissioners Court (travis-county-tx, 2026-06-02)",
+   "position": "11 of 13",
+   "provider_title": "41. Receive update on IJPA County Executive Recruitment in executive session.1&3 (Commissioner Travillion)",
+   "previous": "17. Consider and take appropriate action on the draft Travis County Foreign Trade Zone Policy and Guidelines for Consideration of Requests for Support for site activation. (Judge Brown)",
+   "next": "1. Approve a proclamation honoring Commissioner Margaret Gómez for her extraordinary service to Travis County. (Judge Brown)",
+   "excerpt_start": 386,
+   "excerpt": [
+    "Session and the Court announces that the item will be considered during Executive Session.  ",
+    " ",
+    " ",
+    "40. Receive briefing and take appropriate action regarding Travis County security ",
+    "and information security issues.1,4 & 6 (Commissioner Travillion & Howard) ",
+    "    ",
+    "41. Receive update on IJPA County Executive Recruitment in executive session.1&3 ",
+    "(Commissioner Travillion) ",
+    "    ",
+    "42. Receive legal briefing and take appropriate action on letter of intent for solar ",
+    "leases with PowerFin Partners.1&2 (Judge Brown)  ",
+    "    ",
+    "  ",
+    "ADJOURN ",
+    "  ",
+    "NOTICE ",
+    "A quorum of the Commissioners Court may attend the following events:  ",
+    "Commissioner Gómez Retirement Party ",
+    "At the following location, date, and time: ",
+    "Travis County Administration Building ",
+    "700 Lavaca, Austin, Texas 78701 ",
+    "Tuesday, June 2, 2026 ",
+    "12:00 pm - 1:00 pm ",
+    "    ",
+    " "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "18d77bea",
+     "standard": "41. Receive update on IJPA County Executive Recruitment in executive session.1&3 (Commissioner Travillion)",
+     "short": "41. Receive update on IJPA County Executive Recruitment in executive session.1&3 (Commissioner Travillion)"
+    },
+    {
+     "key": "6735e005",
+     "standard": "Executive Session: Receive update on IJPA County Executive Recruitment",
+     "short": "Executive Session: Receive update on IJPA County Executive Recruitment"
+    },
+    {
+     "key": "afedea7c",
+     "standard": "Executive session update on county executive recruitment",
+     "short": "County Executive Recruitment Update"
+    },
+    {
+     "key": "e734ecf3",
+     "standard": "IJPA county executive recruitment update in executive session",
+     "short": "County Executive Recruitment Update"
+    }
+   ]
+  },
+  {
+   "id": "fddc80c2f5479eb8-12",
+   "chapter": "fddc80c2f5479eb8:12",
+   "position_in_round": 28,
+   "meeting": "CITY COUNCIL MEETING CITY COUNCIL MEETING (fort-worth-tx, 2012-07-10)",
+   "position": "13 of 65",
+   "provider_title": "1. Changes in Membership on Boards and Commissions",
+   "previous": "2. Recognition of Citizens",
+   "next": "XVI. PRESENTATIONS AND/OR COMMUNICATIONS FROM BOARDS, COMMISSIONS AND/OR CITY COUNCIL COMMITTEES",
+   "excerpt_start": 157,
+   "excerpt": [
+    "Upcoming and Recent Events",
+    "2.",
+    "Recognition of Citizens",
+    "XV.",
+    "PRESENTATIONS BY THE CITY COUNCIL",
+    "1.",
+    "Changes in Membership on Boards and Commissions",
+    "XVI.",
+    "PRESENTATIONS AND/OR COMMUNICATIONS FROM BOARDS, COMMISSIONS AND/OR CITY COUNCIL COMMITTEES",
+    "XVII.",
+    "RESOLUTIONS",
+    "1.",
+    "A Resolution Appointing Kelly Allen Gray as a Member of the Boards of Various Non-Profit Corporations Benefitting the City of Fort Worth",
+    "2.",
+    "A Resolution Appointing a Resident of the City of Fort Worth to the Board of Trustees of the Employees’ Retirement Fund of the City of Fort Worth",
+    "3.",
+    "A Resolution to Notify the Board of Trustees of the Employees’ Retirement Fund of the City of Fort Worth that the Fort Worth City Council Intends to Consider and Vote On Amendments to the Retirement Ordinance for Non-Civil Service Employees Hired Before July 1, 2011, Police Officers Hired Before January 1, 2013, and Police Officers Hired On or After January 1, 2013, That Will Reduce a Non-Accrued Benefit Provided By the Retirement System - Cost of Living Adjustments",
+    "4.",
+    "A Resolution to Notify the Board of Trustees of the Employees’ Retirement Fund of the City of Fort Worth That the Fort Worth City Council Intends to Consider and Vote On Amendments to the Retirement Ordinance for Non-Civil Service Employees Hired Before July 1, 2011, Non-Civil Service Employees Hired After July 1, 2011, Police Officers Hired Before January 1, 2013, and Police Officers Hired On or After January 1, 2013, That Will Reduce a Non-Accrued Benefit Provided By the Retirement System - Benefit Reductions",
+    "5.",
+    "A Resolution to Notify the Board of Trustees of the Employees’ Retirement Fund of the City of Fort Worth That the Fort Worth City Council Intends to Consider and Vote On Amendments to the Retirement Ordinance for Non-Civil Service Employees Hired On or After July 1, 2011, Police Officers and Non-Civil Service Employees Hired Prior to October 23, 2002, and Police Officers Hired On or After January 1, 2013, That Will Reduce a Non-Accrued Benefit Provided By the Retirement System - Fort Worth Police Officers Association Proposal",
+    "XVIII.",
+    "ZONING HEARING",
+    "1.",
+    "ZC-12-032 - (CD 9) - Treasure Wholesale, 600 & 604 W. Berry Street; from: \"MU-1\" Low Intensity Mixed Use to: \"PD/MU-1\" Planned Development for all uses in \"MU-1\" Low Intensity Mixed Use plus wholesale warehouse; site plan included.(Recommended for Denial by the Zoning Commission)",
+    "2.",
+    "ZC-12-033 - (CD 3) - John M. Kelley, Jr., 2915 Riverglen Drive; from: \"F\" General Commercial to: \"PD/F\" Planned Development for all uses in \"F\" General Commercial plus wine storage; site plan waiver recommended. (Recommended for Approval by the Zoning Commission)",
+    "3.",
+    "ZC-12-042 - (CD 2) - Taly’s Properties, Inc., 3240 NW 33rd Street; from: \"A-5\" One-Family to: \"PD/SU\" Planned Development/Specific Use for arena, club house, and stables; site plan included.(Recommended for Denial by the Zoning Commission) (Continued from a Previous Meeting)",
+    "4.",
+    "ZC-12-048 - (CD 8) - Tomas Aquirre, 1128 McPherson Road; from: \"ER\" Neighborhood Commercial Restricted and \"E\" Neighborhood Commercial to: \"A-43\" One-Family (Recommended for Approval by the Zoning Commission)"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "4a4c239b",
+     "standard": "Changes in Membership on Boards and Commissions",
+     "short": "Board and Commission Changes"
+    },
+    {
+     "key": "84eefdfc",
+     "standard": "1. Changes in Membership on Boards and Commissions",
+     "short": "1. Changes in Membership on Boards and Commissions"
+    }
+   ]
+  },
+  {
+   "id": "cde6cca8adf956cf-11",
+   "chapter": "cde6cca8adf956cf:11",
+   "position_in_round": 29,
+   "meeting": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD (fort-worth-tx, 2012-02-16)",
+   "position": "12 of 14",
+   "provider_title": "C. Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane",
+   "previous": "B. Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program - Shallah Graham",
+   "next": "VI. Citizen Comments",
+   "excerpt_start": 33,
+   "excerpt": [
+    "Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs - Captain Ken Dean/Shallah Graham",
+    "PowerPoint Presentation - Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs",
+    "B.",
+    "Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program - Shallah Graham",
+    "PowerPoint Presentation - Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program",
+    "C.",
+    "Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane",
+    "VI.",
+    "Citizen Comments",
+    "VII.",
+    "Future Agenda Items",
+    "VIII.",
+    "Adjourn"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "3e939301",
+     "standard": "C. Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane",
+     "short": "C. Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane"
+    },
+    {
+     "key": "4b5bf5d4",
+     "standard": "FY 2013 Community Based Program and External Funding Waiver",
+     "short": "FY 2013 Program and Funding Waiver"
+    },
+    {
+     "key": "56bc35c9",
+     "standard": "FY 2013 community based program and external funding application policy waiver",
+     "short": "FY 2013 community program waiver"
+    },
+    {
+     "key": "e6382cc4",
+     "standard": "Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies",
+     "short": "Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies"
+    }
+   ]
+  }
+ ]
+}

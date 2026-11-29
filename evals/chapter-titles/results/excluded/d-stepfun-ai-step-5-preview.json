@@ -1,0 +1,619 @@
+{
+ "variant": "d",
+ "model": "stepfun-ai/step-5-preview",
+ "split": "dev",
+ "prompt_version": "titles-v1",
+ "run_at": "2026-11-29T07:29:26+00:00",
+ "route_override": {
+  "route_id": "nvidia_stepfun_ai_step_5_preview",
+  "request_params": {
+   "reasoning_effort": "low"
+  }
+ },
+ "calls": [
+  {
+   "answered": true,
+   "content": "{\"chapters\":[\n{\"id\":\"1c15d85a1dc9184d:0\",\"match\":\"procedural\",\"line_start\":64,\"line_end\":64,\"evidence_quote\":\"CALL TO ORDER\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},\n{\"id\":\"1c15d85a1dc9184d:1\",\"match\":\"item\",\"line_start\":93,\"line_end\":93,\"evidence_quote\":\"A. Outdoor burning in the unincorporated areas of Travis County\",\"short_title\":\"Outdoor Burning Rules\",\"standard_title\":\"Outdoor Burning in Unincorporated Travis County\"},\n{\"id\":\"1c15d85a1dc9184d:2\",\"match\":\"item\",\"line_start\":94,\"line_end\":100,\"evidence_quote\":\"B. County response to natural disaster or other emergencies, including but not limited to necessary measures and actions related to Travis County’s response, operations, policies, emergency assistance, agreements, and measures necessary to preserve public health and safety and rehabilitation of property, and applicable orders, declarations or resolutions, and authorization for expenditure of funds and contracts related to disaster response and recovery efforts\",\"short_title\":\"Disaster and Emergency Response\",\"standard_title\":\"County Response to Natural Disasters and Emergencies\"},\n{\"id\":\"1c15d85a1dc9184d:3\",\"match\":\"item\",\"line_start\":86,\"line_end\":86,\"evidence_quote\":\"2. Approve payment of claims by the County Treasurer. (Judge Brown)\",\"short_title\":\"County Claims Payment\",\"standard_title\":\"Payment of Claims by the County Treasurer\"},\n{\"id\":\"1c15d85a1dc9184d:4\",\"match\":\"item\",\"line_start\":337,\"line_end\":338,\"evidence_quote\":\"A. Commissioner of Precinct 1 to move from Suite 2.200 on the 2nd floor and be allocated space in Suite 1510 on the 15th floor\",\"short_title\":\"Precinct 1 Office Move\",\"standard_title\":\"Office Space Allocation for Precinct 1 Commissioner\"},\n{\"id\":\"1c15d85a1dc9184d:8\",\"match\":\"item\",\"line_start\":226,\"line_end\":228,\"evidence_quote\":\"16. Receive briefing from PBO as directed by Commissioners Court on potential options for changes to Longevity Pay for Fiscal Year 2027. (Commissioner Shea)\",\"short_title\":\"Longevity Pay Options Briefing\",\"standard_title\":\"Longevity Pay Changes Briefing for Fiscal Year 2027\"},\n{\"id\":\"1c15d85a1dc9184d:9\",\"match\":\"item\",\"line_start\":230,\"line_end\":232,\"evidence_quote\":\"17. Consider and take appropriate action on the draft Travis County Foreign Trade Zone Policy and Guidelines for Consideration of Requests for Support for site activation. (Judge Brown)\",\"short_title\":\"Foreign Trade Zone Policy\",\"standard_title\":\"Foreign Trade Zone Policy and Site Activation Guidelines\"},\n{\"id\":\"1c15d85a1dc9184d:10\",\"match\":\"item\",\"line_start\":392,\"line_end\":393,\"evidence_quote\":\"41. Receive update on IJPA County Executive Recruitment in executive session.1&3 (Commissioner Travillion)\",\"short_title\":\"IJPA Executive Recruitment\",\"standard_title\":\"IJPA County Executive Recruitment Update\"},\n{\"id\":\"1c15d85a1dc9184d:11\",\"match\":\"item\",\"line_start\":80,\"line_end\":81,\"evidence_quote\":\"1. Approve a proclamation honoring Commissioner Margaret Gómez for her extraordinary service to Travis County. (Judge Brown)\",\"short_title\":\"Proclamation for Commissioner Gómez\",\"standard_title\":\"Proclamation Honoring Commissioner Margaret Gómez\"},\n{\"id\":\"1c15d85a1dc9184d:12\",\"match\":\"procedural\",\"line_start\":399,\"line_end\":399,\"evidence_quote\":\"ADJOURN\",\"short_title\":\"Adjourn\",\"standard_title\":\"Adjourn\"}\n]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 6737,
+   "completion_tokens": 3639,
+   "route_errors": [],
+   "seconds": 60.9,
+   "ids": [
+    "1c15d85a1dc9184d:0",
+    "1c15d85a1dc9184d:1",
+    "1c15d85a1dc9184d:2",
+    "1c15d85a1dc9184d:3",
+    "1c15d85a1dc9184d:4",
+    "1c15d85a1dc9184d:8",
+    "1c15d85a1dc9184d:9",
+    "1c15d85a1dc9184d:10",
+    "1c15d85a1dc9184d:11",
+    "1c15d85a1dc9184d:12"
+   ],
+   "prompt_chars": 26824
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"0132e9a42f50488d:1\",\"match\":\"procedural\",\"line_start\":67,\"line_end\":67,\"evidence_quote\":\"PUBLIC COMMUNICATION\",\"short_title\":\"Public Communication\",\"standard_title\":\"Public Communication\"},{\"id\":\"0132e9a42f50488d:2\",\"match\":\"item\",\"line_start\":97,\"line_end\":97,\"evidence_quote\":\"A. Outdoor burning in the unincorporated areas of Travis County\",\"short_title\":\"Outdoor Burning in Unincorporated Areas\",\"standard_title\":\"Outdoor Burning in Unincorporated Travis County\"},{\"id\":\"0132e9a42f50488d:3\",\"match\":\"procedural\",\"line_start\":70,\"line_end\":70,\"evidence_quote\":\"COUNTY ANNOUNCEMENTS\",\"short_title\":\"County Announcements\",\"standard_title\":\"County Announcements\"},{\"id\":\"0132e9a42f50488d:4\",\"match\":\"item\",\"line_start\":86,\"line_end\":86,\"evidence_quote\":\"2. Approve payment of claims by the County Treasurer. (Judge Brown)\",\"short_title\":\"County Claims Payment\",\"standard_title\":\"Payment of Claims by the County Treasurer\"},{\"id\":\"0132e9a42f50488d:5\",\"match\":\"item\",\"line_start\":80,\"line_end\":81,\"evidence_quote\":\"1. Approve a proclamation recognizing the week of July 6 - 10, 2026 as Summer Learning Week in Travis County. (Judge Brown)\",\"short_title\":\"Summer Learning Week\",\"standard_title\":\"Proclamation Recognizing Summer Learning Week in Travis County\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 4811,
+   "completion_tokens": 2186,
+   "route_errors": [],
+   "seconds": 36.9,
+   "ids": [
+    "0132e9a42f50488d:1",
+    "0132e9a42f50488d:2",
+    "0132e9a42f50488d:3",
+    "0132e9a42f50488d:4",
+    "0132e9a42f50488d:5"
+   ],
+   "prompt_chars": 18734
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 25121,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 84.9,
+   "ids": [
+    "bc168d331040c7a7:0",
+    "bc168d331040c7a7:2",
+    "bc168d331040c7a7:3",
+    "bc168d331040c7a7:4",
+    "bc168d331040c7a7:5"
+   ],
+   "prompt_chars": 25121
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 3724,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 32.0,
+   "ids": [
+    "1e33fee06ae9d526:0",
+    "1e33fee06ae9d526:1",
+    "1e33fee06ae9d526:2"
+   ],
+   "prompt_chars": 3724
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a7cafa96abee9fd4:0\",\"match\":\"procedural\",\"line_start\":11,\"line_end\":11,\"evidence_quote\":\"CALL TO ORDER\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"a7cafa96abee9fd4:1\",\"match\":\"item\",\"line_start\":15,\"line_end\":15,\"evidence_quote\":\"City Council Vision\",\"short_title\":\"City Council Vision\",\"standard_title\":\"City Council Vision Presentation\"},{\"id\":\"a7cafa96abee9fd4:2\",\"match\":\"procedural\",\"line_start\":19,\"line_end\":19,\"evidence_quote\":\"ADJOURN\",\"short_title\":\"Adjournment\",\"standard_title\":\"Adjournment\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 998,
+   "completion_tokens": 718,
+   "route_errors": [],
+   "seconds": 7.5,
+   "ids": [
+    "a7cafa96abee9fd4:0",
+    "a7cafa96abee9fd4:1",
+    "a7cafa96abee9fd4:2"
+   ],
+   "prompt_chars": 3420
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 4641,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 48.4,
+   "ids": [
+    "f27a5129e538201d:0",
+    "f27a5129e538201d:1",
+    "f27a5129e538201d:2",
+    "f27a5129e538201d:3"
+   ],
+   "prompt_chars": 4641
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 6495,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 131.3,
+   "ids": [
+    "a3f4ee581555ebda:0",
+    "a3f4ee581555ebda:1",
+    "a3f4ee581555ebda:2",
+    "a3f4ee581555ebda:3",
+    "a3f4ee581555ebda:4",
+    "a3f4ee581555ebda:5",
+    "a3f4ee581555ebda:7",
+    "a3f4ee581555ebda:8",
+    "a3f4ee581555ebda:9",
+    "a3f4ee581555ebda:10"
+   ],
+   "prompt_chars": 6495
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 10621,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 93.4,
+   "ids": [
+    "fc9aeb11830c73f9:0",
+    "fc9aeb11830c73f9:1",
+    "fc9aeb11830c73f9:2",
+    "fc9aeb11830c73f9:6",
+    "fc9aeb11830c73f9:8",
+    "fc9aeb11830c73f9:10",
+    "fc9aeb11830c73f9:12",
+    "fc9aeb11830c73f9:13",
+    "fc9aeb11830c73f9:16",
+    "fc9aeb11830c73f9:17"
+   ],
+   "prompt_chars": 10621
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 13976,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 137.4,
+   "ids": [
+    "bb3b621d230b9812:0",
+    "bb3b621d230b9812:2",
+    "bb3b621d230b9812:3",
+    "bb3b621d230b9812:5",
+    "bb3b621d230b9812:7",
+    "bb3b621d230b9812:10",
+    "bb3b621d230b9812:12",
+    "bb3b621d230b9812:13",
+    "bb3b621d230b9812:15",
+    "bb3b621d230b9812:18"
+   ],
+   "prompt_chars": 13976
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 6335,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 135.4,
+   "ids": [
+    "cde6cca8adf956cf:1",
+    "cde6cca8adf956cf:2",
+    "cde6cca8adf956cf:4",
+    "cde6cca8adf956cf:5",
+    "cde6cca8adf956cf:6",
+    "cde6cca8adf956cf:7",
+    "cde6cca8adf956cf:8",
+    "cde6cca8adf956cf:9",
+    "cde6cca8adf956cf:10",
+    "cde6cca8adf956cf:11"
+   ],
+   "prompt_chars": 6335
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 38466,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 89.5,
+   "ids": [
+    "fddc80c2f5479eb8:0",
+    "fddc80c2f5479eb8:1",
+    "fddc80c2f5479eb8:7",
+    "fddc80c2f5479eb8:9",
+    "fddc80c2f5479eb8:12",
+    "fddc80c2f5479eb8:15",
+    "fddc80c2f5479eb8:26",
+    "fddc80c2f5479eb8:29",
+    "fddc80c2f5479eb8:47",
+    "fddc80c2f5479eb8:48"
+   ],
+   "prompt_chars": 38466
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 5371,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 99.0,
+   "ids": [
+    "997bce026fa0627f:0",
+    "997bce026fa0627f:2",
+    "997bce026fa0627f:3",
+    "997bce026fa0627f:4",
+    "997bce026fa0627f:5",
+    "997bce026fa0627f:7",
+    "997bce026fa0627f:9",
+    "997bce026fa0627f:11",
+    "997bce026fa0627f:12",
+    "997bce026fa0627f:13"
+   ],
+   "prompt_chars": 5371
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 54334,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 120.6,
+   "ids": [
+    "252c2597998bb230:3",
+    "252c2597998bb230:4",
+    "252c2597998bb230:9",
+    "252c2597998bb230:20",
+    "252c2597998bb230:22",
+    "252c2597998bb230:40",
+    "252c2597998bb230:42",
+    "252c2597998bb230:43",
+    "252c2597998bb230:51",
+    "252c2597998bb230:54"
+   ],
+   "prompt_chars": 54334
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 18000,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 108.7,
+   "ids": [
+    "fab77c1ac37c4f14:0",
+    "fab77c1ac37c4f14:1",
+    "fab77c1ac37c4f14:2",
+    "fab77c1ac37c4f14:3",
+    "fab77c1ac37c4f14:4",
+    "fab77c1ac37c4f14:6",
+    "fab77c1ac37c4f14:7",
+    "fab77c1ac37c4f14:8",
+    "fab77c1ac37c4f14:9",
+    "fab77c1ac37c4f14:12"
+   ],
+   "prompt_chars": 18000
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 14396,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 100.3,
+   "ids": [
+    "6a7d36c378b3a842:1",
+    "6a7d36c378b3a842:2",
+    "6a7d36c378b3a842:3",
+    "6a7d36c378b3a842:4",
+    "6a7d36c378b3a842:5",
+    "6a7d36c378b3a842:6",
+    "6a7d36c378b3a842:7",
+    "6a7d36c378b3a842:8"
+   ],
+   "prompt_chars": 14396
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 4889,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 50.1,
+   "ids": [
+    "94affd38019298a5:0",
+    "94affd38019298a5:1",
+    "94affd38019298a5:2"
+   ],
+   "prompt_chars": 4889
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 5174,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 73.7,
+   "ids": [
+    "a8d98c6d0c589a25:0",
+    "a8d98c6d0c589a25:1",
+    "a8d98c6d0c589a25:2",
+    "a8d98c6d0c589a25:3",
+    "a8d98c6d0c589a25:4"
+   ],
+   "prompt_chars": 5174
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"56e9ec0d67030444:0\",\"match\":\"procedural\",\"line_start\":12,\"line_end\":13,\"evidence_quote\":\"1.\\nCall to Order\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"56e9ec0d67030444:1\",\"match\":\"item\",\"line_start\":14,\"line_end\":16,\"evidence_quote\":\"2.\\nAI-2975\\nPresent and Discuss the Town of Addison's Draft Economic Development Strategic Plan.\",\"short_title\":\"Economic Development Strategic Plan\",\"standard_title\":\"Addison's Draft Economic Development Strategic Plan\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1100,
+   "completion_tokens": 991,
+   "route_errors": [],
+   "seconds": 12.6,
+   "ids": [
+    "56e9ec0d67030444:0",
+    "56e9ec0d67030444:1"
+   ],
+   "prompt_chars": 4096
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 21807,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 65.1,
+   "ids": [
+    "de9ee374c48d8d82:4",
+    "de9ee374c48d8d82:11",
+    "de9ee374c48d8d82:12",
+    "de9ee374c48d8d82:25",
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 21807
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 16581,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 75.3,
+   "ids": [
+    "108daa44c7343cd7:6",
+    "108daa44c7343cd7:7",
+    "108daa44c7343cd7:17",
+    "108daa44c7343cd7:18",
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 16581
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 20448,
+    "schema_characters": 835,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": true,
+    "schema_has_defaults": true
+   },
+   "seconds": 72.1,
+   "ids": [
+    "a9430cb8fe723c02:4",
+    "a9430cb8fe723c02:10",
+    "a9430cb8fe723c02:11",
+    "a9430cb8fe723c02:13",
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 20448
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"251d59dbae31de0e:4\",\"match\":\"item\",\"line_start\":30,\"line_end\":32,\"evidence_quote\":\"A. Approval of a proclamation recognizing October 24, 2026, as World Polio Day and any appropriate action.  County Judge\",\"short_title\":\"World Polio Day Proclamation\",\"standard_title\":\"Proclamation Recognizing October 24, 2026 as World Polio Day\"},{\"id\":\"251d59dbae31de0e:5\",\"match\":\"item\",\"line_start\":34,\"line_end\":36,\"evidence_quote\":\"B. Approval of a proclamation recognizing the ten-year anniversary of the Denton County Drug Treatment Court, and any appropriate action.  County Judge\",\"short_title\":\"Drug Treatment Court Anniversary\",\"standard_title\":\"Proclamation for Ten Years of Denton County Drug Treatment Court\"},{\"id\":\"251d59dbae31de0e:6\",\"match\":\"item\",\"line_start\":40,\"line_end\":44,\"evidence_quote\":\"A. Approval of the expansion of Denton County Adult Drug Treatment Court to include a second docket in the 211th District Court, and any appropriate action.  211th and 462nd District Courts/Adult Drug Courts\",\"short_title\":\"Adult Drug Court Second Docket\",\"standard_title\":\"Denton County Adult Drug Treatment Court Second Docket in 211th District Court\"},{\"id\":\"251d59dbae31de0e:13\",\"match\":\"item\",\"line_start\":98,\"line_end\":102,\"evidence_quote\":\"G. Approval of participation in the City of Oak Point Tax Increment Reinvestment Zone Number One, and any appropriate action. Commissioner Precinct 1\",\"short_title\":\"Oak Point TIRZ Participation\",\"standard_title\":\"City of Oak Point Tax Increment Reinvestment Zone Number One Participation\"},{\"id\":\"251d59dbae31de0e:16\",\"match\":\"item\",\"line_start\":116,\"line_end\":124,\"evidence_quote\":\"H. Approval of Request to Approve Resolution Authorizing the Denton County Housing Finance Corporation to Assign 2026 Single-Family Private Activity Bond Volume Cap to the Texas Department of Housing and Community Affairs, and any appropriate action.  County Judge\",\"short_title\":\"Housing Bond Volume Cap Transfer\",\"standard_title\":\"Housing Finance Corporation 2026 Single-Family Bond Volume Cap Assignment\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 11409,
+   "completion_tokens": 3470,
+   "route_errors": [],
+   "seconds": 71.0,
+   "ids": [
+    "251d59dbae31de0e:4",
+    "251d59dbae31de0e:5",
+    "251d59dbae31de0e:6",
+    "251d59dbae31de0e:13",
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 23031
+  }
+ ]
+}

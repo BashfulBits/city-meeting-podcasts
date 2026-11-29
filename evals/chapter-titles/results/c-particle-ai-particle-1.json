@@ -1,0 +1,289 @@
+{
+ "variant": "c",
+ "model": "particle-ai/particle-1",
+ "split": "dev",
+ "prompt_version": "titles-v1",
+ "run_at": "2026-11-29T01:33:45+00:00",
+ "calls": [
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"de9ee374c48d8d82:4\", \"match\": \"item\", \"line_start\": 39, \"line_end\": 41, \"evidence_quote\": \"Approval of a resolution recognizing Ruth Clark’s retirement, and any appropriate action. Human Resources\", \"short_title\": \"Ruth Clark Retirement Recognition\", \"standard_title\": \"Resolution Recognizing Ruth Clark's Retirement\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1761,
+   "completion_tokens": 247,
+   "route_errors": [],
+   "seconds": 2.0,
+   "ids": [
+    "de9ee374c48d8d82:4"
+   ],
+   "prompt_chars": 6819
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"de9ee374c48d8d82:11\",\"match\":\"item\",\"line_start\":53,\"line_end\":53,\"evidence_quote\":\"B. Approval of the Denton County District Attorney’s Office Fiscal Year 2026 Equitable Sharing Agreement and Annual Certification Report for funds held under the U.S. Department of the Treasury Equitable Sharing Program, and any appropriate action.  County Auditor\",\"short_title\":\"District Attorney sharing report\",\"standard_title\":\"District Attorney FY2026 equitable sharing certification report\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1608,
+   "completion_tokens": 413,
+   "route_errors": [],
+   "seconds": 1.0,
+   "ids": [
+    "de9ee374c48d8d82:11"
+   ],
+   "prompt_chars": 6278
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"de9ee374c48d8d82:12\", \"match\": \"item\", \"line_start\": 59, \"line_end\": 59, \"evidence_quote\": \"Approval of Change Order #1 for the Elevator Upgrades to the Denton County Courthouse-on-the-Square in the amount of $14,921.50 and authorization to increase the purchase order to KONE issued under the Omnia Partners Cooperative Contract #EV2516; and any appropriate action.\", \"short_title\": \"Courthouse elevator change order\", \"standard_title\": \"Elevator upgrades change order for Courthouse-on-the-Square\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1728,
+   "completion_tokens": 441,
+   "route_errors": [],
+   "seconds": 1.3,
+   "ids": [
+    "de9ee374c48d8d82:12"
+   ],
+   "prompt_chars": 6607
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"de9ee374c48d8d82:25\",\"match\":\"item\",\"line_start\":127,\"line_end\":127,\"evidence_quote\":\"B. Approval of the request to hold a public hearing at 9:00 a.m. on December 15, 2026, for consideration of the Approval, Approval with Conditions, or Disapproval of the Westover Ranch Replat located in Commissioner Precinct 4, and any appropriate action.\",\"short_title\":\"Westover Ranch Replat Hearing\",\"standard_title\":\"Public Hearing Request for Westover Ranch Replat\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1872,
+   "completion_tokens": 426,
+   "route_errors": [],
+   "seconds": 1.2,
+   "ids": [
+    "de9ee374c48d8d82:25"
+   ],
+   "prompt_chars": 6861
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"de9ee374c48d8d82:26\", \"match\": \"item\", \"line_start\": 137, \"line_end\": 141, \"evidence_quote\": \"A. Approval of the Audit Report of the Denton County Sheriff’s Office Fiscal Year 2026 Chapter 59 Asset Forfeiture Report as required by Article 59 of the Texas Code of Criminal Procedure, and any appropriate action.\", \"short_title\": \"Sheriff Asset Forfeiture Audit\", \"standard_title\": \"Sheriff Office Fiscal Year 2026 Asset Forfeiture Audit\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1762,
+   "completion_tokens": 430,
+   "route_errors": [],
+   "seconds": 1.4,
+   "ids": [
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 6844
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"108daa44c7343cd7:6\",\"match\":\"item\",\"line_start\":45,\"line_end\":45,\"evidence_quote\":\"B. Approval of a Proclamation recognizing November as National Native American Heritage Month, and any appropriate action. County Judge.\",\"short_title\":\"Native American Heritage Month\",\"standard_title\":\"Proclamation recognizing November as Native American Heritage Month\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1770,
+   "completion_tokens": 385,
+   "route_errors": [],
+   "seconds": 1.5,
+   "ids": [
+    "108daa44c7343cd7:6"
+   ],
+   "prompt_chars": 7344
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"108daa44c7343cd7:7\",\"match\":\"item\",\"line_start\":51,\"line_end\":51,\"evidence_quote\":\"9:00 A.M. PUBIC HEARING to discuss, consider, and take action on setting an amended rate for Fiscal Year 2027 for the Local Provider Participation Fund mandatory payment to be imposed exclusively and separately on net patient revenue attributable to inpatient hospital services and on net patient revenue attributable to outpatient hospital services, and how the revenue derived from those payments is to be spent, and creation of a new LPPF bank account for the mandatory payments, and any appropriate action.\",\"short_title\":\"FY2027 provider fund payment rate\",\"standard_title\":\"Public hearing on FY2027 Local Provider Participation Fund rate\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1691,
+   "completion_tokens": 463,
+   "route_errors": [],
+   "seconds": 1.7,
+   "ids": [
+    "108daa44c7343cd7:7"
+   ],
+   "prompt_chars": 6875
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"108daa44c7343cd7:17\", \"match\": \"item\", \"line_start\": 95, \"line_end\": 95, \"evidence_quote\": \"A. Approval of Amendment No. 3 on the Department of State Health Services (DSHS) Public Health Infrastructure Grant (PHIG) to redistribute the fund amount to the Budget categories without changing the contract amount, and any appropriate action.\", \"short_title\": \"Public health grant budget revision\", \"standard_title\": \"Public Health Infrastructure Grant budget redistribution amendment\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 2273,
+   "completion_tokens": 421,
+   "route_errors": [],
+   "seconds": 1.5,
+   "ids": [
+    "108daa44c7343cd7:17"
+   ],
+   "prompt_chars": 8393
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"108daa44c7343cd7:18\", \"match\": \"item\", \"line_start\": 101, \"line_end\": 101, \"evidence_quote\": \"B. Approval of the Health and Human Services Commission (HHSC) Women, Infants, and Children (WIC), revised notice of award for FY2027, and any appropriate action.\", \"short_title\": \"WIC Grant Award Notice, FY2027\", \"standard_title\": \"WIC Program Grant Award Notice for Fiscal Year 2027\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 2129,
+   "completion_tokens": 277,
+   "route_errors": [],
+   "seconds": 1.2,
+   "ids": [
+    "108daa44c7343cd7:18"
+   ],
+   "prompt_chars": 7685
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"108daa44c7343cd7:19\", \"match\": \"item\", \"line_start\": 109, \"line_end\": 109, \"evidence_quote\": \"A. Consideration of the Approval, Approval with Conditions, or Disapproval of the D&J Asset Group Addition Final Plat located in Commissioner Precinct 4, and any appropriate action.\", \"short_title\": \"D&J Asset Group Addition Final Plat\", \"standard_title\": \"D&J Asset Group Addition Final Plat in Commissioner Precinct 4\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1500,
+   "completion_tokens": 124,
+   "route_errors": [],
+   "seconds": 0.5,
+   "ids": [
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 5478
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a9430cb8fe723c02:4\", \"match\": \"item\", \"line_start\": 30, \"line_end\": 30, \"evidence_quote\": \"A. Approval of a resolution recognizing Sharon Aldenderfer’s retirement, and any appropriate action. Human Resources\", \"short_title\": \"Sharon Aldenderfer Retirement\", \"standard_title\": \"Resolution Recognizing Sharon Aldenderfer's Retirement\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1793,
+   "completion_tokens": 100,
+   "route_errors": [],
+   "seconds": 0.5,
+   "ids": [
+    "a9430cb8fe723c02:4"
+   ],
+   "prompt_chars": 7182
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a9430cb8fe723c02:10\",\"match\":\"item\",\"line_start\":79,\"line_end\":83,\"evidence_quote\":\"B. APPROVAL TO RESCIND AND REPEAL the October 20, 2026 Denton County Commissioners Court Order No. 26-0835, and APPROVAL of all matters incident and related to the issuance and sale of \\\"Denton County, Texas, Tax Notes, Series 2026,\\\" including the adoption of an order authorizing the issuance of such notes, establishing parameters for the sale and issuance of such notes, delegating certain matters to an authorized official of the County, and resolving other matters incident and related thereto. County Auditor\",\"short_title\":\"Denton County Tax Notes, Series 2026\",\"standard_title\":\"Denton County Tax Notes, Series 2026 issuance and sale terms\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 2400,
+   "completion_tokens": 485,
+   "route_errors": [],
+   "seconds": 1.9,
+   "ids": [
+    "a9430cb8fe723c02:10"
+   ],
+   "prompt_chars": 9599
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a9430cb8fe723c02:11\",\"match\":\"item\",\"line_start\":87,\"line_end\":87,\"evidence_quote\":\"A. Approval of specifications and authority to advertise for CSP #26-2928, Preservation and Restoration of the Courthouse-on-the-Square; and appointment of evaluation committee to include Chris Matheson, Facility Division Manager, Public Facilities; Alec Zavodny, Construction Coordinator, Construction Management; and Peggy Riddle, Director of Office of History and Culture; and any appropriate action.\",\"short_title\":\"Courthouse restoration specs\",\"standard_title\":\"Courthouse-on-the-Square preservation and restoration specifications\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1924,
+   "completion_tokens": 440,
+   "route_errors": [],
+   "seconds": 1.4,
+   "ids": [
+    "a9430cb8fe723c02:11"
+   ],
+   "prompt_chars": 7699
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a9430cb8fe723c02:13\", \"match\": \"item\", \"line_start\": 99, \"line_end\": 99, \"evidence_quote\": \"C. Approval of purchase of computers and related computer equipment for Denton County’s ongoing FY2027 hardware refresh project from Dell Marketing, LP, in the amount of $877,902, through the Texas Department of Information Resources (DIR) Cooperative Contract #DIR-CPO-5792; and any appropriate action.\", \"short_title\": \"Dell Computers for FY2027 Refresh\", \"standard_title\": \"Dell Computers for Ongoing FY2027 Hardware Refresh Project\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1659,
+   "completion_tokens": 402,
+   "route_errors": [],
+   "seconds": 1.1,
+   "ids": [
+    "a9430cb8fe723c02:13"
+   ],
+   "prompt_chars": 6484
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a9430cb8fe723c02:15\", \"match\": \"item\", \"line_start\": 111, \"line_end\": 111, \"evidence_quote\": \"E. Approval of Laserfiche Subscription Expansion Orders, designated as Addendums 17, 18, and 19, to Master Services Agreement (MSA) No. 25824 with MCCi, LLC, in the total amount of $153,560.95, through Texas Department of Information Resources (DIR) contract #DIR-CPO-5332 and BuyBoard contract #716-23; and any appropriate action.\", \"short_title\": \"Laserfiche Subscription Expansion\", \"standard_title\": \"Laserfiche subscription expansion orders with MCCi, LLC\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 2108,
+   "completion_tokens": 408,
+   "route_errors": [],
+   "seconds": 1.2,
+   "ids": [
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 7784
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"251d59dbae31de0e:4\",\"match\":\"item\",\"line_start\":30,\"line_end\":30,\"evidence_quote\":\"A. Approval of a proclamation recognizing October 24, 2026, as World Polio Day and any appropriate action.  County Judge\",\"short_title\":\"World Polio Day proclamation\",\"standard_title\":\"Proclamation recognizing October 24, 2026 as World Polio Day\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1858,
+   "completion_tokens": 396,
+   "route_errors": [],
+   "seconds": 1.1,
+   "ids": [
+    "251d59dbae31de0e:4"
+   ],
+   "prompt_chars": 7428
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"251d59dbae31de0e:5\", \"match\": \"item\", \"line_start\": 34, \"line_end\": 34, \"evidence_quote\": \"B. Approval of a proclamation recognizing the ten-year anniversary of the Denton County Drug Treatment Court, and any appropriate action.  County Judge\", \"short_title\": \"Ten Years of Drug Treatment Court\", \"standard_title\": \"Proclamation for Ten Years of Denton County Drug Treatment Court\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1845,
+   "completion_tokens": 349,
+   "route_errors": [],
+   "seconds": 1.4,
+   "ids": [
+    "251d59dbae31de0e:5"
+   ],
+   "prompt_chars": 7352
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"251d59dbae31de0e:6\",\"match\":\"item\",\"line_start\":40,\"line_end\":40,\"evidence_quote\":\"Approval of the expansion of Denton County Adult Drug Treatment Court to include a second docket in the 211th District Court, and any appropriate action.  211th and 462nd District Courts/Adult Drug Courts\",\"short_title\":\"Second Adult Drug Court Docket\",\"standard_title\":\"Second Adult Drug Treatment Court Docket in 211th District Court\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1770,
+   "completion_tokens": 412,
+   "route_errors": [],
+   "seconds": 1.3,
+   "ids": [
+    "251d59dbae31de0e:6"
+   ],
+   "prompt_chars": 7088
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"251d59dbae31de0e:13\", \"match\": \"item\", \"line_start\": 98, \"line_end\": 98, \"evidence_quote\": \"G. Approval of participation in the City of Oak Point Tax Increment Reinvestment Zone Number One, and any appropriate action. Commissioner Precinct 1\", \"short_title\": \"Oak Point TIRZ Participation\", \"standard_title\": \"Denton County participation in Oak Point Tax Increment Zone One\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 2173,
+   "completion_tokens": 411,
+   "route_errors": [],
+   "seconds": 1.5,
+   "ids": [
+    "251d59dbae31de0e:13"
+   ],
+   "prompt_chars": 8865
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"251d59dbae31de0e:16\", \"match\": \"item\", \"line_start\": 116, \"line_end\": 116, \"evidence_quote\": \"H. Approval of Request to Approve Resolution Authorizing the Denton County Housing Finance Corporation to Assign 2026 Single-Family Private Activity Bond Volume Cap to the Texas Department of Housing and Community Affairs, and any appropriate action.\", \"short_title\": \"Single-Family Bond Cap Assignment\", \"standard_title\": \"Assign 2026 Single-Family Bond Cap to State Housing Agency\"}]}",
+   "route_id": "openrouter_particle_ai_particle_1_free",
+   "upstream_model": "particle-ai/particle-1:free",
+   "prompt_tokens": 1790,
+   "completion_tokens": 426,
+   "route_errors": [],
+   "seconds": 1.6,
+   "ids": [
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 7305
+  }
+ ]
+}

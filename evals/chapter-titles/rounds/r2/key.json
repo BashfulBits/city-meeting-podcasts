@@ -1,0 +1,354 @@
+{
+ "round": "r2",
+ "key": {
+  "251d59dbae31de0e:13|e58759c6": [
+   "provider"
+  ],
+  "251d59dbae31de0e:13|7a6ca646": [
+   "e|particle-ai/particle-1"
+  ],
+  "251d59dbae31de0e:13|b419c2ac": [
+   "d|particle-ai/particle-1"
+  ],
+  "251d59dbae31de0e:13|94c139e5": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "251d59dbae31de0e:13|870885b9": [
+   "d|google/gemma-4-26b-a4b-it"
+  ],
+  "de9ee374c48d8d82:25|e5627d0e": [
+   "provider"
+  ],
+  "de9ee374c48d8d82:25|3ba47240": [
+   "e|particle-ai/particle-1",
+   "d|particle-ai/particle-1",
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "de9ee374c48d8d82:25|d8fab83f": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "a9430cb8fe723c02:10|dd8f5a74": [
+   "provider"
+  ],
+  "a9430cb8fe723c02:10|e79f5fc5": [
+   "e|particle-ai/particle-1"
+  ],
+  "a9430cb8fe723c02:10|b0f6e473": [
+   "d|particle-ai/particle-1"
+  ],
+  "a9430cb8fe723c02:10|e0c4e91a": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "a9430cb8fe723c02:10|a49a0e48": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "de9ee374c48d8d82:4|04692307": [
+   "provider"
+  ],
+  "de9ee374c48d8d82:4|28cf70a2": [
+   "e|particle-ai/particle-1"
+  ],
+  "de9ee374c48d8d82:4|4b4cd699": [
+   "d|particle-ai/particle-1"
+  ],
+  "de9ee374c48d8d82:4|6d40a02e": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "de9ee374c48d8d82:4|fd682caf": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "251d59dbae31de0e:5|d97b0ded": [
+   "provider"
+  ],
+  "251d59dbae31de0e:5|c7b02923": [
+   "e|particle-ai/particle-1"
+  ],
+  "251d59dbae31de0e:5|eb433c05": [
+   "d|particle-ai/particle-1"
+  ],
+  "251d59dbae31de0e:5|d90911f0": [
+   "d|google/gemma-4-26b-a4b-it"
+  ],
+  "251d59dbae31de0e:5|ebd2a359": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "251d59dbae31de0e:4|42d8a54e": [
+   "provider"
+  ],
+  "251d59dbae31de0e:4|69370d8f": [
+   "e|particle-ai/particle-1"
+  ],
+  "251d59dbae31de0e:4|b58cfc12": [
+   "d|particle-ai/particle-1"
+  ],
+  "251d59dbae31de0e:4|bd1a80f4": [
+   "d|google/gemma-4-26b-a4b-it"
+  ],
+  "251d59dbae31de0e:4|13af7a5f": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "108daa44c7343cd7:19|a7a38b1c": [
+   "provider"
+  ],
+  "108daa44c7343cd7:19|65106778": [
+   "e|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:19|e73e3964": [
+   "d|particle-ai/particle-1"
+  ],
+  "108daa44c7343cd7:19|75a7e30d": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "108daa44c7343cd7:19|b6d45e76": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "251d59dbae31de0e:6|17af99ee": [
+   "provider"
+  ],
+  "251d59dbae31de0e:6|d08c7cd9": [
+   "e|particle-ai/particle-1"
+  ],
+  "251d59dbae31de0e:6|a5063c96": [
+   "d|particle-ai/particle-1"
+  ],
+  "251d59dbae31de0e:6|28def4a1": [
+   "d|google/gemma-4-26b-a4b-it"
+  ],
+  "251d59dbae31de0e:6|bfae294b": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "252c2597998bb230:22|a38ba3c1": [
+   "provider"
+  ],
+  "252c2597998bb230:22|6bc222fd": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "252c2597998bb230:22|746f3471": [
+   "d|particle-ai/particle-1"
+  ],
+  "997bce026fa0627f:12|096ddacd": [
+   "provider"
+  ],
+  "997bce026fa0627f:12|25a19b10": [
+   "d|z-ai/glm-5.3-flash",
+   "d|particle-ai/particle-1"
+  ],
+  "997bce026fa0627f:5|9555b1c4": [
+   "provider"
+  ],
+  "997bce026fa0627f:5|0b491a9c": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "997bce026fa0627f:5|356528a8": [
+   "d|particle-ai/particle-1"
+  ],
+  "fddc80c2f5479eb8:15|35191135": [
+   "provider"
+  ],
+  "fddc80c2f5479eb8:15|37a21ba2": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "fddc80c2f5479eb8:15|12c59a78": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "fddc80c2f5479eb8:15|8adf7013": [
+   "d|particle-ai/particle-1"
+  ],
+  "cde6cca8adf956cf:4|488d913c": [
+   "provider"
+  ],
+  "cde6cca8adf956cf:4|87ec291d": [
+   "d|google/gemma-4-26b-a4b-it",
+   "d|z-ai/glm-5.3-flash",
+   "d|particle-ai/particle-1"
+  ],
+  "cde6cca8adf956cf:4|87c89a12": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "a8d98c6d0c589a25:4|f924b628": [
+   "provider"
+  ],
+  "a8d98c6d0c589a25:4|7ee73d8a": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "a8d98c6d0c589a25:4|b5851be4": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "a8d98c6d0c589a25:4|bcf59092": [
+   "d|particle-ai/particle-1"
+  ],
+  "6a7d36c378b3a842:4|b6e3f3c4": [
+   "provider"
+  ],
+  "6a7d36c378b3a842:4|fda23c3b": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "6a7d36c378b3a842:4|1f007582": [
+   "d|particle-ai/particle-1"
+  ],
+  "f27a5129e538201d:3|867555e2": [
+   "provider"
+  ],
+  "f27a5129e538201d:3|6f8eeb90": [
+   "d|google/gemma-4-26b-a4b-it"
+  ],
+  "f27a5129e538201d:3|0c7a12a1": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "f27a5129e538201d:3|53b8edf5": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "f27a5129e538201d:3|5eb00d85": [
+   "d|particle-ai/particle-1"
+  ],
+  "a3f4ee581555ebda:7|610fdd13": [
+   "provider"
+  ],
+  "a3f4ee581555ebda:7|490732e8": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "d|z-ai/glm-5.3-flash",
+   "d|particle-ai/particle-1"
+  ],
+  "997bce026fa0627f:11|648776bc": [
+   "provider"
+  ],
+  "997bce026fa0627f:11|10f01a9a": [
+   "d|z-ai/glm-5.3-flash",
+   "d|particle-ai/particle-1"
+  ],
+  "bb3b621d230b9812:5|5b23f44a": [
+   "provider"
+  ],
+  "bb3b621d230b9812:5|a61c9826": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "bb3b621d230b9812:5|71c1b5ad": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "bb3b621d230b9812:5|64b33e9c": [
+   "d|particle-ai/particle-1"
+  ],
+  "a8d98c6d0c589a25:1|d8e0e802": [
+   "provider"
+  ],
+  "a8d98c6d0c589a25:1|cd2d8a5a": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "a8d98c6d0c589a25:1|e8d88055": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "a8d98c6d0c589a25:1|f2268ced": [
+   "d|particle-ai/particle-1"
+  ],
+  "bb3b621d230b9812:7|77a40b6d": [
+   "provider"
+  ],
+  "bb3b621d230b9812:7|285b1753": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "bb3b621d230b9812:7|625be32e": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "bb3b621d230b9812:7|4c94f986": [
+   "d|particle-ai/particle-1"
+  ],
+  "fc9aeb11830c73f9:2|d1c8acc5": [
+   "provider"
+  ],
+  "fc9aeb11830c73f9:2|aebf3a75": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "fc9aeb11830c73f9:2|c19ef046": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "fc9aeb11830c73f9:2|c151a583": [
+   "d|particle-ai/particle-1"
+  ],
+  "fab77c1ac37c4f14:7|ab1fac79": [
+   "provider"
+  ],
+  "fab77c1ac37c4f14:7|53aa9e4e": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "d|z-ai/glm-5.3-flash",
+   "d|particle-ai/particle-1"
+  ],
+  "1c15d85a1dc9184d:3|e17faccd": [
+   "provider"
+  ],
+  "1c15d85a1dc9184d:3|d5c4df60": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "1c15d85a1dc9184d:3|e867570d": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "1c15d85a1dc9184d:3|ae892f54": [
+   "d|particle-ai/particle-1"
+  ],
+  "fab77c1ac37c4f14:8|02315fe8": [
+   "provider"
+  ],
+  "fab77c1ac37c4f14:8|2aad4e46": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "fab77c1ac37c4f14:8|fce0264c": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "fab77c1ac37c4f14:8|56cf6879": [
+   "d|particle-ai/particle-1"
+  ],
+  "fc9aeb11830c73f9:6|091d8fe4": [
+   "provider"
+  ],
+  "fc9aeb11830c73f9:6|4dd0242b": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "fc9aeb11830c73f9:6|23f23668": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "fc9aeb11830c73f9:6|33b9700b": [
+   "d|particle-ai/particle-1"
+  ],
+  "fddc80c2f5479eb8:0|decdb80b": [
+   "provider"
+  ],
+  "fddc80c2f5479eb8:0|3e50dc45": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "fddc80c2f5479eb8:0|3db70578": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "fddc80c2f5479eb8:0|5d3c7343": [
+   "d|particle-ai/particle-1"
+  ],
+  "6a7d36c378b3a842:6|334b1cbc": [
+   "provider"
+  ],
+  "6a7d36c378b3a842:6|3a05baed": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "6a7d36c378b3a842:6|b7c719c7": [
+   "d|particle-ai/particle-1"
+  ],
+  "fc9aeb11830c73f9:13|dcb1ff70": [
+   "provider"
+  ],
+  "fc9aeb11830c73f9:13|9791ea54": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "fc9aeb11830c73f9:13|8020f4f3": [
+   "d|z-ai/glm-5.3-flash"
+  ],
+  "fc9aeb11830c73f9:13|678a28cf": [
+   "d|particle-ai/particle-1"
+  ],
+  "1c15d85a1dc9184d:4|12a0f7b9": [
+   "provider"
+  ],
+  "1c15d85a1dc9184d:4|71d64f33": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "1c15d85a1dc9184d:4|995f1be0": [
+   "d|particle-ai/particle-1"
+  ]
+ }
+}

@@ -1,0 +1,212 @@
+<title>Chapter Title Ranking</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,600&display=swap">
+<style>
+/* Layout: a clerk's working desk. Agenda record on the left, the ballot of candidate titles on the right; one chapter at a time. */
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d2328; --muted: #5d676f; --rule: #dcd9d0;
+  --accent: #1f5f8b; --accent-soft: #e3eef6; --warn: #9a3b17; --warn-soft: #f8e7df; --ok: #2c6b3f;
+  --display: "Fraunces", Georgia, serif; --body: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15191c; --panel: #1d2226; --ink: #e6e8e9; --muted: #9aa4ab; --rule: #313940;
+  --accent: #79b4dd; --accent-soft: #1d3240; --warn: #f0a07c; --warn-soft: #3a2419; --ok: #7fc794;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #15191c; --panel: #1d2226; --ink: #e6e8e9; --muted: #9aa4ab; --rule: #313940;
+  --accent: #79b4dd; --accent-soft: #1d3240; --warn: #f0a07c; --warn-soft: #3a2419; --ok: #7fc794;
+  color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; margin-bottom: 14px; }
+h1 { font: 600 1.45rem/1.2 var(--display); margin: 0; text-wrap: balance; }
+.meta { color: var(--muted); font-size: .85rem; }
+.progress { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; }
+.progress button { width: 26px; height: 22px; border: 1px solid var(--rule); background: var(--panel); color: var(--muted);
+  font: 500 .7rem var(--mono); border-radius: 3px; cursor: pointer; padding: 0; }
+.progress button.done { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.progress button.current { outline: 2px solid var(--ink); outline-offset: 1px; }
+.desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 18px; align-items: start; }
+@media (max-width: 860px) { .desk { grid-template-columns: minmax(0, 1fr); } }
+section.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; min-width: 0; }
+.label { font: 500 .7rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
+.provider { font: 600 1.05rem/1.35 var(--body); margin: 0 0 10px; overflow-wrap: anywhere; }
+.neighbors { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; font-size: .85rem; color: var(--muted); margin-bottom: 12px; }
+.neighbors span:nth-child(odd) { font-family: var(--mono); font-size: .72rem; padding-top: 2px; }
+.agenda { font: .8rem/1.45 var(--mono); max-height: 62vh; overflow: auto; border-top: 1px solid var(--rule); padding-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agenda .ln { color: var(--muted); user-select: none; display: inline-block; width: 3.2em; text-align: right; margin-right: .8em; }
+.backup { margin-top: 10px; font-size: .82rem; }
+.backup summary { cursor: pointer; color: var(--accent); }
+.backup pre { white-space: pre-wrap; font: .76rem/1.45 var(--mono); max-height: 30vh; overflow: auto; }
+ol.ballot { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+li.cand { display: grid; grid-template-columns: 2.1em minmax(0, 1fr) auto; gap: 4px 10px; border: 1px solid var(--rule);
+  border-radius: 5px; padding: 10px; background: var(--panel); }
+li.cand.flagged { border-color: var(--warn); background: var(--warn-soft); }
+li.cand.dragging { opacity: .5; }
+.rank { font: 600 1.15rem var(--display); color: var(--accent); align-self: start; text-align: center; cursor: grab; }
+.std { font-weight: 600; overflow-wrap: anywhere; }
+.short { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+.short b { font: 500 .65rem var(--mono); letter-spacing: .06em; text-transform: uppercase; margin-right: 4px; }
+.moves { display: flex; flex-direction: column; gap: 4px; }
+.moves button, .btn { font: 500 .8rem var(--body); border: 1px solid var(--rule); background: var(--panel); color: var(--ink);
+  border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+.moves button:disabled { opacity: .35; cursor: default; }
+.flags { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .78rem; color: var(--muted); }
+.flags label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+.foot { display: grid; gap: 10px; margin-top: 14px; }
+.foot textarea { width: 100%; box-sizing: border-box; min-height: 64px; font: .88rem var(--body); padding: 8px;
+  border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink); }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn.primary { background: var(--accent); color: var(--panel); border-color: var(--accent); font-weight: 600; padding: 6px 14px; }
+.status { font-size: .82rem; color: var(--muted); }
+.status.err { color: var(--warn); }
+.empty { padding: 32px; text-align: center; color: var(--muted); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.help { font-size: .82rem; color: var(--muted); margin: 0 0 10px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Chapter Title Ranking</h1>
+    <span class="meta" id="roundMeta">Loading round…</span>
+  </header>
+  <nav class="progress" id="progress" aria-label="Chapters in this round"></nav>
+  <div id="main" class="empty">Loading the ranking round from the artifact database…</div>
+</div>
+
+<script>
+const ROUND = "r2";
+const FLAGS = [["wrong_item", "wrong item"], ["unsupported", "invented / unsupported"],
+               ["misleading", "misleading"], ["awkward", "clipped / awkward"]];
+const state = { items: [], answers: {}, idx: 0, draft: null, db: null, canWrite: true };
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+function draftFor(item) {
+  const saved = state.answers[item.id];
+  if (saved) return JSON.parse(JSON.stringify({ order: saved.order, flags: saved.flags || {}, none: !!saved.none_acceptable, notes: saved.notes || "" }));
+  return { order: item.candidates.map((c) => c.key), flags: {}, none: false, notes: "" };
+}
+
+function renderProgress() {
+  const nav = $("#progress"); nav.replaceChildren();
+  state.items.forEach((item, i) => {
+    const b = el("button", (state.answers[item.id] ? "done" : "") + (i === state.idx ? " current" : ""), String(i + 1));
+    b.title = state.answers[item.id] ? "Ranked" : "Not ranked yet";
+    b.onclick = () => go(i); nav.append(b);
+  });
+  const done = state.items.filter((it) => state.answers[it.id]).length;
+  $("#roundMeta").textContent = `Round ${ROUND} · ${done} of ${state.items.length} ranked · candidates are shuffled and unlabeled`;
+}
+
+function go(i) { state.idx = Math.max(0, Math.min(state.items.length - 1, i)); state.draft = draftFor(state.items[state.idx]); render(); }
+
+function render() {
+  renderProgress();
+  const item = state.items[state.idx];
+  const main = $("#main"); main.className = "desk"; main.replaceChildren();
+  // Left: the agenda record.
+  const left = el("section", "panel");
+  left.append(el("p", "label", `${item.meeting} · chapter ${item.position}`), el("p", "provider", item.provider_title));
+  const nb = el("div", "neighbors");
+  nb.append(el("span", null, "before"), el("span", null, item.previous || "—"), el("span", null, "after"), el("span", null, item.next || "—"));
+  left.append(nb, el("p", "label", `Agenda excerpt · lines ${item.excerpt_start}–${item.excerpt_start + item.excerpt.length - 1}`));
+  const ag = el("div", "agenda");
+  item.excerpt.forEach((line, k) => { const row = el("div"); row.append(el("span", "ln", String(item.excerpt_start + k)), document.createTextNode(line)); ag.append(row); });
+  left.append(ag);
+  if (item.backup) {
+    const d = el("details", "backup"); d.append(el("summary", null, "First backup document for this item"), el("pre", null, item.backup)); left.append(d);
+  }
+  // Right: the ballot.
+  const right = el("section", "panel");
+  right.append(el("p", "label", "Rank best to worst"),
+    el("p", "help", "Judge the standard title first; the short version is shown under it. Drag a number or use the arrows. Flag any candidate with a real problem."));
+  const ol = el("ol", "ballot");
+  const byKey = Object.fromEntries(item.candidates.map((c) => [c.key, c]));
+  state.draft.order.forEach((key, pos) => {
+    const c = byKey[key]; const f = state.draft.flags[key] || [];
+    const li = el("li", "cand" + (f.length ? " flagged" : "")); li.draggable = true; li.dataset.key = key;
+    const rank = el("div", "rank", String(pos + 1)); rank.setAttribute("aria-hidden", "true");
+    const body = el("div"); body.append(el("div", "std", c.standard));
+    const sh = el("div", "short"); sh.append(el("b", null, "short"), document.createTextNode(c.short)); body.append(sh);
+    const moves = el("div", "moves");
+    const up = el("button", null, "↑"); up.disabled = pos === 0; up.setAttribute("aria-label", `Move "${c.standard}" up`); up.onclick = () => move(pos, -1);
+    const dn = el("button", null, "↓"); dn.disabled = pos === state.draft.order.length - 1; dn.setAttribute("aria-label", `Move "${c.standard}" down`); dn.onclick = () => move(pos, 1);
+    moves.append(up, dn);
+    const flags = el("div", "flags");
+    FLAGS.forEach(([fk, label]) => {
+      const lab = el("label"); const cb = el("input"); cb.type = "checkbox"; cb.id = `f-${item.id}-${key}-${fk}`; cb.checked = f.includes(fk);
+      cb.onchange = () => { const cur = new Set(state.draft.flags[key] || []); cb.checked ? cur.add(fk) : cur.delete(fk); state.draft.flags[key] = [...cur]; render(); };
+      lab.append(cb, document.createTextNode(label)); flags.append(lab);
+    });
+    li.append(rank, body, moves, flags);
+    li.addEventListener("dragstart", (e) => { li.classList.add("dragging"); e.dataTransfer.setData("text/plain", String(pos)); });
+    li.addEventListener("dragend", () => li.classList.remove("dragging"));
+    li.addEventListener("dragover", (e) => e.preventDefault());
+    li.addEventListener("drop", (e) => { e.preventDefault(); const from = Number(e.dataTransfer.getData("text/plain")); reorder(from, pos); });
+    ol.append(li);
+  });
+  right.append(ol);
+  const foot = el("div", "foot");
+  const noneLab = el("label", "row"); const none = el("input"); none.type = "checkbox"; none.id = `none-${item.id}`; none.checked = state.draft.none;
+  none.onchange = () => { state.draft.none = none.checked; };
+  noneLab.append(none, document.createTextNode("None of these is acceptable"));
+  const notes = el("textarea"); notes.id = `notes-${item.id}`; notes.placeholder = "Notes (optional): what the ideal title would say, or why one is wrong";
+  notes.value = state.draft.notes; notes.oninput = () => { state.draft.notes = notes.value; };
+  const row = el("div", "row");
+  const prev = el("button", "btn", "← Previous"); prev.onclick = () => go(state.idx - 1); prev.disabled = state.idx === 0;
+  const save = el("button", "btn primary", state.answers[item.id] ? "Update and next" : "Save and next");
+  save.onclick = () => submit(save); save.disabled = !state.canWrite;
+  const status = el("span", "status", state.answers[item.id] ? "Saved earlier; saving again replaces it." : "Not saved yet."); status.id = "status";
+  row.append(prev, save, status);
+  foot.append(noneLab, notes, row); right.append(foot);
+  main.append(left, right);
+}
+
+function move(pos, d) { reorder(pos, pos + d); }
+function reorder(from, to) {
+  const o = state.draft.order; if (to < 0 || to >= o.length || from === to) return;
+  const [k] = o.splice(from, 1); o.splice(to, 0, k); render();
+}
+
+async function submit(btn) {
+  const item = state.items[state.idx]; const status = $("#status");
+  btn.disabled = true; status.className = "status"; status.textContent = "Saving…";
+  const body = { item: item.id, order: state.draft.order, flags: state.draft.flags, none_acceptable: state.draft.none,
+                 notes: state.draft.notes.slice(0, 4000), saved_at: new Date().toISOString() };
+  try {
+    await state.db.doc(`rounds/${ROUND}/answers/${item.id}`).set(body);
+    state.answers[item.id] = body;
+    const next = state.items.findIndex((it, i) => i > state.idx && !state.answers[it.id]);
+    go(next === -1 ? state.idx : next);
+    if (next === -1) { const s = $("#status"); if (s) s.textContent = state.items.every((it) => state.answers[it.id]) ? "Saved. Every chapter in this round is ranked." : "Saved."; }
+  } catch (e) {
+    btn.disabled = false; status.className = "status err";
+    status.textContent = e && e.code === "invalid_argument" ? "This view can't save answers (read-only access)." : "Couldn't save. Check your connection and press Save again.";
+  }
+}
+
+(async () => {
+  const main = $("#main");
+  const timer = setTimeout(() => { if (!state.items.length) main.textContent = "The round's data can't be reached yet. It will appear here once the database answers."; }, 10000);
+  const db = await claude.use("db");
+  if (!db) { clearTimeout(timer); main.textContent = "This view has no access to the round's database, so there is nothing to rank here."; $("#roundMeta").textContent = "Database unavailable"; return; }
+  state.db = db;
+  const user = await claude.use("user");
+  if (user) { const w = await user.can("data.write"); if (w === false) state.canWrite = false; }
+  let gotItems = false;
+  db.collection(`rounds/${ROUND}/items`).orderBy("position_in_round").onSnapshot((snap) => {
+    clearTimeout(timer);
+    state.items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (!state.items.length) { main.className = "empty"; main.textContent = `Round ${ROUND} has no chapters yet. Claude adds them after publishing.`; $("#roundMeta").textContent = "Waiting for chapters"; return; }
+    if (!gotItems) { gotItems = true; const first = state.items.findIndex((it) => !state.answers[it.id]); go(first === -1 ? 0 : first); }
+    else renderProgress();
+  }, () => { clearTimeout(timer); main.textContent = "The round's data could not be loaded."; });
+  db.collection(`rounds/${ROUND}/answers`).onSnapshot((snap) => {
+    snap.docs.forEach((d) => { state.answers[d.id] = d.data(); });
+    if (state.items.length) renderProgress();
+  }, () => {});
+})();
+</script>

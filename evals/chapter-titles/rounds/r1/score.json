@@ -1,0 +1,54 @@
+{
+ "round": "r1",
+ "answered": 30,
+ "none_acceptable": 1,
+ "cells": {
+  "c|particle-ai/particle-1": {
+   "shown": 8,
+   "mean_norm_rank": 0.167,
+   "first": 5,
+   "flags": {}
+  },
+  "b|particle-ai/particle-1": {
+   "shown": 28,
+   "mean_norm_rank": 0.232,
+   "first": 13,
+   "flags": {}
+  },
+  "d|particle-ai/particle-1": {
+   "shown": 28,
+   "mean_norm_rank": 0.28,
+   "first": 13,
+   "flags": {
+    "awkward": 1
+   }
+  },
+  "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)": {
+   "shown": 12,
+   "mean_norm_rank": 0.472,
+   "first": 3,
+   "flags": {
+    "awkward": 1
+   }
+  },
+  "provider": {
+   "shown": 30,
+   "mean_norm_rank": 0.922,
+   "first": 2,
+   "flags": {
+    "awkward": 6
+   }
+  }
+ },
+ "head_to_head": {
+  "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off) vs b|particle-ai/particle-1": "2-9",
+  "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off) vs d|particle-ai/particle-1": "3-7",
+  "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off) vs provider": "10-1",
+  "b|particle-ai/particle-1 vs c|particle-ai/particle-1": "2-6",
+  "b|particle-ai/particle-1 vs d|particle-ai/particle-1": "13-10",
+  "b|particle-ai/particle-1 vs provider": "28-0",
+  "c|particle-ai/particle-1 vs d|particle-ai/particle-1": "6-2",
+  "c|particle-ai/particle-1 vs provider": "8-0",
+  "d|particle-ai/particle-1 vs provider": "27-0"
+ }
+}

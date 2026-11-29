@@ -1,0 +1,133 @@
+{
+ "meta": {
+  "round": "r2-pinned",
+  "items": 2,
+  "note": "Two pinned chapters ranked in the first r2 export before r2 was re-drawn without r1's chapters; keys use round name r2."
+ },
+ "items": [
+  {
+   "id": "bb3b621d230b9812-10",
+   "chapter": "bb3b621d230b9812:10",
+   "position_in_round": 0,
+   "meeting": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing (fort-worth-tx, 2011-07-22)",
+   "position": "11 of 19",
+   "provider_title": "4) COA11-78 1615 6th Avenue; Zoned A-5 / HC Applicant/Agent: Meg & Jon Carney / Lyall Harrison Fairmount",
+   "previous": "3) COA11-77 1416 E Terrell Avenue; Zoned A-5 / HC Applicant/Agent: Juana Emilia Ramirez/ City of Fort Worth Code Compliance Terrell Heights",
+   "next": "5) COA11-79 5413 Cox Street; Zoned A-7.5 / HC Applicant/Agent: Johnny B. Nickerson Stop Six: Sunrise Edition",
+   "excerpt_start": 87,
+   "excerpt": [
+    "3)",
+    "COA11-77  1416 E Terrell Avenue; Zoned A-5 / HC",
+    "Applicant/Agent: Juana Emilia Ramirez/ City of Fort Worth Code",
+    "Compliance",
+    "Terrell Heights",
+    "4)",
+    "COA11-78  1615 6th Avenue; Zoned A-5 / HC",
+    "Applicant/Agent: Meg & Jon Carney / Lyall Harrison",
+    "Fairmount",
+    "1.",
+    "(1) paired rooftop solar panel with roof sensors",
+    "5)",
+    "COA11-79  5413 Cox Street; Zoned A-7.5 / HC",
+    "Applicant/Agent: Johnny B. Nickerson",
+    "Stop Six: Sunrise Edition",
+    "6)",
+    "COA11-80  TAX11-21",
+    "1314 Alston Avenue; NS-T4 / HC",
+    "Applicant/Agent: Joe Bialek",
+    "Fairmount",
+    "1.",
+    "Add (1) door opening on the north elevation with wood door",
+    "2.",
+    "Add a 9’ x 60’ wood deck with railing and stairs and pergola supported by square supports",
+    "3.",
+    "A waiver from the Fairmount Historic District standards and guidelines for the use of a Lexan-type covering over the proposed pergola",
+    "7)",
+    "COA11-81  1820 Washington Avenue; Zoned B / HC",
+    "Applicant/Agent: Casement Homes / Mark Curtiss",
+    "Fairmount",
+    "1."
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "5b2b1260",
+     "standard": "4) COA11-78 1615 6th Avenue; Zoned A-5 / HC Applicant/Agent: Meg & Jon Carney / Lyall Harrison Fairmount",
+     "short": "4) COA11-78 1615 6th Avenue; Zoned A-5 / HC Applicant/Agent: Meg & Jon Carney / Lyall Harrison Fairmount"
+    },
+    {
+     "key": "718ca127",
+     "standard": "New case for 1615 6th Avenue",
+     "short": "1615 6th Avenue Case"
+    },
+    {
+     "key": "b302f94a",
+     "standard": "New Certificate Case COA11-78: 1615 6th Avenue",
+     "short": "New Case: 1615 6th Avenue"
+    },
+    {
+     "key": "e8fc4b79",
+     "standard": "COA11-78 solar panel at 1615 6th Avenue",
+     "short": "1615 6th Avenue Solar Panel"
+    }
+   ]
+  },
+  {
+   "id": "997bce026fa0627f-2",
+   "chapter": "997bce026fa0627f:2",
+   "position_in_round": 1,
+   "meeting": "Zero Waste Advisory Commission (austin-tx-zero-waste-advisory-commission, 2012-10-10)",
+   "position": "3 of 14",
+   "provider_title": "Item 3A",
+   "previous": "Item 2",
+   "next": "Item 3B",
+   "excerpt_start": 21,
+   "excerpt": [
+    "The first four speakers signed up prior to the meeting being called to order will each be allowed a ",
+    "three‐minute allotment to address their concerns regarding items not posted on the agenda. ",
+    " ",
+    "2. APPROVAL OF AUGUST REGULAR MEETING MINUTES ",
+    " ",
+    "3. NEW BUSINESS ",
+    "a. Discussion and Action ‐ Election of Officers ",
+    "b. Discussion and Action ‐ Dirty MRF Resolution ",
+    "c. Discussion and Action ‐ Residential Waste Disposal Resolution ",
+    "d. Discussion and Action ‐ Toter Incorporated (Carts)   ",
+    "e. Discussion and Action ‐ A‐1 Service ",
+    "f. Discussion and Action ‐ Truck",
+    " Purchase Request ",
+    "g. Discussion and Action ‐ Single Use Bag Rules ",
+    "h. Discussion and Action ‐ Single Use Bag Education/Outreach Contract ",
+    "i. Discussion and Action ‐ URO Outreach Contract  ",
+    "j. Discussion and Action ‐ URO Decal Contract  ",
+    "k. Discussion and Action ‐ URO Quick Service  ",
+    " ",
+    "4. STAFF BRIEFINGS ",
+    "a. Director’s Report ",
+    "Master Plan Activities, MRF, Waste‐to‐Energy, Council Items, Staffing, Performances Measures, ",
+    "and Statistical Reports ",
+    " ",
+    "5. FUTURE AGENDA ITEMS ",
+    "9 Zones Report ‐ November ",
+    "Routing Efficiencies ‐ December ",
+    "Food Trailer Recycling ‐ January ",
+    " ",
+    "ADJOURNMENT ",
+    " "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "037eb979",
+     "standard": "Election of Officers",
+     "short": "Election of Officers"
+    },
+    {
+     "key": "56054434",
+     "standard": "Item 3A",
+     "short": "Item 3A"
+    }
+   ]
+  }
+ ]
+}

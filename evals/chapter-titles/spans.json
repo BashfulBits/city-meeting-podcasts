@@ -1,0 +1,1355 @@
+{
+ "version": 1,
+ "chapters": {
+  "0132e9a42f50488d:1": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 67
+  },
+  "0132e9a42f50488d:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 97
+  },
+  "0132e9a42f50488d:3": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 70
+  },
+  "0132e9a42f50488d:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 86
+  },
+  "0132e9a42f50488d:5": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 80
+  },
+  "0543a8f4e9d81d69:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 18
+  },
+  "0543a8f4e9d81d69:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 20
+  },
+  "0543a8f4e9d81d69:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 25
+  },
+  "0543a8f4e9d81d69:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 28
+  },
+  "0543a8f4e9d81d69:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 32
+  },
+  "0543a8f4e9d81d69:5": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 34
+  },
+  "0543a8f4e9d81d69:6": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 37
+  },
+  "0543a8f4e9d81d69:7": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 40
+  },
+  "0543a8f4e9d81d69:8": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 41
+  },
+  "0543a8f4e9d81d69:9": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 43
+  },
+  "0fbe452f3144541a:0": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 45
+  },
+  "0fbe452f3144541a:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 45
+  },
+  "0fbe452f3144541a:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 48
+  },
+  "0fbe452f3144541a:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 48
+  },
+  "108daa44c7343cd7:17": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 95
+  },
+  "108daa44c7343cd7:18": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 101
+  },
+  "108daa44c7343cd7:19": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 109
+  },
+  "108daa44c7343cd7:6": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 45
+  },
+  "108daa44c7343cd7:7": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 51
+  },
+  "1c15d85a1dc9184d:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 64
+  },
+  "1c15d85a1dc9184d:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 93
+  },
+  "1c15d85a1dc9184d:10": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 392
+  },
+  "1c15d85a1dc9184d:11": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 80
+  },
+  "1c15d85a1dc9184d:12": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 399
+  },
+  "1c15d85a1dc9184d:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 94
+  },
+  "1c15d85a1dc9184d:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 86
+  },
+  "1c15d85a1dc9184d:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 337
+  },
+  "1c15d85a1dc9184d:8": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 226
+  },
+  "1c15d85a1dc9184d:9": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 230
+  },
+  "1e33fee06ae9d526:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 13
+  },
+  "1e33fee06ae9d526:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 17
+  },
+  "1e33fee06ae9d526:2": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 19
+  },
+  "23c818a2659653f0:10": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 62
+  },
+  "23c818a2659653f0:11": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 68
+  },
+  "23c818a2659653f0:17": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 86
+  },
+  "23c818a2659653f0:6": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 54
+  },
+  "23c818a2659653f0:9": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 58
+  },
+  "251d59dbae31de0e:13": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 98
+  },
+  "251d59dbae31de0e:16": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 116
+  },
+  "251d59dbae31de0e:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 30
+  },
+  "251d59dbae31de0e:5": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 34
+  },
+  "251d59dbae31de0e:6": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 40
+  },
+  "252c2597998bb230:20": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 313
+  },
+  "252c2597998bb230:22": {
+   "method": "agent",
+   "labeled_on": "2026-11-28",
+   "expect": "section",
+   "status": "located",
+   "anchor": 497,
+   "note": "section heading \"ZONING CASES - CONSENT\""
+  },
+  "252c2597998bb230:3": {
+   "method": "agent",
+   "labeled_on": "2026-11-28",
+   "expect": "procedural",
+   "status": "absent",
+   "reason": "no deferral list in the frozen agenda text; keep provider title"
+  },
+  "252c2597998bb230:4": {
+   "method": "agent",
+   "labeled_on": "2026-11-28",
+   "expect": "item",
+   "status": "absent",
+   "reason": "addendum not in the frozen agenda text; must abstain, never a same-numbered main item"
+  },
+  "252c2597998bb230:40": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 324
+  },
+  "252c2597998bb230:42": {
+   "method": "agent",
+   "labeled_on": "2026-11-28",
+   "expect": "item",
+   "status": "absent",
+   "reason": "addendum not in the frozen agenda text; must abstain, never a same-numbered main item"
+  },
+  "252c2597998bb230:43": {
+   "method": "agent",
+   "labeled_on": "2026-11-28",
+   "expect": "item",
+   "status": "absent",
+   "reason": "addendum not in the frozen agenda text; must abstain, never a same-numbered main item"
+  },
+  "252c2597998bb230:51": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 450
+  },
+  "252c2597998bb230:54": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 10
+  },
+  "252c2597998bb230:9": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 85
+  },
+  "56e9ec0d67030444:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 13
+  },
+  "56e9ec0d67030444:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 16
+  },
+  "6288faafe99115e5:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 22
+  },
+  "6288faafe99115e5:1": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 28
+  },
+  "6288faafe99115e5:10": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 84
+  },
+  "6288faafe99115e5:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 32
+  },
+  "6288faafe99115e5:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 42
+  },
+  "6288faafe99115e5:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 48
+  },
+  "6288faafe99115e5:5": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 54
+  },
+  "6288faafe99115e5:6": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 60
+  },
+  "6288faafe99115e5:7": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 66
+  },
+  "6288faafe99115e5:9": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 78
+  },
+  "6a7d36c378b3a842:1": {
+   "method": "agent",
+   "labeled_on": "2026-11-28",
+   "expect": "procedural",
+   "status": "absent",
+   "reason": "procedural; no agenda line"
+  },
+  "6a7d36c378b3a842:2": {
+   "method": "agent",
+   "labeled_on": "2026-11-28",
+   "expect": "procedural",
+   "status": "absent",
+   "reason": "agenda has no consent-agenda line; procedural"
+  },
+  "6a7d36c378b3a842:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 133
+  },
+  "6a7d36c378b3a842:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 56
+  },
+  "6a7d36c378b3a842:5": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 56
+  },
+  "6a7d36c378b3a842:6": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 56
+  },
+  "6a7d36c378b3a842:7": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 56
+  },
+  "6a7d36c378b3a842:8": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 56
+  },
+  "94affd38019298a5:0": {
+   "method": "agent",
+   "labeled_on": "2026-11-28",
+   "expect": "procedural",
+   "status": "absent",
+   "reason": "procedural; no agenda line"
+  },
+  "94affd38019298a5:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 40
+  },
+  "94affd38019298a5:2": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 47
+  },
+  "997bce026fa0627f:0": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 20
+  },
+  "997bce026fa0627f:11": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 38
+  },
+  "997bce026fa0627f:12": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 34
+  },
+  "997bce026fa0627f:13": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 40
+  },
+  "997bce026fa0627f:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 27
+  },
+  "997bce026fa0627f:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 28
+  },
+  "997bce026fa0627f:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 29
+  },
+  "997bce026fa0627f:5": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 30
+  },
+  "997bce026fa0627f:7": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 32
+  },
+  "997bce026fa0627f:9": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 36
+  },
+  "a3f4ee581555ebda:0": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 12
+  },
+  "a3f4ee581555ebda:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 14
+  },
+  "a3f4ee581555ebda:10": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 42
+  },
+  "a3f4ee581555ebda:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 16
+  },
+  "a3f4ee581555ebda:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 18
+  },
+  "a3f4ee581555ebda:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 20
+  },
+  "a3f4ee581555ebda:5": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 30
+  },
+  "a3f4ee581555ebda:7": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 36
+  },
+  "a3f4ee581555ebda:8": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 38
+  },
+  "a3f4ee581555ebda:9": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 40
+  },
+  "a7cafa96abee9fd4:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 11
+  },
+  "a7cafa96abee9fd4:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 15
+  },
+  "a7cafa96abee9fd4:2": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 19
+  },
+  "a8d98c6d0c589a25:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 22
+  },
+  "a8d98c6d0c589a25:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 37
+  },
+  "a8d98c6d0c589a25:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 26
+  },
+  "a8d98c6d0c589a25:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 28
+  },
+  "a8d98c6d0c589a25:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 45
+  },
+  "a9430cb8fe723c02:10": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 79
+  },
+  "a9430cb8fe723c02:11": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 87
+  },
+  "a9430cb8fe723c02:13": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 99
+  },
+  "a9430cb8fe723c02:15": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 111
+  },
+  "a9430cb8fe723c02:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 30
+  },
+  "b603957a1dc188bb:10": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 182
+  },
+  "b603957a1dc188bb:11": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 183
+  },
+  "b603957a1dc188bb:12": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 193
+  },
+  "b603957a1dc188bb:14": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 242
+  },
+  "b603957a1dc188bb:17": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 489
+  },
+  "b603957a1dc188bb:19": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 508
+  },
+  "b603957a1dc188bb:25": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 603
+  },
+  "b603957a1dc188bb:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 69
+  },
+  "b603957a1dc188bb:5": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 83
+  },
+  "b603957a1dc188bb:7": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 102
+  },
+  "bb3b621d230b9812:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 18
+  },
+  "bb3b621d230b9812:10": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 93
+  },
+  "bb3b621d230b9812:12": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 103
+  },
+  "bb3b621d230b9812:13": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 114
+  },
+  "bb3b621d230b9812:15": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 151
+  },
+  "bb3b621d230b9812:18": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 183
+  },
+  "bb3b621d230b9812:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 22
+  },
+  "bb3b621d230b9812:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 24
+  },
+  "bb3b621d230b9812:5": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 66
+  },
+  "bb3b621d230b9812:7": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 78
+  },
+  "bc168d331040c7a7:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 64
+  },
+  "bc168d331040c7a7:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 93
+  },
+  "bc168d331040c7a7:3": {
+   "method": "agent",
+   "labeled_on": "2026-11-28",
+   "expect": "item",
+   "status": "located",
+   "anchor": 80,
+   "note": "comma differs from agenda (\"2026 as\")"
+  },
+  "bc168d331040c7a7:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 370
+  },
+  "bc168d331040c7a7:5": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 406
+  },
+  "c10c607c8ba4ef3f:1": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 22
+  },
+  "c10c607c8ba4ef3f:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 24
+  },
+  "c10c607c8ba4ef3f:3": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 27
+  },
+  "c6dd69c07bf84f79:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 54
+  },
+  "c6dd69c07bf84f79:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 59
+  },
+  "c6dd69c07bf84f79:2": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 63
+  },
+  "cde6cca8adf956cf:1": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 17
+  },
+  "cde6cca8adf956cf:10": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 36
+  },
+  "cde6cca8adf956cf:11": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 39
+  },
+  "cde6cca8adf956cf:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 19
+  },
+  "cde6cca8adf956cf:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 23
+  },
+  "cde6cca8adf956cf:5": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 25
+  },
+  "cde6cca8adf956cf:6": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 27
+  },
+  "cde6cca8adf956cf:7": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 29
+  },
+  "cde6cca8adf956cf:8": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 31
+  },
+  "cde6cca8adf956cf:9": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 33
+  },
+  "d85d96336314fbe9:10": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 61
+  },
+  "d85d96336314fbe9:11": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 63
+  },
+  "d85d96336314fbe9:17": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 152
+  },
+  "d85d96336314fbe9:21": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 160
+  },
+  "d85d96336314fbe9:23": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 170
+  },
+  "d85d96336314fbe9:25": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 174
+  },
+  "d85d96336314fbe9:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 13
+  },
+  "d85d96336314fbe9:5": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 44
+  },
+  "d85d96336314fbe9:6": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 46
+  },
+  "d85d96336314fbe9:9": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 59
+  },
+  "d8d0a782d7ac8304:0": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 23
+  },
+  "d8d0a782d7ac8304:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 27
+  },
+  "de9ee374c48d8d82:11": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 53
+  },
+  "de9ee374c48d8d82:12": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 59
+  },
+  "de9ee374c48d8d82:25": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 127
+  },
+  "de9ee374c48d8d82:26": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 137
+  },
+  "de9ee374c48d8d82:4": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 39
+  },
+  "e2d1da386eef35cc:0": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 19
+  },
+  "e2d1da386eef35cc:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 21
+  },
+  "e2d1da386eef35cc:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 23
+  },
+  "e2d1da386eef35cc:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 25
+  },
+  "e2d1da386eef35cc:4": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 27
+  },
+  "e2d1da386eef35cc:5": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 29
+  },
+  "e2d1da386eef35cc:6": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 31
+  },
+  "e2d1da386eef35cc:8": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 43
+  },
+  "e358d47bdd4bb4ad:1": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 67
+  },
+  "e358d47bdd4bb4ad:2": {
+   "method": "agent",
+   "labeled_on": "2026-11-29",
+   "expect": "procedural",
+   "status": "absent",
+   "note": "\"Consent Motion\": the agenda has no consent item or consent section; abstaining (none/procedural) is correct"
+  },
+  "eb3b5ff1a12f6d52:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 13
+  },
+  "eb3b5ff1a12f6d52:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 15
+  },
+  "eb3b5ff1a12f6d52:2": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 17
+  },
+  "f27a5129e538201d:0": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 12
+  },
+  "f27a5129e538201d:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 15
+  },
+  "f27a5129e538201d:2": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 18
+  },
+  "f27a5129e538201d:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 20
+  },
+  "fab77c1ac37c4f14:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 9
+  },
+  "fab77c1ac37c4f14:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 11
+  },
+  "fab77c1ac37c4f14:12": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 50
+  },
+  "fab77c1ac37c4f14:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 19
+  },
+  "fab77c1ac37c4f14:3": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 21
+  },
+  "fab77c1ac37c4f14:4": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 23
+  },
+  "fab77c1ac37c4f14:6": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 36
+  },
+  "fab77c1ac37c4f14:7": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 40
+  },
+  "fab77c1ac37c4f14:8": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 42
+  },
+  "fab77c1ac37c4f14:9": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 44
+  },
+  "fad976fd21e98901:11": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 68
+  },
+  "fad976fd21e98901:12": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 74
+  },
+  "fad976fd21e98901:15": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 90
+  },
+  "fad976fd21e98901:20": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 128
+  },
+  "fad976fd21e98901:8": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 46
+  },
+  "fc9aeb11830c73f9:0": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 18
+  },
+  "fc9aeb11830c73f9:1": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 20
+  },
+  "fc9aeb11830c73f9:10": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 62
+  },
+  "fc9aeb11830c73f9:12": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 74
+  },
+  "fc9aeb11830c73f9:13": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 82
+  },
+  "fc9aeb11830c73f9:16": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 108
+  },
+  "fc9aeb11830c73f9:17": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 114
+  },
+  "fc9aeb11830c73f9:2": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 24
+  },
+  "fc9aeb11830c73f9:6": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 46
+  },
+  "fc9aeb11830c73f9:8": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 54
+  },
+  "fddc80c2f5479eb8:0": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 21
+  },
+  "fddc80c2f5479eb8:1": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 23
+  },
+  "fddc80c2f5479eb8:12": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 163
+  },
+  "fddc80c2f5479eb8:15": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 171
+  },
+  "fddc80c2f5479eb8:26": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 195
+  },
+  "fddc80c2f5479eb8:29": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 201
+  },
+  "fddc80c2f5479eb8:47": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 281
+  },
+  "fddc80c2f5479eb8:48": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 253
+  },
+  "fddc80c2f5479eb8:7": {
+   "method": "auto",
+   "expect": "item",
+   "status": "located",
+   "anchor": 151
+  },
+  "fddc80c2f5479eb8:9": {
+   "method": "auto",
+   "expect": "procedural",
+   "status": "located",
+   "anchor": 155
+  }
+ }
+}
