@@ -5,7 +5,7 @@ this PR.** Tracks [GH#2018](https://github.com/BashfulBits/city-meeting-podcasts
 (ROADMAP R8; sits beside [review/32](32-frontend-design-accessibility-funding.md)). Maintainer
 confirmed the goal and direction on 2026-11-21: explicit, evidence-backed participant memberships,
 independent of canonical page ownership, with deduplicated results and a derived-index rebuild plan.
-Implementation is a follow-up PR series (§10), gated on the maintainer decisions in §11.
+Implementation is a follow-up PR series (§10); maintainer decisions D1–D5 are resolved in §11.
 
 ## 1. Problem (as built today)
 
@@ -108,8 +108,9 @@ appends a `proven` row. Tests assert an unresolved historical UID stays label-on
 - **Links.** The result links to `page_url` from the canonical owner. It is identical regardless of
   which body filter surfaced it, and stable across owner changes only in the sense that the owner
   plan already governs it; membership adds no URL.
-- **Text search.** `participants[].label` is added to the indexed `body` search field so searching
-  "Planning and Zoning" finds the joint meeting even without a facet.
+- **Text search.** Per D5, participant labels are filter-only and additive; they are not added to
+  ranking fields. A body filter is a union: ledger participant match OR existing label/selector/text
+  match, so a wrong or missing participant row never eliminates a candidate.
 
 ## 4. Derived index rebuild plan
 
@@ -152,7 +153,8 @@ video with separate proceedings; a historical unresolved joint UID.
 2. **Negatives:** the agenda-topic, overlapping-roster, generic-selector, bundled-proceedings and
    unresolved-historical fixtures produce `participants` absent/own-body only and do not appear under
    the other body filter.
-3. **Filtering/browsing:** body facet with one, two and all bodies; facet counts count a UID once;
+3. **Filtering/browsing (D5):** a document matching on another field but with a missing or wrong
+   participant label stays in results (union semantics); body facet with one, two and all bodies; facet counts count a UID once;
    the "all bodies" total equals distinct UID count.
 4. **Dedup:** a UID present in two source shards yields one result; the canonical owner's `page_url`
    wins; order is deterministic.
@@ -192,8 +194,9 @@ the unresolved historical sweep decides its own cases.
 
 ## 10. PR-sized implementation steps
 
-1. **Validator + schema** — `citypods/joint_participants.py`, loader, tests (§6.6), empty ledger dir.
-   No search change.
+1. **Validator + schema + selector lint** — `citypods/joint_participants.py`, loader, tests (§6.6),
+   empty ledger dir, and the D3 lint comparing ledger participants with feed-selector membership
+   (report-only). No search change.
 2. **Search document fields** — `participants`/`official_label`, schema 3→4, cache 4→5, hash inputs,
    manifest `bodies`/`body_coverage`; tests §6.1–6.2, 6.7, 6.8; shard-size report in PR body.
 3. **Seed ledger rows** — Council/P&Z and Council/P&Z/CPAC proven examples with evidence (data only).
@@ -202,14 +205,17 @@ the unresolved historical sweep decides its own cases.
 5. **Presentation + a11y** — participant line, label retention, announcements (R8 UI).
 6. **CLI proposal helper** (optional) and docs: ARCHITECTURE Search row, review/11 → Shipped.
 
-## 11. Decisions needed from the maintainer
+## 11. Maintainer decisions (resolved 2026-11-29 on GH#2018)
 
-- **D1.** Ledger location: committed `config/joint-participants/<source_key>.jsonl` (recommended)
-  versus an R2/B2 record sidecar. Recommended keeps proofs reviewable in PRs.
-- **D2.** Evidence allow-list (`agenda_header`, `minutes_roll_call`, `clerk_notice`, `provider_title`):
-  confirm, and whether `provider_title` alone is sufficient proof or needs a second kind.
-- **D3.** Whether feed membership (today selector-driven) should later be validated against the ledger
-  (a lint, not a behaviour change). Recommended: yes, as a separate follow-up.
-- **D4.** Bundled separate proceedings: confirm they stay single-body here and are handled by
-  segmentation, not by participants.
-- **D5.** Whether the participant label contributes to text relevance ranking or only to filtering.
+- **D1.** Ledger lives in the repo: `config/joint-participants/<source_key>.jsonl`.
+- **D2.** Evidence allow-list accepted; `provider_title` alone is sufficient proof for `proven`.
+- **D3.** Feed selectors are validated against the ledger by a lint **inside the implementation**
+  (step 1/2 below), not a separate follow-up. The lint reports disagreement (a proven participant
+  whose feed does not include the UID, or the reverse); it never changes feed behaviour.
+- **D4.** Bundled separate proceedings stay single-body here and are handled by segmentation.
+- **D5.** Participants are used for **filtering only**, and additively: a document matches a body
+  filter if the participant ledger *or* any other existing match path (label, selector, text fields)
+  matches. Participant data may add matches; it must never remove a candidate that matches on other
+  fields, so incomplete or inaccurate participant labels cannot hide a meeting. The participant
+  label is not a ranking signal. (This supersedes the §3 "Text search" bullet, which no longer adds
+  participant labels to the relevance-ranked `body` field.)
