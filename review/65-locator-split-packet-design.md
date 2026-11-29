@@ -1,4 +1,4 @@
-# 63 — Split scheme for chapter-locator packets above the largest route's input capacity
+# 65 — Split scheme for chapter-locator packets above the largest route's input capacity
 
 Status: **design for maintainer decision (L2).** No source change, no live provider call, no quota
 spend. Issue: [GH#2651](https://github.com/BashfulBits/city-meeting-podcasts/issues/2651).
