@@ -1,0 +1,43 @@
+{
+  "chapter_id": "ch-4a96efd7d15f",
+  "elapsed_s": 0.44,
+  "model_alias": "v1.3",
+  "model_id": "perplexity/pplx-decider-v1.3:free",
+  "response": {
+    "answers": {
+      "housing-supply": {
+        "confidence": 0.9126638174057007,
+        "span": [
+          4552,
+          4610
+        ],
+        "type": "text",
+        "value": "we wanted to deliver an appropriate density of new housing"
+      },
+      "infill-redevelopment": {
+        "type": "text",
+        "value": null
+      },
+      "rezoning": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893210-GqboofUFD1TX6vu6ayzp",
+    "model": "perplexity/pplx-decider-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2530,
+      "output_tokens": 3,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "housing-supply",
+    "infill-redevelopment",
+    "rezoning"
+  ],
+  "status": 200
+}

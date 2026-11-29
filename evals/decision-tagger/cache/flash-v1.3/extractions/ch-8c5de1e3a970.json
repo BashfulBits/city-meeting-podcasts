@@ -1,0 +1,53 @@
+{
+  "chapter_id": "ch-8c5de1e3a970",
+  "elapsed_s": 0.235,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "form-based-codes": {
+        "confidence": 0.9809573888778687,
+        "span": [
+          3886,
+          3957
+        ],
+        "type": "text",
+        "value": "parking areas shall be located behind buildings or on one or both sides"
+      },
+      "minimum-lot-size-setbacks": {
+        "confidence": 0.6494738459587097,
+        "span": [
+          3130,
+          3225
+        ],
+        "type": "text",
+        "value": "at least 60% of the street frontage to have buildings within 10 feet of the front property line"
+      },
+      "neighborhood-planning": {
+        "type": "text",
+        "value": null
+      },
+      "rezoning": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893374-eFL1WkzwmKMl1gHduIpm",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2690,
+      "output_tokens": 4,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "form-based-codes",
+    "minimum-lot-size-setbacks",
+    "neighborhood-planning",
+    "rezoning"
+  ],
+  "status": 200
+}

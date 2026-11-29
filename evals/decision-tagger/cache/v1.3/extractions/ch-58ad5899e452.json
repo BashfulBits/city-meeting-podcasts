@@ -1,0 +1,28 @@
+{
+  "chapter_id": "ch-58ad5899e452",
+  "elapsed_s": 0.461,
+  "model_alias": "v1.3",
+  "model_id": "perplexity/pplx-decider-v1.3:free",
+  "response": {
+    "answers": {
+      "walk-bike-transit-access": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893266-mPS7eVzBF896vL5eCF0W",
+    "model": "perplexity/pplx-decider-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2069,
+      "output_tokens": 1,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "walk-bike-transit-access"
+  ],
+  "status": 200
+}

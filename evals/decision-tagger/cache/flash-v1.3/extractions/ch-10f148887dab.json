@@ -1,0 +1,38 @@
+{
+  "chapter_id": "ch-10f148887dab",
+  "elapsed_s": 0.233,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "adaptive-reuse": {
+        "type": "text",
+        "value": null
+      },
+      "parking-mandates": {
+        "type": "text",
+        "value": null
+      },
+      "rezoning": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893291-DdUpzs5OfGUWRpeRB8BA",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2610,
+      "output_tokens": 3,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "adaptive-reuse",
+    "parking-mandates",
+    "rezoning"
+  ],
+  "status": 200
+}

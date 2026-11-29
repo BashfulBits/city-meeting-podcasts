@@ -1,0 +1,33 @@
+{
+  "chapter_id": "ch-828e6145bd0e",
+  "elapsed_s": 0.452,
+  "model_alias": "v1.3",
+  "model_id": "perplexity/pplx-decider-v1.3:free",
+  "response": {
+    "answers": {
+      "placemaking-public-space": {
+        "type": "text",
+        "value": null
+      },
+      "public-art-culture": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893221-fkcb7jxWqsdXWiIgy05a",
+    "model": "perplexity/pplx-decider-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2477,
+      "output_tokens": 2,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "placemaking-public-space",
+    "public-art-culture"
+  ],
+  "status": 200
+}

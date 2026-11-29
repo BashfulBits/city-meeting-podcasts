@@ -1,0 +1,177 @@
+{
+  "chapter_id": "ch-5d41b563bc4f",
+  "elapsed_s": 0.495,
+  "model_alias": "v1.3",
+  "model_id": "perplexity/pplx-decider-v1.3:free",
+  "response": {
+    "answers": {
+      "accessibility-universal-design": {
+        "noul": 0.00012016913035725167,
+        "type": "noul"
+      },
+      "accessory-dwelling-units": {
+        "noul": 0.00011889596907638192,
+        "type": "noul"
+      },
+      "adaptive-reuse": {
+        "noul": 9.796623960752542e-05,
+        "type": "noul"
+      },
+      "affordable-housing": {
+        "noul": 0.0002541886274105977,
+        "type": "noul"
+      },
+      "annexation-outward-expansion": {
+        "noul": 0.9982979768932982,
+        "type": "noul"
+      },
+      "anti-displacement-equity": {
+        "noul": 0.00024320537672635313,
+        "type": "noul"
+      },
+      "budget-structural-balance": {
+        "noul": 0.00022365869390830777,
+        "type": "noul"
+      },
+      "climate-resilience": {
+        "noul": 0.00016100848987149263,
+        "type": "noul"
+      },
+      "community-wealth-local-ownership": {
+        "noul": 0.006134843811404862,
+        "type": "noul"
+      },
+      "debt-bonds-tif-subsidies": {
+        "noul": 0.00016809565599678602,
+        "type": "noul"
+      },
+      "form-based-codes": {
+        "noul": 0.00040615783233396535,
+        "type": "noul"
+      },
+      "historic-preservation": {
+        "noul": 9.050148206750274e-05,
+        "type": "noul"
+      },
+      "home-based-business": {
+        "noul": 0.00010739379455270802,
+        "type": "noul"
+      },
+      "housing-supply": {
+        "noul": 0.10789082142859913,
+        "type": "noul"
+      },
+      "incremental-development": {
+        "noul": 0.08555373856392526,
+        "type": "noul"
+      },
+      "infill-redevelopment": {
+        "noul": 0.022152547030471807,
+        "type": "noul"
+      },
+      "infrastructure-maintenance-liability": {
+        "noul": 0.00043870457620279446,
+        "type": "noul"
+      },
+      "main-street": {
+        "noul": 0.00022433785728198663,
+        "type": "noul"
+      },
+      "minimum-lot-size-setbacks": {
+        "noul": 0.0005418646512106844,
+        "type": "noul"
+      },
+      "missing-middle-housing": {
+        "noul": 0.0006189304565319797,
+        "type": "noul"
+      },
+      "neighborhood-engagement": {
+        "noul": 0.37069424399193823,
+        "type": "noul"
+      },
+      "neighborhood-planning": {
+        "noul": 0.07420679763146,
+        "type": "noul"
+      },
+      "parking-mandates": {
+        "noul": 8.912697893532505e-05,
+        "type": "noul"
+      },
+      "parks-recreation": {
+        "noul": 0.00022037320800269777,
+        "type": "noul"
+      },
+      "placemaking-public-space": {
+        "noul": 0.000555481525119741,
+        "type": "noul"
+      },
+      "public-art-culture": {
+        "noul": 0.0001225462668617802,
+        "type": "noul"
+      },
+      "rezoning": {
+        "noul": 0.05111330213686676,
+        "type": "noul"
+      },
+      "road-widening": {
+        "noul": 0.00028868363785978233,
+        "type": "noul"
+      },
+      "small-business-permitting": {
+        "noul": 0.00036148647686687184,
+        "type": "noul"
+      },
+      "stormwater-utility-maintenance": {
+        "noul": 0.0003274102332931671,
+        "type": "noul"
+      },
+      "street-safety-vision-zero": {
+        "noul": 0.00020987778514045192,
+        "type": "noul"
+      },
+      "street-trees-green-infrastructure": {
+        "noul": 0.00014581828279078938,
+        "type": "noul"
+      },
+      "tactical-urbanism": {
+        "noul": 0.00016820877267560716,
+        "type": "noul"
+      },
+      "third-places-public-life": {
+        "noul": 0.00037084943666548136,
+        "type": "noul"
+      },
+      "traffic-calming-road-diets": {
+        "noul": 0.00017498025521550366,
+        "type": "noul"
+      },
+      "transit-oriented-development": {
+        "noul": 0.0003494892309696715,
+        "type": "noul"
+      },
+      "walk-bike-transit-access": {
+        "noul": 0.0002278389014296751,
+        "type": "noul"
+      },
+      "zoning-reform": {
+        "noul": 0.00035888199088201877,
+        "type": "noul"
+      }
+    },
+    "id": "gen-dec-1795892967-ThJOrmB0GP6vwAcKP0Q4",
+    "model": "perplexity/pplx-decider-v1.3-20261112",
+    "provider": "Perplexity",
+    "usage": {
+      "cost": 0,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0,
+        "upstream_inference_cost": 0,
+        "upstream_inference_prompt_cost": 0
+      },
+      "input_tokens": 5471,
+      "is_byok": false,
+      "output_tokens": 38
+    }
+  },
+  "status": 200
+}

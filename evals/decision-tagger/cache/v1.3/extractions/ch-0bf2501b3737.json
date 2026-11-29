@@ -1,0 +1,28 @@
+{
+  "chapter_id": "ch-0bf2501b3737",
+  "elapsed_s": 0.427,
+  "model_alias": "v1.3",
+  "model_id": "perplexity/pplx-decider-v1.3:free",
+  "response": {
+    "answers": {
+      "climate-resilience": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893236-pAYju3hyQy5G000F8MMH",
+    "model": "perplexity/pplx-decider-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2323,
+      "output_tokens": 1,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "climate-resilience"
+  ],
+  "status": 200
+}

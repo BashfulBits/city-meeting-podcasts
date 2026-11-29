@@ -1,0 +1,43 @@
+{
+  "chapter_id": "ch-2899aab6d5fb",
+  "elapsed_s": 0.241,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "affordable-housing": {
+        "type": "text",
+        "value": null
+      },
+      "neighborhood-planning": {
+        "type": "text",
+        "value": null
+      },
+      "zoning-reform": {
+        "confidence": 0.8491464853286743,
+        "span": [
+          424,
+          433
+        ],
+        "type": "text",
+        "value": "Code Next"
+      }
+    },
+    "id": "gen-dec-1795893346-5YiZ7dYA8sMLfWNVvR0j",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2488,
+      "output_tokens": 3,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "affordable-housing",
+    "neighborhood-planning",
+    "zoning-reform"
+  ],
+  "status": 200
+}

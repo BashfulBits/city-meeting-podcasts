@@ -1,0 +1,43 @@
+{
+  "chapter_id": "ch-48c6ac078693",
+  "elapsed_s": 0.44,
+  "model_alias": "v1.3",
+  "model_id": "perplexity/pplx-decider-v1.3:free",
+  "response": {
+    "answers": {
+      "housing-supply": {
+        "confidence": 0.977798342704773,
+        "span": [
+          3421,
+          3447
+        ],
+        "type": "text",
+        "value": "175 more residential units"
+      },
+      "infill-redevelopment": {
+        "type": "text",
+        "value": null
+      },
+      "rezoning": {
+        "type": "text",
+        "value": null
+      }
+    },
+    "id": "gen-dec-1795893206-BiA7OeLV629Tjc99qyFt",
+    "model": "perplexity/pplx-decider-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2385,
+      "output_tokens": 3,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "housing-supply",
+    "infill-redevelopment",
+    "rezoning"
+  ],
+  "status": 200
+}

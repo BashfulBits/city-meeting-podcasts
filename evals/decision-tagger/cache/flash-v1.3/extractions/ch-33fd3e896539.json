@@ -1,0 +1,63 @@
+{
+  "chapter_id": "ch-33fd3e896539",
+  "elapsed_s": 0.306,
+  "model_alias": "flash-v1.3",
+  "model_id": "perplexity/pplx-decider-flash-v1.3:free",
+  "response": {
+    "answers": {
+      "affordable-housing": {
+        "confidence": 0.9994066953659058,
+        "span": [
+          2799,
+          2925
+        ],
+        "type": "text",
+        "value": "Arlington Homebuyer Assistance Program, which provides up to $20,000 for low- to moderate-income households to purchase a home"
+      },
+      "housing-supply": {
+        "type": "text",
+        "value": null
+      },
+      "infill-redevelopment": {
+        "type": "text",
+        "value": null
+      },
+      "missing-middle-housing": {
+        "type": "text",
+        "value": null
+      },
+      "neighborhood-planning": {
+        "type": "text",
+        "value": null
+      },
+      "rezoning": {
+        "confidence": 0.9191367030143738,
+        "span": [
+          16,
+          181
+        ],
+        "type": "text",
+        "value": "ZA26-01 (300 W. Park Row Drive) - Application for a change in zoning from Office Commercial (OC) to Residential Medium Density (RM-12), on approximately 0.954 acres."
+      }
+    },
+    "id": "gen-dec-1795893350-FPrGlnmI8sb8TQAzO3sF",
+    "model": "perplexity/pplx-decider-flash-v1.3-20261112",
+    "provider": "Perplexity",
+    "truncated": false,
+    "usage": {
+      "cost": 0,
+      "input_tokens": 2650,
+      "output_tokens": 6,
+      "passes": 1
+    }
+  },
+  "selected_tags": [
+    "affordable-housing",
+    "housing-supply",
+    "infill-redevelopment",
+    "missing-middle-housing",
+    "neighborhood-planning",
+    "rezoning"
+  ],
+  "status": 200
+}
