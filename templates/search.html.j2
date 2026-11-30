@@ -175,6 +175,12 @@
       return doc.body === value || (doc.participants || []).some(item => item.label === value);
     }
 
+    // Plain text (not colour or icon only). The official label stays in the meta line above it.
+    function participantsLine(doc) {
+      const labels = (doc.participants || []).map(item => item.label).filter(Boolean);
+      return labels.length ? `Participating bodies: ${labels.join(' · ')}` : '';
+    }
+
     function filteredRows(rows) {
       const byUid = new Map();
       for (const row of rows) {
@@ -211,6 +217,8 @@
         meta.textContent = `${doc.city_label || doc.city} · ${doc.body} · ${doc.date_label || doc.date}`
           + (doc.is_withheld ? ' · no recording' : '');
         li.append(a, meta);
+        const line = participantsLine(doc);
+        if (line) { const parts = document.createElement('div'); parts.className = 'muted'; parts.textContent = line; li.append(parts); }
         const text = snippet(doc, terms);
         if (text) { const paragraph = document.createElement('div'); paragraph.textContent = text; li.append(paragraph); }
         results.append(li);
