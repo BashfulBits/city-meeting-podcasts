@@ -29,11 +29,14 @@ from urllib.parse import quote, urlsplit
 from pydantic import BaseModel, ConfigDict, Field
 
 from .moments import transcript_region
+from .resource_flag import (  # noqa: F401 - re-exported
+    RESOLVER_TABLE_VERSION,
+    RESOURCES_PIPELINE_VERSION,
+    resource_links_enabled,
+)
 from .security import SecurityError, validate_source_url
 
 RESOURCES_CONTRACT = "resource-mentions"
-RESOURCES_PIPELINE_VERSION = "tier0-v1"
-RESOLVER_TABLE_VERSION = "resolvers-v1"
 
 MAX_WINDOWS = 12
 WINDOW_RADIUS = 3  # segments either side of a cue
@@ -42,25 +45,6 @@ AGENDA_MATCH_MIN = 0.85
 AGENDA_AMBIGUITY_MARGIN = 0.05
 
 RENDERABLE_CATEGORIES = frozenset({"statute_or_code", "city_document"})
-
-
-# --------------------------------------------------------------------------- flag
-
-
-def resource_links_enabled(site_config: Mapping[str, Any] | None) -> bool:
-    """The default-off master flag (``resource_links.enabled``). Missing or malformed ⇒ off."""
-    block = (site_config or {}).get("resource_links")
-    if not isinstance(block, Mapping):
-        return False
-    return block.get("enabled") is True
-
-
-def resource_links_rollout_families(site_config: Mapping[str, Any] | None) -> list[str]:
-    block = (site_config or {}).get("resource_links")
-    if not isinstance(block, Mapping):
-        return []
-    families = block.get("rollout_meeting_families") or []
-    return [str(f) for f in families] if isinstance(families, list) else []
 
 
 # --------------------------------------------------------------------------- contract
@@ -589,3 +573,40 @@ __all__ = [
     "tier0_candidates",
     "tier0_mentions",
 ]
+
+
+def ledger_entry(row: LedgerRow) -> dict[str, Any]:
+    """JSON-safe ledger row for the sidecar. Never contains a model-supplied URL."""
+    return {
+        "title": row.title,
+        "category": row.category,
+        "quote": row.quote,
+        "window_id": row.window_id,
+        "identifier": row.identifier,
+        "source": row.source,
+        "grounded": row.grounded,
+        "t_start": row.t_start,
+        "t_end": row.t_end,
+        "resolver": row.resolver,
+        "candidate_url": row.candidate_url,
+        "label": row.label,
+        "reject_reason": row.reject_reason,
+    }
+
+
+def recipe_hash(
+    *, transcript_key: str | None, agenda_key: str | None, language: str | None = None
+) -> str:
+    """Resources recipe hash (review/64 §9). Disjoint from ``moments_llm_recipe_hash`` by design:
+    pipeline + resolver-table versions and the transcript/agenda identity only."""
+    import hashlib
+    import json
+
+    payload = [
+        RESOURCES_PIPELINE_VERSION,
+        RESOLVER_TABLE_VERSION,
+        transcript_key or "",
+        agenda_key or "",
+        language or "",
+    ]
+    return hashlib.sha256(json.dumps(payload).encode()).hexdigest()[:16]
