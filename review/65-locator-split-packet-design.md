@@ -264,6 +264,35 @@ If 4 fails, add the optional `not_in_window` field (section 4); if 3 fails, test
 fail, prototype C. These are ordered by cost, not by expected result. Nothing measured says split
 passes, and the single prior screen was negative.
 
+### Running the evaluation (turnkey; approved 2026-11-29, not yet run)
+
+The maintainer approved the spend (about 60 to 72 MiniMax calls, route paused). Agent sessions hold
+no provider/dispatch credentials, so a human runs one command from the repository root with the
+dispatch environment that `run_model_arm.py` already needs (the dispatch pause client and the
+MiniMax route's provider key, read by the provider layer from the environment and never printed):
+
+```text
+python evals/chapter-locator/manual-review-v2/run_split_arms.py            # dry run: plan and budget
+python evals/chapter-locator/manual-review-v2/run_split_arms.py --execute  # the live run
+```
+
+- **Budget:** 12 meetings x (U 1 + S2 2 + S3 3 parts) = **72 base calls**. U is re-run because the
+  2026-11-11 run kept only aggregates, not per-meeting anchors. `--max-calls` is a hard cap on all
+  calls including repairs, default **84** (72 + a 12-call repair margin; at most one repair per
+  part). `--arms U,S2` is 36 calls; S2-600 is optional (+24) and off by default.
+- **Safety:** the MiniMax route is paused and drained first and resumed on exit; every call reserves
+  against the route (1 RPM, 65 s gap, one at a time); the run stops after 3 consecutive provider
+  errors instead of looping, and when the call cap is reached.
+- **Resume:** raw part responses are saved as they arrive; rerunning the same command reuses every
+  saved valid part (no call) and counts calls already made (`calls.jsonl`) against the cap.
+- **Outputs**, committed under `evals/chapter-locator/results/<date>-locator-split-eval/`: `parts/`
+  (raw responses, request text not stored, only its sha256), `calls.jsonl`, `frozen-results.json`,
+  `scores.json`, `report.md`. Re-score without any call:
+  `python scripts/eval_locator_split.py --results <dir>/frozen-results.json`.
+- **Gold** is the human `truth_start_seconds` / `bundle_agenda_indices` in
+  `evals/chapter-locator/manual-review-v2/scores.json`. Pass bar exactly as written above; the
+  report prints each criterion. Producer enablement is a separate PR opened only if it passes.
+
 ## 9. Calls per meeting and lane throughput
 
 Per split meeting: `N` locator calls plus up to `N` single repairs, no merge call. Sizing: the route

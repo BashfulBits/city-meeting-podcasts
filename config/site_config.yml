@@ -428,6 +428,11 @@ moments:
   # Routes and the per-run dispatch cap live in `llm_lanes["r6-moments"]`; the stage still filters
   # that allowlist by meeting family before dispatching.
   timeout_seconds: 90
+# review/64 (GH#2250) AI-extracted resource links. Default OFF; nothing runs or renders while
+# `enabled` is false. The maintainer flips it in its own PR after the eval passes.
+resource_links:
+  enabled: false
+  rollout_meeting_families: [council]
 # review/61 video slides as timed chapter images. On by default for every city (maintainer
 # decision 2026-11-20); a city opts out with `slides: {enabled: false}` in its config, and
 # `enabled: false` here is the site kill switch. Thresholds and caps: citypods/slides.py DEFAULTS.

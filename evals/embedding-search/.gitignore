@@ -1,0 +1,2 @@
+# Raw embedding vector caches (~10k+ float lines each); reproducible via run_eval.py.
+cache/
