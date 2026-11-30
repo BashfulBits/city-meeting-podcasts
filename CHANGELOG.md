@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **LLM dispatch v2 `stranded_since` schema upgrade.** Added `column:jobs.stranded_since` to the
+  `additiveOnly` upgrade allowlist in `LLMSchedulerDO` so compact/packed production Durable Objects
+  add the column in place instead of failing startup with `Compact queue schema not ready`.
+
 - **PR preview no longer rebuilds the static search index.** `preview.yml` now renders with
   `--skip-search`, matching `deploy.yml` and `search.yml`, so a PR keeps the last complete index
   already present in the restored `docs/` instead of re-indexing the whole ~25k-episode catalog on
