@@ -15,6 +15,28 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Review/64 PR 4: shadow `ResourcesStage` (GH#2250).** New `resources` record block
+  (`links`, `recipe_hash`, `sidecar_key`; omitted when empty, so records are byte-identical while
+  off), a flag-gated stage that finds statute cites in the transcript, verifies each URL with
+  `verify()` and writes a content-addressed ledger sidecar `resources/<recipe>.json` (kept in the
+  GC live set). It renders nothing and is only registered when `resource_links.enabled` is true
+  (default false); no recipe-hash or pipeline-version change for any existing stage.
+
+- Chapter locator split, enqueue step (default off, `CITYPODS_LOCATOR_SPLIT`): with the switch on,
+  a packet above the route cap is planned into time-window parts and each part is submitted as its
+  own locator job (own recipe hash, producer slot per new part, time order, never re-sent once
+  queued or complete), and the split plan is recorded on the episode as `locator_split`. Completed
+  parts are not merged yet. With the switch off the over-cap hold is unchanged; no routing-version
+  bump and unsplit recipes are unchanged (Refs #2651).
+
+- Chapter locator split, merge step (default off, `CITYPODS_LOCATOR_SPLIT`): once every part of an
+  over-cap packet is complete, each part is validated against its own units and merged by the
+  deterministic time-window rules; the merged answer is recorded as a completed result and
+  finalized by the existing locator path (same boundary artifact and episode metadata, plus
+  `locator_split` with the merge conflicts). An invalid part is discarded and re-sent once, then
+  the episode blocks like an unsplit locator. No routing-version bump; splitting is not enabled in
+  production (Refs #2651).
+
 - Joint-meeting participant ledger seed status
   ([review/63](review/63-joint-meeting-participant-discovery.md) section 9.1, GH#2018, step 3):
   no rows added because none could be verified without state records or a live provider call;
