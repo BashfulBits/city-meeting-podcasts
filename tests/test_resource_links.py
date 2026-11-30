@@ -8,6 +8,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
+from citypods import resource_flag as F
 from citypods import resource_links as R
 from citypods.resource_links import (
     EpisodeContext,
@@ -39,13 +40,13 @@ def ctx(**kw) -> EpisodeContext:
 
 
 def test_flag_off_by_default():
-    assert R.resource_links_enabled(None) is False
-    assert R.resource_links_enabled({}) is False
-    assert R.resource_links_enabled({"resource_links": {"enabled": "true"}}) is False
+    assert F.resource_links_enabled(None) is False
+    assert F.resource_links_enabled({}) is False
+    assert F.resource_links_enabled({"resource_links": {"enabled": "true"}}) is False
     cfg = yaml.safe_load((ROOT / "config" / "site_config.yml").read_text())
     assert cfg["resource_links"]["enabled"] is False
-    assert R.resource_links_enabled(cfg) is False
-    assert R.resource_links_rollout_families(cfg) == ["council"]
+    assert F.resource_links_enabled(cfg) is False
+    assert F.resource_links_rollout_families(cfg) == ["council"]
 
 
 def test_url_field_rejected_by_schema():
