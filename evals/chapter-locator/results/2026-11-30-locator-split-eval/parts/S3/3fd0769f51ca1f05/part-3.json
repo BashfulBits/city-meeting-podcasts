@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":15,\"unit_id\":\"u02980\",\"transition_quote\":\"For ZC 25125, I'm going to move to deny.\",\"confidence\":0.98,\"rationale\":\"The spoken case identifier ZC 25125 matches agenda item 15, Zoning Case ZC-25-125, after the discussion concludes.\"},{\"agenda_item_index\":16,\"unit_id\":\"u03005\",\"transition_quote\":\"Next case, CC 25126.\",\"confidence\":0.99,\"rationale\":\"The clerk announces the next case as 25126, matching Zoning Case ZC-25-126.\"},{\"agenda_item_index\":17,\"unit_id\":\"u03065\",\"transition_quote\":\"Next case, CC25127.\",\"confidence\":0.99,\"rationale\":\"The clerk announces the next case as 25127, matching Zoning Case ZC-25-127.\"},{\"agenda_item_index\":18,\"unit_id\":\"u03116\",\"transition_quote\":\"Next case, CC 25-128.\",\"confidence\":0.99,\"rationale\":\"The clerk announces the next case as 25-128, matching Zoning Case ZC-25-128.\"},{\"agenda_item_index\":19,\"unit_id\":\"u03789\",\"transition_quote\":\"Next case, ZC-25-130.\",\"confidence\":0.99,\"rationale\":\"The clerk explicitly announces ZC-25-130, matching agenda item 19.\"},{\"agenda_item_index\":20,\"unit_id\":\"u03982\",\"transition_quote\":\"ACC 25131.\",\"confidence\":0.99,\"rationale\":\"The clerk announces the next case as 25131, matching Zoning Case ZC-25-131.\"},{\"agenda_item_index\":25,\"unit_id\":\"u04139\",\"transition_quote\":\"We'll now adjourn this meeting at 5.08 p.m.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly announces adjournment of the meeting.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "1072938ae2c78ebb0b5455ff4851761f2f1a98c73fd80681de0e22d91fe403f3",
+ "uid": "3fd0769f51ca1f05",
+ "valid": true
+}

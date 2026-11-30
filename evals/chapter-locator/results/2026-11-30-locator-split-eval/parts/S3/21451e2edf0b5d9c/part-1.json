@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00079\",\"transition_quote\":\"First order of business is the approval of the minutes for the January 2024 meeting.\",\"confidence\":0.98,\"rationale\":\"The agenda item is approval of the January 17, 2024 meeting minutes. The chair explicitly begins that item, and the board immediately moves and votes to approve.\"},{\"agenda_item_index\":3,\"unit_id\":\"u00132\",\"transition_quote\":\"The first item on our agenda is a continued translation case, BAR 23-075, located at 4325 Lisbon Street, owned by Javier Sanchez, B-2 family zoning under the A-5-1 family standards. The variance request is to permit an existing carport encroaching into the side yard setback where the side yard is required to be at 5 feet, and the applicant is requesting a side yard setback of 2 feet 5 inches.\",\"confidence\":0.99,\"rationale\":\"The chair announces BAR-23-075 by its spoken case number and describes the matching address, owner, zoning, and carport variance request, beginning the hearing.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "308f0cd8d0a413c57182f4cc178bc7566a1ac309e2c6c7ad3fe4491f3461df1d",
+ "uid": "21451e2edf0b5d9c",
+ "valid": true
+}

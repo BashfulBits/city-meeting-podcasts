@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u01778\",\"transition_quote\":\"BUT TO THE POINT OF HAVING TWO SEPARATE, WE'RE COMMUNITY IN TWO DIFFERENT STRATEGIC KFA.\",\"confidence\":0.98,\"rationale\":\"The council is actively discussing the Town's strategic plan and its strategic key focus areas, including community engagement, vibrant/active community goals, transportation, parks, the airport, and sustainability. No spoken announcement of calling the meeting to order or adjourning appears in this part.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "be7135dd3aa0e29889eef1c53f56e703a09f0c07b1e31abde2d02d8ace005c99",
+ "uid": "64d910657ceb47fa",
+ "valid": true
+}

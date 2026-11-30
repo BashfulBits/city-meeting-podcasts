@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\n  \"anchors\": [\n    {\n      \"agenda_item_index\": 2,\n      \"unit_id\": \"u01182\",\n      \"transition_quote\": \"and so\"\n   ,\n      \"confidence\": 0.92,\n      \"rationale\": \"This unit begins the transcript portion in the middle of a substantive discussion of audit findings, invoice review, and citywide audit procedures. The agenda evidence for this item includes the spoken audit-related cues such as 'Internal Audit Activities Update', 'audit', 'finding', and 'auditors'. The discussion continues for the rest of this part, so it falls within the requested agenda-item coverage.\"\n    }\n  ]\n}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "b8b3e0e00fc1f39b8beb67bcde129cf9e688e64eb141513700ad7bd5291b0549",
+ "uid": "0bd43068860d23ac",
+ "valid": true
+}

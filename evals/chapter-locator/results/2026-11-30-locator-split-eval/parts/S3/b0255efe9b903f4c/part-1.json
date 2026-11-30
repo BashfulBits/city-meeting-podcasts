@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":0,\"unit_id\":\"u00005\",\"transition_quote\":\"the environmental board is now in session on June 17, 2015\",\"confidence\":0.98,\"rationale\":\"The chair formally opens the Environmental Board meeting, marking the start of the call-to-order item.\"},{\"agenda_item_index\":1,\"unit_id\":\"u00015\",\"transition_quote\":\"Luke Metzger from Environment, Texas. Oh, wow. Welcome, Mr. Metzger. You have three minutes.\",\"confidence\":0.96,\"rationale\":\"The chair opens general citizen communication and recognizes the first citizen speaker.\"},{\"agenda_item_index\":5,\"unit_id\":\"u00059\",\"transition_quote\":\"Item 4A, approve the minutes of the Environmental Board regular meeting of June 3rd, 2015.\",\"confidence\":0.99,\"rationale\":\"The spoken item number and summary explicitly begin consideration of the June 3, 2015 minutes.\"},{\"agenda_item_index\":6,\"unit_id\":\"u00093\",\"transition_quote\":\"4B, Environmental Officers Report and Hot Topics. Chuck Lesniak, Environmental Officer.\",\"confidence\":0.99,\"rationale\":\"The chair announces item 4B, the Environmental Officer's report, and identifies its presenter.\"},{\"agenda_item_index\":7,\"unit_id\":\"u00199\",\"transition_quote\":\"Item five, A is Caswell Estates, C8-2014-0134.0A.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly begins the Caswell Estates public hearing and states its case identifier.\"},{\"agenda_item_index\":8,\"unit_id\":\"u00549\",\"transition_quote\":\"Item 5B.\",\"confidence\":0.99,\"rationale\":\"The chair announces item 5B, immediately followed by the Block 188 waiver request and case number.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "5bb0c02dc9db66d009ab24b52cf032b1a32910c01ce4c87430c54afbd6a4e50a",
+ "uid": "b0255efe9b903f4c",
+ "valid": true
+}

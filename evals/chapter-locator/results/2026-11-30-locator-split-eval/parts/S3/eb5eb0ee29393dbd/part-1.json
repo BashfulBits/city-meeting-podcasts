@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":0,\"unit_id\":\"u00001\",\"transition_quote\":\"Okay, we're going to go ahead and call the afternoon session to order.\",\"confidence\":0.98,\"rationale\":\"The transcript explicitly begins with the chair calling the session to order, grounding agenda item I.\"},{\"agenda_item_index\":4,\"unit_id\":\"u00003\",\"transition_quote\":\"Agenda Item 3.1, Budget Planning Update. Our City Manager, Trey Yavilton.\",\"confidence\":0.99,\"rationale\":\"Agenda item 3.1 is explicitly announced and begins the substantive budget-planning presentation.\"},{\"agenda_item_index\":5,\"unit_id\":\"u00802\",\"transition_quote\":\"We're going to move on down to 3.2, the FIFA World Cup update.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly moves to agenda item 3.2, and the subsequent presentation discusses the 2026 FIFA World Cup.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "9d3ec59574f97d59ea38ddedecec22793557dee2d6547943e60d898c1d9c62da",
+ "uid": "eb5eb0ee29393dbd",
+ "valid": true
+}

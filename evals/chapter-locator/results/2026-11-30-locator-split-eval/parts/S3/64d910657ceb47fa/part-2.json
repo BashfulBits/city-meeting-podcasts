@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u01610\",\"transition_quote\":\"ALRIGHT, NOW WE GET INTO THE FUN STUFF.\" ,\"confidence\":0.98,\"rationale\":\"The transcript explicitly begins the strategic-plan discussion here, with the facilitator stating, 'I JUST WANNA PREFACE THIS BY SAYING WE'VE DISCUSSED TWO DIFFERENT VARIATIONS ON COMMUNITY ENGAGEMENT.' The ensuing discussion concerns the 2026 strategic plan's community-engagement and Vibrant Active Community objectives.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "4e96f7a5a96f3d94bae8b5329463b1327eb88a9fd4bfd21b6fe7b92ea2134d1c",
+ "uid": "64d910657ceb47fa",
+ "valid": true
+}

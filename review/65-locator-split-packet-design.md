@@ -1,8 +1,10 @@
 # 65 — Split scheme for chapter-locator packets above the largest route's input capacity
 
-Status: **design approved 2026-11-29 (L2); implementation step 1 in progress** (PR 1: pure split/merge
-functions, recount script, default-off recipe key; see section 11). No live provider call, no quota
-spend; the section 8 evaluation is NOT approved. Issue: [GH#2651](https://github.com/BashfulBits/city-meeting-podcasts/issues/2651).
+Status: **will not implement for now (2026-11-30).** The design and the default-off code (PRs 1 to 4)
+stay merged as history. The live evaluation ran 2026-11-30 and failed the section 8 pass bar (see
+"Outcome" below); splitting is not enabled and no rollout is planned. No meeting has exceeded the
+1M-token context of MiniMax or Nemotron Ultra, so the capability is not required today. Reopen if a
+packet is held as deferred for being over the route-derived cap. Issue: [GH#2651](https://github.com/BashfulBits/city-meeting-podcasts/issues/2651).
 Parent: [review/58](58-llm-pipeline-throughput-balance.md) section 10 decision 2 (WP8/WP8a).
 Evidence base: `evals/chapter-locator/manual-review-v2/README.md`,
 `evals/chapter-locator/results/2026-09-27-chunking-development.json`, and the code read for this
@@ -346,3 +348,25 @@ Open questions for the maintainer:
 4. Producer wiring behind a default-off setting (`CITYPODS_LOCATOR_SPLIT`), then enable after the
    pass bar. **4a done (PR 3, Refs #2651):** enqueue parts, record `locator_split`. **4b done (PR 4):**
    merge completed parts into the ordinary locator result, finalized by the existing path. Splitting is not enabled in production.
+
+## 12. Outcome of the live evaluation (2026-11-30)
+
+Run: `evals/chapter-locator/manual-review-v2/run_split_arms.py --execute` on the MiniMax M3.1 Flash
+route, 12 meetings x arms U, S2, S3 (77 calls). Raw parts, `calls.jsonl`, `frozen-results.json`,
+`scores.json` and `report.md` are in `evals/chapter-locator/results/2026-11-30-locator-split-eval/`
+(re-score with `scripts/eval_locator_split.py --results <dir>/frozen-results.json`).
+
+| Arm | Valid meetings | Recall | False-anchor rate | vs unsplit (95% CI) | Seam recall |
+|---|---|---|---|---|---|
+| U (unsplit) | 11/12 | 65.1% | 1.1% | n/a | n/a |
+| S2 | 11/12 | 74.3% | 11.9% | +9.2 pts (-21.7 to +38.9) | no seam cases |
+| S3 | 10/12 | 64.2% | 15.9% | -0.9 pts (-39.3 to +35.5) | 33% of 3 |
+
+Pass bar: failed on validity (needs 12/12; MiniMax returned schema-invalid or non-JSON responses),
+non-inferiority (lower bound far below -10 pts) and seam recall (33% vs 80%). False anchors rose from
+about 1% to 12-16% when split. With 12 meetings the recall interval is too wide to show a benefit.
+
+Decision: do not enable splitting. The over-cap packets are rare (1 to 7 of 716 before the 1M
+ceiling re-probe) and none has exceeded the 1M context of MiniMax or Nemotron Ultra. Keep the code
+default-off and the evidence. To revisit: reopen GH#2651 and rerun with more meetings and a stricter
+output-schema prompt for the part calls.

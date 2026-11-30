@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":1,\"unit_id\":\"u01597\",\"transition_quote\":\"So, we'll move on to, thank you, we'll move on to citizens' communication.\",\"confidence\":0.98,\"rationale\":\"The chair explicitly moves from the cemetery presentation into citizen communication, and Sharon Blythe is then announced as the first speaker.\"},{\"agenda_item_index\":11,\"unit_id\":\"u02094\",\"transition_quote\":\"Item 6C, Final Update on the Environmental Commission Need for Water Treatment Plant No. 4.\",\"confidence\":0.99,\"rationale\":\"This spoken item announcement begins the final environmental commissioning update for Water Treatment Plant No. 4, followed by the presenters' introduction.\"},{\"agenda_item_index\":4,\"unit_id\":\"u02290\",\"transition_quote\":\"And so, if there's no objection, I'm going to adjourn this meeting at 10, 12 p.m., and it's the end of, how do they say it, the legislature, the sign of die, yeah, sign of die, of this board.\",\"confidence\":0.99,\"rationale\":\"The chair expressly announces adjournment, followed by confirmation that the meeting is over.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "208e1818f7605e7e03cbbf5ee9c887789953c6bf23294da5c108f463fd930011",
+ "uid": "b0255efe9b903f4c",
+ "valid": true
+}

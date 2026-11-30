@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":5,\"unit_id\":\"u00802\",\"transition_quote\":\"We're going to move on down to 3.2, the FIFA World Cup update.\",\"confidence\":0.99,\"rationale\":\"The agenda number 3.2 and the spoken 'FIFA World Cup update' directly match agenda item 5, followed by the World Cup presentation.\"},{\"agenda_item_index\":6,\"unit_id\":\"u00935\",\"transition_quote\":\"Okay, we'll move on down to 3.3 on the Comprehensive Plan update.\",\"confidence\":0.94,\"rationale\":\"The transition announces agenda item 3.3 and the following presentation discusses the engagement report, phase one engagement, surveys, workshops, and Phase 2 planning, matching the Innovate Arlington Phase I engagement report.\"},{\"agenda_item_index\":7,\"unit_id\":\"u01101\",\"transition_quote\":\"We're going to move on down to 3.4.\",\"confidence\":0.97,\"rationale\":\"Agenda number 3.4 is spoken in the transition, and the immediately following speaker identifies the presentation as the fire department's 2024 annual report.\"},{\"agenda_item_index\":11,\"unit_id\":\"u01471\",\"transition_quote\":\"Maybe I should wait until we get to 4.2, Mayor, because we have a contract with Quest Care.\",\"confidence\":0.95,\"rationale\":\"The spoken item number 4.2 and reference to the Quest Care contract introduce discussion of the medical-direction arrangement; the ensuing dialogue describes Quest Care's medical-direction and public-health-authority team.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "f5f9ba9669cd3656890515e0afa7149e012057d7ca74dbb9cc53ac6313900d74",
+ "uid": "eb5eb0ee29393dbd",
+ "valid": true
+}

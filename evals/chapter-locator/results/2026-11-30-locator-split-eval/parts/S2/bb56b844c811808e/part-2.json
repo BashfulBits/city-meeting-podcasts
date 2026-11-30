@@ -1,0 +1,10 @@
+{
+ "arm": "S2",
+ "attempts": 2,
+ "content": "{\"anchors\":[{\"index\":7,\"unit_id\":\"u01536\",\"evidence_text\":\"Uh, we have zoning case PD20-14, the River Park Hotel and Golf Center at 1301 Northeast Green Oaks Boulevard.\",\"transition_quote\":\"We're going to move on to our next zoning case. Uh, we have zoning case PD20-14, the River Park Hotel and Golf Center at 1301 Northeast Green Oaks Boulevard.\"},{\"anchors\":[]}]}",
+ "error": "ValueError: 11 validation errors for Response\nanchors.0.agenda_item_index\n  Field required [type=missing, input_value={'index': 7, 'unit_id': '... Green Oaks Boulevard.\"}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.12/v/missing\nanchors.0.confidence\n  Field requi",
+ "part": 2,
+ "request_sha256": "e68d0819468916c082c3805df9eee78f5cfdc62deed5667d62da6ebad9c5a55e",
+ "uid": "bb56b844c811808e",
+ "valid": false
+}

@@ -1,0 +1,10 @@
+{
+ "arm": "S2",
+ "attempts": 1,
+ "content": "{\n  \"anchors\": [\n    {\n      \"agenda_item_index\": 0,\n      \"unit_id\": \"u00010\",\n      \"transition_quote\": \"Item number one for the public hearing, present, discuss, the Town of Addison's proposed property tax rate for the fiscal year, commencing October 1, 2019, and ending September 30, 2020.\"\n   ,\n      \"confidence\": 0.99,\n      \"rationale\": \"The chair explicitly announces Item 1, matching the agenda item's public hearing on the proposed FY 2020 property tax rate. Terry Dobie then presents the tax-rate proposal, and public testimony follows.\"\n    }\n  ]\n}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "c12d89b4c499d159ef9e4736dc0ea3756155cdb23a4bd9f3a7b8afc279347d44",
+ "uid": "ab1cfb601c5c94f0",
+ "valid": true
+}

@@ -1,0 +1,10 @@
+{
+ "arm": "S2",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":10,\"unit_id\":\"u01174\",\"transition_quote\":\"some of whom are here today.\",\"confidence\":0.98,\"rationale\":\"This transcript opens mid-presentation, with Kim McKnight describing the scope, community process, and content of the City's proposed Cemetery Master Plan. The presentation concludes at u01298, followed by board questions through u01996, so the briefing discussion starts in this part.\"},{\"agenda_item_index\":11,\"unit_id\":\"u02094\",\"transition_quote\":\"Item 6C, Final Update on the Environmental Commission Need for Water Treatment Plant No. 4.\",\"confidence\":1.0,\"rationale\":\"The chair explicitly announces Item 6C, naming the final update on environmental commissioning for Water Treatment Plant No. 4, followed by David Johns and Chuck Lesniak's presentation.\"},{\"agenda_item_index\":4,\"unit_id\":\"u02290\",\"transition_quote\":\"And so, if there's no objection, I'm going to adjourn this meeting at 10, 12 p.m., and it's the end of, how do they say it, the legislature, the sign of die, yeah, sign of die, of this board.\",\"confidence\":1.0,\"rationale\":\"The chair explicitly announces the adjournment at the end of the meeting.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "88294d444ad97272fce713ebb3d612f26cc9ac0e304bc9a9780b4b9728a0a811",
+ "uid": "b0255efe9b903f4c",
+ "valid": true
+}

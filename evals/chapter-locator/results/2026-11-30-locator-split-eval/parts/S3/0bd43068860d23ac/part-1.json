@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00012\",\"transition_quote\":\"Our first briefing is Patrice Randall with Internal Audit Activities Update.\",\"confidence\":0.99,\"rationale\":\"The agenda item is explicitly introduced in the transcript at u00012, where the first briefing is identified as the Internal Audit Activities Update. The discussion then continues with the City Auditor's audit update.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "5970a781edadf1f1aa9632e5ea8bc33ab1cde6481ec6a2e496a435e7a6eac439",
+ "uid": "0bd43068860d23ac",
+ "valid": true
+}

@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u03264\",\"transition_quote\":\"and then we have data analysis for the quarters ended June and March\",\"confidence\":0.98,\"rationale\":\"The speaker begins a new audit data-analysis discussion here; the discussion continues through internal audit projects, complaints, and audit status updates, with the Internal Audit Activities Update presentation concluding later in this part.\"},{\"agenda_item_index\":3,\"unit_id\":\"u04723\",\"transition_quote\":\"so any requests for future agenda items\",\"confidence\":0.99,\"rationale\":\"This spoken announcement explicitly introduces requests for future agenda items.\"},{\"agenda_item_index\":4,\"unit_id\":\"u04730\",\"transition_quote\":\"our next meeting will be November 9th 2021\",\"confidence\":0.99,\"rationale\":\"The next meeting date is announced explicitly in the transcript.\"},{\"agenda_item_index\":5,\"unit_id\":\"u04791\",\"transition_quote\":\"this meeting is adjourned\",\"confidence\":0.99,\"rationale\":\"The meeting adjournment is explicitly stated at the end of the transcript.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "7dc519d32ec3b7ebf66ef6efd61740e49160f9c387925b91c583ac750d98f928",
+ "uid": "0bd43068860d23ac",
+ "valid": true
+}

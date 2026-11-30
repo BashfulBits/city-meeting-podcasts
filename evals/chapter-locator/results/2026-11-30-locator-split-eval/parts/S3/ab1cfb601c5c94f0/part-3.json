@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":1,\"unit_id\":\"u06578\",\"transition_quote\":\"so item number two for the public hearing present discuss the annual budget for the fiscal year commencing October 1st 2019 and ending September 30 2020\",\"confidence\":0.98,\"rationale\":\"The transcript explicitly announces item number two and reads its agenda title, followed by the budget manager's FY2020 budget presentation beginning at u06605.\"},{\"agenda_item_index\":2,\"unit_id\":\"u08412\",\"transition_quote\":\"if nothing else meeting of adjourn\",\"confidence\":0.97,\"rationale\":\"The chair explicitly moves to adjourn the meeting near the end of this transcript.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "4a2f62aa9ce1ad25732712738373f65295a226382592629a108c62530bc4edfa",
+ "uid": "ab1cfb601c5c94f0",
+ "valid": true
+}
