@@ -107,7 +107,7 @@ def _participant(raw: Any, name: str, body_ids: Collection[str] | None) -> Parti
     if body_ids is not None and body_id not in body_ids:
         raise LedgerError(f"{name}.body_id: unknown body {body_id!r}")
     status = raw.get("status")
-    if status not in STATUSES:
+    if not isinstance(status, str) or status not in STATUSES:
         raise LedgerError(f"{name}.status: expected one of {sorted(STATUSES)}")
     evidence = raw.get("evidence", [])
     if not isinstance(evidence, list):
@@ -128,7 +128,8 @@ def parse_row(raw: Any, name: str = "row", *, body_ids: Collection[str] | None =
     if not isinstance(raw, Mapping):
         raise LedgerError(f"{name}: expected object")
     _unknown(raw, ROW_FIELDS, name)
-    if raw.get("schema") != SCHEMA:
+    schema = raw.get("schema")
+    if isinstance(schema, bool) or not isinstance(schema, int) or schema != SCHEMA:
         raise LedgerError(f"{name}.schema: expected {SCHEMA}")
     parts = raw.get("participants")
     if not isinstance(parts, list) or not parts:
@@ -144,13 +145,14 @@ def parse_row(raw: Any, name: str = "row", *, body_ids: Collection[str] | None =
         raise LedgerError(f"{name}.seq: expected integer >= 1")
     if sup is not None and (isinstance(sup, bool) or not isinstance(sup, int)):
         raise LedgerError(f"{name}.supersedes: expected integer or null")
-    if raw.get("decided_by") not in DECIDERS:
+    decided_by = raw.get("decided_by")
+    if not isinstance(decided_by, str) or decided_by not in DECIDERS:
         raise LedgerError(f"{name}.decided_by: expected one of {sorted(DECIDERS)}")
     return LedgerRow(
         _text(raw.get("uid"), f"{name}.uid"),
         participants,
         _text(raw.get("official_label"), f"{name}.official_label"),
-        raw["decided_by"],
+        decided_by,
         seq,
         sup,
         _date(raw.get("recorded"), f"{name}.recorded"),
