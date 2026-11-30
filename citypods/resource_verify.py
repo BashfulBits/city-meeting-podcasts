@@ -23,10 +23,12 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import urljoin
 
-from .resource_links import Candidate
+if TYPE_CHECKING:  # pydantic-free at import time (render environment)
+    from .resource_links import Candidate
+
 from .security import MAX_REDIRECTS, SecurityError, validate_source_url
 
 REVERIFY_AFTER = timedelta(days=30)

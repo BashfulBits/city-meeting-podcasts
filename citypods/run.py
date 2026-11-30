@@ -126,7 +126,7 @@ from citypods.records import (
     save_records,
     source_key,
 )
-from citypods.resource_links import resource_links_enabled
+from citypods.resource_flag import resource_links_enabled
 from citypods.resources import (
     MemoryReservation,
     NativeWorkGate,

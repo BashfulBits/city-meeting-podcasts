@@ -185,3 +185,22 @@ def test_run_does_not_register_stage_when_flag_off():
 
     src = inspect.getsource(run)
     assert "if resource_links_enabled(site_config)" in src
+
+
+def test_render_path_imports_without_pydantic():
+    """The render-only CI env has no pydantic: run/cli/resource_verify must import without it."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys, importlib.abc\n"
+        "class B(importlib.abc.MetaPathFinder):\n"
+        "    def find_spec(self, name, path, target=None):\n"
+        "        if name.split('.')[0] == 'pydantic':\n"
+        "            raise ModuleNotFoundError(name)\n"
+        "sys.meta_path.insert(0, B())\n"
+        "import citypods.cli, citypods.resource_verify, citypods.resource_flag\n"
+    )
+    root = Path(__file__).resolve().parent.parent
+    done = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
