@@ -1269,6 +1269,7 @@ def _process_city(
     meeting_pages_enabled = bool(defaults.get("meeting_pages", True))
     include_generated_chapters = bool(site_config.get("generated_chapters_enabled", False))
     include_reference_overlays = bool(site_config.get("reference_chapter_overlays_enabled", False))
+    resource_links_on = resource_links_enabled(site_config)
 
     # feed_content_hash drives the re-render skip: hash the render-relevant fields + build
     # fingerprint. Unchanged + outputs present -> skip the (re-)render entirely. (Audio is a
@@ -1278,6 +1279,7 @@ def _process_city(
         fingerprint,
         include_generated_chapters=include_generated_chapters,
         include_reference_overlays=include_reference_overlays,
+        include_resource_links=resource_links_on,
     )
     new_entry = {"content_hash": content_hash}
     cache_entry = cache.get(city.slug)
@@ -1379,6 +1381,7 @@ def _process_city(
                     base_url,
                     meeting_pages=meeting_pages_enabled,
                     include_generated_chapters=include_generated_chapters,
+                    resource_links=resource_links_on,
                 )
             )
         if has_video:
@@ -1390,6 +1393,7 @@ def _process_city(
                     base_url,
                     meeting_pages=meeting_pages_enabled,
                     include_generated_chapters=include_generated_chapters,
+                    resource_links=resource_links_on,
                 )
             )
         else:
@@ -4763,7 +4767,15 @@ def _write_meeting_pages(
             ),
         ]
         page_hash = hashlib.sha256(
-            json.dumps([meeting_page_hash(ep), page_context], separators=(",", ":")).encode()
+            json.dumps(
+                [
+                    meeting_page_hash(
+                        ep, include_resource_links=resource_links_enabled(site_config)
+                    ),
+                    page_context,
+                ],
+                separators=(",", ":"),
+            ).encode()
         ).hexdigest()
         if pages_cache.get(ep.uid) == page_hash and (city_dir / ep.uid / "index.html").exists():
             continue

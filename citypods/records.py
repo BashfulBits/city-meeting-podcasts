@@ -550,6 +550,7 @@ def feed_content_hash(
     *,
     include_generated_chapters: bool = False,
     include_reference_overlays: bool = False,
+    include_resource_links: bool = False,
 ) -> str:
     """Hash of the render-relevant fields of the (filtered+capped) feed. Drives the
     re-render skip. Includes notes/summary/links/chapters so an enrichment change re-renders.
@@ -587,6 +588,13 @@ def feed_content_hash(
             e.video_url,
             e.media_kind,
             *([e.publication_note] if e.publication_note else []),
+            # review/64: only when the flag is on AND rows exist, so the hash (and therefore the
+            # re-render decision) is unchanged while the feature is off or empty.
+            *(
+                [e.resource_links_verified]
+                if include_resource_links and e.resource_links_verified
+                else []
+            ),
         ]
         for e in sorted(episodes, key=lambda e: e.uid or "")
     ]
@@ -599,7 +607,7 @@ def feed_content_hash(
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
-def meeting_page_hash(ep: Episode) -> str:
+def meeting_page_hash(ep: Episode, *, include_resource_links: bool = False) -> str:
     """Hash of the render-relevant fields for one meeting page.
 
     Deliberately separate from ``feed_content_hash`` because meeting pages project the retained
@@ -649,6 +657,8 @@ def meeting_page_hash(ep: Episode) -> str:
     }
     if ep.publication_note:
         payload["publication_note"] = ep.publication_note
+    if include_resource_links and ep.resource_links_verified:
+        payload["resource_links_verified"] = ep.resource_links_verified
     blob = json.dumps(payload, separators=(",", ":"), sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()
 
