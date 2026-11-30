@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Search documents carry proven joint-meeting participants
+  ([review/63](review/63-joint-meeting-participant-discovery.md), GH#2018, step 2):
+  `participants` and `official_label` from the ledger, manifest `bodies`/`body_coverage` include
+  participant bodies, search schema 3 to 4 and cache 4 to 5 (one-time rebuild). No ledger rows yet,
+  so no document changes; UIDs, audio, raw records and feed URLs untouched.
+
 - Joint-meeting participant ledger, step 1
   ([review/63](review/63-joint-meeting-participant-discovery.md), GH#2018):
   `citypods/joint_participants.py` schema, loader and validator for append-only
