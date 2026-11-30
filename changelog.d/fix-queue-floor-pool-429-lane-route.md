@@ -20,3 +20,15 @@
   spend the lane's budget on them. `_reconcileRetiredLaneModels` now fails them
   (`terminal_reason: retired_lane_model`, hourly, one 500-row page) so the producer rebuilds the
   work under Nemotron/Qwen.
+- **A job whose every route refuses it is retired after a week instead of waiting forever.** The
+  retirement above covers a lane that dropped the job's model; the other way a row was immortal on
+  2026-11-30 (the `chapter-locator` rows on `deepseek/deepseek-v4-flash`, OrcaRouter blocked and the
+  only BeatAPI leg cooling) is a job whose lane is intact but whose every route is blocked, cooling
+  or at its daily cap. Nothing failed it and no producer re-planned it, so it held a lookahead slot
+  indefinitely. The claim now fails such a job (`terminal_reason: route_stranded`) once it has
+  waited `ROUTE_STRAND_AFTER_SECONDS` (604800, one week; `0` disables) with every route it fits
+  blocked or at its cap. The week is deliberate: a long backlog is never a reason to fail work, and
+  a job merely queued behind other work has an unblocked route, so it keeps waiting. The check
+  reuses the routes and gates the claim has already computed, so it reads no extra rows; a model
+  the capacity ranking drops entirely (every route at cap) is probed at the head of its queue, at
+  most once an hour.

@@ -118,6 +118,14 @@ both halves — retained history at 10× leaves `stats` rows flat, and a deeper 
 by about one per job. This does not reopen the 2026-10-13 shape (an 80,000-row scan); it removes
 an opt-in query parameter that made every failure-to-ask look like an empty queue.
 
+The same change adds two bounded queue sweeps, both at most hourly and neither on a normal
+dispatching tick: `_reconcileRetiredLaneModels` reads one page of queued rows (500) to retire rows
+whose lane dropped their model, and the stranded-job probe reads one head row per model the
+capacity ranking dropped entirely (37 point reads at today's catalog) to fail a job whose every
+route has refused it for a week. The strand check itself runs inside the claim over routes and
+gates it has already computed, so it adds no reads; it is bounded by the jobs the claim already
+read (`MAX_BUNDLE_JOBS`).
+
 ## Acceptance and rollback
 
 - `node --test workers/llm-dispatch-v2/test/rows-read.test.js` exercises `stats()` at 10x

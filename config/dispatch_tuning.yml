@@ -29,6 +29,15 @@ MAX_JOBS_PER_MODEL_CLAIM: 6
 # oversized queue-head jobs blocked every smaller job behind them. Bounded, covering-index
 # read: at most ~2 x 32 rows per model per tick, and only for ceiling-bound models.
 MAX_CANDIDATE_LOOKAHEAD: 32
+# How long a job may stay queued while *every* route it fits is blocked or at a cap before the
+# claim fails it back to its producer (`route_stranded`) instead of retrying it forever. Found by
+# the 26 single-model Gemma jobs of 2026-11-30: they had been unclaimable for weeks because both
+# Google legs were at their TPM limit and the only remaining legs were blocked, yet they stayed
+# queued and their producer never re-planned them. One week is deliberately long: queue depth
+# alone is never a reason to fail work, and a job whose routes are merely busy or unfilled keeps
+# waiting. The claim only evaluates it for jobs it already read, at most MAX_BUNDLE_JOBS per tick.
+# 0 disables the check.
+ROUTE_STRAND_AFTER_SECONDS: 604800
 # A route answering 410 Gone (retired model) is stood down this long. A 404 is treated as a
 # transient upstream fault (escalating 15s-5min cooldown) -- see classify.js rule 8.
 ROUTE_UNAVAILABLE_BLOCK_SECONDS: 21600

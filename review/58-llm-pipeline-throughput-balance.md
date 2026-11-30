@@ -1706,7 +1706,7 @@ deploys the Worker. **Revert.** Revert the commit; nothing else changed.
 
 The operator widget showed `judge:sibling`, `judge:adjudicator` and `chapter-locator` pending at a
 20–30 floor. `/v2/stats` matched the stored rows exactly (65 queued = 26 + 21 + 18; per-model
-sums agreed), so the counts were right and the work was genuinely stuck. Three separate causes:
+sums agreed), so the counts were right and the work was genuinely stuck. Four separate causes:
 
 1. **A late daily 429 spent a shared pool for a whole day.** `own_rpd` in `authorizeRetry` raises
 the route's `rpd_count` to the provider's pool size and blocks the pool until the next reset. An
@@ -1733,6 +1733,19 @@ the route's `rpd_count` to the provider's pool size and blocks the pool until th
    `_reconcileUnroutableJobs` correctly left it alone and no claim spent the lane's budget on it.
    `_reconcileRetiredLaneModels` now fails those rows (`terminal_reason: retired_lane_model`, at
    most hourly, one 500-row page) so the producer rebuilds the work under Nemotron/Qwen.
+4. **A job whose every route refuses it had no backstop.** Fixes 1–3 remove the causes of this
+   stall, not the next one: a job whose lane is intact and whose models are compiled can still be
+   unclaimable forever when every route it fits is blocked, cooling or at its daily cap — exactly
+   the `chapter-locator` rows on `deepseek/deepseek-v4-flash` (OrcaRouter blocked by cause 1, the
+   only BeatAPI V4 Flash leg cooling after 404s). `_reconcileUnroutableJobs` only handles a job
+   with no route at all, and no producer re-plans a job it believes is still being worked, so the
+   row waited forever. The claim now fails it (`terminal_reason: route_stranded`) once it has
+   waited `ROUTE_STRAND_AFTER_SECONDS` (604800, one week; `0` disables) with every route it fits
+   blocked or at its cap. The week is the guard against cancelling work for queue depth alone: a
+   job merely behind a backlog has an unblocked route and is never touched. The check rides on the
+   routes and per-route gates the claim has already computed, so it reads no extra rows; a model
+   the capacity ranking drops entirely (every route at its cap, so its jobs are never read) is
+   probed at the head of its queue, at most hourly.
 
 Not changed: DeepSeek V4 Flash and V4.1 Flash are distinct logical models. The aliases only map
 provider-prefixed spellings to a canonical name (`orcarouter/deepseek-v4-flash` →
