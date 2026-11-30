@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Approved the returned model name `glm-5.3-flash` as a verified alias on the OrcaRouter Flash
+  route (`z-ai/glm-5.3-flash-free`), maintainer decision 2026-11-30 (GH#2257). It is scoped to that
+  route, is an identity signal only, and leaves FlashX, full GLM and BeatAPI routes unchanged.
+
 - **A daily 429 moments after the day reset no longer spends a shared provider pool for 24 h.**
   `own_rpd` raised the route counter to the pool size and blocked until the next midnight, so one
   OrcaRouter request already in flight when 2026-11-30 rolled (answered at 00:00:00.5 UTC) opened
