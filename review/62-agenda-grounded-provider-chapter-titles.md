@@ -230,6 +230,17 @@ Overcast, AntennaPod and Podverse. Re-muxing chapter metadata into the audio is 
 decided on that evidence. It changes audio bytes and storage keys, so it needs its own cost plan,
 as with review/61 D3.
 
+**Corroboration so far (2026-11-30, reading only; no app was run).** AntennaPod's source
+(`ChapterUtils.loadChapters`, `ChapterMerger.merge`) merges the embedded list with the
+`<podcast:chapters>` list and applies the JSON list last. When both have the same number of
+chapters with starts within one second, the JSON titles win and an embedded title is used only to
+fill an empty one; when the counts differ, the longer list wins. So the sidecar overlay should show
+there as long as the chapter count and starts match, which the overlay guarantees (provider timing,
+order and count are unchanged). For Apple Podcasts, Pocket Casts, Overcast and Podverse, no source
+documents which one wins (Apple reads both; its docs and Buzzsprout's note are silent on conflict),
+and the iOS Simulator has no Podcasts app, so those need a real-device check. The gate below stands
+for them.
+
 **Reversibility, as tests in the overlay PR:**
 
 1. Flag off ⇒ the rendered feed and page equal the pre-overlay output, even with overlays stored.
