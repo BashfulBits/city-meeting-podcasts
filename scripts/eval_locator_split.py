@@ -32,6 +32,7 @@ from typing import Any
 from citypods.chapter_locator import (
     LocatorAgendaItem,
     LocatorUnit,
+    _locator_messages,
     validate_locator_response_partial,
 )
 from citypods.chapter_locator_split import (
@@ -66,7 +67,10 @@ def arm_requests(
     agenda: Sequence[LocatorAgendaItem], units: Sequence[LocatorUnit], arm: str
 ) -> list[tuple[SplitWindow, tuple[dict[str, str], ...]]]:
     """The messages a live run would send for ``arm`` (nothing is sent)."""
-    return [(w, build_split_part_messages(agenda, units, w)) for w in arm_windows(units, arm)]
+    windows = arm_windows(units, arm)
+    if len(windows) == 1:  # arm U: the plain baseline request, no part note
+        return [(windows[0], _locator_messages(agenda, units))]
+    return [(w, build_split_part_messages(agenda, units, w)) for w in windows]
 
 
 @dataclass(frozen=True)
