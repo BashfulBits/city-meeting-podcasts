@@ -1945,3 +1945,26 @@ routes:
     free: true
     response_timeout_seconds: 720
     output_context_limit: 65536
+  # Input cap evidence: 16304 provider-counted input tokens admitted; 350 output tokens
+  # generated in the same request (control input:v2).
+  # The hard_input_ceiling is the admitted input lower bound; the estimated rejection is not
+  # used as a cap.
+  # Provider/catalog input_context_limit claim: 1048576; source:
+  # https://generativelanguage.googleapis.com/v1beta/models. Operational context is at least the
+  # empirically observed input plus generated output.
+  # Output context: configured value 65536 is sourced from the provider catalog and is subject
+  # to this PR's review.
+  - route_id: gemini_gemini_4_hydrogen
+    model: gemini/gemini-4-hydrogen
+    provider: gemini
+    upstream_model: gemini-4-hydrogen
+    account_id: project_primary
+    input_context_limit: 1048576
+    hard_input_ceiling: 16304
+    structured_output_method: json_schema
+    structured_output_verified_on: '2026-11-29'
+    rpm: 1
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    output_context_limit: 65536
