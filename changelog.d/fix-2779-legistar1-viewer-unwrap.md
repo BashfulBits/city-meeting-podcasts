@@ -8,5 +8,6 @@
   empty viewer-shell response no longer stops the unwrap.
 - Minutes roster (#2779): `MINUTES_ROSTER_PARSER_VERSION` moves to 7. Backfill: already-stored
   minutes are re-parsed gradually from their stored `minutes-text` artifact (one object read each,
-  no provider fetch or OCR). Episodes whose stored text is a viewer shell or empty, such as Fort Worth
-  `MinutesViewer.php` links wrapping `fortworthgov.legistar1.com`, re-fetch the real document once.
+  no provider fetch or OCR). Episodes whose stored text is a viewer shell or empty, such as Fort
+  Worth `MinutesViewer.php` links wrapping `fortworthgov.legistar1.com`, re-fetch the real document
+  once.
