@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Agenda OCR probe compares like with like (#2779).** The probe's three OCR pages are compared
+  with the native text of those pages, not the whole document, so long Crystal Reports agendas that
+  repeat a roster per item are no longer withheld as ambiguous. OCR keeps its line breaks, so a scan
+  with a sparse text layer can be read by OCR, and Austin's "No action will be taken" quorum notices
+  are accepted as short notices.
+
 - **Cross-source audit ignores distinct joint-meeting recordings (#2780).** A joint meeting
   posted once on each body's Swagit view lands one uid in two record stores with different media
   refs, so its audio spec hashes differ by construction and could never converge. The
