@@ -194,9 +194,9 @@ the unresolved historical sweep decides its own cases.
 
 ## 10. PR-sized implementation steps
 
-1. **Validator + schema + selector lint** — `citypods/joint_participants.py`, loader, tests (§6.6),
-   empty ledger dir, and the D3 lint comparing ledger participants with feed-selector membership
-   (report-only). No search change.
+1. **Validator + schema** (implemented, inert) — `citypods/joint_participants.py`, loader, tests
+   (§6.6), empty ledger dir. No search change. The D3 selector lint (below) is a separate later
+   follow-up.
 2. **Search document fields** — `participants`/`official_label`, schema 3→4, cache 4→5, hash inputs,
    manifest `bodies`/`body_coverage`; tests §6.1–6.2, 6.7, 6.8; shard-size report in PR body.
 3. **Seed ledger rows** — Council/P&Z and Council/P&Z/CPAC proven examples with evidence (data only).
@@ -209,9 +209,10 @@ the unresolved historical sweep decides its own cases.
 
 - **D1.** Ledger lives in the repo: `config/joint-participants/<source_key>.jsonl`.
 - **D2.** Evidence allow-list accepted; `provider_title` alone is sufficient proof for `proven`.
-- **D3.** Feed selectors are validated against the ledger by a lint **inside the implementation**
-  (step 1/2 below), not a separate follow-up. The lint reports disagreement (a proven participant
-  whose feed does not include the UID, or the reverse); it never changes feed behaviour.
+- **D3.** Feed selectors are validated against the ledger by a lint, a separate later follow-up
+  (maintainer ruling on the issue, superseding the earlier "inside the implementation" record).
+  The lint reports disagreement (a proven participant whose feed does not include the UID, or the
+  reverse); it never changes feed behaviour.
 - **D4.** Bundled separate proceedings stay single-body here and are handled by segmentation.
 - **D5.** Participants are used for **filtering only**, and additively: a document matches a body
   filter if the participant ledger *or* any other existing match path (label, selector, text fields)
