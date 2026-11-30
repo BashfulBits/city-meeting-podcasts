@@ -3190,6 +3190,25 @@ test("retireConsumed deletes only completed jobs whose consumed result_key still
   assert.deepEqual(remaining, ["failed:failed", "queued:queued", "stale:completed"]);
 });
 
+test("retireConsumed retires failed jobs only while failed with the consumed payload_key (P6)", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  await coordinator.enqueueBatch(["f1", "f2", "f3", "c1"].map((id) => makeJob(id)));
+  sql.exec("UPDATE jobs SET state = 'failed' WHERE id IN ('f1', 'f2')");
+  sql.exec("UPDATE jobs SET state = 'completed', result_key = 'results/c1/r.json' WHERE id = 'c1'");
+  sql.exec("DELETE FROM job_models WHERE job_id IN ('f1', 'f2', 'c1')");
+  const result = await coordinator.retireConsumed([
+    { id: "f1", state: "failed", payload_key: "payloads/f1/request.json" },
+    { id: "f2", state: "failed", payload_key: "payloads/other/request.json" }, // superseded payload
+    { id: "f3", state: "failed", payload_key: "payloads/f3/request.json" }, // still queued
+    // A completed row is never retired through the failed shape: schema correction reads it.
+    { id: "c1", state: "failed", payload_key: "payloads/c1/request.json" },
+  ]);
+  assert.deepEqual(result.retired, ["f1"]);
+  assert.deepEqual(result.ignored.sort(), ["c1", "f2", "f3"]);
+  const { statuses } = await coordinator.pollBatch(["f2"]);
+  assert.equal(statuses[0].payload_key, "payloads/f2/request.json", "failed jobs expose payload_key");
+});
+
 test("pollBatch reports the payload_key of a completed job for consumption-based retirement", async () => {
   const { coordinator, sql } = makeCoordinator();
   await coordinator.enqueueBatch([makeJob("p1"), makeJob("p2")]);
@@ -3197,7 +3216,7 @@ test("pollBatch reports the payload_key of a completed job for consumption-based
   const { statuses } = await coordinator.pollBatch(["p1", "p2"]);
   const byId = Object.fromEntries(statuses.map((s) => [s.id, s]));
   assert.equal(byId.p1.payload_key, "payloads/p1/request.json");
-  assert.equal(byId.p2.payload_key, null, "only completed jobs expose their payload_key");
+  assert.equal(byId.p2.payload_key, null, "queued jobs do not expose their payload_key");
 });
 
 test("an empty claim counts jobs its own lease sweep just requeued", async () => {

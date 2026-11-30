@@ -3807,7 +3807,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
           next_maintenance_alarm_at: scheduler.next_maintenance_alarm_at ?? null,
         },
         row_budget: this._rowBudgetSnapshot(scheduler),
-        recovery: parseJsonObject(scheduler.recovery_stats_json),
+        recovery: this._recoveryStatsWithPending(parseJsonObject(scheduler.recovery_stats_json)),
         authority: {
           compact_queue: scheduler.compact_queue_active === 1,
           packed_providers: scheduler.packed_providers_active === 1,
@@ -4454,7 +4454,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
           result_key: row.state === "completed" ? row.result_key : null,
           // Returned for completed jobs so a consumer that has durably persisted the result can
           // delete exactly the B2 objects THIS row references before retireConsumed.
-          payload_key: row.state === "completed" ? row.payload_key : null,
+          // Also for failed jobs (P6): the client deletes exactly this payload, after recording
+          // the terminal failure, and fences the failed-row retirement on it.
+          payload_key: row.state === "completed" || row.state === "failed" ? row.payload_key : null,
           error: row.state === "failed" ? "job_failed" : null,
           terminal_reason: row.state === "failed" ? row.terminal_reason : null,
           terminal_catalog_digest: row.state === "failed" ? row.terminal_catalog_digest : null,
@@ -6153,6 +6155,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
       reasonCounts[reason] = (Number(reasonCounts[reason]) || 0) + count;
     }
     return {
+      // P5: idle claim outcomes and recovery checks are sampled, not exact -- persisted on a
+      // reason change, any claim or work, or every EMPTY_CLAIM_REFRESH_MS. Nothing in admission
+      // reads these fields; they are diagnostics, and after an eviction they may lag.
+      sampled: true,
+      idle_refresh_ms: EMPTY_CLAIM_REFRESH_MS,
       last_at: Math.max(Number(scheduler.last_claim_at) || 0, Number(pending?.last_at) || 0) || null,
       last_result: scheduler.last_claim_result || null,
       last_reason: scheduler.last_claim_reason || null,
@@ -6188,6 +6195,18 @@ export class LLMSchedulerDO extends DurableObjectBase {
       };
     }
     return out;
+  }
+
+  /** Recovery stats plus this instance's idle checks not yet persisted (P5). */
+  _recoveryStatsWithPending(stats) {
+    const pending = this._pendingIdleRecoveryChecks || 0;
+    if (pending === 0) return stats;
+    return {
+      ...stats,
+      checks: (Number(stats.checks) || 0) + pending,
+      checks_without_work: (Number(stats.checks_without_work) || 0) + pending,
+      last_check_at: this._pendingIdleRecoveryAt ?? stats.last_check_at,
+    };
   }
 
   /** Empty claims not yet persisted (EMPTY_CLAIM_REFRESH_MS), for today's scheduler row only. */
@@ -6507,18 +6526,33 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const recovered = expiredJobs.length;
         const orphaned = diagnostics.orphan_bundles_reaped;
         const useful = recovered > 0 || expiredBundleCount > 0 || orphaned > 0;
-        this._stageSchedulerSet("recovery_stats_json = ?", JSON.stringify({
-          checks: recoveryCount("checks") + 1,
-          checks_with_work: recoveryCount("checks_with_work") + Number(useful),
-          checks_without_work: recoveryCount("checks_without_work") + Number(!useful),
-          jobs_requeued: recoveryCount("jobs_requeued") + recovered,
-          expired_bundles: recoveryCount("expired_bundles") + expiredBundleCount,
-          orphan_bundles: recoveryCount("orphan_bundles") + orphaned,
-          last_check_at: now,
-          last_jobs_requeued: recovered,
-          last_work_at: useful ? now : recovery.last_work_at ?? null,
-        }));
-        this._txRecoveryStaged = true;
+        // P5: an idle sweep (immediate-recovery policy, nothing expired) would otherwise write the
+        // scheduler row every tick just to bump a diagnostic counter. Hold such checks in memory
+        // and persist them with the next useful sweep, claim outcome change or 10-minute refresh.
+        // The counters are therefore sampled: an instance eviction loses at most the held checks.
+        const pending = this._pendingIdleRecoveryChecks || 0;
+        const heldIdle = !useful && recoveryInterval === 0 && recovery.last_check_at != null &&
+          Number.isFinite(lastRecovery) && now >= lastRecovery &&
+          now - lastRecovery < EMPTY_CLAIM_REFRESH_MS;
+        if (heldIdle) {
+          this._pendingIdleRecoveryChecks = pending + 1;
+          this._pendingIdleRecoveryAt = now;
+        } else {
+          this._pendingIdleRecoveryChecks = 0;
+          this._pendingIdleRecoveryAt = null;
+          this._stageSchedulerSet("recovery_stats_json = ?", JSON.stringify({
+            checks: recoveryCount("checks") + 1 + pending,
+            checks_with_work: recoveryCount("checks_with_work") + Number(useful),
+            checks_without_work: recoveryCount("checks_without_work") + Number(!useful) + pending,
+            jobs_requeued: recoveryCount("jobs_requeued") + recovered,
+            expired_bundles: recoveryCount("expired_bundles") + expiredBundleCount,
+            orphan_bundles: recoveryCount("orphan_bundles") + orphaned,
+            last_check_at: now,
+            last_jobs_requeued: recovered,
+            last_work_at: useful ? now : recovery.last_work_at ?? null,
+          }));
+          this._txRecoveryStaged = true;
+        }
       }
 
       // Retention runs right after the expire-sweep, so a bundle this tick just marked
@@ -8788,7 +8822,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * AND its result_key equals the one the caller consumed. A job superseded by an idempotent
    * replay after the caller's poll (queued again, or re-completed with a new result_key) is left
    * untouched, so a late retire can never delete work nobody has read. Jobs that are queued,
-   * leased, failed, or unknown are ignored.
+   * leased, or unknown are ignored. An item with `state: "failed"` (P6) retires a FAILED job the
+   * same way: its terminal failure was recorded durably client-side, its payload deleted, and the
+   * row goes only while still `failed` with the same `payload_key`. Schema correction needs a
+   * `completed` source, so it never reads a failed row.
    */
   async retireConsumed(items) {
     if (!Array.isArray(items) || items.length === 0) return { retired: [], ignored: [] };
@@ -8800,23 +8837,40 @@ export class LLMSchedulerDO extends DurableObjectBase {
     return this._transactionSync(() => {
       const retired = [];
       const ignored = [];
-      const wanted = new Map(items.map((item) => [item.id, item.result_key]));
+      const wanted = new Map(items.map((item) => [item.id, item]));
       for (const chunk of this._chunks([...wanted.keys()])) {
         const placeholders = chunk.map(() => "?").join(",");
+        // `+state` keeps the planner on the primary-key lookup; completed and failed rows are
+        // distinguished per item below.
         const rows = [...sql.exec(
-          `SELECT id, result_key FROM jobs WHERE id IN (${placeholders}) AND +state = 'completed'`,
+          `SELECT id, state, result_key, payload_key FROM jobs WHERE id IN (${placeholders})
+             AND +state IN ('completed', 'failed')`,
           ...chunk
         )];
-        const matched = rows
-          .filter((row) => row.result_key && row.result_key === wanted.get(row.id))
-          .map((row) => row.id);
-        for (const deleteChunk of this._chunks(matched)) {
-          const marks = deleteChunk.map(() => "?").join(",");
-          sql.exec(
-            `DELETE FROM jobs WHERE id IN (${marks}) AND +state = 'completed'`,
-            ...deleteChunk
-          );
-          retired.push(...deleteChunk);
+        const matchedCompleted = [];
+        const matchedFailed = [];
+        for (const row of rows) {
+          const item = wanted.get(row.id);
+          if (item.state === "failed") {
+            // P6: a failed job whose terminal failure the caller recorded and whose payload it
+            // deleted. Fenced on the payload_key it consumed; a job superseded after the poll is
+            // queued/leased again (or re-enqueued with a new payload) and is left untouched.
+            if (row.state === "failed" && row.payload_key && row.payload_key === item.payload_key) {
+              matchedFailed.push(row.id);
+            }
+          } else if (row.state === "completed" && row.result_key && row.result_key === item.result_key) {
+            matchedCompleted.push(row.id);
+          }
+        }
+        for (const [state, matched] of [["completed", matchedCompleted], ["failed", matchedFailed]]) {
+          for (const deleteChunk of this._chunks(matched)) {
+            const marks = deleteChunk.map(() => "?").join(",");
+            sql.exec(
+              `DELETE FROM jobs WHERE id IN (${marks}) AND +state = '${state}'`,
+              ...deleteChunk
+            );
+            retired.push(...deleteChunk);
+          }
         }
       }
       const retiredSet = new Set(retired);

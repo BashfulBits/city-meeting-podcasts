@@ -720,7 +720,9 @@ export async function handleRequest(request, env) {
     }
     try {
       const result = await coordinator.retireConsumed(
-        body.items.map((item) => ({ id: item.id, result_key: item.result_key }))
+        body.items.map((item) => item.state === "failed"
+          ? { id: item.id, state: "failed", payload_key: item.payload_key }
+          : { id: item.id, result_key: item.result_key })
       );
       return jsonResponse(result, 200);
     } catch (err) {

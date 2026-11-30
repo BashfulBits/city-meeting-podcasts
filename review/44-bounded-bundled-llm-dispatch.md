@@ -678,6 +678,19 @@ A separate cursor-based orphan sweep examines at most `ORPHAN_SWEEP_LIMIT` old B
 run. It deletes a key only after the DO confirms its preassigned job id was never accepted. This
 recovers ingress-before-DO failures without a catalog-wide B2 list.
 
+### Failed-job retirement and sampled idle diagnostics (#1844 P5/P6, 2026-11-28)
+
+`retire-batch` also takes `{id, state: "failed", payload_key}` (poll statuses now return
+`payload_key` for failed rows). The deferred sweep calls it only after
+`discard_terminal_failure` has written the audit marker and removed the pending handle, then
+deletes the payload and retires the row if it is still `failed` with that key. Prerequisite
+verified: schema correction (`schemaRetry`) requires a `completed` source, `terminalFeed` and
+`pollBatch` read status only, and `resolveUnknownBatch` reads attempt rows, so no path re-reads a
+failed job's payload. A later poll of a retired id reports it missing, which the sweep clears
+without spending a retry. Idle recovery checks are held in memory and written with the claim
+outcome every ten minutes, so `claim.*`, `reason_counts_today`, `empty_count_today` and
+`recovery` are sampled; admission reads none of them.
+
 ### Consumption ack (added 2026-08-27)
 
 The retention window above is a *backstop*, not the intended trigger. The precise moment a job's DO

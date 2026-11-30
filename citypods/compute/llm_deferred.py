@@ -764,6 +764,12 @@ def _discard_terminal_failure_locked(
         )
     storage.delete(entry.key)
     _best_effort_delete_index(storage, entry.data, handle.recipe_hash)
+    # The audit marker is durable and the pending handle gone: the Worker's failed row has been
+    # consumed and may be retired (LiteLLMBackend.retire_failed_dispatched).
+    try:
+        error.marker_persisted = True
+    except AttributeError:
+        pass
     return count
 
 

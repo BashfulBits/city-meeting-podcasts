@@ -1040,7 +1040,7 @@ triggers, and recounted exactly once an hour by scheduled cleanup (`recountQueue
 diagnostic only. A completed job is retired by *consumption*, never by age: after `poll_batch`
 persists its result, the client deletes the job's B2 payload/result and calls
 `/v2/jobs:retire-batch`, which deletes the row only while it is still `completed` with the same
-`result_key` (anything else falls back to ack + scheduled cleanup). A claim advances each route's
+`result_key` (anything else falls back to ack + scheduled cleanup). A job that ends `failed` is retired the same way once the deferred sweep has durably recorded its failure marker: the client deletes the payload and sends `{id, state: "failed", payload_key}`, and the row goes only while still `failed` with that key (schema correction reads `completed` rows only). An idle tick writes no scheduler row: recovery checks with nothing to reap are held in memory and persisted every ten minutes (`EMPTY_CLAIM_REFRESH_MS`) with the claim outcome, so `/v2/stats` `claim`/`recovery` counters are sampled (`claim.sampled`). A claim advances each route's
 and provider's pacing ledger in memory and writes it once per claim, and `completeBatch` folds
 same-route successes into one routes UPDATE per route, flushing a route's pending successes before
 any non-success write to it so the final backoff state matches per-job order ([PR

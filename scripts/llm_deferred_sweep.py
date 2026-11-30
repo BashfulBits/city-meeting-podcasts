@@ -22,6 +22,7 @@ import argparse
 import json
 import signal
 import sys
+import time
 from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -68,6 +69,25 @@ class _StopState:
     """Signal-safe stop flag checked between reconciliation attempts."""
 
     requested = False
+
+
+# Optional failed-job retirement is bounded so it can never stall the sweep: a fixed time allowance
+# per process, and no further attempts after the first failure (the Worker's age-based cleanup
+# retires whatever is left).
+_RETIRE_ALLOWANCE_S = 60.0
+_RETIRE_STATE: dict = {"started": None, "disabled": False}
+
+
+def _retire_allowed() -> bool:
+    if _RETIRE_STATE["disabled"]:
+        return False
+    now = time.monotonic()
+    if _RETIRE_STATE["started"] is None:
+        _RETIRE_STATE["started"] = now
+    if now - _RETIRE_STATE["started"] > _RETIRE_ALLOWANCE_S:
+        _RETIRE_STATE["disabled"] = True
+        return False
+    return True
 
 
 def _install_signal_handlers() -> _StopState:
@@ -497,6 +517,14 @@ def main(argv: list[str] | None = None) -> int:
             storage, target_snapshot, handle, exc, structural=exc.structural
         )
         recovered_terminal_failures += 1
+        retire_failed = getattr(backend, "retire_failed_dispatched", None)
+        if retire_failed is not None and _retire_allowed():
+            try:
+                retire_failed(storage, handle, exc)
+            except Exception:  # noqa: BLE001 -- best effort; the Worker's cleanup is the fallback
+                _RETIRE_STATE["disabled"] = (
+                    True  # stop after the first failure; age-based cleanup covers the rest
+                )
         disposition = (
             "structurally blocked; awaiting eligible route or rebatching"
             if exc.structural

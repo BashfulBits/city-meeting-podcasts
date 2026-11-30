@@ -223,39 +223,40 @@ test("legacy counter seeding includes both idle-tick writes", (t) => {
   assert.ok(row.rows_written_today >= 2 * 12 * 60, `seeded ${row.rows_written_today}`);
 });
 
-test("idle recovery statistics and claim counts share one durable write per sweep", async () => {
+test("idle recovery checks and claim counts are persisted once per ten minutes (P5)", async () => {
   const f = fixture();
   const t0 = Date.UTC(2026, 9, 7, 12, 0, 0);
   const minute = 60_000;
   const scheduler = () => [...f.sql.exec(
-    "SELECT last_claim_at, last_claim_reason, claim_empty_count_today, claim_reason_counts_json FROM scheduler WHERE id = 1"
+    "SELECT last_claim_at, last_claim_reason, claim_empty_count_today, claim_reason_counts_json, recovery_stats_json FROM scheduler WHERE id = 1"
   )][0];
   await f.coordinator.claimDispatchWindow(t0, 30);
   const first = f.read();
   assert.equal(scheduler().last_claim_reason, "no_queued_work");
   assert.equal(scheduler().claim_empty_count_today, 1);
 
-  // Each sweep writes recovery telemetry on the scheduler's accounting row.
+  // Nine unchanged idle sweeps inside the window write nothing at all.
   for (let i = 1; i <= 9; i++) await f.coordinator.claimDispatchWindow(t0 + i * minute, 30);
-  assert.equal(f.read(), first + 9);
-  assert.equal(scheduler().last_claim_at, t0 + 9 * minute);
-  assert.equal(scheduler().claim_empty_count_today, 10);
-  // Stats reports the same durable counts.
+  assert.equal(f.read(), first);
+  assert.equal(scheduler().last_claim_at, t0);
+  assert.equal(JSON.parse(scheduler().recovery_stats_json).checks, 1);
+  // Stats reports the persisted counts plus this instance's held repeats: sampled, never lost
+  // while the instance lives.
   const live = (await f.coordinator.stats(t0 + 9 * minute)).claim;
+  assert.equal(live.sampled, true);
   assert.equal(live.empty_count_today, 10);
   assert.equal(live.reason_counts_today.no_queued_work, 10);
   assert.equal(live.last_at, t0 + 9 * minute);
-  // The detailed view agrees with the ordinary one.
   const detailed = (await f.coordinator.detailedStats(t0 + 9 * minute, 5)).claim;
   assert.equal(detailed.empty_count_today, 10);
-  assert.equal(detailed.reason_counts_today.no_queued_work, 10);
   assert.equal(detailed.last_at, t0 + 9 * minute);
 
-  // The next tick also uses a single accounting row.
+  // The tick at ten minutes persists both on one accounting row.
   await f.coordinator.claimDispatchWindow(t0 + 10 * minute, 30);
-  assert.equal(f.read(), first + 10);
+  assert.equal(f.read(), first + 1);
   assert.equal(scheduler().last_claim_at, t0 + 10 * minute);
   assert.equal(scheduler().claim_empty_count_today, 11);
+  assert.equal(JSON.parse(scheduler().recovery_stats_json).checks, 11);
   assert.deepEqual(JSON.parse(scheduler().claim_reason_counts_json), { no_queued_work: 11 });
 });
 
