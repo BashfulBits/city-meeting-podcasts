@@ -4738,17 +4738,17 @@ full, version and family stay distinct.
 | Route / returned name | Class | Basis |
 |---|---|---|
 | OrcaRouter Flash: `z-ai/glm-5.3-flash-free`, `zai-org/glm-5.3-flash` | verified alias (already admitted, #2755) | Maintainer-approved; not found in Z.ai docs, so it rests on that decision. |
-| OrcaRouter Flash: `glm-5.3-flash` | **proposed alias, not admitted** | 20/20 valid replies; catalog confirms the requested ID as "GLM 5.3 Flash (Free)"; equals Z.ai's own Flash model code. Free-tier vs paid and weights remain unattested. |
+| OrcaRouter Flash: `glm-5.3-flash` | **verified alias (maintainer-approved 2026-11-30, #2257)** | 20/20 valid replies; catalog confirms the requested ID as "GLM 5.3 Flash (Free)"; equals Z.ai's own Flash model code. Free-tier vs paid and weights remain unattested. |
 | `glm-5.3-flashx*`, `glm-5.3`, `z-ai/glm-5.3`, other versions | unknown / distinct | Different models; rejected by exact match. |
 | BeatAPI `gpt-6.1-sol-free`, `gpt-6-astra-free` returned names | name exact | Echo the request in the retained observations. |
 | BeatAPI GPT serving family | **contradictory** | Every retained response has `usage_source=anthropic`, `usage_semantic=openai` and `billing_usage.source=claude_messages` with Claude-style cache fields, versus a GPT label. |
 
-`citypods/compute/returned_model_identity.py` now holds `PROPOSED_RETURNED_MODEL_ALIASES` and
-`is_proposed_alias`. Neither is consulted by `returned_model_status` or
-`accepted_returned_models`, so `glm-5.3-flash` remains `unknown` and held until the maintainer
-approves and moves it. No BeatAPI alias is proposed; the `serving_family_held` flag stays. No
-further alias is supported by retained evidence (the `glm-5.3-free` and `z-ai/glm-5.3` names in
-other artifacts belong to different routes/models).
+The maintainer approved `glm-5.3-flash` on 2026-11-30 and it moved into `RETURNED_MODEL_ALIASES`
+in `citypods/compute/returned_model_identity.py`, scoped to the OrcaRouter Flash route and the
+`z-ai/glm-5.3-flash-free` request. It is an identity signal only, not weight or billing
+attestation; FlashX, full GLM, other versions and case variants stay `unknown`. No BeatAPI alias is
+proposed; the `serving_family_held` flag stays. BeatAPI's contradictory serving-family signals stay
+held (a docs URL from the maintainer would help).
 
 ### Measured evidence and accepted limitations
 
