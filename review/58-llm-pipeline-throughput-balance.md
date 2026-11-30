@@ -1745,8 +1745,7 @@ the route's `rpd_count` to the provider's pool size and blocks the pool until th
    refusing the job and cleared by any claim that can route it again, so it measures continuous
    refusal rather than queue age. Queue age alone is explicitly not enough — a job queued behind
    real work for a week has proven nothing about its routes, and failing it on the day they reach
-   the day's cap would cancel work for the backlog alone. A route hidden by an operator pause does
-   not count either (every pause expires within the hour). The check rides on the routes and
+   the day's cap would cancel work for the backlog alone. The check rides on the routes and
    per-route gates the claim has already computed, so it reads no extra rows; a model the capacity
    ranking drops entirely (every route at its cap, so its jobs are never read) is probed at the
    head of its queue on an hourly cadence that other lanes' candidates cannot postpone.

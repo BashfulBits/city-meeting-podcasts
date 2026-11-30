@@ -1763,6 +1763,43 @@ test("claim retires a queued job whose lane no longer declares its model", async
   );
 });
 
+test("the retirement scan pages past the valid rows in front of a stale one", async () => {
+  // Without a cursor the pass re-reads its first page every hour, so a queue whose oldest rows are
+  // still valid never reaches the stale row behind them.
+  const reservations = JSON.stringify({
+    "judge:sibling": {
+      reserved_write_units: 0,
+      daily_write_units: 1_000_000,
+      models: ["qwen/qwen3.8-27b"],
+    },
+  });
+  const { coordinator, sql } = makeCoordinator({
+    MAX_JOBS_PER_UTC_DAY: "100", INGRESS_PURPOSE_RESERVATIONS: reservations,
+  });
+  const now = Date.UTC(2026, 10, 30, 12, 0, 0);
+  const insert = (id, model, at) => sql.exec(
+    `INSERT INTO jobs (id, idempotency_key, request_digest, state, priority, policy_json, purpose,
+       prompt_family, input_token_estimate, max_output_token_estimate, payload_key, queue_models,
+       created_at, updated_at)
+     VALUES (?, ?, ?, 'queued', 1, ?, 'judge:sibling', 'judge', 500, 200, ?, ?, ?, ?)`,
+    id, `k-${id}`, `d-${id}`, JSON.stringify({ allowed_models: [model], allow_paid: false }),
+    `payloads/${id}.json`, JSON.stringify([model]), at, at
+  );
+  insert("a-ok", "qwen/qwen3.8-27b", now - 3000);
+  insert("b-ok", "qwen/qwen3.8-27b", now - 2000);
+  insert("c-retired", "google/gemma-4-31b-it", now - 1000);
+  const state = (id) => [...sql.exec("SELECT state FROM jobs WHERE id = ?", id)][0].state;
+
+  // Eight rows of headroom makes one page two rows, so the stale row is on the second page.
+  const rowStop = coordinator._readRowsWrittenToday() + 8;
+  coordinator._reconcileRetiredLaneModels(sql, now, "digest", rowStop);
+  assert.equal(state("c-retired"), "queued");
+
+  coordinator._reconcileRetiredLaneModels(sql, now + 3_600_001, "digest", rowStop);
+  assert.equal(state("c-retired"), "failed");
+  assert.equal(state("a-ok"), "queued");
+});
+
 test("a queued job spelling its model with the alias the lane dropped is not retired", async () => {
   // `z-ai/glm-5.3-flash` was the NVIDIA route's own model key until it declared `model_key`
   // (2026-11-30); the lane now names the canonical `zai/glm-5.3-flash` and the compiler keeps the

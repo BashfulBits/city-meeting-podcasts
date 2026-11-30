@@ -30,7 +30,6 @@
   interval is tracked per job (`jobs.stranded_since`) from the first claim that observed the
   refusal and cleared by any claim that can route the job again, so it measures continuous refusal
   rather than queue age: a job that spent a week behind real work and only then saw its routes
-  reach the day's cap is left queued, never failed for the backlog. A route hidden by an operator
-  pause is not a refusal either (every pause expires within the hour). The check reuses the routes
+  reach the day's cap is left queued, never failed for the backlog. The check reuses the routes
   and gates the claim has already computed, so it reads no extra rows; a model the capacity ranking
   drops entirely (every route at cap) is probed at the head of its queue on an hourly cadence.
