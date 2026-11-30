@@ -530,6 +530,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         item === "column:jobs.quota_excluded_routes" ||
         item === "column:jobs.response_timeout_routes" ||
         item === "column:jobs.terminal_diagnostic" ||
+        item === "column:jobs.stranded_since" ||
         (item.startsWith("column:scheduler.") &&
           (Object.hasOwn(PACKED_STATE_SCHEDULER_COLUMNS, item.slice("column:scheduler.".length)) ||
             Object.hasOwn(ROUTE_HEALTH_SCHEDULER_COLUMNS, item.slice("column:scheduler.".length)) ||
@@ -554,6 +555,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         if (readiness.missing.includes("column:jobs.terminal_diagnostic")) {
           this._ensureColumn("jobs", "terminal_diagnostic", "TEXT");
+        }
+        if (readiness.missing.includes("column:jobs.stranded_since")) {
+          this._ensureColumn("jobs", "stranded_since", "INTEGER");
         }
         for (const [column, definition] of Object.entries({
           ...PACKED_STATE_SCHEDULER_COLUMNS, ...ROUTE_HEALTH_SCHEDULER_COLUMNS,
