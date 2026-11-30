@@ -173,6 +173,35 @@ def plan_split_windows(
     raise ValueError("no part count fits the part budget")
 
 
+def plan_fixed_windows(
+    units: Sequence[LocatorUnit],
+    parts: int,
+    *,
+    overlap_s: float = SPLIT_OVERLAP_S,
+    snap_s: float = SPLIT_GAP_SNAP_S,
+) -> list[SplitWindow]:
+    """Exactly ``parts`` equal-token windows (evaluation arms S2/S3 force the part count, since
+    the cohort meetings are below the cap). Same cut snapping and overlap as production."""
+    if parts < 1 or parts > len(units):
+        raise ValueError("parts must be between 1 and the number of units")
+    if parts == 1:
+        return [
+            SplitWindow(1, 1, 0, len(units), units[0].start, units[-1].end, None, None, overlap_s)
+        ]
+    cumulative = [0.0]
+    for unit in units:
+        cumulative.append(cumulative[-1] + unit_token_cost(unit))
+    total = cumulative[-1]
+    cuts = []
+    for k in range(1, parts):
+        target = total * k / parts
+        ideal = min(range(1, len(units)), key=lambda i, t=target: abs(cumulative[i] - t))
+        cuts.append(_snap_cut(units, ideal, snap_s))
+    if len(set(cuts)) != len(cuts) or cuts != sorted(cuts):
+        raise ValueError("units too few or uneven for this part count")
+    return _build_windows(units, cuts, overlap_s)
+
+
 def _build_windows(
     units: Sequence[LocatorUnit], cuts: Sequence[int], overlap_s: float
 ) -> list[SplitWindow]:
@@ -431,6 +460,7 @@ __all__ = [
     "merge_part_anchors",
     "merged_response_json",
     "part_budget",
+    "plan_fixed_windows",
     "plan_split_windows",
     "split_part_note",
     "split_recipe_part",

@@ -310,5 +310,8 @@ Open questions for the maintainer:
    (duplicates, conflicts, seam, ordering, out-of-window unit rejected), and the `split` recipe key
    on `build_locator_job` (`split_window=None` default, unused by any stage; unsplit hashes and
    `LOCATOR_ROUTING_VERSION` unchanged).
-3. Evaluation harness arms S2/S3 and the scored report (section 8).
+3. **Done offline (PR 2, Refs #2651):** `scripts/eval_locator_split.py` builds the arm requests
+   (U, S2, S3, S2-600), merges raw part responses and scores them against gold with the section 8
+   pass bar; unit-tested on synthetic data. The live run (60 to 72 MiniMax calls) is NOT approved
+   and has not been made.
 4. Producer wiring behind a default-off setting, then enable after the pass bar.
