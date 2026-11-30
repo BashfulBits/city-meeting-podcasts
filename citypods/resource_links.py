@@ -589,3 +589,40 @@ __all__ = [
     "tier0_candidates",
     "tier0_mentions",
 ]
+
+
+def ledger_entry(row: LedgerRow) -> dict[str, Any]:
+    """JSON-safe ledger row for the sidecar. Never contains a model-supplied URL."""
+    return {
+        "title": row.title,
+        "category": row.category,
+        "quote": row.quote,
+        "window_id": row.window_id,
+        "identifier": row.identifier,
+        "source": row.source,
+        "grounded": row.grounded,
+        "t_start": row.t_start,
+        "t_end": row.t_end,
+        "resolver": row.resolver,
+        "candidate_url": row.candidate_url,
+        "label": row.label,
+        "reject_reason": row.reject_reason,
+    }
+
+
+def recipe_hash(
+    *, transcript_key: str | None, agenda_key: str | None, language: str | None = None
+) -> str:
+    """Resources recipe hash (review/64 §9). Disjoint from ``moments_llm_recipe_hash`` by design:
+    pipeline + resolver-table versions and the transcript/agenda identity only."""
+    import hashlib
+    import json
+
+    payload = [
+        RESOURCES_PIPELINE_VERSION,
+        RESOLVER_TABLE_VERSION,
+        transcript_key or "",
+        agenda_key or "",
+        language or "",
+    ]
+    return hashlib.sha256(json.dumps(payload).encode()).hexdigest()[:16]

@@ -336,6 +336,9 @@ class StageContext:
     # review/61: the site `slides` block (city overrides come from ``city.extra["slides"]``) and
     # the per-run episode/streamed-byte caps shared by every slides worker thread.
     slides_config: dict = field(default_factory=dict)
+    # review/64: the default-off ``resource_links`` site block and an optional injected fetcher.
+    resource_links_config: dict = field(default_factory=dict)
+    resource_fetcher: Any = None
     slides_budget: object | None = None
     moment_evaluation_config: dict = field(default_factory=dict)
     moment_max_dispatches: int | None = None
@@ -747,6 +750,7 @@ _STAGE_EMPTY_OK = frozenset(
         "moment-admission",
         "video-clips",
         "slides",
+        "resources",
     }
 )
 
@@ -771,6 +775,8 @@ def stage_output_pointer(name: str, ep: Episode) -> str | None:
         return (ep.moment_video_clip or {}).get("key") or (ep.moment_video_clip or {}).get("status")
     if name == "slides":
         return (ep.slides or {}).get("status")
+    if name == "resources":
+        return ep.resources_recipe_hash
     if name == "chapter_agenda":
         artifact = ep.generated_agenda_candidates or {}
         return artifact.get("artifact_key") or artifact.get("recipe") or artifact.get("status")
@@ -1880,6 +1886,132 @@ class MomentAdmissionStage:
             ep.moment_pullquote_candidates = updated
             if updated:
                 stats.ran += 1
+        return stats
+
+
+class ResourcesStage:
+    """review/64 (GH#2250): deterministic Tier 0 resource links, SHADOW mode (PR 4).
+
+    Runs only when ``resource_links.enabled`` is true (it is never registered otherwise). Finds
+    statute/code cites in the transcript, resolves them with the closed resolver table, verifies
+    each
+    URL live (``resource_verify.verify``: every redirect hop re-validated, soft-404 content check),
+    then writes the full ledger to a content-addressed sidecar and the admitted rows to
+    ``ep.resource_links_verified``. It renders nothing (PR 5) and never touches ``ep.links``.
+    Feed-only: no audio bytes, no recipe/pipeline hash of any other stage. Network work is
+    ``stop()``-gated; a deferred fetch leaves the recipe hash unset so the next run retries.
+    """
+
+    name = "resources"
+    version = "1"
+
+    def process(
+        self, provider, city: City, episodes: list[Episode], ctx: StageContext
+    ) -> StageStats:
+        from datetime import UTC
+        from datetime import datetime as _dt
+
+        from citypods import resource_links as rl
+        from citypods import resource_verify as rv
+        from citypods.moments import parse_transcript_segments
+
+        stats = StageStats(self.name)
+        cfg = ctx.resource_links_config or {}
+        if not rl.resource_links_enabled({"resource_links": cfg}) or ctx.storage is None:
+            return stats
+        if ctx.dry_run:
+            return stats
+        families = {str(f) for f in cfg.get("rollout_meeting_families") or []}
+        if families and str(city.extra.get("meeting_family") or "default") not in families:
+            stats.quality("policy-held")
+            return stats
+        fetcher = ctx.resource_fetcher
+        for ep in episodes:
+            if not ep.transcript_key:
+                stats.quality("blocked")
+                continue
+            recipe = rl.recipe_hash(transcript_key=ep.transcript_key, agenda_key=ep.agenda_text_url)
+            if ep.resources_recipe_hash == recipe:
+                stats.reused += 1
+                continue
+            if ctx.stop is not None and ctx.stop():
+                stats.defer("stop")
+                continue
+            raw = _read_storage_bytes(ctx.storage, ep.transcript_key)
+            segments = parse_transcript_segments(raw or b"", ep.transcript_format or "vtt")
+            rows, dropped = rl.tier0_candidates(segments, rl.EpisodeContext())
+            if fetcher is None:
+                from citypods.resource_fetch import make_fetcher
+
+                fetcher = ctx.resource_fetcher = make_fetcher()
+            now = _dt.now(UTC)
+            ledger: list[dict[str, Any]] = []
+            admitted: list[dict[str, Any]] = []
+            deferred = False
+            for row in rows:
+                entry = rl.ledger_entry(row)
+                if row.admitted:
+                    if ctx.stop is not None and ctx.stop():
+                        deferred = True
+                        stats.defer("stop")
+                        break
+                    cand = rl.Candidate(
+                        resolver=row.resolver or "",
+                        label=row.label or "",
+                        url=row.candidate_url or "",
+                        allowed_hosts=row.allowed_hosts,
+                        verify_needle=row.verify_needle,
+                    )
+                    result = rv.verify(cand, fetch_once=fetcher, now=now)
+                    if result.deferred:
+                        deferred = True
+                        stats.defer("network")
+                        break
+                    entry["verify"] = {
+                        "ok": result.ok,
+                        "reject_reason": result.reject_reason,
+                        "final_url": result.final_url,
+                        "verified_at": result.verified_at,
+                    }
+                    if result.ok:
+                        admitted.append(
+                            {
+                                "label": row.label,
+                                "url": result.final_url,
+                                "category": row.category,
+                                "resolver": row.resolver,
+                                "t_start": row.t_start,
+                                "verified_at": result.verified_at,
+                                "status": "ok",
+                            }
+                        )
+                    else:
+                        entry["reject_reason"] = result.reject_reason
+                ledger.append(entry)
+            if deferred:
+                continue  # leave the recipe hash unset: retry next run (deferred != failed)
+            sidecar_key = f"resources/{recipe}.json"
+            import json as _json
+            import tempfile as _tmp
+
+            payload = _json.dumps(
+                {
+                    "recipe_hash": recipe,
+                    "pipeline": rl.RESOURCES_PIPELINE_VERSION,
+                    "ungrounded_dropped": dropped,
+                    "rows": ledger,
+                },
+                indent=1,
+                sort_keys=True,
+            )
+            with _tmp.TemporaryDirectory() as t:
+                path = Path(t) / "ledger.json"
+                path.write_text(payload)
+                ctx.storage.put_file(sidecar_key, path, "application/json")
+            ep.resource_links_verified = admitted[: rl.MAX_ROWS]
+            ep.resources_recipe_hash = recipe
+            ep.resources_sidecar_key = sidecar_key
+            stats.ran += 1
         return stats
 
 
@@ -10902,6 +11034,11 @@ def r6_stages() -> list[EnrichmentStage]:
     return [MomentsStage(), MomentAdmissionStage(), VideoClipsStage()]
 
 
+def resources_stages() -> list[EnrichmentStage]:
+    """review/64: registered by ``run`` only when ``resource_links.enabled`` is true."""
+    return [ResourcesStage()]
+
+
 def slides_stages() -> list[EnrichmentStage]:
     """review/61: the slides lane's only stage. Never part of ``enrich_stages()``."""
     return [SlidesStage()]
@@ -10938,7 +11075,7 @@ LANE_STAGES: dict[str, frozenset[str]] = {
     "diarize": frozenset({"native_diarize"}),
     "speaker-identity": frozenset({"speaker_identity"}),
     "tag": frozenset({"tags"}),
-    "moments": frozenset({"moments", "moment-admission", "video-clips"}),
+    "moments": frozenset({"moments", "moment-admission", "video-clips", "resources"}),
     "chapter-agenda": frozenset({"chapter_agenda"}),
     "chapter-locator": frozenset({"chapter_locator", "generated_chapters"}),
     "chapter": frozenset({"chapter_agenda", "chapter_locator", "generated_chapters"}),

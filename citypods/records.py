@@ -1254,6 +1254,9 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
                     for field in ("key", "poster_key", "captions_key"):
                         if clip.get(field):
                             keys.add(clip[field])
+            resources = rec.get("resources") or {}
+            if isinstance(resources, dict) and isinstance(resources.get("sidecar_key"), str):
+                keys.add(resources["sidecar_key"])
             slides = rec.get("slides") or {}
             if isinstance(slides, dict):
                 for item in slides.get("items") or []:
@@ -1287,6 +1290,29 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
                     if isinstance(artifact_key, str) and artifact_key:
                         keys.add(artifact_key)
     return keys
+
+
+def _resources_block(ep: Episode) -> dict | None:
+    if not (ep.resource_links_verified or ep.resources_recipe_hash or ep.resources_sidecar_key):
+        return None
+    return {
+        "links": ep.resource_links_verified or None,
+        "recipe_hash": ep.resources_recipe_hash,
+        "sidecar_key": ep.resources_sidecar_key,
+    }
+
+
+def _resources_fields_from_rec(rec: dict) -> dict:
+    block = rec.get("resources")
+    block = block if isinstance(block, dict) else {}
+    links = block.get("links")
+    return {
+        "resource_links_verified": [r for r in links if isinstance(r, dict)]
+        if isinstance(links, list)
+        else [],
+        "resources_recipe_hash": block.get("recipe_hash"),
+        "resources_sidecar_key": block.get("sidecar_key"),
+    }
 
 
 def episode_to_record(ep: Episode) -> dict:
@@ -1446,6 +1472,9 @@ def episode_to_record(ep: Episode) -> dict:
         # scoped lane pushes so repair intent survives ordinary audio/transcript work.
         "integrity": ep.integrity or None,
     }
+    resources = _resources_block(ep)
+    if resources is not None:  # key omitted entirely when empty ⇒ records stay byte-identical
+        record["resources"] = resources
     set_source_duration_seconds(record, episode_source_duration_seconds(ep))
     set_served_duration_seconds(record, episode_served_duration_seconds(ep))
     return record
@@ -1677,6 +1706,7 @@ def record_to_episode(rec: dict) -> Episode:
         ),
         summary=rec.get("summary") or "",
         **_moments_fields_from_rec(rec),
+        **_resources_fields_from_rec(rec),
         judging=rec.get("judging") if isinstance(rec.get("judging"), dict) else {},
         slides=rec.get("slides") if isinstance(rec.get("slides"), dict) else {},
         tags=rec.get("tags") if isinstance(rec.get("tags"), list) else [],
@@ -1860,6 +1890,7 @@ ARTIFACT_BLOCKS: frozenset[str] = frozenset(
         "reference_chapter_overlays",
         "provider_chapter_titles",
         "moments",
+        "resources",
         "judging",
         "slides",
     }
@@ -1903,7 +1934,8 @@ _LANE_OWNED_BLOCKS: dict[str, frozenset[str]] = {
             "tags_input_fingerprint",
         }
     ),
-    "moments": frozenset({"moments"}),
+    # review/64: the resources stage runs in the moments lane and owns only its own block.
+    "moments": frozenset({"moments", "resources"}),
     # review/53: judgments live in their own block so the judge lane never rewrites the tag or
     # moment candidates the tag/moments lanes own (and rebuild), and they never touch judgments.
     "judge": frozenset({"judging"}),
@@ -1934,7 +1966,7 @@ _LANE_OWNED_STAGE_STATUS: dict[str, frozenset[str]] = {
     "diarize": frozenset({"native_diarize"}),
     "speaker-identity": frozenset({"speaker_identity"}),
     "tag": frozenset({"tags"}),
-    "moments": frozenset({"moments", "moment-admission", "video-clips"}),
+    "moments": frozenset({"moments", "moment-admission", "video-clips", "resources"}),
     "judge": frozenset({"judge"}),
     "slides": frozenset({"slides"}),
     "chapter-agenda": frozenset({"chapter_agenda"}),
@@ -2372,6 +2404,8 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
         ep.audio_encode_time = audio.get("encode_time")
         ep.audio_rebuild = audio.get("rebuild") or ""
         ep.summary = rec.get("summary", ep.summary)
+        for field_name, value in _resources_fields_from_rec(rec).items():
+            setattr(ep, field_name, value)
         for field_name, value in _moments_fields_from_rec(rec).items():
             setattr(ep, field_name, value)
         transcript_fields = _transcript_fields_from_rec(rec)

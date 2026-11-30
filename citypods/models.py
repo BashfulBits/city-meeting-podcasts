@@ -155,6 +155,13 @@ class Episode:
     moment_summary_candidates: list[dict] = field(default_factory=list)
     moment_pullquote_candidates: list[dict] = field(default_factory=list)
     moment_decision_candidates: list[dict] = field(default_factory=list)
+    # review/64 (GH#2250): verified AI-extracted resource links, ≤8 render-ready rows, plus the
+    # recipe hash and content-addressed ledger sidecar they came from. Own block ("resources");
+    # never merged into ``links``/official links. Empty (and omitted from the record) while the
+    # flag is off.
+    resource_links_verified: list[dict] = field(default_factory=list)
+    resources_recipe_hash: str | None = None
+    resources_sidecar_key: str | None = None
     # review/53: the judge stack's own artifact block, owned only by the `judge` lane. Keyed by the
     # judged subject's id ({"subjects": {id: {"judgments": [...], "pending": [...]}}}), never
     # written into the tag/moment candidate dicts that other lanes own and rebuild.

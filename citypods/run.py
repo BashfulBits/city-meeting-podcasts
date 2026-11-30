@@ -126,6 +126,7 @@ from citypods.records import (
     save_records,
     source_key,
 )
+from citypods.resource_links import resource_links_enabled
 from citypods.resources import (
     MemoryReservation,
     NativeWorkGate,
@@ -171,6 +172,7 @@ from citypods.stages import (
     r6_stages,
     r7_stages,
     render_stages,
+    resources_stages,
     run_judge_across_sources,
     run_stages,
     slides_stages,
@@ -3330,6 +3332,8 @@ def _build_impl(
     stages = {"render": render_stages, "enrich": enrich_stages, "all": default_stages}[phase]()
     if (site_config.get("moments") or {}).get("enabled") and phase != "render":
         stages.extend(r6_stages())
+    if resource_links_enabled(site_config) and phase != "render":
+        stages.extend(resources_stages())
     if speakers_config.get("enabled") and phase != "render":
         stages.extend(r7_stages())
     # Generated chaptering is an explicitly separate asynchronous lane.  It is not included in
@@ -3643,6 +3647,7 @@ def _build_impl(
         taxonomy_path=Path(tagging_config.get("taxonomy_path", "config/taxonomy.yml")),
         moment_evaluation_config=dict(moments_config),
         slides_config=dict(site_config.get("slides") or {}),
+        resource_links_config=dict(site_config.get("resource_links") or {}),
         moment_max_dispatches=moment_max_dispatches,
         speaker_registry_path=state_dir
         / str(speakers_config.get("registry_path", "r7_speaker_registry.json")),
