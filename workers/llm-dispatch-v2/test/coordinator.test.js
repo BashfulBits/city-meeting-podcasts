@@ -4977,6 +4977,40 @@ test("diagnostic column upgrades compact and packed authority without rebuilding
   }
 });
 
+test("stranded_since column upgrades compact and packed authority without rebuilding jobs", async t => {
+  for (const mode of ["compact_queue_active", "packed_state_active"]) {
+    await t.test(mode, async () => {
+      const fixture = createRecordingSqlStorage();
+      const env = { MAX_JOBS_PER_UTC_DAY: "100" };
+      const { coordinator, sql, storage } = makeCoordinator(env, fixture);
+      await coordinator.enqueueBatch([pauseJob("stranded-upgrade")]);
+      if (mode === "compact_queue_active") {
+        storage.transactionSync(() => {
+          const plan = planCompactMigration(sql, {
+            maxJobs: 10, maxModelRows: 20, maxGroups: 20, maxWrites: 30,
+          });
+          buildCompactMigration(sql, plan);
+          sql.exec("DROP TRIGGER trg_jobs_priority_sync");
+        });
+      } else {
+        sql.exec("CREATE TABLE packed_telemetry (shard INTEGER PRIMARY KEY, json TEXT NOT NULL)");
+      }
+      sql.exec(`UPDATE scheduler SET ${mode}=1 WHERE id=1`);
+      sql.exec("ALTER TABLE jobs DROP COLUMN stranded_since");
+      fixture.recorder.start();
+      makeCoordinator(env, fixture);
+      const writes = fixture.recorder.statements.filter(({ query }) =>
+        !/^(SELECT|PRAGMA|EXPLAIN)\b/i.test(query)).map(({ query }) => query);
+      assert.deepEqual(writes, ["ALTER TABLE jobs ADD COLUMN stranded_since INTEGER"]);
+      const [row] = [...sql.exec(
+        "SELECT state, stranded_since FROM jobs WHERE id=?", "stranded-upgrade"
+      )];
+      assert.equal(row.state, "queued");
+      assert.equal(row.stranded_since, null);
+    });
+  }
+});
+
 test("long tag reset keys are preserved and replay to the same canonical job", async () => {
   const { validateEnqueueJob } = await import("../src/protocol.js");
   const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100" });
