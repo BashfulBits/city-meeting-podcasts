@@ -524,3 +524,23 @@ def test_search_workflow_build_step_has_timeout_below_job():
     build = workflow["jobs"]["build"]
     step = next(s for s in build["steps"] if s.get("name") == "Build bounded search")
     assert step["timeout-minutes"] < build["timeout-minutes"]
+
+
+def test_every_workflow_renders_without_inline_search_indexing():
+    # Preview once drifted back to indexing inline: its build step went from ~2-3 min to >14 min
+    # on the 25k-episode catalog. search.yml alone owns indexing, so all three skip it.
+    builds = {}
+    for name in ("preview.yml", "deploy.yml", "search.yml"):
+        workflow = yaml.safe_load(Path(f".github/workflows/{name}").read_text())
+        runs = [
+            step["run"]
+            for job in workflow["jobs"].values()
+            for step in job["steps"]
+            if "citypods build" in (step.get("run") or "")
+        ]
+        assert len(runs) == 1, name
+        builds[name] = runs[0]
+    for name, run in builds.items():
+        assert "--skip-search" in run, name
+    # The search workflow still renders without indexing; it hands off a context for the index job.
+    assert "--search-context-output" in builds["search.yml"]
