@@ -15,6 +15,31 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **PR preview no longer rebuilds the static search index.** `preview.yml` now renders with
+  `--skip-search`, matching `deploy.yml` and `search.yml`, so a PR keeps the last complete index
+  already present in the restored `docs/` instead of re-indexing the whole ~25k-episode catalog on
+  every push. That inline build had grown to roughly 10 of the step's 14 minutes; the preview drops
+  back to the ~3-minute render it used to be. Index changes are still covered by `search.yml`, which
+  builds and checkpoints the index on its own schedule and hands it to `deploy.yml`.
+
+- **Static search index build no longer spends most of its time re-doing the same work.** Four
+  costs in `citypods/search.py`/`chapters.py` compounded per record.
+  `episode_served_chapters()` computed the full `timeline_digest` of every episode's EDL just to
+  ask "is this the identity timeline?" — a `dataclasses.asdict` plus JSON encode over every
+  segment, per record. `_city_for_record` re-parsed every candidate feed's body selectors on every
+  call. Each record's cache hash was computed twice (current and pre-migration base-URL variants).
+  And every source ended with a full gen-2 `gc.collect()`.
+  Now the identity check is a cheap predicate (`timeline.is_identity_timeline`, exactly the
+  `timeline_digest(...) == ""` test), owning feeds are resolved once per `(body, provider GUID)`
+  per source, the legacy hash is computed only when a record's current hash misses, and the
+  per-source collection is limited to generations 0-1. Shards also gzip at level 6 instead of 9
+  (~2x faster for ~1% larger output).
+  Measured on a catalog-sized synthetic corpus (6,367 records / 42 sources, 600-segment EDLs): a
+  cold index build dropped from 59.5 s to 25.2 s and a one-shard rebuild from 14.9 s to 13.3 s,
+  with peak RSS unchanged (~3.5 GB). Cache identity is unchanged: shard hashes, per-record hashes
+  and written shard bytes are byte-identical to the previous code, so no stored index is
+  invalidated and no backfill is required.
+
 - Agenda/minutes extraction (#2779): a Google Docs viewer redirect from `<customer>.granicus.com`
   that wraps a PDF on the same customer's `<customer>.legistar1.com` file host is now unwrapped.
   Fort Worth agendas on `fortworthgov.legistar1.com` were stored as the empty viewer shell before.
