@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Joint-meeting participant ledger seed status
+  ([review/63](review/63-joint-meeting-participant-discovery.md) section 9.1, GH#2018, step 3):
+  no rows added because none could be verified without state records or a live provider call;
+  candidates and the missing inputs are documented. Docs only.
+
 - Search documents carry proven joint-meeting participants
   ([review/63](review/63-joint-meeting-participant-discovery.md), GH#2018, step 2):
   `participants` and `official_label` from the ledger, manifest `bodies`/`body_coverage` include
