@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+### Documentation
+
+- Chapter-locator time-window split (GH#2651): the live 12-meeting MiniMax evaluation failed the
+  review/65 pass bar (validity, non-inferiority, seam recall), so splitting stays disabled and the
+  issue is closed as will-not-implement for now. Scored results are kept under
+  `evals/chapter-locator/results/2026-11-30-locator-split-eval/` and the code remains merged
+  default-off.
+
 - Search result cards show a text "Participating bodies" line for joint meetings
   ([review/63](review/63-joint-meeting-participant-discovery.md), GH#2018, step 5), keeping the
   official label and the existing live result-count announcement. Absent until a ledger row exists.
