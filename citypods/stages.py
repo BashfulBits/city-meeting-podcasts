@@ -4515,7 +4515,12 @@ class AgendaTextStage:
         src_key = source_key(city)
 
         def fetch(url: str) -> tuple[bytes, str]:
-            return fetch_document_bytes(session, _validated_document_url(city, url), timeout=30)
+            return fetch_document_bytes(
+                session,
+                _validated_document_url(city, url),
+                timeout=30,
+                allowed_hosts=_document_allowed_hosts(city),
+            )
 
         for ep in _materialize_set(
             episodes,
@@ -4977,7 +4982,10 @@ class MinutesTextStage:
             try:
                 if cached_text is None:
                     content, content_type = fetch_document_bytes(
-                        session, _validated_document_url(city, minutes_url), timeout=30
+                        session,
+                        _validated_document_url(city, minutes_url),
+                        timeout=30,
+                        allowed_hosts=_document_allowed_hosts(city),
                     )
                     text, _, text_method = extract_minutes_document(
                         content,
@@ -5158,15 +5166,18 @@ def _previous_same_body(ep: Episode, episodes: list[Episode]) -> Episode | None:
     return latest_day_matches[0] if len(latest_day_matches) == 1 else None
 
 
+def _document_allowed_hosts(city: City) -> tuple[str, ...] | None:
+    """The host allowlist a city's document fetches, viewer-wrapped hops included, must pass."""
+    from citypods.security import allowed_hosts_for_city
+
+    return allowed_hosts_for_city(city.provider, city.city_website)
+
+
 def _validated_document_url(city: City, url: str) -> str:
     """Validate provider-derived document URLs before fetching or persisting them."""
-    from citypods.security import allowed_hosts_for_city, validate_source_url
+    from citypods.security import validate_source_url
 
-    validate_source_url(
-        url,
-        allowed_hosts=allowed_hosts_for_city(city.provider, city.city_website),
-        resolve=True,
-    )
+    validate_source_url(url, allowed_hosts=_document_allowed_hosts(city), resolve=True)
     return url
 
 
