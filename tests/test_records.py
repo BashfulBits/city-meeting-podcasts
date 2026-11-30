@@ -1704,6 +1704,7 @@ def test_protected_blocks_for_lane():
             "provider_chapter_titles",
             "judging",
             "moments",
+            "resources",
             "slides",
         }
     )
@@ -1732,6 +1733,7 @@ def test_protected_blocks_for_lane():
             "reference_chapter_overlays",
             "judging",
             "moments",
+            "resources",
             "slides",
         }
     )
@@ -1760,6 +1762,7 @@ def test_protected_blocks_for_lane():
             "reference_chapter_overlays",
             "judging",
             "moments",
+            "resources",
             "slides",
         }
     )
@@ -1789,6 +1792,7 @@ def test_protected_blocks_for_lane():
             "reference_chapter_overlays",
             "judging",
             "moments",
+            "resources",
             "slides",
         }
     )
@@ -1818,6 +1822,7 @@ def test_protected_blocks_for_lane():
             "provider_chapter_titles",
             "reference_chapter_overlays",
             "judging",
+            "resources",
             "slides",
         }
     )
@@ -1841,6 +1846,7 @@ def test_protected_blocks_for_lane():
             "reference_chapter_overlays",
             "judging",
             "moments",
+            "resources",
             "slides",
         }
     )
