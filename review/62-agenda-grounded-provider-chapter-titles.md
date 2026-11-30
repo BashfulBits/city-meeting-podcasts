@@ -717,6 +717,10 @@ measurement for those legs, or pin the attempt's route, before turning this lane
 
 ## 13. Final slice: embedded chapters carry the overlay, titles and images together (2026-11-30)
 
+> **Superseded in part by §13.1 (2026-12-01):** the container is MP3 with ID3 chapters, not an M4A
+> rewrite, and no ChapterForge dependency is needed. The renderer, sync-audit, backfill and GC
+> requirements below still apply.
+
 **Evidence.** A test feed (embedded titles `EMBEDDED: …`, sidecar titles `JSON: …`, same count and
 starts) was run in podcast apps on 2026-11-30. **Overcast shows only embedded chapters**, so a
 sidecar-only overlay is invisible there. AntennaPod prefers the sidecar when counts and starts match
@@ -752,3 +756,54 @@ storage keys and GC; (d) backfill plus the sync audit; (e) enable. The remaining
 `reference_chapter_overlays_enabled` gate (sidecar) is now satisfied by app evidence for the
 embedded path; Overcast, Apple Podcasts, Pocket Casts and Podverse results go in a table here as
 they are collected.
+
+### 13.1 Podcast-app test results and decision (2026-12-01)
+
+Test feeds on a temporary Cloudflare Worker (correct content types, byte ranges), tested by the
+maintainer in Overcast and Apple Podcasts (iOS 27.0.1, followed by URL). Slides were labelled by time.
+
+| Test | File and chapter data | Overcast | Apple Podcasts |
+|---|---|---|---|
+| Empty-title art chapters | M4A, ChapterForge | entries hidden, show art during them | art by time; no chapter list |
+| Single-space title art chapters | M4A, ChapterForge | blank entries; art correct | as above |
+| Independently timed image track | M4A, 3 titles, 6 images | index of 3; art on slides 1, 3, 5 only | art by time; no chapter list |
+| Art-only CHAP, no title, listed in CTOC | MP3, ID3 | wrong | titles; no mid-chapter art |
+| **C1:** art-only CHAP not in CTOC | MP3, ID3 | **fully correct** | correct chapters; art at chapter starts only |
+| G1: C1 plus JSON sidecar | MP3, ID3, JSON | same as C1 | same as C1 |
+| J1: JSON only | M4A, JSON | nothing | nothing |
+| M1: embedded art plus JSON | M4A, ChapterForge, JSON | nothing | art at chapter starts; no list |
+| X1: ffmpeg chapters (today's production writer) | M4A | nothing | nothing |
+| X2: ChapterForge, no JSON | M4A | chapters 1, 3, 5 with art | art on 1, 3, 5; no list |
+| X4: every art entry listed as "(cont.)" | MP3, ID3 | all six chapters and slides | all six chapters and slides |
+
+Request log: the Apple Podcasts client fetched the feed and played the audio but **never fetched the
+chapters JSON**; Overcast did fetch it (yet J1 showed nothing there). Apple's creator documentation
+says feed chapters are ingested at its next crawl of the RSS feed, so the JSON is expected to take
+effect only for a show in the Apple Podcasts catalog, which a followed-by-URL feed is not. That is
+unverified.
+
+**Decision (maintainer): MP3 with ID3 chapters as in C1, plus a spec-correct JSON sidecar that is
+hoped to work once shows are in the Apple Podcasts directory.**
+
+1. **One chapter list, two renderings.** ID3: a CHAP frame (title and image) for every titled chapter
+   and every art change; the top-level CTOC lists only the titled chapters; art-only CHAP frames are
+   left out of the CTOC. JSON: titled chapters, plus art changes as `"toc": false` entries that repeat
+   the parent title, with absolute https image URLs, referenced by `<podcast:chapters
+   type="application/json+chapters">`.
+2. **Expectations.** Overcast: fully correct (C1). Apple Podcasts today: correct chapters with art at
+   chapter starts (C1). Mid-chapter art in Apple depends on its server-side JSON ingestion honoring
+   `toc: false`, which is not documented and cannot be tested without a catalog-listed show; if it
+   ignores them, C1 behavior stands. X4's visible "(cont.)" entries remain an opt-in per feed.
+3. **Apple's guidelines clash with item-level chapters:** at least three chapters, no more than six an
+   hour, at least two minutes each, titles under 45 characters and five words, and 3000 x 3000
+   chapter art. Slides are captured at video resolution (review/61), so the art is not 3000 px.
+   Verify in Apple Podcasts Connect before relying on the sidecar there.
+4. **Overcast reads the JSON as well**, but J1 showed nothing from it. Resolve this (content type,
+   `toc: false` handling) with a minimal-JSON test before publishing, and keep the JSON and the ID3
+   chapters identical so the two sources cannot disagree.
+5. **Container change.** The pipeline moves chapter embedding to MP3: new encodes go straight to MP3
+   from the source audio; existing episodes need a metadata-and-container backfill with a cost plan
+   (bytes, egress, quality, rollback), new storage keys and enclosure type, and orphan-GC learning the
+   new keys (GH#496). Both flags stay default off until the sync audit (§13, requirement 6) is green.
+6. **Open check.** X1 suggests the chapters the pipeline writes today do not appear in Apple Podcasts
+   or Overcast. Confirm with one real production episode.
