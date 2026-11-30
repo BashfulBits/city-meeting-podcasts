@@ -199,7 +199,7 @@ def test_render_path_imports_without_pydantic():
         "        if name.split('.')[0] == 'pydantic':\n"
         "            raise ModuleNotFoundError(name)\n"
         "sys.meta_path.insert(0, B())\n"
-        "import citypods.cli, citypods.resource_verify, citypods.resource_flag\n"
+        "import citypods.cli, citypods.site, citypods.feeds, citypods.resource_verify\n"
     )
     root = Path(__file__).resolve().parent.parent
     done = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True)

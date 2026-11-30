@@ -21,7 +21,7 @@ from citypods.feeds import (
 from citypods.models import AgendaRecord, City, Episode
 from citypods.providers import get_provider
 from citypods.render import get_env
-from citypods.resource_links import resource_links_enabled
+from citypods.resource_flag import resource_links_enabled
 from citypods.tags import chapter_id
 from citypods.timeline import served_to_source
 
