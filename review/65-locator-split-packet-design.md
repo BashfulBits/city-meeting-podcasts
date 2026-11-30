@@ -343,4 +343,6 @@ Open questions for the maintainer:
    (U, S2, S3, S2-600), merges raw part responses and scores them against gold with the section 8
    pass bar; unit-tested on synthetic data. The live run (60 to 72 MiniMax calls) is NOT approved
    and has not been made.
-4. Producer wiring behind a default-off setting, then enable after the pass bar.
+4. Producer wiring behind a default-off setting (`CITYPODS_LOCATOR_SPLIT`), then enable after the
+   pass bar. **4a done (PR 3, Refs #2651):** enqueue parts, record `locator_split`. **4b (PR 4):**
+   merge completed parts into the ordinary locator result. Splitting is not enabled in production.
