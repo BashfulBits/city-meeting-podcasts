@@ -5335,7 +5335,9 @@ MINUTES_VOTES_PIPELINE_VERSION = "1"
 # "6": one titled member per line under a "members present, to-wit:" or bare "Present" heading,
 # "Board Members: ..." headings without a status word, "Mayor Pro Tempore"/"Pro-Tem" titles, and
 # layout junk ("I)", "|") dropped from names (#2782).
-MINUTES_ROSTER_PARSER_VERSION = "6"
+# "7": re-fetch the shells stored before Google viewer redirects to the customer's own
+# `<customer>.legistar1.com` file host were unwrapped (Fort Worth minutes, #2779).
+MINUTES_ROSTER_PARSER_VERSION = "7"
 MINUTES_ROSTER_PIPELINE_VERSION = "1"
 KNOWN_TEXT_ALIGN_PIPELINE_VERSION = PROVIDER_ALIGN_PIPELINE_VERSION
 PROVIDER_NATIVE_PIPELINE_VERSION = "1"

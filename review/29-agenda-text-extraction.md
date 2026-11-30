@@ -639,6 +639,11 @@ When a stage calls it (`AgendaTextStage`, `MinutesTextStage`), the unwrapped URL
 adapter still checks scheme and resolved IP on every hop. The viewer shell's own status is no longer
 checked before unwrapping, so a throttled or empty Google response does not hide the document.
 
+Fort Worth `MinutesViewer.php` wraps `fortworthgov.legistar1.com` minutes the same way (view 9
+clip 4717). Those shells were stored with an empty roster and reused at parser version 6, so
+`MINUTES_ROSTER_PARSER_VERSION` moves to 7. Reparsing reads the stored text, and a stored shell or
+empty body sends the episode back to the provider once (the same mechanism as version 3).
+
 **Not widened, decided:**
 - **The city's `city_website` host.** One Fort Worth sample (City Plan Commission 2025-11-21) wraps a
   PDF on `www.fortworthtexas.gov`. That host answers automated clients with an Akamai
