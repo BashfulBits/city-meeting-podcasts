@@ -255,3 +255,20 @@ def test_ai_rows_never_reach_official_link_render_path():
     for name in ("feeds.py", "site.py", "records.py", "models.py", "stages.py", "run.py"):
         text = (ROOT / "citypods" / name).read_text()
         assert "citypods.resource_links" not in text and "from .resource_links" not in text, name
+
+
+def test_section_symbol_municipal_cite_found_and_ungrounded_identifier_not_used():
+    assert find_windows(segs("see § 10-2 of the city code"))
+    atts = [{"name": "Parking study 24-102.pdf", "url": "https://docs.example.gov/p.pdf"}]
+    c = ctx(agenda_attachments=atts, provider_hosts=["docs.example.gov"])
+    m = ResourceMention(
+        title="Parking study 24-102",
+        category="city_document",
+        quote="the parking study",
+        window_id="w0",
+        identifier="24-102",
+    )
+    rows, _ = process_mentions([m], {"w0": Window("w0", tuple(segs("the parking study")))}, c)
+    assert rows[0].identifier is None
+    # The model-claimed identifier is not in the quote, so it must not steer resolution.
+    assert rows[0].candidate_url == "https://docs.example.gov/p.pdf"

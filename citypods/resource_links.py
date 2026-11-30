@@ -223,7 +223,7 @@ _INSTRUMENT_RE = re.compile(
     re.IGNORECASE,
 )
 _MUNI_RE = re.compile(
-    r"\b(?:section|sec\.?|§)\s*(?P<section>\d{1,3}[-.]\d{1,4}(?:[-.]\d{1,4})?)\s+of\s+the\s+"
+    r"(?:\b(?:section|sec\.?)|§)\s*(?P<section>\d{1,3}[-.]\d{1,4}(?:[-.]\d{1,4})?)\s+of\s+the\s+"
     r"(?:city|town)\s+code\b|\bUDC\s*(?:§|section|sec\.?)\s*(?P<udc>\d{1,3}[-.]\d{1,4}(?:[-.]\d{1,4})?)",
     re.IGNORECASE,
 )
@@ -524,7 +524,7 @@ def process_mentions(
         elif mention.category not in RENDERABLE_CATEGORIES:
             row.reject_reason = "category_not_rendered"
         else:
-            cand = resolve(mention, ctx)
+            cand = resolve(mention.model_copy(update={"identifier": row.identifier}), ctx)
             if cand is None:
                 row.reject_reason = "unresolved"
             else:
