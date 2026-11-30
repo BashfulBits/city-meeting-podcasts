@@ -105,6 +105,8 @@ def test_permalink_block_only_when_flag_on():
     )
     assert "Referenced in this meeting" not in off
     assert "Referenced in this meeting" in on and "#t=3725" in on
+    # the existing .chapter-seek handler seeks the already-loaded player on click
+    assert 'class="chapter-seek" data-seconds="3725"' in on
     assert "Official links" not in on or "Texas Tax Code" not in on.split("Referenced")[0]
     plain = render_meeting_page(city, ep(), "https://site.example", site_config={})
     assert off == plain  # flag off ⇒ page byte-identical to a page without rows
