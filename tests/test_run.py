@@ -2895,7 +2895,7 @@ def test_enrich_lane_threads_protected_blocks_into_push(tmp_path, fake_provider,
             "provider_chapter_titles",
             "judging",
             "moments",
-            "moments",
+            "slides",
             "resources",
         }
     )
