@@ -129,6 +129,41 @@ Revisit when WhisperX relaxes its torch pin (then let Renovate bump torch and re
 from a new source, or on **2027-01-12** at the latest. Dropping WhisperX alignment for the in-repo
 MMS_FA aligner would remove the pin; it is in the review/11 §6 deferred backlog, not planned.
 
+### Planned upgrade: Ubuntu 26.04 and FFmpeg (#2522, backlog, L0)
+
+`ubuntu-latest` moving to 26.04 broke the vendored FFmpeg bundle (it needs noble's `libvpx9` and
+TLS SONAMEs); PR #2521 pinned the remaining FFmpeg host consumers and the source-build job to Ubuntu
+24.04. Upgrading is a deliberate, coordinated change, not a runner-label drift. This is backlog, not
+authorization to change production, rebuild dependencies or spend provider quota.
+
+Scope when it is picked up:
+- Choose a supported FFmpeg release; verify upstream tag, license and build flags, the Ubuntu 26.04
+  codec/TLS packages, and the resulting shared-library dependencies. Do not assume swapping
+  `libvpx9` makes the current binary compatible.
+- Move together: source-build runner, checksum-pinned FFmpeg/ffprobe archive (URL and SHA pins),
+  cache identities, audio-runner container base/digest and image identity, and every host
+  install/fallback job; audit external-worker assumptions. Keep explicit Ubuntu version pins and
+  update the ABI contract tests.
+- Verify clean install, `ffmpeg`/`ffprobe` loading, the container and host fallback, ASR decoding
+  and the relevant workflow checks on 26.04.
+
+Required evidence: compare 24.04 + FFmpeg 7.1.5 against 26.04 + the candidate build with identical
+inputs and production settings, freezing both build checksums. Use retained short fixtures from every
+provider family (Granicus, Swagit, CivicPlus, CivicClerk); a missing fixture or failed comparison is
+incomplete evidence, never "unchanged". Exercise the real materialization path (extraction,
+concatenation, timeline cuts, loudness normalization, encoding, chapters), and publish a per-source
+before/after table with output SHA-256, duration/sample counts, integrated loudness and peak metrics.
+Separate byte-identity from decoded-audio equivalence, state any numerical tolerance before using it,
+and investigate metadata-only differences. Include ASR/decode and timeline/chapter regression checks.
+`scripts/dep_bump_smoke.py` is a starting point only (simplified AAC encode, tolerates missing
+fixtures, ASR `n/a`).
+
+Decision: byte-identical output permits a reproducibility-only upgrade without a pipeline-version
+bump; any output change needs a reviewed version/identity decision and an explicit stored-artifact
+invalidation or backfill policy. The upgrade PR must state rollback to the 24.04/bundle/image pins
+and cover build, container and host fallback together, plus ARCHITECTURE, review/11 and a changelog
+fragment.
+
 ## Manual-approval flow (light-touch, issue-driven)
 
 Hygiene updates flow through with ~zero attention; output-affecting updates cost a human exactly **one
