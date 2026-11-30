@@ -227,7 +227,7 @@ Apple's chapter documentation nor Pocket Casts' says which source wins when both
 they merge (researched 2026-11-28). The overlay PR therefore starts with a conflicting-title check:
 one test episode whose embedded and JSON titles differ, viewed in Apple Podcasts, Pocket Casts,
 Overcast, AntennaPod and Podverse. Re-muxing chapter metadata into the audio is the fallback,
-decided on that evidence. It changes audio bytes and storage keys, so it needs its own cost plan,
+decided on that evidence (decided 2026-11-30: embed, see §13). It changes audio bytes and storage keys, so it needs its own cost plan,
 as with review/61 D3.
 
 **Corroboration so far (2026-11-30, reading only; no app was run).** AntennaPod's source
@@ -714,3 +714,41 @@ only NVIDIA. Only NVIDIA carries the verified `reasoning_controls.low` (§11); O
 BeatAPI legs declare none, so a GLM attempt that lands there runs at its default reasoning, which
 §11 measured as minutes-long and, with default thinking on, ending in a 504. Re-run the §11
 measurement for those legs, or pin the attempt's route, before turning this lane on.
+
+## 13. Final slice: embedded chapters carry the overlay, titles and images together (2026-11-30)
+
+**Evidence.** A test feed (embedded titles `EMBEDDED: …`, sidecar titles `JSON: …`, same count and
+starts) was run in podcast apps on 2026-11-30. **Overcast shows only embedded chapters**, so a
+sidecar-only overlay is invisible there. AntennaPod prefers the sidecar when counts and starts match
+(read from source, §12.2). Apple Podcasts, Pocket Casts and Podverse results were not reported when
+this was written; do not assume them. Maintainer decision: the embedded chapters must carry the
+overlay titles, and chapter titles and chapter images ship in the same slice, because both change
+the same audio artifact.
+
+**Requirements.**
+1. **One renderer.** The embedded M4A chapters and the `<podcast:chapters>` JSON are produced from
+   one function over one chapter list (provider timing, order and count, overlay titles, slide
+   images), so the two cannot drift. Flag off keeps today's output byte for byte.
+2. **Titles and images together.** Review/61 D3 ("no embedded chapter artwork") is superseded for
+   chapter images in this slice. A feasibility spike comes first: ffmpeg writes MP4 chapter text
+   but not per-chapter image tracks, so the image path needs an MP4 tool (for example a QuickTime
+   chapter-thumbnail track) or is dropped, and each target app must be shown to display it. No
+   claim of image support until an app shows it.
+3. **No audio re-encode.** Embedding is a metadata rewrite of the existing audio (`-c copy`), not a
+   new encode. It still changes the file's bytes, hash and storage key, so it is its own derived
+   step keyed by the audio content hash and the chapter-set hash, and the enclosure URL, length and
+   `audio_spec_hash` effects are decided in the PR (existing downloads keep their GUID).
+4. **Orphan GC and storage.** The old object becomes an orphan the moment the feed points at the new
+   one: `audio-gc.yml` and the reclaim windows (GH#496) must learn the new keys and keep the old
+   object for its quarantine window; the cost plan states bytes added, egress, and rollback.
+5. **Backfill, metered.** Newest episodes first through the shared pacing; nothing bypasses it.
+6. **Sync audit.** A feed-health check compares embedded chapters (`ffprobe`) with the sidecar JSON
+   for every episode that has an overlay (count, starts, titles, images) and files an issue when
+   they differ; enabling serving waits on it being green over a sampled backfill.
+
+**Order.** (a) Unify the renderer behind a default-off `embedded_chapter_overlays_enabled` flag,
+tests as §9; (b) image feasibility spike with a per-app result table; (c) the metadata-rewrite step,
+storage keys and GC; (d) backfill plus the sync audit; (e) enable. The remaining
+`reference_chapter_overlays_enabled` gate (sidecar) is now satisfied by app evidence for the
+embedded path; Overcast, Apple Podcasts, Pocket Casts and Podverse results go in a table here as
+they are collected.
