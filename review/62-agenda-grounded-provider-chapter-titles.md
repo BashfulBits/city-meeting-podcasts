@@ -730,16 +730,17 @@ overlay titles, and chapter titles and chapter images ship in the same slice, be
 the same audio artifact.
 
 **Requirements.**
-1. **One renderer.** The embedded M4A chapters and the `<podcast:chapters>` JSON are produced from
+1. **One renderer.** The embedded chapters and the `<podcast:chapters>` JSON are produced from
    one function over one chapter list (provider timing, order and count, overlay titles, slide
-   images), so the two cannot drift. Flag off keeps today's output byte for byte.
+   images), so the two cannot drift. Flag off keeps today's output (format included) byte for byte.
 2. **Titles and images together.** Review/61 D3 ("no embedded chapter artwork") is superseded for
    chapter images in this slice. A feasibility spike comes first: ffmpeg writes MP4 chapter text
    but not per-chapter image tracks, so the image path needs an MP4 tool (for example a QuickTime
    chapter-thumbnail track) or is dropped, and each target app must be shown to display it. No
    claim of image support until an app shows it.
-3. **No audio re-encode.** Embedding is a metadata rewrite of the existing audio (`-c copy`), not a
-   new encode. It still changes the file's bytes, hash and storage key, so it is its own derived
+3. **No audio re-encode.** *(Superseded by §13.1 item 5 for the MP3 container: an AAC M4A cannot be
+   copied into an MP3 stream, so existing episodes are re-encoded.)* Embedding is a metadata rewrite
+   of the existing audio (`-c copy`), not a new encode. It still changes the file's bytes, hash and storage key, so it is its own derived
    step keyed by the audio content hash and the chapter-set hash, and the enclosure URL, length and
    `audio_spec_hash` effects are decided in the PR (existing downloads keep their GUID).
 4. **Orphan GC and storage.** The old object becomes an orphan the moment the feed points at the new
@@ -801,9 +802,19 @@ hoped to work once shows are in the Apple Podcasts directory.**
 4. **Overcast reads the JSON as well**, but J1 showed nothing from it. Resolve this (content type,
    `toc: false` handling) with a minimal-JSON test before publishing, and keep the JSON and the ID3
    chapters identical so the two sources cannot disagree.
-5. **Container change.** The pipeline moves chapter embedding to MP3: new encodes go straight to MP3
-   from the source audio; existing episodes need a metadata-and-container backfill with a cost plan
-   (bytes, egress, quality, rollback), new storage keys and enclosure type, and orphan-GC learning the
-   new keys (GH#496). Both flags stay default off until the sync audit (§13, requirement 6) is green.
+5. **Container change, gated by the flag.** With `embedded_chapter_overlays_enabled` off, the pipeline
+   keeps writing today's M4A byte for byte. With it on, new encodes go straight to MP3 from the source
+   audio. Existing episodes are **re-encoded** to MP3 (AAC cannot be stream-copied into MP3); the plan
+   states the quality loss (transcode from AAC versus re-encode from source), bytes, egress and
+   rollback, new storage keys and enclosure type, and orphan-GC learning the new keys (GH#496). Both
+   flags stay default off until the sync audit (§13, requirement 6) is green.
 6. **Open check.** X1 suggests the chapters the pipeline writes today do not appear in Apple Podcasts
    or Overcast. Confirm with one real production episode.
+7. **Audit tooling.** `ffprobe` may not read the images inside CHAP frames (FFmpeg's ID3 chapter
+   reader skips non-text subframes such as APIC; the deployed version is unchecked). The sync audit
+   therefore reads the ID3 tag with a tag library or its own parser, and a fixture test with
+   distinct images per CHAP must pass before serving is enabled.
+8. **Audit comparison rule.** An art-only entry is a CHAP frame with no TIT2 that is absent from the
+   top-level CTOC. It is matched by start time to a JSON `"toc": false` entry, and its expected JSON
+   title is the title of the preceding titled chapter (the parent). Titled chapters compare title,
+   start and image; art-only entries compare start, image and the parent-title rule.
