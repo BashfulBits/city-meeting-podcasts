@@ -154,14 +154,11 @@ def plan_split_windows(
         return [
             SplitWindow(1, 1, 0, len(units), units[0].start, units[-1].end, None, None, overlap_s)
         ]
-    duration = max(units[-1].end - units[0].start, 1e-9)
-    overlap_tokens = total * overlap_s / duration
-    if capacity <= overlap_tokens:
-        raise ValueError("part budget is too small for the overlap")
     cumulative = [0.0]
     for cost in costs:
         cumulative.append(cumulative[-1] + cost)
-    parts = max(2, math.ceil(total / (capacity - overlap_tokens)))
+    # Lower bound only: fit is decided by the actual window costs below, never by an average.
+    parts = max(2, math.ceil(total / capacity))
     while parts <= _MAX_PARTS:
         cuts: list[int] = []
         for k in range(1, parts):

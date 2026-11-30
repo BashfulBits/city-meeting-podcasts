@@ -324,3 +324,26 @@ def test_recount_histogram_and_agenda_mapping():
     assert recount.pending(record) and not recount.pending(
         {"generated_agenda_candidates": {"locator_status": "completed"}}
     )
+
+
+def test_uneven_density_fits_by_actual_window_cost():
+    # Costs 900/30/900/30/900 with capacity 1000: average-density math rejected this, but cuts
+    # between the heavy units give windows of 930/960/930 tokens.
+    def unit(i, start, chars):
+        return LocatorUnit(f"u{i:05d}", start, start + 1, "x" * chars)
+
+    units = [
+        unit(1, 0, 3400),
+        unit(2, 200, 40),
+        unit(3, 400, 3400),
+        unit(4, 600, 40),
+        unit(5, 800, 3400),
+    ]
+    costs = [unit_token_cost(u) for u in units]
+    capacity = 1000
+    windows = plan_split_windows(
+        units, budget=capacity + 400, agenda_tokens=0, overlap_s=300.0, snap_s=0.0
+    )
+    assert len(windows) >= 3
+    for w in windows:
+        assert sum(costs[w.first : w.last]) <= capacity
