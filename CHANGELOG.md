@@ -15,6 +15,21 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Review/64 PR 3: resource-link verification gate (GH#2250).** New `citypods/resource_verify.py`:
+  `verify()` over an injected single-hop fetcher re-validates every redirect hop (https, public
+  IPs, host allowlist), requires a final 200 with an HTML or PDF content type, rejects soft-404s
+  that lack the cited section number, and treats network errors as deferred, not failed. Includes
+  the ok/recheck/dead lifecycle and the 30-day re-verify rule. Offline tests only; unused.
+
+- Chapter locator split: offline evaluation harness (`scripts/eval_locator_split.py`) with arms
+  U/S2/S3/S2-600 request builders, per-part validation and merge, and the review/65 section 8
+  scorer and pass bar (recall, seam recall, false anchors, paired bootstrap). Tested on synthetic
+  data only; no provider call is made and the live MiniMax evaluation is not run (Refs #2651).
+- Turnkey live runner for the split evaluation
+  (`evals/chapter-locator/manual-review-v2/run_split_arms.py`): dry run by default, 72 base calls
+  with a hard 84-call cap, route pause, resume from saved parts, stop on repeated provider errors,
+  committed raw results and scored report. Not run by agents (Refs #2651).
+
 - **Review/64 PR 2: resource-links eval set and scorer (GH#2250).** New `evals/resource-links/`
   (agenda-text units from the committed chapter-agenda main and holdout sets, README, a candidate
   labeling sheet) and `scripts/eval_resource_links.py`. Gold is human-only: until labeled, scores
