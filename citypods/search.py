@@ -58,6 +58,7 @@ SEARCH_FIELDS = (
 )
 SHARD_SOFT_GZIP_BYTES = 1_000_000
 SHARD_HARD_GZIP_BYTES = 2_000_000
+SHARD_GZIP_COMPRESSLEVEL = 6
 _MAX_TRANSCRIPT_SEGMENTS = 20_000
 _MAX_TRANSCRIPT_TEXT_CHARS = 200_000
 _MAX_TEXT_CHARS = 200_000
@@ -424,6 +425,73 @@ def _city_for_record(
     return next((city for city in candidates if not source_body_filter(city.source)), candidates[0])
 
 
+def _owner_resolver(candidates: list[City], plan: Any) -> Callable[[dict[str, Any]], City]:
+    """Per-source record → owning-feed resolver, memoized on (body, provider GUID).
+
+    ``_city_for_record`` re-parses every candidate feed's body selectors on each call, and a source
+    can carry dozens of feeds (Fort Worth has ~50), so resolving per record made the record loop
+    quadratic in feeds. Its inputs — this source's candidates plus the record's own body/GUID — are
+    fixed for a whole source, so the answer is cacheable.
+    """
+    resolved: dict[tuple[str, str], City] = {}
+
+    def resolve(record: dict[str, Any]) -> City:
+        owner = plan.owner_by_uid.get(str(record.get("uid") or ""))
+        if owner is not None:
+            return owner
+        key = (
+            str(record.get("body") or "").casefold(),
+            str(record.get("provider_guid") or ""),
+        )
+        city = resolved.get(key)
+        if city is None:
+            city = _city_for_record(candidates, record)
+            resolved[key] = city
+        return city
+
+    return resolve
+
+
+def _record_hasher(
+    candidates: list[City],
+    plan: Any,
+    archive_version: str | None,
+    participants: Mapping[str, Any],
+) -> Callable[[dict[str, Any], str], str]:
+    """Hash one record's cache inputs for a single source."""
+
+    def hash_record(record: dict[str, Any], base: str) -> str:
+        uid = str(record["uid"])
+        return _shard_hash(
+            {uid: record},
+            candidates,
+            base,
+            selection=plan,
+            archive_hash=archive_version or "",
+            participants=participants,
+        )
+
+    return hash_record
+
+
+def _legacy_record_hasher(
+    public_by_uid: Mapping[str, dict[str, Any]],
+    record_hash: Callable[[dict[str, Any], str], str],
+    base_url: str,
+) -> Callable[[str], str]:
+    """The pre-migration absolute-base-URL record hash, computed only when it is compared."""
+    cache: dict[str, str] = {}
+
+    def legacy(uid: str) -> str:
+        value = cache.get(uid)
+        if value is None:
+            value = record_hash(public_by_uid[uid], base_url)
+            cache[uid] = value
+        return value
+
+    return legacy
+
+
 def _facet_bodies(document: Mapping[str, Any]) -> set[str]:
     """Body facet values for one document: its own label plus proven ledger participants.
 
@@ -674,12 +742,16 @@ def build_search_index(
         plan = plans[src_key]
         candidates = candidates_by_source[src_key]
         source_participants = participants_by_source[src_key]
+        archive_version = archive_policy_hash(archive_index, src_key)
+        owner_city = _owner_resolver(candidates, plan)
+        record_hash = _record_hasher(candidates, plan, archive_version, source_participants)
+
         digest = _shard_hash(
             records,
             candidates,
             base_url,
             selection=plan,
-            archive_hash=archive_policy_hash(archive_index, src_key),
+            archive_hash=archive_version,
             participants=source_participants,
         )
         cached = cache_shards.get(src_key)
@@ -699,14 +771,14 @@ def build_search_index(
             candidates,
             base_path,
             selection=plan,
-            archive_hash=archive_policy_hash(archive_index, src_key),
+            archive_hash=archive_version,
         )
         legacy_partial_hash = _shard_hash(
             {},
             candidates,
             base_url,
             selection=plan,
-            archive_hash=archive_policy_hash(archive_index, src_key),
+            archive_hash=archive_version,
         )
         partial = (
             _load_source_partial(resolved_partials_dir, src_key)
@@ -730,45 +802,29 @@ def build_search_index(
             if not is_archive_only(archive_index, src_key, record)
         ]
         record_hashes = {
-            str(record["uid"]): _shard_hash(
-                {str(record["uid"]): record},
-                candidates,
-                base_path,
-                selection=plan,
-                archive_hash=archive_policy_hash(archive_index, src_key),
-                participants=source_participants,
-            )
-            for record in public_records
+            str(record["uid"]): record_hash(record, base_path) for record in public_records
         }
-        legacy_record_hashes = {
-            str(record["uid"]): _shard_hash(
-                {str(record["uid"]): record},
-                candidates,
-                base_url,
-                selection=plan,
-                archive_hash=archive_policy_hash(archive_index, src_key),
-                participants=source_participants,
-            )
-            for record in public_records
-        }
+        # The legacy (absolute-base-URL) hash exists only to keep pre-migration partial caches
+        # valid, so compute it on demand: a cold build has nothing to compare against, and a warm
+        # one only needs it for the handful of records whose current hash changed. Hashing every
+        # record twice was half of this loop's cost.
+        public_by_uid = {str(record["uid"]): record for record in public_records}
+        legacy_hash = _legacy_record_hasher(public_by_uid, record_hash, base_url)
+
         for uid in list(processed):
             item = processed[uid]
-            if (
-                uid not in record_hashes
-                or not isinstance(item, dict)
-                or item.get("hash") not in {record_hashes[uid], legacy_record_hashes[uid]}
-            ):
+            if uid not in record_hashes or not isinstance(item, dict):
                 del processed[uid]
+            elif item.get("hash") != record_hashes[uid]:
+                if item.get("hash") != legacy_hash(uid):
+                    del processed[uid]
         for record in public_records:
             uid = str(record["uid"])
             if uid in processed:
                 document = processed[uid]["document"]
                 if document:
-                    owner_city = _city_for_record(
-                        candidates, record, owner=plan.owner_by_uid.get(uid)
-                    )
                     document["page_url"] = meeting_page_url(
-                        owner_city, record_to_episode(record), base_url
+                        owner_city(record), record_to_episode(record), base_url
                     )
                     documents.append(document)
                 continue
@@ -785,9 +841,7 @@ def build_search_index(
                     }
                 return None
             document = _record_to_document(
-                _city_for_record(
-                    candidates, record, owner=plan.owner_by_uid.get(str(record.get("uid") or ""))
-                ),
+                owner_city(record),
                 record,
                 base_url=base_url,
                 storage=storage,
@@ -822,7 +876,10 @@ def build_search_index(
         }
         shard_bytes = (json.dumps(shard, indent=2, sort_keys=True) + "\n").encode()
         shard_path.write_bytes(shard_bytes)
-        gzip_bytes = len(gzip.compress(shard_bytes))
+        # Level 6 instead of gzip's default 9: measured on a real 21.5 MB shard, level 6 is ~2x
+        # faster (75 vs 38 MB/s) for ~1% larger output. The catalog's shard bytes total several GB,
+        # so this is tens of seconds per index build for no practical size cost.
+        gzip_bytes = len(gzip.compress(shard_bytes, compresslevel=SHARD_GZIP_COMPRESSLEVEL))
         size_warning = (
             "hard"
             if gzip_bytes > SHARD_HARD_GZIP_BYTES
@@ -854,7 +911,12 @@ def build_search_index(
             _save_source_partial(resolved_partials_dir, src_key, partial)
         artifact_cache.clear()
         del partial, processed, documents
-        gc.collect()
+        # Young-generation sweep only. #2845 added a full (gen-2) collection here to bound runner
+        # memory; a full collection walks the whole live heap, which on a mature catalog (tens of
+        # thousands of records plus their timelines) costs ~0.4 s per source — ~30% of the build.
+        # Collecting generations 0-1 keeps the per-source garbage bound (measured peak RSS is
+        # unchanged) at roughly the cost of doing nothing.
+        gc.collect(1)
         if on_checkpoint is not None:
             on_checkpoint()
         # Retain per-record documents so later source edits reuse unchanged sidecars.

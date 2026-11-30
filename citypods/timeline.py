@@ -179,6 +179,19 @@ def _is_identity(tl: Timeline, sources: tuple[SourceMedia, ...] = ()) -> bool:
     return True
 
 
+def is_identity_timeline(
+    tl: Timeline, sources: tuple[SourceMedia, ...] | list[SourceMedia] = ()
+) -> bool:
+    """Cheap ``timeline_digest(tl, sources) == ""`` without hashing the EDL.
+
+    Callers that only need to know *whether* an episode is unmanipulated (the common served-chapter
+    gate) must use this: computing the digest serializes the whole EDL — ``dataclasses.asdict`` over
+    every segment plus a JSON encode — which made per-episode render paths quadratic in timeline
+    length. The empty-string sentinel is exactly ``_is_identity``, so the two agree by construction.
+    """
+    return _is_identity(tl, tuple(sources))
+
+
 def timeline_digest(tl: Timeline, sources: tuple[SourceMedia, ...] | list[SourceMedia] = ()) -> str:
     """Canonical hash of the EDL, or ``""`` for an identity timeline.
 
@@ -186,7 +199,7 @@ def timeline_digest(tl: Timeline, sources: tuple[SourceMedia, ...] | list[Source
     same bytes for identity episodes as it did before this model existed, so no re-encode
     storm occurs when the model is first deployed.
     """
-    if _is_identity(tl, tuple(sources)):
+    if is_identity_timeline(tl, sources):
         return ""
     blob = json.dumps(dataclasses.asdict(tl), separators=(",", ":"), sort_keys=True)
     return hashlib.sha1(blob.encode()).hexdigest()[:12]

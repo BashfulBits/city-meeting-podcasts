@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from citypods.models import Episode
-from citypods.timeline import remap, timeline_digest
+from citypods.timeline import is_identity_timeline, remap
 
 
 def episode_served_chapters(ep: Episode, *, with_source_index: bool = False) -> list[dict]:
@@ -25,7 +25,9 @@ def episode_served_chapters(ep: Episode, *, with_source_index: bool = False) -> 
     if not ep.source_chapters:
         return [dict(ch) for ch in ep.chapters]
 
-    if ep.timeline is None or timeline_digest(ep.timeline, ep.sources) == "":
+    # Identity test only — hashing the EDL here would serialize the whole segment list for every
+    # episode (the render path calls this per record; see timeline.is_identity_timeline).
+    if ep.timeline is None or is_identity_timeline(ep.timeline, ep.sources):
         return [dict(ch) for ch in ep.source_chapters]
 
     source_ids = {
