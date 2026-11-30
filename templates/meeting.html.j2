@@ -75,6 +75,15 @@
   </p>
   {% endif %}
 
+  {% if resource_mentions %}
+  <h2 style="font-size:1rem;margin:1.6rem 0 .4rem;">Referenced in this meeting</h2>
+  <p class="muted" style="margin:0 0 .4rem;">{{ resource_mention_heading }}</p>
+  <ul class="resource-mentions" style="margin:0 0 1rem;">
+    {% for row in resource_mentions %}<li><a href="{{ row.url }}" rel="nofollow noopener">{{ row.label }}</a>{% if row.t is not none %} — mentioned at <a href="{{ page_url }}#t={{ row.t }}">{{ row.t }}s</a>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
   {% if ep.summary or ep.description %}
   <h2 style="font-size:1rem;margin:1.6rem 0 .4rem;">Meeting notes</h2>
   <p style="margin:0 0 1rem;">{{ ep.summary or ep.description }}</p>

@@ -122,7 +122,59 @@ def _partial_source_disclaimer_html(ep: Episode) -> str:
     return f"<p><strong>Note:</strong> {note}</p>"
 
 
-def episode_notes_html(ep: Episode) -> str:
+RESOURCE_MENTION_HEADING = "Referenced in this meeting (AI-extracted; links checked automatically):"
+RESOURCE_MENTION_MAX_ROWS = 8
+
+
+def episode_resource_mention_rows(ep: Episode) -> list[dict]:
+    """Render-ready AI-extracted resource rows (review/64 §7), never mixed with official links.
+
+    Defensive at the render boundary: only ``ok|recheck`` rows with an https URL and a label, at
+    most 8, ordered by ``t_start``. The row label is the resolver's canonical label, never model
+    text. Pure function of ``ep``; callers decide (via the default-off flag) whether to call it."""
+    from citypods.resource_verify import renderable
+    from citypods.security import SecurityError, validate_source_url
+
+    rows: list[dict] = []
+    for row in ep.resource_links_verified or []:
+        if not isinstance(row, dict) or not renderable(row.get("status")):
+            continue
+        url, label = row.get("url"), row.get("label")
+        if not isinstance(url, str) or not isinstance(label, str) or not label.strip():
+            continue
+        try:
+            validate_source_url(url, resolve=False)
+        except SecurityError:
+            continue
+        t = row.get("t_start")
+        rows.append(
+            {"label": label, "url": url, "t": int(t) if isinstance(t, int | float) else None}
+        )
+    rows.sort(key=lambda r: (r["t"] is None, r["t"] or 0))
+    return rows[:RESOURCE_MENTION_MAX_ROWS]
+
+
+def _hms(seconds: int) -> str:
+    h, rem = divmod(max(0, int(seconds)), 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def episode_resource_mentions_html(ep: Episode) -> str:
+    """The labelled "Referenced in this meeting" block for ``content:encoded`` ("" when none)."""
+    rows = episode_resource_mention_rows(ep)
+    if not rows:
+        return ""
+    lis = "".join(
+        f'<li><a href="{escape(r["url"])}" rel="nofollow noopener">{escape(r["label"])}</a>'
+        + (f" — mentioned at {_hms(r['t'])}" if r["t"] is not None else "")
+        + "</li>"
+        for r in rows
+    )
+    return f"<p><strong>{escape(RESOURCE_MENTION_HEADING)}</strong></p><ul>{lis}</ul>"
+
+
+def episode_notes_html(ep: Episode, *, resource_links: bool = False) -> str:
     """Rich show-notes HTML (summary/description + a resource-link list) for
     ``content:encoded``. Returns "" when there's nothing richer than the plain ``<description>``
     (no summary, links, publication note, or confirmed-partial disclaimer), so those feeds stay
@@ -139,7 +191,15 @@ def episode_notes_html(ep: Episode) -> str:
         for row in ep.moment_pullquote_candidates
         if isinstance(row, dict) and row.get("admission") in {"admitted", "admitted_text_only"}
     ]
-    if not ep.summary and not pairs and not is_partial and not admitted and not ep.publication_note:
+    mentions = episode_resource_mentions_html(ep) if resource_links else ""
+    if (
+        not ep.summary
+        and not pairs
+        and not is_partial
+        and not admitted
+        and not ep.publication_note
+        and not mentions
+    ):
         return ""
     parts: list[str] = []
     if ep.publication_note:
@@ -160,6 +220,8 @@ def episode_notes_html(ep: Episode) -> str:
         parts.append(
             f"<p><strong>AI-assisted shareable moment:</strong> {escape(str(quote or ''))}</p>"
         )
+    # review/64: AI-derived links come last, under their own heading; ``pairs`` is never touched.
+    parts.append(mentions)
     return "".join(parts).replace("]]>", "]]&gt;")
 
 
@@ -271,6 +333,7 @@ def build_rss(
     *,
     meeting_pages: bool = True,
     include_generated_chapters: bool = False,
+    resource_links: bool = False,
 ) -> str:
     """Render an iTunes RSS feed.
 
@@ -297,7 +360,7 @@ def build_rss(
                 "page_url": meeting_page_url(city, ep, base_url) if meeting_pages else None,
                 "enclosure_url": url,
                 "duration": enclosure_duration(ep, kind),
-                "notes_html": episode_notes_html(ep),
+                "notes_html": episode_notes_html(ep, resource_links=resource_links),
                 "chapters_url": chapters_url(
                     city, ep, base_url, include_generated=include_generated_chapters
                 ),

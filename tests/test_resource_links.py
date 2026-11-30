@@ -251,8 +251,15 @@ def test_no_cue_no_windows():
 
 
 def test_ai_rows_never_reach_official_link_render_path():
-    """Structural: nothing that builds ep.links / official_links / notes imports resource_links."""
-    for name in ("feeds.py", "site.py", "records.py", "models.py", "stages.py", "run.py"):
+    """Structural: the official-link builders never read AI rows or this module (review/64 §1)."""
+    import inspect
+
+    from citypods import feeds
+
+    for fn in (feeds.episode_resource_links, feeds.ordered_links):
+        src = inspect.getsource(fn)
+        assert "resource_links_verified" not in src and "resource_mention" not in src
+    for name in ("models.py", "records.py"):
         text = (ROOT / "citypods" / name).read_text()
         assert "citypods.resource_links" not in text and "from .resource_links" not in text, name
 

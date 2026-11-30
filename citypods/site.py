@@ -10,10 +10,18 @@ from urllib.parse import urlsplit
 
 from citypods.chapters import episode_public_chapters
 from citypods.durations import episode_served_duration_seconds
-from citypods.feeds import enclosure_url, episode_resource_links, meeting_page_url, ordered_links
+from citypods.feeds import (
+    RESOURCE_MENTION_HEADING,
+    enclosure_url,
+    episode_resource_links,
+    episode_resource_mention_rows,
+    meeting_page_url,
+    ordered_links,
+)
 from citypods.models import AgendaRecord, City, Episode
 from citypods.providers import get_provider
 from citypods.render import get_env
+from citypods.resource_links import resource_links_enabled
 from citypods.tags import chapter_id
 from citypods.timeline import served_to_source
 
@@ -328,6 +336,10 @@ def render_meeting_page(
     page_url = meeting_page_url(city, ep, base_url)
     transcript_client = _transcript_client_config(city, ep, base_url)
     official_links = episode_resource_links(ep)
+    # review/64: AI-derived rows live in their own list/heading; official_links is untouched.
+    resource_mentions = (
+        episode_resource_mention_rows(ep) if resource_links_enabled(site_config) else []
+    )
     if city.meetings_url:
         official_links.append(("Official meetings page", city.meetings_url))
     elif city.city_website:
@@ -412,6 +424,8 @@ def render_meeting_page(
         moment_summaries=moment_summaries,
         moment_decisions=moment_decisions,
         official_links=official_links,
+        resource_mentions=resource_mentions,
+        resource_mention_heading=RESOURCE_MENTION_HEADING,
         transcript_client_json=_script_json(transcript_client) if transcript_client else None,
         source_link_url=_source_deeplink(city, ep, 0.0),
         report_url=report_url,
