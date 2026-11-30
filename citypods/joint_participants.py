@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA = 1
-LEDGER_DIR = Path("config/joint-participants")
+LEDGER_DIR = Path(__file__).resolve().parent.parent / "config" / "joint-participants"
 STATUSES = frozenset({"proven", "unproven"})
 EVIDENCE_KINDS = frozenset({"agenda_header", "minutes_roll_call", "clerk_notice", "provider_title"})
 DECIDERS = frozenset({"maintainer", "reviewed-pr"})

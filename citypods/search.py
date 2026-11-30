@@ -18,11 +18,12 @@ import signal
 import tempfile
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from citypods import joint_participants
 from citypods.archive_visibility import archive_policy_hash, is_archive_only, load_archive_index
 from citypods.bodies import matches, source_body_filter, source_body_inclusions
 from citypods.chapters import episode_served_chapters
@@ -33,8 +34,8 @@ from citypods.records import load_records, record_to_episode, source_key
 from citypods.site import _clean_body_label
 from citypods.tags import chapter_id
 
-SEARCH_SCHEMA_VERSION = 3
-SEARCH_CACHE_VERSION = "4"
+SEARCH_SCHEMA_VERSION = 4
+SEARCH_CACHE_VERSION = "5"
 SEARCH_ASSET = "minisearch-7.1.2.js"
 SEARCH_LICENSE = "LICENSES/minisearch-7.1.2.txt"
 SEARCH_FIELDS = (
@@ -287,6 +288,7 @@ def _record_to_document(
     base_url: str,
     storage: Any,
     artifact_cache: dict[str, bytes] | _BoundedArtifactCache,
+    participants: tuple[joint_participants.Participant, ...] = (),
 ) -> dict[str, Any] | None:
     # The aggregate is a discovery/reconciliation view.  A suppressed overlap already has a
     # durable canonical record in its dedicated source, so indexing it would recreate duplicates.
@@ -349,7 +351,7 @@ def _record_to_document(
         if isinstance(row, dict) and row.get("admission") in {"admitted", "admitted_text_only"}
     )
     date = ep.published.date().isoformat()
-    return {
+    document = {
         "id": ep.uid,
         "uid": ep.uid,
         "title": _clean(ep.title, 2_000),
@@ -376,6 +378,14 @@ def _record_to_document(
             " ".join(part for part in (ep.summary or ep.description, admitted_quotes) if part)
         ),
     }
+    if participants:
+        # review/63: proven ledger participants only; filter-only (not in SEARCH_FIELDS), additive,
+        # and the label-derived ``body`` is kept as-is.  Absent for UIDs without a ledger row.
+        document["official_label"] = document["body"]
+        document["participants"] = [
+            {"body_id": p.body_id, "label": _clean(p.label, 1_000)} for p in participants
+        ]
+    return document
 
 
 def _shard_source(cities: Iterable[City]) -> dict[str, City]:
@@ -412,6 +422,16 @@ def _city_for_record(
             if any(matches(body, selector) for selector in selectors):
                 return city
     return next((city for city in candidates if not source_body_filter(city.source)), candidates[0])
+
+
+def _facet_bodies(document: Mapping[str, Any]) -> set[str]:
+    """Body facet values for one document: its own label plus proven ledger participants.
+
+    A UID counts once per facet value (a set), never more than once per value.
+    """
+    bodies = {document["body"]} if document["body"] else set()
+    bodies.update(p["label"] for p in document.get("participants", ()) if p.get("label"))
+    return bodies
 
 
 def _search_record_inputs(record: dict[str, Any]) -> dict[str, Any]:
@@ -467,6 +487,7 @@ def _shard_hash(
     *,
     selection: Any = None,
     archive_hash: str = "",
+    participants: Mapping[str, Any] | None = None,
 ) -> str:
     """Hash only local, durable inputs so unchanged shards skip sidecar reads and writes."""
     payload = {
@@ -496,6 +517,13 @@ def _shard_hash(
         }
     if archive_hash:
         payload["archive_only"] = archive_hash
+    scoped = {
+        uid: [[p.body_id, p.label] for p in participants[uid]]
+        for uid in records
+        if participants and uid in participants
+    }
+    if scoped:
+        payload["participants"] = scoped
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()
     return hashlib.sha256(encoded).hexdigest()
 
@@ -574,6 +602,7 @@ def build_search_index(
     stop: Callable[[], bool] | None = None,
     partials_dir: str | Path | None = None,
     on_checkpoint: Callable[[], None] | None = None,
+    participants_dir: str | Path | None = None,
 ) -> dict[str, Any] | None:
     """Build deterministic source shards and return the small public manifest.
 
@@ -609,6 +638,21 @@ def build_search_index(
     except ValueError as exc:
         logging.getLogger(__name__).warning("Search archive visibility held: %s", exc)
         return None
+    # review/63: proven joint-meeting participants per source; a malformed ledger holds the build.
+    ledger_dir = Path(participants_dir) if participants_dir is not None else None
+    participants_by_source: dict[str, dict[str, tuple[joint_participants.Participant, ...]]] = {}
+    try:
+        for src_key, records in records_by_source.items():
+            rows = joint_participants.load_source_ledger(
+                src_key,
+                ledger_dir or joint_participants.LEDGER_DIR,
+                body_ids={city.slug for city in candidates_by_source[src_key]},
+                known_uids={str(uid) for uid in records},
+            )
+            participants_by_source[src_key] = joint_participants.proven_participants(rows)
+    except joint_participants.LedgerError as exc:
+        logging.getLogger(__name__).warning("Search participant ledger held: %s", exc)
+        return None
     search_dir.mkdir(parents=True, exist_ok=True)
     resolved_partials_dir = Path(partials_dir) if partials_dir is not None else None
     _migrate_legacy_partials(cache, resolved_partials_dir, representatives)
@@ -629,12 +673,14 @@ def build_search_index(
         records = records_by_source[src_key]
         plan = plans[src_key]
         candidates = candidates_by_source[src_key]
+        source_participants = participants_by_source[src_key]
         digest = _shard_hash(
             records,
             candidates,
             base_url,
             selection=plan,
             archive_hash=archive_policy_hash(archive_index, src_key),
+            participants=source_participants,
         )
         cached = cache_shards.get(src_key)
         if (
@@ -690,6 +736,7 @@ def build_search_index(
                 base_path,
                 selection=plan,
                 archive_hash=archive_policy_hash(archive_index, src_key),
+                participants=source_participants,
             )
             for record in public_records
         }
@@ -700,6 +747,7 @@ def build_search_index(
                 base_url,
                 selection=plan,
                 archive_hash=archive_policy_hash(archive_index, src_key),
+                participants=source_participants,
             )
             for record in public_records
         }
@@ -744,6 +792,7 @@ def build_search_index(
                 base_url=base_url,
                 storage=storage,
                 artifact_cache=artifact_cache,
+                participants=source_participants.get(uid, ()),
             )
             processed[uid] = {"hash": record_hashes[uid], "document": document}
             if document:
@@ -755,9 +804,10 @@ def build_search_index(
             if coverage["episode_count"]
             else 0.0
         )
+        facet_bodies = sorted({body for document in documents for body in _facet_bodies(document)})
         body_coverage = {
-            body: _coverage(document for document in documents if document["body"] == body)
-            for body in sorted({document["body"] for document in documents if document["body"]})
+            body: _coverage(document for document in documents if body in _facet_bodies(document))
+            for body in facet_bodies
         }
         city_key = city.city_entity or city.slug
         city_label = city.podcast_author or city.city_entity or city.slug
@@ -788,7 +838,7 @@ def build_search_index(
             "city": city_key,
             "city_label": city_label,
             "body": shard["body"],
-            "bodies": sorted({document["body"] for document in documents if document["body"]}),
+            "bodies": facet_bodies,
             "tags": sorted({tag for document in documents for tag in document["tags"]}),
             "shard_url": shard_rel_url,
             **coverage,

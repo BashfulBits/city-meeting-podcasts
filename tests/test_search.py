@@ -412,7 +412,7 @@ def test_search_hash_preserves_legacy_views_without_exact_body_rules():
     records = {"u1": episode_to_record(_episode())}
     # Captured before body_exact was added to the fingerprint: existing city shards stay cached.
     assert search_mod._shard_hash(records, [_city()], "https://site.test") == (
-        "3a14ea22a0c8d498b1365182e7e6f14a451a50417fbb37019e3e6384232f300b"
+        "f0d9c9084b3a4c19fc164d1b43512ce44b6d4890666fa1ea582dc43bbf193a77"
     )
 
 
