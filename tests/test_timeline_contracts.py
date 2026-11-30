@@ -1444,6 +1444,78 @@ class TestReconcileCrossSourceAudio:
         assert touched == set()
         assert records_by_source["aggregate"]["uid1"]["audio"]["spec_hash"] == "old"
 
+    @staticmethod
+    def _joint_copy(audio: dict, guid: str, refs: list[str]) -> dict:
+        return {
+            "audio": audio,
+            "integrity": None,
+            "provider_guid": guid,
+            "video_url": f"https://city.example/videos/{guid}/download",
+            "sources": [{"id": f"s{i}", "ref": ref} for i, ref in enumerate(refs)],
+        }
+
+    def test_distinct_upstream_recordings_are_not_divergence(self):
+        # #2780: a joint meeting posted once on each body's provider view lands one uid in two
+        # stores with different media refs. Same-run GH#421 crediting gives both copies one
+        # encode_time, so no tiebreak exists, and copying audio would be re-encoded away by the
+        # follower's own spec hash. This is not drift: no finding, no mutation.
+        records_by_source = {
+            "srcA": {
+                "uid1": self._joint_copy(
+                    self._audio(spec_hash="a"), "47990", ["https://cdn.example/0312-516.mp4"]
+                )
+            },
+            "srcB": {
+                "uid1": self._joint_copy(
+                    self._audio(spec_hash="b"), "46975", ["https://cdn.example/0311-624.mp4"]
+                )
+            },
+        }
+        entity_of_source = {"srcA": "city1", "srcB": "city1"}
+
+        findings, touched = reconcile_cross_source_audio(
+            records_by_source, entity_of_source, {}, mutate=True
+        )
+
+        assert findings == []
+        assert touched == set()
+        assert records_by_source["srcA"]["uid1"]["audio"]["spec_hash"] == "a"
+
+    def test_shared_recording_still_diverges_beside_a_distinct_one(self):
+        # Two of three copies share one recording, so they can still drift: keep the finding.
+        shared = ["https://cdn.example/shared.mp4"]
+        records_by_source = {
+            "srcA": {"uid1": self._joint_copy(self._audio(spec_hash="a"), "1", shared)},
+            "srcB": {"uid1": self._joint_copy(self._audio(spec_hash="b"), "1", shared)},
+            "srcC": {
+                "uid1": self._joint_copy(
+                    self._audio(spec_hash="c"), "2", ["https://cdn.example/other.mp4"]
+                )
+            },
+        }
+        entity_of_source = {"srcA": "city1", "srcB": "city1", "srcC": "city1"}
+
+        findings, _touched = reconcile_cross_source_audio(
+            records_by_source, entity_of_source, {}, mutate=False
+        )
+
+        assert any(f.check == "cross-source-audio-divergence" for f in findings)
+
+    def test_records_without_sources_compare_by_video_url(self):
+        # Records without ``sources`` compare by ``video_url``; the same URL stays comparable.
+        copy = {"integrity": None, "video_url": "https://city.example/videos/9/download"}
+        records_by_source = {
+            "srcA": {"uid1": {**copy, "audio": self._audio(spec_hash="a", encode_time=None)}},
+            "srcB": {"uid1": {**copy, "audio": self._audio(spec_hash="b", encode_time=None)}},
+        }
+        entity_of_source = {"srcA": "city1", "srcB": "city1"}
+
+        findings, _touched = reconcile_cross_source_audio(
+            records_by_source, entity_of_source, {}, mutate=False
+        )
+
+        assert any(f.check == "cross-source-audio-divergence" for f in findings)
+
     def test_entityless_sources_are_never_grouped(self):
         records_by_source = {
             "srcA": {"uid1": {"audio": self._audio(spec_hash="a"), "integrity": None}},

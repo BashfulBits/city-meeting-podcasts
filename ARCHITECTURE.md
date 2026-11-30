@@ -1392,9 +1392,11 @@ Resolving one is a taxonomy decision, and the repository applies a fixed three-w
 | `new_feed` | A recurring, distinct board or commission | Creates `config/feeds/<slug>.yml` |
 
 Two rules constrain the choice. A **joint meeting** whose two bodies both have feeds is listed on
-both, so neither podcast loses it; when only one is configured it attaches there. And a body that
-is *not* a session of the target feed's own body — an independent advisory board, say — belongs on
-its own feed or a boards/commissions feed, never on a City Council feed.
+both, so neither podcast loses it; when only one is configured it attaches there. When each body's
+view posts its own recording, the two stores hold one uid with different media; the
+`cross-source-audio-divergence` audit treats that as expected rather than drift (#2780). And a
+body that is *not* a session of the target feed's own body — an independent advisory board, say —
+belongs on its own feed or a boards/commissions feed, never on a City Council feed.
 
 Selectors match by **normalized substring** by default, or by a normalized glob when the selector
 contains `*` or `?`. A glob is matched against the complete body label, so

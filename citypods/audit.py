@@ -2011,6 +2011,23 @@ _CROSS_SOURCE_AUDIO_FIELDS = ("key", "url", "spec_hash", "bytes", "encode_time",
 _CROSS_SOURCE_PLANNING_FIELDS = ("source_chapters", "chapters", "chapters_basis", "timeline")
 
 
+def _cross_source_media_identity(record: dict) -> tuple[str, ...]:
+    """Upstream media a record's audio is encoded from: its source refs, else its video URL.
+
+    ``audio_spec_hash`` hashes these refs, so two copies with different upstream media can never
+    share an audio spec. Empty when the record names no media (no comparison is possible).
+    """
+    refs = tuple(
+        str(source.get("ref"))
+        for source in record.get("sources") or []
+        if isinstance(source, dict) and source.get("ref")
+    )
+    if refs:
+        return refs
+    video_url = record.get("video_url")
+    return (str(video_url),) if video_url else ()
+
+
 def reconcile_cross_source_audio(
     records_by_source: dict[str, dict],
     entity_of_source: dict[str, str | None],
@@ -2090,6 +2107,15 @@ def reconcile_cross_source_audio(
             # (unhashable).
             if all(sig == signatures[0] for sig in signatures):
                 continue  # already converged
+            # Distinct upstream recordings (#2780): a joint meeting posted once per body's
+            # provider view lands the same uid in each body's store with different media refs.
+            # Their audio specs differ by construction, and copying one side's audio onto the
+            # other would be re-encoded away by that side's own AudioStage, so this is not
+            # drift and there is nothing to reconcile. Only when every copy has its own media:
+            # two copies sharing one recording can still drift and stay comparable.
+            media = {_cross_source_media_identity(records_by_source[sk][uid]) for sk in present_in}
+            if len(media) == len(present_in) and () not in media:
+                continue
 
             ok_sources = [sk for sk in present_in if status_by_source_uid.get((sk, uid)) == "ok"]
             canonical: str | None = ok_sources[0] if len(ok_sources) == 1 else None
