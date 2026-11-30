@@ -365,26 +365,42 @@ def make_session() -> requests.Session:
 
 
 def fetch_document_bytes(
-    session: requests.Session, url: str, *, timeout: float = DEFAULT_TIMEOUT
+    session: requests.Session,
+    url: str,
+    *,
+    timeout: float = DEFAULT_TIMEOUT,
+    allowed_hosts: Iterable[str] | None = None,
 ) -> tuple[bytes, str]:
     """Fetch one document through the guarded session and return bounded buffered bytes.
 
     ``GuardedHTTPAdapter`` validates every redirect, applies retries, and caps buffered response
     bytes before this helper reads ``response.content``. Keeping document callers on this narrow
     helper makes that security boundary explicit rather than relying on each stage to remember it.
+
+    ``allowed_hosts`` is the caller's host allowlist (``allowed_hosts_for_city``). When given, the
+    document a viewer redirect wraps must match it too, except for the one exact host that
+    :func:`_paired_document_host` derives from the requested host.
     """
     response = session.get(url, timeout=timeout)
     try:
-        response.raise_for_status()
+        # Read the redirect target before the status: Google's viewer shell answers 200, 204 or
+        # an error depending on its mood, and none of that says anything about the document.
         inner = _viewer_target(url, getattr(response, "url", None))
         if inner is None:
+            response.raise_for_status()
             return response.content, response.headers.get("Content-Type", "")
     finally:
         close = getattr(response, "close", None)
         if callable(close):
             close()
     # The portal redirected to a Google Docs viewer page for its own document; that page is a
-    # JavaScript shell, so fetch the document it wraps (one hop, same origin as the request).
+    # JavaScript shell, so fetch the document it wraps (one hop, from a host the portal owns).
+    if allowed_hosts is not None:
+        hosts = tuple(allowed_hosts)
+        paired = _paired_document_host((urlsplit(url).hostname or "").lower())
+        if paired is not None and (urlsplit(inner).hostname or "").lower() == paired:
+            hosts += (paired,)
+        validate_source_url(inner, allowed_hosts=hosts, resolve=True)
     inner_response = session.get(inner, timeout=timeout)
     try:
         inner_response.raise_for_status()
@@ -396,11 +412,12 @@ def fetch_document_bytes(
 
 
 def _viewer_target(requested_url: str, final_url: str | None) -> str | None:
-    """The document URL wrapped by a ``docs.google.com/gview`` redirect, if it is same-origin.
+    """The document URL wrapped by a ``docs.google.com/gview`` redirect, if the portal owns it.
 
     Granicus ``AgendaViewer.php`` answers some clips with a 302 to
-    ``https://docs.google.com/gview?url=<its own DocumentViewer.php?file=...pdf>``. Only a target on
-    the requested URL's host is returned, so a redirect cannot steer the fetch to a third party.
+    ``https://docs.google.com/gview?url=<its own DocumentViewer.php?file=...pdf>``. Only a target
+    that :func:`_same_document_origin` accepts is returned, so a redirect cannot steer the fetch to
+    a third party.
     """
     if not final_url:
         return None
@@ -420,6 +437,28 @@ def _viewer_target(requested_url: str, final_url: str | None) -> str | None:
 
 
 _GRANICUS_SUFFIX = ".granicus.com"
+# Granicus serves Legistar meeting files from ``<customer>.legistar1.com`` (it CNAMEs to Granicus'
+# legistar cluster). Only the host whose customer label matches the requested Granicus host is
+# paired; see ``_paired_document_host``.
+_LEGISTAR_FILES_SUFFIX = ".legistar1.com"
+_DNS_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+def _paired_document_host(requested_host: str) -> str | None:
+    """The one off-granicus.com host a ``<customer>.granicus.com`` viewer may wrap, or ``None``.
+
+    Fort Worth's ``fortworthgov.granicus.com/AgendaViewer.php`` wraps agendas stored on
+    ``fortworthgov.legistar1.com`` (#2779). The pair is derived from the requested host, not read
+    from the redirect, so a viewer can name only its own customer's file host: no other
+    ``*.legistar1.com`` host, and nothing for a requested host that is not a single customer label
+    under granicus.com.
+    """
+    if not requested_host.endswith(_GRANICUS_SUFFIX):
+        return None
+    customer = requested_host[: -len(_GRANICUS_SUFFIX)]
+    if not _DNS_LABEL_RE.match(customer):
+        return None
+    return f"{customer}{_LEGISTAR_FILES_SUFFIX}"
 
 
 def _same_document_origin(requested_host: str, target_host: str) -> bool:
@@ -427,12 +466,15 @@ def _same_document_origin(requested_host: str, target_host: str) -> bool:
 
     The same host always qualifies. Granicus also publishes a customer's documents from a sibling
     host (``MinutesViewer.php`` on ``city.granicus.com`` wraps a PDF on ``legistar1.granicus.com``),
-    so two hosts under granicus.com qualify too. Anything else is refused, and the guarded session
-    still validates the fetch itself.
+    so two hosts under granicus.com qualify too, as does the customer's own Legistar file host
+    (:func:`_paired_document_host`). Anything else is refused, including the city's own website
+    (see review/29), and the guarded session still validates the fetch itself.
     """
     if target_host == requested_host:
         return True
-    return requested_host.endswith(_GRANICUS_SUFFIX) and target_host.endswith(_GRANICUS_SUFFIX)
+    if requested_host.endswith(_GRANICUS_SUFFIX) and target_host.endswith(_GRANICUS_SUFFIX):
+        return True
+    return target_host == _paired_document_host(requested_host)
 
 
 _CONTENT_RANGE_TOTAL_RE = re.compile(r"bytes\s+\d+-\d+/(\d+)")

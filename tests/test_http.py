@@ -576,6 +576,156 @@ def test_fetch_document_bytes_unwraps_a_same_origin_google_viewer_redirect():
     assert session.requested == [start, inner]
 
 
+def _gview(inner: str) -> str:
+    return (
+        "https://docs.google.com/gview?url="
+        + requests.utils.quote(inner, safe="")
+        + "&embedded=true"
+    )
+
+
+_FW_VIEWER = "https://fortworthgov.granicus.com/AgendaViewer.php?view_id=9&clip_id=4717"
+_FW_LEGISTAR_PDF = (
+    "https://fortworthgov.legistar1.com/fortworthgov/meetings/2022/2/"
+    "1221_A_CITY_COUNCIL_22-02-22_Meeting_Agenda.pdf"
+)
+
+
+def test_fetch_document_bytes_unwraps_a_viewer_redirect_to_the_customers_legistar_file_host():
+    """#2779: Fort Worth's AgendaViewer wraps PDFs on fortworthgov.legistar1.com."""
+    from citypods.http import fetch_document_bytes
+
+    session = _DocSession(
+        {
+            _FW_VIEWER: _DocResponse(_gview(_FW_LEGISTAR_PDF), b"<html>shell</html>"),
+            _FW_LEGISTAR_PDF: _DocResponse(_FW_LEGISTAR_PDF, b"%PDF-1.7 fw", "application/pdf"),
+        }
+    )
+    assert fetch_document_bytes(session, _FW_VIEWER) == (b"%PDF-1.7 fw", "application/pdf")
+    assert session.requested == [_FW_VIEWER, _FW_LEGISTAR_PDF]
+
+
+@pytest.mark.parametrize(
+    "inner",
+    [
+        # another customer's file host
+        "https://dallascitycouncil.legistar1.com/x/meetings/a.pdf",
+        # the bare apex and a lookalike suffix
+        "https://legistar1.com/fortworthgov/a.pdf",
+        "https://fortworthgov.legistar1.com.evil.example/a.pdf",
+        "https://evil.fortworthgov.legistar1.com/a.pdf",
+        # the city's own website is not trusted as a viewer target (review/29)
+        "https://www.fortworthtexas.gov/files/assets/public/agenda.pdf",
+        # plain http is never unwrapped
+        "http://fortworthgov.legistar1.com/fortworthgov/a.pdf",
+    ],
+)
+def test_a_granicus_viewer_cannot_reach_another_legistar_or_city_host(inner):
+    from citypods.http import fetch_document_bytes
+
+    session = _DocSession({_FW_VIEWER: _DocResponse(_gview(inner), b"shell")})
+    assert fetch_document_bytes(session, _FW_VIEWER)[0] == b"shell"
+    assert session.requested == [_FW_VIEWER]
+
+
+def test_only_a_single_customer_label_gets_a_paired_legistar_host():
+    from citypods.http import _paired_document_host
+
+    assert _paired_document_host("fortworthgov.granicus.com") == "fortworthgov.legistar1.com"
+    assert _paired_document_host("a.b.granicus.com") is None
+    assert _paired_document_host("granicus.com") is None
+    assert _paired_document_host("fortworthgov.legistar.com") is None
+    assert _paired_document_host("city.example") is None
+
+
+def test_a_non_granicus_viewer_cannot_reach_a_legistar_file_host():
+    from citypods.http import fetch_document_bytes
+
+    start = "https://fortworthgov.example/AgendaViewer.php"
+    session = _DocSession({start: _DocResponse(_gview(_FW_LEGISTAR_PDF), b"shell")})
+    assert fetch_document_bytes(session, start)[0] == b"shell"
+    assert session.requested == [start]
+
+
+def test_a_viewer_shell_error_status_does_not_block_the_unwrap():
+    """Google's shell answers 200, 204 or a throttling error; only the document's status counts."""
+    from citypods.http import fetch_document_bytes
+
+    class _Throttled(_DocResponse):
+        def raise_for_status(self):
+            raise requests.HTTPError("429 Too Many Requests")
+
+    session = _DocSession(
+        {
+            _FW_VIEWER: _Throttled(_gview(_FW_LEGISTAR_PDF), b""),
+            _FW_LEGISTAR_PDF: _DocResponse(_FW_LEGISTAR_PDF, b"%PDF-1.7 fw", "application/pdf"),
+        }
+    )
+    assert fetch_document_bytes(session, _FW_VIEWER)[0] == b"%PDF-1.7 fw"
+
+
+def test_an_ordinary_error_status_still_raises():
+    from citypods.http import fetch_document_bytes
+
+    class _Missing(_DocResponse):
+        def raise_for_status(self):
+            raise requests.HTTPError("404 Not Found")
+
+    url = "https://city.granicus.com/AgendaViewer.php?view_id=1&clip_id=9"
+    with pytest.raises(requests.HTTPError):
+        fetch_document_bytes(_DocSession({url: _Missing(url, b"")}), url)
+
+
+def _offline_validation(monkeypatch):
+    import citypods.http as http
+    from citypods.security import validate_source_url
+
+    seen = []
+
+    def validate(url, *, allowed_hosts=None, resolve=True):
+        seen.append((url, allowed_hosts))
+        validate_source_url(url, allowed_hosts=allowed_hosts, resolve=False)
+
+    monkeypatch.setattr(http, "validate_source_url", validate)
+    return seen
+
+
+def test_the_unwrapped_hop_passes_the_city_allowlist_plus_only_the_paired_host(monkeypatch):
+    from citypods.http import fetch_document_bytes
+    from citypods.security import allowed_hosts_for_city
+
+    seen = _offline_validation(monkeypatch)
+    allowed = allowed_hosts_for_city("granicus", "https://www.fortworthtexas.gov")
+    session = _DocSession(
+        {
+            _FW_VIEWER: _DocResponse(_gview(_FW_LEGISTAR_PDF), b"shell"),
+            _FW_LEGISTAR_PDF: _DocResponse(_FW_LEGISTAR_PDF, b"%PDF fw", "application/pdf"),
+        }
+    )
+    assert fetch_document_bytes(session, _FW_VIEWER, allowed_hosts=allowed)[0] == b"%PDF fw"
+    assert seen == [(_FW_LEGISTAR_PDF, (*allowed, "fortworthgov.legistar1.com"))]
+
+
+def test_the_unwrapped_hop_is_refused_when_it_falls_outside_the_city_allowlist(monkeypatch):
+    from citypods.http import fetch_document_bytes
+    from citypods.security import SecurityError
+
+    _offline_validation(monkeypatch)
+    start = "https://city.granicus.com/MinutesViewer.php?view_id=1&clip_id=9"
+    inner = "https://legistar1.granicus.com/City/minutes.pdf"
+    session = _DocSession({start: _DocResponse(_gview(inner), b"shell")})
+    with pytest.raises(SecurityError):
+        fetch_document_bytes(session, start, allowed_hosts=("city.granicus.com",))
+    assert session.requested == [start]
+
+
+def test_document_fetches_use_the_city_allowlist_without_the_city_website():
+    import citypods.stages as stages
+
+    city = SimpleNamespace(provider="granicus", city_website="https://www.fortworthtexas.gov")
+    assert stages._document_allowed_hosts(city) == ("*.granicus.com",)
+
+
 def test_fetch_document_bytes_ignores_a_viewer_redirect_to_another_host():
     from citypods.http import fetch_document_bytes
 

@@ -627,3 +627,45 @@ is unchanged. Minutes URLs derived from agenda text for older meetings now 404 (
 `MinutesTextStage` marks a URL dead (`minutes_text_dead_url`) after 3 consecutive 404/410 answers (counted per URL; other failures reset the run) and
 stops retrying until the URL changes (`minutes-link-dead` quality counter). The exact stored 404 URLs
 were not inspectable from the repo; confirm the counter after the next audio run.
+
+## Google viewer redirects to off-host documents (GH#2779, 2026-11)
+
+Granicus `AgendaViewer.php` and `MinutesViewer.php` often answer with a 302 to
+`https://docs.google.com/gview?url=<pdf>&embedded=true`. That page is a JavaScript shell; Google
+answers it with 200, 204 (empty body) or an error, never with the document. `http.fetch_document_bytes`
+reads the wrapped URL and fetches it directly, but only when `http._same_document_origin` accepts the
+target host. It accepts:
+
+- the requested host itself;
+- any two hosts under `*.granicus.com` (#2782: Pflugerville minutes on `legistar1.granicus.com`);
+- **new:** `<customer>.legistar1.com` when the requested host is exactly `<customer>.granicus.com`
+  (one DNS label, same label). Fort Worth's `fortworthgov.granicus.com` wraps agendas stored on
+  `fortworthgov.legistar1.com`, which CNAMEs to Granicus' legistar cluster. The host is derived from
+  the requested host, not read from the redirect, so a viewer can only name its own customer's file
+  host. Other customers' hosts, the bare apex, lookalike suffixes and deeper subdomains are refused.
+
+When a stage calls it (`AgendaTextStage`, `MinutesTextStage`), the unwrapped URL must also pass
+`validate_source_url` with the city's `allowed_hosts_for_city` list plus that one derived host. The
+adapter still checks scheme and resolved IP on every hop. The viewer shell's own status is no longer
+checked before unwrapping, so a throttled or empty Google response does not hide the document.
+
+Fort Worth `MinutesViewer.php` wraps `fortworthgov.legistar1.com` minutes the same way (view 9
+clip 4717). Those shells were stored with an empty roster and reused at parser version 6, so
+`MINUTES_ROSTER_PARSER_VERSION` moves to 7. Reparsing reads the stored text, and a stored shell or
+empty body sends the episode back to the provider once (the same mechanism as version 3).
+
+**Not widened, decided:**
+- **The city's `city_website` host.** One Fort Worth sample (City Plan Commission 2025-11-21) wraps a
+  PDF on `www.fortworthtexas.gov`. That host answers automated clients with an Akamai
+  `403 Access Denied`, so trusting it would recover nothing. It would also let a Granicus redirect reach
+  a host the city's own document allowlist rejects (`_validated_document_url` refuses a direct
+  `fortworthtexas.gov` link for a Granicus city). Revisit only if a city-site target proves fetchable.
+- **`<customer>.legistar.com`.** No sampled viewer wraps a document there.
+
+**Same-host targets that were stored empty.** Four of the 20 sampled empty Fort Worth agendas wrap a
+`fortworthgov.granicus.com/DocumentViewer.php?file=…pdf` target. The current code unwraps these and
+they extract (checked live 2026-11-30, for example view 2 clip 3700, 157 KB PDF, accepted). The
+stored `e3b0…` hash is SHA-256 of an empty body, which is Google's 204 answer to a shell that was not
+unwrapped. So these are most likely assessments from before same-origin unwrapping shipped
+(2026-11-16), still waiting out the agenda backoff of up to 14 days. They need no code change and
+should clear on their next retry. Confirm that in the next feed-health audit.
