@@ -205,14 +205,16 @@ _PLACEHOLDER_RE = re.compile(
 # and agenda_content_score thresholds by chance -- so it needs its own unambiguous, structural
 # signal rather than relying on the score-based checks to catch it.
 _RAW_PDF_HEADER_RE = re.compile(r"^\s*%PDF-\d")
-# "No action will be taken" is the one-page quorum notice Austin posts when members attend an
-# event or forum together (#2779). The phrase alone is not enough to accept a document: the notice
-# path also requires the whole native text to be short and readable.
 _NOTICE_RE = re.compile(
     r"\b(?:cancel(?:led|ed)?|no meeting|meeting (?:is )?(?:postponed|rescheduled)|"
-    r"meeting notice|meeting has been canceled|no action will be taken)\b",
+    r"meeting notice|meeting has been canceled)\b",
     re.I,
 )
+# "No action will be taken" is the one-page quorum notice Austin posts when members attend an
+# event or forum together (#2779). A short agenda can say it of one part ("no action will be taken
+# in executive session") and still carry numbered items, so a numbered item keeps it an agenda.
+_QUORUM_NOTICE_RE = re.compile(r"\bno action will be taken\b", re.I)
+_NUMBERED_AGENDA_ITEM_RE = re.compile(r"^[ \t]*\d{1,3}\.[ \t]+[A-Za-z]", re.M)
 _AGENDA_NUMBER_RE = re.compile(r"(?:^|\n)\s*(?:\d+|[IVXLC]+)(?:\.[A-Z])?\.", re.I)
 _GLYPH_TOKEN_SEQUENCE_RE = re.compile(r"(?:/[A-Za-z0-9_-]+[\s\n]*){5,}")
 _READABLE_WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]{2,}")
@@ -308,8 +310,16 @@ def _is_placeholder_text(text: str) -> bool:
     )
 
 
-def _is_short_notice(text: str) -> bool:
-    return bool(text and len(text) <= 1_000 and _NOTICE_RE.search(text))
+def _is_short_notice(text: str, lines: str | None = None) -> bool:
+    """``lines`` is the text before whitespace was collapsed, where item numbers start lines."""
+    if not text or len(text) > 1_000:
+        return False
+    if _NOTICE_RE.search(text):
+        return True
+    return bool(
+        _QUORUM_NOTICE_RE.search(text)
+        and not _NUMBERED_AGENDA_ITEM_RE.search(text if lines is None else lines)
+    )
 
 
 # The publisher itself says there is no agenda ("This agenda is not currently published"), which
@@ -352,7 +362,7 @@ def classify_agenda_text(text: str) -> str:
         return "unpublished-placeholder"
     if _is_placeholder_text(text):
         return "viewer-placeholder"
-    if _is_short_notice(normalized):
+    if _is_short_notice(normalized, text):
         return "short-notice"
     return "complete"
 

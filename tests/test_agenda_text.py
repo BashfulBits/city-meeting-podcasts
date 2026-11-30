@@ -1832,3 +1832,19 @@ def test_a_long_agenda_saying_no_action_is_not_a_short_notice():
     text = "AGENDA\n" + "\n".join(f"{n}. Item number {n} for discussion" for n in range(1, 60))
     text += "\nA quorum of Council members may be present. No action will be taken."
     assert classify_agenda_text(text) == "complete"
+
+
+def test_short_agenda_with_items_saying_no_action_stays_an_agenda():
+    # CodeRabbit on #2779: the phrase can qualify one part of a real agenda.
+    text = (
+        "CITY COUNCIL AGENDA\n1. Approve the fiscal year budget amendment\n"
+        "2. Executive session. No action will be taken in executive session.\n"
+    )
+    assert classify_agenda_text(text) == "complete"
+    assert (
+        classify_agenda_text(
+            "COUNCIL DISCUSSION\nForum 7:00 PM\nA quorum of Council members may be present. "
+            "No action will be taken."
+        )
+        == "short-notice"
+    )
