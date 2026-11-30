@@ -50,7 +50,8 @@ def test_page_filters_by_participants_and_dedups_by_uid():
 def test_participants_line_is_text_and_absent_without_participants():
     code = f"{_function('participantsLine')}\n"
     doc = {"participants": [{"label": "Council"}, {"label": "P&Z"}]}
-    code += f"console.log(JSON.stringify([participantsLine({json.dumps(doc)}), participantsLine({{}})]));"
+    call = f"participantsLine({json.dumps(doc)}), participantsLine({{}})"
+    code += f"console.log(JSON.stringify([{call}]));"
     out = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True)
     assert json.loads(out.stdout) == ["Participating bodies: Council · P&Z", ""]
     assert "participantsLine(doc)" in HTML
