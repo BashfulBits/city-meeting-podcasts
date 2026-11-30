@@ -17,6 +17,13 @@ Once 1.0 ships, entries move under semver tags.
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
 ### Documentation
 
+- review/62 §13 (GH#2859): after the podcast-app test, the final slice embeds overlay chapter titles
+  and chapter images in the audio together with the JSON sidecar, with a single renderer, a
+  metadata-rewrite step, GC and backfill plans and an embedded-vs-sidecar sync audit.
+  review/61 D3 and review/11 are updated to match.
+
+### Documentation
+
 - review/62: record what is known about embedded versus sidecar chapter titles in podcast apps
   (AntennaPod's merge order is read from source; the other apps still need a device check).
 - review/51: close out the P3 production paths (#2280) without a live exercise, with the caveat.
