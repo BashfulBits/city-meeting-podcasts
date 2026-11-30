@@ -239,7 +239,10 @@ there as long as the chapter count and starts match, which the overlay guarantee
 order and count are unchanged). For Apple Podcasts, Pocket Casts, Overcast and Podverse, no source
 documents which one wins (Apple reads both; its docs and Buzzsprout's note are silent on conflict),
 and the iOS Simulator has no Podcasts app, so those need a real-device check. The gate below stands
-for them.
+for them. Caching caveat (CodeRabbit note): AntennaPod's loaded-chapters cache key includes the
+chapters URL and the feed's last refresh time, so an overlay update that rewrites the sidecar at
+the same URL may not reach listeners who already cached it; check that the sidecar URL changes with
+its content, or accept that it updates on the next feed refresh.
 
 **Reversibility, as tests in the overlay PR:**
 
