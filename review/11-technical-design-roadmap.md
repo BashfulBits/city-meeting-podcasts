@@ -1467,6 +1467,24 @@ each written by exactly one lane, so no shared file is ever read-modify-written 
 2026-06-16 foreign-block-preserving merge (review/12 §H6) closes the cross-lane clobber but leaves a tiny
 re-read→upload TOCTOU window; this split removes the shared file entirely and pairs naturally with the
 diarization lane. Sequence after the `diarize` lane lands so the file set is defined once.
+**Apple Silicon inference worker — L0, post-1.0 (#2649, closed 2026-11-30).** A self-hosted Mac Mini
+worker running MLX Whisper transcription concurrently with CPU `sherpa-onnx` diarization under a
+two-tier supervisor, as a compute adapter on the locked `InferenceJob` interface. The design is
+preserved in [review/66](66-apple-silicon-inference-worker.md); no work is scheduled.
+
+**Ubuntu 26.04 and FFmpeg upgrade — L0, backlog (#2522, closed 2026-11-30).** FFmpeg host consumers
+and the source-build job are pinned to Ubuntu 24.04 (PR #2521). A deliberate upgrade needs a
+supported FFmpeg release and a per-provider output-equivalence report against the pinned 7.1.5
+baseline; scope and acceptance are in [review/22](22-dependency-and-reproducibility-policy.md)
+("Planned upgrade: Ubuntu 26.04 and FFmpeg"). Not scheduled.
+
+**Model admission and reasoning-capability verification (#2247, closed 2026-11-30).** The merged
+reasoning-capability preparation (#2248), varied evaluation (#2277, #2410) and the human-reviewed GLM
+Flash + DeepSeek workflow (#2541) are governed by [review/51](51-unexpected-body-remedy-flow.md).
+Remaining admissions (inventory of holdout cases that satisfy the admission contract, identity holds
+resolved only with evidence) are proposed there, separately, when wanted; the `glm-5.3-flash` alias
+was approved under #2257.
+
 **Source-grounded financial and contract analysis (GH#1839, L0).** A future opt-in
 `financial_analysis` task may use a reviewed domain model such as Ling-3.0-flash-Fin for fiscal,
 budget, procurement, and contract analysis. It must be source-grounded, auditable, and explicitly
