@@ -149,11 +149,12 @@ def test_committed_ledgers_are_structurally_valid():
         jp.load_source_ledger(path.stem)
 
 
-def test_module_is_not_imported_by_runtime():
+def test_only_search_imports_the_ledger_module():
     root = Path(__file__).resolve().parent.parent / "citypods"
     users = [
         p.name
         for p in root.rglob("*.py")
         if p.name != "joint_participants.py" and "joint_participants" in p.read_text()
     ]
-    assert users == []
+    # Search is the sole reader (review/63 step 2); feeds, audio and records never import it.
+    assert users == ["search.py"]
