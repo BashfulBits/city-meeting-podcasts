@@ -1,0 +1,10 @@
+{
+ "arm": "U",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":0,\"unit_id\":\"u00001\",\"transition_quote\":\"IT IS FIVE THIRTY FIVE AND WE'LL CALL TO ORDER THIS SPECIAL MEETING OF THE ADDISON CITY COUNCIL ON DECEMBER 2ND, 2025.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly calls the meeting to order and announces the presence of a quorum.\"},{\"agenda_item_index\":1,\"unit_id\":\"u00001\",\"transition_quote\":\"AND AS ALWAYS, WE LIKE TO START OUR MEETINGS WITH THE PLEDGE TO BOTH OF OUR FLAGS.\",\"confidence\":0.99,\"rationale\":\"The chair announces the pledge, which is then recited.\"},{\"agenda_item_index\":2,\"unit_id\":\"u00001\",\"transition_quote\":\"SO WE'LL GO RIGHT INTO THAT. THE, UH, THE PUBLIC COMMENT SECTION OF THE MEETING, AND I'LL READ THAT ITEM.\",\"confidence\":0.99,\"rationale\":\"The chair announces the public comment item, and the transcript continues with many public commenters.\"},{\"agenda_item_index\":3,\"unit_id\":\"u00020\",\"transition_quote\":\"WE'LL MOVE RIGHT INTO ITEM NUMBER FOUR. A, UH, PRESENT, DISCUSS AND CONSIDER ACTION ON AN ORDINANCE ORDERING AN ELECTION TO BE HELD IN AND THROUGHOUT THE TOWN OF ADDISON, TEXAS ON MAY 2ND, 2026 TO DISSOLVE THE DALLAS AREA RAPID TRANSIT SYSTEM, DART IN THE TOWN OF ADDISON, TEXAS\",\"confidence\":0.99,\"rationale\":\"The chair announces the ordinance item by its spoken item number and reads the full agenda text, followed by a staff presentation and council discussion.\"},{\"agenda_item_index\":4,\"unit_id\":\"u00041\",\"transition_quote\":\"THANK YOU ALL FOR, UH, SPENDING A LOT OF TIME WITH US TONIGHT. UH, IT IS NINE 11. WE ADJOURNED.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly announces the adjournment at the end of the meeting.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "5d7af5dfd3c8569793ce3cd9e7313efcd32b84bca940c0873ef39f5cd22e3175",
+ "uid": "b713de3cac686c35",
+ "valid": true
+}

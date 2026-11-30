@@ -1,0 +1,10 @@
+{
+ "arm": "S2",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00001\",\"transition_quote\":\"AND SO THAT'S JUST A LITTLE BIT OF THAT REFRESHER RIGHT HERE.\",\"confidence\":0.98,\"rationale\":\"The transcript begins with an active, substantive strategic-planning discussion covering the 2026 strategic plan's initiatives, key focus areas, objectives, survey results, and council discussion. The agenda item's discussion is therefore already underway at the start of this transcript segment.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "b428d39ed6fc7282f6020e6dcdb911def170a77a695fe966b9ad2699a65c1813",
+ "uid": "64d910657ceb47fa",
+ "valid": true
+}

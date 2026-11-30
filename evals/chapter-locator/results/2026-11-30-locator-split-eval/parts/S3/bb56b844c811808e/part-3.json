@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":7,\"unit_id\":\"u02372\",\"transition_quote\":\"We're going to move on to our final case tonight.\",\"confidence\":0.98,\"rationale\":\"This discussion concerns the River Park Hotel and Golf Center application, with Commissioner Boxall commenting on the hotel's building design, exterior corridors, roof, shading, pool placement, and courtyard layout before the case is voted on.\"},{\"agenda_item_index\":8,\"unit_id\":\"u02373\",\"transition_quote\":\"We have SUP 20-1, 2011 North Davis Drive.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly announces SUP 20-1, matching the agenda item's specific-use permit for an auto service center at 205 North Davis Drive; the staff presentation, applicant statements, commissioner discussion, and vote follow.\"},{\"agenda_item_index\":12,\"unit_id\":\"u02874\",\"transition_quote\":\"So with no other business tonight, I'll adjourn the meeting.\",\"confidence\":0.99,\"rationale\":\"The chair expressly announces adjournment after noting there is no other business.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "2f5cbf227d3a9300033e0a3e5d75b805d7adbf6825edc983a09cf59552799732",
+ "uid": "bb56b844c811808e",
+ "valid": true
+}

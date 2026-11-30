@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":8,\"unit_id\":\"u00831\",\"transition_quote\":\"Um, Madam Chair, I'd like to make a motion, um, for Agenda Item 5B, Block 188, SP 2015-0112A, whereas the request meets the intent of the ordinance with minimal encroachment into the 70-degree angle.\" ,\"confidence\":0.98,\"rationale\":\"The transcript explicitly identifies the Block 188 waiver request as Agenda Item 5B and begins its board deliberation and motion here.\"},{\"agenda_item_index\":9,\"unit_id\":\"u00847\",\"transition_quote\":\"6A, consider, uh, discuss and consider a recommendation for the Watershed Protection Department's fiscal year 16 budget.\",\"confidence\":1.0,\"rationale\":\"The chair announces Item 6A, the Watershed Protection Department FY16 budget recommendation, and the presentation begins in the following unit.\"},{\"agenda_item_index\":10,\"unit_id\":\"u01114\",\"transition_quote\":\"Item 6B, briefing on the city's proposed cemetery master plan.\",\"confidence\":1.0,\"rationale\":\"The chair explicitly announces Item 6B, the proposed Cemetery Master Plan briefing, which then begins.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "82c17fae67d76860e0840137494754a35ce54d90c7893d10fd43cbae74265384",
+ "uid": "b0255efe9b903f4c",
+ "valid": true
+}

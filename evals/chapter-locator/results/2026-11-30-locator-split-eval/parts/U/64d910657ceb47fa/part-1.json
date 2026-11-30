@@ -1,0 +1,10 @@
+{
+ "arm": "U",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00001\",\"transition_quote\":\"AND SO THAT'S JUST A LITTLE BIT OF THAT REFRESHER RIGHT HERE.\",\"confidence\":0.98,\"rationale\":\"The transcript opens mid-strategic-planning discussion, and the facilitator explicitly says this is the day to have the discussion and asks for questions, comments, and thoughts about the plan's key focus areas, strategic objectives, and initiatives.\"},{\"agenda_item_index\":0,\"unit_id\":\"u00046\",\"transition_quote\":\"ALRIGHT, EVERYBODY GOOD? I'M GOOD.\",\"confidence\":0.22,\"rationale\":\"No spoken call to order or quorum announcement is present in the supplied transcript, and this unit is only the facilitator closing the meeting; therefore no reliable anchor can be established for this item.\"},{\"agenda_item_index\":1,\"unit_id\":\"u00046\",\"transition_quote\":\"ALRIGHT, EVERYBODY GOOD? I'M GOOD.\",\"confidence\":0.22,\"rationale\":\"The facilitator closes the discussion, but the transcript does not contain an explicit spoken adjournment of the meeting, so a dependable anchor cannot be established for this item.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "478d473b99950a0ec50c6aa1fa4c8dee946154c9591cc7591a1f3031a86aee30",
+ "uid": "64d910657ceb47fa",
+ "valid": true
+}

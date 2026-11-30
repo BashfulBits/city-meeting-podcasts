@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":0,\"unit_id\":\"u02379\",\"transition_quote\":\"we give us a second\",\"confidence\":0.88,\"rationale\":\"The transcript begins mid-discussion of the proposed property tax rate and its impact, including explicit discussion of the tax rate and proposed rate comparison. No separate announcement is visible in this part because the first 01:10:19.660 overlaps the preceding part.\"},{\"agenda_item_index\":1,\"unit_id\":\"u04773\",\"transition_quote\":\"budget\",\"confidence\":0.76,\"rationale\":\"Discussion explicitly turns to the annual budget and budget funding, including how to fund it, cut expenses, and find additional revenue.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "acafed4ee41572550d4196c30c1af93334619054454ca7711cdd57eb36d079ce",
+ "uid": "ab1cfb601c5c94f0",
+ "valid": true
+}

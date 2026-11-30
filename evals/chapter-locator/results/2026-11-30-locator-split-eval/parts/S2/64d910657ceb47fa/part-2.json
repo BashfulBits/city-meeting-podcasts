@@ -1,0 +1,10 @@
+{
+ "arm": "S2",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00727\",\"transition_quote\":\"WE'LL GET INTO SOME OF THESE DISCUSSIONS AS WELL.\",\"confidence\":0.98,\"rationale\":\"The transcript begins mid-discussion of the strategic-plan objectives, including economic development and mobility. Although the agenda label 'Discuss 2026 Strategic Plan' is not spoken verbatim, the discussion is clearly the strategic-plan work session.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "560d48814083e8dcd5ce816da4f8e5791d0e69d63519907668d1d26e766457e4",
+ "uid": "64d910657ceb47fa",
+ "valid": true
+}

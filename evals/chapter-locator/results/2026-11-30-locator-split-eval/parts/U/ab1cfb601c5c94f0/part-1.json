@@ -1,0 +1,10 @@
+{
+ "arm": "U",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":0,\"unit_id\":\"u00010\",\"transition_quote\":\"Item number one for the public hearing, present, discuss, the Town of Addison's proposed property tax rate for the fiscal year, commencing October 1, 2019, and ending September 30, 2020.\",\"confidence\":0.99,\"rationale\":\"The agenda item is explicitly introduced as item number one, matching the spoken announcement of the FY2020 proposed property tax rate public hearing.\"},{\"agenda_item_index\":1,\"unit_id\":\"u06578\",\"transition_quote\":\"so item number two for the public hearing present discuss the annual budget for the fiscal year commencing October 1st 2019 and ending September 30 2020\",\"confidence\":0.99,\"rationale\":\"The chair explicitly moves to item number two and announces the annual budget public hearing for the FY2020 fiscal year, matching the agenda item.\"},{\"agenda_item_index\":2,\"unit_id\":\"u08412\",\"transition_quote\":\"alright if nothing else meeting of adjourn\",\"confidence\":0.96,\"rationale\":\"The meeting is expressly adjourned, providing source-grounded evidence for the adjournment item.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "c1f4f8125b4e5d13bd67fd44cba4b21d6d8ebd0769c85485878d4d8074a76408",
+ "uid": "ab1cfb601c5c94f0",
+ "valid": true
+}

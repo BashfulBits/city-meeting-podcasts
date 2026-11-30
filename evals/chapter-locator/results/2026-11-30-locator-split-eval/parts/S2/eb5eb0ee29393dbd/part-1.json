@@ -1,0 +1,10 @@
+{
+ "arm": "S2",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":0,\"unit_id\":\"u00001\",\"transition_quote\":\"Okay, we're going to go ahead and call the afternoon session to order.\",\"confidence\":0.98,\"rationale\":\"The chair explicitly calls the meeting session to order at the start of the transcript.\"},{\"agenda_item_index\":4,\"unit_id\":\"u00003\",\"transition_quote\":\"Agenda Item 3.1, Budget Planning Update. Our City Manager, Trey Yavilton.\",\"confidence\":0.99,\"rationale\":\"Agenda Item 3.1 is announced, followed by a substantial budget-planning presentation and council discussion.\"},{\"agenda_item_index\":5,\"unit_id\":\"u00802\",\"transition_quote\":\"We're going to move on down to 3.2, the FIFA World Cup update.\",\"confidence\":0.99,\"rationale\":\"The chair announces item 3.2, the 2026 FIFA World Cup update, which is then presented and discussed.\"},{\"agenda_item_index\":6,\"unit_id\":\"u00935\",\"transition_quote\":\"Okay, we'll move on down to 3.3 on the Comprehensive Plan update.\",\"confidence\":0.9,\"rationale\":\"Item 3.3 is announced and immediately followed by the Phase I engagement and Comprehensive Plan presentation, including public engagement findings and council questions.\"},{\"agenda_item_index\":7,\"unit_id\":\"u01101\",\"transition_quote\":\"We're going to move on down to 3.4.\",\"confidence\":0.98,\"rationale\":\"The chair announces item 3.4, followed by the Fire Chief presenting the department's 2024 annual report.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "44654b406dd7ffec5cefa3a9b03e4c5aa7bd1c9fa5255101a3b73792df99d64f",
+ "uid": "eb5eb0ee29393dbd",
+ "valid": true
+}

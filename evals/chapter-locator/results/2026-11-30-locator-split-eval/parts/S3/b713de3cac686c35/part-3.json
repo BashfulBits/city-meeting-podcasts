@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\n  \"anchors\": [\n    {\n      \"agenda_item_index\": 3,\n      \"unit_id\": \"u01102\",\n      \"transition_quote\": \"SO CALLING AN ELECTION TO WITHDRAW, AS I MENTIONED BEFORE, STATE LAW ALLOWS MEMBER CITIES TO WITHDRAW EVERY SIX YEAR WITH 2026 BEING OUR ELIGIBLE OUT YEAR.\"\n    ,\n    \"confidence\": 0.92,\n    \"rationale\": \"This unit begins the substantive discussion of the ordinance ordering an election on Addison's withdrawal and dissolution of DART membership. The presentation and council deliberation continue through the motions and vote at u02294-u02322.\"\n  },\n  {\n    \"agenda_item_index\": 4,\n    \"unit_id\": \"u02336\",\n      \"transition_quote\": \"WE ADJOURNED.\",\n      \"confidence\": 0.99,\n      \"rationale\": \"The meeting is explicitly adjourned at this unit, marking the start of the adjournment item.\"\n  }\n  ]\n}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "9f5232a5b16f1af5c80848f34d39de381bef648eeb34ff566d52d1e2f1234c14",
+ "uid": "b713de3cac686c35",
+ "valid": true
+}

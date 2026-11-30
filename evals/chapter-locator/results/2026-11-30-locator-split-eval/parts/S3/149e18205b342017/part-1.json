@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":0,\"unit_id\":\"u00001\",\"transition_quote\":\"All right. We'll go ahead and call the afternoon session to order.\",\"confidence\":0.98,\"rationale\":\"The chair explicitly calls the meeting to order at the start of the transcript.\"},{\"agenda_item_index\":5,\"unit_id\":\"u00002\",\"transition_quote\":\"We're going to move on down to our work session item 3.1, Amy Cannon.\",\"confidence\":1.0,\"rationale\":\"Work Session item 3.1 is announced, followed by a presentation on flood preparedness and emergency response.\"},{\"agenda_item_index\":6,\"unit_id\":\"u00910\",\"transition_quote\":\"Okay. We're going to move on down and have another lovely subject with Mr. Elverton.\",\"confidence\":0.97,\"rationale\":\"The discussion transitions to the next presenter, who immediately discusses the fiscal year 2026 budget and budget shortfall.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "6349692a3467a5080f5246f6a88e08390c41ddd12725a66ee174d9af07c8e17d",
+ "uid": "149e18205b342017",
+ "valid": true
+}

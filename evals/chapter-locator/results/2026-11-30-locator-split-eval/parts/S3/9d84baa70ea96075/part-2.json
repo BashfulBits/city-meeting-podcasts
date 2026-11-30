@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":7,\"unit_id\":\"u01727\",\"transition_quote\":\"That's incorrect.\" ,\"confidence\":0.88,\"rationale\":\"This part opens in the middle of testimony directly on the gas-well DDC amendment package, including its vesting/permit-expiration provisions; the discussion continues through remarks on setbacks, noise, fees, and inspections.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "3a933c7b8c8cb86a1491491feea8a1eb15c6f1b3be45e128fc736e50f34f6c18",
+ "uid": "9d84baa70ea96075",
+ "valid": true
+}

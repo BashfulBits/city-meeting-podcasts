@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":7,\"unit_id\":\"u01536\",\"transition_quote\":\"Uh, we have zoning case PD20-14, the River Park Hotel and Golf Center at 1301 Northeast Green Oaks Boulevard.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly announces zoning case PD20-14 by its spoken case ID and title, and the ensuing staff presentation and applicant testimony discuss the River Park Hotel and Golf Center. This discussion begins inside the supplied part.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "8351c30616bb58d35f3551cd04a9a5130cf0d1b8960a56c31b3b1c07cef4484e",
+ "uid": "bb56b844c811808e",
+ "valid": true
+}

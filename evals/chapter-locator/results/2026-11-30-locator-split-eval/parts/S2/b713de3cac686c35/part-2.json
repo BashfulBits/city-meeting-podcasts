@@ -1,0 +1,10 @@
+{
+ "arm": "S2",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00522\",\"transition_quote\":\"SO WE'LL GO AND CLOSE THIS ITEM, UH, THE PUBLIC COMMENTS SECTION AND, UH, BEFORE WE DO A STAFF PRESENTATION, SEEMS LIKE IT'S A GOOD TIME TO TAKE A SHORT BREAK.\",\"confidence\":0.98,\"rationale\":\"The agenda's Public Comment item is explicitly identified and closed here; this unit is immediately before the announcement and staff presentation for the DART ordinance item.\"},{\"agenda_item_index\":3,\"unit_id\":\"u01030\",\"transition_quote\":\"UH, WE'LL GO INTO ITEM NUMBER FOUR IN JUST A MOMENT.\",\"confidence\":1.0,\"rationale\":\"This spoken item number immediately precedes the DART dissolution ordinance discussion, which is then read in full in u01038. The ordinance item's substantive discussion begins within this part.\"},{\"agenda_item_index\":4,\"unit_id\":\"u02336\",\"transition_quote\":\"WE ADJOURNED.\",\"confidence\":1.0,\"rationale\":\"The meeting explicitly adjourns at this unit, establishing the start of the Adjourn Meeting agenda item.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "70b40f798237b0bc2a5c00d662a1c5219738f089b51366dd99c8e7f00ddfe179",
+ "uid": "b713de3cac686c35",
+ "valid": true
+}

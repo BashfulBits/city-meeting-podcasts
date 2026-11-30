@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\n  \"anchors\": [\n    {\n      \"agenda_item_index\": 7,\n      \"unit_id\": \"u05544\",\n      \"transition_quote\": \"welcome back\",\n      \"confidence\": 0.92,\n      \"rationale\": \"After the recess, the chair states, 'our recess has concluded and we have closed our public hearing' before opening the floor for commission questions and discussion. This is the continuation of the spoken public hearing on the gas-well DDC amendments and fees, and the discussion continues with motions on item 4A.\"\n    }\n  ]\n}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "a4182a9a613cfbc0ea4048c8806c4c5c6646c7dd7e9b1ffcbe6223e3b91a13c7",
+ "uid": "9d84baa70ea96075",
+ "valid": true
+}

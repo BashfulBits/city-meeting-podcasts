@@ -1,0 +1,10 @@
+{
+ "arm": "S2",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":1,\"unit_id\":\"u06578\",\"transition_quote\":\"so item number two for the public hearing present discuss the annual budget for the fiscal year commencing October 1st 2019 and ending September 30 2020\",\"confidence\":0.99,\"rationale\":\"The agenda item is explicitly announced as item number two, followed by the public hearing and discussion of the annual budget for fiscal year 2020, matching the agenda item's source-grounded wording.\"},{\"agenda_item_index\":2,\"unit_id\":\"u08412\",\"transition_quote\":\"alright if nothing else meeting of adjourn\",\"confidence\":0.97,\"rationale\":\"The chair explicitly moves to adjourn the meeting, which is the discussion start of the Adjourn Meeting agenda item.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "cb140ed392c32f55679c841990aa255816da1c3ab0e1c73d6ab55ad8f273f0cc",
+ "uid": "ab1cfb601c5c94f0",
+ "valid": true
+}

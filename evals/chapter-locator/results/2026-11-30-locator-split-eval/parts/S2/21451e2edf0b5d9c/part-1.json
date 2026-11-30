@@ -1,0 +1,10 @@
+{
+ "arm": "S2",
+ "attempts": 1,
+ "content": "{\n  \"anchors\": [\n    {\n      \"agenda_item_index\": 2,\n      \"unit_id\": \"u00079\",\n      \"transition_quote\": \"First order of business is the approval of the minutes\",\n      \"confidence\": 0.99,\n      \"rationale\": \"The chair explicitly begins approval of the January 2024 meeting minutes, followed by a motion, second, and roll-call vote.\"\n    },\n    {\n      \"agenda_item_index\": 3,\n      \"unit_id\": \"u00132\",\n      \"transition_quote\": \"The first item on our agenda\",\n      \"confidence\": 0.99,\n      \"rationale\": \"The first case is called as BAR-23-075 at 4325 Lisbon Street, matching the variance application, and the hearing proceeds on that request.\"\n    },\n    {\n      \"agenda_item_index\": 8,\n      \"unit_id\": \"u01901\",\n      \"transition_quote\": \"BR 24005 1300 Illinois Avenue\",\n      \"confidence\": 0.98,\n      \"rationale\": \"The chair announces BAR-24-005, 1300 Illinois Avenue, and invites the applicant to explain the requested variances; the later summary matches the item's lot-width and lot-area variances.\"\n    },\n    {\n      \"agenda_item_index\": 9,\n      \"unit_id\": \"u01778\",\n      \"transition_quote\": \"Located At 406 Grand Avenue\",\n      \"confidence\": 0.97,\n      \"rationale\": \"The staff summary introduces the case at 406 Grand Avenue owned by Javier and Donette Morales, presented by Cooper Conger, with variances for lot width and lot area matching BAR-24-009.\"\n    }\n  ]\n}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "77a17a157ad824ed91f0b2bc6d737cc33d2a348fbcd6c9ac4dafe467443a8b23",
+ "uid": "21451e2edf0b5d9c",
+ "valid": true
+}

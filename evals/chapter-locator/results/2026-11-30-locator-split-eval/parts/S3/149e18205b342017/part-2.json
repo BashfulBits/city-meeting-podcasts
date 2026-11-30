@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":6,\"unit_id\":\"u01674\",\"transition_quote\":\"We're going to move on down to 3.3 with Jancy Thoppel.\",\"confidence\":0.98,\"rationale\":\"The agenda item is 3.2, FY2026 Budget, and the transcript explicitly announces moving to 3.3 after the FY2026 budget presentation and council questions. The work session itself began before this part.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "df437c8a8d44f299f4ca184af51beae673fc6668b22586a3d791f8de5e9ce99d",
+ "uid": "149e18205b342017",
+ "valid": true
+}

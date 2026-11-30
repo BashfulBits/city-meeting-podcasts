@@ -1,0 +1,10 @@
+{
+ "arm": "U",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00012\",\"transition_quote\":\"Our first briefing is Patrice Randall with Internal Audit Activities Update.\",\"confidence\":1.0,\"rationale\":\"The agenda item is explicitly introduced in the transcript.\"},{\"agenda_item_index\":3,\"unit_id\":\"u04724\",\"transition_quote\":\"so any requests for future agenda items\",\"confidence\":0.98,\"rationale\":\"The chair explicitly asks for requests for future agenda items.\"},{\"agenda_item_index\":4,\"unit_id\":\"u04730\",\"transition_quote\":\"our next meeting will be November 9th 2021\",\"confidence\":0.97,\"rationale\":\"The next meeting date is spoken in the transcript.\"},{\"agenda_item_index\":5,\"unit_id\":\"u04791\",\"transition_quote\":\"with that this meeting is adjourned\",\"confidence\":0.97,\"rationale\":\"The meeting adjournment is explicitly stated.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "64fc325602a813e0ddfcfec3a08a250b642068a75e9fba09a32cafcdd0565f84",
+ "uid": "0bd43068860d23ac",
+ "valid": true
+}

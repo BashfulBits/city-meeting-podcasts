@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":3,\"unit_id\":\"u01434\",\"transition_quote\":\"Approve As Written B A R 23 Dash 075\",\"confidence\":0.98,\"rationale\":\"The spoken motion identifies BAR-23-075, matching the variance case whose carport discussion concludes here.\"},{\"agenda_item_index\":8,\"unit_id\":\"u01716\",\"transition_quote\":\"Variance Request For This Lot Is To Permit A Residence On A Lot With Less Lot Width Than Required\",\"confidence\":0.98,\"rationale\":\"This spoken description matches the BAR-24-005 variances for 1300 Illinois Avenue, including the 50-foot minimum and 33-foot requested width.\"},{\"agenda_item_index\":9,\"unit_id\":\"u01778\",\"transition_quote\":\"Located At 406 Grand Avenue Owned By Javier And Donette Morales And Presented By Cooper Conger\",\"confidence\":0.99,\"rationale\":\"The spoken property, owners, and representative identify the BAR-24-009 case at 406 Grand Avenue.\"},{\"agenda_item_index\":4,\"unit_id\":\"u02885\",\"transition_quote\":\"the next item on our agenda is our continued case um bar 23-074 located at 3208\",\"confidence\":0.99,\"rationale\":\"The speaker explicitly announces BAR-23-074 at 3208 Avondale Avenue, and the adjacent unit gives the TCU-overlay special-exception details.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "51789daebf6ce09a69da58d0eec07d678902da4af2fba196a3cd3d309e402b9b",
+ "uid": "21451e2edf0b5d9c",
+ "valid": true
+}

@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":0,\"unit_id\":\"u00010\",\"transition_quote\":\"Item number one for the public hearing, present, discuss, the Town of Addison's proposed property tax rate for the fiscal year, commencing October 1, 2019, and ending September 30, 2020.\",\"confidence\":0.99,\"rationale\":\"The agenda item is explicitly introduced as item number one, matching the spoken subject and fiscal-year dates.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "5abb83ae40c12acf57f89d06fe0c8ea6cad85517891ff9f2498fd4e402600d22",
+ "uid": "ab1cfb601c5c94f0",
+ "valid": true
+}

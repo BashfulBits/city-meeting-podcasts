@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00001\",\"transition_quote\":\"AND SO THAT'S JUST A LITTLE BIT OF THAT REFRESHER RIGHT HERE.\" , \"confidence\":0.98,\"rationale\":\"The transcript begins with an active, substantive discussion of the Town's strategic plan, including its initiatives, key focus areas, objectives, survey results, and council comments. This is the only supplied agenda item whose discussion is underway within this transcript part; no call-to-order or adjournment discussion appears here.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "b531cc8a74aea279f3619e0a604f484080b047a5a856af566c37e76bcb8d168e",
+ "uid": "64d910657ceb47fa",
+ "valid": true
+}

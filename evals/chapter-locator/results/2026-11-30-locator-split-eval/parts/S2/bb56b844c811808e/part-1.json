@@ -1,0 +1,10 @@
+{
+ "arm": "S2",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":0,\"unit_id\":\"u00003\",\"transition_quote\":\"I hereby call this specially noticed meeting for the City of Arlington's Planning and Zoning Commission for July 22nd into session.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly calls the Planning and Zoning Commission meeting into session, marking the start of the Call to Order item.\"},{\"agenda_item_index\":1,\"unit_id\":\"u00005\",\"transition_quote\":\"Before we begin, I'd like to ask Commissioner Gibson to please lead us in the Pledge of Allegiance this afternoon.\",\"confidence\":0.99,\"rationale\":\"The chair introduces the Pledge of Allegiance, followed by the pledge in u00006.\"},{\"agenda_item_index\":3,\"unit_id\":\"u00040\",\"transition_quote\":\"Okay, first item on our agenda tonight is approval of the minutes from our July 15th meeting.\",\"confidence\":0.98,\"rationale\":\"The chair announces approval of the minutes from the July 15 meeting, identifying the specific minutes item.\"},{\"agenda_item_index\":5,\"unit_id\":\"u00047\",\"transition_quote\":\"The first one we have on the agenda is zoning case PD20-1, Blue Bonnet Trails.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly announces zoning case PD20-1, Blue Bonnet Trails, and the staff presentation begins at u00051.\"},{\"agenda_item_index\":6,\"unit_id\":\"u00392\",\"transition_quote\":\"We have zoning case PD 20-5, Park 20-4801, South Collins Street.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly announces zoning case PD20-5, Parc 20, at 4801 South Collins Street.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "75d22fe0bdc1bb1157b672719ddeb1c3d4ee9c35e7ef957cbae872e8a5fb4dc9",
+ "uid": "bb56b844c811808e",
+ "valid": true
+}

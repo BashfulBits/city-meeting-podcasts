@@ -1,0 +1,10 @@
+{
+ "arm": "S2",
+ "attempts": 1,
+ "content": "{\n  \"anchors\": [\n    {\n      \"agenda_item_index\": 7,\n      \"unit_id\": \"u05544\",\n      \"transition_quote\": \"welcome back\",\n      \"confidence\": 0.92,\n      \"rationale\": \"After the recess, the chair states that the public hearing has been closed and that the floor is open for commission questions and discussion. This is the start of the commission's consideration of the public-hearing item.\"\n    },\n    {\n      \"agenda_item_index\": 4,\n      \"unit_id\": \"u06372\",\n      \"transition_quote\": \"we'll do that\",\n      \"confidence\": 0.84,\n      \"rationale\": \"The chair says that, following the request to go into closed session, the commission will go into closed session for attorney consultation. The closed session begins here.\"\n    },\n    {\n      \"agenda_item_index\": 8,\n      \"unit_id\": \"u07763\",\n      \"transition_quote\": \"do we have any other agenda items\",\n      \"confidence\": 0.8,\n      \"rationale\": \"The chair asks whether there are any other agenda items or matters mentioned earlier that need to be addressed, initiating discussion of future agenda items.\"\n    }\n  ]\n}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "f7d8f5afcf06ae860676e73c993795eceff4abc91f46d17192c6f7242cbb7454",
+ "uid": "9d84baa70ea96075",
+ "valid": true
+}

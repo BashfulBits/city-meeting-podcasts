@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":9,\"unit_id\":\"u00968\",\"transition_quote\":\"aye and commissioner castro aye with a vote of 10-0 motion carries next case zc-26-103\",\"confidence\":0.99,\"rationale\":\"The spoken case ID ZC-26-103 directly matches agenda item 9, ZC-26-103 (3416 S. Raider Drive, 11099 Trinity Boulevard).\"},{\"agenda_item_index\":10,\"unit_id\":\"u01215\",\"transition_quote\":\"Next case, ZC-26-105.\",\"confidence\":0.99,\"rationale\":\"The spoken case ID ZC-26-105 directly matches agenda item 10, ZC-26-105 (9201 NW US Highway 287).\"},{\"agenda_item_index\":11,\"unit_id\":\"u01261\",\"transition_quote\":\"Next item on the agenda, ZC-26-106.\",\"confidence\":0.99,\"rationale\":\"The spoken case ID ZC-26-106 directly matches agenda item 11, ZC-26-106 (7911 Meadowbrook Drive).\"},{\"agenda_item_index\":12,\"unit_id\":\"u01406\",\"transition_quote\":\"Next case on the agenda, ZC-26-107.\",\"confidence\":0.99,\"rationale\":\"The spoken case ID ZC-26-107 directly matches agenda item 12, ZC-26-107 (1125 E. Broadway Avenue).\"},{\"agenda_item_index\":13,\"unit_id\":\"u01567\",\"transition_quote\":\"Next case, ZC-26-110. Address is 2300 Merrick Street, 5201 and 5209 Collinwood Avenue.\",\"confidence\":0.99,\"rationale\":\"The spoken case ID ZC-26-110 directly matches agenda item 13, ZC-26-110 (2300 Merrick Street, 5201 & 5209 Collinwood Avenue).\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "142d553d91c1954533491b3de686903a231bd6c8038b13b91f770ec687077124",
+ "uid": "cbdae79171ad8b75",
+ "valid": true
+}

@@ -1,0 +1,10 @@
+{
+ "arm": "S3",
+ "attempts": 2,
+ "content": "{\"anchors\":[{\"agenda_item_index\":1,\"unit_id\":\"u00026\",\"transition_quote\":\"mr chair the first order of business is roll call the zoning commission requires a quorum of six members to be\"},{\"agenda_item_index\":2,\"unit_id\":\"u00031\",\"transition_quote\":\"we do have a quorum the next item on the agenda is the approval of the previous month state a motion to\"},{\"agenda_item_index\":3,\"unit_id\":\"u00039\",\"transition_quote\":\"zc-26-064 the address is 1-4-0-1 alameda street the applicant is taco llc ray ojeski with kelly hart\"},{\"agenda_item_index\":4,\"unit_id\":\"u00215\",\"transition_quote\":\"Next case on the agenda is ZC-26-071.\"},{\"agenda_item_index\":5,\"unit_id\":\"u00317\",\"transition_quote\":\"Next case on the agenda is ZC-26-084.\"},{\"agenda_item_index\":6,\"unit_id\":\"u00768\",\"transition_quote\":\"Next item on the agenda is ZC-26-119.\"},{\"agenda_item_index\":8,\"unit_id\":\"u00923\",\"transition_quote\":\"Second case, ZZ-26-101.\"},{\"agenda_item_index\":9,\"unit_id\":\"u00968\",\"transition_quote\":\"next case zc-26-103\"}]}",
+ "error": "ValueError: 16 validation errors for Response\nanchors.0.confidence\n  Field required [type=missing, input_value={'agenda_item_index': 1, ...m of six members to be'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.12/v/missing\nanchors.0.rationale\n  Field required [typ",
+ "part": 1,
+ "request_sha256": "94d8eed7d99dc00a079c7d6cb91e2dfe580a138bc134364a1f8d7d1f9f29ac00",
+ "uid": "cbdae79171ad8b75",
+ "valid": false
+}
