@@ -889,6 +889,10 @@ def _roster_body_key(record: Mapping[str, object], body: BodySelector | None) ->
     return body_key(canonical_body(str(record.get("body") or "")))
 
 
+# Generational suffixes are not surnames: "Alice Adams Jr" and "Bob Baker Jr" must not share "jr".
+_ROSTER_NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
+
+
 def _roster_surname_key(name: str) -> str:
     """Surname a roster name is compared on, so name forms of one person match (#2782).
 
@@ -897,8 +901,8 @@ def _roster_surname_key(name: str) -> str:
     """
     words = [
         word
-        for word in (re.sub(r"[^\w'-]", " ", token).strip("'-") for token in name.split())
-        if len(word) > 1 and not word.isdigit()
+        for word in (re.sub(r"[^\w'-]", " ", token).strip(" '-") for token in name.split())
+        if len(word) > 1 and not word.isdigit() and word.casefold() not in _ROSTER_NAME_SUFFIXES
     ]
     return words[-1].casefold() if words else ""
 

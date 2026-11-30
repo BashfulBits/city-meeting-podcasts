@@ -1351,3 +1351,11 @@ def test_roster_quality_skips_joint_meetings():
         "u3": _roster_record("parsed", uid_date="2026-03-01", members=["Jane Doe"]),
     }
     assert check_roster_quality("council", records, body="City Council") is None
+
+
+def test_roster_surname_key_skips_generational_suffixes():
+    from citypods.audit import _roster_surname_key
+
+    assert _roster_surname_key("Alice Adams Jr.") == "adams"
+    assert _roster_surname_key("Bob Baker III") == "baker"
+    assert _roster_surname_key("Robert Baker") == "baker"

@@ -1831,3 +1831,34 @@ def test_roster_reads_nobody_from_a_missing_quorum():
         "Worksession\nCall to Order\nA quorum was not present.\nCitizens Communication\n"
     )
     assert parse_roster(text) == []
+
+
+def test_titled_block_longer_than_the_read_limit_is_rejected():
+    # CodeRabbit on #2782: a block cut at the continuation limit would drop a member silently.
+    lines = "\n".join(
+        f"Councilmember Person{chr(65 + n // 26)}{chr(65 + n % 26)}" for n in range(31)
+    )
+    rows = parse_roster(f"Present\n{lines}\n\nCall to order")
+    assert not [row for row in rows if row["name"].startswith("Person")]
+
+
+def test_guest_titled_block_is_not_read_as_members():
+    text = (
+        "Guest council members present, to-wit:\n"
+        "Councilmember Ann Visitor\nCouncilmember Bob Caller\n\nStaff"
+    )
+    assert parse_roster(text) == []
+
+
+def test_member_heading_with_an_absence_sentence_is_not_read_as_present():
+    rows = parse_roster("Board Members: Alice Smith was absent.\n")
+    assert all(row["status"] != "present" for row in rows if row["name"] == "Alice Smith")
+
+
+def test_member_heading_stops_at_the_next_section_heading():
+    rows = parse_roster(
+        "Board Members: Chair Susan Parker, Vice Chair Brendan Jones\nInvocation\n\nItems"
+    )
+    names = {row["name"] for row in rows}
+    assert "Brendan Jones" in names
+    assert not any("Invocation" in name for name in names)

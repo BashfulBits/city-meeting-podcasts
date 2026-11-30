@@ -2372,9 +2372,15 @@ def _parse_titled_member_blocks(text: str) -> list[dict]:
         line_end = text.find("\n", cue.end())
         if line_end < 0:
             continue
-        lines = text[line_end + 1 :].split("\n", _MAX_ROSTER_CONTINUATION_LINES)
+        # "Guest council members present, to-wit:" lists visitors, not the body's members. Only
+        # the words just before the cue qualify it: "open to the public, with the following
+        # members present" earlier in Arlington's sentence does not.
+        lead = text[text.rfind("\n", 0, cue.start()) + 1 : cue.start()].split()[-3:]
+        if _qualifier_words(" ".join(lead)) & (_EXPLICIT_NON_MEMBER_WORDS | _ROSTER_EXCLUDED_WORDS):
+            continue
+        lines = text[line_end + 1 :].split("\n", _MAX_ROSTER_CONTINUATION_LINES + 1)
         block: list[str] = []
-        for raw in lines[:_MAX_ROSTER_CONTINUATION_LINES]:
+        for raw in lines[: _MAX_ROSTER_CONTINUATION_LINES + 1]:
             line = _DISTRICT_SUFFIX_RE.sub("", raw.strip())
             if not line:
                 if block:
@@ -2385,6 +2391,8 @@ def _parse_titled_member_blocks(text: str) -> list[dict]:
             block.append(line)
         if len(block) < 2:
             continue  # one titled line is a sentence, not a list
+        if len(block) > _MAX_ROSTER_CONTINUATION_LINES:
+            continue  # the list runs past what was read: a partial roster is worse than none
         evidence = text[cue.start() : cue.end()] + "\n" + "\n".join(block)
         for line in block:
             name = _clean_roster_name(line)
@@ -2400,10 +2408,15 @@ def _parse_titled_member_blocks(text: str) -> list[dict]:
     for heading in _MEMBER_HEADING_RE.finditer(text):
         ahead = text[heading.end() : heading.end() + _MAX_MEMBER_HEADING_CHARS]
         end = _MEMBER_HEADING_END_RE.search(ahead)
-        if end is None:
-            continue
+        if end is None or end.group(0).casefold().startswith("was"):
+            continue  # "Board Members: Alice Smith was absent." is the prose parser's sentence
+        span_lines = ahead[: end.start()].split("\n")
+        for index, line in enumerate(span_lines[1:], start=1):
+            if _SECTION_HEADING_RE.search(line) or _ROSTER_BLOCK_STOP_RE.match(line.strip()):
+                span_lines = span_lines[:index]  # "Invocation" below the names is not a name
+                break
         # A line break here wraps a name ("Billy\nCheek"), it does not separate two.
-        names_text = re.sub(r"\s*\n\s*", " ", ahead[: end.start()]).strip(" .,;")
+        names_text = re.sub(r"\s*\n\s*", " ", "\n".join(span_lines)).strip(" .,;")
         if len(names_text) < 3:
             continue
         names_text = _PLURAL_ROSTER_TITLE_RE.sub(
