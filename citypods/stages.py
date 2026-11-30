@@ -955,6 +955,18 @@ def stage_input_fingerprint(
             "recipe": SLIDES_RECIPE,
             "city_config": city.extra.get("slides"),
         }
+    elif name == "resources":
+        from citypods.resource_flag import RESOLVER_TABLE_VERSION, RESOURCES_PIPELINE_VERSION
+
+        # The stage's real inputs (review/64 §9): without them the generic fallback would leave a
+        # "complete-empty" marker stamped before a transcript existed looking clean forever.
+        payload = {
+            **common,
+            "transcript": ep.transcript_key,
+            "agenda": ep.agenda_text_url,
+            "pipeline": RESOURCES_PIPELINE_VERSION,
+            "resolvers": RESOLVER_TABLE_VERSION,
+        }
     elif name == "video-clips":
         payload = {
             **common,
@@ -1004,6 +1016,8 @@ def _legacy_stage_complete(name: str, ep: Episode) -> bool:
         return bool(ep.moments_llm_recipe_hash or ep.moment_pullquote_candidates)
     if name == "video-clips":
         return bool(ep.moment_video_clip)
+    if name == "resources":
+        return bool(ep.resources_recipe_hash)
     if name == "slides":
         return (ep.slides or {}).get("status") in {"ready", "none-found", "no-video"}
     if name == "chapter_agenda":

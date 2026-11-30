@@ -9,6 +9,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+RESOURCES_PIPELINE_VERSION = "tier0-v1"
+RESOLVER_TABLE_VERSION = "resolvers-v1"
+
 
 def resource_links_enabled(site_config: Mapping[str, Any] | None) -> bool:
     """The default-off master flag (``resource_links.enabled``). Missing or malformed ⇒ off."""
