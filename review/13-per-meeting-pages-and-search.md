@@ -760,6 +760,32 @@ Fort Worth scale) shows results progressively as shards resolve rather than bloc
 
 ---
 
+## Semantic Search Model Selection (#2705, 2026-11-29)
+
+Offline evaluation ([`evals/embedding-search/`](../evals/embedding-search/README.md)) compared all
+6 English/multilingual Cloudflare Workers AI embedding models, Google's `gemini-embedding-2`, and a
+lexical BM25 baseline on 60 real municipal chapters and 24 queries:
+
+- **Recommended model (fewest neurons + shard fit + cross-city clustering):**
+  **`@cf/google/embeddinggemma-2`** (`$0.0017 / 1M` input tokens ≈ `155` neurons/1M; **~$1.06** paid
+  or **~9.7 days** on the 10,000 neurons/day free tier for 25k historical meetings / ~625M tokens,
+  with zero data retention). Achieves `100%` Recall@10 (`0.9433` NDCG@10 at 768d; `0.9269` at 256d),
+  leads cross-city topic overlap@3 (`0.4278`), and at **256d `int8` gzipped** (`165.8 B/vec`) fits
+  **~6,030 chapter vectors** inside the `1 MB` soft shard limit (`12,061` inside `2 MB` hard).
+- **Quality-first alternative:** `@cf/baai/bge-m3` (`1024d`) achieved the highest retrieval score
+  (`0.9685` NDCG@10, `0.9792` MRR), at **7×** the neuron cost (`$0.012 / 1M` ≈ `~$7.50` / ~68 days
+  free tier) and `591.2 B/vec` `int8` gzipped (`1,691` vectors per `1 MB` shard).
+- **Rejected:** `bge-{small,base,large}-en-v1.5` (512-token truncation, worse accuracy, 12×–120×
+  higher neuron cost), `qwen3-embedding-0.6b` (`0.8915`/`0.9188` NDCG@10, 7× neuron cost, requires
+  `batch_size<=2`), and `gemini-embedding-2` (`0.5597` NDCG@10 at 768d, 30k TPM ceiling, free-tier
+  logging).
+- **Architecture note:** Text embedding of existing `.vtt` transcripts is strictly preferred over raw
+  audio. If semantic search is added later, `256d int8` `embeddinggemma-2` can fit per-source chapter
+  vectors inside static shards, whereas sub-chapter passage chunking or whole-catalog search points
+  toward Cloudflare Vectorize.
+
+---
+
 ## Sequencing & dependencies
 
 Pages (A) → search (B). Both depend on Phase H landing (stable transcripts + throughput). Search depends

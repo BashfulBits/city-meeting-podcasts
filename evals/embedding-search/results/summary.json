@@ -260,6 +260,408 @@
         "max_vecs_1mb_soft_int8_gz": 6030,
         "max_vecs_2mb_hard_int8_gz": 12061
       }
+    },
+    "cf-bge-m3-d1024": {
+      "status": "ok",
+      "dim": 1024,
+      "doc_batch_latencies_s": [
+        1.909,
+        2.353,
+        2.761,
+        3.258,
+        3.085,
+        2.97
+      ],
+      "query_batch_latencies_s": [
+        0.216,
+        0.419,
+        0.539
+      ],
+      "retrieval": {
+        "overall": {
+          "n": 24,
+          "recall_at_5": 0.9792,
+          "recall_at_10": 0.9792,
+          "mrr": 0.9792,
+          "ndcg_at_10": 0.9685
+        },
+        "exact": {
+          "n": 10,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_10": 1.0
+        },
+        "paraphrased": {
+          "n": 14,
+          "recall_at_5": 0.9643,
+          "recall_at_10": 0.9643,
+          "mrr": 0.9643,
+          "ndcg_at_10": 0.946
+        }
+      },
+      "cross_city_clustering": {
+        "cross_city_neighbor_pairs": 180,
+        "topic_overlap_at_3": 0.3556
+      },
+      "index_size": {
+        "sample_docs": 60,
+        "dim": 1024,
+        "json_bytes_per_vec": 22745.8,
+        "json_gzip_bytes_per_vec": 8855.2,
+        "raw_f32_gzip_bytes_per_vec": 3472.6,
+        "int8_gzip_bytes_per_vec": 591.2,
+        "max_vecs_1mb_soft_json_gz": 112,
+        "max_vecs_2mb_hard_json_gz": 225,
+        "max_vecs_1mb_soft_int8_gz": 1691,
+        "max_vecs_2mb_hard_int8_gz": 3383
+      }
+    },
+    "cf-qwen3-0.6b-d1024": {
+      "status": "ok",
+      "dim": 1024,
+      "doc_batch_latencies_s": [
+        1.147,
+        0.372,
+        0.604,
+        0.87,
+        0.529,
+        1.443,
+        1.052,
+        1.39,
+        0.857,
+        1.558,
+        0.599,
+        0.965,
+        1.164,
+        0.455,
+        0.465,
+        1.109,
+        0.859,
+        1.218,
+        0.641,
+        1.137,
+        1.695,
+        0.994,
+        0.668,
+        2.083,
+        1.138,
+        1.351,
+        2.771,
+        0.668,
+        1.221,
+        0.914
+      ],
+      "query_batch_latencies_s": [
+        0.469,
+        0.342,
+        0.334,
+        0.328,
+        0.352,
+        0.178,
+        0.3,
+        1.017,
+        0.459,
+        0.353,
+        0.384,
+        0.184
+      ],
+      "retrieval": {
+        "overall": {
+          "n": 24,
+          "recall_at_5": 0.9583,
+          "recall_at_10": 0.9583,
+          "mrr": 0.8782,
+          "ndcg_at_10": 0.8915
+        },
+        "exact": {
+          "n": 10,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_10": 1.0
+        },
+        "paraphrased": {
+          "n": 14,
+          "recall_at_5": 0.9286,
+          "recall_at_10": 0.9286,
+          "mrr": 0.7912,
+          "ndcg_at_10": 0.8139
+        }
+      },
+      "cross_city_clustering": {
+        "cross_city_neighbor_pairs": 180,
+        "topic_overlap_at_3": 0.4056
+      },
+      "index_size": {
+        "sample_docs": 60,
+        "dim": 1024,
+        "json_bytes_per_vec": 22685.2,
+        "json_gzip_bytes_per_vec": 6448.5,
+        "raw_f32_gzip_bytes_per_vec": 2589.8,
+        "int8_gzip_bytes_per_vec": 597.8,
+        "max_vecs_1mb_soft_json_gz": 155,
+        "max_vecs_2mb_hard_json_gz": 310,
+        "max_vecs_1mb_soft_int8_gz": 1672,
+        "max_vecs_2mb_hard_int8_gz": 3345
+      }
+    },
+    "cf-qwen3-0.6b-d256": {
+      "status": "ok",
+      "dim": 256,
+      "doc_batch_latencies_s": [
+        1.147,
+        0.372,
+        0.604,
+        0.87,
+        0.529,
+        1.443,
+        1.052,
+        1.39,
+        0.857,
+        1.558,
+        0.599,
+        0.965,
+        1.164,
+        0.455,
+        0.465,
+        1.109,
+        0.859,
+        1.218,
+        0.641,
+        1.137,
+        1.695,
+        0.994,
+        0.668,
+        2.083,
+        1.138,
+        1.351,
+        2.771,
+        0.668,
+        1.221,
+        0.914
+      ],
+      "query_batch_latencies_s": [
+        0.469,
+        0.342,
+        0.334,
+        0.328,
+        0.352,
+        0.178,
+        0.3,
+        1.017,
+        0.459,
+        0.353,
+        0.384,
+        0.184
+      ],
+      "retrieval": {
+        "overall": {
+          "n": 24,
+          "recall_at_5": 0.9583,
+          "recall_at_10": 0.9583,
+          "mrr": 0.9111,
+          "ndcg_at_10": 0.9188
+        },
+        "exact": {
+          "n": 10,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_10": 1.0
+        },
+        "paraphrased": {
+          "n": 14,
+          "recall_at_5": 0.9286,
+          "recall_at_10": 0.9286,
+          "mrr": 0.8476,
+          "ndcg_at_10": 0.8608
+        }
+      },
+      "cross_city_clustering": {
+        "cross_city_neighbor_pairs": 180,
+        "topic_overlap_at_3": 0.4
+      },
+      "index_size": {
+        "sample_docs": 60,
+        "dim": 256,
+        "json_bytes_per_vec": 5598.1,
+        "json_gzip_bytes_per_vec": 2134.2,
+        "raw_f32_gzip_bytes_per_vec": 800.8,
+        "int8_gzip_bytes_per_vec": 171.3,
+        "max_vecs_1mb_soft_json_gz": 468,
+        "max_vecs_2mb_hard_json_gz": 937,
+        "max_vecs_1mb_soft_int8_gz": 5838,
+        "max_vecs_2mb_hard_int8_gz": 11677
+      }
+    },
+    "cf-bge-small-en-v1.5-d384": {
+      "status": "ok",
+      "dim": 384,
+      "doc_batch_latencies_s": [
+        0.28,
+        0.574,
+        0.256,
+        0.912,
+        0.251,
+        0.367
+      ],
+      "query_batch_latencies_s": [
+        0.442,
+        0.22,
+        0.19
+      ],
+      "retrieval": {
+        "overall": {
+          "n": 24,
+          "recall_at_5": 0.8958,
+          "recall_at_10": 0.9167,
+          "mrr": 0.8917,
+          "ndcg_at_10": 0.8859
+        },
+        "exact": {
+          "n": 10,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_10": 1.0
+        },
+        "paraphrased": {
+          "n": 14,
+          "recall_at_5": 0.8214,
+          "recall_at_10": 0.8571,
+          "mrr": 0.8143,
+          "ndcg_at_10": 0.8044
+        }
+      },
+      "cross_city_clustering": {
+        "cross_city_neighbor_pairs": 180,
+        "topic_overlap_at_3": 0.3222
+      },
+      "index_size": {
+        "sample_docs": 60,
+        "dim": 384,
+        "json_bytes_per_vec": 8437.5,
+        "json_gzip_bytes_per_vec": 3490.4,
+        "raw_f32_gzip_bytes_per_vec": 1374.5,
+        "int8_gzip_bytes_per_vec": 248.1,
+        "max_vecs_1mb_soft_json_gz": 286,
+        "max_vecs_2mb_hard_json_gz": 573,
+        "max_vecs_1mb_soft_int8_gz": 4030,
+        "max_vecs_2mb_hard_int8_gz": 8061
+      }
+    },
+    "cf-bge-base-en-v1.5-d768": {
+      "status": "ok",
+      "dim": 768,
+      "doc_batch_latencies_s": [
+        0.248,
+        0.327,
+        0.604,
+        0.948,
+        0.327,
+        0.618
+      ],
+      "query_batch_latencies_s": [
+        0.223,
+        0.593,
+        0.555
+      ],
+      "retrieval": {
+        "overall": {
+          "n": 24,
+          "recall_at_5": 0.9583,
+          "recall_at_10": 0.9583,
+          "mrr": 0.9047,
+          "ndcg_at_10": 0.9167
+        },
+        "exact": {
+          "n": 10,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_10": 1.0
+        },
+        "paraphrased": {
+          "n": 14,
+          "recall_at_5": 0.9286,
+          "recall_at_10": 0.9286,
+          "mrr": 0.8366,
+          "ndcg_at_10": 0.8571
+        }
+      },
+      "cross_city_clustering": {
+        "cross_city_neighbor_pairs": 180,
+        "topic_overlap_at_3": 0.3333
+      },
+      "index_size": {
+        "sample_docs": 60,
+        "dim": 768,
+        "json_bytes_per_vec": 16984.9,
+        "json_gzip_bytes_per_vec": 6784.2,
+        "raw_f32_gzip_bytes_per_vec": 2654.3,
+        "int8_gzip_bytes_per_vec": 462.8,
+        "max_vecs_1mb_soft_json_gz": 147,
+        "max_vecs_2mb_hard_json_gz": 294,
+        "max_vecs_1mb_soft_int8_gz": 2160,
+        "max_vecs_2mb_hard_int8_gz": 4321
+      }
+    },
+    "cf-bge-large-en-v1.5-d1024": {
+      "status": "ok",
+      "dim": 1024,
+      "doc_batch_latencies_s": [
+        0.707,
+        0.901,
+        0.558,
+        0.857,
+        1.052,
+        0.869
+      ],
+      "query_batch_latencies_s": [
+        0.231,
+        0.602,
+        0.298
+      ],
+      "retrieval": {
+        "overall": {
+          "n": 24,
+          "recall_at_5": 0.9583,
+          "recall_at_10": 0.9583,
+          "mrr": 0.9276,
+          "ndcg_at_10": 0.9294
+        },
+        "exact": {
+          "n": 10,
+          "recall_at_5": 1.0,
+          "recall_at_10": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_10": 1.0
+        },
+        "paraphrased": {
+          "n": 14,
+          "recall_at_5": 0.9286,
+          "recall_at_10": 0.9286,
+          "mrr": 0.8759,
+          "ndcg_at_10": 0.879
+        }
+      },
+      "cross_city_clustering": {
+        "cross_city_neighbor_pairs": 180,
+        "topic_overlap_at_3": 0.3278
+      },
+      "index_size": {
+        "sample_docs": 60,
+        "dim": 1024,
+        "json_bytes_per_vec": 22702.7,
+        "json_gzip_bytes_per_vec": 8890.0,
+        "raw_f32_gzip_bytes_per_vec": 3500.8,
+        "int8_gzip_bytes_per_vec": 592.2,
+        "max_vecs_1mb_soft_json_gz": 112,
+        "max_vecs_2mb_hard_json_gz": 224,
+        "max_vecs_1mb_soft_int8_gz": 1688,
+        "max_vecs_2mb_hard_int8_gz": 3376
+      }
     }
   }
 }
