@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Expanded Cloudflare Workers AI embedding comparison (#2705).** Evaluated `@cf/baai/bge-m3`,
+  `@cf/qwen/qwen3-embedding-0.6b`, and `@cf/baai/bge-{small,base,large}-en-v1.5` alongside
+  `@cf/google/embeddinggemma-2` and `gemini-embedding-2` in `evals/embedding-search/`, and
+  recorded the model selection recommendation in `review/13-per-meeting-pages-and-search.md` and
+  `review/11-technical-design-roadmap.md` (`@cf/google/embeddinggemma-2` primary for 7×–120× fewer
+  neurons and 256d `int8` shard fit; `@cf/baai/bge-m3` quality-first runner-up).
+
 - **Joint-meeting participant discovery design (review/63).** Development-ready contract for
   evidence-backed participant memberships, separate from the official label and page ownership,
   with one-result-per-UID search/browse and a derived-index rebuild plan. Docs only; refs #2018.
