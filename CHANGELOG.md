@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Joint-meeting participant discovery design (review/63).** Development-ready contract for
+  evidence-backed participant memberships, separate from the official label and page ownership,
+  with one-result-per-UID search/browse and a derived-index rebuild plan. Docs only; refs #2018.
+
 - Design contract for AI-extracted, verified resource links in episode notes
   ([review/64](review/64-meeting-resource-links.md), GH#2250): deterministic-first extraction,
   grounded mentions, closed resolver set, separate labelled rendering. Docs only; default-off
