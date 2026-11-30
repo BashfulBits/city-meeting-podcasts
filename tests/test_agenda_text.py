@@ -1743,3 +1743,91 @@ def test_roster_strips_a_plural_title_a_scan_split():
 def test_roster_closes_up_a_parenthetical_nickname_inside_a_name():
     text = "PRESENT: Robert (Bob) Smith, Alice Jones (via phone)  Dana Lee\n"
     assert _names(parse_roster(text)) == ["Robert Smith", "Alice Jones", "Dana Lee"]
+
+
+# --- #2782: attendance shapes found by the roster-quality audit -------------------------------
+
+
+def test_roster_reads_a_titled_member_per_line_after_a_to_wit_heading():
+    """Arlington: one titled member per line under "... members present, to-wit:", then staff."""
+    text = (
+        "The City Council convened in Regular Session, with the meeting being open to the public,"
+        " with the following members present, to-wit:\n"
+        "Mayor A. Lee\nMayor Pro Tempore B. Roe\nCouncilmember A. Poe\nCouncilmember D. Moe\n"
+        "Trey Doe, City Manager\nMolly Roe, City Attorney\n"
+        "I)\nCALL TO ORDER\nMayor A. Lee called the meeting to order at 6:30 p.m.\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == ["A. Lee", "B. Roe", "A. Poe", "D. Moe"]
+    assert {row["section"] for row in rows} == {"members"}
+
+
+def test_roster_reads_absent_names_below_a_to_wit_block_without_reading_the_outline():
+    text = (
+        "with the following members present, to-wit:\n"
+        "Chairperson Lee\nCommissioner Roe\nCommissioner Poe\n"
+        "ABSENT:\nCommissioner Moe\nI)\nCALL TO ORDER\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == ["Lee", "Roe", "Poe"]
+    assert _names(rows, "absent") == ["Moe"]
+
+
+def test_roster_reads_a_titled_block_under_a_bare_present_heading():
+    """Fort Worth: a "Present" (or "Present:") line, then "Council Member X, District N" lines."""
+    for heading in ("Present", "Present:\n"):
+        text = (
+            f"REGULAR CITY COUNCIL MEETING\n{heading}\n"
+            "Mayor Ann Lee\nMayor Pro tem Bob Roe, District 8\n"
+            "Council Member Cy Poe, District 2\nCouncil Member Elect\n"
+            "Staff Present\nDi Moe, City Manager\nI.\nCALL TO ORDER\n"
+        )
+        assert _names(parse_roster(text)) == ["Ann Lee", "Bob Roe", "Cy Poe"]
+
+
+def test_roster_keeps_the_presider_a_titled_list_omits():
+    """A member attending virtually is named in a sentence, not the list; the presider cue
+    still names them."""
+    text = (
+        "with the following members present, to-wit:\n"
+        "Councilmember B. Roe\nCouncilmember C. Poe\n"
+        "Mayor A. Lee attended the meeting virtually.\nCALL TO ORDER\n"
+        "Mayor A. Lee called the meeting to order at 6:30 p.m.\n"
+    )
+    assert _names(parse_roster(text)) == ["B. Roe", "C. Poe", "A. Lee"]
+
+
+def test_roster_ignores_one_titled_sentence_after_a_present_heading():
+    text = "Present\nMayor Ann Lee welcomed everyone.\nCALL TO ORDER\n"
+    assert parse_roster(text) == []
+
+
+def test_roster_reads_a_board_members_heading_without_a_status_word():
+    """Denton: "Board Members:" / "Committee Members:" name who attended, wrapping lines."""
+    text = (
+        "Board Members:  Chair Ann Lee, Vice Chair Bob Roe, Cy Poe, Di\nMoe and Ed Foe\n\n"
+        "Absent:  Fay Goe\n\nEx Officio Member:  Gus Hoe, ACM\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == ["Ann Lee", "Bob Roe", "Cy Poe", "Di Moe", "Ed Foe"]
+    assert _names(rows, "absent") == ["Fay Goe"]
+    committee = (
+        "Committee Members: Chair, Mayor Pro-Tem Lee, and Council Member Roe participated in\n"
+        "the meeting in-person. Vice-Chair, Council Member Poe was absent.\n"
+    )
+    assert _names(parse_roster(committee)) == ["Lee", "Roe"]
+
+
+def test_roster_drops_layout_junk_and_keeps_an_initial_a():
+    text = "PRESENT: Mayor Ann Lee, Council Member A. Roe, Cy Poe |\nABSENT: Di Moe |\n"
+    rows = parse_roster(text)
+    assert _names(rows) == ["Ann Lee", "A. Roe", "Cy Poe"]
+    assert _names(rows, "absent") == ["Di Moe"]
+
+
+def test_roster_reads_nobody_from_a_missing_quorum():
+    text = (
+        "Planning and Zoning Commission\n5:00 PM 1611 Main Lane Monday, August 3, 2026\n"
+        "Worksession\nCall to Order\nA quorum was not present.\nCitizens Communication\n"
+    )
+    assert parse_roster(text) == []

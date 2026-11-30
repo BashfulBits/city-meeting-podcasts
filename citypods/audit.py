@@ -35,6 +35,7 @@ Counts and the inferred cause appear in every filed finding's message.
 
 from __future__ import annotations
 
+import re
 import statistics
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -47,6 +48,7 @@ from citypods.bodies import (
     BodyInclusion,
     BodySelector,
     body_key,
+    canonical_body,
     filter_by_body,
     matches,
     matches_exact_body_label,
@@ -861,9 +863,44 @@ _ROSTER_FEED_RATIO = 0.5
 # an append-only archive dilutes the ratio permanently: hundreds of historical rosters swamp a
 # genuine regression in the last few meetings, and records left by a parser gap that has since
 # been fixed keep the finding alive until every affected uid is re-run. The `disjoint` test is
-# deliberately *not* bounded -- it reports on sight, and its correctness depends on comparing
-# against the body's full membership history.
+# deliberately *not* bounded by recency -- it reports on sight -- but it is bounded by how far
+# back it looks for the body's membership (below).
 _ROSTER_AUDIT_RECENT_DAYS = 90
+# How far back a roster is compared against the same body's earlier rosters (#2782). Archives are
+# sparse: Fort Worth holds minutes from 2009, 2017 and 2026 with nothing between, and a council
+# that shares nobody with its roster from nine years earlier turned over, it did not mis-parse.
+# Two years is shorter than any full turnover of a staggered-term body seen in the archive.
+_ROSTER_DISJOINT_LOOKBACK_DAYS = 730
+_JOINT_MEETING_RE = re.compile(r"\bjoint\b", re.I)
+
+
+def _roster_body_key(record: Mapping[str, object], body: BodySelector | None) -> str:
+    """The body a roster belongs to, for the disjoint comparison.
+
+    A combined feed carries several bodies, so its Library Board roster must not be compared with
+    its Council's, and a per-body feed's one-off inclusions (a joint meeting with another board)
+    are not its own body either. Rows the feed's own selector matches are one body however the
+    provider labels its sessions ("Evening Meeting", "Afternoon Council"); other labels are keyed
+    on their normalized name, which drops an embedded meeting time ("Mobility Committee on
+    2020-10-28 9:00 AM").
+    """
+    if body and record_matches_body(record, body):
+        return ""
+    return body_key(canonical_body(str(record.get("body") or "")))
+
+
+def _roster_surname_key(name: str) -> str:
+    """Surname a roster name is compared on, so name forms of one person match (#2782).
+
+    Minutes print one member as "Robert N. Cluck", "R. Cluck" or "Mayor Cluck" from one meeting
+    to the next, and a presider cue yields only "Cluck"; whole-name equality called those disjoint.
+    """
+    words = [
+        word
+        for word in (re.sub(r"[^\w'-]", " ", token).strip("'-") for token in name.split())
+        if len(word) > 1 and not word.isdigit()
+    ]
+    return words[-1].casefold() if words else ""
 
 
 def check_roster_quality(
@@ -917,22 +954,33 @@ def check_roster_quality(
             for row in (roster or {}).get("members") or []
             if isinstance(row, Mapping) and str(row.get("name") or "").strip()
         }
+        members = {_roster_surname_key(member) for member in members} - {""}
         if members:
-            scoped.append((uid, record, members - {""}))
+            scoped.append((uid, record, members))
 
     # Derived here rather than persisted by the enrichment stage: `minutes_roster` belongs to the
     # audio lane, so a diagnostic written by the speaker-identity lane is discarded by
     # foreign-block protection before it ever reaches a record. Records already hold every
     # roster this body has published, which is all the comparison needs.
-    seen_before: set[str] = set()
+    # Per body, the (published time, surnames) of each roster already seen, oldest first.
+    seen_before: dict[str, list[tuple[float, set[str]]]] = {}
+    lookback = _ROSTER_DISJOINT_LOOKBACK_DAYS * 86400
     for uid, record, members in sorted(
         scoped, key=lambda item: str(item[1].get("published") or "")
     ):
-        # A body that shares nobody with its own earlier meetings did not turn over, it parsed the
-        # wrong text. The first meeting has nothing to be disjoint from and is never counted.
-        if seen_before and not (members & seen_before):
+        if _JOINT_MEETING_RE.search(str(record.get("body") or "")):
+            # A joint meeting's roster lists the other body's members too, or only theirs: it is
+            # neither evidence against this body's membership nor a baseline for it (#2782).
+            continue
+        published = _published_timestamp(record)
+        history = seen_before.setdefault(_roster_body_key(record, body), [])
+        recent = set().union(*(names for when, names in history if published - when <= lookback))
+        # A body that shares nobody with its own recent meetings did not turn over, it parsed the
+        # wrong text. A meeting with no recent roster of its body has nothing to be disjoint from
+        # and is never counted.
+        if recent and not (members & recent):
             disjoint.append((uid, record))
-        seen_before |= members
+        history.append((published, members))
 
     affected = disjoint + empty
     # A disjoint roster is reported on sight -- it actively corrupts attribution, so one is
