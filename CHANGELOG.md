@@ -15,6 +15,18 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Search page body filter matches proven joint-meeting participants
+  ([review/63](review/63-joint-meeting-participant-discovery.md), GH#2018, step 4): additive
+  union with the document's own label (`docMatchesBody`), one result per UID. No behavior change
+  until a ledger row exists.
+
+- **Review/64 PR 5: render AI-extracted resource links, default off (GH#2250).** New
+  `feeds.episode_resource_mentions_html` plus a permalink block show verified statute links under
+  their own "Referenced in this meeting (AI-extracted; links checked automatically)" heading,
+  never in `ep.links` or the official links. Rows are re-checked at render (https, ok/recheck
+  only, at most 8, canonical resolver labels). Feed and page hashes include the rows only while
+  `resource_links.enabled` is true, so output is byte-identical when the flag is off or empty.
+
 - **Review/64 PR 4: shadow `ResourcesStage` (GH#2250).** New `resources` record block
   (`links`, `recipe_hash`, `sidecar_key`; omitted when empty, so records are byte-identical while
   off), a flag-gated stage that finds statute cites in the transcript, verifies each URL with
