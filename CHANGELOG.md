@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Search result cards show a text "Participating bodies" line for joint meetings
+  ([review/63](review/63-joint-meeting-participant-discovery.md), GH#2018, step 5), keeping the
+  official label and the existing live result-count announcement. Absent until a ledger row exists.
+
 - Search page body filter matches proven joint-meeting participants
   ([review/63](review/63-joint-meeting-participant-discovery.md), GH#2018, step 4): additive
   union with the document's own label (`docMatchesBody`), one result per UID. No behavior change
