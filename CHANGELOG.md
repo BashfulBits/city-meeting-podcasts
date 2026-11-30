@@ -15,6 +15,21 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Cross-source audit ignores distinct joint-meeting recordings (#2780).** A joint meeting
+  posted once on each body's Swagit view lands one uid in two record stores with different media
+  refs, so its audio spec hashes differ by construction and could never converge. The
+  `cross-source-audio-divergence` check no longer reports or reconciles those copies; copies that
+  share a recording are still compared and repaired as before.
+
+- **Minutes rosters read titled attendance blocks; roster audit stops false "disjoint" (#2782).**
+  Parser v6 reads one titled member per line under "members present, to-wit:" (Arlington) or a
+  bare "Present" heading (Fort Worth), "Board Members:" headings without a status word (Denton),
+  "Mayor Pro Tempore"/"Pro-Tem" titles and an "A." initial, keeps the presider a titled list
+  omits, drops "I)"/"|" layout junk, and reads nobody from "A quorum was not present". The
+  `roster-quality` check compares surnames, compares each body of a combined feed with itself,
+  looks back two years only, and skips joint meetings. Re-simulated on stored minutes, 8 of the
+  14 affected feeds clear; the rest hold one or two genuine leftovers each.
+
 ### Documentation
 
 - review/62 §13 (GH#2859): after the podcast-app test, the final slice embeds overlay chapter titles

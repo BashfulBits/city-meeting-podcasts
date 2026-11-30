@@ -35,6 +35,7 @@ Counts and the inferred cause appear in every filed finding's message.
 
 from __future__ import annotations
 
+import re
 import statistics
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -47,6 +48,7 @@ from citypods.bodies import (
     BodyInclusion,
     BodySelector,
     body_key,
+    canonical_body,
     filter_by_body,
     matches,
     matches_exact_body_label,
@@ -861,9 +863,48 @@ _ROSTER_FEED_RATIO = 0.5
 # an append-only archive dilutes the ratio permanently: hundreds of historical rosters swamp a
 # genuine regression in the last few meetings, and records left by a parser gap that has since
 # been fixed keep the finding alive until every affected uid is re-run. The `disjoint` test is
-# deliberately *not* bounded -- it reports on sight, and its correctness depends on comparing
-# against the body's full membership history.
+# deliberately *not* bounded by recency -- it reports on sight -- but it is bounded by how far
+# back it looks for the body's membership (below).
 _ROSTER_AUDIT_RECENT_DAYS = 90
+# How far back a roster is compared against the same body's earlier rosters (#2782). Archives are
+# sparse: Fort Worth holds minutes from 2009, 2017 and 2026 with nothing between, and a council
+# that shares nobody with its roster from nine years earlier turned over, it did not mis-parse.
+# Two years is shorter than any full turnover of a staggered-term body seen in the archive.
+_ROSTER_DISJOINT_LOOKBACK_DAYS = 730
+_JOINT_MEETING_RE = re.compile(r"\bjoint\b", re.I)
+
+
+def _roster_body_key(record: Mapping[str, object], body: BodySelector | None) -> str:
+    """The body a roster belongs to, for the disjoint comparison.
+
+    A combined feed carries several bodies, so its Library Board roster must not be compared with
+    its Council's, and a per-body feed's one-off inclusions (a joint meeting with another board)
+    are not its own body either. Rows the feed's own selector matches are one body however the
+    provider labels its sessions ("Evening Meeting", "Afternoon Council"); other labels are keyed
+    on their normalized name, which drops an embedded meeting time ("Mobility Committee on
+    2020-10-28 9:00 AM").
+    """
+    if body and record_matches_body(record, body):
+        return ""
+    return body_key(canonical_body(str(record.get("body") or "")))
+
+
+# Generational suffixes are not surnames: "Alice Adams Jr" and "Bob Baker Jr" must not share "jr".
+_ROSTER_NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
+
+
+def _roster_surname_key(name: str) -> str:
+    """Surname a roster name is compared on, so name forms of one person match (#2782).
+
+    Minutes print one member as "Robert N. Cluck", "R. Cluck" or "Mayor Cluck" from one meeting
+    to the next, and a presider cue yields only "Cluck"; whole-name equality called those disjoint.
+    """
+    words = [
+        word
+        for word in (re.sub(r"[^\w'-]", " ", token).strip(" '-") for token in name.split())
+        if len(word) > 1 and not word.isdigit() and word.casefold() not in _ROSTER_NAME_SUFFIXES
+    ]
+    return words[-1].casefold() if words else ""
 
 
 def check_roster_quality(
@@ -917,22 +958,33 @@ def check_roster_quality(
             for row in (roster or {}).get("members") or []
             if isinstance(row, Mapping) and str(row.get("name") or "").strip()
         }
+        members = {_roster_surname_key(member) for member in members} - {""}
         if members:
-            scoped.append((uid, record, members - {""}))
+            scoped.append((uid, record, members))
 
     # Derived here rather than persisted by the enrichment stage: `minutes_roster` belongs to the
     # audio lane, so a diagnostic written by the speaker-identity lane is discarded by
     # foreign-block protection before it ever reaches a record. Records already hold every
     # roster this body has published, which is all the comparison needs.
-    seen_before: set[str] = set()
+    # Per body, the (published time, surnames) of each roster already seen, oldest first.
+    seen_before: dict[str, list[tuple[float, set[str]]]] = {}
+    lookback = _ROSTER_DISJOINT_LOOKBACK_DAYS * 86400
     for uid, record, members in sorted(
         scoped, key=lambda item: str(item[1].get("published") or "")
     ):
-        # A body that shares nobody with its own earlier meetings did not turn over, it parsed the
-        # wrong text. The first meeting has nothing to be disjoint from and is never counted.
-        if seen_before and not (members & seen_before):
+        if _JOINT_MEETING_RE.search(str(record.get("body") or "")):
+            # A joint meeting's roster lists the other body's members too, or only theirs: it is
+            # neither evidence against this body's membership nor a baseline for it (#2782).
+            continue
+        published = _published_timestamp(record)
+        history = seen_before.setdefault(_roster_body_key(record, body), [])
+        recent = set().union(*(names for when, names in history if published - when <= lookback))
+        # A body that shares nobody with its own recent meetings did not turn over, it parsed the
+        # wrong text. A meeting with no recent roster of its body has nothing to be disjoint from
+        # and is never counted.
+        if recent and not (members & recent):
             disjoint.append((uid, record))
-        seen_before |= members
+        history.append((published, members))
 
     affected = disjoint + empty
     # A disjoint roster is reported on sight -- it actively corrupts attribution, so one is
@@ -2011,6 +2063,23 @@ _CROSS_SOURCE_AUDIO_FIELDS = ("key", "url", "spec_hash", "bytes", "encode_time",
 _CROSS_SOURCE_PLANNING_FIELDS = ("source_chapters", "chapters", "chapters_basis", "timeline")
 
 
+def _cross_source_media_identity(record: dict) -> tuple[str, ...]:
+    """Upstream media a record's audio is encoded from: its source refs, else its video URL.
+
+    ``audio_spec_hash`` hashes these refs, so two copies with different upstream media can never
+    share an audio spec. Empty when the record names no media (no comparison is possible).
+    """
+    refs = tuple(
+        str(source.get("ref"))
+        for source in record.get("sources") or []
+        if isinstance(source, dict) and source.get("ref")
+    )
+    if refs:
+        return refs
+    video_url = record.get("video_url")
+    return (str(video_url),) if video_url else ()
+
+
 def reconcile_cross_source_audio(
     records_by_source: dict[str, dict],
     entity_of_source: dict[str, str | None],
@@ -2069,94 +2138,114 @@ def reconcile_cross_source_audio(
                     continue
                 uid_sources.setdefault(uid, []).append(src_key)
 
-        for uid, present_in in uid_sources.items():
-            if len(present_in) < 2:
+        for uid, all_present in uid_sources.items():
+            if len(all_present) < 2:
                 continue
-            audio_copies = {
-                sk: (records_by_source[sk][uid].get("audio") or {}) for sk in present_in
+            # Distinct upstream recordings (#2780): a joint meeting posted once per body's
+            # provider view lands the same uid in each body's store with different media refs.
+            # Their audio specs differ by construction, and copying one side's audio onto the
+            # other would be re-encoded away by that side's own AudioStage, so copies are only
+            # compared with copies of the same recording. A copy naming no media cannot be
+            # placed, so then the whole set is compared as before.
+            media_of = {
+                sk: _cross_source_media_identity(records_by_source[sk][uid]) for sk in all_present
             }
-            integrity_copies = {
-                sk: records_by_source[sk][uid].get("integrity") for sk in present_in
-            }
-            signatures = [
-                (
-                    tuple(audio_copies[sk].get(f) for f in _CROSS_SOURCE_AUDIO_FIELDS),
-                    integrity_copies[sk],
-                    tuple(records_by_source[sk][uid].get(f) for f in _CROSS_SOURCE_PLANNING_FIELDS),
-                )
-                for sk in present_in
-            ]
-            # Plain equality, not a set: integrity_copies/chapters/timeline values are dicts/lists
-            # (unhashable).
-            if all(sig == signatures[0] for sig in signatures):
-                continue  # already converged
+            if () in media_of.values():
+                groups = [all_present]
+            else:
+                by_media: dict[tuple[str, ...], list[str]] = {}
+                for sk in all_present:
+                    by_media.setdefault(media_of[sk], []).append(sk)
+                groups = [group for group in by_media.values() if len(group) >= 2]
+            for present_in in groups:
+                audio_copies = {
+                    sk: (records_by_source[sk][uid].get("audio") or {}) for sk in present_in
+                }
+                integrity_copies = {
+                    sk: records_by_source[sk][uid].get("integrity") for sk in present_in
+                }
+                signatures = [
+                    (
+                        tuple(audio_copies[sk].get(f) for f in _CROSS_SOURCE_AUDIO_FIELDS),
+                        integrity_copies[sk],
+                        tuple(
+                            records_by_source[sk][uid].get(f) for f in _CROSS_SOURCE_PLANNING_FIELDS
+                        ),
+                    )
+                    for sk in present_in
+                ]
+                # Plain equality, not a set: integrity_copies/chapters/timeline values are
+                # dicts/lists (unhashable).
+                if all(sig == signatures[0] for sig in signatures):
+                    continue  # already converged
+                ok_sources = [
+                    sk for sk in present_in if status_by_source_uid.get((sk, uid)) == "ok"
+                ]
+                canonical: str | None = ok_sources[0] if len(ok_sources) == 1 else None
+                if canonical is None:
+                    candidates = ok_sources if ok_sources else present_in
+                    dated = sorted(
+                        (audio_copies[sk].get("encode_time"), sk)
+                        for sk in candidates
+                        if audio_copies[sk].get("encode_time")
+                    )
+                    if dated:
+                        newest_time = dated[-1][0]
+                        newest = [sk for t, sk in dated if t == newest_time]
+                        if len(newest) == 1:
+                            canonical = newest[0]
 
-            ok_sources = [sk for sk in present_in if status_by_source_uid.get((sk, uid)) == "ok"]
-            canonical: str | None = ok_sources[0] if len(ok_sources) == 1 else None
-            if canonical is None:
-                candidates = ok_sources if ok_sources else present_in
-                dated = sorted(
-                    (audio_copies[sk].get("encode_time"), sk)
-                    for sk in candidates
-                    if audio_copies[sk].get("encode_time")
-                )
-                if dated:
-                    newest_time = dated[-1][0]
-                    newest = [sk for t, sk in dated if t == newest_time]
-                    if len(newest) == 1:
-                        canonical = newest[0]
+                slugs = ", ".join(sorted(present_in))
+                if canonical is None:
+                    findings.append(
+                        Finding(
+                            entity,
+                            "cross-source-audio-divergence",
+                            WARN,
+                            f"{uid}: audio and/or planning fields disagree across sources sharing "
+                            f"city_entity {entity!r} ({slugs}) and no live-probe/encode-time "
+                            "tiebreak resolved a canonical copy; left unresolved.",
+                        )
+                    )
+                    continue
 
-            slugs = ", ".join(sorted(present_in))
-            if canonical is None:
                 findings.append(
                     Finding(
                         entity,
                         "cross-source-audio-divergence",
-                        WARN,
+                        WARN if mutate else ERROR,
                         f"{uid}: audio and/or planning fields disagree across sources sharing "
-                        f"city_entity {entity!r} ({slugs}) and no live-probe/encode-time tiebreak "
-                        "resolved a canonical copy; left unresolved.",
+                        f"city_entity {entity!r} ({slugs}); canonical source is {canonical!r}"
+                        + ("" if mutate else " (dry run: rerun with repair persistence to fix)"),
                     )
                 )
-                continue
-
-            findings.append(
-                Finding(
-                    entity,
-                    "cross-source-audio-divergence",
-                    WARN if mutate else ERROR,
-                    f"{uid}: audio and/or planning fields disagree across sources sharing "
-                    f"city_entity {entity!r} ({slugs}); canonical source is {canonical!r}"
-                    + ("" if mutate else " (dry run: rerun with repair persistence to fix)"),
-                )
-            )
-            if not mutate:
-                continue
-
-            canonical_audio = audio_copies[canonical]
-            canonical_integrity = integrity_copies[canonical]
-            canonical_rec = records_by_source[canonical][uid]
-            for sk in present_in:
-                if sk == canonical:
+                if not mutate:
                     continue
-                rec = records_by_source[sk][uid]
-                new_audio = dict(rec.get("audio") or {})
-                for f in _CROSS_SOURCE_AUDIO_FIELDS:
-                    new_audio[f] = canonical_audio.get(f)
-                # A credited-from-canonical follower's own materialize backoff/error history no
-                # longer applies to the object it now points at (mirrors media._apply_artifact's
-                # reset semantics for the same "adopt a shared artifact" situation).
-                new_audio["attempts"] = 0
-                new_audio["last_attempt"] = None
-                new_audio["error"] = None
-                new_audio["error_spec_hash"] = None
-                records_by_source[sk][uid] = {
-                    **rec,
-                    "audio": new_audio,
-                    "integrity": canonical_integrity,
-                    **{f: canonical_rec.get(f) for f in _CROSS_SOURCE_PLANNING_FIELDS},
-                }
-                touched.add(sk)
+
+                canonical_audio = audio_copies[canonical]
+                canonical_integrity = integrity_copies[canonical]
+                canonical_rec = records_by_source[canonical][uid]
+                for sk in present_in:
+                    if sk == canonical:
+                        continue
+                    rec = records_by_source[sk][uid]
+                    new_audio = dict(rec.get("audio") or {})
+                    for f in _CROSS_SOURCE_AUDIO_FIELDS:
+                        new_audio[f] = canonical_audio.get(f)
+                    # A credited-from-canonical follower's own materialize backoff/error history no
+                    # longer applies to the object it now points at (mirrors media._apply_artifact's
+                    # reset semantics for the same "adopt a shared artifact" situation).
+                    new_audio["attempts"] = 0
+                    new_audio["last_attempt"] = None
+                    new_audio["error"] = None
+                    new_audio["error_spec_hash"] = None
+                    records_by_source[sk][uid] = {
+                        **rec,
+                        "audio": new_audio,
+                        "integrity": canonical_integrity,
+                        **{f: canonical_rec.get(f) for f in _CROSS_SOURCE_PLANNING_FIELDS},
+                    }
+                    touched.add(sk)
 
     return findings, touched
 

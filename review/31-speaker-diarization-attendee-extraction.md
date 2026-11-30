@@ -917,6 +917,17 @@ observing it** — a body that shares no one with its own prior meetings did not
 wrong text. A body with no history yet (onboarding) has no established set to be disjoint from and is
 deliberately not counted, or the signal would fire loudest exactly when new cities are added.
 
+The daily audit's `roster-quality` check applies that comparison with four refinements (#2782), each
+from a false "disjoint" seen in production state: names are compared by **surname**, since minutes
+print one member as "Robert N. Cluck", "R. Cluck" or a presider cue's bare "Cluck"; a **combined feed
+compares each body with itself** (rows the feed's own selector matches are one body, other labels key
+on `canonical_body`); a roster is compared only with the body's rosters from the **preceding two
+years**, because sparse archives (Fort Worth minutes from 2009, 2017 and 2026) show turnover, not a
+mis-parse; and **joint meetings** are skipped, since their roster lists the other body. Parser v6 also
+reads one-titled-member-per-line blocks under a "members present, to-wit:" or bare "Present" heading,
+"Board Members:" headings with no status word, and "Mayor Pro Tempore"/"Pro-Tem" titles, and drops
+layout junk ("I)", "|") from names.
+
 Both reach the build log. `StageStats.quality_counts` previously reached `run_summary.json` and nothing
 else — no build-log line, and no template renders it, so `/admin/status` never showed it either. A stage
 could emit a silent-failure signal every run with nobody positioned to notice it. The run summary now
