@@ -94,32 +94,6 @@ def test_producer_cap_sends_leading_parts_only(tmp_path, monkeypatch):
     assert ep.generated_agenda_candidates["locator_split"]["part_recipes"][0] == job.recipe_hash
 
 
-def test_completed_parts_are_looked_up_not_resent(tmp_path, monkeypatch):
-    from citypods.compute.llm_deferred import write_deferred
-
-    storage, ep, ctx = _setup(tmp_path, monkeypatch)
-    backend = FakeBackend()
-    backend.enqueue_batch = lambda jobs, _b=backend: (
-        _b.submitted_jobs.extend(jobs) or [_handle(i) for i, _ in enumerate(jobs)]
-    )
-    ctx.chapter_llm_backend = backend
-    ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
-    recipes = ep.generated_agenda_candidates["locator_split"]["part_recipes"]
-    done = [
-        JobResult(task="agenda-chapter-locate", output={"anchors": []}, recipe_hash=r)
-        for r in recipes
-    ]
-    for r, result in zip(recipes, done, strict=True):
-        write_deferred(storage, r, result)
-    backend.submitted_jobs.clear()
-    backend.enqueue_batch = lambda jobs, _d=done: list(_d[: len(jobs)])
-    ctx2 = _ctx(storage)
-    ctx2.chapter_llm_backend = backend
-    stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx2)
-    assert stats.defer_reasons == {"locator-split-parts-complete": 1}
-    assert ctx2.chapter_locator_dispatches_count == 0  # cached parts spend no slot
-
-
 def test_unplannable_packet_stays_held(tmp_path, monkeypatch):
     storage, ep, ctx = _setup(tmp_path, monkeypatch, cap=20)
     backend = FakeBackend(_handle(0))
@@ -127,3 +101,81 @@ def test_unplannable_packet_stays_held(tmp_path, monkeypatch):
     stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
     assert stats.defer_reasons == {"locator-over-input-cap": 1}
     assert backend.enqueue_calls == [] and not stats.errors
+
+
+def _complete_all_parts(storage, ep, ctx, *, answers=None):
+    """Run once to learn the plan, then store a completed result for every part."""
+    from citypods.compute.llm_deferred import look_up_deferred, write_deferred
+
+    backend = FakeBackend()
+    backend.enqueue_batch = lambda jobs, _b=backend: (
+        _b.submitted_jobs.extend(jobs) or [_handle(i) for i, _ in enumerate(jobs)]
+    )
+    ctx.chapter_llm_backend = backend
+    ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    recipes = ep.generated_agenda_candidates["locator_split"]["part_recipes"]
+    for i, recipe in enumerate(recipes):
+        content = (answers or {}).get(i, '{"anchors": []}')
+        write_deferred(
+            storage,
+            recipe,
+            JobResult(task="agenda-chapter-locate", recipe_hash=recipe, output=content, model="m"),
+        )
+    ctx2 = _ctx(storage)
+    cache_backend = FakeBackend()
+    cache_backend.enqueue_batch = lambda jobs: [
+        look_up_deferred(storage, j.recipe_hash) for j in jobs
+    ]
+    ctx2.chapter_llm_backend = cache_backend
+    return recipes, ctx2, cache_backend
+
+
+def _anchor_json(item, unit_id):
+    import json
+
+    return json.dumps(
+        {
+            "anchors": [
+                {
+                    "agenda_item_index": item,
+                    "unit_id": unit_id,
+                    "transition_quote": "quote text",
+                    "confidence": 0.8,
+                    "rationale": "r",
+                }
+            ]
+        }
+    )
+
+
+def test_completed_parts_merge_and_finalize_through_the_normal_path(tmp_path, monkeypatch):
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    # item 0 anchors in part 1 (u00003); the accepted agenda has one accepted item (index 0)
+    recipes, ctx2, backend = _complete_all_parts(
+        storage, ep, ctx, answers={0: _anchor_json(0, "u00003")}
+    )
+    stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx2)
+    assert not stats.errors, stats.errors
+    raw = ep.generated_agenda_candidates
+    assert raw["locator_status"] == "completed"
+    assert raw["locator_routing_version"] == "size-split-v1"
+    assert raw["locator_split"]["part_recipes"] == recipes
+    assert [c["start"] for c in ep.generated_chapters] == [60.0]
+    assert stats.ran == 1
+    assert ctx2.chapter_locator_dispatches_count == 0  # nothing was sent to a provider
+
+
+def test_invalid_part_is_discarded_once_then_blocks(tmp_path, monkeypatch):
+    from citypods.compute.llm_deferred import look_up_deferred
+
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    # part 1 returns a unit that is not in its window
+    recipes, ctx2, backend = _complete_all_parts(
+        storage, ep, ctx, answers={0: _anchor_json(0, "u00199")}
+    )
+    stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx2)
+    assert stats.errors and "invalid split parts [0]" in stats.errors[0]
+    assert look_up_deferred(storage, recipes[0]) is None  # discarded so it is re-sent
+    assert look_up_deferred(storage, recipes[1]) is not None  # siblings untouched
+    assert ep.generated_agenda_candidates["locator_split_retries"] == 1
+    assert ep.generated_agenda_candidates.get("locator_status") != "completed"
