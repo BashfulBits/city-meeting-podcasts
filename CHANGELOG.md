@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Joint-meeting participant ledger, step 1
+  ([review/63](review/63-joint-meeting-participant-discovery.md), GH#2018):
+  `citypods/joint_participants.py` schema, loader and validator for append-only
+  `config/joint-participants/<source_key>.jsonl` (empty). Inert: no search, index, feed or UID
+  change.
+
 - **Review/64 PR 3: resource-link verification gate (GH#2250).** New `citypods/resource_verify.py`:
   `verify()` over an injected single-hop fetcher re-validates every redirect hop (https, public
   IPs, host allowlist), requires a final 200 with an HTML or PDF content type, rejects soft-404s
