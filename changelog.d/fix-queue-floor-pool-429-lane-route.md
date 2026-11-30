@@ -25,10 +25,12 @@
   2026-11-30 (the `chapter-locator` rows on `deepseek/deepseek-v4-flash`, OrcaRouter blocked and the
   only BeatAPI leg cooling) is a job whose lane is intact but whose every route is blocked, cooling
   or at its daily cap. Nothing failed it and no producer re-planned it, so it held a lookahead slot
-  indefinitely. The claim now fails such a job (`terminal_reason: route_stranded`) once it has
-  waited `ROUTE_STRAND_AFTER_SECONDS` (604800, one week; `0` disables) with every route it fits
-  blocked or at its cap. The week is deliberate: a long backlog is never a reason to fail work, and
-  a job merely queued behind other work has an unblocked route, so it keeps waiting. The check
-  reuses the routes and gates the claim has already computed, so it reads no extra rows; a model
-  the capacity ranking drops entirely (every route at cap) is probed at the head of its queue, at
-  most once an hour.
+  indefinitely. The claim now fails such a job (`terminal_reason: route_stranded`) once every route
+  it fits has refused it for `ROUTE_STRAND_AFTER_SECONDS` (604800, one week; `0` disables). The
+  interval is tracked per job (`jobs.stranded_since`) from the first claim that observed the
+  refusal and cleared by any claim that can route the job again, so it measures continuous refusal
+  rather than queue age: a job that spent a week behind real work and only then saw its routes
+  reach the day's cap is left queued, never failed for the backlog. A route hidden by an operator
+  pause is not a refusal either (every pause expires within the hour). The check reuses the routes
+  and gates the claim has already computed, so it reads no extra rows; a model the capacity ranking
+  drops entirely (every route at cap) is probed at the head of its queue on an hourly cadence.

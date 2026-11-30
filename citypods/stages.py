@@ -9913,6 +9913,9 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 stats.defer("retired-model")
                 retired_recipes = {p.get("recipe") for p in stale}
                 pending = [p for p in pending if p.get("recipe") not in retired_recipes]
+                # Settlement reads the episode's own list: leaving the retired entries there would
+                # report a pending job that no longer exists and never complete the episode.
+                state["pending"] = pending
             in_flight: list[dict] = []
             resubmit: list[dict] = []
             for entry in pending:

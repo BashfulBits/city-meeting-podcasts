@@ -1739,13 +1739,17 @@ the route's `rpd_count` to the provider's pool size and blocks the pool until th
    the `chapter-locator` rows on `deepseek/deepseek-v4-flash` (OrcaRouter blocked by cause 1, the
    only BeatAPI V4 Flash leg cooling after 404s). `_reconcileUnroutableJobs` only handles a job
    with no route at all, and no producer re-plans a job it believes is still being worked, so the
-   row waited forever. The claim now fails it (`terminal_reason: route_stranded`) once it has
-   waited `ROUTE_STRAND_AFTER_SECONDS` (604800, one week; `0` disables) with every route it fits
-   blocked or at its cap. The week is the guard against cancelling work for queue depth alone: a
-   job merely behind a backlog has an unblocked route and is never touched. The check rides on the
-   routes and per-route gates the claim has already computed, so it reads no extra rows; a model
-   the capacity ranking drops entirely (every route at its cap, so its jobs are never read) is
-   probed at the head of its queue, at most hourly.
+   row waited forever. The claim now fails it (`terminal_reason: route_stranded`) once every route
+   it fits has refused it for `ROUTE_STRAND_AFTER_SECONDS` (604800, one week; `0` disables).
+   The interval is `jobs.stranded_since`: written by the first claim that observed every route
+   refusing the job and cleared by any claim that can route it again, so it measures continuous
+   refusal rather than queue age. Queue age alone is explicitly not enough — a job queued behind
+   real work for a week has proven nothing about its routes, and failing it on the day they reach
+   the day's cap would cancel work for the backlog alone. A route hidden by an operator pause does
+   not count either (every pause expires within the hour). The check rides on the routes and
+   per-route gates the claim has already computed, so it reads no extra rows; a model the capacity
+   ranking drops entirely (every route at its cap, so its jobs are never read) is probed at the
+   head of its queue on an hourly cadence that other lanes' candidates cannot postpone.
 
 Not changed: DeepSeek V4 Flash and V4.1 Flash are distinct logical models. The aliases only map
 provider-prefixed spellings to a canonical name (`orcarouter/deepseek-v4-flash` →

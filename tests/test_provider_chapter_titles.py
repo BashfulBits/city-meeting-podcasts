@@ -385,6 +385,33 @@ def test_a_pending_job_whose_model_left_the_lane_is_retired(tmp_path, monkeypatc
     assert state["status"] == "completed" and state["pending"] == []
 
 
+def test_the_retired_entry_does_not_keep_the_episode_pending(tmp_path, monkeypatch, chain):
+    """Settlement on the retirement run must not read the retired entry back in.
+
+    The stale entry was the episode's only pending job and every chapter is already closed, so
+    this run submits nothing and settles. Settlement reads the episode's own ``pending`` list: left
+    unfiltered it reports a job that no longer exists, the episode stays ``pending`` while
+    ``work.consumed()`` says it finished, and the next run repeats the same retirement forever.
+    """
+    ep = _episode()
+    storage = _storage(tmp_path)
+
+    def queued(_ids, _titles, job):
+        return JobHandle(task=job.task, recipe_hash=job.recipe_hash, backend="v2", ref="job-1")
+
+    _run(monkeypatch, storage, [ep], {"model-a": queued})
+    assert ep.provider_chapter_titles["pending"][0]["model"] == "model-a"
+    # Close every chapter without a title, so the retired job is the only thing left to decide.
+    ep.provider_chapter_titles["abstained"] = _ids(ep)
+
+    monkeypatch.setattr(pct, "chain_models", lambda: ("model-b",))
+    _stats, fake = _run(monkeypatch, storage, [ep], {"model-b": _answers(lambda t: RIGHT[t])})
+    state = ep.provider_chapter_titles
+    assert fake.calls == []  # nothing left to ask
+    assert state["pending"] == []
+    assert state["status"] == "completed"
+
+
 def test_agenda_change_resets_the_state(tmp_path, monkeypatch, chain):
     ep = _episode()
     storage = _storage(tmp_path)

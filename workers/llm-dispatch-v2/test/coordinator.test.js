@@ -1763,6 +1763,39 @@ test("claim retires a queued job whose lane no longer declares its model", async
   );
 });
 
+test("a queued job spelling its model with the alias the lane dropped is not retired", async () => {
+  // `z-ai/glm-5.3-flash` was the NVIDIA route's own model key until it declared `model_key`
+  // (2026-11-30); the lane now names the canonical `zai/glm-5.3-flash` and the compiler keeps the
+  // old spelling as an alias. A queued chapter-titles job still carrying the alias is dispatchable
+  // -- both sides are canonicalized before the comparison -- so it must not be retired.
+  const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100" });
+  const now = Date.UTC(2026, 10, 30, 12, 0, 0);
+  // Inserted directly: ingress canonicalizes the spelling it is asked for, and this row stands for
+  // one stamped before the lane moved to the canonical name.
+  const policy = JSON.stringify({ allowed_models: ["z-ai/glm-5.3-flash"], allow_paid: false });
+  sql.exec(
+    `INSERT INTO jobs (id, idempotency_key, request_digest, state, priority, policy_json, purpose,
+       prompt_family, input_token_estimate, max_output_token_estimate, payload_key, queue_models,
+       created_at, updated_at)
+     VALUES ('j-alias', 'k-alias', 'd', 'queued', 1, ?, 'chapter-titles', 'titles',
+       500, 200, 'payloads/j-alias.json', ?, ?, ?)`,
+    policy, JSON.stringify(["z-ai/glm-5.3-flash"]), now, now
+  );
+  sql.exec("INSERT INTO job_models VALUES ('j-alias','z-ai/glm-5.3-flash',1,?)", now);
+  sql.exec(
+    "UPDATE scheduler SET queued_job_count = 1, queued_job_count_initialized = 1 WHERE id = 1"
+  );
+
+  await coordinator.claimDispatchWindow(now, 25);
+
+  const row = [...sql.exec(
+    "SELECT state, terminal_reason FROM jobs WHERE id = 'j-alias'"
+  )][0];
+  // Either still queued or claimed on capacity -- never retired as a dropped-model row.
+  assert.ok(["queued", "leased"].includes(row?.state), `unexpected state ${row?.state}`);
+  assert.notEqual(row?.terminal_reason, "retired_lane_model");
+});
+
 test("authorizeRetry with own_tpm zeroes token budget and refuses in-window retry", async () => {
   const { coordinator, sql } = makeCoordinator();
   const now = Date.now();

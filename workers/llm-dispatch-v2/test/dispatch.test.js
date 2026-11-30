@@ -4784,14 +4784,28 @@ async function exhaustSoloRoute(coordinator, t0) {
 
 const jobRow = (sql, id) => [...sql.exec("SELECT * FROM jobs WHERE id = ?", id)][0];
 
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+// The probe reads one job per model, and this fixture's occupant is requeued once its 14-minute
+// lease expires -- so a later tick would probe the occupant, not the job under test. Drop it: the
+// route's spent daily call is what the tests need, not the row.
+function dropOccupant(sql) {
+  sql.exec("DELETE FROM job_models WHERE job_id = 'occupant'");
+  sql.exec("DELETE FROM jobs WHERE id = 'occupant'");
+}
+
 test("a job whose every route is at its cap fails to its producer after a week", async () => {
   const { coordinator, sql } = makeStrandCoordinator();
   const t0 = Date.now();
   await exhaustSoloRoute(coordinator, t0);
+  dropOccupant(sql);
   await coordinator.enqueueBatch([strandJob("stranded")]);
-  sql.exec("UPDATE jobs SET created_at = ? WHERE id = 'stranded'", t0 - 8 * 24 * 3600 * 1000);
+  // The window runs from the first claim that found every route refusing the job, not from its
+  // queue age (see the test below), so seed that observation eight days back.
+  sql.exec("UPDATE jobs SET stranded_since = ? WHERE id = 'stranded'", t0 - 8 * 24 * 3600 * 1000);
 
-  const plan = await coordinator.claimDispatchWindow(t0, 25);
+  // The probe for unranked models runs hourly, so a later tick is what sees this job.
+  const plan = await coordinator.claimDispatchWindow(t0 + 3_600_001, 25);
 
   assert.equal(plan.jobs.length, 0);
   assert.equal(plan.claim_diagnostics.stranded_failed, 1);
@@ -4803,18 +4817,43 @@ test("a job whose every route is at its cap fails to its producer after a week",
   assert.equal(row.transient_retry_count, 0);
 });
 
-test("a job behind a long backlog keeps waiting: only a week of full blockage strands it", async () => {
+test("a month-old job whose routes only now reach their cap is marked, never failed", async () => {
+  // The refusal has to be continuous. A job that spent a month behind real work proves nothing
+  // about its routes, and failing it on the day they hit their daily cap would cancel work for
+  // the backlog alone -- the case the stranding window exists to protect.
   const { coordinator, sql } = makeStrandCoordinator();
   const t0 = Date.now();
   await exhaustSoloRoute(coordinator, t0);
-  await coordinator.enqueueBatch([strandJob("young")]);
-  sql.exec("UPDATE jobs SET created_at = ? WHERE id = 'young'", t0 - 3600 * 1000);
+  dropOccupant(sql);
+  await coordinator.enqueueBatch([strandJob("backlog")]);
+  sql.exec("UPDATE jobs SET created_at = ? WHERE id = 'backlog'", t0 - 30 * 24 * 3600 * 1000);
 
-  const plan = await coordinator.claimDispatchWindow(t0, 25);
+  const t1 = t0 + 3_600_001;
+  const plan = await coordinator.claimDispatchWindow(t1, 25);
 
   assert.equal(plan.jobs.length, 0);
   assert.equal(plan.claim_diagnostics.stranded_failed, 0);
-  assert.equal(jobRow(sql, "young").state, "queued");
+  const row = jobRow(sql, "backlog");
+  assert.equal(row.state, "queued");
+  // First observation starts the clock; nothing is terminal until it has run a week.
+  assert.equal(row.stranded_since, t1);
+});
+
+test("a claim that can route the job again clears its stranded interval", async () => {
+  const { coordinator, sql } = makeStrandCoordinator();
+  const t0 = Date.now();
+  await coordinator.enqueueBatch([strandJob("revived")]);
+  sql.exec(
+    "UPDATE jobs SET stranded_since = ? WHERE id = 'revived'", t0 - WEEK_MS - 1000
+  );
+
+  const plan = await coordinator.claimDispatchWindow(t0, 25);
+
+  assert.equal(plan.jobs.length, 1);
+  assert.equal(plan.claim_diagnostics.stranded_failed, 0);
+  const row = jobRow(sql, "revived");
+  assert.equal(row.state, "leased");
+  assert.equal(row.stranded_since, null);
 });
 
 test("an old job whose route has capacity is claimed, never stranded", async () => {
