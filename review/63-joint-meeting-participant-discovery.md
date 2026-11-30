@@ -192,6 +192,20 @@ The ledger is edited by PR only. A CLI helper (`python -m citypods.cli joint-par
 Populating real rows (Council/P&Z first, then CPAC) is data entry by PR after the machinery lands;
 the unresolved historical sweep decides its own cases.
 
+### 9.1 Seed status (step 3, 2026-11-29): no rows added
+
+No row was added because none could be verified from retained repo data or without a live provider
+call, and an uncertain case gets no row. Candidates found in config (`body_includes` on
+`config/feeds/addison-tx-planning-and-zoning-commission.yml`; selector inclusion alone is not
+admissible evidence): Swagit GUID 295839 and 310072 ("Joint CPAC, P&Z, and City Council Meeting #1"
+and "#2") and 276855 ("Joint P&Z and City Council Meeting #1"). A row also needs the stable UID
+(`_uid` hashes author, body, meeting date and same-day sequence, so the date is required), the exact
+provider title text as captured in the record for `quote_hash` (`provider_title` alone suffices), and
+the feed slugs as `body_id`s (`addison-tx-city-council`, `addison-tx-planning-and-zoning-commission`,
+`addison-tx-community-partnership-committee`). The records live in state storage, not the repo, so a
+maintainer-side lookup of those three records is the next data step; then each row is one reviewed
+append to `config/joint-participants/<source_key>.jsonl`.
+
 ## 10. PR-sized implementation steps
 
 1. **Validator + schema** (implemented, inert) — `citypods/joint_participants.py`, loader, tests
