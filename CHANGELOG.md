@@ -17,6 +17,12 @@ Once 1.0 ships, entries move under semver tags.
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
 ### Documentation
 
+- review/62: record what is known about embedded versus sidecar chapter titles in podcast apps
+  (AntennaPod's merge order is read from source; the other apps still need a device check).
+- review/51: close out the P3 production paths (#2280) without a live exercise, with the caveat.
+
+### Documentation
+
 - Folded the backlog issues #2649 (Apple Silicon inference worker, new review/66), #2522 (Ubuntu
   26.04 and FFmpeg upgrade, review/22) and #2247 (model admission, review/51) into the review docs,
   with pointers from the review/11 deferred backlog, so the issues can be closed. #2318 and #1839
