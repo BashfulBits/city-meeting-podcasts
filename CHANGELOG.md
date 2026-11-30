@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Review/64 PR 1: Tier 0 resource-link building blocks (GH#2250).** New
+  `citypods/resource_links.py` with the URL-free `ResourceMention` contract, verbatim quote
+  grounding, regex window finder, closed resolver table (Texas statute, config-only municipal
+  code, agenda-packet and numbered instrument), Open Meetings §551.071–.089 denylist and
+  commenter-privacy screens. Pure functions, unused by any stage; `resource_links.enabled` is a
+  new default-off config flag. No pipeline, recipe-hash or feed change.
+
 - **Expanded Cloudflare Workers AI embedding comparison (#2705).** Evaluated `@cf/baai/bge-m3`,
   `@cf/qwen/qwen3-embedding-0.6b`, and `@cf/baai/bge-{small,base,large}-en-v1.5` alongside
   `@cf/google/embeddinggemma-2` and `gemini-embedding-2` in `evals/embedding-search/`, and
