@@ -115,6 +115,7 @@ def test_invalid_meetings_are_misses_and_fail_validity():
 def test_false_anchor_detected_and_bar_fails():
     data = frozen()
     for m in data["gold"]:
+        data["arms"]["U"][m]["anchors"]["2"] = 2000.0  # baseline has no wrong anchors
         # part 1 (0-1500) anchors item 2 whose gold start (2000) is outside it
         data["arms"]["S2"][m]["parts"][0]["anchors"]["2"] = 900.0
     s2 = ev.score(data)["arms"]["S2"]
