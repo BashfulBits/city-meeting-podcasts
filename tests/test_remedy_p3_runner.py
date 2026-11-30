@@ -492,6 +492,7 @@ def test_selected_plan_evidence_hash_uses_runtime_schema_and_nonrecursive_policy
     assert first["accepted_returned_model_ids"] == [
         "z-ai/glm-5.3-flash-free",
         "zai-org/glm-5.3-flash",
+        "glm-5.3-flash",
     ]
 
 
