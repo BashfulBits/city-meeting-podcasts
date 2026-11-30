@@ -563,6 +563,91 @@ def test_any_lane_ignores_a_live_model_even_when_old():
     assert live_but_old is None
 
 
+def test_any_lane_flags_a_model_whose_only_configured_routes_are_paused():
+    live = frozenset({"qwen/qwen3.8-27b"})
+    configured = frozenset({"qwen/qwen3.8-27b", "typesafe/jev-1.13"})
+
+    paused = _classify_entry(
+        _judge_handle("paused", model="typesafe/jev-1.13", age_hours=1),
+        now=NOW,
+        older_than_hours=24,
+        lane="any",
+        current_models=live,
+        configured_models=configured,
+    )
+    assert paused is not None
+    assert paused["reasons"] == ["paused-model"]
+    assert paused["remote_v2"]
+
+
+def test_any_lane_without_the_configured_set_still_reports_a_paused_model_as_legacy():
+    # Callers that pass only the live set cannot distinguish "absent" from "configured but
+    # paused"; both stay on the original legacy-model reason.
+    classified = _classify_entry(
+        _judge_handle("paused", model="typesafe/jev-1.13", age_hours=1),
+        now=NOW,
+        older_than_hours=24,
+        lane="any",
+        current_models=frozenset({"qwen/qwen3.8-27b"}),
+    )
+    assert classified is not None
+    assert classified["reasons"] == ["legacy-model"]
+
+
+def test_catalog_route_health_separates_configured_models_from_live_ones(tmp_path):
+    catalog = tmp_path / "dispatch_limits.json"
+    catalog.write_text(
+        json.dumps(
+            {
+                "model_routes_map": {
+                    "live/model": ["live_route", "paused_route"],
+                    "paused/model": ["paused_route", "also_paused"],
+                    "unlisted/model": ["not_in_routes_by_id"],
+                },
+                "routes_by_id": {
+                    "live_route": {"rpd": 12},
+                    "paused_route": {"rpd": 0},
+                    "also_paused": {"rpd": 0},
+                },
+            }
+        )
+    )
+    configured, live = reconcile_module._catalog_route_health(catalog)
+    assert configured == frozenset({"live/model", "paused/model", "unlisted/model"})
+    # One live route is enough; a route id absent from routes_by_id is not a zero.
+    assert live == frozenset({"live/model", "unlisted/model"})
+    assert reconcile_module.current_catalog_models(catalog) == live
+
+
+def test_summary_groups_candidates_by_lane_and_model():
+    summary = reconcile_module._summary(
+        [
+            {
+                "purpose": "remedy:p3",
+                "model": "typesafe/jev-1.13",
+                "reasons": ["paused-model"],
+                "remote_v2": True,
+            },
+            {
+                "purpose": "remedy:p3",
+                "model": "typesafe/jev-1.13",
+                "reasons": ["paused-model"],
+                "remote_v2": True,
+            },
+            {
+                "purpose": "judge:anchor",
+                "model": None,
+                "reasons": ["legacy-model"],
+                "remote_v2": False,
+            },
+        ]
+    )
+    assert summary["by_lane_model"] == {
+        "judge:anchor": {"<unresolved>": 1},
+        "remedy:p3": {"typesafe/jev-1.13": 2},
+    }
+
+
 def test_any_lane_resolves_aliases_on_both_sides():
     from citypods.compute.llm_policy import MODEL_ALIASES, canonical_model
 
@@ -601,6 +686,43 @@ def test_current_catalog_models_reads_the_compiled_catalog_and_canonicalizes(tmp
     )
     models = reconcile_module.current_catalog_models(catalog)
     assert models == frozenset({canonical_model(aliased), "already/canonical"})
+
+
+def test_lane_model_counts_cover_every_decodable_handle():
+    entries = [
+        _entry(
+            _handle("a", model="typesafe/jev-1.13", ref="job-a", deferred=True),
+            age_hours=1,
+        ),
+        _entry(
+            _handle(
+                "b",
+                model="meta-llama/llama-4-maverick",
+                ref="job-b",
+                deferred=True,
+                purpose="r6-judge",
+            ),
+            age_hours=1,
+        ),
+        # A handle with no deferred request has no lane and is counted as unresolved.
+        _entry(_handle("c", model=None, ref="job-c"), age_hours=1),
+        # Undecodable snapshots are ignored rather than counted as unresolved.
+        _entry(None, age_hours=1),
+    ]
+    assert reconcile_module._lane_model_counts(entries) == {
+        "<unresolved>": {"<unresolved>": 1},
+        "chapter-agenda": {"typesafe/jev-1.13": 1},
+        "r6-judge": {"meta-llama/llama-4-maverick": 1},
+    }
+
+
+def test_registry_decoded_separates_handles_from_other_records():
+    entries = [
+        _entry(_handle("a", model="qwen/qwen3.8-27b", ref="job-a"), age_hours=1),
+        _entry(None, age_hours=1),
+        _entry(None, age_hours=1),
+    ]
+    assert reconcile_module._registry_decoded(entries) == {"handles": 1, "skipped": 2}
 
 
 def test_lane_choices_include_any():

@@ -1855,7 +1855,12 @@ routes:
   # Output context: configured value 4096 is sourced from a measured output search (a verified
   # lower bound, not a proven maximum).
   - route_id: nvidia_z_ai_glm_5_3_flash
+    # model_key pins the route to the canonical logical model the lanes declare. Without it the
+    # compiler keys the route under the provider's own spelling (`z-ai/glm-5.3-flash`), which is a
+    # separate model_routes_map entry no lane policy ever asks for, so the route was compiled but
+    # unreachable (fixed 2026-11-30).
     model: z-ai/glm-5.3-flash
+    model_key: zai/glm-5.3-flash
     provider: nvidia
     upstream_model: z-ai/glm-5.3-flash
     account_id: primary

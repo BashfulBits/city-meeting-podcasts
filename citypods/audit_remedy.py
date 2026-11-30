@@ -228,7 +228,7 @@ P3_ROLE_PLANS = {
                 "deepseek/deepseek-v4.1-flash",
                 "deepseek",
             ),
-            ("jev", "beatapi_jev_1_13_free", "typesafe/jev-1.13", "jev"),
+            ("jev", "gemini_decision_1_primary", "gemini/gemini-decision-1", "google"),
         ),
     ),
     "flash-deepseek-v2": P3RolePlan(
@@ -244,7 +244,7 @@ P3_ROLE_PLANS = {
                 "deepseek",
             ),
             ("gemini", "beatapi_gemini_3_8_flash_free", "gemini/gemini-3.8-flash-free", "gemini"),
-            ("jev", "beatapi_jev_1_13_free", "typesafe/jev-1.13", "jev"),
+            ("jev", "gemini_decision_1_primary", "gemini/gemini-decision-1", "google"),
         ),
     ),
 }
@@ -310,7 +310,9 @@ class P3ReviewDecision(BaseModel):
 # audit context only, never enforced.
 P3_INITIAL_ROUTES = frozenset({"beatapi_gpt_6_1_sol_free", "orcarouter_zai_glm_5_3_flash_free"})
 P3_DEEPSEEK_ROUTE = "beatapi_deepseek_v4_1_flash_free"
-P3_JEV_ROUTE = "beatapi_jev_1_13_free"
+# The adjudicator slot's qualified route. JEV's route (beatapi_jev_1_13_free) is stood down
+# (rpd: 0); Gemini Decision 1 took the slot on 2026-11-30 and already served the judge anchors.
+P3_ADJUDICATOR_ROUTE = "gemini_decision_1_primary"
 
 
 def _p3_assignment_key(decision: BodyDecision) -> tuple[Any, ...]:

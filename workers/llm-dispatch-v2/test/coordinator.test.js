@@ -1655,7 +1655,9 @@ test("schemaRetry applies the same backup_after_attempts floor as enqueueBatch",
 
 test("authorizeRetry with own_rpd refuses in-window retry and sets midnight blocked_until", async () => {
   const { coordinator, sql } = makeCoordinator();
-  const now = Date.now();
+  // Fixed midday UTC: inside the first ten minutes after a reset the previous window's 429 is
+  // handled by the grace path instead (see the test below).
+  const now = Date.UTC(2026, 10, 30, 12, 0, 0);
   const bundleDeadline = now + 60_000;
   insertActiveBundle(sql, "b1", "tok", bundleDeadline, bundleDeadline, now);
   sql.exec(
@@ -1670,7 +1672,7 @@ test("authorizeRetry with own_rpd refuses in-window retry and sets midnight bloc
     now, now
   );
 
-  const auth = await coordinator.authorizeRetry("j-rpd", "ltok", "att-1", now, null, "own_rpd");
+  const auth = await coordinator.authorizeRetry("j-rpd", "ltok", "att-1", now, 43_200, "own_rpd");
   assert.equal(auth.authorized, false);
   assert.equal(auth.retry_not_before, null);
 
@@ -1680,6 +1682,85 @@ test("authorizeRetry with own_rpd refuses in-window retry and sets midnight bloc
   assert.ok(row.rpd_count > 0, "rpd_count must be set to route rpd limit");
   assert.ok(row.blocked_until > now, "blocked_until must be set to next midnight");
   assert.equal(row.last_failure_class, "own_rpd");
+});
+
+test("own_rpd just after a reset is the previous window's 429, not this day's pool spent", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  // 00:00:01 UTC: a request already in flight when the day rolled answers with retry-after ~ the
+  // whole day, computed against the window it just left (2026-11-30 OrcaRouter incident).
+  const now = Date.UTC(2026, 10, 30, 0, 0, 1);
+  const bundleDeadline = now + 60_000;
+  insertActiveBundle(sql, "b1", "tok", bundleDeadline, bundleDeadline, now);
+  sql.exec(
+    `INSERT INTO jobs (
+      id, idempotency_key, request_digest, policy_json, state, bundle_id, lease_route_id,
+      lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
+      payload_key, created_at, updated_at
+    ) VALUES (
+      'j-rpd-grace', 'idem-grace', 'digest-grace', '{}', 'leased', 'b1',
+      'gemini_3_5_flash_primary', 'ltok2', 'tags', 100, 50,
+      'payloads/j-rpd-grace/request.json', ?, ?
+    )`,
+    now, now
+  );
+
+  const auth = await coordinator.authorizeRetry(
+    "j-rpd-grace", "ltok2", "att-grace", now, 86_399, "own_rpd"
+  );
+  assert.equal(auth.authorized, false);
+
+  const row = [...sql.exec(
+    "SELECT rpd_count, blocked_until, last_failure_class FROM routes WHERE route_id = 'gemini_3_5_flash_primary'"
+  )][0];
+  assert.equal(row.rpd_count, 0, "the new day's pool ledger must not be spent by a straggler");
+  assert.ok(
+    row.blocked_until <= now + 10 * 60_000,
+    `blocked_until must be a bounded retry, got +${row.blocked_until - now} ms`
+  );
+  assert.equal(row.last_failure_class, "own_rpd");
+});
+
+test("claim retires a queued job whose lane no longer declares its model", async () => {
+  const reservations = JSON.stringify({
+    "judge:sibling": {
+      reserved_write_units: 0,
+      daily_write_units: 1_000_000,
+      models: ["qwen/qwen3.8-27b"],
+    },
+  });
+  const { coordinator, sql } = makeCoordinator({
+    MAX_JOBS_PER_UTC_DAY: "100",
+    INGRESS_PURPOSE_RESERVATIONS: reservations,
+  });
+  const now = Date.UTC(2026, 10, 30, 12, 0, 0);
+  const policy = JSON.stringify({ allowed_models: ["google/gemma-4-31b-it"], allow_paid: false });
+  sql.exec(
+    `INSERT INTO jobs (id, idempotency_key, request_digest, state, priority, policy_json, purpose,
+       prompt_family, input_token_estimate, max_output_token_estimate, payload_key, queue_models,
+       created_at, updated_at)
+     VALUES ('j-retired-lane', 'k-retired-lane', 'd', 'queued', 1, ?, 'judge:sibling', 'judge',
+       500, 200, 'payloads/j-retired-lane.json', ?, ?, ?)`,
+    policy, JSON.stringify(["google/gemma-4-31b-it"]), now, now
+  );
+  sql.exec(
+    "INSERT INTO job_models VALUES ('j-retired-lane','google/gemma-4-31b-it',1,?)",
+    now
+  );
+  sql.exec(
+    "UPDATE scheduler SET queued_job_count = 1, queued_job_count_initialized = 1 WHERE id = 1"
+  );
+
+  await coordinator.claimDispatchWindow(now, 25);
+
+  const row = [...sql.exec(
+    "SELECT state, terminal_reason FROM jobs WHERE id = 'j-retired-lane'"
+  )][0];
+  assert.equal(row.state, "failed");
+  assert.equal(row.terminal_reason, "retired_lane_model");
+  assert.equal(
+    [...sql.exec("SELECT queued_job_count FROM scheduler WHERE id = 1")][0].queued_job_count,
+    0
+  );
 });
 
 test("authorizeRetry with own_tpm zeroes token budget and refuses in-window retry", async () => {
@@ -4653,11 +4734,11 @@ test("Google Gemma 503 requeues after previous failures with a max 5s route cool
   );
 });
 
-test("stats reports deduplicated pending jobs per lane only when includePending is requested", async () => {
+test("stats reports deduplicated pending jobs per lane from the queued rows", async () => {
   const { coordinator } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100" });
   const now = Date.now();
 
-  // Zero queued jobs: pending is 0 even without includePending
+  // Zero queued jobs: pending is 0.
   const emptyStats = await coordinator.stats(now);
   const emptyAgenda = emptyStats.ingress.by_purpose.find((r) => r.purpose === "chapter-agenda");
   assert.equal(emptyAgenda?.pending, 0);
@@ -4668,16 +4749,34 @@ test("stats reports deduplicated pending jobs per lane only when includePending 
     laneModelJob("j-pending-2", "chapter-agenda", ["google/gemma-4-31b-it"]),
   ]);
 
-  // Default stats query without includePending leaves pending as null when queue > 0 to preserve zero extra overhead
+  // Pending is never null: a null made consumers fall back to their own hard-coded tables,
+  // which is how a frozen "pending" floor survived in the operator widget (review/58 12.11).
   const defaultStats = await coordinator.stats(now);
-  assert.equal(defaultStats.ingress.by_purpose.find((r) => r.purpose === "chapter-agenda")?.pending, null);
+  assert.equal(defaultStats.ingress.by_purpose.find((r) => r.purpose === "chapter-agenda")?.pending, 2);
+  assert.equal(defaultStats.jobs.by_state.queued, 2);
 
-  // With includePending: true, pending count is deduplicated per lane
-  const pendingStats = await coordinator.stats(now, { includePending: true });
+  // Deduplicated per lane: two jobs, each indexed under one or two models, count as 2.
+  const pendingStats = await coordinator.stats(now);
   assert.equal(pendingStats.ingress.by_purpose.find((r) => r.purpose === "chapter-agenda")?.pending, 2);
 
   // model_aliases is present and maps upstream models
   assert.ok(typeof pendingStats.model_aliases === "object");
+});
+
+test("stats reports the queued row count, not a drifted scheduler counter", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100" });
+  const now = Date.now();
+  await coordinator.enqueueBatch([
+    laneModelJob("j-drift-1", "chapter-agenda", ["google/gemma-4-31b-it"]),
+  ]);
+  // Between hourly recounts the maintained counter can lag or lead the rows.
+  sql.exec("UPDATE scheduler SET queued_job_count = 9 WHERE id = 1");
+
+  const snap = await coordinator.stats(now);
+  assert.equal(snap.jobs.by_state.queued, 1);
+  assert.equal(snap.ingress.by_purpose.find((r) => r.purpose === "chapter-agenda")?.pending, 1);
+  const laneSum = snap.ingress.by_purpose.reduce((sum, row) => sum + (row.pending || 0), 0);
+  assert.equal(laneSum, snap.jobs.by_state.queued);
 });
 
 test("stats aggregates lane completed counts from packed usage cells and fallback", async () => {

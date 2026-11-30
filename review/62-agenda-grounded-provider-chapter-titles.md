@@ -684,3 +684,19 @@ The overlay PR builds §12 into production, with generation and serving both off
   with tests for the chain, transient failures, the resets and the locator check.
 - **Gate before serving.** Before `reference_chapter_overlays_enabled` is turned on, the §9 check
   of embedded versus sidecar titles in podcast apps must pass.
+
+### 2026-11-30 correction — GLM is named by its canonical model
+
+This lane listed GLM as `z-ai/glm-5.3-flash`, the NVIDIA route's own model key. That spelling only
+reached the NVIDIA leg because no other route used it; `nvidia_z_ai_glm_5_3_flash` lacked a
+`model_key`, so the compiler keyed it under that spelling while every other lane's
+`zai/glm-5.3-flash` list held only OrcaRouter and the stood-down BeatAPI legs. Giving the route
+`model_key: zai/glm-5.3-flash` (2026-11-30) makes the spelling an alias of the canonical model, so
+the lane now names `zai/glm-5.3-flash` directly, as every other lane does. The lane is still
+disabled (`provider_chapter_titles_enabled` false), so nothing has run on the widened route set.
+
+**Consequence when it is enabled.** A GLM fallback attempt may now be claimed on any GLM route, not
+only NVIDIA. Only NVIDIA carries the verified `reasoning_controls.low` (§11); OrcaRouter and the
+BeatAPI legs declare none, so a GLM attempt that lands there runs at its default reasoning, which
+§11 measured as minutes-long and, with default thinking on, ending in a 504. Re-run the §11
+measurement for those legs, or pin the attempt's route, before turning this lane on.

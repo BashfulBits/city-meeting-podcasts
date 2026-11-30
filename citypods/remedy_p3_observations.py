@@ -21,6 +21,10 @@ from citypods.remedy_policy import canonical_hash
 P3_OBSERVATION_PREFIX = "state/remedy/p3-observations/"
 P3_STAGES = frozenset({"initial", "adjudication"})
 P3_ROLES = frozenset({"sol", "glm_flash", "deepseek", "jev"})
+# The FROZEN schema-1 bindings. These describe records written before role plans were stamped
+# (schema_version 1) and are never updated: the adjudicator slot's model moved to Gemini
+# Decision 1 on 2026-11-30, but those stored JEV observations must still parse as what they were.
+# New records carry a role plan and are validated against `P3_ROLE_PLANS` instead.
 _ROLE_BINDINGS = {
     ("initial", "sol"): ("beatapi_gpt_6_1_sol_free", "openai/gpt-6.1-sol"),
     ("initial", "glm_flash"): (

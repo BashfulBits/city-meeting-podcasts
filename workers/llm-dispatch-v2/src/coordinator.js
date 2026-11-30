@@ -453,6 +453,20 @@ const CURRENT_SCHEMA_ADDED_COLUMNS = {
   ],
 };
 
+const DAY_MS = 86_400_000;
+
+/**
+ * How long after a provider's day reset a daily-class 429 is still read as the previous window's
+ * answer rather than as this day's exhaustion (see `own_rpd` in `authorizeRetry`). A request that
+ * was already in flight when the day rolled returns moments later carrying a `retry-after`
+ * computed against the window it just left; spending the new day on it blocks a shared pool for
+ * 24 h on zero usage.
+ */
+const DAY_ROLL_RETRY_GRACE_MS = 10 * 60_000;
+
+/** Queued rows one `_reconcileRetiredLaneModels` pass may examine (it runs hourly at most). */
+const RETIRED_LANE_SCAN_LIMIT = 500;
+
 const CURRENT_SCHEMA_OBJECTS = [
   ["index", "idx_jobs_state_updated_id"],
   ["index", "idx_jobs_queued_purpose"],
@@ -3617,15 +3631,20 @@ export class LLMSchedulerDO extends DurableObjectBase {
 
   /**
    * Return the recurring, payload-free scheduler snapshot used by producer workflows. Its SQL
-   * reads only bounded singleton/configuration state; it must remain safe to call before and
-   * after every LLM producer run, even when queued or retained job history is large.
+   * reads bounded singleton/configuration state plus one covering index scan of the queued jobs;
+   * it must remain safe to call before and after every LLM producer run even when retained job
+   * history is large, and its cost is bounded by live queue depth rather than history.
    *
-   * When `includePending` is requested (e.g. `GET /v2/stats?pending=1` or `?lanes=1`),
-   * deduplicated queued job counts per lane are computed using the partial covering index
-   * `idx_jobs_queued_purpose` and cached in memory (TTL 15s) to avoid repeating the query
-   * across rapid polls or tick cycles. If total queue count is zero, the query is skipped.
+   * Per-lane pending counts come from the queued rows themselves: one grouped read over the
+   * partial covering index `idx_jobs_queued_purpose`, cached in memory (TTL 15s) so rapid polls
+   * and repeated stats probes share a single bounded index scan. The query is skipped when the
+   * queue is empty. It is always computed, never gated behind a query parameter, because a null
+   * `pending` makes consumers fall back to their own hard-coded tables (review/58 §12.11): that is
+   * how retired lanes and a frozen "pending" floor outlived the Worker's real queue. The total
+   * (`jobs.by_state.queued`) is the same row sum whenever it was read, so a consumer's total always
+   * equals its lane sum even if the maintained counter drifted since the last hourly recount.
    */
-  async stats(now, { includePending = false } = {}) {
+  async stats(now) {
     const sql = this._getSql();
     return this._transactionSync(() => {
       this._ensureQueuedJobCounter();
@@ -3702,17 +3721,25 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
       }
 
-      // Deduplicated pending jobs per lane: only computed when explicitly requested
-      // (includePending: true via ?pending=1 or ?lanes=1) and only when queued jobs exist.
-      // Uses the partial index idx_jobs_queued_purpose and in-memory TTL cache (15s)
-      // to avoid query overhead during routine cron/producer ticks.
+      // Deduplicated pending jobs per lane, read from the queued rows whenever any exist. Uses the
+      // partial index idx_jobs_queued_purpose and an in-memory TTL cache (15s) so a burst of stats
+      // probes pays for one index scan, and a drifted counter never overrides the real rows.
       const queuedCount = Number(scheduler.queued_job_count) || 0;
       const pendingByPurpose = new Map();
-      if (includePending && queuedCount > 0) {
-        if (this._cachedPendingByPurpose && (now - (this._lastPendingAt || 0) < 15_000)) {
+      let pendingComplete = false;
+      if (queuedCount > 0) {
+        // Reuse a previous read only while the queue counter is unchanged: any enqueue, claim,
+        // completion or failure moves it, so a 15 s TTL alone would let a widget show a count the
+        // queue has already left behind.
+        if (
+          this._cachedPendingByPurpose &&
+          this._cachedPendingCount === queuedCount &&
+          now - (this._lastPendingAt || 0) < 15_000
+        ) {
           for (const [p, c] of this._cachedPendingByPurpose.entries()) {
             pendingByPurpose.set(p, c);
           }
+          pendingComplete = true;
         } else {
           try {
             for (const row of sql.exec(
@@ -3721,12 +3748,17 @@ export class LLMSchedulerDO extends DurableObjectBase {
               pendingByPurpose.set(row.purpose, Number(row.pending) || 0);
             }
             this._cachedPendingByPurpose = new Map(pendingByPurpose);
+            this._cachedPendingCount = queuedCount;
             this._lastPendingAt = now;
+            pendingComplete = true;
           } catch {
             // Table or index may be missing in lightweight mock storage
           }
         }
       }
+      const queuedRows = pendingComplete
+        ? [...pendingByPurpose.values()].reduce((sum, count) => sum + count, 0)
+        : queuedCount;
 
       const allPurposes = new Set([
         ...ingressPurposes.map((r) => r.purpose),
@@ -3750,7 +3782,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const ingested = Number(row?.jobs_ingested) || 0;
         const writeUnits = Number(row?.write_units) || 0;
         const completed = completedByPurpose.get(p) || 0;
-        const pending = includePending ? (pendingByPurpose.get(p) || 0) : (queuedCount === 0 ? 0 : null);
+        const pending = pendingByPurpose.get(p) || 0;
         // Share of the reservation spent, from the units admission actually charged (3 + models
         // per job, which can differ from the planned `write_units_per_job`); over 100% = borrowing.
         const reservedUnits = Number(quotaInfo?.reserved_write_units) || 0;
@@ -3780,7 +3812,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
 
       return {
         now,
-        jobs: { by_state: { queued: scheduler.queued_job_count || 0 } },
+        jobs: { by_state: { queued: queuedRows } },
         bundles: {
           active: activeBundles.length,
           active_call_count: activeCalls,
@@ -5447,6 +5479,59 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * Between passes only the existing sentinel is checked, catching impossible new/requeued work.
    * The keyset and sentinel queries each read at most the existing per-tick ceiling. SQL cursors
    * are consumed synchronously; all mutations and progress ride on lifecycle accounting. */
+  /**
+   * Retire queued jobs whose own lane no longer declares any of the models the job asks for.
+   *
+   * Ingress already rejects such a row (`_modelsOutsideLane`); one stamped before the lane dropped
+   * its model stays queued forever because the model still has live catalog routes, so
+   * `_reconcileUnroutableJobs` correctly leaves it alone while no claim may spend that lane's
+   * budget on it. Failing it lets the producer rebuild the work under the lane's current models
+   * (2026-11-30: 26 judge:sibling Gemma jobs, a model that lane dropped on 2026-11-13).
+   *
+   * Bounded: at most once an hour and one page of queued rows per pass, so routine claim ticks do
+   * not pay for a queue scan.
+   */
+  _reconcileRetiredLaneModels(sql, now, digest) {
+    if (this._retiredLaneSweepAt && now - this._retiredLaneSweepAt < 3_600_000) return 0;
+    this._retiredLaneSweepAt = now;
+    const reservations = this._ingressPurposeReservations();
+    const dispatchLimits = this._dispatchLimits();
+    const rows = [...sql.exec(
+      `SELECT id, purpose, policy_json, queue_models, priority, created_at
+         FROM jobs WHERE state = 'queued' LIMIT ?`,
+      RETIRED_LANE_SCAN_LIMIT
+    )];
+    let failed = 0;
+    for (const job of rows) {
+      const declared = reservations?.[job.purpose];
+      const declaredModels = [
+        ...(Array.isArray(declared?.models) ? declared.models : []),
+        ...(Array.isArray(declared?.backup_models) ? declared.backup_models : []),
+      ].filter((model) => typeof model === "string" && model.trim() !== "");
+      if (declaredModels.length === 0) continue;
+      const allowed = new Set(
+        declaredModels.map((model) => canonicalModelName(model.trim(), dispatchLimits))
+      );
+      const requested = modelsForJob(job, jobPolicy(job), dispatchLimits);
+      if (requested.length === 0) continue;
+      if (requested.some((model) => allowed.has(canonicalModelName(model, dispatchLimits)))) {
+        continue;
+      }
+      // Read as 'queued' in this same transaction, so the transition is safe unconditionally.
+      sql.exec(
+        `UPDATE jobs SET state='failed', terminal_reason='retired_lane_model',
+         terminal_catalog_digest=?, updated_at=? WHERE id=? AND state='queued'`,
+        digest, now, job.id
+      );
+      this._unindexQueuedJob(job);
+      failed += 1;
+    }
+    if (failed > 0) {
+      console.warn(JSON.stringify({ event: "claim_failed_retired_lane_jobs", failed }));
+    }
+    return failed;
+  }
+
   _reconcileUnroutableJobs(sql, now, dispatchLimits, digest, rowStop = this._enqueueRowStop()) {
     const limit = this._maxUnroutableReconcilePerTick();
     this._drainRowCount();
@@ -6318,6 +6403,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         orphan_bundles_reaped: 0,
         drained_jobs: 0,
         oversize_failed_jobs: 0,
+        retired_lane_model_failed_jobs: 0,
         unroutable_reindexed: 0,
         unroutable_failed: 0,
         in_flight_calls: 0,
@@ -6569,6 +6655,18 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // id from `model_routes_map` entirely, and a size-fit check run against that filtered map
       // would misread a route that is merely cooling down as structurally too small, permanently
       // failing a job that only needed to wait -- the exact bug this whole sweep exists to fix.
+      // A job whose lane dropped its model is stranded the same way, only outside
+      // `__unroutable__`: the model still has live catalog routes, so the sweep below leaves it
+      // alone, while admission would reject the row today. Retire it so the producer rebuilds the
+      // work under the lane's current models (2026-11-30: 26 judge:sibling Gemma jobs).
+      if (rowsToday < this._enqueueRowStop()) {
+        const retiredLaneModels = this._reconcileRetiredLaneModels(
+          sql, now, structuralDigest
+        );
+        diagnostics.retired_lane_model_failed_jobs = retiredLaneModels;
+        reapedToQueued -= retiredLaneModels;
+      }
+
       if (rowsToday < this._enqueueRowStop()) {
         const { reindexed, failed } = this._reconcileUnroutableJobs(
           sql,
@@ -7303,6 +7401,24 @@ export class LLMSchedulerDO extends DurableObjectBase {
           const tz = routeResetTimezone(route);
           const dayKey = zonedDateKey(now, tz);
           const midnightMs = nextZonedMidnightMs(now, tz);
+          const retryMs = Math.max(0, Number(retryAfterSeconds) || 0) * 1000;
+          // A daily 429 that lands moments after the reset is the PREVIOUS window's answer: the
+          // request was already in flight when the day rolled, and the provider computed
+          // `retry-after` against the window it had just closed. Raising the pool counter to its
+          // limit there blocks every sibling route for a full day on zero real usage (2026-11-30:
+          // OrcaRouter answered at 00:00:00.5 UTC and `rpd_count` became 800 for the new day with
+          // 12 claims run). Inside the grace window honour the provider's own retry target, capped,
+          // and leave the day's ledger alone so the pool stays usable; a 429 later in the day still
+          // spends it.
+          if (midnightMs - now > DAY_MS - DAY_ROLL_RETRY_GRACE_MS) {
+            this._updateRoute(routeId, {
+              last_provider_status: 429,
+              last_failure_class: failureClass,
+              maxBlockedUntil: now + Math.min(retryMs || DAY_ROLL_RETRY_GRACE_MS,
+                DAY_ROLL_RETRY_GRACE_MS),
+            });
+            return { authorized: false, retry_not_before: null };
+          }
           this._updateRoute(routeId, {
             rpd_count: rpd, rpd_day_key: dayKey, last_provider_status: 429,
             last_failure_class: failureClass, maxBlockedUntil: midnightMs,

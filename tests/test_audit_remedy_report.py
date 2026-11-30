@@ -87,7 +87,7 @@ def test_report_renders_manual_issue_only_for_failed_consensus():
         "openai/gpt-6.1-sol",
         "zai/glm-5.3-flash",
         "deepseek/deepseek-v4.1-flash",
-        "typesafe/jev-1.13",
+        "gemini/gemini-decision-1",
     }
     held = build_p3_report(item, admitted_models=models)
     assert held["decision"]["disposition"] == "policy_hold"
@@ -97,8 +97,8 @@ def test_report_renders_manual_issue_only_for_failed_consensus():
         "deepseek": vote(
             "beatapi_deepseek_v4_1_flash_free", feed="test-city-library-board", digest="c"
         ).model_dump(mode="json"),
-        "jev_route_id": "beatapi_jev_1_13_free",
-        "jev_upstream_model": "model/jev",
+        "jev_route_id": "gemini_decision_1_primary",
+        "jev_upstream_model": "gemini-decision-1",
         "evidence_hash": EVIDENCE_HASH,
         "policy_hash": POLICY_HASH,
         "response_hash": "d" * 64,
@@ -142,8 +142,8 @@ def test_input_rejects_initial_vote_binding_mismatch():
 def test_input_rejects_adjudication_binding_mismatch():
     adjudication = {
         "deepseek": vote("beatapi_deepseek_v4_1_flash_free").model_dump(mode="json"),
-        "jev_route_id": "beatapi_jev_1_13_free",
-        "jev_upstream_model": "model/jev",
+        "jev_route_id": "gemini_decision_1_primary",
+        "jev_upstream_model": "gemini-decision-1",
         "evidence_hash": "1" * 64,
         "policy_hash": POLICY_HASH,
         "response_hash": "d" * 64,
@@ -158,8 +158,8 @@ def test_input_rejects_nested_deepseek_vote_binding_mismatch():
     deepseek = vote("beatapi_deepseek_v4_1_flash_free").model_copy(update={"policy_hash": "1" * 64})
     adjudication = {
         "deepseek": deepseek.model_dump(mode="json"),
-        "jev_route_id": "beatapi_jev_1_13_free",
-        "jev_upstream_model": "model/jev",
+        "jev_route_id": "gemini_decision_1_primary",
+        "jev_upstream_model": "gemini-decision-1",
         "evidence_hash": EVIDENCE_HASH,
         "policy_hash": POLICY_HASH,
         "response_hash": "d" * 64,

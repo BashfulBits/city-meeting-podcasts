@@ -2556,8 +2556,8 @@
       "ai_gateway_chat_path": null,
       "chat_path": null,
       "yields_to": null,
-      "structured_output_method": "json_object",
-      "structured_output_response_format": "json_object",
+      "structured_output_method": "prompt_only",
+      "structured_output_response_format": "none",
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
@@ -2652,8 +2652,8 @@
       "ai_gateway_chat_path": null,
       "chat_path": null,
       "yields_to": null,
-      "structured_output_method": "json_object",
-      "structured_output_response_format": "json_object",
+      "structured_output_method": "prompt_only",
+      "structured_output_response_format": "none",
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
@@ -3143,7 +3143,7 @@
       "route_id": "nvidia_z_ai_glm_5_3_flash",
       "stream_response": null,
       "ai_gateway_max_attempts": null,
-      "model": "z-ai/glm-5.3-flash",
+      "model": "zai/glm-5.3-flash",
       "provider": "nvidia",
       "upstream_model": "z-ai/glm-5.3-flash",
       "input_context_limit": 501688,
@@ -3460,7 +3460,8 @@
     "zai/glm-5.3-flash": [
       "orcarouter_zai_glm_5_3_flash_free",
       "beatapi_secondary_glm_5_3_flash_free",
-      "beatapi_glm_5_3_flash_free"
+      "beatapi_glm_5_3_flash_free",
+      "nvidia_z_ai_glm_5_3_flash"
     ],
     "gemini/gemini-3.8-flash-free": [
       "beatapi_gemini_3_8_flash_free"
@@ -3509,9 +3510,6 @@
       "openrouter_inclusionai_ling_3_2_flash_free",
       "kilo_inclusionai_ling_3_2_flash_free"
     ],
-    "z-ai/glm-5.3-flash": [
-      "nvidia_z_ai_glm_5_3_flash"
-    ],
     "stepfun-ai/step-5-preview": [
       "nvidia_stepfun_ai_step_5_preview"
     ],
@@ -3540,6 +3538,7 @@
     "beatapi/glm-5.3-flash": "zai/glm-5.3-flash",
     "beatapi/jev-1.13": "typesafe/jev-1.13",
     "beatapi/minimax-m3.1-flash": "minimax/minimax-m3.1-flash",
+    "z-ai/glm-5.3-flash": "zai/glm-5.3-flash",
     "openrouter/nvidia/nemotron-3-super-120b-a12b:free": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "nvidia/nemotron-3-super-120b-a12b": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "nvidia/nemotron-3.5-super-vl:free": "openrouter/nvidia/nemotron-3.5-super-vl:free",
@@ -3626,8 +3625,7 @@
     "kilo/particle-ai/particle-1:free": "particle-ai/particle-1",
     "inclusionai/ling-3.2-flash:free": "inclusionai/ling-3.2-flash",
     "openrouter/inclusionai/ling-3.2-flash:free": "inclusionai/ling-3.2-flash",
-    "z-ai/glm-5.3-flash": "z-ai/glm-5.3-flash",
-    "nvidia/z-ai/glm-5.3-flash": "z-ai/glm-5.3-flash",
+    "nvidia/z-ai/glm-5.3-flash": "zai/glm-5.3-flash",
     "kilo/inclusionai/ling-3.2-flash:free": "inclusionai/ling-3.2-flash",
     "stepfun-ai/step-5-preview": "stepfun-ai/step-5-preview",
     "nvidia/stepfun-ai/step-5-preview": "stepfun-ai/step-5-preview",

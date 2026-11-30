@@ -1406,7 +1406,7 @@ def test_p3_initial_disagreement_holds_without_adjudication_then_uses_exact_agre
     votes = p3_votes(glm_feeds=["test-city-library-board"])
     admitted = {_m(vote.route_id) for vote in votes} | {
         "deepseek/deepseek-v4.1-flash",
-        "typesafe/jev-1.13",
+        "gemini/gemini-decision-1",
     }
     validators = {_m(vote.route_id): True for vote in votes}
     common = dict(
@@ -1424,8 +1424,8 @@ def test_p3_initial_disagreement_holds_without_adjudication_then_uses_exact_agre
         deepseek=p3_vote(
             "beatapi_deepseek_v4_1_flash_free", target_feeds=["test-city-library-board"]
         ),
-        jev_route_id="beatapi_jev_1_13_free",
-        jev_upstream_model="jev-1.13-free",
+        jev_route_id="gemini_decision_1_primary",
+        jev_upstream_model="gemini-decision-1",
         evidence_hash="e" * 64,
         policy_hash="f" * 64,
         response_hash="b" * 64,
@@ -1446,7 +1446,7 @@ def test_p3_adjudication_mismatch_or_abstention_becomes_manual_issue():
     votes = p3_votes(glm_feeds=["test-city-library-board"])
     admitted = {_m(vote.route_id) for vote in votes} | {
         "deepseek/deepseek-v4.1-flash",
-        "typesafe/jev-1.13",
+        "gemini/gemini-decision-1",
     }
     common = dict(
         finding_id="finding-1",
@@ -1458,8 +1458,8 @@ def test_p3_adjudication_mismatch_or_abstention_becomes_manual_issue():
     )
     abstain = P3Adjudication(
         deepseek=None,
-        jev_route_id="beatapi_jev_1_13_free",
-        jev_upstream_model="jev-1.13-free",
+        jev_route_id="gemini_decision_1_primary",
+        jev_upstream_model="gemini-decision-1",
         evidence_hash="e" * 64,
         policy_hash="f" * 64,
         response_hash="b" * 64,
