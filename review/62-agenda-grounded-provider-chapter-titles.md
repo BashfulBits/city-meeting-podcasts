@@ -752,3 +752,23 @@ storage keys and GC; (d) backfill plus the sync audit; (e) enable. The remaining
 `reference_chapter_overlays_enabled` gate (sidecar) is now satisfied by app evidence for the
 embedded path; Overcast, Apple Podcasts, Pocket Casts and Podverse results go in a table here as
 they are collected.
+
+### 13.1 Chapter-art spike result (2026-11-30)
+
+- **Method.** [ChapterForge](https://github.com/tillt/ChapterForge) (MIT, C++, CMake; commit
+  `a668a2c1`) wrote an M4A with the original AAC packets (stream-copy hashes identical), a chapter
+  title track, a chapter image track (JPEG, one per chapter) and a cover. ffprobe reads the
+  chapters. No audio re-encode. Our own muxer remains the alternative if vendoring a single-maintainer
+  C++ tool is rejected.
+- **Overcast shows the embedded chapter art.** Maintainer test, 2026-11-30.
+- **Changing art inside one displayed chapter.** The image track is one image per chapter entry, so
+  extra art means an extra chapter entry. Test episodes (art every 15 s over three titled items):
+  extra entries with an **empty title** are not shown in Overcast's chapter index, and the art
+  still changes (episode 3). Entries titled with a **single space** show as fake image-only chapters
+  (episode 4). **Decision: art-only chapters use an empty title.**
+- **Open.** Apple Podcasts did not accept the test feed; the GitHub release host serves
+  `application/octet-stream` with `Content-Disposition: attachment` and a redirect, so that is not
+  yet attributable to the audio or the feed. Pocket Casts and Podverse results are not reported.
+  Embedded images for slides (review/61) therefore map to empty-title chapter entries, and the
+  sync audit (requirement 6) must treat empty-title entries as art-only rather than as missing
+  titles.
