@@ -179,3 +179,57 @@ def test_invalid_part_is_discarded_once_then_blocks(tmp_path, monkeypatch):
     assert look_up_deferred(storage, recipes[1]) is not None  # siblings untouched
     assert ep.generated_agenda_candidates["locator_split_retries"] == 1
     assert ep.generated_agenda_candidates.get("locator_status") != "completed"
+
+
+def test_merged_result_storage_failure_is_an_episode_error_not_a_crash(tmp_path, monkeypatch):
+    import citypods.chapter_locator_split_stage as split_stage
+
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    recipes, ctx2, backend = _complete_all_parts(
+        storage, ep, ctx, answers={0: _anchor_json(0, "u00003")}
+    )
+
+    def boom(*args, **kwargs):
+        raise OSError("upload failed")
+
+    monkeypatch.setattr(split_stage, "merged_result_job", boom)
+    stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx2)
+    assert any("recording merged result" in e for e in stats.errors)
+    assert ep.generated_agenda_candidates.get("locator_status") != "completed"
+
+
+def test_provider_chapter_exclusion_cancels_queued_split_parts(tmp_path, monkeypatch):
+    from citypods.compute.llm_deferred import write_deferred
+    from citypods.stages import _cancel_chapter_fallbacks
+
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    for i in range(2):
+        write_deferred(
+            storage,
+            f"part{i}",
+            JobHandle(
+                task="agenda-chapter-locate", ref=f"ref{i}", recipe_hash=f"part{i}", backend="fake"
+            ),
+        )
+
+    class Canceller:
+        def __init__(self):
+            self.refs = None
+
+        def cancel_batch(self, refs):
+            self.refs = list(refs)
+            return {"cancelled": list(refs)}
+
+    canceller = Canceller()
+    ctx.chapter_llm_backend = canceller
+
+    class Stats:
+        errors: list = []
+
+    _cancel_chapter_fallbacks(
+        ctx, Stats(), [{"locator_split": {"part_recipes": ["part0", "part1"]}}]
+    )
+    assert canceller.refs == ["ref0", "ref1"]
+    from citypods.compute.llm_deferred import look_up_deferred
+
+    assert look_up_deferred(storage, "part0") is None

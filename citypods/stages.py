@@ -9300,6 +9300,24 @@ def _cancel_chapter_fallbacks(ctx, stats: StageStats, states: list[dict]) -> Non
         for recipe_key, ref_key in (("recipe", "job_ref"), ("locator_recipe", "locator_job_ref"))
         if isinstance(state.get(recipe_key), str) and isinstance(state.get(ref_key), str)
     ]
+    # Split locator parts (GH#2651) are recorded by recipe only; resolve each to its submitted
+    # handle so a provider-chapter exclusion cancels them with the single-job fallbacks.
+    from citypods.compute.base import JobHandle
+    from citypods.compute.llm_deferred import look_up_deferred
+
+    for state in states:
+        split = state.get("locator_split")
+        recipes = split.get("part_recipes") if isinstance(split, dict) else None
+        for recipe in recipes if isinstance(recipes, list) else ():
+            if not isinstance(recipe, str):
+                continue
+            try:
+                handle = look_up_deferred(ctx.storage, recipe)
+            except Exception as exc:  # noqa: BLE001 -- exclusion must still prevent new work
+                stats.errors.append(f"split part lookup: {exc}")
+                continue
+            if isinstance(handle, JobHandle) and handle.ref and handle.deferred_request is None:
+                candidates.append((recipe, handle.ref))
     refs = [ref for _recipe, ref in candidates]
     cancelled_refs: set[str] = set()
     cancel = getattr(_chapter_llm_backend(ctx), "cancel_batch", None)
@@ -10656,7 +10674,12 @@ def _drive_locator_split(
         ep.generated_agenda_candidates = {**raw_agenda, "locator_split_retries": retries + 1}
         work.defer("errored")
         return None
-    merged_job = merged_result_job(plan, merge.merged, ctx.storage)
+    try:
+        merged_job = merged_result_job(plan, merge.merged, ctx.storage)
+    except Exception as store_error:  # noqa: BLE001 -- a storage failure must not abort the pass
+        stats.errors.append(f"{uid}: chapter locator split: recording merged result: {store_error}")
+        work.defer("errored")
+        return None
     if merged_job is None:
         work.defer("errored")
         stats.errors.append(f"{uid}: chapter locator split: merged result was not recorded")
