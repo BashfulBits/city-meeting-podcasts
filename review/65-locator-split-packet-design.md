@@ -1,7 +1,8 @@
 # 65 — Split scheme for chapter-locator packets above the largest route's input capacity
 
-Status: **design for maintainer decision (L2).** No source change, no live provider call, no quota
-spend. Issue: [GH#2651](https://github.com/BashfulBits/city-meeting-podcasts/issues/2651).
+Status: **design approved 2026-11-29 (L2); implementation step 1 in progress** (PR 1: pure split/merge
+functions, recount script, default-off recipe key; see section 11). No live provider call, no quota
+spend; the section 8 evaluation is NOT approved. Issue: [GH#2651](https://github.com/BashfulBits/city-meeting-podcasts/issues/2651).
 Parent: [review/58](58-llm-pipeline-throughput-balance.md) section 10 decision 2 (WP8/WP8a).
 Evidence base: `evals/chapter-locator/manual-review-v2/README.md`,
 `evals/chapter-locator/results/2026-09-27-chunking-development.json`, and the code read for this
@@ -41,12 +42,23 @@ So at most 7 and at least 1 of the 716 packets (0.1% to 1.0%) remain over the ca
 (0 to 6) are now submitted as a single call and are unscored (accuracy above 191,294 is unmeasured;
 2 of 5 WP8a probe answers above it were structurally invalid).
 
-Running the recount is a read-only job for the maintainer (or the implementation PR): build
-`build_production_locator_request` over the pending set with the cap monkeypatched to infinity and
-histogram `input_tokens` at 191,294 / 650,738 / 2x and 3x the cap. I recommend that PR 1 of the
-implementation adds that as a script, because the split count per packet depends on it. Population
-note: a growing archive adds meetings continuously, so the true steady-state need is a handful of
-meetings, not a lane-sized workload; this design is sized for that.
+**Recount tool (shipped in PR 1):** `scripts/locator_split_recount.py` builds the same request the
+producer builds (`_locator_messages` + `estimate_tokens`, no cap check) for every pending episode in
+a synced state tree, reading transcripts only from public CDN objects through the SSRF-gated
+`citypods.http.make_session`, and prints the band histogram (<= 191,294; to the route cap; 2x; 3x;
+beyond), the exact over-cap count and sizes, and lower-bound part counts. It needs the state tree
+(`sources/*/episodes.json`, which carries the accepted agenda items) and the public CDN base URL;
+neither is in the repo or reachable without the maintainer's environment, so **the counts above are
+still the offline estimate**. Maintainer run:
+
+```text
+python scripts/locator_split_recount.py --state-dir <synced state> --cdn-base-url <public CDN URL> \
+    --cache-dir <scratch> --out recount.json
+```
+
+Record the exact over-cap count and bands here when it has run. Population note: a growing archive
+adds meetings continuously, so the true steady-state need is a handful of meetings, not a
+lane-sized workload; this design is sized for that.
 
 ## 3. How to split: time windows, with overlap
 
@@ -194,10 +206,16 @@ result. **Do not bump it for this change.** Instead:
   meetings, not the catalog). Whether to redo is a maintainer decision per section 8's finding; review/58 section
   12.3 already established that stale-recipe locator episodes are metadata, not automatic work, so
   this is an opt-in clear, not a backfill.
-- **Unverified in this review:** how part jobs are indexed in the Worker queue and in
-  `look_up_deferred(recipe)` (`citypods/stages.py` around line 1503) and the `policy_held` work state
-  was not read in depth. PR 1 must confirm that multiple jobs per episode are expressible (they are
-  keyed by recipe hash today) before locking the PR plan, per AGENTS.md "stop and ask".
+- **Queue check (done in PR 1, 2026-11-29): multiple jobs per episode are expressible.** The
+  deferred registry keys a job by recipe hash alone (`deferred_key(recipe_hash)` in
+  `citypods/compute/llm_deferred.py`, read by `look_up_deferred`), and the Worker keys rows by an
+  idempotency key derived from the recipe (`workers/llm-dispatch-v2/src/coordinator.js`: same
+  recipe, different content supersedes; different recipe is a separate row). Neither indexes by
+  episode, and other tasks already submit many jobs per episode. So part jobs need no queue or
+  Worker change. What is single-recipe today is the **stage's episode bookkeeping**
+  (`chapter-locator` in `citypods/stages.py` stores one `locator_*` recipe/status per episode and
+  reuses on `policy_fingerprint`): PR 4 (producer wiring) must track a list of part recipes plus
+  the merge recipe there. Not a blocker for PR 1, which is pure functions.
 
 ## 8. Accuracy method and pass bar
 
@@ -283,11 +301,14 @@ Open questions for the maintainer:
 5. Confirm the recount: the maintainer-side script in section 2 is needed to turn the 0 to 6 unknown
    into a number.
 
-## 11. Implementation sequence (not started)
+## 11. Implementation sequence
 
-1. Recount script (read-only) and the Worker/queue check in section 7; stop and ask if multiple jobs
-   per episode are not expressible.
-2. Pure-function module: window builder, part prompt, merge, with unit tests on synthetic
-   anchors (duplicates, conflicts, seam, ordering, out-of-window unit rejected).
+1. **Done (PR 1, Refs #2651):** recount script (read-only; maintainer run pending) and the
+   Worker/queue check in section 7 (multiple jobs per episode are expressible).
+2. **Done (PR 1):** pure-function module `citypods/chapter_locator_split.py` (window builder, part
+   prompt, merge, default-off `CITYPODS_LOCATOR_SPLIT`) with unit tests on synthetic anchors
+   (duplicates, conflicts, seam, ordering, out-of-window unit rejected), and the `split` recipe key
+   on `build_locator_job` (`split_window=None` default, unused by any stage; unsplit hashes and
+   `LOCATOR_ROUTING_VERSION` unchanged).
 3. Evaluation harness arms S2/S3 and the scored report (section 8).
 4. Producer wiring behind a default-off setting, then enable after the pass bar.

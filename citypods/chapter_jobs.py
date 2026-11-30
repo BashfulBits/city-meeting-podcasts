@@ -23,6 +23,11 @@ from citypods.chapter_locator import (
     build_production_locator_request,
     validate_locator_response_partial,
 )
+from citypods.chapter_locator_split import (
+    SplitWindow,
+    build_split_part_request,
+    split_recipe_part,
+)
 from citypods.chapter_titles import (
     AGENDA_BACKUP_AFTER_ATTEMPTS,
     AGENDA_BACKUP_MODELS,
@@ -303,7 +308,12 @@ def build_locator_job(
     units: Sequence[LocatorUnit],
     unit_annotations: Mapping[str, Mapping[str, Any]] | None = None,
     retry_hint: str | None = None,
+    split_window: SplitWindow | None = None,
+    split_part_budget: int | None = None,
 ) -> InferenceJob:
+    """Build one locator job. ``split_window`` (GH#2651, default None and unused by any stage)
+    makes it one part of a time-window split: the request carries only that window's units, and
+    ONLY then does ``recipe_parts`` gain a ``split`` key, so unsplit recipes are byte-identical."""
     locator_items = [
         LocatorAgendaItem(
             index=item.index,
@@ -315,9 +325,18 @@ def build_locator_job(
         for item in agenda.items
         if item.status == "accepted"
     ]
-    request = build_production_locator_request(
-        locator_items, units, unit_annotations=unit_annotations, retry_hint=retry_hint
-    )
+    if split_window is None:
+        request = build_production_locator_request(
+            locator_items, units, unit_annotations=unit_annotations, retry_hint=retry_hint
+        )
+    else:
+        request = build_split_part_request(
+            locator_items,
+            units,
+            split_window,
+            unit_annotations=unit_annotations,
+            retry_hint=retry_hint,
+        )
     messages = list(request.messages)
     hint_mode = "none" if not unit_annotations else "research"
     recipe_parts: dict[str, Any] = {
@@ -334,6 +353,12 @@ def build_locator_job(
     }
     if unit_annotations:
         recipe_parts["unit_annotations"] = {k: dict(v) for k, v in unit_annotations.items()}
+    if split_window is not None:
+        if split_part_budget is None:
+            raise ValueError("split_part_budget is required with split_window")
+        recipe_parts["split"] = split_recipe_part(
+            split_window, part_budget_tokens=split_part_budget
+        )
     recipe = recipe_hash(**recipe_parts)
     from citypods.chapter_locator import LOCATOR_CONTRACT, ensure_locator_contract
 
