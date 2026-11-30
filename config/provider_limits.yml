@@ -110,6 +110,8 @@ model_routing:
     - gemini/gemini-3.6-flash
     - gemini/gemini-3.8-flash
     - gemini/gemini-3.5-flash
+  deepseek/deepseek-v4-flash:
+    - deepseek/deepseek-v4.1-flash
 
 
 # `api_base`/`chat_path` are the OpenAI-shaped upstream every account of that provider is called

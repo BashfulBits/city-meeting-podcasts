@@ -488,6 +488,26 @@ test("the eligibility filter and the pacing check share one size gate", async ()
       if (paced !== null) assert.equal(fits, true, `size ${size}: pacing admits but the filter refuses`);
     }
   }
+  // Admission against input_context_limit uses admitRatio, not the conservative TPM inputRatio
+  // (e.g. MiniMax 1M window where effective inputRatio=1.88 exceeds 1M while admitRatio=1.595 fits).
+  const minimax = {
+    provider: "nvidia",
+    rpm: 1,
+    concurrency: 1,
+    input_context_limit: 1_048_576,
+    hard_input_ceiling: 1_034_675,
+    output_context_limit: 12_800,
+    input_token_ratio: 1.59,
+  };
+  assert.equal(
+    routeFitsContext(minimax, 600_000, 6_144, {
+      inputRatio: 1.88,
+      admitRatio: 1.595,
+      route: minimax,
+      now,
+    }),
+    true
+  );
 });
 
 test("quota exclusions preserve model, physical pin, paid and context restrictions", () => {

@@ -89,8 +89,11 @@ export function routeFitsContext(route, inputTokens, outputTokens, sizing = null
   const inputRatio = Number.isFinite(sizing?.inputRatio)
     ? sizing.inputRatio
     : routeInputTokenRatio(route);
+  const admit = Number.isFinite(sizing?.admitRatio)
+    ? Math.min(sizing.admitRatio, inputRatio)
+    : inputRatio;
   const rawEstimate = inputTokens;
-  inputTokens = scaledInputTokens(inputTokens, inputRatio);
+  inputTokens = scaledInputTokens(inputTokens, admit);
   const contextLimit = route.input_context_limit || 32768;
   const outputLimit = route.output_context_limit || 1024;
   // Tolerant here: this coarse filter only decides which routes a claim may consider. Whether
