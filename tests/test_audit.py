@@ -1276,3 +1276,86 @@ def test_check_agenda_quality_ignores_agendas_the_publisher_never_published():
     finding = check_agenda_quality("council", records, body="City Council")
     assert finding is not None
     assert "1 of 1" in finding.message
+
+
+# --- #2782: false "disjoint" rosters ----------------------------------------------------------
+
+
+def test_roster_quality_matches_one_member_across_name_forms():
+    """ "Robert N. Cluck", "R. Cluck" and a presider cue's bare "Cluck" are one person."""
+    records = {
+        "u1": _roster_record("parsed", uid_date="2026-01-01", members=["Robert N. Cluck", "Ann"]),
+        "u2": _roster_record("parsed", uid_date="2026-02-01", members=["R. Cluck"]),
+        "u3": _roster_record("parsed", uid_date="2026-03-01", members=["Cluck"]),
+    }
+    assert check_roster_quality("council", records, body="City Council") is None
+
+
+def test_roster_quality_compares_each_body_of_a_combined_feed_with_itself():
+    """A combined feed's first Library Board roster is not disjoint from its Council's."""
+    records = {
+        "u1": _roster_record("parsed", uid_date="2026-01-01", members=["Jane Doe"]),
+        "u2": _roster_record(
+            "parsed", body="Library Board", uid_date="2026-02-01", members=["Liz Reader"]
+        ),
+        "u3": _roster_record(
+            "parsed",
+            body="Library Board on 2026-03-01 1:00 PM",
+            uid_date="2026-03-01",
+            members=["Liz Reader"],
+        ),
+        "u4": _roster_record(
+            "parsed", body="Library Board", uid_date="2026-04-01", members=["Wrong One"]
+        ),
+    }
+    finding = check_roster_quality("city", records)
+    assert finding is not None
+    assert finding.message.startswith("1 roster(s)")
+    assert "uid=u4" in finding.message
+
+
+def test_roster_quality_treats_a_per_body_feeds_session_labels_as_one_body():
+    """ "Evening Meeting" and "Afternoon Council" are both sessions of the feed's own body."""
+    records = {
+        "u1": _roster_record(
+            "parsed", body="Afternoon Council", uid_date="2026-01-01", members=["Jane Doe"]
+        ),
+        "u2": _roster_record(
+            "parsed", body="Evening Council", uid_date="2026-02-01", members=["Wrong One"]
+        ),
+    }
+    assert check_roster_quality("council", records, body="Council") is not None
+
+
+def test_roster_quality_does_not_compare_across_an_archive_gap():
+    """Minutes nine years apart share nobody because the body turned over, not because either
+    parse read the wrong text."""
+    records = {
+        "u1": _roster_record("parsed", uid_date="2017-02-07", members=["Old Member"]),
+        "u2": _roster_record("parsed", uid_date="2026-05-05", members=["New Member"]),
+    }
+    assert check_roster_quality("council", records, body="City Council") is None
+
+
+def test_roster_quality_skips_joint_meetings():
+    """A joint meeting's roster lists the other body's members; it is not this body's baseline
+    nor evidence against it."""
+    records = {
+        "u1": _roster_record("parsed", uid_date="2026-01-01", members=["Jane Doe"]),
+        "u2": _roster_record(
+            "parsed",
+            body="City Council (JOINT MEETING WITH THE PUBLIC UTILITIES BOARD)",
+            uid_date="2026-02-01",
+            members=["Board Member"],
+        ),
+        "u3": _roster_record("parsed", uid_date="2026-03-01", members=["Jane Doe"]),
+    }
+    assert check_roster_quality("council", records, body="City Council") is None
+
+
+def test_roster_surname_key_skips_generational_suffixes():
+    from citypods.audit import _roster_surname_key
+
+    assert _roster_surname_key("Alice Adams Jr.") == "adams"
+    assert _roster_surname_key("Bob Baker III") == "baker"
+    assert _roster_surname_key("Robert Baker") == "baker"
