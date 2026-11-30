@@ -4821,3 +4821,14 @@ P3 plan keeps its existing contract: it records returned names as provenance wit
 an admission gate. This change does not admit a model, alter a production route or quota, or call a
 provider. Follow-up: investigate contradictory serving-family signals and independently review any
 additional alias evidence before widening the registry.
+
+### P3 production paths: closeout without a live exercise (#2280, 2026-11-30)
+
+Maintainer decision: close #2280 without staging a synthetic live run. `remedy-p3-daily` has run
+green every day since 2026-10-15 with 0 source bundles; that zero is correct for the real state (the
+feed-health audit that disagreed was reading empty records until #2776). The three production paths
+(proposal/issue creation, feedback, duplicate recovery) are covered by unit and fixture tests but
+have never been exercised against a real unexpected body in production. The nine `remedy-feedback`
+`startup_failure` runs (2026-11-09 and 2026-11-16) had no confirmed cause and no impact. If a real
+unexpected body ever appears, watch the first proposal, feedback and duplicate-recovery pass by
+hand and open a new issue for any gap.
