@@ -205,9 +205,12 @@ _PLACEHOLDER_RE = re.compile(
 # and agenda_content_score thresholds by chance -- so it needs its own unambiguous, structural
 # signal rather than relying on the score-based checks to catch it.
 _RAW_PDF_HEADER_RE = re.compile(r"^\s*%PDF-\d")
+# "No action will be taken" is the one-page quorum notice Austin posts when members attend an
+# event or forum together (#2779). The phrase alone is not enough to accept a document: the notice
+# path also requires the whole native text to be short and readable.
 _NOTICE_RE = re.compile(
     r"\b(?:cancel(?:led|ed)?|no meeting|meeting (?:is )?(?:postponed|rescheduled)|"
-    r"meeting notice|meeting has been canceled)\b",
+    r"meeting notice|meeting has been canceled|no action will be taken)\b",
     re.I,
 )
 _AGENDA_NUMBER_RE = re.compile(r"(?:^|\n)\s*(?:\d+|[IVXLC]+)(?:\.[A-Z])?\.", re.I)
@@ -379,6 +382,31 @@ def _ocr_page_numbers(page_count: int) -> list[int]:
     if page_count > 2:
         pages.add((page_count + 1) // 2)
     return sorted(pages)
+
+
+def _pdf_pages_text(content: bytes, pages: list[int], page_count: int) -> str:
+    """Native text of just ``pages`` (1-based); "" if they are the whole document or unreadable.
+
+    The caller falls back to the whole native text, which is what it would compare anyway when
+    the probe already covers every page.
+    """
+    if not 0 < len(pages) < page_count:
+        return ""
+    try:
+        from pypdf import PdfReader
+        from pypdf.errors import DependencyError, PdfReadError
+    except ImportError:
+        return ""
+    try:
+        reader = PdfReader(io.BytesIO(content))
+        texts = [
+            reader.pages[page - 1].extract_text() or ""
+            for page in pages
+            if 0 < page <= len(reader.pages)
+        ]
+    except (DependencyError, PdfReadError, TypeError, ValueError, KeyError, IndexError):
+        return ""
+    return "\n".join(texts)[:AGENDA_TEXT_MAX_CHARS]
 
 
 def _ocr_pdf_pages(
@@ -556,7 +584,12 @@ def assess_agenda_document(
     pages = _ocr_page_numbers(page_count)
     runner = ocr_runner or _ocr_pdf_pages
     try:
-        probe_text, probe_confidence = runner(content, pages, timeout=OCR_PROBE_TIMEOUT_SECONDS)
+        # OCR keeps its own line breaks: the content score's numbering and title heuristics are
+        # line-anchored, so a page joined into one line scored lower than the same page's native
+        # text and a scan with a sparse text layer could never be "materially better" (#2779).
+        probe_text, probe_confidence = runner(
+            content, pages, timeout=OCR_PROBE_TIMEOUT_SECONDS, preserve_lines=True
+        )
     except Exception as exc:  # noqa: BLE001 - convert tool failures into durable diagnostics
         if native_corrupted:
             reason = "corrupted-native-text"
@@ -604,7 +637,11 @@ def assess_agenda_document(
             discovered,
         )
 
-    native_similarity = _bounded_text_similarity(native, probe_text)
+    # The probe reads only a few pages, so it is compared with the native text of those same
+    # pages. Against the whole document a long agenda could never reach the threshold (#2779).
+    native_similarity = _bounded_text_similarity(
+        _pdf_pages_text(content, pages, page_count) or native, probe_text
+    )
     materially_better = (
         probe_alpha >= max(OCR_MIN_ALPHA_CHARS, native_alpha * 2) and probe_score > native_score
     )
@@ -641,6 +678,7 @@ def assess_agenda_document(
                     OCR_FULL_TIMEOUT_SECONDS,
                     OCR_FULL_SECONDS_PER_PAGE * max(1, min(page_count, OCR_MAX_PAGES)),
                 ),
+                preserve_lines=True,
             )
         except Exception as exc:  # noqa: BLE001 - required OCR failure is durable and retryable
             if native_corrupted:

@@ -395,6 +395,16 @@ for chapter/tag extraction until the gradual backfill assesses them.
 The stage version and `AGENDA_TEXT_PIPELINE_VERSION` are bumped together. This re-evaluates existing
 agenda artifacts gradually; only suspicious PDFs invoke OCR.
 
+**Probe comparison fixes (#2779).** The OCR probe reads only pages 1, middle and last. It is now
+compared with the native text of those same pages, not the whole document. Before, a long native agenda
+flagged only for repeated lines (a roster or exhibit list printed under every item) could never reach
+the 0.6 similarity threshold. OCR output also keeps Tesseract's line breaks. The content score's item
+numbers and titles are line-anchored, so a page joined into one line scored below a sparse scan's
+native scrap, and that OCR could never count as materially better. "No action will be taken" (Austin's
+one-page quorum notice) is a short-notice phrase; the notice path still needs short, readable native
+text. The quality version is not bumped: only rejected documents change, and they are already
+re-assessed on the capped agenda backoff, so accepted artifacts are not re-OCRed.
+
 ---
 
 ## §8. Failure handling & backoff

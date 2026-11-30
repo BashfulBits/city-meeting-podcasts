@@ -196,7 +196,7 @@ def test_pdf_quality_gate_accepts_ocr_when_embedded_text_is_a_placeholder(monkey
     monkeypatch.setattr(agenda_text, "extract_document", lambda *args, **kwargs: ("Loading…", []))
     calls = []
 
-    def ocr(_content, pages, *, timeout):
+    def ocr(_content, pages, *, timeout, preserve_lines=False):
         calls.append((pages, timeout))
         return (
             "AGENDA\n1. Housing approval and neighborhood improvements\n"
@@ -279,7 +279,7 @@ def test_pdf_quality_gate_fails_closed_when_full_ocr_times_out(monkeypatch):
     monkeypatch.setattr(agenda_text, "extract_document", lambda *args, **kwargs: ("Loading…", []))
     calls = 0
 
-    def ocr(_content, pages, *, timeout):
+    def ocr(_content, pages, *, timeout, preserve_lines=False):
         nonlocal calls
         calls += 1
         if calls == 2:
@@ -1743,3 +1743,92 @@ def test_roster_strips_a_plural_title_a_scan_split():
 def test_roster_closes_up_a_parenthetical_nickname_inside_a_name():
     text = "PRESENT: Robert (Bob) Smith, Alice Jones (via phone)  Dana Lee\n"
     assert _names(parse_roster(text)) == ["Robert Smith", "Alice Jones", "Dana Lee"]
+
+
+def test_ocr_probe_is_compared_with_the_native_text_of_the_same_pages(monkeypatch):
+    """#2779: a long native agenda flagged only for repeated lines (a roster or exhibit list
+    printed per item) was compared in full against an OCR probe of three pages, so it could never
+    reach the similarity threshold and was withheld."""
+    import citypods.agenda_text as agenda_text
+
+    content = (FIXTURES / "arlington_pz_2021_01_20_agenda.pdf").read_bytes()
+    monkeypatch.setattr(agenda_text, "_repeated_line_ratio", lambda _text: 0.9)
+    monkeypatch.setattr(agenda_text, "_ocr_page_numbers", lambda _count: [1])
+    page_one = agenda_text._pdf_pages_text(content, [1], 3)
+    full_native, _ = agenda_text.extract_document(content, content_type="application/pdf")
+    assert page_one and len(page_one) * 2 < len(full_native)
+    calls = []
+
+    def ocr(_content, pages, *, timeout, preserve_lines=False):
+        calls.append(pages)
+        return page_one, 92.0
+
+    assessment, _ = assess_agenda_document(
+        content,
+        content_type="application/pdf",
+        source_url="https://example.test/agenda.pdf",
+        ocr_runner=ocr,
+    )
+    assert assessment.status == "accepted"
+    assert assessment.method == "native"
+    assert assessment.reason == "native-ocr-agreement"
+    assert assessment.native_ocr_similarity > 0.9
+    assert calls == [[1]]
+
+
+def test_pages_text_is_empty_when_the_probe_covers_the_whole_document():
+    import citypods.agenda_text as agenda_text
+
+    content = (FIXTURES / "arlington_pz_2021_01_20_agenda.pdf").read_bytes()
+    assert agenda_text._pdf_pages_text(content, [1, 2, 3], 3) == ""
+    assert agenda_text._pdf_pages_text(b"not a pdf", [1], 3) == ""
+
+
+def test_scanned_agenda_with_a_sparse_text_layer_is_read_by_ocr():
+    """#2779: a Xerox scan whose capture layer holds 149 letters. OCR read the whole agenda, but
+    it came back as one line per page, so the line-anchored item numbers and titles scored lower
+    than the scrap of native text and the OCR could never count as materially better."""
+    content = (FIXTURES / "dallas_public_safety_2015_11_09_scanned_agenda.pdf").read_bytes()
+    ocr_text = (FIXTURES / "dallas_public_safety_2015_11_09_scanned_agenda.ocr.txt").read_text()
+    calls = []
+
+    def ocr(_content, pages, *, timeout, preserve_lines=False):
+        calls.append(preserve_lines)
+        return (ocr_text if preserve_lines else " ".join(ocr_text.split())), 89.7
+
+    assessment, _ = assess_agenda_document(
+        content,
+        content_type="application/pdf",
+        source_url="https://dallastx.new.swagit.com/videos/202973/agenda",
+        ocr_runner=ocr,
+    )
+    assert assessment.status == "accepted"
+    assert assessment.reason == "ocr-materially-better"
+    assert "1. Approval of Minutes" in assessment.text
+    assert calls == [True, True]
+
+
+def test_quorum_notice_with_no_action_is_accepted_as_a_short_notice():
+    """#2779: Austin posts a one-page notice when a quorum attends a forum or community meeting;
+    it has no numbered items, so it scored zero and was withheld as ambiguous."""
+    content = (FIXTURES / "austin_council_discussion_2019_10_30_quorum_notice.pdf").read_bytes()
+
+    def ocr(*_args, **_kwargs):
+        raise AssertionError("a short notice needs no OCR")
+
+    assessment, _ = assess_agenda_document(
+        content,
+        content_type="application/pdf",
+        source_url="https://austintx.new.swagit.com/videos/45797/agenda",
+        ocr_runner=ocr,
+    )
+    assert assessment.status == "accepted"
+    assert assessment.eligibility == "notice"
+    assert assessment.reason == "short-notice"
+    assert "No action will be taken" in assessment.text
+
+
+def test_a_long_agenda_saying_no_action_is_not_a_short_notice():
+    text = "AGENDA\n" + "\n".join(f"{n}. Item number {n} for discussion" for n in range(1, 60))
+    text += "\nA quorum of Council members may be present. No action will be taken."
+    assert classify_agenda_text(text) == "complete"
