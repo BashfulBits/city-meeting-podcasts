@@ -12,6 +12,7 @@ from citypods.timeline import (
     Timeline,
     edl_duration,
     identity_timeline,
+    is_identity_timeline,
     remap,
     served_to_source,
     source_to_served,
@@ -277,6 +278,23 @@ class TestIdentityTimeline:
 # ---------------------------------------------------------------------------
 # timeline_digest
 # ---------------------------------------------------------------------------
+
+
+class TestIsIdentityTimeline:
+    def test_matches_the_empty_digest_sentinel(self):
+        # The cheap predicate exists so hot callers never serialize the EDL to ask this question;
+        # it must answer exactly what ``timeline_digest(...) == ""`` answers.
+        for tl in (
+            identity_timeline(_src(), 1800.0),
+            _trimmed_timeline(),
+            _concat_timeline(),
+        ):
+            assert is_identity_timeline(tl) is (timeline_digest(tl) == "")
+
+    def test_source_duration_disagreement_is_not_identity(self):
+        tl = identity_timeline(_src(), 1800.0)
+        assert is_identity_timeline(tl, (_src(duration=1800.0),))
+        assert not is_identity_timeline(tl, (_src(duration=1799.0),))
 
 
 class TestTimelineDigest:

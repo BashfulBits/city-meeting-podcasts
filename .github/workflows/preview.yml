@@ -35,9 +35,10 @@ jobs:
         run: pip install -e . -c constraints/prod.txt
 
       # Read-only restore of the record store the production deploy caches on `main`
-      # (`build-state-*`, ~8 MiB). No B2 creds needed — a PR workflow can read its base branch's
-      # Actions caches. This gives `--no-refresh` real records to render; on a cache miss (first run
-      # / eviction) the render is empty-but-valid (it still verifies the build/render flow).
+      # (`build-state-*`, ~1.4 GiB of records; the restore itself takes ~60s). No B2 creds needed —
+      # a PR workflow can read its base branch's Actions caches. This gives `--no-refresh` real
+      # records to render; on a cache miss (first run / eviction) the render is empty-but-valid (it
+      # still verifies the build/render flow).
       - name: Restore build state
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -63,7 +64,11 @@ jobs:
         # last-known state; it does not validate live provider URLs (that's contracts.yml). This keeps
         # the preview fast and immune to provider outages — live fetching only ever timed out and
         # failed it (e.g. granicus connection timeouts), without adding value.
-        run: citypods build --phase render --no-refresh
+        # --skip-search like deploy.yml and search.yml: keep the last complete index already present
+        # in the restored docs/ instead of re-indexing the whole 25k-episode catalog on every push
+        # (that inline build alone grew to ~10 min of this step). Index changes are covered by
+        # search.yml, which builds and checkpoints the index on its own schedule.
+        run: citypods build --phase render --no-refresh --skip-search
 
       - name: Upload preview artifact
         id: upload
