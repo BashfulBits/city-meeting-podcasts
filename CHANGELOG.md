@@ -15,6 +15,75 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A daily 429 moments after the day reset no longer spends a shared provider pool for 24 h.**
+  `own_rpd` raised the route counter to the pool size and blocked until the next midnight, so one
+  OrcaRouter request already in flight when 2026-11-30 rolled (answered at 00:00:00.5 UTC) opened
+  the new day at `rpd_count 800/800` after 12 claims and stood down GLM, DeepSeek V4 Flash and HY3
+  for the day. A daily 429 inside the first ten minutes of a reset is now treated as the previous
+  window's answer: bounded retry, ledger untouched. A later daily 429 still spends the pool.
+- **The NVIDIA GLM 5.3 Flash route is reachable.** `nvidia_z_ai_glm_5_3_flash` had no `model_key`,
+  so it compiled under `z-ai/glm-5.3-flash` while every lane names `zai/glm-5.3-flash`; the route
+  was present, free and unusable. It now compiles under the lane model, giving `judge:adjudicator`
+  and `topic-tags:tagger` a third GLM leg, and a test fails any compiled route that no model's
+  route list contains. `chapter-titles`, which spelled GLM with the NVIDIA route's key, now names
+  the canonical model; it is disabled, and its GLM attempts can reach the other routes (see
+  `review/62`). One compiled consequence: the two stood-down BeatAPI GLM routes no longer borrow
+  OrcaRouter's `json_object` (a model-level method applies only when every route on that model
+  agrees), so they fall back to BeatAPI's provider default `prompt_only`. Both are at `rpd: 0`, so
+  nothing live changes; re-verify the method before either is served again.
+- **Queued jobs whose lane dropped their model are retired.** 26 `judge:sibling` Gemma jobs dated
+  from before 2026-11-13, when the lane removed Gemma; ingress would reject them today, but the
+  model still has live catalog routes, so the unroutable sweep left them alone and no claim could
+  spend the lane's budget on them. `_reconcileRetiredLaneModels` now fails them
+  (`terminal_reason: retired_lane_model`, hourly, one 500-row page) so the producer rebuilds the
+  work under Nemotron/Qwen.
+- **A job whose every route refuses it is retired after a week instead of waiting forever.** The
+  retirement above covers a lane that dropped the job's model; the other way a row was immortal on
+  2026-11-30 (the `chapter-locator` rows on `deepseek/deepseek-v4-flash`, OrcaRouter blocked and the
+  only BeatAPI leg cooling) is a job whose lane is intact but whose every route is blocked, cooling
+  or at its daily cap. Nothing failed it and no producer re-planned it, so it held a lookahead slot
+  indefinitely. The claim now fails such a job (`terminal_reason: route_stranded`) once every route
+  it fits has refused it for `ROUTE_STRAND_AFTER_SECONDS` (604800, one week; `0` disables). The
+  interval is tracked per job (`jobs.stranded_since`) from the first claim that observed the
+  refusal and cleared by any claim that can route the job again, so it measures continuous refusal
+  rather than queue age: a job that spent a week behind real work and only then saw its routes
+  reach the day's cap is left queued, never failed for the backlog. The check reuses the routes
+  and gates the claim has already computed, so it reads no extra rows; a model the capacity ranking
+  drops entirely (every route at cap) is probed at the head of its queue on an hourly cadence.
+
+- **Retire the stood-down JEV adjudicator from `remedy:p3`.** BeatAPI withdrew free
+  `typesafe/jev-1.13` on 2026-11-05 and its only route has been paused (`rpd: 0`) since review/58
+  WP3a. A paused route is never paced and `_reconcileUnroutableJobs` deliberately refuses to fail a
+  job that merely waits, so every P3 job indexed under it sat `queued` forever. The lane and both P3
+  role plans now name `gemini/gemini-decision-1` (route `gemini_decision_1_primary`) for the
+  adjudicator slot, through `DecisionBackend`. The slot keeps its `jev` role key so stored
+  observations and role-plan fingerprints stay readable; schema-1 observation bindings are frozen to
+  the JEV-era route on purpose. P3 stays closed until `config/remedy.yml` admits the new route.
+- **Lane consistency now fails on a model with no live route.** `tests/test_llm_lanes.py` no longer
+  allow-lists stood-down lane models (`_STOOD_DOWN_LANE_MODELS` is gone): a lane model must resolve
+  to at least one route with `rpd != 0`, and the check reads the committed config rather than the
+  process-cached registry. This is what kept JEV green while it stranded jobs.
+- **Chapter titles retire pending jobs whose model left the lane.** `ProviderChapterTitlesStage`
+  drops (and cancels) a stored pending entry pinned to a model no longer in the lane's chain, so the
+  episode re-plans that chapter on the current chain instead of waiting forever on a handle the
+  Worker only validates at admission. Mirrors the retirement chapter-agenda, chapter-locator and the
+  judge lanes already perform.
+- **Fix judge test isolation.** `tests/test_judging.py` installs its mechanics lanes through a
+  per-test fixture instead of mutating the shared cached registry at import, which lost the patch
+  (or leaked it into other modules) whenever `tests/test_llm_lanes.py` cleared the lane cache.
+
+- **`/v2/stats` always reports per-lane pending from the queued rows.** The field used to be
+  `null` unless the caller passed `?pending=1` or `?lanes=1`, which made consumers that cannot
+  distinguish "not requested" from "nothing queued" fall back to their own hard-coded tables —
+  the mechanism review/58 §12.11 recorded for retired lanes, and the same shape as a frozen
+  20–30 "pending" floor in the operator widget while the real queue was unchanged. `stats()`
+  now counts pending with one grouped read over the partial covering index
+  `idx_jobs_queued_purpose` (skipped when the queue is empty, cached 15 s and invalidated by the
+  queue counter), and reports `jobs.by_state.queued` from that same row sum so a consumer's
+  total equals its lane sum even when the maintained counter has drifted since the last hourly
+  recount. Cost is bounded by live queue depth, not retained history; `test/rows-read.test.js`
+  pins both halves.
+
 ### Documentation
 
 - Chapter-locator time-window split (GH#2651): the live 12-meeting MiniMax evaluation failed the
