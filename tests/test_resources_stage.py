@@ -204,3 +204,30 @@ def test_render_path_imports_without_pydantic():
     root = Path(__file__).resolve().parent.parent
     done = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_dirty_check_tracks_transcript_and_deferral():
+    """review/64 CodeRabbit: existing meetings must be selected, retried and re-run on change."""
+    from citypods.stages import _mark_stage_complete, stage_input_fingerprint, stage_is_dirty
+
+    stage, c = ResourcesStage(), city()
+    e = ep()
+    assert stage_is_dirty(stage, e, c)  # no marker, no recipe ⇒ selected
+    e.resources_recipe_hash = "h1"
+    _mark_stage_complete(
+        stage, [e], c, __import__("citypods.stages").stages.StageStats("resources")
+    )
+    assert not stage_is_dirty(stage, e, c)  # processed ⇒ clean
+    e.transcript_key = "transcripts/other.vtt"  # input changed ⇒ dirty again
+    assert stage_is_dirty(stage, e, c)
+    assert stage_input_fingerprint(stage, ep(), c) != stage_input_fingerprint(
+        stage, ep(transcript_key="x"), c
+    )
+    # a blocked (no transcript) episode marked complete-empty is revisited once a transcript lands
+    blocked = ep(transcript_key=None)
+    _mark_stage_complete(
+        stage, [blocked], c, __import__("citypods.stages").stages.StageStats("resources")
+    )
+    assert not stage_is_dirty(stage, blocked, c)
+    blocked.transcript_key = "transcripts/t.vtt"
+    assert stage_is_dirty(stage, blocked, c)

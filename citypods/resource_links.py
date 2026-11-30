@@ -29,12 +29,14 @@ from urllib.parse import quote, urlsplit
 from pydantic import BaseModel, ConfigDict, Field
 
 from .moments import transcript_region
-from .resource_flag import resource_links_enabled
+from .resource_flag import (  # noqa: F401 - re-exported
+    RESOLVER_TABLE_VERSION,
+    RESOURCES_PIPELINE_VERSION,
+    resource_links_enabled,
+)
 from .security import SecurityError, validate_source_url
 
 RESOURCES_CONTRACT = "resource-mentions"
-RESOURCES_PIPELINE_VERSION = "tier0-v1"
-RESOLVER_TABLE_VERSION = "resolvers-v1"
 
 MAX_WINDOWS = 12
 WINDOW_RADIUS = 3  # segments either side of a cue
