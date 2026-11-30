@@ -78,7 +78,7 @@ Apple Silicon features heterogeneous CPU clusters (e.g. 6 Efficiency cores + 4â€
 
 ### 5. Lease & Lock Safety
 - If a booster worker is `SIGSTOP`'d while holding an advisory file lock, SQLite write lock, or `work.json` lease, other workers could deadlock or fail lease reconciliation.
-- **Requirement:** The booster worker must either yield gracefully at chunk/job boundaries or acquire short-lived, freeze-aware leases.
+- **Requirement:** The booster worker must either yield gracefully at chunk/job boundaries or acquire short-lived, freeze-aware leases. A lease expires on its own, but it cannot release an advisory file lock or SQLite write lock held across a `SIGSTOP`; the worker must release any such lock before it is suspended (CodeRabbit review note, 2026-11-30).
 
 ---
 
