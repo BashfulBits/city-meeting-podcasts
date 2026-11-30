@@ -578,3 +578,21 @@ test("a declared alias keeps a job naming a retired model routable to the newer 
   // Without the alias the same job has nowhere to go.
   assert.deepEqual(routesEligibleFor(job, { ...catalog, model_aliases: {} }), []);
 });
+
+test("modelsForJob and routesEligibleFor expand model_routing overflow targets", () => {
+  const job = {
+    input_token_estimate: 40_000,
+    max_output_token_estimate: 6_144,
+    attempts: 0,
+    schema_retry_count: 0,
+    policy_json: JSON.stringify({
+      allowed_models: ["deepseek/deepseek-v4-flash"],
+      purpose: "chapter-locator",
+    }),
+  };
+  const models = modelsForJob(job, JSON.parse(job.policy_json), DISPATCH_LIMITS);
+  assert.deepEqual(models, ["deepseek/deepseek-v4-flash", "deepseek/deepseek-v4.1-flash"]);
+  const routes = routesEligibleFor(job, DISPATCH_LIMITS);
+  assert.ok(routes.some((route) => route.route_id === "beatapi_deepseek_v4_1_flash_free"));
+  assert.ok(routes.some((route) => route.route_id === "beatapi_secondary_deepseek_v4_1_flash_free"));
+});

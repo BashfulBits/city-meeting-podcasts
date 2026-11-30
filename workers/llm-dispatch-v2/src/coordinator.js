@@ -5510,8 +5510,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
       "output_context_limit", "hard_input_ceiling", "hard_input_ceiling_tolerance", "input_token_ratio", "tpm"];
     const serialized = JSON.stringify({
       // Force one bounded reconciliation of old queue indexes after indexing semantics change.
-      index_version: 2,
+      index_version: 3,
       aliases: Object.entries(catalog.model_aliases || {}).sort(([a], [b]) => a.localeCompare(b)),
+      routing: Object.entries(catalog.model_routing || {}).sort(([a], [b]) => a.localeCompare(b))
+        .map(([model, targets]) => [model, [...targets]]),
       models: Object.entries(catalog.model_routes_map || {}).sort(([a], [b]) => a.localeCompare(b))
         .map(([model, ids]) => [model, [...ids].sort()]),
       routes: Object.entries(catalog.routes_by_id || {}).sort(([a], [b]) => a.localeCompare(b))

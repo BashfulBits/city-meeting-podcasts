@@ -207,16 +207,52 @@ export function backupModelsActive(job, policy) {
   return attempts >= threshold || schemaRetryCount >= 1;
 }
 
+function expandModelRouting(models, structuralCatalog) {
+  const routing = structuralCatalog?.model_routing;
+  if (!routing || typeof routing !== "object") return models;
+  const out = [];
+  const seen = new Set();
+  for (const rawModel of models) {
+    if (typeof rawModel !== "string" || !rawModel.trim()) continue;
+    const trimmed = rawModel.trim();
+    const canonical = canonicalModelName(trimmed, structuralCatalog);
+    if (!seen.has(canonical)) {
+      seen.add(canonical);
+      out.push(trimmed);
+    }
+  }
+  for (const rawModel of models) {
+    if (typeof rawModel !== "string" || !rawModel.trim()) continue;
+    const canonical = canonicalModelName(rawModel.trim(), structuralCatalog);
+    const targets = routing[canonical];
+    if (!Array.isArray(targets)) continue;
+    for (const target of targets) {
+      if (typeof target !== "string" || !target.trim()) continue;
+      const trimmedTarget = target.trim();
+      const targetCanonical = canonicalModelName(trimmedTarget, structuralCatalog);
+      if (!seen.has(targetCanonical)) {
+        seen.add(targetCanonical);
+        out.push(trimmedTarget);
+      }
+    }
+  }
+  return out;
+}
+
 /** Every model a job may use. Structural fallback uses the full configured catalog, never
  * admission's pause-filtered catalog or live quota/health state. Omitting the catalog retains
  * the original attempts/schema-only behavior for callers that cannot establish structural fit. */
 export function modelsForJob(job, policy, structuralCatalog = null) {
   const allowedModels = Array.isArray(policy?.allowed_models) ? policy.allowed_models : [];
   const backupModels = Array.isArray(policy?.backup_models) ? policy.backup_models : [];
-  if (backupModelsActive(job, policy)) return [...allowedModels, ...backupModels];
+  if (backupModelsActive(job, policy)) {
+    return expandModelRouting([...allowedModels, ...backupModels], structuralCatalog);
+  }
   const threshold = policy?.backup_after_attempts;
   if (!structuralCatalog || backupModels.length === 0 ||
-      !Number.isInteger(threshold) || threshold <= 0) return allowedModels;
+      !Number.isInteger(threshold) || threshold <= 0) {
+    return expandModelRouting(allowedModels, structuralCatalog);
+  }
   const sizeExcluded = sizeExcludedRoutes(job);
   const allowedRouteIds = Array.isArray(policy?.allowed_route_ids)
     ? new Set(policy.allowed_route_ids)
@@ -239,7 +275,10 @@ export function modelsForJob(job, policy, structuralCatalog = null) {
       );
     });
   });
-  return primaryFits ? allowedModels : [...allowedModels, ...backupModels];
+  return expandModelRouting(
+    primaryFits ? allowedModels : [...allowedModels, ...backupModels],
+    structuralCatalog
+  );
 }
 
 /**
