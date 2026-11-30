@@ -9300,6 +9300,24 @@ def _cancel_chapter_fallbacks(ctx, stats: StageStats, states: list[dict]) -> Non
         for recipe_key, ref_key in (("recipe", "job_ref"), ("locator_recipe", "locator_job_ref"))
         if isinstance(state.get(recipe_key), str) and isinstance(state.get(ref_key), str)
     ]
+    # Split locator parts (GH#2651) are recorded by recipe only; resolve each to its submitted
+    # handle so a provider-chapter exclusion cancels them with the single-job fallbacks.
+    from citypods.compute.base import JobHandle
+    from citypods.compute.llm_deferred import look_up_deferred
+
+    for state in states:
+        split = state.get("locator_split")
+        recipes = split.get("part_recipes") if isinstance(split, dict) else None
+        for recipe in recipes if isinstance(recipes, list) else ():
+            if not isinstance(recipe, str):
+                continue
+            try:
+                handle = look_up_deferred(ctx.storage, recipe)
+            except Exception as exc:  # noqa: BLE001 -- exclusion must still prevent new work
+                stats.errors.append(f"split part lookup: {exc}")
+                continue
+            if isinstance(handle, JobHandle) and handle.ref and handle.deferred_request is None:
+                candidates.append((recipe, handle.ref))
     refs = [ref for _recipe, ref in candidates]
     cancelled_refs: set[str] = set()
     cancel = getattr(_chapter_llm_backend(ctx), "cancel_batch", None)
@@ -10313,6 +10331,7 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
                         "locator_retry_error",
                         "locator_retry_policy",
                         "locator_retry_input",
+                        "locator_split_retries",
                     ):
                         raw_agenda.pop(field, None)
                     ep.generated_agenda_candidates = raw_agenda
@@ -10336,17 +10355,22 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
                 # Deferred, not failed (review/58 WP8): nothing is submitted, no state changes, and
                 # the episode is re-measured each run, so it becomes eligible once the cap rises.
                 if locator_split_enabled():
-                    # GH#2651 (default off): submit the over-cap packet as time-window parts.
-                    _enqueue_locator_split(
+                    # GH#2651 (default off): submit the over-cap packet as time-window parts, and
+                    # once all are complete carry the merged result through the normal finalize.
+                    split_prepared = _drive_locator_split(
                         ctx, stats, ep, uid, work, agenda, transcript_hash, units, raw_agenda, exc
                     )
+                    if split_prepared is None:
+                        continue
+                    job, raw_agenda = split_prepared
+                else:
+                    if work is not None:
+                        work.defer("policy_held")
+                    stats.defer(
+                        "locator-over-input-cap",
+                        sample=f"{uid}: {exc.input_tokens} estimated tokens",
+                    )
                     continue
-                if work is not None:
-                    work.defer("policy_held")
-                stats.defer(
-                    "locator-over-input-cap", sample=f"{uid}: {exc.input_tokens} estimated tokens"
-                )
-                continue
             except Exception as exc:  # noqa: BLE001 -- one locator failure must not abort the
                 # build pass for every other episode
                 if work is not None:
@@ -10573,14 +10597,23 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
         return stats
 
 
-def _enqueue_locator_split(
+def _drive_locator_split(
     ctx, stats, ep, uid, work, agenda, transcript_hash, units, raw_agenda, exc
-) -> None:
-    """Submit an over-cap packet as split parts (GH#2651; only reached when the switch is on).
+):
+    """Run one over-cap episode through the split path (GH#2651; switch on only).
 
-    Enqueue only: merging completed parts is a separate step. Never raises: a packet that cannot
-    be planned stays held as deferred, exactly as with the switch off."""
-    from citypods.chapter_locator_split_stage import dispatch_split_parts, plan_split
+    Enqueues missing parts; once every part is complete, merges them and returns
+    ``(job, raw_agenda)`` where ``job`` is a cached-result job for the merged answer, which the
+    caller prepares like any other locator job. Returns ``None`` when the episode is not ready
+    (the stats and work state are already recorded). Never raises.
+    """
+    from citypods.chapter_locator_split_stage import (
+        dispatch_split_parts,
+        merge_split_parts,
+        merged_result_job,
+        plan_split,
+    )
+    from citypods.compute.llm_deferred import discard_completed_result
 
     try:
         plan = plan_split(
@@ -10594,25 +10627,69 @@ def _enqueue_locator_split(
         if work is not None:
             work.defer("policy_held")
         stats.defer("locator-over-input-cap", sample=f"{uid}: split not possible: {plan_error}")
-        return
+        return None
     outcome = dispatch_split_parts(ctx, plan, work=work, backend=_chapter_llm_backend(ctx))
     metadata = plan.metadata()
-    if (raw_agenda.get("locator_split") or {}) != metadata:
-        ep.generated_agenda_candidates = {**dict(raw_agenda), "locator_split": metadata}
+    raw_agenda = {**dict(raw_agenda), "locator_split": metadata}
+    ep.generated_agenda_candidates = raw_agenda
     for error in outcome.errors:
         stats.errors.append(f"{uid}: chapter locator split part: {error}")
     if outcome.errors:
         work.defer("errored")
-    elif outcome.capped:
+        return None
+    if outcome.capped:
         work.defer("ingress_limited")
         stats.defer("producer-cap")
-    elif outcome.completed:
-        # All parts are in; merging them is the next step, so the episode stays held.
-        work.defer("policy_held")
-        stats.defer("locator-split-parts-complete")
-    else:
+        return None
+    if not outcome.completed:
         work.defer("queued")
         stats.defer("llm-pending")
+        return None
+    merge = merge_split_parts(
+        plan,
+        list(outcome.results),
+        agenda_item_count=len(agenda.items),
+        units=units,
+    )
+    if merge.merged is None:
+        # A bad part is never "no anchors": discard its stored result so it is re-sent, once. A
+        # second failure (or a merge-gate failure) blocks the episode, as an unsplit locator does.
+        retries = raw_agenda.get("locator_split_retries")
+        retries = retries if isinstance(retries, int) else 0
+        reason = merge.merge_error or f"invalid split parts {list(merge.invalid_parts)}"
+        stats.errors.append(f"{uid}: chapter locator split merge: {reason}")
+        if retries >= 1 or merge.merge_error:
+            ep.generated_agenda_candidates = {
+                **raw_agenda,
+                "locator_status": "retry_exhausted",
+                "locator_retry_error": reason[:300],
+            }
+            work.defer("blocked")
+            stats.defer("locator-repair-exhausted")
+            return None
+        for index in merge.invalid_parts:
+            discard_completed_result(
+                ctx.storage, plan.jobs[index].recipe_hash, outcome.results[index]
+            )
+        ep.generated_agenda_candidates = {**raw_agenda, "locator_split_retries": retries + 1}
+        work.defer("errored")
+        return None
+    try:
+        merged_job = merged_result_job(plan, merge.merged, ctx.storage)
+    except Exception as store_error:  # noqa: BLE001 -- a storage failure must not abort the pass
+        stats.errors.append(f"{uid}: chapter locator split: recording merged result: {store_error}")
+        work.defer("errored")
+        return None
+    if merged_job is None:
+        work.defer("errored")
+        stats.errors.append(f"{uid}: chapter locator split: merged result was not recorded")
+        return None
+    raw_agenda = {
+        **raw_agenda,
+        "locator_split": {**metadata, "merge_conflicts": list(merge.conflicts)},
+    }
+    ep.generated_agenda_candidates = raw_agenda
+    return merged_job, raw_agenda
 
 
 def _agenda_retry_identity_matches(raw_agenda: Mapping[str, Any], source_key: Any) -> bool:

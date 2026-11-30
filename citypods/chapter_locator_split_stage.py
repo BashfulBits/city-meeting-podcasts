@@ -19,13 +19,19 @@ from dataclasses import dataclass
 from typing import Any
 
 import citypods.chapter_locator as chapter_locator
-from citypods.chapter_artifacts import AgendaCandidatesArtifact
-from citypods.chapter_jobs import build_locator_job
-from citypods.chapter_locator import LocatorAgendaItem, LocatorUnit
+from citypods.chapter_artifacts import AgendaCandidatesArtifact, recipe_hash
+from citypods.chapter_jobs import _response_content, build_locator_job
+from citypods.chapter_locator import (
+    LocatorAgendaItem,
+    LocatorUnit,
+    validate_locator_response_partial,
+)
 from citypods.chapter_locator_split import (
     LOCATOR_SPLIT_VERSION,
     SplitWindow,
     agenda_overhead_tokens,
+    merge_part_anchors,
+    merged_response_json,
     part_budget,
     plan_split_windows,
 )
@@ -150,3 +156,96 @@ def dispatch_split_parts(
             work.result(job, result)
             outcomes[index] = result
     return SplitDispatch(tuple(outcomes))
+
+
+def merge_recipe_hash(plan: SplitPlan) -> str:
+    """Identity of the merged result: the ordered part recipes plus the merge-rule version."""
+    return recipe_hash(
+        task="agenda-chapter-locate-split-merge",
+        split_version=LOCATOR_SPLIT_VERSION,
+        parts=[job.recipe_hash for job in plan.jobs],
+    )
+
+
+@dataclass(frozen=True)
+class SplitMerge:
+    """``merged`` is an ordinary locator ``JobResult``; otherwise ``invalid_parts`` (0-based) say
+    which completed parts failed validation, or ``merge_error`` the final gate's complaint."""
+
+    merged: JobResult | None = None
+    invalid_parts: tuple[int, ...] = ()
+    merge_error: str | None = None
+    conflicts: tuple[dict[str, Any], ...] = ()
+
+
+def merge_split_parts(
+    plan: SplitPlan,
+    results: Sequence[JobResult],
+    *,
+    agenda_item_count: int,
+    units: Sequence[LocatorUnit],
+) -> SplitMerge:
+    """Validate every completed part against its own units, then merge deterministically.
+
+    A part that fails validation is reported, never treated as "no anchors" (review/65 section 5).
+    """
+    validated = []
+    invalid: list[int] = []
+    for index, (window, result) in enumerate(zip(plan.windows, results, strict=True)):
+        try:
+            validation = validate_locator_response_partial(
+                _response_content(result.output),
+                agenda_item_count=agenda_item_count,
+                units=window.units(units),
+            )
+        except ValueError:
+            invalid.append(index)
+            continue
+        validated.append((window, validation.anchors))
+    if invalid:
+        return SplitMerge(invalid_parts=tuple(invalid))
+    try:
+        merged = merge_part_anchors(validated, agenda_item_count=agenda_item_count, units=units)
+    except ValueError as exc:
+        return SplitMerge(merge_error=str(exc)[:300])
+    conflicts = tuple(
+        {
+            "item": c.agenda_item_index,
+            "unit_id": c.unit_id,
+            "part": c.part,
+            "confidence": c.confidence,
+            "reason": c.reason,
+        }
+        for c in merged.conflicts
+    )
+    first = results[0]
+    return SplitMerge(
+        merged=JobResult(
+            task=first.task,
+            recipe_hash=merge_recipe_hash(plan),
+            output=merged_response_json(merged.anchors),
+            model=first.model,
+            route_id=first.route_id,
+            upstream_model=first.upstream_model,
+        ),
+        conflicts=conflicts,
+    )
+
+
+def merged_result_job(plan: SplitPlan, merged: JobResult, storage) -> InferenceJob | None:
+    """A job whose recipe already has the merged result recorded as completed.
+
+    The stage's normal pass then finds it cached (never sent), and its existing finalize path
+    validates the result and writes the boundary artifact. The job carries no messages, so if the
+    record were ever missing the dispatcher could not send a wrong request under this recipe.
+    Returns ``None`` unless the completed record is verifiably in the registry.
+    """
+    from dataclasses import replace
+
+    from citypods.compute.llm_deferred import look_up_deferred, write_deferred
+
+    write_deferred(storage, merged.recipe_hash, merged)
+    if not isinstance(look_up_deferred(storage, merged.recipe_hash), JobResult):
+        return None
+    base = plan.jobs[0]
+    return replace(base, recipe_hash=merged.recipe_hash, inputs={**base.inputs, "messages": []})

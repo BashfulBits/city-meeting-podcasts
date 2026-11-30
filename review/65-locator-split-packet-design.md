@@ -344,5 +344,5 @@ Open questions for the maintainer:
    pass bar; unit-tested on synthetic data. The live run (60 to 72 MiniMax calls) is NOT approved
    and has not been made.
 4. Producer wiring behind a default-off setting (`CITYPODS_LOCATOR_SPLIT`), then enable after the
-   pass bar. **4a done (PR 3, Refs #2651):** enqueue parts, record `locator_split`. **4b (PR 4):**
-   merge completed parts into the ordinary locator result. Splitting is not enabled in production.
+   pass bar. **4a done (PR 3, Refs #2651):** enqueue parts, record `locator_split`. **4b done (PR 4):**
+   merge completed parts into the ordinary locator result, finalized by the existing path. Splitting is not enabled in production.
