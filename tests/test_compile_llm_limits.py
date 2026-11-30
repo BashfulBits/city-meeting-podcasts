@@ -371,7 +371,10 @@ def test_model_routing_compiles_from_the_committed_yaml_and_resolves_aliases():
             "gemini/gemini-3.6-flash",
             "gemini/gemini-3.8-flash",
             "gemini/gemini-3.5-flash",
-        ]
+        ],
+        "deepseek/deepseek-v4-flash": [
+            "deepseek/deepseek-v4.1-flash",
+        ],
     }
     worker = compile_llm_limits._worker_catalog(compiled)
     python_catalog = compile_llm_limits._python_routes(compiled)
