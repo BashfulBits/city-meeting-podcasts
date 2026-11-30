@@ -101,10 +101,39 @@ remove ordinary completed work before the 38-day retention fallback.
      with deduplicated warnings at 3.5M and 4.0M rows/day. Never use the bounded summary as a
      substitute for a billing meter.
 
+## 2026-11-30 correction — per-lane pending is read from the queued rows
+
+The bounded snapshot used to report `pending` as `null` unless the caller passed `?pending=1` or
+`?lanes=1`. Consumers that cannot distinguish "not requested" from "nothing queued" filled that
+null from their own tables: review/58 §12.11 records retired lanes surviving in the operator's
+desktop widget that way, and a frozen 20–30 "pending" floor is the same class of bug. `stats()`
+now always counts pending with one grouped read over the partial covering index
+`idx_jobs_queued_purpose` (skipped when the queue is empty, cached 15 s and invalidated by the
+queue counter), and reports `jobs.by_state.queued` from the same row sum so a consumer's total
+always equals its lane sum even if the maintained counter drifted since the last hourly recount.
+
+**Cost.** The read is bounded by live queue depth, not retained history: one index entry per
+queued job, currently ~65, with the queue itself capped per lane. `test/rows-read.test.js` pins
+both halves — retained history at 10× leaves `stats` rows flat, and a deeper queue raises them
+by about one per job. This does not reopen the 2026-10-13 shape (an 80,000-row scan); it removes
+an opt-in query parameter that made every failure-to-ask look like an empty queue.
+
+The same change adds two bounded queue sweeps, both at most hourly and neither on a normal
+dispatching tick. `_reconcileRetiredLaneModels` reads one keyset page of queued rows (at most 500)
+to retire rows whose lane dropped their model; the page also shrinks to the write budget it finds
+(`RETIREMENT_ROWS_PER_JOB` each), so near the row stop it stops instead of spending capacity
+reserved for in-flight completions. The stranded-job probe reads one head row per model the
+capacity ranking dropped entirely (37 point reads at today's catalog) to fail a job whose every
+route has refused it for a week. The strand check itself runs inside the claim over routes and
+gates it has already computed, so it adds no reads; it is bounded by the jobs the claim already
+read (`MAX_BUNDLE_JOBS`). Its interval (`jobs.stranded_since`) is written once when a job is first
+seen fully blocked and once more if a claim can route it again — never per tick.
+
 ## Acceptance and rollback
 
 - `node --test workers/llm-dispatch-v2/test/rows-read.test.js` exercises `stats()` at 10x
-  retained history and rejects cost that scales with history.
+  retained history and rejects cost that scales with history; it also pins the stats read to the
+  live queue depth (see the 2026-11-30 correction).
 - Existing coordinator, dispatch, and HTTP tests preserve all job-state and diagnostics behavior.
 - Rollback is safe: restore the producer to `?detail=1` only for a short manual investigation;
   do not reinstate it as scheduled workflow telemetry. The added columns and triggers are

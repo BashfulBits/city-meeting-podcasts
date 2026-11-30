@@ -9926,6 +9926,22 @@ def _chapter_title_next_model(
     return next((model for model in chain if model not in tried), None)
 
 
+def _chapter_title_entry_is_current(entry: Mapping[str, Any], chain: Sequence[str]) -> bool:
+    """Whether a stored pending entry's model is still one of the lane's models.
+
+    The Worker checks the lane only when it admits a job, so a handle queued before a model left
+    the lane is never rejected: it just sits there. Settling needs an empty ``pending``, and this
+    stage resubmits a stored recipe instead of re-planning it, so without this check the episode
+    waits on that model forever (the failure chapter-agenda and chapter-locator already retire).
+    """
+    from citypods.compute.llm_policy import canonical_model
+
+    model = entry.get("model")
+    return isinstance(model, str) and canonical_model(model) in {
+        canonical_model(current) for current in chain
+    }
+
+
 def _chapter_titles_open(state: Mapping[str, Any], ids: Sequence[str], chain) -> list[str]:
     """Chapters with neither a title nor an abstention that a model is still left to try."""
     titles = state.get("titles") or {}
@@ -10052,6 +10068,18 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     _cancel_chapter_fallbacks(ctx, stats, list(state["pending"]))
                 state = {**identity, "titles": {}, "abstained": [], "failures": {}, "pending": []}
             pending = [p for p in state.get("pending") or [] if isinstance(p, dict)]
+            stale = [p for p in pending if not _chapter_title_entry_is_current(p, chain)]
+            if stale:
+                # Retire a pending job whose model has left the lane: cancel its queued handle,
+                # discard the client record, and drop the entry so its chapters are asked again
+                # of the current chain instead of waiting on a model that can no longer answer.
+                _cancel_chapter_fallbacks(ctx, stats, stale)
+                stats.defer("retired-model")
+                retired_recipes = {p.get("recipe") for p in stale}
+                pending = [p for p in pending if p.get("recipe") not in retired_recipes]
+                # Settlement reads the episode's own list: leaving the retired entries there would
+                # report a pending job that no longer exists and never complete the episode.
+                state["pending"] = pending
             in_flight: list[dict] = []
             resubmit: list[dict] = []
             for entry in pending:

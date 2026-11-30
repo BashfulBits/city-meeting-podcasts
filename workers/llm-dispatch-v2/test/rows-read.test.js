@@ -46,8 +46,14 @@ const CATALOG = {
  *
  * History spans every table that grows in production, not just the terminal ones: an undrained
  * queued backlog grows `jobs` AND `job_models`, so the candidate-lookup path is covered too.
+ *
+ * `queuedBacklog` lets a test hold the live queue fixed while retained history scales. `/v2/stats`
+ * reports pending from the queued rows (a covering partial-index scan, bounded by the queue caps),
+ * so it is the one operation whose read count follows queue depth; every other statement, and
+ * stats' own cost above the live queue, must stay independent of accumulated history.
  */
-function seed(history, { liveQueued = 6 } = {}) {
+function seed(history, { liveQueued = 6, queuedBacklog = null } = {}) {
+  const backlog = queuedBacklog ?? history;
   const { storage, db, recorder } = createRecordingSqlStorage();
   const env = {
     MAX_JOBS_PER_UTC_DAY: "100000",
@@ -90,9 +96,11 @@ function seed(history, { liveQueued = 6 } = {}) {
       `payloads/h${i}.json`, `results/h${i}.json`, null, null, null, null, 1, 0, null, old, old);
     // An undrained queued backlog: grows both `jobs` and its `job_models` work index, which is
     // what the per-model candidate lookup walks.
-    insJob.run(`bk${i}`, `kbk${i}`, "d", null, "queued", 1, policy, "tags", 500, 200,
-      `payloads/bk${i}.json`, null, null, null, null, null, 0, 0, queueModels, old + i, old + i);
-    insJobModel.run(`bk${i}`, "gemini/gemini-flash-lite", 1, old + i);
+    if (i < backlog) {
+      insJob.run(`bk${i}`, `kbk${i}`, "d", null, "queued", 1, policy, "tags", 500, 200,
+        `payloads/bk${i}.json`, null, null, null, null, null, 0, 0, queueModels, old + i, old + i);
+      insJobModel.run(`bk${i}`, "gemini/gemini-flash-lite", 1, old + i);
+    }
     // An acked-but-not-yet-purged backlog (18k rows in production on 2026-09-24): statements
     // that look jobs up by id and also filter on state must not walk this by the state index.
     insJob.run(`pp${i}`, `kpp${i}`, "d", null, "purge_pending", 1, policy, "tags", 500, 200,
@@ -104,7 +112,7 @@ function seed(history, { liveQueued = 6 } = {}) {
   // operations; an O(history) migration must never be confused with per-RPC telemetry cost.
   db.prepare(
     "UPDATE scheduler SET queued_job_count = ?, queued_job_count_initialized = 1 WHERE id = 1"
-  ).run(history);
+  ).run(backlog);
 
   // Live working set, identical at every scale.
   const jobs = Array.from({ length: liveQueued }, (_, i) => ({
@@ -206,8 +214,10 @@ test("no coordinator statement ever full-scans a table that grows with traffic",
 });
 
 test("rows read per operation does not grow with accumulated history", async () => {
-  const small = await exerciseAll(seed(200));
-  const large = await exerciseAll(seed(2000)); // 10x the history, same live working set
+  // Same live queue at both scales: stats reports pending from the queued rows, and that cost is
+  // pinned separately below rather than being allowed to mask an O(history) regression.
+  const small = await exerciseAll(seed(200, { queuedBacklog: 200 }));
+  const large = await exerciseAll(seed(2000, { queuedBacklog: 200 })); // 10x the history
 
   const regressions = [];
   for (const [op, smallRows] of Object.entries(small.perOp)) {
@@ -229,6 +239,22 @@ test("rows read per operation does not grow with accumulated history", async () 
   assert.ok(
     large.total <= small.total + 40,
     `total rows read scaled with history: ${small.total} -> ${large.total}`
+  );
+});
+
+test("stats reads follow live queue depth, not retained history", async () => {
+  // 2,000 retained rows but only 20 queued backlog (+ 6 live jobs).
+  const shallow = await exerciseAll(seed(2000, { queuedBacklog: 20 }));
+  // 200 retained rows, 200 queued backlog (+ 6 live jobs).
+  const deeper = await exerciseAll(seed(200, { queuedBacklog: 200 }));
+
+  assert.ok(
+    shallow.perOp.stats < 120,
+    `stats read scaled with retained history instead of the queue: ${shallow.perOp.stats}`
+  );
+  assert.ok(
+    deeper.perOp.stats >= 200,
+    `stats did not read the queued rows: ${deeper.perOp.stats}`
   );
 });
 

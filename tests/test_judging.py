@@ -51,7 +51,7 @@ LANES = load_lanes()
 # left the lane on 2026-11-13 (review/58 12.6; covered by the "sibling roster" tests at the end).
 _SIBLING = LANES["judge:sibling"]
 REPO_SIBLING_LANE = _SIBLING
-LANES["judge:sibling"] = dataclasses.replace(
+TEST_SIBLING_LANE = dataclasses.replace(
     _SIBLING,
     models=(
         "google/gemma-4-31b-it",
@@ -83,7 +83,21 @@ REPO_ANCHOR_LANE = LANES["judge:anchor"]
 DECISION_ANCHOR_LANE = dataclasses.replace(
     REPO_ANCHOR_LANE, models=(REPO_ANCHOR_LANE.models[0],), eligible_models=()
 )
-LANES["judge:anchor"] = dataclasses.replace(DECISION_ANCHOR_LANE, models=("typesafe/jev-1.13",))
+TEST_ANCHOR_LANE = dataclasses.replace(DECISION_ANCHOR_LANE, models=("typesafe/jev-1.13",))
+# A module-local view for this module's own assertions. The live registry is patched per test by
+# `_mechanics_lanes` below instead of at import: `load_lanes()` returns one process-wide cached
+# dict that `stages` and `runner` read, and `tests/test_llm_lanes.py` clears that cache -- so an
+# import-time mutation was either silently lost (stages then saw the repository anchor) or leaked
+# into every later module sharing the process.
+LANES = {**LANES, "judge:sibling": TEST_SIBLING_LANE, "judge:anchor": TEST_ANCHOR_LANE}
+
+
+@pytest.fixture(autouse=True)
+def _mechanics_lanes(monkeypatch):
+    """Install the mechanics lanes for the code under test, restoring them afterwards."""
+    lanes = load_lanes()
+    monkeypatch.setitem(lanes, "judge:sibling", TEST_SIBLING_LANE)
+    monkeypatch.setitem(lanes, "judge:anchor", TEST_ANCHOR_LANE)
 
 
 def _segments(n=200, seconds=10.0, word="budget"):

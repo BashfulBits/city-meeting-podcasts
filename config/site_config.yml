@@ -200,17 +200,22 @@ llm_lanes:
     # answer fails validation or the locator item check is asked again of the next model. It keeps
     # its provider title only when all three have failed it. Nothing enqueues here until
     # `provider_chapter_titles_enabled` is true and the chapter-titles workflow runs.
+    # GLM is named by its canonical model. It used to be spelled `z-ai/glm-5.3-flash` because that
+    # was the NVIDIA route's own model key; once that route declared `model_key` (2026-11-30) the
+    # spelling became an alias, and naming it canonically keeps the lane's models as compiled map
+    # keys. GLM's attempts may therefore use any of its routes; only NVIDIA declares the `low`
+    # reasoning control, so the other legs would run at their default reasoning if tried.
     models:
       - "particle-ai/particle-1"
       - "openrouter/nvidia/nemotron-3.5-super-vl:free"
-      - "z-ai/glm-5.3-flash"
+      - "zai/glm-5.3-flash"
     dispatch_shape: per_model
     # Measured in the eval (review/62 §11): Nemotron with thinking on fills its budget and returns
     # nothing, and GLM at its default reasons for minutes. Each route declares its own switch.
     # The tagger and judge:sibling also use Nemotron but set no level, so they are unchanged.
     reasoning:
       "openrouter/nvidia/nemotron-3.5-super-vl:free": "off"
-      "z-ai/glm-5.3-flash": "low"
+      "zai/glm-5.3-flash": "low"
     # The same meetings a day as chapter-agenda and chapter-locator (ratio 10, one job each):
     # a meeting takes ceil(chapters / 10) jobs, 2.23 on the eval's 35 provider-chapter meetings,
     # plus about one more round for the chapters a first model fails (agent estimate).
@@ -337,7 +342,11 @@ llm_lanes:
       - "openai/gpt-6.1-sol"
       - "zai/glm-5.3-flash"
       - "deepseek/deepseek-v4.1-flash"
-      - "typesafe/jev-1.13"
+      # The adjudicator slot (plan role `jev`). BeatAPI withdrew free jev-1.13 on 2026-11-05 and
+      # its only route is stood down (rpd: 0), so it is retired here rather than left naming a
+      # model no claim can ever reach. Gemini Decision 1 is the anchor the judge lanes already
+      # use (review/58 WP9) and speaks the same systemone payload through `DecisionBackend`.
+      - "gemini/gemini-decision-1"
     dispatch_shape: per_model
     # A live probe (review/58 section 12.11): it shares llm_lane_budget.live_reservation_jobs with
     # any other live lane by ratio (alone, all 100 jobs), and may borrow unspent shares from 12:00Z.
@@ -387,8 +396,6 @@ llm_families:
   "tencent/hy3": tencent
   # review/62 chapter-titles lane. Particle's base model is not published, so it is its own family.
   "particle-ai/particle-1": particle
-  # NVIDIA's catalog key for GLM 5.3 Flash (the zai/ key is another route set for the same model).
-  "z-ai/glm-5.3-flash": zai
   "openai/gpt-6-astra": unverified-beatapi-gpt
   "openai/gpt-6.1-sol": unverified-beatapi-gpt
 # Judge stack switches (review/53). Enabled in PR4 (shadow: judgments only, no display change);

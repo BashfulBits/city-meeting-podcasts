@@ -1701,3 +1701,63 @@ filtered claim diagnostics and aliases; `routes.all` is served by `?routes=1` an
 
 **Tests.** `test/stats-route-hygiene.test.js` (all six fail on the old code). **Deploy.** Merging
 deploys the Worker. **Revert.** Revert the commit; nothing else changed.
+
+## 2026-11-30 queue-floor reconciliation
+
+The operator widget showed `judge:sibling`, `judge:adjudicator` and `chapter-locator` pending at a
+20–30 floor. `/v2/stats` matched the stored rows exactly (65 queued = 26 + 21 + 18; per-model
+sums agreed), so the counts were right and the work was genuinely stuck. Four separate causes:
+
+1. **A late daily 429 spent a shared pool for a whole day.** `own_rpd` in `authorizeRetry` raises
+the route's `rpd_count` to the provider's pool size and blocks the pool until the next reset. An
+   OrcaRouter request already in flight when 2026-11-30 rolled answered at 00:00:00.5 UTC with a
+   daily-class 429, so the new day's ledger opened at `rpd_count 800/800` after 12 claims and
+   `blocked_until 2026-12-01T00:00:05Z`, blocking GLM and every sibling OrcaRouter route
+   (DeepSeek V4 Flash, HY3) for 24 h. A daily 429 inside the first ten minutes of the reset is now
+   read as the previous window's answer: it applies a bounded retry (`min(retry-after, 10 min)`)
+   and leaves the day's ledger alone. A later daily 429 still spends the pool.
+2. **The NVIDIA GLM route was compiled but unreachable.** `nvidia_z_ai_glm_5_3_flash` declared
+   `model: z-ai/glm-5.3-flash` with no `model_key`, so the compiler keyed it under a model
+   (`z-ai/glm-5.3-flash`) that no lane policy names; every lane asks for
+   `zai/glm-5.3-flash`, whose list held only OrcaRouter and the two stood-down BeatAPI legs. The
+   route was in `routes_by_id`, free, healthy and unusable. It now carries
+   `model_key: zai/glm-5.3-flash`, so adjudicator and tagger traffic can fall back to NVIDIA
+   (rpm 1, concurrency 1, `reasoning_effort: low`). A new test fails any compiled route that is on
+   no model's route list. One compiled consequence: with the model now grouping routes that verify
+   different methods (`json_object` on OrcaRouter, `json_schema` on NVIDIA), the model-level method
+   no longer applies and the two unverified, stood-down BeatAPI GLM routes resolve to BeatAPI's
+   provider default, `prompt_only`. Re-verify that method before either route is served again.
+3. **Rows whose lane dropped their model were immortal.** 26 `judge:sibling` jobs on
+   `google/gemma-4-31b-it` dated from before 2026-11-13, when the lane removed Gemma. Ingress
+   rejects such a job today, but the model still has live catalog routes, so
+   `_reconcileUnroutableJobs` correctly left it alone and no claim spent the lane's budget on it.
+   `_reconcileRetiredLaneModels` now fails those rows (`terminal_reason: retired_lane_model`, at
+   most hourly, one 500-row page) so the producer rebuilds the work under Nemotron/Qwen.
+4. **A job whose every route refuses it had no backstop.** Fixes 1–3 remove the causes of this
+   stall, not the next one: a job whose lane is intact and whose models are compiled can still be
+   unclaimable forever when every route it fits is blocked, cooling or at its daily cap — exactly
+   the `chapter-locator` rows on `deepseek/deepseek-v4-flash` (OrcaRouter blocked by cause 1, the
+   only BeatAPI V4 Flash leg cooling after 404s). `_reconcileUnroutableJobs` only handles a job
+   with no route at all, and no producer re-plans a job it believes is still being worked, so the
+   row waited forever. The claim now fails it (`terminal_reason: route_stranded`) once every route
+   it fits has refused it for `ROUTE_STRAND_AFTER_SECONDS` (604800, one week; `0` disables).
+   The interval is `jobs.stranded_since`: written by the first claim that observed every route
+   refusing the job and cleared by any claim that can route it again, so it measures continuous
+   refusal rather than queue age. Queue age alone is explicitly not enough — a job queued behind
+   real work for a week has proven nothing about its routes, and failing it on the day they reach
+   the day's cap would cancel work for the backlog alone. The check rides on the routes and
+   per-route gates the claim has already computed, so it reads no extra rows; a model the capacity
+   ranking drops entirely (every route at its cap, so its jobs are never read) is probed at the
+   head of its queue on an hourly cadence that other lanes' candidates cannot postpone.
+
+Not changed: DeepSeek V4 Flash and V4.1 Flash are distinct logical models. The aliases only map
+provider-prefixed spellings to a canonical name (`orcarouter/deepseek-v4-flash` →
+`deepseek/deepseek-v4-flash`); nothing maps V4 Flash to V4.1 Flash, so the locator's V4 Flash jobs
+cannot use the BeatAPI V4.1 routes. Its headroom is OrcaRouter (shared 800/day pool) plus one
+BeatAPI V4 Flash leg, which was cooling after 404s at the time of the reading.
+
+**Evidence.** `?detail=1` claim diagnostics at the reading: `candidate_jobs 29`, `chosen_jobs 0`,
+`rejections.route_capacity 52`, gates `wait:route_blocked` on the two Gemma routes, and
+`oldest_queued_age_ms` 23.5 days. **Deploy.** Merging deploys the Worker; the 26 Gemma rows retire
+on the first claim after that. **Revert.** Revert the commit; the retirement leaves typed failed
+rows, and no schema changed.

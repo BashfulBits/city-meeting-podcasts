@@ -152,6 +152,49 @@ def test_jev_job_uses_review49_adapter_and_names_its_model():
     assert policy.queue_only is True
 
 
+def test_the_adjudicator_slot_runs_on_the_gemini_decision_backend():
+    """Pin the adjudicator to DecisionBackend, not the retired JEV adapter.
+
+    The policy assertions elsewhere cannot tell the two apart: they only name the model. A revert
+    to `JevBackend` would size packets to JEV's 58,000-token ceiling, reserve its 1,024 output
+    tokens and pin the paused `beatapi_jev_1_13_free` route -- every one of which strands the job
+    in the Worker again. Pin the backend itself.
+    """
+    from citypods.audit_remedy import P3_ROLE_PLANS
+    from citypods.judging.backends import (
+        DECISION_HARD_INPUT_CEILING,
+        DECISION_MODEL,
+        DECISION_ROUTE_ID,
+        JEV_HARD_INPUT_CEILING,
+        DecisionBackend,
+        JevBackend,
+        anchor_backend_class,
+    )
+
+    assert P3_MODELS["jev"] == DECISION_MODEL == "gemini/gemini-decision-1"
+    assert P3_ROUTES["jev"] == DECISION_ROUTE_ID == DecisionBackend.route_id
+    assert anchor_backend_class(P3_MODELS["jev"]) is DecisionBackend
+    for plan in ("legacy-sol-v1", "flash-deepseek-v2"):
+        assert P3_ROLE_PLANS[plan].models["jev"] == DECISION_MODEL
+        assert P3_ROLE_PLANS[plan].reference_routes["jev"] == DECISION_ROUTE_ID
+
+    job, _packet, _item = _jev_job(
+        finding_id="finding-1",
+        initial_votes=(_vote("sol"), _vote("glm_flash")),
+        evidence=_evidence(),
+        evidence_hash="a" * 64,
+        policy_hash="b" * 64,
+        extra_context={},
+    )
+    # The build reserves DecisionBackend's single output token, not JEV's 1,024.
+    assert job.inputs["max_tokens"] == DecisionBackend.output_reservation
+    assert job.inputs["max_tokens"] != JevBackend.output_reservation
+    # ...and sizes the packet for the decision route's TPM-bound ceiling, not JEV's.
+    assert DecisionBackend.hard_input_ceiling == DECISION_HARD_INPUT_CEILING
+    assert JevBackend.hard_input_ceiling == JEV_HARD_INPUT_CEILING
+    assert DecisionBackend(1.0).max_total_tokens < JevBackend(1.0).max_total_tokens
+
+
 def _chat_result(**updates):
     values = dict(
         task="judge",

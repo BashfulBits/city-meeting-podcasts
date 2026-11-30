@@ -1546,6 +1546,20 @@ admission-contract mismatch are recorded in review/51. Changelog content is kept
 no direct CHANGELOG.md edit. PR #2449 validation included Ruff, formatting, targeted tests, and the
 full local suite. This scoped verification does not authorize activation.
 
+**2026-11-30 decision record — P3 adjudicator on Gemini Decision 1:** this supersedes the "capture
+JEV Worker provenance before runtime admission" requirement above for the adjudicator role. BeatAPI
+withdrew free jev-1.13 and review/58 WP3a stood its only route down (`rpd: 0`); a paused route is
+never paced and never failed by the `__unroutable__` reconciler, so P3 adjudication jobs queued
+under it could never run. `remedy:p3` and the two adjudicating role plans now use
+`gemini/gemini-decision-1` (`gemini_decision_1_primary`, `DecisionBackend`, `decisions` shape). The
+role key stays `jev`. Evidence consequences — changed plan fingerprints for `legacy-sol-v1` and
+`flash-deepseek-v2` (re-qualification needed on the decision route), an unchanged
+`flash-deepseek-human-v3` gate, frozen schema-1 observations that still parse, historical
+eval fixtures, and queued rows that still need the deferred-registry pass — are recorded in
+[review/51](51-unexpected-body-remedy-flow.md#p3-adjudicator-moved-to-gemini-decision-1-maintainer-2026-11-30).
+Lane consistency now fails on any lane model whose routes are all paused, so a stood-down model
+cannot stay green again.
+
 ---
 
 ## §8. Codex review appraisal & post-review queue

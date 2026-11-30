@@ -2,7 +2,9 @@
 
 **Status: P0 complete; P1 evidence accepted; P2/P3 implementation shipped in #2444, #2447, and
 #2449; runtime route admission/activation and P4–P5 remain gated.**
-**Revised:** 2026-10-15 after PR #2449 merged and the evaluated P3 model parameters were recorded.
+**Revised:** 2026-10-15 after PR #2449 merged and the evaluated P3 model parameters were recorded;
+2026-11-30 when the P3 adjudicator moved from JEV to Gemini Decision 1 (see
+[the decision record](#p3-adjudicator-moved-to-gemini-decision-1-maintainer-2026-11-30)).
 This specification does not itself change production routing or enable auto-merge.
 
 ## Current P0 completion
@@ -1467,6 +1469,50 @@ still needs a Worker observation that records its served identity and effective 
 admission. The route catalog lists JEV's 4,096-token output context limit; that ceiling is not
 evidence of the effective per-request reservation. Preserve shadow mode and empty admissions until
 the exact serving identities and effective Worker settings are verified against that decision.
+
+**P3 adjudicator moved to Gemini Decision 1 (maintainer, 2026-11-30).** BeatAPI withdrew free
+`jev-1.13-free` on 2026-11-05 and its only route, `beatapi_jev_1_13_free`, was stood down under
+review/58 WP3a (`rpd: 0`). A paused route is a quota of zero, not a cooldown: the claim never paces
+the route, and the `__unroutable__` reconciler deliberately does not fail a job that merely waits,
+so every queued adjudication indexed under that model sat in the Durable Object ledger forever.
+This document's earlier route-selection record and the JEV admission requirement above are
+superseded for the adjudicator role only.
+
+The `remedy:p3` lane and both role plans that carry an adjudicator (`legacy-sol-v1`,
+`flash-deepseek-v2`) now bind the role to `gemini/gemini-decision-1` on
+`gemini_decision_1_primary`, in the `google` family. `_jev_job` builds the packet through the
+model's anchor backend, so it is `DecisionBackend`: the Worker speaks the `decisions` api_shape,
+packets are sized to that route's TPM-bound 45,000-token input ceiling instead of JEV's 58,000,
+and the output reservation is the endpoint's single token instead of 1,024. The role key stays
+`jev` and `P3Adjudication` keeps its `jev_route_id`/`jev_upstream_model` field names, so stored
+observations and the pipeline's normalized contracts did not need a schema migration.
+
+Evidence consequences, which a reader must not assume away:
+
+1. **Role-plan fingerprints changed for `legacy-sol-v1` and `flash-deepseek-v2`** (the binding row
+   is part of the fingerprint). Any project evidence or admission that satisfied those plans
+   through `beatapi_jev_1_13_free` no longer matches them; they need re-qualification on the
+   decision route before `p3_enabled` can be true for them. Gemini Decision 1's `decisions`
+   contract is shared with the judge anchors (review/53, review/58 WP9), but that is a transport
+   qualification, not P3-specific evidence.
+2. **The configured plan is unaffected.** `config/remedy.yml` selects
+   `flash-deepseek-human-v3`, which is model-bound to GLM Flash and DeepSeek and carries no
+   adjudicator row; its bindings, fingerprint and the recorded admissions are unchanged, so P3's
+   gate state does not change with this edit.
+3. **Stored evidence keeps its meaning.** Schema-1 observations are validated against a frozen
+   binding table that still names the JEV route, and schema-2 records validate against the updated
+   plans, so nothing that was already collected becomes unreadable. JEV judgments stay historical
+   and are never pooled with Gemini's (review/49 "What must be re-measured"; review/58 WP9).
+4. **Queued work is not repaired by the config change.** A job already indexed under
+   `typesafe/jev-1.13` is never re-validated against the lane, so it must be cancelled through the
+   deferred registry (`scripts/reconcile_stuck_chapter_agenda.py --lane any`, dry-run first).
+5. **Existing eval fixtures are historical inputs.** The `evals/remedy/qualification/runtime-v1`
+   and `runtime-v2` answer sets reference the JEV route; a fresh qualification run must produce
+   decision-route evidence before either adjudicating plan is admitted.
+
+JEV stays catalogued, aliased and stood down; it is no longer named by any `llm_lanes` entry, and
+`tests/test_llm_lanes.py` now fails a lane whose model has no route with `rpd != 0` rather than
+allow-listing it.
 
 **P3 dispatch cadence and adapter decision (maintainer, 2026-10-15):** the P3 runner will use the
 Worker for all four model calls. Give P3 its own daily scheduled invocation; the existing feed-health

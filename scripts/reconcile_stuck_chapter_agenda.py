@@ -8,19 +8,28 @@ chapter-agenda handles that use a retired model or have waited past the supplied
 and, with ``--apply``, batch-cancels submitted v2 jobs before discarding their client records.
 
 ``--lane any`` drops the task/purpose scoping entirely and classifies every handle in the
-registry, regardless of lane, against one lane-agnostic signal: its ``model`` has zero configured
-routes in the current compiled catalog (``workers/llm-dispatch-v2/src/dispatch_limits.json``).
-That model is not merely paused or exhausted -- ``claimDispatchWindow`` only ever iterates
-``dispatchLimits.model_routes_map``, so a handle pinned to a model with no entry there is invisible
-to every claim, forever, no matter how long it waits (2026-09-26: 10 r6-judge handles pinned to
-``meta-llama/llama-4-maverick``, retired from that panel in favor of ``qwen3.8-27b``, found this
-way -- the two scoped lanes above never look at r6-judge handles at all). ``--lane any`` never
+registry, regardless of lane, against two lane-agnostic model-health signals drawn from the
+current compiled catalog (``workers/llm-dispatch-v2/src/dispatch_limits.json``):
+
+* ``legacy-model`` -- the model has no entry in ``dispatchLimits.model_routes_map`` at all, so
+  ``claimDispatchWindow`` never ranks it and the handle is invisible to every claim, forever, no
+  matter how long it waits (2026-09-26: 10 r6-judge handles pinned to
+  ``meta-llama/llama-4-maverick``, retired from that panel in favor of ``qwen3.8-27b``, found
+  this way -- the two scoped lanes above never look at r6-judge handles at all).
+* ``paused-model`` -- the model is listed, but every one of its routes has ``rpd: 0``. Zero is a
+  stand-down, not a cooldown: the route is never paced, so no claim is ever issued for it, and
+  the Worker's ``__unroutable__`` reconciler deliberately leaves it alone because the route is
+  structurally present (2026-11-30: ``typesafe/jev-1.13`` stood down under review/58 WP3a while
+  ``remedy:p3`` still named it).
+
+Both reasons mean the same thing operationally: nothing in the catalog can ever run that handle.
+``--lane any`` never
 applies the age threshold: unlike the two scoped lanes, it has no narrow, validated population to
 apply that heuristic to, and a broad age-only sweep would just as happily flag a lane's legitimate
 backlog (e.g. the very jobs #1864 fixed) as it would something actually dead.
 
-This does not reach a queued job whose model *has* configured routes but is oversized for all of
-them even at the catalog's loose static ratio (the Worker's own ``__unroutable__`` index bucket):
+This does not reach a queued job whose model *has* at least one live route but is oversized for all
+of them even at the catalog's loose static ratio (the Worker's own ``__unroutable__`` index bucket):
 that check depends on Worker-side sizing state the client registry does not carry, so recognizing
 it needs a Worker-side maintenance pass, not this script.
 
@@ -126,17 +135,39 @@ def _purpose(handle: JobHandle) -> str | None:
     return deferred.policy.purpose
 
 
-def current_catalog_models(dispatch_limits_path: Path = DISPATCH_LIMITS_PATH) -> frozenset[str]:
-    """Every model with at least one configured route in the compiled v2 catalog.
+def _catalog_route_health(
+    dispatch_limits_path: Path = DISPATCH_LIMITS_PATH,
+) -> tuple[frozenset[str], frozenset[str]]:
+    """Return the compiled catalog's configured models and its models with a live route.
 
-    Mirrors exactly what ``claimDispatchWindow`` can ever select: it ranks models by iterating
-    ``dispatchLimits.model_routes_map`` (``_rankModelsByCapacity``), so a model absent from that
-    map -- not merely paused or exhausted, genuinely absent -- can never be claimed regardless of
-    live route state. Keys there are already canonical (the compiler resolves aliases), but the
-    keys are canonicalized again here so a future compile change can't silently reopen this gap.
+    ``configured`` mirrors the map ``claimDispatchWindow`` iterates
+    (``dispatchLimits.model_routes_map``): a model absent from it can never be ranked. ``live``
+    narrows that to models with at least one route whose ``rpd`` is not zero. ``rpd: 0`` is a
+    stand-down rather than a cooldown -- the route is never paced and never recovers on its own --
+    so a model present only on paused routes is structurally claimable but can never actually be
+    claimed. A route id missing from ``routes_by_id`` counts as live: only an explicit zero is a
+    pause. Both sets are canonicalized so a future compile change can't silently reopen the gap.
     """
-    routes_map = json.loads(dispatch_limits_path.read_text()).get("model_routes_map") or {}
-    return frozenset(canonical_model(model) for model in routes_map)
+    raw = json.loads(dispatch_limits_path.read_text())
+    routes_map = raw.get("model_routes_map") or {}
+    routes = raw.get("routes_by_id") or {}
+    configured = frozenset(canonical_model(model) for model in routes_map)
+    live = frozenset(
+        canonical_model(model)
+        for model, route_ids in routes_map.items()
+        if any((routes.get(route_id) or {}).get("rpd") != 0 for route_id in route_ids or ())
+    )
+    return configured, live
+
+
+def current_catalog_models(dispatch_limits_path: Path = DISPATCH_LIMITS_PATH) -> frozenset[str]:
+    """Every model with at least one live (``rpd != 0``) route in the compiled v2 catalog.
+
+    This is the set a claim can actually select from, not merely the structurally configured one:
+    a model whose every route is paused is listed in ``model_routes_map`` and therefore ranked,
+    but no route of it is ever paced, so it is as unreachable as an absent model.
+    """
+    return _catalog_route_health(dispatch_limits_path)[1]
 
 
 def _classify_entry(
@@ -146,11 +177,15 @@ def _classify_entry(
     older_than_hours: float,
     lane: str = "chapter-agenda",
     current_models: frozenset[str] | None = None,
+    configured_models: frozenset[str] | None = None,
 ) -> dict[str, Any] | None:
-    """Classify one snapshot entry when it is an old or legacy handle of ``lane``.
+    """Classify one snapshot entry when it is an old or dead-model handle of ``lane``.
 
     ``current_models`` is the catalog's live model set (``current_catalog_models``); required for
-    ``lane="any"``, which applies only the legacy-model signal, never age (see module docstring).
+    ``lane="any"``, which applies only the model-health signals, never age (see module docstring).
+    ``configured_models`` is the catalog's configured set (``_catalog_route_health``). When given,
+    a model that is configured but has only paused routes is reported as ``paused-model`` instead
+    of ``legacy-model``; when omitted, both collapse into ``legacy-model``.
     """
     handle = entry.decoded
     if not isinstance(handle, JobHandle):
@@ -158,12 +193,14 @@ def _classify_entry(
 
     if lane == LANE_ANY:
         if current_models is None:
-            raise ValueError("lane='any' needs the current catalog's model set")
-        reasons = (
-            ["legacy-model"]
-            if handle.model and canonical_model(handle.model) not in current_models
-            else []
-        )
+            raise ValueError("lane='any' needs the current catalog's live model set")
+        configured = current_models if configured_models is None else configured_models
+        model = canonical_model(handle.model) if handle.model else None
+        reasons = []
+        if model and model not in configured:
+            reasons.append("legacy-model")
+        elif model and model not in current_models:
+            reasons.append("paused-model")
         if not reasons:
             return None
         created = _created_at(entry.data)
@@ -208,12 +245,47 @@ def _classify_entry(
     }
 
 
+def _lane_model_counts(entries) -> dict[str, dict[str, int]]:
+    """Count every decodable deferred handle by lane purpose and model.
+
+    The census exists so an empty (or short) candidate list is readable: it shows where the
+    registry's pending work actually sits, rather than only what the lane's signal selected.
+    """
+    counts: dict[str, Counter[str]] = {}
+    for entry in entries:
+        handle = entry.decoded
+        if not isinstance(handle, JobHandle):
+            continue
+        counts.setdefault(_purpose(handle) or "<unresolved>", Counter())[
+            handle.model or "<unresolved>"
+        ] += 1
+    return {lane: dict(sorted(models.items())) for lane, models in sorted(counts.items())}
+
+
+def _registry_decoded(entries) -> dict[str, int]:
+    """Count snapshot records that decode to a ``JobHandle`` versus those that do not.
+
+    Most registry records are not client handles (or no longer decode), so the census alone would
+    misrepresent the registry's size as its pending-handle count.
+    """
+    handles = sum(isinstance(entry.decoded, JobHandle) for entry in entries)
+    return {"handles": handles, "skipped": len(entries) - handles}
+
+
 def _summary(candidates: list[dict[str, Any]]) -> dict[str, Any]:
     """Summarize candidate counts for the human- and machine-readable report."""
+    by_lane_model: dict[str, Counter[str]] = {}
+    for item in candidates:
+        by_lane_model.setdefault(item["purpose"] or "<unresolved>", Counter())[
+            item["model"] or "<unresolved>"
+        ] += 1
     return {
         "candidate_count": len(candidates),
         "by_reason": dict(Counter(reason for item in candidates for reason in item["reasons"])),
         "by_model": dict(Counter(item["model"] or "<unresolved>" for item in candidates)),
+        "by_lane_model": {
+            lane: dict(sorted(models.items())) for lane, models in sorted(by_lane_model.items())
+        },
         "remote_v2_count": sum(item["remote_v2"] for item in candidates),
         "non_remote_count": sum(not item["remote_v2"] for item in candidates),
     }
@@ -453,7 +525,10 @@ def run(
         file=sys.stderr,
         flush=True,
     )
-    current_models = current_catalog_models() if lane == LANE_ANY else None
+    if lane == LANE_ANY:
+        configured_models, current_models = _catalog_route_health()
+    else:
+        configured_models = current_models = None
     candidates = [
         classified
         for entry in snapshot.entries
@@ -464,6 +539,7 @@ def run(
                 older_than_hours=older_than_hours,
                 lane=lane,
                 current_models=current_models,
+                configured_models=configured_models,
             )
         )
     ]
@@ -482,6 +558,8 @@ def run(
             "deadline_reached": snapshot.deadline_reached,
         },
         "classification": _summary(candidates),
+        "registry_decoded": _registry_decoded(snapshot.entries),
+        "registry_by_lane_model": _lane_model_counts(snapshot.entries),
         "candidates": candidates,
     }
 
@@ -529,7 +607,8 @@ def main(argv: list[str] | None = None) -> int:
         default="chapter-agenda",
         help=(
             "Which lane's handles to classify (default: chapter-agenda). 'any' classifies every "
-            "lane by legacy-model alone and ignores --older-than-hours."
+            "lane by model health alone -- no configured route, or only paused (rpd: 0) routes "
+            "-- and ignores --older-than-hours."
         ),
     )
     parser.add_argument("--output-dir", default="output")

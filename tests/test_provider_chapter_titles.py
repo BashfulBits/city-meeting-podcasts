@@ -255,10 +255,13 @@ def test_recipe_is_pinned_to_the_model_and_the_chapter_text():
 
 
 def test_chain_is_the_configured_lane():
+    # GLM is spelled canonically: `z-ai/glm-5.3-flash` was the NVIDIA route's model key until the
+    # route declared model_key (2026-11-30), which turned that spelling into an alias. See
+    # review/62's 2026-11-30 correction, including the reasoning consequence for the other legs.
     assert pct.chain_models() == (
         "particle-ai/particle-1",
         "openrouter/nvidia/nemotron-3.5-super-vl:free",
-        "z-ai/glm-5.3-flash",
+        "zai/glm-5.3-flash",
     )
 
 
@@ -354,6 +357,59 @@ def test_a_queued_handle_stays_pending(tmp_path, monkeypatch, chain):
     state = ep.provider_chapter_titles
     assert state["status"] == "pending" and state["pending"][0]["job_ref"] == "job-1"
     assert stats.skipped == 1
+
+
+def test_a_pending_job_whose_model_left_the_lane_is_retired(tmp_path, monkeypatch, chain):
+    """A handle queued under a model the lane has since dropped must not hold the episode.
+
+    The Worker checks the lane only at admission, so that handle is never rejected -- it simply
+    waits. Settling needs an empty ``pending``, so without the retirement the episode would wait
+    forever and the lane would re-defer it every run.
+    """
+    ep = _episode()
+    storage = _storage(tmp_path)
+
+    def queued(ids_, titles, job):
+        return JobHandle(task=job.task, recipe_hash=job.recipe_hash, backend="v2", ref="job-1")
+
+    _run(monkeypatch, storage, [ep], {"model-a": queued})
+    assert ep.provider_chapter_titles["pending"][0]["model"] == "model-a"
+
+    short = ("model-b", "model-c")
+    monkeypatch.setattr(pct, "chain_models", lambda: short)
+    _stats, fake = _run(monkeypatch, storage, [ep], {"model-b": _answers(lambda t: RIGHT[t])})
+    state = ep.provider_chapter_titles
+    # The retired entry is dropped and every chapter is asked again of the current chain.
+    assert [model for model, _ in fake.calls] == ["model-b"]
+    assert "model-a" not in {entry.get("model") for entry in state["pending"]}
+    assert state["status"] == "completed" and state["pending"] == []
+
+
+def test_the_retired_entry_does_not_keep_the_episode_pending(tmp_path, monkeypatch, chain):
+    """Settlement on the retirement run must not read the retired entry back in.
+
+    The stale entry was the episode's only pending job and every chapter is already closed, so
+    this run submits nothing and settles. Settlement reads the episode's own ``pending`` list: left
+    unfiltered it reports a job that no longer exists, the episode stays ``pending`` while
+    ``work.consumed()`` says it finished, and the next run repeats the same retirement forever.
+    """
+    ep = _episode()
+    storage = _storage(tmp_path)
+
+    def queued(_ids, _titles, job):
+        return JobHandle(task=job.task, recipe_hash=job.recipe_hash, backend="v2", ref="job-1")
+
+    _run(monkeypatch, storage, [ep], {"model-a": queued})
+    assert ep.provider_chapter_titles["pending"][0]["model"] == "model-a"
+    # Close every chapter without a title, so the retired job is the only thing left to decide.
+    ep.provider_chapter_titles["abstained"] = _ids(ep)
+
+    monkeypatch.setattr(pct, "chain_models", lambda: ("model-b",))
+    _stats, fake = _run(monkeypatch, storage, [ep], {"model-b": _answers(lambda t: RIGHT[t])})
+    state = ep.provider_chapter_titles
+    assert fake.calls == []  # nothing left to ask
+    assert state["pending"] == []
+    assert state["status"] == "completed"
 
 
 def test_agenda_change_resets_the_state(tmp_path, monkeypatch, chain):

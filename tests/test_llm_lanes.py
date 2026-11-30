@@ -458,9 +458,24 @@ _WORKER_CATALOG = (
 
 
 def _lane_models() -> list[tuple[str, str]]:
+    """Lane models from the COMMITTED config, not the process cache.
+
+    Other test modules patch the cached registry (mechanics lanes for the judge), so reading the
+    cache here would check whatever they injected rather than what this repository compiles.
+    """
+    import yaml
+
+    from citypods.compute.llm_lanes import (
+        DEFAULT_SITE_CONFIG_PATH,
+        parse_site_lanes,
+        tuning_path_for,
+    )
+
+    raw = yaml.safe_load(DEFAULT_SITE_CONFIG_PATH.read_text(encoding="utf-8")) or {}
+    lanes = parse_site_lanes(raw, tuning_path=tuning_path_for(DEFAULT_SITE_CONFIG_PATH))
     return [
         (purpose, model)
-        for purpose, lane in sorted(load_lanes().items())
+        for purpose, lane in sorted(lanes.items())
         for model in (*lane.models, *lane.backup_models)
     ]
 
@@ -474,28 +489,47 @@ def _worker_routes_for(model: str, catalog: dict) -> list[str]:
     return list((catalog.get("model_routes_map") or {}).get(model) or [])
 
 
-# Lane models deliberately stood down: every route is paused (rpd: 0), so queued jobs are held (the
-# structural catalog keeps the route; nothing is failed as unroutable) until the named condition is
-# met. Keep this list short and dated; an entry here is an outage by decision, not a default.
-_STOOD_DOWN_LANE_MODELS = {
-    # review/58 WP3a/WP3c: BeatAPI withdrew jev-1.13-free (400); owner must pick the anchor.
-    ("judge:anchor", "typesafe/jev-1.13"),
-    ("remedy:p3", "typesafe/jev-1.13"),
-}
+# There is deliberately no stood-down allowlist here. A paused route (rpd: 0) is a quota of zero,
+# not a temporary cooldown: `_claimDispatchLimits` never paces it, and `_reconcileUnroutableJobs`
+# runs on the full structural catalog precisely so it does not fail a job that only needs to wait.
+# A lane naming such a model therefore strands every job it ever enqueues, silently and forever --
+# the same outcome as naming a model with no route at all -- so a lane model must have a live route
+# and a lane whose model is stood down must retire it from config instead.
+
+
+def _lane_model_problem(purpose: str, model: str, catalog: dict) -> str | None:
+    """Why one lane model cannot be claimed, or None when it has at least one live route."""
+    routes = _worker_routes_for(model, catalog)
+    if not routes:
+        return f"{purpose}: {model} has no route in the compiled v2 catalog"
+    live = [r for r in routes if catalog["routes_by_id"][r].get("rpd") != 0]
+    if not live:
+        return f"{purpose}: every route for {model} is paused (rpd: 0): {routes}"
+    return None
 
 
 @pytest.mark.parametrize(("purpose", "model"), _lane_models())
 def test_every_lane_model_has_a_live_worker_route(purpose, model):
     catalog = json.loads(_WORKER_CATALOG.read_text(encoding="utf-8"))
-    routes = _worker_routes_for(model, catalog)
-    assert routes, f"{purpose}: {model} has no route in the compiled v2 catalog"
-    if (purpose, model) in _STOOD_DOWN_LANE_MODELS:
-        assert all(catalog["routes_by_id"][r].get("rpd") == 0 for r in routes)
-        return
-    # rpd: 0 is the catalog's paused-route convention; a model whose every route is paused strands
-    # its queued jobs exactly like a missing one.
-    live = [r for r in routes if catalog["routes_by_id"][r].get("rpd") != 0]
-    assert live, f"{purpose}: every route for {model} is paused (rpd: 0): {routes}"
+    assert _lane_model_problem(purpose, model, catalog) is None
+
+
+def test_a_lane_model_with_every_route_paused_is_a_failure():
+    # Guards the guard: without this the check above would pass for a model whose every route has
+    # been stood down, which is exactly how jev-1.13 stayed green while stranding remedy:p3 jobs.
+    catalog = {
+        "model_aliases": {},
+        "model_routes_map": {"some/model": ["only-route"]},
+        "routes_by_id": {"only-route": {"rpd": 0}},
+    }
+    problem = _lane_model_problem("remedy:p3", "some/model", catalog)
+    assert problem is not None and "paused" in problem
+
+
+def test_a_lane_model_with_no_route_at_all_is_a_failure():
+    catalog = {"model_aliases": {}, "model_routes_map": {}, "routes_by_id": {}}
+    problem = _lane_model_problem("remedy:p3", "gone/model", catalog)
+    assert problem is not None and "no route" in problem
 
 
 def test_catalog_backup_candidates_defaults_on_and_excludes_per_model_lanes():
@@ -654,4 +688,24 @@ def test_judge_adjudicator_keeps_working_routes_after_the_beatapi_glm_stand_down
         assert not {"beatapi_glm_5_3_flash_free", "beatapi_secondary_glm_5_3_flash_free"} & set(
             live
         )
-    assert _live_routes(catalog, "zai/glm-5.3-flash") == ["orcarouter_zai_glm_5_3_flash_free"]
+    # The NVIDIA leg is reachable only because its route declares model_key; without it the
+    # compiler keyed it under the provider spelling `z-ai/glm-5.3-flash`, a model no lane asks
+    # for, and the adjudicator had a single usable route (fixed 2026-11-30).
+    assert _live_routes(catalog, "zai/glm-5.3-flash") == [
+        "orcarouter_zai_glm_5_3_flash_free",
+        "nvidia_z_ai_glm_5_3_flash",
+    ]
+
+
+def test_every_compiled_route_is_reachable_from_a_logical_model():
+    """A route that is in routes_by_id but on no model's route list can never be claimed.
+
+    2026-11-30: `nvidia_z_ai_glm_5_3_flash` declared the provider spelling as its model and no
+    `model_key`, so it compiled under `z-ai/glm-5.3-flash` while every lane names
+    `zai/glm-5.3-flash`. The route was present, free and healthy, and unreachable for weeks.
+    """
+    catalog = json.loads(_WORKER_CATALOG.read_text(encoding="utf-8"))
+    mapped = {
+        route_id for route_ids in catalog["model_routes_map"].values() for route_id in route_ids
+    }
+    assert sorted(set(catalog["routes_by_id"]) - mapped) == []

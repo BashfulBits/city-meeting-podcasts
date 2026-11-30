@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { LLMSchedulerDO } from "../src/coordinator.js";
 import { zonedDateKey } from "../src/pacing.js";
 import { ROWS_PER_BUNDLE, ROWS_PER_LEASE_WORST } from "../src/write_budget.js";
+import TUNING from "../src/dispatch_tuning.json" with { type: "json" };
 import {
   activeBundles, createMockSqlStorage, insertActiveBundle, withTestReservations,
 } from "./helpers.js";
@@ -4750,4 +4751,127 @@ test("a daily-window 429 on one route exhausts the provider's shared pool for ev
   await enqueue("b1", "pool/m-b");
   const blocked = await coordinator.claimDispatchWindow(t0 + 3_000, 25);
   assert.equal(blocked.jobs.length, 0);
+});
+
+// A model with one route that can take exactly one call a day: after the first claim the route is
+// at its cap, so every later job for it fits a route that is only blocked, never missing.
+const STRAND_MODEL = "acme/solo";
+function makeStrandCoordinator() {
+  const catalog = {
+    model_aliases: {},
+    model_routes_map: { [STRAND_MODEL]: ["solo-a"] },
+    routes_by_id: {
+      "solo-a": {
+        model: STRAND_MODEL, provider: "solo", upstream_model: "solo-a", free: true,
+        rpm: 1000, rpd: 1, tpm: 1000000,
+        input_context_limit: 64000, output_context_limit: 4096,
+      },
+    },
+  };
+  return makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+}
+const strandJob = (id) => makeJob(id, {
+  policy_json: JSON.stringify({ allowed_models: [STRAND_MODEL], allow_paid: false }),
+});
+
+// Spend the route's single daily call so the next claim sees `wait:own_rpd` for its only route.
+async function exhaustSoloRoute(coordinator, t0) {
+  await coordinator.enqueueBatch([strandJob("occupant")]);
+  const plan = await coordinator.claimDispatchWindow(t0, 25);
+  assert.equal(plan.jobs.length, 1);
+  assert.equal(plan.jobs[0].route_id, "solo-a");
+}
+
+const jobRow = (sql, id) => [...sql.exec("SELECT * FROM jobs WHERE id = ?", id)][0];
+
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+// The probe reads one job per model, and this fixture's occupant is requeued once its 14-minute
+// lease expires -- so a later tick would probe the occupant, not the job under test. Drop it: the
+// route's spent daily call is what the tests need, not the row.
+function dropOccupant(sql) {
+  sql.exec("DELETE FROM job_models WHERE job_id = 'occupant'");
+  sql.exec("DELETE FROM jobs WHERE id = 'occupant'");
+}
+
+test("a job whose every route is at its cap fails to its producer after a week", async () => {
+  const { coordinator, sql } = makeStrandCoordinator();
+  const t0 = Date.now();
+  await exhaustSoloRoute(coordinator, t0);
+  dropOccupant(sql);
+  await coordinator.enqueueBatch([strandJob("stranded")]);
+  // The window runs from the first claim that found every route refusing the job, not from its
+  // queue age (see the test below), so seed that observation eight days back.
+  sql.exec("UPDATE jobs SET stranded_since = ? WHERE id = 'stranded'", t0 - 8 * 24 * 3600 * 1000);
+
+  // The probe for unranked models runs hourly, so a later tick is what sees this job.
+  const plan = await coordinator.claimDispatchWindow(t0 + 3_600_001, 25);
+
+  assert.equal(plan.jobs.length, 0);
+  assert.equal(plan.claim_diagnostics.stranded_failed, 1);
+  const row = jobRow(sql, "stranded");
+  assert.equal(row.state, "failed");
+  assert.equal(row.terminal_reason, "route_stranded");
+  // Not a quota exclusion: the job keeps a clean policy, so the producer re-plans the same work.
+  assert.equal(row.quota_excluded_routes, null);
+  assert.equal(row.transient_retry_count, 0);
+});
+
+test("a month-old job whose routes only now reach their cap is marked, never failed", async () => {
+  // The refusal has to be continuous. A job that spent a month behind real work proves nothing
+  // about its routes, and failing it on the day they hit their daily cap would cancel work for
+  // the backlog alone -- the case the stranding window exists to protect.
+  const { coordinator, sql } = makeStrandCoordinator();
+  const t0 = Date.now();
+  await exhaustSoloRoute(coordinator, t0);
+  dropOccupant(sql);
+  await coordinator.enqueueBatch([strandJob("backlog")]);
+  sql.exec("UPDATE jobs SET created_at = ? WHERE id = 'backlog'", t0 - 30 * 24 * 3600 * 1000);
+
+  const t1 = t0 + 3_600_001;
+  const plan = await coordinator.claimDispatchWindow(t1, 25);
+
+  assert.equal(plan.jobs.length, 0);
+  assert.equal(plan.claim_diagnostics.stranded_failed, 0);
+  const row = jobRow(sql, "backlog");
+  assert.equal(row.state, "queued");
+  // First observation starts the clock; nothing is terminal until it has run a week.
+  assert.equal(row.stranded_since, t1);
+});
+
+test("a claim that can route the job again clears its stranded interval", async () => {
+  const { coordinator, sql } = makeStrandCoordinator();
+  const t0 = Date.now();
+  await coordinator.enqueueBatch([strandJob("revived")]);
+  sql.exec(
+    "UPDATE jobs SET stranded_since = ? WHERE id = 'revived'", t0 - WEEK_MS - 1000
+  );
+
+  const plan = await coordinator.claimDispatchWindow(t0, 25);
+
+  assert.equal(plan.jobs.length, 1);
+  assert.equal(plan.claim_diagnostics.stranded_failed, 0);
+  const row = jobRow(sql, "revived");
+  assert.equal(row.state, "leased");
+  assert.equal(row.stranded_since, null);
+});
+
+test("an old job whose route has capacity is claimed, never stranded", async () => {
+  const { coordinator, sql } = makeStrandCoordinator();
+  const t0 = Date.now();
+  await coordinator.enqueueBatch([strandJob("ancient")]);
+  sql.exec("UPDATE jobs SET created_at = ? WHERE id = 'ancient'", t0 - 30 * 24 * 3600 * 1000);
+
+  const plan = await coordinator.claimDispatchWindow(t0, 25);
+
+  assert.equal(plan.jobs.length, 1);
+  assert.equal(plan.claim_diagnostics.stranded_failed, 0);
+  assert.equal(jobRow(sql, "ancient").state, "leased");
+});
+
+test("tuning lockstep: the compiled dispatch tuning carries the stranding window's code default", () => {
+  assert.equal(TUNING.values.ROUTE_STRAND_AFTER_SECONDS, 7 * 24 * 3600);
+  const { storage } = createMockSqlStorage();
+  const bare = new LLMSchedulerDO({ storage }, {});
+  assert.equal(bare._routeStrandAfterSeconds(), TUNING.values.ROUTE_STRAND_AFTER_SECONDS);
 });

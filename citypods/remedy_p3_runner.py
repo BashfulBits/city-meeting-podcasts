@@ -50,7 +50,7 @@ from citypods.compute.returned_model_identity import (
     accepted_returned_models as _accepted_returned_models,
 )
 from citypods.compute.structured import register_response_model
-from citypods.judging.backends import Evidence, Item, JevBackend, Packet
+from citypods.judging.backends import Evidence, Item, Packet, anchor_backend_class
 from citypods.judging.tasks import QuestionSpec, Subject
 from citypods.remedy_evaluation import (
     RemedyConfig,
@@ -73,7 +73,9 @@ P3_MODELS = {
     "sol": "openai/gpt-6.1-sol",
     "glm_flash": "zai/glm-5.3-flash",
     "deepseek": "deepseek/deepseek-v4.1-flash",
-    "jev": "typesafe/jev-1.13",
+    # The adjudicator slot keeps its role key (`jev`) for stored-observation and fingerprint
+    # stability, but its model is Gemini Decision 1 since JEV's only route was stood down.
+    "jev": "gemini/gemini-decision-1",
 }
 # Reference routes the plans were qualified on. Informational: requests name only the logical
 # model, and any route in its pool may serve them (maintainer decision 2026-10-31).
@@ -81,7 +83,7 @@ P3_ROUTES = {
     "sol": "beatapi_gpt_6_1_sol_free",
     "glm_flash": "orcarouter_zai_glm_5_3_flash_free",
     "deepseek": "beatapi_deepseek_v4_1_flash_free",
-    "jev": "beatapi_jev_1_13_free",
+    "jev": "gemini_decision_1_primary",
 }
 P3_CHAT_CONTRACT = "remedy-p3-body-decision-v1"
 P3_PROMPT_VERSION = "p3-unexpected-body-v1"
@@ -514,7 +516,9 @@ def _jev_job(
         judge_model=plan.models["jev"],
         items=(item,),
     )
-    job = JevBackend().build(packet)
+    # The adjudicator slot's backend follows its model: DecisionBackend reuses JEV's questions and
+    # parser but pins the Gemini Decision 1 route and sizes packets to that route's TPM ceiling.
+    job = anchor_backend_class(plan.models["jev"])().build(packet)
     old_policy = job.inputs["llm_policy"]
     from dataclasses import replace
 
@@ -556,7 +560,9 @@ def _response_from_result(
     if role == "jev":
         response = result.output
         if not isinstance(response, dict) or not isinstance(response.get("answers"), dict):
-            raise ValueError("JEV Worker response did not match the review/49 normalized contract")
+            raise ValueError(
+                "adjudicator Worker response did not match the review/49 normalized contract"
+            )
         # Keep completed but semantically invalid output as evidence. The report builder turns
         # missing IDs, malformed choices, and invalid probabilities into a manual disposition.
     else:
@@ -709,7 +715,7 @@ class P3DailyRunner:
         extra_context: dict[str, Any] | None = None,
     ) -> tuple[bool, bool]:
         if role == "jev":
-            # JEV's request is compiled by the existing review/49 adapter below, with an exact
+            # The adjudicator's request is compiled by the review/49 adapter below, with an exact
             # physical route constraint added to its queue-only policy.
             initial_records = tuple(
                 r
@@ -1164,7 +1170,7 @@ def build_runtime_report(
 
 
 def _jev_decision_values(answer: Any) -> tuple[str | None, float | None, float | None]:
-    """Convert a malformed or abstaining JEV result into a manual-review outcome."""
+    """Convert a malformed or abstaining adjudicator result into a manual-review outcome."""
     if not isinstance(answer, dict) or answer.get("choice") not in {"A", "B", "C", "D"}:
         return None, None, None
     probabilities = answer.get("probabilities")
