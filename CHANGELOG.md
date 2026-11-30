@@ -15,6 +15,17 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Review/64 PR 2: resource-links eval set and scorer (GH#2250).** New `evals/resource-links/`
+  (agenda-text units from the committed chapter-agenda main and holdout sets, README, a candidate
+  labeling sheet) and `scripts/eval_resource_links.py`. Gold is human-only: until labeled, scores
+  report "pending human labels" and claim no precision or recall. No production change.
+
+- Chapter locator: pure time-window split and deterministic merge functions for packets above the
+  route cap (`citypods/chapter_locator_split.py`), a read-only packet recount script
+  (`scripts/locator_split_recount.py`) and a `split` recipe key for split parts. Default off and
+  not used by any stage: no routing-version bump, no recipe hash change for unsplit requests, no
+  provider call (GH#2651, review/65; Refs #2651).
+
 - **Review/64 PR 1: Tier 0 resource-link building blocks (GH#2250).** New
   `citypods/resource_links.py` with the URL-free `ResourceMention` contract, verbatim quote
   grounding, regex window finder, closed resolver table (Texas statute, config-only municipal

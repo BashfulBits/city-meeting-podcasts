@@ -1,0 +1,13 @@
+{
+ "date": "2026-11-30",
+ "pipeline": "tier0-v1",
+ "privacy_leaks_screen": 0,
+ "rendered_by_resolver": {},
+ "rendered_links": 0,
+ "resolver_table": "resolvers-v1",
+ "split": "holdout",
+ "status": "pending human labels",
+ "ungrounded_dropped": 0,
+ "units": 24,
+ "units_with_candidates": 3
+}
