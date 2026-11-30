@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Design contract for AI-extracted, verified resource links in episode notes
+  ([review/64](review/64-meeting-resource-links.md), GH#2250): deterministic-first extraction,
+  grounded mentions, closed resolver set, separate labelled rendering. Docs only; default-off
+  rollout plan, no production change.
+
 - **Provider-limit maintenance design (#2264).** review/54 §8.16 maps what the cap re-measurement,
   production-traffic learning and rate sampling already cover, defines tiered spend bounds for the
   remaining burst/refill and provenance gap, and recommends keeping active probing deferred.
