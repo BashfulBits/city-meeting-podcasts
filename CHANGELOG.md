@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+### Documentation
+
+- Folded the backlog issues #2649 (Apple Silicon inference worker, new review/66), #2522 (Ubuntu
+  26.04 and FFmpeg upgrade, review/22) and #2247 (model admission, review/51) into the review docs,
+  with pointers from the review/11 deferred backlog, so the issues can be closed. #2318 and #1839
+  were already recorded there.
+
 - Approved the returned model name `glm-5.3-flash` as a verified alias on the OrcaRouter Flash
   route (`z-ai/glm-5.3-flash-free`), maintainer decision 2026-11-30 (GH#2257). It is scoped to that
   route, is an identity signal only, and leaves FlashX, full GLM and BeatAPI routes unchanged.
