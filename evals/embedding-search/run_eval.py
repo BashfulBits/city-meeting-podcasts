@@ -164,25 +164,29 @@ def embed_gemini(
 def embed_cloudflare(
     texts: list[str],
     *,
+    model_id: str = "@cf/google/embeddinggemma-2",
+    payload_key: str = "input",
+    batch_size: int = 10,
     acct: str,
     tok: str,
     cache_name: str,
 ) -> dict[str, Any]:
     cache_path = CACHE_DIR / "cloudflare" / f"{cache_name}.json"
-    inp_hash = _input_hash("@cf/google/embeddinggemma-2", "default", 768, texts)
+    inp_hash = _input_hash(
+        model_id, "default", 0 if model_id != "@cf/google/embeddinggemma-2" else 768, texts
+    )
     if cache_path.exists():
         cached = json.loads(cache_path.read_text())
         if cached.get("status") == 200 and cached.get("input_sha256") == inp_hash:
             return cached
 
-    url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/@cf/google/embeddinggemma-2"
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{model_id}"
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {tok}"}
     all_vecs: list[list[float]] = []
     latencies: list[float] = []
-    batch_size = 10
     for i in range(0, len(texts), batch_size):
         chunk = texts[i : i + batch_size]
-        status, payload, elapsed = _post_json(url, headers, {"input": chunk})
+        status, payload, elapsed = _post_json(url, headers, {payload_key: chunk})
         latencies.append(round(elapsed, 3))
         if status != 200 or not payload.get("success"):
             err_rec = {
@@ -200,7 +204,7 @@ def embed_cloudflare(
 
     out = {
         "status": 200,
-        "model": "@cf/google/embeddinggemma-2",
+        "model": model_id,
         "dim": len(all_vecs[0]) if all_vecs else 0,
         "input_sha256": inp_hash,
         "count": len(all_vecs),
@@ -431,21 +435,46 @@ def main() -> int:
             "index_size": measure_index_sizes(d_vecs, dim),
         }
 
-    # 3. Cloudflare Workers AI @cf/google/embeddinggemma-2
+    # 3. Cloudflare Workers AI embedding models
     cf_acct = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
     cf_tok = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
+    cf_specs = [
+        ("@cf/google/embeddinggemma-2", "cf-embeddinggemma-2", "input", "", 10, (768, 256)),
+        ("@cf/baai/bge-m3", "cf-bge-m3", "text", "bge_m3_", 10, (1024,)),
+        ("@cf/qwen/qwen3-embedding-0.6b", "cf-qwen3-0.6b", "text", "qwen3_06b_", 2, (1024, 256)),
+        ("@cf/baai/bge-small-en-v1.5", "cf-bge-small-en-v1.5", "text", "bge_small_", 10, (384,)),
+        ("@cf/baai/bge-base-en-v1.5", "cf-bge-base-en-v1.5", "text", "bge_base_", 10, (768,)),
+        ("@cf/baai/bge-large-en-v1.5", "cf-bge-large-en-v1.5", "text", "bge_large_", 10, (1024,)),
+    ]
     if not args.skip_cloudflare and cf_acct and cf_tok:
-        d_cf = embed_cloudflare(doc_texts, acct=cf_acct, tok=cf_tok, cache_name="docs")
-        q_cf = embed_cloudflare(query_texts, acct=cf_acct, tok=cf_tok, cache_name="queries")
-        if d_cf.get("status") != 200 or q_cf.get("status") != 200:
-            summary["models"]["cf-embeddinggemma-2"] = {
-                "status": "error",
-                "doc_status": d_cf.get("status"),
-                "query_status": q_cf.get("status"),
-                "error": d_cf.get("error") or q_cf.get("error"),
-            }
-        else:
-            for dim in (768, 256):
+        for model_id, label, pkey, cprefix, bsize, dims in cf_specs:
+            d_cf = embed_cloudflare(
+                doc_texts,
+                model_id=model_id,
+                payload_key=pkey,
+                batch_size=bsize,
+                acct=cf_acct,
+                tok=cf_tok,
+                cache_name=f"{cprefix}docs",
+            )
+            q_cf = embed_cloudflare(
+                query_texts,
+                model_id=model_id,
+                payload_key=pkey,
+                batch_size=bsize,
+                acct=cf_acct,
+                tok=cf_tok,
+                cache_name=f"{cprefix}queries",
+            )
+            if d_cf.get("status") != 200 or q_cf.get("status") != 200:
+                summary["models"][label] = {
+                    "status": "error",
+                    "doc_status": d_cf.get("status"),
+                    "query_status": q_cf.get("status"),
+                    "error": d_cf.get("error") or q_cf.get("error"),
+                }
+                continue
+            for dim in dims:
                 d_vecs = [_l2_norm(v[:dim]) for v in d_cf["vectors"]]
                 q_vecs = [_l2_norm(v[:dim]) for v in q_cf["vectors"]]
                 rankings = []
@@ -456,7 +485,7 @@ def main() -> int:
                         reverse=True,
                     )
                     rankings.append([cid for _, cid in scored])
-                summary["models"][f"cf-embeddinggemma-2-d{dim}"] = {
+                summary["models"][f"{label}-d{dim}"] = {
                     "status": "ok",
                     "dim": dim,
                     "doc_batch_latencies_s": d_cf["latencies_s"],

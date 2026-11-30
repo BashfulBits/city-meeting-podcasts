@@ -142,3 +142,186 @@ def test_baseline_required_and_report_and_cli(tmp_path, capsys):
     assert ev.main(["--results", str(path), "--write", str(tmp_path / "out.json")]) == 0
     out = capsys.readouterr().out
     assert "S2: valid 6/6" in out and "not computed here" in out
+
+
+def _runner():
+    import importlib.util
+
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "evals/chapter-locator/manual-review-v2/run_split_arms.py"
+    )
+    spec = importlib.util.spec_from_file_location("run_split_arms_under_test", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_arm_u_request_is_the_plain_baseline_without_part_note():
+    us = units()
+    ((window, messages),) = ev.arm_requests(AGENDA, us, "U")
+    assert "part 1 of" not in messages[0]["content"] and window.parts == 1
+
+
+def test_runner_budget_matches_doc_and_dry_run_makes_no_call(capsys):
+    run = _runner()
+    assert run.base_call_count([f"m{i}" for i in range(12)], ("U", "S2", "S3")) == 72
+    assert run.DEFAULT_MAX_CALLS == 84
+    assert run.main([]) == 0  # no --execute: dry run, reads the cohort file only
+    out = capsys.readouterr().out
+    assert '"base_calls": 72' in out and "dry run" in out
+
+
+def test_build_gold_uses_human_truth_and_first_discussion():
+    run = _runner()
+    packet = {
+        "cases": [
+            {"case_id": "a", "source_episode_key": "m1"},
+            {"case_id": "b", "source_episode_key": "m1"},
+            {"case_id": "c", "source_episode_key": "m1"},
+        ]
+    }
+    scores = {
+        "a": {"truth_start_seconds": 500.0, "bundle_agenda_indices": [0, 1]},
+        "b": {"truth_start_seconds": 300.0, "bundle_agenda_indices": [1]},
+        "c": {"bundle_agenda_indices": [2]},
+    }  # excluded: no truth time
+    assert run.build_gold(packet, scores) == {"m1": {0: 500.0, 1: 300.0}}
+
+
+def _store(tmp_path):
+    run = _runner()
+    store = run.PartStore(tmp_path / "out")
+    return run, store
+
+
+def test_resume_reuses_saved_valid_part_and_spends_no_call(tmp_path):
+    run, store = _store(tmp_path)
+    us = units()
+    good = resp((0, us[1]))
+    store.save("S2", "m1", 1, {"valid": True, "content": good})
+    calls = []
+    budget = run.Budget(store, 10, 3)
+    got = run.obtain_part(
+        store=store,
+        budget=budget,
+        call=lambda m: calls.append(m) or ("", None),
+        arm="S2",
+        uid="m1",
+        part=1,
+        messages=[{"role": "user", "content": "x"}],
+        agenda_count=4,
+        part_units=us,
+    )
+    assert got == good and calls == [] and store.calls_made() == 0
+
+
+def test_invalid_part_gets_one_repair_then_none(tmp_path):
+    run, store = _store(tmp_path)
+    us = units()
+    seen = []
+
+    def bad(messages):
+        seen.append(len(messages))
+        return "not json", {"prompt_tokens": 1}
+
+    got = run.obtain_part(
+        store=store,
+        budget=run.Budget(store, 10, 3),
+        call=bad,
+        arm="S2",
+        uid="m1",
+        part=1,
+        messages=[{"role": "user", "content": "x"}],
+        agenda_count=4,
+        part_units=us,
+    )
+    assert got is None and seen == [1, 3] and store.calls_made() == 2
+
+
+def test_budget_is_a_hard_cap_across_resumed_runs(tmp_path):
+    run, store = _store(tmp_path)
+    us = units()
+    store.log_call({"earlier": "run"})
+    budget = run.Budget(store, 2, 3)
+    ok = resp((0, us[1]))
+    calls = []
+
+    def fine(m):
+        calls.append(1)
+        return ok, None
+
+    run.obtain_part(
+        store=store,
+        budget=budget,
+        call=fine,
+        arm="U",
+        uid="a",
+        part=1,
+        messages=[{"role": "user", "content": "x"}],
+        agenda_count=4,
+        part_units=us,
+    )
+    with pytest.raises(run.BudgetExhausted):
+        run.obtain_part(
+            store=store,
+            budget=budget,
+            call=fine,
+            arm="U",
+            uid="b",
+            part=1,
+            messages=[{"role": "user", "content": "x"}],
+            agenda_count=4,
+            part_units=us,
+        )
+    assert len(calls) == 1 and store.calls_made() == 2
+
+
+def test_consecutive_provider_errors_stop_the_run(tmp_path):
+    run, store = _store(tmp_path)
+    us = units()
+    budget = run.Budget(store, 50, 3)
+
+    def boom(m):
+        raise RuntimeError("503")
+
+    with pytest.raises(run.TooManyErrors):
+        for part in range(1, 10):
+            run.obtain_part(
+                store=store,
+                budget=budget,
+                call=boom,
+                arm="S2",
+                uid="m",
+                part=part,
+                messages=[{"role": "user", "content": "x"}],
+                agenda_count=4,
+                part_units=us,
+            )
+    assert store.calls_made() == 3
+
+
+def test_run_meeting_arm_merges_and_report_roundtrips(tmp_path):
+    run, store = _store(tmp_path)
+    us = units()
+    ws = ev.arm_windows(us, "S2")
+    answers = iter([resp((0, us[10])), resp((1, us[250]))])
+    result = run.run_meeting_arm(
+        store=store,
+        budget=run.Budget(store, 10, 3),
+        call=lambda m: (next(answers), None),
+        arm="S2",
+        uid="m1",
+        agenda=AGENDA,
+        units=us,
+    )
+    assert result.valid and result.anchors == {0: us[10].start, 1: us[250].start}
+    base = ev.ArmMeeting(True, {0: us[10].start})
+    report = run.write_report(
+        store.dir,
+        {"m1": {0: us[10].start, 1: us[250].start}},
+        {"U": {"m1": base}, "S2": {"m1": result}},
+    )
+    assert "S2: valid 1/1" in report and (store.dir / "frozen-results.json").exists()
+    assert ws[0].part == 1
