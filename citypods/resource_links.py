@@ -29,6 +29,7 @@ from urllib.parse import quote, urlsplit
 from pydantic import BaseModel, ConfigDict, Field
 
 from .moments import transcript_region
+from .resource_flag import resource_links_enabled
 from .security import SecurityError, validate_source_url
 
 RESOURCES_CONTRACT = "resource-mentions"
@@ -42,25 +43,6 @@ AGENDA_MATCH_MIN = 0.85
 AGENDA_AMBIGUITY_MARGIN = 0.05
 
 RENDERABLE_CATEGORIES = frozenset({"statute_or_code", "city_document"})
-
-
-# --------------------------------------------------------------------------- flag
-
-
-def resource_links_enabled(site_config: Mapping[str, Any] | None) -> bool:
-    """The default-off master flag (``resource_links.enabled``). Missing or malformed ⇒ off."""
-    block = (site_config or {}).get("resource_links")
-    if not isinstance(block, Mapping):
-        return False
-    return block.get("enabled") is True
-
-
-def resource_links_rollout_families(site_config: Mapping[str, Any] | None) -> list[str]:
-    block = (site_config or {}).get("resource_links")
-    if not isinstance(block, Mapping):
-        return []
-    families = block.get("rollout_meeting_families") or []
-    return [str(f) for f in families] if isinstance(families, list) else []
 
 
 # --------------------------------------------------------------------------- contract
