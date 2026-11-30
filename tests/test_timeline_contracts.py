@@ -1501,6 +1501,33 @@ class TestReconcileCrossSourceAudio:
 
         assert any(f.check == "cross-source-audio-divergence" for f in findings)
 
+    def test_repair_of_a_shared_recording_leaves_the_distinct_copy_alone(self):
+        # Two copies share a recording and one is live-probed "ok"; the third has its own media.
+        # Only the shared pair is reconciled -- the distinct copy keeps its own audio and its
+        # store name is not in the finding.
+        shared = ["https://cdn.example/shared.mp4"]
+        records_by_source = {
+            "srcA": {"uid1": self._joint_copy(self._audio(spec_hash="a"), "1", shared)},
+            "srcB": {"uid1": self._joint_copy(self._audio(spec_hash="b"), "1", shared)},
+            "srcC": {
+                "uid1": self._joint_copy(
+                    self._audio(spec_hash="c"), "2", ["https://cdn.example/other.mp4"]
+                )
+            },
+        }
+        entity_of_source = {"srcA": "city1", "srcB": "city1", "srcC": "city1"}
+
+        findings, touched = reconcile_cross_source_audio(
+            records_by_source, entity_of_source, {("srcB", "uid1"): "ok"}, mutate=True
+        )
+
+        divergence = [f for f in findings if f.check == "cross-source-audio-divergence"]
+        assert len(divergence) == 1
+        assert "srcC" not in divergence[0].message
+        assert touched == {"srcA"}
+        assert records_by_source["srcA"]["uid1"]["audio"]["spec_hash"] == "b"
+        assert records_by_source["srcC"]["uid1"]["audio"]["spec_hash"] == "c"
+
     def test_records_without_sources_compare_by_video_url(self):
         # Records without ``sources`` compare by ``video_url``; the same URL stays comparable.
         copy = {"integrity": None, "video_url": "https://city.example/videos/9/download"}

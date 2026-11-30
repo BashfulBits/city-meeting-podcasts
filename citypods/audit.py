@@ -2086,103 +2086,114 @@ def reconcile_cross_source_audio(
                     continue
                 uid_sources.setdefault(uid, []).append(src_key)
 
-        for uid, present_in in uid_sources.items():
-            if len(present_in) < 2:
+        for uid, all_present in uid_sources.items():
+            if len(all_present) < 2:
                 continue
-            audio_copies = {
-                sk: (records_by_source[sk][uid].get("audio") or {}) for sk in present_in
-            }
-            integrity_copies = {
-                sk: records_by_source[sk][uid].get("integrity") for sk in present_in
-            }
-            signatures = [
-                (
-                    tuple(audio_copies[sk].get(f) for f in _CROSS_SOURCE_AUDIO_FIELDS),
-                    integrity_copies[sk],
-                    tuple(records_by_source[sk][uid].get(f) for f in _CROSS_SOURCE_PLANNING_FIELDS),
-                )
-                for sk in present_in
-            ]
-            # Plain equality, not a set: integrity_copies/chapters/timeline values are dicts/lists
-            # (unhashable).
-            if all(sig == signatures[0] for sig in signatures):
-                continue  # already converged
             # Distinct upstream recordings (#2780): a joint meeting posted once per body's
             # provider view lands the same uid in each body's store with different media refs.
             # Their audio specs differ by construction, and copying one side's audio onto the
-            # other would be re-encoded away by that side's own AudioStage, so this is not
-            # drift and there is nothing to reconcile. Only when every copy has its own media:
-            # two copies sharing one recording can still drift and stay comparable.
-            media = {_cross_source_media_identity(records_by_source[sk][uid]) for sk in present_in}
-            if len(media) == len(present_in) and () not in media:
-                continue
+            # other would be re-encoded away by that side's own AudioStage, so copies are only
+            # compared with copies of the same recording. A copy naming no media cannot be
+            # placed, so then the whole set is compared as before.
+            media_of = {
+                sk: _cross_source_media_identity(records_by_source[sk][uid]) for sk in all_present
+            }
+            if () in media_of.values():
+                groups = [all_present]
+            else:
+                by_media: dict[tuple[str, ...], list[str]] = {}
+                for sk in all_present:
+                    by_media.setdefault(media_of[sk], []).append(sk)
+                groups = [group for group in by_media.values() if len(group) >= 2]
+            for present_in in groups:
+                audio_copies = {
+                    sk: (records_by_source[sk][uid].get("audio") or {}) for sk in present_in
+                }
+                integrity_copies = {
+                    sk: records_by_source[sk][uid].get("integrity") for sk in present_in
+                }
+                signatures = [
+                    (
+                        tuple(audio_copies[sk].get(f) for f in _CROSS_SOURCE_AUDIO_FIELDS),
+                        integrity_copies[sk],
+                        tuple(
+                            records_by_source[sk][uid].get(f) for f in _CROSS_SOURCE_PLANNING_FIELDS
+                        ),
+                    )
+                    for sk in present_in
+                ]
+                # Plain equality, not a set: integrity_copies/chapters/timeline values are
+                # dicts/lists (unhashable).
+                if all(sig == signatures[0] for sig in signatures):
+                    continue  # already converged
+                ok_sources = [
+                    sk for sk in present_in if status_by_source_uid.get((sk, uid)) == "ok"
+                ]
+                canonical: str | None = ok_sources[0] if len(ok_sources) == 1 else None
+                if canonical is None:
+                    candidates = ok_sources if ok_sources else present_in
+                    dated = sorted(
+                        (audio_copies[sk].get("encode_time"), sk)
+                        for sk in candidates
+                        if audio_copies[sk].get("encode_time")
+                    )
+                    if dated:
+                        newest_time = dated[-1][0]
+                        newest = [sk for t, sk in dated if t == newest_time]
+                        if len(newest) == 1:
+                            canonical = newest[0]
 
-            ok_sources = [sk for sk in present_in if status_by_source_uid.get((sk, uid)) == "ok"]
-            canonical: str | None = ok_sources[0] if len(ok_sources) == 1 else None
-            if canonical is None:
-                candidates = ok_sources if ok_sources else present_in
-                dated = sorted(
-                    (audio_copies[sk].get("encode_time"), sk)
-                    for sk in candidates
-                    if audio_copies[sk].get("encode_time")
-                )
-                if dated:
-                    newest_time = dated[-1][0]
-                    newest = [sk for t, sk in dated if t == newest_time]
-                    if len(newest) == 1:
-                        canonical = newest[0]
+                slugs = ", ".join(sorted(present_in))
+                if canonical is None:
+                    findings.append(
+                        Finding(
+                            entity,
+                            "cross-source-audio-divergence",
+                            WARN,
+                            f"{uid}: audio and/or planning fields disagree across sources sharing "
+                            f"city_entity {entity!r} ({slugs}) and no live-probe/encode-time "
+                            "tiebreak resolved a canonical copy; left unresolved.",
+                        )
+                    )
+                    continue
 
-            slugs = ", ".join(sorted(present_in))
-            if canonical is None:
                 findings.append(
                     Finding(
                         entity,
                         "cross-source-audio-divergence",
-                        WARN,
+                        WARN if mutate else ERROR,
                         f"{uid}: audio and/or planning fields disagree across sources sharing "
-                        f"city_entity {entity!r} ({slugs}) and no live-probe/encode-time tiebreak "
-                        "resolved a canonical copy; left unresolved.",
+                        f"city_entity {entity!r} ({slugs}); canonical source is {canonical!r}"
+                        + ("" if mutate else " (dry run: rerun with repair persistence to fix)"),
                     )
                 )
-                continue
-
-            findings.append(
-                Finding(
-                    entity,
-                    "cross-source-audio-divergence",
-                    WARN if mutate else ERROR,
-                    f"{uid}: audio and/or planning fields disagree across sources sharing "
-                    f"city_entity {entity!r} ({slugs}); canonical source is {canonical!r}"
-                    + ("" if mutate else " (dry run: rerun with repair persistence to fix)"),
-                )
-            )
-            if not mutate:
-                continue
-
-            canonical_audio = audio_copies[canonical]
-            canonical_integrity = integrity_copies[canonical]
-            canonical_rec = records_by_source[canonical][uid]
-            for sk in present_in:
-                if sk == canonical:
+                if not mutate:
                     continue
-                rec = records_by_source[sk][uid]
-                new_audio = dict(rec.get("audio") or {})
-                for f in _CROSS_SOURCE_AUDIO_FIELDS:
-                    new_audio[f] = canonical_audio.get(f)
-                # A credited-from-canonical follower's own materialize backoff/error history no
-                # longer applies to the object it now points at (mirrors media._apply_artifact's
-                # reset semantics for the same "adopt a shared artifact" situation).
-                new_audio["attempts"] = 0
-                new_audio["last_attempt"] = None
-                new_audio["error"] = None
-                new_audio["error_spec_hash"] = None
-                records_by_source[sk][uid] = {
-                    **rec,
-                    "audio": new_audio,
-                    "integrity": canonical_integrity,
-                    **{f: canonical_rec.get(f) for f in _CROSS_SOURCE_PLANNING_FIELDS},
-                }
-                touched.add(sk)
+
+                canonical_audio = audio_copies[canonical]
+                canonical_integrity = integrity_copies[canonical]
+                canonical_rec = records_by_source[canonical][uid]
+                for sk in present_in:
+                    if sk == canonical:
+                        continue
+                    rec = records_by_source[sk][uid]
+                    new_audio = dict(rec.get("audio") or {})
+                    for f in _CROSS_SOURCE_AUDIO_FIELDS:
+                        new_audio[f] = canonical_audio.get(f)
+                    # A credited-from-canonical follower's own materialize backoff/error history no
+                    # longer applies to the object it now points at (mirrors media._apply_artifact's
+                    # reset semantics for the same "adopt a shared artifact" situation).
+                    new_audio["attempts"] = 0
+                    new_audio["last_attempt"] = None
+                    new_audio["error"] = None
+                    new_audio["error_spec_hash"] = None
+                    records_by_source[sk][uid] = {
+                        **rec,
+                        "audio": new_audio,
+                        "integrity": canonical_integrity,
+                        **{f: canonical_rec.get(f) for f in _CROSS_SOURCE_PLANNING_FIELDS},
+                    }
+                    touched.add(sk)
 
     return findings, touched
 
