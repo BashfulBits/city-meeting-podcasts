@@ -15,6 +15,26 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Provider-limit maintenance design (#2264).** review/54 §8.16 maps what the cap re-measurement,
+  production-traffic learning and rate sampling already cover, defines tiered spend bounds for the
+  remaining burst/refill and provenance gap, and recommends keeping active probing deferred.
+
+### Docs
+- Add review/65, a design for splitting chapter-locator packets above the largest route's input
+  capacity (time windows, full agenda per part, deterministic merge, split-vs-unsplit pass bar).
+  Design only; no code or routing change. Refs #2651.
+
+- **Dispatch DO row writes, #1844 P5 + P6.** An idle cron tick no longer writes the scheduler row:
+  recovery checks that find nothing to reap are held in memory and persisted with the next claim,
+  reaped lease, reason change or every ten minutes (idle tick 1 -> 0.15 billed rows, ~1,200
+  rows/day). `claim.*`, `reason_counts_today`, `empty_count_today` and `recovery` in `/v2/stats`
+  are sampled and may lag (`claim.sampled`); nothing in admission reads them. A job that ends
+  `failed` is now retired by consumption: after the deferred sweep records its failure marker it
+  deletes the job's B2 payload and calls `/v2/jobs:retire-batch` with `{id, state: "failed",
+  payload_key}`, which deletes the row only while it is still `failed` with that payload key
+  (3.2 -> 1.05 billed rows per failed job; the 38-day `failed` backlog stops growing). Completed
+  results and schema correction are unaffected. `bench/rows-written` gains `/failed`.
+
 - **Offline evaluation studies for #2675 and #2705.** Added standalone, cached evaluation harnesses,
   frozen inputs, raw results, and reports under `evals/decision-tagger/` (Perplexity Decider V1.3
   Free and Flash V1.3 Free on OpenRouter: match/beat raw tagger precision at equal recall, but
