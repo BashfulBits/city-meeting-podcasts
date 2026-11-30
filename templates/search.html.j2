@@ -169,12 +169,18 @@
       return null;
     }
 
+    // review/63 (D5): a body filter is additive. A proven ledger participant matches in addition to
+    // the document's own label; participants never remove a candidate that matches on its label.
+    function docMatchesBody(doc, value) {
+      return doc.body === value || (doc.participants || []).some(item => item.label === value);
+    }
+
     function filteredRows(rows) {
       const byUid = new Map();
       for (const row of rows) {
         const doc = documents.get(documentKey(row.source_key, row.id));
         if (!doc) continue;
-        if (body.value && doc.body !== body.value) continue;
+        if (body.value && !docMatchesBody(doc, body.value)) continue;
         if (tag.value && !(doc.tags || []).includes(tag.value)) continue;
         if (from.value && doc.date < from.value) continue;
         if (to.value && doc.date > to.value) continue;
