@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Weekly H16 availability-digest workflow.** Removed `.github/workflows/availability-digest.yml`
+  and its workflow tests in `tests/test_workflows.py`; empty recordings continue to be
+  automatically promoted from `suspected_empty` to `confirmed_empty` by `citypods.availability`.
+
 - Renovate now bumps the `city-request-intake` wrangler pin together with the workflow pins, and
   a test fails if any wrangler pin diverges (the cause of the GH#2900 smoke-job failure).
 
