@@ -188,3 +188,12 @@ Finding: matching is accurate, title formatting is not. Every candidate points a
 item, but the display title is cut near 80–90 characters (and at a line wrap), so long Dallas
 entries read as sentence fragments. The fix belongs in the title-length rule, not the matcher.
 The `Items 94 & 95` row also shows a provider title that kept a literal `\u0026`.
+
+Title rule update (same day): the cut came from reading only the first physical line of a wrapped
+agenda entry. The resolver now joins wrapped continuation lines (stopping at the next outline
+marker, a blank line or an all-caps heading), keeps the whole entry up to 140 characters, otherwise
+uses its first clause (` - `, `;` or `: `), and only as a last resort cuts at a word boundary and
+adds `…`. A literal `\u0026` in a provider title is decoded. Candidates that changed need a fresh
+independent label: 23 unchanged-or-whitespace-only `correct` labels carry over, and the other 37 rows
+in `reference-title-labels.json` have `correct: null`, with `previous_label` recording the
+verdict on the old text. Precision for the new rule is unmeasured until those 37 are re-labeled.
