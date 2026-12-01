@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Renovate now bumps the `city-request-intake` wrangler pin together with the workflow pins, and
+  a test fails if any wrangler pin diverges (the cause of the GH#2900 smoke-job failure).
+
 ### Documentation
 
 - review/62 section 13.1 (GH#2859): podcast-app test results and the decision to embed overlay
