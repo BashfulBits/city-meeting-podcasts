@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Reference-only chapter title candidates no longer stop mid-phrase: wrapped agenda entries are
+  joined, long ones shorten at a clause or word boundary, and a literal `\u0026` is decoded.
+- Recorded maintainer labels for the new title rule: 35 of 60 complete, 0 wrong items; deterministic
+  titles are closed out in favor of the LLM title lane.
+
 - Record the #1855 reference-title labels (60 candidates: 23 complete, 37 right-item-but-cut-short,
   0 wrong item) and report truncation separately from wrong-item errors in the scorer.
 
