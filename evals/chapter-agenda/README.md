@@ -193,7 +193,8 @@ Title rule update (same day): the cut came from reading only the first physical 
 agenda entry. The resolver now joins wrapped continuation lines (stopping at the next outline
 marker, a blank line or an all-caps heading), keeps the whole entry up to 140 characters, otherwise
 uses its first clause (` - `, `;` or `: `), and only as a last resort cuts at a word boundary and
-adds `…`. A literal `\u0026` in a provider title is decoded. Candidates that changed need a fresh
-independent label: 23 unchanged-or-whitespace-only `correct` labels carry over, and the other 37 rows
-in `reference-title-labels.json` have `correct: null`, with `previous_label` recording the
-verdict on the old text. Precision for the new rule is unmeasured until those 37 are re-labeled.
+adds `…`. A literal `\u0026` in a provider title is decoded. Re-labeled 2026-12-01: of the 37 changed candidates, 12 are now complete and 25 are still cut
+short (all but 3 on Dallas), so the rule yields 35 of 60 complete titles (58%) with 0 wrong items.
+Decision: stop tuning the deterministic title. Municipal agenda titles are long, procedural and
+unreadable as chapter names; the LLM `chapter-titles` lane (GH#2859, review/62) is the path to good
+titles, and this overlay stays default off.
