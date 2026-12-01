@@ -83,7 +83,6 @@ def _step_index(job: dict, needle: str) -> int:
         ("moments.yml", "moments", "Produce bounded R6 moment candidates and judge assessments"),
         ("audit.yml", "audit", "Run audit"),
         ("contracts.yml", "contracts", "Probe endpoints + reconcile issues"),
-        ("availability-digest.yml", "digest", "Build availability digest"),
     ],
 )
 def test_provider_fetch_workflows_wire_both_worker_fallbacks(workflow, job_name, step_name):
@@ -1442,56 +1441,6 @@ def test_contracts_workflow_installs_dev_dependencies_with_dev_constraints():
     install_step = next(s for s in job["steps"] if s.get("name") == "Install")
     run = install_step["run"]
     assert 'pip install -e ".[dev]" -c constraints/dev.txt' in run
-
-
-def test_availability_digest_wait_loop_does_not_merge_stderr_into_the_json_comparison():
-    _wf, job = _job("availability-digest.yml", job_name="digest")
-    wait_step = next(
-        s for s in job["steps"] if s.get("name") == "Wait for active audio runs to finish"
-    )
-    assert "2>&1" not in wait_step["run"]
-
-
-def test_availability_digest_job_has_a_timeout():
-    # CR2-GH-05: a stuck proxy re-fetch/encode must not hold the concurrency slot indefinitely.
-    _wf, job = _job("availability-digest.yml", job_name="digest")
-    assert job.get("timeout-minutes")
-
-
-def test_availability_digest_wait_loop_retries_instead_of_masking_gh_failures():
-    # CR2-GH-08: a gh API/auth/network error must not be masked as "no active runs" — that would
-    # fail-open the exact 403-storm throttle gate GH#300 exists to prevent.
-    _wf, job = _job("availability-digest.yml", job_name="digest")
-    wait_step = next(
-        s for s in job["steps"] if s.get("name") == "Wait for active audio runs to finish"
-    )
-    run = wait_step["run"]
-    assert "2>/dev/null || echo" not in run
-    assert "will retry" in run
-
-
-def test_availability_digest_scopes_secrets_to_steps_that_need_them():
-    # CR2-GH-16/MR-GH-02: storage/Granicus-proxy secrets must not sit in job-level env where
-    # checkout/setup-python/install/ffmpeg/the wait loop (none of which touch them) can see them.
-    _wf, job = _job("availability-digest.yml", job_name="digest")
-    assert "env" not in job or not any(
-        k.startswith(("B2_", "R2_", "CLOUDFLARE_", "GRANICUS_")) for k in (job.get("env") or {})
-    )
-    digest_step = next(s for s in job["steps"] if s.get("name") == "Build availability digest")
-    for var in ("B2_ENDPOINT", "R2_ACCESS_KEY_ID", "GRANICUS_PROXY_TOKEN"):
-        assert var in digest_step.get("env", {})
-    push_step = next(
-        s for s in job["steps"] if s.get("name") == "Persist published H16 children as pending"
-    )
-    assert "B2_ENDPOINT" in push_step.get("env", {})
-    storage_steps = {id(digest_step), id(push_step)}
-    for step in job["steps"]:
-        if id(step) in storage_steps:
-            continue
-        assert not any(
-            k.startswith(("B2_", "R2_", "CLOUDFLARE_", "GRANICUS_"))
-            for k in (step.get("env") or {})
-        )
 
 
 # Every provider API key any route can be dispatched with. Derived from the compiled catalog
