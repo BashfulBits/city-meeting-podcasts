@@ -4784,6 +4784,10 @@ async function exhaustSoloRoute(coordinator, t0) {
 
 const jobRow = (sql, id) => [...sql.exec("SELECT * FROM jobs WHERE id = ?", id)][0];
 
+// These ticks run an hour after t0. Anchor t0 at 12:00 UTC today so the hour never crosses a UTC
+// day boundary, where daily route quotas reset and the fixture's spent call would vanish.
+const strandNow = () => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); return d.getTime(); };
+
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 // The probe reads one job per model, and this fixture's occupant is requeued once its 14-minute
@@ -4796,7 +4800,7 @@ function dropOccupant(sql) {
 
 test("a job whose every route is at its cap fails to its producer after a week", async () => {
   const { coordinator, sql } = makeStrandCoordinator();
-  const t0 = Date.now();
+  const t0 = strandNow();
   await exhaustSoloRoute(coordinator, t0);
   dropOccupant(sql);
   await coordinator.enqueueBatch([strandJob("stranded")]);
@@ -4822,7 +4826,7 @@ test("a month-old job whose routes only now reach their cap is marked, never fai
   // about its routes, and failing it on the day they hit their daily cap would cancel work for
   // the backlog alone -- the case the stranding window exists to protect.
   const { coordinator, sql } = makeStrandCoordinator();
-  const t0 = Date.now();
+  const t0 = strandNow();
   await exhaustSoloRoute(coordinator, t0);
   dropOccupant(sql);
   await coordinator.enqueueBatch([strandJob("backlog")]);
@@ -4841,7 +4845,7 @@ test("a month-old job whose routes only now reach their cap is marked, never fai
 
 test("a claim that can route the job again clears its stranded interval", async () => {
   const { coordinator, sql } = makeStrandCoordinator();
-  const t0 = Date.now();
+  const t0 = strandNow();
   await coordinator.enqueueBatch([strandJob("revived")]);
   sql.exec(
     "UPDATE jobs SET stranded_since = ? WHERE id = 'revived'", t0 - WEEK_MS - 1000
@@ -4858,7 +4862,7 @@ test("a claim that can route the job again clears its stranded interval", async 
 
 test("an old job whose route has capacity is claimed, never stranded", async () => {
   const { coordinator, sql } = makeStrandCoordinator();
-  const t0 = Date.now();
+  const t0 = strandNow();
   await coordinator.enqueueBatch([strandJob("ancient")]);
   sql.exec("UPDATE jobs SET created_at = ? WHERE id = 'ancient'", t0 - 30 * 24 * 3600 * 1000);
 
