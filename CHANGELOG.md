@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Recorded the minimal-JSON podcast-app test (review/62 §13.2): neither Overcast nor Apple Podcasts
+  used a JSON-only chapter tag on a plain feed, so embedded ID3 chapters remain the verified path.
+
 - The LLM dispatch Worker's stranded-job tests no longer fail when CI runs between 23:00 and
   24:00 UTC.
 
