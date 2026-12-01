@@ -169,5 +169,22 @@ The sheet contains candidate IDs, feed, body, provider title and proposed title;
 chapter index in each ID locate the source agenda in `manifest.json` and chapter in `gold.json`.
 An independent reviewer should set `correct` to `true` or `false`, leaving uncertain rows null.
 Run with `--labels <path>` to report per-feed precision over labeled candidates only. Unlabeled
-candidates have no measured precision. The checked-in sheet is unreviewed; this experiment makes
-no model calls and does not inspect the held-out split.
+candidates have no measured precision. This experiment makes no model calls and does not inspect
+the held-out split.
+
+The checked-in sheet was labeled by the maintainer on 2026-12-01 (60 resolved candidates, main set
+only). Each row keeps `correct` (true only for a right item with a complete title) and a `label`
+detail: `correct`, `truncated` (right agenda item, title cut short) or `wrong` (different item).
+The scorer reports `precision` (complete and right) and `location_precision` (right item).
+
+| Feed | Labeled | Correct | Cut short | Wrong item |
+|---|---:|---:|---:|---:|
+| austin-tx-all-boards-and-commissions | 11 | 7 | 4 | 0 |
+| austin-tx-zero-waste-advisory-commission | 18 | 15 | 3 | 0 |
+| dallas-tx-ad-hoc-committee-on-administrative-affairs | 31 | 1 | 30 | 0 |
+| **Total** | **60** | **23** | **37** | **0** |
+
+Finding: matching is accurate, title formatting is not. Every candidate points at the right agenda
+item, but the display title is cut near 80–90 characters (and at a line wrap), so long Dallas
+entries read as sentence fragments. The fix belongs in the title-length rule, not the matcher.
+The `Items 94 & 95` row also shows a provider title that kept a literal `\u0026`.
