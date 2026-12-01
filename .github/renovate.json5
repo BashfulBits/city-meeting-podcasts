@@ -180,7 +180,11 @@
     {
       // Workflow tooling under review/22: track exact pins on the weekly hygiene cadence.
       // Workflow changes still require review; do not auto-merge workflow-tool upgrades.
-      matchManagers: ["custom.regex"],
+      // `npm` is listed so the city-request-intake wrangler pin (package.json + lockfile) rides
+      // in the same PR as the workflow pins -- one wrangler version everywhere
+      // (tests/test_wrangler_single_version.py). This rule sits after the npm hygiene rule, so
+      // its group and automerge:false win for wrangler.
+      matchManagers: ["custom.regex", "npm"],
       matchPackageNames: ["wrangler", "renovate"],
       groupName: "workflow tooling (hygiene)",
       automerge: false,
