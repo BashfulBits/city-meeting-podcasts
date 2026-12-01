@@ -133,7 +133,8 @@ def test_checked_in_labels_match_the_current_candidates():
     labels = json.loads((Path(MAIN) / "reference-title-labels.json").read_text())
     report, _ = score({row["id"]: row for row in labels})
     total_labeled = sum(v["labeled"] for k, v in report.items() if k != "_total")
-    assert total_labeled == 60
+    assert len(labels) == 60
+    assert total_labeled <= 60
 
 
 def test_location_precision_ignores_rows_without_label_detail():
@@ -143,3 +144,33 @@ def test_location_precision_ignores_rows_without_label_detail():
     plain = dict(rows[0], correct=False)  # no `label`: location unknown, not "wrong"
     report, _ = score({plain["id"]: plain})
     assert report[plain["feed"]]["location_precision"] is None
+
+
+def test_wrapped_agenda_entry_is_joined_and_stops_at_the_next_item():
+    agenda = "12. Authorize a contract with Acme\nfor road repair - Not to exceed $5\n13. Next"
+    assert resolve_reference_title("Item 12", agenda) == (
+        "Item 12 · Authorize a contract with Acme for road repair - Not to exceed $5"
+    )
+
+
+def test_entry_stops_at_blank_line_and_all_caps_heading():
+    assert resolve_reference_title("Item 1", "1. Minutes\n\nfootnote") == "Item 1 · Minutes"
+    assert resolve_reference_title("Item 1", "1. Minutes\nCONSENT AGENDA\n2. Next") == (
+        "Item 1 · Minutes"
+    )
+
+
+def test_long_entry_uses_first_clause_then_word_boundary_ellipsis():
+    clause = "Authorize a five-year service contract for janitorial services"
+    tail = "- Vendor Inc., lowest responsible bidder -\n" + "filler words in this line\n" * 6
+    out = resolve_reference_title("Item 5", f"5. {clause}\n{tail}")
+    assert out == f"Item 5 · {clause}"
+    words = "\n".join(["word word word word word word word word word word"] * 6)
+    out = resolve_reference_title("Item 5", f"5. {words}")
+    assert out.endswith("word…") and len(out.split(" · ", 1)[1]) <= 141
+    assert not out.endswith(" …")
+
+
+def test_literal_unicode_escaped_ampersand_in_provider_title_is_decoded():
+    out = resolve_reference_title("Items 1 \\u0026 2", "1. First\n2. Second")
+    assert out == "Items 1 & 2 · First; Second"

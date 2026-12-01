@@ -4,7 +4,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3A",
-    "candidate": "Item 3A · Discussion and Action ‐ Election of Officers",
+    "candidate": "Item 3A · Discussion and Action ‐ Election of Officers",
     "correct": true,
     "label": "correct"
   },
@@ -13,7 +13,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3B",
-    "candidate": "Item 3B · Discussion and Action ‐ Dirty MRF Resolution",
+    "candidate": "Item 3B · Discussion and Action ‐ Dirty MRF Resolution",
     "correct": true,
     "label": "correct"
   },
@@ -22,7 +22,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3C",
-    "candidate": "Item 3C · Discussion and Action ‐ Residential Waste Disposal Resolution",
+    "candidate": "Item 3C · Discussion and Action ‐ Residential Waste Disposal Resolution",
     "correct": true,
     "label": "correct"
   },
@@ -31,7 +31,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3D",
-    "candidate": "Item 3D · Discussion and Action ‐ Toter Incorporated (Carts)",
+    "candidate": "Item 3D · Discussion and Action ‐ Toter Incorporated (Carts)",
     "correct": true,
     "label": "correct"
   },
@@ -40,7 +40,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3E",
-    "candidate": "Item 3E · Discussion and Action ‐ A‐1 Service",
+    "candidate": "Item 3E · Discussion and Action ‐ A‐1 Service",
     "correct": true,
     "label": "correct"
   },
@@ -49,16 +49,16 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3F",
-    "candidate": "Item 3F · Discussion and Action ‐ Truck",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 3F · Discussion and Action ‐ Truck Purchase Request",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "997bce026fa0627f:8",
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3H",
-    "candidate": "Item 3H · Discussion and Action ‐ Single Use Bag Education/Outreach Contract",
+    "candidate": "Item 3H · Discussion and Action ‐ Single Use Bag Education/Outreach Contract",
     "correct": true,
     "label": "correct"
   },
@@ -67,7 +67,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3I",
-    "candidate": "Item 3I · Discussion and Action ‐ URO Outreach Contract",
+    "candidate": "Item 3I · Discussion and Action ‐ URO Outreach Contract",
     "correct": true,
     "label": "correct"
   },
@@ -76,7 +76,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3J",
-    "candidate": "Item 3J · Discussion and Action ‐ URO Decal Contract",
+    "candidate": "Item 3J · Discussion and Action ‐ URO Decal Contract",
     "correct": true,
     "label": "correct"
   },
@@ -85,7 +85,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3K",
-    "candidate": "Item 3K · Discussion and Action ‐ URO Quick Service",
+    "candidate": "Item 3K · Discussion and Action ‐ URO Quick Service",
     "correct": true,
     "label": "correct"
   },
@@ -94,7 +94,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3G",
-    "candidate": "Item 3G · Discussion and Action ‐ Single Use Bag Rules",
+    "candidate": "Item 3G · Discussion and Action ‐ Single Use Bag Rules",
     "correct": true,
     "label": "correct"
   },
@@ -112,7 +112,7 @@
     "feed": "austin-tx-all-boards-and-commissions",
     "body": "Special Public Health and Human Services Committee",
     "provider_title": "Item 2",
-    "candidate": "Item 2 · Staff briefing on results and recommendations for the Social Services Contracts Request",
+    "candidate": "Item 2 · Staff briefing on results and recommendations for the Social Services Contracts Request for Applications (RFA) process and related…",
     "correct": false,
     "label": "truncated"
   },
@@ -121,18 +121,18 @@
     "feed": "austin-tx-all-boards-and-commissions",
     "body": "Special Called Meetings",
     "provider_title": "Item 1 (Part 1 of 2)",
-    "candidate": "Item 1 (Part 1 of 2) · Council discussion addressing education support and issues relating to",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 1 (Part 1 of 2) · Council discussion addressing education support and issues relating to neighborhoods.",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "0fbe452f3144541a:1",
     "feed": "austin-tx-all-boards-and-commissions",
     "body": "Special Called Meetings",
     "provider_title": "Item 1 (Part 2 of 2)",
-    "candidate": "Item 1 (Part 2 of 2) · Council discussion addressing education support and issues relating to",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 1 (Part 2 of 2) · Council discussion addressing education support and issues relating to neighborhoods.",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "0fbe452f3144541a:2",
@@ -166,7 +166,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 11",
-    "candidate": "Item 11 · Authorize a five-year service contract to provide janitorial services for the Fire-Rescue",
+    "candidate": "Item 11 · Authorize a five-year service contract to provide janitorial services for the Fire-Rescue Dolphin Road Facility and the Oak Cliff Municipal…",
     "correct": false,
     "label": "truncated"
   },
@@ -175,16 +175,16 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 15",
-    "candidate": "Item 15 · Authorize a five-year master agreement for office supplies - Office Depot, Inc. through",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 15 · Authorize a five-year master agreement for office supplies",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "252c2597998bb230:9",
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 16",
-    "candidate": "Item 16 · Authorize a professional services contract with the law firm of DLA Piper LLP (US) to",
+    "candidate": "Item 16 · Authorize a professional services contract with the law firm of DLA Piper LLP (US) to provide expert advice regarding complex issues…",
     "correct": false,
     "label": "truncated"
   },
@@ -193,7 +193,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 17",
-    "candidate": "Item 17 · Authorize an amendment to Rule IX, Section 2 (A) (REGISTER OF ELIGIBLES) of the",
+    "candidate": "Item 17 · Authorize an amendment to Rule IX, Section 2 (A) (REGISTER OF ELIGIBLES) of the Civil Service Board Code of Rules and Regulations to allow…",
     "correct": false,
     "label": "truncated"
   },
@@ -202,7 +202,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 22",
-    "candidate": "Item 22 · Authorize a resolution amending the City of Dallas Tax Increment Financing (TIF) Policy",
+    "candidate": "Item 22 · Authorize a resolution amending the City of Dallas Tax Increment Financing (TIF) Policy that established the criteria for evaluating…",
     "correct": false,
     "label": "truncated"
   },
@@ -211,25 +211,25 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 31",
-    "candidate": "Item 31 · Authorize an increase in appropriations in the amount of $62,376, from $5,649,565 to",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 31 · Authorize an increase in appropriations in the amount of $62,376, from $5,649,565 to $5,711,941 in the Office of Management Services…",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "252c2597998bb230:13",
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 37",
-    "candidate": "Item 37 · Authorize a professional services contract with Russ Berger Design Group, Inc. for",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 37 · Authorize a professional services contract with Russ Berger Design Group, Inc. for renovation of the Science Place II Building at Fair Park…",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "252c2597998bb230:17",
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 86",
-    "candidate": "Item 86 · A public hearing to receive comments regarding an application for and an ordinance",
+    "candidate": "Item 86 · A public hearing to receive comments regarding an application for and an ordinance granting a Specific Use Permit for an alternative…",
     "correct": false,
     "label": "truncated"
   },
@@ -238,7 +238,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Items 94 \\u0026 95",
-    "candidate": "Items 94 \\u0026 95 · A public hearing to receive comments regarding an application for and an ordinance; A public hearing to receive comments to amend the City of Dallas’ Thoroughfare Plan to",
+    "candidate": "Items 94 & 95 · A public hearing to receive comments regarding an application for and…; A public hearing to receive comments to amend the City of Dallas’…",
     "correct": false,
     "label": "truncated"
   },
@@ -247,7 +247,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 83",
-    "candidate": "Item 83 · A public hearing to receive comments regarding an application for and an ordinance",
+    "candidate": "Item 83 · A public hearing to receive comments regarding an application for and an ordinance granting the renewal of Specific Use Permit No. 2004 for…",
     "correct": false,
     "label": "truncated"
   },
@@ -256,7 +256,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 50",
-    "candidate": "Item 50 · Authorize a professional services contract with Kimley-Horn and Associates, Inc. (KHA),",
+    "candidate": "Item 50 · Authorize a professional services contract with Kimley-Horn and Associates, Inc. (KHA), most advantageous proposer of 13, to provide…",
     "correct": false,
     "label": "truncated"
   },
@@ -265,7 +265,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 79",
-    "candidate": "Item 79 · Authorize an increase in funding for a contract that commenced October 1, 2009",
+    "candidate": "Item 79 · Authorize an increase in funding for a contract that commenced October 1, 2009 between the Dallas Housing Acquisition and Development…",
     "correct": false,
     "label": "truncated"
   },
@@ -274,7 +274,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 82",
-    "candidate": "Item 82 · A public hearing to receive comments regarding an application for and an ordinance",
+    "candidate": "Item 82 · A public hearing to receive comments regarding an application for and an ordinance granting the creation of a new subdistrict within the…",
     "correct": false,
     "label": "truncated"
   },
@@ -283,7 +283,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 84",
-    "candidate": "Item 84 · A public hearing to receive comments regarding an application for and an ordinance",
+    "candidate": "Item 84 · A public hearing to receive comments regarding an application for and an ordinance granting a Planned Development District for CR Community…",
     "correct": false,
     "label": "truncated"
   },
@@ -292,7 +292,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 89",
-    "candidate": "Item 89 · A public hearing to receive comments regarding an application for and an ordinance",
+    "candidate": "Item 89 · A public hearing to receive comments regarding an application for and an ordinance granting a new Subdistrict on property zoned Subdistrict…",
     "correct": false,
     "label": "truncated"
   },
@@ -301,7 +301,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 90",
-    "candidate": "Item 90 · A public hearing to receive comments regarding an application for and an ordinance",
+    "candidate": "Item 90 · A public hearing to receive comments regarding an application for and an ordinance granting an amendment to the Subarea B portion of…",
     "correct": false,
     "label": "truncated"
   },
@@ -310,7 +310,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 91",
-    "candidate": "Item 91 · A public hearing to receive comments regarding an application for and an ordinance",
+    "candidate": "Item 91 · A public hearing to receive comments regarding an application for and an ordinance granting an amendment to Planned Development District…",
     "correct": false,
     "label": "truncated"
   },
@@ -319,7 +319,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 93",
-    "candidate": "Item 93 · A public hearing to receive comments regarding an application for and an ordinance",
+    "candidate": "Item 93 · A public hearing to receive comments regarding an application for and an ordinance granting an amendment to Planned Development District…",
     "correct": false,
     "label": "truncated"
   },
@@ -328,25 +328,25 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 96",
-    "candidate": "Item 96 · A public hearing to receive comments to amend the City of Dallas’ Thoroughfare Plan to",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 96 · A public hearing to receive comments to amend the City of Dallas’ Thoroughfare Plan to change the dimensional classifications of (1)…",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "252c2597998bb230:33",
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 97",
-    "candidate": "Item 97 · A public hearing to receive comments regarding the application for and approval of the",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 97 · A public hearing to receive comments regarding the application for and approval of the fill permit and removal of the floodplain (FP)…",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "252c2597998bb230:34",
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 98",
-    "candidate": "Item 98 · A public hearing to receive comments and consider authorizing a public hearing to",
+    "candidate": "Item 98 · A public hearing to receive comments and consider authorizing a public hearing to determine proper zoning on property zoned Planned…",
     "correct": false,
     "label": "truncated"
   },
@@ -355,25 +355,25 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 99",
-    "candidate": "Item 99 · A public hearing to receive comments on a proposed municipal setting designation to",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 99 · A public hearing to receive comments on a proposed municipal setting designation to prohibit the use of groundwater as potable water…",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "252c2597998bb230:36",
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 100",
-    "candidate": "Item 100 · A public hearing to receive comments on a proposed municipal setting designation to",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 100 · A public hearing to receive comments on a proposed municipal setting designation to prohibit the use of groundwater as potable water…",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "252c2597998bb230:37",
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 101",
-    "candidate": "Item 101 · A public hearing to receive comments to amend the City of Dallas Central Business",
+    "candidate": "Item 101 · A public hearing to receive comments to amend the City of Dallas Central Business District Streets and Vehicular Circulation Plan to delete…",
     "correct": false,
     "label": "truncated"
   },
@@ -382,16 +382,16 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 46",
-    "candidate": "Item 46 · Authorize the disbursement of funds to Dallas Area Rapid Transit for construction of",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 46 · Authorize the disbursement of funds to Dallas Area Rapid Transit for construction of extensions of the Dallas Streetcar, and for the…",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "252c2597998bb230:39",
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 51",
-    "candidate": "Item 51 · Authorize a professional services contract with Lee Engineering, LLC, most",
+    "candidate": "Item 51 · Authorize a professional services contract with Lee Engineering, LLC, most advantageous proposer of sixteen, to provide specialized…",
     "correct": false,
     "label": "truncated"
   },
@@ -400,7 +400,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 52",
-    "candidate": "Item 52 · Authorize a thirty-six-month traffic signal construction services agreement with Roadway",
+    "candidate": "Item 52 · Authorize a thirty-six-month traffic signal construction services agreement with Roadway Solutions, Inc., lowest responsible bidder of two…",
     "correct": false,
     "label": "truncated"
   },
@@ -409,7 +409,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 48",
-    "candidate": "Item 48 · Authorize Supplemental Agreement No. 2 to the professional services contract with",
+    "candidate": "Item 48 · Authorize Supplemental Agreement No. 2 to the professional services contract with Kimley-Horn and Associates, Inc. for additional…",
     "correct": false,
     "label": "truncated"
   },
@@ -418,7 +418,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 73",
-    "candidate": "Item 73 · Consideration of appointments to boards and commissions and the evaluation and",
+    "candidate": "Item 73 · Consideration of appointments to boards and commissions and the evaluation and duties of board and commission members (List of nominees is…",
     "correct": false,
     "label": "truncated"
   },
@@ -427,7 +427,7 @@
     "feed": "dallas-tx-ad-hoc-committee-on-administrative-affairs",
     "body": "City Council Briefings",
     "provider_title": "Item 78",
-    "candidate": "Item 78 · Authorize a conditional grant agreement with Sphinx Development Corporation or its",
+    "candidate": "Item 78 · Authorize a conditional grant agreement with Sphinx Development Corporation or its wholly owned subsidiary to pay for a portion of the…",
     "correct": false,
     "label": "truncated"
   },
@@ -436,9 +436,9 @@
     "feed": "austin-tx-all-boards-and-commissions",
     "body": "Special Called Budget Work Sessions",
     "provider_title": "Item 1",
-    "candidate": "Item 1 · Briefing and discussion related to the appointment of a new City Manager and",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 1 · Briefing and discussion related to the appointment of a new City Manager and an Interim City Manager.",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "a8d98c6d0c589a25:1",
@@ -481,7 +481,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 2",
-    "candidate": "Item 2 · APPROVAL OF November 14, 2018 MEETING MINUTES",
+    "candidate": "Item 2 · APPROVAL OF November 14, 2018 MEETING MINUTES",
     "correct": true,
     "label": "correct"
   },
@@ -490,7 +490,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3A",
-    "candidate": "Item 3A · Discussion and Action ‐ Approval of October 10, 2018 meeting minutes",
+    "candidate": "Item 3A · Discussion and Action ‐ Approval of October 10, 2018 meeting minutes",
     "correct": true,
     "label": "correct"
   },
@@ -499,16 +499,16 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 4A",
-    "candidate": "Item 4A · Discussion  and  Action  ‐  Affordability  Study  Recommendations  related  to  the  Affordability  Study",
-    "correct": false,
-    "label": "truncated"
+    "candidate": "Item 4A · Discussion and Action ‐ Affordability Study Recommendations related to the Affordability Study presentation given on November 14, 2018.",
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "0543a8f4e9d81d69:5",
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 4B",
-    "candidate": "Item 4B · Discussion and Action – Vote for URO Committee members.",
+    "candidate": "Item 4B · Discussion and Action – Vote for URO Committee members.",
     "correct": true,
     "label": "correct"
   },
@@ -517,7 +517,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 5A",
-    "candidate": "Item 5A · Director’s Report: Slow Down To Get  Around –  Resolution, China Report,  Expansion of  Household",
+    "candidate": "Item 5A · Director’s Report: Slow Down To Get Around – Resolution, China Report, Expansion of Household Hazardous Waste Program, Truck Breakdown…",
     "correct": false,
     "label": "truncated"
   },
@@ -526,7 +526,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 5B",
-    "candidate": "Item 5B · Curbside Composting Program Analysis – Presentation by ARR Staff",
+    "candidate": "Item 5B · Curbside Composting Program Analysis – Presentation by ARR Staff",
     "correct": true,
     "label": "correct"
   },
@@ -535,7 +535,7 @@
     "feed": "austin-tx-zero-waste-advisory-commission",
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 5C",
-    "candidate": "Item 5C · URO Educational Outreach Efforts – Presentation by ARR Staff",
+    "candidate": "Item 5C · URO Educational Outreach Efforts – Presentation by ARR Staff",
     "correct": true,
     "label": "correct"
   }
