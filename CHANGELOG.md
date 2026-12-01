@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- The LLM dispatch Worker's stranded-job tests no longer fail when CI runs between 23:00 and
+  24:00 UTC.
+
 - Reference-only chapter title candidates no longer stop mid-phrase: wrapped agenda entries are
   joined, long ones shorten at a clause or word boundary, and a literal `\u0026` is decoded.
 - Recorded maintainer labels for the new title rule: 35 of 60 complete, 0 wrong items; deterministic
