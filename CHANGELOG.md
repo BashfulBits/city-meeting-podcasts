@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+### Documentation
+
+- review/62 section 13.1 (GH#2859): podcast-app test results and the decision to embed overlay
+  chapters and art as MP3 ID3 chapters (art-only frames outside the table of contents), with a
+  spec-correct JSON sidecar for the Apple Podcasts directory. review/61 and review/11 updated.
+
 - **Worker `model_routing` overflow expansion.** Implemented `model_routing` expansion in
   `modelsForJob` (`workers/llm-dispatch-v2/src/routes.js`) and included `model_routing` (with
   `index_version: 3`) in `_catalogDigest` so queued `deepseek/deepseek-v4-flash` jobs are
