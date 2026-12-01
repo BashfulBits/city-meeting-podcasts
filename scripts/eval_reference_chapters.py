@@ -32,6 +32,7 @@ def score(labels: dict[str, dict] | None = None) -> tuple[dict, list[dict]]:
             "correct": 0,
             "truncated": 0,
             "wrong_item": 0,
+            "classified": 0,
         }
     )
     sheet = []
@@ -66,6 +67,7 @@ def score(labels: dict[str, dict] | None = None) -> tuple[dict, list[dict]]:
                     # Optional `label` splits a failure: right item but cut short, or wrong item.
                     stats["truncated"] += int(detail == "truncated")
                     stats["wrong_item"] += int(detail == "wrong")
+                    stats["classified"] += int(detail is not None)
             sheet.append(
                 {
                     "id": key,
@@ -84,9 +86,12 @@ def score(labels: dict[str, dict] | None = None) -> tuple[dict, list[dict]]:
             continue
         stats["resolution_rate"] = stats["resolved"] / stats["references"]
         stats["precision"] = stats["correct"] / stats["labeled"] if stats["labeled"] else None
-        # Right agenda item, whether or not the title was complete (needs the `label` detail).
+        # Right agenda item, whether or not the title was complete. Only rows carrying the optional
+        # `label` detail can say where a failure is, so the denominator is those rows, not all rows.
         stats["location_precision"] = (
-            (stats["correct"] + stats["truncated"]) / stats["labeled"] if stats["labeled"] else None
+            (stats["correct"] + stats["truncated"]) / stats["classified"]
+            if stats["classified"]
+            else None
         )
         stats["precision_status"] = (
             "labeled candidates only" if stats["labeled"] else "candidates pending human labels"

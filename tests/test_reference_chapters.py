@@ -134,3 +134,12 @@ def test_checked_in_labels_match_the_current_candidates():
     report, _ = score({row["id"]: row for row in labels})
     total_labeled = sum(v["labeled"] for k, v in report.items() if k != "_total")
     assert total_labeled == 60
+
+
+def test_location_precision_ignores_rows_without_label_detail():
+    from scripts.eval_reference_chapters import score
+
+    _, rows = score()
+    plain = dict(rows[0], correct=False)  # no `label`: location unknown, not "wrong"
+    report, _ = score({plain["id"]: plain})
+    assert report[plain["feed"]]["location_precision"] is None
