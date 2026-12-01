@@ -799,8 +799,8 @@ hoped to work once shows are in the Apple Podcasts directory.**
    hour, at least two minutes each, titles under 45 characters and five words, and 3000 x 3000
    chapter art. Slides are captured at video resolution (review/61), so the art is not 3000 px.
    Verify in Apple Podcasts Connect before relying on the sidecar there.
-4. **Overcast reads the JSON as well**, but J1 showed nothing from it. Resolve this (content type,
-   `toc: false` handling) with a minimal-JSON test before publishing, and keep the JSON and the ID3
+4. **Overcast reads the JSON as well**, but J1 showed nothing from it. The minimal-JSON test
+   (§13.2) found no JSON-only path, so Overcast cannot depend on the sidecar. Keep the JSON and the ID3
    chapters identical so the two sources cannot disagree.
 5. **Container change, gated by the flag.** With `embedded_chapter_overlays_enabled` off, the pipeline
    keeps writing today's M4A byte for byte. With it on, new encodes go straight to MP3 from the source
@@ -818,3 +818,20 @@ hoped to work once shows are in the Apple Podcasts directory.**
    top-level CTOC. It is matched by start time to a JSON `"toc": false` entry, and its expected JSON
    title is the title of the preceding titled chapter (the parent). Titled chapters compare title,
    start and image; art-only entries compare start, image and the parent-title rule.
+
+### 13.2 Minimal-JSON test result (2026-12-01)
+
+Question: does either app show chapters from `<podcast:chapters>` when the audio has no embedded
+chapters and the JSON is as simple as possible? Four M4A episodes on a throwaway Worker, followed by
+URL in Overcast and Apple Podcasts: N1 JSON served as `application/json+chapters`, N2 as
+`application/json`, N3 and N4 variants of the same minimal text-only chapter list.
+
+Result: **no chapters and no chapter art in any of the four episodes, in either app**, and the Worker
+logs showed no fetch of the JSON files. This confirms J1 (§13.1): on a plain custom feed neither app
+uses the JSON. The earlier Overcast fetch of the JSON (G1) happened for an MP3 that already had ID3
+chapters.
+
+Consequences: ID3 chapters in the MP3 remain the only verified path in Overcast. Whether Overcast or
+Apple Podcasts read the JSON for a show listed in the Apple Podcasts directory is still untested; a
+question to the Overcast developer is open. Do not describe the sidecar as working in any app until a
+directory-listed show proves it. The test Worker was deleted after the result.
