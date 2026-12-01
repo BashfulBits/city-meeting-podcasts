@@ -24,7 +24,7 @@ must stay far below re-hosting video, and the audio must not be re-encoded.
 |---|---|---|
 | D1 | Design doc first; code in later PRs after review | Deferred-backlog promotion (AGENTS.md "When a change deviates from the plan") |
 | D2 | Slides appear as **extra chapter entries** with `img` and `"toc": false` | Agenda chapters stay as they are; apps that ignore `toc` still show the image |
-| D3 | **No embedded M4A chapter artwork** | Embedding changes audio bytes, `audio_spec_hash` and forces catalog re-encodes. Kept as a later evaluation (§11). **Superseded 2026-11-30 for the embedded path:** [review/62](62-agenda-grounded-provider-chapter-titles.md) §13 embeds titles and images together after a feasibility spike |
+| D3 | **No embedded M4A chapter artwork** | Embedding changes audio bytes, `audio_spec_hash` and forces catalog re-encodes. Kept as a later evaluation (§11). **Superseded 2026-11-30 for the embedded path:** [review/62](62-agenda-grounded-provider-chapter-titles.md) §13.1 embeds them as MP3 ID3 chapters (decided 2026-12-01) |
 
 Further defaults this document proposes. The maintainer may overturn any of them in review:
 
