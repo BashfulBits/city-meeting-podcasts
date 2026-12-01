@@ -1175,7 +1175,7 @@
       "upstream_model": "gemini-3.5-flash",
       "input_context_limit": 1048576,
       "output_context_limit": 65536,
-      "hard_input_ceiling": 234437,
+      "hard_input_ceiling": 317565,
       "hard_input_ceiling_tolerance": null,
       "response_timeout_seconds": 720,
       "input_token_ratio": null,
