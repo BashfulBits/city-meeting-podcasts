@@ -24,7 +24,16 @@ def score(labels: dict[str, dict] | None = None) -> tuple[dict, list[dict]]:
     manifest = json.loads((MAIN / "manifest.json").read_text())
     gold = json.loads((MAIN / "gold.json").read_text())
     chapters = {episode["uid"]: episode["chapters"] for episode in gold["episodes"]}
-    feeds = defaultdict(lambda: {"references": 0, "resolved": 0, "labeled": 0, "correct": 0})
+    feeds = defaultdict(
+        lambda: {
+            "references": 0,
+            "resolved": 0,
+            "labeled": 0,
+            "correct": 0,
+            "truncated": 0,
+            "wrong_item": 0,
+        }
+    )
     sheet = []
     for episode in manifest["episodes"]:
         feed = episode["slug"]
@@ -46,9 +55,17 @@ def score(labels: dict[str, dict] | None = None) -> tuple[dict, list[dict]]:
                 label = row.get("correct")
                 if label is not None and not isinstance(label, bool):
                     raise ValueError(f"label must be true, false, or null: {key}")
+                detail = row.get("label")
+                if detail not in (None, "correct", "truncated", "wrong"):
+                    raise ValueError(f"label detail must be correct/truncated/wrong: {key}")
+                if detail is not None and label != (detail == "correct"):
+                    raise ValueError(f"label detail contradicts correct flag: {key}")
                 if label is not None:
                     stats["labeled"] += 1
                     stats["correct"] += int(label)
+                    # Optional `label` splits a failure: right item but cut short, or wrong item.
+                    stats["truncated"] += int(detail == "truncated")
+                    stats["wrong_item"] += int(detail == "wrong")
             sheet.append(
                 {
                     "id": key,
@@ -67,6 +84,10 @@ def score(labels: dict[str, dict] | None = None) -> tuple[dict, list[dict]]:
             continue
         stats["resolution_rate"] = stats["resolved"] / stats["references"]
         stats["precision"] = stats["correct"] / stats["labeled"] if stats["labeled"] else None
+        # Right agenda item, whether or not the title was complete (needs the `label` detail).
+        stats["location_precision"] = (
+            (stats["correct"] + stats["truncated"]) / stats["labeled"] if stats["labeled"] else None
+        )
         stats["precision_status"] = (
             "labeled candidates only" if stats["labeled"] else "candidates pending human labels"
         )

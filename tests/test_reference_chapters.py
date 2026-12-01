@@ -107,3 +107,30 @@ def test_identity_without_source_chapters_uses_the_supplied_served_chapter():
     expected = chapter_id(ep, supplied, 0)
     plain = Episode(guid="b", title="Meeting", published=datetime.now(UTC), video_url="")
     assert chapter_id(plain, supplied, 0) == expected
+
+
+def test_label_detail_splits_truncation_from_wrong_item():
+    from scripts.eval_reference_chapters import score
+
+    _, rows = score()
+    first, second = dict(rows[0]), dict(rows[1])
+    first.update(correct=False, label="truncated")
+    second.update(correct=False, label="wrong")
+    report, _ = score({first["id"]: first, second["id"]: second})
+    stats = report[first["feed"]]
+    assert stats["truncated"] >= 1 and stats["wrong_item"] >= 1
+    assert stats["location_precision"] > stats["precision"]
+    first["correct"] = True  # contradicts label="truncated"
+    with pytest.raises(ValueError, match="contradicts"):
+        score({first["id"]: first})
+
+
+def test_checked_in_labels_match_the_current_candidates():
+    from pathlib import Path
+
+    from scripts.eval_reference_chapters import MAIN, score
+
+    labels = json.loads((Path(MAIN) / "reference-title-labels.json").read_text())
+    report, _ = score({row["id"]: row for row in labels})
+    total_labeled = sum(v["labeled"] for k, v in report.items() if k != "_total")
+    assert total_labeled == 60

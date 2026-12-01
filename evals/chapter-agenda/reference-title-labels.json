@@ -5,7 +5,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3A",
     "candidate": "Item 3A · Discussion and Action ‐ Election of Officers",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "997bce026fa0627f:3",
@@ -13,7 +14,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3B",
     "candidate": "Item 3B · Discussion and Action ‐ Dirty MRF Resolution",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "997bce026fa0627f:4",
@@ -21,7 +23,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3C",
     "candidate": "Item 3C · Discussion and Action ‐ Residential Waste Disposal Resolution",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "997bce026fa0627f:5",
@@ -29,7 +32,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3D",
     "candidate": "Item 3D · Discussion and Action ‐ Toter Incorporated (Carts)",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "997bce026fa0627f:6",
@@ -37,7 +41,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3E",
     "candidate": "Item 3E · Discussion and Action ‐ A‐1 Service",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "997bce026fa0627f:7",
@@ -45,7 +50,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3F",
     "candidate": "Item 3F · Discussion and Action ‐ Truck",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "997bce026fa0627f:8",
@@ -53,7 +59,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3H",
     "candidate": "Item 3H · Discussion and Action ‐ Single Use Bag Education/Outreach Contract",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "997bce026fa0627f:9",
@@ -61,7 +68,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3I",
     "candidate": "Item 3I · Discussion and Action ‐ URO Outreach Contract",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "997bce026fa0627f:10",
@@ -69,7 +77,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3J",
     "candidate": "Item 3J · Discussion and Action ‐ URO Decal Contract",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "997bce026fa0627f:11",
@@ -77,7 +86,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3K",
     "candidate": "Item 3K · Discussion and Action ‐ URO Quick Service",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "997bce026fa0627f:12",
@@ -85,7 +95,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3G",
     "candidate": "Item 3G · Discussion and Action ‐ Single Use Bag Rules",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "d8d0a782d7ac8304:0",
@@ -93,7 +104,8 @@
     "body": "Special Public Health and Human Services Committee",
     "provider_title": "Item 1",
     "candidate": "Item 1 · Citizen Communications.",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "d8d0a782d7ac8304:1",
@@ -101,7 +113,8 @@
     "body": "Special Public Health and Human Services Committee",
     "provider_title": "Item 2",
     "candidate": "Item 2 · Staff briefing on results and recommendations for the Social Services Contracts Request",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "0fbe452f3144541a:0",
@@ -109,7 +122,8 @@
     "body": "Special Called Meetings",
     "provider_title": "Item 1 (Part 1 of 2)",
     "candidate": "Item 1 (Part 1 of 2) · Council discussion addressing education support and issues relating to",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "0fbe452f3144541a:1",
@@ -117,7 +131,8 @@
     "body": "Special Called Meetings",
     "provider_title": "Item 1 (Part 2 of 2)",
     "candidate": "Item 1 (Part 2 of 2) · Council discussion addressing education support and issues relating to",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "0fbe452f3144541a:2",
@@ -125,7 +140,8 @@
     "body": "Special Called Meetings",
     "provider_title": "Item 2 (Part 1 of 2)",
     "candidate": "Item 2 (Part 1 of 2) · Discussion and possible action regarding council meeting procedures.",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "0fbe452f3144541a:3",
@@ -133,7 +149,8 @@
     "body": "Special Called Meetings",
     "provider_title": "Item 2 (Part 2 of 2)",
     "candidate": "Item 2 (Part 2 of 2) · Discussion and possible action regarding council meeting procedures.",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "252c2597998bb230:2",
@@ -141,7 +158,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 1",
     "candidate": "Item 1 · Approval of Minutes of the June 3, 2015 City Council Meeting",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "252c2597998bb230:7",
@@ -149,7 +167,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 11",
     "candidate": "Item 11 · Authorize a five-year service contract to provide janitorial services for the Fire-Rescue",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:8",
@@ -157,7 +176,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 15",
     "candidate": "Item 15 · Authorize a five-year master agreement for office supplies - Office Depot, Inc. through",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:9",
@@ -165,7 +185,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 16",
     "candidate": "Item 16 · Authorize a professional services contract with the law firm of DLA Piper LLP (US) to",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:10",
@@ -173,7 +194,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 17",
     "candidate": "Item 17 · Authorize an amendment to Rule IX, Section 2 (A) (REGISTER OF ELIGIBLES) of the",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:11",
@@ -181,7 +203,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 22",
     "candidate": "Item 22 · Authorize a resolution amending the City of Dallas Tax Increment Financing (TIF) Policy",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:12",
@@ -189,7 +212,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 31",
     "candidate": "Item 31 · Authorize an increase in appropriations in the amount of $62,376, from $5,649,565 to",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:13",
@@ -197,7 +221,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 37",
     "candidate": "Item 37 · Authorize a professional services contract with Russ Berger Design Group, Inc. for",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:17",
@@ -205,7 +230,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 86",
     "candidate": "Item 86 · A public hearing to receive comments regarding an application for and an ordinance",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:18",
@@ -213,7 +239,8 @@
     "body": "City Council Briefings",
     "provider_title": "Items 94 \\u0026 95",
     "candidate": "Items 94 \\u0026 95 · A public hearing to receive comments regarding an application for and an ordinance; A public hearing to receive comments to amend the City of Dallas’ Thoroughfare Plan to",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:19",
@@ -221,7 +248,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 83",
     "candidate": "Item 83 · A public hearing to receive comments regarding an application for and an ordinance",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:20",
@@ -229,7 +257,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 50",
     "candidate": "Item 50 · Authorize a professional services contract with Kimley-Horn and Associates, Inc. (KHA),",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:23",
@@ -237,7 +266,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 79",
     "candidate": "Item 79 · Authorize an increase in funding for a contract that commenced October 1, 2009",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:26",
@@ -245,7 +275,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 82",
     "candidate": "Item 82 · A public hearing to receive comments regarding an application for and an ordinance",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:27",
@@ -253,7 +284,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 84",
     "candidate": "Item 84 · A public hearing to receive comments regarding an application for and an ordinance",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:28",
@@ -261,7 +293,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 89",
     "candidate": "Item 89 · A public hearing to receive comments regarding an application for and an ordinance",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:29",
@@ -269,7 +302,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 90",
     "candidate": "Item 90 · A public hearing to receive comments regarding an application for and an ordinance",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:30",
@@ -277,7 +311,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 91",
     "candidate": "Item 91 · A public hearing to receive comments regarding an application for and an ordinance",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:31",
@@ -285,7 +320,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 93",
     "candidate": "Item 93 · A public hearing to receive comments regarding an application for and an ordinance",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:32",
@@ -293,7 +329,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 96",
     "candidate": "Item 96 · A public hearing to receive comments to amend the City of Dallas’ Thoroughfare Plan to",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:33",
@@ -301,7 +338,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 97",
     "candidate": "Item 97 · A public hearing to receive comments regarding the application for and approval of the",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:34",
@@ -309,7 +347,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 98",
     "candidate": "Item 98 · A public hearing to receive comments and consider authorizing a public hearing to",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:35",
@@ -317,7 +356,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 99",
     "candidate": "Item 99 · A public hearing to receive comments on a proposed municipal setting designation to",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:36",
@@ -325,7 +365,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 100",
     "candidate": "Item 100 · A public hearing to receive comments on a proposed municipal setting designation to",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:37",
@@ -333,7 +374,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 101",
     "candidate": "Item 101 · A public hearing to receive comments to amend the City of Dallas Central Business",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:38",
@@ -341,7 +383,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 46",
     "candidate": "Item 46 · Authorize the disbursement of funds to Dallas Area Rapid Transit for construction of",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:39",
@@ -349,7 +392,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 51",
     "candidate": "Item 51 · Authorize a professional services contract with Lee Engineering, LLC, most",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:40",
@@ -357,7 +401,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 52",
     "candidate": "Item 52 · Authorize a thirty-six-month traffic signal construction services agreement with Roadway",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:41",
@@ -365,7 +410,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 48",
     "candidate": "Item 48 · Authorize Supplemental Agreement No. 2 to the professional services contract with",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:50",
@@ -373,7 +419,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 73",
     "candidate": "Item 73 · Consideration of appointments to boards and commissions and the evaluation and",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "252c2597998bb230:55",
@@ -381,7 +428,8 @@
     "body": "City Council Briefings",
     "provider_title": "Item 78",
     "candidate": "Item 78 · Authorize a conditional grant agreement with Sphinx Development Corporation or its",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "94affd38019298a5:1",
@@ -389,7 +437,8 @@
     "body": "Special Called Budget Work Sessions",
     "provider_title": "Item 1",
     "candidate": "Item 1 · Briefing and discussion related to the appointment of a new City Manager and",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "a8d98c6d0c589a25:1",
@@ -397,7 +446,8 @@
     "body": "Waste Management Policy Working Group",
     "provider_title": "Item 5",
     "candidate": "Item 5 · Solicitation details:",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "a8d98c6d0c589a25:2",
@@ -405,7 +455,8 @@
     "body": "Waste Management Policy Working Group",
     "provider_title": "Item 2",
     "candidate": "Item 2 · Introductions, Purpose, and Schedule",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "a8d98c6d0c589a25:3",
@@ -413,7 +464,8 @@
     "body": "Waste Management Policy Working Group",
     "provider_title": "Item 3",
     "candidate": "Item 3 · Staff Briefing",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "a8d98c6d0c589a25:4",
@@ -421,7 +473,8 @@
     "body": "Waste Management Policy Working Group",
     "provider_title": "Item 6",
     "candidate": "Item 6 · Service questions:",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "0543a8f4e9d81d69:2",
@@ -429,7 +482,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 2",
     "candidate": "Item 2 · APPROVAL OF November 14, 2018 MEETING MINUTES",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "0543a8f4e9d81d69:3",
@@ -437,7 +491,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 3A",
     "candidate": "Item 3A · Discussion and Action ‐ Approval of October 10, 2018 meeting minutes",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "0543a8f4e9d81d69:4",
@@ -445,7 +500,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 4A",
     "candidate": "Item 4A · Discussion  and  Action  ‐  Affordability  Study  Recommendations  related  to  the  Affordability  Study",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "0543a8f4e9d81d69:5",
@@ -453,7 +509,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 4B",
     "candidate": "Item 4B · Discussion and Action – Vote for URO Committee members.",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "0543a8f4e9d81d69:6",
@@ -461,7 +518,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 5A",
     "candidate": "Item 5A · Director’s Report: Slow Down To Get  Around –  Resolution, China Report,  Expansion of  Household",
-    "correct": null
+    "correct": false,
+    "label": "truncated"
   },
   {
     "id": "0543a8f4e9d81d69:7",
@@ -469,7 +527,8 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 5B",
     "candidate": "Item 5B · Curbside Composting Program Analysis – Presentation by ARR Staff",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   },
   {
     "id": "0543a8f4e9d81d69:8",
@@ -477,6 +536,7 @@
     "body": "Zero Waste Advisory Commission",
     "provider_title": "Item 5C",
     "candidate": "Item 5C · URO Educational Outreach Efforts – Presentation by ARR Staff",
-    "correct": null
+    "correct": true,
+    "label": "correct"
   }
 ]
