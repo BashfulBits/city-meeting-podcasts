@@ -40,6 +40,8 @@ python scripts/eval_chapter_titles.py compose-chain evals/chapter-titles/results
 PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py chain --split test --tag refreeze
 # Short-title round (r3): candidates merged and shown on the short title only
 python scripts/eval_chapter_titles.py export-round --name r3 --judge short --slots 3 RUN.json ...
+# Window tier vs v2c (r4, review/62 §14.13): GLM v2c (d), GLM window and Nemotron window, short titles
+python scripts/eval_chapter_titles.py export-round --name r4 --judge short --slots 3 results/orcarouter-d-zai-glm-5-3-flash-titles-v2c.json results/orcarouter-w-zai-glm-5-3-flash-window-v1.json results/w-openrouter-nvidia-nemotron-3-5-super-vl-free-window-v1.json
 # Prompt comparison (dev only): --prompt picks a SYSTEM_PROMPTS / DRAFT_PROMPTS key, --tag prefixes
 # the checkpoint and result file so a repeat of the same prompt does not overwrite the first run.
 PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant d --model openrouter/nvidia/nemotron-3.5-super-vl:free --prompt titles-v2

@@ -1,0 +1,1673 @@
+{
+ "meta": {
+  "round": "r4",
+  "judge": "short",
+  "items": 27,
+  "cell_usage": {
+   "d|zai/glm-5.3-flash|titles-v2c": 24,
+   "w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1": 26,
+   "w|zai/glm-5.3-flash|window-v1": 27
+  }
+ },
+ "items": [
+  {
+   "id": "cde6cca8adf956cf-2",
+   "chapter": "cde6cca8adf956cf:2",
+   "position_in_round": 0,
+   "meeting": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD (fort-worth-tx, 2012-02-16)",
+   "position": "3 of 14",
+   "provider_title": "A. FY 2013 Citizen Budget Input Meeting to be held on March 8, 2012 - Shallah Graham",
+   "previous": "III. Announcements",
+   "next": "IV. Written Reports",
+   "excerpt_start": 13,
+   "excerpt": [
+    "Call to Order",
+    "II.",
+    "Approval of August 30, 2011, Minutes",
+    "III.",
+    "Announcements",
+    "A.",
+    "FY 2013 Citizen Budget Input Meeting to be held on March 8, 2012 - Shallah Graham",
+    "IV.",
+    "Written Reports",
+    "A.",
+    "Heliport Update",
+    "B.",
+    "1st Quarter Program Report FY 2012",
+    "C.",
+    "Fiscal Year 2013 Community Based Program Overview",
+    "D.",
+    "Northside Weed and Seed Staff Action Report",
+    "V.",
+    "Action Items",
+    "A.",
+    "Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs - Captain Ken Dean/Shallah Graham",
+    "PowerPoint Presentation - Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs",
+    "B.",
+    "Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program - Shallah Graham",
+    "PowerPoint Presentation - Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program",
+    "C.",
+    "Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane",
+    "VI.",
+    "Citizen Comments",
+    "VII.",
+    "Future Agenda Items"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "6fb9c0e1",
+     "standard": "FY 2013 Citizen Budget Input Meeting March 8, 2012",
+     "short": "FY 2013 Citizen Budget Meeting"
+    },
+    {
+     "key": "847bd454",
+     "standard": "FY 2013 Citizen Budget Input Meeting on March 8, 2012",
+     "short": "FY 2013 Citizen Budget Input Meeting"
+    },
+    {
+     "key": "e36524eb",
+     "standard": "FY 2013 Citizen Budget Input Meeting on March 8, 2012",
+     "short": "FY 2013 citizen budget input meeting"
+    },
+    {
+     "key": "e861237b",
+     "standard": "A. FY 2013 Citizen Budget Input Meeting to be held on March 8, 2012 - Shallah Graham",
+     "short": "A. FY 2013 Citizen Budget Input Meeting to be held on March 8, 2012 - Shallah Graham"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "a7cafa96abee9fd4-1",
+   "chapter": "a7cafa96abee9fd4:1",
+   "position_in_round": 1,
+   "meeting": "Special Joint Council-P&Z Meeting (arlington-tx, 2008-09-09)",
+   "position": "2 of 3",
+   "provider_title": "A. City Council Vision",
+   "previous": "I. CALL TO ORDER",
+   "next": "III. ADJOURN",
+   "excerpt_start": 9,
+   "excerpt": [
+    "1:00 PM",
+    "I.",
+    "CALL TO ORDER",
+    "II.",
+    "PRESENTATIONS",
+    "A.",
+    "City Council Vision",
+    "B.",
+    "Planning and Zoning Commission Role",
+    "III.",
+    "ADJOURN",
+    "The Municipal Building is wheelchair accessible. For accommodations or sign interpretive services, please call 817-459-6100 no later than 24 hours in advance.",
+    "Council meetings are broadcast live on Arlington 16, and rebroadcast throughout the week at the following times:",
+    "Afternoon Meetings",
+    "Evening Meetings",
+    "Wednesday",
+    "1:00 p.m.",
+    "6:30 p.m.",
+    "Thursday and Friday",
+    "6:30 p.m.",
+    "6:30 a.m.",
+    "Saturday",
+    "6:30 p.m.",
+    "8:00 a.m.",
+    "Sunday and Monday",
+    "1:00 p.m.",
+    "6:30 p.m.",
+    "The Council agenda can be viewed on the City's website at",
+    "www.arlingtontx.gov",
+    "For a complete arlington 16 program schedule, please visit",
+    "www.arlingtontx.gov/broadcast"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "089bf28f",
+     "standard": "City Council Vision",
+     "short": "City Council Vision"
+    },
+    {
+     "key": "5a05a86a",
+     "standard": "A. City Council Vision",
+     "short": "A. City Council Vision"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "fddc80c2f5479eb8-26",
+   "chapter": "fddc80c2f5479eb8:26",
+   "position_in_round": 2,
+   "meeting": "CITY COUNCIL MEETING CITY COUNCIL MEETING (fort-worth-tx, 2012-07-10)",
+   "position": "27 of 65",
+   "provider_title": "8. ZC-12-051 - (CD 5) - Chickasaw Property Investments, 4215 Chickasaw Avenue; from: \"E\" Neighborhood Commercial to: \"PD/SU\" Planned Development/Specific Use for lumber yard with outdoor storage and drying kiln; site plan included. (Recommended for Approval by the Zoning Commission)",
+   "previous": "7. ZC-12-050 - (CD 9) - John Chapman (Chapman Motors), 2931 Hemphill Avenue; from: \"A-5\" One-Family to: \"PD/SU\" Planned Development/Specific Use for office with development standards; site plan included. (Recommended for Approval by the Zoning Commission)",
+   "next": "9. ZC-12-052 - (CD 3) - Edwards Geren Limited, Generally bounded by Bryant Irvin Road, W. Vickery Boulevard, and the Trinity River; to: Amend \"PD-630\" Planned Development for all uses in MU-2 High Intensity Mixed Use with September 2003 development standards to require a maximum 20 foot front setback, minimum block length of 500 feet, maximum block length 1500 feet with 20% of the block length to be between 200 and 500 feet, and allow front yard signage; site plan waiver recommended. (Recommended for Approval by the Zoning Commission as Amended to include block length language)",
+   "excerpt_start": 189,
+   "excerpt": [
+    "SP-12-001 - (CD 5) - Hendricks Commercial Properties, LLC, 5328 East Lancaster Avenue; Amend site plan for \"PD-490\" Planned Development for \"F\" General Commercial uses with exclusions, to include a screened outdoor storage area in the front yard and temporary staging area for loading and offloading. (Recommended for Denial by the Zoning Commission)",
+    "6.",
+    "ZC-12-049 - (CD 3) - John & Janet Thornhill, 2800 Alta Mere Boulevard; from: \"FR\" General Commercial Restricted to: \"F\" General Commercial (Recommended for Approval by the Zoning Commission)",
+    "7.",
+    "ZC-12-050 - (CD 9) - John Chapman (Chapman Motors), 2931 Hemphill Avenue; from: \"A-5\" One-Family to: \"PD/SU\" Planned Development/Specific Use for office with development standards; site plan included. (Recommended for Approval by the Zoning Commission)",
+    "8.",
+    "ZC-12-051 - (CD 5) - Chickasaw Property Investments, 4215 Chickasaw Avenue; from: \"E\" Neighborhood Commercial to: \"PD/SU\" Planned Development/Specific Use for lumber yard with outdoor storage and drying kiln; site plan included. (Recommended for Approval by the Zoning Commission)",
+    "9.",
+    "ZC-12-052 - (CD 3) - Edwards Geren Limited, Generally bounded by Bryant Irvin Road, W. Vickery Boulevard, and the Trinity River; to: Amend \"PD-630\" Planned Development for all uses in MU-2 High Intensity Mixed Use with September 2003 development standards to require a maximum 20 foot front setback, minimum block length of 500 feet, maximum block length 1500 feet with 20% of the block length to be between 200 and 500 feet, and allow front yard signage; site plan waiver recommended. (Recommended for Approval by the Zoning Commission as Amended to include block length language)",
+    "10.",
+    "ZC-12-054 - (CD 3) - Bryant Irvin Capital, LLC, 7001 Bryant Irvin Road; from: \"E\" Neighborhood Commercial and \"PD-396 to: Amend \"PD-396\" Planned Development to add additional property and provide the required site plan for assisted living. (Recommended for Approval by the Zoning Commission)",
+    "11.",
+    "ZC-12-055 - (CD 2) - Crown Valley Aquisitions South L. P., 11501 & 11601 Timberland Boulevard; from: \"CF\" Community Facilities and \"E\" Neighborhood Commercial to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "12.",
+    "ZC-12-056 - (CD 9) - City of Fort Worth Planning & Development, 2200 Block of W. Rosedale Street South; from: \"ER/HC\" Neighborhood Commercial Restricted/Historic & Cultural Overlay to: \"B/HC\" Two-Family/Historic & Cultural Overlay (Recommended for Approval by the Zoning Commission)",
+    "13.",
+    "ZC-12-057 - (CD 7) - City of Fort Worth Planning & Development, 5512 & 5519 Bonnell; from: \"ER\" Neighborhood Commercial Restricted to \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "14.",
+    "ZC-12-058 - (CD 7) - City of Fort Worth Planning & Development, 824 Springer Avenue; from: \"B\" Two-Family to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "15.",
+    "ZC-12-059 - (CD 5) - City of Fort Worth Planning & Development, 5016 Saunders Road; from: \"B\" Two-Family to: \"I\" Light Industrial (Recommended for Approval by the Zoning Commission)",
+    "16.",
+    "ZC-12-060 - (CD 8) - City of Fort Worth Planning and Development, 508 Marion Avenue; from: \"B\" Two-Family to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "17.",
+    "ZC-12-061 - (CD 9) - City of Fort Worth Planning & Development, 2917 Cleburne Road & 2921 James Avenue; from: \"I\" Light Industrial to: \"E\" Neighborhood Commercial (Recommended for Approval by the Zoning Commission)",
+    "18.",
+    "ZC-12-062 - (CD 9) - City of Fort Worth Planning and Development, 1724 S, Main Street; from: \"F\" General Commercial to: \"ER\" Neighborhood Commercial Restricted (Recommended for Approval by the Zoning Commission)",
+    "19.",
+    "ZC-12-063 - (CD 9) - City of Fort Worth Planning & Development, 2605 May Street; from \"B\" Two-Family to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "20.",
+    "ZC-12-064 - (CD 9) - City of Fort Worth Planning & Development, 1925 May Street; from: \"B\" Two-Family to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "33011cb4",
+     "standard": "Zoning: 4215 Chickasaw Avenue to Planned Development for lumber yard with outdoor storage and drying kiln",
+     "short": "4215 Chickasaw Avenue lumber yard"
+    },
+    {
+     "key": "f322c7f4",
+     "standard": "ZC-12-051 rezoning 4215 Chickasaw Avenue for lumber yard outdoor storage and drying kiln",
+     "short": "4215 Chickasaw Avenue zoning change"
+    },
+    {
+     "key": "fc88ca52",
+     "standard": "8. ZC-12-051 - (CD 5) - Chickasaw Property Investments, 4215 Chickasaw Avenue; from: \"E\" Neighborhood Commercial to: \"PD/SU\" Planned Development/Specific Use for lumber yard with outdoor storage and drying kiln; site plan included. (Recommended for Approval by the Zoning Commission)",
+     "short": "8. ZC-12-051 - (CD 5) - Chickasaw Property Investments, 4215 Chickasaw Avenue; from: \"E\" Neighborhood Commercial to: \"PD/SU\" Planned Development/Specific Use for lumber yard with outdoor storage and drying kiln; site plan included. (Recommended for Approval by the Zoning Commission)"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "252c2597998bb230-51",
+   "chapter": "252c2597998bb230:51",
+   "position_in_round": 3,
+   "meeting": "City Council Briefings (dallas-tx-ad-hoc-committee-on-administrative-affairs, 2015-06-17)",
+   "position": "52 of 61",
+   "provider_title": "Items 74 - 76 & Items 32 & 33",
+   "previous": "Item 73",
+   "next": "Addendum Item 29",
+   "excerpt_start": 444,
+   "excerpt": [
+    "ITEMS FOR INDIVIDUAL CONSIDERATION ",
+    "City Secretary’s Office ",
+    "73. Consideration of appointments to boards and commissions and the evaluation and ",
+    "duties of board and commission members (List of nominees is available in the City ",
+    "Secretary's Office) ",
+    "Trinity Watershed Management ",
+    "74. Authorize acquisition, including the exercise of the right of eminent domain, if such ",
+    "becomes necessary, from Amrik Singh, of a subsurface easement under approximately ",
+    "2,246 square feet of land located on Zenia Drive near its intersection with Rock Rose ",
+    "Drive for the Mill Creek/Peaks Branch/State Thomas Drainage Relief Tunnel Project -",
+    "Not to exceed $12,721 ($10,721 plus closing costs and title expenses not to exceed ",
+    "$2,000) - Financing: General Obligation Commercial Paper Funds ",
+    "",
+    "June 17, 2015 13 ",
+    "ITEMS FOR INDIVIDUAL CONSIDERATION  (Continued) ",
+    "Trinity Watershed Management (Continued) ",
+    "75. Authorize acquisition, including the exercise of the right of eminent domain, if such ",
+    "becomes necessary, from Lauren Ashlee Bennick, of a subsurface easement under ",
+    "approximately 1,972 square feet of land located on Zenia Drive at its intersection with ",
+    "Rock Rose Drive for the Mill Creek/Peaks Branch/State Thomas Drainage Relief Tunnel ",
+    "Project - Not to exceed $8,600 ($6,600 plus closing costs and title expenses not to ",
+    "exceed $2,000) - Financing: General Obligation Commercial Paper Funds ",
+    "76. Authorize acquisition, including the exercise of the right of eminent domain, if such ",
+    "becomes necessary, from Scott Rogers and Eugenie B. Robichaux, of a subsurface ",
+    "easement under approximately 1,778 square feet of land located on Zenia Drive at its ",
+    "intersection with Rock Rose Drive for the Mill Creek/Peaks Branch/State Thomas ",
+    "Drainage Relief Tunnel Project - Not to exceed $7,636 ($5,636 plus closing costs and ",
+    "title expenses not to exceed $2,000) - Financing: General Obligation Commercial Paper ",
+    "Funds ",
+    "ITEMS FOR FURTHER CONSIDERATION ",
+    "Sustainable Development and Construction "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "12dfaf75",
+     "standard": "Zenia Drive subsurface easement for Drainage Relief Tunnel Project",
+     "short": "Zenia Drive easement acquisition"
+    },
+    {
+     "key": "2e0e5910",
+     "standard": "Acquisition of subsurface easement on Zenia Drive near Rock Rose Drive for Mill Creek/Peaks Branch/State Thomas Drainage Relief Tunnel Project not to exceed $12,721",
+     "short": "Amrik Singh Zenia Drive easement"
+    },
+    {
+     "key": "c79da654",
+     "standard": "Items 74 - 76 & Items 32 & 33",
+     "short": "Items 74 - 76 & Items 32 & 33"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "a3f4ee581555ebda-1",
+   "chapter": "a3f4ee581555ebda:1",
+   "position_in_round": 4,
+   "meeting": "Pre-Council Meeting Pre-Council Meeting (fort-worth-tx, 2009-06-16)",
+   "position": "2 of 11",
+   "provider_title": "a. Changes to the City Council Agenda",
+   "previous": "1. Report of the City Manager - Dale Fisseler, City Manager",
+   "next": "b. Upcoming and Recent Events",
+   "excerpt_start": 8,
+   "excerpt": [
+    " TUESDAY, JUNE 16, 2009",
+    "CITY COUNCIL CHAMBER, CITY HALL",
+    "1000 THROCKMORTON STREET FORT WORTH, TEXAS",
+    "1.",
+    "Report of the City Manager - Dale Fisseler, City Manager",
+    "a.",
+    "Changes to the City Council Agenda",
+    "b.",
+    "Upcoming and Recent Events",
+    "c.",
+    "Organizational Updates and Employee Recognition(s)",
+    "d.",
+    "Informal Reports",
+    "1.",
+    "IR 9067: HUD Counseling Grant",
+    "2.",
+    "IR 9068: American Recovery and Reinvestment Act - Weekly Update",
+    "3.",
+    "IR 9069: June 2009 - Sales Tax Update",
+    "4.",
+    "IR 9070: Vehicle Replacement M&Cs",
+    "2.",
+    "Questions Concerning Current Agenda Items - City Council Members",
+    "3.",
+    "Responses to Items Continued from a Previous Week",
+    "4.",
+    "Briefing on Samaritan House Back to Work Programs and Z’s Cafe - Fernando Costa, City Manager’s Office and Steven Dutton, Samaritan House, President & CEO",
+    "5.",
+    "Progress Report on Water Quality at Lake Como - Brian Boerner, Environmental Management Department",
+    "6.",
+    "Update on the Red Light Camera - William Verkest, Transportation and Public Works Department"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "348d72f2",
+     "standard": "Changes to City Council Agenda",
+     "short": "Changes to City Council Agenda"
+    },
+    {
+     "key": "350e3e6c",
+     "standard": "Changes to the City Council Agenda",
+     "short": "Agenda changes"
+    },
+    {
+     "key": "9d72c517",
+     "standard": "Changes to the City Council Agenda",
+     "short": "Changes to Council agenda"
+    },
+    {
+     "key": "ef980acd",
+     "standard": "a. Changes to the City Council Agenda",
+     "short": "a. Changes to the City Council Agenda"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "997bce026fa0627f-0",
+   "chapter": "997bce026fa0627f:0",
+   "position_in_round": 5,
+   "meeting": "Zero Waste Advisory Commission (austin-tx-zero-waste-advisory-commission, 2012-10-10)",
+   "position": "1 of 14",
+   "provider_title": "Item 1",
+   "previous": "",
+   "next": "Item 2",
+   "excerpt_start": 14,
+   "excerpt": [
+    "Vacant, Chair     Rick Cofer, Co‐Chair   Fayez Kazi   Brent Perdue ",
+    "Jeffery Paine       Cathy Gattuso     Dave Sullivan ",
+    " ",
+    "AGENDA ",
+    "CALL TO ORDER ",
+    " ",
+    "1.   CITIZEN COMMUNICATION: GENERAL ",
+    "The first four speakers signed up prior to the meeting being called to order will each be allowed a ",
+    "three‐minute allotment to address their concerns regarding items not posted on the agenda. ",
+    " ",
+    "2. APPROVAL OF AUGUST REGULAR MEETING MINUTES ",
+    " ",
+    "3. NEW BUSINESS ",
+    "a. Discussion and Action ‐ Election of Officers ",
+    "b. Discussion and Action ‐ Dirty MRF Resolution ",
+    "c. Discussion and Action ‐ Residential Waste Disposal Resolution ",
+    "d. Discussion and Action ‐ Toter Incorporated (Carts)   ",
+    "e. Discussion and Action ‐ A‐1 Service ",
+    "f. Discussion and Action ‐ Truck",
+    " Purchase Request ",
+    "g. Discussion and Action ‐ Single Use Bag Rules ",
+    "h. Discussion and Action ‐ Single Use Bag Education/Outreach Contract ",
+    "i. Discussion and Action ‐ URO Outreach Contract  ",
+    "j. Discussion and Action ‐ URO Decal Contract  ",
+    "k. Discussion and Action ‐ URO Quick Service  ",
+    " ",
+    "4. STAFF BRIEFINGS ",
+    "a. Director’s Report ",
+    "Master Plan Activities, MRF, Waste‐to‐Energy, Council Items, Staffing, Performances Measures, ",
+    "and Statistical Reports ",
+    " "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "1cf2079f",
+     "standard": "Citizen Communication General",
+     "short": "Citizen Communication General"
+    },
+    {
+     "key": "9733ff73",
+     "standard": "Citizen Communication: General",
+     "short": "Citizen Communication"
+    },
+    {
+     "key": "d9831840",
+     "standard": "Item 1",
+     "short": "Item 1"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "6a7d36c378b3a842-7",
+   "chapter": "6a7d36c378b3a842:7",
+   "position_in_round": 6,
+   "meeting": "Zoning and Platting Commission (austin-tx-zoning-and-platting-commission, 2016-06-21)",
+   "position": "8 of 9",
+   "provider_title": "Item C1 (Part 4 of 4)",
+   "previous": "Item C1 (Part 3 of 5)",
+   "next": "Item C1 (Part 5 of 5)",
+   "excerpt_start": 50,
+   "excerpt": [
+    "Facilitator: Ivan Naranjo, 512-974-7469 ",
+    "City Attorney:  Robert Davis, 512-974-2188 ",
+    " ",
+    "   ",
+    "C. PUBLIC HEARINGS ",
+    " ",
+    "1.  Zoning: C814-2015-0074 - The Grove at Shoal Creek PUD;  District 10 ",
+    " Location: 4205 Bull Creek Road, Shoal Creek Watershed ",
+    " Owner/Applicant: ARG Bull Creek, Ltd. (Garrett Martin) ",
+    " Agent: Thrower Design (A. Ron Thrower) ",
+    " Request: Unzoned to PUD ",
+    " Staff Rec.: Recommended, with conditions ",
+    " Staff: Sherri Sirwaitis, 512-974-3057 ",
+    "Planning and Zoning Department ",
+    " ",
+    "2.  Rezoning: C14-2016-0036 - Abhyas Kendra 1 Inc.; District 10 ",
+    " Location: 12636 Research Boulevard, Suite C-108, Walnut Creek Watershed ",
+    " Owner/Applicant: Hsu Realty Company, Inc. (Chi-Kao Hsu) ",
+    " Agent: Abhyas Kendra 1 Inc. (Venkataramana Gudipalli) ",
+    " Request: LO to LR ",
+    " Staff Rec.: Recommended ",
+    " Staff: Sherri Sirwaitis, 512-974-3057 ",
+    "Planning and Zoning Department ",
+    " ",
+    "3.  Rezoning: C14-2015-0163 - Wey Tract Rezoning; District 5 ",
+    " Location: 900 West Slaughter Lane, Slaughter Creek Watershed ",
+    " Owner/Applicant: Yuh-Jan and Yecu-Chyn Wey ",
+    " Agent: Coats Rose (John Joseph) ",
+    " Request: DR to SF-6 ",
+    " Staff Rec.: Postponement request by the Staff to July 5, 2016 ",
+    " Staff: Wendy Rhoades, 512-974-7719  "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "5ff73ca8",
+     "standard": "Item C1 (Part 4 of 4)",
+     "short": "Item C1 (Part 4 of 4)"
+    },
+    {
+     "key": "b949754c",
+     "standard": "The Grove at Shoal Creek PUD, Unzoned to PUD, Bull Creek Road",
+     "short": "The Grove at Shoal Creek PUD"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "a3f4ee581555ebda-10",
+   "chapter": "a3f4ee581555ebda:10",
+   "position_in_round": 7,
+   "meeting": "Pre-Council Meeting Pre-Council Meeting (fort-worth-tx, 2009-06-16)",
+   "position": "11 of 11",
+   "provider_title": "8. Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today's City Council Agendas",
+   "previous": "7. City Council Requests for Future Agenda Items and/or Reports",
+   "next": "",
+   "excerpt_start": 36,
+   "excerpt": [
+    "Progress Report on Water Quality at Lake Como - Brian Boerner, Environmental Management Department",
+    "6.",
+    "Update on the Red Light Camera - William Verkest, Transportation and Public Works Department",
+    "7.",
+    "City Council Requests for Future Agenda Items and/or Reports",
+    "8.",
+    "Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today’s City Council Agendas"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "56f6883d",
+     "standard": "Executive Session: legal advice on today's agenda matters",
+     "short": "Executive Session"
+    },
+    {
+     "key": "997976fc",
+     "standard": "Executive Session: Legal advice from attorneys on agenda matters",
+     "short": "Executive session"
+    },
+    {
+     "key": "fff3272e",
+     "standard": "8. Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today's City Council Agendas",
+     "short": "8. Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today's City Council Agendas"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "1c15d85a1dc9184d-8",
+   "chapter": "1c15d85a1dc9184d:8",
+   "position_in_round": 8,
+   "meeting": "Commissioners Court (travis-county-tx, 2026-06-02)",
+   "position": "9 of 13",
+   "provider_title": "16. Receive briefing from PBO as directed by Commissioners Court on potential options for changes to Longevity Pay for Fiscal Year 2027. (Commissioner Shea)",
+   "previous": "8. Receive a briefing on two reports produced by the Research & Planning Division of HHS: the Travis County Snapshot from the 2024 American Community Survey and the Fiscal Year 2025 Community Impact Report. (Judge Brown)",
+   "next": "17. Consider and take appropriate action on the draft Travis County Foreign Trade Zone Policy and Guidelines for Consideration of Requests for Support for site activation. (Judge Brown)",
+   "excerpt_start": 220,
+   "excerpt": [
+    "(Commissioner Shea) ",
+    "  ",
+    "TRAVIS COUNTY COMMISSIONERS COURT VOTING SESSION ",
+    "TUESDAY, JUNE 2, 2026 ",
+    "Page 5 of 8 ",
+    " ",
+    "16. Receive briefing from PBO as directed by Commissioners Court on potential ",
+    "options for changes to Longevity Pay for Fiscal Year 2027. (Commissioner ",
+    "Shea) ",
+    "    ",
+    "17. Consider and take appropriate action on the draft Travis County Foreign Trade ",
+    "Zone Policy and Guidelines for Consideration of Requests for Support for site ",
+    "activation. (Judge Brown) ",
+    "    ",
+    "  ",
+    "PURCHASING ",
+    "  ",
+    "18. Receive bids from County Purchasing Agent. (Commissioner Travillion) ",
+    "    ",
+    "19. Approve contract award for professional consulting services, Slaughter Lane ",
+    "East Median Improvement, RFQ No. 2209-005-TL, in the amount of ",
+    "$164,191.76, to the most highly qualified respondent, Kimley-Horn and ",
+    "Associates, Inc. (Transportation & Natural Resources) (Commissioner Travillion) ",
+    "    ",
+    "20. Approve contract award for professional engineering services, Pace Bend Park ",
+    "Well Installation, RFQ No. 2209-005-TL, in the amount of $148,170.90, to the ",
+    "most highly qualified respondent, Martinez, Wright & Mendez, Inc., dba MWM ",
+    "DesignGroup, Inc. (Transportation & Natural Resources) (Commissioner ",
+    "Travillion) ",
+    "    ",
+    "21. Approve contract award for Generators Preventative Maintenance and "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "1252b60c",
+     "standard": "Briefing on potential changes to Longevity Pay for Fiscal Year 2027",
+     "short": "Longevity Pay briefing"
+    },
+    {
+     "key": "8d0b09ec",
+     "standard": "16. Receive briefing from PBO as directed by Commissioners Court on potential options for changes to Longevity Pay for Fiscal Year 2027. (Commissioner Shea)",
+     "short": "16. Receive briefing from PBO as directed by Commissioners Court on potential options for changes to Longevity Pay for Fiscal Year 2027. (Commissioner Shea)"
+    },
+    {
+     "key": "bd102cf2",
+     "standard": "Briefing on potential changes to Longevity Pay for Fiscal Year 2027",
+     "short": "Longevity Pay changes Fiscal Year 2027"
+    },
+    {
+     "key": "dcf211eb",
+     "standard": "PBO briefing on potential changes to Longevity Pay for Fiscal Year 2027",
+     "short": "Longevity Pay changes briefing"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "fddc80c2f5479eb8-29",
+   "chapter": "fddc80c2f5479eb8:29",
+   "position_in_round": 9,
+   "meeting": "CITY COUNCIL MEETING CITY COUNCIL MEETING (fort-worth-tx, 2012-07-10)",
+   "position": "30 of 65",
+   "provider_title": "11. ZC-12-055 - (CD 2) - Crown Valley Aquisitions South L. P., 11501 & 11601 Timberland Boulevard; from: \"CF\" Community Facilities and \"E\" Neighborhood Commercial to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+   "previous": "10. ZC-12-054 - (CD 3) - Bryant Irvin Capital, LLC, 7001 Bryant Irvin Road; from: \"E\" Neighborhood Commercial and \"PD-396 to: Amend \"PD-396\" Planned Development to add additional property and provide the required site plan for assisted living. (Recommended for Approval by the Zoning Commission)",
+   "next": "12. ZC-12-056 - (CD 9) - City of Fort Worth Planning & Development, 2200 Block of W. Rosedale Street South; from: \"ER/HC\" Neighborhood Commercial Restricted/Historic & Cultural Overlay to: \"B/HC\" Two-Family/Historic & Cultural Overlay (Recommended for Approval by the Zoning Commission)",
+   "excerpt_start": 195,
+   "excerpt": [
+    "ZC-12-051 - (CD 5) - Chickasaw Property Investments, 4215 Chickasaw Avenue; from: \"E\" Neighborhood Commercial to: \"PD/SU\" Planned Development/Specific Use for lumber yard with outdoor storage and drying kiln; site plan included. (Recommended for Approval by the Zoning Commission)",
+    "9.",
+    "ZC-12-052 - (CD 3) - Edwards Geren Limited, Generally bounded by Bryant Irvin Road, W. Vickery Boulevard, and the Trinity River; to: Amend \"PD-630\" Planned Development for all uses in MU-2 High Intensity Mixed Use with September 2003 development standards to require a maximum 20 foot front setback, minimum block length of 500 feet, maximum block length 1500 feet with 20% of the block length to be between 200 and 500 feet, and allow front yard signage; site plan waiver recommended. (Recommended for Approval by the Zoning Commission as Amended to include block length language)",
+    "10.",
+    "ZC-12-054 - (CD 3) - Bryant Irvin Capital, LLC, 7001 Bryant Irvin Road; from: \"E\" Neighborhood Commercial and \"PD-396 to: Amend \"PD-396\" Planned Development to add additional property and provide the required site plan for assisted living. (Recommended for Approval by the Zoning Commission)",
+    "11.",
+    "ZC-12-055 - (CD 2) - Crown Valley Aquisitions South L. P., 11501 & 11601 Timberland Boulevard; from: \"CF\" Community Facilities and \"E\" Neighborhood Commercial to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "12.",
+    "ZC-12-056 - (CD 9) - City of Fort Worth Planning & Development, 2200 Block of W. Rosedale Street South; from: \"ER/HC\" Neighborhood Commercial Restricted/Historic & Cultural Overlay to: \"B/HC\" Two-Family/Historic & Cultural Overlay (Recommended for Approval by the Zoning Commission)",
+    "13.",
+    "ZC-12-057 - (CD 7) - City of Fort Worth Planning & Development, 5512 & 5519 Bonnell; from: \"ER\" Neighborhood Commercial Restricted to \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "14.",
+    "ZC-12-058 - (CD 7) - City of Fort Worth Planning & Development, 824 Springer Avenue; from: \"B\" Two-Family to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "15.",
+    "ZC-12-059 - (CD 5) - City of Fort Worth Planning & Development, 5016 Saunders Road; from: \"B\" Two-Family to: \"I\" Light Industrial (Recommended for Approval by the Zoning Commission)",
+    "16.",
+    "ZC-12-060 - (CD 8) - City of Fort Worth Planning and Development, 508 Marion Avenue; from: \"B\" Two-Family to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "17.",
+    "ZC-12-061 - (CD 9) - City of Fort Worth Planning & Development, 2917 Cleburne Road & 2921 James Avenue; from: \"I\" Light Industrial to: \"E\" Neighborhood Commercial (Recommended for Approval by the Zoning Commission)",
+    "18.",
+    "ZC-12-062 - (CD 9) - City of Fort Worth Planning and Development, 1724 S, Main Street; from: \"F\" General Commercial to: \"ER\" Neighborhood Commercial Restricted (Recommended for Approval by the Zoning Commission)",
+    "19.",
+    "ZC-12-063 - (CD 9) - City of Fort Worth Planning & Development, 2605 May Street; from \"B\" Two-Family to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "20.",
+    "ZC-12-064 - (CD 9) - City of Fort Worth Planning & Development, 1925 May Street; from: \"B\" Two-Family to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "21.",
+    "ZC-12-065 - (CD 9) - City of Fort Worth Planning & Development, 3401 Ryan Avenue; from \"B\" Two-Family to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+    "XIX.",
+    "REPORT OF THE CITY MANAGER",
+    "A.",
+    "Benefit Hearing - None"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "1442b48e",
+     "standard": "11. ZC-12-055 - (CD 2) - Crown Valley Aquisitions South L. P., 11501 & 11601 Timberland Boulevard; from: \"CF\" Community Facilities and \"E\" Neighborhood Commercial to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)",
+     "short": "11. ZC-12-055 - (CD 2) - Crown Valley Aquisitions South L. P., 11501 & 11601 Timberland Boulevard; from: \"CF\" Community Facilities and \"E\" Neighborhood Commercial to: \"A-5\" One-Family (Recommended for Approval by the Zoning Commission)"
+    },
+    {
+     "key": "5dbe9e57",
+     "standard": "Zoning: 11501 & 11601 Timberland Boulevard to One-Family",
+     "short": "11501 & 11601 Timberland Boulevard rezoning"
+    },
+    {
+     "key": "620240c2",
+     "standard": "Rezoning 11501 and 11601 Timberland Boulevard to one-family",
+     "short": "11501 Timberland Boulevard rezoning"
+    },
+    {
+     "key": "97061ff4",
+     "standard": "ZC-12-055 rezoning 11501 and 11601 Timberland Boulevard to A-5 One-Family",
+     "short": "11501 and 11601 Timberland Boulevard zoning"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "fddc80c2f5479eb8-1",
+   "chapter": "fddc80c2f5479eb8:1",
+   "position_in_round": 10,
+   "meeting": "CITY COUNCIL MEETING CITY COUNCIL MEETING (fort-worth-tx, 2012-07-10)",
+   "position": "2 of 65",
+   "provider_title": "VI. PRESENTATION FROM THE CITY COUNCIL AND OTHERS TO COUNCIL MEMBER KATHLEEN HICKS",
+   "previous": "V. OUTGOING REMARKS OF COUNCIL MEMBER KATHLEEN HICKS",
+   "next": "VII. ADMINISTRATION OF OATH OF OFFICE TO COUNCIL MEMBER ELECT KELLY ALLEN GRAY",
+   "excerpt_start": 17,
+   "excerpt": [
+    "PLEDGE OF ALLEGIANCE",
+    "IV.",
+    "CONSIDERATION OF MINUTES OF REGULAR MEETING OF JUNE 12, 2012 AND MINUTES OF CALLED-SPECIAL MEETING OF JUNE 28, 2012",
+    "V.",
+    "OUTGOING REMARKS OF COUNCIL MEMBER KATHLEEN HICKS",
+    "VI.",
+    "PRESENTATION FROM THE CITY COUNCIL AND OTHERS TO COUNCIL MEMBER KATHLEEN HICKS",
+    "VII.",
+    "ADMINISTRATION OF OATH OF OFFICE TO COUNCIL MEMBER ELECT KELLY ALLEN GRAY",
+    "VIII.",
+    "REMARKS AND INTRODUCTIONS BY COUNCIL MEMBER KELLY ALLEN GRAY",
+    "IX.",
+    "ITEMS TO BE WITHDRAWN FROM THE CONSENT AGENDA",
+    "X.",
+    "ITEMS TO BE CONTINUED OR WITHDRAWN BY STAFF",
+    "XI.",
+    "CONSENT AGENDA",
+    "A.",
+    "General - Consent Items",
+    "1.",
+    "M&C G-17620  - Adopt Appropriation Ordinance in the Amount of $50,000.00 from the Cable Communication Office’s Public Education and Governmental Funds to Fund Capital Expenses Related to City Cable Facilities. (ALL COUNCIL DISTRICTS)",
+    "2.",
+    "M&C G-17621  - Approve Findings of the Ground Transportation Coordinator Regarding Application of American Fernando Transportation to Operate Two Limousines Within the City of Fort Worth and Adopt Ordinance Granting Such Authority. (ALL COUNCIL DISTRICTS)",
+    "3.",
+    "M&C G-17622  - Approve Findings of the Ground Transportation Coordinator Regarding Application of Town Square Limo Service to Operate One Limousine Within the City of Fort Worth and Adopt Ordinance Granting Such Authority. (ALL COUNCIL DISTRICTS)",
+    "B.",
+    "Purchase of Equipment, Materials, and Services - Consent Items",
+    "1.",
+    "M&C P-11394  - Authorize Purchase Agreement with Midwest Veterinary Supply, Inc., for Veterinary Supplies and Pharmaceuticals for the Code Compliance Department, Animal Control Division in the Amount of $337,000.00. (ALL COUNCIL DISTRICTS)",
+    "2.",
+    "M&C P-11395  - Authorize Amendment to Existing Purchase Agreement with Republic Waste Services of Texas, LTD d/b/a Allied Waste Services, for Regular Garbage Services and Waste Disposal Services for the City of Fort Worth Facilities in the Amount of $80,000.00 for a Revised Total Agreement in the Amount of $1,230,000.00. (ALL COUNCIL DISTRICTS)"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "21bf1d46",
+     "standard": "VI. PRESENTATION FROM THE CITY COUNCIL AND OTHERS TO COUNCIL MEMBER KATHLEEN HICKS",
+     "short": "VI. PRESENTATION FROM THE CITY COUNCIL AND OTHERS TO COUNCIL MEMBER KATHLEEN HICKS"
+    },
+    {
+     "key": "32572357",
+     "standard": "Presentation from City Council and others to Council Member Kathleen Hicks",
+     "short": "Council tribute to Kathleen Hicks"
+    },
+    {
+     "key": "4c60b678",
+     "standard": "Presentation from the City Council and others to Council Member Kathleen Hicks",
+     "short": "Presentation to Council Member Kathleen Hicks"
+    },
+    {
+     "key": "91f17c4e",
+     "standard": "Presentation from the City Council to Council Member Kathleen Hicks",
+     "short": "Farewell presentation to Kathleen Hicks"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "6a7d36c378b3a842-3",
+   "chapter": "6a7d36c378b3a842:3",
+   "position_in_round": 11,
+   "meeting": "Zoning and Platting Commission (austin-tx-zoning-and-platting-commission, 2016-06-21)",
+   "position": "4 of 9",
+   "provider_title": "Item C8",
+   "previous": "Approval of the Consent Agenda",
+   "next": "Item C1 (Part 1 of 5)",
+   "excerpt_start": 127,
+   "excerpt": [
+    "the State Farm Section 5 subdivision.  The applicant proposed to vacate ",
+    "three lots back into the original 1 lot. ",
+    " Staff Rec.: Recommended ",
+    " Staff: Don Perryman, 512-974-2786 ",
+    "Development Services Department ",
+    " ",
+    "8.  Final Plat: C8-2016-0116.0A - McCoy Oaks, District 2 ",
+    " Location: 7016 Circle S Road, South Boggy Creek Watershed ",
+    " Owner/Applicant: Hector Avila ",
+    " Agent: Bush Surveying (Holt Carson) ",
+    " Request: Approval of McCoy Oaks composed of 2 lots on 0.359 acres. ",
+    " Staff Rec.: Disapproval ",
+    " Staff: David Wahlgren, 512-974-6455 ",
+    "Development Services Department ",
+    " ",
+    "9.  Final Plat: C8J-2016-0115.0A - Lynd at Lake Travis ",
+    " Location: 2306 North FM 620 Road, Running Deer Creek Watershed ",
+    " Owner/Applicant: 1968 Sunridge Ranch, LLC, 1024 Sunridge, LLC, and 2010 Sunridge, ",
+    "LLC (Nina Radojevich-Kelley) ",
+    " Agent: Big Red Dog Engineering / Consulting ",
+    " Request: Approval of Lynd at Lake Travis composed of 1 lot on 37.43 acres. ",
+    " Staff Rec.: Disapproval ",
+    " Staff: David Wahlgren, 512-974-6455 ",
+    "Development Services Department ",
+    " ",
+    " ",
+    " ",
+    " ",
+    " ",
+    " ",
+    " "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "88460987",
+     "standard": "McCoy Oaks final plat, 2 lots on 7016 Circle S Road",
+     "short": "McCoy Oaks final plat"
+    },
+    {
+     "key": "accafb5c",
+     "standard": "Item C8",
+     "short": "Item C8"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "f27a5129e538201d-1",
+   "chapter": "f27a5129e538201d:1",
+   "position_in_round": 12,
+   "meeting": "Pre-Council Meeting (Continued) Pre-Council Meeting (Continued) (fort-worth-tx, 2008-09-30)",
+   "position": "2 of 4",
+   "provider_title": "7. Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation - Kent Penney, Aviation",
+   "previous": "6. Briefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements - Susan Alanis, Planning and Development, and Lena Ellis, Finance",
+   "next": "8. City Council Requests for Future Agenda Items and/or Reports",
+   "excerpt_start": 9,
+   "excerpt": [
+    "CITY COUNCIL CHAMBER, CITY HALL",
+    "1000 THROCKMORTON STREET FORT WORTH, TEXAS",
+    "6.",
+    "Briefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements - Susan Alanis, Planning and Development, and Lena Ellis, Finance",
+    "Attachment - Gas Lease Financial Report & Policies",
+    "7.",
+    "Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation - Kent Penney, Aviation",
+    "Attachment - Gas Well Revenues and CIP for Aviation",
+    "8.",
+    "City Council Requests for Future Agenda Items and/or Reports",
+    "9.",
+    "Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today’s City Council Agendas"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "7a3b2ea6",
+     "standard": "Briefing on gas well revenues and Aviation capital improvement projects",
+     "short": "Gas well revenues for Aviation"
+    },
+    {
+     "key": "7d4c86f0",
+     "standard": "Aviation Gas Well Revenues and Capital Improvement Projects",
+     "short": "Aviation Gas Well Revenues"
+    },
+    {
+     "key": "a6a7be1f",
+     "standard": "7. Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation - Kent Penney, Aviation",
+     "short": "7. Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation - Kent Penney, Aviation"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "94affd38019298a5-1",
+   "chapter": "94affd38019298a5:1",
+   "position_in_round": 13,
+   "meeting": "Special Called Budget Work Sessions (austin-tx-all-boards-and-commissions, 2016-08-23)",
+   "position": "2 of 3",
+   "provider_title": "Item 1",
+   "previous": "Call to Order",
+   "next": "Executive Session",
+   "excerpt_start": 34,
+   "excerpt": [
+    " ",
+    " ",
+    " ",
+    " ",
+    " Briefing ",
+    " ",
+    "1. Briefing and discussion related to the appointment of a new City Manager and ",
+    "an Interim City Manager. ",
+    " ",
+    " Discussion and Possible Action ",
+    " ",
+    "2. Discussion and possible action on the Council Budget Concept Menu. ",
+    " ",
+    " Executive Session ",
+    " ",
+    "3. Discuss the appointment and duties of an interim City Manager (Personnel ",
+    "matter - Section 551.074 of the Government Code) ",
+    " ",
+    "Adjourn ",
+    " ",
+    " ",
+    " ",
+    "The City of Austin is committed to compliance with the Americans with Disabilities Act. ",
+    "Reasonable modifications and equal access to communications will be provided upon request. ",
+    "For assistance, please call 512-974-2210 or TTY users route through 711. ",
+    " ",
+    "A person may request a Spanish language interpreter be made available by contacting the Office of ",
+    "the City Clerk not later than twenty-four hours before the scheduled time of the item on which the ",
+    "person wishes to speak.  Please call (512) 974-2210 in advance or inform the City Clerk’s staff ",
+    "present at the council meeting. ",
+    " "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "65e9d4f6",
+     "standard": "Item 1",
+     "short": "Item 1"
+    },
+    {
+     "key": "9df628ee",
+     "standard": "Appointment of new and Interim City Manager",
+     "short": "City Manager appointments"
+    },
+    {
+     "key": "d83542aa",
+     "standard": "Briefing on appointing a new City Manager and interim City Manager",
+     "short": "Appointing a new City Manager"
+    },
+    {
+     "key": "f8ddacb2",
+     "standard": "Briefing on appointment of new and interim City Manager",
+     "short": "City Manager appointment briefing"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "252c2597998bb230-20",
+   "chapter": "252c2597998bb230:20",
+   "position_in_round": 14,
+   "meeting": "City Council Briefings (dallas-tx-ad-hoc-committee-on-administrative-affairs, 2015-06-17)",
+   "position": "21 of 61",
+   "provider_title": "Item 50",
+   "previous": "Item 83",
+   "next": "Addendum Item 12",
+   "excerpt_start": 307,
+   "excerpt": [
+    "construction of a new traffic signal at the intersection of Jefferson Boulevard at ",
+    "Merrifield Road, and for the reconstruction of two (2) existing traffic signals at the ",
+    "intersections of Clarendon Drive at Westmoreland Road and Maple Avenue at ",
+    "McKinney Avenue; and (2) the establishment of appropriations in the amount of ",
+    "$126,890 in the Texas Department of Transportation Grant Fund - Not to exceed ",
+    "$126,890 - Financing: Texas Department of Transportation Grant Funds ",
+    "50. Authorize a professional services contract with Kimley-Horn and Associates, Inc. (KHA), ",
+    "most advantageous proposer of 13, to provide traffic signal design services for 18 traffic ",
+    "signals at various intersections (list attached) - Total not to exceed $343,200 -",
+    "Financing: 2006 Bond Funds ($50,000) Current Funds ($293,200) (subject to annual ",
+    "appropriations) ",
+    "51.  Authorize a professional services contract with Lee Engineering, LLC, most ",
+    "advantageous proposer of sixteen, to provide specialized services for conducting a ",
+    "minimum of 140 traffic studies, including, but not limited to: traffic signal warrant studies, ",
+    "left-turn signal studies, multi-way stop warrant studies and pedestrian crossing analysis ",
+    "studies - Not to exceed $517,755 - Financing: Current Funds (subject to annual ",
+    "appropriations) ",
+    "52. Authorize a thirty-six-month traffic signal construction services agreement with Roadway ",
+    "Solutions, Inc., lowest responsible bidder of two, for the installation of traffic signals and ",
+    "other traffic-related components - Not to exceed $4,759,854 - Financing: Current Funds ",
+    "(subject to annual appropriations) ",
+    "Sustainable Development and Construction ",
+    "53. Authorize settlement in lieu of proceeding with condemnation of a tract of land ",
+    "containing approximately 54,898 square feet from Schenk Family, Ltd. located near the ",
+    "intersection of Highland and Ferguson Roads for the White Rock Hills Park Project - Not ",
+    "to exceed $191,000, increased from $535,000 ($530,000, plus closing costs and title ",
+    "expenses not to exceed $5,000) to $726,000 ($719,765, plus closing costs and title ",
+    "expenses not to exceed $6,235) - Financing: 2006 Bond Funds ",
+    "54. Authorize acquisition from Barbara H. Coffman, of approximately 589,453 square feet of ",
+    "land located in Kaufman County for the Lake Tawakoni 144-inch Pipeline Project - Not ",
+    "to exceed $216,602 ($213,952, plus closing costs and title expenses not to exceed "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "274118ba",
+     "standard": "Kimley-Horn and Associates traffic signal design services for 18 signals",
+     "short": "Traffic signal design contract"
+    },
+    {
+     "key": "5f75c3cf",
+     "standard": "Item 50",
+     "short": "Item 50"
+    },
+    {
+     "key": "774a9dcb",
+     "standard": "Kimley-Horn traffic signal design services for 18 traffic signals total not to exceed $343,200",
+     "short": "Kimley-Horn traffic signal design"
+    },
+    {
+     "key": "b979e16c",
+     "standard": "Traffic signal design services for 18 signals at various intersections",
+     "short": "Traffic signal design services"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "f27a5129e538201d-0",
+   "chapter": "f27a5129e538201d:0",
+   "position_in_round": 15,
+   "meeting": "Pre-Council Meeting (Continued) Pre-Council Meeting (Continued) (fort-worth-tx, 2008-09-30)",
+   "position": "1 of 4",
+   "provider_title": "6. Briefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements - Susan Alanis, Planning and Development, and Lena Ellis, Finance",
+   "previous": "",
+   "next": "7. Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation - Kent Penney, Aviation",
+   "excerpt_start": 6,
+   "excerpt": [
+    "   P.M.",
+    "",
+    " TUESDAY, SEPTEMBER 30, 2008",
+    "CITY COUNCIL CHAMBER, CITY HALL",
+    "1000 THROCKMORTON STREET FORT WORTH, TEXAS",
+    "6.",
+    "Briefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements - Susan Alanis, Planning and Development, and Lena Ellis, Finance",
+    "Attachment - Gas Lease Financial Report & Policies",
+    "7.",
+    "Briefing on Gas Well Revenues and Capital Improvement Projects for Aviation - Kent Penney, Aviation",
+    "Attachment - Gas Well Revenues and CIP for Aviation",
+    "8.",
+    "City Council Requests for Future Agenda Items and/or Reports",
+    "9.",
+    "Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today’s City Council Agendas"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "00849e0a",
+     "standard": "6. Briefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements - Susan Alanis, Planning and Development, and Lena Ellis, Finance",
+     "short": "6. Briefing on Gas Lease Financial Report and Policies and Financial Management Policy Statements - Susan Alanis, Planning and Development, and Lena Ellis, Finance"
+    },
+    {
+     "key": "764d811d",
+     "standard": "Briefing on Gas Lease Financial Report and financial management policies",
+     "short": "Gas Lease Financial Report briefing"
+    },
+    {
+     "key": "b0f5a0e4",
+     "standard": "Briefing on gas lease financial report and financial management policy statements",
+     "short": "Gas lease financial report briefing"
+    },
+    {
+     "key": "ffa33043",
+     "standard": "Gas Lease Financial Report and Policies",
+     "short": "Gas Lease Financial Report"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "cde6cca8adf956cf-5",
+   "chapter": "cde6cca8adf956cf:5",
+   "position_in_round": 16,
+   "meeting": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD (fort-worth-tx, 2012-02-16)",
+   "position": "6 of 14",
+   "provider_title": "B. 1st Quarter Program Report FY 2012",
+   "previous": "A. Heliport Update",
+   "next": "C. Fiscal Year 2013 Community Based Program Overview",
+   "excerpt_start": 19,
+   "excerpt": [
+    "FY 2013 Citizen Budget Input Meeting to be held on March 8, 2012 - Shallah Graham",
+    "IV.",
+    "Written Reports",
+    "A.",
+    "Heliport Update",
+    "B.",
+    "1st Quarter Program Report FY 2012",
+    "C.",
+    "Fiscal Year 2013 Community Based Program Overview",
+    "D.",
+    "Northside Weed and Seed Staff Action Report",
+    "V.",
+    "Action Items",
+    "A.",
+    "Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs - Captain Ken Dean/Shallah Graham",
+    "PowerPoint Presentation - Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs",
+    "B.",
+    "Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program - Shallah Graham",
+    "PowerPoint Presentation - Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program",
+    "C.",
+    "Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane",
+    "VI.",
+    "Citizen Comments",
+    "VII.",
+    "Future Agenda Items",
+    "VIII.",
+    "Adjourn"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "35b3d69c",
+     "standard": "1st Quarter Program Report for FY 2012",
+     "short": "1st quarter program report"
+    },
+    {
+     "key": "8a6f708e",
+     "standard": "B. 1st Quarter Program Report FY 2012",
+     "short": "B. 1st Quarter Program Report FY 2012"
+    },
+    {
+     "key": "df9839e2",
+     "standard": "1st Quarter Program Report FY 2012",
+     "short": "1st Quarter Program Report FY 2012"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "0132e9a42f50488d-2",
+   "chapter": "0132e9a42f50488d:2",
+   "position_in_round": 17,
+   "meeting": "Commissioners Court (travis-county-tx, 2026-07-07)",
+   "position": "3 of 6",
+   "provider_title": "4.A. Outdoor burning in the unincorporated areas of Travis County",
+   "previous": "Public Communication",
+   "next": "County Announcements",
+   "excerpt_start": 91,
+   "excerpt": [
+    "    ",
+    "  ",
+    "EMERGENCY SERVICES ",
+    "  ",
+    "4. Consider and take appropriate action regarding the following: ",
+    "    ",
+    "  A. Outdoor burning in the unincorporated areas of Travis County ",
+    "  B. County response to natural disaster or other emergencies, including but ",
+    "not limited to necessary measures and actions related to the disaster or ",
+    "emergency, including Travis County’s response, operations, policies, ",
+    "emergency assistance, agreements, preparedness for future flood events ",
+    "and other disasters, and measures necessary to preserve public health ",
+    "and safety and rehabilitation of property, and applicable orders, ",
+    "declarations or resolutions, and authorization for expenditure of funds ",
+    "and contracts related to disaster response, preparedness and recovery ",
+    "efforts ",
+    "(Judge Brown) ",
+    "  ",
+    "HEALTH & HUMAN SERVICES ",
+    "  ",
+    "5. Consider and take appropriate action to approve a second budget revision ",
+    "request from a Supportive Housing Subrecipient, Mobile Loaves & Fishes, ",
+    "reflected in the Subaward for Affordable Housing for the Homeless, Contract No. ",
+    "4400006882. (Commissioner Howard) ",
+    "    ",
+    "  ",
+    "TRAVIS COUNTY COMMISSIONERS COURT VOTING SESSION ",
+    "TUESDAY, JULY 7, 2026 ",
+    "Page 3 of 7 ",
+    " ",
+    "  "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "06ad67b5",
+     "standard": "Outdoor burning in the unincorporated areas of Travis County",
+     "short": "Outdoor burning in Travis County"
+    },
+    {
+     "key": "74e86a32",
+     "standard": "4.A. Outdoor burning in the unincorporated areas of Travis County",
+     "short": "4.A. Outdoor burning in the unincorporated areas of Travis County"
+    },
+    {
+     "key": "ec53905e",
+     "standard": "Outdoor burning in unincorporated areas of Travis County",
+     "short": "Outdoor burning"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "a3f4ee581555ebda-4",
+   "chapter": "a3f4ee581555ebda:4",
+   "position_in_round": 18,
+   "meeting": "Pre-Council Meeting Pre-Council Meeting (fort-worth-tx, 2009-06-16)",
+   "position": "5 of 11",
+   "provider_title": "d. Informal Reports",
+   "previous": "c. Organizational Updates and Employee Recognition(s)",
+   "next": "2. Questions Concerning Current Agenda Items - City Council Members",
+   "excerpt_start": 14,
+   "excerpt": [
+    "Changes to the City Council Agenda",
+    "b.",
+    "Upcoming and Recent Events",
+    "c.",
+    "Organizational Updates and Employee Recognition(s)",
+    "d.",
+    "Informal Reports",
+    "1.",
+    "IR 9067: HUD Counseling Grant",
+    "2.",
+    "IR 9068: American Recovery and Reinvestment Act - Weekly Update",
+    "3.",
+    "IR 9069: June 2009 - Sales Tax Update",
+    "4.",
+    "IR 9070: Vehicle Replacement M&Cs",
+    "2.",
+    "Questions Concerning Current Agenda Items - City Council Members",
+    "3.",
+    "Responses to Items Continued from a Previous Week",
+    "4.",
+    "Briefing on Samaritan House Back to Work Programs and Z’s Cafe - Fernando Costa, City Manager’s Office and Steven Dutton, Samaritan House, President & CEO",
+    "5.",
+    "Progress Report on Water Quality at Lake Como - Brian Boerner, Environmental Management Department",
+    "6.",
+    "Update on the Red Light Camera - William Verkest, Transportation and Public Works Department",
+    "7.",
+    "City Council Requests for Future Agenda Items and/or Reports",
+    "8.",
+    "Executive Session - The City Council may conduct a closed meeting as authorized by Section 551.071 of the Texas Government Code to seek the advice of its attorneys on legal issues regarding any matter listed on today’s City Council Agendas"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "211d0689",
+     "standard": "Informal Reports: HUD grant, Recovery Act, sales tax",
+     "short": "Informal Reports"
+    },
+    {
+     "key": "65d7ee7d",
+     "standard": "d. Informal Reports",
+     "short": "d. Informal Reports"
+    },
+    {
+     "key": "920aed2a",
+     "standard": "Informal Reports: HUD grant, stimulus, sales tax, vehicles",
+     "short": "Informal reports"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "fab77c1ac37c4f14-9",
+   "chapter": "fab77c1ac37c4f14:9",
+   "position_in_round": 19,
+   "meeting": "Planning and Zoning Commission Meeting (denton-tx-agenda-committee, 2015-07-22)",
+   "position": "10 of 14",
+   "provider_title": "B. Hold a public hearing and consider a Final Replat of Lots 1 through 9, Block B of the Winston Addition; being a residential replat of Tract A of the Wimbleton Village, Phase I, and being 5.89 acres out of the Gideon Walker Survey, Abstract No. 1330 and the M.E.P. & P.R.R. Survey, Abstract No. 950. The approximately 5.89 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive and is located within a Planned Development (PD-12) zoning district. (FR13-0032, Winston Addition, Ron Menguita)",
+   "previous": "A. Hold a public hearing and consider making a recommendation to City Council regarding amending a Detailed Plan for a single family development zoned Planned Development 12 (PD-12). The approximately 1.37 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive. (Z15-0021, Winston Addition, Ron Menguita)",
+   "next": "C. On remand from City Council, hold a public hearing and consider a recommendation to City Council regarding amendments to the Denton Development Code (DDC), specifically Subchapters 5, 7, 16, and 22, relating to Gas Well Drilling and Production, Definitions, and Procedures. (DCA14-0009, Subchapter 22, Darren Groth)",
+   "excerpt_start": 38,
+   "excerpt": [
+    "July 8, 2015",
+    "3.",
+    "PUBLIC HEARINGS:",
+    "A.",
+    "Hold a public hearing and consider making a recommendation to City Council regarding amending a Detailed Plan for a single family development zoned Planned Development 12 (PD-12).  The approximately 1.37 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive.  (Z15-0021, Winston Addition, Ron Menguita)",
+    "B.",
+    "Hold a public hearing and consider a Final Replat of Lots 1 through 9, Block B of the Winston Addition; being a residential replat of Tract A of the Wimbleton Village, Phase I, and being 5.89 acres out of the Gideon Walker Survey, Abstract No. 1330 and the M.E.P. & P.R.R. Survey, Abstract No. 950.  The approximately 5.89 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive and is located within a Planned Development (PD-12) zoning district.  (FR13-0032, Winston Addition, Ron Menguita)",
+    "C.",
+    "On remand from City Council, hold a public hearing and consider a recommendation to City Council regarding amendments to the Denton Development Code (DDC), specifically Subchapters 5, 7, 16, and 22, relating to Gas Well Drilling and Production, Definitions, and Procedures. (DCA14-0009, Subchapter 22, Darren Groth)",
+    "D.",
+    "Hold a public hearing and consider making a recommendation to City Council regarding repealing Ordinance Nos. 2010-158, 2011-225, 2009-169, 2009-117, 2008-319, 2008-316, 2008-284, 2008-018, 2007-110, 2007-109, and 2007-068 regarding the creation and regulation of the “Rayzor Ranch Overlay District”; re-establishing the new “Rayzor Ranch Overlay District Zone,” generally located on approximately the same 410 acres of land existing on both sides of US Route 380 and between IH-35 and Bonnie Brae Street in order to provide for the efficient regulation of land uses and development standards; rezoning the underlying zoning classifications for all zones in the district to an RCC-D zoning district, except for Zone 2, as indicated herein; rezoning the underlying zoning classification for Zone 2 to NRMU, NRMU-12, and NR-3 as indicated herein; amending Chapter 35, Subchapter 7 of the City of Denton Development Code to remove the former “Rayzor Ranch Overlay District” and replace it with the new “Rayzor Ranch Overlay District Zone”.  (SI15-0016, Rayzor Ranch Overlay District, Sophie Huemer)  This item has been withdrawn.",
+    "E.",
+    "Hold a public hearing and consider making a recommendation to City Council regarding amending the Planning and Development Department Development Review Fee Schedule. (SI15-0018, Ron Menguita) This item has been withdrawn.",
+    "4.",
+    "FUTURE AGENDA ITEMS:  Under Section 551.042 of the Texas Open Meetings Act, respond to inquiries from the Planning and Zoning Commission or the public with specific factual information or recitation of policy, or accept a proposal to place the matter on the agenda for an upcoming meeting.",
+    "5.",
+    "ADJOURN:",
+    "NOTE:",
+    "THE PLANNING AND ZONING COMMISSION RESERVES THE RIGHT TO ADJOURN INTO A CLOSED MEETING AT ANY TIME REGARDING ANY ITEM ON THE AGENDA FOR WHICH IT IS LEGALLY PERMISSIBLE.",
+    "NOTE:",
+    "THE CITY OF DENTON CITY COUNCIL ROOM IS ACCESSIBLE IN ACCORDANCE WITH THE AMERICANS WITH DISABILITIES ACT.  THE CITY WILL PROVIDE SIGN LANGUAGE INTERPRETERS FOR THE HEARING IMPAIRED IF REQUESTED AT LEAST 48 HOURS IN ADVANCE OF THE SCHEDULED MEETING.  PLEASE CALL THE CITY SECRETARY'S OFFICE AT 349-8309 OR USE TELECOMMUNICATIONS DEVICES FOR THE DEAF (TDD) BY CALLING 1-800-RELAY-TX SO THAT A SIGN LANGUAGE INTERPRETER CAN BE SCHEDULED THROUGH THE CITY SECRETARY'S OFFICE.",
+    "CERTIFICATE",
+    "I certify that the above notice of meeting was posted on the bulletin board at the City Hall of the City of Denton, Texas, on the ________ day of _________, 2015 at _________ o'clock (a.m.) (p.m.)"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "3aaf617e",
+     "standard": "Final Replat of Lots 1-9, Block B, Winston Addition",
+     "short": "Winston Addition final replat"
+    },
+    {
+     "key": "94689dbe",
+     "standard": "B. Hold a public hearing and consider a Final Replat of Lots 1 through 9, Block B of the Winston Addition; being a residential replat of Tract A of the Wimbleton Village, Phase I, and being 5.89 acres out of the Gideon Walker Survey, Abstract No. 1330 and the M.E.P. & P.R.R. Survey, Abstract No. 950. The approximately 5.89 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive and is located within a Planned Development (PD-12) zoning district. (FR13-0032, Winston Addition, Ron Menguita)",
+     "short": "B. Hold a public hearing and consider a Final Replat of Lots 1 through 9, Block B of the Winston Addition; being a residential replat of Tract A of the Wimbleton Village, Phase I, and being 5.89 acres out of the Gideon Walker Survey, Abstract No. 1330 and the M.E.P. & P.R.R. Survey, Abstract No. 950. The approximately 5.89 acre property is generally located on the north side of Winston Drive, approximately 139 feet east of the corner of Waterford Way and Winston Drive and is located within a Planned Development (PD-12) zoning district. (FR13-0032, Winston Addition, Ron Menguita)"
+    },
+    {
+     "key": "c39f1ae3",
+     "standard": "Public hearing on Final Replat of Lots 1 through 9 Block B Winston Addition on north side Winston Drive",
+     "short": "Winston Addition Final Replat"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "1c15d85a1dc9184d-2",
+   "chapter": "1c15d85a1dc9184d:2",
+   "position_in_round": 20,
+   "meeting": "Commissioners Court (travis-county-tx, 2026-06-02)",
+   "position": "3 of 13",
+   "provider_title": "3.B. County response to natural disaster or other emergencies, including but not limited to necessary measures and actions related to Travis County’s response, operations, policies, emergency assistance, agreements, and measures necessary to preserve public health and safety and rehabilitation of property, and applicable orders, declarations or resolutions, and authorization for expenditure of funds and contracts related to disaster response and recovery efforts(Judge Brown)",
+   "previous": "3.A. Outdoor burning in the unincorporated areas of Travis County",
+   "next": "2. Approve payment of claims by the County Treasurer. (Judge Brown)",
+   "excerpt_start": 88,
+   "excerpt": [
+    "  ",
+    "EMERGENCY SERVICES ",
+    "  ",
+    "3. Consider and take appropriate action regarding the following: ",
+    "    ",
+    "  A. Outdoor burning in the unincorporated areas of Travis County ",
+    "  B. County response to natural disaster or other emergencies, including but ",
+    "not limited to necessary measures and actions related to Travis County’s ",
+    "response, operations, policies, emergency assistance, agreements, and ",
+    "measures necessary to preserve public health and safety and ",
+    "rehabilitation of property, and applicable orders, declarations or ",
+    "resolutions, and authorization for expenditure of funds and contracts ",
+    "related to disaster response and recovery efforts ",
+    "(Judge Brown) ",
+    "  ",
+    "HEALTH & HUMAN SERVICES ",
+    "  ",
+    "4. Consider and take appropriate action to approve the Consent by Lien Holder, for ",
+    "Travis County Facilities Corporation, a Texas public facility corporation, to grant ",
+    "an electric utility easement to the City of Austin, on that property being described ",
+    "as 11.58 acres, more or less, consisting of that certain parcel stated to contain ",
+    "6.60 acres, more or less, and that certain parcel stated to contain 4.98 acres, ",
+    "more or less, being a portion of Outlot 28 and Outlot 31, Division A, Government ",
+    "Outlots adjoining the original City of Austin, and being a portion of Lot 1, ",
+    "Siegmund Addition, Section Four, a subdivision of Travis County, Texas; and is ",
+    "the same property which received legal lot status in City of Austin Case C81-",
+    "2026-0137 attached to the Electric Utility Easement, being the same property ",
+    "described in that certain Special Warranty Deed recorded in Document No. ",
+    "2024130246. (Commissioner Howard) ",
+    "    ",
+    "5. Consider and take appropriate action to approve an amendment to the "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "23cea2c6",
+     "standard": "3.B. County response to natural disaster or other emergencies, including but not limited to necessary measures and actions related to Travis County’s response, operations, policies, emergency assistance, agreements, and measures necessary to preserve public health and safety and rehabilitation of property, and applicable orders, declarations or resolutions, and authorization for expenditure of funds and contracts related to disaster response and recovery efforts(Judge Brown)",
+     "short": "3.B. County response to natural disaster or other emergencies, including but not limited to necessary measures and actions related to Travis County’s response, operations, policies, emergency assistance, agreements, and measures necessary to preserve public health and safety and rehabilitation of property, and applicable orders, declarations or resolutions, and authorization for expenditure of funds and contracts related to disaster response and recovery efforts(Judge Brown)"
+    },
+    {
+     "key": "5cf0ba24",
+     "standard": "County response to natural disasters and emergencies",
+     "short": "County natural disaster response"
+    },
+    {
+     "key": "e30fb230",
+     "standard": "County response to natural disaster or other emergencies",
+     "short": "Disaster response and recovery"
+    },
+    {
+     "key": "fdd04fc4",
+     "standard": "County response to natural disaster or other emergencies",
+     "short": "Disaster and emergency response"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "bc168d331040c7a7-4",
+   "chapter": "bc168d331040c7a7:4",
+   "position_in_round": 21,
+   "meeting": "Commissioners Court (travis-county-tx, 2026-09-22)",
+   "position": "5 of 6",
+   "provider_title": "42. Consider and take appropriate action on Urban Empowerment Zone I, LLC (Supportive Housing Initiative Project, Contract Number 4600001020, with the Leasehold Deed of Trust with Security Agreement and Assignment of Rents, recorded in Document NO. 2025057539 of the Official Public Records of Travis County, Texas) request for Travis County as lien holder to execute two Lien Holder Consents for 1.013 Acres Out of Tract Three, one as to the Declaration of a Drainage Easement and Unified Development Agreement with Maintenance of Drainage Facilities Restrictive Covenant and one as to a Drainage Easement, each granted by Travis County Facilities Corporation as described in the documents, with the City of Austin as grantee. (Judge Brown)",
+   "previous": "1. Approve a proclamation recognizing September 24, 2026, as Cathy McHorse Day in Travis County. (Judge Brown)",
+   "next": "Adjourn",
+   "excerpt_start": 364,
+   "excerpt": [
+    "the November 3, 2026 Joint General and Special Elections and December 12, ",
+    "2026 Joint Runoff Elections, if a runoff election is needed. (Judge Brown) ",
+    "    ",
+    "  ",
+    "LATE ITEM ",
+    "  ",
+    "42. Consider and take appropriate action on Urban Empowerment Zone I, LLC ",
+    "(Supportive Housing Initiative Project, Contract Number 4600001020, with the ",
+    "Leasehold Deed of Trust with Security Agreement and Assignment of Rents, ",
+    "recorded in Document NO. 2025057539 of the Official Public Records of Travis ",
+    "County, Texas) request for Travis County as lien holder to execute two Lien ",
+    "Holder Consents for 1.013 Acres Out of Tract Three, one as to the Declaration ",
+    "of a Drainage Easement and Unified Development Agreement with Maintenance ",
+    "of Drainage Facilities Restrictive Covenant and one as to a Drainage Easement, ",
+    "each granted by Travis County Facilities Corporation as described in the ",
+    "documents, with the City of Austin as grantee. (Judge Brown) ",
+    "    ",
+    "  ",
+    "TRAVIS COUNTY COMMISSIONERS COURT VOTING SESSION ",
+    "TUESDAY, SEPTEMBER 22, 2026 ",
+    "Page 9 of 9 ",
+    " ",
+    "  ",
+    "EXECUTIVE SESSION ",
+    " ",
+    "Note 1 Texas Government Code § 551.071, Consultation with Attorney ",
+    "Note 2 Texas Government Code § 551.072, Real Property ",
+    "Note 3 Texas Government Code § 551.074, Personnel Matters ",
+    "Note 4 Texas Government Code § 551.076, Security ",
+    "Note 5 Texas Government Code § 551.087, Economic Development Negotiations ",
+    "Note 6 Texas Government Code § 551.089, IT Security "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "3c831c94",
+     "standard": "Urban Empowerment Zone I, LLC lien holder consents for drainage easements on 1.013 acres in Tract Three",
+     "short": "Urban Empowerment Zone I lien consents"
+    },
+    {
+     "key": "87834b8c",
+     "standard": "Urban Empowerment Zone I LLC request for Travis County to execute two Lien Holder Consents for 1.013 Acres Out of Tract Three",
+     "short": "Supportive Housing Initiative Project"
+    },
+    {
+     "key": "9ae5295d",
+     "standard": "Lien holder consents for Urban Empowerment Zone I drainage easements",
+     "short": "Lien holder consents"
+    },
+    {
+     "key": "9c3ad52f",
+     "standard": "42. Consider and take appropriate action on Urban Empowerment Zone I, LLC (Supportive Housing Initiative Project, Contract Number 4600001020, with the Leasehold Deed of Trust with Security Agreement and Assignment of Rents, recorded in Document NO. 2025057539 of the Official Public Records of Travis County, Texas) request for Travis County as lien holder to execute two Lien Holder Consents for 1.013 Acres Out of Tract Three, one as to the Declaration of a Drainage Easement and Unified Development Agreement with Maintenance of Drainage Facilities Restrictive Covenant and one as to a Drainage Easement, each granted by Travis County Facilities Corporation as described in the documents, with the City of Austin as grantee. (Judge Brown)",
+     "short": "42. Consider and take appropriate action on Urban Empowerment Zone I, LLC (Supportive Housing Initiative Project, Contract Number 4600001020, with the Leasehold Deed of Trust with Security Agreement and Assignment of Rents, recorded in Document NO. 2025057539 of the Official Public Records of Travis County, Texas) request for Travis County as lien holder to execute two Lien Holder Consents for 1.013 Acres Out of Tract Three, one as to the Declaration of a Drainage Easement and Unified Development Agreement with Maintenance of Drainage Facilities Restrictive Covenant and one as to a Drainage Easement, each granted by Travis County Facilities Corporation as described in the documents, with the City of Austin as grantee. (Judge Brown)"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "bb3b621d230b9812-3",
+   "chapter": "bb3b621d230b9812:3",
+   "position_in_round": 22,
+   "meeting": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing (fort-worth-tx, 2011-07-22)",
+   "position": "4 of 19",
+   "provider_title": "1) COA11-61 1960 Alston Avenue; Zoned B / HC Applicant/Agent: Levy’s Properties Inc Attn: Darrell Raymond Fairmount",
+   "previous": "C. CASE FOR RECONSIDERATION",
+   "next": "1) COA11-60 2201 W. Magnolia Avenue; Zoned A-5 / HC Applicant/Agent: Jeff & Ashley Guarnieri / Shawn Fite Mistletoe Heights",
+   "excerpt_start": 18,
+   "excerpt": [
+    "ANNOUNCEMENTS",
+    "B.",
+    "APPROVAL OF THE JUNE 13, 2011 REGULAR MEETING MINUTES AND THE JUNE 16, 2011 SPECIAL MEETING MINUTES",
+    "C.",
+    "CASE FOR RECONSIDERATION",
+    "1)",
+    "COA11-61  1960 Alston Avenue; Zoned B / HC",
+    "Applicant/Agent: Levy’s Properties Inc Attn: Darrell Raymond",
+    "Fairmount",
+    "D.",
+    "CONTINUED CASE",
+    "1)",
+    "COA11-60  2201 W. Magnolia Avenue; Zoned A-5 / HC",
+    "Applicant/Agent: Jeff & Ashley Guarnieri / Shawn Fite",
+    "Mistletoe Heights",
+    "1.",
+    "Concrete foundation",
+    "2.",
+    "Brick with 117 wood siding on the gables, dormer, and rear porch",
+    "3.",
+    "Side gable roof and front facing dormer with accent brackets",
+    "4.",
+    "A concrete front porch under the main roof supported by tapered wood posts on brick bases with picket style wood railing",
+    "5.",
+    "A concrete rear-facing porch under a gable roof with (3) square wood roof supports",
+    "6.",
+    "Composite roofing shingles",
+    "7.",
+    "A brick chimney",
+    "8.",
+    "Wood Craftsman style panel entry door with top panel glass and wood shelf accent"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "2688966a",
+     "standard": "1960 Alston Avenue certificate of appropriateness",
+     "short": "1960 Alston Avenue"
+    },
+    {
+     "key": "3fc16a70",
+     "standard": "1) COA11-61 1960 Alston Avenue; Zoned B / HC Applicant/Agent: Levy’s Properties Inc Attn: Darrell Raymond Fairmount",
+     "short": "1) COA11-61 1960 Alston Avenue; Zoned B / HC Applicant/Agent: Levy’s Properties Inc Attn: Darrell Raymond Fairmount"
+    },
+    {
+     "key": "b7386a50",
+     "standard": "Reconsideration of certificate of appropriateness at 1960 Alston Avenue, Fairmount",
+     "short": "1960 Alston Avenue reconsideration"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "fc9aeb11830c73f9-16",
+   "chapter": "fc9aeb11830c73f9:16",
+   "position_in_round": 23,
+   "meeting": "Historic and Cultural Landmarks Commission Historic and Cultural Landmarks Commission (fort-worth-tx, 2010-01-11)",
+   "position": "17 of 18",
+   "provider_title": "6. COA10-06 1225 W Arlington Avenue; Zoned B / HC Applicant/Agent: Angela Mello Fairmount",
+   "previous": "5. COA10-05 TAX10-10 2100 Tremont Avenue; Zoned A-5 / HC Applicant/Agent: Vision Property Remodeling LLC, Jared Baker Historic Hillcrest",
+   "next": "III. ADJOURNMENT: Historic and Cultural Landmarks Commission Page 1 of 3 Updated 11 January 2010",
+   "excerpt_start": 102,
+   "excerpt": [
+    "Historic Hillcrest",
+    "1)",
+    "Omit the proposed side yard fence shown on the original 2007 site plan.",
+    "2)",
+    "Historic Site Tax Exemption - Verification",
+    "6.",
+    "COA10-06  1225 W Arlington Avenue; Zoned B / HC",
+    "Applicant/Agent: Angela Mello",
+    "Fairmount",
+    "1.",
+    "Partial demolition of an existing rear detached garage.",
+    "III.",
+    "ADJOURNMENT:",
+    "Historic and Cultural Landmarks Commission Page 1 of 3",
+    "Updated 11 January 2010",
+    "ADJOURNMENT:",
+    "________________",
+    "ASSISTANCE AT THE PUBLIC MEETINGS:",
+    "Fort Worth City Hall is wheelchair accessible. Persons with disabilities who plan to attend this meeting and who may need accommodations, auxiliary aids, or services such as interpreters, readers, or large print are requested to contact the City's ADA Coordinator at (817) 392-8552 or e-mail ADA@FortWorthTexas.gov at least 48 hours prior to the meeting so that appropriate arrangements can be made.  If the City does not receive notification at least 48 hours prior to the meeting, the City will make a reasonable attempt to provide the necessary accommodations.",
+    "El City Hall de la Ciudad de Fort Worth es accesible parra silla de ruedas. Se solicita a las personas con discapacidades que planean asistir a esta reunion y que necesitan acomodaciones, ayudas auxiliares o servicios tales como interpretes, lectores o impresiones con letra grande, que se comuniquen con el Coordinador de la Asociacion Americana de Discapacitados (ADA) de la Ciudad llamando al telefono  (817) 392-8552 o por correo electronico a ADA@FortWorthTexas.gov por lo menos 48 horas antes de la reunion, de modo que puedan hacerse los arreglos adecuados. Si la Municipalidad no recibe una notificacion por lo menos 48 horas antes de la reunion, esta hara un intento razonable para proporcionar las acomodaciones necesarias.",
+    "Executive Session",
+    "A closed executive session may be held with respect to any posted agenda item to enable the Commission to receive advice from legal ",
+    "counsel, pursuant to Texas Government Code, Section 551.071."
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "07990009",
+     "standard": "COA10-06 1225 W Arlington Avenue",
+     "short": "1225 W Arlington Avenue"
+    },
+    {
+     "key": "0bff1be2",
+     "standard": "Partial demolition of rear detached garage at 1225 W Arlington Avenue",
+     "short": "1225 W Arlington Avenue garage"
+    },
+    {
+     "key": "6d3d6d40",
+     "standard": "COA10-06: 1225 W Arlington Avenue, zoned B / HC",
+     "short": "1225 W Arlington Avenue COA10-06"
+    },
+    {
+     "key": "a3ea2e37",
+     "standard": "6. COA10-06 1225 W Arlington Avenue; Zoned B / HC Applicant/Agent: Angela Mello Fairmount",
+     "short": "6. COA10-06 1225 W Arlington Avenue; Zoned B / HC Applicant/Agent: Angela Mello Fairmount"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "bb3b621d230b9812-12",
+   "chapter": "bb3b621d230b9812:12",
+   "position_in_round": 24,
+   "meeting": "Historic and Cultural Landmarks Special Public Hearing Historic and Cultural Landmarks Special Public Hearing (fort-worth-tx, 2011-07-22)",
+   "position": "13 of 19",
+   "provider_title": "6) COA11-80 TAX11-21 1314 Alston Avenue; NS-T4 / HC Applicant/Agent: Joe Bialek Fairmount",
+   "previous": "5) COA11-79 5413 Cox Street; Zoned A-7.5 / HC Applicant/Agent: Johnny B. Nickerson Stop Six: Sunrise Edition",
+   "next": "7) COA11-81 1820 Washington Avenue; Zoned B / HC Applicant/Agent: Casement Homes / Mark Curtiss Fairmount",
+   "excerpt_start": 97,
+   "excerpt": [
+    "(1) paired rooftop solar panel with roof sensors",
+    "5)",
+    "COA11-79  5413 Cox Street; Zoned A-7.5 / HC",
+    "Applicant/Agent: Johnny B. Nickerson",
+    "Stop Six: Sunrise Edition",
+    "6)",
+    "COA11-80  TAX11-21",
+    "1314 Alston Avenue; NS-T4 / HC",
+    "Applicant/Agent: Joe Bialek",
+    "Fairmount",
+    "1.",
+    "Add (1) door opening on the north elevation with wood door",
+    "2.",
+    "Add a 9’ x 60’ wood deck with railing and stairs and pergola supported by square supports",
+    "3.",
+    "A waiver from the Fairmount Historic District standards and guidelines for the use of a Lexan-type covering over the proposed pergola",
+    "7)",
+    "COA11-81  1820 Washington Avenue; Zoned B / HC",
+    "Applicant/Agent: Casement Homes / Mark Curtiss",
+    "Fairmount",
+    "1.",
+    "Concrete foundation",
+    "2.",
+    "117 wood siding with wood shingle accent",
+    "3.",
+    "Side gable roof with exposed rafter tails and front and rear dormers",
+    "4.",
+    "Composition roofing shingles",
+    "5.",
+    "A brick chimney",
+    "6."
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "09331dc6",
+     "standard": "Wood deck with pergola and waiver at 1314 Alston Avenue, Fairmount",
+     "short": "1314 Alston Avenue deck case"
+    },
+    {
+     "key": "ad4ebdc1",
+     "standard": "1314 Alston Avenue, Fairmount",
+     "short": "1314 Alston Avenue"
+    },
+    {
+     "key": "d16a26ba",
+     "standard": "6) COA11-80 TAX11-21 1314 Alston Avenue; NS-T4 / HC Applicant/Agent: Joe Bialek Fairmount",
+     "short": "6) COA11-80 TAX11-21 1314 Alston Avenue; NS-T4 / HC Applicant/Agent: Joe Bialek Fairmount"
+    },
+    {
+     "key": "d5d56802",
+     "standard": "1314 Alston Avenue tax abatement",
+     "short": "1314 Alston Avenue tax"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "a8d98c6d0c589a25-2",
+   "chapter": "a8d98c6d0c589a25:2",
+   "position_in_round": 25,
+   "meeting": "Waste Management Policy Working Group (austin-tx-all-boards-and-commissions, 2017-05-25)",
+   "position": "3 of 5",
+   "provider_title": "Item 2",
+   "previous": "Item 5",
+   "next": "Item 3",
+   "excerpt_start": 20,
+   "excerpt": [
+    " ",
+    " ",
+    "CALL TO ORDER ",
+    " ",
+    "1) Overview of meeting format ",
+    " ",
+    "2) Introductions, Purpose, and Schedule ",
+    " ",
+    "3) Staff Briefing  ",
+    " ",
+    " ",
+    "POLICY QUESTIONS FOR DISCUSSION AND POSSIBLE ACTION  ",
+    "  ",
+    "4) Process questions:  ",
+    "a) Should the city continue to competitively solicit waste management contracts? ",
+    "b) Should the city waive the Anti-lobbying ordinance for future solicitations?  ",
+    " ",
+    "5) Solicitation details: ",
+    "a)  Should materials be directed to or away from certain landfills in future solicitations?  ",
+    "b)  Should some contract or services be consolidated?  ",
+    "c)  Should the city set diversion requirements for City waste management contractors?  ",
+    "d)  Is there a preferred way to manage used utility poles? ",
+    "e)  Is there a preferred policy for biosolids management?  ",
+    " ",
+    " ",
+    "6) Service questions: ",
+    "a) Should Austin Resource Recovery provide special event services? ",
+    " ",
+    "FUTURE AGENDA ITEMS ",
+    " ",
+    "ADJOURNMENT "
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "04ab5915",
+     "standard": "Introductions, Purpose, and Schedule",
+     "short": "Introductions, Purpose, and Schedule"
+    },
+    {
+     "key": "a96fd327",
+     "standard": "Item 2",
+     "short": "Item 2"
+    },
+    {
+     "key": "db681748",
+     "standard": "Introductions, purpose, and schedule of the working group",
+     "short": "Introductions and purpose"
+    }
+   ],
+   "judge": "short"
+  },
+  {
+   "id": "cde6cca8adf956cf-6",
+   "chapter": "cde6cca8adf956cf:6",
+   "position_in_round": 26,
+   "meeting": "FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD FORT WORTH CRIME CONTROL AND PREVENTION DISTRICT BOARD (fort-worth-tx, 2012-02-16)",
+   "position": "7 of 14",
+   "provider_title": "C. Fiscal Year 2013 Community Based Program Overview",
+   "previous": "B. 1st Quarter Program Report FY 2012",
+   "next": "D. Northside Weed and Seed Staff Action Report",
+   "excerpt_start": 21,
+   "excerpt": [
+    "Written Reports",
+    "A.",
+    "Heliport Update",
+    "B.",
+    "1st Quarter Program Report FY 2012",
+    "C.",
+    "Fiscal Year 2013 Community Based Program Overview",
+    "D.",
+    "Northside Weed and Seed Staff Action Report",
+    "V.",
+    "Action Items",
+    "A.",
+    "Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs - Captain Ken Dean/Shallah Graham",
+    "PowerPoint Presentation - Consideration and Approval of FY 2012 Budget Adjustment to the Zero Tolerance and the Neighborhood Patrol Officers Programs",
+    "B.",
+    "Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program - Shallah Graham",
+    "PowerPoint Presentation - Consideration and Approval of FY 2012 Budget Adjustment to the Officer Recruitment Program",
+    "C.",
+    "Discussion regarding FY 2013 Community Based Program and Consideration and Approval of Waiver of External Funding Application Policies - Sasha Kane",
+    "VI.",
+    "Citizen Comments",
+    "VII.",
+    "Future Agenda Items",
+    "VIII.",
+    "Adjourn"
+   ],
+   "backup": null,
+   "candidates": [
+    {
+     "key": "3ae6308f",
+     "standard": "Fiscal Year 2013 Community Based Program Overview",
+     "short": "FY 2013 Community Based Program"
+    },
+    {
+     "key": "7f62db20",
+     "standard": "Overview of Fiscal Year 2013 community based programs",
+     "short": "FY 2013 community programs"
+    },
+    {
+     "key": "a76d735c",
+     "standard": "C. Fiscal Year 2013 Community Based Program Overview",
+     "short": "C. Fiscal Year 2013 Community Based Program Overview"
+    }
+   ],
+   "judge": "short"
+  }
+ ]
+}
