@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 61,
+    "routes_count": 62,
     "providers_count": 13,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
@@ -2379,6 +2379,39 @@
       "chat_path": "/chat/completions",
       "api_key_env": "GEMINI_API_KEY",
       "reset_timezone": "America/Los_Angeles"
+    },
+    {
+      "route_id": "beatapi_secondary_hy4_flash_free",
+      "model": "hy4-flash",
+      "provider": "beatapi_secondary",
+      "upstream_model": "hy4-flash-free",
+      "account_id": "primary",
+      "input_context_limit": 484343,
+      "hard_input_ceiling": 484094,
+      "structured_output_method": "json_schema",
+      "structured_output_verified_on": "2026-12-01",
+      "rpm": 1,
+      "concurrency": 1,
+      "free": true,
+      "response_timeout_seconds": 720,
+      "tier": "backup",
+      "output_context_limit": 16384,
+      "structured_output_method_source": "route",
+      "structured_output_response_format": "json_schema",
+      "structured_output_include_schema_in_prompt": false,
+      "structured_output_schema_strip_keys": [],
+      "transports": [
+        "direct"
+      ],
+      "direct_model": "beatapi_secondary/hy4-flash-free",
+      "api_base": "https://api.beatapi.io/v1",
+      "ai_gateway_slug": "custom-beatapi",
+      "ai_gateway_chat_path": "/chat/completions",
+      "chat_path": "/chat/completions",
+      "api_key_env": "BEATAPI_API_KEY_SECONDARY",
+      "reset_timezone": "UTC",
+      "provider_rpm": 1,
+      "provider_concurrency": 1
     }
   ]
 }
