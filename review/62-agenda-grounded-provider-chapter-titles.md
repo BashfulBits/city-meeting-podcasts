@@ -1321,3 +1321,37 @@ chapters GLM failed, so they are the ones it must get right. There are two ways 
 Either way, adoption means adding `titles-v2c` to production's `SYSTEM_PROMPTS`, setting
 `PROMPT_VERSION` (or the per-stage versions), and giving `FROZEN_CHAIN` the same prompts. Flags
 stay off. Then spend the sealed test run once (≤26 calls).
+
+### 14.12 Nemotron on `titles-v2c` (2026-12-02)
+
+This answers §14.11's open point. Nemotron 3.5 Super VL, NVIDIA route, thinking off, dev split:
+22 meeting calls, none failed.
+
+| Nemotron run | Item match | Evidence unverified | Invalid | App score (single) | Alone: provider fallbacks |
+|---|---|---|---|---|---|
+| v1 | 0.885 | 0.034 | 0 | 4.351 | 17 |
+| v2c | 0.822 | 0.110 | 2 | 4.223 | 30 |
+
+**On its own, Nemotron is worse on v2c.** It copies evidence less faithfully, and the run-time
+checks reject more of its answers. "Alone" is the chain with Nemotron only, which is what serves
+if GLM's route is down.
+
+**In the frozen chain, Nemotron's prompt makes no difference.** With GLM v2c first, Nemotron sees
+the same 8 chapters under either prompt. It serves the same 5 (with near-identical short titles,
+e.g. "County payment of claims" against "Payment of claims"), and the same 3 fall back to the
+provider title. The chain scores are identical to three decimals: app 4.777, page 4.608, 0 served
+wrong items, 3 provider fallbacks.
+
+**Recommendation.** Adopt `titles-v2c` for the whole lane with the single `PROMPT_VERSION` (no
+per-stage prompts). The normal path is unchanged by Nemotron's prompt, and one version keeps the
+reset key and `prompt_version` field as they are. The cost appears only during a GLM outage, when
+Nemotron alone would fall back on 30 of 148 chapters instead of 17. Under §13.5 those episodes wait
+on their M4A until a retry, and none is served a wrong title. If that outage cost is not acceptable,
+per-stage prompts (§14.11 b) remove it.
+
+To adopt:
+
+1. Move `titles-v2c` into production's `SYSTEM_PROMPTS` and set `PROMPT_VERSION = "titles-v2c"`.
+2. The harness `FROZEN_CHAIN` then uses it by default.
+3. Note it in `DESIGN_FROZEN`.
+4. Spend the sealed test run once (≤26 calls).

@@ -2,7 +2,7 @@
  "generated": "2026-12-01",
  "issue": "GH#2859",
  "doc": "review/62 §14",
- "note": "Dev split only (148 chapters). app = short title, the primary surface: 45 characters hard, more than five words a soft flag (review/62 §13.3). page = standard title, 75 characters. Re-score with score, rubric, rubric-chain, rubric-round; no calls. titles-v2c (GLM, OrcaRouter low) added 2026-12-02, review/62 §14.11.",
+ "note": "Dev split only (148 chapters). app = short title, the primary surface: 45 characters hard, more than five words a soft flag (review/62 §13.3). page = standard title, 75 characters. Re-score with score, rubric, rubric-chain, rubric-round; no calls. titles-v2c (GLM, OrcaRouter low) added 2026-12-02, review/62 §14.11. Nemotron titles-v2c added 2026-12-02, review/62 §14.12.",
  "score": [
   {
    "run": "d-particle-ai-particle-1.json",
@@ -156,6 +156,23 @@
    "standard_overlong_rate": 0.122,
    "unchanged_rate": 0.101,
    "acronym_rate": 0.095
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2c.json",
+   "chapters": 148,
+   "route_failures": 0,
+   "invalid": 2,
+   "unparseable": 0,
+   "valid_rate": 0.986,
+   "clean_rate": 0.804,
+   "item_match_rate": 0.822,
+   "evidence_unverified_rate": 0.11,
+   "invented_outcome_rate": 0.0,
+   "clipped_rate": 0.0,
+   "short_overlong_rate": 0.048,
+   "standard_overlong_rate": 0.062,
+   "unchanged_rate": 0.103,
+   "acronym_rate": 0.055
   }
  ],
  "rubric": [
@@ -561,6 +578,53 @@
     "position_only": 2,
     "legal_residue": 1
    }
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2c.json",
+   "surface": "app",
+   "chapters": 148,
+   "mean_score": 4.223,
+   "full_marks": 0.662,
+   "grounded": 0.926,
+   "specific": 0.926,
+   "detailed": 0.845,
+   "readable": 0.858,
+   "fits": 0.872,
+   "over_five_words": 0.209,
+   "provider_served": 0.149,
+   "median_chars": 26,
+   "median_words": 4,
+   "issues": {
+    "unexplained_acronym": 18,
+    "outline_marker": 15,
+    "legal_residue": 14,
+    "position_only": 2,
+    "all_caps": 1
+   }
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2c.json",
+   "surface": "page",
+   "chapters": 148,
+   "mean_score": 4.203,
+   "full_marks": 0.628,
+   "grounded": 0.926,
+   "specific": 0.939,
+   "detailed": 0.845,
+   "readable": 0.845,
+   "fits": 0.845,
+   "over_five_words": 0.0,
+   "provider_served": 0.149,
+   "median_chars": 47,
+   "median_words": 7,
+   "issues": {
+    "unexplained_acronym": 19,
+    "outline_marker": 15,
+    "legal_residue": 14,
+    "position_only": 2,
+    "boilerplate_lead": 1,
+    "all_caps": 1
+   }
   }
  ],
  "chains": [
@@ -834,6 +898,72 @@
     "detailed": 0.899,
     "readable": 0.858,
     "fits": 0.878,
+    "over_five_words": 0.0
+   }
+  },
+  {
+   "chain": [
+    "orcarouter-d-zai-glm-5-3-flash-titles-v2c.json",
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2c.json"
+   ],
+   "chapters": 148,
+   "served_wrong_item": 0,
+   "sources": {
+    "orcarouter-d-zai-glm-5-3-flash-titles-v2c.json": 135,
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2c.json": 5,
+    "abstained": 5,
+    "provider": 3
+   },
+   "app": {
+    "mean_score": 4.777,
+    "full_marks": 0.824,
+    "grounded": 1.0,
+    "specific": 0.966,
+    "detailed": 0.912,
+    "readable": 0.899,
+    "fits": 1.0,
+    "over_five_words": 0.081
+   },
+   "page": {
+    "mean_score": 4.608,
+    "full_marks": 0.676,
+    "grounded": 1.0,
+    "specific": 0.973,
+    "detailed": 0.899,
+    "readable": 0.858,
+    "fits": 0.878,
+    "over_five_words": 0.0
+   }
+  },
+  {
+   "chain": [
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2c.json"
+   ],
+   "chapters": 148,
+   "served_wrong_item": 1,
+   "sources": {
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2c.json": 114,
+    "provider": 30,
+    "abstained": 4
+   },
+   "app": {
+    "mean_score": 4.372,
+    "full_marks": 0.662,
+    "grounded": 0.993,
+    "specific": 0.912,
+    "detailed": 0.845,
+    "readable": 0.791,
+    "fits": 0.858,
+    "over_five_words": 0.25
+   },
+   "page": {
+    "mean_score": 4.358,
+    "full_marks": 0.628,
+    "grounded": 0.993,
+    "specific": 0.926,
+    "detailed": 0.845,
+    "readable": 0.777,
+    "fits": 0.838,
     "over_five_words": 0.0
    }
   }
