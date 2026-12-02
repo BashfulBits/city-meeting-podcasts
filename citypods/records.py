@@ -1476,9 +1476,6 @@ def episode_to_record(ep: Episode) -> dict:
             "bytes": ep.audio_bytes,
             "encode_time": ep.audio_encode_time,
             "rebuild": ep.audio_rebuild or None,  # omit when empty to keep records clean
-            # review/62 §13.5 (GH#2859): the chaptered MP3 derived from this M4A, with the chapter
-            # plan it embeds. Omitted (None) until the embedded-chapters step makes one.
-            "embedded": ep.embedded_audio or None,
             # Materialization backoff state (#120): persisted so failures back off across runs.
             "attempts": ep.materialize_attempts,
             "last_attempt": ep.materialize_last_attempt,
@@ -1492,6 +1489,10 @@ def episode_to_record(ep: Episode) -> dict:
         # scoped lane pushes so repair intent survives ordinary audio/transcript work.
         "integrity": ep.integrity or None,
     }
+    if ep.embedded_audio:
+        # review/62 §13.5 (GH#2859): the chaptered MP3 derived from this M4A, with the chapter
+        # plan it embeds. Key omitted until the embedded-chapters step makes one.
+        record["audio"]["embedded"] = ep.embedded_audio
     resources = _resources_block(ep)
     if resources is not None:  # key omitted entirely when empty ⇒ records stay byte-identical
         record["resources"] = resources

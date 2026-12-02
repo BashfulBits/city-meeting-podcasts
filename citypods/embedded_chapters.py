@@ -292,9 +292,16 @@ def id3_tag(plan: Sequence[PlanEntry], images: Mapping[str, SlideArt] | None = N
 
 
 def served_plan(ep: Any) -> list[PlanEntry]:
-    """The chapter plan embedded in the episode's current MP3, or [] when it has none."""
+    """The chapter plan embedded in the episode's current MP3, or [] when it has none.
+
+    The MP3 serves only while it was made from the episode's current M4A: across a title reset
+    it keeps serving, but a new M4A (new audio, or new provider chapters) falls back to the M4A
+    until its titles finish and a new MP3 is made from it.
+    """
     embedded = getattr(ep, "embedded_audio", None) or {}
     if not embedded.get("url") or not isinstance(embedded.get("chapters"), list):
+        return []
+    if embedded.get("source_key") != getattr(ep, "audio_key", None):
         return []
     try:
         return [PlanEntry.from_dict(raw) for raw in embedded["chapters"]]
@@ -430,14 +437,18 @@ def materialize_embedded_audio(
     run: Runner = _run,
     art_for: Callable[[Any], Sequence[SlideArt]] | None = None,
     stop: Callable[[], bool] | None = None,
+    reserve: Callable[[], bool] | None = None,
     max_per_run: int | None = None,
+    m4a_current: Callable[[Any], bool] | None = None,
     now: datetime | None = None,
 ) -> EmbedStats:
     """Give each gated, hosted episode an MP3 whose ID3 chapters match its finished titles.
 
     Newest first. An episode that is not eligible keeps whatever it serves today (its M4A, or an
-    MP3 already made from earlier titles). ``max_per_run`` counts uploads (transcodes and tag
-    rewrites), which is what the backfill meters.
+    MP3 already made from earlier titles over the same M4A). Uploads (transcodes and tag
+    rewrites) are what the backfill meters: ``reserve`` takes one from a run-wide budget, and
+    ``max_per_run`` is a per-call cap for callers without one. ``m4a_current`` rejects an M4A
+    left over from an older recipe, whose clock the current chapters may not match.
     """
     stats = EmbedStats()
     now = now or datetime.now(UTC)
@@ -449,6 +460,9 @@ def materialize_embedded_audio(
             continue
         if not ep.audio_key or not ep.hosted_audio_url or ep.materialize_error:
             stats.defer("no-hosted-m4a")
+            continue
+        if m4a_current is not None and not m4a_current(ep):
+            stats.defer("stale-m4a")
             continue
         embedded = dict(getattr(ep, "embedded_audio", None) or {})
         slides = list(art_for(ep)) if art_for is not None else []
@@ -464,22 +478,24 @@ def materialize_embedded_audio(
         if _recently_failed(embedded, target, now):
             stats.defer("recent-failure")
             continue
-        if max_per_run is not None and uploads >= max_per_run:
-            stats.defer("run-cap")
-            continue
         if stop is not None and stop():
             stats.defer("stop-signal")
+            continue
+        if (max_per_run is not None and uploads >= max_per_run) or (
+            reserve is not None and not reserve()
+        ):
+            stats.defer("run-cap")
             continue
         uploads += 1
         label = ep.uid or ep.guid
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 audio = Path(tmp) / "audio.mp3"
-                if same_audio:
-                    if not storage.get_file(embedded["key"], audio):
-                        raise OSError(f"stored MP3 {embedded['key']} is missing")
+                # A stored MP3 that has gone missing is made again from the M4A.
+                if same_audio and storage.get_file(embedded["key"], audio):
                     duration_ms = int(embedded["duration_ms"])
                 else:
+                    same_audio = False
                     src = Path(tmp) / "audio.m4a"
                     if not storage.get_file(ep.audio_key, src):
                         raise OSError(f"hosted M4A {ep.audio_key} is missing")

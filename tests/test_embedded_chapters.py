@@ -506,3 +506,59 @@ def test_real_transcode_has_probeable_chapters(tmp_path):
     assert SHORT[0] in titles and f"{SHORT[0]} - s2" in titles
     assert len(probe["chapters"]) == len(ec.served_plan(ep))
     assert parse_tag(out.read_bytes()).chapters[0]["image"].data == JPEG_A
+
+
+def test_a_missing_mp3_is_made_again_from_the_m4a(tmp_path):
+    ep = _finish(_episode())
+    storage = _storage(tmp_path, ep)
+    runner = _Runner()
+    _materialize(storage, [ep], runner)
+    storage._path(ep.embedded_audio["key"]).unlink()
+    _finish(ep, ["Paving contract", SHORT[1], SHORT[2]])
+    stats = _materialize(storage, [ep], runner)
+    assert stats.transcoded == 1 and runner.calls == 2 and not stats.errors
+    assert storage._path(ep.embedded_audio["key"]).exists()
+
+
+def test_records_without_an_mp3_have_no_embedded_key():
+    from citypods.records import episode_to_record
+
+    assert "embedded" not in episode_to_record(_episode())["audio"]
+
+
+def test_an_mp3_from_an_older_m4a_is_not_served(tmp_path):
+    ep = _served(tmp_path)
+    assert ec.served_plan(ep)
+    ep.audio_key = "granicus/testville/ep-1-spec2.m4a"
+    assert ec.served_plan(ep) == []
+
+
+def test_a_stale_m4a_is_not_transcoded(tmp_path):
+    ep = _finish(_episode())
+    runner = _Runner()
+    stats = _materialize(_storage(tmp_path, ep), [ep], runner, m4a_current=lambda _ep: False)
+    assert stats.deferred == {"stale-m4a": 1} and runner.calls == 0
+
+
+def test_the_upload_cap_is_shared_across_stage_calls(tmp_path):
+    from citypods.stages import StageContext, StageStats, _embed_chapters
+
+    eps = [_finish(_episode(uid)) for uid in ("a", "b")]
+    storage = _storage(tmp_path, *eps)
+    ctx = StageContext(storage=storage, ffmpeg=None, max_kbps=96, dry_run=False)
+    ctx.embedded_chapters_per_run = 1
+    calls = []
+    import citypods.embedded_chapters as module
+
+    def fake(episodes, **kw):
+        calls.append(kw["reserve"]())
+        return module.EmbedStats()
+
+    original = module.materialize_embedded_audio
+    module.materialize_embedded_audio = fake
+    try:
+        for ep in eps:
+            _embed_chapters([ep], ctx, StageStats("audio"))
+    finally:
+        module.materialize_embedded_audio = original
+    assert calls == [True, False]

@@ -1008,11 +1008,14 @@ and `citypods/id3_chapters.py`. Decisions made in the code, for review:
 - **Serving.** Production of MP3s needs `embedded_chapter_overlays_enabled`; serving them (the
   `audio/mpeg` enclosure, sidecar, TOC) also needs `reference_chapter_overlays_enabled`, which is
   step (f). Hosted enclosures now advertise `audio_bytes` instead of `length="0"`.
-- **Re-encode vs rewrite.** A reset over the same M4A gets one ID3 rewrite of the existing MP3.
-  A new M4A (its audio spec includes the provider chapters, so a provider chapter change re-encodes
-  it) is transcoded again once its titles finish.
+- **Re-encode vs rewrite.** A reset over the same M4A keeps the MP3 serving, then gets one ID3
+  rewrite of it. An MP3 serves only while its source M4A is the episode's current one: a new M4A
+  (new audio, or new provider chapters, which are part of the M4A's audio spec) falls back to
+  that M4A until its titles finish and a new MP3 is transcoded. An M4A left from an older recipe
+  (a deferred re-encode) is never transcoded, since the current chapters may not fit its clock.
 - **ID3v2.3**, UTF-16 text, `CTOC` flags top-level and ordered. Transcode is `libmp3lame` at the
   site's `audio_max_kbps`, mono; the deployed ffmpeg's `libmp3lame` support is unchecked.
-- **Metering.** Newest first; `embedded_chapters_per_run` caps uploads per pass; a failed target
+- **Metering.** Newest first; `embedded_chapters_per_run` caps uploads per run, shared across
+  the global queue's per-episode `AudioStage` calls; a failed target
   is retried after 24 hours. The backfill (e) and orphan GC of superseded MP3s use these hooks;
   the M4A stays referenced so turning the flag off falls back to it.

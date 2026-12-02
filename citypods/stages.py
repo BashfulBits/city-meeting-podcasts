@@ -316,8 +316,11 @@ class StageContext:
     # are finished (site_config `embedded_chapter_overlays_enabled`, default false). Serving it
     # also needs `reference_chapter_overlays_enabled`.
     embedded_chapter_overlays_enabled: bool = False
-    # Uploads (transcodes and tag rewrites) per audio pass; None = bounded only by ``stop``.
+    # Uploads (transcodes and tag rewrites) per run, shared by every AudioStage call of the run
+    # (the global queue calls it once per episode); None = bounded only by ``stop``.
     embedded_chapters_per_run: int | None = None
+    embedded_chapters_uploads: int = 0
+    embedded_chapters_lock: threading.Lock = field(default_factory=threading.Lock)
     # GPU/ASR execution backend (H13). The pluggable seam ``TranscriptStage`` routes inference
     # through — ``local`` (in-process faster-whisper/WhisperX) by default; H14 swaps in the
     # Modal/Beam dispatch adapters here with no stage change. None ⇒ build an in-process
@@ -612,6 +615,15 @@ class StageContext:
                 and self.chapter_agenda_dispatches_count >= self.chapter_agenda_max_dispatches
             ):
                 self.chapter_agenda_dispatch_exhausted.set()
+
+    def reserve_embedded_chapters_upload(self) -> bool:
+        """Atomically take one of the run's chaptered-MP3 uploads (review/62 §13.5)."""
+        with self.embedded_chapters_lock:
+            cap = self.embedded_chapters_per_run
+            if cap is not None and self.embedded_chapters_uploads >= cap:
+                return False
+            self.embedded_chapters_uploads += 1
+            return True
 
     def reserve_chapter_titles_dispatch(self) -> bool:
         """Atomically reserve one per-run chapter-titles dispatch slot before submitting work."""
@@ -3982,8 +3994,23 @@ def _embed_chapters(episodes: list[Episode], ctx: StageContext, stats: StageStat
     """
     from citypods.embedded_chapters import materialize_embedded_audio
     from citypods.media import _probe_served_duration_secs
+    from citypods.records import audio_spec_hash
 
     binary = getattr(ctx.ffmpeg, "binary", "ffmpeg")
+    profiled = bool(ctx.loudness_profile or ctx.audio_processing_profile)
+
+    def m4a_current(ep: Episode) -> bool:
+        # The plan uses the current served chapters, so the M4A must be the current recipe's: a
+        # deferred re-encode leaves an older M4A (another timeline) in place (as AudioStage's own
+        # reuse check, including its legacy-artifact rule).
+        spec = audio_spec_hash(
+            ep,
+            max_kbps=ctx.max_kbps,
+            loudness_profile=ctx.loudness_profile,
+            processing_profile=ctx.audio_processing_profile,
+        )
+        return ep.audio_spec_hash == spec or (ep.audio_spec_hash == "legacy" and not profiled)
+
     es = materialize_embedded_audio(
         episodes,
         storage=ctx.storage,
@@ -3991,7 +4018,8 @@ def _embed_chapters(episodes: list[Episode], ctx: StageContext, stats: StageStat
         kbps=ctx.max_kbps,
         probe=lambda path: _probe_served_duration_secs(path, binary),
         stop=ctx.stop,
-        max_per_run=ctx.embedded_chapters_per_run,
+        reserve=ctx.reserve_embedded_chapters_upload,
+        m4a_current=m4a_current,
     )
     stats.bytes_written += es.bytes_written
     stats.errors.extend(es.errors)
