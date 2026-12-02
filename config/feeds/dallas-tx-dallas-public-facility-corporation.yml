@@ -7,6 +7,8 @@ source:
   body_any:
     - "Public Facility Corporation Special Called Meeting"
     - "PFC Board of Directors"
+    - "Public Facility Corporation Meeting"
+    - "Public Facility Corporation Special Meeting"
 podcast_title: "Dallas: Dallas Public Facility Corporation"
 podcast_author: "City of Dallas, TX"
 podcast_email: ""
