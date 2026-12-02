@@ -50,6 +50,7 @@ test("each table entry fires exactly on its minutes and hours across a simulated
     tag: Array.from({ length: 12 }, (_, i) => i * 120 + 14),
     judge: Array.from({ length: 12 }, (_, i) => i * 120 + 33),
     moments: Array.from({ length: 12 }, (_, i) => (2 * i + 1) * 60 + 23),
+    "chapter-titles": Array.from({ length: 12 }, (_, i) => (2 * i + 1) * 60 + 41),
   };
   assert.deepEqual(Object.fromEntries(fired), expected);
 });
