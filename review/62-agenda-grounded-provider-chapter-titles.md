@@ -1663,5 +1663,19 @@ when the standard is empty or over `STANDARD_FLAG` (75). Measured on accepted an
 "Call to Order". So the longer title reaches the page for a little over half of chapters, and
 GLM overshoots 65 characters on about 28–45% of them.
 
-Not decided: whether to ask again, trim at a word boundary, or tighten the prompt, for standard
-titles over 75. Any change would be measured on dev, since test is spent.
+**Decided (maintainer, 2026-12-02): `STANDARD_FLAG` stays 75.** The length distribution has no
+natural break above it, only a thin tail out to 164 characters, mostly zoning and plat items with
+an address, acreage and council district. Titles over 75 that would fall back:
+
+| Cutoff | GLM dev (147) | GLM test (71) | Nemotron dev (134) | MiniMax dev (137) |
+|---|---|---|---|---|
+| 65 | 41 (28%) | 32 (45%) | 24 (18%) | 27 (20%) |
+| **75** | **26 (18%)** | **18 (25%)** | **18 (13%)** | **16 (12%)** |
+| 80 | 23 (16%) | 15 (21%) | 15 (11%) | 7 (5%) |
+| 85 | 13 (9%) | 15 (21%) | 10 (7%) | 5 (4%) |
+| 90 | 11 (7%) | 12 (17%) | 8 (6%) | 2 (1%) |
+| 100 | 5 (3%) | 7 (10%) | 6 (4%) | 1 (1%) |
+
+A title over 75 is served as the short title (at most 45 characters), so nothing is lost but
+detail. Asking again, trimming at a word boundary, or tightening the prompt stays open, and would be
+measured on dev, since test is spent.
