@@ -1,0 +1,589 @@
+{
+ "variant": "w",
+ "model": "stepfun-ai/step-5-preview",
+ "split": "dev",
+ "prompt_version": "window-v1",
+ "run_at": "2026-12-02T08:48:32+00:00",
+ "route_override": {
+  "route_id": "nvidia_stepfun_ai_step_5_preview",
+  "request_params": {
+   "reasoning_effort": "low"
+  }
+ },
+ "calls": [
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 8581,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 253.1,
+   "ids": [
+    "1c15d85a1dc9184d:0",
+    "1c15d85a1dc9184d:1",
+    "1c15d85a1dc9184d:2",
+    "1c15d85a1dc9184d:3",
+    "1c15d85a1dc9184d:4",
+    "1c15d85a1dc9184d:8",
+    "1c15d85a1dc9184d:9",
+    "1c15d85a1dc9184d:10",
+    "1c15d85a1dc9184d:11",
+    "1c15d85a1dc9184d:12"
+   ],
+   "prompt_chars": 8581
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 3842,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 167.3,
+   "ids": [
+    "0132e9a42f50488d:1",
+    "0132e9a42f50488d:2",
+    "0132e9a42f50488d:3",
+    "0132e9a42f50488d:4",
+    "0132e9a42f50488d:5"
+   ],
+   "prompt_chars": 3842
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 6439,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 118.2,
+   "ids": [
+    "bc168d331040c7a7:0",
+    "bc168d331040c7a7:2",
+    "bc168d331040c7a7:3",
+    "bc168d331040c7a7:4",
+    "bc168d331040c7a7:5"
+   ],
+   "prompt_chars": 6439
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 3074,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 96.5,
+   "ids": [
+    "1e33fee06ae9d526:0",
+    "1e33fee06ae9d526:1",
+    "1e33fee06ae9d526:2"
+   ],
+   "prompt_chars": 3074
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a7cafa96abee9fd4:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"a7cafa96abee9fd4:1\", \"short_title\": \"City Council Vision\", \"standard_title\": \"City Council Vision and Planning and Zoning Commission Role\"}, {\"id\": \"a7cafa96abee9fd4:2\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 730,
+   "completion_tokens": 1194,
+   "route_errors": [],
+   "seconds": 26.3,
+   "ids": [
+    "a7cafa96abee9fd4:0",
+    "a7cafa96abee9fd4:1",
+    "a7cafa96abee9fd4:2"
+   ],
+   "prompt_chars": 2834
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 4723,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 111.8,
+   "ids": [
+    "f27a5129e538201d:0",
+    "f27a5129e538201d:1",
+    "f27a5129e538201d:2",
+    "f27a5129e538201d:3"
+   ],
+   "prompt_chars": 4723
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 6408,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 251.3,
+   "ids": [
+    "a3f4ee581555ebda:0",
+    "a3f4ee581555ebda:1",
+    "a3f4ee581555ebda:2",
+    "a3f4ee581555ebda:3",
+    "a3f4ee581555ebda:4",
+    "a3f4ee581555ebda:5",
+    "a3f4ee581555ebda:7",
+    "a3f4ee581555ebda:8",
+    "a3f4ee581555ebda:9",
+    "a3f4ee581555ebda:10"
+   ],
+   "prompt_chars": 6408
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"fc9aeb11830c73f9:0\",\"short_title\":\"Announcements\",\"standard_title\":\"Announcements\"},{\"id\":\"fc9aeb11830c73f9:1\",\"short_title\":\"December 14, 2009 Minutes\",\"standard_title\":\"December 14, 2009 Meeting Minutes\"},{\"id\":\"fc9aeb11830c73f9:2\",\"short_title\":\"2339 W Rosedale South\",\"standard_title\":\"2339 W Rosedale South; Zoned A-5 / HC, Mistletoe Heights\"},{\"id\":\"fc9aeb11830c73f9:6\",\"short_title\":\"2204 5th Avenue\",\"standard_title\":\"2204 5th Avenue; Zoned B / HC\"},{\"id\":\"fc9aeb11830c73f9:8\",\"short_title\":\"2104 Tremont Avenue\",\"standard_title\":\"2104 Tremont Avenue; Zoned A-5 / HC, Historic Hillcrest\"},{\"id\":\"fc9aeb11830c73f9:10\",\"short_title\":\"1523 Alston Avenue\",\"standard_title\":\"1523 Alston Avenue; Zoned C / HC, Fairmount\"},{\"id\":\"fc9aeb11830c73f9:12\",\"short_title\":\"1204 Buck Avenue\",\"standard_title\":\"1204 Buck Avenue; Zoned A-5 / HC, Mistletoe Heights\"},{\"id\":\"fc9aeb11830c73f9:13\",\"short_title\":\"1700 5th Avenue\",\"standard_title\":\"1700 5th Avenue; Zoned C / HC\"},{\"id\":\"fc9aeb11830c73f9:16\",\"short_title\":\"1225 W Arlington Avenue\",\"standard_title\":\"1225 W Arlington Avenue; Zoned B / HC, Fairmount\"},{\"id\":\"fc9aeb11830c73f9:17\",\"short_title\":\"Adjournment\",\"standard_title\":\"Adjournment\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 4005,
+   "completion_tokens": 8033,
+   "route_errors": [],
+   "seconds": 173.6,
+   "ids": [
+    "fc9aeb11830c73f9:0",
+    "fc9aeb11830c73f9:1",
+    "fc9aeb11830c73f9:2",
+    "fc9aeb11830c73f9:6",
+    "fc9aeb11830c73f9:8",
+    "fc9aeb11830c73f9:10",
+    "fc9aeb11830c73f9:12",
+    "fc9aeb11830c73f9:13",
+    "fc9aeb11830c73f9:16",
+    "fc9aeb11830c73f9:17"
+   ],
+   "prompt_chars": 6510
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"bb3b621d230b9812:0\",\"short_title\":\"Announcements\",\"standard_title\":\"Announcements\"},{\"id\":\"bb3b621d230b9812:2\",\"short_title\":\"Case for Reconsideration\",\"standard_title\":\"Case for Reconsideration\"},{\"id\":\"bb3b621d230b9812:3\",\"short_title\":\"1960 Alston Avenue\",\"standard_title\":\"1960 Alston Avenue, Fairmount, Zoned B / HC\"},{\"id\":\"bb3b621d230b9812:5\",\"short_title\":\"1314 Alston Avenue\",\"standard_title\":\"1314 Alston Avenue, Fairmount, NS-T4 / HC\"},{\"id\":\"bb3b621d230b9812:7\",\"short_title\":\"924 E Dashwood Street\",\"standard_title\":\"924 E Dashwood Street, Terrell Heights, Zoned B / HC\"},{\"id\":\"bb3b621d230b9812:10\",\"short_title\":\"1615 6th Avenue\",\"standard_title\":\"1615 6th Avenue, Fairmount, Zoned A-5 / HC\"},{\"id\":\"bb3b621d230b9812:12\",\"short_title\":\"1314 Alston Avenue\",\"standard_title\":\"1314 Alston Avenue, Fairmount, NS-T4 / HC\"},{\"id\":\"bb3b621d230b9812:13\",\"short_title\":\"1820 Washington Avenue\",\"standard_title\":\"1820 Washington Avenue, Fairmount, Zoned B / HC\"},{\"id\":\"bb3b621d230b9812:15\",\"short_title\":\"1937 Fairmount Avenue\",\"standard_title\":\"1937 Fairmount Avenue, Fairmount, B / HC\"},{\"id\":\"bb3b621d230b9812:18\",\"short_title\":\"1623 Alston Avenue\",\"standard_title\":\"1623 Alston Avenue, Fairmount, C / HC\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 2051,
+   "completion_tokens": 3835,
+   "route_errors": [],
+   "seconds": 96.0,
+   "ids": [
+    "bb3b621d230b9812:0",
+    "bb3b621d230b9812:2",
+    "bb3b621d230b9812:3",
+    "bb3b621d230b9812:5",
+    "bb3b621d230b9812:7",
+    "bb3b621d230b9812:10",
+    "bb3b621d230b9812:12",
+    "bb3b621d230b9812:13",
+    "bb3b621d230b9812:15",
+    "bb3b621d230b9812:18"
+   ],
+   "prompt_chars": 6800
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 6211,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 220.8,
+   "ids": [
+    "cde6cca8adf956cf:1",
+    "cde6cca8adf956cf:2",
+    "cde6cca8adf956cf:4",
+    "cde6cca8adf956cf:5",
+    "cde6cca8adf956cf:6",
+    "cde6cca8adf956cf:7",
+    "cde6cca8adf956cf:8",
+    "cde6cca8adf956cf:9",
+    "cde6cca8adf956cf:10",
+    "cde6cca8adf956cf:11"
+   ],
+   "prompt_chars": 6211
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 8419,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 206.6,
+   "ids": [
+    "fddc80c2f5479eb8:0",
+    "fddc80c2f5479eb8:1",
+    "fddc80c2f5479eb8:7",
+    "fddc80c2f5479eb8:9",
+    "fddc80c2f5479eb8:12",
+    "fddc80c2f5479eb8:15",
+    "fddc80c2f5479eb8:26",
+    "fddc80c2f5479eb8:29",
+    "fddc80c2f5479eb8:47",
+    "fddc80c2f5479eb8:48"
+   ],
+   "prompt_chars": 8419
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"997bce026fa0627f:0\", \"short_title\": \"Citizen Communication\", \"standard_title\": \"Citizen Communication: General\"}, {\"id\": \"997bce026fa0627f:2\", \"short_title\": \"Election of Officers\", \"standard_title\": \"Election of Officers\"}, {\"id\": \"997bce026fa0627f:3\", \"short_title\": \"Dirty MRF Resolution\", \"standard_title\": \"Dirty MRF Resolution\"}, {\"id\": \"997bce026fa0627f:4\", \"short_title\": \"Residential Waste Disposal Resolution\", \"standard_title\": \"Residential Waste Disposal Resolution\"}, {\"id\": \"997bce026fa0627f:5\", \"short_title\": \"Toter Incorporated Carts\", \"standard_title\": \"Toter Incorporated (Carts)\"}, {\"id\": \"997bce026fa0627f:7\", \"short_title\": \"Truck\", \"standard_title\": \"Truck\"}, {\"id\": \"997bce026fa0627f:9\", \"short_title\": \"URO Outreach Contract\", \"standard_title\": \"URO Outreach Contract\"}, {\"id\": \"997bce026fa0627f:11\", \"short_title\": \"URO Quick Service\", \"standard_title\": \"URO Quick Service\"}, {\"id\": \"997bce026fa0627f:12\", \"short_title\": \"Single Use Bag Rules\", \"standard_title\": \"Single Use Bag Rules\"}, {\"id\": \"997bce026fa0627f:13\", \"short_title\": \"Staff Briefings and Future Agenda\", \"standard_title\": \"Director's Report and Future Agenda Items\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1259,
+   "completion_tokens": 2578,
+   "route_errors": [],
+   "seconds": 419.9,
+   "ids": [
+    "997bce026fa0627f:0",
+    "997bce026fa0627f:2",
+    "997bce026fa0627f:3",
+    "997bce026fa0627f:4",
+    "997bce026fa0627f:5",
+    "997bce026fa0627f:7",
+    "997bce026fa0627f:9",
+    "997bce026fa0627f:11",
+    "997bce026fa0627f:12",
+    "997bce026fa0627f:13"
+   ],
+   "prompt_chars": 4229
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 5457,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 196.8,
+   "ids": [
+    "252c2597998bb230:3",
+    "252c2597998bb230:4",
+    "252c2597998bb230:9",
+    "252c2597998bb230:20",
+    "252c2597998bb230:22",
+    "252c2597998bb230:40",
+    "252c2597998bb230:42",
+    "252c2597998bb230:43",
+    "252c2597998bb230:51",
+    "252c2597998bb230:54"
+   ],
+   "prompt_chars": 5457
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"fab77c1ac37c4f14:0\",\"short_title\":\"Work Session\",\"standard_title\":\"Work Session\"},{\"id\":\"fab77c1ac37c4f14:1\",\"short_title\":\"Gas well drilling amendments\",\"standard_title\":\"Denton Development Code gas well drilling amendments\"},{\"id\":\"fab77c1ac37c4f14:2\",\"short_title\":\"Regular session agenda items\",\"standard_title\":\"Regular session agenda items and backup issues\"},{\"id\":\"fab77c1ac37c4f14:3\",\"short_title\":\"Denton Mobility Plan updates\",\"standard_title\":\"Denton Travel Demand Model and Mobility Plan updates\"},{\"id\":\"fab77c1ac37c4f14:4\",\"short_title\":\"Pledge of Allegiance\",\"standard_title\":\"Pledge of Allegiance\"},{\"id\":\"fab77c1ac37c4f14:6\",\"short_title\":\"June 17, 2015\",\"standard_title\":\"June 17, 2015\"},{\"id\":\"fab77c1ac37c4f14:7\",\"short_title\":\"Public Hearings\",\"standard_title\":\"Public Hearings\"},{\"id\":\"fab77c1ac37c4f14:8\",\"short_title\":\"Winston Addition detailed plan\",\"standard_title\":\"Winston Addition detailed plan for single family development\"},{\"id\":\"fab77c1ac37c4f14:9\",\"short_title\":\"Winston Addition final replat\",\"standard_title\":\"Winston Addition final replat of Lots 1 through 9, 5.89 acres\"},{\"id\":\"fab77c1ac37c4f14:12\",\"short_title\":\"Development Review Fee Schedule\",\"standard_title\":\"Development Review Fee Schedule amendments\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 6315,
+   "completion_tokens": 8107,
+   "route_errors": [],
+   "seconds": 236.7,
+   "ids": [
+    "fab77c1ac37c4f14:0",
+    "fab77c1ac37c4f14:1",
+    "fab77c1ac37c4f14:2",
+    "fab77c1ac37c4f14:3",
+    "fab77c1ac37c4f14:4",
+    "fab77c1ac37c4f14:6",
+    "fab77c1ac37c4f14:7",
+    "fab77c1ac37c4f14:8",
+    "fab77c1ac37c4f14:9",
+    "fab77c1ac37c4f14:12"
+   ],
+   "prompt_chars": 12879
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 5775,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 178.1,
+   "ids": [
+    "6a7d36c378b3a842:1",
+    "6a7d36c378b3a842:2",
+    "6a7d36c378b3a842:3",
+    "6a7d36c378b3a842:4",
+    "6a7d36c378b3a842:5",
+    "6a7d36c378b3a842:6",
+    "6a7d36c378b3a842:7",
+    "6a7d36c378b3a842:8"
+   ],
+   "prompt_chars": 5775
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"94affd38019298a5:0\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"94affd38019298a5:1\",\"short_title\":\"City Manager appointment\",\"standard_title\":\"City Manager and interim City Manager appointment\"},{\"id\":\"94affd38019298a5:2\",\"short_title\":\"Executive Session: Interim City Manager\",\"standard_title\":\"Executive Session: interim City Manager appointment and duties\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 747,
+   "completion_tokens": 1484,
+   "route_errors": [],
+   "seconds": 43.6,
+   "ids": [
+    "94affd38019298a5:0",
+    "94affd38019298a5:1",
+    "94affd38019298a5:2"
+   ],
+   "prompt_chars": 3002
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a8d98c6d0c589a25:0\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"a8d98c6d0c589a25:1\",\"short_title\":\"Waste Solicitation Questions\",\"standard_title\":\"Waste solicitation, diversion, and biosolids questions\"},{\"id\":\"a8d98c6d0c589a25:2\",\"short_title\":\"Introductions and Purpose\",\"standard_title\":\"Introductions, Purpose, and Schedule\"},{\"id\":\"a8d98c6d0c589a25:3\",\"short_title\":\"Staff Briefing\",\"standard_title\":\"Staff Briefing\"},{\"id\":\"a8d98c6d0c589a25:4\",\"short_title\":\"Special Event Services\",\"standard_title\":\"Special Event Services by Austin Resource Recovery\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 918,
+   "completion_tokens": 2293,
+   "route_errors": [],
+   "seconds": 60.7,
+   "ids": [
+    "a8d98c6d0c589a25:0",
+    "a8d98c6d0c589a25:1",
+    "a8d98c6d0c589a25:2",
+    "a8d98c6d0c589a25:3",
+    "a8d98c6d0c589a25:4"
+   ],
+   "prompt_chars": 3546
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"56e9ec0d67030444:0\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"56e9ec0d67030444:1\",\"short_title\":\"Economic Development Strategic Plan\",\"standard_title\":\"Town of Addison's Draft Economic Development Strategic Plan\"}]}",
+   "route_id": "nvidia_stepfun_ai_step_5_preview",
+   "upstream_model": "stepfun-ai/step-5-preview",
+   "prompt_tokens": 1503,
+   "completion_tokens": 1927,
+   "route_errors": [],
+   "seconds": 45.9,
+   "ids": [
+    "56e9ec0d67030444:0",
+    "56e9ec0d67030444:1"
+   ],
+   "prompt_chars": 3028
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 7519,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 118.1,
+   "ids": [
+    "de9ee374c48d8d82:4",
+    "de9ee374c48d8d82:11",
+    "de9ee374c48d8d82:12",
+    "de9ee374c48d8d82:25",
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 7519
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 8107,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 147.4,
+   "ids": [
+    "108daa44c7343cd7:6",
+    "108daa44c7343cd7:7",
+    "108daa44c7343cd7:17",
+    "108daa44c7343cd7:18",
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 8107
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 9220,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 146.4,
+   "ids": [
+    "a9430cb8fe723c02:4",
+    "a9430cb8fe723c02:10",
+    "a9430cb8fe723c02:11",
+    "a9430cb8fe723c02:13",
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 9220
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/stepfun-ai/step-5-preview",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 7007,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 92.1,
+   "ids": [
+    "251d59dbae31de0e:4",
+    "251d59dbae31de0e:5",
+    "251d59dbae31de0e:6",
+    "251d59dbae31de0e:13",
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 7007
+  }
+ ]
+}

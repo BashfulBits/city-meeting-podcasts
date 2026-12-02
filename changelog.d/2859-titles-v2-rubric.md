@@ -18,7 +18,8 @@
   round (r4) found the window titles at least as good as GLM v2c's; `score-round` now splits
   head-to-head counts by how different the two titles are (§14.14). The default-off
   `chapter-titles` lane is now window-first: it sends only each chapter's item text and checks the
-  titles against it, with no meeting-level stage (§14.15). None of it is
+  titles against it, with no meeting-level stage (§14.15). Four more free models ran the window
+  prompt on dev; none beats GLM, and MiniMax M3.1 flash is the measured standby (§14.16). None of it is
   adopted yet, and the sealed test split was not run. Every flag stays default off; nothing
   deployed.
 - **Fixed:** the provider chapter-title evidence check treats typographic dashes (U+2010-U+2014,

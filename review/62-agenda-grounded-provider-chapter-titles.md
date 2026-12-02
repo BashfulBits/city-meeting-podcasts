@@ -1560,3 +1560,46 @@ cut calls further for long meetings, but that is not measured.
 
 - The sealed test run, now of the window-first chain.
 - Which other free models to measure on the window prompt (below).
+
+### 14.16 Four more models on the window prompt (2026-12-02)
+
+With the window prompt stable, four more free models ran it on dev (22 calls each, 88 in all, no
+retries). Each ran alone with the same settings as GLM and Nemotron, `--workers 1`.
+
+| Model (route) | Calls failed | Median s/call | App mean | Full marks | Fits | Over 5 words | Provider served |
+|---|---|---|---|---|---|---|---|
+| GLM 5.3 flash `low` (orcarouter), §14.13 | 0/22 | 3 | **4.750** | **0.811** | 1.000 | 0.101 | 0.007 |
+| MiniMax M3.1 flash (NVIDIA) | 0/22 | 50 | 4.655 | 0.757 | 0.932 | 0.236 | 0.074 |
+| Nemotron 3.5 Super VL (OpenRouter free), §14.13 | 0/22 | 4 | 4.615 | 0.743 | 0.919 | 0.196 | 0.095 |
+| gpt-oss-120b `low` (Groq) | 0/22 | 16 | 4.493 | 0.642 | 0.932 | 0.122 | 0.108 |
+| Kimi K3.1 Pro (NVIDIA) | 7/22 | 205 | 4.297 | 0.635 | 0.770 | 0.257 | 0.277 |
+| Step 5 preview `low` (NVIDIA) | 14/22 | 147 | 3.791 | 0.365 | 0.588 | 0.466 | 0.642 |
+
+"Provider served" is the share of chapters left with their provider title because the call failed
+or the answer failed `window_failures`. No model served a wrong item.
+
+- **Kimi and Step:** dropped. Whole calls fail with `unparseable` (32% and 64%). Both routes allow
+  1 request per minute and take minutes per call.
+- **gpt-oss-120b:** dropped. It is fast and never failed a call, but it scores below Nemotron. It
+  leaves more acronyms unexplained (23 against 13–14), and 12% of its standard titles run long.
+- **MiniMax M3.1 flash:** the best second model, just ahead of Nemotron on its own (4.655 against
+  4.615). It never failed a call and was always valid.
+
+**Does the second tier matter?** On dev, GLM window fails 1 of 148 chapters. Nemotron and MiniMax
+both title that one, so GLM → Nemotron and GLM → MiniMax score the same (app 4.770, full marks
+0.818). The second tier matters only when GLM's route is down for a whole meeting:
+
+| Chain, GLM down | Sources | App mean | Full marks | Page mean |
+|---|---|---|---|---|
+| Nemotron alone | 134 + 14 provider | 4.615 | 0.743 | 4.615 |
+| MiniMax alone | 137 + 11 provider | 4.655 | 0.757 | 4.601 |
+| Nemotron → MiniMax | 134 + 10 + 4 provider | 4.743 | 0.804 | 4.730 |
+| MiniMax → Nemotron | 137 + 7 + 4 provider | 4.743 | 0.804 | 4.662 |
+
+**Recommendation (not adopted):** keep GLM → Nemotron, and keep MiniMax as the measured standby.
+The two are close on their own. Nemotron took about 4 s per call on dev against MiniMax's 50 s,
+and MiniMax's NVIDIA route allows 1 request per minute. A third tier (GLM → Nemotron → MiniMax) costs a call only when the first
+two both fail a chapter. It would have made no calls on dev, so it is cheap if outages prove common.
+The lane's `models` are unchanged.
+
+Run files: `results/w-{minimaxai-minimax-m3-1-flash,openai-gpt-oss-120b,moonshotai-kimi-k3-1-pro,stepfun-ai-step-5-preview}-window-v1.json`.
