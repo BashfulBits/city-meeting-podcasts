@@ -143,7 +143,16 @@ def test_abbreviations_numbers_and_acronyms_count_as_grounded():
     assert ungrounded_terms("Fiscal Year 2027 budget", "the FY2027 budget") == []
     assert ungrounded_terms("36 new positions", "thirty-six new positions") == []
     assert ungrounded_terms("HHW collection event", "Household Hazardous Waste collection") == []
-    # An invented name or number still fails.
+    # An invented name or number still fails, including a part of a spelled-out number and an
+    # expansion the source never states (CodeRabbit, PR #2936).
+    assert ungrounded_terms(
+        "Oak Street 6-acre rezoning", "rezoning thirty-six acres on Oak Street"
+    ) == ["6"]
+    assert ungrounded_terms("Police Investigation Department", "PID assessment") == [
+        "Department",
+        "Investigation",
+        "Police",
+    ]
     assert ungrounded_terms("Elm Street rezoning", "rezoning of 100 Oak St.") == ["Elm"]
     assert ungrounded_terms("FY2026 budget", "the FY2027 budget") == ["FY2026"]
 

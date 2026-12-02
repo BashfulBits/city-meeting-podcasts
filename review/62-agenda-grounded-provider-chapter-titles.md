@@ -1731,8 +1731,9 @@ months and the like), as a spelled-out number or ordinal, as an acronym the sour
 (PID, HHW), or as words the source abbreviates to an acronym (Fiscal Year for FY). Invented names
 and numbers still fail ("Elm Street" against an Oak Street item, FY2026 against FY2027).
 
-Re-scored on the saved replies (no new calls), GLM's `ungrounded` rejections went from 1 to 0 on
-dev and from 4 to 0 on test. The chain serves an LLM title for every chapter: dev 147 GLM and 1
+Re-scored on the saved replies (no new calls), GLM's `ungrounded` rejections went from 4 to 0 on
+test and stay at 1 on dev, a standard title that adds the next item ("Future Agenda Items"),
+outside the window; Nemotron titles that chapter. The chain serves an LLM title for every chapter: dev 147 GLM and 1
 Nemotron, test 75 GLM, with no wrong item served. App-surface rubric: dev 4.777, test 4.747 (was
 4.653); page surface: dev 4.669, test 4.587. The test rejections were looked at while writing the
 change, so the test figures are no longer an unseen check of it.
@@ -1754,6 +1755,12 @@ provider title at all.
   title, generic ones included ("Public hearing" for "Addendum Item 16" is rejected).
 - A short numbered item no longer absorbs its next sibling as if it were a heading ("1. Oak Street
   rezoning" stops at "2."). No eval window changed.
+- A second review of this change found three more, all fixed: a code in a title typed in capitals
+  is kept whole ("ZC-11-061", not "Zc-11-061"); "thirty-six" grounds 36 but no longer 30 or 6; and
+  a title may expand an acronym the source only abbreviates only to a standard local-government
+  meaning (`_KNOWN_EXPANSIONS`: FY, PID, ISD, TIRZ and so on), since matching initials alone would
+  accept an invented "Police Investigation Department" for PID. The chain results above are
+  unchanged.
 - The eval's `run --variant w` records `window-v1` by default and rejects a mismatched `--prompt`,
   and the single-run page rubric scores the standard title as served (`served_titles`).
 

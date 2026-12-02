@@ -737,6 +737,9 @@ def test_fallback_short_title_is_title_cased_and_clipped_to_45():
     assert pct.title_case("ORDINANCE ADOPTING THE FY 2027 BUDGET") == (
         "Ordinance Adopting the FY 2027 Budget"
     )
+    assert pct.title_case("ZC-11-061 REZONING OF 100 OAK STREET") == (
+        "ZC-11-061 Rezoning of 100 Oak Street"
+    )
     assert pct.title_case("Consider a PID levy for McCoy Ranch") == (
         "Consider a PID Levy for McCoy Ranch"
     )

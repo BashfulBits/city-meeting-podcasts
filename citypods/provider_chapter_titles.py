@@ -194,6 +194,9 @@ def title_case(title: str) -> str:
     shouting = len(letters) >= 8 and sum(c.isupper() for c in letters) / len(letters) > 0.8
     out = []
     for i, word in enumerate(words):
+        if any(c.isdigit() for c in word):
+            out.append(word)  # a code or number kept whole ("ZC-11-061", "SF-1", "2026-27")
+            continue
         parts = _WORD_PARTS.split(word)
         out.append(
             "".join(

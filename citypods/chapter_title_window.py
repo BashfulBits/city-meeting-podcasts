@@ -339,14 +339,21 @@ def _plain_words(text: str) -> list[str]:
 def _spelled_numbers(words: Sequence[str]) -> set[str]:
     """Digits for numbers the source writes as words ("thirty-six" -> 36, "first" -> 1)."""
     out: set[str] = set()
+    skip = False
     for i, w in enumerate(words):
+        if skip:  # the units word of a compound already counted ("six" in "thirty-six")
+            skip = False
+            continue
         if w in _TENS:
             nxt = words[i + 1] if i + 1 < len(words) else ""
             if nxt in _NUMBER_WORDS and 0 < _NUMBER_WORDS[nxt] < 10:
                 out.add(str(_TENS[w] + _NUMBER_WORDS[nxt]))
+                skip = True
             elif nxt in _ORDINALS and _ORDINALS[nxt] < 10:
                 out.add(str(_TENS[w] + _ORDINALS[nxt]))
-            out.add(str(_TENS[w]))
+                skip = True
+            else:
+                out.add(str(_TENS[w]))
         elif w in _NUMBER_WORDS:
             out.add(str(_NUMBER_WORDS[w]))
         elif w in _ORDINALS:
@@ -416,9 +423,52 @@ class _Source:
                 run = [w for w in words[start:end] if w]
                 if len(run) < 2 or run[0] in _ACRONYM_GLUE or run[-1] in _ACRONYM_GLUE:
                     continue
-                if any(_initials_of_all(a.lower(), run) for a in self.acronyms):
+                phrase = " ".join(w for w in run if w not in _ACRONYM_GLUE)
+                if any(
+                    _initials_of_all(a.lower(), run) and _known_expansion(a, phrase)
+                    for a in self.acronyms
+                ):
                     return True
         return False
+
+
+# Expansions a title may give for an acronym the source only abbreviates. Matching initials alone
+# is no evidence ("Police Investigation Department" for PID), so only these standard local
+# government meanings count. Glue words are dropped; plurals are matched by their stem.
+_KNOWN_EXPANSIONS = {
+    "ARPA": ("american rescue plan act",),
+    "CDBG": ("community development block grant",),
+    "CIP": ("capital improvement plan", "capital improvement program", "capital improvement"),
+    "CO": ("certificate occupancy",),
+    "COA": ("certificate appropriateness",),
+    "EDC": ("economic development corporation",),
+    "ETJ": ("extraterritorial jurisdiction",),
+    "FY": ("fiscal year",),
+    "HHW": ("household hazardous waste",),
+    "HOA": ("homeowners association", "homeowner association"),
+    "ILA": ("interlocal agreement",),
+    "ISD": ("independent school district",),
+    "MOU": ("memorandum understanding",),
+    "MUD": ("municipal utility district",),
+    "PD": ("planned development", "police department"),
+    "PID": ("public improvement district",),
+    "PUD": ("planned unit development",),
+    "RFP": ("request proposal",),
+    "RFQ": ("request qualification",),
+    "ROW": ("right way",),
+    "SUP": ("specific use permit", "special use permit"),
+    "TIF": ("tax increment financing",),
+    "TIRZ": ("tax increment reinvestment zone",),
+    "ZBA": ("zoning board adjustment",),
+}
+
+
+def _known_expansion(acronym: str, phrase: str) -> bool:
+    def stem(text: str) -> list[str]:
+        return [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in text.split()]
+
+    key = re.sub(r"[^A-Z]", "", acronym.upper()).rstrip("S") or acronym.upper()
+    return any(stem(phrase) == stem(x) for x in _KNOWN_EXPANSIONS.get(key, ()))
 
 
 def _initials_of_all(letters: str, run: Sequence[str]) -> bool:
