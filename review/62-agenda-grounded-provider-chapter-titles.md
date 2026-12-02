@@ -892,7 +892,7 @@ CTOC. Android lists would then show readable repeats instead of blanks. C2 ships
 Apple Podcasts and Pocket Casts iOS behave as they do with C1.
 
 **Remaining checks before enabling.**
-- C2 on iOS (Overcast, Apple Podcasts, Pocket Casts iOS), together with the titled-only JSON.
+- ~~C2 on iOS~~ done, see §13.4 (C4 layout adopted).
 - §13.1 item 6: confirm with one production episode that today's M4A chapters show in neither
   Overcast nor Apple Podcasts. FFmpeg writes both a Nero `chpl` atom and a QuickTime chapter track,
   so earlier M4A results do not show which of the two an app read.
@@ -900,5 +900,39 @@ Apple Podcasts and Pocket Casts iOS behave as they do with C1.
   answer); it only decides the per-feed slide opt-in.
 
 **Order.** (a) `titles-v2` on dev; (b) the renderer behind `embedded_chapter_overlays_enabled`
-(ID3, JSON, description); (c) the slide-art pipeline; (d) the C2 iOS test; (e) MP3 re-encode
+(ID3, JSON, description); (c) the slide-art pipeline; (d) the C2 iOS test (done, §13.4); (e) MP3 re-encode
 backfill with orphan GC and the sync audit (§13.1 item 5); (f) enable.
+
+### 13.4 Slide-entry layout test: C1–C4 (2026-12-02)
+
+Test feed on a throwaway Worker (deleted after the results), five 90-second MP3 episodes. Each has
+three agenda chapters and six numbered, time-stamped slides, all as ID3 CHAP frames with images;
+only the three agenda chapters are listed in the top-level CTOC. Followed by URL on iOS by the
+maintainer.
+
+| Episode | Agenda chapter end | Slide entries | Overcast | Pocket Casts iOS | Apple Podcasts |
+|---|---|---|---|---|---|
+| C1 | its first slide's end (15 s) | untitled | all slides; chapter progress ends at 15 s | slides 1, 3, 5 only; fallback title during 2, 4, 6 | as Pocket Casts |
+| C2 | 15 s | repeat the chapter title | as C1 | as C1 | as C1 |
+| CJ | 15 s | as C2, plus titled-only JSON | as C1 | as C1 | as C1 |
+| **C3** | **next agenda chapter's start** | **untitled, nested inside it** | **all slides; correct progress** | **all slides; correct titles** | chapters correct; slides 1, 3, 5 only |
+| **C4** | next agenda chapter's start | repeat the chapter title, nested | as C3 | as C3 | as C3 |
+
+Request log: Overcast's server and Pocket Casts fetched the titled-only JSON; Apple Podcasts did
+not. Overcast's server also downloaded each MP3 itself, so it appears to read chapters server side.
+The JSON changed nothing visible (CJ matched C2).
+
+**Finding.** The fault in C1/C2 was the agenda chapter's end time, not the slide entries' titles.
+When each agenda CHAP runs until the next agenda chapter starts and the slide CHAPs sit inside it
+(overlapping, outside the CTOC), Overcast and Pocket Casts iOS show every slide with the right title
+and progress. Apple Podcasts shows the right chapters but art only at chapter starts, the same
+limit as §13.1; nothing tested changes that.
+
+**Layout (amends §13.3 item 1).** Agenda chapters span to the next agenda chapter's start (the last
+to the end of the audio). Slide entries are nested inside them, outside the CTOC, each ending at
+the next slide change or the parent's end. Slide entries **repeat the parent chapter's title (C4)**:
+it costs nothing on iOS (C3 and C4 behave the same), and in Pocket Casts Android and AntennaPod,
+which ignore the CTOC (§13.3), they show as readable repeats instead of blank or numbered entries.
+The C2 check in §13.3's remaining checks and order is done. The sync audit (§13.1 item 8) compares
+slide entries by start time, image and the parent-title rule, and also checks that each agenda
+chapter's end equals the next agenda chapter's start.
