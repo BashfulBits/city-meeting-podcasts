@@ -31,7 +31,7 @@
       {% if item.page_url %}
       <link>{{ item.page_url }}</link>
       {% endif %}
-      <description>{{ item.ep.description }}</description>
+      <description>{{ item.description }}</description>
       {% if item.notes_html %}
       <content:encoded><![CDATA[{{ item.notes_html | safe }}]]></content:encoded>
       {% endif %}
@@ -46,7 +46,7 @@
       {% endif %}
       <pubDate>{{ item.ep.published | rfc822 }}</pubDate>
       <guid isPermaLink="false">{{ item.ep.uid or item.ep.guid }}</guid>
-      <enclosure url="{{ item.enclosure_url }}" type="{{ mime }}" length="{{ enclosure_length }}"/>
+      <enclosure url="{{ item.enclosure_url }}" type="{{ item.enclosure_type }}" length="{{ item.enclosure_length }}"/>
       {% if item.duration is not none %}
       <itunes:duration>{{ item.duration }}</itunes:duration>
       {% endif %}

@@ -1269,6 +1269,11 @@ def _process_city(
     meeting_pages_enabled = bool(defaults.get("meeting_pages", True))
     include_generated_chapters = bool(site_config.get("generated_chapters_enabled", False))
     include_reference_overlays = bool(site_config.get("reference_chapter_overlays_enabled", False))
+    # review/62 §13.5: serving the chaptered MP3 (enclosure, chapters JSON, notes TOC) needs both
+    # the renderer flag and the overlay serving flag.
+    serve_embedded_chapters = include_reference_overlays and bool(
+        site_config.get("embedded_chapter_overlays_enabled", False)
+    )
     resource_links_on = resource_links_enabled(site_config)
 
     # feed_content_hash drives the re-render skip: hash the render-relevant fields + build
@@ -1280,6 +1285,7 @@ def _process_city(
         include_generated_chapters=include_generated_chapters,
         include_reference_overlays=include_reference_overlays,
         include_resource_links=resource_links_on,
+        include_embedded_chapters=serve_embedded_chapters,
     )
     new_entry = {"content_hash": content_hash}
     cache_entry = cache.get(city.slug)
@@ -1370,6 +1376,7 @@ def _process_city(
             base_url,
             include_generated_chapters=include_generated_chapters,
             include_reference_overlays=include_reference_overlays,
+            embedded_chapters=serve_embedded_chapters,
         )
         # A valid selection must replace stale alternate items even without playable audio.
         if has_audio or selection_hash is not None or visibility_hash is not None:
@@ -1382,6 +1389,7 @@ def _process_city(
                     meeting_pages=meeting_pages_enabled,
                     include_generated_chapters=include_generated_chapters,
                     resource_links=resource_links_on,
+                    embedded_chapters=serve_embedded_chapters,
                 )
             )
         if has_video:
@@ -1394,6 +1402,7 @@ def _process_city(
                     meeting_pages=meeting_pages_enabled,
                     include_generated_chapters=include_generated_chapters,
                     resource_links=resource_links_on,
+                    embedded_chapters=serve_embedded_chapters,
                 )
             )
         else:
@@ -3640,6 +3649,14 @@ def _build_impl(
             site_config.get("reference_chapter_overlays_enabled", False)
         ),
         provider_chapter_titles_enabled=provider_chapter_titles_enabled,
+        embedded_chapter_overlays_enabled=bool(
+            site_config.get("embedded_chapter_overlays_enabled", False)
+        ),
+        embedded_chapters_per_run=(
+            int(site_config["embedded_chapters_per_run"])
+            if site_config.get("embedded_chapters_per_run") is not None
+            else None
+        ),
         compute_backend=compute_backend,
         tag_backend=tag_backend,
         moment_backend=moment_backend,
@@ -4653,6 +4670,7 @@ def _write_chapter_sidecars(
     *,
     include_generated_chapters: bool = False,
     include_reference_overlays: bool = False,
+    embedded_chapters: bool = False,
 ) -> None:
     """Write each chaptered episode's Podcasting 2.0 chapters JSON to
     ``<slug>/chapters/<uid>.json`` (referenced by ``<podcast:chapters>``), and prune sidecars
@@ -4661,7 +4679,13 @@ def _write_chapter_sidecars(
     chap_dir = city_dir / "chapters"
     wanted: set[str] = set()
     for ep in episodes:
-        if chapters_url(city, ep, base_url, include_generated=include_generated_chapters):
+        if chapters_url(
+            city,
+            ep,
+            base_url,
+            include_generated=include_generated_chapters,
+            embedded_chapters=embedded_chapters,
+        ):
             wanted.add(f"{ep.uid}.json")
             chap_dir.mkdir(parents=True, exist_ok=True)
             (chap_dir / f"{ep.uid}.json").write_text(
@@ -4669,6 +4693,7 @@ def _write_chapter_sidecars(
                     ep,
                     include_generated=include_generated_chapters,
                     include_reference_overlays=include_reference_overlays,
+                    embedded_chapters=embedded_chapters,
                 )
             )
     if chap_dir.exists():

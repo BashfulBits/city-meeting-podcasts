@@ -551,6 +551,7 @@ def feed_content_hash(
     include_generated_chapters: bool = False,
     include_reference_overlays: bool = False,
     include_resource_links: bool = False,
+    include_embedded_chapters: bool = False,
 ) -> str:
     """Hash of the render-relevant fields of the (filtered+capped) feed. Drives the
     re-render skip. Includes notes/summary/links/chapters so an enrichment change re-renders.
@@ -585,6 +586,7 @@ def feed_content_hash(
             episode_source_duration_seconds(e),
             episode_served_duration_seconds(e),
             e.hosted_audio_url,
+            e.audio_bytes,  # the enclosure length
             e.video_url,
             e.media_kind,
             *([e.publication_note] if e.publication_note else []),
@@ -595,6 +597,8 @@ def feed_content_hash(
                 if include_resource_links and e.resource_links_verified
                 else []
             ),
+            # review/62 §13.5: the served MP3 and its plan, only while serving it is on.
+            *([e.embedded_audio] if include_embedded_chapters and e.embedded_audio else []),
         ]
         for e in sorted(episodes, key=lambda e: e.uid or "")
     ]
@@ -1242,6 +1246,9 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
             audio_key = (rec.get("audio") or {}).get("key")
             if audio_key:
                 keys.add(audio_key)
+            embedded = (rec.get("audio") or {}).get("embedded") or {}
+            if isinstance(embedded, dict) and embedded.get("key"):
+                keys.add(embedded["key"])  # review/62 §13.5: the chaptered MP3 is live too
             transcript = rec.get("transcript") or {}
             transcript_key = transcript.get("key")
             if transcript_key:
@@ -1469,6 +1476,9 @@ def episode_to_record(ep: Episode) -> dict:
             "bytes": ep.audio_bytes,
             "encode_time": ep.audio_encode_time,
             "rebuild": ep.audio_rebuild or None,  # omit when empty to keep records clean
+            # review/62 §13.5 (GH#2859): the chaptered MP3 derived from this M4A, with the chapter
+            # plan it embeds. Omitted (None) until the embedded-chapters step makes one.
+            "embedded": ep.embedded_audio or None,
             # Materialization backoff state (#120): persisted so failures back off across runs.
             "attempts": ep.materialize_attempts,
             "last_attempt": ep.materialize_last_attempt,
@@ -1668,6 +1678,7 @@ def record_to_episode(rec: dict) -> Episode:
         materialize_error=audio.get("error"),
         materialize_error_spec_hash=audio.get("error_spec_hash"),
         audio_bytes=audio.get("bytes"),
+        embedded_audio=(audio.get("embedded") if isinstance(audio.get("embedded"), dict) else {}),
         links=rec.get("links") or {},
         agenda_text_url=agenda.get("url"),
         agenda_text_attempts=_coerce_non_negative_int(agenda.get("attempts")),
@@ -2413,6 +2424,8 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
         ep.audio_bytes = audio.get("bytes")
         ep.audio_encode_time = audio.get("encode_time")
         ep.audio_rebuild = audio.get("rebuild") or ""
+        embedded = audio.get("embedded")
+        ep.embedded_audio = embedded if isinstance(embedded, dict) else {}
         ep.summary = rec.get("summary", ep.summary)
         for field_name, value in _resources_fields_from_rec(rec).items():
             setattr(ep, field_name, value)

@@ -27,6 +27,13 @@ generated_chapters_enabled: false
 # JSON and meeting pages, never audio. Gate before serving: the conflicting embedded-vs-JSON
 # chapter title check in podcast apps (review/62 §9).
 provider_chapter_titles_enabled: false
+# review/62 §13.5 (GH#2859): the one chapter renderer. When true, the audio lane transcodes each
+# episode whose LLM short titles are FINISHED (every chapter titled, <=45 chars, no provider
+# fallback) to an MP3 with ID3 chapters (C4 layout); pending/fallback episodes keep their M4A.
+# Serving the MP3, its chapters JSON and the notes TOC also needs
+# `reference_chapter_overlays_enabled`. `embedded_chapters_per_run` (unset = bounded by the run's
+# stop window) caps uploads per audio pass for the metered backfill.
+embedded_chapter_overlays_enabled: false
 # R5 topic tagging. Rules are always available. Dispatch collects validated LLM candidates in
 # shadow storage; the generic calibration matrix controls visibility. The initial 1.0 fallback is
 # intentionally conservative and can be lowered only after the weekly human-review process has

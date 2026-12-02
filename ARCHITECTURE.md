@@ -2550,4 +2550,21 @@ chapter that fails validation or the deterministic locator item check is sent to
 of the lane's ordered `models`. It keeps its provider title only when every model has failed it.
 Generation is behind `provider_chapter_titles_enabled`, which defaults off. Serving is behind the
 same `reference_chapter_overlays_enabled` flag, and a validated standard title takes precedence
-over the reference overlay. Audio embeds provider titles only.
+over the reference overlay. The M4A embeds provider titles only.
+
+The one chapter renderer (review/62 §13.3–13.5, `citypods/embedded_chapters.py`) runs in the audio
+lane after `materialize_audio`, behind `embedded_chapter_overlays_enabled` (default off). Its
+**encode gate** passes an episode with provider chapters only when the `chapter-titles` state is
+current (agenda artifact, `chapters_hash`, prompt and pipeline version), completed, has no
+`provider_fallbacks`, and every chapter has a short title of at most 45 characters. Provider
+titles are never embedded and there is no timeout fallback; gate counts are on `/admin/status`.
+A passing episode's hosted M4A is transcoded once to MP3 (`<m4a key stem>-ch<chapter set>.mp3`,
+stored in `audio.embedded` with the chapter plan it embeds and kept live by
+`referenced_audio_keys`). The plan is the C4 layout: agenda `CHAP` frames span to the next agenda
+start and are listed in the top-level `CTOC`; slide entries (`<title> - s<n>`, from step (d) art)
+nest outside it; `APIC` where art exists (`citypods/id3_chapters.py`, ID3v2.3). When titles reset
+the current MP3 keeps serving, and once they finish again over the same audio it gets one tag
+rewrite. Serving (MP3 enclosure as `audio/mpeg`, the sidecar rendered from the stored plan with
+titled chapters only, and the agenda TOC appended to `<description>` and `content:encoded`) also
+needs `reference_chapter_overlays_enabled`. Hosted enclosures advertise `audio_bytes` as their
+`length`.

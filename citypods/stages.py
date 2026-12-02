@@ -312,6 +312,12 @@ class StageContext:
     # `provider_chapter_titles_enabled`, default false). Serving is gated separately, by
     # `reference_chapter_overlays_enabled`.
     provider_chapter_titles_enabled: bool = False
+    # review/62 §13.5 (GH#2859): make a chaptered MP3 for each episode whose LLM chapter titles
+    # are finished (site_config `embedded_chapter_overlays_enabled`, default false). Serving it
+    # also needs `reference_chapter_overlays_enabled`.
+    embedded_chapter_overlays_enabled: bool = False
+    # Uploads (transcodes and tag rewrites) per audio pass; None = bounded only by ``stop``.
+    embedded_chapters_per_run: int | None = None
     # GPU/ASR execution backend (H13). The pluggable seam ``TranscriptStage`` routes inference
     # through — ``local`` (in-process faster-whisper/WhisperX) by default; H14 swaps in the
     # Modal/Beam dispatch adapters here with no stage change. None ⇒ build an in-process
@@ -3921,19 +3927,20 @@ class AudioStage:
                 token = ensure_timeline_audio_repair_token(ep, REPAIR_AUDIO_REMATERIALIZE)
                 if token:
                     ep.audio_rebuild = token
+            hosted_set = _timeline_ready(
+                _playable(
+                    _materialize_set(
+                        episodes,
+                        city.full_artifact_episodes,
+                        feed_visible_per_body=city.max_episodes,
+                        policy=ctx.backlog_policy,
+                        city_slug=city.slug,
+                    )
+                )
+            )
             ms: MaterializeStats = materialize_audio(
                 city,
-                _timeline_ready(
-                    _playable(
-                        _materialize_set(
-                            episodes,
-                            city.full_artifact_episodes,
-                            feed_visible_per_body=city.max_episodes,
-                            policy=ctx.backlog_policy,
-                            city_slug=city.slug,
-                        )
-                    )
-                ),
+                hosted_set,
                 storage=ctx.storage,
                 ffmpeg=ctx.ffmpeg,
                 max_kbps=ctx.max_kbps,
@@ -3950,7 +3957,7 @@ class AudioStage:
                 hosted_keys_cache=ctx.hosted_keys_cache,
                 audio_artifact_cache=ctx.audio_artifact_cache,
             )
-            return StageStats(
+            stats = StageStats(
                 self.name,
                 ms.hosted,
                 ms.reused,
@@ -3963,6 +3970,38 @@ class AudioStage:
                 defer_reasons=dict(ms.defer_reasons),
                 defer_samples=list(ms.defer_samples),
             )
+            if ctx.embedded_chapter_overlays_enabled:
+                _embed_chapters(hosted_set, ctx, stats)
+            return stats
+
+
+def _embed_chapters(episodes: list[Episode], ctx: StageContext, stats: StageStats) -> None:
+    """review/62 §13.5: the chaptered MP3 step, after the M4A it is made from is current.
+
+    Slide art (step (d)) plugs in through ``art_for``; until then chapters carry no images.
+    """
+    from citypods.embedded_chapters import materialize_embedded_audio
+    from citypods.media import _probe_served_duration_secs
+
+    binary = getattr(ctx.ffmpeg, "binary", "ffmpeg")
+    es = materialize_embedded_audio(
+        episodes,
+        storage=ctx.storage,
+        ffmpeg_binary=binary,
+        kbps=ctx.max_kbps,
+        probe=lambda path: _probe_served_duration_secs(path, binary),
+        stop=ctx.stop,
+        max_per_run=ctx.embedded_chapters_per_run,
+    )
+    stats.bytes_written += es.bytes_written
+    stats.errors.extend(es.errors)
+    for status, count in es.gate.items():
+        stats.quality(f"embedded-gate:{status}", count)
+    for outcome in ("transcoded", "retagged", "current"):
+        if getattr(es, outcome):
+            stats.quality(f"embedded-mp3:{outcome}", getattr(es, outcome))
+    for reason, count in es.deferred.items():
+        stats.defer(f"embedded-{reason}", count)
 
 
 class TimelinePlanner(Protocol):

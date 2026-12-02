@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from html import escape
 
+from citypods import embedded_chapters as embedded
 from citypods.chapters import episode_public_chapters
 from citypods.durations import episode_served_duration_seconds, episode_source_duration_seconds
 from citypods.models import City, Episode
@@ -17,8 +18,9 @@ from citypods.stages import TRANSCRIPT_MIME  # single source for transcript MIME
 # audio bytes isn't possible.
 CHAPTERS_TYPE = "application/json+chapters"
 
-# enclosure length is intentionally 0: players re-check size at download time, and
-# a HEAD per episode would be prohibitively expensive at scale. See PLAN.md.
+# Fallback enclosure length when the byte size is unknown (a direct source we don't re-host):
+# players re-check size at download time, and a HEAD per episode would be prohibitively expensive
+# at scale. Hosted audio advertises the size recorded at upload (``audio_bytes``). See PLAN.md.
 ENCLOSURE_LENGTH = "0"
 
 # Human labels + display order for resource links (see LinksStage). Keys not listed here
@@ -174,7 +176,12 @@ def episode_resource_mentions_html(ep: Episode) -> str:
     return f"<p><strong>{escape(RESOURCE_MENTION_HEADING)}</strong></p><ul>{lis}</ul>"
 
 
-def episode_notes_html(ep: Episode, *, resource_links: bool = False) -> str:
+def episode_notes_html(
+    ep: Episode,
+    *,
+    resource_links: bool = False,
+    chapter_plan: list[embedded.PlanEntry] | None = None,
+) -> str:
     """Rich show-notes HTML (summary/description + a resource-link list) for
     ``content:encoded``. Returns "" when there's nothing richer than the plain ``<description>``
     (no summary, links, publication note, or confirmed-partial disclaimer), so those feeds stay
@@ -183,7 +190,10 @@ def episode_notes_html(ep: Episode, *, resource_links: bool = False) -> str:
     Body text: our own ``summary`` is plain text and is HTML-escaped; a provider ``description``
     is often already HTML (e.g. Granicus emits ``<p>...<a>``), so it's emitted raw. Everything
     lives inside a CDATA section in the template, so the only sequence we must neutralize is the
-    CDATA terminator ``]]>``."""
+    CDATA terminator ``]]>``.
+
+    ``chapter_plan`` (review/62 §13.3 item 3) adds the agenda-only ``H:MM:SS Title`` table of
+    contents of the MP3 being served, after the body text."""
     pairs = episode_resource_links(ep)
     is_partial = bool(ep.media_availability and ep.media_availability.is_confirmed_partial())
     admitted = [
@@ -192,8 +202,10 @@ def episode_notes_html(ep: Episode, *, resource_links: bool = False) -> str:
         if isinstance(row, dict) and row.get("admission") in {"admitted", "admitted_text_only"}
     ]
     mentions = episode_resource_mentions_html(ep) if resource_links else ""
+    toc = embedded.toc_html(chapter_plan) if chapter_plan else ""
     if (
-        not ep.summary
+        not toc
+        and not ep.summary
         and not pairs
         and not is_partial
         and not admitted
@@ -210,6 +222,8 @@ def episode_notes_html(ep: Episode, *, resource_links: bool = False) -> str:
         parts.append(f"<p>{escape(ep.summary)}</p>")
     elif ep.description:
         parts.append(ep.description)  # provider HTML, rendered as-is inside CDATA
+    if toc:
+        parts.append(toc)
     if pairs:
         lis = "".join(
             f'<li><a href="{escape(url)}">{escape(label)}</a></li>' for label, url in pairs
@@ -226,13 +240,23 @@ def episode_notes_html(ep: Episode, *, resource_links: bool = False) -> str:
 
 
 def chapters_json(
-    ep: Episode, *, include_generated: bool = False, include_reference_overlays: bool = False
+    ep: Episode,
+    *,
+    include_generated: bool = False,
+    include_reference_overlays: bool = False,
+    embedded_chapters: bool = False,
 ) -> str:
     """Render an episode's chapters as a Podcasting 2.0 chapters document (the JSON a
     ``<podcast:chapters>`` URL points to).
 
     Video slides (review/61) merge in as ``img`` on a matching agenda chapter or as extra
-    ``"toc": false`` entries; an episode without slides renders exactly as before."""
+    ``"toc": false`` entries; an episode without slides renders exactly as before.
+
+    With ``embedded_chapters`` (review/62 §13.5) an episode served as a chaptered MP3 renders the
+    plan embedded in that MP3 instead: titled agenda chapters only, same starts as the ID3."""
+    plan = embedded.served_plan(ep) if embedded_chapters else []
+    if plan:
+        return embedded.chapters_json(plan)
     public = sorted(
         episode_public_chapters(
             ep,
@@ -253,14 +277,22 @@ def chapters_json(
 
 
 def chapters_url(
-    city: City, ep: Episode, base_url: str, *, include_generated: bool = False
+    city: City,
+    ep: Episode,
+    base_url: str,
+    *,
+    include_generated: bool = False,
+    embedded_chapters: bool = False,
 ) -> str | None:
     """Public URL of an episode's chapters JSON sidecar, or None when it has no chapters.
     Hosted alongside the feed under ``docs/<slug>/chapters/<uid>.json`` (see run.py)."""
     if not ep.uid:
         return None
-    if not episode_public_chapters(ep, include_generated=include_generated) and not (
-        episode_served_slides(ep)
+    has_embedded = embedded_chapters and bool(embedded.served_plan(ep))
+    if (
+        not has_embedded
+        and not episode_public_chapters(ep, include_generated=include_generated)
+        and not episode_served_slides(ep)
     ):
         return None
     return f"{base_url.rstrip('/')}/{city.slug}/chapters/{ep.uid}.json"
@@ -304,6 +336,24 @@ def enclosure_url(episode: Episode, kind: str) -> str | None:
     return None
 
 
+def audio_enclosure(ep: Episode, *, embedded_chapters: bool = False) -> tuple[str, str, str] | None:
+    """``(url, type, length)`` of the audio feed's enclosure, or None to omit the episode.
+
+    With ``embedded_chapters`` an episode that has a chaptered MP3 serves it (review/62 §13.5);
+    otherwise the M4A or direct source as :func:`enclosure_url`. ``length`` is the recorded
+    byte size of the hosted object, or ``ENCLOSURE_LENGTH`` when unknown.
+    """
+    url = enclosure_url(ep, "audio")
+    if url is None:
+        return None
+    mp3 = ep.embedded_audio or {}
+    if embedded_chapters and embedded.served_plan(ep) and mp3.get("bytes"):
+        return str(mp3["url"]), embedded.MP3_CONTENT_TYPE, str(int(mp3["bytes"]))
+    hosted = bool(ep.hosted_audio_url) and url == ep.hosted_audio_url
+    size = ep.audio_bytes if hosted and isinstance(ep.audio_bytes, int) else None
+    return url, "audio/mp4", str(size) if size and size > 0 else ENCLOSURE_LENGTH
+
+
 def has_items(episodes: list[Episode], kind: str) -> bool:
     return any(enclosure_url(ep, kind) for ep in episodes)
 
@@ -334,11 +384,14 @@ def build_rss(
     meeting_pages: bool = True,
     include_generated_chapters: bool = False,
     resource_links: bool = False,
+    embedded_chapters: bool = False,
 ) -> str:
     """Render an iTunes RSS feed.
 
     ``kind`` is "audio" or "video". Episodes with no enclosure for that kind (see
-    :func:`enclosure_url`) are omitted.
+    :func:`enclosure_url`) are omitted. ``embedded_chapters`` serves the chaptered MP3, its
+    chapters JSON and its agenda TOC in the notes for episodes that have one (audio feed only:
+    the TOC's times are on the served audio clock).
     """
     if kind not in ("audio", "video"):
         raise ValueError(f"kind must be 'audio' or 'video', got {kind!r}")
@@ -350,19 +403,34 @@ def build_rss(
 
     items = []
     for ep in _ordered(episodes, city.max_episodes):
-        url = enclosure_url(ep, kind)
-        if url is None:
+        if kind == "audio":
+            enclosure = audio_enclosure(ep, embedded_chapters=embedded_chapters)
+        else:
+            video_url = enclosure_url(ep, kind)
+            enclosure = (video_url, mime, ENCLOSURE_LENGTH) if video_url else None
+        if enclosure is None:
             continue
+        plan = embedded.served_plan(ep) if embedded_chapters and kind == "audio" else []
+        toc = embedded.toc_text(plan)
         transcript = podcast_transcript(ep)
         items.append(
             {
                 "ep": ep,
                 "page_url": meeting_page_url(city, ep, base_url) if meeting_pages else None,
-                "enclosure_url": url,
+                "enclosure_url": enclosure[0],
+                "enclosure_type": enclosure[1],
+                "enclosure_length": enclosure[2],
+                "description": f"{ep.description}\n\n{toc}" if toc else ep.description,
                 "duration": enclosure_duration(ep, kind),
-                "notes_html": episode_notes_html(ep, resource_links=resource_links),
+                "notes_html": episode_notes_html(
+                    ep, resource_links=resource_links, chapter_plan=plan
+                ),
                 "chapters_url": chapters_url(
-                    city, ep, base_url, include_generated=include_generated_chapters
+                    city,
+                    ep,
+                    base_url,
+                    include_generated=include_generated_chapters,
+                    embedded_chapters=embedded_chapters and kind == "audio",
                 ),
                 "transcript_url": transcript[0] if transcript else None,
                 "transcript_mime": transcript[1] if transcript else None,
@@ -379,7 +447,6 @@ def build_rss(
         feed_url=f"{city_url}{kind}_feed.xml",
         city_url=city_url,
         artwork_url=artwork_url,
-        enclosure_length=ENCLOSURE_LENGTH,
     )
 
 

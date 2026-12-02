@@ -295,6 +295,10 @@ class Episode:
     # exact per-feed and per-city GB totals in the status dashboard without a storage round-trip.
     # Older records carry ``None`` until re-hosted; the dashboard shows "~estimated" in that case.
     audio_bytes: int | None = None
+    # review/62 §13.5 (GH#2859): the chaptered MP3 made from the hosted M4A once the episode's LLM
+    # chapter titles are finished (``citypods.embedded_chapters``): key, url, bytes, duration_ms,
+    # source_key (the M4A it came from), chapter_set and the stored chapter plan. Empty until then.
+    embedded_audio: dict = field(default_factory=dict)
 
     # --- v2 schema fields (INFRA-2, #143) -----------------------------------------------
     # SourceMedia registry: one entry per source file contributing to this episode's audio.

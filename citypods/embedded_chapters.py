@@ -1,0 +1,553 @@
+"""One chapter renderer for MP3 episodes: ID3, JSON sidecar and notes TOC (review/62 §13.3–13.5).
+
+GH#2859 step (c). Behind ``embedded_chapter_overlays_enabled`` (site config, default false).
+
+**Encode gate (§13.5).** An episode with provider chapters is eligible for the MP3 step only when
+the ``chapter-titles`` lane has *finished* it: every chapter carries a validated LLM short title of
+at most 45 characters for the episode's current ``chapters_hash``, agenda artifact, prompt and
+pipeline version. Pending, provider-fallback and otherwise untitled episodes keep their M4A.
+Provider titles are never embedded, and there is no timeout fallback.
+
+**One chapter list, three renderings.** :func:`build_plan` turns the gated titles (and slide art,
+when step (d) supplies it) into one list of entries in the §13.4 C4 layout. The MP3's ID3 tag,
+the ``<podcast:chapters>`` JSON and the agenda TOC in the episode notes are all rendered from
+that list, and the list itself is stored on the record (``audio.embedded.chapters``) when the MP3
+is uploaded, so the three always describe the file being served.
+
+**Artifacts.** The MP3 is transcoded once from the hosted M4A and stored under its own key
+(``<m4a key stem>-ch<chapter set>.mp3``). When the titles reset and finish again over the same
+audio, the MP3 gets one ID3 tag rewrite, no re-encode; until then the current MP3 keeps serving.
+The M4A stays referenced, so turning the flag off falls back to it.
+
+Hooks for later steps: ``art_for`` (step (d), slide art) supplies :class:`SlideArt` per episode;
+``max_per_run`` and the newest-first order meter the backfill (step (e)).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import tempfile
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from html import escape
+from pathlib import Path
+from typing import Any
+
+from citypods.id3_chapters import Id3Chapter, Id3Image, build_tag, replace_tag
+
+# Apple's chapter-title recommendation (§13.3 item 5). The `- s<n>` suffix may run past it.
+EMBED_TITLE_LIMIT = 45
+# Bump when the plan's layout or any rendering changes, so every MP3 is re-tagged once.
+RENDERER_VERSION = "1"
+MP3_CONTENT_TYPE = "audio/mpeg"
+# A slide starting this close to its agenda chapter's start is that chapter's own art (§13.4).
+SLIDE_MATCH_MS = 2000
+# Spotify reads description timestamps only when there are at least three (§13.3 item 3).
+MIN_TOC_ENTRIES = 3
+# A failed MP3 attempt for the same target is not retried for this long.
+RETRY_AFTER = timedelta(hours=24)
+
+GATE_FINISHED = "finished"
+GATE_PENDING = "pending"
+GATE_FALLBACK = "fallback"
+GATE_UNTITLED = "untitled"
+GATE_NO_AGENDA = "no_agenda"
+GATE_NOT_APPLICABLE = "not_applicable"
+
+
+# ---------------------------------------------------------------------------------------------
+# The encode gate
+# ---------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TitleGate:
+    """Whether an episode's chapters may be embedded, and with which short titles (by id)."""
+
+    status: str
+    reason: str = ""
+    titles: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def eligible(self) -> bool:
+        return self.status == GATE_FINISHED
+
+
+def _valid_short(entry: Any) -> str | None:
+    short = entry.get("short") if isinstance(entry, Mapping) else None
+    if not isinstance(short, str):
+        return None
+    short = " ".join(short.split())
+    return short if 0 < len(short) <= EMBED_TITLE_LIMIT else None
+
+
+def title_gate(ep: Any) -> TitleGate:
+    """The §13.5 gate for one episode.
+
+    ``not_applicable``: no provider chapters, so this lane never titles it; its behavior is
+    unchanged. ``no_agenda``: provider chapters but no agenda artifact, so the lane cannot title
+    it. ``pending``: titles not generated, in flight, or reset by a new agenda, chapter set,
+    prompt or pipeline version. ``fallback``: the lane finished but every model failed at least
+    one chapter (``provider_fallbacks``). ``untitled``: finished, but a chapter has no valid
+    short title (an abstention, or a short title over 45 characters). Only ``finished`` encodes.
+    """
+    from citypods.provider_chapter_titles import current_state
+    from citypods.stages import (
+        _chapter_title_rows,
+        _chapter_titles_current,
+        _chapter_titles_identity,
+    )
+
+    if not getattr(ep, "source_chapters", None):
+        return TitleGate(GATE_NOT_APPLICABLE)
+    chapters, ids = _chapter_title_rows(ep)
+    if not chapters:
+        return TitleGate(GATE_NOT_APPLICABLE)
+    if not (ep.links or {}).get("agenda_text_artifact_key"):
+        return TitleGate(GATE_NO_AGENDA)
+    state = current_state(ep)
+    if not state:
+        stored = getattr(ep, "provider_chapter_titles", None)
+        return TitleGate(GATE_PENDING, "reset" if stored else "not-started")
+    if not _chapter_titles_current(state, _chapter_titles_identity(ep, chapters, ids)):
+        return TitleGate(GATE_PENDING, "reset")
+    if state.get("status") != "completed":
+        return TitleGate(GATE_PENDING, "in-flight")
+    if state.get("provider_fallbacks"):
+        return TitleGate(GATE_FALLBACK, "provider-fallbacks")
+    titles: dict[str, str] = {}
+    stored_titles = state.get("titles") or {}
+    for cid in ids:
+        short = _valid_short(stored_titles.get(cid))
+        if short is None:
+            reason = "abstained" if cid in set(state.get("abstained") or ()) else "short-title"
+            return TitleGate(GATE_UNTITLED, reason)
+        titles[cid] = short
+    return TitleGate(GATE_FINISHED, titles=titles)
+
+
+# ---------------------------------------------------------------------------------------------
+# The chapter plan (§13.4 C4 layout)
+# ---------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SlideArt:
+    """One slide on the served clock, with its square art (step (d) supplies these)."""
+
+    start: float
+    end: float
+    url: str
+    data: bytes
+    mime: str = "image/jpeg"
+
+
+@dataclass(frozen=True)
+class PlanEntry:
+    element_id: str
+    start_ms: int
+    end_ms: int
+    title: str
+    toc: bool
+    img: str | None = None
+    img_sha: str | None = None
+
+    def to_dict(self) -> dict:
+        out = {
+            "id": self.element_id,
+            "start_ms": self.start_ms,
+            "end_ms": self.end_ms,
+            "title": self.title,
+            "toc": self.toc,
+        }
+        if self.img:
+            out["img"] = self.img
+            out["img_sha"] = self.img_sha
+        return out
+
+    @classmethod
+    def from_dict(cls, raw: Mapping[str, Any]) -> PlanEntry:
+        return cls(
+            element_id=str(raw["id"]),
+            start_ms=int(raw["start_ms"]),
+            end_ms=int(raw["end_ms"]),
+            title=str(raw["title"]),
+            toc=bool(raw.get("toc", True)),
+            img=raw.get("img") or None,
+            img_sha=raw.get("img_sha") or None,
+        )
+
+
+def build_plan(
+    ep: Any,
+    titles: Mapping[str, str],
+    duration_seconds: float,
+    slides: Sequence[SlideArt] = (),
+) -> list[PlanEntry]:
+    """Agenda chapters and nested slide entries, in start order.
+
+    - Agenda chapters start on whole seconds (the JSON's resolution, so the two agree); the first
+      starts at 0, and two chapters on the same second keep the first. Each runs to the next
+      agenda chapter's start, the last to the end of the audio, and all are in the CTOC.
+    - The slide showing at an agenda chapter's start is that chapter's art. Every later slide in
+      the chapter is a nested entry outside the CTOC, titled ``<agenda title> - s<n>`` with ``n``
+      from 2, ending at the next slide change or the chapter's end.
+    """
+    from citypods.stages import _chapter_title_rows
+
+    chapters, ids = _chapter_title_rows(ep)
+    duration_ms = int(round(float(duration_seconds) * 1000))
+    rows: list[tuple[int, str]] = []
+    for chapter, cid in sorted(
+        zip(chapters, ids, strict=True), key=lambda pair: float(pair[0].get("start") or 0)
+    ):
+        start_ms = 0 if not rows else int(round(float(chapter.get("start") or 0))) * 1000
+        if start_ms >= duration_ms or (rows and start_ms <= rows[-1][0]):
+            continue
+        rows.append((start_ms, titles[cid]))
+    if not rows:
+        return []
+    art = sorted(
+        (s for s in slides if s.data and s.url and s.end > s.start),
+        key=lambda s: s.start,
+    )
+    plan: list[PlanEntry] = []
+    for index, (start_ms, title) in enumerate(rows):
+        end_ms = rows[index + 1][0] if index + 1 < len(rows) else duration_ms
+        cover = None
+        nested: list[SlideArt] = []
+        for slide in art:
+            s_ms, e_ms = int(round(slide.start * 1000)), int(round(slide.end * 1000))
+            if s_ms <= start_ms + SLIDE_MATCH_MS and e_ms > start_ms:
+                cover = slide  # the latest slide on screen at the chapter's start
+            elif start_ms + SLIDE_MATCH_MS < s_ms < end_ms:
+                nested.append(slide)
+        element = f"ch{index}"
+        plan.append(
+            PlanEntry(
+                element,
+                start_ms,
+                end_ms,
+                title,
+                True,
+                cover.url if cover else None,
+                _sha(cover.data) if cover else None,
+            )
+        )
+        for n, slide in enumerate(nested, start=2):
+            s_ms = int(round(slide.start * 1000))
+            e_ms = int(round(nested[n - 1].start * 1000)) if n - 1 < len(nested) else end_ms
+            if e_ms <= s_ms:
+                continue
+            plan.append(
+                PlanEntry(
+                    f"{element}s{n}",
+                    s_ms,
+                    min(e_ms, end_ms),
+                    f"{title} - s{n}",
+                    False,
+                    slide.url,
+                    _sha(slide.data),
+                )
+            )
+    return plan
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def chapter_set_hash(plan: Sequence[PlanEntry]) -> str:
+    """Identity of a plan: the MP3's key suffix, and what decides a tag rewrite."""
+    payload = [RENDERER_VERSION, [entry.to_dict() for entry in plan]]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def id3_tag(plan: Sequence[PlanEntry], images: Mapping[str, SlideArt] | None = None) -> bytes:
+    """The ID3 tag for ``plan``. ``images`` maps an image sha to its art (APIC where present)."""
+    images = images or {}
+    return build_tag(
+        Id3Chapter(
+            element_id=entry.element_id,
+            start_ms=entry.start_ms,
+            end_ms=entry.end_ms,
+            title=entry.title,
+            image=(
+                Id3Image(images[entry.img_sha].data, images[entry.img_sha].mime)
+                if entry.img_sha in images
+                else None
+            ),
+            in_toc=entry.toc,
+        )
+        for entry in plan
+    )
+
+
+# ---------------------------------------------------------------------------------------------
+# Serving: the stored plan of the MP3 being served
+# ---------------------------------------------------------------------------------------------
+
+
+def served_plan(ep: Any) -> list[PlanEntry]:
+    """The chapter plan embedded in the episode's current MP3, or [] when it has none."""
+    embedded = getattr(ep, "embedded_audio", None) or {}
+    if not embedded.get("url") or not isinstance(embedded.get("chapters"), list):
+        return []
+    try:
+        return [PlanEntry.from_dict(raw) for raw in embedded["chapters"]]
+    except (KeyError, TypeError, ValueError):
+        return []
+
+
+def _seconds(ms: int) -> int | float:
+    return ms // 1000 if ms % 1000 == 0 else round(ms / 1000, 3)
+
+
+def chapters_json(plan: Sequence[PlanEntry]) -> str:
+    """The ``<podcast:chapters>`` document: agenda chapters only (no ``toc: false`` entries)."""
+    chapters = []
+    for entry in plan:
+        if not entry.toc:
+            continue
+        item: dict[str, Any] = {
+            "startTime": _seconds(entry.start_ms),
+            "endTime": _seconds(entry.end_ms),
+            "title": entry.title,
+        }
+        if entry.img:
+            item["img"] = entry.img
+        chapters.append(item)
+    return json.dumps({"version": "1.2.0", "chapters": chapters}, indent=2) + "\n"
+
+
+def _hms(ms: int) -> str:
+    hours, rem = divmod(ms // 1000, 3600)
+    minutes, seconds = divmod(rem, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}"
+
+
+def toc_lines(plan: Sequence[PlanEntry]) -> list[str]:
+    """``H:MM:SS Title`` per agenda chapter; never a slide entry. Empty below three chapters."""
+    lines = [f"{_hms(entry.start_ms)} {entry.title}" for entry in plan if entry.toc]
+    return lines if len(lines) >= MIN_TOC_ENTRIES else []
+
+
+def toc_html(plan: Sequence[PlanEntry]) -> str:
+    lines = toc_lines(plan)
+    if not lines:
+        return ""
+    return "<p><strong>Chapters</strong></p><p>" + "<br>".join(escape(x) for x in lines) + "</p>"
+
+
+def toc_text(plan: Sequence[PlanEntry]) -> str:
+    lines = toc_lines(plan)
+    return "Chapters:\n" + "\n".join(lines) if lines else ""
+
+
+# ---------------------------------------------------------------------------------------------
+# The MP3 step
+# ---------------------------------------------------------------------------------------------
+
+
+@dataclass
+class EmbedStats:
+    transcoded: int = 0
+    retagged: int = 0
+    current: int = 0
+    bytes_written: int = 0
+    gate: dict[str, int] = field(default_factory=dict)
+    deferred: dict[str, int] = field(default_factory=dict)
+    errors: list[str] = field(default_factory=list)
+
+    def defer(self, reason: str) -> None:
+        self.deferred[reason] = self.deferred.get(reason, 0) + 1
+
+
+def mp3_key(audio_key: str, chapter_set: str) -> str:
+    stem = audio_key[:-4] if audio_key.endswith(".m4a") else audio_key
+    return f"{stem}-ch{chapter_set}.mp3"
+
+
+def transcode_args(binary: str, src: Path, dest: Path, kbps: int) -> list[str]:
+    """M4A to MP3 with no metadata: the ID3 tag is written by :func:`id3_tag`, not ffmpeg."""
+    return [
+        binary,
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        str(src),
+        "-map",
+        "0:a:0",
+        "-map_metadata",
+        "-1",
+        "-map_chapters",
+        "-1",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        f"{kbps}k",
+        "-ac",
+        "1",
+        "-id3v2_version",
+        "0",
+        "-write_id3v1",
+        "0",
+        str(dest),
+    ]
+
+
+Runner = Callable[[list[str]], None]
+Prober = Callable[[Path], float | None]
+
+
+def _run(cmd: list[str]) -> None:
+    subprocess.run(cmd, check=True, capture_output=True, timeout=3 * 3600)
+
+
+def _recently_failed(embedded: Mapping[str, Any], target: str, now: datetime) -> bool:
+    failed = embedded.get("failed") or {}
+    if failed.get("target") != target:
+        return False
+    try:
+        return now - datetime.fromisoformat(str(failed.get("at"))) < RETRY_AFTER
+    except ValueError:
+        return False
+
+
+def materialize_embedded_audio(
+    episodes: Sequence[Any],
+    *,
+    storage: Any,
+    ffmpeg_binary: str,
+    kbps: int,
+    probe: Prober,
+    run: Runner = _run,
+    art_for: Callable[[Any], Sequence[SlideArt]] | None = None,
+    stop: Callable[[], bool] | None = None,
+    max_per_run: int | None = None,
+    now: datetime | None = None,
+) -> EmbedStats:
+    """Give each gated, hosted episode an MP3 whose ID3 chapters match its finished titles.
+
+    Newest first. An episode that is not eligible keeps whatever it serves today (its M4A, or an
+    MP3 already made from earlier titles). ``max_per_run`` counts uploads (transcodes and tag
+    rewrites), which is what the backfill meters.
+    """
+    stats = EmbedStats()
+    now = now or datetime.now(UTC)
+    uploads = 0
+    for ep in sorted(episodes, key=lambda e: e.published, reverse=True):
+        gate = title_gate(ep)
+        stats.gate[gate.status] = stats.gate.get(gate.status, 0) + 1
+        if not gate.eligible:
+            continue
+        if not ep.audio_key or not ep.hosted_audio_url or ep.materialize_error:
+            stats.defer("no-hosted-m4a")
+            continue
+        embedded = dict(getattr(ep, "embedded_audio", None) or {})
+        slides = list(art_for(ep)) if art_for is not None else []
+        same_audio = embedded.get("source_key") == ep.audio_key and bool(embedded.get("key"))
+        if same_audio:
+            plan = build_plan(ep, gate.titles, embedded["duration_ms"] / 1000, slides)
+            target = mp3_key(ep.audio_key, chapter_set_hash(plan))
+            if embedded.get("key") == target:
+                stats.current += 1
+                continue
+        else:
+            target = f"{ep.audio_key}#transcode"
+        if _recently_failed(embedded, target, now):
+            stats.defer("recent-failure")
+            continue
+        if max_per_run is not None and uploads >= max_per_run:
+            stats.defer("run-cap")
+            continue
+        if stop is not None and stop():
+            stats.defer("stop-signal")
+            continue
+        uploads += 1
+        label = ep.uid or ep.guid
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                audio = Path(tmp) / "audio.mp3"
+                if same_audio:
+                    if not storage.get_file(embedded["key"], audio):
+                        raise OSError(f"stored MP3 {embedded['key']} is missing")
+                    duration_ms = int(embedded["duration_ms"])
+                else:
+                    src = Path(tmp) / "audio.m4a"
+                    if not storage.get_file(ep.audio_key, src):
+                        raise OSError(f"hosted M4A {ep.audio_key} is missing")
+                    run(transcode_args(ffmpeg_binary, src, audio, kbps))
+                    probed = probe(audio)
+                    if not probed or probed <= 0:
+                        raise OSError("transcoded MP3 has no duration")
+                    duration_ms = int(round(probed * 1000))
+                    plan = build_plan(ep, gate.titles, duration_ms / 1000, slides)
+                if not plan:
+                    raise ValueError("no chapters to embed")
+                images = {_sha(s.data): s for s in slides}
+                out = Path(tmp) / "out.mp3"
+                out.write_bytes(replace_tag(audio.read_bytes(), id3_tag(plan, images)))
+                key = mp3_key(ep.audio_key, chapter_set_hash(plan))
+                url = storage.put_file(key, out, MP3_CONTENT_TYPE)
+                size = out.stat().st_size
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            embedded["failed"] = {"target": target, "at": now.isoformat(), "error": str(exc)[:300]}
+            ep.embedded_audio = embedded
+            stats.errors.append(f"{label}: embedded chapters: {exc}")
+            continue
+        ep.embedded_audio = {
+            "format": "mp3",
+            "key": key,
+            "url": url,
+            "bytes": size,
+            "duration_ms": duration_ms,
+            "source_key": ep.audio_key,
+            "chapter_set": chapter_set_hash(plan),
+            "renderer_version": RENDERER_VERSION,
+            "chapters": [entry.to_dict() for entry in plan],
+            "encoded_at": now.isoformat(),
+        }
+        stats.bytes_written += size
+        if same_audio:
+            stats.retagged += 1
+        else:
+            stats.transcoded += 1
+    return stats
+
+
+# ---------------------------------------------------------------------------------------------
+# Status (/admin/status)
+# ---------------------------------------------------------------------------------------------
+
+
+def status_counts(episodes: Sequence[Any]) -> dict:
+    """Gate states and MP3 coverage over the episodes the gate applies to."""
+    by_gate: dict[str, int] = {}
+    reasons: dict[str, int] = {}
+    on_mp3 = 0
+    awaiting_retag = 0
+    for ep in episodes:
+        gate = title_gate(ep)
+        if gate.status == GATE_NOT_APPLICABLE:
+            continue
+        by_gate[gate.status] = by_gate.get(gate.status, 0) + 1
+        if gate.reason:
+            key = f"{gate.status}:{gate.reason}"
+            reasons[key] = reasons.get(key, 0) + 1
+        if served_plan(ep):
+            on_mp3 += 1
+            if not gate.eligible:
+                awaiting_retag += 1
+    return {
+        "by_gate": dict(sorted(by_gate.items())),
+        "by_reason": dict(sorted(reasons.items())),
+        "on_mp3": on_mp3,
+        "mp3_awaiting_titles": awaiting_retag,
+    }
