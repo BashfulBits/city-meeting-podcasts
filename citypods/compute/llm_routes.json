@@ -802,7 +802,7 @@
       "rpm": 5,
       "rpd": 20,
       "tpm": 225000,
-      "hard_input_ceiling": 234437,
+      "hard_input_ceiling": 317565,
       "free": true,
       "observed_on": "2026-09-12",
       "observed_burst": 1,
