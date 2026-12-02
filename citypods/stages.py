@@ -1099,7 +1099,15 @@ def stage_is_dirty(
     judging_config: Mapping[str, Any] | None = None,
     judge_audit_rows: Mapping[str, Any] | None = None,
     tag_llm_enabled: bool = False,
+    embedded_chapters_enabled: bool = False,
 ) -> bool:
+    # review/62 §13.5: the MP3 step runs inside the audio stage, whose marker covers only the
+    # M4A. Finished (or reset) titles must re-admit an episode whose M4A is already current.
+    if stage.name == "audio" and embedded_chapters_enabled:
+        from citypods.embedded_chapters import episode_needs_embedded_audio
+
+        if episode_needs_embedded_audio(ep):
+            return True
     # review/53: the judge stage's state is its candidates' judgments, not an input fingerprint.
     # A completion marker would stop it after one visit and strand every in-flight answer, so it
     # is dirty exactly while an answer is pending or a judgment is missing (no transcript read).
@@ -3983,11 +3991,13 @@ class AudioStage:
                 defer_samples=list(ms.defer_samples),
             )
             if ctx.embedded_chapter_overlays_enabled:
-                _embed_chapters(hosted_set, ctx, stats)
+                _embed_chapters(city, hosted_set, ctx, stats)
             return stats
 
 
-def _embed_chapters(episodes: list[Episode], ctx: StageContext, stats: StageStats) -> None:
+def _embed_chapters(
+    city: City, episodes: list[Episode], ctx: StageContext, stats: StageStats
+) -> None:
     """review/62 §13.5: the chaptered MP3 step, after the M4A it is made from is current.
 
     Slide art (step (d)) plugs in through ``art_for``; until then chapters carry no images.
@@ -4011,6 +4021,11 @@ def _embed_chapters(episodes: list[Episode], ctx: StageContext, stats: StageStat
         )
         return ep.audio_spec_hash == spec or (ep.audio_spec_hash == "legacy" and not profiled)
 
+    def present(key: str) -> bool:
+        if ctx.hosted_keys_cache is not None:
+            return ctx.hosted_keys_cache.present(city, ctx.storage, key)
+        return bool(ctx.storage.exists(key))
+
     es = materialize_embedded_audio(
         episodes,
         storage=ctx.storage,
@@ -4020,6 +4035,7 @@ def _embed_chapters(episodes: list[Episode], ctx: StageContext, stats: StageStat
         stop=ctx.stop,
         reserve=ctx.reserve_embedded_chapters_upload,
         m4a_current=m4a_current,
+        present=present,
     )
     stats.bytes_written += es.bytes_written
     stats.errors.extend(es.errors)

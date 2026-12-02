@@ -427,6 +427,28 @@ def _recently_failed(embedded: Mapping[str, Any], target: str, now: datetime) ->
         return False
 
 
+def episode_needs_embedded_audio(ep: Any) -> bool:
+    """Whether the MP3 step has work for this episode: finished titles, no MP3 matching them.
+
+    The audio stage's own completion marker only covers the M4A, so a run that skips clean
+    episodes would never admit one whose titles finished (or were reset) after its M4A was made.
+    A recent failure still counts: the step itself defers it, which costs nothing.
+    """
+    gate = title_gate(ep)
+    if not gate.eligible or not getattr(ep, "audio_key", None):
+        return False
+    embedded = dict(getattr(ep, "embedded_audio", None) or {})
+    if embedded.get("source_key") != ep.audio_key or not embedded.get("key"):
+        return True
+    try:
+        duration = float(embedded["duration_ms"]) / 1000
+    except (KeyError, TypeError, ValueError):
+        return True
+    # Slide art (step (d)) is not yet an input; when it is, the plan here must include it.
+    plan = build_plan(ep, gate.titles, duration, [])
+    return embedded.get("key") != mp3_key(ep.audio_key, chapter_set_hash(plan))
+
+
 def materialize_embedded_audio(
     episodes: Sequence[Any],
     *,
@@ -440,6 +462,7 @@ def materialize_embedded_audio(
     reserve: Callable[[], bool] | None = None,
     max_per_run: int | None = None,
     m4a_current: Callable[[Any], bool] | None = None,
+    present: Callable[[str], bool] | None = None,
     now: datetime | None = None,
 ) -> EmbedStats:
     """Give each gated, hosted episode an MP3 whose ID3 chapters match its finished titles.
@@ -449,6 +472,8 @@ def materialize_embedded_audio(
     rewrites) are what the backfill meters: ``reserve`` takes one from a run-wide budget, and
     ``max_per_run`` is a per-call cap for callers without one. ``m4a_current`` rejects an M4A
     left over from an older recipe, whose clock the current chapters may not match.
+    ``present`` checks that a recorded MP3 still exists in storage; one that has gone missing is
+    not current and is made again from the M4A.
     """
     stats = EmbedStats()
     now = now or datetime.now(UTC)
@@ -470,7 +495,7 @@ def materialize_embedded_audio(
         if same_audio:
             plan = build_plan(ep, gate.titles, embedded["duration_ms"] / 1000, slides)
             target = mp3_key(ep.audio_key, chapter_set_hash(plan))
-            if embedded.get("key") == target:
+            if embedded.get("key") == target and (present is None or present(target)):
                 stats.current += 1
                 continue
         else:

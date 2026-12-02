@@ -448,6 +448,7 @@ class SourcePipeline:
                     judging_config=self.ctx.judging_config,
                     judge_audit_rows=self.ctx.judge_audit_rows,
                     tag_llm_enabled=bool(self.ctx.tag_backend),
+                    embedded_chapters_enabled=self.ctx.embedded_chapter_overlays_enabled,
                 ):
                     result.append((uid, f"{stage.name}_incomplete"))
         return result

@@ -558,7 +558,37 @@ def test_the_upload_cap_is_shared_across_stage_calls(tmp_path):
     module.materialize_embedded_audio = fake
     try:
         for ep in eps:
-            _embed_chapters([ep], ctx, StageStats("audio"))
+            _embed_chapters(_city(), [ep], ctx, StageStats("audio"))
     finally:
         module.materialize_embedded_audio = original
     assert calls == [True, False]
+
+
+def test_a_missing_mp3_with_unchanged_titles_is_not_current(tmp_path):
+    ep = _finish(_episode())
+    storage = _storage(tmp_path, ep)
+    runner = _Runner()
+    _materialize(storage, [ep], runner)
+    key = ep.embedded_audio["key"]
+    storage._path(key).unlink()
+    stats = _materialize(storage, [ep], runner, present=storage.exists)
+    assert stats.current == 0 and stats.transcoded == 1 and runner.calls == 2
+    assert ep.embedded_audio["key"] == key and storage._path(key).exists()
+
+
+def test_finished_titles_make_the_audio_stage_dirty(tmp_path):
+    from citypods.stages import AudioStage, stage_is_dirty
+
+    stage, city = AudioStage(), _city()
+    pending = _episode()
+    assert not ec.episode_needs_embedded_audio(pending)
+    ep = _finish(_episode())
+    assert ec.episode_needs_embedded_audio(ep)
+    assert stage_is_dirty(stage, ep, city, embedded_chapters_enabled=True)
+
+    _materialize(_storage(tmp_path, ep), [ep], _Runner())
+    assert not ec.episode_needs_embedded_audio(ep)
+    # A title reset that finishes again needs a tag rewrite, so the stage is dirty again.
+    _finish(ep, ["Paving contract", SHORT[1], SHORT[2]])
+    assert ec.episode_needs_embedded_audio(ep)
+    assert stage_is_dirty(stage, ep, city, embedded_chapters_enabled=True)
