@@ -899,11 +899,11 @@ Apple Podcasts and Pocket Casts iOS behave as they do with C1.
 - Apple catalog behavior for the JSON (needs a catalog-listed show or the Overcast developer's
   answer); it only decides the per-feed slide opt-in.
 
-**Order.** (a) `titles-v2` on dev; (b) the renderer behind `embedded_chapter_overlays_enabled`
+**Order** (superseded by §13.5)**.** (a) `titles-v2` on dev; (b) the renderer behind `embedded_chapter_overlays_enabled`
 (ID3, JSON, description); (c) the slide-art pipeline; (d) the C2 iOS test (done, §13.4); (e) MP3 re-encode
 backfill with orphan GC and the sync audit (§13.1 item 5); (f) enable.
 
-### 13.4 Slide-entry layout test: C1–C4 (2026-12-02)
+### 13.4 Slide-entry layout test: C1–C4 (2026-12-01)
 
 Test feed on a throwaway Worker (deleted after the results), five 90-second MP3 episodes. Each has
 three agenda chapters and six numbered, time-stamped slides, all as ID3 CHAP frames with images;
@@ -940,3 +940,45 @@ item instead of blank or index-numbered entries. The 45-character limit applies 
 the suffix may run past it. The C2 check in §13.3's remaining checks and order is done. The sync
 audit (§13.1 item 8) compares slide entries by start time, image and this title rule, and also
 checks that each agenda chapter's end equals the next agenda chapter's start.
+
+### 13.5 LLM-titles-only gate, encode phasing and slide fill (2026-12-01)
+
+Maintainer decisions, 2026-12-01. They amend §13.3 items 5–6 and its order.
+
+**Only LLM titles are embedded.** Provider titles are never written into the MP3's chapters, the
+JSON sidecar or the description timestamps. LLM short titles are better, and they are the only ones
+checked against the 45-character limit.
+
+**Encode gate.** An episode becomes eligible for the MP3 step only when the `chapter-titles` lane has
+**finished** it: every chapter carries a validated LLM short title (at most 45 characters) for the
+episode's current chapter set (`chapters_hash`), agenda artifact and prompt version.
+- **Pending.** Titles not yet generated (queued, running, retrying): the episode keeps its current
+  M4A and the MP3 step does not run. There is no timeout that falls back to provider titles.
+- **Provider fallback.** Any chapter that every model in the chain failed (`provider_fallbacks`)
+  blocks the episode. It stays on its current M4A, is counted on the status page, and is retried when
+  the chain, prompt or agenda changes. It is never encoded with a provider title.
+- **Invalidated.** A reset (new agenda artifact, chapter change, prompt or pipeline version change,
+  §12.2) makes the episode pending again. An episode already on MP3 keeps serving its current file
+  until the new titles finish, then gets one ID3 tag rewrite (no audio re-encode).
+- **Scope.** The gate applies to episodes with provider chapters, the only ones this lane titles.
+  Episodes whose chapters come from another source keep their current behavior until that source
+  is held to the same short-title rule; this section does not change them.
+
+**Why gate instead of rewrite later.** Changing chapter titles in an MP3 only rewrites the ID3 tag,
+but it still produces a new file, a new storage key, a full re-upload and an orphan for GC. Waiting
+for the titles means each episode is uploaded once.
+
+**Order (replaces §13.3's).** (a) `titles-v2` evaluation and the chain re-freeze (§14);
+(b) **title generation on** (`provider_chapter_titles_enabled`), serving still off, so the lane
+titles existing episodes; (c) the one chapter renderer (ID3 in the C4/§13.4 layout, titled-only
+JSON, agenda-only description timestamps) behind `embedded_chapter_overlays_enabled`, with the
+encode gate above; (d) the slide-art pipeline; (e) MP3 backfill of gated episodes, newest first,
+with orphan GC and the sync audit; (f) enable serving.
+
+**Slide fill (amends §13.3 item 6).** The square canvas is filled from the slide's own edges, not a
+fixed background: sample the top and bottom rows separately, and when each is close to one colour,
+fill the space above with the top colour and below with the bottom colour, so the slide appears to
+continue. When an edge is not uniform (photos, gradients, a camera view of the room), fall back to a
+blurred, stretched copy of the slide behind it, and to a neutral dark fill if that also fails. The
+result is still opaque JPEG at about 1400 px. Tests cover a solid slide, a two-tone slide and a
+photographic one.
