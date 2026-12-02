@@ -1,0 +1,72 @@
+{
+ "date": "2026-12-01",
+ "note": "review/62 \u00a714.6: one variant-d call (first dev meeting, 10 chapters, titles-v1) per route with the reasoning control the chapter-titles lane declares; route_errors trimmed",
+ "probes": [
+  {
+   "route": "kilo_nemotron_3_5_super_vl_free",
+   "params": {
+    "reasoning_effort": "none"
+   },
+   "call": {
+    "answered": true,
+    "route_id": "kilo_nemotron_3_5_super_vl_free",
+    "upstream_model": "nvidia/nemotron-3.5-super-vl:free",
+    "prompt_tokens": 8517,
+    "completion_tokens": 1111,
+    "seconds": 12.5,
+    "route_errors": [],
+    "error": null,
+    "diagnostic": null
+   },
+   "summary": {
+    "chapters": 10,
+    "route_failures": 0,
+    "invalid": 0,
+    "unparseable": 0,
+    "valid_rate": 1.0,
+    "clean_rate": 0.8,
+    "item_match_rate": 0.8,
+    "evidence_unverified_rate": 0.0,
+    "invented_outcome_rate": 0.0,
+    "clipped_rate": 0.0,
+    "short_overlong_rate": 0.0,
+    "standard_overlong_rate": 0.2,
+    "unchanged_rate": 0.2,
+    "acronym_rate": 0.1
+   }
+  },
+  {
+   "route": "orcarouter_zai_glm_5_3_flash_free",
+   "params": {
+    "reasoning_effort": "low"
+   },
+   "call": {
+    "answered": true,
+    "route_id": "orcarouter_zai_glm_5_3_flash_free",
+    "upstream_model": "z-ai/glm-5.3-flash-free",
+    "prompt_tokens": 7159,
+    "completion_tokens": 794,
+    "seconds": 5.3,
+    "route_errors": [],
+    "error": null,
+    "diagnostic": null
+   },
+   "summary": {
+    "chapters": 10,
+    "route_failures": 0,
+    "invalid": 0,
+    "unparseable": 0,
+    "valid_rate": 1.0,
+    "clean_rate": 0.9,
+    "item_match_rate": 0.9,
+    "evidence_unverified_rate": 0.0,
+    "invented_outcome_rate": 0.0,
+    "clipped_rate": 0.0,
+    "short_overlong_rate": 0.1,
+    "standard_overlong_rate": 0.1,
+    "unchanged_rate": 0.3,
+    "acronym_rate": 0.1
+   }
+  }
+ ]
+}

@@ -22,8 +22,10 @@ production state, routes or pipeline versions. Design and results: [review/62](.
 - **d** — one call per meeting with the full numbered agenda and all set chapters of that meeting.
 - **e** — (d) plus each chapter's first backup document where one exists (supplement meetings only).
 
-Every call returns `short_title` (≤35) and `standard_title` (≤65) together, plus the matched
-lines and a verbatim evidence quote.
+Every call returns `short_title` (≤35 in `titles-v1`; ≤40 and ≤5 words in `titles-v2`) and
+`standard_title` (≤65) together, plus the matched lines and a verbatim evidence quote. The short
+title is what podcast apps show (ID3, the identical JSON sidecar and description timestamps; at most
+45 characters); the standard title is for the website and meeting page (review/62 §14.1).
 
 ## Commands
 
@@ -36,7 +38,21 @@ python scripts/eval_chapter_titles.py score evals/chapter-titles/results/*.json
 python scripts/eval_chapter_titles.py export-round --name r1 evals/chapter-titles/results/*.json
 python scripts/eval_chapter_titles.py compose-chain evals/chapter-titles/results/d-particle-ai-particle-1.json ...
 PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py chain --split test
+# Prompt comparison (dev only): --prompt picks a SYSTEM_PROMPTS / DRAFT_PROMPTS key, --tag prefixes
+# the checkpoint and result file so a repeat of the same prompt does not overwrite the first run.
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant d --model openrouter/nvidia/nemotron-3.5-super-vl:free --prompt titles-v2
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant d --model openrouter/nvidia/nemotron-3.5-super-vl:free --tag repeat
+# Absolute rubric (review/62 §14.2), no calls:
+python scripts/eval_chapter_titles.py rubric --surface app evals/chapter-titles/results/d-*.json
+python scripts/eval_chapter_titles.py rubric-chain FIRST.json SECOND.json
+python scripts/eval_chapter_titles.py rubric-round --surface page r1 r2
 ```
+
+`rubric` scores the title that would be served on one surface (`app`, the primary one: short, ≤45
+characters, more than five words only a soft flag; `page`: standard, ≤75), 0–5, from `citypods/chapter_title_rubric.py`. `rubric-chain`
+composes a chain with production's run-time checks, including the locator cross-check.
+`rubric-round` measures how often the rubric agrees with a ranking round's order. The consolidated
+`titles-v2` comparison is `results/titles-v2-summary.json`.
 
 ## Frozen design
 

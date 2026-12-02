@@ -1,0 +1,898 @@
+{
+ "generated": "2026-12-01",
+ "issue": "GH#2859",
+ "doc": "review/62 §14",
+ "note": "Dev split only (148 chapters). app = short title, the primary surface: 45 characters hard, more than five words a soft flag (review/62 §13.3). page = standard title, 75 characters. Re-score with score, rubric, rubric-chain, rubric-round; no calls.",
+ "score": [
+  {
+   "run": "d-particle-ai-particle-1.json",
+   "chapters": 148,
+   "route_failures": 0,
+   "invalid": 0,
+   "unparseable": 0,
+   "valid_rate": 1.0,
+   "clean_rate": 0.98,
+   "item_match_rate": 0.98,
+   "evidence_unverified_rate": 0.0,
+   "invented_outcome_rate": 0.0,
+   "clipped_rate": 0.0,
+   "short_overlong_rate": 0.0,
+   "standard_overlong_rate": 0.0,
+   "unchanged_rate": 0.108,
+   "acronym_rate": 0.074
+  },
+  {
+   "run": "d-z-ai-glm-5-3-flash.json",
+   "chapters": 148,
+   "route_failures": 0,
+   "invalid": 0,
+   "unparseable": 0,
+   "valid_rate": 1.0,
+   "clean_rate": 0.973,
+   "item_match_rate": 0.973,
+   "evidence_unverified_rate": 0.007,
+   "invented_outcome_rate": 0.0,
+   "clipped_rate": 0.0,
+   "short_overlong_rate": 0.0,
+   "standard_overlong_rate": 0.027,
+   "unchanged_rate": 0.101,
+   "acronym_rate": 0.108
+  },
+  {
+   "run": "orcarouter-d-zai-glm-5-3-flash.json",
+   "chapters": 148,
+   "route_failures": 0,
+   "invalid": 0,
+   "unparseable": 0,
+   "valid_rate": 1.0,
+   "clean_rate": 0.98,
+   "item_match_rate": 0.98,
+   "evidence_unverified_rate": 0.0,
+   "invented_outcome_rate": 0.0,
+   "clipped_rate": 0.0,
+   "short_overlong_rate": 0.0,
+   "standard_overlong_rate": 0.047,
+   "unchanged_rate": 0.101,
+   "acronym_rate": 0.088
+  },
+  {
+   "run": "orcarouter-d-zai-glm-5-3-flash-titles-v2.json",
+   "chapters": 148,
+   "route_failures": 0,
+   "invalid": 0,
+   "unparseable": 0,
+   "valid_rate": 1.0,
+   "clean_rate": 0.939,
+   "item_match_rate": 0.939,
+   "evidence_unverified_rate": 0.0,
+   "invented_outcome_rate": 0.0,
+   "clipped_rate": 0.0,
+   "short_overlong_rate": 0.0,
+   "standard_overlong_rate": 0.142,
+   "unchanged_rate": 0.095,
+   "acronym_rate": 0.108
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free.json",
+   "chapters": 148,
+   "route_failures": 0,
+   "invalid": 0,
+   "unparseable": 0,
+   "valid_rate": 1.0,
+   "clean_rate": 0.885,
+   "item_match_rate": 0.885,
+   "evidence_unverified_rate": 0.034,
+   "invented_outcome_rate": 0.0,
+   "clipped_rate": 0.0,
+   "short_overlong_rate": 0.054,
+   "standard_overlong_rate": 0.223,
+   "unchanged_rate": 0.101,
+   "acronym_rate": 0.061
+  },
+  {
+   "run": "repeat-d-openrouter-nvidia-nemotron-3-5-super-vl-free.json",
+   "chapters": 148,
+   "route_failures": 0,
+   "invalid": 3,
+   "unparseable": 0,
+   "valid_rate": 0.98,
+   "clean_rate": 0.878,
+   "item_match_rate": 0.897,
+   "evidence_unverified_rate": 0.014,
+   "invented_outcome_rate": 0.0,
+   "clipped_rate": 0.0,
+   "short_overlong_rate": 0.083,
+   "standard_overlong_rate": 0.241,
+   "unchanged_rate": 0.103,
+   "acronym_rate": 0.048
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2a.json",
+   "chapters": 148,
+   "route_failures": 0,
+   "invalid": 0,
+   "unparseable": 0,
+   "valid_rate": 1.0,
+   "clean_rate": 0.872,
+   "item_match_rate": 0.872,
+   "evidence_unverified_rate": 0.041,
+   "invented_outcome_rate": 0.0,
+   "clipped_rate": 0.0,
+   "short_overlong_rate": 0.115,
+   "standard_overlong_rate": 0.236,
+   "unchanged_rate": 0.081,
+   "acronym_rate": 0.041
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2.json",
+   "chapters": 148,
+   "route_failures": 0,
+   "invalid": 8,
+   "unparseable": 0,
+   "valid_rate": 0.946,
+   "clean_rate": 0.811,
+   "item_match_rate": 0.857,
+   "evidence_unverified_rate": 0.021,
+   "invented_outcome_rate": 0.0,
+   "clipped_rate": 0.007,
+   "short_overlong_rate": 0.057,
+   "standard_overlong_rate": 0.071,
+   "unchanged_rate": 0.1,
+   "acronym_rate": 0.057
+  }
+ ],
+ "rubric": [
+  {
+   "run": "d-particle-ai-particle-1.json",
+   "surface": "app",
+   "chapters": 148,
+   "mean_score": 4.676,
+   "full_marks": 0.804,
+   "grounded": 0.98,
+   "specific": 0.966,
+   "detailed": 0.899,
+   "readable": 0.912,
+   "fits": 1.0,
+   "over_five_words": 0.081,
+   "provider_served": 0.041,
+   "median_chars": 27,
+   "median_words": 4,
+   "issues": {
+    "unexplained_acronym": 10,
+    "position_only": 2,
+    "boilerplate_lead": 1
+   }
+  },
+  {
+   "run": "d-z-ai-glm-5-3-flash.json",
+   "surface": "app",
+   "chapters": 148,
+   "mean_score": 4.669,
+   "full_marks": 0.797,
+   "grounded": 0.98,
+   "specific": 0.973,
+   "detailed": 0.912,
+   "readable": 0.892,
+   "fits": 0.993,
+   "over_five_words": 0.068,
+   "provider_served": 0.041,
+   "median_chars": 24,
+   "median_words": 4,
+   "issues": {
+    "unexplained_acronym": 13,
+    "position_only": 2,
+    "boilerplate_lead": 1,
+    "outline_marker": 1,
+    "legal_residue": 1
+   }
+  },
+  {
+   "run": "orcarouter-d-zai-glm-5-3-flash.json",
+   "surface": "app",
+   "chapters": 148,
+   "mean_score": 4.669,
+   "full_marks": 0.797,
+   "grounded": 0.98,
+   "specific": 0.966,
+   "detailed": 0.899,
+   "readable": 0.905,
+   "fits": 1.0,
+   "over_five_words": 0.02,
+   "provider_served": 0.041,
+   "median_chars": 23,
+   "median_words": 3,
+   "issues": {
+    "unexplained_acronym": 11,
+    "position_only": 2,
+    "boilerplate_lead": 1
+   }
+  },
+  {
+   "run": "orcarouter-d-zai-glm-5-3-flash-titles-v2.json",
+   "surface": "app",
+   "chapters": 148,
+   "mean_score": 4.52,
+   "full_marks": 0.811,
+   "grounded": 0.939,
+   "specific": 0.966,
+   "detailed": 0.872,
+   "readable": 0.939,
+   "fits": 1.0,
+   "over_five_words": 0.047,
+   "provider_served": 0.027,
+   "median_chars": 27,
+   "median_words": 4,
+   "issues": {
+    "unexplained_acronym": 6,
+    "position_only": 2,
+    "boilerplate_lead": 1
+   }
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free.json",
+   "surface": "app",
+   "chapters": 148,
+   "mean_score": 4.351,
+   "full_marks": 0.716,
+   "grounded": 0.926,
+   "specific": 0.946,
+   "detailed": 0.872,
+   "readable": 0.892,
+   "fits": 0.932,
+   "over_five_words": 0.169,
+   "provider_served": 0.068,
+   "median_chars": 28,
+   "median_words": 4,
+   "issues": {
+    "unexplained_acronym": 11,
+    "outline_marker": 3,
+    "legal_residue": 3,
+    "position_only": 2,
+    "boilerplate_lead": 2
+   }
+  },
+  {
+   "run": "repeat-d-openrouter-nvidia-nemotron-3-5-super-vl-free.json",
+   "surface": "app",
+   "chapters": 148,
+   "mean_score": 4.291,
+   "full_marks": 0.676,
+   "grounded": 0.919,
+   "specific": 0.926,
+   "detailed": 0.851,
+   "readable": 0.919,
+   "fits": 0.905,
+   "over_five_words": 0.243,
+   "provider_served": 0.074,
+   "median_chars": 27,
+   "median_words": 4,
+   "issues": {
+    "unexplained_acronym": 6,
+    "outline_marker": 5,
+    "legal_residue": 2,
+    "position_only": 2,
+    "all_caps": 1
+   }
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2a.json",
+   "surface": "app",
+   "chapters": 148,
+   "mean_score": 4.257,
+   "full_marks": 0.676,
+   "grounded": 0.912,
+   "specific": 0.912,
+   "detailed": 0.858,
+   "readable": 0.912,
+   "fits": 0.858,
+   "over_five_words": 0.189,
+   "provider_served": 0.061,
+   "median_chars": 30,
+   "median_words": 4,
+   "issues": {
+    "unexplained_acronym": 10,
+    "outline_marker": 4,
+    "legal_residue": 4,
+    "position_only": 2,
+    "boilerplate_lead": 1
+   }
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2.json",
+   "surface": "app",
+   "chapters": 148,
+   "mean_score": 4.196,
+   "full_marks": 0.662,
+   "grounded": 0.926,
+   "specific": 0.899,
+   "detailed": 0.831,
+   "readable": 0.851,
+   "fits": 0.885,
+   "over_five_words": 0.189,
+   "provider_served": 0.135,
+   "median_chars": 24,
+   "median_words": 4,
+   "issues": {
+    "unexplained_acronym": 12,
+    "outline_marker": 10,
+    "legal_residue": 9,
+    "position_only": 7,
+    "boilerplate_lead": 1
+   }
+  },
+  {
+   "run": "d-particle-ai-particle-1.json",
+   "surface": "page",
+   "chapters": 148,
+   "mean_score": 4.709,
+   "full_marks": 0.824,
+   "grounded": 0.98,
+   "specific": 0.98,
+   "detailed": 0.912,
+   "readable": 0.919,
+   "fits": 1.0,
+   "over_five_words": 0.0,
+   "provider_served": 0.041,
+   "median_chars": 44,
+   "median_words": 6,
+   "issues": {
+    "unexplained_acronym": 8,
+    "boilerplate_lead": 2,
+    "position_only": 2
+   }
+  },
+  {
+   "run": "d-z-ai-glm-5-3-flash.json",
+   "surface": "page",
+   "chapters": 148,
+   "mean_score": 4.635,
+   "full_marks": 0.764,
+   "grounded": 0.98,
+   "specific": 0.973,
+   "detailed": 0.919,
+   "readable": 0.878,
+   "fits": 0.966,
+   "over_five_words": 0.0,
+   "provider_served": 0.041,
+   "median_chars": 46,
+   "median_words": 7,
+   "issues": {
+    "unexplained_acronym": 13,
+    "boilerplate_lead": 3,
+    "position_only": 2,
+    "outline_marker": 1,
+    "legal_residue": 1
+   }
+  },
+  {
+   "run": "orcarouter-d-zai-glm-5-3-flash.json",
+   "surface": "page",
+   "chapters": 148,
+   "mean_score": 4.635,
+   "full_marks": 0.764,
+   "grounded": 0.98,
+   "specific": 0.973,
+   "detailed": 0.919,
+   "readable": 0.892,
+   "fits": 0.953,
+   "over_five_words": 0.0,
+   "provider_served": 0.041,
+   "median_chars": 45,
+   "median_words": 6,
+   "issues": {
+    "unexplained_acronym": 11,
+    "boilerplate_lead": 3,
+    "position_only": 2
+   }
+  },
+  {
+   "run": "orcarouter-d-zai-glm-5-3-flash-titles-v2.json",
+   "surface": "page",
+   "chapters": 148,
+   "mean_score": 4.324,
+   "full_marks": 0.628,
+   "grounded": 0.939,
+   "specific": 0.973,
+   "detailed": 0.885,
+   "readable": 0.831,
+   "fits": 0.858,
+   "over_five_words": 0.0,
+   "provider_served": 0.027,
+   "median_chars": 57,
+   "median_words": 8,
+   "issues": {
+    "unexplained_acronym": 15,
+    "boilerplate_lead": 10,
+    "position_only": 2
+   }
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free.json",
+   "surface": "page",
+   "chapters": 148,
+   "mean_score": 4.223,
+   "full_marks": 0.615,
+   "grounded": 0.926,
+   "specific": 0.959,
+   "detailed": 0.878,
+   "readable": 0.899,
+   "fits": 0.784,
+   "over_five_words": 0.0,
+   "provider_served": 0.068,
+   "median_chars": 47,
+   "median_words": 7,
+   "issues": {
+    "unexplained_acronym": 6,
+    "boilerplate_lead": 6,
+    "outline_marker": 3,
+    "legal_residue": 3,
+    "position_only": 2
+   }
+  },
+  {
+   "run": "repeat-d-openrouter-nvidia-nemotron-3-5-super-vl-free.json",
+   "surface": "page",
+   "chapters": 148,
+   "mean_score": 4.122,
+   "full_marks": 0.52,
+   "grounded": 0.919,
+   "specific": 0.953,
+   "detailed": 0.878,
+   "readable": 0.838,
+   "fits": 0.75,
+   "over_five_words": 0.0,
+   "provider_served": 0.074,
+   "median_chars": 51,
+   "median_words": 8,
+   "issues": {
+    "boilerplate_lead": 14,
+    "unexplained_acronym": 7,
+    "outline_marker": 5,
+    "legal_residue": 2,
+    "position_only": 2,
+    "all_caps": 1
+   }
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2a.json",
+   "surface": "page",
+   "chapters": 148,
+   "mean_score": 4.155,
+   "full_marks": 0.581,
+   "grounded": 0.912,
+   "specific": 0.953,
+   "detailed": 0.878,
+   "readable": 0.899,
+   "fits": 0.743,
+   "over_five_words": 0.0,
+   "provider_served": 0.061,
+   "median_chars": 48,
+   "median_words": 7,
+   "issues": {
+    "unexplained_acronym": 9,
+    "boilerplate_lead": 4,
+    "outline_marker": 4,
+    "legal_residue": 4,
+    "position_only": 2
+   }
+  },
+  {
+   "run": "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2.json",
+   "surface": "page",
+   "chapters": 148,
+   "mean_score": 4.169,
+   "full_marks": 0.635,
+   "grounded": 0.926,
+   "specific": 0.905,
+   "detailed": 0.851,
+   "readable": 0.797,
+   "fits": 0.872,
+   "over_five_words": 0.0,
+   "provider_served": 0.135,
+   "median_chars": 46,
+   "median_words": 7,
+   "issues": {
+    "unexplained_acronym": 13,
+    "boilerplate_lead": 11,
+    "outline_marker": 10,
+    "legal_residue": 9,
+    "position_only": 7
+   }
+  }
+ ],
+ "chains": [
+  {
+   "chain": [
+    "d-particle-ai-particle-1.json",
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free.json",
+    "d-z-ai-glm-5-3-flash.json"
+   ],
+   "chapters": 148,
+   "served_wrong_item": 0,
+   "sources": {
+    "d-particle-ai-particle-1.json": 138,
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free.json": 2,
+    "abstained": 6,
+    "provider": 2
+   },
+   "app": {
+    "mean_score": 4.777,
+    "full_marks": 0.824,
+    "grounded": 1.0,
+    "specific": 0.966,
+    "detailed": 0.899,
+    "readable": 0.912,
+    "fits": 1.0,
+    "over_five_words": 0.081
+   },
+   "page": {
+    "mean_score": 4.797,
+    "full_marks": 0.831,
+    "grounded": 1.0,
+    "specific": 0.98,
+    "detailed": 0.905,
+    "readable": 0.912,
+    "fits": 1.0,
+    "over_five_words": 0.0
+   }
+  },
+  {
+   "chain": [
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free.json",
+    "orcarouter-d-zai-glm-5-3-flash.json"
+   ],
+   "chapters": 148,
+   "served_wrong_item": 1,
+   "sources": {
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free.json": 127,
+    "orcarouter-d-zai-glm-5-3-flash.json": 15,
+    "abstained": 4,
+    "provider": 2
+   },
+   "app": {
+    "mean_score": 4.689,
+    "full_marks": 0.764,
+    "grounded": 0.993,
+    "specific": 0.966,
+    "detailed": 0.912,
+    "readable": 0.885,
+    "fits": 0.959,
+    "over_five_words": 0.142
+   },
+   "page": {
+    "mean_score": 4.547,
+    "full_marks": 0.655,
+    "grounded": 0.993,
+    "specific": 0.98,
+    "detailed": 0.932,
+    "readable": 0.872,
+    "fits": 0.797,
+    "over_five_words": 0.0
+   }
+  },
+  {
+   "chain": [
+    "repeat-d-openrouter-nvidia-nemotron-3-5-super-vl-free.json",
+    "orcarouter-d-zai-glm-5-3-flash.json"
+   ],
+   "chapters": 148,
+   "served_wrong_item": 1,
+   "sources": {
+    "repeat-d-openrouter-nvidia-nemotron-3-5-super-vl-free.json": 125,
+    "orcarouter-d-zai-glm-5-3-flash.json": 16,
+    "abstained": 5,
+    "provider": 2
+   },
+   "app": {
+    "mean_score": 4.669,
+    "full_marks": 0.743,
+    "grounded": 0.993,
+    "specific": 0.966,
+    "detailed": 0.885,
+    "readable": 0.926,
+    "fits": 0.926,
+    "over_five_words": 0.203
+   },
+   "page": {
+    "mean_score": 4.5,
+    "full_marks": 0.588,
+    "grounded": 0.993,
+    "specific": 0.98,
+    "detailed": 0.919,
+    "readable": 0.845,
+    "fits": 0.784,
+    "over_five_words": 0.0
+   }
+  },
+  {
+   "chain": [
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2.json",
+    "orcarouter-d-zai-glm-5-3-flash-titles-v2.json"
+   ],
+   "chapters": 148,
+   "served_wrong_item": 1,
+   "sources": {
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2.json": 117,
+    "orcarouter-d-zai-glm-5-3-flash-titles-v2.json": 19,
+    "provider": 8,
+    "abstained": 4
+   },
+   "app": {
+    "mean_score": 4.622,
+    "full_marks": 0.77,
+    "grounded": 0.993,
+    "specific": 0.932,
+    "detailed": 0.872,
+    "readable": 0.912,
+    "fits": 0.939,
+    "over_five_words": 0.135
+   },
+   "page": {
+    "mean_score": 4.574,
+    "full_marks": 0.723,
+    "grounded": 0.993,
+    "specific": 0.946,
+    "detailed": 0.878,
+    "readable": 0.872,
+    "fits": 0.912,
+    "over_five_words": 0.0
+   }
+  },
+  {
+   "chain": [
+    "orcarouter-d-zai-glm-5-3-flash.json",
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free.json"
+   ],
+   "chapters": 148,
+   "served_wrong_item": 0,
+   "sources": {
+    "orcarouter-d-zai-glm-5-3-flash.json": 138,
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free.json": 2,
+    "abstained": 6,
+    "provider": 2
+   },
+   "app": {
+    "mean_score": 4.77,
+    "full_marks": 0.818,
+    "grounded": 1.0,
+    "specific": 0.966,
+    "detailed": 0.899,
+    "readable": 0.905,
+    "fits": 1.0,
+    "over_five_words": 0.014
+   },
+   "page": {
+    "mean_score": 4.73,
+    "full_marks": 0.777,
+    "grounded": 1.0,
+    "specific": 0.973,
+    "detailed": 0.912,
+    "readable": 0.892,
+    "fits": 0.953,
+    "over_five_words": 0.0
+   }
+  },
+  {
+   "chain": [
+    "orcarouter-d-zai-glm-5-3-flash.json",
+    "repeat-d-openrouter-nvidia-nemotron-3-5-super-vl-free.json"
+   ],
+   "chapters": 148,
+   "served_wrong_item": 0,
+   "sources": {
+    "orcarouter-d-zai-glm-5-3-flash.json": 138,
+    "repeat-d-openrouter-nvidia-nemotron-3-5-super-vl-free.json": 2,
+    "abstained": 6,
+    "provider": 2
+   },
+   "app": {
+    "mean_score": 4.77,
+    "full_marks": 0.818,
+    "grounded": 1.0,
+    "specific": 0.966,
+    "detailed": 0.899,
+    "readable": 0.905,
+    "fits": 1.0,
+    "over_five_words": 0.014
+   },
+   "page": {
+    "mean_score": 4.73,
+    "full_marks": 0.777,
+    "grounded": 1.0,
+    "specific": 0.973,
+    "detailed": 0.919,
+    "readable": 0.885,
+    "fits": 0.953,
+    "over_five_words": 0.0
+   }
+  },
+  {
+   "chain": [
+    "orcarouter-d-zai-glm-5-3-flash-titles-v2.json",
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2.json"
+   ],
+   "chapters": 148,
+   "served_wrong_item": 0,
+   "sources": {
+    "orcarouter-d-zai-glm-5-3-flash-titles-v2.json": 134,
+    "provider": 8,
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free-titles-v2.json": 2,
+    "abstained": 4
+   },
+   "app": {
+    "mean_score": 4.689,
+    "full_marks": 0.824,
+    "grounded": 1.0,
+    "specific": 0.926,
+    "detailed": 0.872,
+    "readable": 0.899,
+    "fits": 0.993,
+    "over_five_words": 0.081
+   },
+   "page": {
+    "mean_score": 4.493,
+    "full_marks": 0.642,
+    "grounded": 1.0,
+    "specific": 0.932,
+    "detailed": 0.885,
+    "readable": 0.824,
+    "fits": 0.851,
+    "over_five_words": 0.0
+   }
+  }
+ ],
+ "rounds": [
+  {
+   "round": "r1",
+   "surface": "page",
+   "pairs": {
+    "tie": 47,
+    "agree": 72,
+    "disagree": 11
+   },
+   "model_vs_model_pairs": {
+    "tie": 43,
+    "agree": 9,
+    "disagree": 8
+   },
+   "cells": {
+    "c|particle-ai/particle-1": {
+     "shown": 8,
+     "mean_score": 4.875
+    },
+    "b|particle-ai/particle-1": {
+     "shown": 28,
+     "mean_score": 4.714
+    },
+    "d|particle-ai/particle-1": {
+     "shown": 28,
+     "mean_score": 4.679
+    },
+    "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)": {
+     "shown": 12,
+     "mean_score": 3.917
+    },
+    "provider": {
+     "shown": 30,
+     "mean_score": 2.967
+    }
+   }
+  },
+  {
+   "round": "r2",
+   "surface": "page",
+   "pairs": {
+    "tie": 65,
+    "agree": 94,
+    "disagree": 12
+   },
+   "model_vs_model_pairs": {
+    "tie": 61,
+    "agree": 16,
+    "disagree": 11
+   },
+   "cells": {
+    "e|particle-ai/particle-1": {
+     "shown": 8,
+     "mean_score": 5.0
+    },
+    "d|particle-ai/particle-1": {
+     "shown": 30,
+     "mean_score": 4.833
+    },
+    "d|z-ai/glm-5.3-flash": {
+     "shown": 27,
+     "mean_score": 4.778
+    },
+    "d|google/gemma-4-26b-a4b-it": {
+     "shown": 6,
+     "mean_score": 4.5
+    },
+    "d|openrouter/nvidia/nemotron-3.5-super-vl:free": {
+     "shown": 22,
+     "mean_score": 4.409
+    },
+    "provider": {
+     "shown": 30,
+     "mean_score": 2.967
+    }
+   }
+  },
+  {
+   "round": "r1",
+   "surface": "app",
+   "pairs": {
+    "tie": 45,
+    "agree": 74,
+    "disagree": 11
+   },
+   "model_vs_model_pairs": {
+    "tie": 40,
+    "agree": 12,
+    "disagree": 8
+   },
+   "cells": {
+    "c|particle-ai/particle-1": {
+     "shown": 8,
+     "mean_score": 4.875
+    },
+    "b|particle-ai/particle-1": {
+     "shown": 28,
+     "mean_score": 4.714
+    },
+    "d|particle-ai/particle-1": {
+     "shown": 28,
+     "mean_score": 4.607
+    },
+    "a|nvidia/nemotron-3-ultra-550b-a55b:free (reasoning off)": {
+     "shown": 12,
+     "mean_score": 3.667
+    },
+    "provider": {
+     "shown": 30,
+     "mean_score": 2.833
+    }
+   }
+  },
+  {
+   "round": "r2",
+   "surface": "app",
+   "pairs": {
+    "tie": 77,
+    "agree": 87,
+    "disagree": 7
+   },
+   "model_vs_model_pairs": {
+    "tie": 75,
+    "agree": 7,
+    "disagree": 6
+   },
+   "cells": {
+    "e|particle-ai/particle-1": {
+     "shown": 8,
+     "mean_score": 5.0
+    },
+    "d|openrouter/nvidia/nemotron-3.5-super-vl:free": {
+     "shown": 22,
+     "mean_score": 4.909
+    },
+    "d|particle-ai/particle-1": {
+     "shown": 30,
+     "mean_score": 4.833
+    },
+    "d|z-ai/glm-5.3-flash": {
+     "shown": 27,
+     "mean_score": 4.815
+    },
+    "d|google/gemma-4-26b-a4b-it": {
+     "shown": 6,
+     "mean_score": 4.667
+    },
+    "provider": {
+     "shown": 30,
+     "mean_score": 2.9
+    }
+   }
+  }
+ ]
+}

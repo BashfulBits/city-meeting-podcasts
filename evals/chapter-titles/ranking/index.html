@@ -79,7 +79,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 <script>
 const ROUND = "r2";
 const FLAGS = [["wrong_item", "wrong item"], ["unsupported", "invented / unsupported"],
-               ["misleading", "misleading"], ["awkward", "clipped / awkward"]];
+               ["misleading", "misleading"], ["awkward", "clipped / awkward"],
+               ["generic", "generic (could be another item)"]];
+// review/62 §14: the judgement half of the absolute rubric. Code scores the mechanical half.
+const RUBRIC = [
+  ["Right item", "It names this chapter's agenda item, not a neighbour, its section or a sibling (3B, not 3A or 3C). Otherwise flag wrong item."],
+  ["Nothing invented", "No outcome (approved, denied…) and no name, amount, place or purpose the agenda does not give. Otherwise flag invented / unsupported, or misleading if it is true but gives the wrong idea."],
+  ["Specific", "A resident could tell this item from the others in the meeting: it carries the address, name, project or program. Otherwise flag generic."],
+  ["Readable", "Plain words a resident understands at a glance: no outline numbers, legal boilerplate, unexplained acronyms or clipped endings. Otherwise flag clipped / awkward."],
+];
 const state = { items: [], answers: {}, idx: 0, draft: null, db: null, canWrite: true };
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -122,15 +130,22 @@ function render() {
   // Right: the ballot.
   const right = el("section", "panel");
   right.append(el("p", "label", "Rank best to worst"),
-    el("p", "help", "Judge the standard title first; the short version is shown under it. Drag a number or use the arrows. Flag any candidate with a real problem."));
+    el("p", "help", item.judge === "short"
+      ? "Judge the short title first (it is the podcast-app chapter title); the standard one is shown under it. Drag a number or use the arrows. Flag any candidate with a real problem."
+      : "Judge the standard title first; the short version is shown under it. Drag a number or use the arrows. Flag any candidate with a real problem."));
+  const rub = el("details", "backup"); rub.append(el("summary", null, "Rubric"));
+  const rl = el("ul"); RUBRIC.forEach(([h, t]) => { const li = el("li"); li.append(el("b", null, h + ": "), document.createTextNode(t)); rl.append(li); });
+  rub.append(rl); right.append(rub);
   const ol = el("ol", "ballot");
   const byKey = Object.fromEntries(item.candidates.map((c) => [c.key, c]));
   state.draft.order.forEach((key, pos) => {
     const c = byKey[key]; const f = state.draft.flags[key] || [];
     const li = el("li", "cand" + (f.length ? " flagged" : "")); li.draggable = true; li.dataset.key = key;
     const rank = el("div", "rank", String(pos + 1)); rank.setAttribute("aria-hidden", "true");
-    const body = el("div"); body.append(el("div", "std", c.standard));
-    const sh = el("div", "short"); sh.append(el("b", null, "short"), document.createTextNode(c.short)); body.append(sh);
+    const first = item.judge === "short" ? c.short : c.standard;
+    const second = item.judge === "short" ? ["standard", c.standard] : ["short", c.short];
+    const body = el("div"); body.append(el("div", "std", first));
+    const sh = el("div", "short"); sh.append(el("b", null, second[0]), document.createTextNode(second[1])); body.append(sh);
     const moves = el("div", "moves");
     const up = el("button", null, "↑"); up.disabled = pos === 0; up.setAttribute("aria-label", `Move "${c.standard}" up`); up.onclick = () => move(pos, -1);
     const dn = el("button", null, "↓"); dn.disabled = pos === state.draft.order.length - 1; dn.setAttribute("aria-label", `Move "${c.standard}" down`); dn.onclick = () => move(pos, 1);

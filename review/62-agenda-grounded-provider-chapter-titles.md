@@ -835,3 +835,215 @@ Consequences: ID3 chapters in the MP3 remain the only verified path in Overcast.
 Apple Podcasts read the JSON for a show listed in the Apple Podcasts directory is still untested; a
 question to the Overcast developer is open. Do not describe the sidecar as working in any app until a
 directory-listed show proves it. The test Worker was deleted after the result.
+
+## 14. Title quality: length per surface, absolute rubric and `titles-v2` (2026-12-01)
+
+Design and eval only. No production enablement, flag, config or route change. Dev split only (148
+chapters, 24 meetings); **the sealed test split was not run**. Model calls: about 114 on free
+routes (Nemotron 66, GLM via OrcaRouter 44, two route probes, plus two stopped GLM-NVIDIA calls
+and two refused Particle calls), against a stated budget of about 115. Every number below
+re-scores without calls from `evals/chapter-titles/results/`; the consolidated output is
+[`titles-v2-summary.json`](../evals/chapter-titles/results/titles-v2-summary.json).
+
+### 14.1 Length target per surface
+
+**Maintainer decision (2026-12-01, recorded as §13.3 on the chapter-distribution PR):** every
+chapter surface uses the **short title, at most 45 characters**; the website and meeting page use
+the **standard title, about 65 characters**. Apple's five-word guideline is advice only, since
+agenda items rarely fit it, so it is a soft preference, not a rule. Short-title quality matters
+most, because podcast apps show it.
+
+| Surface | Title | Limit | Evidence |
+|---|---|---|---|
+| ID3 CHAP | short | 45 characters (hard); five words preferred | Apple's chapter guidance asks for under 45 characters; podcast apps show chapter lists in one narrow line. |
+| JSON sidecar | short | same as ID3 | §13.1: the sidecar carries titles identical to the ID3 frames, and the sync audit compares them. |
+| Episode description timestamps | short | same as ID3 | Maintainer decision (§13.3). Today `citypods/feeds.py` writes only `<podcast:chapters>`; no chapter title text is rendered in item descriptions yet. |
+| Website / meeting page | standard | ≤65 asked, ≤75 checked | The ranker preferred richer titles: in r1+r2 the longer LLM title won 73 of 130 decided pairs (57 for the shorter), the median first-ranked title was 52 characters, and 39 of 59 first-ranked titles were over 45. |
+
+So there are two lengths: the short title for every surface an app shows, and the standard title
+for the web. The rounds so far ranked the standard title only; no person has yet judged the short
+titles (§14.7).
+
+### 14.2 Absolute rubric
+
+The r1/r2 rankings are relative: they order candidates for one chapter, so they cannot say whether
+a title is good enough, or compare runs that were never ranked together. The rubric scores one
+title on one surface, 0–5. **`app` (the short title) is the primary surface**; `page` (the
+standard title) is secondary.
+
+**Mechanical part** ([`citypods/chapter_title_rubric.py`](../citypods/chapter_title_rubric.py),
+tests in `tests/test_chapter_title_rubric.py`). One point each:
+
+1. **grounded**: the right agenda item, with nothing invented. The caller supplies this. The eval
+   uses the gold anchor plus the hard validators (§6); production would use the locator
+   cross-check plus `runtime_failures`. A title that is not grounded scores **0**, whatever else
+   it does.
+2. **specific**: the title carries at least one distinctive word of the item's own agenda text,
+   leaving out agenda boilerplate and function words, and it is not a bare position ("Item 3A").
+   Procedural chapters, and items whose text has no distinctive word, pass with a plain name.
+3. **readable**: no outline marker, bare position, leading boilerplate verb, legal residue,
+   all-caps text or unexplained acronym.
+4. **detailed**: at least 2 distinctive words on `app` or 3 on `page`, or all the words the item
+   has.
+5. **fits**: at most 45 characters on `app`, 75 on `page`. More than five words on `app` is
+   reported as the soft flag `over_five_words` and costs no point.
+
+`rubric` scores the title that would be **served**. A run-time failure or an abstention serves the
+provider title, which is scored too; a wrong item scores 0. `rubric-chain` does the same for a
+composed chain with production's run-time checks, including the locator cross-check
+(`locator_disagrees`).
+
+**Judgement part**: shown on the ranking page under "Rubric". Its four parts map to the eval
+flags `wrong_item`, `unsupported`, `generic` and `awkward`.
+
+- **Right item**: names this chapter's agenda item, not a neighbour, its section or a sibling.
+- **Nothing invented**: no outcome, name, amount, place or purpose that the agenda does not give.
+- **Specific**: a resident could tell this item from the others in the meeting.
+- **Readable**: plain words a resident understands at a glance.
+
+**Check against the rankings** (`rubric-round r1 r2`). A pair of candidates the maintainer ordered
+counts as agree when the higher-ranked one scores higher, disagree when it scores lower, and tie
+when the scores are equal. The maintainer's wrong-item and unsupported flags override the gold for
+grounded.
+
+| Round, surface | All pairs: agree / disagree / tie | Model vs model only |
+|---|---|---|
+| r1, page | 72 / 11 / 47 | 9 / 8 / 43 |
+| r2, page | 94 / 12 / 65 | 16 / 11 / 61 |
+| r1, app | 74 / 11 / 45 | 12 / 8 / 40 |
+| r2, app | 87 / 7 / 77 | 7 / 6 / 75 |
+
+The rubric reliably separates LLM titles from provider titles: the provider cell scores about
+2.8–3.0, against 3.7–5.0 for model cells in both rounds. On the page surface its cell order matches
+r2 (Particle e/d, then GLM, Gemma, Nemotron); on the app surface it puts Nemotron second. **It does not reliably separate two good model
+titles**: most model-vs-model pairs tie, and on the app surface the decided pairs are near chance.
+That is expected, since r1/r2 ranked the standard title, not the short one, but it means the
+primary surface is the least validated. Two settings (page limit 75, detail threshold 3) were
+chosen on r1+r2 from 16 configurations, so even the page agreement is in-sample. Use the rubric as
+a floor and as a regression check between runs, not as a substitute for a ranking round.
+
+### 14.3 What changed in the prompt (`titles-v2`) and why
+
+The new prompt is `SYSTEM_PROMPT_V2` in `citypods/provider_chapter_titles.py`. v1 is unchanged, and
+`PROMPT_VERSION` is still `titles-v1`. Two drafts were run. `titles-v2a` is kept verbatim in the
+harness (`DRAFT_PROMPTS`) so its run file stays reproducible; `titles-v2` is the second draft.
+
+| Change | Why (a failure seen in v1 runs and in the r1/r2 flags) |
+|---|---|
+| Short title: 2–5 words and ≤40 characters (v1: ≤35 characters, no word limit) | Aim under the 45-character limit. It was written before the five-word rule became advice only (§14.1), so a later draft should keep "≤40 characters" and drop the hard word count. |
+| "Name what sets this item apart", with an invented example | r2 `generic` titles ("Historic Case Review") and failures on the specific point. |
+| Standard title: the same subject plus one or two concrete facts; ≤9 words (v2) | The ranker preferred richer page titles (§14.1). |
+| "Count the words; drop the body's own name, the year, category words, then lesser facts" (v2) | Nemotron overshot both limits in v2a. |
+| A list of banned leading verbs (adds Briefing, Review, Hold, Conduct) | Boilerplate leads were the top readability issue in v1. |
+| No acronyms: spell them out in the standard title, drop them in the short (v2) | Unexplained acronyms were 5–11% of v1 titles. |
+| Leave out outline, case and contract numbers, bracketed sponsors, and "and any appropriate action" | Legal residue and outline markers in v1. |
+| "For a bare position, use the previous and next chapters to place it" (matching) | Provider titles like "Item 3A" carry no subject. **This line is the likely cause of a new wrong-item failure in GLM v2 (§14.4).** |
+
+### 14.4 Results (dev, 148 chapters)
+
+Single model, as served (`score`, `rubric`). App score is the primary column:
+
+| Run | Clean | Invalid | Short >45 | Over five words | **App score / full** | Page score / full | Standard >75 |
+|---|---|---|---|---|---|---|---|
+| Particle 1, v1 (2026-11) | 0.980 | 0 | 0.000 | 0.081 | **4.676 / 0.80** | 4.709 / 0.82 | 0.000 |
+| GLM, NVIDIA, v1 (2026-11) | 0.973 | 0 | 0.000 | 0.068 | **4.669 / 0.80** | 4.635 / 0.76 | 0.027 |
+| GLM, OrcaRouter `low`, v1 | 0.980 | 0 | 0.000 | 0.020 | **4.669 / 0.80** | 4.635 / 0.76 | 0.047 |
+| GLM, OrcaRouter `low`, v2 | 0.939 | 0 | 0.000 | 0.047 | **4.520 / 0.81** | 4.324 / 0.63 | 0.142 |
+| Nemotron, v1 | 0.885 | 0 | 0.054 | 0.169 | **4.351 / 0.72** | 4.223 / 0.61 | 0.223 |
+| Nemotron, v1 repeat | 0.878 | 3 | 0.083 | 0.243 | **4.291 / 0.68** | 4.122 / 0.52 | 0.241 |
+| Nemotron, v2a | 0.872 | 0 | 0.115 | 0.189 | **4.257 / 0.68** | 4.155 / 0.58 | 0.236 |
+| Nemotron, v2 | 0.811 | 8 | 0.057 | 0.189 | **4.196 / 0.66** | 4.169 / 0.64 | 0.071 |
+
+"Short >45" is measured on the raw candidate; the app columns score the served title. Evidence
+unverified: GLM OrcaRouter 0.000 for both prompts; Nemotron 0.034 (v1), 0.014 (repeat), 0.041
+(v2a), 0.021 (v2).
+
+**Noise floor.** The Nemotron v1 repeat (same prompt, same chapters) moved the app score by 0.06,
+the page score by 0.10, and full marks by 0.04–0.10. Only 41 of 148 standard titles were identical
+between the two runs. On the page surface every Nemotron v1→v2 difference is inside that band; on
+the app surface both v2 drafts score *below* both v1 runs (4.20–4.26 against 4.29–4.35). GLM was
+run once per prompt, so its noise is unmeasured.
+
+**Nemotron v2: no gain.** v2 fixed the page overshoot (standard >75: 0.22 → 0.07), but one meeting
+came back with 8 corrupted chapter ids (invalid), which fall back in production.
+
+**GLM v2: mixed, so not adopted.** On the short title, v2 earns more full marks (0.80 → 0.81), but
+it adds wrong items (item match 0.980 → 0.939), so the mean falls. In meeting `6a7d36c378b3a842`,
+two chapters shifted by one agenda item, which is consistent with the new "previous and next
+chapters" line. v2 also made GLM's standard titles longer (median 45 → 57 characters; 14% over
+75). The production locator catches the shifted items, so served wrong items stay 0, but each one
+costs a provider-title fallback.
+
+Composed chains with production's run-time checks (`rubric-chain`):
+
+| Chain | Prompt | Served wrong item | Provider fallbacks | **App score / full** | Over five words | Page score / full |
+|---|---|---|---|---|---|---|
+| Particle → Nemotron → GLM (frozen, §12) | v1 | 0 | 2 | **4.777 / 0.82** | 0.081 | 4.797 / 0.83 |
+| Nemotron → GLM (OrcaRouter) | v1 | 1 | 2 | **4.689 / 0.76** | 0.142 | 4.547 / 0.66 |
+| Nemotron (repeat) → GLM (OrcaRouter) | v1 | 1 | 2 | **4.669 / 0.74** | 0.203 | 4.500 / 0.59 |
+| Nemotron → GLM (OrcaRouter) | v2 | 1 | 8 | **4.622 / 0.77** | 0.135 | 4.574 / 0.72 |
+| **GLM (OrcaRouter) → Nemotron** | **v1** | **0** | **2** | **4.770 / 0.82** | **0.014** | **4.730 / 0.78** |
+| GLM (OrcaRouter) → Nemotron (repeat) | v1 | 0 | 2 | 4.770 / 0.82 | 0.014 | 4.730 / 0.78 |
+| GLM (OrcaRouter) → Nemotron | v2 | 0 | 8 | 4.689 / 0.82 | 0.081 | 4.493 / 0.64 |
+
+With GLM first, GLM serves 138 chapters and Nemotron 2; 6 abstain, and 2 fall back to the provider
+title (an "Open Microphone Speakers" chapter and an "Executive Session" chapter where the locator
+disagrees). Swapping Nemotron runs changes nothing, so this chain is insensitive to Nemotron's
+noise. Its short titles all fit in 45 characters, and almost all are within five words. On the
+primary surface it is within 0.01 of the old frozen chain, without Particle.
+
+### 14.5 Fix: typographic dashes in the evidence check
+
+Austin Zero Waste agendas number items with U+2010 (hyphen), while models quote ASCII `-`. For that
+reason alone, Nemotron and GLM both failed `evidence_unverified` on the same 8 chapters, and the
+chain sent those chapters to the provider title. `candidate_flags` now maps U+2010–U+2014 and
+U+2212 to `-` in both the cited lines and the quote before `_evidence_span`. The fix is lane-local:
+the shared `chapter_titles` check is untouched. `PIPELINE_VERSION` "2" records the change; that
+version has never run in production. Test: `test_evidence_check_treats_typographic_dashes_as_hyphens`.
+
+### 14.6 Routes
+
+- **Particle 1 is no longer free** (2026-12-01). OpenRouter returns "This model is unavailable for
+  free", and Kilo returns 404 "model does not exist". The frozen chain's first model is gone, and
+  the lane config still names it.
+- **Kilo Nemotron `reasoning_effort: none`: verified.** One meeting of 10 chapters answered in
+  12.5 s with 1,111 completion tokens, clean 0.8. This closes the §12.2 caveat.
+- **GLM on non-NVIDIA routes.** OrcaRouter already declares `reasoning_controls.low` (verified
+  2026-11-15, review/58 §12.5), contrary to the §12 "2026-11-30 correction". At `low` it answered
+  one meeting in 5.3 s (794 tokens, clean 0.9) and the full dev split with 0 route failures. The
+  BeatAPI legs are stood down (rpd 0). The only remaining caveat is a BeatAPI leg coming back
+  without `low`. Probe file: `results/route-probes-2026-12-01.json`.
+
+### 14.7 Remaining failure modes
+
+- **Sampling noise**: about 0.06–0.10 rubric points between identical Nemotron runs. A repeat or a
+  larger set is needed to resolve prompt differences smaller than that.
+- **Nemotron chapter-id corruption**: 3 and 8 invalid chapters in two runs, caught at run time.
+- **Length overshoot**: Nemotron short titles were over 45 characters on 5–12% of chapters, and
+  standard titles over 75 on 22–24% (v1). GLM v2 standard titles were over 75 on 14%.
+- **Position-only shifts**: a bare-position provider title ("Item 3A") invites a one-item shift.
+  The locator catches it, at the cost of a provider fallback.
+- **Locator disagreements** on "Open Microphone Speakers" and "Executive Session" chapters keep the
+  provider title even where the model's item was arguably fine.
+- **Unexplained acronyms** remain the top readability issue for every model (4–11%).
+- **The short title is unranked.** No person has judged the short titles, and on that surface the
+  rubric cannot separate two good ones (§14.2), even though it is the surface that matters most.
+
+### 14.8 Recommendation
+
+1. **Do not adopt `titles-v2` as written.** For Nemotron it is no better than v1 and on the short title slightly worse. For GLM it
+   is mixed: more full marks on the short title, but wrong items and longer page titles. Keep
+   `titles-v1` as `PROMPT_VERSION`. If v2 is revisited, drop the "previous and next chapters"
+   line, make the five-word count advice rather than a rule (§14.1), and re-run GLM twice, so that
+   its noise is measured.
+2. **Re-freeze the chain without Particle: GLM 5.3 flash at `low` first, then Nemotron 3.5 Super VL
+   with thinking off.** On dev it is within 0.01 of the old frozen chain on the primary surface
+   (app 4.770 vs 4.777) and within 0.07 on the page (4.730 vs 4.797). It serves no wrong item, keeps every short
+   title within 45 characters, and is fast. This is a config follow-up (lane model order and route
+   settings), not part of this PR.
+3. **Do not spend the sealed test run yet.** Spend it once, after the chain is re-frozen, on the
+   chain that will ship (`chain --split test`), not on a prompt comparison that the dev split
+   could not resolve.
+4. **Run a short-title ranking round (r3)** before enabling chapter titles in apps. The ranking
+   page now supports `judge: "short"`. The short title is the surface that matters most and the
+   one the rubric has validated least.

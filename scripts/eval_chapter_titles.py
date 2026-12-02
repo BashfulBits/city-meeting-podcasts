@@ -33,7 +33,8 @@ from citypods.provider_chapter_titles import (  # noqa: E402 -- the frozen promp
     _PROCEDURAL,
     HARD_FLAGS,
     PROMPT_VERSION,
-    SYSTEM_PROMPT,
+    SYSTEM_PROMPT,  # noqa: F401 (re-exported; tests check it is the production prompt)
+    SYSTEM_PROMPTS,
     _norm,
     candidate_flags,
     chapter_block,
@@ -44,6 +45,54 @@ from citypods.provider_chapter_titles import (  # noqa: E402 -- the frozen promp
     numbered,
 )
 from citypods.reference_chapters import reference_match  # noqa: E402
+
+# Prompt drafts measured on the dev split while titles-v2 was written (review/62 §14). Kept
+# verbatim so their result files stay reproducible; only adopted versions live in production.
+_TITLES_V2A = """You title chapters of a city government meeting recording for a podcast.
+Each chapter already has a title from the video provider. Those titles are often bare agenda
+positions ("Item 3B") or long, clipped agenda text. Using ONLY the agenda text given, find the
+agenda line(s) each chapter covers and write two titles for it.
+
+Matching:
+- Match the exact item. "3B" is item B under section 3: not 3A, not 3C, not section 3 itself.
+  For a bare position, use the previous and next chapters to place it in the agenda.
+- match: "item" (one agenda item), "multiple" (the chapter covers several items, e.g. "Items
+  4-6"), "section" (a section heading), "procedural" (call to order, roll call, pledge,
+  invocation, minutes, public comment, adjournment, recess), or "none" (you cannot find it).
+- line_start/line_end: the agenda line numbers of the matched lines. evidence_quote: text copied
+  VERBATIM from those lines (at least the item's own words). For "none", use null, null and "".
+
+Titles. A resident who has not seen the agenda reads them, the short one in a podcast app's
+chapter list and the standard one on the meeting's web page.
+- short_title: at most 40 characters AND at most 5 words. Name what
+  sets this item apart from the others: the street address, the named project, program, place,
+  person or organization. Prefer those words to category words such as Update, Report, Request,
+  Discussion, Item or Resolution. Example (invented): "418 Elm Street porch changes", not "Historic
+  Case Review".
+- standard_title: at most 65 characters. The same subject plus the one or two most
+  useful concrete facts from the item's own words: what is proposed, where, for whom, or which
+  year. Example (invented): "Front porch steps and brick skirting at 418 Elm Street".
+- Start with the subject. Never start with Consider, Discuss, Discussion, Approve, Approval,
+  Authorize, Receive, Hold, Conduct, Review or Possible.
+- No acronyms: spell them out from the agenda (e.g. "Planned Unit Development"). If the spelled
+  out form does not fit, name the item without it ("Riverside Commons zoning"). Keep an
+  acronym only if the agenda never spells it out and nothing else names the item. Common ones
+  (ISD, EMS, FY) are fine.
+- Leave out outline numbers ("3.A.", "12)"), sponsor or presenter names in brackets, "and any
+  appropriate action", page headers, and dollar amounts or contract numbers unless they are the
+  subject.
+- Never state an outcome. An agenda lists what will be considered, not what happened: never write
+  approved, passed, adopted, denied, awarded or rejected.
+- Use only facts in the agenda text. Do not guess names, amounts, places or purposes.
+- Never cut a title off mid-phrase or end with "..."; write a shorter title instead.
+- For "procedural" chapters keep a plain name (e.g. "Call to Order", "Public Comment",
+  "Consent Agenda", "Minutes of March 3").
+- For "none", repeat the provider's title as both titles.
+Return JSON only: {"chapters": [{"id": ..., "match": ..., "line_start": ..., "line_end": ...,
+"evidence_quote": ..., "short_title": ..., "standard_title": ...}]} with one entry per chapter
+id given, ids unchanged."""
+DRAFT_PROMPTS = {"titles-v2a": _TITLES_V2A}
+PROMPTS = {**SYSTEM_PROMPTS, **DRAFT_PROMPTS}
 
 AGENDA_DIR = REPO_ROOT / "evals" / "chapter-agenda"
 EVAL_DIR = REPO_ROOT / "evals" / "chapter-titles"
@@ -457,6 +506,7 @@ def build_messages(
     rows: list[dict],
     backup: dict | None,
     backups: dict | None = None,
+    prompt_version: str = PROMPT_VERSION,
 ) -> list[dict]:
     """Messages for one call: one chapter for b/c, every set chapter of a meeting for d/e.
 
@@ -494,7 +544,8 @@ def build_messages(
                 "understand the subject; it is not the agenda and never a source for outcomes):\n"
                 f"{backup['text'][:BACKUP_CHARS]}"
             )
-    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+    system = PROMPTS[prompt_version]
+    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
 def _quote_line(lines: list[str], quote: str) -> int | None:
@@ -666,6 +717,7 @@ def run_variant(
     request_params: dict | None = None,
     only_ids: set[str] | None = None,
     tag: str = "",
+    prompt_version: str = PROMPT_VERSION,
 ) -> dict:
     """Variants b/c/d/e for one model over one split (dev until the design is fixed).
 
@@ -714,7 +766,13 @@ def run_variant(
         uid = unit[0]["uid"]
         episode = {**agendas[uid], "body": unit[0]["body"]}
         messages = build_messages(
-            variant, episode, episodes[uid], unit, backups.get(unit[0]["id"]), backups
+            variant,
+            episode,
+            episodes[uid],
+            unit,
+            backups.get(unit[0]["id"]),
+            backups,
+            prompt_version,
         )
         budget = 600 if variant in {"b", "c"} else 400 * len(unit) + 400
         # Never ask for more output than the direct route can return (Step 5: 4,080); a budget
@@ -730,7 +788,7 @@ def run_variant(
     import sys
     import threading
 
-    stem = tag + f"{variant}-{_slug(model)}" + ("" if split == "dev" else "-test")
+    stem = tag + run_stem(variant, model, split, prompt_version)
     partial = EVAL_DIR / "results" / ".partial" / f"{stem}.jsonl"
     partial.parent.mkdir(parents=True, exist_ok=True)
     done: dict[tuple, dict] = {}
@@ -763,7 +821,7 @@ def run_variant(
         "variant": variant,
         "model": model,
         "split": split,
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": prompt_version,
         "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "route_override": override,
         "calls": calls,
@@ -1336,8 +1394,237 @@ def run_chain(split: str, workers: int, chain=FROZEN_CHAIN) -> dict:
     }
 
 
+# ---------------------------------------------------------------------------------------------
+# Absolute rubric (review/62 §14). ``app`` scores the short title (ID3 chapters + JSON sidecar),
+# ``page`` the standard title (meeting page). The item's own agenda text comes from the gold
+# anchor, never from the candidate's own citation, so a wrong citation cannot earn "specific".
+# ---------------------------------------------------------------------------------------------
+
+SURFACE_FIELD = {"app": "short_title", "page": "standard_title"}
+
+
+def _reference(lines: list[str], gold: dict | None) -> tuple[str, bool]:
+    from citypods.chapter_title_rubric import item_text
+
+    gold = gold or {}
+    ref = item_text(lines, gold["anchor"]) if gold.get("status") == "located" else ""
+    return ref, gold.get("expect") == "procedural"
+
+
+def rubric_chapters(scored: dict, surface: str) -> dict[str, dict]:
+    """The rubric for what each chapter would serve under one run (no chain, no locator).
+
+    A clean answer is served as written (an abstention serves the provider title). An answer
+    with a run-time failure would fall back, so the provider title is scored. A wrong item that
+    passes the run-time checks is served in the eval and scores 0, the conservative reading.
+    """
+    from citypods.chapter_title_rubric import score_title
+
+    agendas, episodes = _agendas(), _episode_chapters()
+    spans = json.loads((EVAL_DIR / "spans.json").read_text(encoding="utf-8"))["chapters"]
+    rows = {r["id"]: r for r in _set_chapters()}
+    out: dict[str, dict] = {}
+    for cid, entry in scored.items():
+        row = rows[cid]
+        lines = agendas[row["uid"]]["agenda_text"].splitlines()
+        provider = clean_title(episodes[row["uid"]][row["chapter_index"]]["title"])
+        ref, procedural = _reference(lines, spans.get(cid))
+        flags = entry.get("flags") or {}
+        cand = entry.get("candidate") or {}
+        fails = runtime_failures(entry)
+        if fails or cand.get("match") == "none":
+            title, source, correct = provider, "provider", True
+        else:
+            title, source = cand[SURFACE_FIELD[surface]].strip(), "model"
+            correct = flags.get("item_match") is not False
+        result = score_title(
+            title,
+            surface=surface,
+            reference=ref,
+            correct=correct,
+            supported=True,
+            procedural=procedural,
+        )
+        out[cid] = {"title": title, "source": source, **result}
+    return out
+
+
+def summarize_rubric(per_chapter: dict[str, dict]) -> dict:
+    n = len(per_chapter)
+    if not n:
+        return {"chapters": 0}
+    vals = list(per_chapter.values())
+
+    def share(pred) -> float:
+        return round(sum(1 for v in vals if pred(v)) / n, 3)
+
+    return {
+        "chapters": n,
+        "mean_score": round(sum(v["score"] for v in vals) / n, 3),
+        "full_marks": share(lambda v: v["score"] == 5),
+        "grounded": share(lambda v: v["grounded"]),
+        "specific": share(lambda v: v["specific"]),
+        "detailed": share(lambda v: v["detailed"]),
+        "readable": share(lambda v: v["readable"]),
+        "fits": share(lambda v: v["fits"]),
+        "over_five_words": share(lambda v: "over_five_words" in v["soft_flags"]),
+        "provider_served": share(lambda v: v["source"] == "provider"),
+        "median_chars": sorted(v["chars"] for v in vals)[n // 2],
+        "median_words": sorted(v["words"] for v in vals)[n // 2],
+        "issues": dict(Counter(i for v in vals for i in v["readability_issues"]).most_common()),
+    }
+
+
+def rubric_chain(paths: list[Path]) -> dict:
+    """What production would serve from these runs, in this order, scored on both surfaces.
+
+    Unlike ``compose_chain`` (eval checks, gold-only wrong item), this uses production's own
+    ``runtime_failures`` (locator cross-check included), so a chapter moves on exactly when the
+    lane would move it, and a wrong item is served only when the locator could not see it.
+    """
+    from citypods.chapter_title_rubric import score_title
+    from citypods.provider_chapter_titles import runtime_failures as production_failures
+
+    agendas, episodes = _agendas(), _episode_chapters()
+    spans = json.loads((EVAL_DIR / "spans.json").read_text(encoding="utf-8"))["chapters"]
+    stages = []
+    for path in paths:
+        run = json.loads(path.read_text(encoding="utf-8"))
+        stages.append((path.name, score_run(run)["chapters"]))
+    rows = {r["id"]: r for r in _set_chapters()}
+    ids = [cid for cid in stages[0][1] if cid in rows]
+    scores: dict[str, list[dict]] = {"app": [], "page": []}
+    sources: Counter = Counter()
+    wrong = 0
+    for cid in ids:
+        row = rows[cid]
+        agenda = agendas[row["uid"]]["agenda_text"]
+        provider = clean_title(episodes[row["uid"]][row["chapter_index"]]["title"])
+        ref, procedural = _reference(agenda.splitlines(), spans.get(cid))
+        chosen = None
+        for name, scored in stages:
+            entry = scored.get(cid) or {}
+            cand = entry.get("candidate")
+            if cand is not None and not production_failures(cand, agenda, provider)[0]:
+                chosen = (name, entry, cand)
+                break
+        if chosen is None or chosen[2].get("match") == "none":
+            titles = {"app": provider, "page": provider}
+            correct, source = True, "provider" if chosen is None else "abstained"
+        else:
+            name, entry, cand = chosen
+            correct = entry["flags"]["item_match"] is not False
+            wrong += not correct
+            titles = {s: cand[SURFACE_FIELD[s]].strip() for s in scores}
+            source = name
+        sources[source] += 1
+        for surface, out in scores.items():
+            out.append(
+                score_title(
+                    titles[surface],
+                    surface=surface,
+                    reference=ref,
+                    correct=correct,
+                    supported=True,
+                    procedural=procedural,
+                )
+            )
+    n = len(ids)
+    summary = {"chapters": n, "served_wrong_item": wrong, "sources": dict(sources)}
+    for surface, vals in scores.items():
+        summary[surface] = {
+            "mean_score": round(sum(v["score"] for v in vals) / n, 3),
+            "full_marks": round(sum(v["score"] == 5 for v in vals) / n, 3),
+            **{
+                p: round(sum(bool(v[p]) for v in vals) / n, 3)
+                for p in ("grounded", "specific", "detailed", "readable", "fits")
+            },
+            "over_five_words": round(
+                sum("over_five_words" in v["soft_flags"] for v in vals) / n, 3
+            ),
+        }
+    return summary
+
+
+def rubric_round(name: str, surface: str = "page") -> dict:
+    """How far the rubric agrees with a ranked round: pairwise, on candidates whose scores differ.
+
+    The ranking page asked the ranker to judge the standard title first, so ``page`` (standard
+    title) is the like-for-like check; ``app`` scores the short titles of the same ranking.
+    """
+    from citypods.chapter_title_rubric import score_title
+
+    rdir = EVAL_DIR / "rounds" / name
+    key = json.loads((rdir / "key.json").read_text(encoding="utf-8"))["key"]
+    items = {i["id"]: i for i in json.loads((rdir / "items.json").read_text("utf-8"))["items"]}
+    answers = json.loads((rdir / "answers.json").read_text(encoding="utf-8"))
+    spans = json.loads((EVAL_DIR / "spans.json").read_text(encoding="utf-8"))["chapters"]
+    agendas = _agendas()
+    field = "standard" if surface == "page" else "short"
+    pairs: Counter = Counter()
+    model_pairs: Counter = Counter()
+    by_cell: dict[str, list[int]] = defaultdict(list)
+    disagreements = []
+    for item_id, ans in answers.items():
+        item = items[item_id]
+        cid = item["chapter"]
+        lines = agendas[cid.split(":")[0]]["agenda_text"].splitlines()
+        ref, procedural = _reference(lines, spans.get(cid))
+        cands = {c["key"]: c for c in item["candidates"]}
+        scores = {
+            k: score_title(
+                cands[k][field],
+                surface=surface,
+                reference=ref,
+                # Only mechanically clean candidates were shown; the provider title is the item.
+                correct="wrong_item" not in (ans.get("flags") or {}).get(k, []),
+                supported="unsupported" not in (ans.get("flags") or {}).get(k, []),
+                procedural=procedural,
+            )
+            for k in ans["order"]
+        }
+        for k in ans["order"]:
+            for cell in key[f"{cid}|{k}"]:
+                by_cell[cell].append(scores[k]["score"])
+        order = ans["order"]
+        for i, hi in enumerate(order):
+            for lo in order[i + 1 :]:
+                d = scores[hi]["score"] - scores[lo]["score"]
+                verdict = "agree" if d > 0 else "disagree" if d < 0 else "tie"
+                pairs[verdict] += 1
+                if "provider" not in key[f"{cid}|{hi}"] + key[f"{cid}|{lo}"]:
+                    model_pairs[verdict] += 1
+                    if verdict == "disagree":
+                        disagreements.append(
+                            {
+                                "chapter": cid,
+                                "ranked_higher": cands[hi][field],
+                                "higher_score": scores[hi],
+                                "ranked_lower": cands[lo][field],
+                                "lower_score": scores[lo],
+                            }
+                        )
+    return {
+        "round": name,
+        "surface": surface,
+        "pairs": dict(pairs),
+        "model_vs_model_pairs": dict(model_pairs),
+        "cells": {
+            c: {"shown": len(v), "mean_score": round(sum(v) / len(v), 3)}
+            for c, v in sorted(by_cell.items(), key=lambda kv: -sum(kv[1]) / len(kv[1]))
+        },
+        "disagreements": disagreements,
+    }
+
+
 def _slug(model: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", model.casefold()).strip("-")[:48]
+
+
+def run_stem(variant: str, model: str, split: str, prompt_version: str = PROMPT_VERSION) -> str:
+    """Result/checkpoint file stem. titles-v1 keeps its original names; later prompts add theirs."""
+    suffix = "" if prompt_version == "titles-v1" else f"-{prompt_version}"
+    return f"{variant}-{_slug(model)}{suffix}" + ("" if split == "dev" else "-test")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1364,6 +1651,10 @@ def main(argv: list[str] | None = None) -> int:
         metavar="KEY=JSON",
         help="eval-only request body parameter, e.g. reasoning_effort='\"low\"'",
     )
+    ru.add_argument("--prompt", choices=sorted(PROMPTS), default=PROMPT_VERSION)
+    ru.add_argument(
+        "--tag", default="", help="prefix for the checkpoint and result file (e.g. repeat-)"
+    )
     re_ = sub.add_parser("reuse", help="variant (a) from a stored chapter-agenda run")
     re_.add_argument("--results", type=Path, required=True)
     re_.add_argument("--label", required=True, help="model label inside that results file")
@@ -1382,6 +1673,15 @@ def main(argv: list[str] | None = None) -> int:
     cc.add_argument("runs", type=Path, nargs="+", help="variant d run files in chain order")
     sc = sub.add_parser("score", help="validate run files; print summaries")
     sc.add_argument("runs", type=Path, nargs="+")
+    rb = sub.add_parser("rubric", help="absolute rubric (review/62 §14) for run files")
+    rb.add_argument("--surface", choices=("app", "page"), action="append")
+    rb.add_argument("runs", type=Path, nargs="+")
+    rc = sub.add_parser("rubric-chain", help="rubric of what production serves from runs in order")
+    rc.add_argument("runs", type=Path, nargs="+", help="variant d run files in chain order")
+    rr = sub.add_parser("rubric-round", help="rubric vs a ranked round's order (agreement)")
+    rr.add_argument("--surface", choices=("app", "page"), default="page")
+    rr.add_argument("--verbose", action="store_true", help="list the disagreeing pairs")
+    rr.add_argument("names", nargs="+")
     args = parser.parse_args(argv)
     results_dir = EVAL_DIR / "results"
     if args.cmd == "freeze-backup":
@@ -1431,9 +1731,17 @@ def main(argv: list[str] | None = None) -> int:
                 key, _, raw = item.partition("=")
                 params[key] = json.loads(raw)
             run = run_variant(
-                args.variant, model, args.split, args.workers, args.limit, args.route, params
+                args.variant,
+                model,
+                args.split,
+                args.workers,
+                args.limit,
+                args.route,
+                params,
+                tag=args.tag,
+                prompt_version=args.prompt,
             )
-            stem = f"{args.variant}-{_slug(model)}" + ("" if args.split == "dev" else "-test")
+            stem = args.tag + run_stem(args.variant, model, args.split, args.prompt)
             out = results_dir / f"{stem}.json"
             out.write_text(json.dumps(run, indent=1, ensure_ascii=False) + "\n", "utf-8")
             print(json.dumps({"model": model, **score_run(run)["summary"]}), flush=True)
@@ -1472,6 +1780,24 @@ def main(argv: list[str] | None = None) -> int:
             run = json.loads(path.read_text(encoding="utf-8"))
             scored = score_run(run) if "calls" in run else score_candidates(run)
             print(json.dumps({"run": path.name, **scored["summary"]}))
+        return 0
+    if args.cmd == "rubric":
+        for path in args.runs:
+            run = json.loads(path.read_text(encoding="utf-8"))
+            scored = (score_run(run) if "calls" in run else score_candidates(run))["chapters"]
+            for surface in args.surface or ("app", "page"):
+                summary = summarize_rubric(rubric_chapters(scored, surface))
+                print(json.dumps({"run": path.name, "surface": surface, **summary}))
+        return 0
+    if args.cmd == "rubric-chain":
+        print(json.dumps({"chain": [p.name for p in args.runs], **rubric_chain(args.runs)}))
+        return 0
+    if args.cmd == "rubric-round":
+        for name in args.names:
+            result = rubric_round(name, args.surface)
+            if not args.verbose:
+                result.pop("disagreements")
+            print(json.dumps(result, indent=1, ensure_ascii=False))
         return 0
     return 0
 

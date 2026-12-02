@@ -27,7 +27,8 @@ TASK = "chapter-title"
 PURPOSE = "chapter-titles"
 PROMPT_VERSION = "titles-v1"
 # Validation and state handling. Part of every recipe: changing it re-titles the catalog.
-PIPELINE_VERSION = "1"
+# 2 (review/62 §14.5): dash variants compare equal in the evidence check. Never ran in production.
+PIPELINE_VERSION = "2"
 # The eval called with at most 10 chapters of one meeting per request (review/62 §3), so
 # production stays inside the measured regime. A longer meeting takes several jobs.
 CHAPTERS_PER_JOB = 10
@@ -67,6 +68,60 @@ Rules:
 Return JSON only: {{"chapters": [{{"id": ..., "match": ..., "line_start": ..., "line_end": ...,
 "evidence_quote": ..., "short_title": ..., "standard_title": ...}}]}} with one entry per chapter
 id given, ids unchanged."""
+
+# Candidate prompt (review/62 §14), measured on the dev split only. Production keeps
+# ``PROMPT_VERSION`` until the maintainer adopts it; matching rules and the reply contract are
+# v1's, only the title guidance changes: the short title is now the podcast-app title (Apple's
+# chapter guideline: under 45 characters and five words) and both titles lead with the item's
+# distinctive words.
+APP_TITLE_CHARS, APP_TITLE_WORDS = 40, 5
+SYSTEM_PROMPT_V2 = f"""You title chapters of a city government meeting recording for a podcast.
+Each chapter already has a title from the video provider. Those titles are often bare agenda
+positions ("Item 3B") or long, clipped agenda text. Using ONLY the agenda text given, find the
+agenda line(s) each chapter covers and write two titles for it.
+
+Matching:
+- Match the exact item. "3B" is item B under section 3: not 3A, not 3C, not section 3 itself.
+  For a bare position, use the previous and next chapters to place it in the agenda.
+- match: "item" (one agenda item), "multiple" (the chapter covers several items, e.g. "Items
+  4-6"), "section" (a section heading), "procedural" (call to order, roll call, pledge,
+  invocation, minutes, public comment, adjournment, recess), or "none" (you cannot find it).
+- line_start/line_end: the agenda line numbers of the matched lines. evidence_quote: text copied
+  VERBATIM from those lines (at least the item's own words). For "none", use null, null and "".
+
+Titles. A resident who has not seen the agenda reads them, the short one in a podcast app's
+chapter list and the standard one on the meeting's web page.
+- short_title: 2 to {APP_TITLE_WORDS} words, at most {APP_TITLE_CHARS} characters. Name what sets
+  this item apart from the others: the street address, the named project, program, place, person
+  or organization. Prefer those words to category words such as Update, Report, Request,
+  Discussion, Item or Resolution. Example (invented): "418 Elm Street porch changes", not
+  "Historic Case Review".
+- standard_title: at most 9 words and {STANDARD_LIMIT} characters. The same subject plus the one
+  or two most useful concrete facts from the item's own words: what is proposed, where, for whom,
+  or which year. Example (invented): "Front porch steps and brick skirting at 418 Elm Street".
+- Count the words of each title before answering. If one is too long, drop words in this order:
+  the meeting body's own name (county, city, court), the year, category words, then lesser facts.
+  Never drop the distinctive subject.
+- Start with the subject. Never start with Consider, Discuss, Discussion, Approve, Approval,
+  Authorize, Receive, Hold, Conduct, Review, Briefing or Possible.
+- No acronyms. In standard_title spell them out from the agenda (e.g. "Planned Unit
+  Development"). In short_title, if the spelled-out form does not fit, name the item without it
+  ("Riverside Commons zoning"). Keep an acronym only if the agenda never spells it out and
+  nothing else names the item. Common ones (ISD, EMS, FY) are fine.
+- Leave out outline numbers ("3.A.", "12)"), case or contract numbers, sponsor or presenter
+  names in brackets, "and any appropriate action", page headers, and dollar amounts unless they
+  are the subject.
+- Never state an outcome. An agenda lists what will be considered, not what happened: never write
+  approved, passed, adopted, denied, awarded or rejected.
+- Use only facts in the agenda text. Do not guess names, amounts, places or purposes.
+- Never cut a title off mid-phrase or end with "..."; write a shorter title instead.
+- For "procedural" chapters keep a plain name (e.g. "Call to Order", "Public Comment",
+  "Consent Agenda", "Minutes of March 3").
+- For "none", repeat the provider's title as both titles.
+Return JSON only: {{"chapters": [{{"id": ..., "match": ..., "line_start": ..., "line_end": ...,
+"evidence_quote": ..., "short_title": ..., "standard_title": ...}}]}} with one entry per chapter
+id given, ids unchanged."""
+SYSTEM_PROMPTS = {"titles-v1": SYSTEM_PROMPT, "titles-v2": SYSTEM_PROMPT_V2}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -279,6 +334,9 @@ _CLIPPED_END = re.compile(
     re.I,
 )
 _ACRONYM = re.compile(r"\b[A-Z]{2,6}s?\b")
+# Agenda PDFs use typographic hyphens and dashes (U+2010 in "Discussion and Action ‐ Truck
+# Purchase"); models quote them as "-". Mapped on both sides of this lane's evidence check only.
+_DASHES = str.maketrans({d: "-" for d in "\u2010\u2011\u2012\u2013\u2014\u2212"})
 COMMON_ACRONYMS = {
     "TX",
     "US",
@@ -350,7 +408,10 @@ def candidate_flags(
         if isinstance(start, int) and isinstance(end, int) and 1 <= start <= end <= len(lines):
             try:
                 s, e, _moved = _evidence_span(
-                    lines, line_start=start, line_end=end, evidence_quote=quote
+                    [line.translate(_DASHES) for line in lines],
+                    line_start=start,
+                    line_end=end,
+                    evidence_quote=quote.translate(_DASHES),
                 )
                 span = (s, e)
             except ValueError:

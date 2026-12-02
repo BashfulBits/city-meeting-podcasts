@@ -658,3 +658,23 @@ def test_a_failed_batch_releases_its_reservations(tmp_path, monkeypatch, chain):
         ProviderChapterTitlesStage().process(None, _city(), [ep], ctx)
     assert ctx.chapter_titles_dispatches_reserved == 0
     assert ctx.reserve_chapter_titles_dispatch()
+
+
+def test_evidence_check_treats_typographic_dashes_as_hyphens():
+    # review/62 §14.5: Austin agendas write "Action ‐ Truck" (U+2010 between no-break spaces);
+    # models quote it with "-". The quote is still verbatim and must verify.
+    agenda = "3. ITEMS\na. Discussion\xa0and\xa0Action\xa0‐\xa0Election of Officers\n4. ADJOURN"
+    cand = {
+        "match": "item",
+        "line_start": 2,
+        "line_end": 2,
+        "evidence_quote": "a. Discussion and Action - Election of Officers",
+        "short_title": "Election of Officers",
+        "standard_title": "Election of commission officers",
+    }
+    flags, span = pct.candidate_flags(cand, agenda, "Item 3A")
+    assert not flags["evidence_unverified"] and span == (2, 2)
+    failures, _ = pct.runtime_failures(cand, agenda, "Item 3A")
+    assert failures == []
+    paraphrase = {**cand, "evidence_quote": "Discussion - Officer Elections"}
+    assert pct.candidate_flags(paraphrase, agenda, "Item 3A")[0]["evidence_unverified"]
