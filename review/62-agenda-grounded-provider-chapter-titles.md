@@ -1252,3 +1252,72 @@ once on it. If they do not, freeze with `titles-v2` as is: the locator catches i
 cost of provider fallbacks (8 against 2 on dev). Under §13.5 a provider fallback blocks the whole
 episode from the MP3 step, so fallbacks now cost more than a weaker title, which is why `titles-v2c`
 is tried first.
+
+### 14.11 `titles-v2c` on dev (2026-12-02)
+
+Maintainer go-ahead for §14.10's next step. `titles-v2c` is `titles-v2` with three edits, written
+as a draft in the harness (`DRAFT_PROMPTS`), not in production:
+
+- the line "For a bare position, use the previous and next chapters to place it in the agenda" is
+  removed;
+- "2 to 5 words, at most 40 characters" becomes "at most 40 characters; five words or fewer reads
+  best";
+- "Count the words of each title" becomes "Check the length of each title".
+
+GLM 5.3 flash, OrcaRouter `low`, dev split (148 chapters, 22 meetings): 22 meeting calls plus 4
+retries after free-tier rate limits.
+
+| GLM run | Item match | Wrong items | App score (single) | Median short title | Over five words |
+|---|---|---|---|---|---|
+| v1 | 0.980 | 3 | 4.669 | 23 chars | 2 |
+| v2 | 0.939 | 9 | 4.520 | 27 chars | 7 |
+| **v2c** | **0.953** | **7** | **4.622** | **26 chars** | **10** |
+
+GLM first, then Nemotron, with production's run-time checks (`rubric-chain`). All three chains were
+re-scored on 2026-12-02 with the same code; the v2 chain's app score is 0.014 above §14.4's figure
+(scorer changes since then), and the order is unchanged:
+
+| Chain | Served wrong item | Provider fallbacks | Nemotron serves | **App score / full** | Page score |
+|---|---|---|---|---|---|
+| GLM v1 → Nemotron | 0 | 2 | 2 | **4.770 / 0.82** | 4.730 |
+| GLM v2 → Nemotron | 0 | 8 | 2 | **4.703 / 0.83** | 4.500 |
+| **GLM v2c → Nemotron** | **0** | **3** | **5** | **4.777 / 0.82** | **4.608** |
+
+**The neighbour line caused v2's shifts.** All six of v2's wrong items in meeting
+`6a7d36c378b3a842` (a run of chapters each placed one item late) are gone in v2c. Two wrong items
+are shared by all three prompts (a "Citizen Communication" chapter and a closed-session chapter
+whose gold is the next line).
+
+**v2c misses the ≥0.97 bar set in §14.10**, but its four new wrong items are not one-item shifts.
+They are quote or span slips that production's run-time checks reject:
+
+- an evidence quote reading "County Treasury" where the agenda says "Treasurer", so the quote does
+  not verify;
+- an item span that runs into its sibling item;
+- an evidence quote of just "c.";
+- one "Items 74 - 76 & Items 32 & 33" chapter answered with items 32–33 alone, where the gold
+  anchor is item 74.
+
+None is served: the chain moves each chapter on to Nemotron, which is why Nemotron serves 5
+chapters instead of 2. Provider fallbacks, the cost that matters under §13.5's encode gate, are 3
+against v1's 2 and v2's 8. GLM was run once per prompt, so differences of a few chapters are within
+its unmeasured noise.
+
+**Recommendation.** Freeze the chain with `titles-v2c` for GLM: it keeps v2's short titles,
+which the maintainer preferred in r3, at about v1's fallback cost, and it scores highest of the
+three chains on the app surface.
+
+**One open point: Nemotron's prompt.** Production sends one prompt (`PROMPT_VERSION`) to every model
+in the lane, and Nemotron has never been run on v2c. Under v2 it returned one meeting with 8
+corrupted chapter ids (§14.4). Nemotron serves only 2–5 of 148 chapters here, but those are the
+chapters GLM failed, so they are the ones it must get right. There are two ways forward:
+
+- **(a) Measure Nemotron on v2c** (about 22 free dev calls), and freeze v2c for the whole lane if
+  it is no worse than v1. This needs no code change beyond adopting the prompt.
+- **(b) A prompt version per chain stage**, with GLM on v2c and Nemotron on v1. This is a
+  production change: the reset key and the `prompt_version` field need to carry one version per
+  stage.
+
+Either way, adoption means adding `titles-v2c` to production's `SYSTEM_PROMPTS`, setting
+`PROMPT_VERSION` (or the per-stage versions), and giving `FROZEN_CHAIN` the same prompts. Flags
+stay off. Then spend the sealed test run once (≤26 calls).

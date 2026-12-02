@@ -2,7 +2,7 @@
  "generated": "2026-12-01",
  "issue": "GH#2859",
  "doc": "review/62 §14",
- "note": "Dev split only (148 chapters). app = short title, the primary surface: 45 characters hard, more than five words a soft flag (review/62 §13.3). page = standard title, 75 characters. Re-score with score, rubric, rubric-chain, rubric-round; no calls.",
+ "note": "Dev split only (148 chapters). app = short title, the primary surface: 45 characters hard, more than five words a soft flag (review/62 §13.3). page = standard title, 75 characters. Re-score with score, rubric, rubric-chain, rubric-round; no calls. titles-v2c (GLM, OrcaRouter low) added 2026-12-02, review/62 §14.11.",
  "score": [
   {
    "run": "d-particle-ai-particle-1.json",
@@ -139,6 +139,23 @@
    "standard_overlong_rate": 0.071,
    "unchanged_rate": 0.1,
    "acronym_rate": 0.057
+  },
+  {
+   "run": "orcarouter-d-zai-glm-5-3-flash-titles-v2c.json",
+   "chapters": 148,
+   "route_failures": 0,
+   "invalid": 0,
+   "unparseable": 0,
+   "valid_rate": 1.0,
+   "clean_rate": 0.953,
+   "item_match_rate": 0.953,
+   "evidence_unverified_rate": 0.02,
+   "invented_outcome_rate": 0.0,
+   "clipped_rate": 0.0,
+   "short_overlong_rate": 0.0,
+   "standard_overlong_rate": 0.122,
+   "unchanged_rate": 0.101,
+   "acronym_rate": 0.095
   }
  ],
  "rubric": [
@@ -498,6 +515,52 @@
     "legal_residue": 9,
     "position_only": 7
    }
+  },
+  {
+   "run": "orcarouter-d-zai-glm-5-3-flash-titles-v2c.json",
+   "surface": "app",
+   "chapters": 148,
+   "mean_score": 4.622,
+   "full_marks": 0.791,
+   "grounded": 0.973,
+   "specific": 0.966,
+   "detailed": 0.919,
+   "readable": 0.885,
+   "fits": 0.986,
+   "over_five_words": 0.095,
+   "provider_served": 0.054,
+   "median_chars": 27,
+   "median_words": 4,
+   "issues": {
+    "unexplained_acronym": 12,
+    "outline_marker": 2,
+    "position_only": 2,
+    "legal_residue": 1,
+    "boilerplate_lead": 1
+   }
+  },
+  {
+   "run": "orcarouter-d-zai-glm-5-3-flash-titles-v2c.json",
+   "surface": "page",
+   "chapters": 148,
+   "mean_score": 4.459,
+   "full_marks": 0.642,
+   "grounded": 0.973,
+   "specific": 0.973,
+   "detailed": 0.905,
+   "readable": 0.845,
+   "fits": 0.872,
+   "over_five_words": 0.0,
+   "provider_served": 0.054,
+   "median_chars": 58,
+   "median_words": 9,
+   "issues": {
+    "unexplained_acronym": 10,
+    "boilerplate_lead": 10,
+    "outline_marker": 2,
+    "position_only": 2,
+    "legal_residue": 1
+   }
   }
  ],
  "chains": [
@@ -737,6 +800,40 @@
     "detailed": 0.885,
     "readable": 0.824,
     "fits": 0.851,
+    "over_five_words": 0.0
+   }
+  },
+  {
+   "chain": [
+    "orcarouter-d-zai-glm-5-3-flash-titles-v2c.json",
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free.json"
+   ],
+   "chapters": 148,
+   "served_wrong_item": 0,
+   "sources": {
+    "orcarouter-d-zai-glm-5-3-flash-titles-v2c.json": 135,
+    "d-openrouter-nvidia-nemotron-3-5-super-vl-free.json": 5,
+    "abstained": 5,
+    "provider": 3
+   },
+   "app": {
+    "mean_score": 4.777,
+    "full_marks": 0.824,
+    "grounded": 1.0,
+    "specific": 0.966,
+    "detailed": 0.912,
+    "readable": 0.899,
+    "fits": 1.0,
+    "over_five_words": 0.081
+   },
+   "page": {
+    "mean_score": 4.608,
+    "full_marks": 0.676,
+    "grounded": 1.0,
+    "specific": 0.973,
+    "detailed": 0.899,
+    "readable": 0.858,
+    "fits": 0.878,
     "over_five_words": 0.0
    }
   }

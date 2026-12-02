@@ -91,7 +91,30 @@ chapter list and the standard one on the meeting's web page.
 Return JSON only: {"chapters": [{"id": ..., "match": ..., "line_start": ..., "line_end": ...,
 "evidence_quote": ..., "short_title": ..., "standard_title": ...}]} with one entry per chapter
 id given, ids unchanged."""
-DRAFT_PROMPTS = {"titles-v2a": _TITLES_V2A}
+
+
+def _derive(base: str, *edits: tuple[str, str]) -> str:
+    for old, new in edits:
+        assert base.count(old) == 1, old
+        base = base.replace(old, new)
+    return base
+
+
+# titles-v2c (review/62 §14.10): titles-v2 without the neighbour-matching line, which v1 never had
+# and which most likely caused v2's one-item shifts; five words becomes advice, as in the rubric.
+_TITLES_V2C = _derive(
+    SYSTEM_PROMPTS["titles-v2"],
+    ("\n  For a bare position, use the previous and next chapters to place it in the agenda.", ""),
+    (
+        "short_title: 2 to 5 words, at most 40 characters.",
+        "short_title: at most 40 characters; five words or fewer reads best.",
+    ),
+    (
+        "- Count the words of each title before answering. If one is too long, drop words",
+        "- Check the length of each title before answering. If one is too long, drop words",
+    ),
+)
+DRAFT_PROMPTS = {"titles-v2a": _TITLES_V2A, "titles-v2c": _TITLES_V2C}
 PROMPTS = {**SYSTEM_PROMPTS, **DRAFT_PROMPTS}
 
 AGENDA_DIR = REPO_ROOT / "evals" / "chapter-agenda"

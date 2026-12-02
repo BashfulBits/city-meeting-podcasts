@@ -44,6 +44,9 @@ python scripts/eval_chapter_titles.py export-round --name r3 --judge short --slo
 # the checkpoint and result file so a repeat of the same prompt does not overwrite the first run.
 PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant d --model openrouter/nvidia/nemotron-3.5-super-vl:free --prompt titles-v2
 PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant d --model openrouter/nvidia/nemotron-3.5-super-vl:free --tag repeat
+# GLM on the free OrcaRouter route with low reasoning (the frozen chain's first stage); rerun the same
+# command to retry calls a free-tier rate limit failed (answered calls are checkpointed)
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant d --model zai/glm-5.3-flash --route orcarouter_zai_glm_5_3_flash_free --request-param reasoning_effort='"low"' --prompt titles-v2c --tag orcarouter-
 # Absolute rubric (review/62 §14.2), no calls:
 python scripts/eval_chapter_titles.py rubric --surface app evals/chapter-titles/results/d-*.json
 python scripts/eval_chapter_titles.py rubric-chain FIRST.json SECOND.json

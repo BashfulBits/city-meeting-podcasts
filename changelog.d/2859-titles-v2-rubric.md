@@ -9,7 +9,9 @@
   (§14.9); `chain` now applies the locator cross-check and takes `--tag`. A short-title ranking
   round (r3, `export-round --judge short`, phone-friendly ranking page) preferred GLM `titles-v2`
   over GLM `titles-v1` 19-7 and showed the rubric does not separate models on the short title
-  (§14.10); the prompt choice (`titles-v2c` next) is pending and the sealed test split was not run.
+  (§14.10). A draft `titles-v2c` (v2 without the neighbour-matching line) removed v2's one-item
+  shifts on dev and gave the best GLM → Nemotron chain (§14.11); it is not adopted yet, and the
+  sealed test split was not run.
   Every flag stays default off; nothing deployed.
 - **Fixed:** the provider chapter-title evidence check treats typographic dashes (U+2010-U+2014,
   U+2212) as hyphens, so agendas that number items with them no longer fail every model.
