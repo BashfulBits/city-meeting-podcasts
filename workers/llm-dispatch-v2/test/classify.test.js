@@ -704,6 +704,7 @@ test("orcarouter free-tier rate limits with Retry-After map to own_rpm and own_r
       message: "Rate limit exceeded",
     },
   };
+  const now = Date.UTC(2026, 11, 2, 12, 0, 0);
 
   // Minute window (<= 120s)
   const headersRpm = new Map([["retry-after", "45"]]);
@@ -712,20 +713,79 @@ test("orcarouter free-tier rate limits with Retry-After map to own_rpm and own_r
     body,
     headers: headersRpm,
     route: { provider: "orcarouter" },
+    now,
   });
   assert.equal(resRpm.failure_class, "own_rpm");
   assert.equal(resRpm.rule_id, "orcarouter-minute-window");
 
-  // Daily window (> 120s)
-  const headersRpd = new Map([["retry-after", "3600"]]);
+  // Daily window (> 120s) whose wait lands on the provider's next 00:00 UTC reset.
+  const headersRpd = new Map([["retry-after", "43200"]]);
   const resRpd = classifyProviderFailure({
     status: 429,
     body,
     headers: headersRpd,
     route: { provider: "orcarouter" },
+    now,
   });
   assert.equal(resRpd.failure_class, "own_rpd");
   assert.equal(resRpd.rule_id, "orcarouter-daily-window");
+});
+
+test("a long OrcaRouter Retry-After that misses the reset does not spend the shared pool", () => {
+  // 2026-12-02 09:48:50 UTC: one 429 carrying a long wait was read as the daily window, so
+  // `own_rpd` raised `rpd_count` to 800/800 and stood GLM, DeepSeek V4 Flash and HY3 down until
+  // midnight, while OrcaRouter answered a fresh one-token request with 200 at 18:04Z.
+  const now = Date.UTC(2026, 11, 2, 9, 48, 50);
+  const result = classifyProviderFailure({
+    status: 429,
+    headers: new Map([["retry-after", "3600"]]),
+    body: { error: { code: "free_rate_limited", message: "Rate limit exceeded" } },
+    route: { provider: "orcarouter" },
+    now,
+  });
+  assert.equal(result.failure_class, "own_rpm");
+  assert.equal(result.rule_id, "orcarouter-unconfirmed-wait");
+});
+
+test("an OrcaRouter daily window whose message mentions a prompt is not a size refusal", () => {
+  // The cap rule briefly matched any message containing "prompt", so a daily-window 429 that
+  // happened to name one (a cache miss, prompt traffic) was read as this job's size: the job failed
+  // terminally and the route's learned cap was narrowed. Only real size wording may match.
+  const now = Date.UTC(2026, 11, 2, 12, 0, 0);
+  for (const message of ["Prompt cache miss", "Rate limit exceeded for prompt traffic"]) {
+    const result = classifyProviderFailure({
+      status: 429,
+      now,
+      headers: new Map([["retry-after", "43200"]]),
+      body: { error: { code: "free_rate_limited", message } },
+      route: { provider: "orcarouter" },
+    });
+    assert.equal(result.failure_class, "own_rpd", message);
+    assert.equal(result.rule_id, "orcarouter-daily-window", message);
+  }
+});
+
+test("an OrcaRouter cap 429 is this job's size whatever Retry-After it carries", () => {
+  const headers = new Map([["retry-after", "43200"]]);
+  const now = Date.UTC(2026, 11, 2, 9, 48, 50);
+
+  const byMessage = classifyProviderFailure({
+    status: 429, headers, now,
+    body: { error: { code: "free_rate_limited", message: "Prompt is too long for the free tier" } },
+    route: { provider: "orcarouter" },
+  });
+  assert.equal(byMessage.failure_class, "request_defect");
+  assert.equal(byMessage.rule_id, "orcarouter-prompt-cap-size");
+
+  // An input at the route's known ceiling is a size refusal too, even without size language.
+  const bySize = classifyProviderFailure({
+    status: 429, headers, now,
+    body: { error: { code: "free_rate_limited", message: "Rate limit exceeded" } },
+    route: { provider: "orcarouter", prompt_cap_estimate: 100_000 },
+    inputTokens: 120_000,
+  });
+  assert.equal(bySize.failure_class, "request_defect");
+  assert.equal(bySize.rule_id, "orcarouter-prompt-cap-size");
 });
 
 
