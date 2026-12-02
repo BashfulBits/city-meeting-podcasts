@@ -982,3 +982,40 @@ continue. When an edge is not uniform (photos, gradients, a camera view of the r
 blurred, stretched copy of the slide behind it, and to a neutral dark fill if that also fails. The
 result is still opaque JPEG at about 1400 px. Tests cover a solid slide, a two-tone slide and a
 photographic one.
+
+### 13.6 Implementation: the renderer and the encode gate, step (c) (2026-12-01)
+
+Built default off (`embedded_chapter_overlays_enabled: false`), in `citypods/embedded_chapters.py`
+and `citypods/id3_chapters.py`. Decisions made in the code, for review:
+
+- **Gate states.** `finished` (encodes); `pending` (not started, in flight, or reset); `fallback`
+  (`provider_fallbacks`); `untitled` (completed, but a chapter abstained or its short title is over
+  45 characters); `no_agenda` (provider chapters, no agenda artifact, so the lane cannot title
+  it). Abstentions block: an abstention repeats the provider title, which is never embedded. The
+  45-character check is the gate's own (the lane's `short_overlong` flag is soft). Counts by state
+  and reason are on `/admin/status`.
+- **One stored plan.** The MP3's chapter plan is stored on the record (`audio.embedded.chapters`)
+  when the MP3 is uploaded, and the JSON and notes TOC render from it, so all three describe the
+  file being served, even while newer titles are pending.
+- **Times.** Agenda chapters start on whole seconds (the JSON's resolution) and the first starts
+  at 0 (the description TOC must, and the Dallas `a17c9f05fee50b62` sidecar started at 43 s while
+  the embedded chapters started at 0). Two provider chapters on the same second keep the first.
+- **Art.** The slide on screen at an agenda chapter's start is that chapter's `APIC` and `img`;
+  later slides become nested `- s<n>` entries from 2. Step (d) supplies art through the `art_for`
+  hook; until then no slide entries are written.
+- **TOC.** `H:MM:SS Title` lines in `<description>` and `content:encoded`, audio feed only (the
+  times are on the served audio clock), and only with at least three chapters.
+- **Serving.** Production of MP3s needs `embedded_chapter_overlays_enabled`; serving them (the
+  `audio/mpeg` enclosure, sidecar, TOC) also needs `reference_chapter_overlays_enabled`, which is
+  step (f). Hosted enclosures now advertise `audio_bytes` instead of `length="0"`.
+- **Re-encode vs rewrite.** A reset over the same M4A keeps the MP3 serving, then gets one ID3
+  rewrite of it. An MP3 serves only while its source M4A is the episode's current one: a new M4A
+  (new audio, or new provider chapters, which are part of the M4A's audio spec) falls back to
+  that M4A until its titles finish and a new MP3 is transcoded. An M4A left from an older recipe
+  (a deferred re-encode) is never transcoded, since the current chapters may not fit its clock.
+- **ID3v2.3**, UTF-16 text, `CTOC` flags top-level and ordered. Transcode is `libmp3lame` at the
+  site's `audio_max_kbps`, mono; the deployed ffmpeg's `libmp3lame` support is unchecked.
+- **Metering.** Newest first; `embedded_chapters_per_run` caps uploads per run, shared across
+  the global queue's per-episode `AudioStage` calls; a failed target
+  is retried after 24 hours. The backfill (e) and orphan GC of superseded MP3s use these hooks;
+  the M4A stays referenced so turning the flag off falls back to it.

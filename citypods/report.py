@@ -1274,6 +1274,20 @@ def _timeline_audio_repair_status(records_cache: dict[str, dict]) -> dict:
     }
 
 
+def _embedded_chapters_status(records_cache: dict[str, dict]) -> dict:
+    """review/62 §13.5: the MP3 encode gate over provider-chaptered episodes."""
+    from citypods.embedded_chapters import status_counts
+    from citypods.records import record_to_episode
+
+    episodes = [
+        record_to_episode(rec)
+        for records in records_cache.values()
+        for rec in records.values()
+        if rec.get("source_chapters")
+    ]
+    return status_counts(episodes)
+
+
 def _llm_lane_table(history: list[dict], now) -> list[dict]:
     """Per-lane funnel class from the ``llm_work`` aggregates already in run history.
 
@@ -1445,6 +1459,7 @@ def build_status(cities: list, *, site_config: dict, state_dir: Path | None = No
         site_config, Path(state_dir) if state_dir else None
     )
     timeline_audio_repair = _timeline_audio_repair_status(records_cache)
+    embedded_chapters = _embedded_chapters_status(records_cache)
     llm_lanes = _llm_lane_table(history, now)
     audio_work = by_work_class.get("audio", {})
     audio_open = sum(
@@ -1599,6 +1614,7 @@ def build_status(cities: list, *, site_config: dict, state_dir: Path | None = No
             "by_work_class": by_work_class,
             "provider_transcripts": provider_transcripts,
             "timeline_audio_repair": timeline_audio_repair,
+            "embedded_chapters": embedded_chapters,
             "work_pending": wc_counts.get("feed_visible_pending", 0),
             "archive_backfill_pending": wc_counts.get("archive_backfill_pending", 0),
             "alignment_disabled": wc_counts.get("alignment_disabled", 0),

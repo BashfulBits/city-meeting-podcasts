@@ -267,6 +267,7 @@ function renderBacklog(){
   const TX = B.transcript_backlog||{};
   const WM = B.work_manifest||{};
   const PT = B.provider_transcripts||{};
+  const EC = B.embedded_chapters||{};
   const staleNote = B.stale>0
     ? `<div class="muted" style="margin:.3rem 0 0 1em">
         Stale episodes ARE currently serving (healthy degraded state).
@@ -388,6 +389,12 @@ function renderBacklog(){
     <div>Fetch/source docs: linked <strong>${fmtNum(PT.fetch?.linked||0)}</strong> · stored <strong>${fmtNum(PT.fetch?.stored||0)}</strong> · known-good <strong>${fmtNum(PT.fetch?.known_good||0)}</strong> · candidate <strong>${fmtNum(PT.fetch?.candidate||0)}</strong> · history <strong>${fmtNum(PT.fetch?.history_entries||0)}</strong> · rejected <strong>${fmtNum(PT.fetch?.rejected_history||0)}</strong></div>
     <div>Provider-align: queued <strong>${fmtNum(alignWork.queued||0)}</strong> · running <strong>${fmtNum(alignWork.running||0)}</strong> · done <strong>${fmtNum(alignWork.done||0)}</strong> · confidence: ${confLine(PT.align?.confidence)}</div>
     <div class="muted" style="font-size:.75rem;margin-top:.25rem">Recovery: fix source links and re-run transcript lane; rejected candidates stay in provider_transcript.history.</div>
+  </div>
+  <div style="margin-top:.6rem;font-size:.85rem">
+    <div><strong>Embedded chapters (MP3 encode gate)</strong></div>
+    <div>${Object.entries(EC.by_gate||{}).map(([k,n])=>`${esc(k)} <strong>${fmtNum(n)}</strong>`).join(' · ')||'<span class="muted">no provider-chaptered episodes</span>'}</div>
+    <div>On MP3 <strong>${fmtNum(EC.on_mp3||0)}</strong> · MP3 awaiting new titles <strong>${fmtNum(EC.mp3_awaiting_titles||0)}</strong>${Object.keys(EC.by_reason||{}).length?` · ${Object.entries(EC.by_reason).map(([k,n])=>`${esc(k)} ${fmtNum(n)}`).join(' · ')}`:''}</div>
+    <div class="muted" style="font-size:.75rem;margin-top:.25rem">Only <em>finished</em> episodes (every chapter has an LLM short title of 45 chars or fewer) are encoded; pending and fallback episodes keep their M4A.</div>
   </div>
 </div>`;
 }
