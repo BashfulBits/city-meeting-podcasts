@@ -2,11 +2,12 @@
 
 GH#2859 step (c). Behind ``embedded_chapter_overlays_enabled`` (site config, default false).
 
-**Encode gate (§13.5).** An episode with provider chapters is eligible for the MP3 step only when
-the ``chapter-titles`` lane has *finished* it: every chapter carries a validated LLM short title of
-at most 45 characters for the episode's current ``chapters_hash``, agenda artifact, prompt and
-pipeline version. Pending, provider-fallback and otherwise untitled episodes keep their M4A.
-Provider titles are never embedded, and there is no timeout fallback.
+**Encode gate (§13.5, §14.19).** An episode with provider chapters is eligible for the MP3 step
+once the ``chapter-titles`` lane has *finished* it for the episode's current ``chapters_hash``,
+agenda artifact, prompt and pipeline version. Each chapter uses its validated LLM short title (at
+most 45 characters); a chapter every model failed or declined uses the provider's own title,
+title-cased and clipped to 45 characters (:func:`fallback_short_title`), so one failed chapter
+never holds back a whole episode. Pending episodes keep their M4A; there is no timeout fallback.
 
 **One chapter list, three renderings.** :func:`build_plan` turns the gated titles (and slide art,
 when step (d) supplies it) into one list of entries in the §13.4 C4 layout. The MP3's ID3 tag,
@@ -52,7 +53,6 @@ RETRY_AFTER = timedelta(hours=24)
 
 GATE_FINISHED = "finished"
 GATE_PENDING = "pending"
-GATE_FALLBACK = "fallback"
 GATE_UNTITLED = "untitled"
 GATE_NO_AGENDA = "no_agenda"
 GATE_NOT_APPLICABLE = "not_applicable"
@@ -90,11 +90,12 @@ def title_gate(ep: Any) -> TitleGate:
     ``not_applicable``: no provider chapters, so this lane never titles it; its behavior is
     unchanged. ``no_agenda``: provider chapters but no agenda artifact, so the lane cannot title
     it. ``pending``: titles not generated, in flight, or reset by a new agenda, chapter set,
-    prompt or pipeline version. ``fallback``: the lane finished but every model failed at least
-    one chapter (``provider_fallbacks``). ``untitled``: finished, but a chapter has no valid
-    short title (an abstention, or a short title over 45 characters). Only ``finished`` encodes.
+    prompt or pipeline version. ``finished``: the lane finished; chapters without a valid LLM
+    short title (``provider_fallbacks``, an abstention, a short title over 45 characters) use
+    the fallback title, and the reason names which kinds did. ``untitled``: such a chapter has
+    no provider title to fall back on either. Only ``finished`` encodes.
     """
-    from citypods.provider_chapter_titles import current_state
+    from citypods.provider_chapter_titles import current_state, fallback_short_title
     from citypods.stages import (
         _chapter_title_rows,
         _chapter_titles_current,
@@ -116,17 +117,28 @@ def title_gate(ep: Any) -> TitleGate:
         return TitleGate(GATE_PENDING, "reset")
     if state.get("status") != "completed":
         return TitleGate(GATE_PENDING, "in-flight")
-    if state.get("provider_fallbacks"):
-        return TitleGate(GATE_FALLBACK, "provider-fallbacks")
     titles: dict[str, str] = {}
     stored_titles = state.get("titles") or {}
-    for cid in ids:
+    fallbacks = set(state.get("provider_fallbacks") or ())
+    abstained = set(state.get("abstained") or ())
+    used: set[str] = set()
+    for chapter, cid in zip(chapters, ids, strict=True):
         short = _valid_short(stored_titles.get(cid))
         if short is None:
-            reason = "abstained" if cid in set(state.get("abstained") or ()) else "short-title"
-            return TitleGate(GATE_UNTITLED, reason)
+            # Every model failed or declined this chapter, or its short title is unusable: the
+            # provider's own title, title-cased and clipped to 45 characters (§14.19).
+            short = _valid_short({"short": fallback_short_title(str(chapter.get("title") or ""))})
+            if short is None:
+                return TitleGate(GATE_UNTITLED, "no-provider-title")
+            used.add(
+                "provider-fallbacks"
+                if cid in fallbacks
+                else "abstained"
+                if cid in abstained
+                else "short-title"
+            )
         titles[cid] = short
-    return TitleGate(GATE_FINISHED, titles=titles)
+    return TitleGate(GATE_FINISHED, ",".join(sorted(used)), titles=titles)
 
 
 # ---------------------------------------------------------------------------------------------

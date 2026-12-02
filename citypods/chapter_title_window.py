@@ -28,7 +28,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from citypods.chapter_title_rubric import _WORD, _terms
+from citypods.chapter_title_rubric import _WORD
 from citypods.provider_chapter_titles import (
     _CLIPPED_END,
     _LEADING_MARKER,
@@ -97,15 +97,19 @@ def item_window(lines: Sequence[str], anchor: int, stop: int | None = None) -> t
     ``stop`` (the next chapter's anchor) and within the line and character caps. A heading
     anchor ("EXECUTIVE SESSION") instead takes the marked sub-items directly under it, with their
     continuation lines, and ends at the first unmarked line that does not continue one (the next
-    heading).
+    heading), or at a sibling of a marked anchor ("1. Oak Street rezoning" stops at "2.").
     """
     last = len(lines) if stop is None else min(len(lines), stop - 1)
     last = min(max(last, anchor), anchor + ITEM_MAX_LINES - 1)
     heading = len(_LEADING_MARKER.sub("", lines[anchor - 1]).strip()) < HEADING_CHARS
+    own = _LEADING_MARKER.match(lines[anchor - 1].replace("\xa0", " "))
     end, chars, in_sub = anchor, len(lines[anchor - 1]), False
     for i in range(anchor + 1, last + 1):
         line = lines[i - 1].replace("\xa0", " ")
-        marked = bool(_LEADING_MARKER.match(line))
+        mark = _LEADING_MARKER.match(line)
+        marked = bool(mark)
+        if heading and own and mark and mark[1].isdigit() == own[1].isdigit():
+            break  # a sibling ("1." then "2."): a short item, not a heading over sub-items
         if chars + len(line) > ITEM_MAX_CHARS:
             break
         if not line.strip():
@@ -238,18 +242,235 @@ def _words(text: str) -> set[str]:
 
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9'&.-]*")
 
+# Abbreviation <-> full word, both ways (review/62 §14.19). A title may shorten a word the agenda
+# spells out ("Rd" for "Road") or spell out one the agenda shortens; either is the same fact.
+_ABBREVIATIONS: dict[str, tuple[str, ...]] = {
+    "st": ("street", "saint"),
+    "rd": ("road",),
+    "ave": ("avenue",),
+    "av": ("avenue",),
+    "blvd": ("boulevard",),
+    "dr": ("drive", "doctor"),
+    "ln": ("lane",),
+    "hwy": ("highway",),
+    "pkwy": ("parkway",),
+    "fwy": ("freeway",),
+    "expy": ("expressway",),
+    "ct": ("court",),
+    "pl": ("place",),
+    "cir": ("circle",),
+    "trl": ("trail",),
+    "sq": ("square",),
+    "ft": ("fort", "feet", "foot"),
+    "mt": ("mount", "mountain"),
+    "n": ("north",),
+    "s": ("south",),
+    "e": ("east",),
+    "w": ("west",),
+    "ne": ("northeast",),
+    "nw": ("northwest",),
+    "se": ("southeast",),
+    "sw": ("southwest",),
+    "corp": ("corporation",),
+    "co": ("company", "county"),
+    "inc": ("incorporated",),
+    "ltd": ("limited",),
+    "assn": ("association",),
+    "dept": ("department",),
+    "dist": ("district",),
+    "div": ("division",),
+    "govt": ("government",),
+    "intl": ("international",),
+    "natl": ("national",),
+    "univ": ("university",),
+    "mgmt": ("management",),
+    "comm": ("commission", "committee"),
+    "admin": ("administration", "administrative"),
+    "no": ("number",),
+    "num": ("number",),
+    "ac": ("acre",),
+    "sf": ("square",),
+    "jan": ("january",),
+    "feb": ("february",),
+    "mar": ("march",),
+    "apr": ("april",),
+    "jun": ("june",),
+    "jul": ("july",),
+    "aug": ("august",),
+    "sep": ("september",),
+    "sept": ("september",),
+    "oct": ("october",),
+    "nov": ("november",),
+    "dec": ("december",),
+}
+_EXPANSIONS: dict[str, set[str]] = {}
+for _abbr, _fulls in _ABBREVIATIONS.items():
+    for _full in _fulls:
+        _EXPANSIONS.setdefault(_full, set()).add(_abbr)
+
+# Words an acronym may skip or include ("Department of Transportation" -> DOT or DT).
+_ACRONYM_GLUE = frozenset({"of", "and", "the", "for", "a", "an", "to", "in", "on", "at", "by"})
+
+_NUMBER_WORDS = {
+    w: n
+    for n, w in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+        "fifteen sixteen seventeen eighteen nineteen".split()
+    )
+}
+_TENS = {
+    w: 10 * n
+    for n, w in enumerate("_ _ twenty thirty forty fifty sixty seventy eighty ninety".split())
+    if w != "_"
+}
+_ORDINALS = {
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7,
+    "eighth": 8, "ninth": 9, "tenth": 10, "eleventh": 11, "twelfth": 12, "thirteenth": 13,
+    "fourteenth": 14, "fifteenth": 15, "sixteenth": 16, "seventeenth": 17, "eighteenth": 18,
+    "nineteenth": 19, "twentieth": 20, "thirtieth": 30,
+}  # fmt: skip
+
+
+def _plain_words(text: str) -> list[str]:
+    """``text``'s words in order, lower case, punctuation dropped ("E. Berry" -> e, berry)."""
+    return re.findall(r"[a-z0-9]+", _norm(text).replace("&", " and "))
+
+
+def _spelled_numbers(words: Sequence[str]) -> set[str]:
+    """Digits for numbers the source writes as words ("thirty-six" -> 36, "first" -> 1)."""
+    out: set[str] = set()
+    for i, w in enumerate(words):
+        if w in _TENS:
+            nxt = words[i + 1] if i + 1 < len(words) else ""
+            if nxt in _NUMBER_WORDS and 0 < _NUMBER_WORDS[nxt] < 10:
+                out.add(str(_TENS[w] + _NUMBER_WORDS[nxt]))
+            elif nxt in _ORDINALS and _ORDINALS[nxt] < 10:
+                out.add(str(_TENS[w] + _ORDINALS[nxt]))
+            out.add(str(_TENS[w]))
+        elif w in _NUMBER_WORDS:
+            out.add(str(_NUMBER_WORDS[w]))
+        elif w in _ORDINALS:
+            out.add(str(_ORDINALS[w]))
+    return out
+
+
+def _initials_match(letters: str, words: Sequence[str], start: int) -> bool:
+    """Whether ``letters`` are the initials of the words from ``start``, glue words optional."""
+    if not letters:
+        return True
+    if start >= len(words):
+        return False
+    word = words[start]
+    if word[0] == letters[0] and _initials_match(letters[1:], words, start + 1):
+        return True
+    return word in _ACRONYM_GLUE and start > 0 and _initials_match(letters, words, start + 1)
+
+
+def _acronym_in(letters: str, words: Sequence[str]) -> bool:
+    """Whether some run of ``words`` (not starting on a glue word) has ``letters`` as initials."""
+    letters = letters.lower()
+    return len(letters) >= 2 and any(
+        w[0] == letters[0] and w not in _ACRONYM_GLUE and _initials_match(letters, words, i)
+        for i, w in enumerate(words)
+    )
+
+
+class _Source:
+    """One grounding source, indexed for the abbreviation-aware checks (review/62 §14.19)."""
+
+    def __init__(self, source: str) -> None:
+        self.have = _words(source)
+        self.plain = _plain_words(source)
+        self.plain_set = set(self.plain)
+        self.digits = set(re.findall(r"\d+", source)) | _spelled_numbers(self.plain)
+        # Acronyms the source itself uses, digits dropped ("FY2027" -> FY, "HHSC").
+        self.acronyms = {
+            re.sub(r"\d+", "", t)
+            for t in re.findall(r"\b[A-Z][A-Z0-9&]{1,9}\b", source)
+            if sum(c.isalpha() for c in t) >= 2
+        }
+
+    def has_alias(self, word: str) -> bool:
+        """``word`` is an abbreviation of a source word, or the full form of a source one."""
+        w = word.lower().rstrip(".")
+        if any(full in self.plain_set for full in _ABBREVIATIONS.get(w, ())):
+            return True
+        if any(abbr in self.plain_set for abbr in _EXPANSIONS.get(w, ())):
+            return True
+        if w in _ORDINALS or w in _NUMBER_WORDS:
+            n = _ORDINALS.get(w, _NUMBER_WORDS.get(w))
+            return str(n) in self.digits
+        return False
+
+    def expands_acronym(self, token: str) -> bool:
+        """An all-caps ``token`` ("PID") whose letters are a source phrase's initials."""
+        letters = re.sub(r"[^A-Za-z]", "", token)
+        return token.isupper() and 2 <= len(letters) <= 10 and _acronym_in(letters, self.plain)
+
+    def spells_out_acronym(self, tokens: Sequence[str], i: int) -> bool:
+        """``tokens[i]`` is part of a phrase whose initials are an acronym the source uses
+        ("Fiscal Year" for "FY2027")."""
+        words = [re.sub(r"[^a-z]", "", t.lower()) for t in tokens]
+        for start in range(max(0, i - 5), i + 1):
+            for end in range(i + 1, min(len(words), start + 8) + 1):
+                run = [w for w in words[start:end] if w]
+                if len(run) < 2 or run[0] in _ACRONYM_GLUE or run[-1] in _ACRONYM_GLUE:
+                    continue
+                if any(_initials_of_all(a.lower(), run) for a in self.acronyms):
+                    return True
+        return False
+
+
+def _initials_of_all(letters: str, run: Sequence[str]) -> bool:
+    """``letters`` are the initials of every non-glue word of ``run`` (glue words optional)."""
+    content = [w for w in run if w not in _ACRONYM_GLUE]
+    if len(content) == len(letters) and all(
+        w[0] == c for w, c in zip(content, letters, strict=True)
+    ):
+        return True
+    return len(run) == len(letters) and all(w[0] == c for w, c in zip(run, letters, strict=True))
+
+
+# Words that make the capitalised word before them a place name ("Maple Street", "Oak Creek").
+_PLACE_WORDS = frozenset(
+    """street st road rd avenue ave boulevard blvd drive dr lane ln way court ct circle trail
+    parkway pkwy highway hwy place plaza park creek lake ranch hill hills estates village crossing
+    square center centre addition subdivision district""".split()
+)
+
+
+_CALENDAR_WORDS = frozenset(
+    """january february march april may june july august september october november december
+    monday tuesday wednesday thursday friday saturday sunday""".split()
+)
+_FIRST_GAP = re.compile(r"^\W*[\w'.&]+(\s+)[\w'&]")
+
+
+def _opens_a_name(title: str, tokens: Sequence[str]) -> bool:
+    """The title's first word starts a name: a place word or another capitalised word follows it
+    directly ("Maple Street", "Willow Creek"; not "Minutes: June 17" or "Budget, FY2027")."""
+    if len(tokens) < 2 or not _FIRST_GAP.match(title):
+        return False
+    nxt = tokens[1].strip("'.-&")
+    if not nxt or nxt.lower() in _CALENDAR_WORDS:
+        return False
+    return nxt.lower() in _PLACE_WORDS or (nxt[0].isupper() and not nxt.isupper())
+
 
 def ungrounded_terms(title: str, source: str) -> list[str]:
-    """Facts in ``title`` that ``source`` does not support: numbers, and capitalised words other
-    than the first (in a sentence-case title, names of people, places and projects).
+    """Facts in ``title`` that ``source`` does not support: numbers, and capitalised words (in a
+    sentence-case title, names of people, places and projects). The first word is held to the
+    source only when it opens a name ("Maple Street resurfacing"); a lone capitalised first word
+    ("Rezoning ...") reads as sentence case.
 
     Plain descriptive words ("rezoning", "tribute") are the model's own wording and pass: the
     window fixes the item, so the remaining risk is an invented name or number.
     """
-    have = _words(source)
-    digits = set(re.findall(r"\d+", source))
+    src = _Source(source)
+    have, digits = src.have, src.digits
     out = []
-    for i, raw in enumerate(_TOKEN.findall(title.replace("-", " "))):
+    tokens = _TOKEN.findall(title.replace("-", " "))
+    for i, raw in enumerate(tokens):
         token = re.sub(r"'s$", "", raw.strip("'.-&"))
         if not token or token.rstrip("s") in COMMON_ACRONYMS:
             continue
@@ -267,20 +488,34 @@ def ungrounded_terms(title: str, source: str) -> list[str]:
                 continue
             out.append(token)
             continue
-        name_like = i > 0 and token[0].isupper() and not token.isupper()
+        name_like = (
+            token[0].isupper() and not token.isupper() and (i > 0 or _opens_a_name(title, tokens))
+        )
         acronym = token.isupper() and len(token) > 1 and token.isalpha()
         if not (numeric or name_like or acronym):
             continue
         if _words(token) <= have or all(_grounded(t, have) for t in _words(token)):
             continue
+        if src.has_alias(token) or src.expands_acronym(token) or src.spells_out_acronym(tokens, i):
+            continue
         out.append(token)
     return sorted(set(out))
 
 
+# Function words an answer may add to a provider title it rewords.
+_FUNCTION_WORDS = _ACRONYM_GLUE | {"with", "from", "or", "as", "into", "per", "vs", "via"}
+
+
 def absent_ungrounded(title: str, source: str) -> list[str]:
-    """Distinctive words of ``title`` that ``source`` (the provider title alone) lacks."""
-    have = _words(source)
-    return sorted(t for t in _terms(title) if not _grounded(t, have))
+    """Words of ``title`` that ``source`` (the provider title alone) lacks: with no agenda text,
+    every word but a function word must come from it, generic ones included ("Public hearing"
+    for "Addendum Item 16" is an invented subject)."""
+    src = _Source(source)
+    return sorted(
+        t
+        for t in _words(title)
+        if t not in _FUNCTION_WORDS and not _grounded(t, src.have) and not src.has_alias(t)
+    )
 
 
 def section_heading(lines: Sequence[str], anchor: int, reach: int = 15) -> str:

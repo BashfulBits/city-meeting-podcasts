@@ -954,9 +954,9 @@ checked against the 45-character limit.
 episode's current chapter set (`chapters_hash`), agenda artifact and prompt version.
 - **Pending.** Titles not yet generated (queued, running, retrying): the episode keeps its current
   M4A and the MP3 step does not run. There is no timeout that falls back to provider titles.
-- **Provider fallback.** Any chapter that every model in the chain failed (`provider_fallbacks`)
-  blocks the episode. It stays on its current M4A, is counted on the status page, and is retried when
-  the chain, prompt or agenda changes. It is never encoded with a provider title.
+- **Provider fallback.** *Superseded by §14.19:* a chapter that every model in the chain failed
+  (`provider_fallbacks`) no longer blocks the episode. It is encoded with the provider title,
+  title-cased and clipped to 45 characters, and counted on the status page.
 - **Invalidated.** A reset (new agenda artifact, chapter change, prompt or pipeline version change,
   §12.2) makes the episode pending again. An episode already on MP3 keeps serving its current file
   until the new titles finish, then gets one ID3 tag rewrite (no audio re-encode).
@@ -988,12 +988,13 @@ photographic one.
 Built default off (`embedded_chapter_overlays_enabled: false`), in `citypods/embedded_chapters.py`
 and `citypods/id3_chapters.py`. Decisions made in the code, for review:
 
-- **Gate states.** `finished` (encodes); `pending` (not started, in flight, or reset); `fallback`
-  (`provider_fallbacks`); `untitled` (completed, but a chapter abstained or its short title is over
-  45 characters); `no_agenda` (provider chapters, no agenda artifact, so the lane cannot title
-  it). Abstentions block: an abstention repeats the provider title, which is never embedded. The
-  45-character check is the gate's own (the lane's `short_overlong` flag is soft). Counts by state
-  and reason are on `/admin/status`.
+- **Gate states.** `finished` (encodes); `pending` (not started, in flight, or reset); `untitled`
+  (completed, but a chapter has neither a valid short title nor a provider title to fall back
+  on); `no_agenda` (provider chapters, no agenda artifact, so the lane cannot title it). *Amended
+  by §14.19:* the former `fallback` state is gone; a `provider_fallbacks` chapter, an abstention or
+  a short title over 45 characters takes the fallback title, and the `finished` reason names which
+  kinds did (`finished:provider-fallbacks`). The 45-character check is the gate's own (the lane's
+  `short_overlong` flag is soft). Counts by state and reason are on `/admin/status`.
 - **One stored plan.** The MP3's chapter plan is stored on the record (`audio.embedded.chapters`)
   when the MP3 is uploaded, and the JSON and notes TOC render from it, so all three describe the
   file being served, even while newer titles are pending.
@@ -1716,3 +1717,43 @@ an address, acreage and council district. Titles over 75 that would fall back:
 A title over 75 is served as the short title (at most 45 characters), so nothing is lost but
 detail. Asking again, trimming at a word boundary, or tightening the prompt stays open, and would be
 measured on dev, since test is spent.
+
+### 14.19 No episode blocked: abbreviation-aware grounding and a title-cased fallback (2026-12-02)
+
+**Problem.** Under §13.5 one chapter that every model failed held its whole episode on M4A. Most
+of the remaining failures were `ungrounded` rejections of correct titles that wrote the agenda's
+words differently: "Oak Street" for "Oak St.", "PID" for "Public Improvement District", "36" for
+"thirty-six", "Fiscal Year 2027" for "FY2027".
+
+**Grounding softened (`ungrounded_terms`).** A name or number in a title now also counts as
+grounded when the source has it as a common abbreviation or expansion (street, road, avenue,
+months and the like), as a spelled-out number or ordinal, as an acronym the source spells out
+(PID, HHW), or as words the source abbreviates to an acronym (Fiscal Year for FY). Invented names
+and numbers still fail ("Elm Street" against an Oak Street item, FY2026 against FY2027).
+
+Re-scored on the saved replies (no new calls), GLM's `ungrounded` rejections went from 1 to 0 on
+dev and from 4 to 0 on test. The chain serves an LLM title for every chapter: dev 147 GLM and 1
+Nemotron, test 75 GLM, with no wrong item served. App-surface rubric: dev 4.777, test 4.747 (was
+4.653); page surface: dev 4.669, test 4.587. The test rejections were looked at while writing the
+change, so the test figures are no longer an unseen check of it.
+
+**Decided (maintainer, 2026-12-02): an absolute fallback, and the renderer encodes with it.** When
+every model fails a chapter, abstains, or returns a short title over 45 characters, the gate uses
+`fallback_short_title(provider title)`: the provider's title in headline case, keeping acronyms,
+codes such as "ZC-11-061" and mixed case such as "McCoy" (a title typed in capitals is read as
+shouting, and only the common acronyms stay upper case), and cut to 44 characters plus "…" when
+it is longer than 45. The episode then encodes as `finished`. This supersedes the provider-fallback
+rule of §13.5 and the `fallback` gate state of §13.6; `untitled` remains only for a chapter with no
+provider title at all.
+
+**Review fixes in the same change (CodeRabbit, PR #2936).**
+- The first word of a title is now held to the source when it opens a name, that is, when a place
+  word or another capitalised word follows it directly ("Maple Street resurfacing"). A lone
+  capitalised first word, or one before a colon or a month, still reads as sentence case.
+- With no agenda text, every word of an answer except function words must come from the provider
+  title, generic ones included ("Public hearing" for "Addendum Item 16" is rejected).
+- A short numbered item no longer absorbs its next sibling as if it were a heading ("1. Oak Street
+  rezoning" stops at "2."). No eval window changed.
+- The eval's `run --variant w` records `window-v1` by default and rejects a mismatched `--prompt`,
+  and the single-run page rubric scores the standard title as served (`served_titles`).
+

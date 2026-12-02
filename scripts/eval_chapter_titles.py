@@ -1650,6 +1650,10 @@ def rubric_chapters(scored: dict, surface: str) -> dict[str, dict]:
         if fails or cand.get("match") == "none":
             title, source, correct = provider, "provider", True
         else:
+            if flags.get("tier") == "window":
+                from citypods.chapter_title_window import served_titles
+
+                cand = served_titles(cand)  # the page falls back to the short title, as served
             title, source = cand[SURFACE_FIELD[surface]].strip(), "model"
             correct = flags.get("item_match") is not False
         result = score_title(
@@ -1857,6 +1861,19 @@ def _slug(model: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", model.casefold()).strip("-")[:48]
 
 
+def effective_prompt(variant: str, prompt: str | None) -> str:
+    """The prompt a run records: variant ``w`` only runs the window prompt, the others never do."""
+    if variant == "w":
+        prompt = prompt or WINDOW_PROMPT_VERSION
+        if prompt != WINDOW_PROMPT_VERSION:
+            raise SystemExit(f"variant w runs the {WINDOW_PROMPT_VERSION} prompt, not {prompt}")
+        return prompt
+    prompt = prompt or PROMPT_VERSION
+    if prompt == WINDOW_PROMPT_VERSION:
+        raise SystemExit(f"the {WINDOW_PROMPT_VERSION} prompt runs only as variant w")
+    return prompt
+
+
 def run_stem(variant: str, model: str, split: str, prompt_version: str = PROMPT_VERSION) -> str:
     """Result/checkpoint file stem. titles-v1 keeps its original names; later prompts add theirs."""
     suffix = "" if prompt_version == "titles-v1" else f"-{prompt_version}"
@@ -1887,7 +1904,12 @@ def main(argv: list[str] | None = None) -> int:
         metavar="KEY=JSON",
         help="eval-only request body parameter, e.g. reasoning_effort='\"low\"'",
     )
-    ru.add_argument("--prompt", choices=sorted(PROMPTS), default=PROMPT_VERSION)
+    ru.add_argument(
+        "--prompt",
+        choices=sorted(PROMPTS),
+        default=None,
+        help=f"default {WINDOW_PROMPT_VERSION} for variant w, {PROMPT_VERSION} otherwise",
+    )
     ru.add_argument(
         "--tag", default="", help="prefix for the checkpoint and result file (e.g. repeat-)"
     )
@@ -1972,6 +1994,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {out}")
         return 0
     if args.cmd == "run":
+        prompt = effective_prompt(args.variant, args.prompt)
         for model in args.model:
             params = {}
             for item in args.request_param:
@@ -1986,9 +2009,9 @@ def main(argv: list[str] | None = None) -> int:
                 args.route,
                 params,
                 tag=args.tag,
-                prompt_version=args.prompt,
+                prompt_version=prompt,
             )
-            stem = args.tag + run_stem(args.variant, model, args.split, args.prompt)
+            stem = args.tag + run_stem(args.variant, model, args.split, prompt)
             out = results_dir / f"{stem}.json"
             out.write_text(json.dumps(run, indent=1, ensure_ascii=False) + "\n", "utf-8")
             print(json.dumps({"model": model, **score_run(run)["summary"]}), flush=True)

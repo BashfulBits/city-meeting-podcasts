@@ -158,6 +158,63 @@ def clean_title(title: str) -> str:
     return html.unescape(title.replace("\\u0026", "&")).strip()
 
 
+# Words a title-cased heading keeps in lower case unless they open it.
+_SMALL_WORDS = frozenset(
+    "a an and as at but by for from in into nor of on or per the to vs via with".split()
+)
+_WORD_PARTS = re.compile(r"([-/])")
+_WORD_CORE = re.compile(r"^(\W*)(.*?)(\W*)$", re.S)
+
+
+def _title_case_part(part: str, *, first: bool, shouting: bool) -> str:
+    lead, core, trail = _WORD_CORE.match(part).groups()  # type: ignore[union-attr]
+    if not core or any(c.isdigit() for c in core):
+        return part  # "ZC-11-061", "2026-27", "#4"
+    letters = [c for c in core if c.isalpha()]
+    if letters and all(c.isupper() for c in letters) and len(letters) > 1:
+        if not shouting or core.rstrip("s").upper() in COMMON_ACRONYMS:
+            return part  # an acronym (PID, TxDOT-style caps) in a normal heading
+        core = core.lower()
+    elif any(c.isupper() for c in core[1:]):
+        return part  # McCoy, iPad: deliberate mixed case
+    lower = core.lower()
+    if not first and lower in _SMALL_WORDS:
+        return f"{lead}{lower}{trail}"
+    return f"{lead}{lower[:1].upper()}{lower[1:]}{trail}"
+
+
+def title_case(title: str) -> str:
+    """Headline case for a provider chapter title, keeping acronyms, codes and mixed case.
+
+    A title typed in capitals ("ORDINANCE ADOPTING THE FY 2027 BUDGET") is read as shouting: each
+    word is capitalized and only :data:`COMMON_ACRONYMS` stay upper case.
+    """
+    words = clean_title(title).split()
+    letters = [c for c in "".join(words) if c.isalpha()]
+    shouting = len(letters) >= 8 and sum(c.isupper() for c in letters) / len(letters) > 0.8
+    out = []
+    for i, word in enumerate(words):
+        parts = _WORD_PARTS.split(word)
+        out.append(
+            "".join(
+                p if p in "-/" else _title_case_part(p, first=i == 0 and j == 0, shouting=shouting)
+                for j, p in enumerate(parts)
+            )
+        )
+    return " ".join(out)
+
+
+def fallback_short_title(provider_title: str) -> str:
+    """The absolute fallback short title, used only when every model failed a chapter (§14.19).
+
+    The provider's own title, title-cased; one over 45 characters is cut to 44 and ends in "…".
+    """
+    title = title_case(provider_title)
+    if len(title) > SHORT_FLAG:
+        title = title[: SHORT_FLAG - 1].rstrip(" ,;:-–—/&(") + "…"
+    return title
+
+
 def _norm(value: str) -> str:
     return _evidence_comparison_text(value.replace("\xa0", " ").replace("‐", "-")).casefold()
 

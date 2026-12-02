@@ -723,3 +723,25 @@ def test_evidence_check_treats_typographic_dashes_as_hyphens():
     assert failures == []
     paraphrase = {**cand, "evidence_quote": "Discussion - Officer Elections"}
     assert pct.candidate_flags(paraphrase, agenda, "Item 3A")[0]["evidence_unverified"]
+
+
+def test_fallback_short_title_is_title_cased_and_clipped_to_45():
+    # review/62 §14.19: served only for a chapter every model failed.
+    assert pct.fallback_short_title("call to order") == "Call to Order"
+    assert pct.fallback_short_title("Item 2") == "Item 2"
+    assert (
+        pct.fallback_short_title("ZC-11-061: rezoning of 100 oak st. from SF-1 to PD")
+        == "ZC-11-061: Rezoning of 100 Oak St. from SF-1\u2026"
+    )
+    # Shouting is read as capitals, keeping only the common acronyms.
+    assert pct.title_case("ORDINANCE ADOPTING THE FY 2027 BUDGET") == (
+        "Ordinance Adopting the FY 2027 Budget"
+    )
+    assert pct.title_case("Consider a PID levy for McCoy Ranch") == (
+        "Consider a PID Levy for McCoy Ranch"
+    )
+    long = pct.fallback_short_title(
+        "Discussion and action on the purchase of two ambulances for the EMS department"
+    )
+    assert long == "Discussion and Action on the Purchase of Two\u2026" and len(long) == 45
+    assert len(pct.fallback_short_title("x" * 45)) == 45

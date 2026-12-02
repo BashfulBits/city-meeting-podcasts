@@ -2,6 +2,7 @@
 
 from citypods.chapter_title_window import (
     SHORT_HARD,
+    absent_ungrounded,
     build_messages,
     chapter_windows,
     item_window,
@@ -131,3 +132,39 @@ def test_the_standard_title_falls_back_to_the_short_one():
     }
     over = {"short_title": "Elm Street", "standard_title": "x" * 90}
     assert served_titles(over)["standard_title"] == "Elm Street"
+
+
+def test_abbreviations_numbers_and_acronyms_count_as_grounded():
+    # review/62 §14.19: a title may expand or abbreviate what the agenda wrote.
+    assert ungrounded_terms("Oak Street rezoning", "rezoning of 100 Oak St.") == []
+    assert ungrounded_terms("Oak St. rezoning", "rezoning of 100 Oak Street") == []
+    assert ungrounded_terms("Pecan Road paving", "paving of Pecan Rd") == []
+    assert ungrounded_terms("Ranch PID assessments", "Ranch Public Improvement District") == []
+    assert ungrounded_terms("Fiscal Year 2027 budget", "the FY2027 budget") == []
+    assert ungrounded_terms("36 new positions", "thirty-six new positions") == []
+    assert ungrounded_terms("HHW collection event", "Household Hazardous Waste collection") == []
+    # An invented name or number still fails.
+    assert ungrounded_terms("Elm Street rezoning", "rezoning of 100 Oak St.") == ["Elm"]
+    assert ungrounded_terms("FY2026 budget", "the FY2027 budget") == ["FY2026"]
+
+
+def test_a_first_word_that_opens_a_name_is_held_to_the_source():
+    src = "Resurfacing of Oak Street; approval of the minutes"
+    assert ungrounded_terms("Maple Street resurfacing", src) == ["Maple"]
+    assert ungrounded_terms("Oak Street resurfacing", src) == []
+    # A capitalised first word alone, or before a date or a colon, is sentence case.
+    assert ungrounded_terms("Resurfacing of Oak Street", src) == []
+    assert ungrounded_terms("Minutes: June 17, 2015", "minutes of June 17, 2015") == []
+
+
+def test_without_agenda_text_every_content_word_comes_from_the_provider_title():
+    assert absent_ungrounded("Public hearing", "Addendum Item 16") == ["hearing", "public"]
+    assert absent_ungrounded("Addendum item 16", "Addendum Item 16") == []
+    assert absent_ungrounded("Call to order", "CALL TO ORDER") == []
+
+
+def test_a_short_numbered_item_stops_at_its_next_sibling():
+    lines = ["1. Oak Street rezoning", "2. Pine Street rezoning", "3. Other"]
+    assert item_window(lines, 1) == (1, 1)
+    lines = ["A. CONSENT AGENDA", "1. Minutes", "2. Contract", "B. REGULAR AGENDA"]
+    assert item_window(lines, 1) == (1, 3)
