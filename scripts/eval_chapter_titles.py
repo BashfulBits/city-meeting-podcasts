@@ -1387,6 +1387,25 @@ def export_round(
     return {"meta": meta, "items": items}, {"round": name, "key": key}
 
 
+_DIFF_ORDER = ("cosmetic", "minor", "substantive")
+
+
+def title_difference(a: str, b: str) -> str:
+    """How far apart two candidate titles are (review/62 §14.14). ``cosmetic``: the same words
+    after case, punctuation and ``&``/``and``; ``minor``: word sets overlap by at least 60%
+    (Jaccard); otherwise ``substantive``. A ranker's order between cosmetic or minor variants is
+    mostly taste, so head-to-head counts are also reported per difference."""
+
+    def words(t: str) -> list[str]:
+        return re.sub(r"[^a-z0-9 ]", "", t.lower().replace("&", "and")).split()
+
+    wa, wb = words(a), words(b)
+    if wa == wb:
+        return "cosmetic"
+    sa, sb = set(wa), set(wb)
+    return "minor" if len(sa & sb) / len(sa | sb) >= 0.6 else "substantive"
+
+
 def score_round(name: str, answers: dict[str, dict]) -> dict:
     """Mean rank (1 = best), first-place share, and flags per cell from saved answers."""
     rdir = EVAL_DIR / "rounds" / name
@@ -1399,16 +1418,23 @@ def score_round(name: str, answers: dict[str, dict]) -> dict:
     # Head-to-head: cell X beats cell Y on a chapter when X's text ranks above Y's. Cells that
     # wrote the same text (merged into one candidate) tie and are not counted.
     wins: Counter = Counter()
+    by_diff: dict[str, Counter] = {d: Counter() for d in _DIFF_ORDER}
     for item_id, ans in answers.items():
         item = items[item_id]
         order = ans["order"]
+        judged = "short" if item.get("judge") == "short" else "standard"
+        text = {c["key"]: c[judged] for c in item.get("candidates", [])}
         none += bool(ans.get("none_acceptable"))
         n = len(order)
         for hi, k_hi in enumerate(order):
             for k_lo in order[hi + 1 :]:
+                both = k_hi in text and k_lo in text
+                diff = title_difference(text[k_hi], text[k_lo]) if both else None
                 for a in key[f"{item['chapter']}|{k_hi}"]:
                     for b in key[f"{item['chapter']}|{k_lo}"]:
                         wins[(a, b)] += 1
+                        if diff:
+                            by_diff[diff][(a, b)] += 1
         for pos, k in enumerate(order):
             # Normalized rank in [0, 1] so chapters with fewer candidates weigh the same.
             norm = pos / (n - 1) if n > 1 else 0.0
@@ -1434,6 +1460,13 @@ def score_round(name: str, answers: dict[str, dict]) -> dict:
         "head_to_head": {
             f"{a} vs {b}": f"{wins[(a, b)]}-{wins[(b, a)]}"
             for a, b in sorted({tuple(sorted(pair)) for pair in wins})
+        },
+        "head_to_head_by_difference": {
+            diff: {
+                f"{a} vs {b}": f"{w[(a, b)]}-{w[(b, a)]}"
+                for a, b in sorted({tuple(sorted(pair)) for pair in w})
+            }
+            for diff, w in by_diff.items()
         },
     }
 

@@ -62,6 +62,9 @@ python scripts/eval_chapter_titles.py rubric-round --surface page r1 r2
 `rubric` scores the title that would be served on one surface (`app`, the primary one: short, ≤45
 characters, more than five words only a soft flag; `page`: standard, ≤75), 0–5, from `citypods/chapter_title_rubric.py`. `rubric-chain`
 composes a chain with production's run-time checks, including the locator cross-check.
+`score-round` also reports `head_to_head_by_difference`: wins split into cosmetic (same words after
+case and punctuation), minor (word sets overlap at least 60%) and substantive differences, since
+an order between near-identical titles is mostly taste (review/62 §14.14).
 `rubric-round` measures how often the rubric agrees with a ranking round's order. The consolidated
 `titles-v2` comparison is `results/titles-v2-summary.json`.
 

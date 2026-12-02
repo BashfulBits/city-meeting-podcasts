@@ -14,7 +14,9 @@
   chain (§14.12). To meet the maintainer's no-fallback-over-45-characters requirement, a new
   item-window tier (`citypods/chapter_title_window.py`, harness variant `w`) titles each chapter
   from a deterministic agenda window with a title-only prompt; on dev the four-tier chain gives
-  every chapter an LLM title of at most 45 characters with no wrong item (§14.13). None of it is
+  every chapter an LLM title of at most 45 characters with no wrong item (§14.13). A ranking
+  round (r4) found the window titles at least as good as GLM v2c's; `score-round` now splits
+  head-to-head counts by how different the two titles are (§14.14). None of it is
   adopted yet, and the sealed test split was not run. Every flag stays default off; nothing
   deployed.
 - **Fixed:** the provider chapter-title evidence check treats typographic dashes (U+2010-U+2014,

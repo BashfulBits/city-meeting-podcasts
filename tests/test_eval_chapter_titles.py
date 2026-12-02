@@ -279,3 +279,11 @@ def test_chain_sends_failed_chapters_to_next_model_before_provider_title():
     assert out["chapters"]["u:2"]["source"] == "provider"  # only after every model failed it
     assert [t["model"] for t in out["chapters"]["u:2"]["tried"]] == ["a", "b", "c"]
     assert out["summary"]["provider_fallbacks"] == 1
+
+
+def test_title_difference_separates_taste_from_substance():
+    title_difference = ev.title_difference
+    assert title_difference("Executive Session", "Executive session") == "cosmetic"
+    assert title_difference("11501 & 11601 Timberland", "11501 and 11601 Timberland") == "cosmetic"
+    assert title_difference("Gas Lease Report", "Gas Lease Report briefing") == "minor"
+    assert title_difference("Agenda changes", "Changes to Council agenda") == "substantive"

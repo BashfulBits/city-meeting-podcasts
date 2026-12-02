@@ -1446,3 +1446,76 @@ length. This is not built.
 3. **Missing addenda.** Four of the five absent chapters are a data gap, an addendum missing from
    the agenda artifact, not a model one. Fetching addenda would give those chapters real
    subjects.
+
+### 14.14 r4: window titles against `titles-v2c` (2026-12-02)
+
+A short-title round (`rounds/r4`, 27 dev chapters not used in r1–r3; every fresh dev chapter that
+was left) ranked GLM v2c (meeting level, d), GLM window-v1 and Nemotron window-v1 against the
+provider title. No model calls: all three come from the §14.11 and §14.13 dev runs. Titles that
+two sources wrote identically were one candidate.
+
+| Source | Shown | Mean rank (0 best, 1 worst) | First | Flags |
+|---|---|---|---|---|
+| **GLM window** | 27 | **0.185** | **16** | 1 awkward |
+| GLM v2c | 24 | 0.271 | 10 | 1 generic |
+| Nemotron window | 26 | 0.346 | 10 | 1 misleading |
+| Provider title | 27 | 1.000 | 0 | — |
+
+Every LLM title beat the provider title (77–0), and no chapter was marked "none acceptable".
+
+**Many orders were between near-identical titles.** The maintainer pointed out that several
+chapters had almost identical candidates at ranks 1–2 or 1–3, while others differed more. So the
+head-to-head counts are now split by how far apart the two titles are (`title_difference` in the
+harness; `score-round` reports `head_to_head_by_difference`):
+
+- **cosmetic:** the same words after case, punctuation and `&`/"and" ("Executive Session" vs
+  "Executive session");
+- **minor:** word sets overlap at least 60% ("Gas Lease Financial Report" vs "… briefing");
+- **substantive:** anything else ("Agenda changes" vs "Changes to Council agenda").
+
+Across the 27 chapters the three LLM sources wrote the same title in 3 chapters and differed only
+cosmetically in 3 more; 9 had at most minor differences and 12 had a substantive one.
+
+| Pair | All | Cosmetic | Minor | Substantive |
+|---|---|---|---|---|
+| GLM window vs GLM v2c | 11–7 | 2–1 | 6–3 | **3–3** |
+| GLM window vs Nemotron window | 13–5 | 0–2 | 8–1 | 5–2 |
+| GLM v2c vs Nemotron window | 12–8 | 1–1 | 7–1 | 4–6 |
+
+**Reading.** GLM window's lead over GLM v2c comes from small wording choices, mostly keeping a
+place or qualifier the v2c title dropped ("Outdoor burning in Travis County" over "Outdoor
+burning"). Where the two said different things, they split 3–3:
+
+- window ahead: "Outdoor burning in Travis County", "Changes to Council agenda", "FY 2013
+  Community Based Program";
+- v2c ahead: "Appointing a new City Manager", "Lien holder consents" (the window's "Urban
+  Empowerment Zone I lien consents" was flagged awkward), "Farewell presentation to Kathleen
+  Hicks".
+
+So the window tier is **at least as good as** the meeting-level stage on the title a podcast app
+shows, not clearly better. The substantive sample is 6 chapters. Nemotron's window titles are the
+weakest of the three, again mainly on minor wording; it stays useful as the second window model
+for coverage (§14.13).
+
+Re-splitting r3 the same way leaves its conclusion intact: GLM `titles-v2` beat v1 8–2 on
+substantive differences (19–7 overall).
+
+**What this means for the chain.** The quality case for the window tier is parity; its other
+advantages are structural:
+
+- it cannot title the wrong item;
+- it needs no locator cross-check;
+- it uses a third of the input tokens;
+- it never falls back to a provider title over 45 characters.
+
+On dev the window-only chain (GLM window → Nemotron window) scored 4.770 against the four-tier
+chain's 4.784, with 0 wrong items and 0 provider titles either way (§14.13).
+
+**Not yet decided.** Which order to wire into the lane:
+
+1. **Window first:** GLM window → Nemotron window, with no meeting-level stage. This is simpler and
+   cheaper.
+2. **Four tiers:** the meeting-level stages first, then the window tier as backup (§14.13). This
+   keeps v2c's titles where they lead.
+
+The sealed test run is still unspent and would follow the choice.
