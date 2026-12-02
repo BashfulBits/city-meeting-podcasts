@@ -15,6 +15,16 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Provider chapter titles are now generated (GH#2859).** `provider_chapter_titles_enabled` is
+  on, and the `chapter-titles` workflow runs every two hours, fired by the dispatch Worker with a
+  GitHub schedule fallback. Titles are stored but not yet served (review/62 §14.20).
+
+
+- **Chapter-title grounding monitor (GH#2859).** When the lane rejects an answer only because a
+  capitalised word is not in the agenda, it also records, in shadow, whether a Title Case rule
+  would accept it. After each run the workflow keeps one GitHub issue with the counts, examples
+  and a recommendation on enabling the rule. Served titles do not use it (review/62 §14.20).
+
 - **Provider chapter titles: length per surface, absolute rubric and `titles-v2` eval (GH#2859).**
   review/62 §14 records two lengths: the short title (at most 45 characters; five words is advice
   only) for ID3 chapters, the JSON sidecar and description timestamps, and the standard title for
