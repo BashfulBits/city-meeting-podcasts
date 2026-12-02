@@ -756,7 +756,8 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   retries instead of the upstream budget, then fails to its producer, which re-plans it. `llm-budget-monitor.yml`
   turns those counts, empty/invalid JSON, own-rate 429s and oversized inputs -- plus `usage_today`
   (per lane/route output percentiles, reservation, slow calls, from the per-day `attempt_usage`
-  cells each completion folds its calls into) -- into one rolling issue that names the lane and the config key to change.
+  cells each completion folds its calls into; reservation findings only on routes with a `tpm`/`tpd`
+  quota) -- into one rolling issue that names the lane and the config key to change.
 - **Rate-limited LLM dispatch** → `workers/llm-dispatch-v2` is a separate Cloudflare Worker whose
   SQLite Durable Object coordinator holds the queue, the per-route/per-account pacing ledger and the
   lease state ([`review/44`](review/44-bounded-bundled-llm-dispatch.md)). Per-model candidate
@@ -2554,4 +2555,21 @@ outcome, or a name or number not in the item text) is sent to the next model of 
 ordered `models`. It keeps its provider title only when every model has failed it.
 Generation is behind `provider_chapter_titles_enabled`, which defaults off. Serving is behind the
 same `reference_chapter_overlays_enabled` flag, and a validated standard title takes precedence
-over the reference overlay. Audio embeds provider titles only.
+over the reference overlay. The M4A embeds provider titles only.
+
+The one chapter renderer (review/62 §13.3–13.5, `citypods/embedded_chapters.py`) runs in the audio
+lane after `materialize_audio`, behind `embedded_chapter_overlays_enabled` (default off). Its
+**encode gate** passes an episode with provider chapters only when the `chapter-titles` state is
+current (agenda artifact, `chapters_hash`, prompt and pipeline version), completed, has no
+`provider_fallbacks`, and every chapter has a short title of at most 45 characters. Provider
+titles are never embedded and there is no timeout fallback; gate counts are on `/admin/status`.
+A passing episode's hosted M4A is transcoded once to MP3 (`<m4a key stem>-ch<chapter set>.mp3`,
+stored in `audio.embedded` with the chapter plan it embeds and kept live by
+`referenced_audio_keys`). The plan is the C4 layout: agenda `CHAP` frames span to the next agenda
+start and are listed in the top-level `CTOC`; slide entries (`<title> - s<n>`, from step (d) art)
+nest outside it; `APIC` where art exists (`citypods/id3_chapters.py`, ID3v2.3). When titles reset
+the current MP3 keeps serving, and once they finish again over the same audio it gets one tag
+rewrite. Serving (MP3 enclosure as `audio/mpeg`, the sidecar rendered from the stored plan with
+titled chapters only, and the agenda TOC appended to `<description>` and `content:encoded`) also
+needs `reference_chapter_overlays_enabled`. Hosted enclosures advertise `audio_bytes` as their
+`length`.

@@ -15,6 +15,26 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The token-budget monitor no longer flags reservations on request-rate-only routes.** A
+  reservation is only spent from a provider token bucket (`tpm`/`tpd`), so on a route with
+  neither, a large or small one changes nothing. The monitor now passes the compiled route
+  catalog into its `usage_today` check and skips `reservation_too_small` /
+  `reservation_too_large` for those routes, while still reporting slow calls. This clears the
+  `judge:sibling` finding on the NVIDIA and OpenRouter Nemotron 3.5 Super legs
+  (19,101- and 16,234-token p90 replies against a 2,048-token reservation, all of it reasoning
+  output on routes that declare no token quota). `judge:sibling` is unchanged: its jobs are sent
+  with `max_tokens_mode: route_max`, so 2,048 is only the scheduling reservation.
+
+- One chapter renderer for MP3 episodes behind `embedded_chapter_overlays_enabled` (default off,
+  review/62 §13.5, GH#2859): ID3 chapters in the C4 layout, a titled-only JSON sidecar and an
+  agenda-only `H:MM:SS Title` TOC in the episode notes, all from one stored chapter plan.
+- Encode gate: an episode is transcoded to MP3 only once every chapter has an LLM short title of
+  45 characters or fewer; pending and provider-fallback episodes keep their M4A. Counts are on
+  `/admin/status`. A title reset gets one ID3 tag rewrite, no re-encode.
+
+
+- Audio feed `<enclosure length>` carries the hosted object's recorded byte size instead of `0`.
+
 - Planned chapter embedding uses LLM titles only: an episode is encoded to MP3 only after the
   chapter-titles lane has finished it (review/62 §13.5). Slide art fills from the slide's edges.
 
