@@ -1,0 +1,344 @@
+{
+ "variant": "w",
+ "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
+ "split": "test",
+ "prompt_version": "window-v1",
+ "run_at": "2026-12-02T16:06:50+00:00",
+ "route_override": null,
+ "calls": [
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"c6dd69c07bf84f79:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"c6dd69c07bf84f79:1\", \"short_title\": \"Employee retiree compensation comments\", \"standard_title\": \"Employee and retiree compensation and benefits comments\"}, {\"id\": \"c6dd69c07bf84f79:2\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "kilo_nemotron_3_5_super_vl_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl:free",
+   "prompt_tokens": 1599,
+   "completion_tokens": 3122,
+   "route_errors": [],
+   "seconds": 28.9,
+   "ids": [
+    "c6dd69c07bf84f79:0",
+    "c6dd69c07bf84f79:1",
+    "c6dd69c07bf84f79:2"
+   ],
+   "prompt_chars": 3035
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"e358d47bdd4bb4ad:1\", \"short_title\": \"Public Communication\", \"standard_title\": \"Public Communication\"}, {\"id\": \"e358d47bdd4bb4ad:2\", \"short_title\": \"Consent Motion\", \"standard_title\": \"Consent Motion\"}]}",
+   "route_id": "kilo_nemotron_3_5_super_vl_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl:free",
+   "prompt_tokens": 674,
+   "completion_tokens": 1039,
+   "route_errors": [],
+   "seconds": 20.5,
+   "ids": [
+    "e358d47bdd4bb4ad:1",
+    "e358d47bdd4bb4ad:2"
+   ],
+   "prompt_chars": 2639
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"eb3b5ff1a12f6d52:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"eb3b5ff1a12f6d52:1\", \"short_title\": \"Fort Worth Hurricane Ike aid\", \"standard_title\": \"Fort Worth response to Hurricane Ike mutual aid request\"}, {\"id\": \"eb3b5ff1a12f6d52:2\", \"short_title\": \"Adjournment\", \"standard_title\": \"Adjournment\"}]}",
+   "route_id": "kilo_nemotron_3_5_super_vl_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl:free",
+   "prompt_tokens": 1803,
+   "completion_tokens": 3069,
+   "route_errors": [],
+   "seconds": 36.0,
+   "ids": [
+    "eb3b5ff1a12f6d52:0",
+    "eb3b5ff1a12f6d52:1",
+    "eb3b5ff1a12f6d52:2"
+   ],
+   "prompt_chars": 3561
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/nvidia/nemotron-3.5-super-vl:free",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 6896,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 57.8,
+   "ids": [
+    "e2d1da386eef35cc:0",
+    "e2d1da386eef35cc:1",
+    "e2d1da386eef35cc:2",
+    "e2d1da386eef35cc:3",
+    "e2d1da386eef35cc:4",
+    "e2d1da386eef35cc:5",
+    "e2d1da386eef35cc:6",
+    "e2d1da386eef35cc:8"
+   ],
+   "prompt_chars": 6896
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"c10c607c8ba4ef3f:1\", \"short_title\": \"Work Session\", \"standard_title\": \"Work Session\"}, {\"id\": \"c10c607c8ba4ef3f:2\", \"short_title\": \"Phase 1 Gas Well Report\", \"standard_title\": \"Phase 1 Gas Well Report\"}, {\"id\": \"c10c607c8ba4ef3f:3\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "kilo_nemotron_3_5_super_vl_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl:free",
+   "prompt_tokens": 769,
+   "completion_tokens": 924,
+   "route_errors": [],
+   "seconds": 8.6,
+   "ids": [
+    "c10c607c8ba4ef3f:1",
+    "c10c607c8ba4ef3f:2",
+    "c10c607c8ba4ef3f:3"
+   ],
+   "prompt_chars": 2871
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/nvidia/nemotron-3.5-super-vl:free",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 7167,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 78.3,
+   "ids": [
+    "6288faafe99115e5:0",
+    "6288faafe99115e5:1",
+    "6288faafe99115e5:2",
+    "6288faafe99115e5:3",
+    "6288faafe99115e5:4",
+    "6288faafe99115e5:5",
+    "6288faafe99115e5:6",
+    "6288faafe99115e5:7",
+    "6288faafe99115e5:9",
+    "6288faafe99115e5:10"
+   ],
+   "prompt_chars": 7167
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/nvidia/nemotron-3.5-super-vl:free",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 15493,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 76.7,
+   "ids": [
+    "d85d96336314fbe9:3",
+    "d85d96336314fbe9:5",
+    "d85d96336314fbe9:6",
+    "d85d96336314fbe9:9",
+    "d85d96336314fbe9:10",
+    "d85d96336314fbe9:11",
+    "d85d96336314fbe9:17",
+    "d85d96336314fbe9:21",
+    "d85d96336314fbe9:23",
+    "d85d96336314fbe9:25"
+   ],
+   "prompt_chars": 15493
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/nvidia/nemotron-3.5-super-vl:free",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 2853,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 28.9,
+   "ids": [
+    "d8d0a782d7ac8304:0",
+    "d8d0a782d7ac8304:1"
+   ],
+   "prompt_chars": 2853
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/nvidia/nemotron-3.5-super-vl:free",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 3235,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 29.1,
+   "ids": [
+    "0fbe452f3144541a:0",
+    "0fbe452f3144541a:1",
+    "0fbe452f3144541a:2",
+    "0fbe452f3144541a:3"
+   ],
+   "prompt_chars": 3235
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/nvidia/nemotron-3.5-super-vl:free",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 4360,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 70.3,
+   "ids": [
+    "0543a8f4e9d81d69:0",
+    "0543a8f4e9d81d69:1",
+    "0543a8f4e9d81d69:2",
+    "0543a8f4e9d81d69:3",
+    "0543a8f4e9d81d69:4",
+    "0543a8f4e9d81d69:5",
+    "0543a8f4e9d81d69:6",
+    "0543a8f4e9d81d69:7",
+    "0543a8f4e9d81d69:8",
+    "0543a8f4e9d81d69:9"
+   ],
+   "prompt_chars": 4360
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/nvidia/nemotron-3.5-super-vl:free",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 16262,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 71.9,
+   "ids": [
+    "b603957a1dc188bb:3",
+    "b603957a1dc188bb:5",
+    "b603957a1dc188bb:7",
+    "b603957a1dc188bb:10",
+    "b603957a1dc188bb:11",
+    "b603957a1dc188bb:12",
+    "b603957a1dc188bb:14",
+    "b603957a1dc188bb:17",
+    "b603957a1dc188bb:19",
+    "b603957a1dc188bb:25"
+   ],
+   "prompt_chars": 16262
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/nvidia/nemotron-3.5-super-vl:free",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 8753,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 35.0,
+   "ids": [
+    "fad976fd21e98901:8",
+    "fad976fd21e98901:11",
+    "fad976fd21e98901:12",
+    "fad976fd21e98901:15",
+    "fad976fd21e98901:20"
+   ],
+   "prompt_chars": 8753
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/nvidia/nemotron-3.5-super-vl:free",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 7148,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 38.7,
+   "ids": [
+    "23c818a2659653f0:6",
+    "23c818a2659653f0:9",
+    "23c818a2659653f0:10",
+    "23c818a2659653f0:11",
+    "23c818a2659653f0:17"
+   ],
+   "prompt_chars": 7148
+  }
+ ]
+}

@@ -20,7 +20,8 @@
   `chapter-titles` lane is now window-first: it sends only each chapter's item text and checks the
   titles against it, with no meeting-level stage (§14.15). Four more free models ran the window
   prompt on dev; none beats GLM, and MiniMax M3.1 flash is the measured standby (§14.16). None of it is
-  adopted yet, and the sealed test split was not run. Every flag stays default off; nothing
+  adopted yet. The sealed test run of the window-first chain gave no wrong items and an app
+  score of 4.653, with GLM titling 71 of 75 chapters (§14.17). Every flag stays default off; nothing
   deployed.
 - **Fixed:** the provider chapter-title evidence check treats typographic dashes (U+2010-U+2014,
   U+2212) as hyphens, so agendas that number items with them no longer fail every model.

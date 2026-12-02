@@ -1603,3 +1603,39 @@ two both fail a chapter. It would have made no calls on dev, so it is cheap if o
 The lane's `models` are unchanged.
 
 Run files: `results/w-{minimaxai-minimax-m3-1-flash,openai-gpt-oss-120b,moonshotai-kimi-k3-1-pro,stepfun-ai-step-5-preview}-window-v1.json`.
+
+### 14.17 Sealed test run of the window-first chain (2026-12-02)
+
+**Approved by the maintainer, 2026-12-02.** GLM window and Nemotron window each ran once on the
+sealed test split (75 chapters, 13 calls each, 26 free calls). No setting changed between dev and
+test, and nothing was re-run.
+
+| Chain (test) | Sources | Wrong item | App mean | Full marks | Page mean | Page full marks |
+|---|---|---|---|---|---|---|
+| **GLM window → Nemotron window** | 71 GLM + 4 provider | **0** | **4.653** | 0.720 | 4.520 | 0.587 |
+| GLM window alone | 71 GLM + 4 provider | 0 | 4.653 | 0.720 | 4.520 | 0.587 |
+| Nemotron window alone | 11 Nemotron + 64 provider | 0 | 3.253 | 0.173 | 3.333 | 0.173 |
+
+Dev for comparison: GLM → Nemotron 4.770 app, full marks 0.818 (§14.16). Test scores a little
+lower, and no title named the wrong item.
+
+- **GLM:** all 13 calls answered and parsed. The window check rejected 4 of 75 chapters as
+  `ungrounded`, so they kept their provider titles. The rejected titles look right but expand or
+  rewrite words: "Road" for "Rd.", "Public Improvement Districts" for "PID", and a Director's
+  Report title listing its topics. The check is strict, and in these cases it costs detail, not
+  correctness.
+- **Nemotron:** 9 of 13 calls came back `unparseable` (empty or invalid structured output after
+  two attempts), at 20–80 s per call. On dev it never failed and took about 4 s per call, so this
+  looks like trouble with the free route on the day rather than the prompt. Nemotron rescued none
+  of GLM's 4 rejections.
+
+**What this means.**
+
+- The window-first chain holds on test: no wrong items, and GLM alone titles 95% of chapters.
+- The backup is the weak part. Nemotron's free route failed most calls on test, and MiniMax
+  (§14.16) is the measured standby. Both are offered for the decision below; neither is adopted.
+- The grounding check's handling of common abbreviations (Rd./Road, St./Street, E./East, acronym
+  expansions) could be loosened. It would be tuned on dev, since test is now spent.
+
+Run files: `results/orcarouter-w-zai-glm-5-3-flash-window-v1-test.json`,
+`results/w-openrouter-nvidia-nemotron-3-5-super-vl-free-window-v1-test.json`.
