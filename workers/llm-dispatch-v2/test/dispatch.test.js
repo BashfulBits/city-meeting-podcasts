@@ -4734,7 +4734,12 @@ test("pause-status of a provider without a pool has no provider_pools and keeps 
   assert.equal(status.routes["pool-a"].rpd_remaining, 100);
 });
 
-test("a daily-window 429 on one route exhausts the provider's shared pool for every route", async () => {
+test("a daily-window 429 on one route exhausts the provider's shared pool for every route", async (t) => {
+  // The coordinator ignores a daily 429 in the first 10 minutes after the UTC reset (it belongs to
+  // the previous window) and reads the wall clock, so pin Date to noon UTC.
+  const noon = new Date();
+  noon.setUTCHours(12, 0, 0, 0);
+  t.mock.timers.enable({ apis: ["Date"], now: noon.getTime() });
   const { coordinator, enqueue, t0 } = poolFixture(poolCatalog(800));
   await enqueue("a1", "pool/m-a");
   const plan = await coordinator.claimDispatchWindow(t0, 25);
