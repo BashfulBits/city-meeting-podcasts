@@ -4745,17 +4745,45 @@ test("a daily-window 429 on one route exhausts the provider's shared pool for ev
   const plan = await coordinator.claimDispatchWindow(t0, 25);
   assert.equal(plan.jobs[0].route_id, "pool-a");
   await coordinator.attemptStarted("a1", plan.jobs[0].lease_token);
+  // Our own share of the pool is at its limit -- the corroboration `own_rpd` now requires for a
+  // provider that declares one -- and 43,200 s from noon is the next 00:00 UTC reset besides.
+  coordinator._updateRoute("pool-a", {
+    rpd_count: 800, rpd_day_key: new Date(t0).toISOString().slice(0, 10),
+  });
   const verdict = await coordinator.authorizeRetry(
-    "a1", plan.jobs[0].lease_token, "a1-attempt", t0 + 1_000, 29_000, "own_rpd"
+    "a1", plan.jobs[0].lease_token, "a1-attempt", t0 + 1_000, 43_200, "own_rpd"
   );
   assert.equal(verdict.authorized, false);
-  // The pool is spent although the other route never ran and the pool is far from 800 by count.
+  // The pool is spent for every route although the other route never ran.
   const status = await coordinator.dispatchPauseStatus({ scope: "provider", target: "poolprov" }, t0 + 2_000);
   assert.equal(status.provider_pools.poolprov.rpd_remaining, 0);
   assert.equal(status.routes["pool-b"].rpd_remaining, 0);
   await enqueue("b1", "pool/m-b");
   const blocked = await coordinator.claimDispatchWindow(t0 + 3_000, 25);
   assert.equal(blocked.jobs.length, 0);
+});
+
+test("an unconfirmed daily-window 429 leaves the shared pool usable for every route", async (t) => {
+  const noon = new Date();
+  noon.setUTCHours(12, 0, 0, 0);
+  t.mock.timers.enable({ apis: ["Date"], now: noon.getTime() });
+  const { coordinator, enqueue, t0 } = poolFixture(poolCatalog(800));
+  await enqueue("a1", "pool/m-a");
+  const plan = await coordinator.claimDispatchWindow(t0, 25);
+  assert.equal(plan.jobs[0].route_id, "pool-a");
+  await coordinator.attemptStarted("a1", plan.jobs[0].lease_token);
+  // 29,000 s from noon is 20:03 UTC, not the 00:00 reset. On 2026-12-02 exactly this shape -- a long
+  // wait the provider attached to something other than a spent day -- pinned OrcaRouter's pool at
+  // 800/800 and held GLM, DeepSeek V4 Flash and HY3 for the rest of the day.
+  await coordinator.authorizeRetry(
+    "a1", plan.jobs[0].lease_token, "a1-attempt", t0 + 1_000, 29_000, "own_rpd"
+  );
+  const status = await coordinator.dispatchPauseStatus({ scope: "provider", target: "poolprov" }, t0 + 2_000);
+  assert.equal(status.provider_pools.poolprov.rpd_remaining, 799, "only the claim itself is spent");
+
+  await enqueue("b1", "pool/m-b");
+  const next = await coordinator.claimDispatchWindow(t0 + 3_000, 25);
+  assert.equal(next.jobs[0]?.route_id, "pool-b", "the sibling route must still dispatch");
 });
 
 // A model with one route that can take exactly one call a day: after the first claim the route is

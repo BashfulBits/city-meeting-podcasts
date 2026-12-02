@@ -11,7 +11,7 @@ import DISPATCH_LIMITS from "./dispatch_limits.json" with { type: "json" };
 // about which purposes exist or what each may spend. Drift-checked in the deploy workflow.
 import INGRESS_RESERVATIONS from "./ingress_reservations.json" with { type: "json" };
 import { withTuning } from "./tuning.js";
-import { GOOGLE_LOCATION_RULE_ID } from "./classify.js";
+import { GOOGLE_LOCATION_RULE_ID, orcaDailyWindowCorroborated } from "./classify.js";
 import {
   PARTIAL_ROWS_WORST, SETTLED_JOB_IDS_MAX, earlyReleaseConfig, partialRefusal,
 } from "./early_release.js";
@@ -7592,6 +7592,32 @@ export class LLMSchedulerDO extends DurableObjectBase {
           const dayKey = zonedDateKey(now, tz);
           const midnightMs = nextZonedMidnightMs(now, tz);
           const retryMs = Math.max(0, Number(retryAfterSeconds) || 0) * 1000;
+          // A provider with a shared daily pool can answer a 429 on another axis with a long
+          // Retry-After, and spending this pool on one is expensive and was wrong on 2026-12-02:
+          // OrcaRouter answered at 09:48Z with a wait pointing at its reset while our own three
+          // routes had 4 of 800 requests used, and the resulting `rpd_count 800/800` blocked GLM,
+          // DeepSeek V4 Flash and HY3 until midnight -- a fresh one-token request answered 200 in
+          // between. Where the ledger is known it is the stronger fact: spend the day only when
+          // our own share of the pool is at its limit. Otherwise take a bounded retry and leave
+          // the day's ledger alone, the same shape as the reset-straggler path below. Providers
+          // without a shared pool (Gemini's per-model daily quota) are unchanged: their message
+          // names the daily metric, so no header corroboration applies.
+          const poolLimit = providerDailyPoolLimit(dispatchLimits?.providers?.[route?.provider]);
+          if (poolLimit !== null) {
+            const routeLedgers = new Map(this._routeRows().map((row) => [row.route_id, row]));
+            const pool = this._providerDailyPool(route.provider, now, dispatchLimits,
+              (catalogRoute) => routeLedgers.get(catalogRoute.route_id) || null);
+            if (pool &&
+                !orcaDailyWindowCorroborated({ now, retryAfterSeconds, providerPool: pool })) {
+              this._updateRoute(routeId, {
+                last_provider_status: 429,
+                last_failure_class: failureClass,
+                maxBlockedUntil: now + Math.min(retryMs || DAY_ROLL_RETRY_GRACE_MS,
+                  DAY_ROLL_RETRY_GRACE_MS),
+              });
+              return { authorized: false, retry_not_before: null };
+            }
+          }
           // A daily 429 that lands moments after the reset is the PREVIOUS window's answer: the
           // request was already in flight when the day rolled, and the provider computed
           // `retry-after` against the window it had just closed. Raising the pool counter to its

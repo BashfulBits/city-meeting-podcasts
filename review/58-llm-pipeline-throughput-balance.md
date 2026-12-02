@@ -1761,3 +1761,59 @@ BeatAPI V4 Flash leg, which was cooling after 404s at the time of the reading.
 `oldest_queued_age_ms` 23.5 days. **Deploy.** Merging deploys the Worker; the 26 Gemma rows retire
 on the first claim after that. **Revert.** Revert the commit; the retirement leaves typed failed
 rows, and no schema changed.
+
+## 2026-12-02 OrcaRouter daily-429 corroboration
+
+**Symptom.** Six `r6-moments` jobs sat queued for 8.4 h while
+`orcarouter_zai_glm_5_3_flash_free` read `rpd_count 800/800` in a day that had ingested 191 jobs
+across all lanes. The derived pool total also gated `orcarouter_deepseek_v4_flash_free` on
+`wait:provider_requests_per_day`, so one route's counter had stood down all three OrcaRouter
+routes until the next UTC reset.
+
+**The 800 was not a request count.** `authorizeRetry`'s `own_rpd` case assigns
+`rpd_count = max(route.rpd, provider pool limit)` — 800 either way — to mean "the shared pool is
+spent" (`coordinator.js`, `case "own_rpd"`). The day's real OrcaRouter traffic was 9 successful
+calls and 2 failures across the three routes (GLM 3 + 1, DeepSeek V4 Flash 3, HY3 3 + 1). A
+one-token request to `z-ai/glm-5.3-flash-free` on the project key answered 200 at 18:04:43Z with
+no `retry-after` and no rate-limit headers; a genuinely spent daily pool answers
+`free_rate_limited` with a wait to 00:00 UTC, as it did on 2026-11-09.
+
+**Cause.** One 429 at 09:48:50Z. `orcarouter-daily-window` matched on `free_rate_limited` plus
+`retry-after > 120` alone, so any long wait — a capacity or size refusal, or a response about a
+different window — spent the pool. The 2026-11-30 grace window only covers the ten minutes after
+a reset, and 09:48Z is outside it. The 429's own wait is not exposed by any stats endpoint, so
+whether it pointed at the reset is unknown; the Durable Object's ledger check below holds either
+way, because 4 of 800 requests had been made on the shared pool.
+
+**Change (`classify.js`, `coordinator.js`; no schema or config change).**
+
+| Piece | Rule |
+|---|---|
+| `orcarouter-prompt-cap-size` | `free_rate_limited` with the `err_free_prompt_cap` metadata reason, real size wording in the message (a size noun with "too long/large", a "prompt/context/input length" phrase, or an exceeded maximum — not any message that happens to say "prompt"), or an input at/above the route's learned cap is `request_defect` **regardless of Retry-After**. Previously a cap 429 carrying a header fell through to the daily rule |
+| `orcarouter-daily-window` | `own_rpd` only when the wait corroborates. Where the caller knows our own share of the pool it decides: that share must be at its limit. Otherwise (the executor's edge call, which has no ledger) the Retry-After must land within 15 min of the next 00:00 UTC |
+| `orcarouter-minute-window` | `own_rpm` for a wait of 1–120 s (unchanged class, now explicit) |
+| `orcarouter-prompt-cap` | The original headerless cap signal (`free_rate_limited` with no `Retry-After`), unchanged |
+| `orcarouter-unconfirmed-wait` | Any remaining `free_rate_limited` (a long wait that misses the reset, with our pool far from its limit) is `own_rpm`: bounded route buffer, no pool spend |
+| `authorizeRetry` `own_rpd` | For a provider with a shared pool, the ledger is the veto: when `providerDailyUsed` is below the pool limit the route takes the same bounded retry as the reset-straggler path and the day's ledger is left alone. Providers without a pool (Gemini's per-model daily quota, whose message names the daily metric) are unchanged |
+
+**Residual risk, not fixed.** The executor classifies at the edge (`index.js`), where the ledger is
+not available, so a midnight-aligned 429 is still read as daily there; the Durable Object's veto is
+what protects the pool. OrcaRouter traffic outside this Worker (same key, other tooling) stays
+invisible, so a genuine shared-pool exhaustion caused by another consumer now costs bounded
+retries and route buffers — growing with `throttle_streak` — instead of a day-long stand-down of
+every sibling route. That is the intended trade: the false positive costs three routes a day; the
+false negative costs a few probes. Each probe is an ordinary attempt result, so it spends the head
+job's transient retry allowance: a pool genuinely spent by another consumer can therefore fail that
+job instead of deferring it to the reset. Making a vetoed probe a deferred outcome that does not
+spend the allowance is the follow-up (the executor decides the outcome, not `authorizeRetry`), and is
+deliberately not part of this fix.
+
+**Evidence.** `?routes=1` at 18:01Z: GLM `rpd_count 800 / rpd 800`, `capacity 0`,
+`blocked_until null`; DeepSeek `rpd_count 5`; `route_failures` GLM `own_rpd` count 1 at
+09:48:50Z. **Tests.** `test/classify.test.js` (reset-aligned daily, unaligned long wait, pool
+corroboration and veto, cap-with-header both by message and by input size) and
+`test/coordinator.test.js` (OrcaRouter `own_rpd` with an empty pool share keeps `rpd_count` and
+takes a bounded wait; with the share at its limit it spends the day). **Deploy.** Merging deploys
+the Worker; a route already pinned at 800 stays pinned until the next reset, so the rows blocked
+by the 2026-12-02 event clear at 00:00 UTC. **Revert.** Revert the commit; no schema changed and
+the ledger values written by the old rule are ordinary rows.

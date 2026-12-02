@@ -1720,6 +1720,84 @@ test("own_rpd just after a reset is the previous window's 429, not this day's po
   assert.equal(row.last_failure_class, "own_rpd");
 });
 
+test("an OrcaRouter daily 429 does not spend the shared pool while our own share is empty", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  // 2026-12-02 09:48:50 UTC: the reading that started this fix. OrcaRouter answered a wait that
+  // pointed at its reset, the classifier called it own_rpd, and the coordinator raised the route's
+  // counter to the whole 800/day pool -- standing GLM, DeepSeek V4 Flash and HY3 down until
+  // midnight. Three GLM requests and one 429 had actually been made on the key that day.
+  const now = Date.UTC(2026, 11, 2, 9, 48, 50);
+  const routeId = "orcarouter_zai_glm_5_3_flash_free";
+  const bundleDeadline = now + 60_000;
+  insertActiveBundle(sql, "b1", "tok", bundleDeadline, bundleDeadline, now);
+  sql.exec(
+    `INSERT INTO jobs (
+      id, idempotency_key, request_digest, policy_json, state, bundle_id, lease_route_id,
+      lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
+      payload_key, created_at, updated_at
+    ) VALUES (
+      'j-orca-rpd', 'idem-orca', 'digest-orca', '{}', 'leased', 'b1',
+      'orcarouter_zai_glm_5_3_flash_free', 'ltok', 'moments', 500, 50,
+      'payloads/j-orca-rpd/request.json', ?, ?
+    )`,
+    now, now
+  );
+  coordinator._getOrCreateRouteLedger(routeId, now, {});
+
+  const auth = await coordinator.authorizeRetry(
+    "j-orca-rpd", "ltok", "att-orca", now, 51_070, "own_rpd"
+  );
+  assert.equal(auth.authorized, false);
+  assert.equal(auth.retry_not_before, null);
+
+  const row = [...sql.exec(
+    "SELECT rpd_count, blocked_until, last_failure_class FROM routes WHERE route_id = ?", routeId
+  )][0];
+  assert.equal(row.rpd_count, 0, "an unconfirmed daily wait must not spend the shared pool");
+  assert.ok(
+    row.blocked_until <= now + 10 * 60_000,
+    `the wait must be bounded, got +${row.blocked_until - now} ms`
+  );
+  assert.equal(row.last_failure_class, "own_rpd");
+});
+
+test("an OrcaRouter daily 429 spends the pool once our own share is at its limit", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  const now = Date.UTC(2026, 11, 2, 9, 48, 50);
+  const routeId = "orcarouter_zai_glm_5_3_flash_free";
+  const bundleDeadline = now + 60_000;
+  insertActiveBundle(sql, "b1", "tok", bundleDeadline, bundleDeadline, now);
+  sql.exec(
+    `INSERT INTO jobs (
+      id, idempotency_key, request_digest, policy_json, state, bundle_id, lease_route_id,
+      lease_token, prompt_family, input_token_estimate, max_output_token_estimate,
+      payload_key, created_at, updated_at
+    ) VALUES (
+      'j-orca-spent', 'idem-spent', 'digest-spent', '{}', 'leased', 'b1',
+      'orcarouter_zai_glm_5_3_flash_free', 'ltok', 'moments', 500, 50,
+      'payloads/j-orca-spent/request.json', ?, ?
+    )`,
+    now, now
+  );
+  coordinator._getOrCreateRouteLedger(routeId, now, {});
+  sql.exec(
+    "UPDATE routes SET rpd_count = 800, rpd_day_key = '2026-12-02' WHERE route_id = ?", routeId
+  );
+
+  await coordinator.authorizeRetry("j-orca-spent", "ltok", "att-spent", now, 600, "own_rpd");
+
+  const row = [...sql.exec(
+    "SELECT rpd_count, blocked_until, last_failure_class FROM routes WHERE route_id = ?", routeId
+  )][0];
+  assert.equal(row.rpd_count, 800, "our own pool share is at its limit, so the day is spent");
+  // The next UTC reset (the coordinator adds a small settle slack on top).
+  assert.ok(
+    row.blocked_until >= Date.UTC(2026, 11, 3) && row.blocked_until < Date.UTC(2026, 11, 3) + 60_000,
+    `blocked_until must be the next reset, got ${new Date(row.blocked_until).toISOString()}`
+  );
+  assert.equal(row.last_failure_class, "own_rpd");
+});
+
 test("claim retires a queued job whose lane no longer declares its model", async () => {
   const reservations = JSON.stringify({
     "judge:sibling": {
