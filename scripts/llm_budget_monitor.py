@@ -26,7 +26,9 @@ that a maintainer can correct in config, and are otherwise only visible as retri
 
 It also reads ``usage_today`` (per lane and route, computed by the Worker from rows it already
 writes): output above the job's reservation, output far below it (over-reservation that wastes
-TPM admission), and calls near the Worker's 720 s response ceiling.
+TPM admission), and calls near the Worker's 720 s response ceiling. Reservation findings are
+reported only for routes that declare a token quota (``tpm`` or ``tpd``): on a request-rate-only
+route the reservation is never charged, so changing it cannot help (GH#2926).
 
 The report maps each route to the lanes that can send it work (``llm_lanes``), so a finding names
 the lane and the config key to change. It never changes config itself. The workflow runs it near
@@ -90,7 +92,15 @@ def fetch_stats(url: str, token: str) -> dict[str, Any]:
     return response.json()
 
 
-def usage_findings(usage: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
+def _has_token_quota(route: Mapping[str, Any]) -> bool:
+    """Whether the provider charges this route's usage to a token quota (``tpm`` or ``tpd``)."""
+    return any(float(route.get(metric) or 0) > 0 for metric in ("tpm", "tpd"))
+
+
+def usage_findings(
+    usage: list[Mapping[str, Any]],
+    routes: Mapping[str, Mapping[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     """Reservation and latency findings from the Worker's per lane/route usage for the day."""
     findings = []
     for row in usage:
@@ -118,6 +128,13 @@ def usage_findings(usage: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
                     "(`llm_lanes[<lane>].reasoning`) or move the lane off this route.",
                 }
             )
+        # A reservation is only spent from a provider token bucket (tpm/tpd). A request-rate-only
+        # route has no token quota for it to protect, so a large or small reservation changes
+        # nothing: judge:sibling's Nemotron legs reported 19,101-token p90 replies against 2,048
+        # (reasoning counts as output) on routes with neither limit (GH#2926).
+        route = (routes or {}).get(str(route_id))
+        if route is not None and not _has_token_quota(route):
+            continue
         if measured < MIN_USAGE_CALLS or not reserved:
             continue
         over = int(row.get("over_reservation_calls") or 0)
@@ -243,7 +260,7 @@ def build_report(
             }
         )
     findings.sort(key=lambda f: (f["failure_class"], -f["count"]))
-    usage_rows = usage_findings(usage or [])
+    usage_rows = usage_findings(usage or [], routes)
     if not findings and not usage_rows:
         return "No token-budget or request-shape findings today.\n", []
     if not findings:

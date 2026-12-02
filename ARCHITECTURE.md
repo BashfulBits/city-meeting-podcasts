@@ -756,7 +756,8 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   retries instead of the upstream budget, then fails to its producer, which re-plans it. `llm-budget-monitor.yml`
   turns those counts, empty/invalid JSON, own-rate 429s and oversized inputs -- plus `usage_today`
   (per lane/route output percentiles, reservation, slow calls, from the per-day `attempt_usage`
-  cells each completion folds its calls into) -- into one rolling issue that names the lane and the config key to change.
+  cells each completion folds its calls into; reservation findings only on routes with a `tpm`/`tpd`
+  quota) -- into one rolling issue that names the lane and the config key to change.
 - **Rate-limited LLM dispatch** → `workers/llm-dispatch-v2` is a separate Cloudflare Worker whose
   SQLite Durable Object coordinator holds the queue, the per-route/per-account pacing ledger and the
   lease state ([`review/44`](review/44-bounded-bundled-llm-dispatch.md)). Per-model candidate
