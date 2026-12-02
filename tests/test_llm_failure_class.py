@@ -1,4 +1,5 @@
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 from citypods.compute.llm_failure_class import (
@@ -464,15 +465,44 @@ def test_orcarouter_free_tier_rate_limits_with_retry_after():
     assert res_rpm.failure_class == "own_rpm"
     assert res_rpm.rule_id == "orcarouter-minute-window"
 
-    # Daily-scale window (> 120s to 00:00 UTC)
+    # Daily-scale window: the wait has to land on the next 00:00 UTC reset.
     res_rpd = classify_provider_failure(
         status=429,
         body=body,
         headers={"retry-after": "3600"},
         route={"provider": "orcarouter"},
+        now=datetime(2026, 12, 2, 23, 0, tzinfo=UTC).timestamp(),
     )
     assert res_rpd.failure_class == "own_rpd"
     assert res_rpd.rule_id == "orcarouter-daily-window"
+
+
+def test_orcarouter_long_wait_that_misses_the_reset_is_not_a_daily_window():
+    """2026-12-02: a long wait that is not the reset must not spend the shared pool."""
+    body = {"error": {"code": "free_rate_limited", "message": "Rate limit exceeded"}}
+    res = classify_provider_failure(
+        status=429,
+        body=body,
+        headers={"retry-after": "3600"},
+        route={"provider": "orcarouter"},
+        now=datetime(2026, 12, 2, 9, 48, tzinfo=UTC).timestamp(),
+    )
+    assert res.failure_class == "own_rpm"
+    assert res.rule_id == "orcarouter-unconfirmed-wait"
+    assert res.retry_after_seconds == 120
+
+
+def test_orcarouter_cap_with_retry_after_is_still_a_size_refusal():
+    """The cap rule reads size evidence, not the absence of a Retry-After."""
+    res = classify_provider_failure(
+        status=429,
+        body={"error": {"code": "free_rate_limited", "message": "Prompt is too long"}},
+        headers={"retry-after": "3600"},
+        route={"provider": "orcarouter"},
+        now=datetime(2026, 12, 2, 9, 48, tzinfo=UTC).timestamp(),
+    )
+    assert res.failure_class == "request_defect"
+    assert res.rule_id == "orcarouter-prompt-cap-size"
 
 
 def test_opencode_missing_session_id_is_upstream_capacity():

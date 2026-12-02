@@ -105,9 +105,10 @@ function isOrcaFreeLimited(body, msg) {
 }
 
 /**
- * The per-request input ceiling learned from this route's own cap refusals, in provider tokens
- * (0 = none learned). Deliberately not `hard_input_ceiling`: that is the admission ceiling, and a
- * job admitted over it by tolerance has not been refused for its size.
+ * The per-request input ceiling learned from this route's own cap refusals, in the RAW input
+ * estimate units the admission gate compares (0 = none learned). Deliberately not
+ * `hard_input_ceiling`: that is the admission ceiling, and a job admitted over it by tolerance has
+ * not been refused for its size.
  */
 function orcaPromptCeiling(route) {
   return Number(route?.prompt_cap_estimate) || 0;
@@ -286,9 +287,11 @@ export const FAILURE_SIGNATURES = [
       if (!isOrcaFreeLimited(body, msg)) return false;
       if (body?.error?.metadata?.reason === ORCA_PROMPT_CAP_REASON) return true;
       if (looksLikeSizeRefusal(msg)) return true;
+      // The learned cap is stored in the same raw estimate the admission gate compares, so it must
+      // not be scaled into provider tokens here; `>` matches that gate. Scaling it would read an
+      // ordinary rate 429 as this job's size whenever a route's input_token_ratio is not 1.
       const ceiling = orcaPromptCeiling(route);
-      if (!(ceiling > 0) || !(Number(inputTokens) > 0)) return false;
-      return scaledInputTokens(Number(inputTokens), routeInputTokenRatio(route)) >= ceiling;
+      return ceiling > 0 && Number(inputTokens) > ceiling;
     },
   },
   {
@@ -332,6 +335,9 @@ export const FAILURE_SIGNATURES = [
     rule_id: "orcarouter-unconfirmed-wait",
     provider: "orcarouter",
     failure_class: "own_rpm",
+    // The class decides how the coordinator blocks the route; an unbounded wait would park it for
+    // hours on a signal we cannot corroborate, so report at most the route buffer's span.
+    retry_after_cap_seconds: 120,
     match: ({ body, msg }) => isOrcaFreeLimited(body, msg),
   },
   {
@@ -891,6 +897,10 @@ export function classifyProviderFailure({
         continue;
       }
       if (rule.match(matchContext)) {
+        const cap = Number(rule.retry_after_cap_seconds);
+        const ruleRetryAfter = Number.isFinite(cap) && cap > 0
+          ? Math.min(Number(retryAfterSeconds) > 0 ? Number(retryAfterSeconds) : cap, cap)
+          : retryAfterSeconds;
         if (rule.failure_class === "own_tpm" && requestExceedsTokenQuota(msg)) {
           return {
             failure_class: "route_input_limit",
@@ -902,7 +912,7 @@ export function classifyProviderFailure({
         return {
           failure_class: rule.failure_class,
           rule_id: rule.rule_id,
-          retry_after_seconds: retryAfterSeconds,
+          retry_after_seconds: ruleRetryAfter,
           scope: "route",
           ...(rule.failure_class === "own_tpd" ? {
             token_quota: (() => {

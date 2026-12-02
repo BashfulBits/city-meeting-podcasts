@@ -1802,7 +1802,11 @@ what protects the pool. OrcaRouter traffic outside this Worker (same key, other 
 invisible, so a genuine shared-pool exhaustion caused by another consumer now costs bounded
 retries and route buffers — growing with `throttle_streak` — instead of a day-long stand-down of
 every sibling route. That is the intended trade: the false positive costs three routes a day; the
-false negative costs a few probes.
+false negative costs a few probes. Each probe is an ordinary attempt result, so it spends the head
+job's transient retry allowance: a pool genuinely spent by another consumer can therefore fail that
+job instead of deferring it to the reset. Making a vetoed probe a deferred outcome that does not
+spend the allowance is the follow-up (the executor decides the outcome, not `authorizeRetry`), and is
+deliberately not part of this fix.
 
 **Evidence.** `?routes=1` at 18:01Z: GLM `rpd_count 800 / rpd 800`, `capacity 0`,
 `blocked_until null`; DeepSeek `rpd_count 5`; `route_failures` GLM `own_rpd` count 1 at

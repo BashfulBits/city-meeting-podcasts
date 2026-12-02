@@ -9,8 +9,10 @@ from __future__ import annotations
 import json
 import math
 import re
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 
@@ -104,6 +106,57 @@ def _is_gemini_oversize_input(ctx: dict[str, Any]) -> bool:
 
     scaled = math.ceil(max(0.0, tokens_val) * ratio) if tokens_val > 0 else 0
     return scaled > GEMINI_OVERSIZE_FRACTION * quota_allowance
+
+
+_ORCA_PROMPT_CAP_REASON = "err_free_prompt_cap"
+
+# How far a daily-window wait may sit from the provider's next reset and still point at it.
+_ORCA_RESET_ALIGNMENT_TOLERANCE_SECONDS = 15 * 60
+
+
+def _is_orca_free_limited(body: Any, msg: str) -> bool:
+    return _error_dict(body).get("code") == "free_rate_limited" or "free_rate_limited" in msg
+
+
+def _looks_like_size_refusal(msg: str) -> bool:
+    """Real size wording only; a message that merely mentions a prompt is not a size refusal."""
+    names_size = re.search(r"\b(?:prompt|context|input|tokens?)\b", msg) is not None
+    if names_size and re.search(r"\btoo (?:long|large|big)\b", msg):
+        return True
+    return (
+        re.search(r"\b(?:prompt|context|input)\s+(?:length|size|window)\b", msg) is not None
+        or re.search(r"\b(?:max(?:imum)?)\s+(?:prompt|context|input)\b", msg) is not None
+        or re.search(r"\bexceed(?:s|ed)?\s+(?:the\s+)?(?:prompt|context|input)\b", msg) is not None
+    )
+
+
+def _prompt_ceiling(route: Any) -> int:
+    """The learned per-request cap, in RAW input-estimate units (0 = none learned)."""
+    value = route.get("prompt_cap_estimate") if isinstance(route, dict) else getattr(
+        route, "prompt_cap_estimate", None
+    )
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _next_utc_midnight(now: float) -> datetime:
+    moment = datetime.fromtimestamp(now, tz=UTC)
+    return (moment + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _orca_daily_window_corroborated(retry_after_seconds: Any, now: float) -> bool:
+    """A daily-window wait must land on the provider's next 00:00 UTC reset."""
+    try:
+        seconds = float(retry_after_seconds)
+    except (TypeError, ValueError):
+        return False
+    if seconds <= 0:
+        return False
+    target = datetime.fromtimestamp(now + seconds, tz=UTC)
+    offset = abs((target - _next_utc_midnight(now)).total_seconds())
+    return offset <= _ORCA_RESET_ALIGNMENT_TOLERANCE_SECONDS
 
 
 # Ordered rule table for HTTP 429 responses. First match wins.
@@ -210,48 +263,67 @@ FAILURE_SIGNATURES: list[dict[str, Any]] = [
         ),
     },
     {
-        # OrcaRouter free-tier prompt cap: 429 with error code free_rate_limited and no Retry-After.
-        # Time/waiting cannot clear a prompt size rejection; retrying unchanged fails identically.
-        "rule_id": "orcarouter-prompt-cap",
+        # OrcaRouter free-tier per-request prompt cap, read from evidence about THIS REQUEST'S SIZE
+        # (the metadata reason, real size wording, or an input above the learned cap). Independent
+        # of Retry-After: the provider attaches its wait header to cap-shaped 429s too, and reading
+        # the header's mere presence as "daily window" spent the shared pool for a day (2026-12-02).
+        "rule_id": "orcarouter-prompt-cap-size",
         "provider": "orcarouter",
         "failure_class": "request_defect",
         "match": lambda ctx: (
-            (
-                _error_dict(ctx.get("body")).get("code") == "free_rate_limited"
-                or "free_rate_limited" in ctx["msg"]
+            _is_orca_free_limited(ctx.get("body"), ctx["msg"])
+            and (
+                (_error_dict(ctx.get("body")).get("metadata") or {}).get("reason")
+                == _ORCA_PROMPT_CAP_REASON
+                or _looks_like_size_refusal(ctx["msg"])
+                or (
+                    _prompt_ceiling(ctx.get("route")) > 0
+                    and int(ctx.get("input_tokens") or 0) > _prompt_ceiling(ctx.get("route"))
+                )
             )
-            and not (ctx.get("headers") or {}).get("retry-after")
         ),
     },
     {
-        # OrcaRouter free-tier daily rate window: Retry-After seconds until 00:00 UTC (> 120s).
+        # OrcaRouter free-tier daily rate window. A long Retry-After alone is not evidence of a
+        # spent pool: it must land on the provider's next 00:00 UTC reset. `own_rpd` stands every
+        # sibling route of the provider down for the day, so this read is expensive when wrong.
         "rule_id": "orcarouter-daily-window",
         "provider": "orcarouter",
         "failure_class": "own_rpd",
         "match": lambda ctx: (
-            (
-                _error_dict(ctx.get("body")).get("code") == "free_rate_limited"
-                or "free_rate_limited" in ctx["msg"]
-            )
-            and (
-                float(str((ctx.get("headers") or {}).get("retry-after", "0")).strip()) > 120
-                if str((ctx.get("headers") or {}).get("retry-after", ""))
-                .strip()
-                .replace(".", "", 1)
-                .isdigit()
-                else False
-            )
+            _is_orca_free_limited(ctx.get("body"), ctx["msg"])
+            and (ctx.get("retry_after_seconds") or 0) > 120
+            and _orca_daily_window_corroborated(ctx.get("retry_after_seconds"), ctx["now"])
         ),
     },
     {
-        # OrcaRouter free-tier minute rate window: Retry-After in minute bucket (<= 120s).
+        # OrcaRouter free-tier minute rate window: Retry-After in the minute bucket (<= 120s).
         "rule_id": "orcarouter-minute-window",
         "provider": "orcarouter",
         "failure_class": "own_rpm",
         "match": lambda ctx: (
-            _error_dict(ctx.get("body")).get("code") == "free_rate_limited"
-            or "free_rate_limited" in ctx["msg"]
+            _is_orca_free_limited(ctx.get("body"), ctx["msg"])
+            and 0 < (ctx.get("retry_after_seconds") or 0) <= 120
         ),
+    },
+    {
+        # The original free-tier cap signal: `free_rate_limited` with no wait at all.
+        "rule_id": "orcarouter-prompt-cap",
+        "provider": "orcarouter",
+        "failure_class": "request_defect",
+        "match": lambda ctx: (
+            _is_orca_free_limited(ctx.get("body"), ctx["msg"])
+            and not (ctx.get("headers") or {}).get("retry-after")
+        ),
+    },
+    {
+        # A free-tier refusal readable as neither window: retry on the bounded buffer instead of
+        # spending the shared pool, and report at most that buffer's span as the wait.
+        "rule_id": "orcarouter-unconfirmed-wait",
+        "provider": "orcarouter",
+        "failure_class": "own_rpm",
+        "retry_after_cap_seconds": 120,
+        "match": lambda ctx: _is_orca_free_limited(ctx.get("body"), ctx["msg"]),
     },
     {
         # A rate-limit header whose LIMIT (not "remaining") is literally 0 means the provider has
@@ -427,6 +499,7 @@ def classify_provider_failure(
     route: Any = None,
     retry_after_seconds: int | None = None,
     input_tokens: int | None = None,
+    now: float | None = None,
 ) -> FailureClassification:
     """Classify an HTTP response into the provider failure taxonomy."""
     # Gemini's OpenAI-compatible endpoint wraps its error body in a JSON ARRAY -- `[{"error":
@@ -567,6 +640,16 @@ def classify_provider_failure(
         elif hasattr(route, "provider"):
             provider = getattr(route, "provider", "")
 
+        # Callers often pass only the header; the rules reason about the seconds either way.
+        retry_for_rules = retry_after_seconds
+        if retry_for_rules is None:
+            raw_retry = norm_headers.get("retry-after")
+            if raw_retry is not None:
+                try:
+                    retry_for_rules = float(str(raw_retry).strip())
+                except ValueError:
+                    retry_for_rules = None
+
         match_ctx = {
             "status": status,
             "body": body,
@@ -575,6 +658,8 @@ def classify_provider_failure(
             "quota": _quota_failure_text(body),
             "route": route,
             "input_tokens": input_tokens,
+            "retry_after_seconds": retry_for_rules,
+            "now": time.time() if now is None else float(now),
         }
 
         for rule in FAILURE_SIGNATURES:
@@ -583,10 +668,15 @@ def classify_provider_failure(
                 continue
             match_fn: Callable[[dict[str, Any]], bool] = rule["match"]
             if match_fn(match_ctx):
+                cap = rule.get("retry_after_cap_seconds")
+                effective_retry = retry_after_seconds
+                if isinstance(cap, (int, float)) and cap > 0:
+                    base = retry_for_rules if (retry_for_rules or 0) > 0 else cap
+                    effective_retry = min(base, cap)
                 return FailureClassification(
                     failure_class=rule["failure_class"],
                     rule_id=rule["rule_id"],
-                    retry_after_seconds=retry_after_seconds,
+                    retry_after_seconds=effective_retry,
                     scope="route",
                 )
 
