@@ -96,6 +96,78 @@ export function isGeminiOversizeInput({ msg, quotaText, route, inputTokens }) {
   return scaled > GEMINI_OVERSIZE_FRACTION * quotaAllowance;
 }
 
+/** OrcaRouter's own name for the free tier's per-request prompt-cap refusal. */
+const ORCA_PROMPT_CAP_REASON = "err_free_prompt_cap";
+
+/** Every OrcaRouter free-tier refusal, capacity and size alike, carries this code. */
+function isOrcaFreeLimited(body, msg) {
+  return body?.error?.code === "free_rate_limited" || String(msg || "").includes("free_rate_limited");
+}
+
+/**
+ * The per-request input ceiling learned from this route's own cap refusals, in the RAW input
+ * estimate units the admission gate compares (0 = none learned). Deliberately not
+ * `hard_input_ceiling`: that is the admission ceiling, and a job admitted over it by tolerance has
+ * not been refused for its size.
+ */
+function orcaPromptCeiling(route) {
+  return Number(route?.prompt_cap_estimate) || 0;
+}
+
+/**
+ * Whether a provider message describes a SIZE refusal. Requiring real size wording -- a size noun
+ * with "too long/large", a "prompt/context/input length" phrase, or an exceeded maximum -- keeps a
+ * message that merely mentions a prompt (a cache miss, a rejected prompt, a rate limit on prompt
+ * traffic) from being read as this job's size and failed terminally.
+ */
+function looksLikeSizeRefusal(msg) {
+  const text = String(msg || "");
+  const namesSize = /\b(?:prompt|context|input|tokens?)\b/i.test(text);
+  if (namesSize && /\btoo (?:long|large|big)\b/i.test(text)) return true;
+  return /\b(?:prompt|context|input)\s+(?:length|size|window)\b/i.test(text) ||
+    /\b(?:max(?:imum)?)\s+(?:prompt|context|input)\b/i.test(text) ||
+    /\bexceed(?:s|ed)?\s+(?:the\s+)?(?:prompt|context|input)\b/i.test(text);
+}
+
+/**
+ * How far a daily-window 429's Retry-After may sit from the provider's next reset and still be read
+ * as pointing at that reset. The provider computes it on its own clock moments before we read it, so
+ * seconds of skew are expected and hours are not.
+ */
+export const ORCA_RESET_ALIGNMENT_TOLERANCE_MS = 15 * 60_000;
+
+/** Epoch ms of the first 00:00 UTC after `now`. OrcaRouter's reset timezone is UTC. */
+export function nextUtcMidnightMs(now) {
+  const date = new Date(now);
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1);
+}
+
+/**
+ * Whether an OrcaRouter `free_rate_limited` 429 is evidence the provider's SHARED daily pool is
+ * spent. `own_rpd` is the most expensive class in the classifier: the coordinator raises the
+ * route's counter to the whole pool, which stands every sibling route of the provider down until
+ * the next reset, so one wrong read costs a day of three routes' work.
+ *
+ * Two independent facts can corroborate it:
+ *  - our own share of the pool, when the caller knows it (the Durable Object does): it must actually
+ *    be at its limit. This is the stronger fact and vetoes an aligned wait when our ledger is
+ *    nearly empty -- the 2026-12-02 case, where 4 of 800 requests had been made;
+ *  - otherwise the Retry-After must land on the provider's next 00:00 UTC reset, which is how
+ *    OrcaRouter reports a genuinely spent pool (2026-11-09: three routes, `retry-after: 29174` at
+ *    15:53 UTC).
+ *
+ * A long Retry-After alone is not corroboration: a capacity or prompt refusal can carry one too.
+ */
+export function orcaDailyWindowCorroborated({ now = Date.now(), retryAfterSeconds, providerPool = null }) {
+  const limit = Number(providerPool?.limit);
+  const used = Number(providerPool?.used);
+  if (Number.isFinite(limit) && limit > 0 && Number.isFinite(used)) return used >= limit;
+  const seconds = Number(retryAfterSeconds);
+  if (!Number.isFinite(seconds) || seconds <= 0) return false;
+  return Math.abs(now + seconds * 1000 - nextUtcMidnightMs(now)) <=
+    ORCA_RESET_ALIGNMENT_TOLERANCE_MS;
+}
+
 /**
  * Ordered rule table for HTTP 429 responses. First match wins.
  * Each rule is data: { rule_id, provider, failure_class, match }.
@@ -201,38 +273,72 @@ export const FAILURE_SIGNATURES = [
     },
   },
   {
-    // OrcaRouter free-tier prompt cap: 429 with error code free_rate_limited and no Retry-After.
-    // Time/waiting cannot clear a prompt size rejection; retrying unchanged fails identically.
-    rule_id: "orcarouter-prompt-cap",
+    // OrcaRouter free-tier per-request prompt cap, read from evidence about THIS REQUEST'S SIZE:
+    // the explicit metadata reason, size language in the message, or an input at/above the route's
+    // known ceiling. Waiting cannot clear any of those, so the class is request_defect (this job's
+    // size), never the day's quota. Deliberately independent of Retry-After: the provider attaches
+    // its wait header to cap-shaped 429s too, and requiring that header's ABSENCE is what read one
+    // as `orcarouter-daily-window` on 2026-12-02 -- the pool counter jumped to 800/800 and GLM,
+    // DeepSeek V4 Flash and HY3 stood down until midnight while a fresh request answered 200.
+    rule_id: "orcarouter-prompt-cap-size",
     provider: "orcarouter",
     failure_class: "request_defect",
-    match: ({ body, headers, msg }) => {
-      const isFreeLimited =
-        body?.error?.code === "free_rate_limited" || msg.includes("free_rate_limited");
-      const hasRetryAfter = Boolean(headers?.get("retry-after"));
-      return isFreeLimited && !hasRetryAfter;
+    match: ({ body, msg, route, inputTokens }) => {
+      if (!isOrcaFreeLimited(body, msg)) return false;
+      if (body?.error?.metadata?.reason === ORCA_PROMPT_CAP_REASON) return true;
+      if (looksLikeSizeRefusal(msg)) return true;
+      // The learned cap is stored in the same raw estimate the admission gate compares, so it must
+      // not be scaled into provider tokens here; `>` matches that gate. Scaling it would read an
+      // ordinary rate 429 as this job's size whenever a route's input_token_ratio is not 1.
+      const ceiling = orcaPromptCeiling(route);
+      return ceiling > 0 && Number(inputTokens) > ceiling;
     },
   },
   {
-    // OrcaRouter free-tier daily rate window: Retry-After seconds until 00:00 UTC (> 120s).
+    // OrcaRouter free-tier daily rate window: a spent shared pool answered with
+    // `free_rate_limited` and a Retry-After that lands on the provider's next 00:00 UTC reset
+    // (2026-11-09: DeepSeek, HY3 and GLM each answered `retry-after: 29174` at 15:53 UTC).
+    // A long Retry-After by itself is not that fact, and this class is expensive -- see
+    // `orcaDailyWindowCorroborated`: where the caller knows our own share of the pool, that share
+    // must be at its limit; otherwise the wait must point at the reset.
     rule_id: "orcarouter-daily-window",
     provider: "orcarouter",
     failure_class: "own_rpd",
-    match: ({ body, headers, msg }) => {
-      const isFreeLimited =
-        body?.error?.code === "free_rate_limited" || msg.includes("free_rate_limited");
-      const raw = headers?.get("retry-after");
-      const retryAfter = raw ? Number(raw) : null;
-      return isFreeLimited && Number.isFinite(retryAfter) && retryAfter > 120;
-    },
+    match: ({ body, msg, retryAfterSeconds, now }) =>
+      isOrcaFreeLimited(body, msg) &&
+      Number(retryAfterSeconds) > 120 &&
+      orcaDailyWindowCorroborated({ now, retryAfterSeconds }),
   },
   {
-    // OrcaRouter free-tier minute rate window: Retry-After seconds in minute bucket (<= 120s).
+    // OrcaRouter free-tier minute rate window: Retry-After seconds in the minute bucket (<= 120s).
     rule_id: "orcarouter-minute-window",
     provider: "orcarouter",
     failure_class: "own_rpm",
-    match: ({ body, msg }) =>
-      body?.error?.code === "free_rate_limited" || msg.includes("free_rate_limited"),
+    match: ({ body, msg, retryAfterSeconds }) =>
+      isOrcaFreeLimited(body, msg) &&
+      Number(retryAfterSeconds) > 0 && Number(retryAfterSeconds) <= 120,
+  },
+  {
+    // The original free-tier cap signal: `free_rate_limited` with no wait at all. Time cannot clear
+    // a size rejection and the provider offered no window to wait for, so it is this job's size.
+    rule_id: "orcarouter-prompt-cap",
+    provider: "orcarouter",
+    failure_class: "request_defect",
+    match: ({ body, msg, headers }) =>
+      isOrcaFreeLimited(body, msg) && !headers?.get("retry-after"),
+  },
+  {
+    // A `free_rate_limited` readable as neither window: a long Retry-After that does not point at
+    // the reset, and (where the caller knows the ledger) a pool far from its limit. Retry on the
+    // bounded per-route buffer instead of spending the shared pool for the day; if the wait was
+    // real the next answer repeats and the buffer grows with the throttle streak.
+    rule_id: "orcarouter-unconfirmed-wait",
+    provider: "orcarouter",
+    failure_class: "own_rpm",
+    // The class decides how the coordinator blocks the route; an unbounded wait would park it for
+    // hours on a signal we cannot corroborate, so report at most the route buffer's span.
+    retry_after_cap_seconds: 120,
+    match: ({ body, msg }) => isOrcaFreeLimited(body, msg),
   },
   {
     // A rate-limit header whose LIMIT (not "remaining") is literally 0 means the provider has
@@ -584,7 +690,9 @@ export function classifyDecisions400(body) {
   return null;
 }
 
-export function classifyProviderFailure({ status, body, headers, route, inputTokens = null }) {
+export function classifyProviderFailure({
+  status, body, headers, route, inputTokens = null, now = Date.now(),
+}) {
   // Gemini's OpenAI-compatible endpoint wraps its error body in a JSON ARRAY -- `[{"error": {...}}]`
   // -- not a bare object. Every check below (`body.error`, upstreamCapacityFailure, the
   // FAILURE_SIGNATURES message extraction) assumes a bare object; against the unwrapped array,
@@ -780,6 +888,8 @@ export function classifyProviderFailure({ status, body, headers, route, inputTok
       quotaText: providerQuotaText(body),
       route,
       inputTokens,
+      retryAfterSeconds,
+      now,
     };
 
     for (const rule of FAILURE_SIGNATURES) {
@@ -787,6 +897,10 @@ export function classifyProviderFailure({ status, body, headers, route, inputTok
         continue;
       }
       if (rule.match(matchContext)) {
+        const cap = Number(rule.retry_after_cap_seconds);
+        const ruleRetryAfter = Number.isFinite(cap) && cap > 0
+          ? Math.min(Number(retryAfterSeconds) > 0 ? Number(retryAfterSeconds) : cap, cap)
+          : retryAfterSeconds;
         if (rule.failure_class === "own_tpm" && requestExceedsTokenQuota(msg)) {
           return {
             failure_class: "route_input_limit",
@@ -798,7 +912,7 @@ export function classifyProviderFailure({ status, body, headers, route, inputTok
         return {
           failure_class: rule.failure_class,
           rule_id: rule.rule_id,
-          retry_after_seconds: retryAfterSeconds,
+          retry_after_seconds: ruleRetryAfter,
           scope: "route",
           ...(rule.failure_class === "own_tpd" ? {
             token_quota: (() => {
