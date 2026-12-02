@@ -52,6 +52,7 @@ reviews:
     - "!docs/**" # generated GitHub Pages output (gitignored today; excluded defensively)
     - "!**/package-lock.json"
     - "!**/*.lock"
+    - "!evals/**/*.json" # eval datasets and raw model replies; scripts/eval_*.py hold the logic
 
   path_instructions:
     - path: "citypods/stages.py"

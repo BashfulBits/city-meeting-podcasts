@@ -1,2 +1,6 @@
 # Defense-in-depth: keep lines from both branches on direct CHANGELOG.md merges
 CHANGELOG.md merge=union
+
+# Eval datasets, raw model replies and score summaries are written by scripts/eval_*.py and kept
+# as evidence (review/NN cite them). Mark them generated so GitHub collapses them in PR diffs.
+evals/**/*.json linguist-generated=true
