@@ -517,7 +517,12 @@ def is_title_case(title: str) -> bool:
 
 def _in_place_name(tokens: Sequence[str], i: int) -> bool:
     """``tokens[i]`` is part of a run of capitalised words ending in a place word ("Crown Valley
-    Boulevard", "Maple Street")."""
+    Boulevard", "Maple Street"), the place word itself included."""
+    word = tokens[i].strip("'.-&")
+    if i > 0 and word.lower() in _PLACE_WORDS:
+        prev = tokens[i - 1].strip("'.-&")
+        if prev and prev[0].isupper():
+            return True
     for j in range(i, min(len(tokens), i + 4)):
         word = tokens[j].strip("'.-&")
         if not word:

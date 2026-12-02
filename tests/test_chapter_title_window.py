@@ -195,7 +195,15 @@ def test_title_case_rule_reads_lone_capitalised_words_as_descriptive():
     ]
     assert ungrounded_terms(
         "Funding Waiver for Maple Street Project", src, title_case_lenient=True
-    ) == ["Maple"]
+    ) == ["Maple", "Street"]
+    # The place word ending a name is checked too ("Road" in the source is not "Street"), while an
+    # abbreviation of it still matches.
+    road = "Oak Road repairs and resurfacing"
+    assert ungrounded_terms("Oak Street Repair Project", road, title_case_lenient=True) == [
+        "Street"
+    ]
+    st = "Oak St. repairs and resurfacing"
+    assert ungrounded_terms("Oak Street Repair Project", st, title_case_lenient=True) == []
     # A sentence-case title is unaffected: there a capital still marks a name.
     assert ungrounded_terms("Funding waiver for Rules", src, title_case_lenient=True) == ["Rules"]
 

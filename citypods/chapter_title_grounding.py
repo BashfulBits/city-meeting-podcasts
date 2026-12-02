@@ -122,10 +122,13 @@ def summarize(rows: list[Rejection], titled: int) -> dict[str, Any]:
     rescued = [r for r in accepts if r.outcome == "fallback"]
     # One chapter can be rejected by several models; a rescue counts it once.
     rescued_chapters = {(r.source, r.uid, r.chapter_id) for r in rescued}
-    share = len(rescued_chapters) / titled if titled else 0.0
+    # No LLM-titled chapter yet: the share is undefined, so only the count threshold applies.
+    share = len(rescued_chapters) / titled if titled else None
     if len(rows) < MIN_REJECTIONS:
         verdict = KEEP_MEASURING
-    elif len(rescued_chapters) >= MIN_RESCUED_FALLBACKS and share >= MIN_RESCUED_SHARE:
+    elif len(rescued_chapters) >= MIN_RESCUED_FALLBACKS and (
+        share is None or share >= MIN_RESCUED_SHARE
+    ):
         verdict = RECOMMEND
     else:
         verdict = NOT_YET
@@ -137,7 +140,7 @@ def summarize(rows: list[Rejection], titled: int) -> dict[str, Any]:
         "accepts_pending": sum(1 for r in accepts if r.outcome == "pending"),
         "rescued_chapters": len(rescued_chapters),
         "titled_chapters": titled,
-        "rescued_share": round(share, 4),
+        "rescued_share": None if share is None else round(share, 4),
         "by_model": dict(Counter(r.model for r in rows).most_common()),
         "terms": dict(Counter(t for r in rows for t in r.terms).most_common(15)),
         "verdict": verdict,
@@ -169,6 +172,7 @@ _VERDICT_TEXT = {
 
 def render(summary: Mapping[str, Any], rows: list[Rejection]) -> str:
     s = summary
+    share_text = "n/a" if s["rescued_share"] is None else f"{s['rescued_share']:.2%}"
     lines = [
         "## Chapter-title grounding monitor",
         "",
@@ -186,7 +190,7 @@ def render(summary: Mapping[str, Any], rows: list[Rejection]) -> str:
         f"{s['accepts_then_fallback']} |",
         f"| ...of which the chapter is still pending | {s['accepts_pending']} |",
         f"| Chapters the rule would rescue from the fallback | {s['rescued_chapters']} "
-        f"({s['rescued_share']:.2%} of {s['titled_chapters']} LLM-titled chapters) |",
+        f"({share_text} of {s['titled_chapters']} LLM-titled chapters) |",
         "",
         f"Threshold to recommend: at least {MIN_RESCUED_FALLBACKS} rescued chapters and "
         f"{MIN_RESCUED_SHARE:.0%} of LLM-titled chapters, after {MIN_REJECTIONS} rejections.",

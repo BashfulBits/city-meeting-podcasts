@@ -65,6 +65,14 @@ def test_recommend_only_when_the_rule_rescues_fallback_chapters():
     assert g.summarize(rows, titled)["verdict"] == g.NOT_YET
 
 
+def test_no_titled_chapters_leaves_the_share_undefined_not_zero():
+    rows, titled = _rows(6, 0, 14, 0)
+    summary = g.summarize(rows, titled)
+    assert titled == 0 and summary["rescued_share"] is None
+    assert summary["verdict"] == g.RECOMMEND
+    assert "(n/a of 0 LLM-titled chapters)" in g.render(summary, rows)
+
+
 def test_report_shows_outcomes_and_keeps_model_text_inert():
     hostile = "@maintainer **bold** [x](https://e.example) `tick`"
     attempt = {"model": "m-a", "reasons": ["ungrounded"], "grounding": _shadow(True, hostile)}
