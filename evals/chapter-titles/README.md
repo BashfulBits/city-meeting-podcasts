@@ -47,6 +47,10 @@ PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.p
 # GLM on the free OrcaRouter route with low reasoning (the frozen chain's first stage); rerun the same
 # command to retry calls a free-tier rate limit failed (answered calls are checkpointed)
 PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant d --model zai/glm-5.3-flash --route orcarouter_zai_glm_5_3_flash_free --request-param reasoning_effort='"low"' --prompt titles-v2c --tag orcarouter-
+# Item-window tier (review/62 §14.13): deterministic window per chapter, title-only prompt
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant w --model zai/glm-5.3-flash --route orcarouter_zai_glm_5_3_flash_free --request-param reasoning_effort='"low"' --prompt window-v1 --tag orcarouter-
+# The four-tier chain (a meeting-level abstention goes straight to the window tier)
+python scripts/eval_chapter_titles.py rubric-chain GLM-D.json NEMOTRON-D.json GLM-W.json NEMOTRON-W.json
 # Absolute rubric (review/62 §14.2), no calls:
 python scripts/eval_chapter_titles.py rubric --surface app evals/chapter-titles/results/d-*.json
 python scripts/eval_chapter_titles.py rubric-chain FIRST.json SECOND.json

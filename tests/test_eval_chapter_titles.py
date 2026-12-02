@@ -170,7 +170,7 @@ def test_run_variant_resumes_answered_calls_and_retries_route_failures(tmp_path,
     )
     seen = []
 
-    def fake_call(backend, messages, budget):
+    def fake_call(backend, messages, budget, contract=None):
         seen.append(len(seen))
         return {"answered": True, "content": "new"}
 

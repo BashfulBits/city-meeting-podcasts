@@ -1,0 +1,357 @@
+"""Item-window fallback: the last LLM tier for provider-chapter titles (GH#2859, review/62 §14.13).
+
+The meeting-level stages (variant d) ask a model to find each chapter's agenda line, quote it and
+title it. Almost every chapter they cannot finish fails on the finding and quoting, not on the
+title. This tier removes that part of the task:
+
+1. **Deterministic window.** For each chapter, the locator (``locate_expected``) picks the agenda
+   anchor from the provider title. An ambiguous anchor is resolved by the neighbouring chapters:
+   the one candidate between the previous chapter's anchor and the next chapter's. The window is
+   the item's own text, from the anchor up to the next agenda item marker, never past the next
+   chapter's anchor, capped in lines and characters. A bare heading ("EXECUTIVE SESSION") also
+   takes the lines under it, up to that same bound.
+2. **Title only.** The model receives the provider title and that text (or, when the agenda has
+   no such item, the provider title alone) and returns two titles. It matches nothing, so it
+   cannot pick a wrong item: the item is whatever the window says.
+3. **Mechanical checks** (``window_failures``): a short title of at most 45 characters, not cut
+   off, no outcome the text does not state, and every distinctive word found in the window or
+   the provider title.
+
+Nothing here calls a model or reads configuration; the lane does not use it yet.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from citypods.chapter_title_rubric import _WORD, _terms
+from citypods.provider_chapter_titles import (
+    _CLIPPED_END,
+    _LEADING_MARKER,
+    _OUTCOME,
+    COMMON_ACRONYMS,
+    STANDARD_FLAG,
+    _norm,
+    clean_title,
+    locate_expected,
+)
+
+WINDOW_PROMPT_VERSION = "window-v1"
+CONTRACT = "chapter-title-window"
+# Hard limit for the short title: every chapter surface a podcast app shows (review/62 §13.5).
+SHORT_HARD = 45
+ITEM_MAX_LINES = 12
+ITEM_MAX_CHARS = 1500
+# An anchor line shorter than this (marker and spaces aside) is a heading: the window also takes
+# the lines under it.
+HEADING_CHARS = 40
+# A title word counts as grounded when a word of the source shares this many leading letters
+# ("recognition" / "recognizing"); shorter words must match whole.
+STEM_CHARS = 6
+
+WINDOW_PROMPT = """You title chapters of a city government meeting recording for a podcast.
+Each chapter comes with the video provider's title and, when it was found, the agenda item's own
+text. The item has already been matched for you: title exactly that text, nothing else.
+
+A resident who has not seen the agenda reads the titles: the short one in a podcast app's
+chapter list, the standard one on the meeting's web page.
+- short_title: at most 40 characters; five words or fewer reads best. Name what sets this item
+  apart: the street address, the named project, program, place, person or organization. Prefer
+  those words to category words such as Update, Report, Request, Discussion, Item or Resolution.
+  Example (invented): "418 Elm Street porch changes", not "Historic Case Review".
+- standard_title: at most 65 characters. The same subject plus the one or two most useful
+  concrete facts from the item's text: what is proposed, where, for whom, or which year.
+- Start with the subject. Never start with Consider, Discuss, Discussion, Approve, Approval,
+  Authorize, Receive, Hold, Conduct, Review, Briefing or Possible.
+- Use only words and facts in the given text. No acronyms unless the text never spells them out;
+  common ones (ISD, EMS, FY) are fine.
+- Leave out outline numbers ("3.A.", "12)"), case or contract numbers, sponsor or presenter names
+  in brackets, "and any appropriate action", page headers, and dollar amounts unless they are the
+  subject.
+- Never state an outcome: never write approved, passed, adopted, denied, awarded or rejected.
+- Procedural items keep a plain name ("Call to Order", "Public Comment", "Executive Session",
+  "Consent Agenda"). An executive session may name its listed subject ("Executive Session: City
+  Manager hiring") if it fits.
+- When the agenda text is missing, write the titles from the provider's title alone: drop outline
+  numbers and boilerplate, and never add a subject it does not name ("Addendum Item 16" stays
+  "Addendum Item 16").
+- Never cut a title off mid-phrase or end with "..."; write a shorter title instead.
+Return JSON only: {"chapters": [{"id": ..., "short_title": ..., "standard_title": ...}]} with one
+entry per chapter id given, ids unchanged."""
+
+
+def _caps_heading(line: str) -> bool:
+    """An unmarked all-caps line ("PUBLIC COMMENT"): a new heading, not a continuation."""
+    letters = [c for c in line if c.isalpha()]
+    return len(line.strip()) < 60 and len(letters) >= 4 and all(c.isupper() for c in letters)
+
+
+def item_window(lines: Sequence[str], anchor: int, stop: int | None = None) -> tuple[int, int]:
+    """The item's own lines (1-based, inclusive): the anchor and its continuation lines.
+
+    An item ends at the first blank line or line starting with an outline marker, before
+    ``stop`` (the next chapter's anchor) and within the line and character caps. A heading
+    anchor ("EXECUTIVE SESSION") instead takes the marked sub-items directly under it, with their
+    continuation lines, and ends at the first unmarked line that does not continue one (the next
+    heading).
+    """
+    last = len(lines) if stop is None else min(len(lines), stop - 1)
+    last = min(max(last, anchor), anchor + ITEM_MAX_LINES - 1)
+    heading = len(_LEADING_MARKER.sub("", lines[anchor - 1]).strip()) < HEADING_CHARS
+    end, chars, in_sub = anchor, len(lines[anchor - 1]), False
+    for i in range(anchor + 1, last + 1):
+        line = lines[i - 1].replace("\xa0", " ")
+        marked = bool(_LEADING_MARKER.match(line))
+        if chars + len(line) > ITEM_MAX_CHARS:
+            break
+        if not line.strip():
+            if heading:
+                in_sub = False
+                continue
+            break
+        if heading:
+            if marked:
+                in_sub = True
+            elif not in_sub or _caps_heading(line):
+                break
+        elif marked:
+            break
+        chars += len(line)
+        end = i
+    return anchor, end
+
+
+def chapter_windows(
+    agenda_text: str, chapters: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """One window per chapter: ``{"status": "item", "start", "end"}`` or ``{"status": "absent"}``.
+
+    ``chapters`` is the meeting's served chapter list, in order (``title`` per chapter).
+    """
+    lines = agenda_text.splitlines()
+    found = [locate_expected(clean_title(c["title"]), agenda_text) for c in chapters]
+    anchors: list[int | None] = [f["anchor"] if f["status"] == "located" else None for f in found]
+    # Ambiguous anchors: keep the one candidate between the neighbouring chapters' anchors.
+    for i, f in enumerate(found):
+        if f["status"] != "ambiguous":
+            continue
+        lo = next((a for a in reversed(anchors[:i]) if a is not None), 0)
+        hi = next((a for a in anchors[i + 1 :] if a is not None), len(lines) + 1)
+        inside = [c for c in f.get("candidates") or [] if lo <= c <= hi]
+        if len(inside) == 1:
+            anchors[i] = inside[0]
+    out = []
+    for i, anchor in enumerate(anchors):
+        if anchor is None:
+            out.append({"status": "absent"})
+            continue
+        stop = next((a for a in anchors[i + 1 :] if a is not None and a > anchor), None)
+        start, end = item_window(lines, anchor, stop)
+        out.append({"status": "item", "anchor": anchor, "start": start, "end": end})
+    return out
+
+
+def window_text(agenda_text: str, window: Mapping[str, Any]) -> str:
+    if window.get("status") != "item":
+        return ""
+    lines = agenda_text.splitlines()
+    return "\n".join(line.strip() for line in lines[window["start"] - 1 : window["end"]]).strip()
+
+
+def grounding_source(agenda_text: str, window: Mapping[str, Any], provider_title: str) -> str:
+    """What a window answer may draw facts from: the window, its section heading and the
+    provider title."""
+    heading = ""
+    if window.get("status") == "item":
+        heading = section_heading(agenda_text.splitlines(), window["start"])
+    return "\n".join((window_text(agenda_text, window), heading, clean_title(provider_title)))
+
+
+def chapter_block(cid: str, chapters: Sequence[Mapping[str, Any]], index: int, text: str) -> str:
+    prev_t = chapters[index - 1]["title"] if index > 0 else "(none: first chapter)"
+    next_t = chapters[index + 1]["title"] if index + 1 < len(chapters) else "(none: last chapter)"
+    body = text or "(missing: the agenda has no line for this chapter)"
+    return (
+        f"Chapter id: {cid}\nProvider title: {clean_title(chapters[index]['title'])}\n"
+        f"Previous chapter: {clean_title(prev_t)}\nNext chapter: {clean_title(next_t)}\n"
+        f"Agenda item text:\n{body}"
+    )
+
+
+def build_messages(
+    *,
+    body: str,
+    published: str,
+    agenda_text: str,
+    chapters: Sequence[Mapping[str, Any]],
+    rows: Sequence[tuple[str, int]],
+) -> list[dict]:
+    """Messages for one meeting's window call: one block per chapter, no full agenda."""
+    windows = chapter_windows(agenda_text, chapters)
+    head = f"Meeting: {body or ''} ({(published or '')[:10]})"
+    blocks = "\n\n".join(
+        chapter_block(cid, chapters, index, window_text(agenda_text, windows[index]))
+        for cid, index in rows
+    )
+    user = f"{head}\n\nCHAPTERS:\n{blocks}"
+    return [{"role": "system", "content": WINDOW_PROMPT}, {"role": "user", "content": user}]
+
+
+def ensure_contract(name: str = CONTRACT):
+    from pydantic import BaseModel, ConfigDict, Field
+
+    from citypods.compute.structured import register_response_model
+
+    class Chapter(BaseModel):
+        model_config = ConfigDict(extra="ignore")
+        id: str
+        short_title: str = Field(default="", max_length=200)
+        standard_title: str = Field(default="", max_length=300)
+
+    class Response(BaseModel):
+        model_config = ConfigDict(extra="ignore")
+        chapters: list[Chapter] = Field(default_factory=list, max_length=300)
+
+    return register_response_model(name, Response)
+
+
+def _grounded(term: str, source: set[str]) -> bool:
+    if term in source:
+        return True
+    if term.isdigit() or len(term) < STEM_CHARS:
+        return False
+    return any(s[:STEM_CHARS] == term[:STEM_CHARS] for s in source if len(s) >= STEM_CHARS)
+
+
+def _words(text: str) -> set[str]:
+    """Every word of ``text``, normalised as ``_terms`` does, boilerplate words included."""
+    out = set()
+    for w in _WORD.findall(_norm(text).replace("-", " ")):
+        w = re.sub(r"'s$", "", w.strip("'.-"))
+        out.add(w.rstrip("s") if len(w) > 4 and not w.endswith("ss") else w)
+    return out
+
+
+_TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9'&.-]*")
+
+
+def ungrounded_terms(title: str, source: str) -> list[str]:
+    """Facts in ``title`` that ``source`` does not support: numbers, and capitalised words other
+    than the first (in a sentence-case title, names of people, places and projects).
+
+    Plain descriptive words ("rezoning", "tribute") are the model's own wording and pass: the
+    window fixes the item, so the remaining risk is an invented name or number.
+    """
+    have = _words(source)
+    digits = set(re.findall(r"\d+", source))
+    out = []
+    for i, raw in enumerate(_TOKEN.findall(title.replace("-", " "))):
+        token = re.sub(r"'s$", "", raw.strip("'.-&"))
+        if not token or token.rstrip("s") in COMMON_ACRONYMS:
+            continue
+        numeric = any(c.isdigit() for c in token)
+        if numeric:
+            if _words(token) <= have:
+                continue  # verbatim: "5th", "COA10-02"
+            # "FY2026" or "2,246": every run of digits must be in the source.
+            letters = re.sub(r"[\d,.]", "", token)
+            if letters.lower() in {"st", "nd", "rd", "th"}:
+                letters = ""
+            if all(d in digits for d in re.findall(r"\d+", token)) and (
+                not letters or letters in COMMON_ACRONYMS or _words(letters) <= have
+            ):
+                continue
+            out.append(token)
+            continue
+        name_like = i > 0 and token[0].isupper() and not token.isupper()
+        acronym = token.isupper() and len(token) > 1 and token.isalpha()
+        if not (numeric or name_like or acronym):
+            continue
+        if _words(token) <= have or all(_grounded(t, have) for t in _words(token)):
+            continue
+        out.append(token)
+    return sorted(set(out))
+
+
+def absent_ungrounded(title: str, source: str) -> list[str]:
+    """Distinctive words of ``title`` that ``source`` (the provider title alone) lacks."""
+    have = _words(source)
+    return sorted(t for t in _terms(title) if not _grounded(t, have))
+
+
+def section_heading(lines: Sequence[str], anchor: int, reach: int = 15) -> str:
+    """The nearest unmarked heading line above the anchor ("CERTIFICATE OF APPROPRIATENESS")."""
+    for i in range(anchor - 1, max(0, anchor - 1 - reach), -1):
+        line = lines[i - 1].replace("\xa0", " ").strip()
+        if line and not _LEADING_MARKER.match(line) and _caps_heading(line):
+            return line
+    return ""
+
+
+def window_failures(
+    cand: Mapping[str, Any] | None, window_text: str, provider_title: str
+) -> list[str]:
+    """Why this tier rejects one chapter's answer (empty: accepted). ``window_text`` is what the
+    answer may draw on (``grounding_source`` adds the section heading).
+
+    With no agenda text the provider title is the only source, so every distinctive word must
+    come from it; with a window, only names and numbers are held to the source.
+    """
+    if cand is None:
+        return ["missing"]
+    short = (cand.get("short_title") or "").strip()
+    standard = (cand.get("standard_title") or "").strip()
+    failures = []
+    if not short:
+        failures.append("empty_title")
+    if len(short) > SHORT_HARD:
+        failures.append("short_overlong")
+    if any(_CLIPPED_END.search(t) or t.count("(") != t.count(")") for t in (short, standard) if t):
+        failures.append("clipped")
+    source = f"{window_text}\n{clean_title(provider_title)}"
+    folded = source.casefold()
+    if any(w.casefold() not in folded for t in (short, standard) for w in _OUTCOME.findall(t)):
+        failures.append("invented_outcome")
+    absent = not window_text.replace(clean_title(provider_title), "").strip()
+    check = absent_ungrounded if absent else ungrounded_terms
+    if check(short, source) or check(standard, source):
+        failures.append("ungrounded")
+    return failures
+
+
+def served_titles(cand: Mapping[str, Any]) -> dict[str, str]:
+    """The titles this tier serves: the standard title falls back to the short one when it is
+    empty or over the web page's limit (the short title has passed every check)."""
+    short = cand["short_title"].strip()
+    standard = (cand.get("standard_title") or "").strip()
+    if not standard or len(standard) > STANDARD_FLAG:
+        standard = short
+    return {"short_title": short, "standard_title": standard}
+
+
+def parse_window_answers(content: str) -> dict[str, dict]:
+    """``{id: answer}`` from a window reply; raises when it is not the contract's JSON."""
+    from citypods.compute.structured import parse_structured_json
+
+    model = ensure_contract()
+    parsed = model.model_validate(parse_structured_json(content, context="chapter window titles"))
+    return {c.id: c.model_dump() for c in parsed.chapters}
+
+
+__all__ = [
+    "CONTRACT",
+    "SHORT_HARD",
+    "WINDOW_PROMPT",
+    "WINDOW_PROMPT_VERSION",
+    "build_messages",
+    "chapter_windows",
+    "ensure_contract",
+    "item_window",
+    "parse_window_answers",
+    "served_titles",
+    "ungrounded_terms",
+    "window_failures",
+    "window_text",
+]

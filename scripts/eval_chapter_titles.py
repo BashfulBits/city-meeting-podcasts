@@ -28,6 +28,13 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+from citypods.chapter_title_window import (  # noqa: E402 -- the item-window tier (§14.13)
+    CONTRACT as WINDOW_CONTRACT,
+)
+from citypods.chapter_title_window import (  # noqa: E402
+    WINDOW_PROMPT,
+    WINDOW_PROMPT_VERSION,
+)
 from citypods.provider_chapter_titles import (  # noqa: E402 -- the frozen prompt + checks
     _LEADING_MARKER,
     _PROCEDURAL,
@@ -115,7 +122,9 @@ _TITLES_V2C = _derive(
     ),
 )
 DRAFT_PROMPTS = {"titles-v2a": _TITLES_V2A, "titles-v2c": _TITLES_V2C}
-PROMPTS = {**SYSTEM_PROMPTS, **DRAFT_PROMPTS}
+# The item-window tier (review/62 §14.13) has its own prompt and contract
+# (``citypods.chapter_title_window``); variant ``w`` runs it.
+PROMPTS = {**SYSTEM_PROMPTS, **DRAFT_PROMPTS, WINDOW_PROMPT_VERSION: WINDOW_PROMPT}
 
 AGENDA_DIR = REPO_ROOT / "evals" / "chapter-agenda"
 EVAL_DIR = REPO_ROOT / "evals" / "chapter-titles"
@@ -536,6 +545,16 @@ def build_messages(
     (e) is (d) with each chapter's first backup document, when it has one, placed under that
     chapter (capped at ``BACKUP_CHARS_PER_ITEM``); a chapter without one is exactly as in (d).
     """
+    if variant == "w":
+        from citypods.chapter_title_window import build_messages as window_messages
+
+        return window_messages(
+            body=episode.get("body") or "",
+            published=episode.get("published", ""),
+            agenda_text=episode["agenda_text"],
+            chapters=chapters,
+            rows=[(r["id"], r["chapter_index"]) for r in rows],
+        )
     lines = episode["agenda_text"].splitlines()
     head = f"Meeting: {episode.get('body') or ''} ({episode.get('published', '')[:10]})"
     if variant in {"d", "e"}:
@@ -637,7 +656,9 @@ def reuse_candidates(results_path: Path, model_label: str) -> dict[str, dict]:
     return out
 
 
-def _call(backend: Any, messages: list[dict], max_tokens: int) -> dict:
+def _call(
+    backend: Any, messages: list[dict], max_tokens: int, contract: str = TITLE_CONTRACT
+) -> dict:
     """One direct call. Provider/transport errors are retried, then recorded as route failures;
     an unparseable answer is the model's output (recorded, scored as invalid)."""
     import time
@@ -646,13 +667,18 @@ def _call(backend: Any, messages: list[dict], max_tokens: int) -> dict:
     from citypods.compute.base import InferenceJob
     from citypods.compute.llm import LLMStructuredOutputError
 
-    ensure_title_contract()
+    if contract == WINDOW_CONTRACT:
+        from citypods.chapter_title_window import ensure_contract as ensure_window_contract
+
+        ensure_window_contract()
+    else:
+        ensure_title_contract()
     job = InferenceJob(
         task="agenda-item-extract",
         recipe_hash=hashlib.sha256(json.dumps(messages).encode()).hexdigest()[:16],
         inputs={
             "messages": messages,
-            "structured_output": TITLE_CONTRACT,
+            "structured_output": contract,
             "max_tokens": max_tokens,
             "timeout": 300.0,
         },
@@ -775,7 +801,7 @@ def run_variant(
         # Whole meetings that have at least one backup document; their other chapters stay in.
         with_docs = {r["uid"] for r in rows if (backups.get(r["id"]) or {}).get("text")}
         rows = [r for r in rows if r["uid"] in with_docs]
-    if variant in {"d", "e"}:
+    if variant in {"d", "e", "w"}:
         units = defaultdict(list)
         for r in rows:
             units[r["uid"]].append(r)
@@ -801,7 +827,9 @@ def run_variant(
         # Never ask for more output than the direct route can return (Step 5: 4,080); a budget
         # over the limit is refused locally and would be miscounted as a route failure.
         budget = min(budget, output_cap)
-        call = _call(backend, messages, budget)
+        call = _call(
+            backend, messages, budget, WINDOW_CONTRACT if variant == "w" else TITLE_CONTRACT
+        )
         call["ids"] = [r["id"] for r in unit]
         call["prompt_chars"] = sum(len(m["content"]) for m in messages)
         return call
@@ -876,6 +904,8 @@ def validate_candidate(
 
 def score_run(run: dict) -> dict:
     """Parse every reply in a run file and validate each chapter candidate."""
+    if run.get("variant") == "w":
+        return score_window_run(run)
     agendas, episodes = _agendas(), _episode_chapters()
     spans = json.loads((EVAL_DIR / "spans.json").read_text(encoding="utf-8"))["chapters"]
     rows = {r["id"]: r for r in _set_chapters()}
@@ -905,6 +935,80 @@ def score_run(run: dict) -> dict:
                 cand, spans.get(cid), agendas[row["uid"]]["agenda_text"], title
             )
             per_chapter[cid] = {"candidate": cand, "flags": flags}
+    return {"chapters": per_chapter, **summarize_scores(per_chapter, route_failures, unparseable)}
+
+
+def score_window_run(run: dict) -> dict:
+    """Variant ``w`` (the item-window tier): the window's own checks, and whether the window the
+    locator chose is the gold item. Flags carry the keys ``summarize_scores`` reads."""
+    from citypods.chapter_title_window import (
+        chapter_windows,
+        grounding_source,
+        parse_window_answers,
+        window_failures,
+    )
+    from citypods.provider_chapter_titles import _ACRONYM, COMMON_ACRONYMS
+
+    agendas, episodes = _agendas(), _episode_chapters()
+    spans = json.loads((EVAL_DIR / "spans.json").read_text(encoding="utf-8"))["chapters"]
+    rows = {r["id"]: r for r in _set_chapters()}
+    windows: dict[str, list[dict]] = {}
+    per_chapter: dict[str, dict] = {}
+    route_failures = unparseable = 0
+    for call in run["calls"]:
+        if not call.get("answered"):
+            route_failures += len(call["ids"])
+            for cid in call["ids"]:
+                per_chapter[cid] = {"route_failure": True}
+            continue
+        try:
+            parsed = parse_window_answers(call.get("content") or "")
+        except Exception as exc:  # noqa: BLE001 -- the model's reply is invalid
+            unparseable += len(call["ids"])
+            for cid in call["ids"]:
+                per_chapter[cid] = {"invalid": f"{type(exc).__name__}: {exc}"[:200]}
+            continue
+        for cid in call["ids"]:
+            cand = parsed.get(cid)
+            if cand is None:
+                per_chapter[cid] = {"invalid": "chapter id omitted or changed"}
+                continue
+            row = rows[cid]
+            agenda = agendas[row["uid"]]["agenda_text"]
+            if row["uid"] not in windows:
+                windows[row["uid"]] = chapter_windows(agenda, episodes[row["uid"]])
+            window = windows[row["uid"]][row["chapter_index"]]
+            provider = clean_title(episodes[row["uid"]][row["chapter_index"]]["title"])
+            fails = window_failures(cand, grounding_source(agenda, window, provider), provider)
+            gold = spans.get(cid) or {}
+            if gold.get("status") == "located" and window["status"] == "absent":
+                # The locator found no line, so the title comes from the provider title, which
+                # names this chapter: less detail, never another item.
+                item_match = None
+            elif gold.get("status") == "located":
+                item_match = window["start"] <= gold["anchor"] <= window["end"]
+            elif gold.get("status") == "absent":
+                item_match = window["status"] == "absent"
+            else:
+                item_match = None
+            short = (cand.get("short_title") or "").strip()
+            standard = (cand.get("standard_title") or "").strip()
+            acronyms = {a.rstrip("s") for t in (short, standard) for a in _ACRONYM.findall(t)}
+            flags = {
+                "tier": "window",
+                "window": window,
+                "item_match": item_match,
+                "hard_failures": fails + (["wrong_item"] if item_match is False else []),
+                "evidence_unverified": False,
+                "invented_outcome": "invented_outcome" in fails,
+                "clipped": "clipped" in fails,
+                "short_overlong": "short_overlong" in fails,
+                "standard_overlong": len(standard) > 75,
+                "ungrounded": "ungrounded" in fails,
+                "unchanged": provider.casefold() == standard.casefold(),
+                "unexplained_acronyms": sorted(a for a in acronyms - COMMON_ACRONYMS if len(a) > 1),
+            }
+            per_chapter[cid] = {"candidate": {**cand, "match": "window"}, "flags": flags}
     return {"chapters": per_chapter, **summarize_scores(per_chapter, route_failures, unparseable)}
 
 
@@ -1382,7 +1486,7 @@ def lane_failures():
 
     def failures(cid: str, entry: dict | None) -> list[str]:
         reasons = runtime_failures(entry)
-        if reasons:
+        if reasons or entry["flags"].get("tier") == "window":
             return reasons
         row = rows[cid]
         agenda = agendas[row["uid"]]["agenda_text"]
@@ -1571,6 +1675,10 @@ def rubric_chain(paths: list[Path]) -> dict:
         stages.append((path.name, score_run(run)["chapters"]))
     rows = {r["id"]: r for r in _set_chapters()}
     ids = [cid for cid in stages[0][1] if cid in rows]
+    tiers = [
+        any((e.get("flags") or {}).get("tier") == "window" for e in sc.values()) for _, sc in stages
+    ]
+    window_after = [any(tiers[k + 1 :]) for k in range(len(stages))]
     scores: dict[str, list[dict]] = {"app": [], "page": []}
     sources: Counter = Counter()
     wrong = 0
@@ -1579,11 +1687,24 @@ def rubric_chain(paths: list[Path]) -> dict:
         agenda = agendas[row["uid"]]["agenda_text"]
         provider = clean_title(episodes[row["uid"]][row["chapter_index"]]["title"])
         ref, procedural = _reference(agenda.splitlines(), spans.get(cid))
-        chosen = None
-        for name, scored in stages:
+        chosen, skip_to_window = None, False
+        for k, (name, scored) in enumerate(stages):
             entry = scored.get(cid) or {}
             cand = entry.get("candidate")
-            if cand is not None and not production_failures(cand, agenda, provider)[0]:
+            if (entry.get("flags") or {}).get("tier") == "window":
+                accepted = not runtime_failures(entry)
+            else:
+                accepted = cand is not None and not production_failures(cand, agenda, provider)[0]
+            if skip_to_window and not tiers[k]:
+                continue
+            # With a window tier behind it, an abstention goes straight there: the window tier
+            # titles chapters the agenda lacks from the provider title, and a later
+            # meeting-level model would only be asked to find what is not there
+            # (review/62 §14.13).
+            if accepted and cand.get("match") == "none" and window_after[k]:
+                skip_to_window = True
+                continue
+            if accepted:
                 chosen = (name, entry, cand)
                 break
         if chosen is None or chosen[2].get("match") == "none":
@@ -1593,6 +1714,10 @@ def rubric_chain(paths: list[Path]) -> dict:
             name, entry, cand = chosen
             correct = entry["flags"]["item_match"] is not False
             wrong += not correct
+            if entry["flags"].get("tier") == "window":
+                from citypods.chapter_title_window import served_titles
+
+                cand = served_titles(cand)
             titles = {s: cand[SURFACE_FIELD[s]].strip() for s in scores}
             source = name
         sources[source] += 1
@@ -1716,7 +1841,7 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("spans", help="(re)locate machine gold anchors for one split")
     sp.add_argument("--split", choices=("dev", "test"), default="dev")
     ru = sub.add_parser("run", help="run variant b/c/d for one or more models (direct calls)")
-    ru.add_argument("--variant", choices=("b", "c", "d", "e"), required=True)
+    ru.add_argument("--variant", choices=("b", "c", "d", "e", "w"), required=True)
     ru.add_argument("--model", action="append", required=True)
     ru.add_argument("--split", choices=("dev", "test"), default="dev")
     ru.add_argument("--workers", type=int, default=2)

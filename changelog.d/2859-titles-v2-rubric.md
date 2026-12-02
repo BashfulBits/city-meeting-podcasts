@@ -5,14 +5,17 @@
   readable, detailed, fits), with the short title as the primary surface; the eval harness gains
   `--prompt`, `--tag`, `rubric`, `rubric-chain` and `rubric-round`. The `titles-v2` prompt was
   compared with `titles-v1` on the dev split. Particle 1 is no longer free, so the frozen chain and
-  the `chapter-titles` lane's `models` are re-frozen as GLM 5.3 flash (`low`) then Nemotron
-  (§14.9); `chain` now applies the locator cross-check and takes `--tag`. A short-title ranking
-  round (r3, `export-round --judge short`, phone-friendly ranking page) preferred GLM `titles-v2`
-  over GLM `titles-v1` 19-7 and showed the rubric does not separate models on the short title
-  (§14.10). A draft `titles-v2c` (v2 without the neighbour-matching line) removed v2's one-item
-  shifts on dev and gave the best GLM → Nemotron chain (§14.11); Nemotron's prompt makes no difference inside that
-  chain (§14.12). It is not adopted yet, and the
-  sealed test split was not run.
-  Every flag stays default off; nothing deployed.
+  the `chapter-titles` lane's `models` are re-frozen as GLM 5.3 flash (`low`) then Nemotron (§14.9);
+  `chain` now applies the locator cross-check and takes `--tag`. A short-title ranking round (r3,
+  `export-round --judge short`, phone-friendly ranking page) preferred GLM `titles-v2` over GLM
+  `titles-v1` 19-7 and showed the rubric does not separate models on the short title (§14.10). A
+  draft `titles-v2c` (v2 without the neighbour-matching line) removed v2's one-item shifts on dev
+  and gave the best GLM → Nemotron chain (§14.11); Nemotron's prompt makes no difference inside that
+  chain (§14.12). To meet the maintainer's no-fallback-over-45-characters requirement, a new
+  item-window tier (`citypods/chapter_title_window.py`, harness variant `w`) titles each chapter
+  from a deterministic agenda window with a title-only prompt; on dev the four-tier chain gives
+  every chapter an LLM title of at most 45 characters with no wrong item (§14.13). None of it is
+  adopted yet, and the sealed test split was not run. Every flag stays default off; nothing
+  deployed.
 - **Fixed:** the provider chapter-title evidence check treats typographic dashes (U+2010-U+2014,
   U+2212) as hyphens, so agendas that number items with them no longer fail every model.

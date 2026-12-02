@@ -1355,3 +1355,94 @@ To adopt:
 2. The harness `FROZEN_CHAIN` then uses it by default.
 3. Note it in `DESIGN_FROZEN`.
 4. Spend the sealed test run once (≤26 calls).
+
+### 14.13 Requirement: no fallback over 45 characters; item-window LLM tier (2026-12-02)
+
+**Maintainer requirement.** No chapter may fall back to a title longer than 45 characters. The
+lane needs an LLM fallback that always produces a title, even if that means cutting the agenda
+down to the text between the previous and next agenda items to make the task simpler. This
+tightens §13.5: a provider fallback is no longer an accepted end state that only blocks the
+episode. Every chapter must end with an LLM short title of at most 45 characters.
+
+**Why the meeting-level chain cannot meet it.** With GLM v2c then Nemotron (§14.12), 8 of 148 dev
+chapters end on the provider title, in two groups:
+
+- **3 chapters whose agenda item exists, but every answer was rejected by the item checks:**
+  "Open Microphone Speakers" (both models wrote exactly that title), "Executive Session" and
+  "Items 74 - 76 & Items 32 & 33". The models fail at finding and quoting lines, not at titling.
+- **5 abstentions, where the item is not in the agenda text:** three "Addendum Item N" chapters
+  (the addendum is missing from the agenda artifact), a deferral list and a consent agenda the
+  agenda never lists. An abstention serves the provider title too.
+
+**Design: a third tier, the item window** (`citypods/chapter_title_window.py`, not wired into the
+lane):
+
+1. **Deterministic window.** The locator (`locate_expected`) picks each chapter's anchor from its
+   provider title. An ambiguous anchor is resolved by the neighbouring chapters: the one
+   candidate between the previous chapter's anchor and the next one's. The window is the item's
+   own text: the anchor line and its continuation lines, ending at the first blank line or next
+   outline marker, never reaching the next chapter's anchor, at most 12 lines and 1,500
+   characters. A heading anchor ("Executive Session") takes the marked sub-items directly under
+   it and stops at the next unmarked heading. With no anchor, the chapter has no window.
+2. **Title only.** One call per meeting carries, for each chapter, the provider title, the
+   previous and next chapter titles, and the window text, or "missing" when there is none. It
+   never carries the whole agenda. The model returns `short_title` and `standard_title` only:
+   no match kind, no line numbers, no evidence quote. The item is whatever the window says, so a
+   window answer cannot name a wrong item. The prompt (`window-v1`) carries v2c's title guidance.
+   With no window, it titles from the provider title alone and adds no subject.
+3. **Checks** (`window_failures`):
+   - the short title is at most 45 characters (hard);
+   - no title is cut off;
+   - no outcome that the text does not state;
+   - grounding. With a window, numbers and names (capitalised words after the first) must appear
+     in the window, its section heading or the provider title; descriptive words are the model's
+     own. With no window, every distinctive word must come from the provider title.
+
+   A standard title that is empty or over 75 characters is served as the short title.
+4. **Chain.** GLM v2c → Nemotron v2c (meeting level) → GLM window → Nemotron window. A
+   meeting-level abstention goes straight to the window tier: a second meeting-level model would
+   only be asked to find what is not there, and on dev it then matched a same-numbered main item
+   for an addendum chapter.
+
+**Results** (dev, 148 chapters; 22 + 22 meeting calls, plus 6 re-run after a window-rule fix):
+
+| Chain | Served wrong item | Provider titles | **App score / full** | Short ≤45 | Page score |
+|---|---|---|---|---|---|
+| GLM v2c → Nemotron v2c (§14.12) | 0 | 3 + 5 abstained | **4.777 / 0.82** | yes | 4.608 |
+| **GLM v2c → Nemotron v2c → GLM window → Nemotron window** | **0** | **0** | **4.784 / 0.83** | **148 / 148** | **4.615** |
+| GLM window → Nemotron window | 0 | 0 | 4.770 / 0.82 | 148 / 148 | 4.662 |
+| GLM window alone | 0 | 1 | 4.750 / 0.81 | 147 / 147 | 4.642 |
+| Nemotron window alone | 0 | 14 | 4.615 / 0.74 | 134 / 134 | 4.615 |
+
+The window put the gold anchor inside the chosen window for 139 of 141 located chapters. The other
+2 found no anchor and were titled from the provider title, which is less detail but never another
+item. No window lands on a wrong item. GLM's window answers passed the checks for 147 of 148
+chapters. Nemotron's failed mostly on short titles over 45 characters (10). The window prompt is a
+third of the meeting-level prompt's size (36.5k against 104.9k input tokens for the dev split).
+
+In the four-tier chain the window tier titled the 8 chapters:
+
+- "Executive Session" became "Executive Session: interim City Manager";
+- "Items 74 - 76 & Items 32 & 33" became "Zenia Drive easement acquisition" (item 74 only: the
+  window holds one item);
+- "Open Microphone Speakers", the three addendum chapters, "Items for Deferral" and "Approval of
+  the Consent Agenda" kept plain names from their provider titles.
+
+**What still fails, and how the lane handles it.** Only route failures are left: every model in
+all four tiers unreachable, or every answer rejected. The episode then stays pending under
+§13.5's gate and retries; it is never served a provider title. One cheap hardening is a single
+repair call when the only failure is a short title over 45 characters, telling the model the
+length. This is not built.
+
+**Not yet decided.**
+
+1. **Adopt the four-tier chain.** This needs the window tier wired into `finalize_titles` and the
+   job builder, the window prompt version added to the reset key, and abstentions routed to the
+   window tier.
+2. **Make the window tier primary?** On dev the window chain alone matches the meeting-level
+   chain on the rubric (4.770 against 4.777) with no wrong items possible, at a third of the
+   tokens. The rubric cannot judge between model titles (§14.10), so this needs a short-title
+   ranking round (window titles against v2c titles) before it is considered.
+3. **Missing addenda.** Four of the five absent chapters are a data gap, an addendum missing from
+   the agenda artifact, not a model one. Fetching addenda would give those chapters real
+   subjects.
