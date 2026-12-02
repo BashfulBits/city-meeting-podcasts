@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Recorded the slide-entry layout test (review/62 §13.4): agenda chapters now span to the next one,
+  with titled slide entries nested inside, so Overcast and Pocket Casts show every slide.
+
 - Recorded the chapter distribution plan (review/62 §13.3): embedded ID3 chapters in the MP3 are
   primary, the JSON sidecar carries titled chapters only, and description timestamps are added.
 
