@@ -2038,6 +2038,7 @@ _PRODUCER_CONCURRENCY = {
     "tag.yml": "llm-topic-tags",
     "judge.yml": "llm-judge",
     "moments.yml": "r7-speaker-evaluation-state",
+    "chapter-titles.yml": "chapter-titles",
 }
 
 
@@ -2062,7 +2063,7 @@ def _expected_hours(entry: dict) -> list[int]:
     return list(range(entry.get("hour_offset", 0), 24, entry["every_n_hours"]))
 
 
-def test_producer_trigger_table_covers_exactly_the_six_producer_workflows():
+def test_producer_trigger_table_covers_exactly_the_producer_workflows():
     assert {entry["workflow"] for entry in _PRODUCER_TRIGGERS} == set(_PRODUCER_CONCURRENCY)
 
 

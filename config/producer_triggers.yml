@@ -78,3 +78,10 @@ triggers:
     every_n_hours: 2
     hour_offset: 1
     schedule_guard_minutes: 90
+  # Odd UTC hours (review/62 §13.5 step b, GH#2859); GitHub cron "45 1-23/2 * * *".
+  - event_type: chapter-titles
+    workflow: chapter-titles.yml
+    minute: 41
+    every_n_hours: 2
+    hour_offset: 1
+    schedule_guard_minutes: 90

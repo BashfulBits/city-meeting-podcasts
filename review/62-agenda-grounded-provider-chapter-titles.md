@@ -1764,3 +1764,45 @@ provider title at all.
 - The eval's `run --variant w` records `window-v1` by default and rejects a mismatched `--prompt`,
   and the single-run page rubric scores the standard title as served (`served_titles`).
 
+### 14.20 Generation on, with a shadow Title Case grounding rule and its monitor (2026-12-02)
+
+**Generation on (§13.5 step (b)).** `provider_chapter_titles_enabled` is true, and the
+`chapter-titles` workflow runs every two hours on odd UTC hours: the dispatch Worker fires it at
+:41 (`config/producer_triggers.yml`) and a GitHub schedule at :45 is the fallback, skipped by the
+schedule guard when the Worker's run already started. Titles are stored only; nothing serves them
+until `reference_chapter_overlays_enabled` and `embedded_chapter_overlays_enabled` are on.
+
+**The Title Case question (maintainer, 2026-12-02).** The grounding check holds capitalised words
+to the agenda as names. Models that write in Title Case are rejected for descriptive words: on the
+saved dev runs, about ten of the eleven non-GLM `ungrounded` rejections were words like "Policy",
+"Rezoning", "Acquisitions" and "Amendment"; the one real catch was an invented FY2026. A word
+majority rule would let invented numbers and names through, so it was not considered. The
+candidate rule: **in a Title Case title, a lone capitalised word is read as descriptive; numbers,
+acronyms and words in a street or place name ("Maple Street", "Crown Valley Boulevard") are still
+checked.** Its cost is that an invented single-word name in a Title Case title would pass.
+
+**Decided: measure it on real meetings before enabling it.** The rule runs in shadow only
+(`ungrounded_terms(..., title_case_lenient=True)`, `grounding_shadow`). For each answer rejected
+only as `ungrounded` against an agenda window, the lane records with the rejection
+(`failures[cid][i].grounding`) the rejected titles and words, whether the rule would accept them,
+what it would still reject, the provider title, and a 300-character excerpt of the agenda text.
+Served titles never use it. On the saved dev runs it would accept the descriptive-word rejections
+and still reject FY2026 and an invented "9 Zones"; it would also accept "Future Agenda Items" for a
+staff-briefing chapter, a borderline case the examples are meant to surface.
+
+**The monitor.** After each run, `scripts/chapter_title_grounding_monitor.py` reads the archive the
+run updated (`citypods/chapter_title_grounding.py`) and a separate `grounding-issue` job, the only
+one with `issues: write`, keeps one rolling issue, "Chapter-title grounding monitor (Title Case
+rule)", never closed automatically. It shows the rejection count, how many the rule would accept,
+what those chapters got instead (a later model's title or the fallback provider title), counts by
+model and rejected word, up to ten accepted and five still-rejected examples, and a verdict:
+
+- **Keep measuring** below 20 grounding rejections.
+- **Recommend** when the rule would have kept an LLM title for at least 5 chapters now on the
+  fallback provider title, and for at least 1% of LLM-titled chapters. Read the examples for
+  invented names before enabling it.
+- **Not recommended yet** otherwise: the rule would mostly save a call to the next model.
+
+Model and agenda text is rendered only inside code spans, so it cannot format the issue or mention
+anyone. Enabling the rule is a later change: pass `title_case_lenient=True` in `window_failures`.
+
