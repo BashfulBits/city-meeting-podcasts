@@ -305,6 +305,8 @@ def test_chain_is_the_configured_lane():
     assert pct.chain_models() == (
         "zai/glm-5.3-flash",
         "openrouter/nvidia/nemotron-3.5-super-vl:free",
+        # Added 2026-12-02 (review/62 §14.18): the window-prompt standby behind Nemotron.
+        "minimaxai/minimax-m3.1-flash",
     )
 
 

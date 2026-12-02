@@ -1639,3 +1639,29 @@ lower, and no title named the wrong item.
 
 Run files: `results/orcarouter-w-zai-glm-5-3-flash-window-v1-test.json`,
 `results/w-openrouter-nvidia-nemotron-3-5-super-vl-free-window-v1-test.json`.
+
+### 14.18 MiniMax third; how often the standard title survives (2026-12-02)
+
+**Decided (maintainer, 2026-12-02): the lane's models are GLM 5.3 flash (`low`) → Nemotron 3.5
+Super VL → MiniMax M3.1 flash.** MiniMax runs at its route default, as in §14.16, on its NVIDIA
+route (1 request per minute). It is asked only for chapters both earlier models failed, so it
+would have made no calls on dev. `chain_models()` and the compiled Worker map
+(`ingress_reservations.json`) list all three. The reservation ratio is unchanged, and the flags
+stay off.
+
+**The standard title is kept, but often falls back to the short one.** The window prompt asks for
+a standard title of at most 65 characters, and `served_titles` serves the short title in its place
+when the standard is empty or over `STANDARD_FLAG` (75). Measured on accepted answers:
+
+| Run | Accepted | Standard median chars | Over 65 | Over 75 (falls back) | Served standard = short |
+|---|---|---|---|---|---|
+| GLM window, dev | 147 | 49 | 41 | 26 (18%) | 58 |
+| GLM window, test | 71 | 65 | 32 | 18 (25%) | 30 |
+| MiniMax window, dev | 137 | 46 | 27 | 16 (12%) | 63 |
+
+"Served standard = short" also counts chapters whose two titles are rightly the same, such as
+"Call to Order". So the longer title reaches the page for a little over half of chapters, and
+GLM overshoots 65 characters on about 28–45% of them.
+
+Not decided: whether to ask again, trim at a word boundary, or tighten the prompt, for standard
+titles over 75. Any change would be measured on dev, since test is spent.
