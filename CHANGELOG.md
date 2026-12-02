@@ -15,6 +15,18 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Planned chapter embedding uses LLM titles only: an episode is encoded to MP3 only after the
+  chapter-titles lane has finished it (review/62 §13.5). Slide art fills from the slide's edges.
+
+- Slide chapter entries are titled `<agenda title> - s<n>` (review/62 §13.4), and episode
+  description timestamps list agenda chapters only.
+
+- The LLM dispatch Worker's shared-pool 429 test no longer fails in the first 10 minutes after
+  midnight UTC.
+
+- Recorded the slide-entry layout test (review/62 §13.4): agenda chapters now span to the next one,
+  with titled slide entries nested inside, so Overcast and Pocket Casts show every slide.
+
 - Recorded the chapter distribution plan (review/62 §13.3): embedded ID3 chapters in the MP3 are
   primary, the JSON sidecar carries titled chapters only, and description timestamps are added.
 

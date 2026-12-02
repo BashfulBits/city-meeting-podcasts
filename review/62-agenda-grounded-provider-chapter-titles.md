@@ -817,7 +817,7 @@ hoped to work once shows are in the Apple Podcasts directory.**
 8. **Audit comparison rule.** An art-only entry is a CHAP frame with no TIT2 that is absent from the
    top-level CTOC. It is matched by start time to a JSON `"toc": false` entry, and its expected JSON
    title is the title of the preceding titled chapter (the parent). Titled chapters compare title,
-   start and image; art-only entries compare start, image and the parent-title rule.
+   start and image; art-only entries compare start, image and the parent-title rule (as amended by §13.4: `<parent title> - s<n>`).
 
 ### 13.2 Minimal-JSON test result (2026-12-01)
 
@@ -869,8 +869,8 @@ The C1 layout is the one Overcast's own encoder, Forecast, writes.
    Android drops them, Pocket Casts iOS ignores their images, and Apple's handling is undocumented.
    A per-feed opt-in may add them later, only after a catalog-listed show proves Apple uses them.
 3. **Episode description timestamps** from the same chapter list (start at 00:00:00, at least
-   three). They are the only chapter source Spotify documents, and Apple and Podcast Republic also
-   read them.
+   three), for the agenda chapters only; slide entries never appear there. They are the only
+   chapter source Spotify documents, and Apple and Podcast Republic also read them.
 4. **One renderer** writes all three from one chapter list (§13 requirement 1); the sync audit
    (§13 requirement 6, §13.1 items 7–8) compares ID3, JSON and description.
 5. **Titles.** Chapters (ID3, JSON, description) use the short title, at most 45 characters (Apple's
@@ -892,16 +892,96 @@ CTOC. Android lists would then show readable repeats instead of blanks. C2 ships
 Apple Podcasts and Pocket Casts iOS behave as they do with C1.
 
 **Remaining checks before enabling.**
-- C2 on iOS (Overcast, Apple Podcasts, Pocket Casts iOS), together with the titled-only JSON.
+- ~~C2 on iOS~~ done, see §13.4 (C4 layout adopted).
 - §13.1 item 6: confirm with one production episode that today's M4A chapters show in neither
   Overcast nor Apple Podcasts. FFmpeg writes both a Nero `chpl` atom and a QuickTime chapter track,
   so earlier M4A results do not show which of the two an app read.
 - Apple catalog behavior for the JSON (needs a catalog-listed show or the Overcast developer's
   answer); it only decides the per-feed slide opt-in.
 
-**Order.** (a) `titles-v2` on dev; (b) the renderer behind `embedded_chapter_overlays_enabled`
-(ID3, JSON, description); (c) the slide-art pipeline; (d) the C2 iOS test; (e) MP3 re-encode
+**Order** (superseded by §13.5)**.** (a) `titles-v2` on dev; (b) the renderer behind `embedded_chapter_overlays_enabled`
+(ID3, JSON, description); (c) the slide-art pipeline; (d) the C2 iOS test (done, §13.4); (e) MP3 re-encode
 backfill with orphan GC and the sync audit (§13.1 item 5); (f) enable.
+
+### 13.4 Slide-entry layout test: C1–C4 (2026-12-01)
+
+Test feed on a throwaway Worker (deleted after the results), five 90-second MP3 episodes. Each has
+three agenda chapters and six numbered, time-stamped slides, all as ID3 CHAP frames with images;
+only the three agenda chapters are listed in the top-level CTOC. Followed by URL on iOS by the
+maintainer.
+
+| Episode | Agenda chapter end | Slide entries | Overcast | Pocket Casts iOS | Apple Podcasts |
+|---|---|---|---|---|---|
+| C1 | its first slide's end (15 s) | untitled | all slides; chapter progress ends at 15 s | slides 1, 3, 5 only; fallback title during 2, 4, 6 | as Pocket Casts |
+| C2 | 15 s | repeat the chapter title | as C1 | as C1 | as C1 |
+| CJ | 15 s | as C2, plus titled-only JSON | as C1 | as C1 | as C1 |
+| **C3** | **next agenda chapter's start** | **untitled, nested inside it** | **all slides; correct progress** | **all slides; correct titles** | chapters correct; slides 1, 3, 5 only |
+| **C4** | next agenda chapter's start | repeat the chapter title, nested | as C3 | as C3 | as C3 |
+
+Request log: Overcast's server and Pocket Casts fetched the titled-only JSON; Apple Podcasts did
+not. Overcast's server also downloaded each MP3 itself, so it appears to read chapters server side.
+The JSON changed nothing visible (CJ matched C2).
+
+**Finding.** The fault in C1/C2 was the agenda chapter's end time, not the slide entries' titles.
+When each agenda CHAP runs until the next agenda chapter starts and the slide CHAPs sit inside it
+(overlapping, outside the CTOC), Overcast and Pocket Casts iOS show every slide with the right title
+and progress. Apple Podcasts shows the right chapters but art only at chapter starts, the same
+limit as §13.1; nothing tested changes that.
+
+**Layout (amends §13.3 item 1).** Agenda chapters span to the next agenda chapter's start (the last
+to the end of the audio). Slide entries are nested inside them, outside the CTOC, each ending at
+the next slide change or the parent's end. Slide entries are titled
+**`<parent title> - s<n>`** (maintainer decision, 2026-12-02), where `n` counts the slides within
+that agenda chapter and starts at 2, because the agenda chapter's own entry carries its first slide
+(so a chapter with ten slides has entries `- s2` to `- s10`). Titles on slide entries cost nothing
+on iOS (C3 and C4 behave the same); they are only seen in players that ignore the CTOC, such as
+Pocket Casts Android and AntennaPod (§13.3), where they read as numbered slides of the right agenda
+item instead of blank or index-numbered entries. The 45-character limit applies to the agenda title;
+the suffix may run past it. The C2 check in §13.3's remaining checks and order is done. The sync
+audit (§13.1 item 8) compares slide entries by start time, image and this title rule, and also
+checks that each agenda chapter's end equals the next agenda chapter's start.
+
+### 13.5 LLM-titles-only gate, encode phasing and slide fill (2026-12-01)
+
+Maintainer decisions, 2026-12-01. They amend §13.3 items 5–6 and its order.
+
+**Only LLM titles are embedded.** Provider titles are never written into the MP3's chapters, the
+JSON sidecar or the description timestamps. LLM short titles are better, and they are the only ones
+checked against the 45-character limit.
+
+**Encode gate.** An episode becomes eligible for the MP3 step only when the `chapter-titles` lane has
+**finished** it: every chapter carries a validated LLM short title (at most 45 characters) for the
+episode's current chapter set (`chapters_hash`), agenda artifact and prompt version.
+- **Pending.** Titles not yet generated (queued, running, retrying): the episode keeps its current
+  M4A and the MP3 step does not run. There is no timeout that falls back to provider titles.
+- **Provider fallback.** Any chapter that every model in the chain failed (`provider_fallbacks`)
+  blocks the episode. It stays on its current M4A, is counted on the status page, and is retried when
+  the chain, prompt or agenda changes. It is never encoded with a provider title.
+- **Invalidated.** A reset (new agenda artifact, chapter change, prompt or pipeline version change,
+  §12.2) makes the episode pending again. An episode already on MP3 keeps serving its current file
+  until the new titles finish, then gets one ID3 tag rewrite (no audio re-encode).
+- **Scope.** The gate applies to episodes with provider chapters, the only ones this lane titles.
+  Episodes whose chapters come from another source keep their current behavior until that source
+  is held to the same short-title rule; this section does not change them.
+
+**Why gate instead of rewrite later.** Changing chapter titles in an MP3 only rewrites the ID3 tag,
+but it still produces a new file, a new storage key, a full re-upload and an orphan for GC. Waiting
+for the titles means each episode is uploaded once.
+
+**Order (replaces §13.3's).** (a) `titles-v2` evaluation and the chain re-freeze (§14);
+(b) **title generation on** (`provider_chapter_titles_enabled`), serving still off, so the lane
+titles existing episodes; (c) the one chapter renderer (ID3 in the C4/§13.4 layout, titled-only
+JSON, agenda-only description timestamps) behind `embedded_chapter_overlays_enabled`, with the
+encode gate above; (d) the slide-art pipeline; (e) MP3 backfill of gated episodes, newest first,
+with orphan GC and the sync audit; (f) enable serving.
+
+**Slide fill (amends §13.3 item 6).** The square canvas is filled from the slide's own edges, not a
+fixed background: sample the top and bottom rows separately, and when each is close to one colour,
+fill the space above with the top colour and below with the bottom colour, so the slide appears to
+continue. When an edge is not uniform (photos, gradients, a camera view of the room), fall back to a
+blurred, stretched copy of the slide behind it, and to a neutral dark fill if that also fails. The
+result is still opaque JPEG at about 1400 px. Tests cover a solid slide, a two-tone slide and a
+photographic one.
 
 ## 14. Title quality: length per surface, absolute rubric and `titles-v2` (2026-12-01)
 
@@ -1169,4 +1249,6 @@ count turned into advice (§14.1). Run GLM once on the dev split (about 24 meeti
 that wrong items return to v1's level (item match ≥0.97) and that the short-title gains hold. If
 they do, freeze the chain with `titles-v2c` (`PROMPT_VERSION`), then spend the sealed test run
 once on it. If they do not, freeze with `titles-v2` as is: the locator catches its shifts, at the
-cost of provider fallbacks (8 against 2 on dev).
+cost of provider fallbacks (8 against 2 on dev). Under §13.5 a provider fallback blocks the whole
+episode from the MP3 step, so fallbacks now cost more than a weaker title, which is why `titles-v2c`
+is tried first.
