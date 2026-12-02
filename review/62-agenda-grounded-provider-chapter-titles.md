@@ -836,6 +836,73 @@ Apple Podcasts read the JSON for a show listed in the Apple Podcasts directory i
 question to the Overcast developer is open. Do not describe the sidecar as working in any app until a
 directory-listed show proves it. The test Worker was deleted after the result.
 
+### 13.3 Distribution plan: chapters, titles and art (2026-12-01)
+
+Inputs: the app tests in §13.1–13.2 and a third-party research pass on app behavior (2026-12-01),
+which gives a primary source and a confidence label for every claim. Code reads are of the apps'
+default branches on 2026-12-01. Maintainer approved this plan on 2026-12-01. It **replaces §13.1
+item 1's JSON slide entries**; everything else in §13.1 stands.
+
+**Evidence that shaped it.**
+
+| App | Embedded ID3 (C1 layout) | `<podcast:chapters>` JSON | Source |
+|---|---|---|---|
+| Overcast | Titles and slide art correct; art-only CHAP hidden | Nothing on a URL-followed feed | §13.1 C1, §13.2 |
+| Apple Podcasts | Titles correct; art only at chapter starts | Nothing on a URL-followed feed; catalog shows ingest at crawl | §13.1, Apple creator docs |
+| Pocket Casts iOS | Reads CTOC; hides off-CTOC entries, shows their art | Decoder ignores `img` and `toc` | Source code |
+| Pocket Casts Android | Ignores CTOC: every CHAP becomes a chapter (blank title) | Drops whole `toc: false` entries; embedded wins | Source code (`EpisodeFileMetadata.kt`) |
+| AntennaPod | Ignores CTOC: every CHAP is a chapter, untitled ones named by index | Ignores `toc` and `endTime`; the longer list wins | Source code (`ChapterReader`, `ChapterUtils`, `ChapterMerger`) |
+| Podcast Addict | Shows images inside a chapter without listing them (2020, sample from the Overcast developer) | Supported | Release notes |
+| Podverse | Unverified | Honors `toc`; `toc: false` entries need `endTime` | Source code |
+| Spotify | Unverified | Unverified | Reads description timestamps only (creator docs) |
+
+The C1 layout is the one Overcast's own encoder, Forecast, writes.
+
+**Plan.**
+
+1. **Embedded ID3 in MP3 is the primary path** (C1): a titled CHAP in the top-level CTOC for every
+   agenda chapter, and an art-only CHAP outside the CTOC for every slide change. Embedded chapters
+   also win over JSON in Pocket Casts on both platforms.
+2. **The JSON sidecar carries titled chapters only.** Each entry has `startTime`, `endTime`, the
+   title, and the image showing at its start (absolute https URL). Slide entries (`toc: false`)
+   are left out: AntennaPod would list them as chapters and its longer list would win, Pocket Casts
+   Android drops them, Pocket Casts iOS ignores their images, and Apple's handling is undocumented.
+   A per-feed opt-in may add them later, only after a catalog-listed show proves Apple uses them.
+3. **Episode description timestamps** from the same chapter list (start at 00:00:00, at least
+   three). They are the only chapter source Spotify documents, and Apple and Podcast Republic also
+   read them.
+4. **One renderer** writes all three from one chapter list (§13 requirement 1); the sync audit
+   (§13 requirement 6, §13.1 items 7–8) compares ID3, JSON and description.
+5. **Titles.** Chapters (ID3, JSON, description) use the short title, at most 45 characters (Apple's
+   recommendation; its five-word guideline is advice and does not fit agenda items). The website
+   and meeting page use the standard title (about 65). Item-level chapters stay, although Apple
+   recommends at most six an hour and two minutes each: those are advice, not limits. Title quality
+   was reworked on the dev split before any of this is enabled (§14).
+6. **Art.** Each slide is centered on a square, opaque background (no alpha), JPEG at about
+   1400 px. Apple recommends 3000 x 3000, but no minimum is enforced and the slides come from video,
+   so upscaling adds bytes without detail. Consecutive duplicate slides are dropped, and slides on
+   screen for under about 10 seconds are skipped. A titled chapter with no slide uses the meeting or
+   feed art, since Apple expects art on every chapter.
+
+**Known limitation (Android).** Pocket Casts Android and AntennaPod ignore the CTOC, so the art-only
+CHAP frames show as extra chapters there: blank titles in Pocket Casts, index numbers in AntennaPod.
+The maintainer cannot test Android apps, so this rests on source code. A mitigation testable on iOS
+is **C2**: give each art-only CHAP a TIT2 that repeats its parent chapter's title, still outside the
+CTOC. Android lists would then show readable repeats instead of blanks. C2 ships only if Overcast,
+Apple Podcasts and Pocket Casts iOS behave as they do with C1.
+
+**Remaining checks before enabling.**
+- C2 on iOS (Overcast, Apple Podcasts, Pocket Casts iOS), together with the titled-only JSON.
+- §13.1 item 6: confirm with one production episode that today's M4A chapters show in neither
+  Overcast nor Apple Podcasts. FFmpeg writes both a Nero `chpl` atom and a QuickTime chapter track,
+  so earlier M4A results do not show which of the two an app read.
+- Apple catalog behavior for the JSON (needs a catalog-listed show or the Overcast developer's
+  answer); it only decides the per-feed slide opt-in.
+
+**Order.** (a) `titles-v2` on dev; (b) the renderer behind `embedded_chapter_overlays_enabled`
+(ID3, JSON, description); (c) the slide-art pipeline; (d) the C2 iOS test; (e) MP3 re-encode
+backfill with orphan GC and the sync audit (§13.1 item 5); (f) enable.
+
 ## 14. Title quality: length per surface, absolute rubric and `titles-v2` (2026-12-01)
 
 Design and eval only. No production enablement, flag, config or route change. Dev split only (148
@@ -847,7 +914,7 @@ re-scores without calls from `evals/chapter-titles/results/`; the consolidated o
 
 ### 14.1 Length target per surface
 
-**Maintainer decision (2026-12-01, recorded as §13.3 on the chapter-distribution PR):** every
+**Maintainer decision (2026-12-01, §13.3 item 5):** every
 chapter surface uses the **short title, at most 45 characters**; the website and meeting page use
 the **standard title, about 65 characters**. Apple's five-word guideline is advice only, since
 agenda items rarely fit it, so it is a soft preference, not a rule. Short-title quality matters
