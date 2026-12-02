@@ -1120,6 +1120,11 @@ def _load_cells(results: list[Path]) -> dict[str, dict[str, dict]]:
         run = json.loads(path.read_text(encoding="utf-8"))
         scored = score_run(run) if "calls" in run else score_candidates(run)
         name = f"{run['variant']}|{run['model']}"
+        # Prompt drafts of the same model are separate cells (titles-v1 keeps the r1/r2 names).
+        if run.get("prompt_version", PROMPT_VERSION) != "titles-v1":
+            name += f"|{run['prompt_version']}"
+        if name in cells:
+            raise SystemExit(f"two run files map to cell {name}: rename one or drop it")
         cells[name] = scored["chapters"]
     return cells
 
@@ -1162,8 +1167,15 @@ def _round_chapters(n: int, name: str = "r1", supplement_n: int = 8) -> list[dic
 
 
 def export_round(
-    name: str, results: list[Path], slots: int = ROUND_LLM_SLOTS, supplement_n: int = 8
+    name: str,
+    results: list[Path],
+    slots: int = ROUND_LLM_SLOTS,
+    supplement_n: int = 8,
+    judge: str = "standard",
 ) -> tuple[dict, dict]:
+    """The blind ranking payload and its key. ``judge="short"`` ranks the short titles (the
+    title podcast apps show, review/62 §14): candidates are merged on the short title alone, so
+    two cells with the same short title are one candidate, and each item says which to judge."""
     cells = _load_cells(results)
     agendas, episodes = _agendas(), _episode_chapters()
     backups = {}
@@ -1203,13 +1215,17 @@ def export_round(
         for c in chosen:
             usage[c] += 1
             pool[c] = clean[c]
-        merged: dict[tuple[str, str], list[str]] = {}
+        merged: dict[tuple[str, ...], list[str]] = {}
+        shown: dict[tuple[str, ...], tuple[str, str]] = {}
         for cell, cand in pool.items():
-            text = (cand["standard_title"].strip(), cand["short_title"].strip())
+            standard, short = cand["standard_title"].strip(), cand["short_title"].strip()
+            text = (short,) if judge == "short" else (standard, short)
             merged.setdefault(text, []).append(cell)
+            shown.setdefault(text, (standard, short))
         candidates = []
-        for (standard, short), cell_names in merged.items():
-            k = _rank(name, cid, standard, short)[:8]
+        for text, cell_names in merged.items():
+            standard, short = shown[text]
+            k = _rank(name, cid, *text)[:8]
             key[f"{cid}|{k}"] = cell_names
             candidates.append({"key": k, "standard": standard, "short": short})
         candidates.sort(key=lambda c: c["key"])
@@ -1232,9 +1248,15 @@ def export_round(
                 "excerpt": lines[start - 1 : end],
                 "backup": (backup.get("text") or "")[:BACKUP_CHARS] or None,
                 "candidates": candidates,
+                **({"judge": "short"} if judge == "short" else {}),
             }
         )
-    meta = {"round": name, "items": len(items), "cell_usage": dict(sorted(usage.items()))}
+    meta = {
+        "round": name,
+        "judge": judge,
+        "items": len(items),
+        "cell_usage": dict(sorted(usage.items())),
+    }
     return {"meta": meta, "items": items}, {"round": name, "key": key}
 
 
@@ -1295,14 +1317,15 @@ def score_round(name: str, answers: dict[str, dict]) -> dict:
 # next model; the provider title is kept only when every model has failed that chapter.
 # ---------------------------------------------------------------------------------------------
 
+# Re-frozen 2026-12-01 (review/62 §14.9): Particle 1 is no longer free, and GLM first matched
+# the old chain on dev. The first frozen chain (§12) was Particle 1 -> Nemotron -> GLM (NVIDIA).
 FROZEN_CHAIN: tuple[tuple[str, str | None, dict], ...] = (
-    ("particle-ai/particle-1", None, {}),
+    ("zai/glm-5.3-flash", "orcarouter_zai_glm_5_3_flash_free", {"reasoning_effort": "low"}),
     (
         "openrouter/nvidia/nemotron-3.5-super-vl:free",
         "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
         {"chat_template_kwargs": {"enable_thinking": False}},
     ),
-    ("z-ai/glm-5.3-flash", "nvidia_z_ai_glm_5_3_flash", {"reasoning_effort": "low"}),
 )
 
 
@@ -1322,12 +1345,39 @@ def runtime_failures(entry: dict | None) -> list[str]:
     return [f for f in entry["flags"]["hard_failures"] if f != "wrong_item"]
 
 
-def compose_chain(stages: list[tuple[str, dict]], ids: list[str]) -> dict:
+def lane_failures():
+    """Production's run-time checks for one eval chapter, locator cross-check included.
+
+    Returns ``failures(cid, entry)``: the eval's run-time failures (route, parse, omitted id,
+    hard failures other than wrong item), then production's ``runtime_failures`` on the
+    candidate, which adds ``locator_disagrees``. This is what the lane would move on.
+    """
+    from citypods.provider_chapter_titles import runtime_failures as production_failures
+
+    agendas, episodes = _agendas(), _episode_chapters()
+    rows = {r["id"]: r for r in _set_chapters()}
+
+    def failures(cid: str, entry: dict | None) -> list[str]:
+        reasons = runtime_failures(entry)
+        if reasons:
+            return reasons
+        row = rows[cid]
+        agenda = agendas[row["uid"]]["agenda_text"]
+        provider = clean_title(episodes[row["uid"]][row["chapter_index"]]["title"])
+        return production_failures(entry.get("candidate"), agenda, provider)[0]
+
+    return failures
+
+
+def compose_chain(stages: list[tuple[str, dict]], ids: list[str], failures=None) -> dict:
     """Pick each chapter's answer from the first stage whose answer passes the run-time checks.
 
-    ``stages`` is (model, scored chapters) in chain order. The result is scored against gold
-    like a single run, plus where each chapter's title came from.
+    ``stages`` is (model, scored chapters) in chain order. ``failures(cid, entry)`` defaults to
+    the eval's ``runtime_failures``; ``lane_failures()`` adds production's locator check. The
+    result is scored against gold like a single run, plus where each chapter's title came from.
     """
+    if failures is None:
+        failures = lambda _cid, entry: runtime_failures(entry)  # noqa: E731
     chapters: dict[str, dict] = {}
     for cid in ids:
         tried = []
@@ -1335,7 +1385,7 @@ def compose_chain(stages: list[tuple[str, dict]], ids: list[str]) -> dict:
             entry = scored.get(cid)
             if entry is None:
                 continue  # this stage was not asked (an earlier one already passed)
-            reasons = runtime_failures(entry)
+            reasons = failures(cid, entry)
             tried.append({"model": model, "failed": reasons})
             if not reasons:
                 chapters[cid] = {**entry, "source": model, "tried": tried}
@@ -1369,21 +1419,26 @@ def compose_chain(stages: list[tuple[str, dict]], ids: list[str]) -> dict:
     }
 
 
-def run_chain(split: str, workers: int, chain=FROZEN_CHAIN) -> dict:
-    """Run the frozen chain for real: each later model is asked only for the failed chapters."""
+def run_chain(split: str, workers: int, chain=FROZEN_CHAIN, tag: str = "chain") -> dict:
+    """Run the frozen chain for real: each later model is asked only for the failed chapters.
+
+    A chapter moves on exactly when the lane would move it (``lane_failures``: production's
+    run-time checks, locator cross-check included).
+    """
     ids = [r["id"] for r in _set_chapters() if r["split"] == split]
+    failures = lane_failures()
     remaining, stages, runs = set(ids), [], []
     for n, (model, route_id, params) in enumerate(chain, 1):
         if not remaining:
             break
         run = run_variant(
-            "d", model, split, workers, None, route_id, params, remaining, f"chain{n}-"
+            "d", model, split, workers, None, route_id, params, remaining, f"{tag}{n}-"
         )
         scored = score_run(run)["chapters"]
         stages.append((model, scored))
         runs.append(run)
-        remaining = {cid for cid in remaining if runtime_failures(scored.get(cid))}
-    composed = compose_chain(stages, ids)
+        remaining = {cid for cid in remaining if failures(cid, scored.get(cid))}
+    composed = compose_chain(stages, ids, failures)
     return {
         "design": "d + fallback chain",
         "split": split,
@@ -1662,6 +1717,12 @@ def main(argv: list[str] | None = None) -> int:
     er.add_argument("--name", default="r1")
     er.add_argument("--slots", type=int, default=ROUND_LLM_SLOTS, help="LLM candidates per chapter")
     er.add_argument("--supplement", type=int, default=8, help="supplement chapters in the round")
+    er.add_argument(
+        "--judge",
+        choices=("standard", "short"),
+        default="standard",
+        help="which title the ranker orders (short: the podcast-app title, review/62 §14)",
+    )
     er.add_argument("runs", type=Path, nargs="+")
     sr = sub.add_parser("score-round", help="score saved answers (JSON export) for a round")
     sr.add_argument("--name", default="r1")
@@ -1669,6 +1730,11 @@ def main(argv: list[str] | None = None) -> int:
     ch = sub.add_parser("chain", help="run the frozen d + fallback chain (direct calls)")
     ch.add_argument("--split", choices=("dev", "test"), default="test")
     ch.add_argument("--workers", type=int, default=2)
+    ch.add_argument(
+        "--tag",
+        default="chain",
+        help="result file is TAG-d-SPLIT.json; checkpoints are TAG1-, TAG2-, ... (one per stage)",
+    )
     cc = sub.add_parser("compose-chain", help="estimate the chain from full run files, no calls")
     cc.add_argument("runs", type=Path, nargs="+", help="variant d run files in chain order")
     sc = sub.add_parser("score", help="validate run files; print summaries")
@@ -1747,7 +1813,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"model": model, **score_run(run)["summary"]}), flush=True)
         return 0
     if args.cmd == "export-round":
-        payload, key = export_round(args.name, args.runs, args.slots, args.supplement)
+        payload, key = export_round(args.name, args.runs, args.slots, args.supplement, args.judge)
         rdir = EVAL_DIR / "rounds" / args.name
         rdir.mkdir(parents=True, exist_ok=True)
         for fname, data in (("items.json", payload), ("key.json", key)):
@@ -1760,8 +1826,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(score_round(args.name, answers), indent=1))
         return 0
     if args.cmd == "chain":
-        result = run_chain(args.split, args.workers)
-        out = results_dir / f"chain-d-{args.split}.json"
+        result = run_chain(args.split, args.workers, tag=args.tag)
+        out = results_dir / f"{args.tag}-d-{args.split}.json"
         out.write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n", "utf-8")
         print(json.dumps(result["summary"], indent=1))
         return 0

@@ -1,0 +1,326 @@
+{
+ "round": "r3",
+ "key": {
+  "a9430cb8fe723c02:4|d22f8553": [
+   "provider"
+  ],
+  "a9430cb8fe723c02:4|6cb4bdb5": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "a9430cb8fe723c02:4|22557223": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "a9430cb8fe723c02:4|b34f3d0b": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "a9430cb8fe723c02:15|acd93c56": [
+   "provider"
+  ],
+  "a9430cb8fe723c02:15|1ef33e94": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "a9430cb8fe723c02:15|d9d5a503": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "a9430cb8fe723c02:15|9dd5f288": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "251d59dbae31de0e:16|b1632aff": [
+   "provider"
+  ],
+  "251d59dbae31de0e:16|6b64162a": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "251d59dbae31de0e:16|93bfb34e": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "251d59dbae31de0e:16|a0a49d45": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "a9430cb8fe723c02:11|77b66c5a": [
+   "provider"
+  ],
+  "a9430cb8fe723c02:11|bba8b8d1": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "a9430cb8fe723c02:11|86ad9f89": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "a9430cb8fe723c02:11|a1f2154a": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "997bce026fa0627f:9|cc2b6d28": [
+   "provider"
+  ],
+  "997bce026fa0627f:9|3cf2ed68": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "997bce026fa0627f:9|a6471828": [
+   "d|zai/glm-5.3-flash",
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "1c15d85a1dc9184d:9|48220aae": [
+   "provider"
+  ],
+  "1c15d85a1dc9184d:9|6371ccd5": [
+   "d|zai/glm-5.3-flash",
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "1c15d85a1dc9184d:1|950e61c5": [
+   "provider"
+  ],
+  "1c15d85a1dc9184d:1|31edf8b2": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "1c15d85a1dc9184d:1|40fdd5c1": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "cde6cca8adf956cf:9|786f4faa": [
+   "provider"
+  ],
+  "cde6cca8adf956cf:9|b198b8e5": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "cde6cca8adf956cf:9|6d172c3f": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "cde6cca8adf956cf:9|8c120cfe": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "fc9aeb11830c73f9:10|83f59898": [
+   "provider"
+  ],
+  "fc9aeb11830c73f9:10|473b31d8": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "fc9aeb11830c73f9:10|9e757dcd": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "fc9aeb11830c73f9:10|e071bb56": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "cde6cca8adf956cf:10|d0b5aba1": [
+   "provider"
+  ],
+  "cde6cca8adf956cf:10|62146188": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "cde6cca8adf956cf:10|1cda973f": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "cde6cca8adf956cf:10|3e5f55c6": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "a3f4ee581555ebda:3|ebf36afb": [
+   "provider"
+  ],
+  "a3f4ee581555ebda:3|e4528a86": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "a3f4ee581555ebda:3|adb46cbd": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "a3f4ee581555ebda:3|cb43a518": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "bb3b621d230b9812:15|d901920f": [
+   "provider"
+  ],
+  "bb3b621d230b9812:15|09b21ced": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "bb3b621d230b9812:15|b593ef63": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "bb3b621d230b9812:15|2f047827": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "cde6cca8adf956cf:7|42b307b7": [
+   "provider"
+  ],
+  "cde6cca8adf956cf:7|af4b332c": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "cde6cca8adf956cf:7|1a734377": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "cde6cca8adf956cf:7|aaa3f9ba": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "fab77c1ac37c4f14:2|cf7e2c93": [
+   "provider"
+  ],
+  "fab77c1ac37c4f14:2|94191309": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "fab77c1ac37c4f14:2|b698c373": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "fab77c1ac37c4f14:2|e5f54870": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "252c2597998bb230:43|d23a3933": [
+   "provider",
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "d|zai/glm-5.3-flash",
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "997bce026fa0627f:13|dd1fc7ba": [
+   "provider"
+  ],
+  "997bce026fa0627f:13|61823444": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "997bce026fa0627f:13|b1be8d4c": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "997bce026fa0627f:13|8a44e6b6": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "56e9ec0d67030444:1|65178804": [
+   "provider"
+  ],
+  "56e9ec0d67030444:1|b6648a43": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "56e9ec0d67030444:1|34829c16": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "56e9ec0d67030444:1|9d27c874": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "a8d98c6d0c589a25:3|ec4e858f": [
+   "provider"
+  ],
+  "a8d98c6d0c589a25:3|dc84c91a": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "d|zai/glm-5.3-flash"
+  ],
+  "a8d98c6d0c589a25:3|0908169a": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "fab77c1ac37c4f14:12|e09553f4": [
+   "provider"
+  ],
+  "fab77c1ac37c4f14:12|96947909": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "fab77c1ac37c4f14:12|9b359d4e": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "fddc80c2f5479eb8:48|342daae8": [
+   "provider"
+  ],
+  "fddc80c2f5479eb8:48|b4230483": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "fddc80c2f5479eb8:48|5302dcf6": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "fddc80c2f5479eb8:48|c02ee5a9": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "a3f4ee581555ebda:8|2fd5feef": [
+   "provider"
+  ],
+  "a3f4ee581555ebda:8|74374721": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "d|zai/glm-5.3-flash"
+  ],
+  "a3f4ee581555ebda:8|4cea4a63": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "bc168d331040c7a7:3|5fd9224f": [
+   "provider"
+  ],
+  "bc168d331040c7a7:3|3abd9644": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "bc168d331040c7a7:3|530f4e1e": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "6a7d36c378b3a842:8|18ef079f": [
+   "provider"
+  ],
+  "6a7d36c378b3a842:8|10645c73": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "bb3b621d230b9812:13|f31f362b": [
+   "provider"
+  ],
+  "bb3b621d230b9812:13|88af385b": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "bb3b621d230b9812:13|c3820afe": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "bb3b621d230b9812:13|ae45d3eb": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "0132e9a42f50488d:4|dbdf05c1": [
+   "provider"
+  ],
+  "0132e9a42f50488d:4|bef08faa": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "0132e9a42f50488d:4|143a813d": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "0132e9a42f50488d:4|b2a14352": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "997bce026fa0627f:7|c9e33c5d": [
+   "provider"
+  ],
+  "997bce026fa0627f:7|e5ef1074": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "d|zai/glm-5.3-flash"
+  ],
+  "997bce026fa0627f:7|ea2d3b0c": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "1e33fee06ae9d526:1|b4c696d3": [
+   "provider"
+  ],
+  "1e33fee06ae9d526:1|f1dfeb04": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "1e33fee06ae9d526:1|39e5c3d8": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "1e33fee06ae9d526:1|3ff48451": [
+   "d|zai/glm-5.3-flash"
+  ],
+  "252c2597998bb230:42|4d6d229d": [
+   "provider",
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "d|zai/glm-5.3-flash|titles-v2",
+   "d|zai/glm-5.3-flash"
+  ],
+  "0132e9a42f50488d:5|66290322": [
+   "provider"
+  ],
+  "0132e9a42f50488d:5|2b775649": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "d|zai/glm-5.3-flash"
+  ],
+  "0132e9a42f50488d:5|7883f92a": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "fab77c1ac37c4f14:1|2a0abc72": [
+   "provider"
+  ],
+  "fab77c1ac37c4f14:1|0081fbd9": [
+   "d|openrouter/nvidia/nemotron-3.5-super-vl:free"
+  ],
+  "fab77c1ac37c4f14:1|29d4eb2d": [
+   "d|zai/glm-5.3-flash|titles-v2"
+  ],
+  "fab77c1ac37c4f14:1|59316a31": [
+   "d|zai/glm-5.3-flash"
+  ]
+ }
+}

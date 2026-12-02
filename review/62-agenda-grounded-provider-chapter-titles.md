@@ -1114,3 +1114,59 @@ version has never run in production. Test: `test_evidence_check_treats_typograph
 4. **Run a short-title ranking round (r3)** before enabling chapter titles in apps. The ranking
    page now supports `judge: "short"`. The short title is the surface that matters most and the
    one the rubric has validated least.
+
+### 14.9 Chain re-frozen without Particle (2026-12-01)
+
+Maintainer go-ahead for §14.8 items 2–4. `FROZEN_CHAIN` (harness), the `chapter-titles` lane's
+`models` (`config/site_config.yml`, recompiled into `ingress_reservations.json`) and
+`DESIGN_FROZEN` now name **GLM 5.3 flash (`low`) → Nemotron 3.5 Super VL (thinking off)**. Every
+flag stays default off; nothing is deployed or enabled. `chain` now moves a chapter on with
+production's run-time checks, the locator cross-check included (`lane_failures`), so a real run
+behaves as the lane will, and `--tag` keeps the first chain's `chain-d-test.json` intact.
+
+**The prompt for the frozen chain is not settled** (§14.10), so the sealed test run has not been
+spent. Planned budget for it: 13 GLM meeting calls plus at most 13 Nemotron calls for meetings
+with failed chapters (≤26 plus transport retries).
+
+### 14.10 r3: short-title ranking round (2026-12-01)
+
+30 fresh dev chapters (no r1/r2 chapter), ranked by the maintainer on a phone on the short title
+alone, as an app shows it. Candidates: GLM v1 (the frozen chain's first model), GLM `titles-v2`,
+Nemotron v1 (the fallback) and the provider title, merged where short titles were identical, so
+1–4 per chapter. `export-round --judge short`; answers in `rounds/r3/`.
+
+| Cell | Shown | Mean normalised rank (0 best) | First place | Median short title |
+|---|---|---|---|---|
+| GLM, `titles-v2` | 29 | **0.178** | **17** | 29 chars |
+| Nemotron, v1 | 28 | 0.262 | 13 | 31.5 chars |
+| GLM, v1 | 30 | 0.383 | 9 | 23 chars |
+| Provider title | 30 | 0.933 | 2 | 100 chars |
+
+Head to head: GLM v2 beat GLM v1 **19–7** and Nemotron v1 14–9; Nemotron v1 beat GLM v1 14–6;
+every model beat the provider title (26–0 to 28–0). No chapter was marked "none acceptable" and no
+candidate was flagged. The first-ranked short title had a median of 31.5 characters; only one was
+over 45.
+
+**What it changes.**
+
+1. **The rubric is wrong between models on the short title.** On r3 it agreed with the maintainer
+   on 4 model-vs-model pairs and disagreed on 10 (72 / 11 / 51 over all pairs, driven by the
+   provider title). It rewards GLM v1's terse titles (median 23 characters, two distinctive words
+   suffice for "detailed"); the maintainer prefers fuller ones of about 30 characters. §14.2's
+   caution stands, more strongly: the rubric is a floor against provider titles and invented or
+   wrong items, not a judge of which model title is better.
+2. **`titles-v2`'s short-title instructions work.** They are the likely reason GLM v2 wins
+   ("name what sets this item apart", category words dropped, no acronyms). §14.4's "not adopted"
+   rested on the rubric and on GLM v2's wrong items, and the rubric part no longer holds. The
+   wrong items most likely come from one matching line ("use the previous and next chapters"),
+   which can be dropped without touching the title instructions.
+3. **GLM v1 should not ship as the first model's prompt** when its short titles rank last of the
+   three. Shipping v1 would put the least preferred short titles in front of every chapter.
+
+**Recommendation (replaces §14.8 item 1).** Make `titles-v2c`: `titles-v2` without the
+"previous and next chapters" matching line, with "at most 40 characters" kept and the five-word
+count turned into advice (§14.1). Run GLM once on the dev split (about 24 meeting calls) and check
+that wrong items return to v1's level (item match ≥0.97) and that the short-title gains hold. If
+they do, freeze the chain with `titles-v2c` (`PROMPT_VERSION`), then spend the sealed test run
+once on it. If they do not, freeze with `titles-v2` as is: the locator catches its shifts, at the
+cost of provider fallbacks (8 against 2 on dev).

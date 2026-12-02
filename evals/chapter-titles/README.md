@@ -37,7 +37,9 @@ PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.p
 python scripts/eval_chapter_titles.py score evals/chapter-titles/results/*.json
 python scripts/eval_chapter_titles.py export-round --name r1 evals/chapter-titles/results/*.json
 python scripts/eval_chapter_titles.py compose-chain evals/chapter-titles/results/d-particle-ai-particle-1.json ...
-PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py chain --split test
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py chain --split test --tag refreeze
+# Short-title round (r3): candidates merged and shown on the short title only
+python scripts/eval_chapter_titles.py export-round --name r3 --judge short --slots 3 RUN.json ...
 # Prompt comparison (dev only): --prompt picks a SYSTEM_PROMPTS / DRAFT_PROMPTS key, --tag prefixes
 # the checkpoint and result file so a repeat of the same prompt does not overwrite the first run.
 PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant d --model openrouter/nvidia/nemotron-3.5-super-vl:free --prompt titles-v2
@@ -65,7 +67,7 @@ after every model has failed the chapter. Wrong item needs the gold anchor, so i
 never triggers the fallback.
 
 `compose-chain` estimates the chain from full run files without calls. `chain` runs it for real
-and writes `results/chain-d-<split>.json`.
+and writes `results/<tag>-d-<split>.json` (`--tag`, default `chain`).
 
 `--route ROUTE_ID` puts that route first and `--request-param KEY=JSON` (repeatable) merges into
 its request body, both in process only; the result file records them as `route_override`.

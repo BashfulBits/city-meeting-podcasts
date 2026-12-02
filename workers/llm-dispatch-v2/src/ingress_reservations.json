@@ -49,9 +49,8 @@
       "daily_write_units": 22957,
       "max_queued_jobs": 1402,
       "models": [
-        "particle-ai/particle-1",
-        "openrouter/nvidia/nemotron-3.5-super-vl:free",
-        "zai/glm-5.3-flash"
+        "zai/glm-5.3-flash",
+        "openrouter/nvidia/nemotron-3.5-super-vl:free"
       ],
       "backup_models": [],
       "backup_after_attempts": null,
