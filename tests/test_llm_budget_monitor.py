@@ -133,6 +133,29 @@ def test_reservation_advice_checks_token_quota_and_route_eligibility_before_chan
     assert "route_max" in under["suggestion"]
 
 
+def test_a_route_without_a_token_quota_cannot_act_on_its_reservation():
+    # judge:sibling's Nemotron legs are request-rate-only (GH#2926): the reservation is never
+    # charged to a token bucket, so neither a large nor a small one changes anything.
+    routes = {"nemotron": {"model": "nvidia/nemotron-3.5-super-vl-120b-a12b", "tpm": None}}
+    assert mon.usage_findings([_usage(over_reservation_calls=10)], routes) == []
+    assert mon.usage_findings([_usage(output_tokens_p90=2000)], routes) == []
+    # Latency still has a real per-call cause, so it is reported on the same route.
+    [slow] = mon.usage_findings([_usage(slow_calls=3, max_duration_ms=700_000)], routes)
+    assert slow["kind"] == "slow_calls"
+
+
+def test_a_token_quota_of_either_kind_keeps_reservation_findings():
+    for route in ({"tpm": 14_400}, {"tpd": 5_000}):
+        findings = mon.usage_findings([_usage(over_reservation_calls=10)], {"nemotron": route})
+        assert [f["kind"] for f in findings] == ["reservation_too_small"], route
+
+
+def test_build_report_passes_the_catalog_into_usage_findings():
+    routes = {"nemotron": {"model": "zai/glm-5.3-flash", "tpm": None, "tpd": None}}
+    report, findings = mon.build_report([], routes, LANES, [_usage(over_reservation_calls=10)])
+    assert findings == [] and report.startswith("No token-budget")
+
+
 def test_unmeasured_calls_do_not_make_a_lane_look_over_reserved():
     # 30 calls, but only 5 returned usage: too few measurements to judge the reservation.
     row = _usage(calls=30, measured_calls=5, output_tokens_p90=10)
