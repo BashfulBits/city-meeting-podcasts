@@ -70,7 +70,8 @@ RIGHT = {
         "standard_title": "Adjournment",
     },
 }
-# Cites the wrong agenda line: every mechanical check passes, only the locator catches it.
+# Another item's titles: the window check rejects "100 Oak Street" for Item 2's window, which
+# names no such address (window-first, review/62 §14.15).
 WRONG_ITEM = dict(RIGHT["Item 3"])
 
 
@@ -226,10 +227,53 @@ def test_model_failure_classification():
 
 
 def test_production_prompt_is_the_frozen_eval_prompt():
+    from citypods import chapter_title_window as window
     from scripts import eval_chapter_titles
 
     assert eval_chapter_titles.SYSTEM_PROMPT is pct.SYSTEM_PROMPT
     assert pct.PROMPT_VERSION == "titles-v1"
+    # The lane is window-first (review/62 §14.15): it sends the measured window-v1 prompt.
+    assert pct.LANE_PROMPT_VERSION == window.WINDOW_PROMPT_VERSION == "window-v1"
+    assert eval_chapter_titles.PROMPTS["window-v1"] is window.WINDOW_PROMPT
+
+
+def test_the_lane_sends_item_windows_and_never_the_whole_agenda():
+    ep = _episode()
+    chapters = episode_served_chapters(ep, with_source_index=True)
+    rows = list(zip(_ids(ep), range(3), strict=True))[:1]
+    job = pct.build_title_job(
+        episode_uid="ep-1",
+        body="City Council",
+        published="2026-08-01",
+        agenda_text=AGENDA,
+        agenda_source_hash="h",
+        chapters=chapters,
+        rows=rows,
+        model="model-a",
+    )
+    from citypods.chapter_title_window import CONTRACT, WINDOW_PROMPT
+
+    assert job.inputs["structured_output"] == CONTRACT
+    assert job.inputs["messages"][0]["content"] == WINDOW_PROMPT
+    user = job.inputs["messages"][1]["content"]
+    assert "Acme Paving" in user and "100 Oak Street" not in user
+
+
+def test_a_chapter_the_agenda_lacks_is_titled_not_abstained():
+    ep = _episode()
+    chapters = [*episode_served_chapters(ep, with_source_index=True), {"title": "Addendum Item 16"}]
+    accepted, abstained, failed = pct.finalize_titles(
+        {"x": {"short_title": "Addendum Item 16", "standard_title": "Addendum Item 16"}},
+        agenda_text=AGENDA,
+        chapters=chapters,
+        rows=[("x", 3)],
+        model="model-a",
+        route_id=None,
+        recipe="r",
+    )
+    assert abstained == [] and failed == {}
+    assert accepted["x"]["match"] == "absent" and accepted["x"]["short"] == "Addendum Item 16"
+    assert accepted["x"]["prompt_version"] == "window-v1"
 
 
 def test_recipe_is_pinned_to_the_model_and_the_chapter_text():
@@ -255,13 +299,14 @@ def test_recipe_is_pinned_to_the_model_and_the_chapter_text():
 
 
 def test_chain_is_the_configured_lane():
+    # Re-frozen 2026-12-01 (review/62 §14.9): GLM first, then Nemotron; Particle 1 is gone.
     # GLM is spelled canonically: `z-ai/glm-5.3-flash` was the NVIDIA route's model key until the
-    # route declared model_key (2026-11-30), which turned that spelling into an alias. See
-    # review/62's 2026-11-30 correction, including the reasoning consequence for the other legs.
+    # route declared model_key (2026-11-30), which turned that spelling into an alias.
     assert pct.chain_models() == (
-        "particle-ai/particle-1",
-        "openrouter/nvidia/nemotron-3.5-super-vl:free",
         "zai/glm-5.3-flash",
+        "openrouter/nvidia/nemotron-3.5-super-vl:free",
+        # Added 2026-12-02 (review/62 §14.18): the window-prompt standby behind Nemotron.
+        "minimaxai/minimax-m3.1-flash",
     )
 
 
@@ -290,7 +335,7 @@ def test_a_failed_chapter_goes_to_the_next_model(tmp_path, monkeypatch, chain):
     assert fake.calls == [("model-a", ids)]
     state = ep.provider_chapter_titles
     assert set(state["titles"]) == {ids[1]}
-    assert state["failures"][ids[0]] == [{"model": "model-a", "reasons": ["locator_disagrees"]}]
+    assert state["failures"][ids[0]] == [{"model": "model-a", "reasons": ["ungrounded"]}]
     assert state["failures"][ids[2]] == [{"model": "model-a", "reasons": ["missing"]}]
     assert state["status"] == "pending" and state["provider_fallbacks"] == []
     assert episode_needs_chapter_titles(ep)
@@ -658,3 +703,48 @@ def test_a_failed_batch_releases_its_reservations(tmp_path, monkeypatch, chain):
         ProviderChapterTitlesStage().process(None, _city(), [ep], ctx)
     assert ctx.chapter_titles_dispatches_reserved == 0
     assert ctx.reserve_chapter_titles_dispatch()
+
+
+def test_evidence_check_treats_typographic_dashes_as_hyphens():
+    # review/62 §14.5: Austin agendas write "Action ‐ Truck" (U+2010 between no-break spaces);
+    # models quote it with "-". The quote is still verbatim and must verify.
+    agenda = "3. ITEMS\na. Discussion\xa0and\xa0Action\xa0‐\xa0Election of Officers\n4. ADJOURN"
+    cand = {
+        "match": "item",
+        "line_start": 2,
+        "line_end": 2,
+        "evidence_quote": "a. Discussion and Action - Election of Officers",
+        "short_title": "Election of Officers",
+        "standard_title": "Election of commission officers",
+    }
+    flags, span = pct.candidate_flags(cand, agenda, "Item 3A")
+    assert not flags["evidence_unverified"] and span == (2, 2)
+    failures, _ = pct.runtime_failures(cand, agenda, "Item 3A")
+    assert failures == []
+    paraphrase = {**cand, "evidence_quote": "Discussion - Officer Elections"}
+    assert pct.candidate_flags(paraphrase, agenda, "Item 3A")[0]["evidence_unverified"]
+
+
+def test_fallback_short_title_is_title_cased_and_clipped_to_45():
+    # review/62 §14.19: served only for a chapter every model failed.
+    assert pct.fallback_short_title("call to order") == "Call to Order"
+    assert pct.fallback_short_title("Item 2") == "Item 2"
+    assert (
+        pct.fallback_short_title("ZC-11-061: rezoning of 100 oak st. from SF-1 to PD")
+        == "ZC-11-061: Rezoning of 100 Oak St. from SF-1\u2026"
+    )
+    # Shouting is read as capitals, keeping only the common acronyms.
+    assert pct.title_case("ORDINANCE ADOPTING THE FY 2027 BUDGET") == (
+        "Ordinance Adopting the FY 2027 Budget"
+    )
+    assert pct.title_case("ZC-11-061 REZONING OF 100 OAK STREET") == (
+        "ZC-11-061 Rezoning of 100 Oak Street"
+    )
+    assert pct.title_case("Consider a PID levy for McCoy Ranch") == (
+        "Consider a PID Levy for McCoy Ranch"
+    )
+    long = pct.fallback_short_title(
+        "Discussion and action on the purchase of two ambulances for the EMS department"
+    )
+    assert long == "Discussion and Action on the Purchase of Two\u2026" and len(long) == 45
+    assert len(pct.fallback_short_title("x" * 45)) == 45

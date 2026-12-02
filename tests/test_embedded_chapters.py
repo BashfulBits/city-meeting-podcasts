@@ -110,24 +110,44 @@ def test_gate_pending_states():
     assert ec.title_gate(ep) == ec.TitleGate(ec.GATE_PENDING, "in-flight")
 
 
-def test_gate_fallback_blocks_and_never_uses_provider_titles():
+def test_gate_fallback_chapters_use_the_title_cased_provider_title():
     ep = _episode()
+    ep.source_chapters[2]["title"] = (
+        "DISCUSSION AND ACTION ON THE PURCHASE OF TWO AMBULANCES FOR THE EMS DEPARTMENT"
+    )
     ids = _ids(ep)
     _finish(ep, [SHORT[0], SHORT[1], None], provider_fallbacks=[ids[2]])
     gate = ec.title_gate(ep)
-    assert gate.status == ec.GATE_FALLBACK and not gate.eligible and not gate.titles
+    assert gate.status == ec.GATE_FINISHED and gate.eligible
+    assert gate.reason == "provider-fallbacks"
+    assert list(gate.titles.values()) == [
+        SHORT[0],
+        SHORT[1],
+        "Discussion and Action on the Purchase of Two\u2026",
+    ]
+    assert len(gate.titles[ids[2]]) == ec.EMBED_TITLE_LIMIT
 
 
-def test_gate_untitled_for_abstention_or_overlong_short_title():
+def test_gate_abstention_or_overlong_short_title_falls_back():
     ep = _finish(_episode(), [SHORT[0], SHORT[1], None])
     ep.provider_chapter_titles["abstained"] = [_ids(ep)[2]]
-    assert ec.title_gate(ep) == ec.TitleGate(ec.GATE_UNTITLED, "abstained")
+    gate = ec.title_gate(ep)
+    assert gate.eligible and gate.reason == "abstained"
+    assert gate.titles[_ids(ep)[2]] == "Item 4"
     long = "x" * (ec.EMBED_TITLE_LIMIT + 1)
-    assert ec.title_gate(_finish(_episode(), [SHORT[0], long, SHORT[2]])).status == (
-        ec.GATE_UNTITLED
-    )
+    gate = ec.title_gate(_finish(_episode(), [SHORT[0], long, SHORT[2]]))
+    assert gate.eligible and gate.reason == "short-title"
+    assert list(gate.titles.values()) == [SHORT[0], "Item 3", SHORT[2]]
     exact = "x" * ec.EMBED_TITLE_LIMIT
-    assert ec.title_gate(_finish(_episode(), [SHORT[0], exact, SHORT[2]])).eligible
+    gate = ec.title_gate(_finish(_episode(), [SHORT[0], exact, SHORT[2]]))
+    assert gate.eligible and gate.reason == ""
+
+
+def test_gate_untitled_only_without_a_provider_title_to_fall_back_on():
+    ep = _episode()
+    ep.source_chapters[2]["title"] = "   "
+    _finish(ep, [SHORT[0], SHORT[1], None], provider_fallbacks=[_ids(ep)[2]])
+    assert ec.title_gate(ep) == ec.TitleGate(ec.GATE_UNTITLED, "no-provider-title")
 
 
 def test_gate_reset_by_chapter_change_agenda_change_or_prompt_version():
@@ -302,16 +322,23 @@ def _materialize(storage, eps, runner, **kw):
     )
 
 
+def _fallback_episode(uid: str) -> Episode:
+    ep = _episode(uid)
+    return _finish(ep, [SHORT[0], SHORT[1], None], provider_fallbacks=[_ids(ep)[2]])
+
+
 def test_only_finished_episodes_are_encoded(tmp_path):
     finished = _finish(_episode("a"))
     pending = _episode("b")
-    fallback = _finish(_episode("c"), [SHORT[0], SHORT[1], None], provider_fallbacks=["x"])
+    fallback = _fallback_episode("c")
     storage = _storage(tmp_path, finished, pending, fallback)
     runner = _Runner()
     stats = _materialize(storage, [finished, pending, fallback], runner)
-    assert runner.calls == 1 and stats.transcoded == 1
-    assert stats.gate == {"finished": 1, "pending": 1, "fallback": 1}
-    assert not pending.embedded_audio and not fallback.embedded_audio
+    # A chapter every model failed no longer holds the episode back (§14.19).
+    assert runner.calls == 2 and stats.transcoded == 2
+    assert stats.gate == {"finished": 2, "pending": 1}
+    assert not pending.embedded_audio and fallback.embedded_audio
+    assert [e.title for e in ec.served_plan(fallback)] == [SHORT[0], SHORT[1], "Item 4"]
 
     record = finished.embedded_audio
     assert record["key"].endswith(f"-ch{record['chapter_set']}.mp3")
@@ -324,7 +351,7 @@ def test_only_finished_episodes_are_encoded(tmp_path):
     assert [e.title for e in ec.served_plan(finished)] == SHORT
     # Up to date on the next pass: nothing is uploaded again.
     again = _materialize(storage, [finished], runner)
-    assert again.current == 1 and runner.calls == 1
+    assert again.current == 1 and runner.calls == 2
 
 
 def test_reset_keeps_serving_then_rewrites_only_the_tag(tmp_path):
@@ -442,10 +469,11 @@ def test_status_counts():
     eps = [
         _finish(_episode("a")),
         _episode("b"),
-        _finish(_episode("c"), [SHORT[0], SHORT[1], None], provider_fallbacks=["x"]),
+        _fallback_episode("c"),
     ]
     counts = ec.status_counts(eps)
-    assert counts["by_gate"] == {"fallback": 1, "finished": 1, "pending": 1}
+    assert counts["by_gate"] == {"finished": 2, "pending": 1}
+    assert counts["by_reason"] == {"finished:provider-fallbacks": 1, "pending:not-started": 1}
     assert counts["on_mp3"] == 0
 
 

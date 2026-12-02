@@ -9999,11 +9999,15 @@ def _chapter_title_rows(ep: Episode) -> tuple[list[dict], list[str]]:
 
 
 def _chapter_titles_identity(ep: Episode, chapters: list[dict], ids: list[str]) -> dict:
-    from citypods.provider_chapter_titles import PIPELINE_VERSION, PROMPT_VERSION, chapters_hash
+    from citypods.provider_chapter_titles import (
+        LANE_PROMPT_VERSION,
+        PIPELINE_VERSION,
+        chapters_hash,
+    )
 
     return {
         "pipeline_version": PIPELINE_VERSION,
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": LANE_PROMPT_VERSION,
         "source_artifact": (ep.links or {}).get("agenda_text_artifact_key"),
         "chapters_hash": chapters_hash(chapters, ids),
     }
@@ -10092,9 +10096,10 @@ class ProviderChapterTitlesStage(LLMProducerStage):
 
     Provider chapters stay canonical: this writes only ``ep.provider_chapter_titles``, which the
     feed chapters JSON and meeting page project behind ``reference_chapter_overlays_enabled``;
-    audio never embeds it. Each job titles up to ten chapters of one meeting and is pinned to one
-    model of the ``chapter-titles`` lane. A chapter whose answer fails is asked again of the next
-    model, and keeps its provider title only when every model has failed it.
+    audio never embeds it. Each job titles up to ten chapters of one meeting from their item
+    windows (window-first, review/62 §14.15) and is pinned to one model of the ``chapter-titles``
+    lane. A chapter whose answer fails is asked again of the next model, and keeps its provider
+    title only when every model has failed it.
     """
 
     name = "chapter_titles"

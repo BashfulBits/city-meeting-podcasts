@@ -2546,9 +2546,13 @@ precision; independent review is required before activation. No pipeline backfil
 
 Agenda-grounded titles for provider chapters (review/62 §12.2) are written by the `chapter-titles`
 lane (`ProviderChapterTitlesStage`, `citypods/provider_chapter_titles.py`) into their own lane-owned
-block, `ep.provider_chapter_titles`, keyed by `chapter_id`. Each job is pinned to one model, and a
-chapter that fails validation or the deterministic locator item check is sent to the next model
-of the lane's ordered `models`. It keeps its provider title only when every model has failed it.
+block, `ep.provider_chapter_titles`, keyed by `chapter_id`. The lane is window-first (review/62
+§14.15): code cuts each chapter's own agenda item text (`citypods/chapter_title_window.py`), and
+the model only titles that text. It never searches the agenda, so it cannot pick the wrong item; a
+chapter the agenda lacks is titled from its provider title. Each job is pinned to one model, and a
+chapter whose answer fails the window checks (short title over 45 characters, clipped, an invented
+outcome, or a name or number not in the item text) is sent to the next model of the lane's
+ordered `models`. It keeps its provider title only when every model has failed it.
 Generation is behind `provider_chapter_titles_enabled`, which defaults off. Serving is behind the
 same `reference_chapter_overlays_enabled` flag, and a validated standard title takes precedence
 over the reference overlay. The M4A embeds provider titles only.
@@ -2556,9 +2560,12 @@ over the reference overlay. The M4A embeds provider titles only.
 The one chapter renderer (review/62 §13.3–13.5, `citypods/embedded_chapters.py`) runs in the audio
 lane after `materialize_audio`, behind `embedded_chapter_overlays_enabled` (default off). Its
 **encode gate** passes an episode with provider chapters only when the `chapter-titles` state is
-current (agenda artifact, `chapters_hash`, prompt and pipeline version), completed, has no
-`provider_fallbacks`, and every chapter has a short title of at most 45 characters. Provider
-titles are never embedded and there is no timeout fallback; gate counts are on `/admin/status`.
+current (agenda artifact, `chapters_hash`, prompt and pipeline version) and completed. Each
+chapter uses its LLM short title (at most 45 characters); a chapter every model failed or declined
+(`provider_fallbacks`, an abstention, an overlong short title) uses `fallback_short_title`, the
+provider title in headline case cut to 44 characters plus "…" (review/62 §14.19), so no episode
+is held back by one chapter. There is no timeout fallback; gate counts by state and reason are on
+`/admin/status`.
 A passing episode's hosted M4A is transcoded once to MP3 (`<m4a key stem>-ch<chapter set>.mp3`,
 stored in `audio.embedded` with the chapter plan it embeds and kept live by
 `referenced_audio_keys`). The plan is the C4 layout: agenda `CHAP` frames span to the next agenda

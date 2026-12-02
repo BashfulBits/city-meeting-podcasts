@@ -22,8 +22,10 @@ production state, routes or pipeline versions. Design and results: [review/62](.
 - **d** — one call per meeting with the full numbered agenda and all set chapters of that meeting.
 - **e** — (d) plus each chapter's first backup document where one exists (supplement meetings only).
 
-Every call returns `short_title` (≤35) and `standard_title` (≤65) together, plus the matched
-lines and a verbatim evidence quote.
+Every call returns `short_title` (≤35 in `titles-v1`; ≤40 and ≤5 words in `titles-v2`) and
+`standard_title` (≤65) together, plus the matched lines and a verbatim evidence quote. The short
+title is what podcast apps show (ID3, the identical JSON sidecar and description timestamps; at most
+45 characters); the standard title is for the website and meeting page (review/62 §14.1).
 
 ## Commands
 
@@ -35,8 +37,40 @@ PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.p
 python scripts/eval_chapter_titles.py score evals/chapter-titles/results/*.json
 python scripts/eval_chapter_titles.py export-round --name r1 evals/chapter-titles/results/*.json
 python scripts/eval_chapter_titles.py compose-chain evals/chapter-titles/results/d-particle-ai-particle-1.json ...
-PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py chain --split test
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py chain --split test --tag refreeze
+# Short-title round (r3): candidates merged and shown on the short title only
+python scripts/eval_chapter_titles.py export-round --name r3 --judge short --slots 3 RUN.json ...
+# Window tier vs v2c (r4, review/62 §14.13): GLM v2c (d), GLM window and Nemotron window, short titles
+python scripts/eval_chapter_titles.py export-round --name r4 --judge short --slots 3 evals/chapter-titles/results/orcarouter-d-zai-glm-5-3-flash-titles-v2c.json evals/chapter-titles/results/orcarouter-w-zai-glm-5-3-flash-window-v1.json evals/chapter-titles/results/w-openrouter-nvidia-nemotron-3-5-super-vl-free-window-v1.json
+# Prompt comparison (dev only): --prompt picks a SYSTEM_PROMPTS / DRAFT_PROMPTS key, --tag prefixes
+# the checkpoint and result file so a repeat of the same prompt does not overwrite the first run.
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant d --model openrouter/nvidia/nemotron-3.5-super-vl:free --prompt titles-v2
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant d --model openrouter/nvidia/nemotron-3.5-super-vl:free --tag repeat
+# GLM on the free OrcaRouter route with low reasoning (the frozen chain's first stage); rerun the same
+# command to retry calls a free-tier rate limit failed (answered calls are checkpointed)
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant d --model zai/glm-5.3-flash --route orcarouter_zai_glm_5_3_flash_free --request-param reasoning_effort='"low"' --prompt titles-v2c --tag orcarouter-
+# Item-window tier (review/62 §14.13): deterministic window per chapter, title-only prompt
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant w --model zai/glm-5.3-flash --route orcarouter_zai_glm_5_3_flash_free --request-param reasoning_effort='"low"' --prompt window-v1 --tag orcarouter-
+# Other models on the window prompt (review/62 §14.16), e.g. MiniMax M3.1 flash on its NVIDIA route
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant w --model minimaxai/minimax-m3.1-flash --prompt window-v1 --workers 1
+# The window-first lane chain (review/62 §14.15)
+python scripts/eval_chapter_titles.py rubric-chain GLM-W.json NEMOTRON-W.json
+# The four-tier chain (a meeting-level abstention goes straight to the window tier)
+python scripts/eval_chapter_titles.py rubric-chain GLM-D.json NEMOTRON-D.json GLM-W.json NEMOTRON-W.json
+# Absolute rubric (review/62 §14.2), no calls:
+python scripts/eval_chapter_titles.py rubric --surface app evals/chapter-titles/results/d-*.json
+python scripts/eval_chapter_titles.py rubric-chain FIRST.json SECOND.json
+python scripts/eval_chapter_titles.py rubric-round --surface page r1 r2
 ```
+
+`rubric` scores the title that would be served on one surface (`app`, the primary one: short, ≤45
+characters, more than five words only a soft flag; `page`: standard, ≤75), 0–5, from `citypods/chapter_title_rubric.py`. `rubric-chain`
+composes a chain with production's run-time checks, including the locator cross-check.
+`score-round` also reports `head_to_head_by_difference`: wins split into cosmetic (same words after
+case and punctuation), minor (word sets overlap at least 60%) and substantive differences, since
+an order between near-identical titles is mostly taste (review/62 §14.14).
+`rubric-round` measures how often the rubric agrees with a ranking round's order. The consolidated
+`titles-v2` comparison is `results/titles-v2-summary.json`.
 
 ## Frozen design
 
@@ -49,7 +83,7 @@ after every model has failed the chapter. Wrong item needs the gold anchor, so i
 never triggers the fallback.
 
 `compose-chain` estimates the chain from full run files without calls. `chain` runs it for real
-and writes `results/chain-d-<split>.json`.
+and writes `results/<tag>-d-<split>.json` (`--tag`, default `chain`).
 
 `--route ROUTE_ID` puts that route first and `--request-param KEY=JSON` (repeatable) merges into
 its request body, both in process only; the result file records them as `route_override`.

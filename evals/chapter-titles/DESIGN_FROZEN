@@ -1,1 +1,2 @@
 Design frozen 2026-11-29 (review/62 §12): variant d, prompt titles-v1, FROZEN_CHAIN = Particle 1 -> Nemotron 3.5 Super VL (thinking off) -> GLM 5.3 flash (low reasoning), per-chapter fallback on run-time failures.
+Re-frozen 2026-12-01 (review/62 §14.9): Particle 1 is no longer free; FROZEN_CHAIN = GLM 5.3 flash (OrcaRouter, low reasoning) -> Nemotron 3.5 Super VL (thinking off), prompt titles-v1, fallback on production's run-time checks (locator cross-check included).

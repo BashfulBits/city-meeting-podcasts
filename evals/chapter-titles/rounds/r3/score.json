@@ -1,0 +1,39 @@
+{
+ "round": "r3",
+ "answered": 30,
+ "none_acceptable": 0,
+ "cells": {
+  "d|zai/glm-5.3-flash|titles-v2": {
+   "shown": 29,
+   "mean_norm_rank": 0.178,
+   "first": 17,
+   "flags": {}
+  },
+  "d|openrouter/nvidia/nemotron-3.5-super-vl:free": {
+   "shown": 28,
+   "mean_norm_rank": 0.262,
+   "first": 13,
+   "flags": {}
+  },
+  "d|zai/glm-5.3-flash": {
+   "shown": 30,
+   "mean_norm_rank": 0.383,
+   "first": 9,
+   "flags": {}
+  },
+  "provider": {
+   "shown": 30,
+   "mean_norm_rank": 0.933,
+   "first": 2,
+   "flags": {}
+  }
+ },
+ "head_to_head": {
+  "d|openrouter/nvidia/nemotron-3.5-super-vl:free vs d|zai/glm-5.3-flash": "14-6",
+  "d|openrouter/nvidia/nemotron-3.5-super-vl:free vs d|zai/glm-5.3-flash|titles-v2": "9-14",
+  "d|openrouter/nvidia/nemotron-3.5-super-vl:free vs provider": "26-0",
+  "d|zai/glm-5.3-flash vs d|zai/glm-5.3-flash|titles-v2": "7-19",
+  "d|zai/glm-5.3-flash vs provider": "28-0",
+  "d|zai/glm-5.3-flash|titles-v2 vs provider": "27-0"
+ }
+}

@@ -1,0 +1,259 @@
+{
+ "variant": "w",
+ "model": "zai/glm-5.3-flash",
+ "split": "test",
+ "prompt_version": "window-v1",
+ "run_at": "2026-12-02T16:01:33+00:00",
+ "route_override": {
+  "route_id": "orcarouter_zai_glm_5_3_flash_free",
+  "request_params": {
+   "reasoning_effort": "low"
+  }
+ },
+ "calls": [
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"c6dd69c07bf84f79:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"c6dd69c07bf84f79:1\", \"short_title\": \"Employee comments on compensation\", \"standard_title\": \"Comments from County employees and retirees on compensation and benefits\"}, {\"id\": \"c6dd69c07bf84f79:2\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 867,
+   "completion_tokens": 118,
+   "route_errors": [],
+   "seconds": 7.0,
+   "ids": [
+    "c6dd69c07bf84f79:0",
+    "c6dd69c07bf84f79:1",
+    "c6dd69c07bf84f79:2"
+   ],
+   "prompt_chars": 3035
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"e358d47bdd4bb4ad:1\",\"short_title\":\"Public Communication\",\"standard_title\":\"Public Communication\"},{\"id\":\"e358d47bdd4bb4ad:2\",\"short_title\":\"Consent Motion\",\"standard_title\":\"Consent Motion\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 765,
+   "completion_tokens": 63,
+   "route_errors": [],
+   "seconds": 5.2,
+   "ids": [
+    "e358d47bdd4bb4ad:1",
+    "e358d47bdd4bb4ad:2"
+   ],
+   "prompt_chars": 2639
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"eb3b5ff1a12f6d52:0\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"eb3b5ff1a12f6d52:1\",\"short_title\":\"Hurricane Ike mutual aid resolution\",\"standard_title\":\"Resolution on Fort Worth mutual aid response to Hurricane Ike\"},{\"id\":\"eb3b5ff1a12f6d52:2\",\"short_title\":\"Adjournment\",\"standard_title\":\"Adjournment\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 970,
+   "completion_tokens": 110,
+   "route_errors": [],
+   "seconds": 1.7,
+   "ids": [
+    "eb3b5ff1a12f6d52:0",
+    "eb3b5ff1a12f6d52:1",
+    "eb3b5ff1a12f6d52:2"
+   ],
+   "prompt_chars": 3561
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"e2d1da386eef35cc:0\",\"short_title\":\"Housing and Economic Development update\",\"standard_title\":\"Update on the Housing and Economic Development Department\"},{\"id\":\"e2d1da386eef35cc:1\",\"short_title\":\"Annual audit of incentive agreements\",\"standard_title\":\"Annual audit of incentive agreements\"},{\"id\":\"e2d1da386eef35cc:2\",\"short_title\":\"Doing Business with the City forum\",\"standard_title\":\"\\\"Doing Business with the City of Fort Worth\\\" forum briefing\"},{\"id\":\"e2d1da386eef35cc:3\",\"short_title\":\"PID #1 Downtown, PID #14 Trinity Bluff\",\"standard_title\":\"Re-establishing PID #1 (Downtown), establishing PID #14 (Trinity Bluff)\"},{\"id\":\"e2d1da386eef35cc:4\",\"short_title\":\"Written reports\",\"standard_title\":\"Written reports\"},{\"id\":\"e2d1da386eef35cc:5\",\"short_title\":\"PID mid-year budget revisions\",\"standard_title\":\"Mid-year budget revisions for Public Improvement Districts\"},{\"id\":\"e2d1da386eef35cc:6\",\"short_title\":\"MWBE disparity study update\",\"standard_title\":\"MWBE availability and disparity study and MWBE Advisory Committee update\"},{\"id\":\"e2d1da386eef35cc:8\",\"short_title\":\"Next meeting: August 4, 2009\",\"standard_title\":\"Date of next regular meeting: August 4, 2009\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 1683,
+   "completion_tokens": 330,
+   "route_errors": [],
+   "seconds": 4.1,
+   "ids": [
+    "e2d1da386eef35cc:0",
+    "e2d1da386eef35cc:1",
+    "e2d1da386eef35cc:2",
+    "e2d1da386eef35cc:3",
+    "e2d1da386eef35cc:4",
+    "e2d1da386eef35cc:5",
+    "e2d1da386eef35cc:6",
+    "e2d1da386eef35cc:8"
+   ],
+   "prompt_chars": 6896
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"c10c607c8ba4ef3f:1\",\"short_title\":\"Work Session\",\"standard_title\":\"Work Session\"},{\"id\":\"c10c607c8ba4ef3f:2\",\"short_title\":\"Phase 1 Gas Well Report\",\"standard_title\":\"Discussion on Phase 1 Gas Well Report\"},{\"id\":\"c10c607c8ba4ef3f:3\",\"short_title\":\"Adjourn\",\"standard_title\":\"Adjourn\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 861,
+   "completion_tokens": 104,
+   "route_errors": [],
+   "seconds": 1.3,
+   "ids": [
+    "c10c607c8ba4ef3f:1",
+    "c10c607c8ba4ef3f:2",
+    "c10c607c8ba4ef3f:3"
+   ],
+   "prompt_chars": 2871
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"6288faafe99115e5:0\", \"short_title\": \"Public Hearing\", \"standard_title\": \"Public Hearing 10:00 AM Council Chamber\"}, {\"id\": \"6288faafe99115e5:1\", \"short_title\": \"Approval of July 13 Minutes\", \"standard_title\": \"Approval of July 13, 2011 Meeting Minutes\"}, {\"id\": \"6288faafe99115e5:2\", \"short_title\": \"Vertex Asset Partners, 2942 S. Riverside Dr.\", \"standard_title\": \"Vertex Asset Partners LP, 2942 S. Riverside Dr., 8.87 acres, CD 8\"}, {\"id\": \"6288faafe99115e5:3\", \"short_title\": \"F.W. Mason Heights, 3670 Wichita St.\", \"standard_title\": \"F.W. Mason Heights L.P., 3670 Wichita St., 94.4 acres, CD 8\"}, {\"id\": \"6288faafe99115e5:4\", \"short_title\": \"Cobalt Industrial REIT II, 1301 Forum Way\", \"standard_title\": \"Cobalt Industrial REIT II, 1301 Forum Way South, 13.38 acres, CD 8\"}, {\"id\": \"6288faafe99115e5:5\", \"short_title\": \"Blanton & Keystone, Meacham Airport area\", \"standard_title\": \"Thomas Blanton & Keystone Equity Partners, Angle Ave. to Meacham Airport, 405.13 acres, CD 2\"}, {\"id\": \"6288faafe99115e5:6\", \"short_title\": \"Renaissance Square, E. Berry & Wichita St.\", \"standard_title\": \"FW Mason Heights LP/Renaissance Square, E. Berry & Wichita Street, 67.54 acres, CD 8\"}, {\"id\": \"6288faafe99115e5:7\", \"short_title\": \"Triple T Farms, 6051 W. Bailey Boswell Rd.\", \"standard_title\": \"Triple T Farms, 6051 W. Bailey Boswell Road, 16.16 acres, CD 7\"}, {\"id\": \"6288faafe99115e5:9\", \"short_title\": \"Whatley, 13600 Oak Grove Rd. South\", \"standard_title\": \"Dalton and Eulinda Whatley, 13600 Oak Grove Rd. South, 1.14 acres, CD 8\"}, {\"id\": \"6288faafe99115e5:10\", \"short_title\": \"Lincoln Beach Tarrant, 4532 N. Tarrant Pkwy.\", \"standard_title\": \"Lincoln Beach Tarrant Ltd., 4532 N. Tarrant Pkwy., 0.64 acres, CD 4\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 2590,
+   "completion_tokens": 662,
+   "route_errors": [],
+   "seconds": 5.6,
+   "ids": [
+    "6288faafe99115e5:0",
+    "6288faafe99115e5:1",
+    "6288faafe99115e5:2",
+    "6288faafe99115e5:3",
+    "6288faafe99115e5:4",
+    "6288faafe99115e5:5",
+    "6288faafe99115e5:6",
+    "6288faafe99115e5:7",
+    "6288faafe99115e5:9",
+    "6288faafe99115e5:10"
+   ],
+   "prompt_chars": 7167
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"d85d96336314fbe9:3\", \"short_title\": \"Hickory Creek pump station SUP\", \"standard_title\": \"Work session: SUP for wet weather pump station and detention facility, west of Country Club Road\"}, {\"id\": \"d85d96336314fbe9:5\", \"short_title\": \"Regular Meeting\", \"standard_title\": \"Regular Meeting of the Denton City Council at 6:30 p.m., City Hall\"}, {\"id\": \"d85d96336314fbe9:6\", \"short_title\": \"Pledge of Allegiance\", \"standard_title\": \"Pledge of Allegiance to the U.S. and Texas Flags\"}, {\"id\": \"d85d96336314fbe9:9\", \"short_title\": \"Drinking Water Week\", \"standard_title\": \"Proclamation: Drinking Water Week in Denton\"}, {\"id\": \"d85d96336314fbe9:10\", \"short_title\": \"Shelter Thy Neighbor Week\", \"standard_title\": \"Proclamation: Shelter Thy Neighbor Week\"}, {\"id\": \"d85d96336314fbe9:11\", \"short_title\": \"Exercise is Medicine Month\", \"standard_title\": \"Proclamation: Exercise is Medicine Month\"}, {\"id\": \"d85d96336314fbe9:17\", \"short_title\": \"Naming Center for the Visual Arts\", \"standard_title\": \"Resolution naming the Center for the Visual Arts after Pattersons and Roy Appleton, Jr.\"}, {\"id\": \"d85d96336314fbe9:21\", \"short_title\": \"1807 N. Bell Avenue appeal\", \"standard_title\": \"Appeal of denial of Certificate of Appropriateness, 1807 N. Bell Avenue, Bell Avenue Historic District\"}, {\"id\": \"d85d96336314fbe9:23\", \"short_title\": \"Industrial floor area ratio\", \"standard_title\": \"Public hearing: ordinance changing Maximum Floor Area Ratio in Industrial Center General district from 0.4 to 2.0\"}, {\"id\": \"d85d96336314fbe9:25\", \"short_title\": \"E. University and Loop 288 plan\", \"standard_title\": \"Public hearing: Environmentally Sensitive Area Alternative Development Plan, northeast corner of E. University Drive and Loop 288\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 3663,
+   "completion_tokens": 518,
+   "route_errors": [],
+   "seconds": 3.8,
+   "ids": [
+    "d85d96336314fbe9:3",
+    "d85d96336314fbe9:5",
+    "d85d96336314fbe9:6",
+    "d85d96336314fbe9:9",
+    "d85d96336314fbe9:10",
+    "d85d96336314fbe9:11",
+    "d85d96336314fbe9:17",
+    "d85d96336314fbe9:21",
+    "d85d96336314fbe9:23",
+    "d85d96336314fbe9:25"
+   ],
+   "prompt_chars": 15493
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[\n{\"id\":\"d8d0a782d7ac8304:0\",\"short_title\":\"Citizen Communications\",\"standard_title\":\"Citizen Communications\"},\n{\"id\":\"d8d0a782d7ac8304:1\",\"short_title\":\"Social Services Contracts RFA briefing\",\"standard_title\":\"Staff briefing on Social Services Contracts Request for Applications RFA process\"}\n]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 826,
+   "completion_tokens": 86,
+   "route_errors": [],
+   "seconds": 2.2,
+   "ids": [
+    "d8d0a782d7ac8304:0",
+    "d8d0a782d7ac8304:1"
+   ],
+   "prompt_chars": 2853
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"0fbe452f3144541a:0\",\"short_title\":\"Education and neighborhoods\",\"standard_title\":\"Council discussion addressing education support and neighborhoods\"},{\"id\":\"0fbe452f3144541a:1\",\"short_title\":\"Education and neighborhoods\",\"standard_title\":\"Council discussion addressing education support and neighborhoods\"},{\"id\":\"0fbe452f3144541a:2\",\"short_title\":\"Council meeting procedures\",\"standard_title\":\"Discussion and possible action regarding council meeting procedures\"},{\"id\":\"0fbe452f3144541a:3\",\"short_title\":\"Council meeting procedures\",\"standard_title\":\"Discussion and possible action regarding council meeting procedures\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 972,
+   "completion_tokens": 145,
+   "route_errors": [],
+   "seconds": 2.0,
+   "ids": [
+    "0fbe452f3144541a:0",
+    "0fbe452f3144541a:1",
+    "0fbe452f3144541a:2",
+    "0fbe452f3144541a:3"
+   ],
+   "prompt_chars": 3235
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"0543a8f4e9d81d69:0\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"0543a8f4e9d81d69:1\",\"short_title\":\"Citizen Communication\",\"standard_title\":\"Citizen Communication: General\"},{\"id\":\"0543a8f4e9d81d69:2\",\"short_title\":\"November 2018 Meeting Minutes\",\"standard_title\":\"Approval of November 14, 2018 Meeting Minutes\"},{\"id\":\"0543a8f4e9d81d69:3\",\"short_title\":\"October 2018 Meeting Minutes\",\"standard_title\":\"Approval of October 10, 2018 Meeting Minutes\"},{\"id\":\"0543a8f4e9d81d69:4\",\"short_title\":\"Affordability Study Recommendations\",\"standard_title\":\"Affordability Study Recommendations from November 14, 2018 Presentation\"},{\"id\":\"0543a8f4e9d81d69:5\",\"short_title\":\"URO Committee Member Vote\",\"standard_title\":\"Vote for URO Committee Members\"},{\"id\":\"0543a8f4e9d81d69:6\",\"short_title\":\"Director's Report\",\"standard_title\":\"Director's Report: Slow Down To Get Around, China Report, HHW Expansion, Solicitations\"},{\"id\":\"0543a8f4e9d81d69:7\",\"short_title\":\"Curbside Composting Program Analysis\",\"standard_title\":\"Curbside Composting Program Analysis – Presentation by ARR Staff\"},{\"id\":\"0543a8f4e9d81d69:8\",\"short_title\":\"URO Educational Outreach Efforts\",\"standard_title\":\"URO Educational Outreach Efforts – Presentation by ARR Staff\"},{\"id\":\"0543a8f4e9d81d69:9\",\"short_title\":\"Future Agenda Items\",\"standard_title\":\"Future Agenda Items: Officer Elections, Recycling Contract Comparison\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 1438,
+   "completion_tokens": 416,
+   "route_errors": [],
+   "seconds": 3.3,
+   "ids": [
+    "0543a8f4e9d81d69:0",
+    "0543a8f4e9d81d69:1",
+    "0543a8f4e9d81d69:2",
+    "0543a8f4e9d81d69:3",
+    "0543a8f4e9d81d69:4",
+    "0543a8f4e9d81d69:5",
+    "0543a8f4e9d81d69:6",
+    "0543a8f4e9d81d69:7",
+    "0543a8f4e9d81d69:8",
+    "0543a8f4e9d81d69:9"
+   ],
+   "prompt_chars": 4360
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"b603957a1dc188bb:3\",\"short_title\":\"COVID-19 response update\",\"standard_title\":\"Report and discussion on update to the City of Denton's COVID-19 response\"},{\"id\":\"b603957a1dc188bb:5\",\"short_title\":\"Police Department information session\",\"standard_title\":\"Report and discussion on Police Department information session\"},{\"id\":\"b603957a1dc188bb:7\",\"short_title\":\"Closed meeting\",\"standard_title\":\"Closed Meeting\"},{\"id\":\"b603957a1dc188bb:10\",\"short_title\":\"Consent agenda\",\"standard_title\":\"Consent Agenda\"},{\"id\":\"b603957a1dc188bb:11\",\"short_title\":\"Denton County ambulance agreement\",\"standard_title\":\"Interlocal Cooperation Agreement with Denton County for Ambulance Services\"},{\"id\":\"b603957a1dc188bb:12\",\"short_title\":\"Denton County fire services agreement\",\"standard_title\":\"Interlocal Cooperation Agreement with Denton County for Fire Protection Services\"},{\"id\":\"b603957a1dc188bb:14\",\"short_title\":\"TMPA fiscal year 2020 budget\",\"standard_title\":\"Texas Municipal Power Agency Joint Operating Agreement approval documents for FY 2020 budget\"},{\"id\":\"b603957a1dc188bb:17\",\"short_title\":\"Rizikon safety and training contract\",\"standard_title\":\"Contract with Rizikon, Inc. for municipal safety and training services\"},{\"id\":\"b603957a1dc188bb:19\",\"short_title\":\"Stripe-A-Zone pavement marking contract\",\"standard_title\":\"Contract with Stripe-A-Zone, Inc. for pavement marking services\"},{\"id\":\"b603957a1dc188bb:25\",\"short_title\":\"Burch Tract voluntary annexation hearing\",\"standard_title\":\"Public hearing on petition for voluntary annexation of 140.607 acres near Vintage Boulevard\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 3968,
+   "completion_tokens": 410,
+   "route_errors": [],
+   "seconds": 3.5,
+   "ids": [
+    "b603957a1dc188bb:3",
+    "b603957a1dc188bb:5",
+    "b603957a1dc188bb:7",
+    "b603957a1dc188bb:10",
+    "b603957a1dc188bb:11",
+    "b603957a1dc188bb:12",
+    "b603957a1dc188bb:14",
+    "b603957a1dc188bb:17",
+    "b603957a1dc188bb:19",
+    "b603957a1dc188bb:25"
+   ],
+   "prompt_chars": 16262
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"fad976fd21e98901:8\",\"short_title\":\"TIDC Formula Grant participation\",\"standard_title\":\"FY2027 resolution for Texas Indigent Defense Commission Formula Grant Program\"},{\"id\":\"fad976fd21e98901:11\",\"short_title\":\"CUP Switchgear Controls engineering specs\",\"standard_title\":\"Specifications for RFSQ #26-2936, Engineering Services for CUP Switchgear Controls Upgrade, with evaluation committee\"},{\"id\":\"fad976fd21e98901:12\",\"short_title\":\"Laserfiche scanning order with MCCi\",\"standard_title\":\"Laserfiche Scanning Order Addendum #20 to MSA #25824 with MCCi, LLC through BuyBoard Contract #716-23\"},{\"id\":\"fad976fd21e98901:15\",\"short_title\":\"Dorman Road funds to discretionary funds\",\"standard_title\":\"Project budget amendments to transfer $111,397 from Precinct #4 Dorman Road Project to Trip-22 Discretionary Funds\"},{\"id\":\"fad976fd21e98901:20\",\"short_title\":\"Justin Fire Department dispatch agreement\",\"standard_title\":\"2026-2027 Interlocal Agreement for Shared Governance Communications and Dispatch Services with Justin Fire Department\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 2242,
+   "completion_tokens": 271,
+   "route_errors": [],
+   "seconds": 3.3,
+   "ids": [
+    "fad976fd21e98901:8",
+    "fad976fd21e98901:11",
+    "fad976fd21e98901:12",
+    "fad976fd21e98901:15",
+    "fad976fd21e98901:20"
+   ],
+   "prompt_chars": 8753
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"23c818a2659653f0:6\",\"short_title\":\"National 4-H Week proclamation\",\"standard_title\":\"Proclamation recognizing October 4-10, 2026, as National 4-H Week\"},{\"id\":\"23c818a2659653f0:9\",\"short_title\":\"Domestic Violence Awareness proclamation\",\"standard_title\":\"Proclamation recognizing Domestic Violence Awareness Month and Survivors' Day, October 19\"},{\"id\":\"23c818a2659653f0:10\",\"short_title\":\"2026 County Best Practices Award\",\"standard_title\":\"2026 County Best Practices Award from the Texas Association of Counties to Denton County\"},{\"id\":\"23c818a2659653f0:11\",\"short_title\":\"The Lakes Fresh Water Supply District hearing\",\"standard_title\":\"Public hearing on interlocal agreement for traffic regulation, The Lakes Fresh Water Supply District\"},{\"id\":\"23c818a2659653f0:17\",\"short_title\":\"FY2026 financial monthly reports\",\"standard_title\":\"FY2026 Financial Monthly Reports through August 2026\"}]}",
+   "route_id": "orcarouter_zai_glm_5_3_flash_free",
+   "upstream_model": "z-ai/glm-5.3-flash-free",
+   "prompt_tokens": 1783,
+   "completion_tokens": 240,
+   "route_errors": [],
+   "seconds": 4.5,
+   "ids": [
+    "23c818a2659653f0:6",
+    "23c818a2659653f0:9",
+    "23c818a2659653f0:10",
+    "23c818a2659653f0:11",
+    "23c818a2659653f0:17"
+   ],
+   "prompt_chars": 7148
+  }
+ ]
+}

@@ -1,0 +1,68 @@
+{
+ "round": "r4",
+ "answered": 27,
+ "none_acceptable": 0,
+ "cells": {
+  "w|zai/glm-5.3-flash|window-v1": {
+   "shown": 27,
+   "mean_norm_rank": 0.185,
+   "first": 16,
+   "flags": {
+    "awkward": 1
+   }
+  },
+  "d|zai/glm-5.3-flash|titles-v2c": {
+   "shown": 24,
+   "mean_norm_rank": 0.271,
+   "first": 10,
+   "flags": {
+    "generic": 1
+   }
+  },
+  "w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1": {
+   "shown": 26,
+   "mean_norm_rank": 0.346,
+   "first": 10,
+   "flags": {
+    "misleading": 1
+   }
+  },
+  "provider": {
+   "shown": 27,
+   "mean_norm_rank": 1.0,
+   "first": 0,
+   "flags": {}
+  }
+ },
+ "head_to_head": {
+  "d|zai/glm-5.3-flash|titles-v2c vs provider": "24-0",
+  "d|zai/glm-5.3-flash|titles-v2c vs w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1": "12-8",
+  "d|zai/glm-5.3-flash|titles-v2c vs w|zai/glm-5.3-flash|window-v1": "7-11",
+  "provider vs w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1": "0-26",
+  "provider vs w|zai/glm-5.3-flash|window-v1": "0-27",
+  "w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1 vs w|zai/glm-5.3-flash|window-v1": "5-13"
+ },
+ "head_to_head_by_difference": {
+  "cosmetic": {
+   "d|zai/glm-5.3-flash|titles-v2c vs w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1": "1-1",
+   "d|zai/glm-5.3-flash|titles-v2c vs w|zai/glm-5.3-flash|window-v1": "1-2",
+   "w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1 vs w|zai/glm-5.3-flash|window-v1": "2-0"
+  },
+  "minor": {
+   "d|zai/glm-5.3-flash|titles-v2c vs provider": "2-0",
+   "d|zai/glm-5.3-flash|titles-v2c vs w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1": "7-1",
+   "d|zai/glm-5.3-flash|titles-v2c vs w|zai/glm-5.3-flash|window-v1": "3-6",
+   "provider vs w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1": "0-4",
+   "provider vs w|zai/glm-5.3-flash|window-v1": "0-3",
+   "w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1 vs w|zai/glm-5.3-flash|window-v1": "1-8"
+  },
+  "substantive": {
+   "d|zai/glm-5.3-flash|titles-v2c vs provider": "22-0",
+   "d|zai/glm-5.3-flash|titles-v2c vs w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1": "4-6",
+   "d|zai/glm-5.3-flash|titles-v2c vs w|zai/glm-5.3-flash|window-v1": "3-3",
+   "provider vs w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1": "0-22",
+   "provider vs w|zai/glm-5.3-flash|window-v1": "0-24",
+   "w|openrouter/nvidia/nemotron-3.5-super-vl:free|window-v1 vs w|zai/glm-5.3-flash|window-v1": "2-5"
+  }
+ }
+}

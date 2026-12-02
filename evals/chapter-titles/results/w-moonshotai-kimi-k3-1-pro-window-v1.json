@@ -1,0 +1,514 @@
+{
+ "variant": "w",
+ "model": "moonshotai/kimi-k3.1-pro",
+ "split": "dev",
+ "prompt_version": "window-v1",
+ "run_at": "2026-12-02T09:22:22+00:00",
+ "route_override": null,
+ "calls": [
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"1c15d85a1dc9184d:0\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"1c15d85a1dc9184d:1\",\"short_title\":\"Outdoor burning in unincorporated areas\",\"standard_title\":\"Outdoor burning in unincorporated areas of Travis County\"},{\"id\":\"1c15d85a1dc9184d:2\",\"short_title\":\"Travis County disaster response\",\"standard_title\":\"Travis County disaster and emergency response and recovery\"},{\"id\":\"1c15d85a1dc9184d:3\",\"short_title\":\"County Treasurer claim payments\",\"standard_title\":\"Payment of claims by the County Treasurer\"},{\"id\":\"1c15d85a1dc9184d:4\",\"short_title\":\"Precinct 1 move to Suite 1510\",\"standard_title\":\"Precinct 1 commissioner move from Suite 2.200 to Suite 1510\"},{\"id\":\"1c15d85a1dc9184d:8\",\"short_title\":\"Longevity Pay options for FY 2027\",\"standard_title\":\"Longevity Pay potential changes for Fiscal Year 2027\"},{\"id\":\"1c15d85a1dc9184d:9\",\"short_title\":\"Foreign Trade Zone site activation\",\"standard_title\":\"Draft Travis County Foreign Trade Zone site activation policy\"},{\"id\":\"1c15d85a1dc9184d:10\",\"short_title\":\"Executive Session: IJPA recruitment\",\"standard_title\":\"Executive Session: IJPA County Executive recruitment\"},{\"id\":\"1c15d85a1dc9184d:11\",\"short_title\":\"Margaret Gómez service proclamation\",\"standard_title\":\"Margaret Gómez proclamation for service to Travis County\"},{\"id\":\"1c15d85a1dc9184d:12\",\"short_title\":\"Adjourn\",\"standard_title\":\"Adjourn\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 2214,
+   "completion_tokens": 3795,
+   "route_errors": [],
+   "seconds": 191.8,
+   "ids": [
+    "1c15d85a1dc9184d:0",
+    "1c15d85a1dc9184d:1",
+    "1c15d85a1dc9184d:2",
+    "1c15d85a1dc9184d:3",
+    "1c15d85a1dc9184d:4",
+    "1c15d85a1dc9184d:8",
+    "1c15d85a1dc9184d:9",
+    "1c15d85a1dc9184d:10",
+    "1c15d85a1dc9184d:11",
+    "1c15d85a1dc9184d:12"
+   ],
+   "prompt_chars": 8581
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"0132e9a42f50488d:1\",\"short_title\":\"Public Communication\",\"standard_title\":\"Public Communication\"},{\"id\":\"0132e9a42f50488d:2\",\"short_title\":\"Outdoor burning in Travis County\",\"standard_title\":\"Outdoor burning in unincorporated areas of Travis County\"},{\"id\":\"0132e9a42f50488d:3\",\"short_title\":\"County Announcements\",\"standard_title\":\"County Announcements\"},{\"id\":\"0132e9a42f50488d:4\",\"short_title\":\"County Treasurer claims payment\",\"standard_title\":\"Payment of claims by the County Treasurer\"},{\"id\":\"0132e9a42f50488d:5\",\"short_title\":\"Summer Learning Week proclamation\",\"standard_title\":\"Travis County Summer Learning Week proclamation, July 6-10, 2026\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 1218,
+   "completion_tokens": 870,
+   "route_errors": [],
+   "seconds": 36.8,
+   "ids": [
+    "0132e9a42f50488d:1",
+    "0132e9a42f50488d:2",
+    "0132e9a42f50488d:3",
+    "0132e9a42f50488d:4",
+    "0132e9a42f50488d:5"
+   ],
+   "prompt_chars": 3842
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"bc168d331040c7a7:0\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"bc168d331040c7a7:2\",\"short_title\":\"Travis County outdoor burning\",\"standard_title\":\"Outdoor burning in unincorporated areas of Travis County\"},{\"id\":\"bc168d331040c7a7:3\",\"short_title\":\"Cathy McHorse Day proclamation\",\"standard_title\":\"Cathy McHorse Day proclamation for September 24, 2026\"},{\"id\":\"bc168d331040c7a7:4\",\"short_title\":\"Supportive Housing Initiative easements\",\"standard_title\":\"Supportive Housing Initiative drainage easement lien consents\"},{\"id\":\"bc168d331040c7a7:5\",\"short_title\":\"Adjourn\",\"standard_title\":\"Adjourn\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 3562,
+   "completion_tokens": 4340,
+   "route_errors": [],
+   "seconds": 203.9,
+   "ids": [
+    "bc168d331040c7a7:0",
+    "bc168d331040c7a7:2",
+    "bc168d331040c7a7:3",
+    "bc168d331040c7a7:4",
+    "bc168d331040c7a7:5"
+   ],
+   "prompt_chars": 6439
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"1e33fee06ae9d526:0\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"1e33fee06ae9d526:1\",\"short_title\":\"FY 2009 tax rate hearing\",\"standard_title\":\"Arlington Fiscal Year 2009 tax rate: first public hearing\"},{\"id\":\"1e33fee06ae9d526:2\",\"short_title\":\"Adjourn\",\"standard_title\":\"Adjourn\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 1021,
+   "completion_tokens": 911,
+   "route_errors": [],
+   "seconds": 35.8,
+   "ids": [
+    "1e33fee06ae9d526:0",
+    "1e33fee06ae9d526:1",
+    "1e33fee06ae9d526:2"
+   ],
+   "prompt_chars": 3074
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"a7cafa96abee9fd4:0\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"a7cafa96abee9fd4:1\",\"short_title\":\"City Council Vision\",\"standard_title\":\"City Council Vision and Planning and Zoning Commission Role\"},{\"id\":\"a7cafa96abee9fd4:2\",\"short_title\":\"Adjourn\",\"standard_title\":\"Adjourn\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 967,
+   "completion_tokens": 636,
+   "route_errors": [],
+   "seconds": 18.4,
+   "ids": [
+    "a7cafa96abee9fd4:0",
+    "a7cafa96abee9fd4:1",
+    "a7cafa96abee9fd4:2"
+   ],
+   "prompt_chars": 2834
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/moonshotai/kimi-k3.1-pro",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 4723,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 205.4,
+   "ids": [
+    "f27a5129e538201d:0",
+    "f27a5129e538201d:1",
+    "f27a5129e538201d:2",
+    "f27a5129e538201d:3"
+   ],
+   "prompt_chars": 4723
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"a3f4ee581555ebda:0\",\n      \"short_title\": \"City Manager Report\",\n      \"standard_title\": \"Report of the City Manager\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:1\",\n      \"short_title\": \"City Council Agenda Changes\",\n      \"standard_title\": \"Changes to the City Council Agenda\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:2\",\n      \"short_title\": \"Upcoming and Recent Events\",\n      \"standard_title\": \"Upcoming and Recent Events\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:3\",\n      \"short_title\": \"Employee Recognition and Updates\",\n      \"standard_title\": \"Organizational Updates and Employee Recognition\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:4\",\n      \"short_title\": \"HUD Grant and Sales Tax Reports\",\n      \"standard_title\": \"Informal Reports: HUD Grant, Recovery Act, Sales Tax, Vehicles\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:5\",\n      \"short_title\": \"Council Agenda Item Questions\",\n      \"standard_title\": \"City Council Members' Questions on Current Agenda Items\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:7\",\n      \"short_title\": \"Lake Como Water Quality\",\n      \"standard_title\": \"Lake Como Water Quality Progress Report\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:8\",\n      \"short_title\": \"Red Light Camera Update\",\n      \"standard_title\": \"Red Light Camera Update\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:9\",\n      \"short_title\": \"Future Agenda Item Requests\",\n      \"standard_title\": \"City Council Requests for Future Agenda Items and Reports\"\n    },\n    {\n      \"id\": \"a3f4ee581555ebda:10\",\n      \"short_title\": \"Executive Session\",\n      \"standard_title\": \"Executive Session: Legal Advice on Council Agenda Items\"\n    }\n  ]\n}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 4002,
+   "completion_tokens": 5893,
+   "route_errors": [],
+   "seconds": 285.6,
+   "ids": [
+    "a3f4ee581555ebda:0",
+    "a3f4ee581555ebda:1",
+    "a3f4ee581555ebda:2",
+    "a3f4ee581555ebda:3",
+    "a3f4ee581555ebda:4",
+    "a3f4ee581555ebda:5",
+    "a3f4ee581555ebda:7",
+    "a3f4ee581555ebda:8",
+    "a3f4ee581555ebda:9",
+    "a3f4ee581555ebda:10"
+   ],
+   "prompt_chars": 6408
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"fc9aeb11830c73f9:0\",\n      \"short_title\": \"Announcements\",\n      \"standard_title\": \"Announcements\"\n    },\n    {\n      \"id\": \"fc9aeb11830c73f9:1\",\n      \"short_title\": \"December 14, 2009 minutes\",\n      \"standard_title\": \"December 14, 2009 meeting minutes\"\n    },\n    {\n      \"id\": \"fc9aeb11830c73f9:2\",\n      \"short_title\": \"2339 W Rosedale South\",\n      \"standard_title\": \"2339 W Rosedale South, Mistletoe Heights; zoned A-5 / HC\"\n    },\n    {\n      \"id\": \"fc9aeb11830c73f9:6\",\n      \"short_title\": \"2204 5th Avenue\",\n      \"standard_title\": \"2204 5th Avenue, Fairmount; zoned B / HC\"\n    },\n    {\n      \"id\": \"fc9aeb11830c73f9:8\",\n      \"short_title\": \"2104 Tremont Avenue\",\n      \"standard_title\": \"2104 Tremont Avenue, Historic Hillcrest; zoned A-5 / HC\"\n    },\n    {\n      \"id\": \"fc9aeb11830c73f9:10\",\n      \"short_title\": \"1523 Alston Avenue\",\n      \"standard_title\": \"1523 Alston Avenue, Fairmount; zoned C / HC\"\n    },\n    {\n      \"id\": \"fc9aeb11830c73f9:12\",\n      \"short_title\": \"1204 Buck Avenue\",\n      \"standard_title\": \"1204 Buck Avenue, Mistletoe Heights; zoned A-5 / HC\"\n    },\n    {\n      \"id\": \"fc9aeb11830c73f9:13\",\n      \"short_title\": \"1700 5th Avenue\",\n      \"standard_title\": \"1700 5th Avenue, Fairmount; zoned C / HC\"\n    },\n    {\n      \"id\": \"fc9aeb11830c73f9:16\",\n      \"short_title\": \"1225 W Arlington Avenue\",\n      \"standard_title\": \"1225 W Arlington Avenue, Fairmount; zoned B / HC\"\n    },\n    {\n      \"id\": \"fc9aeb11830c73f9:17\",\n      \"short_title\": \"Adjournment\",\n      \"standard_title\": \"Adjournment\"\n    }\n  ]\n}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 2246,
+   "completion_tokens": 1404,
+   "route_errors": [],
+   "seconds": 63.9,
+   "ids": [
+    "fc9aeb11830c73f9:0",
+    "fc9aeb11830c73f9:1",
+    "fc9aeb11830c73f9:2",
+    "fc9aeb11830c73f9:6",
+    "fc9aeb11830c73f9:8",
+    "fc9aeb11830c73f9:10",
+    "fc9aeb11830c73f9:12",
+    "fc9aeb11830c73f9:13",
+    "fc9aeb11830c73f9:16",
+    "fc9aeb11830c73f9:17"
+   ],
+   "prompt_chars": 6510
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"bb3b621d230b9812:0\",\"short_title\":\"Announcements\",\"standard_title\":\"Announcements\"},{\"id\":\"bb3b621d230b9812:2\",\"short_title\":\"Case for Reconsideration\",\"standard_title\":\"Case for Reconsideration\"},{\"id\":\"bb3b621d230b9812:3\",\"short_title\":\"1960 Alston Avenue\",\"standard_title\":\"1960 Alston Avenue, Fairmount; Zoned B / HC\"},{\"id\":\"bb3b621d230b9812:5\",\"short_title\":\"1314 Alston Avenue\",\"standard_title\":\"1314 Alston Avenue; NS-T4 / HC\"},{\"id\":\"bb3b621d230b9812:7\",\"short_title\":\"924 E Dashwood Street\",\"standard_title\":\"924 E Dashwood Street, Terrell Heights; Zoned B / HC\"},{\"id\":\"bb3b621d230b9812:10\",\"short_title\":\"1615 6th Avenue\",\"standard_title\":\"1615 6th Avenue, Fairmount; Zoned A-5 / HC\"},{\"id\":\"bb3b621d230b9812:12\",\"short_title\":\"1314 Alston Avenue\",\"standard_title\":\"1314 Alston Avenue, Fairmount; NS-T4 / HC\"},{\"id\":\"bb3b621d230b9812:13\",\"short_title\":\"1820 Washington Avenue\",\"standard_title\":\"1820 Washington Avenue, Fairmount; Zoned B / HC\"},{\"id\":\"bb3b621d230b9812:15\",\"short_title\":\"1937 Fairmount Avenue\",\"standard_title\":\"1937 Fairmount Avenue, Fairmount; B / HC\"},{\"id\":\"bb3b621d230b9812:18\",\"short_title\":\"1623 Alston Avenue\",\"standard_title\":\"1623 Alston Avenue, Fairmount; C / HC\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 2318,
+   "completion_tokens": 1924,
+   "route_errors": [],
+   "seconds": 109.8,
+   "ids": [
+    "bb3b621d230b9812:0",
+    "bb3b621d230b9812:2",
+    "bb3b621d230b9812:3",
+    "bb3b621d230b9812:5",
+    "bb3b621d230b9812:7",
+    "bb3b621d230b9812:10",
+    "bb3b621d230b9812:12",
+    "bb3b621d230b9812:13",
+    "bb3b621d230b9812:15",
+    "bb3b621d230b9812:18"
+   ],
+   "prompt_chars": 6800
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"cde6cca8adf956cf:1\",\"short_title\":\"Announcements\",\"standard_title\":\"Announcements\"},{\"id\":\"cde6cca8adf956cf:2\",\"short_title\":\"FY 2013 Citizen Budget Input Meeting\",\"standard_title\":\"FY 2013 Citizen Budget Input Meeting on March 8, 2012\"},{\"id\":\"cde6cca8adf956cf:4\",\"short_title\":\"Heliport Update\",\"standard_title\":\"Heliport Update\"},{\"id\":\"cde6cca8adf956cf:5\",\"short_title\":\"1st Quarter Program Report\",\"standard_title\":\"FY 2012 1st Quarter Program Report\"},{\"id\":\"cde6cca8adf956cf:6\",\"short_title\":\"FY 2013 Community Based Program\",\"standard_title\":\"Fiscal Year 2013 Community Based Program Overview\"},{\"id\":\"cde6cca8adf956cf:7\",\"short_title\":\"Northside Weed and Seed\",\"standard_title\":\"Northside Weed and Seed Staff Action Report\"},{\"id\":\"cde6cca8adf956cf:8\",\"short_title\":\"Action Items\",\"standard_title\":\"Action Items\"},{\"id\":\"cde6cca8adf956cf:9\",\"short_title\":\"Zero Tolerance and Neighborhood Patrol\",\"standard_title\":\"Zero Tolerance and Neighborhood Patrol: FY 2012 Budget Adjustment\"},{\"id\":\"cde6cca8adf956cf:10\",\"short_title\":\"Officer Recruitment Program\",\"standard_title\":\"Officer Recruitment Program FY 2012 Budget Adjustment\"},{\"id\":\"cde6cca8adf956cf:11\",\"short_title\":\"FY 2013 Community Based Program\",\"standard_title\":\"FY 2013 Community Based Program and External Funding Waiver\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 3562,
+   "completion_tokens": 7726,
+   "route_errors": [],
+   "seconds": 266.4,
+   "ids": [
+    "cde6cca8adf956cf:1",
+    "cde6cca8adf956cf:2",
+    "cde6cca8adf956cf:4",
+    "cde6cca8adf956cf:5",
+    "cde6cca8adf956cf:6",
+    "cde6cca8adf956cf:7",
+    "cde6cca8adf956cf:8",
+    "cde6cca8adf956cf:9",
+    "cde6cca8adf956cf:10",
+    "cde6cca8adf956cf:11"
+   ],
+   "prompt_chars": 6211
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/moonshotai/kimi-k3.1-pro",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 8419,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 746.0,
+   "ids": [
+    "fddc80c2f5479eb8:0",
+    "fddc80c2f5479eb8:1",
+    "fddc80c2f5479eb8:7",
+    "fddc80c2f5479eb8:9",
+    "fddc80c2f5479eb8:12",
+    "fddc80c2f5479eb8:15",
+    "fddc80c2f5479eb8:26",
+    "fddc80c2f5479eb8:29",
+    "fddc80c2f5479eb8:47",
+    "fddc80c2f5479eb8:48"
+   ],
+   "prompt_chars": 8419
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"997bce026fa0627f:0\",\"short_title\":\"Citizen Communication\",\"standard_title\":\"Citizen Communication: General\"},{\"id\":\"997bce026fa0627f:2\",\"short_title\":\"Election of Officers\",\"standard_title\":\"Election of Officers\"},{\"id\":\"997bce026fa0627f:3\",\"short_title\":\"Dirty MRF Resolution\",\"standard_title\":\"Dirty MRF Resolution\"},{\"id\":\"997bce026fa0627f:4\",\"short_title\":\"Residential Waste Disposal Resolution\",\"standard_title\":\"Residential Waste Disposal Resolution\"},{\"id\":\"997bce026fa0627f:5\",\"short_title\":\"Toter Incorporated Carts\",\"standard_title\":\"Toter Incorporated (Carts)\"},{\"id\":\"997bce026fa0627f:7\",\"short_title\":\"Truck\",\"standard_title\":\"Truck\"},{\"id\":\"997bce026fa0627f:9\",\"short_title\":\"URO Outreach Contract\",\"standard_title\":\"URO Outreach Contract\"},{\"id\":\"997bce026fa0627f:11\",\"short_title\":\"URO Quick Service\",\"standard_title\":\"URO Quick Service\"},{\"id\":\"997bce026fa0627f:12\",\"short_title\":\"Single Use Bag Rules\",\"standard_title\":\"Single Use Bag Rules\"},{\"id\":\"997bce026fa0627f:13\",\"short_title\":\"Staff Briefings and Future Items\",\"standard_title\":\"Director's report; 9 Zones, routing, food trailer recycling\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 3032,
+   "completion_tokens": 5724,
+   "route_errors": [],
+   "seconds": 253.0,
+   "ids": [
+    "997bce026fa0627f:0",
+    "997bce026fa0627f:2",
+    "997bce026fa0627f:3",
+    "997bce026fa0627f:4",
+    "997bce026fa0627f:5",
+    "997bce026fa0627f:7",
+    "997bce026fa0627f:9",
+    "997bce026fa0627f:11",
+    "997bce026fa0627f:12",
+    "997bce026fa0627f:13"
+   ],
+   "prompt_chars": 4229
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"252c2597998bb230:3\",\"short_title\":\"Items for Deferral, Part 1\",\"standard_title\":\"Items for Deferral (Part 1 of 2)\"},{\"id\":\"252c2597998bb230:4\",\"short_title\":\"Addendum Item 16\",\"standard_title\":\"Addendum Item 16\"},{\"id\":\"252c2597998bb230:9\",\"short_title\":\"DLA Piper pension advice\",\"standard_title\":\"DLA Piper expert advice on Dallas Police and Fire Pension System\"},{\"id\":\"252c2597998bb230:20\",\"short_title\":\"Kimley-Horn traffic signal design\",\"standard_title\":\"Kimley-Horn design of 18 traffic signals at various intersections\"},{\"id\":\"252c2597998bb230:22\",\"short_title\":\"Zoning Consent Agenda\",\"standard_title\":\"Zoning Consent Agenda\"},{\"id\":\"252c2597998bb230:40\",\"short_title\":\"Roadway Solutions signal construction\",\"standard_title\":\"Roadway Solutions 36-month traffic signal construction agreement\"},{\"id\":\"252c2597998bb230:42\",\"short_title\":\"Addendum Items 1 - 3\",\"standard_title\":\"Addendum Items 1 - 3\"},{\"id\":\"252c2597998bb230:43\",\"short_title\":\"Addendum Item 4\",\"standard_title\":\"Addendum Item 4\"},{\"id\":\"252c2597998bb230:51\",\"short_title\":\"Zenia Drive subsurface easement\",\"standard_title\":\"Zenia Drive easement: Mill Creek/Peaks Branch/State Thomas tunnel\"},{\"id\":\"252c2597998bb230:54\",\"short_title\":\"Open Microphone Speakers\",\"standard_title\":\"Open Microphone Speakers\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 3342,
+   "completion_tokens": 8451,
+   "route_errors": [],
+   "seconds": 487.9,
+   "ids": [
+    "252c2597998bb230:3",
+    "252c2597998bb230:4",
+    "252c2597998bb230:9",
+    "252c2597998bb230:20",
+    "252c2597998bb230:22",
+    "252c2597998bb230:40",
+    "252c2597998bb230:42",
+    "252c2597998bb230:43",
+    "252c2597998bb230:51",
+    "252c2597998bb230:54"
+   ],
+   "prompt_chars": 5457
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"fab77c1ac37c4f14:0\",\"short_title\":\"Work Session\",\"standard_title\":\"Work Session\"},{\"id\":\"fab77c1ac37c4f14:1\",\"short_title\":\"Gas well code amendments\",\"standard_title\":\"Denton Development Code gas well amendments after House Bill 40\"},{\"id\":\"fab77c1ac37c4f14:2\",\"short_title\":\"Regular Session agenda clarification\",\"standard_title\":\"Regular Session agenda and issues not briefed in written backup\"},{\"id\":\"fab77c1ac37c4f14:3\",\"short_title\":\"Denton Travel Demand Model\",\"standard_title\":\"Denton roadway Travel Demand Model and Mobility Plan updates\"},{\"id\":\"fab77c1ac37c4f14:4\",\"short_title\":\"Pledge of Allegiance\",\"standard_title\":\"Pledge of Allegiance\"},{\"id\":\"fab77c1ac37c4f14:6\",\"short_title\":\"June 17 and July 8, 2015\",\"standard_title\":\"June 17, 2015 and July 8, 2015\"},{\"id\":\"fab77c1ac37c4f14:7\",\"short_title\":\"Public Hearings\",\"standard_title\":\"Public Hearings\"},{\"id\":\"fab77c1ac37c4f14:8\",\"short_title\":\"Winston Addition Detailed Plan\",\"standard_title\":\"Winston Addition Detailed Plan amendment on Winston Drive\"},{\"id\":\"fab77c1ac37c4f14:9\",\"short_title\":\"Winston Addition final replat\",\"standard_title\":\"Winston Addition final replat of Lots 1-9, Block B\"},{\"id\":\"fab77c1ac37c4f14:12\",\"short_title\":\"Development Review Fee Schedule\",\"standard_title\":\"Development Review Fee Schedule amendments; item withdrawn\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 6836,
+   "completion_tokens": 8373,
+   "route_errors": [],
+   "seconds": 669.6,
+   "ids": [
+    "fab77c1ac37c4f14:0",
+    "fab77c1ac37c4f14:1",
+    "fab77c1ac37c4f14:2",
+    "fab77c1ac37c4f14:3",
+    "fab77c1ac37c4f14:4",
+    "fab77c1ac37c4f14:6",
+    "fab77c1ac37c4f14:7",
+    "fab77c1ac37c4f14:8",
+    "fab77c1ac37c4f14:9",
+    "fab77c1ac37c4f14:12"
+   ],
+   "prompt_chars": 12879
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"6a7d36c378b3a842:1\",\"short_title\":\"Reading of the Agenda\",\"standard_title\":\"Reading of the Agenda\"},{\"id\":\"6a7d36c378b3a842:2\",\"short_title\":\"Consent Agenda\",\"standard_title\":\"Consent Agenda\"},{\"id\":\"6a7d36c378b3a842:3\",\"short_title\":\"McCoy Oaks final plat\",\"standard_title\":\"McCoy Oaks final plat: 2 lots at 7016 Circle S Road\"},{\"id\":\"6a7d36c378b3a842:4\",\"short_title\":\"The Grove at Shoal Creek\",\"standard_title\":\"The Grove at Shoal Creek: unzoned to PUD at 4205 Bull Creek Road\"},{\"id\":\"6a7d36c378b3a842:5\",\"short_title\":\"The Grove at Shoal Creek\",\"standard_title\":\"The Grove at Shoal Creek: unzoned to PUD at 4205 Bull Creek Road\"},{\"id\":\"6a7d36c378b3a842:6\",\"short_title\":\"The Grove at Shoal Creek\",\"standard_title\":\"The Grove at Shoal Creek: unzoned to PUD at 4205 Bull Creek Road\"},{\"id\":\"6a7d36c378b3a842:7\",\"short_title\":\"The Grove at Shoal Creek\",\"standard_title\":\"The Grove at Shoal Creek: unzoned to PUD at 4205 Bull Creek Road\"},{\"id\":\"6a7d36c378b3a842:8\",\"short_title\":\"The Grove at Shoal Creek\",\"standard_title\":\"The Grove at Shoal Creek: unzoned to PUD at 4205 Bull Creek Road\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 1943,
+   "completion_tokens": 1988,
+   "route_errors": [],
+   "seconds": 186.0,
+   "ids": [
+    "6a7d36c378b3a842:1",
+    "6a7d36c378b3a842:2",
+    "6a7d36c378b3a842:3",
+    "6a7d36c378b3a842:4",
+    "6a7d36c378b3a842:5",
+    "6a7d36c378b3a842:6",
+    "6a7d36c378b3a842:7",
+    "6a7d36c378b3a842:8"
+   ],
+   "prompt_chars": 5775
+  },
+  {
+   "answered": true,
+   "content": "{\n  \"chapters\": [\n    {\n      \"id\": \"94affd38019298a5:0\",\n      \"short_title\": \"Call to Order\",\n      \"standard_title\": \"Call to Order\"\n    },\n    {\n      \"id\": \"94affd38019298a5:1\",\n      \"short_title\": \"City Manager appointments\",\n      \"standard_title\": \"New City Manager and interim City Manager appointments\"\n    },\n    {\n      \"id\": \"94affd38019298a5:2\",\n      \"short_title\": \"Executive Session: interim City Manager\",\n      \"standard_title\": \"Executive Session: interim City Manager appointment and duties\"\n    }\n  ]\n}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 986,
+   "completion_tokens": 1100,
+   "route_errors": [],
+   "seconds": 83.7,
+   "ids": [
+    "94affd38019298a5:0",
+    "94affd38019298a5:1",
+    "94affd38019298a5:2"
+   ],
+   "prompt_chars": 3002
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/moonshotai/kimi-k3.1-pro",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 3546,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 180.0,
+   "ids": [
+    "a8d98c6d0c589a25:0",
+    "a8d98c6d0c589a25:1",
+    "a8d98c6d0c589a25:2",
+    "a8d98c6d0c589a25:3",
+    "a8d98c6d0c589a25:4"
+   ],
+   "prompt_chars": 3546
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\":[{\"id\":\"56e9ec0d67030444:0\",\"short_title\":\"Call to Order\",\"standard_title\":\"Call to Order\"},{\"id\":\"56e9ec0d67030444:1\",\"short_title\":\"Economic Development Strategic Plan\",\"standard_title\":\"Town of Addison's Draft Economic Development Strategic Plan\"}]}",
+   "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
+   "upstream_model": "moonshotai/kimi-k3.1-pro",
+   "prompt_tokens": 2000,
+   "completion_tokens": 1854,
+   "route_errors": [],
+   "seconds": 143.1,
+   "ids": [
+    "56e9ec0d67030444:0",
+    "56e9ec0d67030444:1"
+   ],
+   "prompt_chars": 3028
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/moonshotai/kimi-k3.1-pro",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 7519,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 352.0,
+   "ids": [
+    "de9ee374c48d8d82:4",
+    "de9ee374c48d8d82:11",
+    "de9ee374c48d8d82:12",
+    "de9ee374c48d8d82:25",
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 7519
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/moonshotai/kimi-k3.1-pro",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 8107,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 257.3,
+   "ids": [
+    "108daa44c7343cd7:6",
+    "108daa44c7343cd7:7",
+    "108daa44c7343cd7:17",
+    "108daa44c7343cd7:18",
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 8107
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/moonshotai/kimi-k3.1-pro",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 9220,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 415.2,
+   "ids": [
+    "a9430cb8fe723c02:4",
+    "a9430cb8fe723c02:10",
+    "a9430cb8fe723c02:11",
+    "a9430cb8fe723c02:13",
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 9220
+  },
+  {
+   "answered": true,
+   "error": "unparseable: structured LLM response failed Pydantic validation",
+   "diagnostic": {
+    "event": "llm_structured_output_failure",
+    "model": "openai/moonshotai/kimi-k3.1-pro",
+    "task": "agenda-item-extract",
+    "attempts": 2,
+    "provider_exception_type": "ValueError",
+    "validation_errors": [],
+    "provider_status": null,
+    "input_characters": 7007,
+    "schema_characters": 491,
+    "schema_has_defs": true,
+    "schema_has_refs": true,
+    "schema_has_any_of": false,
+    "schema_has_defaults": true
+   },
+   "seconds": 245.1,
+   "ids": [
+    "251d59dbae31de0e:4",
+    "251d59dbae31de0e:5",
+    "251d59dbae31de0e:6",
+    "251d59dbae31de0e:13",
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 7007
+  }
+ ]
+}

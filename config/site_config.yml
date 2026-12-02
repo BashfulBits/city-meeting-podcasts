@@ -28,8 +28,9 @@ generated_chapters_enabled: false
 # chapter title check in podcast apps (review/62 §9).
 provider_chapter_titles_enabled: false
 # review/62 §13.5 (GH#2859): the one chapter renderer. When true, the audio lane transcodes each
-# episode whose LLM short titles are FINISHED (every chapter titled, <=45 chars, no provider
-# fallback) to an MP3 with ID3 chapters (C4 layout); pending/fallback episodes keep their M4A.
+# episode whose title lane has FINISHED to an MP3 with ID3 chapters (C4 layout); a chapter every
+# model failed uses its provider title, title-cased and cut to 45 chars (review/62 §14.19).
+# Pending episodes keep their M4A.
 # Serving the MP3, its chapters JSON and the notes TOC also needs
 # `reference_chapter_overlays_enabled`. `embedded_chapters_per_run` (unset = bounded by the run's
 # stop window) caps uploads per audio pass for the metered backfill.
@@ -202,20 +203,21 @@ llm_lanes:
     reservation_ratio: 10
   chapter-titles:
     telemetry: {producer: chapter_titles, unit: episode, completion: consumed, scope: retained_catalog}
-    # review/62 §12 (GH#2859): agenda-grounded titles for PROVIDER chapters. `models` is the
-    # fallback ORDER, not a pool: each job is pinned to one model (per_model), and a chapter whose
-    # answer fails validation or the locator item check is asked again of the next model. It keeps
-    # its provider title only when all three have failed it. Nothing enqueues here until
-    # `provider_chapter_titles_enabled` is true and the chapter-titles workflow runs.
-    # GLM is named by its canonical model. It used to be spelled `z-ai/glm-5.3-flash` because that
-    # was the NVIDIA route's own model key; once that route declared `model_key` (2026-11-30) the
-    # spelling became an alias, and naming it canonically keeps the lane's models as compiled map
-    # keys. GLM's attempts may therefore use any of its routes; only NVIDIA declares the `low`
-    # reasoning control, so the other legs would run at their default reasoning if tried.
+    # review/62 §12, re-frozen §14.9 (GH#2859): agenda-grounded titles for PROVIDER chapters.
+    # `models` is the fallback ORDER, not a pool: each job is pinned to one model (per_model), and
+    # a chapter whose answer fails validation or the locator item check is asked again of the next
+    # model. It keeps its provider title only when every model has failed it. Nothing enqueues here
+    # until `provider_chapter_titles_enabled` is true and the chapter-titles workflow runs.
+    # 2026-12-01: Particle 1 left the chain (no longer free on OpenRouter or Kilo) and GLM moved
+    # first (review/62 §14.8). GLM is named by its canonical model, so its attempts may use any of
+    # its routes; NVIDIA and OrcaRouter both declare the `low` reasoning control (OrcaRouter since
+    # 2026-11-15, review/58 §12.5) and the BeatAPI legs are stood down.
+    # 2026-12-02: MiniMax M3.1 flash added third (review/62 §14.18). On the window prompt it never
+    # failed a dev call; Nemotron failed 9 of 13 test calls. It runs at its route default.
     models:
-      - "particle-ai/particle-1"
-      - "openrouter/nvidia/nemotron-3.5-super-vl:free"
       - "zai/glm-5.3-flash"
+      - "openrouter/nvidia/nemotron-3.5-super-vl:free"
+      - "minimaxai/minimax-m3.1-flash"
     dispatch_shape: per_model
     # Measured in the eval (review/62 §11): Nemotron with thinking on fills its budget and returns
     # nothing, and GLM at its default reasons for minutes. Each route declares its own switch.

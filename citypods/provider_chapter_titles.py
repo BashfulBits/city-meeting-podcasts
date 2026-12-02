@@ -25,10 +25,17 @@ from citypods.chapter_titles import _evidence_comparison_text, _evidence_span
 CONTRACT = "provider-chapter-titles"
 TASK = "chapter-title"
 PURPOSE = "chapter-titles"
+# The meeting-level prompt (variant d). Since review/62 §14.15 only the eval harness sends it.
 PROMPT_VERSION = "titles-v1"
+# What the lane sends (review/62 §14.15): the item-window prompt of ``chapter_title_window``.
+# Part of the state identity and every recipe: changing it re-titles the catalog.
+LANE_PROMPT_VERSION = "window-v1"
 # Validation and state handling. Part of every recipe: changing it re-titles the catalog.
-PIPELINE_VERSION = "1"
-# The eval called with at most 10 chapters of one meeting per request (review/62 §3), so
+# 2 (review/62 §14.5): dash variants compare equal in the evidence check.
+# 3 (review/62 §14.15): window-first. The lane asks for titles of a deterministic item window and
+# checks them with ``window_failures``; there are no abstentions. Neither 2 nor 3 ran in production.
+PIPELINE_VERSION = "3"
+# The eval called with at most 10 chapters of one meeting per request (review/62 §3, §14.13), so
 # production stays inside the measured regime. A longer meeting takes several jobs.
 CHAPTERS_PER_JOB = 10
 # The Worker sends the chosen route's output limit; this is the scheduling reservation.
@@ -68,6 +75,60 @@ Return JSON only: {{"chapters": [{{"id": ..., "match": ..., "line_start": ..., "
 "evidence_quote": ..., "short_title": ..., "standard_title": ...}}]}} with one entry per chapter
 id given, ids unchanged."""
 
+# Candidate prompt (review/62 §14), measured on the dev split only. Production keeps
+# ``PROMPT_VERSION`` until the maintainer adopts it; matching rules and the reply contract are
+# v1's, only the title guidance changes: the short title is now the podcast-app title (Apple's
+# chapter guideline: under 45 characters and five words) and both titles lead with the item's
+# distinctive words.
+APP_TITLE_CHARS, APP_TITLE_WORDS = 40, 5
+SYSTEM_PROMPT_V2 = f"""You title chapters of a city government meeting recording for a podcast.
+Each chapter already has a title from the video provider. Those titles are often bare agenda
+positions ("Item 3B") or long, clipped agenda text. Using ONLY the agenda text given, find the
+agenda line(s) each chapter covers and write two titles for it.
+
+Matching:
+- Match the exact item. "3B" is item B under section 3: not 3A, not 3C, not section 3 itself.
+  For a bare position, use the previous and next chapters to place it in the agenda.
+- match: "item" (one agenda item), "multiple" (the chapter covers several items, e.g. "Items
+  4-6"), "section" (a section heading), "procedural" (call to order, roll call, pledge,
+  invocation, minutes, public comment, adjournment, recess), or "none" (you cannot find it).
+- line_start/line_end: the agenda line numbers of the matched lines. evidence_quote: text copied
+  VERBATIM from those lines (at least the item's own words). For "none", use null, null and "".
+
+Titles. A resident who has not seen the agenda reads them, the short one in a podcast app's
+chapter list and the standard one on the meeting's web page.
+- short_title: 2 to {APP_TITLE_WORDS} words, at most {APP_TITLE_CHARS} characters. Name what sets
+  this item apart from the others: the street address, the named project, program, place, person
+  or organization. Prefer those words to category words such as Update, Report, Request,
+  Discussion, Item or Resolution. Example (invented): "418 Elm Street porch changes", not
+  "Historic Case Review".
+- standard_title: at most 9 words and {STANDARD_LIMIT} characters. The same subject plus the one
+  or two most useful concrete facts from the item's own words: what is proposed, where, for whom,
+  or which year. Example (invented): "Front porch steps and brick skirting at 418 Elm Street".
+- Count the words of each title before answering. If one is too long, drop words in this order:
+  the meeting body's own name (county, city, court), the year, category words, then lesser facts.
+  Never drop the distinctive subject.
+- Start with the subject. Never start with Consider, Discuss, Discussion, Approve, Approval,
+  Authorize, Receive, Hold, Conduct, Review, Briefing or Possible.
+- No acronyms. In standard_title spell them out from the agenda (e.g. "Planned Unit
+  Development"). In short_title, if the spelled-out form does not fit, name the item without it
+  ("Riverside Commons zoning"). Keep an acronym only if the agenda never spells it out and
+  nothing else names the item. Common ones (ISD, EMS, FY) are fine.
+- Leave out outline numbers ("3.A.", "12)"), case or contract numbers, sponsor or presenter
+  names in brackets, "and any appropriate action", page headers, and dollar amounts unless they
+  are the subject.
+- Never state an outcome. An agenda lists what will be considered, not what happened: never write
+  approved, passed, adopted, denied, awarded or rejected.
+- Use only facts in the agenda text. Do not guess names, amounts, places or purposes.
+- Never cut a title off mid-phrase or end with "..."; write a shorter title instead.
+- For "procedural" chapters keep a plain name (e.g. "Call to Order", "Public Comment",
+  "Consent Agenda", "Minutes of March 3").
+- For "none", repeat the provider's title as both titles.
+Return JSON only: {{"chapters": [{{"id": ..., "match": ..., "line_start": ..., "line_end": ...,
+"evidence_quote": ..., "short_title": ..., "standard_title": ...}}]}} with one entry per chapter
+id given, ids unchanged."""
+SYSTEM_PROMPTS = {"titles-v1": SYSTEM_PROMPT, "titles-v2": SYSTEM_PROMPT_V2}
+
 
 # ---------------------------------------------------------------------------------------------
 # Text helpers and the deterministic agenda locator
@@ -95,6 +156,66 @@ _STRIP_MARKER = re.compile(r"^\s*\(?(?:[0-9]{1,3}|[ivxlcdm]{1,6}|[a-z]{1,2})\s*[
 
 def clean_title(title: str) -> str:
     return html.unescape(title.replace("\\u0026", "&")).strip()
+
+
+# Words a title-cased heading keeps in lower case unless they open it.
+_SMALL_WORDS = frozenset(
+    "a an and as at but by for from in into nor of on or per the to vs via with".split()
+)
+_WORD_PARTS = re.compile(r"([-/])")
+_WORD_CORE = re.compile(r"^(\W*)(.*?)(\W*)$", re.S)
+
+
+def _title_case_part(part: str, *, first: bool, shouting: bool) -> str:
+    lead, core, trail = _WORD_CORE.match(part).groups()  # type: ignore[union-attr]
+    if not core or any(c.isdigit() for c in core):
+        return part  # "ZC-11-061", "2026-27", "#4"
+    letters = [c for c in core if c.isalpha()]
+    if letters and all(c.isupper() for c in letters) and len(letters) > 1:
+        if not shouting or core.rstrip("s").upper() in COMMON_ACRONYMS:
+            return part  # an acronym (PID, TxDOT-style caps) in a normal heading
+        core = core.lower()
+    elif any(c.isupper() for c in core[1:]):
+        return part  # McCoy, iPad: deliberate mixed case
+    lower = core.lower()
+    if not first and lower in _SMALL_WORDS:
+        return f"{lead}{lower}{trail}"
+    return f"{lead}{lower[:1].upper()}{lower[1:]}{trail}"
+
+
+def title_case(title: str) -> str:
+    """Headline case for a provider chapter title, keeping acronyms, codes and mixed case.
+
+    A title typed in capitals ("ORDINANCE ADOPTING THE FY 2027 BUDGET") is read as shouting: each
+    word is capitalized and only :data:`COMMON_ACRONYMS` stay upper case.
+    """
+    words = clean_title(title).split()
+    letters = [c for c in "".join(words) if c.isalpha()]
+    shouting = len(letters) >= 8 and sum(c.isupper() for c in letters) / len(letters) > 0.8
+    out = []
+    for i, word in enumerate(words):
+        if any(c.isdigit() for c in word):
+            out.append(word)  # a code or number kept whole ("ZC-11-061", "SF-1", "2026-27")
+            continue
+        parts = _WORD_PARTS.split(word)
+        out.append(
+            "".join(
+                p if p in "-/" else _title_case_part(p, first=i == 0 and j == 0, shouting=shouting)
+                for j, p in enumerate(parts)
+            )
+        )
+    return " ".join(out)
+
+
+def fallback_short_title(provider_title: str) -> str:
+    """The absolute fallback short title, used only when every model failed a chapter (§14.19).
+
+    The provider's own title, title-cased; one over 45 characters is cut to 44 and ends in "…".
+    """
+    title = title_case(provider_title)
+    if len(title) > SHORT_FLAG:
+        title = title[: SHORT_FLAG - 1].rstrip(" ,;:-–—/&(") + "…"
+    return title
 
 
 def _norm(value: str) -> str:
@@ -279,6 +400,9 @@ _CLIPPED_END = re.compile(
     re.I,
 )
 _ACRONYM = re.compile(r"\b[A-Z]{2,6}s?\b")
+# Agenda PDFs use typographic hyphens and dashes (U+2010 in "Discussion and Action ‐ Truck
+# Purchase"); models quote them as "-". Mapped on both sides of this lane's evidence check only.
+_DASHES = str.maketrans({d: "-" for d in "\u2010\u2011\u2012\u2013\u2014\u2212"})
 COMMON_ACRONYMS = {
     "TX",
     "US",
@@ -350,7 +474,10 @@ def candidate_flags(
         if isinstance(start, int) and isinstance(end, int) and 1 <= start <= end <= len(lines):
             try:
                 s, e, _moved = _evidence_span(
-                    lines, line_start=start, line_end=end, evidence_quote=quote
+                    [line.translate(_DASHES) for line in lines],
+                    line_start=start,
+                    line_end=end,
+                    evidence_quote=quote.translate(_DASHES),
                 )
                 span = (s, e)
             except ValueError:
@@ -464,12 +591,15 @@ def build_title_job(
 ):
     """One request pinned to ``model``: a later model is a new recipe, never a retry of this one."""
     from citypods.chapter_artifacts import recipe_hash
+    from citypods.chapter_title_window import CONTRACT as WINDOW_CONTRACT
+    from citypods.chapter_title_window import build_messages as window_messages
+    from citypods.chapter_title_window import ensure_contract as ensure_window_contract
     from citypods.compute.base import InferenceJob
     from citypods.compute.llm import TASK_VERSIONS
     from citypods.compute.llm_policy import LLMRequestPolicy
 
-    ensure_contract()
-    messages = build_messages(
+    ensure_window_contract()
+    messages = window_messages(
         body=body, published=published, agenda_text=agenda_text, chapters=chapters, rows=rows
     )
     recipe = recipe_hash(
@@ -478,7 +608,7 @@ def build_title_job(
         episode_uid=episode_uid,
         source_hash=agenda_source_hash,
         model=model,
-        prompt_version=PROMPT_VERSION,
+        prompt_version=LANE_PROMPT_VERSION,
         pipeline_version=PIPELINE_VERSION,
         # The exact chapter text sent, so a provider title edit is a new recipe.
         messages_hash=hashlib.sha256(json.dumps(messages).encode()).hexdigest(),
@@ -488,7 +618,7 @@ def build_title_job(
         recipe_hash=recipe,
         inputs={
             "messages": messages,
-            "structured_output": CONTRACT,
+            "structured_output": WINDOW_CONTRACT,
             "max_tokens": OUTPUT_TOKENS_PER_CHAPTER * len(rows) + OUTPUT_TOKENS_PER_CHAPTER,
             "max_tokens_mode": "route_max",
             "llm_policy": LLMRequestPolicy(
@@ -505,9 +635,10 @@ def build_title_job(
 def parse_answers(output: Any) -> dict[str, dict]:
     """Per-chapter answers by id. Raises ValueError on an unparseable reply."""
     from citypods.chapter_jobs import _response_content
+    from citypods.chapter_title_window import ensure_contract as ensure_window_contract
     from citypods.compute.structured import parse_structured_json
 
-    model = ensure_contract()
+    model = ensure_window_contract()
     content = _response_content(output)
     parsed = model.model_validate(parse_structured_json(content, context="chapter titles"))
     return {c.id: c.model_dump() for c in parsed.chapters}
@@ -525,38 +656,47 @@ def finalize_titles(
 ) -> tuple[dict[str, dict], list[str], dict[str, list[str]]]:
     """Split one job's answers into accepted titles, abstentions and failures, by chapter id.
 
-    An accepted title carries its provenance. An abstention (``match: none`` that passes every
-    check) is final: no overlay, and no later model is asked. A failure goes to the next model.
+    Window-first (review/62 §14.15): each chapter's answer is checked against its own item
+    window (``window_failures``). The window fixes the item, so there is no locator cross-check,
+    and a chapter the agenda lacks is titled from its provider title rather than abstained: the
+    abstention list is always empty. A failure goes to the next model.
     """
+    from citypods.chapter_title_window import (
+        chapter_windows,
+        grounding_source,
+        served_titles,
+        window_failures,
+    )
+
+    windows = chapter_windows(agenda_text, chapters)
     accepted: dict[str, dict] = {}
-    abstained: list[str] = []
     failed: dict[str, list[str]] = {}
     for cid, index in rows:
         provider_title = str(chapters[index].get("title") or "")
         cand = answers.get(cid)
-        failures, span = runtime_failures(cand, agenda_text, provider_title)
+        window = windows[index]
+        source = grounding_source(agenda_text, window, provider_title)
+        failures = window_failures(cand, source, provider_title)
         if failures:
             failed[cid] = failures
             continue
         assert cand is not None
-        if cand.get("match") == "none":
-            abstained.append(cid)
-            continue
+        served = served_titles(cand)
+        located = window["status"] == "item"
         accepted[cid] = {
-            "standard": cand["standard_title"].strip(),
-            "short": cand["short_title"].strip(),
-            "match": cand["match"],
-            "line_start": span[0] if span else None,
-            "line_end": span[1] if span else None,
-            "evidence_quote": cand.get("evidence_quote") or "",
+            "standard": served["standard_title"],
+            "short": served["short_title"],
+            "match": "item" if located else "absent",
+            "line_start": window["start"] if located else None,
+            "line_end": window["end"] if located else None,
             "provider_title": clean_title(provider_title),
             "model": model,
             "route_id": route_id,
             "recipe": recipe,
-            "prompt_version": PROMPT_VERSION,
+            "prompt_version": LANE_PROMPT_VERSION,
             "pipeline_version": PIPELINE_VERSION,
         }
-    return accepted, abstained, failed
+    return accepted, [], failed
 
 
 def current_state(ep: Any) -> Mapping[str, Any]:
