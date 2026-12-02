@@ -8,8 +8,8 @@ source:
     - "Public Facility Corporation Special Called Meeting"
     - "Public Facility Corporation Special Meeting"
 lifecycle:
-  status: retired
-  reason: "superseded by dallas-tx-dallas-public-facility-corporation; Swagit retitled this body to 'Dallas Public Facility Corporation' in 2026-02"
+  status: dormant
+  reason: "duplicate title variant of dallas-tx-dallas-public-facility-corporation; Swagit stopped carrying this body's recordings after 2026-04-28"
   evidence_url: https://dallaspfc.com/meeting-agendas/
 podcast_title: "Dallas: Public Facility Corporation Meeting"
 podcast_author: "City of Dallas, TX"
