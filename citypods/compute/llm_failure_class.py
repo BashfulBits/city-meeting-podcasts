@@ -132,8 +132,10 @@ def _looks_like_size_refusal(msg: str) -> bool:
 
 def _prompt_ceiling(route: Any) -> int:
     """The learned per-request cap, in RAW input-estimate units (0 = none learned)."""
-    value = route.get("prompt_cap_estimate") if isinstance(route, dict) else getattr(
-        route, "prompt_cap_estimate", None
+    value = (
+        route.get("prompt_cap_estimate")
+        if isinstance(route, dict)
+        else getattr(route, "prompt_cap_estimate", None)
     )
     try:
         return int(value or 0)
