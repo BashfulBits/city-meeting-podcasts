@@ -25,11 +25,17 @@ from citypods.chapter_titles import _evidence_comparison_text, _evidence_span
 CONTRACT = "provider-chapter-titles"
 TASK = "chapter-title"
 PURPOSE = "chapter-titles"
+# The meeting-level prompt (variant d). Since review/62 §14.15 only the eval harness sends it.
 PROMPT_VERSION = "titles-v1"
+# What the lane sends (review/62 §14.15): the item-window prompt of ``chapter_title_window``.
+# Part of the state identity and every recipe: changing it re-titles the catalog.
+LANE_PROMPT_VERSION = "window-v1"
 # Validation and state handling. Part of every recipe: changing it re-titles the catalog.
-# 2 (review/62 §14.5): dash variants compare equal in the evidence check. Never ran in production.
-PIPELINE_VERSION = "2"
-# The eval called with at most 10 chapters of one meeting per request (review/62 §3), so
+# 2 (review/62 §14.5): dash variants compare equal in the evidence check.
+# 3 (review/62 §14.15): window-first. The lane asks for titles of a deterministic item window and
+# checks them with ``window_failures``; there are no abstentions. Neither 2 nor 3 ran in production.
+PIPELINE_VERSION = "3"
+# The eval called with at most 10 chapters of one meeting per request (review/62 §3, §14.13), so
 # production stays inside the measured regime. A longer meeting takes several jobs.
 CHAPTERS_PER_JOB = 10
 # The Worker sends the chosen route's output limit; this is the scheduling reservation.
@@ -525,12 +531,15 @@ def build_title_job(
 ):
     """One request pinned to ``model``: a later model is a new recipe, never a retry of this one."""
     from citypods.chapter_artifacts import recipe_hash
+    from citypods.chapter_title_window import CONTRACT as WINDOW_CONTRACT
+    from citypods.chapter_title_window import build_messages as window_messages
+    from citypods.chapter_title_window import ensure_contract as ensure_window_contract
     from citypods.compute.base import InferenceJob
     from citypods.compute.llm import TASK_VERSIONS
     from citypods.compute.llm_policy import LLMRequestPolicy
 
-    ensure_contract()
-    messages = build_messages(
+    ensure_window_contract()
+    messages = window_messages(
         body=body, published=published, agenda_text=agenda_text, chapters=chapters, rows=rows
     )
     recipe = recipe_hash(
@@ -539,7 +548,7 @@ def build_title_job(
         episode_uid=episode_uid,
         source_hash=agenda_source_hash,
         model=model,
-        prompt_version=PROMPT_VERSION,
+        prompt_version=LANE_PROMPT_VERSION,
         pipeline_version=PIPELINE_VERSION,
         # The exact chapter text sent, so a provider title edit is a new recipe.
         messages_hash=hashlib.sha256(json.dumps(messages).encode()).hexdigest(),
@@ -549,7 +558,7 @@ def build_title_job(
         recipe_hash=recipe,
         inputs={
             "messages": messages,
-            "structured_output": CONTRACT,
+            "structured_output": WINDOW_CONTRACT,
             "max_tokens": OUTPUT_TOKENS_PER_CHAPTER * len(rows) + OUTPUT_TOKENS_PER_CHAPTER,
             "max_tokens_mode": "route_max",
             "llm_policy": LLMRequestPolicy(
@@ -566,9 +575,10 @@ def build_title_job(
 def parse_answers(output: Any) -> dict[str, dict]:
     """Per-chapter answers by id. Raises ValueError on an unparseable reply."""
     from citypods.chapter_jobs import _response_content
+    from citypods.chapter_title_window import ensure_contract as ensure_window_contract
     from citypods.compute.structured import parse_structured_json
 
-    model = ensure_contract()
+    model = ensure_window_contract()
     content = _response_content(output)
     parsed = model.model_validate(parse_structured_json(content, context="chapter titles"))
     return {c.id: c.model_dump() for c in parsed.chapters}
@@ -586,38 +596,47 @@ def finalize_titles(
 ) -> tuple[dict[str, dict], list[str], dict[str, list[str]]]:
     """Split one job's answers into accepted titles, abstentions and failures, by chapter id.
 
-    An accepted title carries its provenance. An abstention (``match: none`` that passes every
-    check) is final: no overlay, and no later model is asked. A failure goes to the next model.
+    Window-first (review/62 §14.15): each chapter's answer is checked against its own item
+    window (``window_failures``). The window fixes the item, so there is no locator cross-check,
+    and a chapter the agenda lacks is titled from its provider title rather than abstained: the
+    abstention list is always empty. A failure goes to the next model.
     """
+    from citypods.chapter_title_window import (
+        chapter_windows,
+        grounding_source,
+        served_titles,
+        window_failures,
+    )
+
+    windows = chapter_windows(agenda_text, chapters)
     accepted: dict[str, dict] = {}
-    abstained: list[str] = []
     failed: dict[str, list[str]] = {}
     for cid, index in rows:
         provider_title = str(chapters[index].get("title") or "")
         cand = answers.get(cid)
-        failures, span = runtime_failures(cand, agenda_text, provider_title)
+        window = windows[index]
+        source = grounding_source(agenda_text, window, provider_title)
+        failures = window_failures(cand, source, provider_title)
         if failures:
             failed[cid] = failures
             continue
         assert cand is not None
-        if cand.get("match") == "none":
-            abstained.append(cid)
-            continue
+        served = served_titles(cand)
+        located = window["status"] == "item"
         accepted[cid] = {
-            "standard": cand["standard_title"].strip(),
-            "short": cand["short_title"].strip(),
-            "match": cand["match"],
-            "line_start": span[0] if span else None,
-            "line_end": span[1] if span else None,
-            "evidence_quote": cand.get("evidence_quote") or "",
+            "standard": served["standard_title"],
+            "short": served["short_title"],
+            "match": "item" if located else "absent",
+            "line_start": window["start"] if located else None,
+            "line_end": window["end"] if located else None,
             "provider_title": clean_title(provider_title),
             "model": model,
             "route_id": route_id,
             "recipe": recipe,
-            "prompt_version": PROMPT_VERSION,
+            "prompt_version": LANE_PROMPT_VERSION,
             "pipeline_version": PIPELINE_VERSION,
         }
-    return accepted, abstained, failed
+    return accepted, [], failed
 
 
 def current_state(ep: Any) -> Mapping[str, Any]:

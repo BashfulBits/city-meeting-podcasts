@@ -1519,3 +1519,44 @@ chain's 4.784, with 0 wrong items and 0 provider titles either way (§14.13).
    keeps v2c's titles where they lead.
 
 The sealed test run is still unspent and would follow the choice.
+
+### 14.15 Window-first lane (2026-12-02)
+
+**Decided (maintainer, 2026-12-02): the lane is window-first.** Every chapter goes to GLM window,
+and the chapters it fails go to Nemotron window. There is no meeting-level stage.
+
+**Why.** It needs fewer calls once a meeting's chapters share one call. Each stage makes one call
+per meeting (up to `CHAPTERS_PER_JOB` = 10 chapters), and a later stage is called only for that
+meeting's failed chapters. On dev (22 meetings, 148 chapters):
+
+| Chain | Calls by stage | Total | Per meeting |
+|---|---|---|---|
+| **GLM window → Nemotron window** | 22 + 1 | **23** | 1.05 |
+| GLM v2c → Nemotron v2c → GLM window → Nemotron window | 22 + 6 + 3 + 0 | 31 | 1.41 |
+
+The first stage also costs about a third of the tokens: about 43k for GLM window against 118k
+for GLM v2c on dev, prompt and completion together. Quality is a tie on the title an app shows
+(r4, §14.14), and the window tier cannot title a wrong item.
+
+**What changed in the lane.**
+
+- `build_title_job` sends the window prompt (`chapter_title_window.build_messages`, contract
+  `chapter-title-window`). It sends each chapter's item window and its neighbours' provider titles,
+  never the whole agenda.
+- `finalize_titles` checks each answer with `window_failures` against the window, its section
+  heading and the provider title. There is no locator cross-check and no abstention.
+  - A located chapter is stored with `match: item` and the window's lines.
+  - A chapter the agenda lacks is stored with `match: absent`, titled from its provider title.
+- The state identity and every recipe carry `LANE_PROMPT_VERSION = "window-v1"`.
+  `PIPELINE_VERSION` is now 3. Neither version ran in production, and the flags stay off.
+- `PROMPT_VERSION` (`titles-v1`) and the meeting-level prompts, checks and `runtime_failures` stay
+  in `provider_chapter_titles.py` for the eval harness. The lane no longer uses them.
+- The lane's `models` are unchanged: GLM 5.3 flash (`low`), then Nemotron 3.5 Super VL.
+
+`CHAPTERS_PER_JOB` stays at 10 because the window runs never sent more (§14.13). Raising it would
+cut calls further for long meetings, but that is not measured.
+
+**Still open.**
+
+- The sealed test run, now of the window-first chain.
+- Which other free models to measure on the window prompt (below).

@@ -70,7 +70,8 @@ RIGHT = {
         "standard_title": "Adjournment",
     },
 }
-# Cites the wrong agenda line: every mechanical check passes, only the locator catches it.
+# Another item's titles: the window check rejects "100 Oak Street" for Item 2's window, which
+# names no such address (window-first, review/62 §14.15).
 WRONG_ITEM = dict(RIGHT["Item 3"])
 
 
@@ -226,10 +227,53 @@ def test_model_failure_classification():
 
 
 def test_production_prompt_is_the_frozen_eval_prompt():
+    from citypods import chapter_title_window as window
     from scripts import eval_chapter_titles
 
     assert eval_chapter_titles.SYSTEM_PROMPT is pct.SYSTEM_PROMPT
     assert pct.PROMPT_VERSION == "titles-v1"
+    # The lane is window-first (review/62 §14.15): it sends the measured window-v1 prompt.
+    assert pct.LANE_PROMPT_VERSION == window.WINDOW_PROMPT_VERSION == "window-v1"
+    assert eval_chapter_titles.PROMPTS["window-v1"] is window.WINDOW_PROMPT
+
+
+def test_the_lane_sends_item_windows_and_never_the_whole_agenda():
+    ep = _episode()
+    chapters = episode_served_chapters(ep, with_source_index=True)
+    rows = list(zip(_ids(ep), range(3), strict=True))[:1]
+    job = pct.build_title_job(
+        episode_uid="ep-1",
+        body="City Council",
+        published="2026-08-01",
+        agenda_text=AGENDA,
+        agenda_source_hash="h",
+        chapters=chapters,
+        rows=rows,
+        model="model-a",
+    )
+    from citypods.chapter_title_window import CONTRACT, WINDOW_PROMPT
+
+    assert job.inputs["structured_output"] == CONTRACT
+    assert job.inputs["messages"][0]["content"] == WINDOW_PROMPT
+    user = job.inputs["messages"][1]["content"]
+    assert "Acme Paving" in user and "100 Oak Street" not in user
+
+
+def test_a_chapter_the_agenda_lacks_is_titled_not_abstained():
+    ep = _episode()
+    chapters = [*episode_served_chapters(ep, with_source_index=True), {"title": "Addendum Item 16"}]
+    accepted, abstained, failed = pct.finalize_titles(
+        {"x": {"short_title": "Addendum Item 16", "standard_title": "Addendum Item 16"}},
+        agenda_text=AGENDA,
+        chapters=chapters,
+        rows=[("x", 3)],
+        model="model-a",
+        route_id=None,
+        recipe="r",
+    )
+    assert abstained == [] and failed == {}
+    assert accepted["x"]["match"] == "absent" and accepted["x"]["short"] == "Addendum Item 16"
+    assert accepted["x"]["prompt_version"] == "window-v1"
 
 
 def test_recipe_is_pinned_to_the_model_and_the_chapter_text():
@@ -289,7 +333,7 @@ def test_a_failed_chapter_goes_to_the_next_model(tmp_path, monkeypatch, chain):
     assert fake.calls == [("model-a", ids)]
     state = ep.provider_chapter_titles
     assert set(state["titles"]) == {ids[1]}
-    assert state["failures"][ids[0]] == [{"model": "model-a", "reasons": ["locator_disagrees"]}]
+    assert state["failures"][ids[0]] == [{"model": "model-a", "reasons": ["ungrounded"]}]
     assert state["failures"][ids[2]] == [{"model": "model-a", "reasons": ["missing"]}]
     assert state["status"] == "pending" and state["provider_fallbacks"] == []
     assert episode_needs_chapter_titles(ep)

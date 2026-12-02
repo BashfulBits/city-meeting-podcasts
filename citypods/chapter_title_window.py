@@ -1,4 +1,4 @@
-"""Item-window fallback: the last LLM tier for provider-chapter titles (GH#2859, review/62 §14.13).
+"""Item-window titles, the lane's prompt for provider chapters (GH#2859, review/62 §14.13, §14.15).
 
 The meeting-level stages (variant d) ask a model to find each chapter's agenda line, quote it and
 title it. Almost every chapter they cannot finish fails on the finding and quoting, not on the
@@ -17,7 +17,9 @@ title. This tier removes that part of the task:
    off, no outcome the text does not state, and every distinctive word found in the window or
    the provider title.
 
-Nothing here calls a model or reads configuration; the lane does not use it yet.
+Nothing here calls a model or reads configuration. Since review/62 §14.15 the lane is window-first:
+``provider_chapter_titles.build_title_job`` sends this prompt and ``finalize_titles`` applies
+``window_failures``.
 """
 
 from __future__ import annotations

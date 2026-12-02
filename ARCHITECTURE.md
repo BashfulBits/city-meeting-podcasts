@@ -2545,9 +2545,13 @@ precision; independent review is required before activation. No pipeline backfil
 
 Agenda-grounded titles for provider chapters (review/62 §12.2) are written by the `chapter-titles`
 lane (`ProviderChapterTitlesStage`, `citypods/provider_chapter_titles.py`) into their own lane-owned
-block, `ep.provider_chapter_titles`, keyed by `chapter_id`. Each job is pinned to one model, and a
-chapter that fails validation or the deterministic locator item check is sent to the next model
-of the lane's ordered `models`. It keeps its provider title only when every model has failed it.
+block, `ep.provider_chapter_titles`, keyed by `chapter_id`. The lane is window-first (review/62
+§14.15): code cuts each chapter's own agenda item text (`citypods/chapter_title_window.py`), and
+the model only titles that text. It never searches the agenda, so it cannot pick the wrong item; a
+chapter the agenda lacks is titled from its provider title. Each job is pinned to one model, and a
+chapter whose answer fails the window checks (short title over 45 characters, clipped, an invented
+outcome, or a name or number not in the item text) is sent to the next model of the lane's
+ordered `models`. It keeps its provider title only when every model has failed it.
 Generation is behind `provider_chapter_titles_enabled`, which defaults off. Serving is behind the
 same `reference_chapter_overlays_enabled` flag, and a validated standard title takes precedence
 over the reference overlay. Audio embeds provider titles only.
