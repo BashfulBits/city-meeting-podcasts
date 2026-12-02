@@ -817,7 +817,7 @@ hoped to work once shows are in the Apple Podcasts directory.**
 8. **Audit comparison rule.** An art-only entry is a CHAP frame with no TIT2 that is absent from the
    top-level CTOC. It is matched by start time to a JSON `"toc": false` entry, and its expected JSON
    title is the title of the preceding titled chapter (the parent). Titled chapters compare title,
-   start and image; art-only entries compare start, image and the parent-title rule.
+   start and image; art-only entries compare start, image and the parent-title rule (as amended by §13.4: `<parent title> - s<n>`).
 
 ### 13.2 Minimal-JSON test result (2026-12-01)
 
@@ -869,8 +869,8 @@ The C1 layout is the one Overcast's own encoder, Forecast, writes.
    Android drops them, Pocket Casts iOS ignores their images, and Apple's handling is undocumented.
    A per-feed opt-in may add them later, only after a catalog-listed show proves Apple uses them.
 3. **Episode description timestamps** from the same chapter list (start at 00:00:00, at least
-   three). They are the only chapter source Spotify documents, and Apple and Podcast Republic also
-   read them.
+   three), for the agenda chapters only; slide entries never appear there. They are the only
+   chapter source Spotify documents, and Apple and Podcast Republic also read them.
 4. **One renderer** writes all three from one chapter list (§13 requirement 1); the sync audit
    (§13 requirement 6, §13.1 items 7–8) compares ID3, JSON and description.
 5. **Titles.** Chapters (ID3, JSON, description) use the short title, at most 45 characters (Apple's
@@ -930,9 +930,13 @@ limit as §13.1; nothing tested changes that.
 
 **Layout (amends §13.3 item 1).** Agenda chapters span to the next agenda chapter's start (the last
 to the end of the audio). Slide entries are nested inside them, outside the CTOC, each ending at
-the next slide change or the parent's end. Slide entries **repeat the parent chapter's title (C4)**:
-it costs nothing on iOS (C3 and C4 behave the same), and in Pocket Casts Android and AntennaPod,
-which ignore the CTOC (§13.3), they show as readable repeats instead of blank or numbered entries.
-The C2 check in §13.3's remaining checks and order is done. The sync audit (§13.1 item 8) compares
-slide entries by start time, image and the parent-title rule, and also checks that each agenda
-chapter's end equals the next agenda chapter's start.
+the next slide change or the parent's end. Slide entries are titled
+**`<parent title> - s<n>`** (maintainer decision, 2026-12-02), where `n` counts the slides within
+that agenda chapter and starts at 2, because the agenda chapter's own entry carries its first slide
+(so a chapter with ten slides has entries `- s2` to `- s10`). Titles on slide entries cost nothing
+on iOS (C3 and C4 behave the same); they are only seen in players that ignore the CTOC, such as
+Pocket Casts Android and AntennaPod (§13.3), where they read as numbered slides of the right agenda
+item instead of blank or index-numbered entries. The 45-character limit applies to the agenda title;
+the suffix may run past it. The C2 check in §13.3's remaining checks and order is done. The sync
+audit (§13.1 item 8) compares slide entries by start time, image and this title rule, and also
+checks that each agenda chapter's end equals the next agenda chapter's start.
