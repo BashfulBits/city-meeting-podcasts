@@ -653,8 +653,13 @@ def finalize_titles(
     model: str,
     route_id: str | None,
     recipe: str,
+    grounding: dict[str, dict] | None = None,
 ) -> tuple[dict[str, dict], list[str], dict[str, list[str]]]:
     """Split one job's answers into accepted titles, abstentions and failures, by chapter id.
+
+    ``grounding``, when given, is filled with the shadow Title Case decision for each chapter
+    rejected only as ``ungrounded`` (``grounding_shadow``, review/62 §14.20); it never changes
+    what is accepted.
 
     Window-first (review/62 §14.15): each chapter's answer is checked against its own item
     window (``window_failures``). The window fixes the item, so there is no locator cross-check,
@@ -663,6 +668,7 @@ def finalize_titles(
     """
     from citypods.chapter_title_window import (
         chapter_windows,
+        grounding_shadow,
         grounding_source,
         served_titles,
         window_failures,
@@ -679,6 +685,10 @@ def finalize_titles(
         failures = window_failures(cand, source, provider_title)
         if failures:
             failed[cid] = failures
+            if grounding is not None and failures == ["ungrounded"] and cand is not None:
+                shadow = grounding_shadow(cand, source, provider_title)
+                if shadow is not None:
+                    grounding[cid] = shadow
             continue
         assert cand is not None
         served = served_titles(cand)

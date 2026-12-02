@@ -5,6 +5,8 @@ from citypods.chapter_title_window import (
     absent_ungrounded,
     build_messages,
     chapter_windows,
+    grounding_shadow,
+    is_title_case,
     item_window,
     served_titles,
     ungrounded_terms,
@@ -177,3 +179,37 @@ def test_a_short_numbered_item_stops_at_its_next_sibling():
     assert item_window(lines, 1) == (1, 1)
     lines = ["A. CONSENT AGENDA", "1. Minutes", "2. Contract", "B. REGULAR AGENDA"]
     assert item_window(lines, 1) == (1, 3)
+
+
+def test_title_case_rule_reads_lone_capitalised_words_as_descriptive():
+    # review/62 §14.20 (shadow only): Title Case answers are rejected for descriptive words.
+    src = "Waiver of External Funding Application Policies - Sasha Kane, FY 2013 program"
+    title = "FY 2013 Program and External Funding Application Policy Waiver"
+    assert is_title_case(title) and not is_title_case("Waiver of the funding policy")
+    # "Policy" is not "Policies" to the stem check: the false rejection seen on MiniMax (§14.19).
+    assert ungrounded_terms(title, src) == ["Policy"]
+    assert ungrounded_terms(title, src, title_case_lenient=True) == []
+    # Numbers, acronyms and street names are still held to the source.
+    assert ungrounded_terms("FY2026 External Funding Waiver", src, title_case_lenient=True) == [
+        "FY2026"
+    ]
+    assert ungrounded_terms(
+        "Funding Waiver for Maple Street Project", src, title_case_lenient=True
+    ) == ["Maple"]
+    # A sentence-case title is unaffected: there a capital still marks a name.
+    assert ungrounded_terms("Funding waiver for Rules", src, title_case_lenient=True) == ["Rules"]
+
+
+def test_grounding_shadow_is_recorded_only_for_grounding_only_rejections():
+    src = "Waiver of External Funding Application Policies"
+    cand = {
+        "short_title": "Funding Rules Waiver",
+        "standard_title": "External Funding Rules Waiver",
+    }
+    shadow = grounding_shadow(cand, src, "Item 4")
+    assert shadow is not None and shadow["terms"] == ["Rules"]
+    assert shadow["title_case_accepts"] is True and shadow["still_ungrounded"] == []
+    assert shadow["provider_title"] == "Item 4" and shadow["source_excerpt"].startswith("Waiver")
+    long = {**cand, "short_title": "x" * (SHORT_HARD + 1)}
+    assert grounding_shadow(long, src, "Item 4") is None  # other failures too
+    assert grounding_shadow(cand, "Item 4", "Item 4") is None  # no agenda text

@@ -10322,6 +10322,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 failure = ["unexpected-result"]
             index_of = {cid: index for index, cid in enumerate(ids)}
             rows = [(cid, index_of[cid]) for cid in group["ids"] if cid in index_of]
+            grounding: dict[str, dict] = {}
             if failure is None:
                 accepted, abstained, failed = finalize_titles(
                     answers,
@@ -10331,6 +10332,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     model=model,
                     route_id=getattr(result, "route_id", None),
                     recipe=group["recipe"],
+                    grounding=grounding,
                 )
             else:
                 accepted, abstained, failed = {}, [], {cid: failure for cid, _ in rows}
@@ -10338,7 +10340,16 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             state["abstained"] = sorted({*(state.get("abstained") or ()), *abstained})
             failures = state.setdefault("failures", {})
             for cid, reasons in failed.items():
-                failures.setdefault(cid, []).append({"model": model, "reasons": reasons})
+                attempt: dict[str, Any] = {"model": model, "reasons": reasons}
+                if cid in grounding:
+                    # Shadow only (review/62 §14.20): read by the grounding monitor.
+                    attempt["grounding"] = grounding[cid]
+                    stats.quality(
+                        "shadow:title-case-accepts"
+                        if grounding[cid]["title_case_accepts"]
+                        else "shadow:title-case-rejects"
+                    )
+                failures.setdefault(cid, []).append(attempt)
             for reason in sorted({r for reasons in failed.values() for r in reasons}):
                 stats.quality(f"rejected:{reason}")
             stats.quality("accepted", len(accepted))

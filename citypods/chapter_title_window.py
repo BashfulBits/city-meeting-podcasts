@@ -507,17 +507,41 @@ def _opens_a_name(title: str, tokens: Sequence[str]) -> bool:
     return nxt.lower() in _PLACE_WORDS or (nxt[0].isupper() and not nxt.isupper())
 
 
-def ungrounded_terms(title: str, source: str) -> list[str]:
+def is_title_case(title: str) -> bool:
+    """Most content words are capitalised ("Waiver of Funding Application Policy"), so a capital
+    letter says nothing about whether a word is a name."""
+    words = [w for w in _TOKEN.findall(title.replace("-", " ")) if w.isalpha()]
+    content = [w for w in words if w.lower() not in _FUNCTION_WORDS and not w.isupper()]
+    return len(content) >= 3 and sum(w[0].isupper() for w in content) >= 0.75 * len(content)
+
+
+def _in_place_name(tokens: Sequence[str], i: int) -> bool:
+    """``tokens[i]`` is part of a run of capitalised words ending in a place word ("Crown Valley
+    Boulevard", "Maple Street")."""
+    for j in range(i, min(len(tokens), i + 4)):
+        word = tokens[j].strip("'.-&")
+        if not word:
+            return False
+        if j > i and word.lower() in _PLACE_WORDS:
+            return True
+        if not word[0].isupper():
+            return False
+    return False
+
+
+def ungrounded_terms(title: str, source: str, *, title_case_lenient: bool = False) -> list[str]:
     """Facts in ``title`` that ``source`` does not support: numbers, and capitalised words (in a
     sentence-case title, names of people, places and projects). The first word is held to the
     source only when it opens a name ("Maple Street resurfacing"); a lone capitalised first word
-    ("Rezoning ...") reads as sentence case.
+    ("Rezoning ...") reads as sentence case. ``title_case_lenient`` is the shadow rule measured
+    by :func:`grounding_shadow`, not applied to served titles.
 
     Plain descriptive words ("rezoning", "tribute") are the model's own wording and pass: the
     window fixes the item, so the remaining risk is an invented name or number.
     """
     src = _Source(source)
     have, digits = src.have, src.digits
+    lenient = title_case_lenient and is_title_case(title)
     out = []
     tokens = _TOKEN.findall(title.replace("-", " "))
     for i, raw in enumerate(tokens):
@@ -541,6 +565,10 @@ def ungrounded_terms(title: str, source: str) -> list[str]:
         name_like = (
             token[0].isupper() and not token.isupper() and (i > 0 or _opens_a_name(title, tokens))
         )
+        if name_like and lenient and not _in_place_name(tokens, i):
+            # Shadow rule (review/62 §14.20): in a Title Case title a lone capitalised word is
+            # read as a descriptive word; numbers, acronyms and street names are still checked.
+            name_like = False
         acronym = token.isupper() and len(token) > 1 and token.isalpha()
         if not (numeric or name_like or acronym):
             continue
@@ -606,6 +634,43 @@ def window_failures(
     if check(short, source) or check(standard, source):
         failures.append("ungrounded")
     return failures
+
+
+SHADOW_EXCERPT_CHARS = 300
+
+
+def grounding_shadow(
+    cand: Mapping[str, Any], window_text: str, provider_title: str
+) -> dict[str, Any] | None:
+    """For an answer rejected only as ``ungrounded`` against an agenda window, what the shadow
+    Title Case rule (review/62 §14.20) would decide, with what is needed to review it by hand.
+
+    Recorded with the rejection; served titles never use it. None when it does not apply (other
+    failures too, or no agenda window).
+    """
+    if window_failures(cand, window_text, provider_title) != ["ungrounded"]:
+        return None
+    if not window_text.replace(clean_title(provider_title), "").strip():
+        return None  # no agenda text: the provider-title check, which the rule does not change
+    source = f"{window_text}\n{clean_title(provider_title)}"
+    short = (cand.get("short_title") or "").strip()
+    standard = (cand.get("standard_title") or "").strip()
+    terms = sorted({*ungrounded_terms(short, source), *ungrounded_terms(standard, source)})
+    still = sorted(
+        {
+            *ungrounded_terms(short, source, title_case_lenient=True),
+            *ungrounded_terms(standard, source, title_case_lenient=True),
+        }
+    )
+    return {
+        "provider_title": clean_title(provider_title),
+        "short": short,
+        "standard": standard,
+        "terms": terms,
+        "title_case_accepts": not still,
+        "still_ungrounded": still,
+        "source_excerpt": " ".join(window_text.split())[:SHADOW_EXCERPT_CHARS],
+    }
 
 
 def served_titles(cand: Mapping[str, Any]) -> dict[str, str]:

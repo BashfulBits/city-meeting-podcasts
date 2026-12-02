@@ -2553,7 +2553,13 @@ chapter the agenda lacks is titled from its provider title. Each job is pinned t
 chapter whose answer fails the window checks (short title over 45 characters, clipped, an invented
 outcome, or a name or number not in the item text) is sent to the next model of the lane's
 ordered `models`. It keeps its provider title only when every model has failed it.
-Generation is behind `provider_chapter_titles_enabled`, which defaults off. Serving is behind the
+Generation is behind `provider_chapter_titles_enabled`, on since 2026-12-02: the
+`chapter-titles` workflow runs on odd UTC hours, fired by the dispatch Worker's producer trigger
+with a GitHub schedule fallback. A rejection for grounding alone also records, in shadow, what a
+Title Case rule would decide (review/62 §14.20; `failures[cid][i].grounding`); served titles never
+use it. After each run the workflow's `grounding-issue` job keeps one rolling GitHub issue with the
+counts, examples and a recommendation (`citypods/chapter_title_grounding.py`); the title job
+itself keeps read-only permissions. Serving is behind the
 same `reference_chapter_overlays_enabled` flag, and a validated standard title takes precedence
 over the reference overlay. The M4A embeds provider titles only.
 
