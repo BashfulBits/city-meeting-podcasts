@@ -8,7 +8,10 @@ between runs beyond what the registry itself already holds. Also prunes registry
 their TTL, so a caller whose own identity changes run to run (e.g. city discovery's recipe_hash,
 which depends on that run's search results) doesn't leave orphaned records behind forever. The
 ``--full-prune-only`` maintenance mode performs a less-frequent full-registry TTL pass so terminal
-records that no longer have pending index pointers are eventually collected too.
+records that no longer have pending index pointers are eventually collected too. The
+``--purge-purpose`` maintenance mode deletes one purpose's records that never reached a Worker (a
+refusal only a resubmission could settle), for a producer that has changed how it builds that work
+and wants it planned again; it is a dry run unless ``--purge-apply`` is given.
 
 Scheduled hourly with a 45-minute job budget (see the workflow this script backs).
 A normal run is an observation and bounded-retry pass, not a multi-hour drain:
@@ -50,6 +53,7 @@ from citypods.compute.llm_deferred import (
     needs_moments_replan,
     prune_expired_deferred_snapshot,
     prune_expired_failure_markers,
+    purge_unsubmitted_deferred,
     record_schema_correction,
     refresh_pending_pointers,
     repair_deferred_index,
@@ -292,6 +296,20 @@ def main(argv: list[str] | None = None) -> int:
         help="List the full canonical registry and prune expired records without reconciling jobs.",
     )
     parser.add_argument(
+        "--purge-purpose",
+        metavar="PURPOSE",
+        help=(
+            "Delete this purpose's pending records that never reached a Worker (a refusal only "
+            "a resubmission could settle), so the producer re-plans that work in its current "
+            "shape. Dry run unless --purge-apply is also given."
+        ),
+    )
+    parser.add_argument(
+        "--purge-apply",
+        action="store_true",
+        help="Actually delete what --purge-purpose matched (without it, only counts are printed).",
+    )
+    parser.add_argument(
         "--pending-audit-limit",
         type=int,
         default=1000,
@@ -302,6 +320,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--pending-audit-limit must be between 1 and 20000")
     if args.repair_index and args.full_prune_only:
         parser.error("--repair-index and --full-prune-only are mutually exclusive")
+    if args.purge_apply and not args.purge_purpose:
+        parser.error("--purge-apply needs --purge-purpose")
+    if args.purge_purpose and (args.repair_index or args.full_prune_only):
+        parser.error("--purge-purpose cannot be combined with --repair-index/--full-prune-only")
 
     site_config = load_site_config(args.site_config)
     storage = make_storage(site_config, "", Path(args.output_dir))
@@ -309,6 +331,24 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "llm-deferred-sweep: no CAS-capable storage configured, nothing to do",
             file=sys.stderr,
+        )
+        return 0
+
+    if args.purge_purpose:
+        summary = purge_unsubmitted_deferred(
+            storage, args.purge_purpose, dry_run=not args.purge_apply
+        )
+        print(
+            json.dumps(
+                {
+                    "event": "llm_deferred_purge",
+                    "purpose": args.purge_purpose,
+                    "applied": bool(args.purge_apply),
+                    **summary,
+                },
+                sort_keys=True,
+            ),
+            flush=True,
         )
         return 0
 

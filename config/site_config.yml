@@ -29,8 +29,10 @@ generated_chapters_enabled: false
 # (b)): titles are generated and stored, served nowhere until those flags are on.
 provider_chapter_titles_enabled: true
 # review/62 §14.21: pack several meetings' new title jobs into one request (about 4x fewer jobs on
-# the eval set) instead of one job per meeting. Default off until the first production day is read.
-provider_chapter_titles_bundle_meetings: false
+# the eval set) instead of one job per meeting. On since 2026-12-03: the lane's queue refills from
+# single-meeting deferred records after the over-dispatch burst of 2026-12-02, and a bundled job is
+# about a quarter of the ingress cost of one job per meeting.
+provider_chapter_titles_bundle_meetings: true
 # review/62 §13.5 (GH#2859): the one chapter renderer. When true, the audio lane transcodes each
 # episode whose title lane has FINISHED to an MP3 with ID3 chapters (C4 layout); a chapter every
 # model failed uses its provider title, title-cased and cut to 45 chars (review/62 §14.19).
@@ -234,6 +236,14 @@ llm_lanes:
     # a meeting takes ceil(chapters / 10) jobs, 2.23 on the eval's 35 provider-chapter meetings,
     # plus about one more round for the chapters a first model fails (agent estimate).
     reservation_ratio: 25
+    # 2026-12-03: one run may plan at most a day of this lane's reserved jobs (701 = its 2,804
+    # reserved write units / 4 per job). A manual catalogue-wide run on 2026-12-02 planned 6,280
+    # jobs (42 sources, 10,753 candidate episodes) in 37 minutes; the queue took 1,415 and the
+    # other 4,865 became purpose_queue_full refusals that stayed in the deferred registry. This is
+    # a deliberate, lane-scoped exception to review/58 §12.1 (no client-side per-pass counter):
+    # sized to the lane's own reservation, not unbounded, and only the title lane needs it because
+    # its per-meeting recipe is cheap enough to plan the whole catalogue at once.
+    max_dispatches_per_run: 701
   topic-tags:tagger:
     telemetry: {producer: tags, unit: episode, completion: consumed, scope: retained_catalog}
     # Primary recipe route is Gemini 3.5 Flash Lite (AA 11.7, 1000/day, unshared quota).

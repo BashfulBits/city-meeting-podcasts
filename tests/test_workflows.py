@@ -1637,12 +1637,18 @@ def test_deferred_full_prune_workflow_runs_weekly_and_is_main_only():
     assert schedules == [{"cron": "14 4 * * 0"}]
     assert job["if"] == "github.ref == 'refs/heads/main'"
     assert job["timeout-minutes"] == 180
-    step = next(
-        item for item in job["steps"] if item.get("name") == "Prune expired deferred records"
-    )
+    step = next(item for item in job["steps"] if "purge" in item.get("name", "").lower())
     assert step["timeout-minutes"] == 165
     assert "--full-prune-only" in step["run"]
     assert "--run-time-budget-minutes 120" in step["run"]
+    # The one-purpose purge is opt-in per dispatch and dry unless purge_apply is ticked: it deletes
+    # pending records that no Worker owns, which is not something a scheduled run may do.
+    inputs = _on(wf)["workflow_dispatch"]["inputs"]
+    assert inputs["purge_purpose"]["default"] == ""
+    assert inputs["purge_apply"]["default"] is False
+    assert step["env"]["PURGE_PURPOSE"] == "${{ inputs.purge_purpose }}"
+    assert step["env"]["PURGE_APPLY"] == "${{ inputs.purge_apply }}"
+    assert "--purge-apply" in step["run"]
 
 
 def test_provider_catalog_reconcile_is_issue_only_paused_and_keyed_from_config():
