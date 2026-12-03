@@ -2000,3 +2000,22 @@ repeated by the loop.
 **Residual.** A completed job whose state was never saved (the roughly 450 from the killed runs)
 is only found when its meeting is prepared, so the first run still prepares the newest meetings
 before the cap is spent. Normalising once per agenda (the regex share) is not done.
+
+### 14.24 Step (e) readiness: MP3 orphan GC, ID3/JSON/TOC sync audit, and `libmp3lame` checks (2026-12-03)
+
+- **Orphan GC (`scripts/gc_audio.py`).** `is_managed_artifact` now includes chaptered `.mp3`
+  keys (`...-ch<chapter_set>.mp3`) alongside `.m4a` while keeping `clips/` protected;
+  `referenced_audio_keys` (`citypods/records.py`) already keeps live `audio.embedded.key` objects
+  and their slide art.
+- **ID3-vs-JSON-vs-TOC sync audit (`citypods/embedded_chapters.py`, `citypods/audit.py`,
+  `scripts/audit_feeds.py`).** `audit_episode_sync` verifies the stored plan's structure (agenda
+  chapter boundaries, `EMBED_TITLE_LIMIT`, `<parent> - s<n>` slide titles), the rendered
+  `<podcast:chapters>` JSON (titled chapters only, no `toc: false`), the notes TOC (`>= 3`
+  entries), and the hosted MP3's ID3v2 tag (`read_id3_tag` via byte-range read: `CTOC` flags/order,
+  `CHAP` spans/titles, and `APIC` SHA-256 digest per `CHAP`). `check_embedded_chapters_sync` files
+  `embedded-chapter-sync` findings in `audit_city`/`audit_all`. Fixture tests cover distinct
+  `APIC` images per `CHAP` (§13.1 item 7) and drift detection.
+- **`libmp3lame` runtime checks.** `.github/workflows/audio.yml` (container and host fallback),
+  `.github/workflows/audio-runner-image.yml`, and `.github/workflows/ci.yml` now check
+  `ffmpeg -hide_banner -encoders | grep -q libmp3lame`. (The production audio runner image itself
+  still runs this check on its next build/run.)

@@ -69,9 +69,10 @@ jobs:
             # Published: pull it back from GHCR to prove the published tag is actually usable.
             docker pull "$IMAGE"
           fi
-          docker run --rm --entrypoint sh "$IMAGE" -c '
+          docker run --rm --entrypoint sh "$IMAGE" -ec '
             python --version
             ffmpeg -version
+            ffmpeg -hide_banner -encoders | grep -q libmp3lame
             ffprobe -version
             pdftocairo -v
             tesseract --version

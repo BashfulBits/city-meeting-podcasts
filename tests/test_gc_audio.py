@@ -13,6 +13,10 @@ from tests.conftest import write_local_backend_site_config
 def test_attribute_maps_audio_and_transcript_keys_to_city():
     mapping = {"abc123": "denton-county-tx"}
     assert gc_audio.attribute("granicus/abc123/uid1-spec.m4a", mapping) == "denton-county-tx"
+    assert (
+        gc_audio.attribute("granicus/abc123/uid1-spec-ch0123456789abcdef.mp3", mapping)
+        == "denton-county-tx"
+    )
     assert gc_audio.attribute("transcripts/abc123/uid1-spec.vtt", mapping) == "denton-county-tx"
     # A source_key with no configured city, and non-source-scoped keys.
     assert gc_audio.attribute("granicus/zzz999/uid1-spec.m4a", mapping) == "(unconfigured)"
@@ -23,7 +27,9 @@ def test_attribute_maps_audio_and_transcript_keys_to_city():
 def test_is_managed_artifact_allow_lists_audio_and_transcripts():
     # Audio: new source-key scheme and the legacy slug-keyed scheme are both ``.m4a``.
     assert gc_audio.is_managed_artifact("swagit/0134e94361a5/uid-spec.m4a")
+    assert gc_audio.is_managed_artifact("swagit/0134e94361a5/uid-spec-ch0123456789abcdef.mp3")
     assert gc_audio.is_managed_artifact("dallas-tx-city-council/1df6c281284b3ac7.m4a")
+    assert gc_audio.is_managed_artifact("dallas-tx-city-council/1df6c281284b3ac7-chabcdef.mp3")
     # Transcripts (incl. the ASR word JSON) all live under ``transcripts/``.
     assert gc_audio.is_managed_artifact("transcripts/abc123/uid-spec.vtt")
     assert gc_audio.is_managed_artifact("transcripts/abc123/uid-asr-r.words.json")
@@ -35,8 +41,12 @@ def test_is_managed_artifact_protects_infrastructure():
     assert not gc_audio.is_managed_artifact("models/faster-whisper-large-v3-turbo/config.json")
     # Durable state snapshot, soundbite clips (own policy), and any other non-artifact infra.
     assert not gc_audio.is_managed_artifact("state/sources/x/episodes.json")
+    assert not gc_audio.is_managed_artifact("state/archive/reference.mp3")
+    assert not gc_audio.is_managed_artifact("models/test/sample.mp3")
     assert not gc_audio.is_managed_artifact("clips/uid1.m4a")
+    assert not gc_audio.is_managed_artifact("clips/uid1.mp3")
     assert not gc_audio.is_managed_artifact("backups/2026-05-30.tar")
+    assert not gc_audio.is_managed_artifact("backups/2026-05-30.mp3")
 
 
 def test_summarize_groups_by_city_with_totals():
@@ -164,3 +174,44 @@ def test_apply_reaps_orphan_audio_but_never_infrastructure(tmp_path):
     assert (model / "model.bin").exists()
     assert (model / "config.json").exists()
     assert (snapshot / "episodes.json").exists()
+
+
+def test_apply_reaps_orphan_mp3_and_keeps_referenced_embedded_mp3(tmp_path):
+    out = tmp_path / "docs"
+    root = out / "audio"
+    (root / "p").mkdir(parents=True)
+    (root / "clips").mkdir(parents=True)
+    (root / "p" / "kept.m4a").write_bytes(b"1")
+    (root / "p" / "kept-ch1111.mp3").write_bytes(b"mp3-kept")
+    (root / "p" / "kept-ch0000.mp3").write_bytes(b"mp3-orphan")
+    (root / "clips" / "c1.mp3").write_bytes(b"clip")
+
+    state = tmp_path / "state"
+    save_records(
+        state,
+        "src",
+        {
+            "u1": {
+                "audio": {
+                    "key": "p/kept.m4a",
+                    "url": "x",
+                    "embedded": {"key": "p/kept-ch1111.mp3", "url": "y"},
+                }
+            }
+        },
+    )
+    write_local_backend_site_config(tmp_path, state)
+    argv = [
+        "--site-config",
+        str(tmp_path / "site.yml"),
+        "--output-dir",
+        str(out),
+        "--min-age-days",
+        "0",
+        "--apply",
+    ]
+    assert gc_audio.main(argv) == 0
+    assert (root / "p" / "kept.m4a").exists()
+    assert (root / "p" / "kept-ch1111.mp3").exists()
+    assert not (root / "p" / "kept-ch0000.mp3").exists()
+    assert (root / "clips" / "c1.mp3").exists()

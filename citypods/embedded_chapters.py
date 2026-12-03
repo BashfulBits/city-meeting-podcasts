@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import struct
 import subprocess
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
@@ -37,7 +38,14 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
-from citypods.id3_chapters import Id3Chapter, Id3Image, build_tag, replace_tag
+from citypods.id3_chapters import (
+    Id3Chapter,
+    Id3Image,
+    build_tag,
+    parse_tag,
+    replace_tag,
+    tag_length,
+)
 
 # Apple's chapter-title recommendation (§13.3 item 5). The `- s<n>` suffix may run past it.
 EMBED_TITLE_LIMIT = 45
@@ -651,3 +659,193 @@ def status_counts(episodes: Sequence[Any]) -> dict:
         "on_mp3": on_mp3,
         "mp3_awaiting_titles": awaiting_retag,
     }
+
+
+# ---------------------------------------------------------------------------------------------
+# Sync audit (review/62 §13.1 items 7–8, §13.4, §13.5 step (e))
+# ---------------------------------------------------------------------------------------------
+
+
+def read_id3_tag(storage: Any, key: str) -> bytes | None:
+    """Read only the leading ID3v2 tag bytes of ``key`` via byte-range read, or full download."""
+    if hasattr(storage, "get_range"):
+        head = storage.get_range(key, 0, 9)
+        if not head:
+            return None
+        total = tag_length(head)
+        if total <= len(head):
+            return head
+        return storage.get_range(key, 0, total - 1)
+    if hasattr(storage, "get_file"):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "audio.mp3"
+            if not storage.get_file(key, dest):
+                return None
+            with dest.open("rb") as fh:
+                head = fh.read(10)
+                total = tag_length(head)
+                if total <= len(head):
+                    return head
+                return head + fh.read(total - len(head))
+    return None
+
+
+def _audit_plan_structure(plan: Sequence[PlanEntry]) -> list[str]:
+    issues: list[str] = []
+    agenda = [e for e in plan if e.toc]
+    if not agenda:
+        return ["stored plan has no agenda chapters"]
+    if agenda[0].start_ms != 0:
+        issues.append(f"first agenda chapter starts at {agenda[0].start_ms}ms, expected 0")
+    for idx, entry in enumerate(agenda):
+        if not (0 < len(entry.title) <= EMBED_TITLE_LIMIT):
+            issues.append(f"agenda chapter {entry.element_id} title length invalid")
+        if entry.end_ms <= entry.start_ms:
+            issues.append(f"agenda chapter {entry.element_id} ends at or before its start")
+        if idx + 1 < len(agenda) and entry.end_ms != agenda[idx + 1].start_ms:
+            issues.append(
+                f"agenda chapter {entry.element_id} ends at {entry.end_ms}ms != "
+                f"next start {agenda[idx + 1].start_ms}ms"
+            )
+    parent: PlanEntry | None = None
+    slide_index = 2
+    for entry in plan:
+        if entry.toc:
+            parent = entry
+            slide_index = 2
+            continue
+        if parent is None:
+            issues.append(f"slide entry {entry.element_id} precedes any agenda chapter")
+            continue
+        expected_title = f"{parent.title} - s{slide_index}"
+        if entry.title != expected_title:
+            issues.append(
+                f"slide entry {entry.element_id} title {entry.title!r} != {expected_title!r}"
+            )
+        if entry.start_ms < parent.start_ms or entry.end_ms > parent.end_ms:
+            issues.append(
+                f"slide entry {entry.element_id} [{entry.start_ms}, {entry.end_ms}] "
+                f"outside parent [{parent.start_ms}, {parent.end_ms}]"
+            )
+        if not entry.img or not entry.img_sha:
+            issues.append(f"slide entry {entry.element_id} is missing image metadata")
+        slide_index += 1
+    return issues
+
+
+def _audit_id3(plan: Sequence[PlanEntry], mp3_bytes: bytes) -> list[str]:
+    length = tag_length(mp3_bytes)
+    if length <= 0 or len(mp3_bytes) < length:
+        return ["hosted MP3 has missing or truncated ID3v2 tag"]
+    try:
+        tag = parse_tag(mp3_bytes)
+    except (ValueError, struct.error, UnicodeDecodeError, IndexError) as exc:
+        return [f"hosted MP3 has malformed ID3v2 tag: {exc}"]
+    issues: list[str] = []
+    if tag.toc_flags != 0x03:
+        issues.append(f"ID3 CTOC flags {tag.toc_flags:#x} != 0x03")
+    expected_toc = [e.element_id for e in plan if e.toc]
+    if tag.toc_children != expected_toc:
+        issues.append(f"ID3 CTOC children {tag.toc_children} != {expected_toc}")
+    if len(tag.chapters) != len(plan):
+        issues.append(f"ID3 CHAP count {len(tag.chapters)} != plan count {len(plan)}")
+        return issues
+    for chap, entry in zip(tag.chapters, plan, strict=True):
+        if chap["element_id"] != entry.element_id:
+            issues.append(f"ID3 CHAP id {chap['element_id']!r} != {entry.element_id!r}")
+        if chap["start_ms"] != entry.start_ms or chap["end_ms"] != entry.end_ms:
+            issues.append(
+                f"ID3 CHAP {entry.element_id} span [{chap['start_ms']}, {chap['end_ms']}] "
+                f"!= [{entry.start_ms}, {entry.end_ms}]"
+            )
+        if chap["title"] != entry.title:
+            issues.append(f"ID3 CHAP {entry.element_id} title {chap['title']!r} != {entry.title!r}")
+        img = chap["image"]
+        if entry.img_sha:
+            if img is None:
+                issues.append(f"ID3 CHAP {entry.element_id} missing APIC image")
+            elif _sha(img.data) != entry.img_sha:
+                issues.append(f"ID3 CHAP {entry.element_id} APIC image digest mismatch")
+        elif img is not None:
+            issues.append(f"ID3 CHAP {entry.element_id} carries unexpected APIC image")
+    return issues
+
+
+def audit_episode_sync(
+    ep: Any,
+    mp3_bytes: bytes | None = None,
+    *,
+    storage: Any | None = None,
+) -> list[str]:
+    """Verify ID3 chapters, ``<podcast:chapters>`` JSON and notes TOC agree (review/62 §13.5).
+
+    Returns a list of mismatch descriptions (empty when in sync or no current MP3 is served).
+    When ``mp3_bytes`` is omitted and ``storage`` is supplied, reads only the MP3's ID3 tag.
+    """
+    from citypods.feeds import chapters_json as render_chapters_json
+    from citypods.feeds import episode_notes_html
+
+    embedded = getattr(ep, "embedded_audio", None) or {}
+    if not isinstance(embedded, Mapping) or not embedded.get("url"):
+        return []
+    if embedded.get("source_key") != getattr(ep, "audio_key", None):
+        return []
+    plan = served_plan(ep)
+    if not plan:
+        return ["stored embedded plan is missing or invalid"]
+
+    issues = _audit_plan_structure(plan)
+    expected_set = chapter_set_hash(plan)
+    if embedded.get("chapter_set") and embedded["chapter_set"] != expected_set:
+        issues.append(f"stored chapter_set {embedded['chapter_set']!r} != {expected_set!r}")
+    if ep.audio_key and embedded.get("key") != mp3_key(ep.audio_key, expected_set):
+        issues.append("stored embedded key does not match current chapter_set")
+
+    agenda = [e for e in plan if e.toc]
+    sidecar = json.loads(render_chapters_json(ep, embedded_chapters=True)).get("chapters") or []
+    if len(sidecar) != len(agenda):
+        issues.append(f"chapters JSON count {len(sidecar)} != agenda count {len(agenda)}")
+    else:
+        for item, entry in zip(sidecar, agenda, strict=True):
+            if "toc" in item:
+                issues.append(f"chapters JSON {entry.element_id} unexpectedly includes 'toc'")
+            if item.get("title") != entry.title:
+                issues.append(
+                    f"chapters JSON {entry.element_id} title {item.get('title')!r} != "
+                    f"{entry.title!r}"
+                )
+            if item.get("startTime") != _seconds(entry.start_ms) or (
+                item.get("endTime") != _seconds(entry.end_ms)
+            ):
+                issues.append(f"chapters JSON {entry.element_id} timing mismatch")
+            if item.get("img") != entry.img:
+                issues.append(f"chapters JSON {entry.element_id} img mismatch")
+
+    expected_toc = (
+        [f"{_hms(e.start_ms)} {e.title}" for e in agenda] if len(agenda) >= MIN_TOC_ENTRIES else []
+    )
+    rendered_toc = toc_text(plan)
+    if expected_toc:
+        if rendered_toc != "Chapters:\n" + "\n".join(expected_toc):
+            issues.append("notes TOC text disagrees with agenda plan")
+        notes_html = episode_notes_html(ep, chapter_plan=plan)
+        if toc_html(plan) not in notes_html or not all(
+            escape(line) in notes_html for line in expected_toc
+        ):
+            issues.append("notes TOC HTML disagrees with agenda plan")
+    elif rendered_toc or toc_html(plan):
+        issues.append("notes TOC unexpectedly emitted below minimum entry count")
+
+    tag_bytes = mp3_bytes
+    if tag_bytes is None and storage is not None and embedded.get("key"):
+        try:
+            tag_bytes = read_id3_tag(storage, str(embedded["key"]))
+        except Exception as exc:  # noqa: BLE001 -- audit surfaces storage read errors as mismatches
+            issues.append(f"failed to read hosted MP3 ID3 tag: {exc}")
+            return issues
+        if tag_bytes is None:
+            issues.append(f"hosted MP3 {embedded['key']!r} is missing or unreadable")
+            return issues
+    if tag_bytes is not None:
+        issues.extend(_audit_id3(plan, tag_bytes))
+    return issues
