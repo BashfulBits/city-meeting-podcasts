@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A full lane's queue count is cached exactly, not for 30 seconds.** The per-lane queued count
+  that enqueue and `ingress-status` take is now remembered under the queue's generation (UTC day,
+  today's billed-row tally, total queued counter), the key `stats` already uses. Any enqueue, lease
+  or retire moves it and a refused enqueue does not, so refusals cost no reads and an opened slot is
+  seen on the very next request. Replaces the 30-second "full" memory and its clear-on-lease.
+
 - **Several meetings in one title request (default off).** `provider_chapter_titles_bundle_meetings`
   packs the new `chapter-titles` jobs of up to 30 chapters from several meetings of one city into a
   single request per model, instead of one job per meeting. On the eval set, GLM 5.3 flash used 8
