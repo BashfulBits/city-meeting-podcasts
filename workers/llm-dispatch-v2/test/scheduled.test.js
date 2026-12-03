@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { LLMSchedulerDO, effectiveResponseMs, leaseCoversCall, withLeaseDeadlines } from "../src/index.js";
+import worker, { LLMSchedulerDO, effectiveResponseMs, handleRequest, leaseCoversCall, withLeaseDeadlines } from "../src/index.js";
 import { createMockSqlStorage, withTestReservations } from "./helpers.js";
+import { decisionBatchRequestDigest } from "../src/protocol.js";
 
 const CATALOG = {
   model_aliases: {},
@@ -32,6 +33,55 @@ const CATALOG = {
 };
 
 const B2_HOST = "s3.us-west-004.backblazeb2.com";
+
+test("decision batch digest matches the Python producer for Unicode", async () => {
+  assert.equal(await decisionBatchRequestDigest({ text: "café 😀", flag: true }, "route"),
+    "c9c9e66a45818a58c2491c2b3a85a89736e39e078b8f052ae62c59d7fb322021");
+});
+
+test("decision batch bridge accepts only its separate bearer and validates before RPC", async () => {
+  let calls = 0;
+  const env = { BEARER_TOKEN: "producer", DECISION_BATCH_BRIDGE_TOKEN: "bridge",
+    LLM_SCHEDULER: { decisionBatchStatus: async () => { calls++; return { status: "idle" }; } } };
+  const call = (token, body) => handleRequest(new Request("https://worker/v2/decision-batches:status", {
+    method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+  }), env);
+  const valid = { schema_version: 1, model: "karpo-9b-fp8" };
+  assert.equal((await call("producer", valid)).status, 401);
+  assert.equal((await call("bridge", { ...valid, url: "https://example.test" })).status, 400);
+  assert.equal(calls, 0);
+  assert.equal((await call("bridge", valid)).status, 200);
+  assert.equal(calls, 1);
+});
+
+test("canary seed rejects altered fixtures before storage or coordinator access", async () => {
+  let calls = 0;
+  const env = { BEARER_TOKEN: "producer", DECISION_BATCH_BRIDGE_TOKEN: "bridge",
+    DECISION_BATCH_KARPO_CANARY_ENABLED: "true",
+    LLM_SCHEDULER: { enqueueBatch: async () => { calls++; } } };
+  const body = { schema_version: 1, model: "karpo-9b-fp8", stage: "smoke", packets: [{}, {}] };
+  const request = new Request("https://worker/v2/decision-batches:seed-canary", {
+    method: "POST", headers: { authorization: "Bearer bridge" }, body: JSON.stringify(body),
+  });
+  const response = await handleRequest(request, env);
+  assert.equal(response.status, 400);
+  assert.equal(calls, 0);
+});
+
+test("decision batch bridge validates a confirmed submission rejection", async () => {
+  let calls = 0;
+  const env = { BEARER_TOKEN: "producer", DECISION_BATCH_BRIDGE_TOKEN: "bridge",
+    LLM_SCHEDULER: { settleDecisionBatch: async () => { calls++; return { status: "applied" }; } } };
+  const body = { schema_version: 1, model: "karpo-9b-fp8", claim_id: "claim",
+    action: "finish_failure", attempt_id: "attempt", manifest_id: "a".repeat(64),
+    rejection: { http_status: 403 } };
+  const call = value => handleRequest(new Request("https://worker/v2/decision-batches:settle", {
+    method: "POST", headers: { authorization: "Bearer bridge" }, body: JSON.stringify(value),
+  }), env);
+  assert.equal((await call({ ...body, rejection: { http_status: 503 } })).status, 400);
+  assert.equal((await call(body)).status, 200);
+  assert.equal(calls, 1);
+});
 
 function fakeFetch(store, { gatewayStatus = 200, gatewayBody = null } = {}) {
   return async (url, init = {}) => {

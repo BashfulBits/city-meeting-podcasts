@@ -13,7 +13,7 @@ import hashlib
 import json
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from citypods.compute.base import InferenceJob
@@ -95,6 +95,8 @@ class Packet:
             (item.qid, item.evidence.digest, item.question.prompt_version) for item in self.items
         )
         payload: list[Any] = [self.role, self.judge_model, identity]
+        if self.role == "anchor" and self.judge_model in ("karpo-9b-fp8", "karpo-12b-fp8"):
+            payload.append("karpo-tag-v1")
         if self.role != "anchor":
             # The chat request revision is part of a chat judge's identity: a packet of the same
             # items must not be answered from a result recorded under an older request (the
@@ -404,11 +406,61 @@ class DeciderBackend(JevBackend):
     route_id = DECIDER_ROUTE_ID
 
 
+class KarpoBackend(JevBackend):
+    """Explicitly routed T1 tag packets for the deferred Karpo worker."""
+
+    max_items = 32
+    output_reservation = 1
+    hard_input_ceiling = 64_000
+
+    def build(self, packet: Packet) -> InferenceJob:
+        from citypods.judging.decision_batch import build_items
+
+        if (
+            packet.purpose != "judge:anchor"
+            or packet.role != "anchor"
+            or packet.judge_model not in ("karpo-9b-fp8", "karpo-12b-fp8")
+            or not 1 <= len(packet.items) <= self.max_items
+        ):
+            raise ValueError("invalid Karpo anchor packet")
+        rows = {}
+        for item in packet.items:
+            if item.qid in rows:
+                raise ValueError("duplicate Karpo question ID")
+            row = build_items([item])[0]
+            if (
+                row["task"] != "tag"
+                or row["tier"] != "T1"
+                or row["question_id"] != "supported"
+                or row["question"]["type"] != "noul"
+            ):
+                raise ValueError("Karpo accepts only T1 supported-tag questions")
+            rows[item.qid] = row
+        job = super().build(packet)
+        route_id = {
+            "karpo-9b-fp8": "cloud_run_karpo_9b_fp8",
+            "karpo-12b-fp8": "cloud_run_karpo_12b_fp8",
+        }[packet.judge_model]
+        job.inputs["llm_policy"] = replace(job.inputs["llm_policy"], allowed_route_ids=(route_id,))
+        job.inputs["karpo"] = {"schema_version": 1, "rows_by_qid": rows}
+        packet_bytes = json.dumps(
+            {"systemone": job.inputs["systemone"], "karpo": job.inputs["karpo"]},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
+        if len(packet_bytes) > 256 * 1024:
+            raise ValueError("Karpo packet exceeds 256 KiB")
+        return job
+
+
 # The anchor backend for each anchor model the judge lane may name.
 ANCHOR_BACKENDS: dict[str, type[JevBackend]] = {
     JEV_MODEL: JevBackend,
     DECISION_MODEL: DecisionBackend,
     DECIDER_MODEL: DeciderBackend,
+    "karpo-9b-fp8": KarpoBackend,
+    "karpo-12b-fp8": KarpoBackend,
 }
 
 

@@ -1027,6 +1027,10 @@ def test_every_catalog_route_builds_its_configured_gateway_url(route, gateway_en
 
     api_base, headers = backend._resolve_api_base_and_headers(route, direct=True)
 
+    if route.dispatch_mode == "cloud_run_batch":
+        assert api_base is None and headers == {}
+        return
+
     slug = route.ai_gateway_slug or route.provider
     if route.provider == "gemini":
         assert (

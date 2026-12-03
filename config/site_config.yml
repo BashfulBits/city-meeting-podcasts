@@ -403,6 +403,7 @@ llm_families:
   "gemini/gemini-decision-1": google
   "google/gemma-4-26b-a4b-it": gemma
   "google/gemma-4-31b-it": gemma
+  "karpo-12b-fp8": gemma
   "deepseek/deepseek-v4-flash": deepseek
   "deepseek/deepseek-v4.1-flash": deepseek
   "deepseek/deepseek-v4-pro": deepseek
@@ -416,6 +417,7 @@ llm_families:
   "openrouter/nvidia/nemotron-3-super-120b-a12b:free": nvidia
   "openrouter/nvidia/nemotron-3.5-super-vl:free": nvidia
   "qwen/qwen3.8-27b": qwen
+  "karpo-9b-fp8": qwen
   # Perplexity's Decider is a Qwen3.8-27B checkpoint (V1.2 model card), so its family is qwen: as an
   # anchor it takes the Google-produced entries, whose sibling is then Nemotron (review/58 12.9).
   "perplexity/pplx-decider-v1.3": qwen

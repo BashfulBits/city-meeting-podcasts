@@ -18,6 +18,7 @@ from citypods.judging.backends import (
     ChatJudgeBackend,
     Item,
     JevBackend,
+    KarpoBackend,
     Packet,
     choose_options,
     ensure_contract,
@@ -45,6 +46,95 @@ from citypods.judging.tasks import (
 from citypods.storage.base import StorageReadUnavailable
 
 FIXTURE = Path(__file__).parent / "fixtures" / "jev" / "answers_2026_09_30.json"
+
+
+def test_karpo_anchor_binds_original_qids_and_rejects_non_tag_packets(monkeypatch):
+    from citypods.compute.llm import LiteLLMBackend, LLMBackendError
+
+    question = QuestionSpec("supported", "validate", "supported?")
+    subject = Subject("tag", "tag-id", "episode", None, None, {})
+    item = Item(question, "T1", make_evidence("T1", "evidence"), (subject,))
+    packet = Packet("judge:anchor", "anchor", "karpo-9b-fp8", (item,))
+    job = KarpoBackend().build(packet)
+    assert list(job.inputs["karpo"]["rows_by_qid"]) == [item.qid]
+    assert set(job.inputs["systemone"]["questions"]) == {item.qid}
+    assert job.inputs["llm_policy"].allowed_models == ("karpo-9b-fp8",)
+    assert (
+        KarpoBackend().parse(packet, {"answers": {item.qid: {"noul": 0.8}}})[0][1]["value"] == 0.8
+    )
+    backend = object.__new__(LiteLLMBackend)
+    monkeypatch.setattr(backend, "_provider_options", lambda *args, **kwargs: {})
+    policy = job.inputs["llm_policy"]
+    payload = backend._payload(
+        job, resolved_model=packet.judge_model, policy=policy, schema_only=True
+    )
+    assert payload["karpo"] == job.inputs["karpo"]
+    queued = backend._payload(job, resolved_model=packet.judge_model, schema_only=True)
+    assert queued["karpo"] == job.inputs["karpo"]
+    assert "allow_paid" not in queued
+    with pytest.raises(LLMBackendError, match="explicit v2"):
+        backend._payload(job, resolved_model=packet.judge_model, policy=policy)
+    changed = copy.deepcopy(job)
+    changed.inputs["karpo"]["rows_by_qid"][item.qid]["state"] = "tampered"
+    with pytest.raises(LLMBackendError, match="invalid Karpo"):
+        backend._payload(
+            changed, resolved_model=packet.judge_model, policy=policy, schema_only=True
+        )
+    non_tag = dataclasses.replace(item, subjects=(dataclasses.replace(subject, task="moment"),))
+    with pytest.raises(ValueError, match="supported-tag"):
+        KarpoBackend().build(dataclasses.replace(packet, items=(non_tag,)))
+
+
+def test_karpo_anchor_preserves_family_exclusion():
+    families = load_families()
+    assert family_of("karpo-9b-fp8", families) == "qwen"
+    assert family_of("karpo-12b-fp8", families) == "gemma"
+    assert anchor_for(["qwen/qwen3.8-27b"], ["karpo-9b-fp8"], families) is None
+    assert anchor_for(["google/gemma-4-31b-it"], ["karpo-12b-fp8"], families) is None
+    assert (
+        anchor_for(["gemini/gemini-3.1-flash-lite"], ["karpo-9b-fp8"], families) == "karpo-9b-fp8"
+    )
+
+
+def test_karpo_paid_exemption_requires_explicit_v2_policy():
+    from datetime import UTC, datetime
+
+    from citypods.compute.llm_budget import LLMBudget
+    from citypods.compute.llm_deferred import _index_models, structural_recovery_context
+    from citypods.compute.llm_policy import ROUTE_REGISTRY, LLMRequestPolicy
+    from citypods.compute.llm_scheduler import select_route
+
+    route = ROUTE_REGISTRY["cloud_run_karpo_9b_fp8"]
+    policy = LLMRequestPolicy(
+        allowed_models=(route.model,),
+        allowed_route_ids=(route.route_id,),
+        purpose="judge:anchor",
+        queue_only=True,
+    )
+    options = dict(
+        routes={route.route_id: route},
+        ledger=LLMBudget(),
+        estimated_tokens=100,
+        now=datetime(2026, 12, 3, tzinfo=UTC),
+    )
+    assert select_route(policy, available_transports={"llm-dispatch-v2"}, **options).route == route
+    assert select_route(policy, available_transports={"direct"}, **options).route is None
+    assert (
+        select_route(
+            dataclasses.replace(policy, queue_only=False),
+            available_transports={"llm-dispatch-v2"},
+            **options,
+        ).route
+        is None
+    )
+    data = {"status": "pending", "policy": dataclasses.asdict(policy)}
+    assert route.model in _index_models(data)
+    context = structural_recovery_context(
+        policy, input_estimate=100, output_budget=1, input_identity="identity"
+    )
+    assert route.route_id in context["route_generations"]
+
+
 LANES = load_lanes()
 # The pool mechanics (headroom, per-model room, no switching) are tested against a two-model Google
 # slot whatever the repository config dispatches: Gemma 4 26B left it on 2026-10-17 and Gemma 4 31B

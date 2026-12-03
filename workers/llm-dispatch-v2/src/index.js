@@ -16,6 +16,9 @@ import {
   validatePauseRequest,
   validateResumeRequest,
   validateReserveRequest,
+  canonicalJson,
+  decisionBatchRequestDigest,
+  sha256Hex,
 } from "./protocol.js";
 import { B2Client } from "./b2.js";
 import { createBundleSettler, earlyReleaseConfigFromEnv } from "./early_release.js";
@@ -37,6 +40,22 @@ export { LLMSchedulerDO };
 
 // Cloudflare: simultaneous connections waiting for response headers per invocation (Free and Paid).
 const MAX_INVOCATION_CONNECTIONS = 6;
+const KARPO_CANARY_DIGESTS = {
+  "karpo-9b-fp8": {
+    smoke: ["6a6b5cf4751e2e90a3202081aa12859459f360f37bb1a0919dffd8ba38096a0f",
+      "44958ee35bc81e61fb45c23f575218a7891ae3de7694aec4aeeb0229a4557619"],
+    envelope: ["3b6d0d58d5300aad3e0b561a8515b6ecdbf649f9bf1d78500ab6d2343361baf3",
+      "e1b8b82814ff3a4acae0c4fae7d0124528feebbbd95f6a3357ea6a976fca8942",
+      "bb04ae8ffba8b77a3861e53a98f73e8e7efe60c6abaab31f15f47aef4116be2f"],
+  },
+  "karpo-12b-fp8": {
+    smoke: ["4945d2bd0d35f1b3ecb8ecebd82138ac987524305435f39237abd277f040e37a",
+      "75452ca11c15f990dcda0877923c54cfb7b68d69e6abf34a60c06925b41eff3f"],
+    envelope: ["36ae6a496c52e83689c07e4cd0308ca472489de1316d1b4b0f4fb60ff1c4320f",
+      "cdcb0ba9959609dddcc3c3fb1872d83109a921541f26e9e39022c51d4d4a5fb7",
+      "471a743792e835a73c986b70345d1dbf57b339dbce190cf70f4e9e9045ac5f8f"],
+  },
+};
 
 function jsonResponse(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -397,6 +416,31 @@ async function hasValidBearer(request, env) {
   return diff === 0;
 }
 
+async function readDecisionBatchJson(request) {
+  const limit = 2 * 1024 * 1024;
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > limit) throw new Error("decision batch body too large");
+  if (!request.body) throw new Error("missing decision batch body");
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) throw new Error("decision batch body too large");
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+}
+
 function getCoordinator(env) {
   if (env.LLM_SCHEDULER?.getByName) {
     return env.LLM_SCHEDULER.getByName("global-v2");
@@ -414,6 +458,201 @@ export async function handleRequest(request, env) {
 
   if ((request.method === "GET" || request.method === "HEAD") && path === "/healthz") {
     return jsonResponse({ ok: true });
+  }
+
+  const batchEndpoints = new Set([
+    "/v2/decision-batches:seed-canary", "/v2/decision-batches:claim",
+    "/v2/decision-batches:status", "/v2/decision-batches:settle",
+  ]);
+  if (batchEndpoints.has(path)) {
+    if (request.method !== "POST") return errorResponse(405, "method_not_allowed", "POST required");
+    const bridgeAuth = await hasValidBearer(request, { BEARER_TOKEN: env.DECISION_BATCH_BRIDGE_TOKEN });
+    const producerAuth = await hasValidBearer(request, env);
+    if (!bridgeAuth || producerAuth) return errorResponse(401, "unauthorized", "Invalid bridge token");
+    let body;
+    try { body = await readDecisionBatchJson(request); } catch {
+      return errorResponse(400, "invalid_json", "Request body must be valid JSON");
+    }
+    if (path.endsWith(":seed-canary")) {
+      if (env.DECISION_BATCH_KARPO_CANARY_ENABLED !== "true") {
+        return errorResponse(503, "canary_disabled", "Decision batch canary is disabled");
+      }
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          Object.keys(body).sort().join(",") !== "model,packets,schema_version,stage" ||
+          body.schema_version !== 1 || !Object.hasOwn(KARPO_CANARY_DIGESTS, body.model) ||
+          !["smoke", "envelope"].includes(body.stage) || !Array.isArray(body.packets)) {
+        return errorResponse(400, "invalid_request", "Invalid decision batch canary request");
+      }
+      const expected = KARPO_CANARY_DIGESTS[body.model][body.stage];
+      if (body.packets.length !== expected.length) {
+        return errorResponse(400, "invalid_request", "Incorrect canary packet count");
+      }
+      try {
+        const digests = await Promise.all(body.packets.map(packet => sha256Hex(canonicalJson(packet))));
+        if (digests.some((digest, index) => digest !== expected[index])) {
+          return errorResponse(400, "invalid_request", "Unrecognized canary fixture");
+        }
+        const b2 = b2ClientFromEnv(env);
+        if (!b2) return errorResponse(503, "storage_unavailable", "Batch payload storage unavailable");
+        const route = body.model === "karpo-9b-fp8" ? "cloud_run_karpo_9b_fp8" : "cloud_run_karpo_12b_fp8";
+        const jobs = [];
+        for (let index = 0; index < body.packets.length; index++) {
+          const payload = body.packets[index];
+          const id = `karpo-canary-${(await sha256Hex(`${body.model}:${body.stage}:${index}`)).slice(0, 32)}`;
+          const key = `payloads/${id}/request.json`;
+          await b2.putJson(key, canonicalJson(payload));
+          jobs.push({ id, idempotency_key: id, request_digest: await decisionBatchRequestDigest(payload, route),
+            policy_json: JSON.stringify({ purpose: "judge:anchor", allowed_models: [body.model],
+              allowed_route_ids: [route], allow_paid: false }), prompt_family: "judge",
+            input_token_estimate: Math.ceil(canonicalJson(payload.systemone).length / 4),
+            max_output_token_estimate: 1, payload_key: key, priority: 1 });
+        }
+        return jsonResponse(await getCoordinator(env).enqueueBatch(jobs, { decisionBatchCanary: true }));
+      } catch {
+        return errorResponse(503, "retryable_error", "Unable to seed decision batch canary");
+      }
+    }
+    if (path.endsWith(":settle")) {
+      const action = body?.action;
+      if (!["bind_attempt", "observe_execution", "release_unlaunched", "finish", "finish_failure"].includes(action)) {
+        return errorResponse(503, "not_ready", "Decision batch settlement is not yet enabled");
+      }
+      if (action === "finish") {
+        const fields = ["schema_version", "model", "claim_id", "action", "attempt_id", "manifest_id",
+          "execution", "receipt_id", "packets"];
+        const id = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+        const hash = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+        const jobName = body?.model === "karpo-9b-fp8" ? "citypods-karpo-9b-fp8-l4"
+          : body?.model === "karpo-12b-fp8" ? "citypods-karpo-12b-fp8-l4" : null;
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(body).length !== fields.length || fields.some(key => !Object.hasOwn(body, key)) ||
+            body.schema_version !== 1 || !jobName || !id(body.claim_id) || !id(body.attempt_id) ||
+            !hash(body.manifest_id) || !hash(body.receipt_id) || typeof body.execution !== "string" ||
+            !/^projects\/[a-z0-9-]+\/locations\/us-east4\/jobs\/citypods-karpo-(9b|12b)-fp8-l4\/executions\/[A-Za-z0-9_-]+$/.test(body.execution) ||
+            body.execution.split("/")[5] !== jobName || !Array.isArray(body.packets) ||
+            !body.packets.length || body.packets.length > 32 ||
+            new Set(body.packets.map(packet => packet?.job_id)).size !== body.packets.length ||
+            body.packets.some(packet => {
+              if (!packet || typeof packet !== "object" || Array.isArray(packet) ||
+                  !id(packet.job_id) || !hash(packet.request_digest)) return true;
+              if (Object.hasOwn(packet, "error")) return Object.keys(packet).sort().join(",") !==
+                "error,job_id,request_digest" || typeof packet.error !== "string" ||
+                !/^[a-z0-9_]{1,80}$/.test(packet.error);
+              if (Object.keys(packet).sort().join(",") !== "job_id,output,request_digest" ||
+                  !packet.output || Object.keys(packet.output).join(",") !== "answers") return true;
+              const answers = packet.output.answers;
+              return !answers || typeof answers !== "object" || Array.isArray(answers) ||
+                !Object.keys(answers).length || Object.entries(answers).some(([qid, answer]) =>
+                  !qid || qid.length > 512 || !answer || typeof answer !== "object" || Array.isArray(answer) ||
+                  Object.keys(answer).join(",") !== "noul" || typeof answer.noul !== "number" ||
+                  !Number.isFinite(answer.noul) || answer.noul < 0 || answer.noul > 1);
+            })) return errorResponse(400, "invalid_request", "Invalid decision batch finish");
+        const coordinator = getCoordinator(env);
+        try {
+          const status = await coordinator.decisionBatchStatus({ model: body.model });
+          const claim = status.claim;
+          if (!claim || claim.claim_id !== body.claim_id) return jsonResponse({ status: "stale" });
+          if (claim.phase === "finished") return jsonResponse(await coordinator.settleDecisionBatch(body));
+          if (claim.phase !== "submitted" || claim.attempt_id !== body.attempt_id ||
+              claim.manifest_id !== body.manifest_id || claim.execution !== body.execution ||
+              claim.packet_count !== body.packets.length) {
+            return errorResponse(409, "settlement_conflict", "Decision batch fence mismatch");
+          }
+          const exported = await coordinator.claimDecisionBatch({ model: body.model, mode: claim.mode });
+          if (exported.claim?.claim_id !== body.claim_id) return jsonResponse({ status: "stale" });
+          const members = new Map(exported.claim.packets.map(packet => [packet.job_id, packet]));
+          const b2 = b2ClientFromEnv(env);
+          if (!b2) return errorResponse(503, "storage_unavailable", "Batch payload storage unavailable");
+          const route = body.model === "karpo-9b-fp8" ? "cloud_run_karpo_9b_fp8" : "cloud_run_karpo_12b_fp8";
+          for (const packet of body.packets) {
+            const member = members.get(packet.job_id);
+            if (!member || member.request_digest !== packet.request_digest) {
+              return errorResponse(400, "invalid_request", "Decision batch packet mismatch");
+            }
+            const input = await b2.getJson(member.payload_key);
+            if (!input || await decisionBatchRequestDigest(input, route) !== packet.request_digest) {
+              return errorResponse(400, "invalid_request", "Decision batch request digest mismatch");
+            }
+            const expected = Object.keys(input.karpo?.rows_by_qid || {}).sort();
+            if (!expected.length || (packet.output &&
+                JSON.stringify(Object.keys(packet.output.answers).sort()) !== JSON.stringify(expected))) {
+              return errorResponse(400, "invalid_request", "Decision batch question coverage mismatch");
+            }
+          }
+          for (const packet of body.packets) {
+            if (packet.output) await b2.putJson(`results/${packet.job_id}/${body.claim_id}.json`,
+              canonicalJson(packet.output));
+          }
+          return jsonResponse(await coordinator.settleDecisionBatch(body));
+        } catch {
+          return errorResponse(503, "retryable_error", "Unable to settle decision batch");
+        }
+      }
+      if (action === "release_unlaunched") {
+        const fields = ["schema_version", "model", "claim_id", "action", "packets"];
+        const packets = body?.packets;
+        const id = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+        if (!body || typeof body !== "object" || Array.isArray(body) ||
+            Object.keys(body).length !== fields.length || fields.some(key => !Object.hasOwn(body, key)) ||
+            body.schema_version !== 1 || !["karpo-9b-fp8", "karpo-12b-fp8"].includes(body.model) ||
+            !id(body.claim_id) || !packets || typeof packets !== "object" || Array.isArray(packets) ||
+            Object.keys(packets).sort().join(",") !== "rejected,retain" ||
+            !Array.isArray(packets.retain) || !Array.isArray(packets.rejected) ||
+            packets.retain.length + packets.rejected.length > 32 || packets.retain.some(value => !id(value)) ||
+            packets.rejected.some(item => !item || typeof item !== "object" || Array.isArray(item) ||
+              Object.keys(item).sort().join(",") !== "job_id,reason" || !id(item.job_id) ||
+              typeof item.reason !== "string" || !/^[a-z0-9_]{1,80}$/.test(item.reason))) {
+          return errorResponse(400, "invalid_request", "Invalid decision batch release");
+        }
+        try { return jsonResponse(await getCoordinator(env).settleDecisionBatch(body)); }
+        catch { return errorResponse(409, "settlement_conflict", "Decision batch release refused"); }
+      }
+      const isRejection = action === "finish_failure" && body?.rejection !== undefined;
+      const fields = ["schema_version", "model", "claim_id", "action", "attempt_id", "manifest_id",
+        ...(isRejection ? ["rejection"] :
+          ["observe_execution", "finish_failure"].includes(action) ? ["execution"] : [])];
+      const executionJob = body?.model === "karpo-9b-fp8" ? "citypods-karpo-9b-fp8-l4"
+        : body?.model === "karpo-12b-fp8" ? "citypods-karpo-12b-fp8-l4" : null;
+      if (!body || typeof body !== "object" || Array.isArray(body) ||
+          Object.keys(body).length !== fields.length || fields.some(key => !Object.hasOwn(body, key)) ||
+          body.schema_version !== 1 || !["karpo-9b-fp8", "karpo-12b-fp8"].includes(body.model) ||
+          typeof body.claim_id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.claim_id) ||
+          typeof body.attempt_id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.attempt_id) ||
+          typeof body.manifest_id !== "string" || !/^[a-f0-9]{64}$/.test(body.manifest_id) ||
+          (isRejection && (!body.rejection || typeof body.rejection !== "object" ||
+            Array.isArray(body.rejection) || Object.keys(body.rejection).join(",") !== "http_status" ||
+            ![400, 401, 403, 404, 409, 422].includes(body.rejection.http_status))) ||
+          (!isRejection && ["observe_execution", "finish_failure"].includes(action) && (typeof body.execution !== "string" ||
+            !/^projects\/[a-z0-9-]+\/locations\/us-east4\/jobs\/citypods-karpo-(9b|12b)-fp8-l4\/executions\/[A-Za-z0-9_-]+$/.test(body.execution) ||
+            body.execution.split("/")[5] !== executionJob))) {
+        return errorResponse(400, "invalid_request", "Invalid decision batch settlement");
+      }
+      try { return jsonResponse(await getCoordinator(env).settleDecisionBatch(body)); }
+      catch { return errorResponse(409, "settlement_conflict", "Decision batch settlement refused"); }
+    }
+    const allowed = path.endsWith(":claim") ? ["schema_version", "model", "mode"] : ["schema_version", "model"];
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        Object.keys(body).length !== allowed.length || allowed.some(key => !Object.hasOwn(body, key)) ||
+        body.schema_version !== 1 || !["karpo-9b-fp8", "karpo-12b-fp8"].includes(body.model) ||
+        (path.endsWith(":claim") && !["canary", "live"].includes(body.mode))) {
+      return errorResponse(400, "invalid_request", "Invalid decision batch request");
+    }
+    const coordinator = getCoordinator(env);
+    try {
+      if (path.endsWith(":status")) return jsonResponse(await coordinator.decisionBatchStatus(body));
+      const result = await coordinator.claimDecisionBatch(body);
+      if (result.status !== "claimed") return jsonResponse(result);
+      const b2 = b2ClientFromEnv(env);
+      if (!b2) return errorResponse(503, "storage_unavailable", "Batch payload storage unavailable");
+      const packets = await Promise.all(result.claim.packets.map(async packet => {
+        const payload = await b2.getJson(packet.payload_key);
+        if (payload === null) throw new Error("missing batch payload");
+        return { job_id: packet.job_id, request_digest: packet.request_digest, payload };
+      }));
+      return jsonResponse({ status: "claimed", claim: { ...result.claim, packets } });
+    } catch {
+      return errorResponse(503, "retryable_error", "Unable to export decision batch");
+    }
   }
 
   const isAuth = await hasValidBearer(request, env);
@@ -1314,6 +1553,11 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
     console.error(`scheduled: unknown route ${job.route_id} for job ${job.id}`);
     laneState.predecessorActualStart = Date.now();
     return baseAttemptResult(job, crypto.randomUUID(), null, null, "terminal_error");
+  }
+  if (route.dispatch_mode === "cloud_run_batch") {
+    console.error(`scheduled: batch route ${job.route_id} cannot use hosted execution`);
+    laneState.predecessorActualStart = Date.now();
+    return baseAttemptResult(job, crypto.randomUUID(), null, null, "retryable_error");
   }
   const idempotencyKey = routeSupportsProviderIdempotency(route, dispatchLimits)
     ? job.provider_idempotency_key || null

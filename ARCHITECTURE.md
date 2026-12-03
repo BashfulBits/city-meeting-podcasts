@@ -1856,6 +1856,12 @@ existing local model path remains the default. A reusable GPU launcher (`citypod
 plans the cheapest GPU class, timeout and ledger reservation from measured per-model calibrations
 (`config/gpu_profiles.json`), pins the plan in the manifest, and applies committed fla autotune configs
 (`config/fla/<arch>`) in the worker so cold inference stops paying for kernel compilation.
+The opt-in Karpo batch routes use a separate claim and settlement fence in the existing LLM
+coordinator. A protected bridge pins each model's Cloud Run Job and weight manifest, reserves
+the shared gross budget in GCS, and reconciles exact execution and result identities before
+settling the original LLM Jobs. It keeps job counts by model without tracking bundled question
+counts. The 4-vCPU/16-GiB L4 profiles are estimates for canary use only; live admission remains
+disabled pending measured calibration, benchmark comparison and the other review/59 gates.
 [Design and acceptance gates](review/59-deferred-decision-batches.md)
 
 Explicit immutable-public reads in the storage adapter can use the configured CDN; ordinary

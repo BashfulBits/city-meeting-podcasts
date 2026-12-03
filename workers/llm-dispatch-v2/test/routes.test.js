@@ -58,6 +58,17 @@ test("paused rpd:0 routes are excluded before free/paid admission", () => {
   );
 });
 
+test("Cloud Run batch routes are never eligible for hosted scheduling", () => {
+  const catalog = {
+    model_routes_map: { "karpo-9b-fp8": ["batch"] },
+    routes_by_id: { batch: { dispatch_mode: "cloud_run_batch", free: true,
+      input_context_limit: 4096, output_context_limit: 1 } },
+  };
+  const job = { policy_json: JSON.stringify({ allowed_models: ["karpo-9b-fp8"], allow_paid: true }),
+    input_token_estimate: 100, max_output_token_estimate: 1 };
+  assert.deepEqual(routesEligibleFor(job, catalog), []);
+});
+
 test("allowed_route_ids narrows a multi-provider model pool to the pinned physical route", () => {
   const job = {
     policy_json: JSON.stringify({

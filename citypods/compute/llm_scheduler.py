@@ -26,6 +26,7 @@ from citypods.compute.llm_policy import (
     LLMRequestPolicy,
     LLMRoute,
     canonical_model,
+    explicit_batch_route,
     route_input_tokens,
 )
 
@@ -455,7 +456,11 @@ def select_route(
         if output_tokens > route.output_context_limit:
             rejected.append((model, "output context limit"))
             continue
-        if not policy.allow_paid and not route.free:
+        batch_allowed = explicit_batch_route(route, policy)
+        if route.dispatch_mode == "cloud_run_batch" and not batch_allowed:
+            rejected.append((model, "batch route requires an explicit v2 anchor"))
+            continue
+        if not policy.allow_paid and not route.free and not batch_allowed:
             rejected.append((model, "paid model disallowed"))
             continue
         if route.experimental and not policy.allow_experimental:

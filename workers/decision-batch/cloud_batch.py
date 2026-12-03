@@ -24,6 +24,10 @@ MODEL_REVISION = "ab54df5acba0eebf7df45560ffdaacd64e32df3b"
 _cgroup_memory = None
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _ATTEMPT = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
+_KARPO_REVISIONS = {
+    "karpo-9b-fp8": "0fb729874694e9a4928882eefb2cb1aa49b93735",
+    "karpo-12b-fp8": "664640316919ce368750b3e16cc263e927ac6e2b",
+}
 DEFAULT_CACHE_DIR = "/tmp/triton-cache"
 FLA_CONFIG_ROOT = Path(__file__).resolve().parents[2] / "config" / "fla"
 FLA_MODES = ("fuzzy", "strict", "disabled")
@@ -87,13 +91,117 @@ def _immutable(store: ObjectStore, key: str, data: bytes) -> int:
         return existing[1]
 
 
-def _admitted(store: ObjectStore, manifest_id: str, attempt_id: str) -> None:
+def _admitted(
+    store: ObjectStore, manifest_id: str, attempt_id: str, karpo: dict[str, Any] | None = None
+) -> None:
     state = store.get("dispatch/admission.json")
     if state is None:
         raise ValueError("attempt has no reservation")
-    outstanding = json.loads(state[0]).get("outstanding") or {}
-    if outstanding.get("manifest_id") != manifest_id or outstanding.get("attempt_id") != attempt_id:
+    ledger = json.loads(state[0])
+    if ledger.get("schema_version") == 2:
+        attempts = ledger.get("reservations_by_attempt") or {}
+        slots = ledger.get("outstanding_by_model") or {}
+        reservation = attempts.get(attempt_id) or {}
+        model = reservation.get("model")
+        admitted = (
+            isinstance(model, str)
+            and slots.get(model) == attempt_id
+            and reservation.get("manifest_id") == manifest_id
+            and (karpo is None or reservation.get("claim_id") == karpo.get("claim_id"))
+            and (karpo is None or model == karpo.get("model"))
+            and (karpo is None or reservation.get("mode") == karpo.get("mode"))
+        )
+    elif ledger.get("schema_version", 1) == 1:
+        outstanding = ledger.get("outstanding") or {}
+        admitted = (
+            karpo is None
+            and outstanding.get("manifest_id") == manifest_id
+            and outstanding.get("attempt_id") == attempt_id
+        )
+    else:
+        admitted = False
+    if not admitted:
         raise ValueError("attempt is not the outstanding reservation")
+
+
+def _validate_karpo_settings(settings: Any, rows: list[dict[str, Any]]) -> None:
+    """Bind the packet questions to the exact content-addressed input rows."""
+    keys = {
+        "schema_version",
+        "claim_id",
+        "utc_day",
+        "model",
+        "mode",
+        "recipe",
+        "weights_sha256",
+        "bindings",
+    }
+    if not isinstance(settings, dict) or set(settings) != keys:
+        raise ValueError("invalid Karpo settings")
+    if (
+        type(settings["schema_version"]) is not int
+        or settings["schema_version"] != 1
+        or not isinstance(settings["claim_id"], str)
+        or not _ATTEMPT.fullmatch(settings["claim_id"])
+        or settings["model"] not in ("karpo-9b-fp8", "karpo-12b-fp8")
+        or settings["mode"] not in ("canary", "live")
+        or settings["recipe"] != "karpo-tag-v1"
+        or not isinstance(settings["weights_sha256"], str)
+        or not _HEX.fullmatch(settings["weights_sha256"])
+    ):
+        raise ValueError("invalid Karpo identity")
+    try:
+        day = datetime.strptime(settings["utc_day"], "%Y-%m-%d")
+        if day.strftime("%Y-%m-%d") != settings["utc_day"]:
+            raise ValueError
+    except (TypeError, ValueError):
+        raise ValueError("invalid Karpo UTC day") from None
+    bindings = settings["bindings"]
+    if not isinstance(bindings, list) or not 1 <= len(bindings) <= 32:
+        raise ValueError("invalid Karpo bindings")
+    rows_by_id = {row["item_id"]: row for row in rows}
+    referenced = set()
+    jobs = []
+    question_count = 0
+    for binding in bindings:
+        if not isinstance(binding, dict) or set(binding) != {
+            "job_id",
+            "request_digest",
+            "questions",
+        }:
+            raise ValueError("invalid Karpo binding")
+        job = binding["job_id"]
+        digest = binding["request_digest"]
+        questions = binding["questions"]
+        if (
+            not isinstance(job, str)
+            or not job
+            or not isinstance(digest, str)
+            or not _HEX.fullmatch(digest)
+            or not isinstance(questions, dict)
+            or not 1 <= len(questions) <= 32
+        ):
+            raise ValueError("invalid Karpo binding identity")
+        jobs.append(job)
+        question_count += len(questions)
+        for qid, question in questions.items():
+            if not isinstance(qid, str) or not qid or not isinstance(question, dict):
+                raise ValueError("invalid Karpo question binding")
+            if set(question) != {"item_id", "evidence_digest"}:
+                raise ValueError("invalid Karpo question binding")
+            row = rows_by_id.get(question["item_id"])
+            if (
+                row is None
+                or row.get("evidence_digest") != question["evidence_digest"]
+                or row.get("task") != "tag"
+                or row.get("tier") != "T1"
+                or row.get("question_id") != "supported"
+                or row.get("question", {}).get("type") != "noul"
+            ):
+                raise ValueError("Karpo question evidence mismatch")
+            referenced.add(question["item_id"])
+    if question_count > 100 or jobs != sorted(set(jobs)) or referenced != set(rows_by_id):
+        raise ValueError("invalid Karpo binding coverage")
 
 
 def run_cloud(
@@ -143,7 +251,11 @@ def run_cloud(
         or not isinstance(image_digest, str)
         or not re.fullmatch(r"sha256:[0-9a-f]{64}", image_digest)
         or not isinstance(settings, dict)
-        or set(settings) != {"token_budget", "max_len", "launch_mode"}
+        or set(settings)
+        not in (
+            {"token_budget", "max_len", "launch_mode"},
+            {"token_budget", "max_len", "launch_mode", "karpo"},
+        )
         or any(
             type(settings[k]) is not int or settings[k] <= 0 for k in ("token_budget", "max_len")
         )
@@ -207,6 +319,15 @@ def run_cloud(
         ids = [row["item_id"] for row in rows]
         if len(set(ids)) != len(ids) or ids != manifest.get("item_ids"):
             raise ValueError("manifest item IDs mismatch")
+        if "karpo" in settings:
+            _validate_karpo_settings(settings["karpo"], rows)
+            if (
+                _KARPO_REVISIONS[settings["karpo"]["model"]] != model_revision
+                or settings["max_len"] != 4096
+                or settings["token_budget"] != 8192
+            ):
+                raise ValueError("unapproved Karpo runtime identity or settings")
+            _admitted(store, manifest_id, attempt_id, settings["karpo"])
         source = directory / "input.gz"
         compressed = gzip.compress(b"".join(_encoded(row) + b"\n" for row in rows), mtime=0)
         if len(compressed) > MAX_COMPRESSED_BYTES:
@@ -239,7 +360,7 @@ def run_cloud(
         telemetry["task_started_at"] = task_started_at
         if _cgroup_memory is not None:
             telemetry["cgroup_memory"] = _cgroup_memory.snapshot()
-        _admitted(store, manifest_id, attempt_id)
+        _admitted(store, manifest_id, attempt_id, settings.get("karpo"))
         data = output.read_bytes()
         generation = _immutable(store, result_key, data)
         completion = {

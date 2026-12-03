@@ -57,6 +57,21 @@ def test_shipped_profiles_validate_and_price_the_frozen_batch_on_the_l4():
     assert plan.chosen.reservation_microdollars >= plan.chosen.cost_microdollars
 
 
+def test_karpo_planning_requires_explicit_estimates_and_reserves_timeout_overhead():
+    for model in ("karpo-9b-fp8", "karpo-12b-fp8"):
+        selected = load_profiles()[model]
+        with pytest.raises(NoFeasibleGpu, match="estimate"):
+            plan_launch(selected, 1000, karpo=True)
+        candidate = plan_launch(
+            selected, 1000, karpo=True, karpo_mode="canary", allow_estimated=True
+        ).chosen
+        assert candidate.gpu == "L4_KARPO"
+        assert candidate.timeout_seconds <= 420
+        assert candidate.reservation_microdollars == round((candidate.timeout_seconds + 60) * 290.7)
+        with pytest.raises(NoFeasibleGpu, match="one launch"):
+            plan_launch(selected, 2_000_000, karpo=True, karpo_mode="canary", allow_estimated=True)
+
+
 def test_profile_loader_rejects_unknown_gpu_and_fields(tmp_path):
     document = json.loads(Path("config/gpu_profiles.json").read_text())
     bad = copy.deepcopy(document)

@@ -76,6 +76,10 @@ def _validate_response_timeout(route: dict[str, Any], ceiling: int) -> None:
     """
     value = route.get("response_timeout_seconds")
     name = route.get("route_id", route.get("model"))
+    if route.get("dispatch_mode") == "cloud_run_batch":
+        if value is not None:
+            raise ValueError(f"batch route {name!r} cannot declare a hosted response timeout")
+        return
     if value is None:
         if ceiling > ROUTE_RESPONSE_SECONDS_DEFAULT:
             # review/58 §12.5: the ceiling was raised for a few slow reasoning routes only. A
@@ -428,7 +432,13 @@ def _python_routes(compiled: dict[str, Any]) -> dict[str, Any]:
             {
                 # Only the Worker speaks non-chat API shapes (review/53 PR1): never offer such a
                 # route to a direct LiteLLM call, which would send it a chat completion.
-                "transports": ["direct"] if source.get("api_shape", "chat") == "chat" else [],
+                "transports": (
+                    ["llm-dispatch-v2"]
+                    if source.get("dispatch_mode") == "cloud_run_batch"
+                    else ["direct"]
+                    if source.get("api_shape", "chat") == "chat"
+                    else []
+                ),
                 "direct_model": _direct_model(
                     str(source.get("provider", "")), str(source.get("upstream_model", ""))
                 ),
@@ -455,6 +465,17 @@ def _python_routes(compiled: dict[str, Any]) -> dict[str, Any]:
                 "output_context_limit": int(source["output_context_limit"]),
             }
         )
+        if source.get("dispatch_mode") == "cloud_run_batch":
+            route.update(
+                {
+                    "direct_model": "",
+                    "api_base": "",
+                    "ai_gateway_slug": "",
+                    "ai_gateway_chat_path": "",
+                    "chat_path": "",
+                    "api_key_env": "",
+                }
+            )
         if provider_cfg.get("rpm") is not None:
             route["provider_rpm"] = provider_cfg["rpm"]
         if provider_cfg.get("tpm") is not None:
@@ -522,6 +543,7 @@ _WORKER_ROUTE_FIELDS = (
     # route; `yields_to` names routes that take precedence over this one while they have queued
     # work (an ordering rule in coordinator.js, never a structural one).
     "api_shape",
+    "dispatch_mode",
     "request_path",
     # Optional endpoint overrides let a route use a special gateway mapping while retaining its
     # provider identity for account-wide quota pools (OpenRouter's decisions API is one example).
@@ -1348,6 +1370,9 @@ def compile_limits(*, discover: list[str] | None = None) -> dict[str, Any]:
             )
 
         route_name = route.get("route_id", route.get("model"))
+        dispatch_mode = route.get("dispatch_mode")
+        if dispatch_mode not in (None, "cloud_run_batch"):
+            raise ValueError(f"route {route_name!r} has unknown dispatch_mode: {dispatch_mode!r}")
         api_shape = route.get("api_shape")
         if api_shape is not None and api_shape not in API_SHAPES:
             raise ValueError(f"route {route_name!r} has unknown api_shape: {api_shape!r}")
