@@ -1830,7 +1830,11 @@
       "output_context_limit": 16384,
       "account_id": "primary",
       "rpm": 1,
-      "rpd": 0,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        }
+      },
       "concurrency": 1,
       "free": true,
       "input_per_token": 0.0,
@@ -1905,7 +1909,11 @@
       "output_context_limit": 16384,
       "account_id": "primary",
       "rpm": 1,
-      "rpd": 0,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        }
+      },
       "concurrency": 1,
       "free": true,
       "input_per_token": 0.0,

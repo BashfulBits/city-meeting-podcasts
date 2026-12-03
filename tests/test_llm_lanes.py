@@ -667,11 +667,7 @@ def test_load_families_parses_the_site_config_once_per_path(monkeypatch):
 
 # --- review/58 WP3a: routes stood down because they cannot succeed --------------------------------
 
-_STOOD_DOWN_ROUTES = (
-    "beatapi_jev_1_13_free",
-    "beatapi_glm_5_3_flash_free",
-    "beatapi_secondary_glm_5_3_flash_free",
-)
+_STOOD_DOWN_ROUTES = ("beatapi_jev_1_13_free",)
 
 
 def _live_routes(catalog: dict, model: str) -> list[str]:
@@ -689,22 +685,26 @@ def test_stood_down_routes_are_paused_and_not_selectable():
         assert "beatapi_jev_1_13_free" not in (route.get("yields_to") or [])
 
 
-def test_judge_adjudicator_keeps_working_routes_after_the_beatapi_glm_stand_down():
+def test_judge_adjudicator_and_titles_reach_beatapi_glm_with_low_reasoning():
     catalog = json.loads(_WORKER_CATALOG.read_text(encoding="utf-8"))
-    lane = load_lanes()["judge:adjudicator"]
-    for model in lane.models:
-        live = _live_routes(catalog, model)
-        assert live, f"judge:adjudicator: no live route for {model}"
-        assert not {"beatapi_glm_5_3_flash_free", "beatapi_secondary_glm_5_3_flash_free"} & set(
-            live
-        )
-    # The NVIDIA leg is reachable only because its route declares model_key; without it the
-    # compiler keyed it under the provider spelling `z-ai/glm-5.3-flash`, a model no lane asks
-    # for, and the adjudicator had a single usable route (fixed 2026-11-30).
+    for lane_name in ("judge:adjudicator", "chapter-titles"):
+        lane = load_lanes()[lane_name]
+        assert dict(lane.reasoning).get("zai/glm-5.3-flash") == "low"
+        for model in lane.models:
+            live = _live_routes(catalog, model)
+            assert live, f"{lane_name}: no live route for {model}"
+    # The NVIDIA leg is reachable only because its route declares model_key; BeatAPI GLM routes
+    # were un-paused alongside `reasoning_controls.low` so Worker dispatches stay below ~125 s.
     assert _live_routes(catalog, "zai/glm-5.3-flash") == [
         "orcarouter_zai_glm_5_3_flash_free",
+        "beatapi_secondary_glm_5_3_flash_free",
+        "beatapi_glm_5_3_flash_free",
         "nvidia_z_ai_glm_5_3_flash",
     ]
+    for route_id in ("beatapi_secondary_glm_5_3_flash_free", "beatapi_glm_5_3_flash_free"):
+        assert catalog["routes_by_id"][route_id]["reasoning_controls"] == {
+            "low": {"reasoning_effort": "low"}
+        }
 
 
 def test_every_compiled_route_is_reachable_from_a_logical_model():

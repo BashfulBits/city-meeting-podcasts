@@ -2028,3 +2028,15 @@ before `_bundle_chapter_title_units` packed multiple meetings into one Worker re
 now gates pre-bundle preparation on `chapter_titles_dispatch_capped()`, packs `units`, reserves and
 settles **one** dispatch slot per new Worker request (`unit`), and defers committing bundled
 `state["pending"]` replacements and `bundled-*` metrics until the unit clears the cap.
+
+### 14.26 Un-pausing BeatAPI GLM routes with `reasoning_controls.low` (2026-12-03)
+
+Probed `beatapi_glm_5_3_flash_free` and `beatapi_secondary_glm_5_3_flash_free` directly against
+`https://api.beatapi.io/v1/chat/completions` on `chapter-title-window` dev prompts: default
+reasoning took 75.31 s (`3,634` reasoning tokens, 10/10 valid) on a single 10-chapter meeting and
+timed out with HTTP `524` at 125.34 s on a 6-meeting / 30-chapter bundle, whereas
+`reasoning_effort: "low"` completed in 16.77 s (`0` reasoning tokens, 10/10 valid) and 26.31 s (`8`
+reasoning tokens, 30/30 valid, `0` failures). Both routes had no `reasoning_controls` declared,
+so `rpd: 0` was removed and `reasoning_controls: {low: {reasoning_effort: low}}` was added
+(`config/provider_limits.yml`) to match OrcaRouter/NVIDIA and the `chapter-titles` /
+`judge:adjudicator` lane settings.
