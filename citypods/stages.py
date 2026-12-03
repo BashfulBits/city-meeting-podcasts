@@ -1108,9 +1108,9 @@ def stage_is_dirty(
     # review/62 §13.5: the MP3 step runs inside the audio stage, whose marker covers only the
     # M4A. Finished (or reset) titles must re-admit an episode whose M4A is already current.
     if stage.name == "audio" and embedded_chapters_enabled:
-        from citypods.embedded_chapters import episode_needs_embedded_audio
+        from citypods.embedded_chapters import episode_needs_embedded_audio, slide_art_refs
 
-        if episode_needs_embedded_audio(ep):
+        if episode_needs_embedded_audio(ep, slide_art_refs):
             return True
     # review/53: the judge stage's state is its candidates' judgments, not an input fingerprint.
     # A completion marker would stop it after one visit and strand every in-flight answer, so it
@@ -4004,9 +4004,9 @@ def _embed_chapters(
 ) -> None:
     """review/62 §13.5: the chaptered MP3 step, after the M4A it is made from is current.
 
-    Slide art (step (d)) plugs in through ``art_for``; until then chapters carry no images.
+    Slide art (step (d)) comes from ``slide_art``: square art made from each stored slide.
     """
-    from citypods.embedded_chapters import materialize_embedded_audio
+    from citypods.embedded_chapters import materialize_embedded_audio, slide_art_refs
     from citypods.media import _probe_served_duration_secs
     from citypods.records import audio_spec_hash
 
@@ -4025,6 +4025,8 @@ def _embed_chapters(
         )
         return ep.audio_spec_hash == spec or (ep.audio_spec_hash == "legacy" and not profiled)
 
+    from citypods.slide_art import load_art
+
     def present(key: str) -> bool:
         if ctx.hosted_keys_cache is not None:
             return ctx.hosted_keys_cache.present(city, ctx.storage, key)
@@ -4040,6 +4042,8 @@ def _embed_chapters(
         reserve=ctx.reserve_embedded_chapters_upload,
         m4a_current=m4a_current,
         present=present,
+        art_for=slide_art_refs,
+        art_data=lambda slide, workdir: load_art(ctx.storage, slide.ref, workdir),
     )
     stats.bytes_written += es.bytes_written
     stats.errors.extend(es.errors)

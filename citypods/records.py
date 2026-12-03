@@ -54,6 +54,7 @@ from citypods.integrity import (
 from citypods.meeting_dates import title_meeting_date
 from citypods.models import AgendaRecord, City, Episode
 from citypods.providers.base import AgendaSource
+from citypods.slide_art import square_key
 from citypods.timeline import Segment, SourceMedia, Timeline, timeline_digest
 
 SCHEMA_VERSION = 2
@@ -1279,6 +1280,7 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
                 for item in slides.get("items") or []:
                     if isinstance(item, dict) and isinstance(item.get("key"), str):
                         keys.add(item["key"])
+                        keys.add(square_key(item["key"]))  # review/62 §13.5: its square art
             provider_transcript = rec.get("provider_transcript") or {}
             if isinstance(provider_transcript, dict):
                 for slot in ("known_good", "candidate"):
