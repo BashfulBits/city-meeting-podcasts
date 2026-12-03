@@ -331,27 +331,38 @@ def locate_evidence(evidence_text: str, agenda_text: str) -> dict[str, Any] | No
     title. Several matching lines are narrowed by the quote's following lines, then reported
     ``ambiguous`` for the neighbour rule in ``chapter_windows``.
     """
-    quoted = [_norm(line) for line in str(evidence_text or "").splitlines()]
-    quoted = [line for line in quoted if line]
+    raw = [line for line in str(evidence_text or "").splitlines() if _norm(line)]
+    quoted = [_norm(line) for line in raw]
+    quoted_bare = [_norm(_STRIP_MARKER.sub("", line)) for line in raw]
     if not quoted or len(quoted[0]) < 6:
         return None
     lines = agenda_text.splitlines()
     normed = [_norm(line) for line in lines]
     bare = [_norm(_STRIP_MARKER.sub("", line)) for line in lines]
-    head = quoted[0]
+    head, head_bare = quoted[0], quoted_bare[0]
 
-    def matches(line: str) -> bool:
-        return bool(line) and (line.startswith(head) or (len(line) >= 6 and head.startswith(line)))
+    def exact(i: int) -> bool:
+        return bool(normed[i]) and (normed[i] == head or bare[i] == head or bare[i] == head_bare)
 
-    candidates = [
-        i for i in range(1, len(lines) + 1) if matches(normed[i - 1]) or matches(bare[i - 1])
-    ]
+    def prefix(i: int) -> bool:
+        return any(
+            line and (line.startswith(h) or (len(line) >= 6 and h.startswith(line)))
+            for line in (normed[i], bare[i])
+            for h in (head, head_bare)
+        )
+
+    indexes = range(len(lines))
+    # An exact line beats a longer line that merely starts with the quote ("Budget" against
+    # "Budget amendment"); prefixes remain for a quote that wraps or trails the heading.
+    candidates = [i + 1 for i in indexes if exact(i)] or [i + 1 for i in indexes if prefix(i)]
+
+    def follows(c: int, parts: list[str], source: list[str]) -> bool:
+        window = " ".join(n for n in source[c - 1 : c + len(parts)] if n)
+        return window.startswith(" ".join(parts)[:60])
+
     if len(candidates) > 1 and len(quoted) > 1:
-        want = " ".join(quoted)[:80]
         narrowed = [
-            c
-            for c in candidates
-            if " ".join(n for n in normed[c - 1 : c + len(quoted)] if n).startswith(want[:60])
+            c for c in candidates if follows(c, quoted, normed) or follows(c, quoted_bare, bare)
         ]
         candidates = narrowed or candidates
     if not candidates:
@@ -621,8 +632,14 @@ def chain_models() -> tuple[str, ...]:
 
 def chapters_hash(chapters: Sequence[Mapping[str, Any]], ids: Sequence[str]) -> str:
     """Identity of the provider chapter list a title state was built for."""
+    # A generated chapter's evidence line picks its agenda window, so a corrected quote is a new
+    # chapter list; provider chapters carry none and keep their hash.
     payload = [
-        [cid, clean_title(str(ch.get("title") or ""))]
+        [
+            cid,
+            clean_title(str(ch.get("title") or "")),
+            *([ev] if (ev := ch.get("evidence_text")) else []),
+        ]
         for cid, ch in zip(ids, chapters, strict=True)
     ]
     return hashlib.sha256(json.dumps(payload, separators=(",", ":")).encode()).hexdigest()[:16]

@@ -1093,7 +1093,7 @@ and the status counts, and generation stays a separate stage with its own versio
   quoted. `locate_chapter` finds the window from it and falls back to the title (provider chapters
   have no evidence, so they are located as before). On 270 chapters of 40 random generated
   episodes, locating by title found the right agenda line for 33% (62% absent, 3% ambiguous, 2%
-  wrong); locating by evidence found it for 89% (10% absent, 1% ambiguous, none wrong).
+  wrong); locating by evidence found it for 87% (10% absent, 4% ambiguous, none wrong).
 - The generated title is the lane's hint when no line is found, and the §14.19 fallback (title-cased,
   clipped to 45 characters) when every model fails the chapter.
 - `/admin/status` gate counts include these episodes.

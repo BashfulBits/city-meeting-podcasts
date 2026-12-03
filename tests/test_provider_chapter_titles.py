@@ -1006,6 +1006,8 @@ def test_repeated_evidence_is_narrowed_by_its_following_lines_then_left_ambiguou
     agenda = "A. Public Comment\n  first block\nB. Public Comment\n  second block"
     one = {"title": "Public Comment", "evidence_text": "B. Public Comment\nsecond block"}
     assert pct.locate_chapter(one, agenda) == {"status": "located", "anchor": 3}
+    unmarked = {"title": "Public Comment", "evidence_text": "Public Comment\nsecond block"}
+    assert pct.locate_chapter(unmarked, agenda) == {"status": "located", "anchor": 3}
     two = {"title": "Public Comment", "evidence_text": "Public Comment"}
     assert pct.locate_evidence("Public Comment", agenda)["status"] == "ambiguous"
     assert pct.locate_chapter(two, agenda)["status"] == "ambiguous"
@@ -1016,3 +1018,19 @@ def test_provider_chapters_without_evidence_are_located_as_before():
     assert pct.locate_chapter(ep.source_chapters[0], AGENDA) == pct.locate_expected(
         "Item 2", AGENDA
     )
+
+
+def test_an_exact_evidence_line_beats_a_longer_line_that_starts_with_it():
+    agenda = "1. Budget\n2. Budget amendment"
+    assert pct.locate_evidence("Budget amendment", agenda) == {"status": "located", "anchor": 2}
+    assert pct.locate_evidence("Budget", agenda) == {"status": "located", "anchor": 1}
+
+
+def test_corrected_evidence_is_a_new_chapter_list_but_provider_hashes_are_unchanged():
+    base = [{"title": "Oak", "start": 1.0}]
+    ids = ["c1"]
+    plain = pct.chapters_hash(base, ids)
+    assert plain == pct.chapters_hash([dict(base[0])], ids)
+    with_oak = pct.chapters_hash([{**base[0], "evidence_text": "5. Oak Street"}], ids)
+    with_pine = pct.chapters_hash([{**base[0], "evidence_text": "5. Pine Street"}], ids)
+    assert len({plain, with_oak, with_pine}) == 3
