@@ -749,9 +749,7 @@ class TestTimelineStageGeneratedChapters:
         assert ep.chapters_basis.startswith("served:rotating-fake:1@")
         assert ep.chapters_basis != first  # re-authored from the new plan, so not stale
 
-    def test_a_replan_that_leaves_generated_chapters_alone_keeps_them_visibly_stale(
-        self, tmp_path
-    ):
+    def test_a_replan_that_leaves_generated_chapters_alone_keeps_them_visibly_stale(self, tmp_path):
         ep = _ep()
         ep.chapters = [{"start": 0.0, "title": "Old"}]
         ep.chapters_basis = "served:previous-plan"

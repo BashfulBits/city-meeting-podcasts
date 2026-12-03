@@ -258,9 +258,7 @@ def test_is_terminal_agenda_rejection_settles_only_deterministic_reasons():
     assert not is_terminal_agenda_rejection(assessment("ocr-timeout"))
     # Not yet reproduced enough times, or decided by a different quality pipeline.
     assert not is_terminal_agenda_rejection(assessment("ambiguous-native-and-ocr", attempts=2))
-    assert not is_terminal_agenda_rejection(
-        assessment("ambiguous-native-and-ocr", version="2")
-    )
+    assert not is_terminal_agenda_rejection(assessment("ambiguous-native-and-ocr", version="2"))
     assert not is_terminal_agenda_rejection(
         assessment("ambiguous-native-and-ocr", status="accepted")
     )

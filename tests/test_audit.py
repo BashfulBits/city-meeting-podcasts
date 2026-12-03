@@ -500,9 +500,7 @@ def _agenda_quality_record(reason, attempts, *, terminal=False, uid="u"):
 def test_agenda_quality_excludes_terminal_rejections():
     """#2779: a settled rejection is a decision, not a retry, so the issue must be able to close."""
     records = {
-        f"u{i}": _agenda_quality_record(
-            "ambiguous-native-and-ocr", 3, terminal=True, uid=f"u{i}"
-        )
+        f"u{i}": _agenda_quality_record("ambiguous-native-and-ocr", 3, terminal=True, uid=f"u{i}")
         for i in range(5)
     }
     assert check_agenda_quality("council", records, body="City Council", now=NOW) is None

@@ -1310,9 +1310,7 @@ def test_agenda_stage_retains_last_accepted_artifact_on_new_document_rejection(
     assert ep.agenda_text_quality["last_assessment"]["assessment_attempts"] == 2
 
 
-def test_agenda_stage_skips_reassessment_of_an_unchanged_terminal_document(
-    tmp_path, monkeypatch
-):
+def test_agenda_stage_skips_reassessment_of_an_unchanged_terminal_document(tmp_path, monkeypatch):
     """#2779: identical bytes under the same quality pipeline cannot be re-decided, so skip OCR."""
     import hashlib
 
