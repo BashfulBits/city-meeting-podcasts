@@ -200,6 +200,16 @@ def test_gate_covers_chapters_we_made_ourselves(field):
     assert plan[0].start_ms == 0
 
 
+def test_a_generated_only_episode_reaches_the_mp3_step():
+    """No provider chapters needed: a finished generated-only episode is admitted to encode."""
+    ep = _episode()
+    ep.source_chapters = []
+    ep.generated_chapters = [dict(ch) for ch in GENERATED]
+    assert not ec.episode_needs_embedded_audio(ep)  # titles not finished
+    _finish(ep, ["Call to order", "Minutes for March 9, 2015", "Adjournment"])
+    assert ec.episode_needs_embedded_audio(ep)
+
+
 def test_gate_generated_chapters_wait_for_the_agenda_and_reset_on_change():
     ep = _episode()
     ep.source_chapters = []
