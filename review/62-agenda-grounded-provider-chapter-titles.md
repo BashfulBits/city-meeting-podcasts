@@ -960,7 +960,9 @@ episode's current chapter set (`chapters_hash`), agenda artifact and prompt vers
 - **Invalidated.** A reset (new agenda artifact, chapter change, prompt or pipeline version change,
   §12.2) makes the episode pending again. An episode already on MP3 keeps serving its current file
   until the new titles finish, then gets one ID3 tag rewrite (no audio re-encode).
-- **Scope.** The gate applies to episodes with provider chapters, the only ones this lane titles.
+- **Scope.** *Amended by §13.8: the gate and the lane cover every episode with chapters, from any
+  source.* As first written, the gate applied to episodes with provider chapters, the only ones this
+  lane titled.
   Episodes whose chapters come from another source keep their current behavior until that source
   is held to the same short-title rule; this section does not change them.
 
@@ -1058,6 +1060,39 @@ square, opaque art of 1400 x 1400 px, progressive JPEG at quality 85 (lowered on
 - **Result on 144 real slides** (Addison, Arlington, Austin, Dallas; after the junk trim): about
   two thirds continue in a solid colour and the rest use the edge wash. The maintainer reviews a contact sheet
   before enabling.
+
+### 13.8 Our own chapters go through the same title lane (2026-12-03)
+
+Maintainer decision, 2026-12-03, amending §13.5's scope. The goal of the chaptering work is an
+LLM short title on every chaptered episode, whoever made the chapters, and an MP3 once the lane has
+finished it. §13.5 and §13.6 scoped the lane and the gate to `source_chapters`, which left out the
+episodes whose chapters we generated. A read of production state on 2026-12-03 (32,312 retained
+episodes) found 14,039 with provider chapters (none finished yet), about 5,400 with served chapters
+of our own, about 2,000 more with stored generated chapters and nothing served, and about 10,800
+with no chapters.
+
+**Decision.** Of the two options (roll the title rules into chapter generation, or send the
+generated chapters through the title lane), the lane is used: it already has the item-window
+location, grounding, the 45-character check, the chain, the fallback, reset on any chapter change
+and the status counts, and generation stays a separate stage with its own versions.
+
+**Built.**
+- `_chapter_title_rows` keys a title state to the episode's published chapters: provider chapters,
+  else the stored served chapters, else `generated_chapters` (the view the feeds use with
+  `generated_chapters_enabled`). Provider episodes are unchanged.
+- `has_titleable_chapters` replaces the `source_chapters` guard in `episode_needs_chapter_titles`,
+  the lane's `work_items` and `title_gate`. `not_applicable` now means no chapters of any source.
+- The lane starts from the generated title in place of the provider title: it is the hint that
+  locates the agenda window, and the §14.19 fallback (title-cased, clipped to 45 characters) when
+  every model fails the chapter.
+- `/admin/status` gate counts include these episodes.
+
+**Not decided.** A generated chapter carries `agenda_item_index` and `evidence_text`, the agenda
+line it was located on. Passing them to the window prompt would replace the title-based
+location; it is not done, and the first backfill shows whether title location is enough.
+About 2,000 episodes hold generated chapters that are not in `chapters`; they are titled and
+encoded from `generated_chapters`, though no feed publishes them while
+`generated_chapters_enabled` is false.
 
 ## 14. Title quality: length per surface, absolute rubric and `titles-v2` (2026-12-01)
 

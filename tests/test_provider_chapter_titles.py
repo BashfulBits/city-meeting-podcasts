@@ -121,6 +121,12 @@ def _ctx(storage, **kw) -> StageContext:
     )
 
 
+def _ids_public(ep: Episode) -> list[str]:
+    from citypods.stages import _chapter_title_rows
+
+    return _chapter_title_rows(ep)[1]
+
+
 def _ids(ep: Episode) -> list[str]:
     return [chapter_id(ep, ch, i) for i, ch in enumerate(episode_served_chapters(ep))]
 
@@ -318,6 +324,24 @@ def test_flag_off_queues_nothing(tmp_path, monkeypatch, chain):
     stats, fake = _run(monkeypatch, _storage(tmp_path), [ep], {}, enabled=False)
     assert fake.calls == [] and ep.provider_chapter_titles == {}
     assert stats.ran == 0
+
+
+def test_chapters_we_generated_are_titled_by_the_same_lane(tmp_path, monkeypatch, chain):
+    """An episode with no provider chapters is titled from its generated chapters (GH#2859)."""
+    ep = _episode()
+    ep.source_chapters = []
+    ep.generated_chapters = [dict(ch, generated=True) for ch in CHAPTERS]
+    stage = ProviderChapterTitlesStage()
+    ctx = _ctx(_storage(tmp_path))
+    assert [item[2] for item in stage.work_items(_city(), [ep], ctx)] == ["ready"]
+
+    stats, fake = _run(
+        monkeypatch, _storage(tmp_path), [ep], {"model-a": _answers(lambda t: RIGHT[t])}
+    )
+    state = ep.provider_chapter_titles
+    assert state["status"] == "completed" and len(state["titles"]) == 3
+    assert fake.calls == [("model-a", _ids_public(ep))]
+    assert not episode_needs_chapter_titles(ep) and stats.ran == 1
 
 
 def test_a_failed_chapter_goes_to_the_next_model(tmp_path, monkeypatch, chain):
