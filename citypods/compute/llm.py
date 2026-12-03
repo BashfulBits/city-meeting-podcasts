@@ -3934,8 +3934,12 @@ def _enqueue_batch_with_retry(
         try:
             retry_results = list(backend.enqueue_batch(retry_jobs))
         except Exception as exc:  # noqa: BLE001 -- no further retry round is allowed
+            # Name the cause. A fixed string here has left whole-chunk failures unexplained
+            # (2026-12-02T23:52 onward: every chapter-title chunk failed for four consecutive
+            # hourly sweeps with nothing in the log to say which pre-submit guard raised).
+            reason = f"{type(exc).__name__}: {exc}"
             retry_results = [
-                LLMBackendError("LLM dispatch v2 enqueue recovery batch failed")
+                LLMBackendError(f"LLM dispatch v2 enqueue recovery batch failed: {reason}")
                 for _job in retry_jobs
             ]
             if whole_failure is None:
@@ -3968,11 +3972,13 @@ def _enqueue_batch_with_retry(
     if initial:
         merged = list(initial)
     else:
-        fallback_error = (
-            "LLM dispatch v2 enqueue recovery unavailable"
-            if whole_failure is not None
-            else "LLM dispatch v2 enqueue response omitted per-job outcomes"
-        )
+        if whole_failure is not None:
+            fallback_error = (
+                "LLM dispatch v2 enqueue recovery unavailable: "
+                f"{type(whole_failure).__name__}: {whole_failure}"
+            )
+        else:
+            fallback_error = "LLM dispatch v2 enqueue response omitted per-job outcomes"
         merged = [LLMBackendError(fallback_error) for _job in jobs]
     for index, value in zip(retry_positions, retry_results, strict=True):
         merged[index] = value
