@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Bounded merge-push memory footprint on `ubuntu-24.04` runners (Refs #2859).** Fixed late-run
+  runner drops where `push_records_merged()` overlapped live `pipeline` and `build_manifest`
+  record caches on a 15.6 GiB host while holding 16 concurrent `remote`/`local`/`merged`
+  episode dicts in RAM (`_MERGE_PUSH_MAX_WORKERS = 4`, explicit dict release + GC, and cache
+  reclaim before finalize). Also skipped no-op record/calendar rewrites and dirty-journal marks
+  when serialized contents on disk did not change.
+
 - Un-pause `beatapi_glm_5_3_flash_free` and `beatapi_secondary_glm_5_3_flash_free` and configure
   `reasoning_controls` (`low: {reasoning_effort: low}`) so `zai/glm-5.3-flash` lanes stay under
   BeatAPI's ~125 s edge cutoff (Refs #2859).
