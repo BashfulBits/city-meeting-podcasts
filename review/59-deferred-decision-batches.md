@@ -1,6 +1,7 @@
 # review/59 — Deferred Decision API batches on Cloud Run
 
-**Maturity: L2 · 2026-11-14 · Maintainer-selected qualification pilot.** This is a follow-up to
+**Maturity: L3 · 2026-12-03 · [Karpo staging and failover](#karpo-cloud-run-staging-and-failover-l3-2026-12-03).**
+The original L2 qualification pilot is preserved below. This is a follow-up to
 [review/49](49-judge-consensus-admission.md) and
 [review/58 §12.8–12.9](58-llm-pipeline-throughput-balance.md#128-decisions-api-for-tagging-recommendation).
 It adds a way for GitHub Actions to produce typed decisions for offline GPU inference. Promotion into
@@ -759,3 +760,481 @@ remain the proposal for a prefilter experiment.
 
 Track the development-ready slices as issues when agreed, then update the design index. Record
 the measured envelope and a changelog fragment when runtime slices ship.
+
+## Karpo Cloud Run staging and failover (L3, 2026-12-03)
+
+This contract supersedes the GLiDE proposal above for new Karpo work. The shipped legacy
+canary and historical sections above retain their original meaning. Model evaluation is in
+[review/60](60-open-weight-decision-model-evaluation.md) §§8–9. L3 covers staging and explicit
+tag failover mechanics ([GH#2960](https://github.com/BashfulBits/city-meeting-podcasts/issues/2960)).
+Publication authority and broader task qualification are follow-ups.
+
+### Selected direction: queue-driven 9B and 12B Delayed Jobs
+
+Stage Karpo 9B FP8 as the Perplexity fallback and Karpo 12B FP8 as the Gemma option. Use Cloud
+Run Delayed Jobs for both. This replaces recurring paired shadow sampling as the target operating
+mode. Use bounded frozen canaries for qualification. In normal operation, each job must already
+be assigned to the corresponding Karpo route in the dispatch ledger. The daily eligibility
+check launches nothing for an empty queue. A 12B request does not activate 9B. The first live
+workload is tags. Karpo 9B runs only for decisions explicitly routed to it by a manual
+switchover or eligible alternate-route configuration during a sustained Perplexity issue.
+A transient Perplexity failure alone does not create a Karpo claim. At the $8 recurring cap,
+leave work pending and expose a budget hold. Reserve for ancillary spend before admitting jobs.
+
+The Durable Object owns packet assignment, pending status and completion. A bounded
+eligible-batch claim creates a stable batch ID and prevents the ordinary hosted API dispatcher
+from claiming the same work. Reuse the protected Actions workflow as the bridge and GCS as the
+owner of the launch reservation and result receipt. Admit at most one nonempty batch per model
+per UTC day, and keep at most one outstanding execution per model. Both model slots share the
+same atomic budget reservation. Migrate the existing single-outstanding pilot ledger explicitly
+before enabling recurring launches. Each model runs and loads in its own Cloud Run execution.
+Expect 10–100 decisions per day initially. Preserve unclaimed work for the next eligible batch.
+
+**Use Google's execution status.** Persist the fully qualified execution name from the existing
+asynchronous CLI launch, then use `CloudRunLauncher.execution_state` and the Cloud Run v2
+execution GET. Read the specific execution, never the Job's latest-execution summary. Match the
+Job and manifest/attempt IDs. Extend the current terminal-only reader to distinguish delayed
+start (no start time yet), running, terminal success and terminal failure/cancellation
+from conditions and execution timestamps/counters. The protected workflow checks known in-flight
+executions on a separate collector tick, such as hourly. Pending/running keeps the claim. Success
+collects and verifies the receipt, then settles the original packets. Terminal failure ends the
+attempt and returns retryable work to the next daily admission, subject to existing retry policy
+and the shared cap. Unknown status or an API error leaves the attempt fenced. Keep the existing
+lost-acknowledgement recovery for launches without an execution name. Use the provider's delayed
+provisioning limit and the launcher's explicit task timeout. Queue age is for visibility, without
+a combined local enqueue/provisioning/reclaim deadline or replacement launch triggered by age.
+
+**Preserve bundled judge packets.** `judge:anchor` already sends a question map to Perplexity
+through `DeciderBackend`, with evidence in each question and an empty shared state. Match that
+packet boundary in the ledger and keep the same question IDs through collection. A Cloud Run
+execution can contain several packets and load the model once. Within the execution, pack Karpo
+requests by token budget and share evidence only across questions with identical evidence,
+tier and compatible rubric/recipe. Keep different evidence contexts separate. Stage with one question per model input within the same GPU execution. The qualification
+procedure below determines whether grouping should be enabled later. The evaluation favors shared-context grouping on chapters;
+there is no result favoring many separate GPU launches. Chapter work remains outside the first
+live rollout. First map 9B to explicitly routed tag work in `judge:anchor`. The proposed role
+for 12B is a staged, explicitly routed reserve anchor in that same lane. Each
+enabled lane must declare its supported question types, packet
+limits and result shape, and keep the existing family checks. Mixed tag/moment packets need
+separate packing before admission to a tag-only route.
+
+**12B placement.** `judge:anchor` already uses typed decisions from Gemini Decision 1
+and Perplexity Decider, following the former JEV path. Reuse the typed question IDs and
+normalized answers, and add the Karpo batch adapter behind this producer seam. Keep 12B
+`gemma` and 9B `qwen`. Gemini Decision 1 and Perplexity keep their routine traffic. 9B is the
+explicit Perplexity substitute. Keep 12B staged as a reserve for an eligible family or capacity
+gap, with explicit routing and an observed dry-run count before activation. The normal picker
+chooses one anchor. This rollout does not add a second routine anchor vote.
+
+For operational confidence, run small known-answer canaries through the full packet, DO claim,
+Delayed Job, receipt, and DO settlement path. Drill an explicit 9B switchover and switchback on
+bounded test packets. Repeat canaries occasionally or after a relevant runtime, identity or
+checkpoint change, within the same daily and monthly limits. Use the existing evaluation as
+model evidence. Operational readiness is established by the canary and drill.
+Keep canary results out of ordinary judgments. Any future publication authority still follows
+the existing task graduation and model-specific calibration policy.
+
+A Gemma anchor makes Qwen eligible as a sibling for a Gemini-produced tag where Perplexity
+would exclude its own Qwen family. Nemotron remains the first eligible sibling under the
+current slots, and Qwen's later slot protects work Nemotron cannot judge. The eligibility
+change alone adds no routine capacity. Check actual route headroom and uncovered work before
+reassigning traffic. Keep the existing sibling and adjudicator roles.
+
+P6 route leagues remain L2 in review/49 and review/11. The schema's `eligible_models` records
+a bench entry and rejects dispatch while it is only eligible. The operational canary uses
+explicit test admission. Do not depend on P6 promotion/demotion or redesign league eligibility
+around Karpo. Any change to an active anchor route is reviewed configuration.
+
+Select a GPU for each sealed batch using predicted padded input tokens, packing, fixed cold start,
+measured throughput, available RAM/VRAM and worst-case spend. Reuse the planner and compare
+qualified model/GPU pairs. Make predicted gross cost at Delayed rates the selection criterion
+within the budget and time envelope. Reserve conservatively at the regular rate until the
+Delayed reservation policy is validated. If no RTX profile qualifies, use L4 and retain the
+overflow for future eligible batches. Do not widen the current 1,000-row launcher limit as a
+side effect of model staging. Use the same model revision and precision across eligible GPUs.
+
+Review/60 §8 estimates the regular 9B FP8 L4-to-RTX cost crossover at about 1,130 decisions
+per launch (560k input tokens on that mix). The same startup and measured inference assumptions
+at current gross Delayed rates give about 1,060. The 12B figures are about 2,200 regular and
+2,170 Delayed, but compare FP8 L4 to BF16 RTX. Those numbers cannot qualify 12B FP8 on RTX.
+Both FP8 model profiles presently calibrate L4 only. Before enabling automatic RTX selection,
+run matched FP8 trials on both GPUs and test the boundary with the actual batch shapes. Above
+1,000 decisions, also compare one RTX job against the actual split L4 plan, including repeated
+load cost. Rates, context mix and cache state can move the crossover. Do not encode these
+illustrative decision counts as dispatch thresholds.
+
+Use structured batch and receipt telemetry first. Extend the existing dispatch stats and
+operator run summary with per-model queue depth and oldest age, admitted/returned/invalid
+decisions, actual GPU and selection reason, input tokens, provisioning/load/inference time,
+failures and pause reason, reservation and estimated spend. Report billed charges separately
+after reconciliation. Keep evidence, credentials and raw results out of these metrics.
+Use the same DO packet rows and existing counter semantics for Queued, Done and Ingested in
+`/v2/stats`. Keep the original LLM purpose and stable model identity across GPU choices.
+Record ingestion once on admission and completion once when a validated per-decision receipt
+is applied to the matching packet claim and its results are available to the producer. The
+existing Queued, Done and Ingested units are packets. Report constituent decision counts as
+separate telemetry. Google accepting a batch or reporting execution success does not complete
+its constituent packets. Show claimed or provisioning packets under in-flight using the
+existing distinction from queued work. Preserve the current per-lane summary and per-model
+queue/route views. Where the report needs a joint model/lane counter absent from the response,
+add a bounded rollup from DO admission and settlement events. Never count retries, model
+alternates, or one Cloud Run operation as newly ingested decisions. Keep stats on the existing
+bounded read path and verify exact-once counts through replay, failure and stale receipt cases.
+Cloudflare AI Gateway can route a custom HTTP provider, but a Cloud Run Jobs launch returns
+an operation while GPU work happens later against the GCS manifest. A gateway in front of the
+launch would observe the submission only. Revisit it if a genuine HTTP inference endpoint
+or a low-maintenance integration for asynchronous result metrics becomes useful.
+
+[Cloud Run Delayed Jobs](https://docs.cloud.google.com/run/docs/delayed-jobs) ·
+[Cloud Run pricing](https://cloud.google.com/run/pricing) ·
+[AI Gateway custom providers](https://developers.cloudflare.com/ai-gateway/configuration/custom-providers/)
+
+### Model selection and daily cost
+
+- **Karpo 9B FP8 on L4** is the Perplexity fallback candidate. Both are in the Qwen family, so
+  substituting 9B restores capacity but never adds a second Qwen vote.
+- **Karpo 12B FP8 on L4** is the Gemma option for an L4-budget rollout. **Karpo 31B FP8 on RTX**
+  is the quality-first Gemma option. Review/60 reports pooled tag scores of 0.687 and 0.752,
+  respectively, and grouped chapter holdout F1 of 0.75 and 0.78. 12B had more false rejections
+  on supported moments. Neither holdout tag result establishes a decisive lead over Perplexity.
+  Both models occupy the same `gemma` family slot under the current policy. Family eligibility
+  still depends on the producer and the other judges on each item.
+
+Estimate 30 executions of each selected model in 30 days. The L4 job uses 8 vCPU / 32 GiB and
+the full RTX job 20 vCPU / 80 GiB, with zonal redundancy disabled. Billable time has a 60 s
+minimum. Use review/60 §8's measured model load and inference times (495 mixed decisions) in
+`seconds = max(60, load + inference_at_495 × questions / 495 + other_instance_seconds)`.
+The table sets other instance seconds to zero to isolate load and inference. Batches with a
+different context mix, especially ungrouped chapters, can cost more. Small-batch rows are
+extrapolations and cold kernel work may not shrink linearly.
+
+| Questions per model per day | 9B L4 regular / delayed | 12B L4 regular / delayed | 31B RTX regular / delayed | 9B + 12B regular / delayed | 9B + 31B regular / delayed |
+|---:|---:|---:|---:|---:|---:|
+| 100 | $1.50 / $1.26 | $1.62 / $1.37 | $4.89 / $4.03 | $3.13 / $2.63 | $6.39 / $5.29 |
+| 400 | $3.13 / $2.64 | $3.02 / $2.54 | $5.37 / $4.42 | $6.15 / $5.18 | $8.50 / $7.06 |
+| 495 | $3.65 / $3.07 | $3.46 / $2.91 | $5.52 / $4.55 | $7.10 / $5.98 | $9.17 / $7.62 |
+
+The per-second gross rates used are $0.0003947 regular / $0.0003323 delayed (L4)
+and $0.00088522 / $0.00072922 (RTX), including CPU and memory. At 495 questions the
+two L4 models take about 600 model-active seconds per day. With all CPU/RAM covered by the
+shared free tier, GPU alone costs $3.36/month for 9B + 12B or $4.00 for 9B + 31B. The
+two-L4 pair saves $1.12/month in delayed mode at this workload before free tier, with up to
+12 hours extra wait per execution. Serial delayed jobs can accumulate two provisioning waits.
+
+Add storage, builds, requests and logging before comparing to $10. As a planning example,
+40 GiB of regional weights at $0.02/GiB-month plus 5 GiB of runtime images at $0.10/GiB-month
+is $1.30 gross monthly storage at the illustrative rates. Check actual regional bucket,
+soft-delete and image usage, including old evaluation assets and actual credit redemption.
+That illustration puts the 495-question regular L4 pair at $8.40 before other overhead and
+the 9B + 31B pair at $10.47. A 31-day cycle adds about 3.3% to compute. At 400 questions,
+holding 31 days of worst-case regular reservations at 420 seconds per L4 job requires
+$10.28 for compute alone. The planner's timeout, paid startup, retry policy and reservation
+accounting matter more than the nominal daily bill. Measure and reduce the workload or cadence
+if the ceiling will not admit the desired schedule. Keep uncertain charges reserved and allow
+any proposal to settle successful reservations downward only against auditable billing evidence.
+
+[Cloud Run pricing](https://cloud.google.com/run/pricing) ·
+[Delayed jobs](https://docs.cloud.google.com/run/docs/delayed-jobs) ·
+[Cloud Storage pricing](https://cloud.google.com/storage/pricing) ·
+[Artifact Registry pricing](https://cloud.google.com/artifact-registry/pricing) ·
+[Google Developer Program benefits](https://developers.google.com/profile/help/benefits)
+
+### K1 · Pinned worker, packet format and launch envelope
+
+| Identity | 9B | 12B |
+|---|---|---|
+| Catalog model / profile | `karpo-9b-fp8` | `karpo-12b-fp8` |
+| Route ID | `cloud_run_karpo_9b_fp8` | `cloud_run_karpo_12b_fp8` |
+| Judge family | `qwen` | `gemma` |
+| Hugging Face repository | `MachinePulseAI/karpo-decision-9B` | `MachinePulseAI/karpo-decision-12B` |
+| Checkpoint | `0fb729874694e9a4928882eefb2cb1aa49b93735` | `664640316919ce368750b3e16cc263e927ac6e2b` |
+| L4 Job | `citypods-karpo-9b-fp8-l4` | `citypods-karpo-12b-fp8-l4` |
+
+- Build from `workers/decision-batch/Dockerfile`'s digest-pinned Python base and the compiled
+  `constraints/decision-gpu.txt` closure. Stage a sibling `karpo.Dockerfile` with the fenced
+  entry point, no evaluation inputs, and the audited Karpo source at
+  `6600011eb5cf46232d056ec0717dc726146d29de`, tarball SHA-256
+  `ba81470579aaae548c579acc230542eaca3779b492d8e1db2ddfcc9b04bdefb4`.
+  Add `pybase64` to the decision-gpu extra and regenerate its constraints if it is absent.
+  Import-test the locked closure on Linux. Record the resolved lock hash and built image digest
+  in the deployment pin. No floating package, image, source or weight revision at launch.
+- Reuse `scripts/derive_karpo_manifest.py` and the review/60 32 MiB slice layout. Verify source
+  files against the pinned upstream snapshot, derive the authenticated slice manifest, and put
+  it in private regional storage. Pin its object generation and SHA-256 in each immutable Job
+  deployment, together with checkpoint, image digest, adapter recipe `karpo-tag-v1`, and GPU.
+  Image digest and GCS generations are outputs of provisioning. Missing pins, a mismatch,
+  unverified licenses or missing notices block deployment. Retain the Gemma notice.
+- In `karpo_cloud_batch.py::main`, dispatch the two FP8 pins through
+  `karpo_stream.load_karpo(fp8=True, workers=8, device="cuda", max_length=4096,
+  token_budget=8192)` and the existing `KarpoAdapter`. Check local GPU/CUDA/FP8 support,
+  checkpoint and deployment pins before inference. Keep `cloud_batch.py::run_cloud` as the
+  manifest, attempt and generation fence and keep the legacy BF16 path intact. Reuse the
+  existing per-item normalized result schema. No hosted server or runtime Hub download.
+- Stage two fixed one-task, parallelism-one, zero-retry L4 Jobs in `us-east4`, 8 vCPU /
+  32 GiB, non-zonal GPU. Use `workers/decision-batch/job.yaml` as the template. Add a distinct
+  L4 envelope to `gpu_launch/profiles.py` and profile data in `config/gpu_profiles.json`.
+  Keep the legacy envelope and callers intact. Validate the selected envelope, fixed runtime
+  service account and pins in `CloudRunLauncher.verify_job` before reservation. Launch with
+  only manifest ID, attempt ID, delayed execution flag and task timeout overrides.
+- Limits for one packet are 32 supported-tag questions and 256 KiB of canonical UTF-8 request
+  data. A launch admits at most 32 packets, 100 questions, 1 MiB canonical input and 64,000
+  estimated padded input tokens. Use `estimate_padded_tokens` on the rendered native
+  requests. Enforce the existing 1,000-row launcher ceiling as an outer bound. Immediately
+  before inference the worker enforces 4,096 encoded tokens per request and the 8,192
+  microbatch budget; no truncation. Never split a packet across paid attempts. Reject an
+  individually oversize packet visibly. Leave aggregate overflow queued in order.
+- Add the Karpo call path to `plan_and_launch` / `plan_launch`, retaining defaults for
+  legacy callers. Compare only qualified one-launch candidates, with zero cost tolerance;
+  choose by gross Delayed cost, elapsed seconds, then stable GPU name. Price at the greater
+  of 60 s and predicted billable seconds. Timeout is the existing 1.25× tail estimate rounded
+  up to 30 s, capped at 420 s. Reserve at regular list rate for timeout plus 60 s of billable
+  startup/teardown contingency. If the cap fails, shrink to the largest fitting FIFO prefix.
+  Validate observed startup/teardown against this contingency before recurring enablement.
+  Start with L4 only. RTX may enter the allowlist only with matched FP8 and region-specific
+  cost, memory and throughput qualification; no static question-count crossover.
+- For tags, `decision_batch.py::build_items` is the v1 question representation. Preserve
+  the anchor's original `qid` in the map below rather than recomputing it from the v1
+  `item_id`. Use existing canonical JSON and v1 rows; stages and result collection do not
+  require a new chunk format. Score single-question native inputs initially in the same
+  model execution. For any later tag grouping, compare the same frozen packets within one
+  launch, share state only for byte-identical evidence and same tier/prompt version, and retain
+  grouping only if all answers are valid, classifications at 0.5 agree with the single-input
+  run, and both input tokens and elapsed GPU inference time decrease. Grouped chapters and
+  non-tag traffic require a separate design.
+
+### K2 · Dispatch and settlement contract
+
+Update `citypods/judging/{backends,runner,families}.py`,
+`citypods/compute/llm.py` and `config/site_config.yml`. Add a Karpo anchor adapter at `runner.py::_backend_for`, reusing
+`JevBackend.parse` and the existing packet recipe/idempotency path. Its `InferenceJob` uses
+an explicit single-model `llm_policy` for `judge:anchor`. In its payload reuse
+`inputs.systemone.questions`, with a Karpo-only
+`inputs.karpo = {schema_version:1, rows_by_qid:{qid: v1_row}}`. The two qid sets must
+match exactly. Extend `llm.py::_payload` to copy that object as top-level `karpo` into
+the durable B2 request for these two explicit model IDs. Reject those jobs on direct and
+non-v2 paths. The ordinary `systemone` payload stays unchanged for hosted models. All rows are T1 `tag/supported` native `noul` rows; the typed question must
+agree with its bound row as built from the same item. Pack tags separately before selecting
+Karpo; mixed packets remain on existing hosted paths. Apply the existing producer and judge
+family checks in `anchor_for` and recheck at import. Update pending recipe construction to bind
+model, adapter recipe, and existing evidence/subject identities. Do not broaden ordinary model
+order or make these routes eligible for the hosted HTTP executor. Add `dispatch_mode: cloud_run_batch` to the two entries in
+`config/provider_limits.yml`. Pass it through `scripts/compile_llm_limits.py` into
+`workers/llm-dispatch-v2/src/dispatch_limits.json` and `citypods/compute/llm_routes.json`;
+update their consumers in `workers/llm-dispatch-v2/src/{routes,protocol}.js` and Python
+catalog validation. Filter this mode at hosted admission and again at hosted execution. Start live admission disabled. Canary admission accepts only the deterministic
+fixtures through the bridge seed action below. Canary job IDs and idempotency keys are derived
+from the model, canary stage (smoke or envelope), and fixture packet index. The canary Worker
+flag is independent of the live Worker flag, `DECISION_BATCH_KARPO_LIVE_ENABLED`. Neither
+flag defaults on. A disabled route leaves existing claims collectible.
+
+Extend `workers/llm-dispatch-v2/src/{index,coordinator}.js`. The bridge uses the one
+existing coordinator and B2 object helpers. Add `DECISION_BATCH_BRIDGE_TOKEN` as a Worker
+secret, checked with the existing constant-time bearer comparison before normal v2 auth.
+Only the four POST endpoints below accept it, and those endpoints refuse ordinary producer
+tokens. The protected GitHub environment holds the matching secret. All input IDs and models
+are validated before a DO call. Never accept caller-supplied URLs or storage locations.
+
+| Endpoint / coordinator RPC | Request and response |
+|---|---|
+| `/v2/decision-batches:seed-canary` / `enqueueBatch` | `{schema_version:1,model,stage,packets}`. Accept only the versioned fixture digests pinned in Worker test configuration. Derive normal job metadata in the Worker, write server-owned B2 payloads and call ordinary DO insertion with a canary-only identity. Return normal accepted packet IDs. Reuse the exact request on a retry. |
+| `/v2/decision-batches:claim` / `claimDecisionBatch` | `{schema_version:1,model,mode}`, with mode `canary\|live`. Returns `{status:"idle"\|"paused"\|"claimed",claim?}`. A claim contains `claim_id,utc_day,model,mode,packets`; each packet has `job_id,request_digest,payload`. Fetch existing B2 payloads by server-owned pointers after committing the claim. A B2 read failure returns retryable error and the next invocation resumes the same claim. |
+| `/v2/decision-batches:status` / `decisionBatchStatus` | `{schema_version:1,model}`. Returns the current claim header, phase, optional attempt/execution reference and packet count, with no evidence. A claim request re-exports an existing claim even during pause. |
+| `/v2/decision-batches:settle` / `settleDecisionBatch` | `{schema_version:1,claim_id,model,action,attempt_id?,manifest_id?,execution?,receipt_id?,packets?}`. Actions and proof requirements are defined below. Response `{status:"applied"\|"replay"\|"stale"}`. Same claim/action/digest replay is a no-op. Conflicting replay is rejected. |
+
+- Add two bounded singleton slots via `decision_batch_claims` in `_initSchema`, primary key
+  `model`, with claim ID, UTC day, mode, phase, sorted packet binding JSON, attempt/execution
+  identity and last applied operation digest. Initialize empty; no job rewrite or Wrangler
+  namespace migration. Keep one last terminal claim per model for replay until the next claim.
+  Under `_transactionSync`, scan `job_models` by model in existing
+  `(priority, created_at, job_id)` order. Use exactly one eligible model per Karpo job;
+  duplicate model aliases or hosted alternatives on the packet are invalid.
+- In the same transaction, mark chosen rows `leased` with `lease_token=claim_id`,
+  `lease_route_id` equal to the Karpo route, and SQL `NULL` expiration and bundle ID.
+  Dequeue through the existing job/model index and counter helpers. These leases are tracked
+  only in the dedicated claim slots. Explicitly exclude their route IDs in hosted lease
+  migration, packed registry hydration, reclaim, capacity and cancellation paths, including
+  any SQL-to-JS null conversion. Generic poll stays pending while they are leased. Generic
+  cancel/retire must report ownership and leave the claim intact. Use the same row-accounting
+  wrappers as hosted enqueue/settlement. No evidence or raw outputs in SQLite or logs.
+- Use an additive `jobs.decision_batch_mode` column (nullable, null for legacy rows) to
+  distinguish canary and live jobs before export. Only the bridge seed endpoint can set
+  `canary`. Normal ingress is `live` only when explicitly enabled.
+- A claim with no feasible prefix uses `release_unlaunched` only after the bridge verifies
+  there was no GCS reservation/submission for that claim. Bound retries at **two submitted
+  attempts per packet total**, counting the first. A confirmed terminal failed/cancelled
+  execution requeues claim members for the same explicit route if one attempt remains,
+  otherwise marks them failed. A permanently malformed/oversize packet is failed with a
+  bounded diagnostic before paid submission. The release action can include those rejected
+  packet IDs/reasons while returning other packets to their former queue. No ingestion
+  increment on either path. Budget hold releases unsubmitted eligible work to queued and
+  blocks further admission for that model for the rest of the tick.
+- Seal the v1 manifest with existing generation-pinned chunk refs. Add a Karpo settings
+  object `{schema_version:1,claim_id,utc_day,model,mode,recipe,weights_sha256,bindings}`.
+  Each binding contains `job_id,request_digest,questions`; `questions` is a map from
+  original qid to `{item_id,evidence_digest}`. Sort packet bindings by job ID. Identical
+  v1 rows may be sent once and referenced by several bindings only if the canonical row bytes
+  agree. The manifest hash covers all bindings and transport guarantees. The bridge checks
+  payload digest using `llm.py::_dispatch_request_digest` and the singleton fixed route pin; reject mismatched metadata before
+  writing objects. On a split, keep the fitting FIFO prefix and return the suffix via
+  `release_unlaunched` before fencing the retained subset. Changes to membership are refused
+  once an attempt is attached.
+- `bind_attempt` sets the immutable manifest/attempt pair before invoking Google.
+  `observe_execution` writes only the validated execution reference/phase for that pair.
+  `finish` requires the selected GCS receipt ID and exact execution, attempt and manifest
+  IDs. The bridge verifies `collect`'s v1 receipt, its result generation/SHA and exact
+  question coverage and normalizes each successful packet as
+  `{job_id,request_digest,output:{answers:{qid:{noul:p}}}}` with finite numeric
+  `0 <= p <= 1`. A correct per-item non-success fails its entire packet with an explicit
+  reason. A bad envelope, unknown/missing/duplicate qid or result tampering aborts settlement
+  for the entire claim. `finish_failure` requires matched provider terminal failure or
+  confirmed pre-submission rejection, with no successful answers. The bridge is the trusted
+  verifier and supplies one terminal operation for the claim.
+- For a valid `finish`, Worker writes each packet result to the existing
+  `results/{job_id}/{claim_id}.json` B2 location before the transaction. Precheck the claim
+  fence before storage and repeat it inside the transaction. Commit result pointers, terminal
+  job states and counters together. Retry interrupted B2 writes with identical bytes. A stale
+  claim cannot alter a result pointer. Reuse the normal poll/ack retirement path and factor
+  common terminal bookkeeping from `_completeResults` as needed. Never apply hosted token
+  quota or health side effects. `runner.py::_collect` uses the normal output/recipe matching
+  path; canary recipes have no publication markers and cannot be consumed as judgments.
+- In `stats`, expose `decision_batches.by_model[model].by_purpose["judge:anchor"]` with
+  `queued,in_flight,done,ingested`, oldest queued age and question telemetry. Use the existing
+  canonical counters' UTC rollup windows, adding counters only for these two routes. Maintain
+  them on accepted enqueue, claim, return and terminal commit. Preserve the same conventional
+  packet counts and existing response fields; count individual questions separately. No scan
+  of terminal history and no additional AI Gateway traffic.
+
+### K3 · Bridge, billing fence and switchback
+
+- Extend `.github/workflows/decision-batch.yml` and `scripts/decision_batch_pilot.py` with
+  `karpo-tick` and `karpo-canary`. Use the protected main-branch workflow, existing Google
+  WIF pattern, CLI version pin and scoped identities. Manual canary is separate from live
+  admission. Hourly tick at minute 17 reconciles both model slots first and then attempts
+  admission if the UTC day still has a free slot and live admission is enabled. Once one
+  paid attempt is fenced, that model has used its launch for that UTC day. Derive the day
+  again immediately before reservation. If the claim day no longer matches UTC, release the
+  unsubmitted claim and retry under the new day. Late ticks can
+  recover a missed daily run. Empty or paused ticks make no launch reservation. One model's
+  unresolved execution cannot block the other except through the shared budget.
+- The bridge controls both ledgers. Before launch write the DO binding, then the GCS
+  reservation, then submit once. An interrupted DO binding without a GCS reservation is
+  resumable with the same attempt ID. A GCS reservation with no acknowledgement is treated
+  as possibly submitted even if the workflow died before sending it. Never issue a second
+  submit for that attempt. Match by full Job plus manifest and attempt overrides via
+  executions list/GET, or reconcile with explicit rejection evidence from Google. An empty
+  list, age, 404, job deletion, CLI timeout or transport failure alone gives no clearance.
+  A positive match attaches the execution name in both ledgers. An ambiguous match blocks
+  that model and surfaces the reason.
+- Extend `decision_batch_cloud.py::CloudRunLauncher.execution_state` via a Karpo status
+  reader so legacy terminal callers keep their contract. Get the exact v2 execution name,
+  check parent and override binding, and treat `completionTime` plus
+  `Completed=CONDITION_SUCCEEDED` and one succeeded task as success. `completionTime`
+  plus `Completed=CONDITION_FAILED` is terminal failure, labeled cancelled when
+  `cancelledCount>0` or an explicit cancellation reason exists. Without completion time,
+  `runningCount>0` or `startTime` indicates running, otherwise pending. Contradictory or
+  unreadable state is unknown and stays fenced. Compare the receipt's short
+  `CLOUD_RUN_EXECUTION` to the fully qualified name's final segment as well. Retain the
+  slot until terminal state and DO settlement, even if the worker already wrote output.
+  After verified success with corrupt/missing output, hold for operator reconciliation;
+  an operator can mark the terminal result unusable and apply normal retry limits. Never
+  age out a running claim. [Cloud Run v2 execution fields](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.jobs.executions)
+- Migrate `decision_batch_transport.py::{reserve_and_launch,collect,settle_failed}` at
+  `dispatch/admission.json` from schema 1 to schema 2 using one generation-conditional
+  write. Pause legacy billable launch and drain/reconcile the old `outstanding` before
+  migration. Preserve `spent,attempts,selected` byte-for-byte as values. Replace
+  `outstanding:null` with `outstanding_by_model:{}`, add `last_launch_utc_day:{}`
+  and `reservations_by_attempt:{}`. Each attempt entry records model, claim ID,
+  manifest ID, UTC launch day, mode, Job name, timeout, image digest, allocations
+  (window → microdollars), optional execution name, state and terminal receipt ID.
+  Slot pointers name the attempt IDs; a cleared slot retains the attempt entry.
+  Keep K3 additions scoped to Karpo. Legacy offline
+  format and receipts still work; old billable writers fail closed on schema 2 and remain
+  disabled. Both Karpo slots reserve and mark the day in one shared CAS, retrying a CAS
+  conflict by rereading and rechecking eligibility. Acknowledgement and terminal updates
+  also merge by CAS, preserving concurrent changes to the other model. Pin the selected
+  receipt using existing keys. Finalize a slot only after DO settlement succeeds, with
+  idempotent replay after a crash in either store. Confirmed failures keep their reservation.
+- Use integer microdollars. Canary usage debits a lifetime `karpo-canary` window at
+  4,000,000 and records gross calendar-month charges as well. Recurring admission uses
+  8,000,000 per month gross across both models, with a 2,000,000 default ancillary
+  allocation inside the cap for storage/build/logging/egress. Higher verified ancillary
+  projections reduce the execution allowance dollar for dollar; an unknown estimate blocks
+  paid admission. Count each individual charge once in its applicable cap. For a launch,
+  reserve the full compute charge in every UTC or America/Los_Angeles month touched by
+  submission through submission plus 24 hours, the documented Delayed execution envelope.
+  Carry unresolved reservations into new months before admitting more work. Store the
+  immutable per-attempt allocations and charged windows. The initial implementation keeps
+  terminal reserves charged; an operator may release an impossible window or lower a
+  reservation only against auditable gross billing evidence via a CAS ledger adjustment,
+  recording source, amount and attempt. No free-tier/credit offsets in admission. Recheck
+  rates at staging, and hold paid work when observed spend or ancillary usage exceeds its
+  envelope. This is an admission limit; billing remains the source of actual charges.
+- At the benchmark L4 shape the regular reservation upper bound is
+  `(420+60) × 394.7 = 189,456` microdollars per launch. Even two 420 s reservations per
+  day can exhaust the recurring cap before month end. At 100 decisions/model/day the
+  projected Delayed compute is $2.63/month gross before overhead, as above. Smaller
+  measured launch envelopes may leave more headroom. Always prefer a visible budget hold
+  to relying on credits or assuming a short batch will finish early.
+- Disable new launches via the existing cloud enable gate and separate default-off Worker and workflow settings for
+  `DECISION_BATCH_KARPO_LIVE_ENABLED` admission variable. Leave the collector enabled.
+  Switchback restores the prior route for new work, pauses new Karpo claims, and leaves
+  accepted Cloud Run executions fenced until reconciled. To move queued Karpo work,
+  cancel it with an explicit reason and let its producer replan with the restored model
+  and fresh recipe. Already collected rows remain under their original model. Staging
+  changes no live votes, rewrites no historical work and bumps no pipeline version.
+  Preserve the upgraded admission ledger on rollback. An old worker deployment may be
+  restored only after draining Karpo claims and queued jobs.
+
+### K4 · Qualification, acceptance and handoff
+
+The maintainer authorized a **one-time $4 all-in Karpo canary** on 2026-12-03. Pause after
+writing this design. Implementation owns the following execution plan, within that authorization.
+
+1. Create two two-question packets per model from review/60's frozen holdout tag IDs
+   `subj-0b32787cf7b78ac0a5b43a3a`, `subj-0c765cbedee962c4c3f3605c`,
+   `subj-1253630d0db42275ee305eff`, and `subj-131512f93586886bf5b3b696`, in that
+   order. Use the exact state and rubric from `open_weight_eval.py::build_requests`
+   and the corresponding Phase 3 `*-fp8-holdout-main.json` answers. Expected verdicts
+   are reject, accept, accept, reject for both models. Use original qids in the packet
+   and mapped v1 item IDs on the wire. Record fixture evidence hashes and qids next
+   to `tests/test_decision_batch.py` and pin the canonical fixture payload digests in
+   the Worker. Exercise grouping separately in offline tests with repeated context.
+   No live evidence or publication writes in the drill.
+2. Start with one L4 Delayed canary per model. Allow at most one additional launch per
+   model on a later UTC day for an envelope check (up to 100 questions and 64,000
+   estimated padded tokens using distinct holdout tag IDs, ordered by ID and cut at
+   the first bound; repacket in blocks of at most 32 questions). Four launches reserve at most **$0.758** in
+   compute at the stated per-launch ceiling in the lifetime cap. Before provisioning, inventory
+   existing images/weights, eligible credit, quota, WIF and all one-time plus one month of
+   ancillary cost. Cap that allocation at **$3.24** and hold if it cannot be bounded.
+   Use the committed reference answers. Use test-only recipes
+   to drill explicit Perplexity → 9B → Perplexity routing. Do not enable a live schedule
+   or route from the canary.
+3. Pass when the same pinned FP8 reference yields matching yes/no verdicts at 0.5 on all
+   fixture questions, all qids and digests match, no questions were dropped or silently
+   truncated, and the validated answers reach the normal packet poll with zero publication
+   writes. Require observed GPU and host memory below 97% and 90% of the rated envelopes,
+   respectively, bounded task and billable overhead, the expected first zero-retry delayed
+   SKU, and a reconciled cost record before enabling recurring admission. Missing billing
+   data leaves the schedule disabled. Record start, load, inference, wait, result and
+   reconciliation timings separately; no guaranteed 36-hour enqueue-to-result SLA.
+4. Run the tests below before staging. Add a changelog fragment, architecture and roadmap
+   lifecycle updates when implementation ships. A reviewed config change after staging is
+   required for any production voting or model-specific calibration.
+
+| Test location | Required cases |
+|---|---|
+| `tests/test_decision_batch{,_worker,_transport,_cloud}.py` and existing GPU launch tests | v1 compatibility; pins and GPU shape mismatch; duplicate rows and qids; phase/status fixtures, wrong execution, tampered or missing output; budget arithmetic, CAS conflict, two models, daily cap, month rollover, migration from empty and active v1 state. |
+| `workers/llm-dispatch-v2/test/{coordinator,routes,scheduled,stats-route-hygiene,row-accounting}.test.js` | Wrong bearer, model, lane or stale lease; exact replay; empty/disabled tick; claim with existing hosted work, hosted reclaim/packed-state isolation, normal poll/ack, retry then exhaustion, queue hold, model/lane packet counters with separate question counts and bounded writes. |
+| `tests/test_judging*.py` and pilot script fakes | Explicit fallback/reserve family checks, mixed packet exclusion, switchback, no implicit activation, no publication from canary; crash before/after reservation, Google submission, receipt publication and DO settlement. |
+
+**Sequencing.** K1 worker, fixtures and planner → K2 offline DO claim/receipt path → K3
+bridge, migration and recovery → K4 protected manual canaries → optional recurring enable
+after gate evidence. K1–K4 are tracked in one implementation issue. Review/49 P6 and
+publication calibration are separate work.
+
+**Do not modify for this slice.** Existing Gemini and Perplexity model order or deployment,
+sibling/adjudicator behavior, chapter or moment transport, publication policy, AI Gateway,
+historical decisions, the GLiDE pilot resource envelope, or existing model profiles for
+unrelated GPU callers. No new DO namespace, credential type, Python dependency outside the
+decision-gpu lane, or cloud service.
