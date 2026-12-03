@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The `chapter-titles` lane now saves its work mid-run.** It was missing from the lane
+  checkpoint set (`tag`, `diarize`, `speaker-identity`, `judge`), so a run killed by GitHub's step
+  timeout kept nothing: every run since generation went on ended cancelled or timed out and no
+  title was ever stored, while the deferred sweep completed the jobs. The stage now works in
+  chunks of 200 meetings, newest first, the run checkpoints between chunks, and once the stop
+  signal is up the remaining chunks wait for the next run (GH#2859, review/62 §14.20).
+
 - **Agenda rejections now settle when the bytes do (#2779).** `ambiguous-native-and-ocr` and
   `corrupted-native-text` are deterministic in the document — native text extraction and the OCR
   probe are pure functions of the file — so re-assessing identical content could only reproduce the

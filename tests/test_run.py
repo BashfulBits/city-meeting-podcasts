@@ -4737,3 +4737,59 @@ def test_chapter_titles_run_once_per_source_so_its_jobs_share_one_request(
     _build_phase(tmp_path, cities, "enrich", ff, lane="chapter-titles")
 
     assert calls == [len(fake_provider.episodes)], f"one call per source, not per episode: {calls}"
+
+
+def test_chapter_titles_lane_checkpoints_between_chunks_of_a_source(
+    tmp_path, fake_provider, monkeypatch
+):
+    """A due checkpoint pushes what the stage has finished before the stage returns.
+
+    A killed run (GitHub's step timeout) kept nothing of hours of applied answers: the lane was
+    not in the checkpoint set, and the stage only returned to the run once per source.
+    """
+    import time as real_time
+
+    from citypods import run
+    from citypods.stages import ProviderChapterTitlesStage, StageStats
+
+    class _Clock:
+        """Every read of the monotonic clock is 10 minutes later, so a checkpoint is always due."""
+
+        def __init__(self):
+            self.now = 0.0
+
+        def monotonic(self):
+            self.now += 600.0
+            return self.now
+
+        def __getattr__(self, name):
+            return getattr(real_time, name)
+
+    pushes: list[str] = []
+    seen: list[str] = []
+
+    def _push(storage, state_dir, owned, **kwargs):
+        pushes.append(kwargs.get("lane"))
+        return 0
+
+    def _record(self, provider, city, episodes, ctx):
+        before = len(pushes)
+        assert callable(ctx.progress)
+        ctx.progress()  # as the stage does between chunks
+        seen.append("pushed" if len(pushes) > before else "not pushed")
+        return StageStats(self.name)
+
+    monkeypatch.setattr(ProviderChapterTitlesStage, "process", _record)
+    for ep in fake_provider.episodes:
+        ep.source_chapters = [{"title": "Call to Order", "start": 0}]
+        ep.links = {"agenda_text_artifact_key": "agendas/x.txt"}
+        ep.media_kind = "hls"
+    cities = _setup(tmp_path)
+    ff = _CountingFfmpeg()
+    _build_phase(tmp_path, cities, "enrich", ff, lane="audio")
+    fake_provider.error = ProviderError("GET https://granicus.example/view returned 500")
+    monkeypatch.setattr(run, "push_records_merged", _push)
+    monkeypatch.setattr(run, "time", _Clock())
+    _build_phase(tmp_path, cities, "enrich", ff, lane="chapter-titles")
+    assert seen == ["pushed"]
+    assert pushes and set(pushes) == {"chapter-titles"}

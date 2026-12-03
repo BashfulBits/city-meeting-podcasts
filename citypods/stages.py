@@ -387,6 +387,9 @@ class StageContext:
     # let one thread observe another's partially-written cache bundle.
     tag_taxonomy_cache_lock: threading.Lock = field(default_factory=threading.Lock)
     stop: Callable[[], bool] | None = None
+    # Called between units of a long stage pass so the run can persist and push what is done so
+    # far (the lane's mid-run checkpoint); a no-op until the interval is due. Main thread only.
+    progress: Callable[[], None] | None = None
     chapters_per_source: int = 10_000  # ~unbounded; build() lowers it only for the PR preview
     # Swagit transcript endpoint probes are bounded separately because the archive can contain
     # tens of thousands of old episodes, most of which have no transcript.
@@ -10164,6 +10167,10 @@ def _is_chapter_title_model_failure(error: Exception) -> bool:
     )
 
 
+# Meetings per pass of the chapter-titles stage between mid-run checkpoints.
+CHAPTER_TITLES_CHUNK = 200
+
+
 class ProviderChapterTitlesStage(LLMProducerStage):
     """Agenda-grounded display titles for provider chapters (review/62 §12, GH#2859).
 
@@ -10197,19 +10204,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
     def process(
         self, provider, city: City, episodes: list[Episode], ctx: StageContext
     ) -> StageStats:
-        from citypods.compute.base import JobHandle, JobResult
-        from citypods.compute.llm import dispatch_job_batch
-        from citypods.compute.llm_deferred import look_up_deferred
-        from citypods.provider_chapter_titles import (
-            CHAPTERS_PER_JOB,
-            build_bundle_job,
-            build_title_job,
-            bundle_prompt_chars,
-            chain_models,
-            finalize_titles,
-            parse_answers,
-            unbundle_answers,
-        )
+        from citypods.provider_chapter_titles import chain_models
 
         stats = StageStats(self.name)
         self.census(city, episodes, ctx)
@@ -10228,6 +10223,36 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             # Newest meetings first (review/62 §9): they are the ones people open.
             key=lambda e: e.published,
             reverse=True,
+        )
+
+        # A source can hold thousands of meetings, and a killed run keeps only what it persisted:
+        # work in chunks, newest first, and let the run checkpoint between them. Once the stop
+        # signal is up the remaining chunks wait for the next run (deferred, not failed).
+        for start in range(0, len(materialized), CHAPTER_TITLES_CHUNK):
+            if start and ctx.stop is not None and ctx.stop():
+                stats.defer("stop-signal", len(materialized) - start)
+                break
+            self._process_chunk(
+                materialized[start : start + CHAPTER_TITLES_CHUNK], ctx, stats, chain
+            )
+            if ctx.progress is not None:
+                ctx.progress()
+        return stats
+
+    def _process_chunk(
+        self, materialized: list[Episode], ctx: StageContext, stats: StageStats, chain
+    ) -> None:
+        from citypods.compute.base import JobHandle, JobResult
+        from citypods.compute.llm import dispatch_job_batch
+        from citypods.compute.llm_deferred import look_up_deferred
+        from citypods.provider_chapter_titles import (
+            CHAPTERS_PER_JOB,
+            build_bundle_job,
+            build_title_job,
+            bundle_prompt_chars,
+            finalize_titles,
+            parse_answers,
+            unbundle_answers,
         )
 
         # Pass 1: per episode, the jobs this pass submits -- every pending job whose handle is no
@@ -10377,7 +10402,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 stats.defer("stop-signal" if held_back == "stopped" else "producer-cap")
 
         if not prepared and not stored_bundles:
-            return stats
+            return
 
         # Pass 1b (review/62 §14.21): pack several meetings' new jobs for one model into one
         # request. A unit is the (episode, state, group, job, is_new) members one request answers.
@@ -10504,7 +10529,6 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             else:
                 work.defer("queued")
                 stats.defer("llm-pending")
-        return stats
 
 
 def _bundle_chapter_title_units(prepared, context, *, build_bundle_job, prompt_chars, bind, stats):

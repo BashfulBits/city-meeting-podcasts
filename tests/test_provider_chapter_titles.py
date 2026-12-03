@@ -1034,3 +1034,49 @@ def test_corrected_evidence_is_a_new_chapter_list_but_provider_hashes_are_unchan
     with_oak = pct.chapters_hash([{**base[0], "evidence_text": "5. Oak Street"}], ids)
     with_pine = pct.chapters_hash([{**base[0], "evidence_text": "5. Pine Street"}], ids)
     assert len({plain, with_oak, with_pine}) == 3
+
+
+# --- chunks and checkpoints (a killed run keeps what it persisted) ---------------------------
+
+
+def _many(n: int) -> list[Episode]:
+    eps = []
+    for i in range(n):
+        ep = _episode(f"ep-{i}")
+        ep.published = datetime(2026, 8, 1 + i, tzinfo=UTC)
+        eps.append(ep)
+    return eps
+
+
+def test_the_stage_works_in_chunks_and_reports_progress_between_them(tmp_path, monkeypatch, chain):
+    monkeypatch.setattr("citypods.stages.CHAPTER_TITLES_CHUNK", 2)
+    eps = _many(5)
+    ticks: list[int] = []
+    stats, fake = _run(
+        monkeypatch,
+        _storage(tmp_path),
+        eps,
+        {"model-a": _answers(lambda t: RIGHT[t])},
+        progress=lambda: ticks.append(1),
+    )
+    assert len(ticks) == 3  # chunks of 2, 2 and 1
+    assert all(ep.provider_chapter_titles["status"] == "completed" for ep in eps)
+    assert stats.ran == 5
+
+
+def test_a_stop_between_chunks_defers_the_rest_without_failing_them(tmp_path, monkeypatch, chain):
+    monkeypatch.setattr("citypods.stages.CHAPTER_TITLES_CHUNK", 2)
+    eps = _many(5)
+    ticks: list[int] = []
+    stats, _fake = _run(
+        monkeypatch,
+        _storage(tmp_path),
+        eps,
+        {"model-a": _answers(lambda t: RIGHT[t])},
+        progress=lambda: ticks.append(1),
+        stop=lambda: bool(ticks),
+    )
+    done = sorted(ep.uid for ep in eps if ep.provider_chapter_titles)
+    # Newest first: the two newest meetings were titled, the other three wait for the next run.
+    assert done == ["ep-3", "ep-4"]
+    assert stats.defer_reasons.get("stop-signal") == 3 and not stats.errors
