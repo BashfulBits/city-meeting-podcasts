@@ -17,10 +17,12 @@ city_request_form:
 city_discovery:
   llm_model: "gemini/gemini-3.7-flash"
   llm_mode: "direct"  # direct | dispatch
-# Generated chapter records are persisted by the chapter lanes but remain shadow-only until the
-# frozen provider-chapter validation gate passes. When enabled, the served-time overlay fills only
-# episodes without canonical provider chapter markers; it never changes audio or provider data.
-generated_chapters_enabled: false
+# Generated chapter records are persisted by the chapter lanes. Enabled 2026-12-03 by maintainer
+# decision (GH#2859) although the frozen provider-chapter validation gate has not passed: the
+# served-time overlay fills only episodes without canonical provider chapter markers (about
+# 2,000 episodes at the time); it never changes audio or provider data. Set false to return
+# them to shadow-only.
+generated_chapters_enabled: true
 # review/62 (GH#2859): agenda-grounded titles for PROVIDER chapters. This switch only lets the
 # chapter-titles lane queue title jobs (`llm_lanes["chapter-titles"]`); serving them is the
 # separate #1855 flag `reference_chapter_overlays_enabled` (unset = false), which feeds the chapters
