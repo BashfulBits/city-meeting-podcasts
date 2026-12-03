@@ -7,6 +7,19 @@ on:
   schedule:
     - cron: "14 4 * * 0" # weekly, before the Sunday deferred sweep
   workflow_dispatch:
+    inputs:
+      purge_purpose:
+        description: >-
+          Delete this purpose's never-submitted pending records (a dry run unless purge_apply is
+          set). Leave empty for the normal TTL prune.
+        required: false
+        type: string
+        default: ""
+      purge_apply:
+        description: "Actually delete the records purge_purpose matched (unchecked = dry run)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,10 +48,12 @@ jobs:
       - name: Install
         run: pip install -e ".[storage,llm]" -c constraints/prod.txt
 
-      - name: Prune expired deferred records
+      - name: Prune expired deferred records, or purge never-submitted records for one purpose
         timeout-minutes: 165
         env:
           PYTHONUNBUFFERED: "1"
+          PURGE_PURPOSE: ${{ inputs.purge_purpose }}
+          PURGE_APPLY: ${{ inputs.purge_apply }}
           LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
           LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
           B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
@@ -53,5 +68,11 @@ jobs:
           R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
         run: |
           set -o pipefail
-          python scripts/llm_deferred_sweep.py --full-prune-only \
-            --run-time-budget-minutes 120 | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$PURGE_PURPOSE" ]; then
+            args=(--purge-purpose "$PURGE_PURPOSE")
+            if [ "$PURGE_APPLY" = "true" ]; then args+=(--purge-apply); fi
+            python scripts/llm_deferred_sweep.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python scripts/llm_deferred_sweep.py --full-prune-only \
+              --run-time-budget-minutes 120 | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
