@@ -8074,9 +8074,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
           result.failure_class === "structured_output_empty" ||
           result.failure_class === "structured_output_invalid";
         // The reply stopped at its output-token limit (finish_reason "length"): the job's own
-        // shape -- a budget too small for this model's reasoning -- not the route's health. It
-        // retries on the upstream budget (another route or a later attempt may fit) but does NOT
-        // cool the route down; it is counted in route_failures so the budget monitor sees it.
+        // shape -- a budget or route output cap too small for this reply -- not the route's
+        // health. It adds the refusing route to size_excluded_routes so a smaller-output route
+        // (e.g. NVIDIA's 4096 cap) is not retried while a larger sibling stays eligible, and does
+        // NOT cool the route down; it is counted in route_failures so the budget monitor sees it.
         const isOutputBudgetExhausted = result.failure_class === "output_budget_exhausted";
         const isFinal5xx =
           result.outcome === "retryable_error" &&
@@ -8128,7 +8129,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         // recorded by the route-ceiling tracker, not by quarantining the route.
         const isSizeRejection = result.failure_class === "route_input_limit";
         const isRouteInputLimit = isSizeRejection || isPromptCap;
-        const isRouteExcluded = isSizeRejection || isContentPolicyViolation;
+        const isRouteExcluded =
+          isSizeRejection || isContentPolicyViolation || isOutputBudgetExhausted;
         // The route's model is retired (410 -- classify.js rule 8). Not this job's fault, so it
         // draws on the larger upstream budget and the route itself is stood down for hours.
         const isRouteUnavailable = result.failure_class === "route_unavailable";
@@ -8247,6 +8249,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
           allowedModels !== null && allowedModels.size === 1 && backupAfterAttempts === 0;
         const shouldRetryOutputBudget =
           isOutputBudgetExhausted &&
+          sizeRoutesLeft > 0 &&
           job.transient_retry_count < (isSingleModelJob
             ? this._maxSingleModelOutputBudgetRetries()
             : _retryCeiling(this._maxUpstreamCapacityRetries()));
