@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Generated chapters are published.** `generated_chapters_enabled` is now true (maintainer
+  decision, GH#2859): episodes with no provider or served chapters, about 2,000, get the
+  locator's generated chapters in their feeds and pages. Published chapter sets are unchanged. The
+  frozen validation gate named in the old comment has not passed; set the flag false to return to
+  shadow-only.
+
 - Chapter titles and the MP3 encode gate now cover episodes whose chapters we generated or that
   are served-only, not only provider chapters (GH#2859, review/62 §13.8). A generated chapter is
   located in the agenda by the line it was placed on, which finds the right item for 87% of
