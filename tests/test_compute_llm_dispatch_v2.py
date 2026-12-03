@@ -606,6 +606,55 @@ def test_enqueue_batch_defers_per_purpose_capacity_rejections(reason):
     assert any(key.startswith("state/llm_deferred/") for key in storage.files)
 
 
+def test_a_full_purpose_queue_stops_the_process_asking_for_that_purpose():
+    """After one `purpose_queue_full`, later jobs for the lane make no request at all.
+
+    Every refused request costs the Worker a count of the lane's queued rows, so retrying a full
+    lane once per job multiplied a bounded queue into millions of Durable Object row reads.
+    """
+    storage = MockStorage()
+    session = MagicMock()
+    session.post.side_effect = lambda url, json=None, **_kw: _mock_response(
+        status_code=200,
+        json_data={
+            "accepted": [],
+            "rejected": [{"id": job["id"], "reason": "purpose_queue_full"} for job in json["jobs"]],
+        },
+    )
+    backend = LiteLLMBackend(
+        LLMBackendConfig(
+            model="gemini/gemini-3-flash-preview",
+            dispatch_v2_url="https://dispatch-v2.example.com",
+        ),
+        http_session=session,
+        storage=storage,
+    )
+
+    def job(recipe, purpose):
+        return InferenceJob(
+            task="tag",
+            inputs={
+                "messages": [{"role": "user", "content": "meeting text"}],
+                "llm_policy": LLMRequestPolicy(purpose=purpose),
+            },
+            recipe_hash=recipe,
+        )
+
+    first = backend.enqueue_batch([job("t1", "chapter-titles")])
+    assert first[0].ref.startswith("deferred-purpose_queue_full-")
+    assert backend._ingest_closed_purposes == {"chapter-titles"}
+    assert backend._daily_ingest_exhausted is False
+    posts = session.post.call_count
+
+    later = backend.enqueue_batch([job("t2", "chapter-titles"), job("t3", "chapter-titles")])
+    assert all(isinstance(h, JobHandle) and h.deferred_request is not None for h in later)
+    assert session.post.call_count == posts  # no request was built for the closed lane
+
+    # Another lane in the same process is unaffected.
+    backend.enqueue_batch([job("o1", "chapter-agenda")])
+    assert session.post.call_count == posts + 1
+
+
 def test_a_closed_purpose_keeps_an_in_flight_handle_and_the_structured_contract():
     """Closure must not disturb work it does not own, and must not drop a job's schema.
 

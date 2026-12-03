@@ -268,8 +268,14 @@ _INGRESS_CLOSED_REASONS = frozenset({"daily_cap_exceeded", "daily_row_budget", "
 # leaving it open means paying to stage a batch the Worker has already said it will refuse, which
 # is what the deferred sweep did every six hours for its whole backlog (~85 s of B2 writes per
 # 1,000-job chunk) once its lane's day was spent.
+#
+# `purpose_queue_full` belongs here too: the lane's own pending-job cap is reached, so every later
+# request this process builds for it is refused the same way. Each refusal makes the Worker count
+# the lane's queued rows (up to the cap), so a producer that keeps asking pays the Durable Object
+# a full count per request -- 2026-12-02: chapter-titles sent thousands of one-job requests at a
+# full 1,402-job queue and read ~6M rows, most of the free tier's 5M/day.
 _INGRESS_PURPOSE_CLOSED_REASONS = frozenset(
-    {"purpose_write_budget_exceeded", "ingress_write_budget_reserved"}
+    {"purpose_write_budget_exceeded", "ingress_write_budget_reserved", "purpose_queue_full"}
 )
 
 # Rejections resubmitting the same record can never clear: the Worker's lane registry and this
