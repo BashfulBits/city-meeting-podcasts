@@ -3594,6 +3594,16 @@ test("a lane at its queue cap is counted once, not once per refused request", as
   assert.equal(res.accepted.length, 1);
 });
 
+test("leasing a job drops the full-lane answer for its own lane only", async () => {
+  const { coordinator } = makeCoordinator();
+  await coordinator.enqueueBatch([makeJob("only")]);
+  const now = Date.now();
+  coordinator._purposeFullAt = new Map([["unspecified", now], ["chapter-titles", now]]);
+  const plan = await coordinator.claimDispatchWindow(now + 61_000, 30);
+  assert.ok(plan.jobs.length > 0, "the job was leased");
+  assert.deepEqual([...coordinator._purposeFullAt.keys()], ["chapter-titles"]);
+});
+
 test("a mid-day deploy seeds the new row counter from today's recorded work, never from zero", () => {
   const { sql, storage } = createMockSqlStorage();
   const env = withTestReservations({ DISPATCH_LIMITS_OVERRIDE: TEST_CATALOG });

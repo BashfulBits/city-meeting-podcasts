@@ -7431,8 +7431,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
           dirtyRoutes.add(route.route_id);
 
           this._leaseSet(job, leaseExpiresAt, route.route_id, bundleId);
-          // A queued job left the queue: a lane remembered as full may have room now.
-          this._purposeFullAt?.clear();
+          // A queued job left the queue: its lane, if remembered as full, has room now. Other
+          // lanes' answers still hold.
+          this._purposeFullAt?.delete(this._purposeForJob(job));
           sql.exec(
             `UPDATE jobs SET state='leased', lease_token=?, lease_route_id=?, lease_expires_at=?,
                               bundle_id=?, token_reservation=?, attempts = attempts + 1,
