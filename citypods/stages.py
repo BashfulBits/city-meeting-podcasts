@@ -10491,6 +10491,11 @@ def _bundle_chapter_title_units(prepared, context, *, build_bundle_job, prompt_c
                 job = build_bundle_job([members[i] for i in picked], model=model)
                 members_out = []
                 for ep, state, group, _job, is_new in chosen:
+                    # The meeting's own job is replaced by the bundle: retire its pending entry so
+                    # the bundle's outcome is the only one left to settle.
+                    state["pending"] = [
+                        p for p in state["pending"] if p.get("recipe") != group["recipe"]
+                    ]
                     members_out.append(
                         (
                             ep,

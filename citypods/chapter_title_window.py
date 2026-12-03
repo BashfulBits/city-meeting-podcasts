@@ -210,6 +210,8 @@ def build_messages(
 # characters, whichever is hit first; a meeting never splits across bundles.
 BUNDLE_MAX_CHAPTERS = 30
 BUNDLE_MAX_CHARS = 40_000
+# The separator between sections plus the count note, charged to each meeting when packing.
+BUNDLE_SECTION_OVERHEAD = 400
 BUNDLE_NOTE = (
     "{meetings} meetings follow, {chapters} chapters in all. Each chapter belongs to the meeting "
     "named above it, and its title must use only that chapter's own item text. Answer with "

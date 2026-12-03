@@ -899,3 +899,27 @@ def test_a_stored_bundle_answer_waits_when_the_agenda_cannot_be_read(tmp_path, m
     for ep in eps:
         state = ep.provider_chapter_titles
         assert state["pending"] and state["pending"][0]["bundle"] and not state["titles"]
+
+
+def test_a_meeting_folded_into_a_bundle_leaves_no_stale_pending_entry(tmp_path, monkeypatch, chain):
+    eps, storage = _two_meetings(tmp_path)
+
+    def queued(ids_, titles, job):
+        return JobHandle(task=job.task, recipe_hash=job.recipe_hash, backend="v2", ref="job-1")
+
+    # Run 1 queues each meeting as its own job (flag off); the records are then lost.
+    _run(monkeypatch, storage, eps, {"model-a": queued})
+    singles = {ep.uid: ep.provider_chapter_titles["pending"][0]["recipe"] for ep in eps}
+    assert len(set(singles.values())) == 2
+
+    # Run 2 bundles them: the single-meeting recipes must not stay pending beside the bundle's.
+    _run(
+        monkeypatch,
+        storage,
+        eps,
+        {"model-a": _answers(lambda t: RIGHT[t])},
+        chapter_titles_bundle_meetings=True,
+    )
+    for ep in eps:
+        state = ep.provider_chapter_titles
+        assert state["pending"] == [] and state["status"] == "completed"

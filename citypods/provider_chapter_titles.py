@@ -651,16 +651,21 @@ def unbundle_answers(answers: Mapping[str, Mapping[str, Any]], uid: str) -> dict
 
 
 def bundle_prompt_chars(member: Mapping[str, Any]) -> int:
-    """Size of one meeting's section of a bundled prompt, for packing."""
-    from citypods.chapter_title_window import meeting_block
+    """Size one meeting adds to a bundled prompt, for packing.
 
-    return len(
+    Measured as it is sent: chapter ids carry their ``uid|`` prefix, plus the section separator and
+    a share of the count note (``BUNDLE_SECTION_OVERHEAD``), so a pack that fits here fits the
+    bound once rendered.
+    """
+    from citypods.chapter_title_window import BUNDLE_SECTION_OVERHEAD, meeting_block
+
+    return BUNDLE_SECTION_OVERHEAD + len(
         meeting_block(
             body=member["body"],
             published=member["published"],
             agenda_text=member["agenda_text"],
             chapters=member["chapters"],
-            rows=member["rows"],
+            rows=[(bundle_chapter_id(member["uid"], cid), index) for cid, index in member["rows"]],
         )
     )
 
