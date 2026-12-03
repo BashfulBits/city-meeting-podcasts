@@ -10228,6 +10228,9 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 continue
             raw = _read_storage_bytes(ctx.storage, identity["source_artifact"])
             if raw is None:
+                # Its stored bundle answers cannot be applied without the agenda: they stay
+                # pending and are tried again once the artifact reads.
+                stored_bundles[:] = [b for b in stored_bundles if b[0] is not ep]
                 work.defer("blocked")
                 stats.defer("agenda-artifact-key-present-but-unreadable", sample=uid)
                 continue
@@ -10326,7 +10329,11 @@ class ProviderChapterTitlesStage(LLMProducerStage):
 
         # Pass 2: one dispatch for the whole batch.
         try:
-            results = dispatch_job_batch(_chapter_llm_backend(ctx), [u[1] for u in units])
+            results = (
+                dispatch_job_batch(_chapter_llm_backend(ctx), [u[1] for u in units])
+                if units
+                else []
+            )
         except Exception:
             # Nothing was admitted: release this run's reservations before the stage fails.
             for _ep, _state, _group, _job, is_new in prepared:

@@ -886,7 +886,7 @@ def run_variant(
     import sys
     import threading
 
-    stem = tag + run_stem(variant, model, split, prompt_version)
+    stem = tag + run_stem(variant, model, split, prompt_version, bundle_chapters)
     partial = EVAL_DIR / "results" / ".partial" / f"{stem}.jsonl"
     partial.parent.mkdir(parents=True, exist_ok=True)
     done: dict[tuple, dict] = {}
@@ -920,6 +920,7 @@ def run_variant(
         "model": model,
         "split": split,
         "prompt_version": prompt_version,
+        **({"bundle_chapters": bundle_chapters} if bundle_chapters else {}),
         "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "route_override": override,
         "calls": calls,
@@ -1921,10 +1922,20 @@ def effective_prompt(variant: str, prompt: str | None) -> str:
     return prompt
 
 
-def run_stem(variant: str, model: str, split: str, prompt_version: str = PROMPT_VERSION) -> str:
-    """Result/checkpoint file stem. titles-v1 keeps its original names; later prompts add theirs."""
+def run_stem(
+    variant: str,
+    model: str,
+    split: str,
+    prompt_version: str = PROMPT_VERSION,
+    bundle_chapters: int = 0,
+) -> str:
+    """Result/checkpoint file stem. titles-v1 keeps its original names; later prompts add theirs.
+
+    A bundled run (review/62 §14.21) names its bundle size, so it can neither resume from nor
+    overwrite the one-call-per-meeting run of the same model."""
     suffix = "" if prompt_version == "titles-v1" else f"-{prompt_version}"
-    return f"{variant}-{_slug(model)}{suffix}" + ("" if split == "dev" else "-test")
+    bundle = f"-bundle{bundle_chapters}" if bundle_chapters else ""
+    return f"{variant}-{_slug(model)}{suffix}{bundle}" + ("" if split == "dev" else "-test")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2066,7 +2077,9 @@ def main(argv: list[str] | None = None) -> int:
                 prompt_version=prompt,
                 bundle_chapters=args.bundle_chapters,
             )
-            stem = args.tag + run_stem(args.variant, model, args.split, prompt)
+            stem = args.tag + run_stem(
+                args.variant, model, args.split, prompt, args.bundle_chapters
+            )
             out = results_dir / f"{stem}.json"
             out.write_text(json.dumps(run, indent=1, ensure_ascii=False) + "\n", "utf-8")
             print(json.dumps({"model": model, **score_run(run)["summary"]}), flush=True)

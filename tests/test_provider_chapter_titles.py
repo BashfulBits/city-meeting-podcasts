@@ -877,3 +877,25 @@ def test_a_bundle_whose_record_is_gone_is_asked_again(tmp_path, monkeypatch, cha
     )
     assert len(fake.calls) == 1 and len(fake.calls[0][1]) == sum(len(_ids(e)) for e in eps)
     assert all(ep.provider_chapter_titles["status"] == "completed" for ep in eps)
+
+
+def test_a_stored_bundle_answer_waits_when_the_agenda_cannot_be_read(tmp_path, monkeypatch, chain):
+    eps, storage = _two_meetings(tmp_path)
+
+    def queued(ids_, titles, job):
+        return JobHandle(task=job.task, recipe_hash=job.recipe_hash, backend="v2", ref="job-1")
+
+    _run(monkeypatch, storage, eps, {"model-a": queued}, chapter_titles_bundle_meetings=True)
+    ids_all = [f"{ep.uid}|{cid}" for ep in eps for cid in _ids(ep)]
+    titles_all = [ch["title"] for _ in eps for ch in CHAPTERS]
+    handle = JobHandle(task="agenda-item-extract", recipe_hash="x", backend="v2", ref="job-1")
+    done = _answers(lambda t: RIGHT[t])(ids_all, titles_all, handle)
+    monkeypatch.setattr("citypods.compute.llm_deferred.look_up_deferred", lambda *_a: done)
+    storage._path(AGENDA_KEY).unlink()  # the artifact key is still on the episode, the bytes gone
+
+    stats, fake = _run(monkeypatch, storage, eps, {}, chapter_titles_bundle_meetings=True)
+
+    assert fake.calls == [] and stats.errors == []
+    for ep in eps:
+        state = ep.provider_chapter_titles
+        assert state["pending"] and state["pending"][0]["bundle"] and not state["titles"]
