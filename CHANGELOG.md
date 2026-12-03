@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Un-pause `beatapi_glm_5_3_flash_free` and `beatapi_secondary_glm_5_3_flash_free` and configure
+  `reasoning_controls` (`low: {reasoning_effort: low}`) so `zai/glm-5.3-flash` lanes stay under
+  BeatAPI's ~125 s edge cutoff (Refs #2859).
+
 - Meter `chapter-titles` `max_dispatches_per_run` on actual Worker requests after bundling
   rather than pre-bundle meeting groups (Refs #2859).
 
