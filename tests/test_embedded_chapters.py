@@ -699,3 +699,106 @@ def test_finished_titles_make_the_audio_stage_dirty(tmp_path):
     _finish(ep, ["Paving contract", SHORT[1], SHORT[2]])
     assert ec.episode_needs_embedded_audio(ep)
     assert stage_is_dirty(stage, ep, city, embedded_chapters_enabled=True)
+
+
+# ---------------------------------------------------------------------------------------------
+# Sync audit (§13.1 items 7–8, §13.4, §13.5 step (e))
+# ---------------------------------------------------------------------------------------------
+
+
+def test_sync_audit_distinct_images_per_chap_and_all_renderings(tmp_path):
+    """Fixture with distinct APIC images per CHAP passes ID3, JSON, TOC and storage checks."""
+    from citypods.audit import check_embedded_chapters_sync
+    from citypods.feeds import build_rss
+
+    ep = _finish(_episode())
+    storage = _storage(tmp_path, ep)
+    stats = _materialize(storage, [ep], _Runner(), art_for=lambda _ep: _slides())
+    assert stats.transcoded == 1 and not stats.errors
+
+    # Verify distinct images actually landed on distinct CHAP frames (agenda + nested slides).
+    mp3_bytes = storage._path(ep.embedded_audio["key"]).read_bytes()
+    images = [ch["image"].data for ch in parse_tag(mp3_bytes).chapters if ch["image"] is not None]
+    assert images == [JPEG_A, JPEG_B, JPEG_C, JPEG_C, JPEG_D]
+
+    # Sync audit passes both with direct bytes and via storage byte-range reads.
+    assert ec.audit_episode_sync(ep, mp3_bytes) == []
+    assert ec.audit_episode_sync(ep, storage=storage) == []
+    assert check_embedded_chapters_sync("testville", [ep], storage=storage) == []
+
+    # Storage without get_range falls back to get_file.
+    class _NoRangeStorage:
+        def get_file(self, key, dest):
+            return storage.get_file(key, dest)
+
+    assert ec.audit_episode_sync(ep, storage=_NoRangeStorage()) == []
+
+    # RSS description TOC and chapters JSON match the same agenda titles.
+    rss = build_rss(_city(), [ep], "audio", "https://example.com", embedded_chapters=True)
+    for line in ec.toc_lines(ec.served_plan(ep)):
+        assert line in rss
+
+
+def test_sync_audit_catches_id3_json_and_toc_drift(tmp_path):
+    from citypods.audit import check_embedded_chapters_sync
+    from citypods.id3_chapters import Id3Chapter, Id3Image, build_tag, replace_tag
+
+    ep = _finish(_episode())
+    storage = _storage(tmp_path, ep)
+    _materialize(storage, [ep], _Runner(), art_for=lambda _ep: _slides())
+    mp3_key = ep.embedded_audio["key"]
+    good_mp3 = storage._path(mp3_key).read_bytes()
+
+    # Swapping one CHAP's APIC image is caught by digest check.
+    plan = ec.served_plan(ep)
+    swapped_tag = build_tag(
+        Id3Chapter(
+            element_id=e.element_id,
+            start_ms=e.start_ms,
+            end_ms=e.end_ms,
+            title=e.title,
+            image=Id3Image(JPEG_B if e.img_sha else b"", "image/jpeg") if e.img_sha else None,
+            in_toc=e.toc,
+        )
+        for e in plan
+    )
+    swapped_mp3 = replace_tag(good_mp3, swapped_tag)
+    issues = ec.audit_episode_sync(ep, swapped_mp3)
+    assert any("APIC image digest mismatch" in msg for msg in issues)
+
+    # Including a slide entry inside CTOC is caught.
+    bad_toc_tag = build_tag(
+        Id3Chapter(
+            element_id=e.element_id,
+            start_ms=e.start_ms,
+            end_ms=e.end_ms,
+            title=e.title,
+            image=(
+                Id3Image(
+                    {ec._sha(b): b for b in (JPEG_A, JPEG_B, JPEG_C, JPEG_D)}[e.img_sha],
+                    "image/jpeg",
+                )
+                if e.img_sha
+                else None
+            ),
+            in_toc=True,
+        )
+        for e in plan
+    )
+    toc_issues = ec.audit_episode_sync(ep, replace_tag(good_mp3, bad_toc_tag))
+    assert any("CTOC children" in msg for msg in toc_issues)
+
+    # Malformed ID3 tag or missing hosted MP3 reports an error cleanly.
+    assert any("missing or truncated" in msg for msg in ec.audit_episode_sync(ep, b"not-mp3"))
+    storage._path(mp3_key).unlink()
+    findings = check_embedded_chapters_sync("testville", [ep], storage=storage)
+    assert len(findings) == 1 and findings[0].check == "embedded-chapter-sync"
+
+    # Stored plan structural drift (gap between agenda chapters) is caught even offline.
+    ep.embedded_audio["chapters"][0]["end_ms"] = 1000
+    assert any("!= next start" in msg for msg in ec.audit_episode_sync(ep, good_mp3))
+
+    # An MP3 from an older M4A falls back to M4A and is ignored by the sync audit.
+    ep.audio_key = "granicus/testville/ep-1-spec2.m4a"
+    assert ec.audit_episode_sync(ep, good_mp3) == []
+    assert check_embedded_chapters_sync("testville", [ep], storage=storage) == []

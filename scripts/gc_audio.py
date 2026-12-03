@@ -24,9 +24,9 @@ Safe by default:
   * only deletes objects older than ``--min-age-days`` (default 7) so an object written by a
     build that hasn't yet persisted its record isn't reaped out from under it;
   * refuses to run if no records are found (would look like everything is orphaned);
-  * only ever reaps *managed artifacts* — content-addressed audio (``*.m4a``), transcripts
-    (``transcripts/…``) and slide images (``slides/…/*.jpg``, review/61). Non-artifact
-    infrastructure (the durable ``state/`` snapshot, the ``models/`` ASR-weight mirror,
+  * only ever reaps *managed artifacts* — content-addressed audio (``.m4a`` and chaptered
+    ``.mp3``), transcripts (``transcripts/…``) and slide images (``slides/…/*.jpg``, review/61).
+    Non-artifact infrastructure (the durable ``state/`` snapshot, the ``models/`` ASR-weight mirror,
     ``clips/``, or any future prefix) is allow-listed out and never touched — see
     ``is_managed_artifact``.
 
@@ -71,8 +71,8 @@ _UNCONFIGURED = "(unconfigured)"
 _OTHER = "(other)"
 
 # Object namespaces the GC *manages* and may delete from:
-#   * AUDIO       — ``<provider>/<source_key>/<uid>-<spec>.m4a`` (and the legacy slug-keyed
-#                   ``<slug>/<digest>.m4a`` predating the source-key rename) — always ``.m4a``;
+#   * AUDIO       — ``<provider>/<source_key>/<uid>-<spec>.m4a`` (plus chaptered MP3s
+#                   ``...-ch<chapter_set>.mp3`` and the legacy slug-keyed ``<slug>/<digest>.m4a``);
 #   * TRANSCRIPTS — ``transcripts/<source_key>/<uid>-<spec>.<fmt>``, incl. the ASR word JSON.
 #   * SLIDES — ``slides/<uid>/<sha>.jpg`` video slide chapter images (review/61).
 # Everything else in the bucket is infrastructure that must NEVER be reaped: the durable
@@ -101,7 +101,7 @@ def is_managed_artifact(key: str) -> bool:
         return True
     if key.startswith(_SLIDES_PREFIX):
         return key.endswith(".jpg")
-    return key.endswith(".m4a") and not key.startswith(_CLIPS_PREFIX)
+    return key.endswith((".m4a", ".mp3")) and not key.startswith(_CLIPS_PREFIX)
 
 
 ORPHAN_LEDGER_NAME = "orphan-ledger.json"
@@ -209,7 +209,7 @@ def attribute(key: str, mapping: dict[str, str]) -> str:
     if segments[0] == "transcripts" and len(segments) >= 3:
         src = segments[1]  # transcripts/<source_key>/<uid>-<spec>.<fmt>
     elif len(segments) >= 3 and segments[0] not in {"clips", STATE_PREFIX}:
-        src = segments[1]  # <provider>/<source_key>/<uid>-<spec>.m4a
+        src = segments[1]  # <provider>/<source_key>/<uid>-<spec>.(m4a|mp3)
     if src is None:
         return _OTHER
     return mapping.get(src, _UNCONFIGURED)

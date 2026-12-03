@@ -72,6 +72,7 @@ jobs:
           docker run --rm --entrypoint sh "$IMAGE" -c '
             python --version
             ffmpeg -version
+            ffmpeg -hide_banner -encoders | grep -q libmp3lame
             ffprobe -version
             pdftocairo -v
             tesseract --version

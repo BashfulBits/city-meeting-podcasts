@@ -74,6 +74,7 @@ jobs:
             --sha256 "${FFMPEG_SHA256}" \
             --install-dir "${FFMPEG_DIR}"
           "${FFMPEG_DIR}/bin/ffmpeg" -version
+          "${FFMPEG_DIR}/bin/ffmpeg" -hide_banner -encoders | grep -q libmp3lame
           "${FFMPEG_DIR}/bin/ffprobe" -version
 
       - name: Install OCR runtime

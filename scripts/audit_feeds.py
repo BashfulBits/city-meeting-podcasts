@@ -408,6 +408,14 @@ _GUIDANCE: dict[str, str] = {
         "path — likely the site root, not a real meeting-archive page.\n\n"
         "**Common causes:** the city reorganized its website's page structure.\n\n"
     ),
+    "embedded-chapter-sync": (
+        "**What this means:** a chaptered MP3's ID3 chapter tag, `<podcast:chapters>` JSON "
+        "sidecar, notes TOC, or stored chapter plan disagree (or the hosted MP3 is unreadable).\n\n"
+        "**Common causes:** an ID3 tag rewrite or MP3 upload failed or drifted from the stored "
+        "plan, or `APIC` slide art does not match the plan digest.\n\n"
+        "**Resolution:** inspect the affected episode's `audio.embedded` block and re-run "
+        "`audio.yml` for the source; keep `reference_chapter_overlays_enabled` off until green."
+    ),
 }
 
 

@@ -698,6 +698,7 @@ def test_audio_uses_pinned_runner_image_with_verified_host_fallback():
     )
     assert 'timeout 300 docker pull "${AUDIO_RUNNER_IMAGE}"' in select["run"]
     assert "import boto3, citypods" in select["run"]
+    assert "libmp3lame" in select["run"]
     assert "timeout 300 python scripts/install_static_ffmpeg.py" in select["run"]
     assert '--sha256 "${FFMPEG_SHA256}"' in select["run"]
     assert '"${FFMPEG_FALLBACK_DIR}/bin/ffprobe" -version' in select["run"]
@@ -739,6 +740,8 @@ def test_audio_runner_image_build_is_scheduled_and_publishes_ghcr():
     assert "FFMPEG_SHA256=" in build_args
     assert "FFMPEG_URL=${{ secrets.B2_PUBLIC_BASE_URL }}/deps/ffmpeg/" in build_args
     assert _step_index(job, "ffprobe -version") > _step_index(job, "docker/build-push-action")
+    smoke = next(s for s in job["steps"] if s.get("name") == "Smoke-test runtime")
+    assert "libmp3lame" in smoke["run"]
 
     _audio_wf, audio_job = _job("audio.yml", job_name="audio")
     select = next(s for s in audio_job["steps"] if s.get("name") == "Select audio runtime")

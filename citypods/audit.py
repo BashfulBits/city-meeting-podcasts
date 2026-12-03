@@ -21,6 +21,8 @@ the audit catches the next instance automatically instead of by manual investiga
   * ``media-too-large`` — the source-media size guard (issue #497) rejected an episode before
                          ffmpeg started; rare by design, so each is its own visible finding
                          rather than aggregate/backoff noise.
+  * ``embedded-chapter-sync`` — chaptered MP3 ID3 tag, ``<podcast:chapters>`` JSON sidecar, and
+                         notes TOC disagree (review/62 §13.1/§13.5).
   * ``agenda-quality-settled`` — report-only (never filed): the agenda rejections the
                          ``agenda-quality`` check excludes as settled, so a decision backlog stays
                          visible without keeping an issue open (#2779).
@@ -1190,6 +1192,33 @@ def _redact_agenda_source_url(value: object) -> str:
         return "[invalid-url]"
 
 
+def check_embedded_chapters_sync(
+    slug: str,
+    episodes: Iterable[Episode],
+    *,
+    storage: object | None = None,
+) -> list[Finding]:
+    """Verify each chaptered MP3's ID3 tag, JSON sidecar and notes TOC agree (review/62 §13.5)."""
+    from citypods.embedded_chapters import audit_episode_sync
+
+    findings: list[Finding] = []
+    for ep in episodes:
+        if not getattr(ep, "embedded_audio", None):
+            continue
+        issues = audit_episode_sync(ep, storage=storage)
+        if issues:
+            label = ep.uid or ep.guid
+            findings.append(
+                Finding(
+                    slug,
+                    "embedded-chapter-sync",
+                    ERROR,
+                    f"{label}: {'; '.join(issues)}",
+                )
+            )
+    return findings
+
+
 def check_enclosures(
     slug: str,
     episodes: list[Episode],
@@ -1962,6 +1991,7 @@ def audit_city(
     unexpected_evidence_only: bool = False,
     body_coverage_evidence: list[dict] | None = None,
     body_coverage_only: bool = False,
+    embedded_storage: object | None = None,
 ) -> list[Finding]:
     """Fetch a city once and run every applicable check, returning all findings.
 
@@ -2113,6 +2143,10 @@ def audit_city(
                 findings.append(backlog)
         if head is not None:
             findings.extend(check_enclosures(city.slug, episodes, head, resolve=resolve))
+        if records is not None:
+            findings.extend(
+                check_embedded_chapters_sync(city.slug, episodes, storage=embedded_storage)
+            )
         # Timeline integrity: offline, always runs when records are present.
         if records is not None:
             findings.extend(
@@ -2445,6 +2479,7 @@ def audit_all(
     unexpected_evidence_only: bool = False,
     body_coverage_evidence: list[dict] | None = None,
     body_coverage_only: bool = False,
+    embedded_storage: object | None = None,
 ) -> list[Finding]:
     """Run every check across all cities. One fetch per city; ``view_counts`` and the
     per-source record store are gathered so the provider-specific checks apply.
@@ -2468,13 +2503,23 @@ def audit_all(
     head = _net_head() if check_enclosures_net and not body_coverage_only else None
     run_history = [] if body_coverage_only else _load_run_history(state_dir)
     timeline_storage = None
-    if timeline_diagnostics is not None and not body_coverage_only:
-        try:
-            timeline_storage = make_storage(
-                site_config, site_config.get("base_url", ""), output_dir
-            )
-        except Exception as exc:  # noqa: BLE001 - diagnostics must not take down the audit
-            print(f"timeline diagnostics: storage unavailable ({exc})")
+    embedded_storage = None
+    if not body_coverage_only and not unexpected_evidence_only:
+        if timeline_diagnostics is not None:
+            try:
+                timeline_storage = make_storage(
+                    site_config, site_config.get("base_url", ""), output_dir
+                )
+                embedded_storage = timeline_storage
+            except Exception as exc:  # noqa: BLE001 - diagnostics must not take down the audit
+                print(f"timeline diagnostics: storage unavailable ({exc})")
+        else:
+            try:
+                embedded_storage = make_storage(
+                    site_config, site_config.get("base_url", ""), output_dir
+                )
+            except Exception:  # noqa: BLE001 - offline runs still verify plan/JSON/TOC sync
+                embedded_storage = None
 
     def _probe_timeline_audio_full(ep: Episode) -> AudioDurationProbe | None:
         """Full-download probe: ground truth, and the only path when the header-only probe
@@ -2634,6 +2679,7 @@ def audit_all(
             body_coverage_evidence=(
                 body_coverage_evidence if src_key not in unexpected_checked_sources else None
             ),
+            embedded_storage=embedded_storage,
         )
         findings.extend(city_findings)
         if unexpected_evidence_only or body_coverage_evidence is not None:
