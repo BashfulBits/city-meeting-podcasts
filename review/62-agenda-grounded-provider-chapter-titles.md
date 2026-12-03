@@ -1978,3 +1978,25 @@ storage one meeting at a time on a single thread, and the thread dumps also show
 evidence-comparison regexes; timing the window locator alone on 25 real agendas gave at most
 0.5 s per meeting, so it is not that. A profile of one real pass is still to do. The other chapter
 lanes (`chapter-agenda`, `chapter-locator`) were not checked for the same gap.
+
+### 14.23 Why applying a source takes hours, and the fix (2026-12-03)
+
+**Measured** (60 real provider-chaptered meetings, laptop, serial): agenda read 0.41 s, job build
+(`chapter_windows` plus prompt) 0.21 s, deferred-record lookup 0.08 s, applying a stored answer
+0.24 s. About 0.7 s of preparation per meeting; CI thread samples agreed (about 64% waiting on
+storage downloads, about 24% in the evidence-comparison regexes). Pass 1 prepared every meeting
+and only then checked the dispatch cap, so with about 12,000 pending meetings and a cap of 701,
+about 94% of the preparation ended in a refusal. Not fully explained: the 2026-12-02 manual run
+planned 10,753 candidates in 37 minutes, so CI storage reads are probably much faster than the
+laptop's.
+
+**Change.** (1) Once the cap is spent (`chapter_titles_dispatch_exhausted`), a meeting with no
+pending job is skipped before its agenda read, deferred as `producer-cap`. A meeting with a
+pending job still takes the full path so its stored answer is applied; the stop signal does not
+skip, so wrap-up still applies stored answers. (2) `_ChapterTitlesPrefetch` keeps a window of 24
+meetings' agendas and pending-record lookups in flight on 8 threads; a failed prefetch is simply
+repeated by the loop.
+
+**Residual.** A completed job whose state was never saved (the roughly 450 from the killed runs)
+is only found when its meeting is prepared, so the first run still prepares the newest meetings
+before the cap is spent. Normalising once per agenda (the regex share) is not done.

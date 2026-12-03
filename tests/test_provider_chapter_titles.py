@@ -1080,3 +1080,49 @@ def test_a_stop_between_chunks_defers_the_rest_without_failing_them(tmp_path, mo
     # Newest first: the two newest meetings were titled, the other three wait for the next run.
     assert done == ["ep-3", "ep-4"]
     assert stats.defer_reasons.get("stop-signal") == 3 and not stats.errors
+
+
+# --- early exit and prefetch (the lane's time goes to storage reads) --------------------------
+
+
+def _count_reads(monkeypatch):
+    import citypods.stages as stages
+
+    reads: list[str] = []
+    real = stages._read_storage_bytes
+
+    def counting(storage, key):
+        reads.append(key)
+        return real(storage, key)
+
+    monkeypatch.setattr(stages, "_read_storage_bytes", counting)
+    return reads
+
+
+def test_a_spent_cap_skips_meetings_without_reading_their_agendas(tmp_path, monkeypatch, chain):
+    monkeypatch.setattr("citypods.stages.CHAPTER_TITLES_CHUNK", 1)
+    eps = _many(6)
+    reads = _count_reads(monkeypatch)
+    stats, fake = _run(
+        monkeypatch,
+        _storage(tmp_path),
+        eps,
+        {"model-a": _answers(lambda t: RIGHT[t])},
+        chapter_titles_max_dispatches=2,
+    )
+    # Newest first: the two newest meetings use the cap; the rest are held back unread.
+    assert sorted(ep.uid for ep in eps if ep.provider_chapter_titles) == ["ep-4", "ep-5"]
+    assert len(reads) == 2 and len(fake.calls) == 2
+    assert stats.defer_reasons.get("producer-cap") == 4 and not stats.errors
+
+
+def test_the_prefetch_gives_the_same_result_as_reading_serially(tmp_path, monkeypatch, chain):
+    eps = _many(8)
+    stats, fake = _run(
+        monkeypatch,
+        _storage(tmp_path),
+        eps,
+        {"model-a": _answers(lambda t: RIGHT[t])},
+    )
+    assert stats.ran == 8 and not stats.errors
+    assert all(ep.provider_chapter_titles["status"] == "completed" for ep in eps)
