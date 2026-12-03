@@ -749,17 +749,30 @@ def iter_records(state_dir: Path, src_key: str) -> Iterator[dict]:
         return
 
 
-def save_records(state_dir: Path, src_key: str, records: dict) -> None:
-    path = records_path(state_dir, src_key)
+def _write_json_record_file(path: Path, state_dir: Path, payload: str) -> None:
+    """Write a JSON record store only when its serialized bytes changed, and mark dirty."""
+    encoded = payload.encode("utf-8")
+    if path.is_file():
+        try:
+            if path.read_bytes() == encoded:
+                return
+        except OSError:
+            pass
     path.parent.mkdir(parents=True, exist_ok=True)
-    envelope = {"schema_version": SCHEMA_VERSION, "episodes": records}
-    path.write_text(json.dumps(envelope, indent=2, sort_keys=True) + "\n")
+    path.write_bytes(encoded)
     try:
         from citypods.statesync import mark_state_dirty  # local import breaks the module cycle
 
         mark_state_dirty(state_dir, path.relative_to(state_dir))
     except OSError:
         pass  # the journal is disposable; the persisted record remains authoritative
+
+
+def save_records(state_dir: Path, src_key: str, records: dict) -> None:
+    path = records_path(state_dir, src_key)
+    envelope = {"schema_version": SCHEMA_VERSION, "episodes": records}
+    payload = json.dumps(envelope, indent=2, sort_keys=True) + "\n"
+    _write_json_record_file(path, Path(state_dir), payload)
 
 
 def calendar_records_path(state_dir: Path, src_key: str) -> Path:
@@ -828,16 +841,10 @@ def save_calendar_records(
 ) -> None:
     """Persist the caller's body-retained calendar rows."""
     path = calendar_records_path(state_dir, src_key)
-    path.parent.mkdir(parents=True, exist_ok=True)
     serialized = {uid: calendar_record_to_dict(record) for uid, record in records.items()}
     envelope = {"schema_version": CALENDAR_SCHEMA_VERSION, "records": serialized}
-    path.write_text(json.dumps(envelope, indent=2, sort_keys=True) + "\n")
-    try:
-        from citypods.statesync import mark_state_dirty  # local import breaks the module cycle
-
-        mark_state_dirty(state_dir, path.relative_to(state_dir))
-    except OSError:
-        pass  # the journal is disposable; the persisted calendar remains authoritative
+    payload = json.dumps(envelope, indent=2, sort_keys=True) + "\n"
+    _write_json_record_file(path, Path(state_dir), payload)
 
 
 def merge_calendar_records(

@@ -2795,3 +2795,47 @@ def test_every_agenda_owning_lane_removes_spent_retry_bookkeeping():
         agenda = merged["u1"]["generated_agenda_candidates"]
         assert agenda["status"] == "completed"
         assert not [key for key in agenda if key.startswith("agenda_retry_")], lane
+
+
+def test_save_records_skips_rewrite_and_dirty_journal_when_unchanged(tmp_path):
+    from citypods.models import AgendaRecord
+    from citypods.records import (
+        calendar_records_path,
+        records_path,
+        save_calendar_records,
+    )
+    from citypods.statesync import DIRTY_JOURNAL_NAME, clear_state_dirty
+
+    rec = {"u1": {"uid": "u1", "tags": ["budget"]}}
+    save_records(tmp_path, "src", rec)
+    dirty_path = tmp_path / DIRTY_JOURNAL_NAME
+    assert "sources/src/episodes.json" in dirty_path.read_text()
+
+    clear_state_dirty(tmp_path, "sources/src/episodes.json")
+    assert not dirty_path.exists()
+    ep_file = records_path(tmp_path, "src")
+    ep_file.write_text(ep_file.read_text())  # ensure file exists without touching dirty journal
+    save_records(tmp_path, "src", rec)
+    assert not dirty_path.exists()
+
+    cal = {
+        "u1": AgendaRecord(
+            body="Council",
+            title="Meeting",
+            published=datetime(2020, 5, 1, tzinfo=UTC),
+            uid="u1",
+        )
+    }
+    save_calendar_records(tmp_path, "src", cal)
+    assert "sources/src/calendar.json" in dirty_path.read_text()
+    clear_state_dirty(tmp_path, "sources/src/calendar.json")
+    assert not dirty_path.exists()
+    assert calendar_records_path(tmp_path, "src").is_file()
+    save_calendar_records(tmp_path, "src", cal)
+    assert not dirty_path.exists()
+
+    # Invalid UTF-8 bytes on disk are replaced rather than raising UnicodeDecodeError.
+    ep_file.write_bytes(b"\xff\xfeinvalid")
+    save_records(tmp_path, "src", rec)
+    assert "sources/src/episodes.json" in dirty_path.read_text()
+    assert load_records(tmp_path, "src") == rec

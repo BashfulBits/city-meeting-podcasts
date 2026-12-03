@@ -4793,3 +4793,53 @@ def test_chapter_titles_lane_checkpoints_between_chunks_of_a_source(
     _build_phase(tmp_path, cities, "enrich", ff, lane="chapter-titles")
     assert seen == ["pushed"]
     assert pushes and set(pushes) == {"chapter-titles"}
+
+
+def test_source_pipeline_release_cached_records_clears_memory_caches(
+    tmp_path, fake_provider, monkeypatch
+):
+    from citypods import run
+    from citypods.run import SourcePipeline
+    from citypods.stages import StageContext
+
+    pipeline = SourcePipeline(
+        state_dir=tmp_path,
+        stages=[],
+        ctx=StageContext(storage=None, ffmpeg=None, max_kbps=128, dry_run=True),
+        full_artifact_episodes=10,
+        metadata_retention_episodes=10,
+    )
+    pipeline._cache["src"] = []
+    pipeline._cache_cities["src"] = object()  # type: ignore[assignment]
+    pipeline._calendar_cache["src"] = []
+    pipeline._calendar_store["src"] = {}
+    pipeline._aggregate_persist["src"] = []
+
+    pipeline.release_cached_records()
+
+    assert pipeline._cache == {}
+    assert pipeline._cache_cities == {}
+    assert pipeline._calendar_cache == {}
+    assert pipeline._calendar_store == {}
+    assert pipeline._aggregate_persist == {}
+
+    events: list[str] = []
+    real_release = SourcePipeline.release_cached_records
+
+    def _spy_release(self):
+        events.append("release")
+        return real_release(self)
+
+    def _spy_push(*_a, **_k):
+        events.append("push")
+        return 0
+
+    monkeypatch.setattr(SourcePipeline, "release_cached_records", _spy_release)
+    monkeypatch.setattr(run, "push_records_merged", _spy_push)
+
+    cities = _setup(tmp_path)
+    ff = _CountingFfmpeg()
+    _build_phase(tmp_path, cities, "enrich", ff, lane="audio")
+    events.clear()
+    _build_phase(tmp_path, cities, "enrich", ff, lane="tag")
+    assert events.index("release") < events.index("push")
