@@ -380,6 +380,16 @@ class TestRepositoryConfig:
         site = yaml.safe_load(SITE_CONFIG.read_text())
         assert not {k for k in site["moments"] if "dispatch" in k or "slot" in k}
 
+    def test_chapter_titles_run_cannot_plan_more_than_its_reserved_day(self):
+        # 2026-12-02: an unbounded run planned 6,280 title jobs (42 sources, 10,753 candidate
+        # episodes) in 37 minutes, and 4,865 refusals became pending deferred records that no
+        # later run could drain quickly. The cap is this lane's reserved jobs for a day, so one
+        # run can never plan more than the day it exists to fill.
+        lane = load_lanes()["chapter-titles"]
+        reserved_jobs = lane.reserved_write_units // lane.ingress_write_units_per_job
+        assert lane.max_dispatches_per_run == reserved_jobs
+        assert lane.max_dispatches_per_run <= lane.max_queued_jobs
+
     def test_site_config_no_longer_carries_duplicate_model_lists(self):
         # These keys moved into `llm_lanes`. Leaving a copy behind is how the two lists drifted
         # apart in the first place, so their absence is part of the contract.
