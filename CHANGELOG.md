@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Chapter art for the MP3 chapters: each stored slide becomes square 1400 px art whose top and
+  bottom bands continue the slide's own background colour (not a thin header or footer strip), or
+  are washed out from the rows beside them for photos and branded slides. Behind
+  `embedded_chapter_overlays_enabled` (review/62 §13.7).
+
 - **Purge never-submitted deferred records for one purpose.** `citypods.compute.llm_deferred` gains
   `purge_unsubmitted_deferred`, and `scripts/llm_deferred_sweep.py` a `--purge-purpose <purpose>`
   mode (a dry run unless `--purge-apply` is given), exposed as the `purge_purpose` / `purge_apply`
