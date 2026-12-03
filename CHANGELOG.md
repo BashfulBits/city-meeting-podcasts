@@ -15,6 +15,24 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Bound one chapter-titles run to a day of its reserved work.** `llm_lanes["chapter-titles"]` now
+  sets `max_dispatches_per_run: 701`, its own reserved jobs for a day (2,804 reserved write units at
+  4 per job). On 2026-12-02 a manual catalogue-wide run planned 6,280 title jobs (42 sources, 10,753
+  candidate episodes) in 37 minutes; the queue admitted 1,415 and the other 4,865 were persisted as
+  `purpose_queue_full` deferred records, which is the 4,865-record backlog the sweep then could not
+  drain. A run now plans at most 701 dispatches and leaves the rest for the next two-hourly run, so
+  a backfill proceeds at the lane's own arrival rate instead of a burst that outruns the queue.
+  Lane-scoped exception to review/58 §12.1 (no client-side per-pass counter): no other lane sets the
+  cap, and the Worker's admission budget remains the only enforcement for them.
+
+- **Enable bundled chapter-title requests** (`provider_chapter_titles_bundle_meetings`): the
+  chapter-titles stage now packs several meetings' new title jobs for one model into one request
+  instead of one job per meeting, as measured in review/62 §14.21 (4.3x fewer calls on the eval
+  set, test rubric 4.747 → 4.787). Only new work is packed; a stored answer is applied as it
+  stands, and a bundle of one stays the single-meeting job it was. Prompt, rubric, chain and
+  stored-answer formats are unchanged, so nothing re-extracts and no served title changes; the
+  4,865 single-meeting deferred records already in the registry are not batched retroactively.
+
 - **A full lane's queue count is cached exactly, not for 30 seconds.** The per-lane queued count
   that enqueue and `ingress-status` take is now remembered under the queue's generation (UTC day,
   today's billed-row tally, total queued counter), the key `stats` already uses. Any enqueue, lease
