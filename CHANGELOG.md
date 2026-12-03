@@ -15,6 +15,17 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A full lane no longer costs a queue count per refused request.** The dispatch Worker counted a
+  lane's queued rows (up to its cap) on every enqueue and ingress preflight. A producer sending
+  thousands of one-job requests at the full 1,402-job `chapter-titles` queue read ~6M Durable Object
+  rows on 2026-12-02, past the free tier's 5M/day. A "full" answer is now remembered for 30 seconds
+  and forgotten when any job is leased; "has room" is never cached, so the cap cannot be exceeded.
+
+- **A full lane queue now stops the producer asking.** `purpose_queue_full` joins the purpose-closed
+  rejections in the dispatch client: after the first one, later jobs for that lane in the same
+  process become deferred handles with no request. Before, `chapter-titles` kept sending one-job
+  requests at a full 1,402-job queue (2026-12-02), each costing the Worker a count of the queue.
+
 - **Provider chapter titles are now generated (GH#2859).** `provider_chapter_titles_enabled` is
   on, and the `chapter-titles` workflow runs every two hours, fired by the dispatch Worker with a
   GitHub schedule fallback. Titles are stored but not yet served (review/62 §14.20).
