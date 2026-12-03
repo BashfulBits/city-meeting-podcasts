@@ -269,6 +269,14 @@ def _register_known_contracts() -> None:
         ensure_title_equivalence_contract()
     except ImportError:
         pass
+    try:
+        from citypods.chapter_title_window import (
+            ensure_contract as ensure_chapter_title_window_contract,
+        )
+
+        ensure_chapter_title_window_contract()
+    except ImportError:
+        pass
 
 
 def main(argv: list[str] | None = None) -> int:

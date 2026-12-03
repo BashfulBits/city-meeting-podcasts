@@ -276,6 +276,47 @@ def test_v2_schema_correction_stages_corrected_payload_and_acks_source():
     assert len(mock_session.post.call_args_list) == 1
 
 
+def test_enqueue_batch_recovery_failure_names_the_underlying_cause(monkeypatch):
+    """A whole-chunk recovery failure must report why it raised.
+
+    The sweeps from 2026-12-02T23:52 spent four hourly runs red with only "enqueue recovery
+    batch failed" in the log: _enqueue_batch_with_retry replaced the real exception with a fixed
+    string, so whichever pre-submit guard rejected every chapter-title chunk was unnameable.
+    """
+    import citypods.compute.llm as llm_module
+
+    class _FailingBatchBackend:
+        def __init__(self):
+            self.calls = 0
+
+        def enqueue_batch(self, jobs):
+            self.calls += 1
+            raise ValueError("unknown structured-output contract: 'chapter-title-window'")
+
+    # Stay above BATCH_RETRY_ISOLATION_THRESHOLD so this exercises the batched recovery round
+    # rather than the singleton fallback, which reports each job's own error.
+    jobs = [
+        InferenceJob(
+            task="tag",
+            inputs={"messages": [{"role": "user", "content": "x"}]},
+            recipe_hash=f"recipe-{index}",
+        )
+        for index in range(llm_module.BATCH_RETRY_ISOLATION_THRESHOLD + 1)
+    ]
+    monkeypatch.setattr(llm_module, "_emit_v2_dispatch_event", lambda *_args, **_kwargs: None)
+
+    backend = _FailingBatchBackend()
+    results = llm_module._enqueue_batch_with_retry(backend, jobs)
+
+    assert backend.calls == 2  # the initial chunk, then one bounded recovery round
+    assert len(results) == len(jobs)
+    for result in results:
+        assert isinstance(result, LLMBackendError)
+        assert "recovery batch failed" in str(result)
+        assert "ValueError" in str(result)
+        assert "chapter-title-window" in str(result)
+
+
 def test_enqueue_batch_payload_carries_no_policy_fields_for_the_provider():
     """Regression for the 2026-08-26 incident: enqueue_batch's stored B2 payload is forwarded
     to the provider verbatim by gateway.js's upstreamRequestForRoute() (unlike v1's own ingress,
