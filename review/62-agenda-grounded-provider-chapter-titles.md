@@ -1110,8 +1110,14 @@ provider-chapter validation gate passes", and the eval inventory still lists the
 admission bar as not frozen and its test split as spent. The MP3 and sidecar render from
 `episode_public_chapters(include_generated=True)` whatever that flag says, so they publish
 generated chapters once the §13.5 serving flags are on. Turning the flag on additionally publishes
-them in feeds and on pages for the 2,008 generated-only episodes; it is a separate maintainer
-decision and not part of this change.
+them in feeds and on pages for the 2,008 generated-only episodes.
+
+**Decision: published (2026-12-03).** The maintainer turned the flag on, waiving the unmet gate,
+in its own config-only change (#2964). It applies only where there are no provider or served
+chapters, so no published chapter set changes, and the clock check above is the evidence for the
+served-time starts. It is reversible by setting the flag false; the eval inventory's open item (a
+frozen admission bar for `chapter-locator`) is unchanged. The flag is in the page context hash,
+so the next build re-renders every episode page and feed.
 
 ## 14. Title quality: length per surface, absolute rubric and `titles-v2` (2026-12-01)
 
