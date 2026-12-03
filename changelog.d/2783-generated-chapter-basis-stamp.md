@@ -9,8 +9,15 @@
   stale set as current — the `timeline-chapter-out-of-range` finding compares the stamped digest
   with the episode's current `timeline_digest` and reports the mismatch (`chapters were built for
   timeline 'silence:3+swagit-concat:1@1a2b…', current is '…@9f8e…'`), naming the remedy that
-  applies: a generated set is write-once (re-plan and re-materialize), while a set remapped from
-  retained source-time markers heals when `RemapStage` reprojects it.
+  applies: a generated set is write-once (re-plan and re-materialize), while a set with retained
+  source-time originals is a stale projection to recompute from them.
+- **One shared stamp helper (#2783).** The stamp format, its parse and the staleness comparison
+  live in `citypods.chapters` (`served_chapters_basis_for_current_plan`, `served_chapters_plan`,
+  `served_chapters_plan_is_stale`), so `TimelineStage`/`RemapStage` and the audit's
+  `timeline-chapter-out-of-range` message cannot drift apart. A stale set with retained source-time
+  originals is described as a *stale projection* to recompute — true for a multi-source timeline
+  too, where the stored copy is not re-derived from the originals — while only a generated
+  served-only set is called write-once.
 - **`RemapStage` stamps the same plan identity (#2783).** Its basis was `served:<edl-version>`,
   compared against `Timeline.version` — the planner-set signature — so remappable chapters built
   from an older plan by the same planner set looked current and were never reprojected. The stamp

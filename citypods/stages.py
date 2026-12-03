@@ -94,6 +94,10 @@ from urllib.parse import urljoin
 from citypods import asr as asr_mod
 from citypods.asr import asr_initial_prompt
 from citypods.bodies import canonical_body, rank_by_body
+from citypods.chapters import (
+    served_chapters_basis_for_current_plan,
+    served_chapters_plan_is_stale,
+)
 from citypods.compute import DispatchCoordinator, InferenceJob
 from citypods.compute.llm_work import LLMWorkTracker
 from citypods.compute.local import LocalBackend
@@ -4321,13 +4325,11 @@ class TimelineStage:
                         # Generated served-time chapters (concat's per-segment markers) were
                         # authored from this very plan, so stamp them with it: a later re-plan is
                         # then detectable as staleness instead of looking like a chapter set
-                        # that matches the current audio (#2783). The EDL digest is what makes
-                        # that work -- a re-plan by the *same* planner set keeps `Timeline.version`
-                        # identical, so the signature alone cannot tell the two plans apart.
-                        # Sets that keep source-time chapters are left alone: RemapStage owns
-                        # their basis.
-                        digest = timeline_digest(ep.timeline, ep.sources)
-                        ep.chapters_basis = f"served:{sig}@{digest}" if digest else f"served:{sig}"
+                        # that matches the current audio (#2783). The stamp carries the EDL digest
+                        # as well as the planner signature, because a re-plan by the *same*
+                        # planner set keeps `Timeline.version` identical. Sets that keep
+                        # source-time chapters are left alone: RemapStage owns their basis.
+                        ep.chapters_basis = served_chapters_basis_for_current_plan(ep)
                     with lock:
                         stats.ran += 1
                 else:
@@ -4424,35 +4426,9 @@ class RemapStage:
             # tell it is stale (see _needs_chapter_remap). The digest is load-bearing: a re-plan
             # by the same planner set keeps `Timeline.version` unchanged, so the version alone
             # would call an older projection current.
-            digest = timeline_digest(ep.timeline, ep.sources)
-            ep.chapters_basis = (
-                f"served:{ep.timeline.version}@{digest}"
-                if digest
-                else f"served:{ep.timeline.version}"
-            )
+            ep.chapters_basis = served_chapters_basis_for_current_plan(ep)
             stats.ran += 1
         return stats
-
-
-def _served_chapter_basis_stale(ep: Episode) -> bool:
-    """Whether a remapped served-time set was projected against a different plan than this one.
-
-    The stamp carries the EDL version *and* the digest of the EDL it was remapped against (#2783).
-    The version alone is not enough: it is the planner-set signature, so a re-plan by the same
-    planner set leaves it identical -- exactly the run that makes an existing projection stale.
-    Signature-only stamps (records written before the digest was added) keep the version
-    comparison, so they remap only once for the version change they already detected.
-    """
-    if ep.timeline is None or not ep.chapters_basis.startswith("served:"):
-        return False
-    version, _sep, digest = ep.chapters_basis.partition(":")[2].partition("@")
-    if not version:
-        return False
-    if version != ep.timeline.version:
-        return True
-    if not digest:
-        return False
-    return digest != timeline_digest(ep.timeline, ep.sources)
 
 
 def _chapters_in_source_time(ep: Episode) -> list[dict]:
@@ -4471,7 +4447,7 @@ def _needs_chapter_remap(ep: Episode) -> bool:
         # intentionally leave that list empty and remain write-once.
         if not ep.source_chapters:
             return False
-        return _served_chapter_basis_stale(ep)
+        return served_chapters_plan_is_stale(ep)
     if not _chapters_in_source_time(ep):
         return False  # nothing to remap
     if ep.timeline is None:

@@ -825,7 +825,9 @@ class TestChapterAlignment:
         message = next(
             f.message for f in _findings([ep]) if f.check == "timeline-chapter-out-of-range"
         )
-        assert "re-derived" in message
+        # True for single- and multi-source timelines: nothing recomputes the projection on its
+        # own, so the message asks for it instead of claiming it has happened.
+        assert "stale projection" in message
         assert "write-once" not in message
 
     def test_stale_generated_basis_names_the_plan_it_was_built_for(self):

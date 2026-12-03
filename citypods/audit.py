@@ -63,7 +63,13 @@ from citypods.bodies import (
     source_body_filter,
     source_body_inclusions,
 )
-from citypods.chapters import episode_served_chapters
+from citypods.chapters import (
+    episode_served_chapters,
+    served_chapters_current_plan,
+    served_chapters_plan,
+    served_chapters_plan_is_stale,
+    served_chapters_plan_label,
+)
 from citypods.durations import set_served_duration_seconds
 from citypods.feeds import enclosure_url
 from citypods.integrity import (
@@ -1518,38 +1524,35 @@ def _emit_timeline_audio_finding(
 
 
 def _stale_served_chapters_cause(ep: Episode) -> str:
-    """Explain a served-time chapter set authored for a different plan, or ``""`` (#2783).
+    """Explain a served-time chapter set built for a different plan, or ``""`` (#2783).
 
-    The stamp carries the planner-set signature (``Timeline.version``) *and* the EDL digest it was
-    authored from: the signature alone is identical across a re-plan by the same planner set --
-    which is exactly the case where a re-plan leaves ``Timeline.version`` unchanged -- so only the
-    digest exposes chapters that a re-plan left behind. What can repair them differs: a generated
-    served-only set (concat) is write-once, while a set with retained source-time originals is only
-    a projection of them (``RemapStage`` reprojects it, and the served view is re-derived even
-    before that).
+    The stamp records the planner-set signature (``Timeline.version``) *and* the EDL digest it was
+    built from, because the signature alone is identical across a re-plan by the same planner set.
+    Parsing and the comparison come from :mod:`citypods.chapters`, the same helpers
+    ``_needs_chapter_remap`` uses, so the audit and the remap trigger cannot drift.
+
+    What can repair the set differs: a generated served-only set (concat) is write-once, while a
+    set with retained source-time originals is only a projection of them — nothing is re-authored,
+    but nothing recomputes it on its own either, so the message asks for the recompute rather than
+    implying it has already happened.
     """
-    if not ep.chapters_basis.startswith("served:"):
+    if not served_chapters_plan_is_stale(ep):
         return ""
-    stamp = ep.chapters_basis.partition(":")[2]
-    signature, _sep, digest = stamp.partition("@")
-    current_signature = ep.timeline.version if ep.timeline is not None else ""
-    current_digest = timeline_digest(ep.timeline, ep.sources) if ep.timeline is not None else ""
-    if digest:
-        stale = digest != current_digest
-    else:
-        # Legacy stamps (and RemapStage's) carry only the planner-set signature.
-        stale = bool(signature) and bool(current_signature) and signature != current_signature
-    if not stale:
+    recorded = served_chapters_plan(ep)
+    current = served_chapters_current_plan(ep)
+    if recorded is None or current is None:
         return ""
-    current = f"{current_signature}@{current_digest}" if current_digest else current_signature
     remedy = (
-        "the retained source-time originals are the canonical input, so the served projection is "
-        "re-derived from them"
+        "the source-time originals are retained, so this is a stale projection: recompute the "
+        "served chapters from them against the current plan"
         if ep.source_chapters
         else "a generated served-only set is write-once, so this will not self-heal: re-plan the "
         "timeline and re-materialize"
     )
-    return f"; chapters were built for timeline {stamp!r}, current is {current!r} -- {remedy}"
+    return (
+        f"; chapters were built for timeline {served_chapters_plan_label(recorded)!r}, current is "
+        f"{served_chapters_plan_label(current)!r} -- {remedy}"
+    )
 
 
 def check_timeline_integrity(
