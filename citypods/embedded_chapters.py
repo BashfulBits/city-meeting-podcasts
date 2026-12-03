@@ -783,6 +783,7 @@ def audit_episode_sync(
     When ``mp3_bytes`` is omitted and ``storage`` is supplied, reads only the MP3's ID3 tag.
     """
     from citypods.feeds import chapters_json as render_chapters_json
+    from citypods.feeds import episode_notes_html
 
     embedded = getattr(ep, "embedded_audio", None) or {}
     if not isinstance(embedded, Mapping) or not embedded.get("url"):
@@ -823,8 +824,17 @@ def audit_episode_sync(
     expected_toc = (
         [f"{_hms(e.start_ms)} {e.title}" for e in agenda] if len(agenda) >= MIN_TOC_ENTRIES else []
     )
-    if toc_lines(plan) != expected_toc:
-        issues.append("notes TOC lines disagree with agenda plan")
+    rendered_toc = toc_text(plan)
+    if expected_toc:
+        if rendered_toc != "Chapters:\n" + "\n".join(expected_toc):
+            issues.append("notes TOC text disagrees with agenda plan")
+        notes_html = episode_notes_html(ep, chapter_plan=plan)
+        if toc_html(plan) not in notes_html or not all(
+            escape(line) in notes_html for line in expected_toc
+        ):
+            issues.append("notes TOC HTML disagrees with agenda plan")
+    elif rendered_toc or toc_html(plan):
+        issues.append("notes TOC unexpectedly emitted below minimum entry count")
 
     tag_bytes = mp3_bytes
     if tag_bytes is None and storage is not None and embedded.get("key"):

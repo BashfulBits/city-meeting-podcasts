@@ -41,9 +41,12 @@ def test_is_managed_artifact_protects_infrastructure():
     assert not gc_audio.is_managed_artifact("models/faster-whisper-large-v3-turbo/config.json")
     # Durable state snapshot, soundbite clips (own policy), and any other non-artifact infra.
     assert not gc_audio.is_managed_artifact("state/sources/x/episodes.json")
+    assert not gc_audio.is_managed_artifact("state/archive/reference.mp3")
+    assert not gc_audio.is_managed_artifact("models/test/sample.mp3")
     assert not gc_audio.is_managed_artifact("clips/uid1.m4a")
     assert not gc_audio.is_managed_artifact("clips/uid1.mp3")
     assert not gc_audio.is_managed_artifact("backups/2026-05-30.tar")
+    assert not gc_audio.is_managed_artifact("backups/2026-05-30.mp3")
 
 
 def test_summarize_groups_by_city_with_totals():

@@ -89,6 +89,7 @@ _CLIPS_PREFIX = "clips/"
 # review/61 video slides: content-addressed ``slides/<uid>/<sha>.jpg``, live while a record's
 # ``slides.items`` references them (``referenced_audio_keys``).
 _SLIDES_PREFIX = "slides/"
+_PROTECTED_PREFIXES = (_CLIPS_PREFIX, f"{STATE_PREFIX}/", "models/", "backups/")
 
 
 def is_managed_artifact(key: str) -> bool:
@@ -101,7 +102,7 @@ def is_managed_artifact(key: str) -> bool:
         return True
     if key.startswith(_SLIDES_PREFIX):
         return key.endswith(".jpg")
-    return key.endswith((".m4a", ".mp3")) and not key.startswith(_CLIPS_PREFIX)
+    return key.endswith((".m4a", ".mp3")) and not key.startswith(_PROTECTED_PREFIXES)
 
 
 ORPHAN_LEDGER_NAME = "orphan-ledger.json"
@@ -208,7 +209,7 @@ def attribute(key: str, mapping: dict[str, str]) -> str:
     src: str | None = None
     if segments[0] == "transcripts" and len(segments) >= 3:
         src = segments[1]  # transcripts/<source_key>/<uid>-<spec>.<fmt>
-    elif len(segments) >= 3 and segments[0] not in {"clips", STATE_PREFIX}:
+    elif len(segments) >= 3 and segments[0] not in {"clips", STATE_PREFIX, "models", "backups"}:
         src = segments[1]  # <provider>/<source_key>/<uid>-<spec>.(m4a|mp3)
     if src is None:
         return _OTHER

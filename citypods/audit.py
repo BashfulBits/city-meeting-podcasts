@@ -2503,17 +2503,17 @@ def audit_all(
     head = _net_head() if check_enclosures_net and not body_coverage_only else None
     run_history = [] if body_coverage_only else _load_run_history(state_dir)
     timeline_storage = None
-    embedded_storage = None
     if not body_coverage_only and not unexpected_evidence_only:
         if timeline_diagnostics is not None:
             try:
                 timeline_storage = make_storage(
                     site_config, site_config.get("base_url", ""), output_dir
                 )
-                embedded_storage = timeline_storage
+                if embedded_storage is None:
+                    embedded_storage = timeline_storage
             except Exception as exc:  # noqa: BLE001 - diagnostics must not take down the audit
                 print(f"timeline diagnostics: storage unavailable ({exc})")
-        else:
+        elif embedded_storage is None:
             try:
                 embedded_storage = make_storage(
                     site_config, site_config.get("base_url", ""), output_dir
