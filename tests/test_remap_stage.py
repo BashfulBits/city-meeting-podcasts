@@ -14,6 +14,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
+from citypods.chapters import (
+    served_chapters_basis_for_current_plan,
+    served_chapters_plan,
+    served_chapters_plan_is_stale,
+)
 from citypods.models import City, Episode
 from citypods.stages import (
     RemapStage,
@@ -23,7 +28,7 @@ from citypods.stages import (
     is_timed_transcript,
 )
 from citypods.storage.local import LocalStorage
-from citypods.timeline import Segment, SourceMedia, Timeline, identity_timeline
+from citypods.timeline import Segment, SourceMedia, Timeline, identity_timeline, timeline_digest
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -216,8 +221,11 @@ class TestRemapStageTrimmed:
         ep = _ep(chapters=[{"start": 0, "title": "A"}])
         ep.timeline = _trimmed_timeline()  # version "silence-v1"
         RemapStage().process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
-        # basis records the EDL version it was remapped against (review item #10)
-        assert ep.chapters_basis == "served:silence-v1"
+        # basis records the plan it was remapped against (review item #10): the EDL version and,
+        # since #2783, the digest of the EDL itself.
+        digest = timeline_digest(ep.timeline, ep.sources)
+        assert digest
+        assert ep.chapters_basis == f"served:silence-v1@{digest}"
 
     def test_stats_ran_incremented(self, tmp_path):
         ep = _ep(chapters=[{"start": 0, "title": "A"}])
@@ -266,7 +274,75 @@ class TestRemapStageTrimmed:
         RemapStage().process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
         assert ep.chapters == [{"start": 900.0, "title": "New business"}]
         assert ep.source_chapters == [{"start": 1200, "title": "New business"}]
-        assert ep.chapters_basis == "served:silence-v1"
+        assert ep.chapters_basis == (
+            f"served:silence-v1@{timeline_digest(ep.timeline, ep.sources)}"
+        )
+
+    def test_a_replan_by_the_same_planner_set_still_reprojects(self, tmp_path):
+        """#2783: a re-plan keeps the EDL version, so only the digest can show staleness."""
+        ep = _ep(chapters=[{"start": 1200, "title": "stale served copy"}])
+        ep.source_chapters = [{"start": 1200, "title": "New business"}]
+        ep.timeline = _trimmed_timeline()
+        # Same version as the current timeline, but projected against an older plan.
+        ep.chapters_basis = f"served:{ep.timeline.version}@000000000000"
+        RemapStage().process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+        assert ep.chapters == [{"start": 900.0, "title": "New business"}]
+        assert ep.chapters_basis == (
+            f"served:{ep.timeline.version}@{timeline_digest(ep.timeline, ep.sources)}"
+        )
+
+    def test_a_current_plan_digest_is_not_reprojected(self, tmp_path):
+        ep = _ep(chapters=[{"start": 900, "title": "current"}])
+        ep.source_chapters = [{"start": 1200, "title": "New business"}]
+        ep.timeline = _trimmed_timeline()
+        digest = timeline_digest(ep.timeline, ep.sources)
+        ep.chapters_basis = f"served:{ep.timeline.version}@{digest}"
+        stats = RemapStage().process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+        assert stats.reused == 1
+        assert ep.chapters == [{"start": 900, "title": "current"}]
+
+
+# ---------------------------------------------------------------------------
+# served_chapters_plan — the shared stamp parse/compare (#2783)
+# ---------------------------------------------------------------------------
+
+
+class TestServedChaptersPlan:
+    """The one comparison the remap trigger and the audit share, so they cannot drift."""
+
+    def test_no_served_basis_is_never_stale(self):
+        ep = _ep(chapters=[])
+        ep.timeline = _trimmed_timeline()
+        assert served_chapters_plan(ep) is None
+        assert served_chapters_plan_is_stale(ep) is False
+
+    def test_no_timeline_is_never_stale(self):
+        ep = _ep(chapters=[])
+        ep.chapters_basis = "served:silence-v1@abc"
+        assert served_chapters_plan(ep) == ("silence-v1", "abc")
+        assert served_chapters_plan_is_stale(ep) is False
+
+    def test_signature_only_stamp_compares_the_version(self):
+        ep = _ep(chapters=[])
+        ep.timeline = _trimmed_timeline()  # version "silence-v1"
+        ep.chapters_basis = "served:silence-v1"
+        assert served_chapters_plan_is_stale(ep) is False
+        ep.chapters_basis = "served:older-version"
+        assert served_chapters_plan_is_stale(ep) is True
+
+    def test_digest_stamp_compares_the_plan_not_the_signature(self):
+        ep = _ep(chapters=[])
+        ep.timeline = _trimmed_timeline()
+        current = served_chapters_basis_for_current_plan(ep)
+        assert current.startswith("served:silence-v1@")
+        ep.chapters_basis = current
+        assert served_chapters_plan_is_stale(ep) is False
+        # Same planner set (identical signature), an older plan: only the digest can show it.
+        ep.chapters_basis = "served:silence-v1@000000000000"
+        assert served_chapters_plan_is_stale(ep) is True
+
+    def test_identity_timeline_records_plain_served(self):
+        assert served_chapters_basis_for_current_plan(_ep(chapters=[])) == "served"
 
 
 # ---------------------------------------------------------------------------

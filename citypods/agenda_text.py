@@ -353,6 +353,37 @@ def is_unpublished_agenda(assessment: dict | None) -> bool:
     )
 
 
+# An assessment is *terminal* when re-assessing the same bytes with the same quality pipeline
+# cannot change the answer. Native-text extraction and the OCR probe are both pure functions of the
+# document, so `ambiguous-native-and-ocr` and `corrupted-native-text` reproduce exactly on every
+# retry: what is left is a decision (accept the native layer, widen the OCR budget, or stop
+# trying), not another attempt. `placeholder-or-low-quality-html` is deliberately *not* terminal --
+# it usually means the fetch landed on a viewer shell, which the portal (or our unwrap) can
+# legitimately change between runs (#2779).
+AGENDA_TERMINAL_REASONS = frozenset({"ambiguous-native-and-ocr", "corrupted-native-text"})
+AGENDA_TERMINAL_ATTEMPTS = 3
+
+
+def is_terminal_agenda_rejection(assessment: dict | None) -> bool:
+    """Whether a stored assessment is a settled verdict on an unchanged document (#2779).
+
+    True once a deterministic rejection reason has been reproduced ``AGENDA_TERMINAL_ATTEMPTS``
+    times under the current :data:`AGENDA_TEXT_QUALITY_VERSION`. The enrichment stage then skips
+    the native-text/OCR pass for the same ``document_hash``, and the daily audit stops reporting it
+    as work needing a human. A changed document (different hash) or a quality-pipeline version bump
+    starts a fresh assessment, so neither a replaced agenda nor a corrected extractor stays stuck.
+    """
+    if not isinstance(assessment, dict):
+        return False
+    if assessment.get("status") != "rejected":
+        return False
+    if str(assessment.get("pipeline_version") or "") != AGENDA_TEXT_QUALITY_VERSION:
+        return False
+    if str(assessment.get("reason") or "") not in AGENDA_TERMINAL_REASONS:
+        return False
+    return int(assessment.get("assessment_attempts", 0) or 0) >= AGENDA_TERMINAL_ATTEMPTS
+
+
 def classify_agenda_text(text: str) -> str:
     """Return the shared coarse class used by production and chapter research."""
     normalized = _normalize_ws(text)

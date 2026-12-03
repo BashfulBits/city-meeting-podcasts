@@ -237,6 +237,34 @@ def test_pdf_quality_gate_fails_closed_when_ocr_is_ambiguous(monkeypatch):
     assert assessment.reason == "ambiguous-native-and-ocr"
 
 
+def test_is_terminal_agenda_rejection_settles_only_deterministic_reasons():
+    from citypods.agenda_text import (
+        AGENDA_TEXT_QUALITY_VERSION,
+        is_terminal_agenda_rejection,
+    )
+
+    def assessment(reason, attempts=3, version=AGENDA_TEXT_QUALITY_VERSION, status="rejected"):
+        return {
+            "status": status,
+            "reason": reason,
+            "assessment_attempts": attempts,
+            "pipeline_version": version,
+        }
+
+    assert is_terminal_agenda_rejection(assessment("ambiguous-native-and-ocr"))
+    assert is_terminal_agenda_rejection(assessment("corrupted-native-text", attempts=4))
+    # A retry can legitimately change these: the fetch may land on the real document next time.
+    assert not is_terminal_agenda_rejection(assessment("placeholder-or-low-quality-html"))
+    assert not is_terminal_agenda_rejection(assessment("ocr-timeout"))
+    # Not yet reproduced enough times, or decided by a different quality pipeline.
+    assert not is_terminal_agenda_rejection(assessment("ambiguous-native-and-ocr", attempts=2))
+    assert not is_terminal_agenda_rejection(assessment("ambiguous-native-and-ocr", version="2"))
+    assert not is_terminal_agenda_rejection(
+        assessment("ambiguous-native-and-ocr", status="accepted")
+    )
+    assert not is_terminal_agenda_rejection(None)
+
+
 def test_pdf_quality_gate_rejects_raw_pdf_bytes_leaking_through_as_native_text(monkeypatch):
     """End-to-end regression: even if some extraction path leaks the PDF's own undecoded bytes as
     "native text" (as _extract_pdf's ImportError fallback used to), the quality gate must not

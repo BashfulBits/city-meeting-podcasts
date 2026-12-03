@@ -94,6 +94,10 @@ from urllib.parse import urljoin
 from citypods import asr as asr_mod
 from citypods.asr import asr_initial_prompt
 from citypods.bodies import canonical_body, rank_by_body
+from citypods.chapters import (
+    served_chapters_basis_for_current_plan,
+    served_chapters_plan_is_stale,
+)
 from citypods.compute import DispatchCoordinator, InferenceJob
 from citypods.compute.llm_work import LLMWorkTracker
 from citypods.compute.local import LocalBackend
@@ -4274,6 +4278,9 @@ class TimelineStage:
                 return
 
             current: Timeline | None = ep.timeline
+            # Identity of the chapter list before planning: a planner that writes *new* served-
+            # only chapters has authored them from the plan this pass produces (see the stamp).
+            chapters_before = ep.chapters
             changed = False
             progress_entry = PROGRESS.start(
                 source=city.slug, uid=str(ep.uid or ep.guid), phase="timeline-plan"
@@ -4314,6 +4321,19 @@ class TimelineStage:
                 if changed and current is not None:
                     # Stamp the planner-set signature so a future run can detect staleness.
                     ep.timeline = replace(current, version=sig)
+                    if (
+                        ep.chapters
+                        and ep.chapters_basis == "served"
+                        and ep.chapters is not chapters_before
+                    ):
+                        # Generated served-time chapters (concat's per-segment markers) were
+                        # authored from this very plan, so stamp them with it: a later re-plan is
+                        # then detectable as staleness instead of looking like a chapter set
+                        # that matches the current audio (#2783). The stamp carries the EDL digest
+                        # as well as the planner signature, because a re-plan by the *same*
+                        # planner set keeps `Timeline.version` identical. Sets that keep
+                        # source-time chapters are left alone: RemapStage owns their basis.
+                        ep.chapters_basis = served_chapters_basis_for_current_plan(ep)
                     with lock:
                         stats.ran += 1
                 else:
@@ -4360,8 +4380,10 @@ class RemapStage:
 
     The ``chapters_basis`` field on the episode tracks which time-base chapters are in:
       - ``"source:s0"`` (default): provider-supplied, source-clock timestamps.
-      - ``"served:<edl-version>"``: remapped to the served clock, tagged with the EDL
-        version they were remapped against (so a later run can detect a stale remap).
+      - ``"served:<edl-version>@<edl-digest>"``: remapped to the served clock, tagged with the
+        plan they were remapped against — the EDL version *and* its digest, because a re-plan by
+        the same planner set leaves the version unchanged (so a later run can detect a stale
+        remap even then).
 
     Cut-span chapter starts are snapped by :func:`~citypods.timeline.remap` to the next kept
     served boundary, preserving provider markers that announce the next item after a removed
@@ -4404,18 +4426,13 @@ class RemapStage:
                 source_id=source_id,
                 snap_cut_starts=True,
             )
-            # Stamp the EDL version so a later run can tell these served-time chapters were
-            # remapped against *this* timeline (staleness — see _needs_chapter_remap).
-            ep.chapters_basis = f"served:{ep.timeline.version}"
+            # Stamp the plan these served-time chapters were remapped against so a later run can
+            # tell it is stale (see _needs_chapter_remap). The digest is load-bearing: a re-plan
+            # by the same planner set keeps `Timeline.version` unchanged, so the version alone
+            # would call an older projection current.
+            ep.chapters_basis = served_chapters_basis_for_current_plan(ep)
             stats.ran += 1
         return stats
-
-
-def _served_chapter_basis_version(ep: Episode) -> str | None:
-    if not ep.chapters_basis.startswith("served:"):
-        return None
-    _served, _sep, version = ep.chapters_basis.partition(":")
-    return version or None
 
 
 def _chapters_in_source_time(ep: Episode) -> list[dict]:
@@ -4434,9 +4451,7 @@ def _needs_chapter_remap(ep: Episode) -> bool:
         # intentionally leave that list empty and remain write-once.
         if not ep.source_chapters:
             return False
-        if ep.timeline is None:
-            return False
-        return _served_chapter_basis_version(ep) != ep.timeline.version
+        return served_chapters_plan_is_stale(ep)
     if not _chapters_in_source_time(ep):
         return False  # nothing to remap
     if ep.timeline is None:
@@ -4589,6 +4604,7 @@ class AgendaTextStage:
             attribute_links_by_content,
             chapter_text_matches,
             extract_document,
+            is_terminal_agenda_rejection,
             minutes_links,
         )
         from citypods.chapters import episode_served_chapters
@@ -4652,6 +4668,14 @@ class AgendaTextStage:
             try:
                 import hashlib
 
+                # Read the stored verdict *before* the fetch: an unchanged, settled document can
+                # then skip the expensive native-text/OCR pass below.
+                prior_quality = ep.agenda_text_quality or {}
+                prior_assessment = prior_quality.get("last_assessment")
+                if not isinstance(prior_assessment, dict):
+                    prior_assessment = prior_quality
+                terminal_prior = is_terminal_agenda_rejection(prior_assessment)
+                terminal_unchanged = False
                 candidate_urls = []
                 for candidate in (
                     links_map.get("agenda_portal"),
@@ -4667,6 +4691,17 @@ class AgendaTextStage:
                 for candidate_url in candidate_urls:
                     try:
                         candidate_content, candidate_type = fetch(candidate_url)
+                        if terminal_prior and (
+                            hashlib.sha256(candidate_content).hexdigest()
+                            == prior_assessment.get("document_hash")
+                            and candidate_url == prior_assessment.get("source_url")
+                        ):
+                            # Byte-identical to a document this quality pipeline already rejected
+                            # as finally as it can: another native-text/OCR pass can only reproduce
+                            # the same verdict. Leave the stored assessment (and any retained
+                            # known-good artifact) untouched rather than paying for OCR again.
+                            terminal_unchanged = True
+                            break
                         candidate_assessment, candidate_links = assess_agenda_document(
                             candidate_content,
                             content_type=candidate_type,
@@ -4690,6 +4725,11 @@ class AgendaTextStage:
                             candidate_urls.append(link.url)
                     if len(candidate_urls) >= 8:
                         break
+                if terminal_unchanged:
+                    settled = str(prior_assessment.get("reason") or "ambiguous-native-and-ocr")
+                    stats.quality(f"terminal-{settled}")
+                    stats.defer(f"agenda-quality-{settled}", sample=ep.uid or ep.guid)
+                    continue
                 if assessment is None:
                     raise RuntimeError("agenda-candidate-fetch-failed")
                 text = assessment.text[:AGENDA_TEXT_MAX_CHARS]
@@ -4699,10 +4739,6 @@ class AgendaTextStage:
                     if _is_valid_document_url(city, link.url)
                 ]
                 now = datetime.now(UTC)
-                prior_quality = ep.agenda_text_quality or {}
-                prior_assessment = prior_quality.get("last_assessment")
-                if not isinstance(prior_assessment, dict):
-                    prior_assessment = prior_quality
                 quality = assessment.as_dict()
                 document_hash = hashlib.sha256(content).hexdigest()
                 same_document = (
@@ -4726,6 +4762,10 @@ class AgendaTextStage:
                     if same_document
                     else 1
                 )
+                if is_terminal_agenda_rejection(quality):
+                    # Settled verdict: flag it durably so the next run skips the OCR pass and the
+                    # audit stops asking a human to re-inspect identical bytes (#2779).
+                    quality["terminal"] = True
                 ep.agenda_text_last_attempt = datetime.now(UTC).isoformat()
                 if assessment.status != "accepted":
                     ep.agenda_text_attempts += 1

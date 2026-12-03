@@ -1310,6 +1310,44 @@ def test_agenda_stage_retains_last_accepted_artifact_on_new_document_rejection(
     assert ep.agenda_text_quality["last_assessment"]["assessment_attempts"] == 2
 
 
+def test_agenda_stage_skips_reassessment_of_an_unchanged_terminal_document(tmp_path, monkeypatch):
+    """#2779: identical bytes under the same quality pipeline cannot be re-decided, so skip OCR."""
+    import hashlib
+
+    import citypods.agenda_text as agenda_text
+    import citypods.http as http
+    import citypods.stages as stages
+
+    document = b"%PDF-1.7 scan with a sparse text layer"
+    url = "https://example.test/agenda.pdf"
+    ep = _ep("g1")
+    ep.links = {"agenda": url}
+    ep.agenda_text_quality = {
+        "status": "rejected",
+        "reason": "ambiguous-native-and-ocr",
+        "assessment_attempts": 3,
+        "pipeline_version": agenda_text.AGENDA_TEXT_QUALITY_VERSION,
+        "document_hash": hashlib.sha256(document).hexdigest(),
+        "source_url": url,
+        "terminal": True,
+    }
+
+    monkeypatch.setattr(http, "fetch_document_bytes", lambda *args, **kwargs: (document, "pdf"))
+    monkeypatch.setattr(stages, "_validated_document_url", lambda city, candidate: candidate)
+
+    def _boom(*args, **kwargs):
+        raise AssertionError("an unchanged terminal document must not be re-assessed")
+
+    monkeypatch.setattr(agenda_text, "assess_agenda_document", _boom)
+
+    stats = AgendaTextStage().process(None, _city(), [ep], _ctx(tmp_path))
+
+    assert stats.defer_reasons["agenda-quality-ambiguous-native-and-ocr"] == 1
+    # The stored verdict (and its attempt count) is left exactly as it was: nothing changed.
+    assert ep.agenda_text_quality["assessment_attempts"] == 3
+    assert ep.agenda_text_last_attempt is None
+
+
 def test_agenda_stage_does_not_reuse_accepted_text_without_artifact_key(tmp_path, monkeypatch):
     import citypods.agenda_text as agenda_text
     import citypods.http as http

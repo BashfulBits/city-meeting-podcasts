@@ -428,6 +428,28 @@ episodes. The issue uses the existing stable reconciliation key, `signal:feed-he
 quality evidence, comments only on state changes, and auto-closes after recovery. One-off failures stay
 in records and run history without creating issue noise.
 
+**Terminal rejections (#2779, 2026-12-03).** `ambiguous-native-and-ocr` and `corrupted-native-text`
+are deterministic in the document bytes: native extraction and the OCR probe are pure functions of the
+file, so re-assessing the same `document_hash` under the same `AGENDA_TEXT_QUALITY_VERSION` can only
+reproduce the same rejection. After `AGENDA_TERMINAL_ATTEMPTS` (3) identical rejections the stage marks
+the assessment `terminal`, and every later run that finds byte-identical content at the same URL skips
+the native-text/OCR pass entirely — the stored verdict, its attempt count and any retained known-good
+artifact are left untouched. The audit then **excludes** terminal assessments from `agenda-quality`
+(they are still counted as assessed, and reported as an "Excluded: N document(s)" note whenever the
+issue fires for other reasons), so a feed whose remaining rejections are all settled can actually
+close instead of re-filing the same rows forever. Excluded does not mean invisible: the settled
+population is reported by a separate **report-only** `agenda-quality-settled` finding (printed with the
+run's findings, listed in the audit script's `_NON_ISSUE_CHECKS`, so it files nothing), so the decision
+backlog stays readable after the issue closes. A replaced document (new hash) or a quality-pipeline
+version bump starts a fresh assessment, which is the only thing that can change the verdict.
+`placeholder-or-low-quality-html` is deliberately **not** terminal: it usually means the fetch landed
+on a viewer shell, and both the portal and our unwrap can legitimately change between runs.
+
+That leaves a real decision backlog rather than a bug: for each terminal document, either accept the
+native text layer (a scoring change, so a quality-pipeline bump) or widen the OCR budget so the probe
+becomes `materially_better`. Those are change-requests against this design, not automated retries, and
+they belong in an issue that says so.
+
 ---
 
 ## §9. Migration / backfill

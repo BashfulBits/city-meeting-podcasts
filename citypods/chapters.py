@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from citypods.models import Episode
-from citypods.timeline import is_identity_timeline, remap
+from citypods.timeline import is_identity_timeline, remap, timeline_digest
 
 
 def episode_served_chapters(ep: Episode, *, with_source_index: bool = False) -> list[dict]:
@@ -49,6 +49,69 @@ def episode_served_chapters(ep: Episode, *, with_source_index: bool = False) -> 
         source_id=next(iter(source_ids)),
         snap_cut_starts=True,
     )
+
+
+SERVED_BASIS = "served"
+
+
+def served_chapters_plan(ep: Episode) -> tuple[str, str] | None:
+    """The plan a served-time chapter set records it was built for, or ``None``.
+
+    ``chapters_basis`` is ``"served:<plan-signature>"`` or, since #2783, the same with the digest
+    of the EDL appended after ``@``. The digest is empty for signature-only records (written before
+    it was added) and for an identity plan (``timeline_digest`` is ``""`` there).
+    """
+    if not ep.chapters_basis.startswith(f"{SERVED_BASIS}:"):
+        return None
+    signature, _sep, digest = ep.chapters_basis.partition(":")[2].partition("@")
+    return (signature, digest) if signature else None
+
+
+def served_chapters_current_plan(ep: Episode) -> tuple[str, str] | None:
+    """The plan identity of ``ep.timeline`` right now, or ``None`` when there is no timeline."""
+    if ep.timeline is None:
+        return None
+    return (ep.timeline.version, timeline_digest(ep.timeline, ep.sources))
+
+
+def served_chapters_plan_label(plan: tuple[str, str]) -> str:
+    """Render a ``(signature, digest)`` plan; the digest is omitted when it is empty."""
+    signature, digest = plan
+    return f"{signature}@{digest}" if digest else signature
+
+
+def served_chapters_plan_is_stale(ep: Episode) -> bool:
+    """Whether served-time chapters were built for a different plan than ``ep.timeline``.
+
+    The single comparison the remap trigger (``_needs_chapter_remap``) and the audit share, so the
+    two cannot drift. A signature-only stamp can only be compared on the signature — and that
+    signature is ``Timeline.version`` itself, so a re-plan by the same planner set leaves it
+    identical, which is exactly why the digest was added (#2783).
+    """
+    recorded = served_chapters_plan(ep)
+    current = served_chapters_current_plan(ep)
+    if recorded is None or current is None:
+        return False
+    signature, digest = recorded
+    current_signature, current_digest = current
+    if signature != current_signature:
+        return True
+    if not digest:
+        return False
+    return digest != current_digest
+
+
+def served_chapters_basis_for_current_plan(ep: Episode) -> str:
+    """The ``chapters_basis`` value recording the plan ``ep.timeline`` is now.
+
+    ``"served"`` when there is no timeline (identity: nothing to record), otherwise
+    ``"served:<plan-signature>@<edl-digest>"``. The single place the stamp format is written, so a
+    stamper cannot produce something ``served_chapters_plan`` does not read back.
+    """
+    plan = served_chapters_current_plan(ep)
+    if plan is None:
+        return SERVED_BASIS
+    return f"{SERVED_BASIS}:{served_chapters_plan_label(plan)}"
 
 
 def episode_public_chapters(
