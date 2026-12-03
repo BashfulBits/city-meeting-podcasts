@@ -239,3 +239,47 @@ def test_a_slide_that_cannot_be_read_costs_only_its_own_image(tmp_path):
     plan = ec.served_plan(ep)
     assert plan[0].img is None  # slide a was the cover and is gone
     assert any(e.img and f"/{sa.ART_TAG}-b.jpg" in e.img for e in plan)
+
+
+def test_a_repeated_slide_keeps_each_occurrence_in_the_plan(tmp_path):
+    ep = _finish(_episode())
+    _with_slides(ep, [("a", 0, 70), ("b", 70, 150), ("a", 150, 230)])
+    storage = _storage(tmp_path, ep)
+    _store_slides(storage, ep)
+    _materialize(storage, [ep], _Runner(), art_for=ec.slide_art_refs, art_data=_loader(storage))
+    plan = ec.served_plan(ep)
+    assert [e.start_ms for e in plan if not e.toc] == [70_000, 150_000]
+
+
+def test_an_unloadable_slide_does_not_reupload_an_unchanged_mp3(tmp_path):
+    ep = _finish(_episode())
+    storage = _storage(tmp_path, ep)
+    _materialize(storage, [ep], _Runner())  # an MP3 with no art yet
+    first = dict(ep.embedded_audio)
+    _with_slides(ep, [("a", 0, 70)])  # the slide's file never reached storage
+    stats = _materialize(
+        storage, [ep], _Runner(), art_for=ec.slide_art_refs, art_data=_loader(storage)
+    )
+    assert stats.errors and ep.embedded_audio["key"] == first["key"]
+    assert ep.embedded_audio["failed"]["target"] != first["key"]
+    again = _materialize(
+        storage, [ep], _Runner(), art_for=ec.slide_art_refs, art_data=_loader(storage)
+    )
+    assert again.deferred == {"recent-failure": 1}
+
+
+def test_art_of_the_embedded_plan_stays_referenced(tmp_path):
+    import json
+
+    from citypods.records import referenced_audio_keys
+
+    ep = _finish(_episode())
+    _with_slides(ep, [("a", 0, 70)])
+    storage = _storage(tmp_path, ep)
+    _store_slides(storage, ep)
+    _materialize(storage, [ep], _Runner(), art_for=ec.slide_art_refs, art_data=_loader(storage))
+    source = tmp_path / "state" / "sources" / "s"
+    source.mkdir(parents=True)
+    record = {"audio": {"embedded": ep.embedded_audio}, "slides": {}}  # slides since replaced
+    (source / "episodes.json").write_text(json.dumps({"episodes": {"ep-1": record}}))
+    assert f"slides/ep-1/{sa.ART_TAG}-a.jpg" in referenced_audio_keys(tmp_path / "state")

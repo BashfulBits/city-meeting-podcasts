@@ -1250,6 +1250,11 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
             embedded = (rec.get("audio") or {}).get("embedded") or {}
             if isinstance(embedded, dict) and embedded.get("key"):
                 keys.add(embedded["key"])  # review/62 §13.5: the chaptered MP3 is live too
+                for entry in embedded.get("chapters") or []:
+                    # Art in the live MP3's plan stays live until a new plan replaces it.
+                    img = entry.get("img") if isinstance(entry, dict) else None
+                    if isinstance(img, str) and "/slides/" in img:
+                        keys.add("slides/" + img.split("/slides/", 1)[1])
             transcript = rec.get("transcript") or {}
             transcript_key = transcript.get("key")
             if transcript_key:

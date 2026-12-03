@@ -464,15 +464,16 @@ def _loaded_art(
 ) -> list[SlideArt]:
     """The slides the plan uses, with their bytes; one that cannot be loaded is left out."""
     used = {e.img_sha for e in build_plan(ep, titles, duration_seconds, slides) if e.img_sha}
-    loaded: dict[str, SlideArt] = {}
+    loaded: dict[str, bytes] = {}
     for slide in slides:
         art_id = _art_id(slide)
         if art_id not in used or art_id in loaded:
             continue
         data = slide.data or (art_data(slide, Path(workdir)) if art_data is not None else None)
         if data:
-            loaded[art_id] = replace(slide, data=data)
-    return [loaded[_art_id(s)] for s in slides if _art_id(s) in loaded]
+            loaded[art_id] = data
+    # Each occurrence keeps its own interval; the bytes of a repeated slide are loaded once.
+    return [replace(s, data=loaded[_art_id(s)]) for s in slides if _art_id(s) in loaded]
 
 
 def episode_needs_embedded_audio(
@@ -589,6 +590,10 @@ def materialize_embedded_audio(
                 out = Path(tmp) / "out.mp3"
                 out.write_bytes(replace_tag(audio.read_bytes(), id3_tag(plan, images)))
                 key = mp3_key(ep.audio_key, chapter_set_hash(plan))
+                if same_audio and key == embedded.get("key"):
+                    # A slide's art could not be loaded and the rest of the plan is what the
+                    # stored MP3 already has: nothing to upload, so back off like a failure.
+                    raise OSError("slide art unavailable; the stored MP3 already has this plan")
                 url = storage.put_file(key, out, MP3_CONTENT_TYPE)
                 size = out.stat().st_size
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
