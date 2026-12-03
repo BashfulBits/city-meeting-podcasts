@@ -3655,6 +3655,9 @@ def _build_impl(
             site_config.get("reference_chapter_overlays_enabled", False)
         ),
         provider_chapter_titles_enabled=provider_chapter_titles_enabled,
+        chapter_titles_bundle_meetings=bool(
+            site_config.get("provider_chapter_titles_bundle_meetings", False)
+        ),
         embedded_chapter_overlays_enabled=bool(
             site_config.get("embedded_chapter_overlays_enabled", False)
         ),

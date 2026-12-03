@@ -87,6 +87,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from math import nan
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Protocol, runtime_checkable
 from urllib.parse import urljoin
 
@@ -312,6 +313,9 @@ class StageContext:
     # `provider_chapter_titles_enabled`, default false). Serving is gated separately, by
     # `reference_chapter_overlays_enabled`.
     provider_chapter_titles_enabled: bool = False
+    # review/62 §14.21: pack several meetings' new title jobs into one request (site_config
+    # `provider_chapter_titles_bundle_meetings`, default false).
+    chapter_titles_bundle_meetings: bool = False
     # review/62 §13.5 (GH#2859): make a chaptered MP3 for each episode whose LLM chapter titles
     # are finished (site_config `embedded_chapter_overlays_enabled`, default false). Serving it
     # also needs `reference_chapter_overlays_enabled`.
@@ -10129,10 +10133,13 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         from citypods.compute.llm_deferred import look_up_deferred
         from citypods.provider_chapter_titles import (
             CHAPTERS_PER_JOB,
+            build_bundle_job,
             build_title_job,
+            bundle_prompt_chars,
             chain_models,
             finalize_titles,
             parse_answers,
+            unbundle_answers,
         )
 
         stats = StageStats(self.name)
@@ -10159,6 +10166,8 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         # for open chapters, grouped by each chapter's next model.
         prepared: list[tuple[Episode, dict, dict, Any, bool]] = []
         context: dict[int, tuple[str, list[dict], list[str]]] = {}
+        # Stored answers to bundled jobs (review/62 §14.21), applied in pass 3 without a dispatch.
+        stored_bundles: list[tuple[Episode, dict, Any]] = []
         for ep in materialized:
             uid = ep.uid or ep.guid
             if not uid or not episode_needs_chapter_titles(ep):
@@ -10169,7 +10178,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             state = dict(ep.provider_chapter_titles or {})
             if not _chapter_titles_current(state, identity):
                 if state.get("pending"):
-                    _cancel_chapter_fallbacks(ctx, stats, list(state["pending"]))
+                    _cancel_chapter_title_jobs(ctx, stats, list(state["pending"]))
                 state = {**identity, "titles": {}, "abstained": [], "failures": {}, "pending": []}
             pending = [p for p in state.get("pending") or [] if isinstance(p, dict)]
             stale = [p for p in pending if not _chapter_title_entry_is_current(p, chain)]
@@ -10177,7 +10186,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 # Retire a pending job whose model has left the lane: cancel its queued handle,
                 # discard the client record, and drop the entry so its chapters are asked again
                 # of the current chain instead of waiting on a model that can no longer answer.
-                _cancel_chapter_fallbacks(ctx, stats, stale)
+                _cancel_chapter_title_jobs(ctx, stats, stale)
                 stats.defer("retired-model")
                 retired_recipes = {p.get("recipe") for p in stale}
                 pending = [p for p in pending if p.get("recipe") not in retired_recipes]
@@ -10186,12 +10195,29 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 state["pending"] = pending
             in_flight: list[dict] = []
             resubmit: list[dict] = []
+            lost: list[dict] = []
             for entry in pending:
                 cached = look_up_deferred(ctx.storage, entry["recipe"])
+                if entry.get("bundle"):
+                    # A bundled job names other meetings, so this episode cannot rebuild it. A
+                    # stored answer is applied as it stands; a record that is gone is dropped and
+                    # its chapters are asked again.
+                    if isinstance(cached, JobResult):
+                        stored_bundles.append((ep, entry, cached))
+                    elif isinstance(cached, JobHandle):
+                        in_flight.append(entry)
+                    else:
+                        lost.append(entry)
+                        stats.defer("bundle-lost")
+                    continue
                 (in_flight if isinstance(cached, JobHandle) else resubmit).append(entry)
+            mine = [b for b in stored_bundles if b[0] is ep]
+            if lost:
+                pending = [p for p in pending if p not in lost]
+                state["pending"] = pending
             held = {cid for entry in pending for cid in entry.get("ids") or ()}
             fresh = [cid for cid in _chapter_titles_open(state, ids, chain) if cid not in held]
-            if not resubmit and not fresh:
+            if not resubmit and not fresh and not mine:
                 ep.provider_chapter_titles = _settle_chapter_titles(state, ids, chain)
                 if in_flight:
                     work.defer("queued")
@@ -10202,20 +10228,25 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 continue
             raw = _read_storage_bytes(ctx.storage, identity["source_artifact"])
             if raw is None:
+                # Its stored bundle answers cannot be applied without the agenda: they stay
+                # pending and are tried again once the artifact reads.
+                stored_bundles[:] = [b for b in stored_bundles if b[0] is not ep]
                 work.defer("blocked")
                 stats.defer("agenda-artifact-key-present-but-unreadable", sample=uid)
                 continue
             source_hash = hashlib.sha256(raw).hexdigest()
             if state.get("source_hash") not in {None, source_hash}:
                 # Same key, new bytes: nothing already answered describes this agenda.
-                _cancel_chapter_fallbacks(ctx, stats, pending)
+                _cancel_chapter_title_jobs(ctx, stats, pending)
                 state = {**identity, "titles": {}, "abstained": [], "failures": {}, "pending": []}
                 in_flight, resubmit = [], []
+                stored_bundles[:] = [b for b in stored_bundles if b[0] is not ep]
+                mine = []
                 fresh = _chapter_titles_open(state, ids, chain)
             state["source_hash"] = source_hash
             # A resubmitted job leaves `pending` only once its result is applied in pass 3, so a
             # cap or stop before it is sent keeps its exact recipe (and stored result) for later.
-            state["pending"] = in_flight + resubmit
+            state["pending"] = in_flight + resubmit + [entry for _ep, entry, _r in mine]
             ep.provider_chapter_titles = state
             agenda_text = raw.decode("utf-8", errors="replace")
             context[id(ep)] = (agenda_text, chapters, ids)
@@ -10276,12 +10307,33 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 work.defer(held_back)
                 stats.defer("stop-signal" if held_back == "stopped" else "producer-cap")
 
-        if not prepared:
+        if not prepared and not stored_bundles:
             return stats
+
+        # Pass 1b (review/62 §14.21): pack several meetings' new jobs for one model into one
+        # request. A unit is the (episode, state, group, job, is_new) members one request answers.
+        units: list[tuple[list[tuple[Episode, dict, dict, Any, bool]], Any]] = [
+            ([p], p[3]) for p in prepared
+        ]
+        if ctx.chapter_titles_bundle_meetings:
+            units = _bundle_chapter_title_units(
+                prepared,
+                context,
+                build_bundle_job=build_bundle_job,
+                prompt_chars=bundle_prompt_chars,
+                bind=lambda ep, job: ctx.llm_work.item(
+                    "chapter-titles", ep.uid or ep.guid, producer=self.name
+                ).bind(job),
+                stats=stats,
+            )
 
         # Pass 2: one dispatch for the whole batch.
         try:
-            results = dispatch_job_batch(_chapter_llm_backend(ctx), [p[3] for p in prepared])
+            results = (
+                dispatch_job_batch(_chapter_llm_backend(ctx), [u[1] for u in units])
+                if units
+                else []
+            )
         except Exception:
             # Nothing was admitted: release this run's reservations before the stage fails.
             for _ep, _state, _group, _job, is_new in prepared:
@@ -10291,7 +10343,23 @@ class ProviderChapterTitlesStage(LLMProducerStage):
 
         # Pass 3: apply each job's answers to its episode's state.
         touched: dict[int, Episode] = {}
-        for (ep, state, group, job, is_new), result in zip(prepared, results, strict=True):
+        applied: list[tuple[Episode, dict, dict, Any, bool, Any]] = [
+            (ep, state, group, job, is_new, result)
+            for (members, _unit_job), result in zip(units, results, strict=True)
+            for ep, state, group, job, is_new in members
+        ]
+        for ep, entry, stored_result in stored_bundles:
+            applied.append(
+                (
+                    ep,
+                    ep.provider_chapter_titles,
+                    {k: v for k, v in entry.items() if k != "job_ref"},
+                    SimpleNamespace(recipe_hash=entry["recipe"]),
+                    False,
+                    stored_result,
+                )
+            )
+        for ep, state, group, job, is_new, result in applied:
             uid = ep.uid or ep.guid
             work = ctx.llm_work.item("chapter-titles", uid, producer=self.name)
             if is_new:
@@ -10316,6 +10384,8 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             elif isinstance(result, JobResult):
                 try:
                     answers = parse_answers(result.output)
+                    if group.get("bundle"):
+                        answers = unbundle_answers(answers, uid)
                 except Exception as exc:  # noqa: BLE001 -- an unparseable reply is the model's
                     failure = [f"unparseable: {type(exc).__name__}"]
             else:
@@ -10366,6 +10436,89 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 work.defer("queued")
                 stats.defer("llm-pending")
         return stats
+
+
+def _bundle_chapter_title_units(prepared, context, *, build_bundle_job, prompt_chars, bind, stats):
+    """Pack new title jobs of several meetings, per model, into one request each (review/62 §14.21).
+
+    ``prepared`` holds ``(episode, state, group, job, is_new)``. Only a new job is packed: one
+    whose answer is already stored is applied as it stands. A meeting appears once per bundle, a
+    bundle of one stays the job it was, and the packing bounds are those of
+    ``chapter_title_window.pack_bundles``. Returns ``(members, job)`` units in the original order.
+    """
+    from citypods.chapter_title_window import pack_bundles
+
+    units: list[tuple[list, Any]] = []
+    by_model: dict[str, list] = {}
+    for item in prepared:
+        if item[4]:
+            by_model.setdefault(item[2]["model"], []).append(item)
+        else:
+            units.append(([item], item[3]))
+    for model, items in by_model.items():
+        # One group per meeting per bundle: a long meeting's later groups wait for the next pass
+        # of the packer rather than repeat its section of the prompt.
+        buckets: list[list] = []
+        for item in items:
+            for bucket in buckets:
+                if all(other[0] is not item[0] for other in bucket):
+                    bucket.append(item)
+                    break
+            else:
+                buckets.append([item])
+        for bucket in buckets:
+            members = []
+            for ep, state, group, _job, _is_new in bucket:
+                agenda_text, chapters, ids = context[id(ep)]
+                index_of = {cid: index for index, cid in enumerate(ids)}
+                members.append(
+                    {
+                        "uid": ep.uid or ep.guid,
+                        "body": ep.body or "",
+                        "published": ep.published.isoformat(),
+                        "agenda_text": agenda_text,
+                        "agenda_source_hash": state["source_hash"],
+                        "chapters": chapters,
+                        "rows": [(cid, index_of[cid]) for cid in group["ids"] if cid in index_of],
+                    }
+                )
+            sizes = [(len(m["rows"]), prompt_chars(m)) for m in members]
+            for picked in pack_bundles(sizes):
+                chosen = [bucket[i] for i in picked]
+                if len(chosen) == 1:
+                    units.append(([chosen[0]], chosen[0][3]))
+                    continue
+                job = build_bundle_job([members[i] for i in picked], model=model)
+                members_out = []
+                for ep, state, group, _job, is_new in chosen:
+                    # The meeting's own job is replaced by the bundle: retire its pending entry so
+                    # the bundle's outcome is the only one left to settle.
+                    state["pending"] = [
+                        p for p in state["pending"] if p.get("recipe") != group["recipe"]
+                    ]
+                    members_out.append(
+                        (
+                            ep,
+                            state,
+                            {**group, "recipe": job.recipe_hash, "bundle": True},
+                            job,
+                            is_new,
+                        )
+                    )
+                # The request is tracked under its first meeting's work item.
+                units.append((members_out, bind(chosen[0][0], job)))
+                stats.quality("bundled-jobs", 1)
+                stats.quality("bundled-meetings", len(chosen))
+    return units
+
+
+def _cancel_chapter_title_jobs(ctx, stats, entries: list[dict]) -> None:
+    """Cancel queued title jobs this meeting no longer needs.
+
+    A bundled job (review/62 §14.21) is shared: other meetings still wait on its answer, so one
+    meeting going stale only drops its own pending entry (the caller does) and leaves the job.
+    """
+    _cancel_chapter_fallbacks(ctx, stats, [e for e in entries if not e.get("bundle")])
 
 
 def _settle_chapter_titles(state: Mapping[str, Any], ids: Sequence[str], chain) -> dict:

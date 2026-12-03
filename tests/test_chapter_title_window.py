@@ -221,3 +221,59 @@ def test_grounding_shadow_is_recorded_only_for_grounding_only_rejections():
     long = {**cand, "short_title": "x" * (SHORT_HARD + 1)}
     assert grounding_shadow(long, src, "Item 4") is None  # other failures too
     assert grounding_shadow(cand, "Item 4", "Item 4") is None  # no agenda text
+
+
+# --- bundled calls (review/62 §14.21) -----------------------------------------------------------
+
+
+def test_pack_bundles_keeps_order_and_respects_both_bounds():
+    from citypods.chapter_title_window import pack_bundles
+
+    sizes = [(10, 100), (10, 100), (10, 100), (5, 100)]
+    assert pack_bundles(sizes, max_chapters=20, max_chars=10_000) == [[0, 1], [2, 3]]
+    # The character bound closes a bundle before the chapter bound does.
+    assert pack_bundles(sizes, max_chapters=100, max_chars=250) == [[0, 1], [2, 3]]
+    # A meeting over a bound alone is its own bundle; none splits.
+    assert pack_bundles([(40, 1), (3, 1)], max_chapters=30, max_chars=10_000) == [[0], [1]]
+    assert pack_bundles([]) == []
+
+
+def test_a_bundle_prompt_names_each_meeting_and_counts_every_chapter():
+    from citypods.chapter_title_window import WINDOW_PROMPT, build_bundle_messages
+
+    chapters = [{"title": "Item 1", "start": 0}, {"title": "Item 2", "start": 60}]
+    agenda = "1. Parks master plan\n2. Water main repairs\n"
+    system, user = build_bundle_messages(
+        [
+            {
+                "body": "City Council",
+                "published": "2026-08-01T00:00:00",
+                "agenda_text": agenda,
+                "chapters": chapters,
+                "rows": [("a|c1", 0)],
+            },
+            {
+                "body": "Planning Board",
+                "published": "2026-08-02T00:00:00",
+                "agenda_text": agenda,
+                "chapters": chapters,
+                "rows": [("b|c1", 0), ("b|c2", 1)],
+            },
+        ]
+    )
+    assert system["content"] == WINDOW_PROMPT  # the single-meeting prompt, unchanged
+    text = user["content"]
+    assert "2 meetings follow, 3 chapters in all" in text and "exactly 3 entries" in text
+    assert text.index("Meeting: City Council") < text.index("Meeting: Planning Board")
+    assert "Chapter id: a|c1" in text and "Chapter id: b|c2" in text
+
+
+def test_unbundle_answers_returns_only_one_meetings_chapters_under_their_own_ids():
+    from citypods.provider_chapter_titles import bundle_chapter_id, unbundle_answers
+
+    flat = {
+        bundle_chapter_id("ep-1", "c1"): {"short_title": "One"},
+        bundle_chapter_id("ep-2", "c1"): {"short_title": "Two"},
+    }
+    assert unbundle_answers(flat, "ep-2") == {"c1": {"short_title": "Two"}}
+    assert unbundle_answers(flat, "ep-3") == {}
