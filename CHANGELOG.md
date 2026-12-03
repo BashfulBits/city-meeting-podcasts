@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Fix CF Worker `output_budget_exhausted` retries to record the cut-off route in
+  `size_excluded_routes` so sibling larger-output routes are tried instead of repeating the same
+  too-small route (Refs #2859).
+
 - **GH#2859 step (e) readiness: MP3 orphan GC, ID3/JSON/TOC sync audit, and `libmp3lame`
   checks.** `scripts/gc_audio.py` now manages `.mp3` chaptered audio artifacts alongside `.m4a`
   (referenced `audio.embedded.key` stays protected in `referenced_audio_keys`). Added
