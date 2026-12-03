@@ -1894,3 +1894,27 @@ quality counts, bundles as `bundled-jobs` and `bundled-meetings`).
 **Not changed.** One run per model per bundle, so Nemotron and MiniMax see the same bundles when
 asked about the chapters GLM failed. The 30-chapter bound was chosen from three measured sizes of
 call (20, 26 and 29 chapters answered fully with the note on test); it is a constant.
+
+### 14.22 The lane saves its work mid-run (2026-12-03)
+
+**Problem.** Generation went on 2026-12-02 (§14.20), yet by 2026-12-03 no episode record held a
+title state. The two-hourly `chapter-titles` runs ended cancelled, failed or timed out: the
+`Title provider chapters` step was killed at its 225-minute limit (about 20 minutes past its own
+204-minute budget) while one thread applied stored answers source by source. The lane was not in
+`run.py`'s mid-run checkpoint set (`tag`, `diarize`, `speaker-identity`, `judge`), so a killed run
+pushed nothing. The Worker side was fine: each job is a record under `state/llm_deferred/` keyed by
+its recipe, the sweep completes it (its audit lists `chapter-title` tasks), and a later run asks
+for the same recipe and gets the stored answer back, so no job was lost; the applied titles were.
+
+**Change.** `chapter-titles` joins the checkpoint set (`provider_chapter_titles` is already its
+owned block for the merged push). The stage now works through a source in chunks of 200 meetings,
+newest first, and calls `ctx.progress` between them, which runs the same checkpoint. Once the stop
+signal is up, remaining chunks wait for the next run (deferred, not failed); stored answers are
+still applied for the chunks that run. Chunks mean bundling (§14.21) packs meetings within a chunk
+rather than a whole source.
+
+**Not changed, not measured.** Why applying a source takes hours: agenda artifacts are read from
+storage one meeting at a time on a single thread, and the thread dumps also showed time in the
+evidence-comparison regexes; timing the window locator alone on 25 real agendas gave at most
+0.5 s per meeting, so it is not that. A profile of one real pass is still to do. The other chapter
+lanes (`chapter-agenda`, `chapter-locator`) were not checked for the same gap.

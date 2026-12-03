@@ -2504,17 +2504,23 @@ def _run_enrich_global_queue(
     document_stages = [s for s in source_stages if s.name != "judge"]
     judge_stage = next((s for s in source_stages if s.name == "judge"), None)
     if document_stages:
-        for st in prepared.values():
-            stats = run_stages(
-                st["provider"],
-                st["city"],
-                st["retained_episodes"],
-                document_stages,
-                ctx,
-                quiet=True,
-            )
-            pipeline.accumulate_stats(stats)
-            _checkpoint_if_due()
+        # A source with thousands of meetings (chapter-titles) checkpoints between its own chunks
+        # too, not only between sources. Source stages run on this thread, one at a time.
+        ctx.progress = _checkpoint_if_due
+        try:
+            for st in prepared.values():
+                stats = run_stages(
+                    st["provider"],
+                    st["city"],
+                    st["retained_episodes"],
+                    document_stages,
+                    ctx,
+                    quiet=True,
+                )
+                pipeline.accumulate_stats(stats)
+                _checkpoint_if_due()
+        finally:
+            ctx.progress = None
     if judge_stage is not None:
         stat = run_judge_across_sources(
             judge_stage,
@@ -3827,8 +3833,8 @@ def _build_impl(
                 _try_preload_asr_model(defaults, lane=lane)
 
             if phase == "enrich":
-                # Lanes with no audio pass (`tag`, `diarize`, `speaker-identity`, `judge`) have no
-                # free mid-run persist boundary --
+                # Lanes with no audio pass (`tag`, `diarize`, `speaker-identity`, `judge`,
+                # `chapter-titles`) have no free mid-run persist boundary --
                 # see `_run_enrich_global_queue`'s `mid_run_checkpoint` docstring. Always route
                 # through the foreign-block-preserving merged push (records only; no calendar/
                 # run_events/asr-runtime-log/reconcile -- those aren't what a mid-run checkpoint
@@ -3921,7 +3927,7 @@ def _build_impl(
                     owned_uids=shard_owned_uids,
                     mid_run_checkpoint=(
                         _lane_checkpoint_push
-                        if lane in {"tag", "diarize", "speaker-identity", "judge"}
+                        if lane in {"tag", "diarize", "speaker-identity", "judge", "chapter-titles"}
                         and persist_records
                         and not dry_run
                         and storage is not None

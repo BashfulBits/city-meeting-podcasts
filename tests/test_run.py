@@ -4737,3 +4737,41 @@ def test_chapter_titles_run_once_per_source_so_its_jobs_share_one_request(
     _build_phase(tmp_path, cities, "enrich", ff, lane="chapter-titles")
 
     assert calls == [len(fake_provider.episodes)], f"one call per source, not per episode: {calls}"
+
+
+def test_chapter_titles_lane_checkpoints_between_chunks_of_a_source(
+    tmp_path, fake_provider, monkeypatch
+):
+    """The lane persists mid-run (as tag/judge do) and the stage may call it between chunks.
+
+    A killed run (GitHub's step timeout) kept nothing of hours of applied answers: the lane was
+    not in the checkpoint set, and the stage only returned to the run once per source.
+    """
+    from citypods.stages import ProviderChapterTitlesStage, StageStats
+
+    seen: list[bool] = []
+
+    def _record(self, provider, city, episodes, ctx):
+        seen.append(callable(ctx.progress))
+        return StageStats(self.name)
+
+    monkeypatch.setattr(ProviderChapterTitlesStage, "process", _record)
+    for ep in fake_provider.episodes:
+        ep.source_chapters = [{"title": "Call to Order", "start": 0}]
+        ep.links = {"agenda_text_artifact_key": "agendas/x.txt"}
+        ep.media_kind = "hls"
+    cities = _setup(tmp_path)
+    ff = _CountingFfmpeg()
+    _build_phase(tmp_path, cities, "enrich", ff, lane="audio")
+    fake_provider.error = ProviderError("GET https://granicus.example/view returned 500")
+    _build_phase(tmp_path, cities, "enrich", ff, lane="chapter-titles")
+    assert seen == [True]
+
+
+def test_chapter_titles_is_in_the_lane_checkpoint_set():
+    import inspect
+
+    from citypods import run
+
+    source = inspect.getsource(run)
+    assert '"judge", "chapter-titles"}' in source
