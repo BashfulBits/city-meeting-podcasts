@@ -1907,12 +1907,12 @@ def check_timeline_integrity(
                 )
 
         # 5. Served-time chapters within [0, served_duration]. Basis is "served" or
-        # "served:<edl-version>" (INFRA-5 stamps the version; generated served-only sets such as
-        # concat's get the planner-set signature), so match the prefix.
+        # "served:<plan-signature>" / "served:<plan-signature>@<edl-digest>" (the signature, and
+        # then the digest, are what make a re-plan detectable), so match the prefix here and let
+        # `citypods.chapters` parse the rest.
         if ep.chapters_basis.startswith("served") and served_dur is not None:
-            # A stamp that no longer matches the episode's timeline means these chapters were
-            # authored for a previous plan. Generated served-only sets keep no source-time
-            # originals to remap from, so nothing will re-derive them (#2783).
+            # A stamp that no longer matches the episode's plan means these chapters were authored
+            # for a previous timeline (#2783).
             stale_cause = _stale_served_chapters_cause(ep)
             for ch in episode_served_chapters(ep):
                 start = ch.get("start")
