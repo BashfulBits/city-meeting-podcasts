@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from citypods.audit import ERROR, WARN, Finding
+from citypods.audit import AGENDA_SETTLED_CHECK, ERROR, WARN, Finding
 
 # Load audit_feeds from scripts/ without making it a package. Registering it in sys.modules
 # before exec_module is required for the frozen dataclass in audit_feeds.py -- with `from
@@ -197,6 +197,14 @@ def test_group_by_check_truncates_long_example():
     findings = [_finding(slug="cityA", check="drift", msg="x" * 500)]
     example = _group_by_check(findings)["drift"]["cityA"].example
     assert len(example) == _mod._MAX_EXAMPLE_CHARS
+    assert example.endswith("…")
+
+
+def test_group_by_check_keeps_the_resolution_text_of_a_long_example():
+    """#2782: agenda/roster rows carry their own resolution steps; 180 chars cut them off."""
+    findings = [_finding(slug="cityA", check="roster-quality", msg="x" * 900)]
+    example = _group_by_check(findings)["roster-quality"]["cityA"].example
+    assert len(example) == _mod._LONG_MAX_EXAMPLE_CHARS
     assert example.endswith("…")
 
 
@@ -994,6 +1002,13 @@ def test_reconcile_agenda_quality_adds_human_verification_label():
         "severity:warn",
         "needs:human-verification",
     } <= set(create_calls[0])
+
+
+def test_reconcile_settled_agenda_finding_files_nothing():
+    """#2779: settled agenda rejections stay in the run's findings but never file an issue."""
+    f = _finding(slug="cityA", check=AGENDA_SETTLED_CHECK, msg="1 settled agenda rejection(s)")
+    calls = _run_reconcile([f], existing_issues={}, now=_NOW)
+    assert not [a for a in calls if len(a) >= 2 and a[1] == "create"]
 
 
 def test_reconcile_grouped_empty_findings_do_not_open_issue():

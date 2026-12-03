@@ -23,7 +23,7 @@ from citypods.stages import (
     enrich_stages,
 )
 from citypods.storage.local import LocalStorage
-from citypods.timeline import Segment, SourceMedia, Timeline, identity_timeline
+from citypods.timeline import Segment, SourceMedia, Timeline, identity_timeline, timeline_digest
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -657,6 +657,111 @@ class TestStageOrdering:
 # ---------------------------------------------------------------------------
 # TimelinePlanner is a structural Protocol (duck-typed)
 # ---------------------------------------------------------------------------
+
+
+def _two_segment_plan(second_end: float) -> Timeline:
+    """A non-identity (multi-source) plan, like concat's, so an EDL digest exists."""
+    return Timeline(
+        version="",
+        segments=(
+            Segment(
+                served_start=0,
+                served_end=600,
+                kind="source",
+                source_id="s0",
+                source_start=0.0,
+                source_end=600.0,
+            ),
+            Segment(
+                served_start=600,
+                served_end=second_end,
+                kind="source",
+                source_id="s1",
+                source_start=0.0,
+                source_end=second_end - 600,
+            ),
+        ),
+    )
+
+
+class _ServedChaptersPlanner:
+    """Fake planner with concat's shape: it authors served-only chapters for its own plan."""
+
+    name = "served-chapters-fake"
+    version = "1"
+
+    def plan(self, provider, city, ep, ctx, current):
+        ep.chapters = [{"start": 0.0, "title": "Item 1"}, {"start": 600.0, "title": "Item 2"}]
+        ep.chapters_basis = "served"
+        return _two_segment_plan(3600.0)
+
+
+class _RotatingPlanner:
+    """One planner set and version, but a different plan on each call.
+
+    The signature stamped on ``Timeline.version`` is identical for both plans, so only the EDL
+    digest can tell a re-plan apart from the plan the chapters were authored from (#2783).
+    """
+
+    name = "rotating-fake"
+    version = "1"
+
+    def __init__(self):
+        self.calls = 0
+
+    def plan(self, provider, city, ep, ctx, current):
+        self.calls += 1
+        ep.chapters = [{"start": 0.0, "title": "Item 1"}]
+        ep.chapters_basis = "served"
+        return _two_segment_plan(3600.0 if self.calls == 1 else 2400.0)
+
+
+class TestTimelineStageGeneratedChapters:
+    """#2783: a generated served-only chapter set is authored for one plan; stamp which one."""
+
+    def test_generated_served_chapters_are_stamped_with_the_plan_signature_and_digest(
+        self, tmp_path
+    ):
+        ep = _ep()
+        stats = TimelineStage(planners=[_ServedChaptersPlanner()]).process(
+            FakeProvider(), _city(), [ep], _ctx(tmp_path)
+        )
+        assert stats.ran == 1
+        assert ep.timeline.version == "served-chapters-fake:1"
+        digest = timeline_digest(ep.timeline, ep.sources)
+        assert digest  # a multi-source plan is not identity, so there is a digest to stamp
+        assert ep.chapters_basis == f"served:served-chapters-fake:1@{digest}"
+        assert ep.source_chapters == []  # still generated, never ``source:``
+
+    def test_a_replan_by_the_same_planner_set_refreshes_the_plan_digest(self, tmp_path):
+        """#2783: the signature cannot show a re-plan; the digest must."""
+        ep = _ep()
+        stage = TimelineStage(planners=[_RotatingPlanner()])
+        stage.process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+        first = ep.chapters_basis
+        # The repair flag re-plans even though the planner set (and so the signature) is
+        # unchanged -- exactly the run where `Timeline.version` stays put.
+        set_timeline_audio_integrity(
+            ep, {"status": "rendered-duration-mismatch", "repair": [REPAIR_TIMELINE_REPLAN]}
+        )
+        stage.process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+        assert ep.timeline.version == "rotating-fake:1"
+        assert ep.chapters_basis.startswith("served:rotating-fake:1@")
+        assert ep.chapters_basis != first  # re-authored from the new plan, so not stale
+
+    def test_a_replan_that_leaves_generated_chapters_alone_keeps_them_visibly_stale(
+        self, tmp_path
+    ):
+        ep = _ep()
+        ep.chapters = [{"start": 0.0, "title": "Old"}]
+        ep.chapters_basis = "served:previous-plan"
+        TimelineStage(planners=[_SilencePlanner()]).process(
+            FakeProvider(), _city(), [ep], _ctx(tmp_path)
+        )
+        assert ep.timeline.version == "silence-fake:1"
+        # The planner did not re-derive them, so their stamp must not be refreshed: an audit
+        # hunter can still tell they were built for a timeline that no longer exists.
+        assert ep.chapters_basis == "served:previous-plan"
 
 
 class TestTimelinePlannerProtocol:

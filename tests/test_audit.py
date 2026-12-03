@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 
 from citypods.audit import (
+    AGENDA_SETTLED_CHECK,
     WARN,
     ArchiveDiff,
     Finding,
@@ -21,6 +22,7 @@ from citypods.audit import (
     check_provider_error_rates,
     check_rehost_backlog,
     check_roster_quality,
+    check_settled_agenda,
     check_staleness,
     check_unexpected_bodies,
     check_view_cap,
@@ -445,6 +447,100 @@ def test_deferred_audio_aggregate_tracks_prevalence():
 
 def test_deferred_audio_aggregate_silent_when_none():
     assert check_deferred_audio_aggregate(0) is None
+
+
+def test_deferred_audio_aggregate_ignores_ordinary_transient_backoff():
+    """#2781: a couple of retrying episodes is normal operation, not an issue to keep open."""
+    from citypods.audit import DEFERRED_AUDIO_ALERT_THRESHOLD
+
+    assert check_deferred_audio_aggregate(3) is None
+    assert check_deferred_audio_aggregate(DEFERRED_AUDIO_ALERT_THRESHOLD - 1) is None
+    assert check_deferred_audio_aggregate(DEFERRED_AUDIO_ALERT_THRESHOLD) is not None
+
+
+def test_deferred_audio_aggregate_fires_for_a_stuck_episode_below_the_count_threshold():
+    f = check_deferred_audio_aggregate(1, stuck=1)
+    assert f is not None
+    assert "without recovering" in f.message
+
+
+def test_count_stuck_deferred_counts_only_retry_exhausted_deferrals():
+    from citypods.audit import count_stuck_deferred
+    from citypods.providers.base import MEDIA_DEAD, MEDIA_DEFERRED
+
+    records = {
+        "stuck": {"audio": {"error": MEDIA_DEFERRED, "attempts": 8}},
+        "retrying": {"audio": {"error": MEDIA_DEFERRED, "attempts": 2}},
+        "dead": {"audio": {"error": MEDIA_DEAD, "attempts": 40}},
+        "ok": {},
+    }
+    assert count_stuck_deferred(records) == 1
+
+
+def _agenda_quality_record(reason, attempts, *, terminal=False, uid="u"):
+    from citypods.agenda_text import AGENDA_TEXT_QUALITY_VERSION
+
+    return {
+        "uid": uid,
+        "body": "City Council",
+        "published": (NOW - timedelta(days=3)).isoformat(),
+        "agenda_text": {
+            "quality": {
+                "status": "rejected",
+                "reason": reason,
+                "assessment_attempts": attempts,
+                "pipeline_version": AGENDA_TEXT_QUALITY_VERSION,
+                "terminal": terminal,
+                "last_seen": (NOW - timedelta(days=1)).isoformat(),
+            }
+        },
+    }
+
+
+def test_agenda_quality_excludes_terminal_rejections():
+    """#2779: a settled rejection is a decision, not a retry, so the issue must be able to close."""
+    records = {
+        f"u{i}": _agenda_quality_record(
+            "ambiguous-native-and-ocr", 3, terminal=True, uid=f"u{i}"
+        )
+        for i in range(5)
+    }
+    assert check_agenda_quality("council", records, body="City Council", now=NOW) is None
+
+
+def test_agenda_quality_reports_open_rejections_and_notes_the_terminal_ones():
+    records = {
+        "open": _agenda_quality_record("placeholder-or-low-quality-html", 4, uid="open"),
+        "settled": _agenda_quality_record(
+            "ambiguous-native-and-ocr", 5, terminal=True, uid="settled"
+        ),
+    }
+    finding = check_agenda_quality("council", records, body="City Council", now=NOW)
+    assert finding is not None
+    assert "inspect OCR/native-text quality" in finding.message
+    assert "Excluded: 1 document(s)" in finding.message
+
+
+def test_settled_agenda_names_what_the_quality_check_excludes():
+    """#2779: a settled rejection leaves the issue but stays in the audit's own report."""
+    records = {
+        "settled": _agenda_quality_record("ambiguous-native-and-ocr", 4, terminal=True),
+        "open": _agenda_quality_record("placeholder-or-low-quality-html", 4, uid="open"),
+    }
+    finding = check_settled_agenda("council", records, body="City Council")
+    assert finding is not None
+    assert finding.check == AGENDA_SETTLED_CHECK
+    assert finding.severity == WARN
+    assert "1 settled agenda rejection(s)" in finding.message
+    assert "ambiguous-native-and-ocr=1" in finding.message
+    assert "no issue is filed" in finding.message
+    # A rejection that can still change with a new fetch is open work, not a decision.
+    assert "placeholder" not in finding.message
+
+
+def test_settled_agenda_is_silent_without_a_settled_rejection():
+    records = {"open": _agenda_quality_record("placeholder-or-low-quality-html", 4)}
+    assert check_settled_agenda("council", records, body="City Council") is None
 
 
 # ---------------------------------------------------------------------------

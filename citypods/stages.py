@@ -4270,6 +4270,9 @@ class TimelineStage:
                 return
 
             current: Timeline | None = ep.timeline
+            # Identity of the chapter list before planning: a planner that writes *new* served-
+            # only chapters has authored them from the plan this pass produces (see the stamp).
+            chapters_before = ep.chapters
             changed = False
             progress_entry = PROGRESS.start(
                 source=city.slug, uid=str(ep.uid or ep.guid), phase="timeline-plan"
@@ -4310,6 +4313,21 @@ class TimelineStage:
                 if changed and current is not None:
                     # Stamp the planner-set signature so a future run can detect staleness.
                     ep.timeline = replace(current, version=sig)
+                    if (
+                        ep.chapters
+                        and ep.chapters_basis == "served"
+                        and ep.chapters is not chapters_before
+                    ):
+                        # Generated served-time chapters (concat's per-segment markers) were
+                        # authored from this very plan, so stamp them with it: a later re-plan is
+                        # then detectable as staleness instead of looking like a chapter set
+                        # that matches the current audio (#2783). The EDL digest is what makes
+                        # that work -- a re-plan by the *same* planner set keeps `Timeline.version`
+                        # identical, so the signature alone cannot tell the two plans apart.
+                        # Sets that keep source-time chapters are left alone: RemapStage owns
+                        # their basis.
+                        digest = timeline_digest(ep.timeline, ep.sources)
+                        ep.chapters_basis = f"served:{sig}@{digest}" if digest else f"served:{sig}"
                     with lock:
                         stats.ran += 1
                 else:
@@ -4585,6 +4603,7 @@ class AgendaTextStage:
             attribute_links_by_content,
             chapter_text_matches,
             extract_document,
+            is_terminal_agenda_rejection,
             minutes_links,
         )
         from citypods.chapters import episode_served_chapters
@@ -4648,6 +4667,14 @@ class AgendaTextStage:
             try:
                 import hashlib
 
+                # Read the stored verdict *before* the fetch: an unchanged, settled document can
+                # then skip the expensive native-text/OCR pass below.
+                prior_quality = ep.agenda_text_quality or {}
+                prior_assessment = prior_quality.get("last_assessment")
+                if not isinstance(prior_assessment, dict):
+                    prior_assessment = prior_quality
+                terminal_prior = is_terminal_agenda_rejection(prior_assessment)
+                terminal_unchanged = False
                 candidate_urls = []
                 for candidate in (
                     links_map.get("agenda_portal"),
@@ -4663,6 +4690,17 @@ class AgendaTextStage:
                 for candidate_url in candidate_urls:
                     try:
                         candidate_content, candidate_type = fetch(candidate_url)
+                        if terminal_prior and (
+                            hashlib.sha256(candidate_content).hexdigest()
+                            == prior_assessment.get("document_hash")
+                            and candidate_url == prior_assessment.get("source_url")
+                        ):
+                            # Byte-identical to a document this quality pipeline already rejected
+                            # as finally as it can: another native-text/OCR pass can only reproduce
+                            # the same verdict. Leave the stored assessment (and any retained
+                            # known-good artifact) untouched rather than paying for OCR again.
+                            terminal_unchanged = True
+                            break
                         candidate_assessment, candidate_links = assess_agenda_document(
                             candidate_content,
                             content_type=candidate_type,
@@ -4686,6 +4724,11 @@ class AgendaTextStage:
                             candidate_urls.append(link.url)
                     if len(candidate_urls) >= 8:
                         break
+                if terminal_unchanged:
+                    settled = str(prior_assessment.get("reason") or "ambiguous-native-and-ocr")
+                    stats.quality(f"terminal-{settled}")
+                    stats.defer(f"agenda-quality-{settled}", sample=ep.uid or ep.guid)
+                    continue
                 if assessment is None:
                     raise RuntimeError("agenda-candidate-fetch-failed")
                 text = assessment.text[:AGENDA_TEXT_MAX_CHARS]
@@ -4695,10 +4738,6 @@ class AgendaTextStage:
                     if _is_valid_document_url(city, link.url)
                 ]
                 now = datetime.now(UTC)
-                prior_quality = ep.agenda_text_quality or {}
-                prior_assessment = prior_quality.get("last_assessment")
-                if not isinstance(prior_assessment, dict):
-                    prior_assessment = prior_quality
                 quality = assessment.as_dict()
                 document_hash = hashlib.sha256(content).hexdigest()
                 same_document = (
@@ -4722,6 +4761,10 @@ class AgendaTextStage:
                     if same_document
                     else 1
                 )
+                if is_terminal_agenda_rejection(quality):
+                    # Settled verdict: flag it durably so the next run skips the OCR pass and the
+                    # audit stops asking a human to re-inspect identical bytes (#2779).
+                    quality["terminal"] = True
                 ep.agenda_text_last_attempt = datetime.now(UTC).isoformat()
                 if assessment.status != "accepted":
                     ep.agenda_text_attempts += 1

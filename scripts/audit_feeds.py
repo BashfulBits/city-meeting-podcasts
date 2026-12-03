@@ -44,7 +44,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from citypods.audit import ERROR, WARN, Finding, audit_all
+from citypods.audit import AGENDA_SETTLED_CHECK, ERROR, WARN, Finding, audit_all
 from citypods.bodies import source_body_filter, source_body_inclusions
 from citypods.config import load_city_configs, load_site_config
 from citypods.records import source_key
@@ -88,8 +88,14 @@ _MAX_ROWS = 60
 # GitHub rejects issue bodies over 65,536 characters; leave headroom under that.
 _MAX_BODY_CHARS = 60000
 _MAX_EXAMPLE_CHARS = 180
-_AGENDA_MAX_EXAMPLE_CHARS = 500
-_NON_ISSUE_CHECKS = frozenset({"empty"})
+# Checks whose example carries the whole diagnosis (affected rows *and* the resolution steps) get
+# room for it; a 180-char cut left those issues with only a headline and no way to act on it.
+_LONG_MAX_EXAMPLE_CHARS = 500
+_LONG_EXAMPLE_CHECKS = frozenset({"agenda-quality", "roster-quality"})
+# `agenda-quality-settled` is report-only on purpose: it names the agenda rejections the
+# `agenda-quality` check excludes as settled (#2779), so that population stays in the run's
+# findings without an issue that could never close.
+_NON_ISSUE_CHECKS = frozenset({"empty", AGENDA_SETTLED_CHECK})
 _AUDIT_WORKFLOW_URL = (
     "https://github.com/BashfulBits/city-meeting-podcasts/actions/workflows/audit.yml"
 )
@@ -335,10 +341,15 @@ _GUIDANCE: dict[str, str] = {
         "**What this means:** a served-time chapter marker falls outside "
         "`[0, served_duration]`.\n\n"
         "**Common causes:** chapters were remapped against an EDL that has since changed (a "
-        "silence re-plan moved the served clock without a fresh chapter remap), or the "
-        "provider-supplied chapter timestamps are simply wrong.\n\n"
-        "**Resolution:** usually self-heals once `RemapStage` re-runs against the current EDL. "
-        "If it persists, check `chapters_basis` on the affected record."
+        "silence re-plan moved the served clock without a fresh chapter remap); a *generated* "
+        "served-only chapter set (concat's per-segment markers) was built for an older plan; or "
+        "the provider-supplied chapter timestamps are simply wrong.\n\n"
+        "**Resolution:** chapters remapped from retained source-time markers self-heal when "
+        "`RemapStage` re-runs against the current EDL. A *generated* set (no `source_chapters`, "
+        "`chapters_basis` `served:<plan-signature>`) is write-once and will **not** self-heal: if "
+        "the signature in the finding no longer matches the timeline, re-plan the episode's "
+        "timeline and re-materialize so the markers are re-derived for the current audio."
+        + _timeline_repair_workflow_guidance()
     ),
     "view-cap": (
         "**What this means:** a provider's RSS view is returning exactly the item cap — the "
@@ -360,11 +371,15 @@ _GUIDANCE: dict[str, str] = {
     ),
     "deferred-audio": (
         "**What this means:** episodes across feeds are in materialization backoff "
-        "(`MEDIA_DEFERRED`) and will retry automatically.\n\n"
-        "**Common causes:** transient fetch failures, rate limiting, or a temporarily "
-        "unreachable provider CDN.\n\n"
-        "**Resolution:** usually self-heals as backoff expires. Investigate only if the count "
-        "keeps climbing across multiple audits instead of draining."
+        "(`MEDIA_DEFERRED`) and will retry automatically. This finding is filed only when the "
+        "backlog reaches the alert threshold or an episode has exhausted its retries, so a "
+        "handful of ordinary retries no longer files an issue.\n\n"
+        "**Common causes:** transient fetch failures, rate limiting, a temporarily unreachable "
+        "provider CDN, or one source whose media genuinely cannot be materialized.\n\n"
+        "**Resolution:** a draining backlog clears itself and this issue closes automatically. "
+        "The stuck-episode count in the message names the case that will not drain: check those "
+        "source URLs (dead enclosure, provider throttle, rejected concat segment) rather than "
+        "waiting."
     ),
     "agenda-quality": (
         "**What this means:** agenda extraction has been rejected repeatedly for one or more "
@@ -374,7 +389,13 @@ _GUIDANCE: dict[str, str] = {
         "PDF that needs OCR, or native text that conflicts with the visible page.\n\n"
         "**Resolution:** inspect the listed source URLs and quality metrics, then add a fixture "
         "or adjust the provider/source handling if the document is valid. The finding closes "
-        "automatically after later assessments stop rejecting the affected documents."
+        "automatically after later assessments stop rejecting the affected documents.\n\n"
+        "**Note on `ambiguous-native-and-ocr` / `corrupted-native-text`:** these are deterministic "
+        "for identical bytes, so after three identical rejections the document is marked a "
+        "*terminal* rejection: the pipeline stops re-OCRing it, the audit stops listing it here, "
+        "and only a changed document or an agenda-quality pipeline version bump reopens it. That "
+        "leftover population is a decision backlog (accept the native text layer, or widen the "
+        "OCR budget), tracked in review/29 -- not something a re-run will fix."
     ),
     "meetings-url-dead": (
         "**What this means:** the configured `meetings_url` returned a browser-visible dead "
@@ -738,7 +759,7 @@ def _group_by_check(findings: list[Finding]) -> dict[str, dict[str, _FeedRow]]:
             severity = ERROR if any(f.severity == ERROR for f in fs) else fs[0].severity
             example = fs[0].message
             max_example_chars = (
-                _AGENDA_MAX_EXAMPLE_CHARS if check == "agenda-quality" else _MAX_EXAMPLE_CHARS
+                _LONG_MAX_EXAMPLE_CHARS if check in _LONG_EXAMPLE_CHECKS else _MAX_EXAMPLE_CHARS
             )
             if len(example) > max_example_chars:
                 example = example[: max_example_chars - 1] + "…"

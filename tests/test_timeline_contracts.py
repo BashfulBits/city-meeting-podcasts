@@ -27,7 +27,7 @@ from citypods.integrity import (
 )
 from citypods.media import AudioDurationProbe
 from citypods.models import Episode
-from citypods.timeline import Segment, SourceMedia, Timeline
+from citypods.timeline import Segment, SourceMedia, Timeline, timeline_digest
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -776,6 +776,45 @@ class TestChapterAlignment:
         ep.chapters_basis = "served:silence-v1"
         fs = _findings([ep])
         assert any(f.check == "timeline-chapter-out-of-range" for f in fs)
+
+    def test_a_current_plan_digest_is_not_reported_as_stale(self):
+        """#2783: the stamp is (signature, EDL digest); a matching digest means not stale."""
+        ep = _ep()
+        ep.timeline = _good_timeline()  # version="silence-v1"
+        ep.audio_duration_served = 3300.0
+        ep.chapters = [{"start": 3400, "title": "Out of range"}]
+        digest = timeline_digest(ep.timeline, ep.sources)
+        ep.chapters_basis = f"served:silence-v1@{digest}"
+        message = next(
+            f.message for f in _findings([ep]) if f.check == "timeline-chapter-out-of-range"
+        )
+        assert "write-once" not in message
+
+    def test_a_replan_under_an_unchanged_planner_set_is_caught_by_the_plan_digest(self):
+        """#2783: a re-plan keeps `Timeline.version`, so only the digest exposes it."""
+        ep = _ep()
+        ep.timeline = _good_timeline()  # version="silence-v1"
+        ep.audio_duration_served = 3300.0
+        ep.chapters = [{"start": 3400, "title": "Out of range"}]
+        ep.chapters_basis = "served:silence-v1@01b2c3d4e5f6"  # same signature, older plan
+        message = next(
+            f.message for f in _findings([ep]) if f.check == "timeline-chapter-out-of-range"
+        )
+        assert "silence-v1@01b2c3d4e5f6" in message
+        assert "write-once" in message
+
+    def test_stale_generated_basis_names_the_plan_it_was_built_for(self):
+        """#2783: a generated set is write-once, so the finding says a remap will not heal it."""
+        ep = _ep()
+        ep.timeline = _good_timeline()  # version="silence-v1"
+        ep.audio_duration_served = 3300.0
+        ep.chapters = [{"start": 3400, "title": "Out of range"}]
+        ep.chapters_basis = "served:older-plan"
+        fs = _findings([ep])
+        message = next(f.message for f in fs if f.check == "timeline-chapter-out-of-range")
+        # A signature-only stamp (legacy, and RemapStage's) keeps the version comparison.
+        assert "older-plan" in message and "silence-v1" in message
+        assert "write-once" in message
 
 
 # ---------------------------------------------------------------------------

@@ -21,6 +21,9 @@ the audit catches the next instance automatically instead of by manual investiga
   * ``media-too-large`` — the source-media size guard (issue #497) rejected an episode before
                          ffmpeg started; rare by design, so each is its own visible finding
                          rather than aggregate/backoff noise.
+  * ``agenda-quality-settled`` — report-only (never filed): the agenda rejections the
+                         ``agenda-quality`` check excludes as settled, so a decision backlog stays
+                         visible without keeping an issue open (#2779).
 
 The check functions are pure (no network) so they unit-test from fixtures; ``audit_city``
 does the one fetch and wires them together, taking injectable ``head`` / ``view_counts`` so
@@ -43,7 +46,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from citypods.agenda_text import is_unpublished_agenda
+from citypods.agenda_text import (
+    AGENDA_TEXT_QUALITY_VERSION,
+    is_terminal_agenda_rejection,
+    is_unpublished_agenda,
+)
 from citypods.bodies import (
     BodyInclusion,
     BodySelector,
@@ -76,6 +83,11 @@ from citypods.timeline import edl_duration, timeline_digest
 
 ERROR = "error"
 WARN = "warn"
+
+# Report-only check naming the agenda rejections ``check_agenda_quality`` excludes as settled
+# (#2779). `scripts/audit_feeds.py` lists it in ``_NON_ISSUE_CHECKS``, so it appears with the run's
+# findings and files nothing.
+AGENDA_SETTLED_CHECK = "agenda-quality-settled"
 
 # Project-wide audio-failure alert (issue #120): file a single aggregate finding when the number
 # of episodes that can't be materialized crosses this many across all feeds, so a creeping rise in
@@ -610,15 +622,47 @@ def check_meetings_url(
     return None
 
 
+# A deferred backlog is normal operation: backoff exists so transient failures retry themselves.
+# Only two shapes are worth an issue -- a backlog large enough to look like a provider outage, or
+# an episode that has burned through this many retries without recovering. A tracker that fires on
+# any count at all can never close, so a single straggler re-filed it indefinitely (#2781).
+DEFERRED_AUDIO_ALERT_THRESHOLD = 5
+DEFERRED_AUDIO_STUCK_ATTEMPTS = 8
+
+
+def count_stuck_deferred(records: dict, *, attempts: int = DEFERRED_AUDIO_STUCK_ATTEMPTS) -> int:
+    """Deferred records whose retry count reached *attempts* without recovering (#2781).
+
+    Backoff retries forever, so a count alone cannot separate a backlog that is draining from one
+    that has been parked for weeks: the second keeps climbing `audio.attempts` while the first
+    clears on its next attempt. Reads the persisted store, so archived episodes count too.
+    """
+    return sum(
+        1
+        for rec in records.values()
+        if (rec.get("audio") or {}).get("error") == MEDIA_DEFERRED
+        and int((rec.get("audio") or {}).get("attempts") or 0) >= attempts
+    )
+
+
 def check_deferred_audio_aggregate(
-    deferred_total: int, *, examples: list[tuple[str, int]] | None = None, issue: int = 122
+    deferred_total: int,
+    *,
+    examples: list[tuple[str, int]] | None = None,
+    stuck: int = 0,
+    threshold: int = DEFERRED_AUDIO_ALERT_THRESHOLD,
+    issue: int = 122,
 ) -> Finding | None:
     """Project-wide prevalence tracker for deferred (recoverable) audio.
 
-    Fires whenever any episode is parked in materialization backoff (MEDIA_DEFERRED). Filed as
-    ``severity:warn`` against pseudo-slug ``(all)``; the feed-health reconciler keeps it a single
-    deduplicated issue that auto-closes once the count returns to 0."""
+    Filed as ``severity:warn`` against pseudo-slug ``(all)``; the feed-health reconciler keeps it a
+    single deduplicated issue that auto-closes once the backlog drains. Fires when
+    ``deferred_total`` reaches ``threshold`` or when any episode is ``stuck`` past
+    :data:`DEFERRED_AUDIO_STUCK_ATTEMPTS` retries -- under that bar the backlog is ordinary
+    transient backoff, not a signal."""
     if deferred_total <= 0:
+        return None
+    if deferred_total < threshold and stuck <= 0:
         return None
     msg = (
         f"{deferred_total} episode(s) across all feeds are in materialization backoff "
@@ -627,6 +671,11 @@ def check_deferred_audio_aggregate(
     if examples:
         top = sorted(examples, key=lambda kv: kv[1], reverse=True)[:3]
         msg += " Most affected sources: " + ", ".join(f"{s} ({n})" for s, n in top) + "."
+    if stuck:
+        msg += (
+            f" {stuck} of them have already failed {DEFERRED_AUDIO_STUCK_ATTEMPTS}+ attempts "
+            "without recovering, so this is not draining on its own -- check the source URLs."
+        )
     return Finding("(all)", "deferred-audio", WARN, msg)
 
 
@@ -784,6 +833,7 @@ def check_agenda_quality(
     cutoff = now.timestamp() - recent_days * 86400
     affected: list[tuple[str, dict, dict]] = []
     assessed = 0
+    terminal = 0
     for uid, record in records.items():
         if (body or inclusions) and not record_matches_body(record, body, inclusions):
             continue
@@ -798,6 +848,13 @@ def check_agenda_quality(
             assessment = quality
         if is_unpublished_agenda(assessment):
             # The publisher has no agenda for this meeting; there is nothing to inspect or fix.
+            continue
+        if is_terminal_agenda_rejection(assessment):
+            # A settled verdict on unchanged bytes: no retry can change it, so reporting it again
+            # only keeps this issue open without a human decision (#2779). The record keeps the
+            # diagnostic; it is counted as assessed, not as work pending a fix.
+            terminal += 1
+            assessed += 1
             continue
         last_seen = assessment.get("last_seen")
         if last_seen:
@@ -846,6 +903,13 @@ def check_agenda_quality(
         )
     overflow = len(affected) - len(rows)
     suffix = f"; +{overflow} more" if overflow > 0 else ""
+    terminal_note = (
+        f" Excluded: {terminal} document(s) re-rejected identically under agenda quality pipeline "
+        f"v{AGENDA_TEXT_QUALITY_VERSION} (settled verdict on unchanged bytes -- a decision, not a "
+        "retry; see review/29)."
+        if terminal
+        else ""
+    )
     return Finding(
         slug,
         "agenda-quality",
@@ -853,7 +917,70 @@ def check_agenda_quality(
         f"{len(affected)} of {assessed} assessed agenda(s) remain rejected after "
         f"{ambiguity_attempts}+ attempts; inspect OCR/native-text quality. "
         + "; ".join(rows)
-        + suffix,
+        + suffix
+        + terminal_note,
+    )
+
+
+def check_settled_agenda(
+    slug: str,
+    records: dict,
+    *,
+    body: str | None = None,
+    inclusions: Iterable[BodyInclusion] = (),
+    limit: int = 10,
+) -> Finding | None:
+    """Name the settled agenda rejections ``check_agenda_quality`` excludes (#2779).
+
+    A terminal assessment is a decision, not pending work, so it must not keep the
+    ``agenda-quality`` issue open. Dropping it from the report entirely would hide the population a
+    human may still choose to act on (accept the native-text layer, widen the OCR budget, or retire
+    the link), so it is reported under :data:`AGENDA_SETTLED_CHECK`: the audit script prints the
+    finding with the run's own findings and lists that check in ``_NON_ISSUE_CHECKS``, so it files
+    nothing. Deliberately not bounded by recency -- unlike the open-rejection alert, a settled
+    document does not age out of the decision it represents.
+    """
+    inclusions = tuple(inclusions)
+    settled: list[tuple[str, dict, dict]] = []
+    for uid, record in records.items():
+        if (body or inclusions) and not record_matches_body(record, body, inclusions):
+            continue
+        agenda = record.get("agenda_text") or {}
+        quality = agenda.get("quality") if isinstance(agenda.get("quality"), dict) else {}
+        if not quality:
+            continue
+        assessment = quality.get("last_assessment")
+        if not isinstance(assessment, dict):
+            assessment = quality
+        if is_unpublished_agenda(assessment):
+            continue
+        if not is_terminal_agenda_rejection(assessment):
+            continue
+        settled.append((uid, record, assessment))
+    if not settled:
+        return None
+    by_reason: dict[str, int] = {}
+    for _uid, _record, assessment in settled:
+        reason = str(assessment.get("reason") or "unknown")
+        by_reason[reason] = by_reason.get(reason, 0) + 1
+    reasons = ", ".join(f"{reason}={count}" for reason, count in sorted(by_reason.items()))
+    rows = []
+    for uid, record, assessment in settled[:limit]:
+        source = _redact_agenda_source_url(
+            assessment.get("source_url") or (record.get("links") or {}).get("agenda") or ""
+        )
+        rows.append(
+            f"uid={uid}, date={record.get('published', 'unknown')}, source={source or 'unknown'}"
+        )
+    overflow = len(settled) - len(rows)
+    suffix = f"; +{overflow} more" if overflow > 0 else ""
+    return Finding(
+        slug,
+        AGENDA_SETTLED_CHECK,
+        WARN,
+        f"{len(settled)} settled agenda rejection(s) under agenda quality pipeline "
+        f"v{AGENDA_TEXT_QUALITY_VERSION} ({reasons}): a decision, not a retry, so no issue is "
+        f"filed; reported for visibility only. {'; '.join(rows)}{suffix}",
     )
 
 
@@ -1390,6 +1517,36 @@ def _emit_timeline_audio_finding(
     return True
 
 
+def _stale_generated_chapters_cause(ep: Episode) -> str:
+    """Explain a served-only chapter set authored for a different plan, or ``""`` (#2783).
+
+    A generated served-only set keeps no source-time originals, so nothing re-derives it. The
+    stamp carries the planner-set signature (``Timeline.version``) *and* the EDL digest it was
+    authored from: the signature alone is identical across a re-plan by the same planner set --
+    which is exactly the case where a re-plan leaves ``Timeline.version`` unchanged -- so only the
+    digest exposes chapters that a re-plan left behind.
+    """
+    if not ep.chapters_basis.startswith("served:"):
+        return ""
+    stamp = ep.chapters_basis.partition(":")[2]
+    signature, _sep, digest = stamp.partition("@")
+    current_signature = ep.timeline.version if ep.timeline is not None else ""
+    current_digest = timeline_digest(ep.timeline, ep.sources) if ep.timeline is not None else ""
+    if digest:
+        stale = digest != current_digest
+    else:
+        # Legacy stamps (and RemapStage's) carry only the planner-set signature.
+        stale = bool(signature) and bool(current_signature) and signature != current_signature
+    if not stale:
+        return ""
+    current = f"{current_signature}@{current_digest}" if current_digest else current_signature
+    return (
+        f"; chapters were generated for timeline {stamp!r}, current is {current!r} -- a generated "
+        "served-only set is write-once, so this will not self-heal: re-plan the timeline and "
+        "re-materialize"
+    )
+
+
 def check_timeline_integrity(
     slug: str,
     episodes: list[Episode],
@@ -1742,8 +1899,13 @@ def check_timeline_integrity(
                 )
 
         # 5. Served-time chapters within [0, served_duration]. Basis is "served" or
-        # "served:<edl-version>" (INFRA-5 stamps the version), so match the prefix.
+        # "served:<edl-version>" (INFRA-5 stamps the version; generated served-only sets such as
+        # concat's get the planner-set signature), so match the prefix.
         if ep.chapters_basis.startswith("served") and served_dur is not None:
+            # A stamp that no longer matches the episode's timeline means these chapters were
+            # authored for a previous plan. Generated served-only sets keep no source-time
+            # originals to remap from, so nothing will re-derive them (#2783).
+            stale_cause = _stale_generated_chapters_cause(ep)
             for ch in episode_served_chapters(ep):
                 start = ch.get("start")
                 if start is None:
@@ -1756,7 +1918,7 @@ def check_timeline_integrity(
                             WARN,
                             f"{uid}: chapter '{ch.get('title', '')}' at "
                             f"{start:.1f}s outside served "
-                            f"[0, {served_dur:.1f}]",
+                            f"[0, {served_dur:.1f}]{stale_cause}",
                         )
                     )
 
@@ -1922,6 +2084,14 @@ def audit_city(
             )
             if agenda_quality:
                 findings.append(agenda_quality)
+            settled_agenda = check_settled_agenda(
+                city.slug,
+                records,
+                body=body,
+                inclusions=body_inclusions,
+            )
+            if settled_agenda:
+                findings.append(settled_agenda)
             roster_quality = check_roster_quality(
                 city.slug,
                 records,
@@ -2346,6 +2516,8 @@ def audit_all(
     # over unique source keys to avoid double-counting (issue #120). A representative slug per
     # source labels the prevalence examples.
     failures_by_source: dict[str, tuple[int, int]] = {}
+    # Per source, how many of those deferred episodes have exhausted their retries (#2781).
+    stuck_by_source: dict[str, int] = {}
     slug_by_source: dict[str, str] = {}
     media_too_large_sources: set[str] = set()
     view_cap_contexts: dict[str, tuple[str, str]] = {}
@@ -2416,6 +2588,7 @@ def audit_all(
             except ProviderError:
                 view_counts = None  # an unreachable source is caught by audit_city's fetch
         failures_by_source.setdefault(src_key, count_audio_failures(records))
+        stuck_by_source.setdefault(src_key, count_stuck_deferred(records))
         slug_by_source.setdefault(src_key, city.slug)
         # Per-body feeds share one record store (issue #120's dedup shape); only scan a given
         # source once so a shared media-too-large rejection doesn't file once per body.
@@ -2494,7 +2667,10 @@ def audit_all(
     deferred_examples = [
         (slug_by_source[k], d) for k, (d, _) in failures_by_source.items() if d > 0
     ]
-    deferred = check_deferred_audio_aggregate(deferred_total, examples=deferred_examples)
+    deferred_stuck = sum(stuck_by_source.values())
+    deferred = check_deferred_audio_aggregate(
+        deferred_total, examples=deferred_examples, stuck=deferred_stuck
+    )
     if deferred:
         findings.append(deferred)
 
