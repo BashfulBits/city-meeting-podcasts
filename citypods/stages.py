@@ -4374,8 +4374,10 @@ class RemapStage:
 
     The ``chapters_basis`` field on the episode tracks which time-base chapters are in:
       - ``"source:s0"`` (default): provider-supplied, source-clock timestamps.
-      - ``"served:<edl-version>"``: remapped to the served clock, tagged with the EDL
-        version they were remapped against (so a later run can detect a stale remap).
+      - ``"served:<edl-version>@<edl-digest>"``: remapped to the served clock, tagged with the
+        plan they were remapped against — the EDL version *and* its digest, because a re-plan by
+        the same planner set leaves the version unchanged (so a later run can detect a stale
+        remap even then).
 
     Cut-span chapter starts are snapped by :func:`~citypods.timeline.remap` to the next kept
     served boundary, preserving provider markers that announce the next item after a removed
@@ -4418,18 +4420,39 @@ class RemapStage:
                 source_id=source_id,
                 snap_cut_starts=True,
             )
-            # Stamp the EDL version so a later run can tell these served-time chapters were
-            # remapped against *this* timeline (staleness — see _needs_chapter_remap).
-            ep.chapters_basis = f"served:{ep.timeline.version}"
+            # Stamp the plan these served-time chapters were remapped against so a later run can
+            # tell it is stale (see _needs_chapter_remap). The digest is load-bearing: a re-plan
+            # by the same planner set keeps `Timeline.version` unchanged, so the version alone
+            # would call an older projection current.
+            digest = timeline_digest(ep.timeline, ep.sources)
+            ep.chapters_basis = (
+                f"served:{ep.timeline.version}@{digest}"
+                if digest
+                else f"served:{ep.timeline.version}"
+            )
             stats.ran += 1
         return stats
 
 
-def _served_chapter_basis_version(ep: Episode) -> str | None:
-    if not ep.chapters_basis.startswith("served:"):
-        return None
-    _served, _sep, version = ep.chapters_basis.partition(":")
-    return version or None
+def _served_chapter_basis_stale(ep: Episode) -> bool:
+    """Whether a remapped served-time set was projected against a different plan than this one.
+
+    The stamp carries the EDL version *and* the digest of the EDL it was remapped against (#2783).
+    The version alone is not enough: it is the planner-set signature, so a re-plan by the same
+    planner set leaves it identical -- exactly the run that makes an existing projection stale.
+    Signature-only stamps (records written before the digest was added) keep the version
+    comparison, so they remap only once for the version change they already detected.
+    """
+    if ep.timeline is None or not ep.chapters_basis.startswith("served:"):
+        return False
+    version, _sep, digest = ep.chapters_basis.partition(":")[2].partition("@")
+    if not version:
+        return False
+    if version != ep.timeline.version:
+        return True
+    if not digest:
+        return False
+    return digest != timeline_digest(ep.timeline, ep.sources)
 
 
 def _chapters_in_source_time(ep: Episode) -> list[dict]:
@@ -4448,9 +4471,7 @@ def _needs_chapter_remap(ep: Episode) -> bool:
         # intentionally leave that list empty and remain write-once.
         if not ep.source_chapters:
             return False
-        if ep.timeline is None:
-            return False
-        return _served_chapter_basis_version(ep) != ep.timeline.version
+        return _served_chapter_basis_stale(ep)
     if not _chapters_in_source_time(ep):
         return False  # nothing to remap
     if ep.timeline is None:

@@ -1517,14 +1517,16 @@ def _emit_timeline_audio_finding(
     return True
 
 
-def _stale_generated_chapters_cause(ep: Episode) -> str:
-    """Explain a served-only chapter set authored for a different plan, or ``""`` (#2783).
+def _stale_served_chapters_cause(ep: Episode) -> str:
+    """Explain a served-time chapter set authored for a different plan, or ``""`` (#2783).
 
-    A generated served-only set keeps no source-time originals, so nothing re-derives it. The
-    stamp carries the planner-set signature (``Timeline.version``) *and* the EDL digest it was
+    The stamp carries the planner-set signature (``Timeline.version``) *and* the EDL digest it was
     authored from: the signature alone is identical across a re-plan by the same planner set --
     which is exactly the case where a re-plan leaves ``Timeline.version`` unchanged -- so only the
-    digest exposes chapters that a re-plan left behind.
+    digest exposes chapters that a re-plan left behind. What can repair them differs: a generated
+    served-only set (concat) is write-once, while a set with retained source-time originals is only
+    a projection of them (``RemapStage`` reprojects it, and the served view is re-derived even
+    before that).
     """
     if not ep.chapters_basis.startswith("served:"):
         return ""
@@ -1540,11 +1542,14 @@ def _stale_generated_chapters_cause(ep: Episode) -> str:
     if not stale:
         return ""
     current = f"{current_signature}@{current_digest}" if current_digest else current_signature
-    return (
-        f"; chapters were generated for timeline {stamp!r}, current is {current!r} -- a generated "
-        "served-only set is write-once, so this will not self-heal: re-plan the timeline and "
-        "re-materialize"
+    remedy = (
+        "the retained source-time originals are the canonical input, so the served projection is "
+        "re-derived from them"
+        if ep.source_chapters
+        else "a generated served-only set is write-once, so this will not self-heal: re-plan the "
+        "timeline and re-materialize"
     )
+    return f"; chapters were built for timeline {stamp!r}, current is {current!r} -- {remedy}"
 
 
 def check_timeline_integrity(
@@ -1905,7 +1910,7 @@ def check_timeline_integrity(
             # A stamp that no longer matches the episode's timeline means these chapters were
             # authored for a previous plan. Generated served-only sets keep no source-time
             # originals to remap from, so nothing will re-derive them (#2783).
-            stale_cause = _stale_generated_chapters_cause(ep)
+            stale_cause = _stale_served_chapters_cause(ep)
             for ch in episode_served_chapters(ep):
                 start = ch.get("start")
                 if start is None:

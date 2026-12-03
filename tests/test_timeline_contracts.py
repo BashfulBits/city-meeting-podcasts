@@ -803,6 +803,31 @@ class TestChapterAlignment:
         assert "silence-v1@01b2c3d4e5f6" in message
         assert "write-once" in message
 
+    def test_a_stale_set_with_retained_originals_is_not_called_write_once(self):
+        """#2783: only a generated served-only set is stuck; a projection is re-derived.
+
+        A multi-source timeline keeps the stored copy (``episode_served_chapters`` cannot
+        reproject across sources), so this is the case where the audit range-checks a stale
+        projection that still has its source-time originals.
+        """
+        ep = _ep()
+        ep.timeline = Timeline(
+            version="concat-v1",
+            segments=(
+                _seg(0, 1800, 0, 1800, "s0"),
+                _seg(1800, 3600, 0, 1800, "s1"),
+            ),
+        )
+        ep.audio_duration_served = 3600.0
+        ep.chapters = [{"start": 4000, "title": "Out of range"}]
+        ep.source_chapters = [{"start": 4000, "title": "Out of range"}]
+        ep.chapters_basis = "served:concat-v1@01b2c3d4e5f6"  # same signature, older plan
+        message = next(
+            f.message for f in _findings([ep]) if f.check == "timeline-chapter-out-of-range"
+        )
+        assert "re-derived" in message
+        assert "write-once" not in message
+
     def test_stale_generated_basis_names_the_plan_it_was_built_for(self):
         """#2783: a generated set is write-once, so the finding says a remap will not heal it."""
         ep = _ep()

@@ -23,7 +23,7 @@ from citypods.stages import (
     is_timed_transcript,
 )
 from citypods.storage.local import LocalStorage
-from citypods.timeline import Segment, SourceMedia, Timeline, identity_timeline
+from citypods.timeline import Segment, SourceMedia, Timeline, identity_timeline, timeline_digest
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -216,8 +216,11 @@ class TestRemapStageTrimmed:
         ep = _ep(chapters=[{"start": 0, "title": "A"}])
         ep.timeline = _trimmed_timeline()  # version "silence-v1"
         RemapStage().process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
-        # basis records the EDL version it was remapped against (review item #10)
-        assert ep.chapters_basis == "served:silence-v1"
+        # basis records the plan it was remapped against (review item #10): the EDL version and,
+        # since #2783, the digest of the EDL itself.
+        digest = timeline_digest(ep.timeline, ep.sources)
+        assert digest
+        assert ep.chapters_basis == f"served:silence-v1@{digest}"
 
     def test_stats_ran_incremented(self, tmp_path):
         ep = _ep(chapters=[{"start": 0, "title": "A"}])
@@ -266,7 +269,32 @@ class TestRemapStageTrimmed:
         RemapStage().process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
         assert ep.chapters == [{"start": 900.0, "title": "New business"}]
         assert ep.source_chapters == [{"start": 1200, "title": "New business"}]
-        assert ep.chapters_basis == "served:silence-v1"
+        assert ep.chapters_basis == (
+            f"served:silence-v1@{timeline_digest(ep.timeline, ep.sources)}"
+        )
+
+    def test_a_replan_by_the_same_planner_set_still_reprojects(self, tmp_path):
+        """#2783: a re-plan keeps the EDL version, so only the digest can show staleness."""
+        ep = _ep(chapters=[{"start": 1200, "title": "stale served copy"}])
+        ep.source_chapters = [{"start": 1200, "title": "New business"}]
+        ep.timeline = _trimmed_timeline()
+        # Same version as the current timeline, but projected against an older plan.
+        ep.chapters_basis = f"served:{ep.timeline.version}@000000000000"
+        RemapStage().process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+        assert ep.chapters == [{"start": 900.0, "title": "New business"}]
+        assert ep.chapters_basis == (
+            f"served:{ep.timeline.version}@{timeline_digest(ep.timeline, ep.sources)}"
+        )
+
+    def test_a_current_plan_digest_is_not_reprojected(self, tmp_path):
+        ep = _ep(chapters=[{"start": 900, "title": "current"}])
+        ep.source_chapters = [{"start": 1200, "title": "New business"}]
+        ep.timeline = _trimmed_timeline()
+        digest = timeline_digest(ep.timeline, ep.sources)
+        ep.chapters_basis = f"served:{ep.timeline.version}@{digest}"
+        stats = RemapStage().process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+        assert stats.reused == 1
+        assert ep.chapters == [{"start": 900, "title": "current"}]
 
 
 # ---------------------------------------------------------------------------
