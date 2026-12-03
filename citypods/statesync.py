@@ -21,6 +21,7 @@ local dev backend simply no-op, keeping their on-disk ``.citypods-state``.
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import tempfile
@@ -54,6 +55,10 @@ TOMBSTONE_JOURNAL_NAME = ".tombstones.json"
 # tail budget it had left before GitHub's hard timeout killed it mid-upload. Same fix, same pool,
 # both directions.
 _STATE_SYNC_MAX_WORKERS = 16
+# `push_records_merged` parses both remote and local `episodes.json` catalogs and deep-copies a
+# merged dict per in-flight worker, so bounding its pool prevents 16x concurrent dict expansion on
+# 15 GiB runners while disk-streaming `pull_state`/`push_state` keep `_STATE_SYNC_MAX_WORKERS`.
+_MERGE_PUSH_MAX_WORKERS = 4
 _MANIFEST_CAS_ATTEMPTS = 3
 _JOURNAL_LOCK = threading.Lock()
 
@@ -892,10 +897,16 @@ def push_records_merged(
                 f"[push_records_merged] checkpoint=merged-pre-push source={sk} uid={uid} "
                 f"expected={added} actual={actual} match={actual == added}"
             )
+        # Release parsed remote/local catalogs before writing or uploading so each worker holds at
+        # most one serialized payload rather than three full episode dicts concurrently.
+        del remote, local
         save_records(state_dir, sk, merged)
+        del merged
+        record_path = records_path(state_dir, sk)
+        uploaded_digest = _digest(record_path) if record_path.is_file() else None
         storage.put_file(
             f"{STATE_PREFIX}/sources/{sk}/episodes.json",
-            records_path(state_dir, sk),
+            record_path,
             "application/json",
         )
         # DIAGNOSTIC (agenda-extraction storage-recall investigation): every prior checkpoint
@@ -916,27 +927,34 @@ def push_records_merged(
                     f"expected={added} actual={actual} match={actual == added} "
                     f"readback_is_none={readback is None}"
                 )
-        # Review/45 Initiative 4: Update local manifest and clear dirty journal entry strictly
-        # AFTER successful upload, so transient failures remain dirty for retry.
-        try:
-            _record_path = records_path(state_dir, sk)
-            rel = f"sources/{sk}/episodes.json"
-            if _record_path.is_file():
-                _manifest_entry = _manifest_object(rel, _record_path)
-                with _JOURNAL_LOCK:
-                    _cur_manifest = _read_local_manifest(state_dir)
-                    _cur_manifest.setdefault("objects", {})[rel] = _manifest_entry
-                    _write_local_manifest(state_dir, _cur_manifest)
-            clear_state_dirty(state_dir, rel)
-        except Exception:
-            pass
+            del readback
+        _mark_source_file_clean(
+            state_dir,
+            f"sources/{sk}/episodes.json",
+            record_path,
+            uploaded_digest=uploaded_digest,
+        )
         return 1
 
-    # Review/45 Initiative 4: Select dirty source record files before any remote read.
-    # Unchanged sources skip remote GET, merge, and PUT entirely.
-    source_keys = sorted(set(source_keys))
-    if not source_keys:
+    dirty_source_keys = _select_dirty_source_keys(state_dir, source_keys, "episodes.json")
+    if not dirty_source_keys:
         return 0
+
+    workers = min(_MERGE_PUSH_MAX_WORKERS, len(dirty_source_keys))
+    try:
+        if workers > 1:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                return sum(pool.map(_push_one, dirty_source_keys))
+        return _push_one(dirty_source_keys[0])
+    finally:
+        gc.collect()
+
+
+def _select_dirty_source_keys(state_dir: Path, source_keys, filename: str) -> list[str]:
+    """Return sorted source keys whose ``sources/<sk>/<filename>`` needs a remote merge push."""
+    keys = sorted(set(source_keys))
+    if not keys:
+        return []
 
     journal_path = state_dir / DIRTY_JOURNAL_NAME
     dirty_journal = None
@@ -950,8 +968,8 @@ def push_records_merged(
     manifest_objects = local_manifest.get("objects", {})
 
     def _is_dirty(sk: str) -> bool:
-        rel = f"sources/{sk}/episodes.json"
-        rec_file = records_path(state_dir, sk)
+        rel = f"sources/{sk}/{filename}"
+        rec_file = state_dir / "sources" / sk / filename
         if not rec_file.is_file():
             return False
         if dirty_journal is not None and rel in dirty_journal:
@@ -965,15 +983,27 @@ def push_records_merged(
             return False
         return True
 
-    dirty_source_keys = [sk for sk in source_keys if _is_dirty(sk)]
-    if not dirty_source_keys:
-        return 0
+    return [sk for sk in keys if _is_dirty(sk)]
 
-    workers = min(_STATE_SYNC_MAX_WORKERS, len(dirty_source_keys))
-    if workers > 1:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            return sum(pool.map(_push_one, dirty_source_keys))
-    return _push_one(dirty_source_keys[0])
+
+def _mark_source_file_clean(
+    state_dir: Path, rel: str, file_path: Path, *, uploaded_digest: str | None = None
+) -> None:
+    """Update local manifest and clear dirty journal entry if file still matches uploaded bytes."""
+    try:
+        with _JOURNAL_LOCK:
+            if not file_path.is_file():
+                clear_state_dirty(state_dir, rel)
+                return
+            if uploaded_digest is not None and _digest(file_path) != uploaded_digest:
+                return
+            manifest_entry = _manifest_object(rel, file_path)
+            cur_manifest = _read_local_manifest(state_dir)
+            cur_manifest.setdefault("objects", {})[rel] = manifest_entry
+            _write_local_manifest(state_dir, cur_manifest)
+        clear_state_dirty(state_dir, rel)
+    except Exception:
+        pass
 
 
 def push_calendar_records_merged(storage, state_dir: Path, source_keys, *, log=None) -> int:
@@ -998,8 +1028,11 @@ def push_calendar_records_merged(storage, state_dir: Path, source_keys, *, log=N
         return 0
     state_dir = Path(state_dir)
     emit = log or (lambda msg: print(msg, flush=True))
+    dirty_source_keys = _select_dirty_source_keys(state_dir, source_keys, "calendar.json")
+    if not dirty_source_keys:
+        return 0
     pushed = 0
-    for sk in sorted(set(source_keys)):
+    for sk in dirty_source_keys:
         local_path = calendar_records_path(state_dir, sk)
         if not local_path.exists():
             continue
@@ -1051,7 +1084,14 @@ def push_calendar_records_merged(storage, state_dir: Path, source_keys, *, log=N
         local = load_calendar_records(state_dir, sk)
         merged = merge_calendar_records(remote, local.values())
         save_calendar_records(state_dir, sk, merged)
+        uploaded_digest = _digest(local_path) if local_path.is_file() else None
         storage.put_file(key, local_path, "application/json")
+        _mark_source_file_clean(
+            state_dir,
+            f"sources/{sk}/calendar.json",
+            local_path,
+            uploaded_digest=uploaded_digest,
+        )
         pushed += 1
     return pushed
 

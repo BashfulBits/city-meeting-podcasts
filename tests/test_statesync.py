@@ -1571,3 +1571,80 @@ def test_pull_state_fallback_listing_drops_escaping_keys(tmp_path):
     assert (dest / "valid" / "episodes.json").exists()
     # Sentinel was not modified
     assert sentinel.read_text() == "sentinel-original"
+
+
+def test_push_records_merged_bounds_concurrency(tmp_path, monkeypatch):
+    """push_records_merged must use _MERGE_PUSH_MAX_WORKERS rather than _STATE_SYNC_MAX_WORKERS."""
+    from citypods import statesync
+
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    state_dir = tmp_path / "state"
+    sources = [f"src{i}" for i in range(8)]
+    for sk in sources:
+        save_records(state_dir, sk, {"u1": {"uid": "u1"}})
+
+    seen_workers: list[int] = []
+    real_pool = statesync.ThreadPoolExecutor
+
+    def _spy_pool(max_workers=None, **kwargs):
+        seen_workers.append(max_workers)
+        return real_pool(max_workers=max_workers, **kwargs)
+
+    monkeypatch.setattr(statesync, "ThreadPoolExecutor", _spy_pool)
+
+    assert push_records_merged(bucket, state_dir, sources, protected_blocks=()) == 8
+    assert seen_workers == [statesync._MERGE_PUSH_MAX_WORKERS]
+    assert statesync._MERGE_PUSH_MAX_WORKERS < statesync._STATE_SYNC_MAX_WORKERS
+
+
+def test_push_calendar_records_merged_skips_unchanged_sources(tmp_path):
+    """Calendar merge-push skips remote roundtrips for sources untouched since the last sync."""
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    state_dir = tmp_path / "state"
+    when = datetime(2020, 5, 1, tzinfo=UTC)
+
+    for sk in ("src1", "src2"):
+        save_calendar_records(
+            state_dir,
+            sk,
+            {"u1": AgendaRecord(body="Council", title="Meeting", published=when, uid="u1")},
+        )
+
+    assert push_calendar_records_merged(bucket, state_dir, ["src1", "src2"]) == 2
+    assert push_calendar_records_merged(bucket, state_dir, ["src1", "src2"]) == 0
+
+    save_calendar_records(
+        state_dir,
+        "src1",
+        {
+            "u1": AgendaRecord(body="Council", title="Updated", published=when, uid="u1"),
+        },
+    )
+    assert push_calendar_records_merged(bucket, state_dir, ["src1", "src2"]) == 1
+
+    # Concurrent local update during upload leaves the newer revision dirty for the next push.
+    class _MutatingDuringPutStorage(LocalStorage):
+        def put_file(self, key, local_path, content_type="application/octet-stream"):
+            res = super().put_file(key, local_path, content_type)
+            if key.endswith("/src1/calendar.json"):
+                save_calendar_records(
+                    state_dir,
+                    "src1",
+                    {
+                        "u1": AgendaRecord(
+                            body="Council", title="Revision C", published=when, uid="u1"
+                        )
+                    },
+                )
+            return res
+
+    mutating_bucket = _MutatingDuringPutStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    save_calendar_records(
+        state_dir,
+        "src1",
+        {"u1": AgendaRecord(body="Council", title="Revision B", published=when, uid="u1")},
+    )
+    assert push_calendar_records_merged(mutating_bucket, state_dir, ["src1"]) == 1
+    assert push_calendar_records_merged(bucket, state_dir, ["src1"]) == 1
+    remote_records = load_calendar_records(tmp_path / "bucket" / "state", "src1")
+    assert remote_records["u1"].title == "Revision C"

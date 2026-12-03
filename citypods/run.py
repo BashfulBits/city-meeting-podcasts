@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import collections
 import faulthandler
+import gc
 import hashlib
 import json
 import os
@@ -345,6 +346,15 @@ class SourcePipeline:
                 "quality_counts": {},
             }
         )
+
+    def release_cached_records(self) -> None:
+        """Drop hydrated source and calendar caches once finalize no longer needs them."""
+        with self._guard:
+            self._cache.clear()
+            self._cache_cities.clear()
+            self._calendar_cache.clear()
+            self._calendar_store.clear()
+            self._aggregate_persist.clear()
 
     def _hydrate_calendar(self, key: str) -> dict[str, AgendaRecord]:
         """Load and cache the durable calendar catalog for ``key``.
@@ -2431,6 +2441,7 @@ def _run_enrich_global_queue(
         _flush_judge_batch()
         persist_start = time.monotonic()
         _persist_all()
+        gc.collect()
         push_start = time.monotonic()
         mid_run_checkpoint()
         finished = time.monotonic()
@@ -4340,6 +4351,10 @@ def _build_impl(
                 interrupted=interrupt_requested(),
                 llm_work=pipeline.ctx.llm_work.snapshot(),
             )
+            # Reclaim hydrated source/calendar caches before loading finalize manifest records
+            # or running foreign-preserving merge pushes on bounded-memory runners.
+            pipeline.release_cached_records()
+            gc.collect()
             # Persist the derived work manifest (H5) for the status surface + as the H6b lease
             # substrate. Derived fresh from the just-updated records (hybrid model); ordered by
             # the configured policy. statesync picks up state/work.json automatically.
@@ -4356,6 +4371,7 @@ def _build_impl(
                     policy=backlog_policy,
                     transcript_quality_routes=transcript_quality_routes,
                 )
+                del _manifest_sources
                 # H14a: keep in-flight dispatch leases across the rebuild (build_manifest would
                 # reset them to ``queued``), and flush the budget ledger as the run's final write.
                 if isinstance(compute_backend, DispatchCoordinator):
@@ -4363,6 +4379,8 @@ def _build_impl(
                     print("finalize: flushing compute budget ledger", flush=True)
                     compute_backend.flush()
                 save_manifest(state_dir, _manifest)
+                del _manifest
+                gc.collect()
         # Persist the updated record store + cache back to durable storage. The bucket — not
         # actions/cache — is the source of truth for derived artifacts. Render is gated out
         # (persist_records is False): it produced no new records, and pushing its stale view would
