@@ -636,6 +636,21 @@ class StageContext:
             self.embedded_chapters_uploads += 1
             return True
 
+    def chapter_titles_dispatch_capped(self) -> bool:
+        """Return whether the per-run chapter-titles cap can admit no more new dispatches."""
+        with self.chapter_titles_dispatches_lock:
+            if self.chapter_titles_dispatch_exhausted.is_set():
+                return True
+            if (
+                self.chapter_titles_max_dispatches is not None
+                and self.chapter_titles_dispatches_count + self.chapter_titles_dispatches_reserved
+                >= self.chapter_titles_max_dispatches
+            ):
+                if self.chapter_titles_dispatches_count >= self.chapter_titles_max_dispatches:
+                    self.chapter_titles_dispatch_exhausted.set()
+                return True
+            return False
+
     def reserve_chapter_titles_dispatch(self) -> bool:
         """Atomically reserve one per-run chapter-titles dispatch slot before submitting work."""
         with self.chapter_titles_dispatches_lock:
@@ -10378,6 +10393,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         # for open chapters, grouped by each chapter's next model.
         prepared: list[tuple[Episode, dict, dict, Any, bool]] = []
         context: dict[int, tuple[str, list[dict], list[str]]] = {}
+        pass1_held_episodes: set[int] = set()
         # Stored answers to bundled jobs (review/62 §14.21), applied in pass 3 without a dispatch.
         stored_bundles: list[tuple[Episode, dict, Any]] = []
         if prefetch is not None:
@@ -10528,17 +10544,19 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     isinstance(cached, JobResult)
                     or (isinstance(cached, JobHandle) and cached.deferred_request is None)
                 )
-                # The stop signal and the cap gate only new work: a group whose result is already
-                # stored is still applied, and a held-back group stays pending for a later run.
+                # The stop signal and an already-spent cap gate new work before bundling; the
+                # actual per-dispatch reservation runs after bundling so one Worker request costs
+                # one slot of max_dispatches_per_run instead of one slot per bundled meeting.
                 if is_new and ctx.stop is not None and ctx.stop():
                     held_back = held_back or "stopped"
                     continue
-                if is_new and not ctx.reserve_chapter_titles_dispatch():
+                if is_new and ctx.chapter_titles_dispatch_capped():
                     held_back = held_back or "ingress_limited"
                     continue
                 group = {"recipe": job.recipe_hash, "model": model, "ids": [c for c, _ in rows]}
                 prepared.append((ep, state, group, work.bind(job), is_new))
             if held_back is not None:
+                pass1_held_episodes.add(id(ep))
                 work.defer(held_back)
                 stats.defer("stop-signal" if held_back == "stopped" else "producer-cap")
 
@@ -10550,6 +10568,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         units: list[tuple[list[tuple[Episode, dict, dict, Any, bool]], Any]] = [
             ([p], p[3]) for p in prepared
         ]
+        bundled_superseded: dict[int, list[tuple[dict, str]]] = {}
         if ctx.chapter_titles_bundle_meetings:
             units = _bundle_chapter_title_units(
                 prepared,
@@ -10560,29 +10579,56 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     "chapter-titles", ep.uid or ep.guid, producer=self.name
                 ).bind(job),
                 stats=stats,
+                superseded=bundled_superseded,
             )
+
+        # Meter max_dispatches_per_run on actual Worker requests (units), not pre-bundle meetings.
+        admitted_units: list[tuple[list[tuple[Episode, dict, dict, Any, bool]], Any, bool]] = []
+        held_episodes: set[int] = set()
+        for members, unit_job in units:
+            unit_is_new = any(is_new for *_rest, is_new in members)
+            if unit_is_new and not ctx.reserve_chapter_titles_dispatch():
+                for ep, _state, _group, _job, is_new in members:
+                    if is_new and id(ep) not in pass1_held_episodes and id(ep) not in held_episodes:
+                        held_episodes.add(id(ep))
+                        work = ctx.llm_work.item(
+                            "chapter-titles", ep.uid or ep.guid, producer=self.name
+                        )
+                        work.defer("ingress_limited")
+                        stats.defer("producer-cap")
+                continue
+            retired = bundled_superseded.pop(id(members), None)
+            if retired is not None:
+                for state, old_recipe in retired:
+                    state["pending"] = [
+                        p for p in state["pending"] if p.get("recipe") != old_recipe
+                    ]
+                stats.quality("bundled-jobs", 1)
+                stats.quality("bundled-meetings", len(members))
+            admitted_units.append((members, unit_job, unit_is_new))
 
         # Pass 2: one dispatch for the whole batch.
         try:
             results = (
-                dispatch_job_batch(_chapter_llm_backend(ctx), [u[1] for u in units])
-                if units
+                dispatch_job_batch(_chapter_llm_backend(ctx), [u[1] for u in admitted_units])
+                if admitted_units
                 else []
             )
         except Exception:
             # Nothing was admitted: release this run's reservations before the stage fails.
-            for _ep, _state, _group, _job, is_new in prepared:
-                if is_new:
+            for _members, _unit_job, unit_is_new in admitted_units:
+                if unit_is_new:
                     ctx.settle_chapter_titles_dispatch(dispatched=False)
             raise
 
         # Pass 3: apply each job's answers to its episode's state.
         touched: dict[int, Episode] = {}
-        applied: list[tuple[Episode, dict, dict, Any, bool, Any]] = [
-            (ep, state, group, job, is_new, result)
-            for (members, _unit_job), result in zip(units, results, strict=True)
-            for ep, state, group, job, is_new in members
-        ]
+        applied: list[tuple[Episode, dict, dict, Any, Any]] = []
+        for (members, _unit_job, unit_is_new), result in zip(admitted_units, results, strict=True):
+            if unit_is_new:
+                ctx.settle_chapter_titles_dispatch(dispatched=not isinstance(result, Exception))
+            for ep, state, group, job, _is_new in members:
+                applied.append((ep, state, group, job, result))
         for ep, entry, stored_result in stored_bundles:
             applied.append(
                 (
@@ -10590,15 +10636,12 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     ep.provider_chapter_titles,
                     {k: v for k, v in entry.items() if k != "job_ref"},
                     SimpleNamespace(recipe_hash=entry["recipe"]),
-                    False,
                     stored_result,
                 )
             )
-        for ep, state, group, job, is_new, result in applied:
+        for ep, state, group, job, result in applied:
             uid = ep.uid or ep.guid
             work = ctx.llm_work.item("chapter-titles", uid, producer=self.name)
-            if is_new:
-                ctx.settle_chapter_titles_dispatch(dispatched=not isinstance(result, Exception))
             work.result(job, result)
             touched[id(ep)] = ep
             agenda_text, chapters, ids = context[id(ep)]
@@ -10672,7 +10715,16 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 stats.defer("llm-pending")
 
 
-def _bundle_chapter_title_units(prepared, context, *, build_bundle_job, prompt_chars, bind, stats):
+def _bundle_chapter_title_units(
+    prepared,
+    context,
+    *,
+    build_bundle_job,
+    prompt_chars,
+    bind,
+    stats,
+    superseded: dict[int, list[tuple[dict, str]]] | None = None,
+):
     """Pack new title jobs of several meetings, per model, into one request each (review/62 §14.21).
 
     ``prepared`` holds ``(episode, state, group, job, is_new)``. Only a new job is packed: one
@@ -10724,12 +10776,17 @@ def _bundle_chapter_title_units(prepared, context, *, build_bundle_job, prompt_c
                     continue
                 job = build_bundle_job([members[i] for i in picked], model=model)
                 members_out = []
+                retired = []
                 for ep, state, group, _job, is_new in chosen:
                     # The meeting's own job is replaced by the bundle: retire its pending entry so
-                    # the bundle's outcome is the only one left to settle.
-                    state["pending"] = [
-                        p for p in state["pending"] if p.get("recipe") != group["recipe"]
-                    ]
+                    # the bundle's outcome is the only one left to settle. Defer mutation until
+                    # the bundle passes the dispatch cap when `superseded` is provided.
+                    if superseded is None:
+                        state["pending"] = [
+                            p for p in state["pending"] if p.get("recipe") != group["recipe"]
+                        ]
+                    else:
+                        retired.append((state, group["recipe"]))
                     members_out.append(
                         (
                             ep,
@@ -10741,8 +10798,11 @@ def _bundle_chapter_title_units(prepared, context, *, build_bundle_job, prompt_c
                     )
                 # The request is tracked under its first meeting's work item.
                 units.append((members_out, bind(chosen[0][0], job)))
-                stats.quality("bundled-jobs", 1)
-                stats.quality("bundled-meetings", len(chosen))
+                if superseded is None:
+                    stats.quality("bundled-jobs", 1)
+                    stats.quality("bundled-meetings", len(chosen))
+                else:
+                    superseded[id(members_out)] = retired
     return units
 
 

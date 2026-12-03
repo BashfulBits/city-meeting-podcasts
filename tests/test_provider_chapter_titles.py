@@ -1116,6 +1116,73 @@ def test_a_spent_cap_skips_meetings_without_reading_their_agendas(tmp_path, monk
     assert stats.defer_reasons.get("producer-cap") == 4 and not stats.errors
 
 
+def test_bundled_dispatch_cap_meters_worker_requests_not_meetings(tmp_path, monkeypatch, chain):
+    from citypods import chapter_title_window as ctw
+
+    real_pack = ctw.pack_bundles
+    # Each meeting in _many has 3 chapters; max 6 chapters packs 2 meetings per request.
+    monkeypatch.setattr(ctw, "pack_bundles", lambda sizes, **kw: real_pack(sizes, max_chapters=6))
+    eps = _many(5)
+    stats, fake = _run(
+        monkeypatch,
+        _storage(tmp_path),
+        eps,
+        {"model-a": _answers(lambda t: RIGHT[t])},
+        chapter_titles_bundle_meetings=True,
+        chapter_titles_max_dispatches=2,
+    )
+    # Two Worker requests carry four meetings; the fifth (third unit) is held back by the cap.
+    assert len(fake.calls) == 2
+    assert sorted(ep.uid for ep in eps if (ep.provider_chapter_titles or {}).get("status")) == [
+        "ep-1",
+        "ep-2",
+        "ep-3",
+        "ep-4",
+    ]
+    assert stats.quality_counts["bundled-jobs"] == 2
+    assert stats.quality_counts["bundled-meetings"] == 4
+    assert stats.defer_reasons.get("producer-cap") == 1 and not stats.errors
+
+
+def test_a_failed_bundled_batch_releases_one_reservation_per_request(tmp_path, monkeypatch, chain):
+    eps, storage = _two_meetings(tmp_path)
+
+    def boom(_backend, _jobs):
+        raise RuntimeError("bad LLM_MODE")
+
+    monkeypatch.setattr("citypods.compute.llm.dispatch_job_batch", boom)
+    ctx = _ctx(storage, chapter_titles_max_dispatches=1, chapter_titles_bundle_meetings=True)
+    with pytest.raises(RuntimeError):
+        ProviderChapterTitlesStage().process(None, _city(), eps, ctx)
+    assert ctx.chapter_titles_dispatches_reserved == 0
+    assert ctx.reserve_chapter_titles_dispatch()
+
+
+def test_held_back_bundled_resubmit_keeps_its_pending_entry(tmp_path, monkeypatch, chain):
+    from citypods import chapter_title_window as ctw
+
+    real_pack = ctw.pack_bundles
+    monkeypatch.setattr(ctw, "pack_bundles", lambda sizes, **kw: real_pack(sizes, max_chapters=6))
+    eps = _many(4)
+    storage = _storage(tmp_path)
+    # Seed pending entries on all four meetings first, then mark only their recipes as resubmit.
+    flaky = {"model-a": lambda *_a: TimeoutError("transient")}
+    _run(monkeypatch, storage, eps, flaky, chapter_titles_bundle_meetings=False)
+    monkeypatch.setattr("citypods.compute.llm_deferred.look_up_deferred", lambda *_a: None)
+    stats, fake = _run(
+        monkeypatch,
+        storage,
+        eps,
+        {"model-a": _answers(lambda t: RIGHT[t])},
+        chapter_titles_bundle_meetings=True,
+        chapter_titles_max_dispatches=1,
+    )
+    assert len(fake.calls) == 1
+    assert eps[0].provider_chapter_titles["pending"]
+    assert eps[1].provider_chapter_titles["pending"]
+    assert stats.defer_reasons.get("producer-cap") == 2
+
+
 def test_the_prefetch_gives_the_same_result_as_reading_serially(tmp_path, monkeypatch, chain):
     eps = _many(8)
     stats, fake = _run(
