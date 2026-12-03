@@ -10195,6 +10195,10 @@ class _ChapterTitlesPrefetch:
         self._next = 0
 
     def start(self, episodes: list[Episode]) -> None:
+        # Reads left over from the previous chunk (a meeting that needed no agenda) are dropped.
+        for future in self._futures.values():
+            future.cancel()
+        self._futures.clear()
         self._queue = [
             ep
             for ep in episodes

@@ -1126,3 +1126,17 @@ def test_the_prefetch_gives_the_same_result_as_reading_serially(tmp_path, monkey
     )
     assert stats.ran == 8 and not stats.errors
     assert all(ep.provider_chapter_titles["status"] == "completed" for ep in eps)
+
+
+def test_prefetch_forgets_unused_reads_when_the_next_chunk_starts(tmp_path, monkeypatch, chain):
+    from citypods.stages import _ChapterTitlesPrefetch
+
+    prefetch = _ChapterTitlesPrefetch(_ctx(_storage(tmp_path)))
+    try:
+        first, second = _many(2)
+        prefetch.start([first])  # its read is never claimed: the meeting needed no agenda
+        prefetch.start([second])
+        prefetch.reached(second.uid)  # must not trip over the first chunk's meeting
+        assert prefetch.agenda(second.uid, second.links["agenda_text_artifact_key"]) is not None
+    finally:
+        prefetch.close()
