@@ -1697,11 +1697,15 @@ def purge_unsubmitted_deferred(storage, purpose: str, *, dry_run: bool = True) -
     Worker job id) is left alone: deleting its record would orphan a job the Worker still owns and
     whose result would then be written for a recipe nothing reads. Completed records are untouched.
 
+    The listing is the full canonical prefix (``include_ineligible``): the indexed path hides the
+    route partitions with no current capacity, and a record pinned to an exhausted or paused route
+    is exactly the kind of refusal a purge exists to clear.
+
     ``dry_run`` reports what would be deleted without writing anything. Returns counts: matched
     candidates, deleted records, submitted handles skipped, records rewritten during the scan, and
     the snapshot's size.
     """
-    snapshot = load_deferred_snapshot(storage)
+    snapshot = load_deferred_snapshot(storage, include_ineligible=True)
     matched = deleted = submitted = rewritten = 0
     for entry in snapshot.entries:
         if entry.deleted or not isinstance(entry.data, Mapping):
@@ -1719,15 +1723,18 @@ def purge_unsubmitted_deferred(storage, purpose: str, *, dry_run: bool = True) -
         matched += 1
         if dry_run:
             continue
-        # A producer may have re-written the record since the snapshot was loaded; bulk storage
-        # has no conditional delete, so reread and compare the whole body before removing it.
-        if _read_json(storage, entry.key) != data:
-            rewritten += 1
-            continue
-        storage.delete(entry.key)
-        _best_effort_delete_index(storage, data, entry.key[len(DEFERRED_PREFIX) : -len(".json")])
-        entry.deleted = True
-        deleted += 1
+        recipe_hash = entry.key[len(DEFERRED_PREFIX) : -len(".json")]
+        # A producer may write a submitted handle or a completion for this recipe at any moment and
+        # bulk storage has no conditional delete, so hold the same placeholder lease canonical
+        # writes take and compare the whole body inside it: a newer record survives untouched.
+        with _deferred_record_lock(storage, recipe_hash):
+            if _read_json(storage, entry.key) != data:
+                rewritten += 1
+                continue
+            storage.delete(entry.key)
+            _best_effort_delete_index(storage, data, recipe_hash)
+            entry.deleted = True
+            deleted += 1
     return {
         "matched": matched,
         "deleted": deleted,

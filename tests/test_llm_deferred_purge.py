@@ -1,5 +1,8 @@
+from contextlib import contextmanager
+
 import pytest
 
+import citypods.compute.llm_deferred as llm_deferred
 from citypods.compute.base import JobHandle, JobResult
 from citypods.compute.llm_deferred import (
     DEFERRED_INDEX_PENDING_PREFIX,
@@ -94,6 +97,41 @@ def test_purge_ignores_completed_records():
 
     assert summary["matched"] == 0
     assert look_up_deferred(storage, "done-1") is not None
+
+
+def test_purge_lists_the_whole_registry_not_only_routes_with_capacity(monkeypatch):
+    """The indexed listing hides exhausted/paused route partitions, where a purge's targets live."""
+    captured = {}
+    real = llm_deferred.load_deferred_snapshot
+
+    def spy(storage, **kwargs):
+        captured.update(kwargs)
+        return real(storage, **kwargs)
+
+    monkeypatch.setattr(llm_deferred, "load_deferred_snapshot", spy)
+    purge_unsubmitted_deferred(MemStorage(), "chapter-titles", dry_run=True)
+
+    assert captured.get("include_ineligible") is True
+
+
+def test_purge_holds_the_canonical_record_lease_while_deleting(monkeypatch):
+    """A producer's newer write must not be dropped; canonical writes take this lease."""
+    storage = MemStorage()
+    write_deferred(storage, "refused-1", _refused("refused-1"))
+    held = []
+    real = llm_deferred._deferred_record_lock
+
+    @contextmanager
+    def spy(storage_, recipe_hash):
+        held.append(recipe_hash)
+        with real(storage_, recipe_hash):
+            yield
+
+    monkeypatch.setattr(llm_deferred, "_deferred_record_lock", spy)
+    summary = purge_unsubmitted_deferred(storage, "chapter-titles", dry_run=False)
+
+    assert (summary["matched"], summary["deleted"]) == (1, 1)
+    assert held == ["refused-1"]
 
 
 def test_purge_apply_requires_a_purpose():
