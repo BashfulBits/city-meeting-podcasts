@@ -9,6 +9,10 @@ source:
     - "PFC Board of Directors"
     - "Public Facility Corporation Meeting"
     - "Public Facility Corporation Special Meeting"
+lifecycle:
+  status: dormant
+  reason: "Agendas and video moved to the provider site dallaspfc.com; the Dallas PFC meeting feed is 218 days past its ~35-day cadence with no source left to poll. Same disposition as the sibling row closed in #2943 — a bespoke provider for dallaspfc.com was explicitly ruled out there."
+  evidence_url: "https://dallaspfc.com/meeting-agendas/"
 podcast_title: "Dallas: Dallas Public Facility Corporation"
 podcast_author: "City of Dallas, TX"
 podcast_email: ""
