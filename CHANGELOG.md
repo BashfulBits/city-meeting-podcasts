@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The chapter-titles stage now runs once per source, not once per episode.** It was an audio-pass
+  stage, so each meeting made its own one-job `enqueue` request to the dispatch Worker. Against a
+  full queue (2026-12-02) that was thousands of refused requests and about 6M Durable Object row
+  reads. `chapter_titles` joins the source-scoped stages (`_SOURCE_STAGE_NAMES`), so a source sends
+  one bulk request (up to 1,000 jobs) for all its meetings, and bundling several meetings per job
+  (a separate, default-off change) can see more than one meeting. Meetings are still titled newest
+  first within a source; the per-run dispatch cap is spent source by source, in source order.
+
 - **A full lane no longer costs a queue count per refused request.** The dispatch Worker counted a
   lane's queued rows (up to its cap) on every enqueue and ingress preflight. A producer sending
   thousands of one-job requests at the full 1,402-job `chapter-titles` queue read ~6M Durable Object
