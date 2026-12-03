@@ -264,6 +264,9 @@ const JOB_PRIORITY_SYNC_TRIGGER = `
  * a hibernation in between loses only those diagnostic counts. */
 const EMPTY_CLAIM_REFRESH_MS = 10 * 60 * 1000;
 
+/** How long a lane found full is assumed to still be full (see `_purposeQueuedCount`). */
+const PURPOSE_FULL_TTL_MS = 30 * 1000;
+
 /** Queued jobs indexed before 2026-10-07 carry no queue_models; this index serves their
  * job_id-keyed deletes until none remain queued, then _retireLegacyJobModelsIndex drops it. */
 const LEGACY_JOB_MODELS_INDEX = "idx_job_models_job_model";
@@ -1008,6 +1011,30 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * close between this call and the enqueue. Writes nothing, including across a UTC rollover
    * (yesterday's counters simply read as zero).
    */
+  /**
+   * Queued jobs for one lane, counted up to `limit`.
+   *
+   * The count reads one index row per queued job, so a lane at its cap costs `limit` reads every
+   * time it is asked. A full lane is asked constantly (every refused enqueue and every ingress
+   * preflight), and that is how a producer hammering a full 1,402-job queue read ~6M rows in a
+   * day (2026-12-02), most of the free tier's 5M. So a full answer is remembered for a short while:
+   * the queue only shrinks when jobs are claimed, and a stale "full" only delays admission by
+   * `PURPOSE_FULL_TTL_MS`. Only "full" is cached -- a stale "has room" could admit past the cap.
+   */
+  _purposeQueuedCount(sql, purpose, limit, now) {
+    const cache = (this._purposeFullAt ||= new Map());
+    const at = cache.get(purpose);
+    if (at !== undefined && now >= at && now - at < PURPOSE_FULL_TTL_MS) return limit;
+    const count = [...sql.exec(
+      "SELECT COUNT(*) AS count FROM (SELECT 1 FROM jobs WHERE state = 'queued' AND purpose = ? LIMIT ?)",
+      purpose,
+      limit
+    )][0]?.count || 0;
+    if (count >= limit) cache.set(purpose, now);
+    else cache.delete(purpose);
+    return count;
+  }
+
   async ingressStatus(purpose, now = Date.now()) {
     const sql = this._getSql();
     const today = this._currentUtcDay(now);
@@ -1066,12 +1093,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const maxQueuedForPurpose = Number(config.max_queued_jobs);
         let queuedForPurpose = null;
         if (Number.isFinite(maxQueuedForPurpose) && maxQueuedForPurpose > 0) {
-          const limit = Math.floor(maxQueuedForPurpose);
-          queuedForPurpose = [...sql.exec(
-            "SELECT COUNT(*) AS count FROM (SELECT 1 FROM jobs WHERE state = 'queued' AND purpose = ? LIMIT ?)",
-            purpose,
-            limit
-          )][0]?.count || 0;
+          queuedForPurpose = this._purposeQueuedCount(sql, purpose, Math.floor(maxQueuedForPurpose), now);
           if (queuedForPurpose >= maxQueuedForPurpose) reasons.push("purpose_queue_full");
         }
         lane = {
@@ -3018,11 +3040,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         if (!purposeQueuedCounts.has(purposeName)) {
           const limit = Number.isFinite(cap) && cap > 0 ? Math.floor(cap) : -1;
           const count = limit > 0
-            ? [...sql.exec(
-                "SELECT COUNT(*) AS count FROM (SELECT 1 FROM jobs WHERE state = 'queued' AND purpose = ? LIMIT ?)",
-                purposeName,
-                limit
-              )][0]?.count || 0
+            ? this._purposeQueuedCount(sql, purposeName, limit, now)
             : [...sql.exec(
                 "SELECT COUNT(*) AS count FROM jobs WHERE state = 'queued' AND purpose = ?",
                 purposeName
@@ -7413,6 +7431,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
           dirtyRoutes.add(route.route_id);
 
           this._leaseSet(job, leaseExpiresAt, route.route_id, bundleId);
+          // A queued job left the queue: its lane, if remembered as full, has room now. Other
+          // lanes' answers still hold.
+          this._purposeFullAt?.delete(this._purposeForJob(job));
           sql.exec(
             `UPDATE jobs SET state='leased', lease_token=?, lease_route_id=?, lease_expires_at=?,
                               bundle_id=?, token_reservation=?, attempts = attempts + 1,

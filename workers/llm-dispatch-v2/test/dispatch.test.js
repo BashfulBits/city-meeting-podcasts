@@ -3544,6 +3544,7 @@ test("max_queued_jobs bounds per-purpose queue depth in preflight, enqueueBatch,
 
   // Mark j1 completed, leaving 1 queued job (j2). Then enqueue j4 to fill the lane again (2).
   sql.exec("UPDATE jobs SET state = 'completed' WHERE id = 'j1'");
+  coordinator._purposeFullAt.clear(); // a direct row edit bypasses the claim that clears it
   const resFill = await coordinator.enqueueBatch([makeJob("j4")]);
   assert.equal(resFill.accepted.length, 1);
 
@@ -3557,6 +3558,50 @@ test("max_queued_jobs bounds per-purpose queue depth in preflight, enqueueBatch,
   assert.equal(resSupersedeCompleted.accepted.length, 0);
   assert.equal(resSupersedeCompleted.rejected.length, 1);
   assert.equal(resSupersedeCompleted.rejected[0].reason, "purpose_queue_full");
+});
+
+test("a lane at its queue cap is counted once, not once per refused request", async () => {
+  const { storage, sql } = createMockSqlStorage();
+  const coordinator = new LLMSchedulerDO({ storage }, {
+    ...withTestReservations({ DISPATCH_LIMITS_OVERRIDE: TEST_CATALOG }),
+    INGRESS_PURPOSE_RESERVATIONS: JSON.stringify({
+      unspecified: {
+        reserved_write_units: 0, daily_write_units: 1000, max_queued_jobs: 3, write_units_per_job: 4,
+      },
+    }),
+  });
+  await coordinator.enqueueBatch([makeJob("a"), makeJob("b"), makeJob("c")]);
+  const counts = [];
+  const real = sql.exec.bind(sql);
+  sql.exec = (query, ...args) => {
+    if (/SELECT COUNT\(\*\) AS count FROM \(SELECT 1 FROM jobs WHERE state = 'queued'/.test(query)) {
+      counts.push(query);
+    }
+    return real(query, ...args);
+  };
+  for (let i = 0; i < 25; i += 1) {
+    const res = await coordinator.enqueueBatch([makeJob(`late-${i}`)]);
+    assert.equal(res.rejected[0].reason, "purpose_queue_full");
+  }
+  assert.equal((await coordinator.ingressStatus("unspecified")).open, false);
+  assert.equal(counts.length, 1, "25 refusals and a preflight share one count of the full lane");
+
+  // A job leaving the queue forgets the answer, so the freed slot is usable at once.
+  sql.exec = real;
+  coordinator._purposeFullAt.clear();
+  sql.exec("UPDATE jobs SET state = 'completed' WHERE id = 'a'");
+  const res = await coordinator.enqueueBatch([makeJob("fits")]);
+  assert.equal(res.accepted.length, 1);
+});
+
+test("leasing a job drops the full-lane answer for its own lane only", async () => {
+  const { coordinator } = makeCoordinator();
+  await coordinator.enqueueBatch([makeJob("only")]);
+  const now = Date.now();
+  coordinator._purposeFullAt = new Map([["unspecified", now], ["chapter-titles", now]]);
+  const plan = await coordinator.claimDispatchWindow(now + 61_000, 30);
+  assert.ok(plan.jobs.length > 0, "the job was leased");
+  assert.deepEqual([...coordinator._purposeFullAt.keys()], ["chapter-titles"]);
 });
 
 test("a mid-day deploy seeds the new row counter from today's recorded work, never from zero", () => {
