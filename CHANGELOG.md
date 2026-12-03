@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Meter `chapter-titles` `max_dispatches_per_run` on actual Worker requests after bundling
+  rather than pre-bundle meeting groups (Refs #2859).
+
 - Fix CF Worker `output_budget_exhausted` retries to record the cut-off route in
   `size_excluded_routes` so sibling larger-output routes are tried instead of repeating the same
   too-small route (Refs #2859).
