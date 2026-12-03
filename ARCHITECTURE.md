@@ -2553,6 +2553,8 @@ chapter the agenda lacks is titled from its provider title. Each job is pinned t
 chapter whose answer fails the window checks (short title over 45 characters, clipped, an invented
 outcome, or a name or number not in the item text) is sent to the next model of the lane's
 ordered `models`. It keeps its provider title only when every model has failed it.
+The stage is source-scoped (`_SOURCE_STAGE_NAMES`): one call per source builds one bulk
+`dispatch_job_batch` for every meeting it has work for, not one enqueue request per episode.
 Generation is behind `provider_chapter_titles_enabled`, on since 2026-12-02: the
 `chapter-titles` workflow runs on odd UTC hours, fired by the dispatch Worker's producer trigger
 with a GitHub schedule fallback. A rejection for grounding alone also records, in shadow, what a

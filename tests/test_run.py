@@ -4702,3 +4702,38 @@ def test_tag_jobs_are_submitted_before_the_state_checkpoint(monkeypatch):
     )
     assert flushes == [2, 1]
     assert checkpoints == []
+
+
+def test_chapter_titles_run_once_per_source_so_its_jobs_share_one_request(
+    tmp_path, fake_provider, monkeypatch
+):
+    """The title stage sees every episode of a source in one call (review/62 §14.21).
+
+    It batches the jobs of the episodes it is given into one `dispatch_job_batch`; a per-episode
+    call (it was an audio-pass stage) made one enqueue request per meeting, which against a full
+    queue became thousands of refused requests.
+    """
+    from citypods.run import _SOURCE_STAGE_NAMES
+    from citypods.stages import ProviderChapterTitlesStage, StageStats
+
+    assert "chapter_titles" in _SOURCE_STAGE_NAMES
+
+    calls: list[int] = []
+
+    def _record(self, provider, city, episodes, ctx):
+        calls.append(len(episodes))
+        return StageStats(self.name)
+
+    monkeypatch.setattr(ProviderChapterTitlesStage, "process", _record)
+    for ep in fake_provider.episodes:
+        ep.source_chapters = [{"title": "Call to Order", "start": 0}]
+        ep.links = {"agenda_text_artifact_key": "agendas/x.txt"}
+    for ep in fake_provider.episodes:
+        ep.media_kind = "hls"
+    cities = _setup(tmp_path)
+    ff = _CountingFfmpeg()
+    _build_phase(tmp_path, cities, "enrich", ff, lane="audio")  # writes the source archive
+    fake_provider.error = ProviderError("GET https://granicus.example/view returned 500")
+    _build_phase(tmp_path, cities, "enrich", ff, lane="chapter-titles")
+
+    assert calls == [len(fake_provider.episodes)], f"one call per source, not per episode: {calls}"

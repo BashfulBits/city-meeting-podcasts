@@ -204,7 +204,12 @@ DEFAULT_MAX_ARCHIVE_AGE_YEARS = 1000.0
 # Stages that run once per source over its whole retained episode list instead of once per episode.
 # The judge stage (review/53) is here so its packets can span a source's episodes and its run caps
 # are spent once per run, not re-created for every episode.
-_SOURCE_STAGE_NAMES = frozenset({"links", "agenda_text", "minutes_text", "judge"})
+#
+# `chapter_titles` is here (review/62 §14.21): the stage makes one `dispatch_job_batch` per call,
+# so a per-episode call sent one Worker enqueue request per meeting. The 2026-12-02 run did exactly
+# that against a full queue: thousands of one-job requests, each refused, ~6M Durable Object row
+# reads. Per source it sends one bulk request for every meeting it has work for.
+_SOURCE_STAGE_NAMES = frozenset({"links", "agenda_text", "minutes_text", "judge", "chapter_titles"})
 _FAST_EXIT_RUN_EVENTS = {"push", "workflow_dispatch"}
 # The judge lane's wall-clock budget when `defaults.judge_run_time_budget_minutes` is unset: its
 # 2-hour cron interval, so the window (this x `budget_safety`) plus setup and the persistence tail
