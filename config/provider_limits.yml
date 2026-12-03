@@ -1533,12 +1533,12 @@ routes:
     output_context_limit: 16384
     account_id: primary
     rpm: 1
-    # STOOD DOWN 2026-11-11 (review/58 WP3a): `rpd: 0` is the paused-route convention. 721 x HTTP
-    # 524 over 2026-11-04..11 on both BeatAPI accounts: BeatAPI's edge ends a non-streaming call
-    # at about 125 s and streaming is disabled for Worker CPU, so a call needing longer cannot
-    # succeed (264k slot-seconds). Restore (delete this line) only if BeatAPI raises the edge
-    # limit or the Worker streams this route; `zai/glm-5.3-flash` stays served by OrcaRouter.
-    rpd: 0
+    # Un-paused 2026-12-03 after proving `reasoning_effort: low` cuts BeatAPI GLM calls well
+    # below the ~125 s edge cutoff (6-meeting/30-ch bundle: 524 at 125.34 s default vs 26.31 s
+    # with low). Previously stood down 2026-11-11 (review/58 WP3a) for 721 x HTTP 524 timeouts.
+    reasoning_controls:
+      low:
+        reasoning_effort: low
     concurrency: 1
     free: true
     input_per_token: 0.0
@@ -1589,12 +1589,12 @@ routes:
     output_context_limit: 16384
     account_id: primary
     rpm: 1
-    # STOOD DOWN 2026-11-11 (review/58 WP3a): `rpd: 0` is the paused-route convention. 721 x HTTP
-    # 524 over 2026-11-04..11 on both BeatAPI accounts: BeatAPI's edge ends a non-streaming call
-    # at about 125 s and streaming is disabled for Worker CPU, so a call needing longer cannot
-    # succeed (264k slot-seconds). Restore (delete this line) only if BeatAPI raises the edge
-    # limit or the Worker streams this route; `zai/glm-5.3-flash` stays served by OrcaRouter.
-    rpd: 0
+    # Un-paused 2026-12-03 after proving `reasoning_effort: low` cuts BeatAPI GLM calls well
+    # below the ~125 s edge cutoff (6-meeting/30-ch bundle: 524 at 125.34 s default vs 26.31 s
+    # with low). Previously stood down 2026-11-11 (review/58 WP3a) for 721 x HTTP 524 timeouts.
+    reasoning_controls:
+      low:
+        reasoning_effort: low
     concurrency: 1
     free: true
     input_per_token: 0.0

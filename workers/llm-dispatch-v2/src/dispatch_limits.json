@@ -2530,7 +2530,7 @@
       "input_token_ratio": null,
       "account_id": "primary",
       "rpm": 1,
-      "rpd": 0,
+      "rpd": null,
       "tpd": null,
       "tpm": null,
       "concurrency": 1,
@@ -2561,7 +2561,11 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        }
+      }
     },
     "beatapi_jev_1_13_free": {
       "route_id": "beatapi_jev_1_13_free",
@@ -2626,7 +2630,7 @@
       "input_token_ratio": null,
       "account_id": "primary",
       "rpm": 1,
-      "rpd": 0,
+      "rpd": null,
       "tpd": null,
       "tpm": null,
       "concurrency": 1,
@@ -2657,7 +2661,11 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        }
+      }
     },
     "beatapi_minimax_m3_1_flash_free": {
       "route_id": "beatapi_minimax_m3_1_flash_free",
