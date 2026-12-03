@@ -3579,8 +3579,102 @@ test("a job that can move to another model keeps the upstream output-limit budge
     backup_after_attempts: 3,
   };
   assert.equal(await completeOutputBudgetCut(withBackup, 1), "queued");
-  // No allowed_models: any model is eligible.
-  assert.equal(await completeOutputBudgetCut({}, 1), "queued");
+  // No allowed_models: zero routes are eligible, so failing prevents stranding.
+  assert.equal(await completeOutputBudgetCut({}, 1), "failed");
+});
+
+test("output_budget_exhausted excludes the cut-off route and fails once no route remains", async () => {
+  const catalog = {
+    routes_by_id: {
+      nvidia_glm: {
+        route_id: "nvidia_glm",
+        model: "zai/glm-5.3-flash",
+        provider: "nvidia",
+        input_context_limit: 501688,
+        output_context_limit: 4096,
+        rpm: 1,
+        concurrency: 1,
+        free: true,
+      },
+      orcarouter_glm: {
+        route_id: "orcarouter_glm",
+        model: "zai/glm-5.3-flash",
+        provider: "orcarouter",
+        input_context_limit: 1000000,
+        output_context_limit: 131072,
+        rpm: 10,
+        rpd: 800,
+        concurrency: 2,
+        free: true,
+      },
+    },
+    model_routes_map: {
+      "zai/glm-5.3-flash": ["nvidia_glm", "orcarouter_glm"],
+    },
+    model_aliases: {},
+    route_model_aliases: {},
+  };
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const now = Date.now();
+  await coordinator.enqueueBatch([{
+    id: "j-glm-cut",
+    idempotency_key: "idem-glm-cut",
+    request_digest: "digest-glm-cut",
+    policy_json: JSON.stringify({ allowed_models: ["zai/glm-5.3-flash"], allow_paid: false }),
+    prompt_family: "chapter_title_window",
+    input_token_estimate: 5000,
+    max_output_token_estimate: 4096,
+    payload_key: "payloads/j-glm-cut/request.json",
+  }]);
+
+  const first = await coordinator.claimDispatchWindow(now, 10);
+  assert.equal(first.jobs.length, 1);
+  assert.equal(first.jobs[0].route_id, "nvidia_glm");
+
+  await coordinator.completeBatch(first.bundle_id, first.execution_token, [{
+    job_id: "j-glm-cut",
+    lease_token: first.jobs[0].lease_token,
+    attempt_id: "att-glm-1",
+    planned_at: first.jobs[0].not_before_at,
+    actual_start_at: now,
+    actual_end_at: now + 500,
+    outcome: "retryable_error",
+    provider_status_code: 200,
+    failure_class: "output_budget_exhausted",
+    requested_max_tokens: 4096,
+    observed_output_tokens: 4096,
+  }]);
+
+  const afterFirst = [...sql.exec(
+    "SELECT state, transient_retry_count, size_excluded_routes FROM jobs WHERE id = 'j-glm-cut'"
+  )][0];
+  assert.equal(afterFirst.state, "queued");
+  assert.equal(afterFirst.transient_retry_count, 0);
+  assert.deepEqual(JSON.parse(afterFirst.size_excluded_routes), ["nvidia_glm"]);
+
+  const second = await coordinator.claimDispatchWindow(now + 1000, 10);
+  assert.equal(second.jobs.length, 1);
+  assert.equal(second.jobs[0].route_id, "orcarouter_glm");
+
+  await coordinator.completeBatch(second.bundle_id, second.execution_token, [{
+    job_id: "j-glm-cut",
+    lease_token: second.jobs[0].lease_token,
+    attempt_id: "att-glm-2",
+    planned_at: second.jobs[0].not_before_at,
+    actual_start_at: now + 1000,
+    actual_end_at: now + 1500,
+    outcome: "retryable_error",
+    provider_status_code: 200,
+    failure_class: "output_budget_exhausted",
+    requested_max_tokens: 16384,
+    observed_output_tokens: 16384,
+  }]);
+
+  const afterSecond = [...sql.exec(
+    "SELECT state, terminal_reason FROM jobs WHERE id = 'j-glm-cut'"
+  )][0];
+  assert.equal(afterSecond.state, "failed");
+  assert.equal(afterSecond.terminal_reason, "provider_output_budget_exhausted");
 });
 
 test("usage_today keeps a retired job's lane and leaves unmeasured calls out of the percentiles", async () => {
