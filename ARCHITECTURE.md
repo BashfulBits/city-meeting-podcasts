@@ -2559,7 +2559,11 @@ with a GitHub schedule fallback. A rejection for grounding alone also records, i
 Title Case rule would decide (review/62 §14.20; `failures[cid][i].grounding`); served titles never
 use it. After each run the workflow's `grounding-issue` job keeps one rolling GitHub issue with the
 counts, examples and a recommendation (`citypods/chapter_title_grounding.py`); the title job
-itself keeps read-only permissions. Serving is behind the
+itself keeps read-only permissions. Behind `provider_chapter_titles_bundle_meetings` (default
+off, review/62 §14.21) the stage packs several meetings' new jobs for one model into one request
+(`build_bundle_job`, at most 30 chapters and 40,000 prompt characters, a meeting once per bundle);
+chapter ids are namespaced `uid|chapter_id`, each member's pending entry carries the shared recipe
+with `bundle: true`, and a stored bundle answer is applied without a rebuild. Serving is behind the
 same `reference_chapter_overlays_enabled` flag, and a validated standard title takes precedence
 over the reference overlay. The M4A embeds provider titles only.
 

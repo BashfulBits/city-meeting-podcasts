@@ -1806,3 +1806,53 @@ model and rejected word, up to ten accepted and five still-rejected examples, an
 Model and agenda text is rendered only inside code spans, so it cannot format the issue or mention
 anyone. Enabling the rule is a later change: pass `title_case_lenient=True` in `window_failures`.
 
+
+### 14.21 Several meetings in one call (2026-12-03)
+
+**Problem.** The lane sends one job per meeting (up to 10 chapters). Most meetings are short, so a
+backlog of 1,500 meetings is 1,500 Worker jobs, queue slots and requests, each with its own
+Durable Object work. The window prompt already makes every chapter block self-contained (provider
+title, neighbours, its own item text), so a request can carry more than one meeting.
+
+**Design.** `build_bundle_messages` (`citypods/chapter_title_window.py`) puts one section per
+meeting in a single user message under the unchanged window system prompt, with a note that states
+the meeting and chapter counts and asks for exactly that many answers, one per id. Chapter ids are
+namespaced `uid|chapter_id`; `unbundle_answers` returns each meeting its own. Every answer is still
+checked by `window_failures` against **its own chapter's window**, so a title that borrowed words
+from another meeting fails as `ungrounded` like any other. `pack_bundles` packs whole meetings, in
+order, up to 30 chapters and 40,000 prompt characters; a meeting never splits and a bundle of one is
+the job it was.
+
+In the stage (`provider_chapter_titles_bundle_meetings`, default off) only *new* jobs of one model
+are packed, at most one group per meeting per bundle, within one city. Each member's pending entry
+holds the bundle's recipe and `bundle: true`. A later run follows the queued handle by that recipe;
+when the answer is stored, each meeting applies its own part with no rebuild (a meeting cannot
+rebuild a job that names other meetings). A record the registry lost is dropped and its chapters
+are asked again. A failed or unparseable bundle fails each member's chapters for that model, and
+a chapter the model left out is `missing` and goes to the next model, as before.
+
+**Evaluation** (GLM 5.3 flash, low reasoning, window-v1, the same route as the single-meeting
+runs; one run each, so differences under about 0.05 are noise):
+
+| Split | Mode | Calls | Chapters | Valid | Clean | App rubric |
+|---|---|---|---|---|---|---|
+| test | one call per meeting | 13 | 75 | 1.000 | 1.000 | 4.747 |
+| test | bundled, up to 30, count note | 3 | 75 | 1.000 | 0.987 | 4.787 |
+| dev | one call per meeting | 22 | 148 | 1.000 | 0.993 | 4.777 |
+| dev | bundled, up to 30, **no** count note | 5 | 148 | 1.000 | 0.986 | 4.723 |
+
+Calls fell 4.3x on test and 4.4x on dev. The test split (sealed until this round) did not get worse
+(4.747 to 4.787; one more short title over 45 characters, which falls back to the provider title,
+and no ungrounded or missing answers). The dev run without the count note is 0.054 lower on the
+rubric, within the run-to-run range seen between prompt-identical reruns.
+
+**The failure mode found.** In the first test run, before the note, a 20-chapter bundle came back
+with 10 answers: the model stopped early. The note (counts, "exactly N entries") removed it on the
+test split (75 of 75 answered). A re-run of dev with the note stalled on the free OrcaRouter route
+(800-second timeouts) and was stopped, so **dev with the note is not measured**; the flag stays off
+until a production day with the note is read (omissions show as `rejected:missing` in the stage's
+quality counts, bundles as `bundled-jobs` and `bundled-meetings`).
+
+**Not changed.** One run per model per bundle, so Nemotron and MiniMax see the same bundles when
+asked about the chapters GLM failed. The 30-chapter bound was chosen from three measured sizes of
+call (20, 26 and 29 chapters answered fully with the note on test); it is a constant.

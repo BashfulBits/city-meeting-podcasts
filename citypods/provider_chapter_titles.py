@@ -632,6 +632,97 @@ def build_title_job(
     )
 
 
+BUNDLE_PROMPT_VERSION = "window-v1-bundle"
+
+
+def bundle_chapter_id(uid: str, cid: str) -> str:
+    """A chapter id unique across the meetings of one bundled call."""
+    return f"{uid}|{cid}"
+
+
+def unbundle_answers(answers: Mapping[str, Mapping[str, Any]], uid: str) -> dict[str, dict]:
+    """One meeting's answers, under their own chapter ids, from a bundled call's flat answer."""
+    prefix = f"{uid}|"
+    return {
+        cid[len(prefix) :]: dict(answer)
+        for cid, answer in answers.items()
+        if isinstance(cid, str) and cid.startswith(prefix)
+    }
+
+
+def bundle_prompt_chars(member: Mapping[str, Any]) -> int:
+    """Size of one meeting's section of a bundled prompt, for packing."""
+    from citypods.chapter_title_window import meeting_block
+
+    return len(
+        meeting_block(
+            body=member["body"],
+            published=member["published"],
+            agenda_text=member["agenda_text"],
+            chapters=member["chapters"],
+            rows=member["rows"],
+        )
+    )
+
+
+def build_bundle_job(members: Sequence[Mapping[str, Any]], *, model: str):
+    """One request, pinned to ``model``, titling several meetings' chapters (review/62 §14.21).
+
+    A member is ``uid``, ``body``, ``published``, ``agenda_text``, ``agenda_source_hash``,
+    ``chapters`` and ``rows`` (chapter id, index) as for ``build_title_job``. The recipe covers
+    every member's exact chapter text, so any member's change makes a new bundle rather than
+    reusing a stale answer.
+    """
+    from citypods.chapter_artifacts import recipe_hash
+    from citypods.chapter_title_window import CONTRACT as WINDOW_CONTRACT
+    from citypods.chapter_title_window import build_bundle_messages
+    from citypods.chapter_title_window import ensure_contract as ensure_window_contract
+    from citypods.compute.base import InferenceJob
+    from citypods.compute.llm import TASK_VERSIONS
+    from citypods.compute.llm_policy import LLMRequestPolicy
+
+    ensure_window_contract()
+    messages = build_bundle_messages(
+        [
+            {
+                "body": m["body"],
+                "published": m["published"],
+                "agenda_text": m["agenda_text"],
+                "chapters": m["chapters"],
+                "rows": [(bundle_chapter_id(m["uid"], cid), index) for cid, index in m["rows"]],
+            }
+            for m in members
+        ]
+    )
+    total = sum(len(m["rows"]) for m in members)
+    members_key = hashlib.sha256(
+        json.dumps([[m["uid"], m["agenda_source_hash"]] for m in members]).encode()
+    ).hexdigest()
+    recipe = recipe_hash(
+        task=TASK,
+        task_version=TASK_VERSIONS[TASK],
+        episode_uid=f"bundle:{members[0]['uid']}",
+        source_hash=members_key,
+        model=model,
+        prompt_version=BUNDLE_PROMPT_VERSION,
+        pipeline_version=PIPELINE_VERSION,
+        messages_hash=hashlib.sha256(json.dumps(messages).encode()).hexdigest(),
+    )
+    return InferenceJob(
+        task=TASK,
+        recipe_hash=recipe,
+        inputs={
+            "messages": messages,
+            "structured_output": WINDOW_CONTRACT,
+            "max_tokens": OUTPUT_TOKENS_PER_CHAPTER * total + OUTPUT_TOKENS_PER_CHAPTER,
+            "max_tokens_mode": "route_max",
+            "llm_policy": LLMRequestPolicy(
+                allowed_models=(model,), purpose=PURPOSE, queue_only=True
+            ),
+        },
+    )
+
+
 def parse_answers(output: Any) -> dict[str, dict]:
     """Per-chapter answers by id. Raises ValueError on an unparseable reply."""
     from citypods.chapter_jobs import _response_content

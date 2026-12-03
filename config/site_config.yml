@@ -28,6 +28,9 @@ generated_chapters_enabled: false
 # chapter title check in podcast apps (review/62 §9). On since 2026-12-02 (review/62 §13.5 step
 # (b)): titles are generated and stored, served nowhere until those flags are on.
 provider_chapter_titles_enabled: true
+# review/62 §14.21: pack several meetings' new title jobs into one request (about 4x fewer jobs on
+# the eval set) instead of one job per meeting. Default off until the first production day is read.
+provider_chapter_titles_bundle_meetings: false
 # review/62 §13.5 (GH#2859): the one chapter renderer. When true, the audio lane transcodes each
 # episode whose title lane has FINISHED to an MP3 with ID3 chapters (C4 layout); a chapter every
 # model failed uses its provider title, title-cased and cut to 45 chars (review/62 §14.19).

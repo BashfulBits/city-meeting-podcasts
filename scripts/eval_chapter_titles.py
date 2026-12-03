@@ -767,6 +767,7 @@ def run_variant(
     only_ids: set[str] | None = None,
     tag: str = "",
     prompt_version: str = PROMPT_VERSION,
+    bundle_chapters: int = 0,
 ) -> dict:
     """Variants b/c/d/e for one model over one split (dev until the design is fixed).
 
@@ -808,21 +809,67 @@ def run_variant(
         jobs = list(units.values())
     else:
         jobs = [[r] for r in rows]
+    if bundle_chapters:
+        if variant != "w":
+            raise SystemExit("--bundle-chapters needs variant w")
+        from citypods.chapter_title_window import (
+            BUNDLE_MAX_CHARS,
+            meeting_block,
+            pack_bundles,
+        )
+
+        def _chars(unit: list[dict]) -> int:
+            uid = unit[0]["uid"]
+            return len(
+                meeting_block(
+                    body=unit[0]["body"],
+                    published=agendas[uid].get("published", ""),
+                    agenda_text=agendas[uid]["agenda_text"],
+                    chapters=episodes[uid],
+                    rows=[(r["id"], r["chapter_index"]) for r in unit],
+                )
+            )
+
+        packed = pack_bundles(
+            [(len(u), _chars(u)) for u in jobs],
+            max_chapters=bundle_chapters,
+            max_chars=BUNDLE_MAX_CHARS,
+        )
+        jobs = [[r for i in group for r in jobs[i]] for group in packed]
     if limit:
         jobs = jobs[:limit]
 
     def one(unit: list[dict]) -> dict:
         uid = unit[0]["uid"]
         episode = {**agendas[uid], "body": unit[0]["body"]}
-        messages = build_messages(
-            variant,
-            episode,
-            episodes[uid],
-            unit,
-            backups.get(unit[0]["id"]),
-            backups,
-            prompt_version,
-        )
+        if bundle_chapters:
+            from citypods.chapter_title_window import build_bundle_messages
+
+            by_uid: dict[str, list[dict]] = {}
+            for r in unit:
+                by_uid.setdefault(r["uid"], []).append(r)
+            messages = build_bundle_messages(
+                [
+                    {
+                        "body": rs[0]["body"],
+                        "published": agendas[u].get("published", ""),
+                        "agenda_text": agendas[u]["agenda_text"],
+                        "chapters": episodes[u],
+                        "rows": [(r["id"], r["chapter_index"]) for r in rs],
+                    }
+                    for u, rs in by_uid.items()
+                ]
+            )
+        else:
+            messages = build_messages(
+                variant,
+                episode,
+                episodes[uid],
+                unit,
+                backups.get(unit[0]["id"]),
+                backups,
+                prompt_version,
+            )
         budget = 600 if variant in {"b", "c"} else 400 * len(unit) + 400
         # Never ask for more output than the direct route can return (Step 5: 4,080); a budget
         # over the limit is refused locally and would be miscounted as a route failure.
@@ -1913,6 +1960,13 @@ def main(argv: list[str] | None = None) -> int:
     ru.add_argument(
         "--tag", default="", help="prefix for the checkpoint and result file (e.g. repeat-)"
     )
+    ru.add_argument(
+        "--bundle-chapters",
+        type=int,
+        default=0,
+        help="variant w only: pack whole meetings into calls of up to this many chapters "
+        "(review/62 §14.21); 0 = one call per meeting",
+    )
     re_ = sub.add_parser("reuse", help="variant (a) from a stored chapter-agenda run")
     re_.add_argument("--results", type=Path, required=True)
     re_.add_argument("--label", required=True, help="model label inside that results file")
@@ -2010,6 +2064,7 @@ def main(argv: list[str] | None = None) -> int:
                 params,
                 tag=args.tag,
                 prompt_version=prompt,
+                bundle_chapters=args.bundle_chapters,
             )
             stem = args.tag + run_stem(args.variant, model, args.split, prompt)
             out = results_dir / f"{stem}.json"

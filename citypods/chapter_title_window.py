@@ -205,6 +205,77 @@ def build_messages(
     return [{"role": "system", "content": WINDOW_PROMPT}, {"role": "user", "content": user}]
 
 
+# A bundled call carries several meetings' chapters (review/62 §14.21): short meetings otherwise
+# cost one Worker job, queue slot and request each. The bound is on chapters and on prompt
+# characters, whichever is hit first; a meeting never splits across bundles.
+BUNDLE_MAX_CHAPTERS = 30
+BUNDLE_MAX_CHARS = 40_000
+BUNDLE_NOTE = (
+    "{meetings} meetings follow, {chapters} chapters in all. Each chapter belongs to the meeting "
+    "named above it, and its title must use only that chapter's own item text. Answer with "
+    "exactly {chapters} entries, one per chapter id, none left out."
+)
+
+
+def meeting_block(
+    *,
+    body: str,
+    published: str,
+    agenda_text: str,
+    chapters: Sequence[Mapping[str, Any]],
+    rows: Sequence[tuple[str, int]],
+) -> str:
+    """One meeting's section of a prompt: its header and a block per chapter."""
+    windows = chapter_windows(agenda_text, chapters)
+    head = f"Meeting: {body or ''} ({(published or '')[:10]})"
+    blocks = "\n\n".join(
+        chapter_block(cid, chapters, index, window_text(agenda_text, windows[index]))
+        for cid, index in rows
+    )
+    return f"{head}\n\nCHAPTERS:\n{blocks}"
+
+
+def build_bundle_messages(meetings: Sequence[Mapping[str, Any]]) -> list[dict]:
+    """Messages for one call that titles chapters of several meetings.
+
+    Each meeting is a mapping with ``body``, ``published``, ``agenda_text``, ``chapters`` and
+    ``rows`` (as for ``build_messages``). Chapter ids must be unique across the bundle: the answer
+    is one flat list. The system prompt is the single-meeting one, unchanged.
+    """
+    sections = [meeting_block(**dict(m)) for m in meetings]
+    note = BUNDLE_NOTE.format(
+        meetings=len(sections), chapters=sum(len(m["rows"]) for m in meetings)
+    )
+    user = f"{note}\n\n" + "\n\n=====\n\n".join(sections)
+    return [{"role": "system", "content": WINDOW_PROMPT}, {"role": "user", "content": user}]
+
+
+def pack_bundles(
+    sizes: Sequence[tuple[int, int]],
+    *,
+    max_chapters: int = BUNDLE_MAX_CHAPTERS,
+    max_chars: int = BUNDLE_MAX_CHARS,
+) -> list[list[int]]:
+    """Greedy, order-preserving packing of meetings into bundles.
+
+    ``sizes`` is one ``(chapter_count, prompt_chars)`` per meeting; the result lists meeting
+    indices per bundle. A meeting over either bound alone is its own bundle.
+    """
+    bundles: list[list[int]] = []
+    current: list[int] = []
+    chapters = chars = 0
+    for i, (n, c) in enumerate(sizes):
+        if current and (chapters + n > max_chapters or chars + c > max_chars):
+            bundles.append(current)
+            current, chapters, chars = [], 0, 0
+        current.append(i)
+        chapters += n
+        chars += c
+    if current:
+        bundles.append(current)
+    return bundles
+
+
 def ensure_contract(name: str = CONTRACT):
     from pydantic import BaseModel, ConfigDict, Field
 

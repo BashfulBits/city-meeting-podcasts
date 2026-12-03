@@ -53,6 +53,8 @@ PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.p
 PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant w --model zai/glm-5.3-flash --route orcarouter_zai_glm_5_3_flash_free --request-param reasoning_effort='"low"' --prompt window-v1 --tag orcarouter-
 # Other models on the window prompt (review/62 §14.16), e.g. MiniMax M3.1 flash on its NVIDIA route
 PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant w --model minimaxai/minimax-m3.1-flash --prompt window-v1 --workers 1
+# Several meetings per call (review/62 §14.21): whole meetings packed up to N chapters
+PYTHONPATH=$PWD /usr/local/bin/citypods-env python scripts/eval_chapter_titles.py run --variant w --model zai/glm-5.3-flash --route orcarouter_zai_glm_5_3_flash_free --request-param reasoning_effort='"low"' --prompt window-v1 --tag bundle30-n-orcarouter- --bundle-chapters 30 --split test
 # The window-first lane chain (review/62 §14.15)
 python scripts/eval_chapter_titles.py rubric-chain GLM-W.json NEMOTRON-W.json
 # The four-tier chain (a meeting-level abstention goes straight to the window tier)

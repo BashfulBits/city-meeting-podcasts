@@ -755,3 +755,125 @@ def test_fallback_short_title_is_title_cased_and_clipped_to_45():
     )
     assert long == "Discussion and Action on the Purchase of Two\u2026" and len(long) == 45
     assert len(pct.fallback_short_title("x" * 45)) == 45
+
+
+# --- bundled meetings (review/62 §14.21) --------------------------------------------------------
+
+
+def _two_meetings(tmp_path):
+    return [_episode("ep-1"), _episode("ep-2")], _storage(tmp_path)
+
+
+def test_flag_off_sends_one_job_per_meeting(tmp_path, monkeypatch, chain):
+    eps, storage = _two_meetings(tmp_path)
+    _stats, fake = _run(monkeypatch, storage, eps, {"model-a": _answers(lambda t: RIGHT[t])})
+    assert len(fake.calls) == 2
+
+
+def test_bundling_sends_several_meetings_in_one_job(tmp_path, monkeypatch, chain):
+    eps, storage = _two_meetings(tmp_path)
+    stats, fake = _run(
+        monkeypatch,
+        storage,
+        eps,
+        {"model-a": _answers(lambda t: RIGHT[t])},
+        chapter_titles_bundle_meetings=True,
+    )
+    assert len(fake.calls) == 1
+    model, sent = fake.calls[0]
+    assert model == "model-a"
+    assert {i.split("|")[0] for i in sent} == {"ep-1", "ep-2"}
+    assert len(sent) == len(_ids(eps[0])) + len(_ids(eps[1]))
+    for ep in eps:
+        state = ep.provider_chapter_titles
+        assert state["status"] == "completed" and set(state["titles"]) == set(_ids(ep))
+        assert {t["recipe"] for t in state["titles"].values()} == {
+            next(iter(eps[0].provider_chapter_titles["titles"].values()))["recipe"]
+        }
+    assert stats.quality_counts["bundled-jobs"] == 1
+    assert stats.quality_counts["bundled-meetings"] == 2
+
+
+def test_a_meeting_alone_is_not_bundled(tmp_path, monkeypatch, chain):
+    ep = _episode()
+    _stats, fake = _run(
+        monkeypatch,
+        _storage(tmp_path),
+        [ep],
+        {"model-a": _answers(lambda t: RIGHT[t])},
+        chapter_titles_bundle_meetings=True,
+    )
+    assert fake.calls == [("model-a", _ids(ep))]
+
+
+def test_a_chapter_a_bundle_leaves_out_goes_to_the_next_model(tmp_path, monkeypatch, chain):
+    eps, storage = _two_meetings(tmp_path)
+    answers = {
+        # model-a drops Item 4 everywhere; model-b answers whatever it is asked.
+        "model-a": _answers(lambda t: None if t == "Item 4" else RIGHT[t]),
+        "model-b": _answers(lambda t: RIGHT[t]),
+    }
+    _run(monkeypatch, storage, eps, answers, chapter_titles_bundle_meetings=True)
+    for ep in eps:
+        ids = _ids(ep)
+        state = ep.provider_chapter_titles
+        assert ids[2] not in state["titles"] and state["failures"][ids[2]][0]["reasons"] == [
+            "missing"
+        ]
+    _stats, fake = _run(monkeypatch, storage, eps, answers, chapter_titles_bundle_meetings=True)
+    assert [m for m, _ in fake.calls] == ["model-b"]
+    assert all(ep.provider_chapter_titles["status"] == "completed" for ep in eps)
+
+
+def test_a_queued_bundle_is_followed_then_applied_from_its_stored_answer(
+    tmp_path, monkeypatch, chain
+):
+    eps, storage = _two_meetings(tmp_path)
+
+    def queued(ids_, titles, job):
+        return JobHandle(task=job.task, recipe_hash=job.recipe_hash, backend="v2", ref="job-1")
+
+    _run(monkeypatch, storage, eps, {"model-a": queued}, chapter_titles_bundle_meetings=True)
+    recipes = {p["recipe"] for ep in eps for p in ep.provider_chapter_titles["pending"]}
+    assert len(recipes) == 1 and all(
+        p["bundle"] for ep in eps for p in ep.provider_chapter_titles["pending"]
+    )
+    (recipe,) = recipes
+
+    # Still queued: nothing is sent and both meetings keep waiting on the one job.
+    handle = JobHandle(task="agenda-item-extract", recipe_hash=recipe, backend="v2", ref="job-1")
+    monkeypatch.setattr("citypods.compute.llm_deferred.look_up_deferred", lambda *_a: handle)
+    _stats, fake = _run(monkeypatch, storage, eps, {}, chapter_titles_bundle_meetings=True)
+    assert fake.calls == []
+    assert all(ep.provider_chapter_titles["status"] == "pending" for ep in eps)
+
+    # Completed: the stored answer is applied to each meeting with no new request.
+    ids_all = [f"{ep.uid}|{cid}" for ep in eps for cid in _ids(ep)]
+    titles_all = [ch["title"] for _ in eps for ch in CHAPTERS]
+    done = _answers(lambda t: RIGHT[t])(ids_all, titles_all, handle)
+    monkeypatch.setattr("citypods.compute.llm_deferred.look_up_deferred", lambda *_a: done)
+    _stats, fake = _run(monkeypatch, storage, eps, {}, chapter_titles_bundle_meetings=True)
+    assert fake.calls == []
+    for ep in eps:
+        state = ep.provider_chapter_titles
+        assert state["pending"] == [] and state["status"] == "completed"
+        assert set(state["titles"]) == set(_ids(ep))
+
+
+def test_a_bundle_whose_record_is_gone_is_asked_again(tmp_path, monkeypatch, chain):
+    eps, storage = _two_meetings(tmp_path)
+
+    def queued(ids_, titles, job):
+        return JobHandle(task=job.task, recipe_hash=job.recipe_hash, backend="v2", ref="job-1")
+
+    _run(monkeypatch, storage, eps, {"model-a": queued}, chapter_titles_bundle_meetings=True)
+    # The registry lost the record (chain fixture: look_up_deferred returns None).
+    _stats, fake = _run(
+        monkeypatch,
+        storage,
+        eps,
+        {"model-a": _answers(lambda t: RIGHT[t])},
+        chapter_titles_bundle_meetings=True,
+    )
+    assert len(fake.calls) == 1 and len(fake.calls[0][1]) == sum(len(_ids(e)) for e in eps)
+    assert all(ep.provider_chapter_titles["status"] == "completed" for ep in eps)
