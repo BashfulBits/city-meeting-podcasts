@@ -4,12 +4,12 @@ The meeting-level stages (variant d) ask a model to find each chapter's agenda l
 title it. Almost every chapter they cannot finish fails on the finding and quoting, not on the
 title. This tier removes that part of the task:
 
-1. **Deterministic window.** For each chapter, the locator (``locate_expected``) picks the agenda
-   anchor from the provider title. An ambiguous anchor is resolved by the neighbouring chapters:
-   the one candidate between the previous chapter's anchor and the next chapter's. The window is
-   the item's own text, from the anchor up to the next agenda item marker, never past the next
-   chapter's anchor, capped in lines and characters. A bare heading ("EXECUTIVE SESSION") also
-   takes the lines under it, up to that same bound.
+1. **Deterministic window.** For each chapter, the locator (``locate_chapter``: a generated
+   chapter's evidence line, else its title) picks the agenda anchor. An ambiguous anchor is
+   resolved by the neighbouring chapters: the one candidate between the previous chapter's anchor
+   and the next chapter's. The window is the item's own text, from the anchor up to the next
+   agenda item marker, never past the next chapter's anchor, capped in lines and characters. A
+   bare heading ("EXECUTIVE SESSION") also takes the lines under it, up to that same bound.
 2. **Title only.** The model receives the provider title and that text (or, when the agenda has
    no such item, the provider title alone) and returns two titles. It matches nothing, so it
    cannot pick a wrong item: the item is whatever the window says.
@@ -37,7 +37,7 @@ from citypods.provider_chapter_titles import (
     STANDARD_FLAG,
     _norm,
     clean_title,
-    locate_expected,
+    locate_chapter,
 )
 
 WINDOW_PROMPT_VERSION = "window-v1"
@@ -137,7 +137,7 @@ def chapter_windows(
     ``chapters`` is the meeting's served chapter list, in order (``title`` per chapter).
     """
     lines = agenda_text.splitlines()
-    found = [locate_expected(clean_title(c["title"]), agenda_text) for c in chapters]
+    found = [locate_chapter(c, agenda_text) for c in chapters]
     anchors: list[int | None] = [f["anchor"] if f["status"] == "located" else None for f in found]
     # Ambiguous anchors: keep the one candidate between the neighbouring chapters' anchors.
     for i, f in enumerate(found):

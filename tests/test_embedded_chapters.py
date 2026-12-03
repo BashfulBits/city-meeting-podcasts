@@ -223,6 +223,28 @@ def test_gate_generated_chapters_wait_for_the_agenda_and_reset_on_change():
     assert ec.title_gate(ep) == ec.TitleGate(ec.GATE_PENDING, "reset")
 
 
+PART_MARKERS = [
+    {"start": 0.0, "end": 3000.0, "title": "Dallas Park Board (Part 1 of 2)"},
+    {"start": 3000.0, "end": 6000.0, "title": "Dallas Park Board (Part 2 of 2)"},
+]
+
+
+def test_concat_part_markers_are_not_agenda_chapters():
+    """Served-only "(Part 1 of 2)" markers name no agenda item: the lane never titles them."""
+    from citypods.stages import episode_needs_chapter_titles
+
+    ep = _episode()
+    ep.source_chapters = []
+    ep.chapters = [dict(ch) for ch in PART_MARKERS]
+    assert ec.title_gate(ep).status == ec.GATE_NOT_APPLICABLE
+    assert not episode_needs_chapter_titles(ep)
+    # With generated chapters alongside, those stand in for the markers.
+    ep.generated_chapters = [dict(ch) for ch in GENERATED]
+    chapters, _ids = _chapter_title_rows(ep)
+    assert [c["title"] for c in chapters] == [c["title"] for c in GENERATED]
+    assert ec.title_gate(ep) == ec.TitleGate(ec.GATE_PENDING, "not-started")
+
+
 def test_provider_chapters_win_over_generated_ones():
     ep = _episode()
     ep.generated_chapters = [dict(ch) for ch in GENERATED]

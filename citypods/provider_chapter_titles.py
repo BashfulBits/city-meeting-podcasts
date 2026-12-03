@@ -322,6 +322,56 @@ def locate_expected(title: str, agenda_text: str) -> dict[str, Any]:
     return {"status": "located", "anchor": candidates[0]}
 
 
+def locate_evidence(evidence_text: str, agenda_text: str) -> dict[str, Any] | None:
+    """The agenda line a generated chapter was placed on, from its stored ``evidence_text``.
+
+    A generated chapter keeps the agenda text its locator quoted, which names the line exactly;
+    the title is only a paraphrase of it ("Adjourn" for "XII. Adjourn"). ``None`` when the quote
+    is missing, too short to mean anything, or matches no line, so the caller falls back to the
+    title. Several matching lines are narrowed by the quote's following lines, then reported
+    ``ambiguous`` for the neighbour rule in ``chapter_windows``.
+    """
+    quoted = [_norm(line) for line in str(evidence_text or "").splitlines()]
+    quoted = [line for line in quoted if line]
+    if not quoted or len(quoted[0]) < 6:
+        return None
+    lines = agenda_text.splitlines()
+    normed = [_norm(line) for line in lines]
+    bare = [_norm(_STRIP_MARKER.sub("", line)) for line in lines]
+    head = quoted[0]
+
+    def matches(line: str) -> bool:
+        return bool(line) and (line.startswith(head) or (len(line) >= 6 and head.startswith(line)))
+
+    candidates = [
+        i for i in range(1, len(lines) + 1) if matches(normed[i - 1]) or matches(bare[i - 1])
+    ]
+    if len(candidates) > 1 and len(quoted) > 1:
+        want = " ".join(quoted)[:80]
+        narrowed = [
+            c
+            for c in candidates
+            if " ".join(n for n in normed[c - 1 : c + len(quoted)] if n).startswith(want[:60])
+        ]
+        candidates = narrowed or candidates
+    if not candidates:
+        return None
+    if len(candidates) > 1:
+        return {"status": "ambiguous", "candidates": candidates}
+    return {"status": "located", "anchor": candidates[0]}
+
+
+def locate_chapter(chapter: Mapping[str, Any], agenda_text: str) -> dict[str, Any]:
+    """Where one chapter sits in the agenda: its stored evidence line, else its title.
+
+    Provider chapters carry no evidence, so they are located by title exactly as before.
+    """
+    found = locate_evidence(str(chapter.get("evidence_text") or ""), agenda_text)
+    if found is not None:
+        return found
+    return locate_expected(clean_title(str(chapter.get("title") or "")), agenda_text)
+
+
 # ---------------------------------------------------------------------------------------------
 # Prompt
 # ---------------------------------------------------------------------------------------------

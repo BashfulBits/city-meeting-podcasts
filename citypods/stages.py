@@ -10037,6 +10037,13 @@ class AgendaChapterCandidatesStage(LLMProducerStage):
         return stats
 
 
+_PART_MARKER = re.compile(r"\(Part \d+ of \d+\)\s*$")
+
+
+def _are_part_markers(chapters: Sequence[Mapping[str, Any]]) -> bool:
+    return all(_PART_MARKER.search(str(ch.get("title") or "")) for ch in chapters)
+
+
 def _chapter_title_rows(ep: Episode) -> tuple[list[dict], list[str]]:
     """The served chapters a title state is keyed to, and their ``chapter_id`` values.
 
@@ -10048,6 +10055,12 @@ def _chapter_title_rows(ep: Episode) -> tuple[list[dict], list[str]]:
     from citypods.tags import chapter_id
 
     chapters = episode_public_chapters(ep, include_generated=True, with_source_index=True)
+    if not ep.source_chapters and chapters and _are_part_markers(chapters):
+        # A concatenated meeting's served-only "(Part 1 of 2)" markers name no agenda item, so
+        # the agenda lane never titles them: generated chapters, if any, stand in their place.
+        chapters = episode_public_chapters(
+            dataclasses.replace(ep, chapters=[]), include_generated=True, with_source_index=True
+        )
     return chapters, [chapter_id(ep, ch, index) for index, ch in enumerate(chapters)]
 
 
@@ -10113,7 +10126,9 @@ def _chapter_titles_open(state: Mapping[str, Any], ids: Sequence[str], chain) ->
 
 def has_titleable_chapters(ep: Episode) -> bool:
     """Any chapter source the title lane covers: provider, served, or our generated chapters."""
-    return bool(ep.source_chapters or ep.chapters or ep.generated_chapters)
+    if ep.source_chapters or ep.generated_chapters:
+        return True
+    return bool(ep.chapters) and not _are_part_markers(ep.chapters)
 
 
 def episode_needs_chapter_titles(ep: Episode) -> bool:

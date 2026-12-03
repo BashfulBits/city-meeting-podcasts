@@ -1065,34 +1065,53 @@ square, opaque art of 1400 x 1400 px, progressive JPEG at quality 85 (lowered on
 
 Maintainer decision, 2026-12-03, amending §13.5's scope. The goal of the chaptering work is an
 LLM short title on every chaptered episode, whoever made the chapters, and an MP3 once the lane has
-finished it. §13.5 and §13.6 scoped the lane and the gate to `source_chapters`, which left out the
-episodes whose chapters we generated. A read of production state on 2026-12-03 (32,312 retained
-episodes) found 14,039 with provider chapters (none finished yet), about 5,400 with served chapters
-of our own, about 2,000 more with stored generated chapters and nothing served, and about 10,800
-with no chapters.
+finished it. §13.5 and §13.6 scoped the lane and the gate to `source_chapters`, which left out
+episodes whose chapters are not provider chapters. A read of production state on 2026-12-03
+(32,312 retained episodes) found 14,039 with provider chapters (none finished yet), 5,475 with
+served-only `chapters` and no `source_chapters`, 3,629 with `generated_chapters`, and about 10,800
+with no chapters. What the 5,475 are matters:
+- about 4,900 are multi-source (concatenated) meetings whose chapters are the provider's, mapped
+  to served time ("Call to Order", "Consent Agenda");
+- about 400 are concat part markers ("Dallas Park Board (Part 1 of 2)"), which name no agenda item;
+- about 150 are single-source episodes the `chapters` stage has not yet stamped.
+Chapters we generated exist on 3,629 episodes: 2,008 have only those, 1,614 also have a published
+set (published chapters win, as in the feeds), and 7 are other mixes.
 
 **Decision.** Of the two options (roll the title rules into chapter generation, or send the
-generated chapters through the title lane), the lane is used: it already has the item-window
+generated chapters through the title lane), the lane is used: it already has item-window
 location, grounding, the 45-character check, the chain, the fallback, reset on any chapter change
 and the status counts, and generation stays a separate stage with its own versions.
 
 **Built.**
 - `_chapter_title_rows` keys a title state to the episode's published chapters: provider chapters,
-  else the stored served chapters, else `generated_chapters` (the view the feeds use with
-  `generated_chapters_enabled`). Provider episodes are unchanged.
+  else the stored served chapters, else `generated_chapters`. A set made only of concat part
+  markers is skipped (generated chapters stand in if present, else the episode is not
+  applicable). Provider episodes are unchanged.
 - `has_titleable_chapters` replaces the `source_chapters` guard in `episode_needs_chapter_titles`,
-  the lane's `work_items` and `title_gate`. `not_applicable` now means no chapters of any source.
-- The lane starts from the generated title in place of the provider title: it is the hint that
-  locates the agenda window, and the §14.19 fallback (title-cased, clipped to 45 characters) when
-  every model fails the chapter.
+  the lane's `work_items` and `title_gate`. `not_applicable` now means no chapters to title.
+- **Location by evidence.** A generated chapter keeps `evidence_text`, the agenda text its locator
+  quoted. `locate_chapter` finds the window from it and falls back to the title (provider chapters
+  have no evidence, so they are located as before). On 270 chapters of 40 random generated
+  episodes, locating by title found the right agenda line for 33% (62% absent, 3% ambiguous, 2%
+  wrong); locating by evidence found it for 89% (10% absent, 1% ambiguous, none wrong).
+- The generated title is the lane's hint when no line is found, and the §14.19 fallback (title-cased,
+  clipped to 45 characters) when every model fails the chapter.
 - `/admin/status` gate counts include these episodes.
 
-**Not decided.** A generated chapter carries `agenda_item_index` and `evidence_text`, the agenda
-line it was located on. Passing them to the window prompt would replace the title-based
-location; it is not done, and the first backfill shows whether title location is enough.
-About 2,000 episodes hold generated chapters that are not in `chapters`; they are titled and
-encoded from `generated_chapters`, though no feed publishes them while
-`generated_chapters_enabled` is false.
+**Time basis, checked.** Generated anchors declare `served` time and carry a transcript hash. For
+314 episodes with both a published and a generated set, the start of each chapter present in both
+differs by a median of 2.2 s (90th percentile 30 s, 93% within 60 s), with no systematic offset,
+so the generated starts are on the served clock. The 2,008 generated-only episodes use the same
+code path but cannot be compared this way.
+
+**`generated_chapters_enabled`.** It has been false since it was added (2026-08-09, "reversible
+served-time chapter overlay"): its comment keeps generated chapters shadow-only "until the frozen
+provider-chapter validation gate passes", and the eval inventory still lists the locator's
+admission bar as not frozen and its test split as spent. The MP3 and sidecar render from
+`episode_public_chapters(include_generated=True)` whatever that flag says, so they publish
+generated chapters once the §13.5 serving flags are on. Turning the flag on additionally publishes
+them in feeds and on pages for the 2,008 generated-only episodes; it is a separate maintainer
+decision and not part of this change.
 
 ## 14. Title quality: length per surface, absolute rubric and `titles-v2` (2026-12-01)
 
