@@ -10171,6 +10171,111 @@ def _is_chapter_title_model_failure(error: Exception) -> bool:
 CHAPTER_TITLES_CHUNK = 200
 
 
+CHAPTER_TITLES_PREFETCH_WORKERS = 8
+CHAPTER_TITLES_PREFETCH_AHEAD = 24
+
+
+class _ChapterTitlesPrefetch:
+    """Reads the next meetings' agendas and pending records on a small thread pool.
+
+    The stage's cost is mostly waiting on storage, one object at a time. This keeps a bounded
+    window of meetings ahead of the loop in flight. It only reads, never writes an episode, and
+    a failed read is left for the loop to repeat itself so errors surface where they did before.
+    Nothing is read once the dispatch cap is spent: those meetings are skipped unread.
+    """
+
+    def __init__(self, ctx: StageContext) -> None:
+        self._ctx = ctx
+        self._pool = ThreadPoolExecutor(
+            max_workers=CHAPTER_TITLES_PREFETCH_WORKERS, thread_name_prefix="chapter-titles-read"
+        )
+        self._futures: dict[str, Future] = {}
+        self._queue: list[Episode] = []
+        self._pos: dict[str, int] = {}
+        self._next = 0
+
+    def start(self, episodes: list[Episode]) -> None:
+        # Reads left over from the previous chunk (a meeting that needed no agenda) are dropped.
+        for future in self._futures.values():
+            future.cancel()
+        self._futures.clear()
+        self._queue = [
+            ep
+            for ep in episodes
+            if (ep.uid or ep.guid)
+            and (ep.links or {}).get("agenda_text_artifact_key")
+            and episode_needs_chapter_titles(ep)
+        ]
+        self._next = 0
+        self._pos = {(ep.uid or ep.guid): i for i, ep in enumerate(self._queue)}
+        self._fill()
+
+    def reached(self, uid: str) -> None:
+        """The loop is at ``uid``: forget reads for meetings it has passed, keep the window full."""
+        here = self._pos.get(uid)
+        if here is not None:
+            for stale in [u for u in self._futures if self._pos[u] < here]:
+                del self._futures[stale]
+        self._fill()
+
+    def _closed(self) -> bool:
+        return self._ctx.chapter_titles_dispatch_exhausted.is_set()
+
+    def _fill(self) -> None:
+        while len(self._futures) < CHAPTER_TITLES_PREFETCH_AHEAD and self._next < len(self._queue):
+            ep = self._queue[self._next]
+            self._next += 1
+            uid = ep.uid or ep.guid
+            if not (ep.provider_chapter_titles or {}).get("pending") and self._closed():
+                continue
+            self._futures[uid] = self._pool.submit(self._read, ep)
+
+    def _read(self, ep: Episode) -> tuple[bytes | None, dict[str, Any]]:
+        from citypods.compute.llm_deferred import look_up_deferred
+
+        storage = self._ctx.storage
+        records: dict[str, Any] = {}
+        for entry in (ep.provider_chapter_titles or {}).get("pending") or []:
+            recipe = entry.get("recipe") if isinstance(entry, dict) else None
+            if recipe:
+                records[recipe] = look_up_deferred(storage, recipe)
+        key = (ep.links or {}).get("agenda_text_artifact_key")
+        return _read_storage_bytes(storage, key), records
+
+    def _take(self, uid: str) -> tuple[bytes | None, dict[str, Any]] | None:
+        future = self._futures.pop(uid, None)
+        self._fill()
+        if future is None:
+            return None
+        try:
+            return future.result()
+        except Exception:  # noqa: BLE001 -- the loop repeats the read and reports its own error
+            return None
+
+    def lookup(self, uid: str, recipe: str):
+        from citypods.compute.llm_deferred import look_up_deferred
+
+        # Peek, do not pop: the agenda for this meeting is read right after its records.
+        future = self._futures.get(uid)
+        if future is not None:
+            try:
+                records = future.result()[1]
+            except Exception:  # noqa: BLE001
+                records = {}
+            if recipe in records:
+                return records[recipe]
+        return look_up_deferred(self._ctx.storage, recipe)
+
+    def agenda(self, uid: str, key: str | None) -> bytes | None:
+        taken = self._take(uid)
+        if taken is not None and taken[0] is not None:
+            return taken[0]
+        return _read_storage_bytes(self._ctx.storage, key)
+
+    def close(self) -> None:
+        self._pool.shutdown(wait=False, cancel_futures=True)
+
+
 class ProviderChapterTitlesStage(LLMProducerStage):
     """Agenda-grounded display titles for provider chapters (review/62 §12, GH#2859).
 
@@ -10228,19 +10333,32 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         # A source can hold thousands of meetings, and a killed run keeps only what it persisted:
         # work in chunks, newest first, and let the run checkpoint between them. Once the stop
         # signal is up the remaining chunks wait for the next run (deferred, not failed).
-        for start in range(0, len(materialized), CHAPTER_TITLES_CHUNK):
-            if start and ctx.stop is not None and ctx.stop():
-                stats.defer("stop-signal", len(materialized) - start)
-                break
-            self._process_chunk(
-                materialized[start : start + CHAPTER_TITLES_CHUNK], ctx, stats, chain
-            )
-            if ctx.progress is not None:
-                ctx.progress()
+        prefetch = _ChapterTitlesPrefetch(ctx)
+        try:
+            for start in range(0, len(materialized), CHAPTER_TITLES_CHUNK):
+                if start and ctx.stop is not None and ctx.stop():
+                    stats.defer("stop-signal", len(materialized) - start)
+                    break
+                self._process_chunk(
+                    materialized[start : start + CHAPTER_TITLES_CHUNK],
+                    ctx,
+                    stats,
+                    chain,
+                    prefetch,
+                )
+                if ctx.progress is not None:
+                    ctx.progress()
+        finally:
+            prefetch.close()
         return stats
 
     def _process_chunk(
-        self, materialized: list[Episode], ctx: StageContext, stats: StageStats, chain
+        self,
+        materialized: list[Episode],
+        ctx: StageContext,
+        stats: StageStats,
+        chain,
+        prefetch: _ChapterTitlesPrefetch | None = None,
     ) -> None:
         from citypods.compute.base import JobHandle, JobResult
         from citypods.compute.llm import dispatch_job_batch
@@ -10262,11 +10380,26 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         context: dict[int, tuple[str, list[dict], list[str]]] = {}
         # Stored answers to bundled jobs (review/62 §14.21), applied in pass 3 without a dispatch.
         stored_bundles: list[tuple[Episode, dict, Any]] = []
+        if prefetch is not None:
+            prefetch.start(materialized)
         for ep in materialized:
             uid = ep.uid or ep.guid
             if not uid or not episode_needs_chapter_titles(ep):
                 continue
             work = ctx.llm_work.item("chapter-titles", uid, producer=self.name)
+            if prefetch is not None:
+                prefetch.reached(uid)
+            # Once the cap is spent, a meeting with no pending job can only be held back: skip its
+            # agenda read and job build. A pending job still takes the full path below, so its
+            # stored answer is applied. (The stop signal does not skip: a stored answer for a job
+            # no saved state names is still applied during wrap-up.)
+            if (
+                not (ep.provider_chapter_titles or {}).get("pending")
+                and ctx.chapter_titles_dispatch_exhausted.is_set()
+            ):
+                work.defer("ingress_limited")
+                stats.defer("producer-cap")
+                continue
             chapters, ids = _chapter_title_rows(ep)
             identity = _chapter_titles_identity(ep, chapters, ids)
             state = dict(ep.provider_chapter_titles or {})
@@ -10291,7 +10424,11 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             resubmit: list[dict] = []
             lost: list[dict] = []
             for entry in pending:
-                cached = look_up_deferred(ctx.storage, entry["recipe"])
+                cached = (
+                    prefetch.lookup(uid, entry["recipe"])
+                    if prefetch is not None
+                    else look_up_deferred(ctx.storage, entry["recipe"])
+                )
                 if entry.get("bundle"):
                     # A bundled job names other meetings, so this episode cannot rebuild it. A
                     # stored answer is applied as it stands; a record that is gone is dropped and
@@ -10320,7 +10457,11 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     work.consumed()
                     stats.ran += 1
                 continue
-            raw = _read_storage_bytes(ctx.storage, identity["source_artifact"])
+            raw = (
+                prefetch.agenda(uid, identity["source_artifact"])
+                if prefetch is not None
+                else _read_storage_bytes(ctx.storage, identity["source_artifact"])
+            )
             if raw is None:
                 # Its stored bundle answers cannot be applied without the agenda: they stay
                 # pending and are tried again once the artifact reads.
