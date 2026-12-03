@@ -15,6 +15,69 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Agenda rejections now settle when the bytes do (#2779).** `ambiguous-native-and-ocr` and
+  `corrupted-native-text` are deterministic in the document — native text extraction and the OCR
+  probe are pure functions of the file — so re-assessing identical content could only reproduce the
+  same verdict while the attempt counter climbed forever. After `AGENDA_TERMINAL_ATTEMPTS` (3)
+  identical rejections the stored assessment is marked `terminal`, and `AgendaTextStage`
+  short-circuits before `assess_agenda_document` whenever the fetched bytes hash to the same
+  `document_hash` at the same source URL, skipping the OCR pass and leaving the record (and any
+  retained known-good artifact) untouched. `check_agenda_quality` excludes terminal assessments from
+  the `agenda-quality` issue — they are still counted as assessed and named in an
+  "Excluded: N document(s)" note when the issue fires for other reasons — so a feed whose
+  remaining rejections are all settled can close, and the leftover population is a decision
+  backlog (accept the native layer, or widen the OCR budget) rather than a retry. Excluded does not
+  mean invisible: a report-only `agenda-quality-settled` finding names the settled population on
+  every audit run (it is listed in the audit script's `_NON_ISSUE_CHECKS`, so it prints with the
+  run's findings and files nothing), and it never ages out of the report the way the
+  recency-bounded open-rejection alert does. `placeholder-or-low-quality-html` stays
+  non-terminal: a viewer shell can legitimately resolve to a real document on a later fetch. A
+  changed document hash or an agenda-quality pipeline version bump reopens the assessment. Design
+  note: `review/29` §8.
+
+- **`deferred-audio` files only on a real backlog (#2781).** The project-wide tracker fired whenever
+  *any* episode was in materialization backoff, and backoff retries forever, so a single straggler
+  kept the consolidated issue open indefinitely even while the backlog was draining. It now requires
+  either `DEFERRED_AUDIO_ALERT_THRESHOLD` (5) deferred episodes or at least one episode that has
+  exhausted `DEFERRED_AUDIO_STUCK_ATTEMPTS` (8) retries without recovering
+  (`count_stuck_deferred`, read from the persisted `audio.attempts`), and the message names the
+  stuck count so the case that will not drain on its own is explicit. Transient backoff now stays
+  silent and the issue closes as it should.
+
+- **Feed-health issues keep the resolution text they need (#2782).** Consolidated findings were
+  truncated to 180 characters except `agenda-quality`, which left `roster-quality` issues with a
+  headline and no actionable rows or steps. `_LONG_EXAMPLE_CHECKS` now covers both checks, keeping
+  their examples up to `_LONG_MAX_EXAMPLE_CHARS` (500) while every other check keeps the short form.
+
+- **Generated chapters record the plan they belong to (#2783).** A served-only chapter set that a
+  planner authored itself (concat's per-segment markers) was left at `chapters_basis = "served"`,
+  which `RemapStage`'s write-once path can never revisit and no audit could tell apart from a set
+  matching the current audio — so a re-planned timeline silently left markers pointing outside the
+  served duration. `TimelineStage` now stamps such a set `served:<plan-signature>@<edl-digest>` at
+  the moment the planner that produced it also fixes the timeline, and never re-stamps one a later
+  plan left alone, so an older set stays visibly stale. The digest is load-bearing: a re-plan by the
+  *same* planner set leaves `Timeline.version` identical, so the signature alone would report a
+  stale set as current — the `timeline-chapter-out-of-range` finding compares the stamped digest
+  with the episode's current `timeline_digest` and reports the mismatch (`chapters were built for
+  timeline 'silence:3+swagit-concat:1@1a2b…', current is '…@9f8e…'`), naming the remedy that
+  applies: a generated set is write-once (re-plan and re-materialize), while a set with retained
+  source-time originals is a stale projection to recompute from them.
+- **One shared stamp helper (#2783).** The stamp format, its parse and the staleness comparison
+  live in `citypods.chapters` (`served_chapters_basis_for_current_plan`, `served_chapters_plan`,
+  `served_chapters_plan_is_stale`), so `TimelineStage`/`RemapStage` and the audit's
+  `timeline-chapter-out-of-range` message cannot drift apart. A stale set with retained source-time
+  originals is described as a *stale projection* to recompute — true for a multi-source timeline
+  too, where the stored copy is not re-derived from the originals — while only a generated
+  served-only set is called write-once.
+- **`RemapStage` stamps the same plan identity (#2783).** Its basis was `served:<edl-version>`,
+  compared against `Timeline.version` — the planner-set signature — so remappable chapters built
+  from an older plan by the same planner set looked current and were never reprojected. The stamp
+  is now `served:<edl-version>@<edl-digest>` too, and `_needs_chapter_remap` compares the digest
+  when one is present (signature-only stamps written before this change keep the version
+  comparison, so they remap only once for the version change they already detected). The
+  `_GUIDANCE` text no longer claims a remap will heal a generated set: for a write-once set the
+  resolution is to re-plan the timeline and re-materialize.
+
 - **Deferred sweep names a failed enqueue's cause.** `_enqueue_batch_with_retry` now carries the
   underlying exception's type and message into each job's `LLM dispatch v2 enqueue recovery batch
   failed` error instead of a fixed string, so the pre-submit guard that rejected a whole chunk is
