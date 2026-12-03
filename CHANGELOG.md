@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+### Performance
+- The chapter-titles lane no longer reads agendas or builds jobs for meetings it cannot send
+  once the run's dispatch cap is spent, and reads the next meetings' agendas and pending
+  records on a small thread pool instead of one at a time (GH#2859).
+
 - **Generated chapters are published.** `generated_chapters_enabled` is now true (maintainer
   decision, GH#2859): episodes with no provider or served chapters, about 2,000, get the
   locator's generated chapters in their feeds and pages. Published chapter sets are unchanged. The
