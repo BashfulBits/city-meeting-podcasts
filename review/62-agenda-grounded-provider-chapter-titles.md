@@ -2019,3 +2019,12 @@ before the cap is spent. Normalising once per agenda (the regex share) is not do
   `.github/workflows/audio-runner-image.yml`, and `.github/workflows/ci.yml` now check
   `ffmpeg -hide_banner -encoders | grep -q libmp3lame`. (The production audio runner image itself
   still runs this check on its next build/run.)
+
+### 14.25 Metering `max_dispatches_per_run` on Worker requests after bundling (2026-12-03)
+
+Pass 1 previously called `reserve_chapter_titles_dispatch()` once per pre-bundle meeting group
+before `_bundle_chapter_title_units` packed multiple meetings into one Worker request, charging a
+4-meeting bundle 4 slots of `max_dispatches_per_run = 701` instead of 1. `ProviderChapterTitlesStage`
+now gates pre-bundle preparation on `chapter_titles_dispatch_capped()`, packs `units`, reserves and
+settles **one** dispatch slot per new Worker request (`unit`), and defers committing bundled
+`state["pending"]` replacements and `bundled-*` metrics until the unit clears the cap.
