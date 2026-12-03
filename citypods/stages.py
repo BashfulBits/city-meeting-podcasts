@@ -10040,12 +10040,30 @@ class AgendaChapterCandidatesStage(LLMProducerStage):
         return stats
 
 
+_PART_MARKER = re.compile(r"\(Part \d+ of \d+\)\s*$")
+
+
+def _are_part_markers(chapters: Sequence[Mapping[str, Any]]) -> bool:
+    return all(_PART_MARKER.search(str(ch.get("title") or "")) for ch in chapters)
+
+
 def _chapter_title_rows(ep: Episode) -> tuple[list[dict], list[str]]:
-    """The served provider chapters a title state is keyed to, and their ``chapter_id`` values."""
-    from citypods.chapters import episode_served_chapters
+    """The served chapters a title state is keyed to, and their ``chapter_id`` values.
+
+    Provider chapters, else the stored served chapters, else our generated ones (an episode we
+    chaptered ourselves): the same view the feeds publish, so a title state describes exactly the
+    chapters an MP3 would carry.
+    """
+    from citypods.chapters import episode_public_chapters
     from citypods.tags import chapter_id
 
-    chapters = episode_served_chapters(ep, with_source_index=True)
+    chapters = episode_public_chapters(ep, include_generated=True, with_source_index=True)
+    if not ep.source_chapters and chapters and _are_part_markers(chapters):
+        # A concatenated meeting's served-only "(Part 1 of 2)" markers name no agenda item, so
+        # the agenda lane never titles them: generated chapters, if any, stand in their place.
+        chapters = episode_public_chapters(
+            dataclasses.replace(ep, chapters=[]), include_generated=True, with_source_index=True
+        )
     return chapters, [chapter_id(ep, ch, index) for index, ch in enumerate(chapters)]
 
 
@@ -10109,9 +10127,16 @@ def _chapter_titles_open(state: Mapping[str, Any], ids: Sequence[str], chain) ->
     ]
 
 
+def has_titleable_chapters(ep: Episode) -> bool:
+    """Any chapter source the title lane covers: provider, served, or our generated chapters."""
+    if ep.source_chapters or ep.generated_chapters:
+        return True
+    return bool(ep.chapters) and not _are_part_markers(ep.chapters)
+
+
 def episode_needs_chapter_titles(ep: Episode) -> bool:
-    """Provider-chaptered episode with an agenda whose titles are missing, stale or in flight."""
-    if not ep.source_chapters or not (ep.links or {}).get("agenda_text_artifact_key"):
+    """Chaptered episode with an agenda whose titles are missing, stale or in flight."""
+    if not has_titleable_chapters(ep) or not (ep.links or {}).get("agenda_text_artifact_key"):
         return False
     chapters, ids = _chapter_title_rows(ep)
     if not chapters:
@@ -10169,7 +10194,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             return
         for ep in episodes:
             uid = ep.uid or ep.guid
-            if not ep.source_chapters or not uid:
+            if not has_titleable_chapters(ep) or not uid:
                 continue
             if not (ep.links or {}).get("agenda_text_artifact_key"):
                 yield "chapter-titles", uid, "blocked"

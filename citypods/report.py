@@ -1283,7 +1283,7 @@ def _embedded_chapters_status(records_cache: dict[str, dict]) -> dict:
         record_to_episode(rec)
         for records in records_cache.values()
         for rec in records.values()
-        if rec.get("source_chapters")
+        if rec.get("source_chapters") or rec.get("chapters") or rec.get("generated_chapters")
     ]
     return status_counts(episodes)
 

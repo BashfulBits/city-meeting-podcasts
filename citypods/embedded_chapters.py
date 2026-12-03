@@ -87,10 +87,10 @@ def _valid_short(entry: Any) -> str | None:
 def title_gate(ep: Any) -> TitleGate:
     """The §13.5 gate for one episode.
 
-    ``not_applicable``: no provider chapters, so this lane never titles it; its behavior is
-    unchanged. ``no_agenda``: provider chapters but no agenda artifact, so the lane cannot title
-    it. ``pending``: titles not generated, in flight, or reset by a new agenda, chapter set,
-    prompt or pipeline version. ``finished``: the lane finished; chapters without a valid LLM
+    ``not_applicable``: no chapters of any source (provider, served or generated), so this lane
+    never titles it. ``no_agenda``: chapters but no agenda artifact, so the lane cannot title it.
+    ``pending``: titles not generated, in flight, or reset by a new agenda, chapter set, prompt
+    or pipeline version. ``finished``: the lane finished; chapters without a valid LLM
     short title (``provider_fallbacks``, an abstention, a short title over 45 characters) use
     the fallback title, and the reason names which kinds did. ``untitled``: such a chapter has
     no provider title to fall back on either. Only ``finished`` encodes.
@@ -100,9 +100,10 @@ def title_gate(ep: Any) -> TitleGate:
         _chapter_title_rows,
         _chapter_titles_current,
         _chapter_titles_identity,
+        has_titleable_chapters,
     )
 
-    if not getattr(ep, "source_chapters", None):
+    if not has_titleable_chapters(ep):
         return TitleGate(GATE_NOT_APPLICABLE)
     chapters, ids = _chapter_title_rows(ep)
     if not chapters:

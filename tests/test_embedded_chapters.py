@@ -173,6 +173,85 @@ def test_gate_scope():
     assert ec.title_gate(ep).status == ec.GATE_NO_AGENDA
 
 
+GENERATED = [
+    {"start": 13.72, "title": "Call to Order", "generated": True, "agenda_item_index": 0},
+    {"start": 51.22, "title": "Approval of Minutes for March 9, 2015", "generated": True},
+    {"start": 300.0, "title": "Adjournment", "generated": True},
+]
+
+
+@pytest.mark.parametrize("field", ["chapters", "generated_chapters"])
+def test_gate_covers_chapters_we_made_ourselves(field):
+    """Our own chapters are titled by the same lane and encode once it has finished them."""
+    from citypods.stages import episode_needs_chapter_titles
+
+    ep = _episode()
+    ep.source_chapters = []
+    setattr(ep, field, [dict(ch) for ch in GENERATED])
+    assert ec.title_gate(ep) == ec.TitleGate(ec.GATE_PENDING, "not-started")
+    assert episode_needs_chapter_titles(ep)
+
+    _finish(ep, ["Call to order", "Minutes for March 9, 2015", "Adjournment"])
+    gate = ec.title_gate(ep)
+    assert gate.status == ec.GATE_FINISHED and gate.eligible
+    assert not episode_needs_chapter_titles(ep)
+    plan = ec.build_plan(ep, gate.titles, DURATION)
+    assert [e.title for e in plan] == ["Call to order", "Minutes for March 9, 2015", "Adjournment"]
+    assert plan[0].start_ms == 0
+
+
+def test_a_generated_only_episode_reaches_the_mp3_step():
+    """No provider chapters needed: a finished generated-only episode is admitted to encode."""
+    ep = _episode()
+    ep.source_chapters = []
+    ep.generated_chapters = [dict(ch) for ch in GENERATED]
+    assert not ec.episode_needs_embedded_audio(ep)  # titles not finished
+    _finish(ep, ["Call to order", "Minutes for March 9, 2015", "Adjournment"])
+    assert ec.episode_needs_embedded_audio(ep)
+
+
+def test_gate_generated_chapters_wait_for_the_agenda_and_reset_on_change():
+    ep = _episode()
+    ep.source_chapters = []
+    ep.generated_chapters = [dict(ch) for ch in GENERATED]
+    ep.links = {}
+    assert ec.title_gate(ep).status == ec.GATE_NO_AGENDA
+    ep.links = {"agenda_text_artifact_key": AGENDA_KEY}
+    _finish(ep, ["Call to order", "Minutes for March 9, 2015", "Adjournment"])
+    assert ec.title_gate(ep).eligible
+    ep.generated_chapters[1]["start"] = 60.0  # a regenerated boundary
+    assert ec.title_gate(ep) == ec.TitleGate(ec.GATE_PENDING, "reset")
+
+
+PART_MARKERS = [
+    {"start": 0.0, "end": 3000.0, "title": "Dallas Park Board (Part 1 of 2)"},
+    {"start": 3000.0, "end": 6000.0, "title": "Dallas Park Board (Part 2 of 2)"},
+]
+
+
+def test_concat_part_markers_are_not_agenda_chapters():
+    """Served-only "(Part 1 of 2)" markers name no agenda item: the lane never titles them."""
+    from citypods.stages import episode_needs_chapter_titles
+
+    ep = _episode()
+    ep.source_chapters = []
+    ep.chapters = [dict(ch) for ch in PART_MARKERS]
+    assert ec.title_gate(ep).status == ec.GATE_NOT_APPLICABLE
+    assert not episode_needs_chapter_titles(ep)
+    # With generated chapters alongside, those stand in for the markers.
+    ep.generated_chapters = [dict(ch) for ch in GENERATED]
+    chapters, _ids = _chapter_title_rows(ep)
+    assert [c["title"] for c in chapters] == [c["title"] for c in GENERATED]
+    assert ec.title_gate(ep) == ec.TitleGate(ec.GATE_PENDING, "not-started")
+
+
+def test_provider_chapters_win_over_generated_ones():
+    ep = _episode()
+    ep.generated_chapters = [dict(ch) for ch in GENERATED]
+    chapters, _ids = _chapter_title_rows(ep)
+    assert [c["title"] for c in chapters] == [c["title"] for c in CHAPTERS]
+
+
 # ---------------------------------------------------------------------------------------------
 # The plan: C4 layout
 # ---------------------------------------------------------------------------------------------

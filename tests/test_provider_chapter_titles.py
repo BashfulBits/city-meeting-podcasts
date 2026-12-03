@@ -121,6 +121,12 @@ def _ctx(storage, **kw) -> StageContext:
     )
 
 
+def _ids_public(ep: Episode) -> list[str]:
+    from citypods.stages import _chapter_title_rows
+
+    return _chapter_title_rows(ep)[1]
+
+
 def _ids(ep: Episode) -> list[str]:
     return [chapter_id(ep, ch, i) for i, ch in enumerate(episode_served_chapters(ep))]
 
@@ -318,6 +324,24 @@ def test_flag_off_queues_nothing(tmp_path, monkeypatch, chain):
     stats, fake = _run(monkeypatch, _storage(tmp_path), [ep], {}, enabled=False)
     assert fake.calls == [] and ep.provider_chapter_titles == {}
     assert stats.ran == 0
+
+
+def test_chapters_we_generated_are_titled_by_the_same_lane(tmp_path, monkeypatch, chain):
+    """An episode with no provider chapters is titled from its generated chapters (GH#2859)."""
+    ep = _episode()
+    ep.source_chapters = []
+    ep.generated_chapters = [dict(ch, generated=True) for ch in CHAPTERS]
+    stage = ProviderChapterTitlesStage()
+    ctx = _ctx(_storage(tmp_path))
+    assert [item[2] for item in stage.work_items(_city(), [ep], ctx)] == ["ready"]
+
+    stats, fake = _run(
+        monkeypatch, _storage(tmp_path), [ep], {"model-a": _answers(lambda t: RIGHT[t])}
+    )
+    state = ep.provider_chapter_titles
+    assert state["status"] == "completed" and len(state["titles"]) == 3
+    assert fake.calls == [("model-a", _ids_public(ep))]
+    assert not episode_needs_chapter_titles(ep) and stats.ran == 1
 
 
 def test_a_failed_chapter_goes_to_the_next_model(tmp_path, monkeypatch, chain):
@@ -946,6 +970,70 @@ def test_one_meeting_going_stale_does_not_cancel_a_shared_bundle(tmp_path, monke
     )
     _run(monkeypatch, storage, eps, {"model-a": queued}, chapter_titles_bundle_meetings=True)
     assert all(not recipes for recipes in cancelled)
+
+
+# --- generated chapters: located by the agenda line they were placed on (review/62 §13.8) ---
+
+EVIDENCE_AGENDA = "\n".join(
+    [
+        "CALL TO ORDER",
+        "I. Announcements",
+        "II. Chair Remarks",
+        "   Chair Remarks: Grissom welcomed everyone to the first meeting",
+        "XII. Adjourn",
+        "   Adjournment: Motion to adjourn was made by Gant",
+    ]
+)
+
+
+def test_a_generated_chapter_is_located_by_its_evidence_line_not_its_title():
+    chapter = {"title": "Adjourn", "evidence_text": "XII. Adjourn", "generated": True}
+    # The title alone lands on the minutes line below the item, or on nothing.
+    assert pct.locate_chapter(chapter, EVIDENCE_AGENDA) == {"status": "located", "anchor": 5}
+    chair = {"title": "Chair Remarks", "evidence_text": "II. Chair Remarks"}
+    assert pct.locate_chapter(chair, EVIDENCE_AGENDA) == {"status": "located", "anchor": 3}
+
+
+def test_evidence_that_is_missing_short_or_unmatched_falls_back_to_the_title():
+    agenda = "1. Item One\n2. Item Two"
+    title_only = pct.locate_expected("Item Two", agenda)
+    for evidence in (None, "", "ab", "not in the agenda at all"):
+        chapter = {"title": "Item Two", "evidence_text": evidence}
+        assert pct.locate_chapter(chapter, agenda) == title_only
+
+
+def test_repeated_evidence_is_narrowed_by_its_following_lines_then_left_ambiguous():
+    agenda = "A. Public Comment\n  first block\nB. Public Comment\n  second block"
+    one = {"title": "Public Comment", "evidence_text": "B. Public Comment\nsecond block"}
+    assert pct.locate_chapter(one, agenda) == {"status": "located", "anchor": 3}
+    unmarked = {"title": "Public Comment", "evidence_text": "Public Comment\nsecond block"}
+    assert pct.locate_chapter(unmarked, agenda) == {"status": "located", "anchor": 3}
+    two = {"title": "Public Comment", "evidence_text": "Public Comment"}
+    assert pct.locate_evidence("Public Comment", agenda)["status"] == "ambiguous"
+    assert pct.locate_chapter(two, agenda)["status"] == "ambiguous"
+
+
+def test_provider_chapters_without_evidence_are_located_as_before():
+    ep = _episode()
+    assert pct.locate_chapter(ep.source_chapters[0], AGENDA) == pct.locate_expected(
+        "Item 2", AGENDA
+    )
+
+
+def test_an_exact_evidence_line_beats_a_longer_line_that_starts_with_it():
+    agenda = "1. Budget\n2. Budget amendment"
+    assert pct.locate_evidence("Budget amendment", agenda) == {"status": "located", "anchor": 2}
+    assert pct.locate_evidence("Budget", agenda) == {"status": "located", "anchor": 1}
+
+
+def test_corrected_evidence_is_a_new_chapter_list_but_provider_hashes_are_unchanged():
+    base = [{"title": "Oak", "start": 1.0}]
+    ids = ["c1"]
+    plain = pct.chapters_hash(base, ids)
+    assert plain == pct.chapters_hash([dict(base[0])], ids)
+    with_oak = pct.chapters_hash([{**base[0], "evidence_text": "5. Oak Street"}], ids)
+    with_pine = pct.chapters_hash([{**base[0], "evidence_text": "5. Pine Street"}], ids)
+    assert len({plain, with_oak, with_pine}) == 3
 
 
 # --- chunks and checkpoints (a killed run keeps what it persisted) ---------------------------
