@@ -10178,7 +10178,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             state = dict(ep.provider_chapter_titles or {})
             if not _chapter_titles_current(state, identity):
                 if state.get("pending"):
-                    _cancel_chapter_fallbacks(ctx, stats, list(state["pending"]))
+                    _cancel_chapter_title_jobs(ctx, stats, list(state["pending"]))
                 state = {**identity, "titles": {}, "abstained": [], "failures": {}, "pending": []}
             pending = [p for p in state.get("pending") or [] if isinstance(p, dict)]
             stale = [p for p in pending if not _chapter_title_entry_is_current(p, chain)]
@@ -10186,7 +10186,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 # Retire a pending job whose model has left the lane: cancel its queued handle,
                 # discard the client record, and drop the entry so its chapters are asked again
                 # of the current chain instead of waiting on a model that can no longer answer.
-                _cancel_chapter_fallbacks(ctx, stats, stale)
+                _cancel_chapter_title_jobs(ctx, stats, stale)
                 stats.defer("retired-model")
                 retired_recipes = {p.get("recipe") for p in stale}
                 pending = [p for p in pending if p.get("recipe") not in retired_recipes]
@@ -10237,7 +10237,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             source_hash = hashlib.sha256(raw).hexdigest()
             if state.get("source_hash") not in {None, source_hash}:
                 # Same key, new bytes: nothing already answered describes this agenda.
-                _cancel_chapter_fallbacks(ctx, stats, pending)
+                _cancel_chapter_title_jobs(ctx, stats, pending)
                 state = {**identity, "titles": {}, "abstained": [], "failures": {}, "pending": []}
                 in_flight, resubmit = [], []
                 stored_bundles[:] = [b for b in stored_bundles if b[0] is not ep]
@@ -10510,6 +10510,15 @@ def _bundle_chapter_title_units(prepared, context, *, build_bundle_job, prompt_c
                 stats.quality("bundled-jobs", 1)
                 stats.quality("bundled-meetings", len(chosen))
     return units
+
+
+def _cancel_chapter_title_jobs(ctx, stats, entries: list[dict]) -> None:
+    """Cancel queued title jobs this meeting no longer needs.
+
+    A bundled job (review/62 §14.21) is shared: other meetings still wait on its answer, so one
+    meeting going stale only drops its own pending entry (the caller does) and leaves the job.
+    """
+    _cancel_chapter_fallbacks(ctx, stats, [e for e in entries if not e.get("bundle")])
 
 
 def _settle_chapter_titles(state: Mapping[str, Any], ids: Sequence[str], chain) -> dict:

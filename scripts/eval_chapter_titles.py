@@ -813,7 +813,7 @@ def run_variant(
         if variant != "w":
             raise SystemExit("--bundle-chapters needs variant w")
         from citypods.chapter_title_window import (
-            BUNDLE_MAX_CHARS,
+            BUNDLE_PACK_CHARS,
             meeting_block,
             pack_bundles,
         )
@@ -833,7 +833,7 @@ def run_variant(
         packed = pack_bundles(
             [(len(u), _chars(u)) for u in jobs],
             max_chapters=bundle_chapters,
-            max_chars=BUNDLE_MAX_CHARS,
+            max_chars=BUNDLE_PACK_CHARS,
         )
         jobs = [[r for i in group for r in jobs[i]] for group in packed]
     if limit:

@@ -923,3 +923,26 @@ def test_a_meeting_folded_into_a_bundle_leaves_no_stale_pending_entry(tmp_path, 
     for ep in eps:
         state = ep.provider_chapter_titles
         assert state["pending"] == [] and state["status"] == "completed"
+
+
+def test_one_meeting_going_stale_does_not_cancel_a_shared_bundle(tmp_path, monkeypatch, chain):
+    eps, storage = _two_meetings(tmp_path)
+
+    def queued(ids_, titles, job):
+        return JobHandle(task=job.task, recipe_hash=job.recipe_hash, backend="v2", ref="job-1")
+
+    _run(monkeypatch, storage, eps, {"model-a": queued}, chapter_titles_bundle_meetings=True)
+    cancelled: list[list[str]] = []
+    monkeypatch.setattr(
+        "citypods.stages._cancel_chapter_fallbacks",
+        lambda _ctx, _stats, entries: cancelled.append([e["recipe"] for e in entries]),
+    )
+    # The agenda bytes change under the same key: the meetings reset, but a bundle other
+    # meetings may still wait on is never cancelled from here.
+    storage._path(AGENDA_KEY).write_bytes(AGENDA.encode() + b"\n99. Added item\n")
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.look_up_deferred",
+        lambda *_a: JobHandle(task="t", recipe_hash="r", backend="v2", ref="job-1"),
+    )
+    _run(monkeypatch, storage, eps, {"model-a": queued}, chapter_titles_bundle_meetings=True)
+    assert all(not recipes for recipes in cancelled)

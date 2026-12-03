@@ -210,6 +210,8 @@ def build_messages(
 # characters, whichever is hit first; a meeting never splits across bundles.
 BUNDLE_MAX_CHAPTERS = 30
 BUNDLE_MAX_CHARS = 40_000
+# What the meeting sections may add up to: the system prompt is sent once, whatever the bundle.
+BUNDLE_PACK_CHARS = BUNDLE_MAX_CHARS - len(WINDOW_PROMPT)
 # The separator between sections plus the count note, charged to each meeting when packing.
 BUNDLE_SECTION_OVERHEAD = 400
 BUNDLE_NOTE = (
@@ -256,7 +258,7 @@ def pack_bundles(
     sizes: Sequence[tuple[int, int]],
     *,
     max_chapters: int = BUNDLE_MAX_CHAPTERS,
-    max_chars: int = BUNDLE_MAX_CHARS,
+    max_chars: int = BUNDLE_PACK_CHARS,
 ) -> list[list[int]]:
     """Greedy, order-preserving packing of meetings into bundles.
 
