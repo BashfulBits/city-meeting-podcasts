@@ -991,4 +991,4 @@ def test_a_stop_between_chunks_defers_the_rest_without_failing_them(tmp_path, mo
     done = sorted(ep.uid for ep in eps if ep.provider_chapter_titles)
     # Newest first: the two newest meetings were titled, the other three wait for the next run.
     assert done == ["ep-3", "ep-4"]
-    assert stats.defer_reasons.get("stop-signal") == 1 and not stats.errors
+    assert stats.defer_reasons.get("stop-signal") == 3 and not stats.errors

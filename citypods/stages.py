@@ -10205,7 +10205,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         # signal is up the remaining chunks wait for the next run (deferred, not failed).
         for start in range(0, len(materialized), CHAPTER_TITLES_CHUNK):
             if start and ctx.stop is not None and ctx.stop():
-                stats.defer("stop-signal")
+                stats.defer("stop-signal", len(materialized) - start)
                 break
             self._process_chunk(
                 materialized[start : start + CHAPTER_TITLES_CHUNK], ctx, stats, chain
