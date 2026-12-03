@@ -49,6 +49,12 @@ DEFERRED_INDEX_V2_TERMINAL_CURSOR_KEY = f"{DEFERRED_INDEX_PREFIX}v2-terminal-cur
 DEFERRED_INDEX_MIGRATION_KEY = f"{DEFERRED_INDEX_PREFIX}migration-complete.json"
 DEFERRED_FAILURE_PREFIX = "state/llm_deferred_failures/"
 DEFERRED_RECORD_LOCK_PREFIX = "maintenance-leases/llm-deferred/"
+# A refusal (queue full, daily cap, route pacing) is persisted as a pending record whose ``ref``
+# names no Worker job, so nothing will ever poll it: it is only settled by submitting the same
+# recipe again. These prefixes are how a record says "never queued" as opposed to "queued under
+# this Worker job id" (``deferred-<reason>-<recipe>`` for v2 ingress, ``deferred:<recipe>`` for the
+# legacy direct backend).
+SYNTHETIC_DEFERRED_REF_PREFIXES = ("deferred-", "deferred:")
 DEFERRED_RECORD_LOCK_TTL_SECONDS = 300
 DEFERRED_RECORD_LOCK_WAIT_SECONDS = 30
 
@@ -1675,6 +1681,63 @@ def prune_expired_deferred_snapshot(
     return deleted
 
 
+def purge_unsubmitted_deferred(storage, purpose: str, *, dry_run: bool = True) -> dict[str, int]:
+    """Delete one purpose's pending records that never reached a dispatch Worker.
+
+    A refusal is written as a pending record with a synthetic ``ref`` (see
+    :data:`SYNTHETIC_DEFERRED_REF_PREFIXES`): nothing at the Worker owns it, and only a later
+    submission of that exact recipe can settle it. When the producer has since changed how it
+    builds that work -- for example a bundled title request naming several meetings at once -- the
+    stored recipe can never be reused, and a sweep that re-submits it spends the old shape's
+    ingress to answer chapters the new shape would answer in one call. Deleting the record makes
+    the producer plan the work again in its current shape; every caller already treats an absent
+    recipe as "not written yet".
+
+    Only synthetic-refusal records of ``purpose`` are matched. A genuine submitted handle (a
+    Worker job id) is left alone: deleting its record would orphan a job the Worker still owns and
+    whose result would then be written for a recipe nothing reads. Completed records are untouched.
+
+    ``dry_run`` reports what would be deleted without writing anything. Returns counts: matched
+    candidates, deleted records, submitted handles skipped, records rewritten during the scan, and
+    the snapshot's size.
+    """
+    snapshot = load_deferred_snapshot(storage)
+    matched = deleted = submitted = rewritten = 0
+    for entry in snapshot.entries:
+        if entry.deleted or not isinstance(entry.data, Mapping):
+            continue
+        data = entry.data
+        if data.get("status") != "pending":
+            continue
+        policy = data.get("policy")
+        if not isinstance(policy, Mapping) or policy.get("purpose") != purpose:
+            continue
+        ref = data.get("ref")
+        if not (isinstance(ref, str) and ref.startswith(SYNTHETIC_DEFERRED_REF_PREFIXES)):
+            submitted += 1
+            continue
+        matched += 1
+        if dry_run:
+            continue
+        # A producer may have re-written the record since the snapshot was loaded; bulk storage
+        # has no conditional delete, so reread and compare the whole body before removing it.
+        if _read_json(storage, entry.key) != data:
+            rewritten += 1
+            continue
+        storage.delete(entry.key)
+        _best_effort_delete_index(storage, data, entry.key[len(DEFERRED_PREFIX) : -len(".json")])
+        entry.deleted = True
+        deleted += 1
+    return {
+        "matched": matched,
+        "deleted": deleted,
+        "submitted_left": submitted,
+        "rewritten_left": rewritten,
+        "listed": snapshot.listed_count,
+        "unavailable": len(snapshot.unavailable_reads),
+    }
+
+
 def _release_abandoned_reservation(storage, data: Mapping[str, Any], *, now: datetime) -> None:
     """Best-effort: a still-``pending`` genuine dispatch handle (no ``deferred_request`` -- an
     actual in-flight Mistral submission, not a deferred-direct retry candidate) being pruned past
@@ -1731,6 +1794,7 @@ __all__ = [
     "prune_expired_deferred",
     "prune_expired_deferred_snapshot",
     "prune_expired_failure_markers",
+    "purge_unsubmitted_deferred",
     "repair_deferred_index",
     "record_schema_correction",
     "schema_correction_attempted",
