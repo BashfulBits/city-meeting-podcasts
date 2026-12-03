@@ -1028,7 +1028,7 @@ square, opaque art of 1400 x 1400 px, progressive JPEG at quality 85 (lowered on
 350 KB). Decisions made in the code, for review:
 
 - **Source and key.** Art is drawn from the stored slide, never from video, and stored once under
-  `slides/<uid>/sq1-<slide hash>.jpg`. Its identity (`sq1` recipe plus the slide's content hash) is
+  `slides/<uid>/sq2-<slide hash>.jpg`. Its identity (`sq2` recipe plus the slide's content hash) is
   known without fetching, so the dirty check and the plan need no I/O. `referenced_audio_keys`
   keeps the art live; bumping `ART_TAG` makes new art and leaves the old to orphan GC.
 - **Which slides.** Slides on screen under 10 s are skipped and a slide that follows itself is
@@ -1045,11 +1045,18 @@ square, opaque art of 1400 x 1400 px, progressive JPEG at quality 85 (lowered on
   an edge is a strip and the slide has a main background (one colour covering at least 40% of
   it), the main background fills that side instead, so a slide with a dark header over white gets
   white bands. Two-tone slides keep each side its own colour.
-- **Fallback.** Photographs, gradients, split designs, camera views and anything with no clean
-  background sit on a blurred, darkened, cropped copy of themselves, with the slide centred and
-  sharp. A slide that does not span the width (portrait) takes the same fallback.
+- **Decorated edges.** A logo, swoosh or caption that touches an edge (the edge is at least 80%
+  main background) does not stop the main background continuing; the decoration ends at the
+  slide's edge. Bars down both sides of the slide (an Austin video frame) do stop it.
+- **Edge wash.** Photographs, gradients, split designs, video frames and anything with no clean
+  background get bands made from the rows beside them: each edge strip (5% of the slide) is
+  stretched over the band and blurred, then fades toward the slide's overall colour away from the
+  slide. A branded header's colour continues upward, and a loud footer is not stretched into
+  stripes. The first design (a blurred copy of the whole slide) pulled colours from the far side of
+  the slide and was rejected after review. A slide that does not span the width (portrait) uses
+  that blurred copy.
 - **Result on 144 real slides** (Addison, Arlington, Austin, Dallas; after the junk trim): about
-  60% continue in a solid colour and the rest are blurred. The maintainer reviews a contact sheet
+  two thirds continue in a solid colour and the rest use the edge wash. The maintainer reviews a contact sheet
   before enabling.
 
 ## 14. Title quality: length per surface, absolute rubric and `titles-v2` (2026-12-01)

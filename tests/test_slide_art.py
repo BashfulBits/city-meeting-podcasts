@@ -102,6 +102,34 @@ def test_two_tone_slide_keeps_each_side_its_own_colour():
     assert _close(_top_left(canvas), (20, 40, 90)) and _close(_bottom_left(canvas), (235, 235, 235))
 
 
+def test_a_logo_on_the_edge_does_not_stop_the_background():
+    slide = _slide()
+    ImageDraw.Draw(slide).rectangle((1150, 700, 1280, 720), fill=(180, 30, 40))  # swoosh, bottom
+    canvas, plan = sa.render_square(slide)
+    assert plan.mode == "solid" and _close(_bottom_left(canvas), WHITE)
+
+
+def test_bars_down_both_sides_stop_a_flat_band():
+    slide = _slide()
+    draw = ImageDraw.Draw(slide)
+    draw.rectangle((0, 0, 130, 720), fill=(0, 0, 0))  # uneven, so not cropped as a pillarbox
+    draw.rectangle((1190, 0, 1280, 720), fill=(0, 0, 0))
+    _canvas, plan = sa.render_square(slide)
+    assert plan.mode == "blur"
+
+
+def test_a_header_colour_continues_into_the_wash():
+    # Not a clean background (a photo body), but the crimson header's colour should carry upward.
+    rng = random.Random(3)
+    body = Image.frombytes("RGB", (160, 90), bytes(rng.randrange(256) for _ in range(160 * 90 * 3)))
+    slide = body.resize((1280, 720))
+    ImageDraw.Draw(slide).rectangle((0, 0, 1280, 120), fill=(140, 0, 50))
+    canvas, plan = sa.render_square(slide)
+    assert plan.mode == "blur"
+    red, green, blue = canvas.getpixel((700, 120))
+    assert red > green + 60 and red > blue + 40  # crimson just above the slide
+
+
 def test_a_photograph_sits_on_a_blurred_copy_of_itself():
     rng = random.Random(2)
     photo = Image.frombytes(

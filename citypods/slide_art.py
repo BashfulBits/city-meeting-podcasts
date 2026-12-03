@@ -9,8 +9,11 @@ slide looks like it continues:
    real share of the slide away from the edge. A thin strip of another colour along the top or
    bottom (a header bar, a footer rule) is not a background, so the slide's main background colour
    is used instead when it has one.
-2. **Blur fallback.** Photos, gradients and busy slides have no single background. They sit on a
-   blurred, darkened copy of themselves instead.
+2. **Edge wash.** A logo, swoosh or caption touching an edge does not stop the main background
+   from continuing, unless bars run down both sides of the slide. Everything else (photos,
+   gradients, split designs, video frames) gets bands made from the rows next to them: each edge
+   strip is stretched out and blurred, then fades toward the slide's overall colour away from the
+   slide, so a loud footer is not stretched into a stripe.
 
 Everything here is pure Pillow, with no numpy, and works on a 160 px thumbnail for the analysis.
 """
@@ -22,10 +25,10 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 ART_SIZE = 1400
-ART_RECIPE = "square-edge-fill-v1"
+ART_RECIPE = "square-edge-fill-v2"
 JPEG_QUALITY = 85
 MAX_BYTES = 350_000
 
@@ -38,7 +41,11 @@ _EDGE_UNIFORM_SHARE = 0.90  # share of the edge pixels that must match the edge 
 _STRIP_SHARE = 0.12  # rows this close to an edge are a strip, not the background
 _BACKGROUND_SHARE = 0.20  # share of the rest of the slide that must match the edge colour
 _DOMINANT_SHARE = 0.40  # a main background must cover at least this much of the slide
+_DECORATED_SHARE = 0.80  # an edge this much main background may carry a logo or swoosh
 _BLUR_RADIUS = 36
+_WASH_STRIP = 0.05  # share of the slide's height used for each band's colour
+_WASH_RADIUS = 40
+_WASH_FADE = 0.65
 _BLUR_BRIGHTNESS = 0.72
 _BAR_LUMA = 16
 _BORDER_MAX_PX = 20  # capture junk along an edge is never deeper than this
@@ -220,6 +227,18 @@ def _edge(rows: list[list[RGB]], pixels: list[RGB], *, top: bool) -> tuple[RGB |
     return colour, ""
 
 
+def _side_bars(row: list[RGB], colour: RGB) -> bool:
+    """Whether both ends of an edge row are another colour: bars down the sides of the slide.
+
+    Bars are part of the picture's frame, so a flat band that ends against them looks wrong.
+    """
+    k = max(2, len(row) * 6 // 100)
+    ends = (row[:k], row[-k:])
+    return all(
+        sum(1 for p in end if _dist(p, colour) > _EDGE_TOLERANCE) / len(end) >= 0.8 for end in ends
+    )
+
+
 def plan_fill(image: Image.Image) -> FillPlan:
     """Decide the fill for the bands above and below a slide."""
     core = _core(image)
@@ -228,7 +247,19 @@ def plan_fill(image: Image.Image) -> FillPlan:
     sides: list[RGB | None] = []
     reasons: list[str] = []
     for top in (True, False):
-        colour, why = _edge(rows, _edge_pixels(core, top=top), top=top)
+        pixels = _edge_pixels(core, top=top)
+        colour, why = _edge(rows, pixels, top=top)
+        if colour is None and "not one colour" in why and dominant_share >= _DOMINANT_SHARE:
+            # A logo, a swoosh or a caption touches this edge, but most of it is the slide's main
+            # background: continue that, and let the decoration end at the slide's edge.
+            edge_colour = _median(pixels)
+            matching = sum(1 for p in pixels if _dist(p, edge_colour) <= _EDGE_TOLERANCE)
+            if (
+                matching / len(pixels) >= _DECORATED_SHARE
+                and _dist(edge_colour, dominant) <= _BACKGROUND_TOLERANCE
+                and not _side_bars(pixels[: core.width // 2], edge_colour)
+            ):
+                colour, why = dominant, why + "; decorated edge, used the main background"
         if colour is None and "only a strip" in why and dominant_share >= _DOMINANT_SHARE:
             # A header bar or footer rule: continue the slide's main background instead of
             # stretching the strip into a huge band.
@@ -258,6 +289,38 @@ def _blurred_cover(image: Image.Image) -> Image.Image:
     return ImageEnhance.Brightness(cover).enhance(_BLUR_BRIGHTNESS)
 
 
+def _edge_wash(fitted: Image.Image, y: int) -> Image.Image:
+    """Bands made from the rows next to them: each edge strip stretched out and blurred.
+
+    The colour next to the slide continues into the band (a coloured footer, a logo's tint) and
+    nothing from the far side of the slide, or its text, shows through.
+    """
+    canvas = Image.new("RGB", (ART_SIZE, ART_SIZE))
+    strip = max(8, round(fitted.height * _WASH_STRIP))
+    top_h, bottom_h = y, ART_SIZE - y - fitted.height
+    canvas.paste(fitted.crop((0, 0, fitted.width, strip)).resize((ART_SIZE, top_h)), (0, 0))
+    canvas.paste(
+        fitted.crop((0, fitted.height - strip, fitted.width, fitted.height)).resize(
+            (ART_SIZE, bottom_h)
+        ),
+        (0, y + fitted.height),
+    )
+    canvas.paste(fitted, (0, y))
+    washed = canvas.filter(ImageFilter.GaussianBlur(_WASH_RADIUS))
+    # Far from the slide the band fades toward the slide's overall colour, so a loud footer is not
+    # stretched into a hundreds-of-pixels stripe.
+    average = fitted.resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
+    flat = Image.new("RGB", (ART_SIZE, ART_SIZE), average)
+    mask = Image.new("L", (ART_SIZE, ART_SIZE), 0)
+    draw = ImageDraw.Draw(mask)
+    for row in range(top_h):
+        draw.line((0, row, ART_SIZE, row), fill=round(255 * _WASH_FADE * (1 - row / top_h)))
+    for row in range(bottom_h):
+        yy = ART_SIZE - 1 - row
+        draw.line((0, yy, ART_SIZE, yy), fill=round(255 * _WASH_FADE * (1 - row / bottom_h)))
+    return Image.composite(flat, washed, mask)
+
+
 def render_square(image: Image.Image) -> tuple[Image.Image, FillPlan]:
     """The slide on an opaque ``ART_SIZE`` square, and the fill that was chosen."""
     slide = trim_bars(trim_borders(image.convert("RGB")))
@@ -272,7 +335,7 @@ def render_square(image: Image.Image) -> tuple[Image.Image, FillPlan]:
     else:
         if plan.mode == "solid":
             plan = FillPlan("blur", reason=plan.reason + "; slide does not span the width")
-        canvas = _blurred_cover(slide)
+        canvas = _edge_wash(fitted, y) if sides_full else _blurred_cover(slide)
     canvas.paste(fitted, (x, y))
     return canvas, plan
 
@@ -302,7 +365,7 @@ def square_art(data: bytes) -> tuple[bytes, FillPlan]:
 # ---------------------------------------------------------------------------------------------
 
 MIN_SLIDE_SECONDS = 10.0  # a slide on screen for less than this is not worth a chapter image
-ART_TAG = "sq1"  # in the object name; bump with ART_RECIPE so old art is not reused
+ART_TAG = "sq2"  # in the object name; bump with ART_RECIPE so old art is not reused
 
 
 @dataclass(frozen=True)

@@ -2579,9 +2579,9 @@ provider title in headline case cut to 44 characters plus "…" (review/62 §14.
 is held back by one chapter. There is no timeout fallback; gate counts by state and reason are on
 `/admin/status`.
 Chapter art (`citypods/slide_art.py`, review/62 §13.7) is square 1400 px opaque JPEG drawn from each
-stored slide at `slides/<uid>/sq1-<hash>.jpg`: the top and bottom bands continue the slide's own
+stored slide at `slides/<uid>/sq2-<hash>.jpg`: the top and bottom bands continue the slide's own
 background colour when it is one colour (a thin header or footer strip of another colour does not
-count), else a blurred copy of the slide; capture junk rows are cropped first. Slides under 10 s and
+count), else bands washed out from the rows beside them; capture junk rows are cropped first. Slides under 10 s and
 repeats are skipped; art identity comes from the slide's content address, so a new slide set retags
 the MP3 without a re-encode.
 A passing episode's hosted M4A is transcoded once to MP3 (`<m4a key stem>-ch<chapter set>.mp3`,
