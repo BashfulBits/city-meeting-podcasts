@@ -3544,7 +3544,7 @@ test("max_queued_jobs bounds per-purpose queue depth in preflight, enqueueBatch,
 
   // Mark j1 completed, leaving 1 queued job (j2). Then enqueue j4 to fill the lane again (2).
   sql.exec("UPDATE jobs SET state = 'completed' WHERE id = 'j1'");
-  coordinator._purposeFullAt.clear(); // a direct row edit bypasses the claim that clears it
+  coordinator._purposeCountCache.clear(); // a direct row edit moves no generation
   const resFill = await coordinator.enqueueBatch([makeJob("j4")]);
   assert.equal(resFill.accepted.length, 1);
 
@@ -3588,20 +3588,31 @@ test("a lane at its queue cap is counted once, not once per refused request", as
 
   // A job leaving the queue forgets the answer, so the freed slot is usable at once.
   sql.exec = real;
-  coordinator._purposeFullAt.clear();
+  coordinator._purposeCountCache.clear(); // a direct row edit moves no generation
   sql.exec("UPDATE jobs SET state = 'completed' WHERE id = 'a'");
   const res = await coordinator.enqueueBatch([makeJob("fits")]);
   assert.equal(res.accepted.length, 1);
 });
 
-test("leasing a job drops the full-lane answer for its own lane only", async () => {
-  const { coordinator } = makeCoordinator();
-  await coordinator.enqueueBatch([makeJob("only")]);
-  const now = Date.now();
-  coordinator._purposeFullAt = new Map([["unspecified", now], ["chapter-titles", now]]);
-  const plan = await coordinator.claimDispatchWindow(now + 61_000, 30);
-  assert.ok(plan.jobs.length > 0, "the job was leased");
-  assert.deepEqual([...coordinator._purposeFullAt.keys()], ["chapter-titles"]);
+test("a cached full-lane count is dropped exactly when the queue moves, with no timer", async () => {
+  const { coordinator } = makeCoordinator({
+    INGRESS_PURPOSE_RESERVATIONS: JSON.stringify({
+      unspecified: {
+        reserved_write_units: 0, daily_write_units: 1000, max_queued_jobs: 2, write_units_per_job: 4,
+      },
+    }),
+  });
+  await coordinator.enqueueBatch([makeJob("a"), makeJob("b")]);
+  const refused = await coordinator.enqueueBatch([makeJob("c")]);
+  assert.equal(refused.rejected[0].reason, "purpose_queue_full");
+  assert.equal((await coordinator.ingressStatus("unspecified")).open, false);
+
+  // A lease takes a job off the queue: the very next request sees the room, well inside any TTL.
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 25);
+  assert.ok(plan.jobs.length > 0, "a job was leased");
+  assert.equal((await coordinator.ingressStatus("unspecified")).open, true);
+  const accepted = await coordinator.enqueueBatch([makeJob("d")]);
+  assert.ok(accepted.accepted.length >= 1);
 });
 
 test("a mid-day deploy seeds the new row counter from today's recorded work, never from zero", () => {
