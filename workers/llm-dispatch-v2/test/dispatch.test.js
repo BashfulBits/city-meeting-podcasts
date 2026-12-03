@@ -3615,6 +3615,34 @@ test("a cached full-lane count is dropped exactly when the queue moves, with no 
   assert.ok(accepted.accepted.length >= 1);
 });
 
+test("a cached lane count misses once the transaction has written, and a rollback forgets it", async () => {
+  const { coordinator } = makeCoordinator({
+    INGRESS_PURPOSE_RESERVATIONS: JSON.stringify({
+      unspecified: { reserved_write_units: 0, daily_write_units: 1000, max_queued_jobs: 5, write_units_per_job: 4 },
+      other: { reserved_write_units: 0, daily_write_units: 1000, max_queued_jobs: 1, write_units_per_job: 4 },
+    }),
+  });
+  await coordinator.enqueueBatch([makeJob("a")]);
+  assert.equal((await coordinator.ingressStatus("other")).lane.queued_jobs, 0); // zero is cached
+  const sql = coordinator._getSql();
+  const sched = () => [...sql.exec("SELECT * FROM scheduler")][0];
+
+  // The batch moved job `a` into `other` (a supersede) and has billed a row not yet flushed to the
+  // scheduler row: the generation moves with it, so the count is read again, not served as zero.
+  sql.exec("UPDATE jobs SET purpose = 'other' WHERE id = 'a'");
+  coordinator._rowsUnflushed = (coordinator._rowsUnflushed || 0) + 1;
+  assert.equal(coordinator._purposeQueuedCount(sql, "other", 1, sched()), 1);
+
+  // A rolled-back transaction leaves no cached count behind.
+  assert.throws(() =>
+    coordinator._transactionSync(() => {
+      coordinator._purposeCountCache.set("other", { generation: "x", limit: 1, count: 1 });
+      throw new Error("rollback");
+    })
+  );
+  assert.equal(coordinator._purposeCountCache.size, 0);
+});
+
 test("a mid-day deploy seeds the new row counter from today's recorded work, never from zero", () => {
   const { sql, storage } = createMockSqlStorage();
   const env = withTestReservations({ DISPATCH_LIMITS_OVERRIDE: TEST_CATALOG });

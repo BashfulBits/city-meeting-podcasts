@@ -701,6 +701,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // SQL rolled back; neither its cursors nor its in-memory increments are committed writes.
       this._openCursors.length = 0;
       this._rowsUnflushed = pendingBefore;
+      // A lane count taken inside the rolled-back transaction described writes that never landed.
+      this._purposeCountCache?.clear();
       this._rowsSinceLog = loggedBefore;
       if (logOwner) logOwner.rows = ownerLoggedBefore;
       throw error;
@@ -1012,6 +1014,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * exact: no timer, no stale answer in either direction.
    */
   _purposeQueuedCount(sql, purpose, limit, sched) {
+    // Fold this transaction's writes so far into the generation: a supersede earlier in a batch
+    // moves a job between lanes without a scheduler write yet, and must miss the cache.
+    this._drainRowCount();
     const generation = `${sched?.utc_day}:${this._rowsWrittenToday(sched)}:${Number(sched?.queued_job_count) || 0}`;
     const cache = (this._purposeCountCache ||= new Map());
     const hit = cache.get(purpose);
