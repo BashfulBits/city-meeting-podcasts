@@ -1021,6 +1021,44 @@ and `citypods/id3_chapters.py`. Decisions made in the code, for review:
   is retried after 24 hours. The backfill (e) and orphan GC of superseded MP3s use these hooks;
   the M4A stays referenced so turning the flag off falls back to it.
 
+### 13.7 Implementation: square slide art, step (d) (2026-12-02)
+
+`citypods/slide_art.py`. Each stored slide (a 1280 x 720 JPEG from the `slides` lane) becomes
+square, opaque art of 1400 x 1400 px, progressive JPEG at quality 85 (lowered only to stay under
+350 KB). Decisions made in the code, for review:
+
+- **Source and key.** Art is drawn from the stored slide, never from video, and stored once under
+  `slides/<uid>/sq2-<slide hash>.jpg`. Its identity (`sq2` recipe plus the slide's content hash) is
+  known without fetching, so the dirty check and the plan need no I/O. `referenced_audio_keys`
+  keeps the art live; bumping `ART_TAG` makes new art and leaves the old to orphan GC.
+- **Which slides.** Slides on screen under 10 s are skipped and a slide that follows itself is
+  dropped. A slide that cannot be read costs its own image only; the chapters are rebuilt without
+  it. A new slide set, like a title reset, makes the episode dirty and gets one ID3 rewrite.
+- **Capture junk.** Stored slides can carry a green line, near-black rows and a fade along an
+  edge, or a black column. `trim_borders` crops those (at most 20 px, only when the edge starts
+  with a junk-coloured row, so a dark slide is untouched) and `trim_bars` crops symmetric black
+  letterbox or pillarbox bars when what is left is a common screen shape.
+- **Fill rule.** Each edge is sampled at full resolution (three rows, just inside the border). An
+  edge colour is used only when the edge is one colour (90% of its pixels within a small
+  distance), and that colour fills at least 20% of the slide **beyond the outer 12% of rows**. A
+  thin header bar or footer rule of another colour is therefore a strip, not a background. When
+  an edge is a strip and the slide has a main background (one colour covering at least 40% of
+  it), the main background fills that side instead, so a slide with a dark header over white gets
+  white bands. Two-tone slides keep each side its own colour.
+- **Decorated edges.** A logo, swoosh or caption that touches an edge (the edge is at least 80%
+  main background) does not stop the main background continuing; the decoration ends at the
+  slide's edge. Bars down both sides of the slide (an Austin video frame) do stop it.
+- **Edge wash.** Photographs, gradients, split designs, video frames and anything with no clean
+  background get bands made from the rows beside them: each edge strip (5% of the slide) is
+  stretched over the band and blurred, then fades toward the slide's overall colour away from the
+  slide. A branded header's colour continues upward, and a loud footer is not stretched into
+  stripes. The first design (a blurred copy of the whole slide) pulled colours from the far side of
+  the slide and was rejected after review. A slide that does not span the width (portrait) uses
+  that blurred copy.
+- **Result on 144 real slides** (Addison, Arlington, Austin, Dallas; after the junk trim): about
+  two thirds continue in a solid colour and the rest use the edge wash. The maintainer reviews a contact sheet
+  before enabling.
+
 ## 14. Title quality: length per surface, absolute rubric and `titles-v2` (2026-12-01)
 
 Design and eval only. No production enablement, flag, config or route change. Dev split only (148

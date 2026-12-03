@@ -54,6 +54,7 @@ from citypods.integrity import (
 from citypods.meeting_dates import title_meeting_date
 from citypods.models import AgendaRecord, City, Episode
 from citypods.providers.base import AgendaSource
+from citypods.slide_art import square_key
 from citypods.timeline import Segment, SourceMedia, Timeline, timeline_digest
 
 SCHEMA_VERSION = 2
@@ -1249,6 +1250,11 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
             embedded = (rec.get("audio") or {}).get("embedded") or {}
             if isinstance(embedded, dict) and embedded.get("key"):
                 keys.add(embedded["key"])  # review/62 §13.5: the chaptered MP3 is live too
+                for entry in embedded.get("chapters") or []:
+                    # Art in the live MP3's plan stays live until a new plan replaces it.
+                    img = entry.get("img") if isinstance(entry, dict) else None
+                    if isinstance(img, str) and "/slides/" in img:
+                        keys.add("slides/" + img.split("/slides/", 1)[1])
             transcript = rec.get("transcript") or {}
             transcript_key = transcript.get("key")
             if transcript_key:
@@ -1279,6 +1285,7 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
                 for item in slides.get("items") or []:
                     if isinstance(item, dict) and isinstance(item.get("key"), str):
                         keys.add(item["key"])
+                        keys.add(square_key(item["key"]))  # review/62 §13.5: its square art
             provider_transcript = rec.get("provider_transcript") or {}
             if isinstance(provider_transcript, dict):
                 for slot in ("known_good", "candidate"):

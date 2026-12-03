@@ -31,7 +31,7 @@ import json
 import subprocess
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
@@ -153,8 +153,10 @@ class SlideArt:
     start: float
     end: float
     url: str
-    data: bytes
+    data: bytes = b""
     mime: str = "image/jpeg"
+    digest: str = ""  # stable identity when the bytes are not loaded yet (see ``slide_art``)
+    ref: Any = field(default=None, compare=False, repr=False)  # the ``slide_art.SlideRef``
 
 
 @dataclass(frozen=True)
@@ -223,7 +225,7 @@ def build_plan(
     if not rows:
         return []
     art = sorted(
-        (s for s in slides if s.data and s.url and s.end > s.start),
+        (s for s in slides if (s.data or s.digest) and s.url and s.end > s.start),
         key=lambda s: s.start,
     )
     plan: list[PlanEntry] = []
@@ -246,7 +248,7 @@ def build_plan(
                 title,
                 True,
                 cover.url if cover else None,
-                _sha(cover.data) if cover else None,
+                _art_id(cover) if cover else None,
             )
         )
         for n, slide in enumerate(nested, start=2):
@@ -262,10 +264,14 @@ def build_plan(
                     f"{title} - s{n}",
                     False,
                     slide.url,
-                    _sha(slide.data),
+                    _art_id(slide),
                 )
             )
     return plan
+
+
+def _art_id(slide: SlideArt) -> str:
+    return slide.digest or _sha(slide.data)
 
 
 def _sha(data: bytes) -> str:
@@ -439,7 +445,40 @@ def _recently_failed(embedded: Mapping[str, Any], target: str, now: datetime) ->
         return False
 
 
-def episode_needs_embedded_audio(ep: Any) -> bool:
+def slide_art_refs(ep: Any) -> list[SlideArt]:
+    """The episode's slides that get square art, by identity only: nothing is fetched or drawn."""
+    from citypods.slide_art import slide_refs
+
+    return [
+        SlideArt(r.start, r.end, r.art_url, b"", "image/jpeg", r.digest, r) for r in slide_refs(ep)
+    ]
+
+
+def _loaded_art(
+    ep: Any,
+    titles: Mapping[str, str],
+    duration_seconds: float,
+    slides: Sequence[SlideArt],
+    art_data: Callable[[SlideArt, Path], bytes | None] | None,
+    workdir: str,
+) -> list[SlideArt]:
+    """The slides the plan uses, with their bytes; one that cannot be loaded is left out."""
+    used = {e.img_sha for e in build_plan(ep, titles, duration_seconds, slides) if e.img_sha}
+    loaded: dict[str, bytes] = {}
+    for slide in slides:
+        art_id = _art_id(slide)
+        if art_id not in used or art_id in loaded:
+            continue
+        data = slide.data or (art_data(slide, Path(workdir)) if art_data is not None else None)
+        if data:
+            loaded[art_id] = data
+    # Each occurrence keeps its own interval; the bytes of a repeated slide are loaded once.
+    return [replace(s, data=loaded[_art_id(s)]) for s in slides if _art_id(s) in loaded]
+
+
+def episode_needs_embedded_audio(
+    ep: Any, art_for: Callable[[Any], Sequence[SlideArt]] | None = None
+) -> bool:
     """Whether the MP3 step has work for this episode: finished titles, no MP3 matching them.
 
     The audio stage's own completion marker only covers the M4A, so a run that skips clean
@@ -456,8 +495,8 @@ def episode_needs_embedded_audio(ep: Any) -> bool:
         duration = float(embedded["duration_ms"]) / 1000
     except (KeyError, TypeError, ValueError):
         return True
-    # Slide art (step (d)) is not yet an input; when it is, the plan here must include it.
-    plan = build_plan(ep, gate.titles, duration, [])
+    slides = list(art_for(ep)) if art_for is not None else []
+    plan = build_plan(ep, gate.titles, duration, slides)
     return embedded.get("key") != mp3_key(ep.audio_key, chapter_set_hash(plan))
 
 
@@ -475,6 +514,7 @@ def materialize_embedded_audio(
     max_per_run: int | None = None,
     m4a_current: Callable[[Any], bool] | None = None,
     present: Callable[[str], bool] | None = None,
+    art_data: Callable[[SlideArt, Path], bytes | None] | None = None,
     now: datetime | None = None,
 ) -> EmbedStats:
     """Give each gated, hosted episode an MP3 whose ID3 chapters match its finished titles.
@@ -485,7 +525,8 @@ def materialize_embedded_audio(
     ``max_per_run`` is a per-call cap for callers without one. ``m4a_current`` rejects an M4A
     left over from an older recipe, whose clock the current chapters may not match.
     ``present`` checks that a recorded MP3 still exists in storage; one that has gone missing is
-    not current and is made again from the M4A.
+    not current and is made again from the M4A. ``art_data`` supplies the bytes of a slide that
+    ``art_for`` returned by identity only; a slide it cannot supply is left out of the chapters.
     """
     stats = EmbedStats()
     now = now or datetime.now(UTC)
@@ -541,13 +582,18 @@ def materialize_embedded_audio(
                     if not probed or probed <= 0:
                         raise OSError("transcoded MP3 has no duration")
                     duration_ms = int(round(probed * 1000))
-                    plan = build_plan(ep, gate.titles, duration_ms / 1000, slides)
+                slides = _loaded_art(ep, gate.titles, duration_ms / 1000, slides, art_data, tmp)
+                plan = build_plan(ep, gate.titles, duration_ms / 1000, slides)
                 if not plan:
                     raise ValueError("no chapters to embed")
-                images = {_sha(s.data): s for s in slides}
+                images = {_art_id(s): s for s in slides if s.data}
                 out = Path(tmp) / "out.mp3"
                 out.write_bytes(replace_tag(audio.read_bytes(), id3_tag(plan, images)))
                 key = mp3_key(ep.audio_key, chapter_set_hash(plan))
+                if same_audio and key == embedded.get("key"):
+                    # A slide's art could not be loaded and the rest of the plan is what the
+                    # stored MP3 already has: nothing to upload, so back off like a failure.
+                    raise OSError("slide art unavailable; the stored MP3 already has this plan")
                 url = storage.put_file(key, out, MP3_CONTENT_TYPE)
                 size = out.stat().st_size
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
