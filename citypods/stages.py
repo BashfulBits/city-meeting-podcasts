@@ -10582,6 +10582,19 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 superseded=bundled_superseded,
             )
 
+        # Preserve newest-first priority across models when bundles pack by model before admission.
+        if ctx.chapter_titles_bundle_meetings and len(units) > 1:
+            prep_order = {
+                (id(ep), group["model"], tuple(group["ids"])): idx
+                for idx, (ep, _state, group, _job, _is_new) in enumerate(prepared)
+            }
+            units.sort(
+                key=lambda u: min(
+                    prep_order[(id(ep), group["model"], tuple(group["ids"]))]
+                    for ep, _state, group, _job, _is_new in u[0]
+                )
+            )
+
         # Meter max_dispatches_per_run on actual Worker requests (units), not pre-bundle meetings.
         admitted_units: list[tuple[list[tuple[Episode, dict, dict, Any, bool]], Any, bool]] = []
         held_episodes: set[int] = set()

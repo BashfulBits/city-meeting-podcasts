@@ -1183,6 +1183,33 @@ def test_held_back_bundled_resubmit_keeps_its_pending_entry(tmp_path, monkeypatc
     assert stats.defer_reasons.get("producer-cap") == 2
 
 
+def test_bundled_admission_preserves_newest_first_order_across_models(tmp_path, monkeypatch, chain):
+    from citypods import chapter_title_window as ctw
+
+    real_pack = ctw.pack_bundles
+    # Max 6 chapters packs at most two 3-chapter meetings per request on the same model.
+    monkeypatch.setattr(ctw, "pack_bundles", lambda sizes, **kw: real_pack(sizes, max_chapters=6))
+    # Newest-first order in process(): ep-3 (A1), ep-2 (B2 on model-b), ep-1 (A3), ep-0 (A4).
+    eps = _many(4)
+    storage = _storage(tmp_path)
+    # Fail model-a on ep-2 so only ep-2 moves to model-b while the rest stay on model-a.
+    _run(monkeypatch, storage, [eps[2]], {"model-a": _answers(lambda _t: None)})
+    stats, fake = _run(
+        monkeypatch,
+        storage,
+        eps,
+        {"model-a": _answers(lambda t: RIGHT[t]), "model-b": _answers(lambda t: RIGHT[t])},
+        chapter_titles_bundle_meetings=True,
+        chapter_titles_max_dispatches=2,
+    )
+    # Request 1 carries [ep-3, ep-1] (earliest member ep-3); Request 2 must admit ep-2 (model-b)
+    # ahead of older ep-0 (model-a).
+    assert [model for model, _ in fake.calls] == ["model-a", "model-b"]
+    assert eps[2].provider_chapter_titles["status"] == "completed"
+    assert not (eps[0].provider_chapter_titles or {}).get("status")
+    assert stats.defer_reasons.get("producer-cap") == 1
+
+
 def test_the_prefetch_gives_the_same_result_as_reading_serially(tmp_path, monkeypatch, chain):
     eps = _many(8)
     stats, fake = _run(
