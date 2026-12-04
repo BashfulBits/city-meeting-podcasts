@@ -273,7 +273,7 @@ class CloudRunLauncher:
             or not re.fullmatch(r"[0-9a-f]{64}", manifest_id)
             or not IDENTIFIER_RE.fullmatch(attempt_id)
             or type(task_timeout) is not int
-            or not 30 <= task_timeout <= 420
+            or not 30 <= task_timeout <= 3600
         ):
             raise ValueError("invalid Karpo launch overrides")
         body = {

@@ -116,7 +116,7 @@ def test_karpo_claim_checks_digest_and_preserves_duplicate_row_bindings():
         _plan_karpo_claim(broken, "a" * 64)
 
 
-def test_karpo_claim_accepts_128_two_question_jobs_and_defers_overflow():
+def test_karpo_claim_accepts_256_two_question_jobs():
     from citypods.compute.llm import _dispatch_request_digest
     from citypods.compute.llm_policy import LLMRequestPolicy
     from scripts.decision_batch_pilot import _karpo_canary_packets, _plan_karpo_claim
@@ -132,13 +132,13 @@ def test_karpo_claim_accepts_128_two_question_jobs_and_defers_overflow():
         "utc_day": "2026-12-03",
         "packets": [
             {"job_id": f"job-{i:03d}", "request_digest": digest, "payload": payload}
-            for i in range(129)
+            for i in range(256)
         ],
     }
     plan = _plan_karpo_claim(claim, "a" * 64)
-    assert len(plan["retain"]) == 128
-    assert len(plan["settings"]["bindings"]) == 128
-    assert plan["deferred"] == ["job-128"]
+    assert len(plan["retain"]) == 256
+    assert len(plan["settings"]["bindings"]) == 256
+    assert plan["deferred"] == []
 
 
 def test_karpo_claim_export_paginates_and_rejects_changed_claim(monkeypatch):
@@ -237,6 +237,10 @@ def test_karpo_l4_planner_accepts_128_distinct_frozen_jobs(model):
     assert len(batch["retain"]) == 128
     assert len(batch["rows"]) == 128
     assert plan.chosen.timeout_seconds <= 420
+    smaller, smaller_plan = _fit_karpo_claim(claim, "a" * 64, reservation_limit=90_000)
+    assert 0 < len(smaller["retain"]) < 128
+    assert smaller["retain"] == [packet["job_id"] for packet in packets[: len(smaller["retain"])]]
+    assert smaller_plan.chosen.reservation_microdollars <= 90_000
 
 
 def test_karpo_canary_claim_fits_the_estimated_l4_envelope():

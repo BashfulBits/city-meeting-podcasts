@@ -339,7 +339,7 @@ def _reserve_karpo(
         or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", attempt_id)
         or type(timeout) is not int
         or timeout < 30
-        or timeout > 420
+        or timeout > 3600
         or timeout % 30
         or type(ancillary) is not int
         or ancillary < 0

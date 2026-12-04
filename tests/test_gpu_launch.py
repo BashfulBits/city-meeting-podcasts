@@ -68,8 +68,12 @@ def test_karpo_planning_requires_explicit_estimates_and_reserves_timeout_overhea
         assert candidate.gpu == "L4_KARPO"
         assert candidate.timeout_seconds <= 420
         assert candidate.reservation_microdollars == round((candidate.timeout_seconds + 60) * 290.7)
+        larger = plan_launch(
+            selected, 600_000, karpo=True, karpo_mode="canary", allow_estimated=True
+        ).chosen
+        assert 420 < larger.timeout_seconds <= 3600
         with pytest.raises(NoFeasibleGpu, match="one launch"):
-            plan_launch(selected, 2_000_000, karpo=True, karpo_mode="canary", allow_estimated=True)
+            plan_launch(selected, 5_000_000, karpo=True, karpo_mode="canary", allow_estimated=True)
 
 
 def test_profile_loader_rejects_unknown_gpu_and_fields(tmp_path):

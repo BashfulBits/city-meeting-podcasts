@@ -987,8 +987,10 @@ any proposal to settle successful reservations downward only against auditable b
 - Limits for one packet are 32 supported-tag questions and 256 KiB of canonical UTF-8 request
   data. On 2026-12-03 the maintainer requested at least 128 LLM jobs per session and approved
   provisional limits of 256 packets, 256 questions, 2.5 MiB canonical input and 163,840
-  estimated padded input tokens per launch. The byte and token limits grow in proportion to
-  the question limit; any of the resource or budget limits can produce a smaller FIFO prefix.
+  estimated padded input tokens per launch. On 2026-12-04 the maintainer raised the question
+  and row bounds to the existing 1,000-row launcher limit and raised the token bound to the
+  existing 3,000,000-token launcher bound. The 2.5 MiB byte bound remains; the planner and
+  budget reservation can admit a smaller FIFO prefix.
   Measure the larger envelope before enabling recurring admission; the 96-request matched
   profiles do not establish its runtime or memory headroom. Use `estimate_padded_tokens` on the
   rendered native requests. Enforce the existing 1,000-row launcher ceiling as an outer bound. Immediately
@@ -1004,7 +1006,10 @@ any proposal to settle successful reservations downward only against auditable b
   legacy callers. Compare only qualified one-launch candidates, with zero cost tolerance;
   choose by gross Delayed cost, elapsed seconds, then stable GPU name. Price at the greater
   of 60 s and predicted billable seconds. Timeout is the existing 1.25× tail estimate rounded
-  up to 30 s, capped at 420 s. Reserve at regular list rate for timeout plus 60 s of billable
+  up to 30 s, capped at 3,600 s by the existing launcher limit. The maintainer approved the
+  longer timeout on 2026-12-04; GitHub submits and reconciles asynchronously. Size the FIFO
+  prefix against a conservative budget snapshot and recheck the atomic ledger before launch.
+  Reserve at regular list rate for timeout plus 60 s of billable
   startup/teardown contingency. If the cap fails, shrink to the largest fitting FIFO prefix.
   Validate observed startup/teardown against this contingency before recurring enablement.
   Start with L4 only. RTX may enter the allowlist only with matched FP8 and region-specific
@@ -1199,9 +1204,10 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
   recording source, amount and attempt. No free-tier/credit offsets in admission. Recheck
   rates at staging, and hold paid work when observed spend or ancillary usage exceeds its
   envelope. This is an admission limit; billing remains the source of actual charges.
-- At the selected L4 shape the regular reservation upper bound is
-  `(420+60) × 290.7 = 139,536` microdollars per launch. Even two 420 s reservations per
-  day can exhaust the recurring cap before month end. The earlier $2.63/month Delayed
+- At the selected L4 shape the regular reservation upper bound at the approved one-hour
+  ceiling is `(3600+60) × 290.7 = 1,063,962` microdollars per launch. A smaller planned
+  timeout reserves less; two 420-second reservations per day can still exhaust the recurring
+  cap before month end. The earlier $2.63/month Delayed
   projection at 100 decisions/model/day used the larger shape and is historical. Smaller
   measured launch envelopes may leave more headroom. Always prefer a visible budget hold
   to relying on credits or assuming a short batch will finish early.
@@ -1374,8 +1380,9 @@ each, excluding ancillary charges; this is an estimate rather than reconciled bi
 2. Start with one L4 Delayed canary per model. Allow at most one additional launch per
    model on a later UTC day for an envelope check (128 one-question jobs using distinct
    holdout tag IDs, ordered by ID and subject to the provisional resource bounds).
-   Seed those jobs in pages of 16. Four launches reserve at most **$0.558144** in
-   compute at the stated per-launch ceiling in the lifetime cap. Before provisioning, inventory
+   Seed those jobs in pages of 16. All launches share the $4 lifetime gross canary cap;
+   with a $3.24 ancillary projection, their combined reservations may not exceed $0.76.
+   The former $0.558144 calculation assumed the superseded 420-second ceiling. Before provisioning, inventory
    existing images/weights, eligible credit, quota, WIF and all one-time plus one month of
    ancillary cost. Cap that allocation at **$3.24** and hold if it cannot be bounded.
    Use the committed reference answers. Use test-only recipes

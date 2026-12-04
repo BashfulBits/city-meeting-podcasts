@@ -87,6 +87,10 @@ def test_karpo_rest_submission_pins_overrides_and_classifies_rejections(monkeypa
         "DECISION_BATCH_MANIFEST_ID",
         "DECISION_BATCH_ATTEMPT_ID",
     }
+    assert launcher.launch_karpo("a" * 64, "attempt", "delayed", 3600) == execution
+    assert json.loads(observed[-1].data)["overrides"]["timeout"] == "3600s"
+    with pytest.raises(ValueError, match="invalid Karpo launch"):
+        launcher.launch_karpo("a" * 64, "attempt", "delayed", 3630)
 
     def rejected(status, payload):
         def read_error(request):

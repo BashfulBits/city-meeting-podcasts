@@ -170,7 +170,7 @@ def plan_launch(
             raise ValueError("invalid Karpo planning mode")
         if allow_estimated and karpo_mode != "canary":
             raise ValueError("estimated Karpo calibration is limited to canaries")
-        ceiling = min(ceiling, 420)
+        ceiling = min(ceiling, MAX_TIMEOUT)
         margin = 1.25
         cost_tolerance = 0
     names = (

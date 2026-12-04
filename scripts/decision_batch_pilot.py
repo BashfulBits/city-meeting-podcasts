@@ -456,9 +456,9 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
                 len(canonical_json(native_request(row))) for row in combined.values()
             )
             if (
-                used_questions + len(questions) > 256
+                used_questions + len(questions) > 1000
                 or used_bytes + len(raw) > 2_621_440
-                or estimate > 163_840
+                or estimate > 3_000_000
             ):
                 deferred = [remaining.get("job_id") for remaining in packets[index:]]
                 break
@@ -493,16 +493,18 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
     }
 
 
-def _fit_karpo_claim(claim: dict, weights_sha256: str):
+def _fit_karpo_claim(claim: dict, weights_sha256: str, *, reservation_limit: int | None = None):
     """Find the largest validated FIFO prefix that fits one qualified L4 launch."""
     from citypods.gpu_launch.planner import NoFeasibleGpu, estimate_padded_tokens, plan_launch
     from citypods.gpu_launch.profiles import load_profiles
     from citypods.judging.decision_batch import canonical_json, native_request
 
     profile = load_profiles()[claim["model"]]
-    planned = _plan_karpo_claim(claim, weights_sha256)
     original = claim["packets"]
-    while planned["retain"]:
+
+    def candidate(planned):
+        if not planned["retain"]:
+            return None
         tokens = estimate_padded_tokens(
             len(canonical_json(native_request(row))) for row in planned["rows"]
         )
@@ -514,14 +516,87 @@ def _fit_karpo_claim(claim: dict, weights_sha256: str):
                 karpo_mode=claim["mode"],
                 allow_estimated=claim["mode"] == "canary",
             )
-            return planned, launch
+            if (
+                reservation_limit is None
+                or launch.chosen.reservation_microdollars <= reservation_limit
+            ):
+                return launch
         except NoFeasibleGpu:
-            last = planned["retain"][-1]
-            index = next(i for i, packet in enumerate(original) if packet["job_id"] == last)
-            if index == 0:
-                break
-            planned = _plan_karpo_claim({**claim, "packets": original[:index]}, weights_sha256)
-    return planned, None
+            pass
+        return None
+
+    planned = _plan_karpo_claim(claim, weights_sha256)
+    launch = candidate(planned)
+    if launch or not planned["retain"]:
+        return planned, launch
+    # Token volume and reservation are monotonic over a FIFO prefix. Binary search avoids
+    # repeatedly revalidating hundreds of packets one at a time when budget is tight.
+    last = planned["retain"][-1]
+    high = next(i for i, packet in enumerate(original) if packet["job_id"] == last)
+    low, best = 1, None
+    while low <= high:
+        count = (low + high) // 2
+        prefix = _plan_karpo_claim({**claim, "packets": original[:count]}, weights_sha256)
+        if not prefix["retain"]:
+            low = count + 1
+            continue
+        launch = candidate(prefix)
+        if launch:
+            best = (prefix, launch)
+            low = count + 1
+        else:
+            high = count - 1
+    return best if best else (planned, None)
+
+
+def _karpo_budget_headroom(store, mode: str, now: datetime, ancillary: int) -> int:
+    """Conservatively size against a snapshot; the reservation CAS rechecks it atomically."""
+    obj = store.get("dispatch/admission.json")
+    if obj is None:
+        raise ValueError("schema 2 admission ledger is required")
+    state = json.loads(obj[0])
+    if not isinstance(state, dict) or state.get("schema_version") != 2:
+        raise ValueError("schema 2 admission ledger is required")
+    spent = state.get("spent")
+    attempts = state.get("reservations_by_attempt")
+    slots = state.get("outstanding_by_model")
+    if not all(isinstance(value, dict) for value in (spent, attempts, slots)):
+        raise ValueError("invalid Karpo admission ledger")
+    if any(attempt_id not in attempts for attempt_id in slots.values()):
+        raise ValueError("unresolved Karpo allocation is unknown")
+    windows = _karpo_active_windows(now, mode)
+    remaining = []
+    for window in windows:
+        used = spent.get(window, 0)
+        if type(used) is not int or used < 0:
+            raise ValueError("invalid Karpo spent amount")
+        projections = [ancillary]
+        for attempt_id, attempt in attempts.items():
+            if not isinstance(attempt, dict):
+                raise ValueError("invalid Karpo attempt")
+            allocations = attempt.get("allocations", {})
+            carry = attempt.get("carry_allocations", {})
+            if not isinstance(allocations, dict) or not isinstance(carry, dict):
+                raise ValueError("invalid Karpo allocations")
+            applies = window in allocations or window in carry
+            if window != "karpo-canary" and attempt_id in slots.values() and not applies:
+                amounts = {v for key, v in allocations.items() if key != "karpo-canary"}
+                if len(amounts) != 1 or any(type(v) is not int or v <= 0 for v in amounts):
+                    raise ValueError("unresolved Karpo allocation is unknown")
+                used += amounts.pop()
+                applies = True
+            if applies or (window == "karpo-canary" and attempt.get("mode") == "canary"):
+                value = attempt.get("ancillary_microdollars")
+                if type(value) is not int or value < 0:
+                    raise ValueError("Karpo ancillary projection is unknown")
+                projections.append(value)
+        allowance = (
+            4_000_000 - max(projections)
+            if window == "karpo-canary"
+            else 8_000_000 - max(2_000_000, *projections)
+        )
+        remaining.append(max(0, allowance - used))
+    return min(remaining)
 
 
 def _karpo_collect_packets(
@@ -597,7 +672,7 @@ def _karpo_collect_packets(
         or type(output.get("generation")) is not int
         or output["generation"] <= 0
         or type(output.get("count")) is not int
-        or not 1 <= output["count"] <= 256
+        or not 1 <= output["count"] <= 1000
         or not isinstance(output.get("sha256"), str)
         or not re.fullmatch(r"[a-f0-9]{64}", output["sha256"])
         or not isinstance(completion_data, dict)
@@ -794,7 +869,8 @@ def _karpo_admit(store, model: str, mode: str) -> str:
         else:
             raise ValueError("stale Karpo claim is already submitted")
         return "day_changed"
-    batch, plan = _fit_karpo_claim(claim, pin["manifest_sha256"])
+    headroom = _karpo_budget_headroom(store, mode, datetime.now(UTC), ancillary)
+    batch, plan = _fit_karpo_claim(claim, pin["manifest_sha256"], reservation_limit=headroom)
     if header.get("phase") == "claimed":
         retain = batch["retain"] if plan else []
         if len(retain) != len(claim["packets"]) or batch["rejected"]:
@@ -811,7 +887,8 @@ def _karpo_admit(store, model: str, mode: str) -> str:
             if released.get("status") not in ("applied", "replay"):
                 raise ValueError("Karpo claim split was not applied")
         if not retain:
-            return "no_feasible_work"
+            _, unrestricted = _fit_karpo_claim(claim, pin["manifest_sha256"])
+            return "budget_hold" if unrestricted else "no_feasible_work"
         attempt_id = uuid4().hex
     elif header.get("phase") == "bound":
         if not plan or len(batch["retain"]) != len(claim["packets"]) or batch["rejected"]:
@@ -821,7 +898,7 @@ def _karpo_admit(store, model: str, mode: str) -> str:
     else:
         raise ValueError("Karpo claim is not available for admission")
 
-    limits = {"max_rows": 256, "max_bytes": 2_621_440, "max_estimated_tokens": 163_840}
+    limits = {"max_rows": 1000, "max_bytes": 2_621_440, "max_estimated_tokens": 3_000_000}
     chunk = put_chunk(store, batch["rows"], **limits)
     profile = load_profiles()[model]
     if profile.revision != pin["checkpoint"]:

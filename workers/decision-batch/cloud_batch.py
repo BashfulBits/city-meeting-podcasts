@@ -200,7 +200,7 @@ def _validate_karpo_settings(settings: Any, rows: list[dict[str, Any]]) -> None:
             ):
                 raise ValueError("Karpo question evidence mismatch")
             referenced.add(question["item_id"])
-    if question_count > 256 or jobs != sorted(set(jobs)) or referenced != set(rows_by_id):
+    if question_count > 1000 or jobs != sorted(set(jobs)) or referenced != set(rows_by_id):
         raise ValueError("invalid Karpo binding coverage")
 
 

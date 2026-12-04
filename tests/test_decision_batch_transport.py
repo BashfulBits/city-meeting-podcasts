@@ -173,6 +173,28 @@ def test_admission_migration_preserves_history_and_rejects_outstanding():
     assert store.get(key)[1] == generation
 
 
+def test_karpo_budget_headroom_includes_unresolved_cross_month_reservations():
+    from scripts.decision_batch_pilot import _karpo_budget_headroom
+
+    store = Store()
+    migrate_admission_v2(store)
+    raw, generation = store.get("dispatch/admission.json")
+    state = json.loads(raw)
+    state["outstanding_by_model"] = {"karpo-9b-fp8": "active"}
+    state["reservations_by_attempt"] = {
+        "active": {
+            "mode": "live",
+            "ancillary_microdollars": 3_000_000,
+            "allocations": {"2026-11": 500_000},
+            "carry_allocations": {},
+        }
+    }
+    store.put("dispatch/admission.json", canonical_json(state).encode(), generation)
+    now = datetime(2026, 12, 15, tzinfo=UTC)
+    assert _karpo_budget_headroom(store, "live", now, 2_000_000) == 4_500_000
+    assert _karpo_budget_headroom(store, "canary", now, 2_000_000) == 2_000_000
+
+
 def setup():
     store = Store()
     subject = Subject("tag", "subject", "episode", None, None, {})
@@ -244,6 +266,31 @@ def test_unreserved_bound_attempt_fence_prevents_later_reservation():
             karpo=karpo,
             verify_image=lambda _: None,
         )
+
+
+def test_karpo_one_hour_reservation_is_charged_at_the_worst_case_rate():
+    store, manifest, karpo, reservations, allowances = karpo_setup()
+    karpo["timeout"] = 3600
+    reservations = dict.fromkeys(reservations, 1_063_962)
+
+    class Accepted:
+        def launch(self, *_args):
+            return f"{karpo['job']}/executions/run"
+
+    reserve_and_launch(
+        store,
+        Accepted(),
+        manifest,
+        "attempt",
+        reservations=reservations,
+        allowances=allowances,
+        mode="delayed",
+        karpo=karpo,
+        verify_image=lambda _: None,
+    )
+    state = json.loads(store.get("dispatch/admission.json")[0])
+    assert state["reservations_by_attempt"]["attempt"]["timeout"] == 3600
+    assert all(state["spent"][window] == 1_063_962 for window in reservations)
 
 
 def test_unreserved_fence_refuses_a_reserved_claim():
@@ -429,7 +476,7 @@ def test_bridge_admission_binds_before_reserving_and_submits_once(monkeypatch):
     assert not json.loads(store.get("dispatch/admission.json")[0])["outstanding_by_model"]
 
 
-def test_bridge_budget_hold_fences_and_returns_the_bound_claim(monkeypatch):
+def test_bridge_budget_hold_releases_unbound_claim(monkeypatch):
     from citypods.compute.llm import _dispatch_request_digest
     from citypods.compute.llm_policy import LLMRequestPolicy
     from citypods.gpu_launch.profiles import load_profiles
@@ -489,9 +536,9 @@ def test_bridge_budget_hold_fences_and_returns_the_bound_claim(monkeypatch):
     monkeypatch.setenv("DECISION_BATCH_ANCILLARY_MICRODOLLARS", "2000000")
     monkeypatch.setenv("DECISION_BATCH_KARPO_RUNTIME_SA", "runtime@example.iam.gserviceaccount.com")
     assert pilot._karpo_admit(store, model, "canary") == "budget_hold"
-    assert [op["action"] for op in operations] == ["bind_attempt", "release_unlaunched"]
+    assert [op["action"] for op in operations] == ["release_unlaunched"]
     state = json.loads(store.get("dispatch/admission.json")[0])
-    assert operations[0]["attempt_id"] in state["attempts"]
+    assert not state["attempts"]
     assert not state["outstanding_by_model"]
 
 
