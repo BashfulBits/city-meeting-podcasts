@@ -23,6 +23,11 @@ that a maintainer can correct in config, and are otherwise only visible as retri
   Context and paid-route policy, retired routes, or job-specific size, quota, and timeout
   exclusions can leave no eligible route. The counter alone does not identify the cause;
   one job can increment counters for multiple configured routes.
+* ``provider_response_timeout`` -- our own response deadline (the route's
+  ``response_timeout_seconds``, typically 720 s) fired before a reply, or a gateway returned
+  504/524. The job is requeued, but the aborted call held its route slot for the whole deadline,
+  so a small count still costs a low-rpm lane wall clock. The same attempt appears in
+  ``usage_today`` as a call that returned no usage (GH#2975).
 
 It also reads ``usage_today`` (per lane and route, computed by the Worker from rows it already
 writes): output above the job's reservation, output far below it (over-reservation that wastes
@@ -55,10 +60,11 @@ from citypods.compute.llm_lanes import load_lanes  # noqa: E402
 
 WORKER_CATALOG = REPO_ROOT / "workers" / "llm-dispatch-v2" / "src" / "dispatch_limits.json"
 ISSUE_TITLE = "LLM token-budget monitor"
-# Jobs built with max_tokens_mode "route_max" (citypods/chapter_jobs.py, stages.py moments,
-# tags.py): for these a length stop happened at the route's own limit.
+# Jobs built with max_tokens_mode "route_max" (citypods/chapter_jobs.py,
+# provider_chapter_titles.py, stages.py moments, tags.py): for these a length stop happened at
+# the route's own limit.
 ROUTE_MAX_LANES = frozenset(
-    {"chapter-agenda", "chapter-locator", "r6-moments", "topic-tags:tagger"}
+    {"chapter-agenda", "chapter-locator", "chapter-titles", "r6-moments", "topic-tags:tagger"}
 )
 THRESHOLDS = {
     "output_budget_exhausted": 3,
@@ -69,6 +75,7 @@ THRESHOLDS = {
     "route_input_limit": 3,
     "input_over_route_ceiling": 1,
     "job_unroutable": 1,
+    "provider_response_timeout": 1,
 }
 
 
@@ -114,18 +121,35 @@ def usage_findings(
             "lane": lane,
             "route_id": route_id,
             "calls": calls,
+            "measured": measured,
             "reserved": reserved,
             "p90": p90,
         }
         if int(row.get("slow_calls") or 0) >= SLOW_CALLS:
+            # Calls that returned no usage include every attempt aborted at the deadline: their
+            # duration is recorded but no reply arrived to measure (GH#2975).
+            unmeasured = max(calls - measured, 0)
+            detail = (
+                f"{row['slow_calls']} calls took >= 600 s (max "
+                f"{int(row.get('max_duration_ms') or 0) // 1000} s; ceiling 720 s); "
+                f"{unmeasured} of {calls} calls returned no usage"
+            )
+            suggestion = (
+                f"Lower this model's reasoning for `{lane}` "
+                "(`llm_lanes[<lane>].reasoning`) or move the lane off this route."
+            )
+            if unmeasured:
+                detail += " (a call aborted at the deadline is one of them)"
+                suggestion += (
+                    " A slow call with no usage was aborted at the deadline and is reported as "
+                    "`provider_response_timeout`; it held its route slot for the whole wait."
+                )
             findings.append(
                 {
                     **base,
                     "kind": "slow_calls",
-                    "detail": f"{row['slow_calls']} calls took >= 600 s (max "
-                    f"{int(row.get('max_duration_ms') or 0) // 1000} s; ceiling 720 s)",
-                    "suggestion": f"Lower this model's reasoning for `{lane}` "
-                    "(`llm_lanes[<lane>].reasoning`) or move the lane off this route.",
+                    "detail": detail,
+                    "suggestion": suggestion,
                 }
             )
         # A reservation is only spent from a provider token bucket (tpm/tpd). A request-rate-only
@@ -222,6 +246,15 @@ def _suggestion(failure_class: str, route: Mapping[str, Any], lanes: list[str]) 
             f"({route.get('hard_input_ceiling')}) at the Worker's learned input ratio and were "
             "failed for the producer to re-plan: size the lane's batches from "
             "`GET /v2/calibration` or lower them."
+        )
+    if failure_class == "provider_response_timeout":
+        timeout = route.get("response_timeout_seconds")
+        limit = f" (route `response_timeout_seconds` {timeout})" if timeout else ""
+        return (
+            f"The Worker's own response deadline fired before a reply{limit}; the job is "
+            "requeued. Each abort held its route slot for the whole wait, so even a few cost "
+            "wall clock on a low-rpm route: prefer a faster route for this lane, or check "
+            "whether the model reasoned without end (see `output_budget_exhausted`)."
         )
     if failure_class == "job_unroutable":
         return (
