@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Karpo decision batches.** Add explicitly routed, default-off Karpo 9B and 12B Cloud Run
+  batch support with durable LLM Job claims, pinned deployments, reconciliation and a shared
+  budget fence. Paginated claims and results support up to 256 jobs per execution, subject to
+  request, input, runtime and budget bounds. The larger 4-vCPU/16-GiB envelope remains disabled
+  for recurring use until measured and qualified.
+
 - **Terminal leases are kept out of the discovery candidate set, so a scan no longer pays for
   finished work.** `work_leases.claim` refuses a `done`/`failed` lease at the current recipe for the
   price of a Class-B GET, but the manifest-derived candidate list still contained those episodes:
