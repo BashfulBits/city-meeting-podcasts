@@ -985,12 +985,21 @@ any proposal to settle successful reservations downward only against auditable b
   service account and pins in `CloudRunLauncher.verify_job` before reservation. Launch with
   only manifest ID, attempt ID, delayed execution flag and task timeout overrides.
 - Limits for one packet are 32 supported-tag questions and 256 KiB of canonical UTF-8 request
-  data. A launch admits at most 32 packets, 100 questions, 1 MiB canonical input and 64,000
-  estimated padded input tokens. Use `estimate_padded_tokens` on the rendered native
-  requests. Enforce the existing 1,000-row launcher ceiling as an outer bound. Immediately
+  data. On 2026-12-03 the maintainer requested at least 128 LLM jobs per session and approved
+  provisional limits of 256 packets, 256 questions, 2.5 MiB canonical input and 163,840
+  estimated padded input tokens per launch. The byte and token limits grow in proportion to
+  the question limit; any of the resource or budget limits can produce a smaller FIFO prefix.
+  Measure the larger envelope before enabling recurring admission; the 96-request matched
+  profiles do not establish its runtime or memory headroom. Use `estimate_padded_tokens` on the
+  rendered native requests. Enforce the existing 1,000-row launcher ceiling as an outer bound. Immediately
   before inference the worker enforces 4,096 encoded tokens per request and the 8,192
   microbatch budget; no truncation. Never split a packet across paid attempts. Reject an
   individually oversize packet visibly. Leave aggregate overflow queued in order.
+- On 2026-12-03 the maintainer approved a paginated internal bridge so larger claims stay within
+  the Cloudflare Free plan's external-subrequest limit. Export at most 16 payloads per request;
+  reserve immutable result pages before writing at most 16 results, then durably mark each page
+  complete. Final settlement checks every page and atomically changes job states. Retries must
+  replay identical pages and reject conflicting content; retain the existing claim and spend fences.
 - Add the Karpo call path to `plan_and_launch` / `plan_launch`, retaining defaults for
   legacy callers. Compare only qualified one-launch candidates, with zero cost tolerance;
   choose by gross Delayed cost, elapsed seconds, then stable GPU name. Price at the greater
@@ -1044,15 +1053,17 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
 
 | Endpoint / coordinator RPC | Request and response |
 |---|---|
-| `/v2/decision-batches:seed-canary` / `enqueueBatch` | `{schema_version:1,model,stage,packets}`. Accept only the versioned fixture digests pinned in Worker test configuration. Derive normal job metadata in the Worker, write server-owned B2 payloads and call ordinary DO insertion with a canary-only identity. Return normal accepted packet IDs. Reuse the exact request on a retry. |
-| `/v2/decision-batches:claim` / `claimDecisionBatch` | `{schema_version:1,model,mode}`, with mode `canary\|live`. Returns `{status:"idle"\|"paused"\|"claimed",claim?}`. A claim contains `claim_id,utc_day,model,mode,packets`; each packet has `job_id,request_digest,payload`. Fetch existing B2 payloads by server-owned pointers after committing the claim. A B2 read failure returns retryable error and the next invocation resumes the same claim. |
+| `/v2/decision-batches:seed-canary` / `enqueueBatch` | `{schema_version:1,model,stage,offset,digests,packets}`. Validate the pinned digest of the full ordered fixture digest list and the current page's payloads. Seed at most 16 packets per invocation, deriving IDs from their absolute fixture indices. Return normal accepted packet IDs. Reuse the exact request on a retry. |
+| `/v2/decision-batches:claim` / `claimDecisionBatch` | `{schema_version:1,model,mode,offset}`, with mode `canary\|live` and offsets in multiples of 16. Returns `{status:"idle"\|"paused"\|"claimed",claim?,offset?,total?}`. Each claim page contains `claim_id,utc_day,model,mode,packets`; packets contain `job_id,request_digest,payload`. Fetch existing B2 payloads by server-owned pointers after committing the claim. A B2 read failure returns retryable error and the next invocation resumes the same claim. |
 | `/v2/decision-batches:status` / `decisionBatchStatus` | `{schema_version:1,model}`. Returns the current claim header, phase, optional attempt/execution reference and packet count, with no evidence. A claim request re-exports an existing claim even during pause. |
-| `/v2/decision-batches:settle` / `settleDecisionBatch` | `{schema_version:1,claim_id,model,action,attempt_id?,manifest_id?,execution?,receipt_id?,packets?}`. Actions and proof requirements are defined below. Response `{status:"applied"\|"replay"\|"stale"}`. Same claim/action/digest replay is a no-op. Conflicting replay is rejected. |
+| `/v2/decision-batches:settle` / `settleDecisionBatch` | `{schema_version:1,claim_id,model,action,attempt_id?,manifest_id?,execution?,receipt_id?,packets?,offset?}`. Result actions `finish_page` and `finish_pages` stage and finalize bounded pages; other actions and proof requirements are defined below. Response `{status:"applied"\|"replay"\|"stale"}`. Same claim/action/digest replay is a no-op. Conflicting replay is rejected. |
 
 - Add two bounded singleton slots via `decision_batch_claims` in `_initSchema`, primary key
   `model`, with claim ID, UTC day, mode, phase, sorted packet binding JSON, attempt/execution
   identity and last applied operation digest. Initialize empty; no job rewrite or Wrangler
   namespace migration. Keep one last terminal claim per model for replay until the next claim.
+  The additive `decision_batch_pages` table records immutable per-claim result pages and their
+  completion state; clear a model's old pages only when allocating its next claim.
   Under `_transactionSync`, scan `job_models` by model in existing
   `(priority, created_at, job_id)` order. Use exactly one eligible model per Karpo job;
   duplicate model aliases or hosted alternatives on the packet are invalid.
@@ -1333,6 +1344,23 @@ The two derivations, four matched GPU runs and two diagnostics total approximate
 regular list rates using observed execution durations plus 60 seconds per execution. This
 excludes storage and other ancillary charges and is not a reconciled billing amount.
 
+The expanded 4-vCPU profile ran all 135 distinct frozen holdout tag requests in one
+inference call on each model, with the same 420-second task limit and no retries. The
+uncompressed input SHA-256 was
+`1bd9bd8cf265fb3dd5e2baac801817dda292b656f0742cfbde2a333a5511b8d7`; the profiling image was
+`us-central1-docker.pkg.dev/citypods-decisions/decision-worker/r59-expanded-profile@sha256:cf6e9e6fc8d16f72a14ae81b513f236ccf804e2f3d1566940bc326dd76a42ad9`.
+The 9B execution `r59-expanded-9b-4cpu-f2k8l` produced 135 valid results after 97.65 s
+loading and 116.42 s inference; peak host and GPU allocations were 3.25 and 10.48 GiB.
+The 12B execution `r59-expanded-12b-4cpu-sktdh` produced 135 valid results after 141.68 s
+loading and 97.57 s inference; peaks were 3.06 and 13.16 GiB. Against the frozen Phase 3
+references, 9B had 2/135 verdict flips (mean absolute probability difference 0.00773,
+maximum 0.06625) and 12B had 1/135 (mean 0.01277, maximum 0.13877). These are profiling
+measurements, not a completed bridge canary or a waiver of the exact-verdict gate. The
+128-job bridge and both queue modes are separately exercised offline; qualification still
+requires the paginated canary and runtime-cost reconciliation. These two profiling runs add
+approximately $0.18 of regular-rate compute using observed execution durations plus 60 seconds
+each, excluding ancillary charges; this is an estimate rather than reconciled billing.
+
 1. Create two two-question packets per model from review/60's frozen holdout tag IDs
    `subj-0b32787cf7b78ac0a5b43a3a`, `subj-0c765cbedee962c4c3f3605c`,
    `subj-1253630d0db42275ee305eff`, and `subj-131512f93586886bf5b3b696`, in that
@@ -1344,9 +1372,9 @@ excludes storage and other ancillary charges and is not a reconciled billing amo
    the Worker. Exercise grouping separately in offline tests with repeated context.
    No live evidence or publication writes in the drill.
 2. Start with one L4 Delayed canary per model. Allow at most one additional launch per
-   model on a later UTC day for an envelope check (up to 100 questions and 64,000
-   estimated padded tokens using distinct holdout tag IDs, ordered by ID and cut at
-   the first bound; repacket in blocks of at most 32 questions). Four launches reserve at most **$0.558144** in
+   model on a later UTC day for an envelope check (128 one-question jobs using distinct
+   holdout tag IDs, ordered by ID and subject to the provisional resource bounds).
+   Seed those jobs in pages of 16. Four launches reserve at most **$0.558144** in
    compute at the stated per-launch ceiling in the lifetime cap. Before provisioning, inventory
    existing images/weights, eligible credit, quota, WIF and all one-time plus one month of
    ancillary cost. Cap that allocation at **$3.24** and hold if it cannot be bounded.

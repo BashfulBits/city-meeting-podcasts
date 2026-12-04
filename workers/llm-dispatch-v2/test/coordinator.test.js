@@ -152,6 +152,44 @@ test("Karpo claims preserve FIFO, resume during pause, and stay out of hosted le
   assert.equal((await coordinator.cancelBatch(["z-first"])).in_flight[0], "z-first");
 });
 
+test("Karpo claims and settles more than 100 jobs without exceeding SQL parameter limits", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "1000",
+    DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 10000 } } });
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"] });
+  const jobs = Array.from({ length: 129 }, (_, i) => {
+    const id = `large-${String(i).padStart(3, "0")}`;
+    return { id, idempotency_key: id, request_digest: `digest-${id}`, policy_json: policy,
+      prompt_family: "judge", input_token_estimate: 100, max_output_token_estimate: 1,
+      payload_key: `payloads/${id}`, priority: 1 };
+  });
+  assert.equal((await coordinator.enqueueBatch(jobs)).accepted.length, jobs.length);
+  const { claim } = await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  assert.equal(claim.packets.length, jobs.length);
+  const operation = { schema_version: 1, model: claim.model, claim_id: claim.claim_id,
+    action: "bind_attempt", attempt_id: "attempt", manifest_id: "a".repeat(64) };
+  await coordinator.settleDecisionBatch(operation);
+  const execution = "projects/test/locations/us-east4/jobs/citypods-karpo-9b-fp8-l4/executions/run";
+  await coordinator.settleDecisionBatch({ ...operation, action: "observe_execution", execution });
+  const packets = claim.packets.map(packet => ({ job_id: packet.job_id,
+    request_digest: packet.request_digest, output: {} }));
+  const finish = { ...operation, action: "finish_pages", execution, receipt_id: "b".repeat(64) };
+  await assert.rejects(coordinator.finishDecisionBatchPages(finish), /incomplete/);
+  for (let offset = 0; offset < packets.length; offset += 16) {
+    const page = { ...finish, action: "finish_page", offset, packets: packets.slice(offset, offset + 16) };
+    assert.equal((await coordinator.stageDecisionBatchPage({ ...page, complete: false })).completed, false);
+    await assert.rejects(coordinator.finishDecisionBatchPages(finish), /incomplete/);
+    const changed = { ...page, packets: page.packets.map((packet, i) => i ? packet : { ...packet, output: { x: 1 } }) };
+    await assert.rejects(coordinator.stageDecisionBatchPage({ ...changed, complete: false }), /conflicting/);
+    assert.equal((await coordinator.stageDecisionBatchPage({ ...page, complete: true })).completed, true);
+    assert.equal((await coordinator.stageDecisionBatchPage({ ...page, complete: false })).status, "replay");
+  }
+  assert.equal((await coordinator.finishDecisionBatchPages(finish)).status, "applied");
+  assert.equal((await coordinator.finishDecisionBatchPages(finish)).status, "replay");
+  assert.equal(sql.exec("SELECT COUNT(*) AS n FROM jobs WHERE state='completed'")[0].n, jobs.length);
+});
+
 test("unlaunched Karpo release retains only the FIFO prefix and replays exactly", async () => {
   const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100",
     DECISION_BATCH_KARPO_LIVE_ENABLED: "true",

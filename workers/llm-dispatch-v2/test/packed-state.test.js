@@ -389,6 +389,26 @@ test("Karpo claims read and unindex the compact queue", async t => {
   assert.deepEqual(JSON.parse(f.sql.exec("SELECT packed_leases_json FROM scheduler")[0].packed_leases_json), {});
 });
 
+test("compact Karpo claims and releases 129 jobs", async t => {
+  const clock = { value: Date.UTC(2026, 11, 3, 12) };
+  freeze(t, clock);
+  const f = make({ DECISION_BATCH_KARPO_LIVE_ENABLED: "true", MAX_JOBS_PER_UTC_DAY: "1000",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 10000 } } });
+  await cutover(f, clock.value);
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"], allow_paid: false });
+  const jobs = Array.from({ length: 129 }, (_, i) => ({
+    ...job(`large-${String(i).padStart(3, "0")}`), policy_json: policy, max_output_token_estimate: 1,
+  }));
+  assert.equal((await f.coordinator.enqueueBatch(jobs)).accepted.length, 129);
+  const { claim } = await f.coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  assert.equal(claim.packets.length, 129);
+  assert.equal((await f.coordinator.settleDecisionBatch({ schema_version: 1, model: claim.model,
+    claim_id: claim.claim_id, action: "release_unlaunched", packets: { retain: [], rejected: [] } })).status,
+  "applied");
+  assert.equal(f.sql.exec("SELECT COUNT(*) AS n FROM compact_queue")[0].n, 129);
+});
+
 test("compact Karpo claims find live jobs beyond a full page of canaries", async t => {
   const clock = { value: Date.UTC(2026, 11, 3, 12) };
   freeze(t, clock);

@@ -157,7 +157,7 @@ def _validate_karpo_settings(settings: Any, rows: list[dict[str, Any]]) -> None:
     except (TypeError, ValueError):
         raise ValueError("invalid Karpo UTC day") from None
     bindings = settings["bindings"]
-    if not isinstance(bindings, list) or not 1 <= len(bindings) <= 32:
+    if not isinstance(bindings, list) or not 1 <= len(bindings) <= 256:
         raise ValueError("invalid Karpo bindings")
     rows_by_id = {row["item_id"]: row for row in rows}
     referenced = set()
@@ -200,7 +200,7 @@ def _validate_karpo_settings(settings: Any, rows: list[dict[str, Any]]) -> None:
             ):
                 raise ValueError("Karpo question evidence mismatch")
             referenced.add(question["item_id"])
-    if question_count > 100 or jobs != sorted(set(jobs)) or referenced != set(rows_by_id):
+    if question_count > 256 or jobs != sorted(set(jobs)) or referenced != set(rows_by_id):
         raise ValueError("invalid Karpo binding coverage")
 
 

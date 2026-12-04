@@ -67,8 +67,9 @@ def _karpo_canary_packets(model: str, stage: str) -> list[dict]:
 
     def payloads(selected):
         result = []
-        for start in range(0, len(selected), 32):
-            packet = Packet("judge:anchor", "anchor", model, tuple(selected[start : start + 32]))
+        width = 1 if stage == "envelope" else 32
+        for start in range(0, len(selected), width):
+            packet = Packet("judge:anchor", "anchor", model, tuple(selected[start : start + width]))
             job = KarpoBackend().build(packet)
             result.append(
                 {
@@ -96,9 +97,9 @@ def _karpo_canary_packets(model: str, stage: str) -> list[dict]:
             for value in packet["karpo"]["rows_by_qid"].values()
         ]
         if (
-            len(candidate) > 100
-            or sum(len(canonical_json(p).encode("utf-8")) for p in packets) > 1024 * 1024
-            or estimate_padded_tokens(map(len, rendered)) > 64_000
+            len(candidate) > 128
+            or sum(len(canonical_json(p).encode("utf-8")) for p in packets) > 2_621_440
+            or estimate_padded_tokens(map(len, rendered)) > 163_840
         ):
             break
         items = candidate
@@ -108,6 +109,8 @@ def _karpo_canary_packets(model: str, stage: str) -> list[dict]:
     # The smoke drill deliberately exercises two two-question packets.
     if stage == "smoke":
         result = payloads(items[:2]) + payloads(items[2:])
+    elif len(result) != 128:
+        raise ValueError("128-job envelope fixtures did not fit")
     return result
 
 
@@ -174,6 +177,83 @@ def _karpo_bridge_post(action: str, body: dict, *, session=None) -> dict:
     if not isinstance(result, dict):
         raise ValueError("invalid decision batch bridge response")
     return result
+
+
+def _karpo_export_claim(model: str, mode: str) -> dict:
+    """Export a fenced claim in bounded pages and reject changing membership."""
+    packets = []
+    claim = None
+    offset = 0
+    total = None
+    while True:
+        response = _karpo_bridge_post(
+            "claim", {"schema_version": 1, "model": model, "mode": mode, "offset": offset}
+        )
+        if response.get("status") != "claimed":
+            if offset:
+                raise ValueError("Karpo claim changed during export")
+            return response
+        page = response.get("claim")
+        page_total = response.get("total")
+        if (
+            not isinstance(page, dict)
+            or type(page_total) is not int
+            or not 1 <= page_total <= 256
+            or response.get("offset") != offset
+            or not isinstance(page.get("packets"), list)
+            or len(page["packets"]) != min(16, page_total - offset)
+        ):
+            raise ValueError("invalid Karpo claim page")
+        header = {key: value for key, value in page.items() if key != "packets"}
+        if claim is not None and (header != claim or page_total != total):
+            raise ValueError("Karpo claim changed during export")
+        claim, total = header, page_total
+        packets.extend(page["packets"])
+        offset += len(page["packets"])
+        if offset == total:
+            return {"status": "claimed", "claim": {**claim, "packets": packets}}
+
+
+def _karpo_seed_canary(model: str, stage: str) -> None:
+    """Seed pinned canary jobs in bounded, repeatable pages."""
+    from citypods.judging.decision_batch import canonical_json
+
+    packets = _karpo_canary_packets(model, stage)
+    digests = [hashlib.sha256(canonical_json(packet).encode()).hexdigest() for packet in packets]
+    for offset in range(0, len(packets), 16):
+        result = _karpo_bridge_post(
+            "seed-canary",
+            {
+                "schema_version": 1,
+                "model": model,
+                "stage": stage,
+                "offset": offset,
+                "digests": digests,
+                "packets": packets[offset : offset + 16],
+            },
+        )
+        if result.get("rejected") or len(result.get("accepted", [])) != len(
+            packets[offset : offset + 16]
+        ):
+            raise ValueError("Karpo canary seed was rejected")
+
+
+def _karpo_finish_pages(operation: dict, packets: list[dict]) -> dict:
+    """Stage immutable output pages and atomically settle once all are complete."""
+    ordered = sorted(packets, key=lambda packet: packet["job_id"])
+    for offset in range(0, len(ordered), 16):
+        result = _karpo_bridge_post(
+            "settle",
+            {
+                **operation,
+                "action": "finish_page",
+                "offset": offset,
+                "packets": ordered[offset : offset + 16],
+            },
+        )
+        if result.get("status") not in ("applied", "replay") or not result.get("completed"):
+            raise ValueError("Karpo result page was not completed")
+    return _karpo_bridge_post("settle", {**operation, "action": "finish_pages"})
 
 
 def _karpo_launcher(model: str) -> CloudRunLauncher:
@@ -294,7 +374,7 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
         or not isinstance(weights_sha256, str)
         or not re.fullmatch(r"[a-f0-9]{64}", weights_sha256)
         or not isinstance(packets, list)
-        or not 1 <= len(packets) <= 32
+        or not 1 <= len(packets) <= 256
     ):
         raise ValueError("invalid Karpo claim")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", claim["claim_id"]):
@@ -376,9 +456,9 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
                 len(canonical_json(native_request(row))) for row in combined.values()
             )
             if (
-                used_questions + len(questions) > 100
-                or used_bytes + len(raw) > 1024 * 1024
-                or estimate > 64_000
+                used_questions + len(questions) > 256
+                or used_bytes + len(raw) > 2_621_440
+                or estimate > 163_840
             ):
                 deferred = [remaining.get("job_id") for remaining in packets[index:]]
                 break
@@ -517,7 +597,7 @@ def _karpo_collect_packets(
         or type(output.get("generation")) is not int
         or output["generation"] <= 0
         or type(output.get("count")) is not int
-        or not 1 <= output["count"] <= 100
+        or not 1 <= output["count"] <= 256
         or not isinstance(output.get("sha256"), str)
         or not re.fullmatch(r"[a-f0-9]{64}", output["sha256"])
         or not isinstance(completion_data, dict)
@@ -687,7 +767,7 @@ def _karpo_admit(store, model: str, mode: str) -> str:
     ancillary = _karpo_ancillary_projection()
     if mode == "canary" and ancillary > 3_240_000:
         raise ValueError("Karpo canary ancillary projection exceeds its authorized allocation")
-    response = _karpo_bridge_post("claim", {"schema_version": 1, "model": model, "mode": mode})
+    response = _karpo_export_claim(model, mode)
     if response.get("status") != "claimed":
         return response.get("status", "unknown")
     claim = response["claim"]
@@ -741,7 +821,7 @@ def _karpo_admit(store, model: str, mode: str) -> str:
     else:
         raise ValueError("Karpo claim is not available for admission")
 
-    limits = {"max_rows": 100, "max_bytes": 1024 * 1024, "max_estimated_tokens": 64_000}
+    limits = {"max_rows": 256, "max_bytes": 2_621_440, "max_estimated_tokens": 163_840}
     chunk = put_chunk(store, batch["rows"], **limits)
     profile = load_profiles()[model]
     if profile.revision != pin["checkpoint"]:
@@ -940,9 +1020,7 @@ def _karpo_reconcile(store, model: str) -> str:
     if terminal == "succeeded":
         receipt = collect(store, attempt["manifest_id"], slot)
         packets = _karpo_collect_packets(store, receipt, attempt["manifest_id"], slot, execution)
-        settled = _karpo_bridge_post(
-            "settle", {**operation, "action": "finish", "receipt_id": receipt, "packets": packets}
-        )
+        settled = _karpo_finish_pages({**operation, "receipt_id": receipt}, packets)
     elif terminal in ("failed", "cancelled"):
         receipt = None
         settled = _karpo_bridge_post("settle", {**operation, "action": "finish_failure"})
@@ -1029,17 +1107,7 @@ def main(argv: list[str] | None = None) -> int:
             if os.environ.get("DECISION_BATCH_KARPO_CANARY_ENABLED") != "true":
                 raise ValueError("Karpo canary is disabled")
             if states[args.model] in ("idle", "unreserved"):
-                seeded = _karpo_bridge_post(
-                    "seed-canary",
-                    {
-                        "schema_version": 1,
-                        "model": args.model,
-                        "stage": args.stage,
-                        "packets": _karpo_canary_packets(args.model, args.stage),
-                    },
-                )
-                if seeded.get("rejected"):
-                    raise ValueError("Karpo canary seed was rejected")
+                _karpo_seed_canary(args.model, args.stage)
                 states[args.model] = _karpo_admit(store, args.model, "canary")
                 if states[args.model] == "day_changed":
                     states[args.model] = _karpo_admit(store, args.model, "canary")

@@ -325,6 +325,32 @@ def test_karpo_settings_bind_every_row_to_its_evidence(monkeypatch):
         cloud._validate_karpo_settings(settings, [row])
 
 
+def test_karpo_settings_allow_256_jobs_and_reject_more(monkeypatch):
+    cloud = _cloud_module(monkeypatch)
+    row = make_row({"type": "noul", "instructions": "yes?"}, task="tag", question_id="supported")
+    settings = {
+        "schema_version": 1,
+        "claim_id": "claim",
+        "utc_day": "2026-12-03",
+        "model": "karpo-9b-fp8",
+        "mode": "canary",
+        "recipe": "karpo-tag-v1",
+        "weights_sha256": "a" * 64,
+        "bindings": [
+            {
+                "job_id": f"job-{i:03d}",
+                "request_digest": "b" * 64,
+                "questions": {"qid": {"item_id": row["item_id"], "evidence_digest": "digest"}},
+            }
+            for i in range(256)
+        ],
+    }
+    cloud._validate_karpo_settings(settings, [row])
+    settings["bindings"].append({**settings["bindings"][-1], "job_id": "job-256"})
+    with pytest.raises(ValueError, match="bindings"):
+        cloud._validate_karpo_settings(settings, [row])
+
+
 def test_karpo_streaming_rejects_changed_weight_manifest(monkeypatch):
     import sys
 

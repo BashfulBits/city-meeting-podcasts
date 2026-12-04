@@ -408,13 +408,13 @@ def test_bridge_admission_binds_before_reserving_and_submits_once(monkeypatch):
 
     def bridge(action, body):
         if action == "claim":
-            return {"status": "claimed", "claim": claim}
+            return {"status": "claimed", "claim": claim, "offset": body["offset"], "total": 1}
         if action == "status":
             if operations and operations[-1]["action"] == "observe_execution":
                 return {"status": "claimed", "claim": {**operations[-1], "phase": "submitted"}}
             return {"status": "claimed", "claim": {"claim_id": "claim", "phase": "claimed"}}
         operations.append(body)
-        return {"status": "applied"}
+        return {"status": "applied", "completed": body.get("action") == "finish_page"}
 
     monkeypatch.setattr(pilot, "_karpo_deployment", lambda _: (Launcher(), pin))
     monkeypatch.setattr(pilot, "_karpo_launcher", lambda _: Launcher())
@@ -424,8 +424,8 @@ def test_bridge_admission_binds_before_reserving_and_submits_once(monkeypatch):
     assert pilot._karpo_admit(store, model, "canary") == "submitted"
     assert [op["action"] for op in operations] == ["bind_attempt", "observe_execution"]
     assert pilot._karpo_reconcile(store, model) == "succeeded"
-    assert operations[-1]["action"] == "finish"
-    assert operations[-1]["packets"][0]["output"]["answers"]
+    assert operations[-1]["action"] == "finish_pages"
+    assert operations[-2]["packets"][0]["output"]["answers"]
     assert not json.loads(store.get("dispatch/admission.json")[0])["outstanding_by_model"]
 
 
@@ -478,7 +478,7 @@ def test_bridge_budget_hold_fences_and_returns_the_bound_claim(monkeypatch):
 
     def bridge(action, body):
         if action == "claim":
-            return {"status": "claimed", "claim": claim}
+            return {"status": "claimed", "claim": claim, "offset": body["offset"], "total": 1}
         if action == "status":
             return {"status": "claimed", "claim": {"claim_id": "claim", "phase": "claimed"}}
         operations.append(body)

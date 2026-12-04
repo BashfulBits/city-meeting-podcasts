@@ -80,11 +80,13 @@ def test_karpo_canary_packets_are_bounded_and_deterministic():
         envelope = _karpo_canary_packets(model, "envelope")
         counts = [len(packet["karpo"]["rows_by_qid"]) for packet in envelope]
         assert all(1 <= count <= 32 for count in counts)
-        assert sum(counts) <= 100
+        assert counts == [1] * 128
         source = Path("workers/llm-dispatch-v2/src/index.js").read_text()
-        for packet in (*smoke, *envelope):
-            digest = hashlib.sha256(canonical_json(packet).encode()).hexdigest()
-            assert digest in source
+        for packets in (smoke, envelope):
+            digests = [
+                hashlib.sha256(canonical_json(packet).encode()).hexdigest() for packet in packets
+            ]
+            assert hashlib.sha256(canonical_json(digests).encode()).hexdigest() in source
 
 
 def test_karpo_claim_checks_digest_and_preserves_duplicate_row_bindings():
@@ -112,6 +114,129 @@ def test_karpo_claim_checks_digest_and_preserves_duplicate_row_bindings():
     broken = {**claim, "packets": [{**claim["packets"][0], "request_digest": "wrong"}]}
     with pytest.raises(ValueError, match="digest mismatch"):
         _plan_karpo_claim(broken, "a" * 64)
+
+
+def test_karpo_claim_accepts_128_two_question_jobs_and_defers_overflow():
+    from citypods.compute.llm import _dispatch_request_digest
+    from citypods.compute.llm_policy import LLMRequestPolicy
+    from scripts.decision_batch_pilot import _karpo_canary_packets, _plan_karpo_claim
+
+    payload = _karpo_canary_packets("karpo-9b-fp8", "smoke")[0]
+    digest = _dispatch_request_digest(
+        payload, LLMRequestPolicy(allowed_route_ids=("cloud_run_karpo_9b_fp8",))
+    )
+    claim = {
+        "model": "karpo-9b-fp8",
+        "mode": "live",
+        "claim_id": "claim",
+        "utc_day": "2026-12-03",
+        "packets": [
+            {"job_id": f"job-{i:03d}", "request_digest": digest, "payload": payload}
+            for i in range(129)
+        ],
+    }
+    plan = _plan_karpo_claim(claim, "a" * 64)
+    assert len(plan["retain"]) == 128
+    assert len(plan["settings"]["bindings"]) == 128
+    assert plan["deferred"] == ["job-128"]
+
+
+def test_karpo_claim_export_paginates_and_rejects_changed_claim(monkeypatch):
+    from scripts import decision_batch_pilot as pilot
+
+    packets = [{"job_id": f"job-{i:03d}"} for i in range(129)]
+    calls = []
+
+    def bridge(action, body):
+        assert action == "claim"
+        calls.append(body["offset"])
+        return {
+            "status": "claimed",
+            "offset": body["offset"],
+            "total": len(packets),
+            "claim": {
+                "claim_id": "other" if body["offset"] == 32 and changed[0] else "claim",
+                "packets": packets[body["offset"] : body["offset"] + 16],
+            },
+        }
+
+    changed = [False]
+    monkeypatch.setattr(pilot, "_karpo_bridge_post", bridge)
+    assert pilot._karpo_export_claim("karpo-9b-fp8", "live")["claim"]["packets"] == packets
+    assert calls == list(range(0, 129, 16))
+    changed[0] = True
+    with pytest.raises(ValueError, match="changed during export"):
+        pilot._karpo_export_claim("karpo-9b-fp8", "live")
+
+
+def test_karpo_envelope_seed_is_paginated_with_stable_fixture_digests(monkeypatch):
+    from scripts import decision_batch_pilot as pilot
+
+    calls = []
+
+    def bridge(action, body):
+        assert action == "seed-canary"
+        calls.append(body)
+        return {"accepted": [{} for _ in body["packets"]], "rejected": []}
+
+    monkeypatch.setattr(pilot, "_karpo_bridge_post", bridge)
+    pilot._karpo_seed_canary("karpo-9b-fp8", "envelope")
+    assert [page["offset"] for page in calls] == list(range(0, 128, 16))
+    assert all(
+        len(page["packets"]) == 16 and page["digests"] == calls[0]["digests"] for page in calls
+    )
+    assert len(calls[0]["digests"]) == 128
+
+
+@pytest.mark.parametrize("model", ["karpo-9b-fp8", "karpo-12b-fp8"])
+def test_karpo_l4_planner_accepts_128_distinct_frozen_jobs(model):
+    from citypods.compute.llm import _dispatch_request_digest
+    from citypods.compute.llm_policy import LLMRequestPolicy
+    from citypods.judging.backends import Item, KarpoBackend, Packet
+    from citypods.judging.open_weight_eval import build_requests, load_manifest
+    from citypods.judging.tag_task import SUPPORTED
+    from citypods.judging.tasks import Subject, make_evidence
+    from scripts.decision_batch_pilot import _fit_karpo_claim
+
+    manifest = load_manifest()
+    requests = build_requests(manifest, "holdout")
+    tags = sorted(
+        (row for row in manifest["tags"] if row["split"] == "holdout"), key=lambda r: r["id"]
+    )
+    packets = []
+    route = "cloud_run_karpo_9b_fp8" if model == "karpo-9b-fp8" else "cloud_run_karpo_12b_fp8"
+    policy = LLMRequestPolicy(allowed_route_ids=(route,))
+    for tag in tags[:128]:
+        subject = Subject("tag", tag["id"], tag["uid"], None, None, {})
+        item = Item(
+            SUPPORTED, "T1", make_evidence("T1", requests[f"tags/{tag['id']}"]["state"]), (subject,)
+        )
+        job = KarpoBackend().build(Packet("judge:anchor", "anchor", model, (item,)))
+        payload = {
+            "model": model,
+            "systemone": job.inputs["systemone"],
+            "stream": False,
+            "karpo": job.inputs["karpo"],
+            "max_tokens": job.inputs["max_tokens"],
+        }
+        packets.append(
+            {
+                "job_id": f"job-{len(packets):03d}",
+                "payload": payload,
+                "request_digest": _dispatch_request_digest(payload, policy),
+            }
+        )
+    claim = {
+        "model": model,
+        "mode": "canary",
+        "claim_id": "claim",
+        "utc_day": "2026-12-03",
+        "packets": packets,
+    }
+    batch, plan = _fit_karpo_claim(claim, "a" * 64)
+    assert len(batch["retain"]) == 128
+    assert len(batch["rows"]) == 128
+    assert plan.chosen.timeout_seconds <= 420
 
 
 def test_karpo_canary_claim_fits_the_estimated_l4_envelope():
