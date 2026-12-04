@@ -1290,6 +1290,15 @@ Phase 3 reference; the 12B 4-vCPU run had one and the 8-vCPU run had none. The t
 runs differed on one near-threshold verdict. All 96 native request states and questions were
 checked against the Phase 3 inputs. Review/60 recorded some earlier run-to-run variation, but
 its cause was not isolated; these results do not waive review/59's exact-verdict gate.
+
+For a 30-day month with one execution of each model per day and these observed execution
+durations, the 4-vCPU shape uses approximately 51,200 vCPU-seconds; the 8-vCPU shape uses
+approximately 101,900. The published Delayed Jobs CPU free tier is 342,857 vCPU-seconds
+equivalent, shared across the billing account. If sufficient allowance remains, CPU charges
+for either shape are zero; if it is exhausted, the 4-vCPU shape saves approximately $0.64 per
+month at the current $0.0000126 per vCPU-second delayed rate. These are estimates from regular
+profile execution durations, not billed measurements. GPU charges still apply. The admission
+ledger continues to reserve gross regular-rate cost without assuming free tier or credits.
 For 9B, the 4-vCPU probabilities for `subj-4c6a910c5fcca080622f1eea` and
 `subj-ae6b4b8300b48a767808995f` were 0.4950 and 0.4968 versus reference 0.5094 and 0.5399;
 the 8-vCPU run crossed the same two thresholds. For 12B,
@@ -1302,6 +1311,27 @@ ceiling, to repeat the original 135-tag order, warm-up and eight-request groupin
 420-second timeout and zero automatic retries; the two GPU reservations total at most $0.28.
 The ordered diagnostic request JSON has SHA-256
 `348e6ff29ae64b87f678442ecf05562fe33df4ff83ce38a8b5ac1541c545c76c`.
+The diagnostic retains the production 4,096-token maximum; the earlier evaluator left the
+runtime's 32,768-token default in place. The largest reference tag request was 1,077 tokens,
+so neither setting truncates or rejects these inputs.
+The diagnostic image is pinned at
+`us-central1-docker.pkg.dev/citypods-decisions/decision-worker/r59-reference-diagnostic@sha256:ddde497f3d43dda923f3b033ad5ae9e5f07dd2de49d7984aef0c4e95873b3c84`.
+The first diagnostic execution, `r59-diag-9b-797c80363e29-q8k9m`, was submitted once.
+It completed all 135 tags and exactly reproduced every saved 9B reference probability,
+including the two verdicts that crossed the threshold in the 96-at-once profile. This
+identifies grouping, ordering or warm-up as a difference in the setup, but a single diagnostic
+does not distinguish those factors or establish that future runs are deterministic.
+The 12B diagnostic, `r59-diag-12b-797c80363e29-lhbb7`, completed all 135 tags with two
+verdict differences against the saved reference. Its mean absolute probability difference
+was 0.01435 and maximum was 0.18902. All four designated smoke cases kept their reference
+verdicts. The two differences were `subj-76ddaafe7dc124c5eeaa0ba7` (0.4887 versus 0.6778)
+and `subj-a2c9f34ff90766cf81b04413` (0.5537 versus 0.4579). Matching the earlier grouping
+therefore did not eliminate the 12B differences; no cause is established and the exact gate
+remains in force. The 12B diagnostic load took 126.15 s on the same 4-vCPU/16-GiB envelope,
+versus 110.54 s in the matched profile, illustrating load-time variation between runs.
+The two derivations, four matched GPU runs and two diagnostics total approximately $0.57 at
+regular list rates using observed execution durations plus 60 seconds per execution. This
+excludes storage and other ancillary charges and is not a reconciled billing amount.
 
 1. Create two two-question packets per model from review/60's frozen holdout tag IDs
    `subj-0b32787cf7b78ac0a5b43a3a`, `subj-0c765cbedee962c4c3f3605c`,
