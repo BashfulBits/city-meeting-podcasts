@@ -15,6 +15,17 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The terminal-suppression snapshot is routed to the CAS backend, so it actually works.** PR #2984
+  wrote and read `work-suppression/<pipeline-version>/bucket-<n>.json` but never registered the
+  prefix in `COORDINATION_PREFIXES`, so `RoutingStorage` sent it to B2 — which has no CAS surface.
+  Every add and clear failed soft (`backend 'b2' is not cas_capable; get_bytes unavailable`), which
+  made the feature inert in production: an operator requeue on 2026-12-04 reopened 529 leases and
+  reported `clear_failed: 609` while nothing was ever suppressed. The prefix is now a coordination
+  prefix, declared ephemeral/derivable with the rest (a lost bucket costs one refused probe per item
+  it held, and that refusal re-suppresses it). Unit tests had handed the ledger a CAS fake directly,
+  so a new test asserts the *production* router mapping for a real bucket key rather than trusting
+  the constant.
+
 - **Karpo decision batches.** Add explicitly routed, default-off Karpo 9B and 12B Cloud Run
   batch support with durable LLM Job claims, pinned deployments, reconciliation and a shared
   budget fence. Paginated claims and results support up to 256 jobs per execution, subject to
