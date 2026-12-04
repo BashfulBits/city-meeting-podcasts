@@ -248,3 +248,51 @@ measured before R2B-01. It stays bounded, and it is a stopgap: R2B-02's root cau
 remaining in the discovery candidate set) still needs the eligibility/suppression snapshot this
 audit recommended, or an operator requeue. This change does not implement terminal suppression, does
 not reopen anything automatically, and does not touch the R2B-03 report census.
+
+
+## R2B-02 implementation amendment — terminal lease suppression, 2026-12-04
+
+R2B-02's finding is now addressed at the discovery scan. `work_leases.claim` refuses a `done` or
+`failed` lease at the same recipe for the price of one Class-B GET, while the candidate list comes
+from manifest records that still list those episodes as queued — so the worker kept rediscovering
+rejections it could never act on. Measured shape on 2026-12-03: 12,214 pending ASR entries, 11,302
+claimable, **7,647 failed + 1,167 done leases**, and a lane that claimed 0–59 items per run.
+
+**What was built, and what it deliberately is not.** A terminal settle — `release(...,
+suppress=True)` on the worker failure path, and the reaper's inferred completion — records the item
+in a derived snapshot at `work-suppression/<pipeline-version>/bucket-<n>.json`, sharded by the same
+stable hash as the GH#1018 active-lease index. Discovery reads all `SUPPRESSION_BUCKET_COUNT` (64)
+buckets once per scan and drops those items before the claim loop, so the per-scan price becomes a
+bounded bucket read instead of one refused probe per finished episode. The snapshot is **not claim
+authority**, which R2B-02 explicitly forbids: an entry is written only after a lease is read to be
+terminal (settle or refusal), the authoritative GET/CAS before a real claim is untouched, the read
+path fails open on an absent or corrupt bucket, and an operator `requeue-failed-work-leases`
+deletes the entry so the reopened item is scanned again — and a clear that loses its write is counted
+as `clear_failed` in that summary rather than swallowed, with the retry (the lease is already
+`queued` by then) finishing it. A lease that is merely held never seeds an entry.
+
+**Invalidation.** Entries live under a key derived from the pipeline version, so a recipe bump
+starts an empty snapshot and a new recipe cannot inherit the old one's suppression. Entries also
+stop suppressing after `SUPPRESSION_TTL_DAYS` (7): lapsing costs exactly one refused probe, and that
+refusal immediately re-suppresses a still-terminal item, so the window is self-healing and short
+enough to bound how long any drift could hide work. The read path is a **pure read** — exactly
+`SUPPRESSION_BUCKET_COUNT` bucket GETs, no lease reads and no writes, so a scan never mutates
+coordination state — and pruning of aged entries is folded into the next write of their bucket
+(`suppress_settled` compacts the bucket it is already rewriting), which keeps the snapshot bounded
+without a repair sweep or a write during a scan. The pre-existing terminal population is learned
+from refusals
+(`claim(..., suppress_refusals=True)`, on for both worker classes): the first scan pays those
+probes, later scans skip them. No census script rewrites 8,824 leases.
+
+**Cost, stated honestly.** A worker's steady-state scan overhead grows by 64 Class-B bucket reads
+plus ≤32 lease reads (~96 reads) versus the ~1,280-probe envelope R2B-01's refusal allowance
+permits, and each newly discovered terminal item adds one write on a 64-bucket keyspace. Savings
+and R2B-01's bound overlap and must not be added together: suppression removes refused probes, it
+does not make those refusals free. Learning is incremental, so the drop lands over the scans that
+encounter each finished item, not on the first run after deployment.
+
+**Not done here.** No pipeline-version bump, no artifact invalidation, no backfill, no automatic
+reopening (unchanged: operator requeue only), and no change to the R2B-03 report census. Done leases
+are kept out of the scan but are still not *adopted* into records — the 1,167 done-but-queued
+episodes remain a separate follow-up, as does renaming the `scanned` collision noted in the R2B-01
+amendment.

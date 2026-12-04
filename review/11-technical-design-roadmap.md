@@ -2508,6 +2508,25 @@ coverage. Deployment and live read/completion verification remain pending; no pi
 bump, artifact invalidation, or catalog backfill. See the audit's R2B-01 follow-up. Merged in
 PR #2488 (2026-10-19); live read reduction is measured from the bucket metrics, not asserted here.
 
+### Terminal lease suppression in the discovery scan — Shipped (2026-12-04)
+
+Operational H14/H19 follow-up; no strategic queue change. R2B-01 bounded the probes but left the
+cause: the manifest-derived candidate list still contained episodes whose lease was already terminal
+at the current recipe, so every worker paid a Class-B GET to re-learn a rejection it could never act
+on. A terminal settle (worker failure path, reaper completion) now records the item in a derived,
+per-recipe snapshot (`work-suppression/<pipeline-version>/bucket-<n>.json`, 64 buckets, same hash
+family as the active-lease index) and discovery drops those items before the claim loop; refusals
+(`claim(..., suppress_refusals=True)`) seed the same snapshot, so the pre-existing failed/done
+population is learned rather than backfilled. It is not claim authority: entries are written only
+after an authoritative terminal read, the GET/CAS before a real claim is unchanged, the read path
+fails open, an operator requeue deletes the entry, and a recipe-keyed namespace plus a short bounded
+expiry (7 days, re-suppressed on the next refusal) repair drift. Reading is a pure scan of the 64
+buckets — no lease reads and no writes — and aged-entry pruning rides the next write of a bucket, so
+a scan never mutates coordination state and the snapshot stays bounded without a sweep. The run
+summary reports `suppressed`. No pipeline-version bump, artifact invalidation, catalog backfill, or automatic
+reopening; done-lease *adoption* into records stays a separate follow-up. See the audit's R2B-02
+implementation amendment.
+
 ### Scheduled workflow reliability follow-up (2026-10-19)
 
 Operational repair for runs `39281744190`, `39305567571`, and `39306727062`: H15 deduplicates
