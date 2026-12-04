@@ -1233,6 +1233,26 @@ def test_reconcile_grouped_does_not_close_when_the_run_had_no_record_store():
     assert not calls, "a run that read no records must not claim the check is resolved"
 
 
+def test_stale_child_is_not_closed_when_the_run_had_no_record_store():
+    """Stale-cohort checks read records too, so an empty pull cannot report a recovery (#2779)."""
+    parent = _stale_parent()
+    child = _stale_child()
+    catalog = _stale_catalog(parent, [child])
+    with mock.patch.object(_mod, "_gh") as gh:
+        _mod._reconcile_stale_incidents(
+            [],
+            dry_run=False,
+            audited_slugs=None,
+            feed_context=None,
+            catalog=catalog,
+            now=_NOW,
+            github_repo="test/repo",
+            close_allowed=False,
+        )
+    assert not [call for call in gh.call_args_list if "close" in call.args]
+    assert (child["check"], child["slug"]) in catalog.open_children
+
+
 def test_sources_with_record_store_lists_only_sources_that_were_written(tmp_path):
     (tmp_path / "sources" / "austin").mkdir(parents=True)
     (tmp_path / "sources" / "austin" / "episodes.json").write_text('{"episodes": {}}')

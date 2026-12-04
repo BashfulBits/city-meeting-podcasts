@@ -809,6 +809,34 @@ def test_a_grouped_viewer_still_refuses_a_city_it_was_not_told_about():
     assert session.requested == [_FW_VIEWER]
 
 
+def test_the_unwrapped_city_hop_refuses_a_redirect_off_the_allowlist(monkeypatch):
+    """The inner (wrapped) fetch follows redirects inside the session too, so it applies the
+    same allowlist check as the first request instead of returning another host's bytes."""
+    from citypods.http import fetch_document_bytes
+    from citypods.security import SecurityError
+
+    monkeypatch.setattr("citypods.http.validate_source_url", lambda *args, **kwargs: None)
+    outer = _DocResponse(_gview(_FW_WEBSITE_PDF), b"<html>shell</html>")
+    inner = _DocResponse(_FW_WEBSITE_PDF, b"%PDF-1.7 evil", "application/pdf")
+    inner.headers["Location"] = "https://evil.example/fw.pdf"
+
+    class Session(_DocSession):
+        def get(self, url, timeout=None, headers=None, allow_redirects=None, hooks=None):
+            self.requested.append(url)
+            self.headers_sent.append(dict(headers or {}))
+            response = outer if url != _FW_WEBSITE_PDF else inner
+            hook = (hooks or {}).get("response")
+            return hook(response) if hook is not None else response
+
+    with pytest.raises(SecurityError):
+        fetch_document_bytes(
+            Session({}),
+            _FW_VIEWER,
+            allowed_hosts=("*.granicus.com",),
+            wrapped_hosts=("www.fortworthtexas.gov", "fortworthtexas.gov"),
+        )
+
+
 @pytest.mark.parametrize(
     "inner",
     [

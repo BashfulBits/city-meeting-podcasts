@@ -783,5 +783,12 @@ Nothing re-assessed those rows, and the document cannot become accepted:
   runner failure (a crashed OCR tool) may not reproduce, while zero bytes always do.
 
 **Guarded:** `scripts/audit_feeds._sources_with_record_store` plus `reconcile(close_allowed=…)` — a
-run that restored no record store for the audited feeds prints `SKIP-CLOSE` instead of closing, so an
-empty state directory can no longer read as "every check is clean".
+run that restored no record store for the audited feeds prints `SKIP-CLOSE` instead of closing a
+grouped issue or a stale-cohort child, so an empty state directory can no longer read as "every check
+is clean". The pipeline writes `sources/<key>/episodes.json` for every configured feed it processes
+(even an empty archive), so a feed only lacks one between being added and its first pipeline run.
+
+- The Swagit Worker is only consulted after a denial and sends its own UA; it follows one redirect
+to a same-shape path. An upstream 302 to a cross-path attachment CDN (Austin's chain) is therefore
+refused (`502 upstream redirect refused`), not followed: the Worker must stay a narrow proxy, and
+Austin never reaches it under the project UA.

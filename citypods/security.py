@@ -217,18 +217,24 @@ def validate_source_url(
                 )
 
 
+def _city_website_host(city_website: str | None) -> str:
+    """The host of a city's own website, tolerating a scheme-less config value (CR2-CP-48).
+
+    ``_hostname()`` needs a scheme to populate netloc; a schemeless city_website (e.g.
+    "example.gov") would otherwise collapse every derived allowlist to nothing. All committed
+    configs already use "https://" prefixes, so this only guards a config author's typo.
+    """
+    website = city_website or ""
+    if website and not _SCHEME_RE.match(website):
+        website = f"https://{website}"
+    return _hostname(website)
+
+
 def _city_domain_patterns(city_website: str | None) -> tuple[str, ...]:
     """Allowlist globs for a CivicPlus city's self-hosted CivicMedia: the ``city_website``
     host itself plus any subdomain of its registrable domain (``www.x.tx.us`` also allows
     ``media.x.tx.us``)."""
-    website = city_website or ""
-    # _hostname() needs a scheme to populate netloc; a schemeless city_website (e.g.
-    # "example.gov" with no "https://") would otherwise collapse this to an empty allowlist,
-    # silently dropping the city's own domain (CR2-CP-48). All committed configs already use
-    # "https://" prefixes, so this only guards a future config author's typo.
-    if website and not _SCHEME_RE.match(website):
-        website = f"https://{website}"
-    host = _hostname(website)
+    host = _city_website_host(city_website)
     if not host:
         return ()
     apex = host[4:] if host.startswith("www.") else host
@@ -241,10 +247,7 @@ def city_website_hosts(city_website: str | None) -> tuple[str, ...]:
     A Granicus viewer may wrap a PDF the city stores on its own site (#2779). This is deliberately
     narrower than :func:`_city_domain_patterns`: no arbitrary subdomain is trusted.
     """
-    website = city_website or ""
-    if website and not _SCHEME_RE.match(website):
-        website = f"https://{website}"
-    host = _hostname(website)
+    host = _city_website_host(city_website)
     if not host:
         return ()
     apex = host[4:] if host.startswith("www.") else host

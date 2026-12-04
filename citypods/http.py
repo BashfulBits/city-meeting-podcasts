@@ -441,20 +441,28 @@ def fetch_document_bytes(
     # JavaScript shell, so fetch the document it wraps (one hop, from a host the portal owns).
     inner_host = (urlsplit(inner).hostname or "").lower()
     city_wrapped = _host_matches(inner_host, wrapped)
+    allowed = tuple(allowed_hosts or ())
     if allowed_hosts is not None or city_wrapped:
-        hosts = tuple(allowed_hosts or ())
         paired = _paired_document_host((urlsplit(url).hostname or "").lower())
         if paired is not None and inner_host == paired:
-            hosts += (paired,)
-        validate_source_url(inner, allowed_hosts=hosts + wrapped, resolve=True)
+            allowed += (paired,)
+        validate_source_url(inner, allowed_hosts=allowed + wrapped, resolve=True)
+    # The inner fetch follows redirects inside the session too, so it gets the same allowlist
+    # check: a wrapped city PDF could otherwise 302 to another public host's bytes.
+    inner_hooks = {
+        "response": _document_redirect_hook(inner, allowed_hosts=allowed, wrapped_hosts=wrapped)
+    }
     # A city serves its own files to a non-spoofed client and 403s the browser UA above, so a
     # city-website document is fetched with the plain library UA instead.
     if city_wrapped:
         inner_response = session.get(
-            inner, timeout=timeout, headers={"User-Agent": LIBRARY_USER_AGENT}
+            inner,
+            timeout=timeout,
+            headers={"User-Agent": LIBRARY_USER_AGENT},
+            hooks=inner_hooks,
         )
     else:
-        inner_response = session.get(inner, timeout=timeout)
+        inner_response = session.get(inner, timeout=timeout, hooks=inner_hooks)
     try:
         inner_response.raise_for_status()
         return inner_response.content, inner_response.headers.get("Content-Type", "")

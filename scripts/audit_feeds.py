@@ -1519,8 +1519,13 @@ def _reconcile_stale_incidents(
     now: datetime,
     github_repo: str | None,
     suppressed_checks: set[str] | None = None,
+    close_allowed: bool = True,
 ) -> tuple[int, int, int]:
-    """Reconcile lifecycle findings as capped cohort parents with native child issues."""
+    """Reconcile lifecycle findings as capped cohort parents with native child issues.
+
+    ``close_allowed=False`` (no record store was restored) reports ``SKIP-CLOSE`` instead of
+    closing a child: these checks read records too, so an empty pull is not a recovery.
+    """
     wanted = _group_lifecycle_incidents(findings)
     suppressed_checks = suppressed_checks or set()
     wanted = {key: row for key, row in wanted.items() if key[0] not in suppressed_checks}
@@ -1554,6 +1559,9 @@ def _reconcile_stale_incidents(
         else:
             disposition_suppresses = context is not None and context.lifecycle_status != "dormant"
         if audit_inconclusive and not disposition_suppresses:
+            continue
+        if not close_allowed:
+            print(f"SKIP-CLOSE {issue.get('title', key)}: no record store for the audited feeds")
             continue
         if dry_run:
             print(f"CLOSE   {issue.get('title', key)}")
@@ -1948,12 +1956,12 @@ def reconcile(
     ``city_of`` maps feed slug -> owning city/entity slug (for the consolidated model's
     per-city count and display column); feeds absent from the mapping display under their own
     slug. ``audited_slugs`` restricts which feeds this run may create/update/close rows or
-    issues for (``None`` = every feed was evaluated, e.g. an unscoped run). ``on_issue_created``
-    and ``on_new_rows`` only apply to the consolidated (grouped) model; per-slug and stale-cohort
-    checks have no remediation hook. ``close_allowed=False`` (the run restored no record store for
-    the audited feeds) keeps their issues open: ``reconcile`` cannot report "no feed currently
-    fails this check" for records it never read, and the per-slug checks are live probes, not
-    record checks, so they still close normally."""
+    issues for (``None`` = every feed was evaluated, e.g. an unscoped run).
+    ``on_issue_created`` and ``on_new_rows`` only apply to the consolidated (grouped) model;
+    per-slug and stale-cohort checks have no remediation hook. ``close_allowed=False`` (the run
+    restored no record store for the audited feeds) keeps grouped and stale-cohort issues open:
+    ``reconcile`` cannot report "no feed currently fails this check" for records it never read.
+    The per-slug checks are live probes, not record checks, so they still close normally."""
     now = now or datetime.now(UTC)
     city_of = city_of or {}
     github_repo = github_repo or os.environ.get("GITHUB_REPOSITORY")
@@ -1975,6 +1983,7 @@ def reconcile(
         # first-seen values. Until that open marker-owned issue is converted/closed, do not
         # create a duplicate native stale cohort. Dormant-resumed incidents can proceed now.
         suppressed_checks={"stale"} if _issue_key("", "stale") in existing else set(),
+        close_allowed=close_allowed,
     )
     c1, u1, cl1 = _reconcile_grouped(
         findings,
