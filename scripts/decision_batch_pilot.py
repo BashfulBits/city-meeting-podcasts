@@ -549,7 +549,7 @@ def _fit_karpo_claim(claim: dict, weights_sha256: str, *, reservation_limit: int
     return best if best else (planned, None)
 
 
-def _karpo_budget_headroom(store, mode: str, now: datetime, ancillary: int) -> int:
+def _karpo_budget_headroom(store, mode: str, now: datetime, ancillary: int) -> tuple[int, dict]:
     """Conservatively size against a snapshot; the reservation CAS rechecks it atomically."""
     obj = store.get("dispatch/admission.json")
     if obj is None:
@@ -566,6 +566,7 @@ def _karpo_budget_headroom(store, mode: str, now: datetime, ancillary: int) -> i
         raise ValueError("unresolved Karpo allocation is unknown")
     windows = _karpo_active_windows(now, mode)
     remaining = []
+    allowances = {}
     for window in windows:
         used = spent.get(window, 0)
         if type(used) is not int or used < 0:
@@ -595,8 +596,9 @@ def _karpo_budget_headroom(store, mode: str, now: datetime, ancillary: int) -> i
             if window == "karpo-canary"
             else 8_000_000 - max(2_000_000, *projections)
         )
+        allowances[window] = max(0, allowance)
         remaining.append(max(0, allowance - used))
-    return min(remaining)
+    return min(remaining), allowances
 
 
 def _karpo_collect_packets(
@@ -869,7 +871,7 @@ def _karpo_admit(store, model: str, mode: str) -> str:
         else:
             raise ValueError("stale Karpo claim is already submitted")
         return "day_changed"
-    headroom = _karpo_budget_headroom(store, mode, datetime.now(UTC), ancillary)
+    headroom, allowances = _karpo_budget_headroom(store, mode, datetime.now(UTC), ancillary)
     batch, plan = _fit_karpo_claim(claim, pin["manifest_sha256"], reservation_limit=headroom)
     if header.get("phase") == "claimed":
         retain = batch["retain"] if plan else []
@@ -918,16 +920,6 @@ def _karpo_admit(store, model: str, mode: str) -> str:
         if result.get("status") not in ("applied", "replay"):
             raise ValueError("Karpo attempt binding was not applied")
 
-    now = datetime.now(UTC)
-    windows = _karpo_active_windows(now, mode)
-    allowances = {
-        window: (
-            4_000_000 - ancillary
-            if window == "karpo-canary"
-            else 8_000_000 - max(2_000_000, ancillary)
-        )
-        for window in windows
-    }
     karpo = {
         "model": model,
         "claim_id": claim["claim_id"],

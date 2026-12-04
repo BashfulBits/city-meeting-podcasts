@@ -191,8 +191,12 @@ def test_karpo_budget_headroom_includes_unresolved_cross_month_reservations():
     }
     store.put("dispatch/admission.json", canonical_json(state).encode(), generation)
     now = datetime(2026, 12, 15, tzinfo=UTC)
-    assert _karpo_budget_headroom(store, "live", now, 2_000_000) == 4_500_000
-    assert _karpo_budget_headroom(store, "canary", now, 2_000_000) == 2_000_000
+    headroom, allowances = _karpo_budget_headroom(store, "live", now, 2_000_000)
+    assert headroom == 4_500_000
+    assert allowances == {"2026-12": 5_000_000}
+    headroom, allowances = _karpo_budget_headroom(store, "canary", now, 2_000_000)
+    assert headroom == 2_000_000
+    assert allowances == {"2026-12": 5_000_000, "karpo-canary": 2_000_000}
 
 
 def setup():
