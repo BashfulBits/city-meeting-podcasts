@@ -31,7 +31,7 @@ that a maintainer can correct in config, and are otherwise only visible as retri
 
 It also reads ``usage_today`` (per lane and route, computed by the Worker from rows it already
 writes): output above the job's reservation, output far below it (over-reservation that wastes
-TPM admission), and calls near the Worker's 720 s response ceiling. Reservation findings are
+TPM admission), and calls near the route's own response ceiling. Reservation findings are
 reported only for routes that declare a token quota (``tpm`` or ``tpd``): on a request-rate-only
 route the reservation is never charged, so changing it cannot help (GH#2926).
 
@@ -83,15 +83,32 @@ THRESHOLDS = {
 MIN_USAGE_CALLS = 10
 OVER_RESERVATION_SHARE = 0.20  # >= 20% of calls wrote more than their reservation
 UNDER_USE_RATIO = 0.25  # the p90 output is below a quarter of the reservation
-SLOW_CALLS = 3  # calls at or past 600 s (the Worker's ceiling is 720 s)
+# Calls at or past 600 s. Most routes pin 720 s and the slowest reasoning legs 780 s, so the
+# monitor reports the route's own ceiling rather than assuming either.
+SLOW_CALLS = 3
+
+# A filtered /v2/stats request is bounded twice (index.js slices `failure_class` to 10 names;
+# coordinator.js returns up to FILTERED_FAILURE_LIMIT rows of the named classes, sorted by count).
+# Both bounds decide whether one class can crowd another out of the report's window.
+STATS_CLASS_FILTER_LIMIT = 10
+STATS_FILTERED_ROW_LIMIT = 1000
 
 
 def fetch_stats(url: str, token: str) -> dict[str, Any]:
+    classes = sorted(THRESHOLDS)
+    # The Worker truncates the filter silently, so a class past its cap would vanish from the
+    # report without any sign: fail instead of under-reporting.
+    if len(classes) > STATS_CLASS_FILTER_LIMIT:
+        raise RuntimeError(
+            f"/v2/stats accepts at most {STATS_CLASS_FILTER_LIMIT} `failure_class` names; "
+            f"{len(classes)} classes need more than one request"
+        )
     response = requests.get(
         urljoin(url.rstrip("/") + "/", "v2/stats"),
-        # Only the classes this report acts on, so unrelated high-count rows cannot crowd them out
-        # of the Worker's row limit.
-        params={"detail": "1", "limit": "100", "failure_class": ",".join(sorted(THRESHOLDS))},
+        # Only the classes this report acts on: a filtered request returns up to
+        # STATS_FILTERED_ROW_LIMIT rows of those classes, so unrelated high-count rows cannot
+        # crowd them out of the window.
+        params={"detail": "1", "limit": "100", "failure_class": ",".join(classes)},
         headers={"Authorization": f"Bearer {token}"},
         timeout=60,
     )
@@ -115,6 +132,7 @@ def usage_findings(
         # Calls that returned a usage figure; older Workers did not report it separately.
         measured = int(row.get("measured_calls", calls) or 0)
         lane, route_id = row.get("purpose"), row.get("route_id")
+        route = (routes or {}).get(str(route_id))
         reserved = int(row.get("reserved_output_mean") or 0)
         p90 = int(row.get("output_tokens_p90") or 0)
         base = {
@@ -129,9 +147,13 @@ def usage_findings(
             # Calls that returned no usage include every attempt aborted at the deadline: their
             # duration is recorded but no reply arrived to measure (GH#2975).
             unmeasured = max(calls - measured, 0)
+            # The deadline is the route's own: the slow reasoning legs pin 780 s, so never print a
+            # global 720 s, and claim no ceiling when the catalog declares none.
+            timeout = (route or {}).get("response_timeout_seconds")
+            ceiling = f"; route ceiling {timeout} s" if timeout else ""
             detail = (
                 f"{row['slow_calls']} calls took >= 600 s (max "
-                f"{int(row.get('max_duration_ms') or 0) // 1000} s; ceiling 720 s); "
+                f"{int(row.get('max_duration_ms') or 0) // 1000} s{ceiling}); "
                 f"{unmeasured} of {calls} calls returned no usage"
             )
             suggestion = (
@@ -156,7 +178,6 @@ def usage_findings(
         # route has no token quota for it to protect, so a large or small reservation changes
         # nothing: judge:sibling's Nemotron legs reported 19,101-token p90 replies against 2,048
         # (reasoning counts as output) on routes with neither limit (GH#2926).
-        route = (routes or {}).get(str(route_id))
         if route is not None and not _has_token_quota(route):
             continue
         if measured < MIN_USAGE_CALLS or not reserved:
