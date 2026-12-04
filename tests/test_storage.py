@@ -288,6 +288,27 @@ def _router(prefixes=("coord/",), *, with_coord=True):
     )
 
 
+def test_terminal_suppression_snapshot_routes_to_the_cas_backend():
+    """R2B-02's suppression snapshot needs CAS, so it must be a coordination prefix.
+
+    Regression: it shipped without a ``COORDINATION_PREFIXES`` entry, so buckets fell through to B2
+    (no CAS surface). Writes failed soft — a live operator requeue reported ``clear_failed: 609``
+    while every suppression add/clear logged ``backend 'b2' is not cas_capable`` — which silently
+    disabled the whole snapshot. Unit tests hid it by handing the ledger a CAS fake directly, so
+    this asserts the *production* router mapping.
+    """
+    from citypods.ops import work_leases as wl
+    from citypods.storage.routing import COORDINATION_PREFIXES
+
+    key = wl.suppression_bucket_key("v3", wl.index_bucket_for("s1", "u1"))
+    assert any(key.startswith(prefix) for prefix in COORDINATION_PREFIXES)
+
+    router, primary, coord = _router(prefixes=COORDINATION_PREFIXES)
+    wl.suppress_settled(router, "v3", "s1", "u1", "failed")
+    assert ("put_cas", key) in coord.calls
+    assert all(k != key for _, k in primary.calls)
+
+
 def test_routing_dispatches_by_prefix():
     router, primary, coord = _router()
     router.put_file("audio/x.m4a", Path("/tmp/x"), "audio/mp4")
