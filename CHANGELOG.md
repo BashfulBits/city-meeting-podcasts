@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Provider catalog rolling issue lifecycle and actionable checkboxes (#2554).** Marked already
+  removed `not_entitled` routes as fulfilled in `fulfilled_choices`, stopped rendering checkboxes or
+  holding issues open for `testing` candidates awaiting limit measurement, rotated open catalog
+  issues after 14 days or 20 comments instead of reopening closed threads, and handed off full run
+  state across runs via `provider-catalog-state-<run_id>` workflow artifacts.
+
 - **Token-budget monitor reports deadline aborts (GH#2975).** The monitor now counts
   `provider_response_timeout` — a call aborted at the route's own response deadline, e.g. 720 s —
   as a failure class with lane-named advice, and its `/v2/stats` request fetches that class.
