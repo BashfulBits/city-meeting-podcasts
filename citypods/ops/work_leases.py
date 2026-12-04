@@ -42,6 +42,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 import time as _time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
@@ -234,6 +235,215 @@ def _drop_index_entries(storage, n: int, entry_ids: Sequence[str]) -> None:
         print(f"[work-leases] active-index bucket {n} prune failed: {exc}", flush=True)
 
 
+# --- Terminal suppression snapshot (R2B-02) -----------------------------------------------------
+# ``claim()`` refuses a terminal ``done``/``failed`` lease at the same recipe for the price of a
+# Class-B GET, so a discovery queue that still lists finished episodes retires a worker's scan
+# budget without ever attempting work: review/r2-class-b-usage-audit-2026-10-18.md measured 8,824
+# terminal lease states among 12,750 pending ASR entries (R2B-02). This is the **derived** snapshot
+# that audit asked for, sharded exactly like the active-lease index and keyed by pipeline version,
+# so a recipe bump starts an empty snapshot and a new recipe can never be hidden behind entries
+# written for an older one.
+#
+# It is deliberately NOT claim authority (R2B-02: "do not cache lease authority"): an entry is
+# written only *after* an authoritative read shows a lease terminal, it only lets a scan skip a
+# probe that read would have refused, and the GET/CAS before a real claim is untouched. Both sides
+# stay small and failure-tolerant:
+#   * reading is a pure scan of ``SUPPRESSION_BUCKET_COUNT`` buckets — no lease reads, no writes,
+#     no repair work — and an absent, unreadable or corrupt bucket simply yields no suppression
+#     (the pre-R2B-02 cost, never lost work);
+#   * entries are deleted when an operator requeues a lease, ignored once older than
+#     ``SUPPRESSION_TTL_DAYS``, and those aged peers are dropped by the next write of their bucket,
+#     so the snapshot stays bounded without a repair sweep.
+SUPPRESSION_PREFIX = "work-suppression"
+SUPPRESSION_SCHEMA_VERSION = 1
+SUPPRESSION_BUCKET_COUNT = INDEX_BUCKET_COUNT
+# Bounded expiry, short on purpose: lapsing costs exactly one refused probe (that refusal
+# re-suppresses the item immediately), so a short window caps how long any drift could hide work at
+# negligible cost.
+SUPPRESSION_TTL_DAYS = 7
+
+
+def suppression_tag(pipeline_version: str) -> str:
+    """Key-safe form of a pipeline version (``provider-align:3`` → ``provider-align-3``)."""
+    tag = re.sub(r"[^A-Za-z0-9._-]+", "-", pipeline_version).strip("-._")
+    return tag or "unversioned"
+
+
+def suppression_bucket_key(pipeline_version: str, n: int) -> str:
+    return f"{SUPPRESSION_PREFIX}/{suppression_tag(pipeline_version)}/bucket-{n:04d}.json"
+
+
+def _load_suppression_bucket(
+    storage, pipeline_version: str, n: int
+) -> tuple[dict[str, dict], str | None]:
+    """One bucket's entries + ETag. Absent or corrupt → ``({}, etag)`` (corrupt keeps the ETag so
+    the next CAS write cleanly replaces it, same convention as :func:`read_lease`)."""
+    got = storage.get_bytes(suppression_bucket_key(pipeline_version, n))
+    if got is None:
+        return {}, None
+    data, etag = got
+    try:
+        parsed = json.loads(data)
+        entries = parsed.get("entries") if isinstance(parsed, dict) else None
+        return (entries if isinstance(entries, dict) else {}), etag
+    except (AttributeError, TypeError, ValueError):
+        return {}, etag
+
+
+def _serialize_suppression_bucket(entries: dict[str, dict]) -> bytes:
+    body = {"schema_version": SUPPRESSION_SCHEMA_VERSION, "entries": entries}
+    return (json.dumps(body, indent=2, sort_keys=True) + "\n").encode()
+
+
+def _suppression_expired(meta, cutoff: datetime) -> bool:
+    """True for an entry that must stop suppressing: aged out, malformed, or not terminal."""
+    if not isinstance(meta, dict):
+        return True
+    settled = _parse_dt(meta.get("settled_at"))
+    return (
+        str(meta.get("state", "")) not in ("done", "failed") or settled is None or settled < cutoff
+    )
+
+
+def _mutate_suppression_bucket(
+    storage,
+    pipeline_version: str,
+    n: int,
+    mutate: Callable[[dict[str, dict]], bool],
+    *,
+    only_if_changed: bool = False,
+    max_attempts: int = 8,
+) -> bool:
+    """CAS read-modify-write of suppression bucket ``n``; ``mutate`` reports whether it changed
+    anything (with ``only_if_changed``, a no-op skips the write entirely). Same retry/jitter shape
+    as :func:`_mutate_index_bucket`, for the same reason: siblings collide on a shared bucket."""
+    from citypods.storage import CASConflict
+
+    last: CASConflict | None = None
+    for attempt in range(max_attempts):
+        entries, etag = _load_suppression_bucket(storage, pipeline_version, n)
+        changed = mutate(entries)
+        if only_if_changed and not changed:
+            return False
+        body = _serialize_suppression_bucket(entries)
+        try:
+            if etag is None:
+                storage.put_cas(
+                    suppression_bucket_key(pipeline_version, n),
+                    body,
+                    "application/json",
+                    if_none_match="*",
+                )
+            else:
+                storage.put_cas(
+                    suppression_bucket_key(pipeline_version, n),
+                    body,
+                    "application/json",
+                    if_match=etag,
+                )
+            return True
+        except CASConflict as exc:
+            last = exc
+            if attempt < max_attempts - 1:  # no point sleeping before the final raise
+                _time.sleep(min(0.05 * 2**attempt, 1.0) * (0.5 + random.random()))
+    assert last is not None
+    raise last
+
+
+def suppress_settled(
+    storage,
+    pipeline_version: str,
+    source_key: str,
+    uid: str,
+    state: TerminalLeaseState,
+    *,
+    now: datetime | None = None,
+) -> None:
+    """Record that ``(source_key, uid)`` settled terminally at ``pipeline_version``, so a later
+    discovery scan skips the probe the lease itself would refuse. Best-effort, like the index: a
+    failure here only leaves the item being probed (and refused) exactly as before."""
+    if not pipeline_version:
+        return  # a version-less entry could never be invalidated by a recipe bump
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=SUPPRESSION_TTL_DAYS)
+    n = index_bucket_for(source_key, uid, SUPPRESSION_BUCKET_COUNT)
+    entry_id = _entry_id(source_key, uid)
+
+    def _mutate(entries: dict[str, dict]) -> bool:
+        # Compaction rides the write that already touches this bucket rather than a sweep: a bucket
+        # only ever grows through settles, so dropping the aged peers of the entry being written
+        # keeps the snapshot bounded for free (no extra read, write, or scan-time work).
+        for aged in [key for key, meta in entries.items() if _suppression_expired(meta, cutoff)]:
+            del entries[aged]
+        entries[entry_id] = {
+            "source_key": source_key,
+            "uid": uid,
+            "state": state,
+            "settled_at": _iso(now),
+        }
+        return True
+
+    try:
+        _mutate_suppression_bucket(storage, pipeline_version, n, _mutate)
+    except Exception as exc:  # noqa: BLE001 — suppression maintenance is best-effort
+        print(f"[work-leases] suppression add failed for {source_key}/{uid}: {exc}", flush=True)
+
+
+def clear_suppressed(storage, pipeline_version: str, source_key: str, uid: str) -> bool:
+    """Drop an item's suppression entry after an explicit reopen (operator requeue).
+
+    Returns True when the entry is gone (including when there was none to drop) and False when the
+    write could not land. The expiry window is the backstop, but an operator reopen surfaces the
+    failure instead of silently leaving a just-reopened item suppressed until its entry ages out.
+    """
+    if not pipeline_version:
+        return True
+    n = index_bucket_for(source_key, uid, SUPPRESSION_BUCKET_COUNT)
+    entry_id = _entry_id(source_key, uid)
+
+    def _mutate(entries: dict[str, dict]) -> bool:
+        return entries.pop(entry_id, None) is not None
+
+    try:
+        _mutate_suppression_bucket(storage, pipeline_version, n, _mutate, only_if_changed=True)
+    except Exception as exc:  # noqa: BLE001 — suppression maintenance is best-effort
+        print(f"[work-leases] suppression remove failed for {source_key}/{uid}: {exc}", flush=True)
+        return False
+    return True
+
+
+def load_suppression(
+    storage,
+    pipeline_version: str,
+    *,
+    now: datetime | None = None,
+    bucket_count: int = SUPPRESSION_BUCKET_COUNT,
+) -> set[tuple[str, str]]:
+    """Return the ``(source_key, uid)`` pairs already settled terminally at ``pipeline_version``.
+
+    A pure read: exactly ``bucket_count`` Class-B GETs, no lease reads, and no writes — a discovery
+    scan pays one bounded, backlog-independent price instead of one refused probe per finished
+    episode, and scanning never mutates coordination state. Entries older than
+    ``SUPPRESSION_TTL_DAYS`` are ignored here and compacted by their bucket's next write.
+
+    Fail-open by contract: no entry, an unreadable bucket, or an empty ``pipeline_version`` means
+    the caller sees no suppression and probes exactly as it did before R2B-02.
+    """
+    if not pipeline_version or bucket_count <= 0:
+        return set()
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=SUPPRESSION_TTL_DAYS)
+    suppressed: set[tuple[str, str]] = set()
+    for n in range(bucket_count):
+        entries, _bucket_etag = _load_suppression_bucket(storage, pipeline_version, n)
+        for meta in entries.values():
+            if _suppression_expired(meta, cutoff):
+                continue
+            source_key, uid = str(meta.get("source_key", "")), str(meta.get("uid", ""))
+            if source_key and uid:
+                suppressed.add((source_key, uid))
+    return suppressed
+
+
 def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt is not None else None
 
@@ -327,6 +537,7 @@ def claim(
     pipeline_version: str = "",
     now: datetime | None = None,
     update_index: bool = False,
+    suppress_refusals: bool = False,
 ) -> WorkLease | None:
     """Competitively claim ``uid`` for ``owner`` via CAS. Returns the held :class:`WorkLease`, or
     ``None`` when the item is not claimable (already leased+unexpired / terminal) or another worker
@@ -335,8 +546,14 @@ def claim(
 
     ``update_index`` opts into maintaining the GH#1018 active-lease index alongside the claim (an
     extra CAS write on the item's index bucket) so :func:`reap_indexed` can find it without probing
-    the whole backlog. Off by default: existing callers that don't sweep via the index keep the
-    original ≈1-Class-A-per-claim cost unchanged."""
+    the     whole backlog. Off by default: existing callers that don't sweep via the index keep the
+    original ≈1-Class-A-per-claim cost unchanged.
+
+    ``suppress_refusals`` records a same-recipe terminal refusal in the terminal-suppression
+    snapshot (:func:`suppress_settled`, R2B-02). The refusal *is* the authoritative evidence that
+    the item is finished, so this is how a population of terminal leases written before the
+    snapshot existed becomes suppressed: the first scan pays those probes, every later scan skips
+    them. Best-effort, and never on the success path."""
     from citypods.storage import CASConflict
 
     now = now or datetime.now(UTC)
@@ -348,6 +565,12 @@ def claim(
         and existing.pipeline_version != pipeline_version
     )
     if existing is not None and not stale_terminal and not existing.is_claimable(now):
+        if suppress_refusals and existing.state in {"done", "failed"} and existing.pipeline_version:
+            # The read we just did is claim authority saying "finished at this recipe"; record it so
+            # the next discovery scan skips this probe rather than repeating it every run.
+            suppress_settled(
+                storage, existing.pipeline_version, source_key, uid, existing.state, now=now
+            )
         return None  # held + unexpired, or terminal — skip without spending a Class-A op
     held = WorkLease(
         source_key=source_key,
@@ -426,6 +649,7 @@ def release(
     state: TerminalLeaseState = "done",
     now: datetime | None = None,
     update_index: bool = False,
+    suppress: bool = False,
 ) -> bool:
     """Settle our held lease to a terminal state (``done``/``failed``). Returns False if we don't
     hold it or the CAS write lost. Completion can also be *inferred* (review/18 §4.6 lever 3): the
@@ -433,8 +657,12 @@ def release(
     reaper settle it — ``release`` is used for ``failed`` (so a poison item isn't re-claimed and its
     ``attempts`` are recorded) and is available when a prompt explicit ``done`` is wanted.
 
-    ``update_index`` drops this item's GH#1018 active-index entry on a successful settle (it is no
-    longer active) — see :func:`claim`'s docstring for the tradeoff."""
+        ``update_index`` drops this item's GH#1018 active-index entry on a successful settle (it is
+    no longer active) — see :func:`claim`'s docstring for the tradeoff. ``suppress`` additionally
+    records the settle in the terminal-suppression snapshot (:func:`suppress_settled`, R2B-02) so
+    later discovery scans skip the probe this lease would refuse; it is opt-in for the same reason
+    ``update_index`` is (one extra best-effort CAS on a shared bucket per settle).
+    """
     from citypods.storage import CASConflict
 
     if state not in ("done", "failed"):  # guard the type hint at runtime — never write non-terminal
@@ -463,6 +691,8 @@ def release(
         return False
     if update_index:
         _index_remove(storage, source_key, uid)
+    if suppress:
+        suppress_settled(storage, existing.pipeline_version, source_key, uid, state, now=now)
     return True
 
 
@@ -530,11 +760,18 @@ def requeue_failed(
     from citypods.storage import CASConflict
 
     now = now or datetime.now(UTC)
-    summary = {"scanned": 0, "requeued": 0, "skipped": 0, "conflicts": 0}
+    summary = {"scanned": 0, "requeued": 0, "skipped": 0, "conflicts": 0, "clear_failed": 0}
     for source_key, uid in candidates:
         summary["scanned"] += 1
         existing, etag = read_lease(storage, source_key, uid)
         if existing is None or etag is None or existing.state != "failed":
+            if existing is not None and existing.state == "queued" and not dry_run:
+                # A retry of this command after a failed clear sees the lease already ``queued``
+                # (the reopen landed, the clear did not), so it must finish that clear here or the
+                # reopened item would stay suppressed until the expiry/verification path reached
+                # it. Same recipe keys the entry, so the lease still carries what is needed.
+                if not clear_suppressed(storage, existing.pipeline_version, source_key, uid):
+                    summary["clear_failed"] += 1
             summary["skipped"] += 1
             continue
         if dry_run:
@@ -552,6 +789,12 @@ def requeue_failed(
             summary["conflicts"] += 1
             continue
         _index_remove(storage, source_key, uid)
+        # An explicit reopen must be visible to discovery: drop the suppression entry its settle
+        # wrote, else the item is skipped as finished until the snapshot entry expired (R2B-02).
+        # ``clear_failed`` reports a clear that lost its CAS so the operator knows to re-run (which
+        # is safe: the lease is already ``queued``, and the retry path above finishes the clear).
+        if not clear_suppressed(storage, existing.pipeline_version, source_key, uid):
+            summary["clear_failed"] += 1
         summary["requeued"] += 1
     return summary
 
@@ -595,6 +838,10 @@ def _settle_leased(
         )
     except CASConflict:
         return "skip"  # a worker raced us (claimed/renewed) — leave it, re-sweep next cycle
+    if outcome == "completed":
+        # Finished at this recipe: suppress it so the next discovery scan does not pay a refused
+        # probe for it every run (R2B-02). Derived only — the lease stays claim authority.
+        suppress_settled(storage, existing.pipeline_version, source_key, uid, "done", now=now)
     return outcome
 
 
@@ -911,6 +1158,7 @@ def run_claim_loop(
             pipeline_version=pipeline_version,
             now=now_fn(),
             update_index=update_index,
+            suppress_refusals=update_index,
         )
         if held is None:
             continue  # not claimable or lost the race — cheap, no Class-A spent
@@ -927,6 +1175,7 @@ def run_claim_loop(
                 state="failed",
                 now=now_fn(),
                 update_index=update_index,
+                suppress=update_index,
             )
             failed += 1
     return {"claimed": claimed, "completed": completed, "failed": failed}

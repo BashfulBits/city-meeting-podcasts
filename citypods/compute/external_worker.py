@@ -295,6 +295,7 @@ class ExternalWorkerSummary:
     budget_declined: int = 0
     unsupported: int = 0
     skipped: int = 0
+    suppressed: int = 0
     gpu_seconds: float = 0.0
     peak_rss_bytes: int | None = None
     peak_gpu_vram_used_bytes: int | None = None
@@ -338,6 +339,7 @@ class ExternalWorkerSummary:
             "budget_declined": self.budget_declined,
             "unsupported": self.unsupported,
             "skipped": self.skipped,
+            "suppressed": self.suppressed,
             "gpu_seconds": round(self.gpu_seconds, 3),
             "peak_rss_bytes": self.peak_rss_bytes,
             "peak_gpu_vram_used_bytes": self.peak_gpu_vram_used_bytes,
@@ -368,6 +370,9 @@ class ClaimLoopSummary:
     deferred: int = 0
     budget_declined: int = 0
     skipped: int = 0
+    # Discovered items dropped before scanning because their lease already settled `done`/`failed`
+    # at this recipe (R2B-02). Not a probe: they never reach the scan budget at all.
+    suppressed: int = 0
 
 
 @dataclass
@@ -787,6 +792,7 @@ class ExternalTranscribeWorker:
             summary.deferred = claim_summary.deferred
             summary.budget_declined = claim_summary.budget_declined
             summary.skipped = claim_summary.skipped
+            summary.suppressed = claim_summary.suppressed
             summary.gpu_seconds = sum(claim.actual_runtime_seconds for claim in claims)
             for claim in claims:
                 summary.update_resource_peaks(
@@ -977,7 +983,8 @@ class ExternalTranscribeWorker:
         budget_policy=None,
         budget_cycle: str | None = None,
     ) -> tuple[ClaimLoopSummary, list[CompletedClaim]]:
-        summary = ClaimLoopSummary()
+        candidates, suppressed = self._without_suppressed(candidates)
+        summary = ClaimLoopSummary(suppressed=suppressed)
         settled_claims: list[CompletedClaim] = []
         ordered = self._ordered(candidates)
         worked = 0
@@ -1028,6 +1035,10 @@ class ExternalTranscribeWorker:
                 ttl_seconds=self.config.lease_ttl_seconds,
                 pipeline_version=_lease_pipeline_version(item.work_class),
                 update_index=True,
+                # A refused terminal lease is authoritative evidence the item is finished at this
+                # recipe: record it so later scans skip the probe instead of repeating it every
+                # run (R2B-02). This is also how the pre-existing terminal backlog gets suppressed.
+                suppress_refusals=True,
             )
             if held is None:
                 summary.skipped += 1
@@ -1137,6 +1148,9 @@ class ExternalTranscribeWorker:
                     owner=claim_owner,
                     state="failed",
                     update_index=True,
+                    # Terminal at this recipe: keep the item out of the next run's discovery scan
+                    # instead of paying a refused Class-B probe for it every run (R2B-02).
+                    suppress=True,
                 )
                 summary.failed += 1
                 worked += 1
@@ -1286,6 +1300,41 @@ class ExternalTranscribeWorker:
                 and self._preferred_duration(wi)
             ]
         return candidates
+
+    def _without_suppressed(self, candidates: list[WorkItem]) -> tuple[list[WorkItem], int]:
+        """Split off discovered items whose lease already settled terminally here (R2B-02).
+
+        ``work_leases.claim`` refuses such an item for the price of a Class-B GET, so a queue that
+        still lists finished episodes retires the scan budget without ever attempting work. The
+        snapshot read here is *derived* from settled leases and is not claim authority — the GET/CAS
+        before a real claim is untouched — and it fails open (unsupported storage, absent or
+        unreadable snapshot → every candidate kept), so the worst case is exactly the pre-R2B-02
+        scan cost, never hidden work. Returns the kept candidates and how many were dropped.
+        """
+        if not hasattr(self.storage, "get_bytes"):
+            return candidates, 0
+        version = _lease_pipeline_version(self.config.work_class)
+        try:
+            suppressed = work_leases.load_suppression(self.storage, version)
+        except Exception as exc:  # noqa: BLE001 — suppression is an optimization, never a gate
+            print(
+                f"[{self.config.backend}-worker] suppression snapshot unavailable "
+                f"(recipe {version}): {exc}",
+                flush=True,
+            )
+            return candidates, 0
+        if not suppressed:
+            return candidates, 0
+        kept = [wi for wi in candidates if (wi.source_key, wi.episode_uid) not in suppressed]
+        dropped = len(candidates) - len(kept)
+        if not dropped:
+            return candidates, 0
+        print(
+            f"[{self.config.backend}-worker] dropped {dropped} of {len(candidates)} discovered "
+            f"candidates already settled (recipe {version})",
+            flush=True,
+        )
+        return kept, dropped
 
     def _city_for(self, item: WorkItem) -> City:
         if item.city_slug and item.city_slug in self._city_by_slug:
@@ -2511,6 +2560,7 @@ def run_internal_worker(
         "failed": claim_summary.failed,
         "deferred": claim_summary.deferred,
         "skipped": claim_summary.skipped,
+        "suppressed": claim_summary.suppressed,
         "finished_at": datetime.now(UTC).isoformat(),
         "stopped": bool(start_stop and start_stop.fired_reason),
         "stop_reason": start_stop.fired_reason if start_stop else None,

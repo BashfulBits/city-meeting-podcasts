@@ -1767,10 +1767,19 @@ def test_scan_cap_bounds_real_terminal_lease_reads(tmp_path, monkeypatch, intern
     # No claim is ever acquired in this fixture, so an internal worker performs exactly its
     # refusal allowance and never touches the claim budget at all.
     expected_reads = cap if not internal else ew._INTERNAL_SKIP_ALLOWANCE_FACTOR * cap
-    assert storage.class_b == expected_reads
+    # R2B-02: a *terminal* refusal also records a suppression entry (one bucket read + one CAS
+    # write per refusal) so the same finished item is not probed again next run; a merely held
+    # lease seeds nothing. The bound is still proportional to the configured budget, never to the
+    # 100-item backlog.
+    terminal = state in {"done", "failed"}
+    # The scan pays one fixed snapshot read of ``SUPPRESSION_BUCKET_COUNT`` buckets up front
+    # (R2B-02), then the bounded probes; a terminal refusal adds one bucket read because it seeds
+    # an entry.
+    snapshot_reads = ew.work_leases.SUPPRESSION_BUCKET_COUNT
+    assert storage.class_b == snapshot_reads + expected_reads * (2 if terminal else 1)
     assert summary.skipped == expected_reads  # every read in this fixture is a refusal
     assert summary.scanned == (cap if not internal else 0)
-    assert storage.class_a == writes_before  # terminal claims were never reopened
+    assert storage.class_a == writes_before + (expected_reads if terminal else 0)
     assert summary.claimed == summary.completed == summary.failed == 0
     assert claims == []
 
@@ -1965,3 +1974,106 @@ def test_external_worker_env_scan_errors_are_actionable(monkeypatch, value):
     monkeypatch.setenv("CITYPODS_WORKER_MAX_SCAN", value)
     with pytest.raises(ValueError, match="CITYPODS_WORKER_MAX_SCAN"):
         config_from_env("modal", site_config={})
+
+
+class _CasStore:
+    """Minimal CAS surface for the suppression snapshot (the ledger must never list)."""
+
+    cas_capable = True
+
+    def __init__(self):
+        self.objs = {}
+        self.etags = {}
+        self._n = 0
+
+    def _bump(self, key):
+        self._n += 1
+        self.etags[key] = f'"e{self._n}"'
+        return self.etags[key]
+
+    def get_bytes(self, key):
+        if key not in self.objs:
+            return None
+        return self.objs[key], self.etags[key]
+
+    def put_cas(self, key, data, content_type, *, if_none_match=None, if_match=None):
+        from citypods.storage import CASConflict
+
+        exists = key in self.objs
+        if if_none_match == "*" and exists:
+            raise CASConflict(key)
+        if if_match is not None and (not exists or self.etags.get(key) != if_match):
+            raise CASConflict(key)
+        self.objs[key] = data
+        return "mem://" + key, self._bump(key)
+
+    def list_objects(self, prefix=""):
+        raise AssertionError("the suppression snapshot must never list the R2 prefix")
+
+
+def _scan_worker(tmp_path, storage):
+    return ExternalTranscribeWorker(
+        config=ExternalWorkerConfig(
+            backend="modal", owner="modal:test", max_claims=1, work_class="transcript-asr"
+        ),
+        site_config={"defaults": {}},
+        cities=[],
+        state_dir=tmp_path,
+        storage=storage,
+    )
+
+
+def test_scan_skips_candidates_already_settled_at_this_recipe(tmp_path, monkeypatch):
+    storage = _CasStore()
+    wl = ew.work_leases
+    now = datetime.now(UTC)
+    for uid, state in (("done-item", "done"), ("failed-item", "failed")):
+        wl.claim(
+            storage,
+            "src",
+            uid,
+            owner="w",
+            ttl_seconds=60,
+            pipeline_version=ew.ASR_PIPELINE_VERSION,
+            now=now,
+        )
+        wl.release(storage, "src", uid, owner="w", state=state, suppress=True, now=now)
+
+        worker = _scan_worker(tmp_path, storage)
+    monkeypatch.setattr(ew.work_leases, "claim", lambda *a, **k: None)
+
+    summary, _claims = worker._run_claim_loop(
+        [_queued("done-item"), _queued("failed-item"), _queued("live")],
+        max_worked=1,
+        should_stop=None,
+    )
+
+    # Terminal leases are unclaimable at the same recipe, so probing them was pure scan budget: the
+    # two are dropped before the scan and only the live item is actually attempted.
+    assert summary.suppressed == 2
+    assert summary.claimed == 0 and summary.skipped == 1
+
+
+def test_scan_keeps_candidates_without_a_suppression_snapshot(tmp_path):
+    # Never-created snapshot (or any read trouble) must fail open to the full candidate list.
+    worker = _scan_worker(tmp_path, _CasStore())
+
+    kept, suppressed = worker._without_suppressed([_queued("a"), _queued("b")])
+
+    assert [item.episode_uid for item in kept] == ["a", "b"]
+    assert suppressed == 0
+
+
+def test_discovery_scan_ignores_suppression_written_for_another_recipe(tmp_path):
+    storage = _CasStore()
+    wl = ew.work_leases
+    now = datetime.now(UTC)
+    wl.claim(storage, "src", "a", owner="w", ttl_seconds=60, pipeline_version="older", now=now)
+    wl.release(storage, "src", "a", owner="w", state="failed", suppress=True, now=now)
+    worker = _scan_worker(tmp_path, storage)
+
+    kept, suppressed = worker._without_suppressed([_queued("a")])
+
+    # A bump invalidates the snapshot by namespace, so the old entry can never hide the new recipe.
+    assert [item.episode_uid for item in kept] == ["a"]
+    assert suppressed == 0

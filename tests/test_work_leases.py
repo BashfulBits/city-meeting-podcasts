@@ -141,7 +141,13 @@ def test_requeue_failed_reopens_only_failed_leases():
 
     summary = wl.requeue_failed(bucket, [("s1", "failed"), ("s1", "queued")], now=NOW)
 
-    assert summary == {"scanned": 2, "requeued": 1, "skipped": 1, "conflicts": 0}
+    assert summary == {
+        "scanned": 2,
+        "requeued": 1,
+        "skipped": 1,
+        "conflicts": 0,
+        "clear_failed": 0,
+    }
     reopened, _ = wl.read_lease(bucket, "s1", "failed")
     assert reopened.state == "queued" and reopened.owner == ""
     assert wl.claim(bucket, "s1", "failed", owner="w3", ttl_seconds=600, now=NOW) is not None
@@ -722,3 +728,216 @@ def test_run_claim_loop_empty_candidates_is_noop():
 def test_ordered_candidates_accepts_wrapping_explicit_scan_offset():
     assert wl.ordered_candidates(["a", "b", "c"], "owner", offset=4) == ["b", "c", "a"]
     assert wl.ordered_candidates([], "owner", offset=4) == []
+
+
+# --- Terminal suppression snapshot (R2B-02) -----------------------------------------------------
+
+
+def _settle(bucket, source="s1", uid="u1", *, version="v3", state="failed", now=NOW):
+    """Claim then settle terminally with suppression on, the way a worker's failure path does."""
+    assert (
+        wl.claim(
+            bucket, source, uid, owner="w1", ttl_seconds=600, pipeline_version=version, now=now
+        )
+        is not None
+    )
+    assert wl.release(bucket, source, uid, owner="w1", state=state, now=now, suppress=True)
+
+
+def test_terminal_settle_is_suppressed_for_its_recipe():
+    bucket = _MemCAS()
+    _settle(bucket, state="failed")
+    assert wl.load_suppression(bucket, "v3", now=NOW) == {("s1", "u1")}
+
+
+def test_inferred_completion_is_suppressed_by_the_reaper():
+    bucket = _MemCAS()
+    wl.claim(
+        bucket,
+        "s1",
+        "u1",
+        owner="w1",
+        ttl_seconds=600,
+        pipeline_version="v3",
+        now=NOW - timedelta(hours=2),
+    )
+    wl.reap(bucket, [("s1", "u1")], artifact_present=lambda s, u: True, now=NOW)
+    assert wl.read_lease(bucket, "s1", "u1")[0].state == "done"
+    assert wl.load_suppression(bucket, "v3", now=NOW) == {("s1", "u1")}
+
+
+def test_unsettled_leases_are_never_suppressed():
+    bucket = _MemCAS()
+    wl.claim(bucket, "s1", "u1", owner="w1", ttl_seconds=600, pipeline_version="v3", now=NOW)
+    wl.claim(bucket, "s1", "u2", owner="w1", ttl_seconds=600, pipeline_version="v3", now=NOW)
+    wl.abandon(bucket, "s1", "u2", owner="w1", now=NOW)
+    assert wl.load_suppression(bucket, "v3", now=NOW) == set()
+
+
+def test_suppression_is_keyed_by_pipeline_version():
+    bucket = _MemCAS()
+    _settle(bucket, version="v3")
+    # A recipe bump must never inherit the previous recipe's suppression.
+    assert wl.load_suppression(bucket, "v4", now=NOW) == set()
+    assert wl.load_suppression(bucket, "v3", now=NOW) == {("s1", "u1")}
+
+
+def test_version_less_settle_is_not_suppressed():
+    bucket = _MemCAS()
+    _settle(bucket, version="")
+    assert wl.load_suppression(bucket, "", now=NOW) == set()
+
+
+def test_suppression_scan_is_bounded_by_bucket_count_not_backlog():
+    bucket = _MemCAS()
+    for i in range(50):
+        _settle(bucket, uid=f"u{i}")
+    before = bucket.class_b
+    suppressed = wl.load_suppression(bucket, "v3", now=NOW)
+    assert len(suppressed) == 50
+    # Exactly one read per bucket: no lease probes and nothing proportional to the population.
+    assert bucket.class_b - before == wl.SUPPRESSION_BUCKET_COUNT
+    # And scanning never writes: no repair work rides the read path.
+    writes = bucket.class_a
+    wl.load_suppression(bucket, "v3", now=NOW)
+    assert bucket.class_a == writes
+
+
+def test_requeue_failed_clears_suppression():
+    bucket = _MemCAS()
+    _settle(bucket)
+    assert wl.requeue_failed(bucket, [("s1", "u1")], now=NOW) == {
+        "scanned": 1,
+        "requeued": 1,
+        "skipped": 0,
+        "conflicts": 0,
+        "clear_failed": 0,
+    }
+    # An operator reopen must be visible to the next discovery scan.
+    assert wl.load_suppression(bucket, "v3", now=NOW) == set()
+
+
+def test_requeue_failed_reports_and_retries_a_lost_suppression_clear():
+    class _ClearFails(_MemCAS):
+        fail_suppression_writes = True
+
+        def put_cas(self, key, data, content_type, **kwargs):
+            if key.startswith(wl.SUPPRESSION_PREFIX) and self.fail_suppression_writes:
+                raise RuntimeError("storage unavailable")
+            return super().put_cas(key, data, content_type, **kwargs)
+
+    settled = _MemCAS()
+    _settle(settled)
+    failing = _ClearFails()
+    failing.objs = dict(settled.objs)
+    failing.etags = dict(settled.etags)
+
+    summary = wl.requeue_failed(failing, [("s1", "u1")], now=NOW)
+
+    # The reopen landed but its suppression clear did not: say so instead of reporting a clean run.
+    assert summary["requeued"] == 1 and summary["clear_failed"] == 1
+    assert wl.read_lease(failing, "s1", "u1")[0].state == "queued"
+
+    failing.fail_suppression_writes = False
+    retry = wl.requeue_failed(failing, [("s1", "u1")], now=NOW)
+
+    # Re-running is safe and finishes the job: the lease is already queued, and that branch of the
+    # command clears the entry, so the reopened item is scanned again instead of staying hidden.
+    assert retry["requeued"] == 0 and retry["clear_failed"] == 0
+    assert wl.load_suppression(failing, "v3", now=NOW) == set()
+
+
+def test_suppression_entries_lapse_after_the_bounded_ttl():
+    bucket = _MemCAS()
+    _settle(bucket)
+    later = NOW + timedelta(days=wl.SUPPRESSION_TTL_DAYS + 1)
+    assert wl.load_suppression(bucket, "v3", now=later) == set()
+    # Lapsing only costs one probe: the item is refused again and re-suppressed with a fresh time.
+    assert (
+        wl.claim(
+            bucket,
+            "s1",
+            "u1",
+            owner="w2",
+            ttl_seconds=600,
+            pipeline_version="v3",
+            now=later,
+            suppress_refusals=True,
+        )
+        is None
+    )
+    assert wl.load_suppression(bucket, "v3", now=later) == {("s1", "u1")}
+
+
+def test_suppression_writes_compact_aged_entries_in_their_bucket():
+    # Bucket size stays bounded by pruning inside the write that already touches it, rather than by
+    # a repair sweep or by writing during a scan.
+    bucket = _MemCAS()
+    _settle(bucket)
+    n = wl.index_bucket_for("s1", "u1", wl.SUPPRESSION_BUCKET_COUNT)
+    entries, _etag = wl._load_suppression_bucket(bucket, "v3", n)
+    entries["aged|peer"] = {
+        "source_key": "aged",
+        "uid": "peer",
+        "state": "failed",
+        "settled_at": (NOW - timedelta(days=wl.SUPPRESSION_TTL_DAYS + 1)).isoformat(),
+    }
+    bucket.objs[wl.suppression_bucket_key("v3", n)] = wl._serialize_suppression_bucket(entries)
+
+    wl.suppress_settled(bucket, "v3", "s1", "u1", "failed", now=NOW)
+
+    kept, _etag = wl._load_suppression_bucket(bucket, "v3", n)
+    assert "aged|peer" not in kept
+    assert wl._entry_id("s1", "u1") in kept
+
+
+def test_refused_terminal_lease_seeds_suppression():
+    # A terminal lease written before the snapshot existed (old settle path, no ``suppress``) is
+    # still learned from: the refusal read is authoritative, so it records the entry for next time.
+    bucket = _MemCAS()
+    wl.claim(bucket, "s1", "u1", owner="w1", ttl_seconds=600, pipeline_version="v3", now=NOW)
+    wl.release(bucket, "s1", "u1", owner="w1", state="failed", now=NOW)
+    assert wl.load_suppression(bucket, "v3", now=NOW) == set()
+    assert (
+        wl.claim(
+            bucket,
+            "s1",
+            "u1",
+            owner="w2",
+            ttl_seconds=600,
+            pipeline_version="v3",
+            now=NOW,
+            suppress_refusals=True,
+        )
+        is None
+    )
+    assert wl.load_suppression(bucket, "v3", now=NOW) == {("s1", "u1")}
+
+
+def test_held_lease_refusal_never_seeds_suppression():
+    bucket = _MemCAS()
+    wl.claim(bucket, "s1", "u1", owner="w1", ttl_seconds=600, pipeline_version="v3", now=NOW)
+    assert (
+        wl.claim(
+            bucket,
+            "s1",
+            "u1",
+            owner="w2",
+            ttl_seconds=600,
+            pipeline_version="v3",
+            now=NOW,
+            suppress_refusals=True,
+        )
+        is None
+    )
+    # Still in flight is not finished: suppressing it would hide live work.
+    assert wl.load_suppression(bucket, "v3", now=NOW) == set()
+
+
+def test_suppression_read_is_fail_open_on_a_corrupt_bucket():
+    bucket = _MemCAS()
+    _settle(bucket)
+    key = wl.suppression_bucket_key("v3", wl.index_bucket_for("s1", "u1", 64))
+    bucket.objs[key] = b"{not json"
+    # Fail open: no suppression (the pre-R2B-02 probe cost), never an exception or lost work.
+    assert wl.load_suppression(bucket, "v3", now=NOW) == set()

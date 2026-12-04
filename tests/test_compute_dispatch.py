@@ -815,7 +815,13 @@ class TestReconcile:
             tmp_path, bucket, work_class="transcript-asr", source_keys=["s2"]
         )
 
-        assert summary == {"scanned": 1, "requeued": 1, "skipped": 0, "conflicts": 0}
+        assert summary == {
+            "scanned": 1,
+            "requeued": 1,
+            "skipped": 0,
+            "conflicts": 0,
+            "clear_failed": 0,
+        }
         kept, _ = wl.read_lease(bucket, "s1", "u1")
         reopened, _ = wl.read_lease(bucket, "s2", "u2")
         assert kept.state == "failed"  # out of scope, untouched
