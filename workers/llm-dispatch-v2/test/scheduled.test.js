@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { LLMSchedulerDO, effectiveResponseMs, leaseCoversCall, withLeaseDeadlines } from "../src/index.js";
+import worker, { LLMSchedulerDO, effectiveResponseMs, handleRequest, leaseCoversCall, withLeaseDeadlines } from "../src/index.js";
 import { createMockSqlStorage, withTestReservations } from "./helpers.js";
+import { decisionBatchRequestDigest } from "../src/protocol.js";
 
 const CATALOG = {
   model_aliases: {},
@@ -32,6 +33,56 @@ const CATALOG = {
 };
 
 const B2_HOST = "s3.us-west-004.backblazeb2.com";
+
+test("decision batch digest matches the Python producer for Unicode", async () => {
+  assert.equal(await decisionBatchRequestDigest({ text: "café 😀", flag: true }, "route"),
+    "c9c9e66a45818a58c2491c2b3a85a89736e39e078b8f052ae62c59d7fb322021");
+});
+
+test("decision batch bridge accepts only its separate bearer and validates before RPC", async () => {
+  let calls = 0;
+  const env = { BEARER_TOKEN: "producer", DECISION_BATCH_BRIDGE_TOKEN: "bridge",
+    LLM_SCHEDULER: { decisionBatchStatus: async () => { calls++; return { status: "idle" }; } } };
+  const call = (token, body) => handleRequest(new Request("https://worker/v2/decision-batches:status", {
+    method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+  }), env);
+  const valid = { schema_version: 1, model: "karpo-9b-fp8" };
+  assert.equal((await call("producer", valid)).status, 401);
+  assert.equal((await call("bridge", { ...valid, url: "https://example.test" })).status, 400);
+  assert.equal(calls, 0);
+  assert.equal((await call("bridge", valid)).status, 200);
+  assert.equal(calls, 1);
+});
+
+test("canary seed rejects altered fixtures before storage or coordinator access", async () => {
+  let calls = 0;
+  const env = { BEARER_TOKEN: "producer", DECISION_BATCH_BRIDGE_TOKEN: "bridge",
+    DECISION_BATCH_KARPO_CANARY_ENABLED: "true",
+    LLM_SCHEDULER: { enqueueBatch: async () => { calls++; } } };
+  const body = { schema_version: 1, model: "karpo-9b-fp8", stage: "smoke", offset: 0,
+    digests: ["0".repeat(64), "1".repeat(64)], packets: [{}, {}] };
+  const request = new Request("https://worker/v2/decision-batches:seed-canary", {
+    method: "POST", headers: { authorization: "Bearer bridge" }, body: JSON.stringify(body),
+  });
+  const response = await handleRequest(request, env);
+  assert.equal(response.status, 400);
+  assert.equal(calls, 0);
+});
+
+test("decision batch bridge validates a confirmed submission rejection", async () => {
+  let calls = 0;
+  const env = { BEARER_TOKEN: "producer", DECISION_BATCH_BRIDGE_TOKEN: "bridge",
+    LLM_SCHEDULER: { settleDecisionBatch: async () => { calls++; return { status: "applied" }; } } };
+  const body = { schema_version: 1, model: "karpo-9b-fp8", claim_id: "claim",
+    action: "finish_failure", attempt_id: "attempt", manifest_id: "a".repeat(64),
+    rejection: { http_status: 403 } };
+  const call = value => handleRequest(new Request("https://worker/v2/decision-batches:settle", {
+    method: "POST", headers: { authorization: "Bearer bridge" }, body: JSON.stringify(value),
+  }), env);
+  assert.equal((await call({ ...body, rejection: { http_status: 503 } })).status, 400);
+  assert.equal((await call(body)).status, 200);
+  assert.equal(calls, 1);
+});
 
 function fakeFetch(store, { gatewayStatus = 200, gatewayBody = null } = {}) {
   return async (url, init = {}) => {
@@ -112,6 +163,83 @@ function makeEnv(overrides = {}, coordinatorOverrides = {}) {
     ...overrides,
   };
 }
+
+test("decision batch bridge exports and settles 256 jobs in bounded replayable pages", async () => {
+  const env = makeEnv({ DECISION_BATCH_BRIDGE_TOKEN: "bridge" }, {
+    DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    DISPATCH_LIMITS_OVERRIDE: undefined,
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 10000 } },
+  });
+  const coordinator = env.LLM_SCHEDULER.getByName();
+  const store = new Map();
+  const originalFetch = globalThis.fetch;
+  let subrequests = 0;
+  let failResultWrite = false;
+  globalThis.fetch = async (...args) => {
+    subrequests++;
+    if (failResultWrite && args[1]?.method === "PUT" && String(args[0]).includes("/results/")) {
+      failResultWrite = false;
+      return new Response("temporary", { status: 503 });
+    }
+    return fakeFetch(store)(...args);
+  };
+  try {
+    const model = "karpo-9b-fp8", route = "cloud_run_karpo_9b_fp8";
+    const payload = { karpo: { rows_by_qid: { qid: {} } } };
+    const digest = await decisionBatchRequestDigest(payload, route);
+    const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: [model], allowed_route_ids: [route] });
+    const jobs = Array.from({ length: 256 }, (_, i) => {
+      const id = `page-${String(i).padStart(3, "0")}`, key = `payloads/${id}/request.json`;
+      store.set(key, JSON.stringify(payload));
+      return { id, idempotency_key: id, request_digest: digest, policy_json: policy,
+        prompt_family: "judge", input_token_estimate: 100, max_output_token_estimate: 1, payload_key: key };
+    });
+    const admitted = await coordinator.enqueueBatch(jobs);
+    assert.equal(admitted.accepted.length, 256, JSON.stringify(admitted.rejected.slice(0, 2)));
+    const call = async (path, body) => {
+      subrequests = 0;
+      const response = await handleRequest(new Request(`https://worker/v2/decision-batches:${path}`, {
+        method: "POST", headers: { authorization: "Bearer bridge" }, body: JSON.stringify(body),
+      }), env);
+      assert.ok(subrequests <= 32, `excess subrequests: ${subrequests}`);
+      assert.equal(response.status, 200, await response.clone().text());
+      return response.json();
+    };
+    const exported = [];
+    let claim;
+    for (let offset = 0; offset < 256; offset += 16) {
+      const page = await call("claim", { schema_version: 1, model, mode: "live", offset });
+      assert.equal(page.total, 256);
+      claim = page.claim;
+      exported.push(...page.claim.packets);
+    }
+    assert.equal(exported.length, 256);
+    const base = { schema_version: 1, model, claim_id: claim.claim_id, attempt_id: "attempt",
+      manifest_id: "a".repeat(64) };
+    await coordinator.settleDecisionBatch({ ...base, action: "bind_attempt" });
+    const execution = "projects/test/locations/us-east4/jobs/citypods-karpo-9b-fp8-l4/executions/run";
+    await coordinator.settleDecisionBatch({ ...base, action: "observe_execution", execution });
+    const packets = exported.map(packet => ({ job_id: packet.job_id, request_digest: packet.request_digest,
+      output: { answers: { qid: { noul: 0.8 } } } })).sort((a, b) => a.job_id.localeCompare(b.job_id));
+    const finish = { ...base, execution, receipt_id: "b".repeat(64) };
+    for (let offset = 0; offset < packets.length; offset += 16) {
+      const page = { ...finish, action: "finish_page", offset, packets: packets.slice(offset, offset + 16) };
+      if (!offset) {
+        failResultWrite = true;
+        const interrupted = await handleRequest(new Request("https://worker/v2/decision-batches:settle", {
+          method: "POST", headers: { authorization: "Bearer bridge" }, body: JSON.stringify(page),
+        }), env);
+        assert.equal(interrupted.status, 503);
+      }
+      assert.equal((await call("settle", page)).completed, true);
+      assert.equal((await call("settle", page)).status, "replay");
+    }
+    assert.equal((await call("settle", { ...finish, action: "finish_pages" })).status, "applied");
+    assert.equal((await call("settle", { ...finish, action: "finish_pages" })).status, "replay");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 async function enqueueOneJob(env, jobId, store, model = "gemini/gemini-flash-lite") {
   const payload = { model, messages: [{ role: "user", content: "hi" }] };

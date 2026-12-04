@@ -46,6 +46,7 @@ class GpuClass:
 
 GPU_CLASSES: dict[str, GpuClass] = {
     "L4": GpuClass("L4", "nvidia-l4", "sm_89", "us-east4", 22.0, 4, 16, 16384, 186.7),
+    "L4_KARPO": GpuClass("L4_KARPO", "nvidia-l4", "sm_89", "us-east4", 22.0, 4, 16, 8192, 186.7),
     "RTX_PRO_6000": GpuClass(
         "RTX_PRO_6000", "nvidia-rtx-pro-6000", "sm_120", "us-central1", 95.0, 20, 80, 16384, 365.3
     ),

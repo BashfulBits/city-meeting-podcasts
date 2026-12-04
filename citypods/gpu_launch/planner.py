@@ -81,6 +81,7 @@ def _candidate(
     ceiling: int,
     margin: float,
     allow_estimated: bool,
+    karpo: bool,
 ) -> Candidate:
     def no(reason: str) -> Candidate:
         return Candidate(gpu.name, False, reason)
@@ -113,7 +114,22 @@ def _candidate(
         # Rounding to the timeout step pushed past the ceiling: split once more.
         launches += 1
         seconds, timeout = sized(launches)
+    if karpo and launches != 1:
+        return no("Karpo batch exceeds one launch")
     total = seconds * launches
+    cost = (
+        math.ceil(
+            max(MIN_BILLED_SECONDS, seconds)
+            * (gpu.gpu_rate + gpu.cpu * 12.6 + gpu.memory_gib * 1.4)
+        )
+        if karpo
+        else math.ceil(total * gpu.rate)
+    )
+    reservation = (
+        math.ceil((timeout + 60) * gpu.rate)
+        if karpo
+        else math.ceil(max(MIN_BILLED_SECONDS, timeout) * gpu.rate)
+    )
     return Candidate(
         gpu=gpu.name,
         feasible=True,
@@ -123,8 +139,8 @@ def _candidate(
         seconds_per_launch=round(seconds, 1),
         total_seconds=round(total, 1),
         timeout_seconds=timeout,
-        cost_microdollars=math.ceil(total * gpu.rate),
-        reservation_microdollars=math.ceil(max(MIN_BILLED_SECONDS, timeout) * gpu.rate),
+        cost_microdollars=cost,
+        reservation_microdollars=reservation,
         confidence=cal.confidence,
     )
 
@@ -140,6 +156,8 @@ def plan_launch(
     deadline_seconds: float | None = None,
     cost_tolerance: float = 0.10,
     allow_estimated: bool = False,
+    karpo: bool = False,
+    karpo_mode: str | None = None,
     classes: Mapping[str, GpuClass] = GPU_CLASSES,
 ) -> LaunchPlan:
     """Pick the cheapest feasible GPU; within ``cost_tolerance`` of the minimum, the fastest."""
@@ -147,10 +165,24 @@ def plan_launch(
         raise ValueError(f"cache must be one of {CACHE_MODES}")
     if padded_tokens <= 0 or ceiling < TIMEOUT_STEP or margin < 1:
         raise ValueError("need positive tokens, a ceiling of at least 30 s and margin >= 1")
-    names = list(gpus) if gpus is not None else list(classes)
+    if karpo:
+        if karpo_mode not in (None, "canary", "live"):
+            raise ValueError("invalid Karpo planning mode")
+        if allow_estimated and karpo_mode != "canary":
+            raise ValueError("estimated Karpo calibration is limited to canaries")
+        ceiling = min(ceiling, MAX_TIMEOUT)
+        margin = 1.25
+        cost_tolerance = 0
+    names = (
+        list(gpus)
+        if gpus is not None
+        else (["L4_KARPO"] if karpo else [name for name in classes if name != "L4_KARPO"])
+    )
     unknown = set(names) - set(classes)
     if unknown:
         raise ValueError(f"unknown GPU classes: {sorted(unknown)}")
+    if karpo and set(names) - {"L4_KARPO"}:
+        raise ValueError("Karpo permits only the qualified L4 envelope")
     candidates = []
     for name in names:
         candidate = _candidate(
@@ -162,6 +194,7 @@ def plan_launch(
             ceiling=ceiling,
             margin=margin,
             allow_estimated=allow_estimated,
+            karpo=karpo,
         )
         if candidate.feasible and deadline_seconds and candidate.total_seconds > deadline_seconds:
             candidate = Candidate(name, False, "total time exceeds the deadline")
@@ -172,5 +205,10 @@ def plan_launch(
         raise NoFeasibleGpu(f"{profile.model_id}: no feasible GPU ({reasons})")
     cheapest = min(c.cost_microdollars for c in feasible)
     near = [c for c in feasible if c.cost_microdollars <= cheapest * (1 + cost_tolerance)]
-    chosen = min(near, key=lambda c: (c.total_seconds, c.cost_microdollars, c.gpu))
+    chosen = min(
+        near,
+        key=(lambda c: (c.cost_microdollars, c.total_seconds, c.gpu))
+        if karpo
+        else (lambda c: (c.total_seconds, c.cost_microdollars, c.gpu)),
+    )
     return LaunchPlan(profile.model_id, padded_tokens, cache, chosen, tuple(candidates))

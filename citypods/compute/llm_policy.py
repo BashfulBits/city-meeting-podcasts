@@ -182,6 +182,7 @@ class LLMRoute:
     # fields and use ``route_id`` as their shared-ledger key.
     route_id: str = ""
     provider: str = ""
+    dispatch_mode: str = ""
     provider_rpm: int | None = None
     provider_tpm: int | None = None
     # One daily request pool shared by every route of the provider (provider `rpd`): for providers
@@ -247,6 +248,18 @@ class LLMRoute:
             object.__setattr__(self, "direct_model", self.model)
 
 
+def explicit_batch_route(route: LLMRoute, policy: LLMRequestPolicy) -> bool:
+    """Exempt only a pinned v2 batch anchor from hosted token-pricing eligibility."""
+    return (
+        route.dispatch_mode == "cloud_run_batch"
+        and policy.queue_only
+        and policy.purpose == "judge:anchor"
+        and policy.allowed_models == (route.model,)
+        and policy.allowed_route_ids == (route.route_id,)
+        and not policy.backup_models
+    )
+
+
 _DEEPSEEK_WINDOW = PeakWindow("UTC", time(16, 30), time(0, 30), 0.5)
 
 
@@ -291,6 +304,8 @@ def _load_generated_catalog() -> tuple[list[LLMRoute], dict[str, str], dict[str,
 
     result = []
     for item in raw.get("routes", []):
+        if item.get("dispatch_mode") not in (None, "cloud_run_batch"):
+            raise ValueError("unknown route dispatch mode")
         provider = str(item.get("provider", ""))
         raw_pricing = item.get("pricing") or {}
         periods = []
@@ -314,6 +329,7 @@ def _load_generated_catalog() -> tuple[list[LLMRoute], dict[str, str], dict[str,
         result.append(
             LLMRoute(
                 model=str(item["model"]),
+                dispatch_mode=str(item.get("dispatch_mode") or ""),
                 transport="direct",
                 transports=tuple(item.get("transports", ("direct",))),
                 free=bool(item.get("free", False)),

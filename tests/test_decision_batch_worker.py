@@ -263,6 +263,165 @@ def _cloud_fixture(cloud):
     return store, manifest_id, image, row, lambda settings: (Model(), RequestError)
 
 
+def test_cloud_schema_two_admission_requires_matching_active_model_slot(monkeypatch):
+    cloud = _cloud_module(monkeypatch)
+    store, _, _, _, _ = _cloud_fixture(cloud)
+    state = store.get("dispatch/admission.json")
+    ledger = {
+        "schema_version": 2,
+        "outstanding_by_model": {"karpo-9b-fp8": "attempt"},
+        "reservations_by_attempt": {
+            "attempt": {
+                "model": "karpo-9b-fp8",
+                "manifest_id": "manifest",
+                "claim_id": "claim",
+                "mode": "canary",
+                "utc_launch_day": "2026-12-03",
+            },
+        },
+    }
+    store.put("dispatch/admission.json", canonical_json(ledger).encode(), state[1])
+    cloud._admitted(store, "manifest", "attempt")
+    karpo = {
+        "model": "karpo-9b-fp8",
+        "claim_id": "claim",
+        "mode": "canary",
+        "utc_day": "2026-12-03",
+    }
+    cloud._admitted(store, "manifest", "attempt", karpo)
+    with pytest.raises(ValueError, match="outstanding reservation"):
+        cloud._admitted(store, "manifest", "attempt", {**karpo, "claim_id": "old"})
+    with pytest.raises(ValueError, match="outstanding reservation"):
+        cloud._admitted(store, "other", "attempt")
+    ledger["outstanding_by_model"].clear()
+    state = store.get("dispatch/admission.json")
+    store.put("dispatch/admission.json", canonical_json(ledger).encode(), state[1])
+    with pytest.raises(ValueError, match="outstanding reservation"):
+        cloud._admitted(store, "manifest", "attempt")
+
+
+def test_karpo_settings_bind_every_row_to_its_evidence(monkeypatch):
+    cloud = _cloud_module(monkeypatch)
+    row = make_row({"type": "noul", "instructions": "yes?"}, task="tag", question_id="supported")
+    settings = {
+        "schema_version": 1,
+        "claim_id": "claim",
+        "utc_day": "2026-12-03",
+        "model": "karpo-9b-fp8",
+        "mode": "canary",
+        "recipe": "karpo-tag-v1",
+        "weights_sha256": "a" * 64,
+        "bindings": [
+            {
+                "job_id": "job",
+                "request_digest": "b" * 64,
+                "questions": {"qid": {"item_id": row["item_id"], "evidence_digest": "digest"}},
+            }
+        ],
+    }
+    cloud._validate_karpo_settings(settings, [row])
+    settings["bindings"][0]["questions"]["qid"]["evidence_digest"] = "wrong"
+    with pytest.raises(ValueError, match="evidence mismatch"):
+        cloud._validate_karpo_settings(settings, [row])
+
+
+def test_karpo_settings_allow_256_jobs_and_reject_more(monkeypatch):
+    cloud = _cloud_module(monkeypatch)
+    row = make_row({"type": "noul", "instructions": "yes?"}, task="tag", question_id="supported")
+    settings = {
+        "schema_version": 1,
+        "claim_id": "claim",
+        "utc_day": "2026-12-03",
+        "model": "karpo-9b-fp8",
+        "mode": "canary",
+        "recipe": "karpo-tag-v1",
+        "weights_sha256": "a" * 64,
+        "bindings": [
+            {
+                "job_id": f"job-{i:03d}",
+                "request_digest": "b" * 64,
+                "questions": {"qid": {"item_id": row["item_id"], "evidence_digest": "digest"}},
+            }
+            for i in range(256)
+        ],
+    }
+    cloud._validate_karpo_settings(settings, [row])
+    settings["bindings"].append({**settings["bindings"][-1], "job_id": "job-256"})
+    with pytest.raises(ValueError, match="bindings"):
+        cloud._validate_karpo_settings(settings, [row])
+
+
+def test_karpo_settings_allow_multiple_questions_per_job_up_to_1000(monkeypatch):
+    cloud = _cloud_module(monkeypatch)
+    row = make_row({"type": "noul", "instructions": "yes?"}, task="tag", question_id="supported")
+    questions = {
+        f"qid-{i}": {"item_id": row["item_id"], "evidence_digest": "digest"} for i in range(4)
+    }
+    settings = {
+        "schema_version": 1,
+        "claim_id": "claim",
+        "utc_day": "2026-12-03",
+        "model": "karpo-9b-fp8",
+        "mode": "canary",
+        "recipe": "karpo-tag-v1",
+        "weights_sha256": "a" * 64,
+        "bindings": [
+            {"job_id": f"job-{i:03d}", "request_digest": "b" * 64, "questions": questions}
+            for i in range(250)
+        ],
+    }
+    cloud._validate_karpo_settings(settings, [row])
+    settings["bindings"].append(
+        {"job_id": "job-250", "request_digest": "b" * 64, "questions": questions}
+    )
+    with pytest.raises(ValueError, match="coverage"):
+        cloud._validate_karpo_settings(settings, [row])
+
+
+def test_karpo_streaming_rejects_changed_weight_manifest(monkeypatch):
+    import sys
+
+    cloud = _cloud_module(monkeypatch)
+    monkeypatch.setitem(sys.modules, "cloud_batch", cloud)
+    adapter_spec = importlib.util.spec_from_file_location(
+        "karpo_batch", WORKER.with_name("karpo_batch.py")
+    )
+    adapter = importlib.util.module_from_spec(adapter_spec)
+    adapter_spec.loader.exec_module(adapter)
+    monkeypatch.setitem(sys.modules, "karpo_batch", adapter)
+    spec = importlib.util.spec_from_file_location(
+        "karpo_cloud", WORKER.with_name("karpo_cloud_batch.py")
+    )
+    karpo_cloud = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(karpo_cloud)
+
+    class Store:
+        def __init__(self, bucket, token):
+            pass
+
+        def get(self, key, generation):
+            return b"changed", generation
+
+    monkeypatch.setattr(karpo_cloud, "GCSObjectStore", Store)
+    monkeypatch.setattr(karpo_cloud.Path, "read_bytes", lambda self: b"locked")
+    image = "sha256:" + "a" * 64
+    monkeypatch.setenv("CITYPODS_IMAGE_DIGEST", image)
+    pin = {
+        "model": "karpo-9b-fp8",
+        "checkpoint": "0fb729874694e9a4928882eefb2cb1aa49b93735",
+        "image_digest": image,
+        "lock_sha256": hashlib.sha256(b"locked").hexdigest(),
+        "recipe": "karpo-tag-v1",
+        "gpu": "L4",
+        "manifest_bucket": "model-bucket",
+        "manifest_key": "manifest.json",
+        "manifest_generation": 1,
+        "manifest_sha256": "b" * 64,
+    }
+    with pytest.raises(ValueError, match="generation or digest mismatch"):
+        karpo_cloud._streaming_main(pin)
+
+
 def test_cloud_publishes_generation_pinned_result_and_replays_without_model(tmp_path, monkeypatch):
     cloud = _cloud_module(monkeypatch)
     store, manifest_id, image, row, load = _cloud_fixture(cloud)

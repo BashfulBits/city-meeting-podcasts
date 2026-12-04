@@ -32,6 +32,13 @@ test("LLMSchedulerDO initializes schema and scheduler row", () => {
   const sched = [...sql.exec("SELECT * FROM scheduler WHERE id = 1")];
   assert.equal(sched.length, 1);
   assert.equal(sched[0].jobs_ingested_today, 0);
+  assert.ok([...sql.exec("PRAGMA table_info(jobs)")].some(row => row.name === "decision_batch_mode"));
+  assert.deepEqual([...sql.exec("SELECT * FROM decision_batch_claims")], []);
+  assert.throws(() => sql.exec(
+    `INSERT INTO decision_batch_claims
+     (model, claim_id, utc_day, mode, phase, packet_bindings_json)
+     VALUES ('other', 'c', '2026-12-03', 'canary', 'claimed', '[]')`
+  ));
 });
 
 test("enqueueBatch admits new jobs and updates scheduler counter", async () => {
@@ -77,6 +84,240 @@ test("enqueueBatch admits new jobs and updates scheduler counter", async () => {
   assert.equal(rows[0].state, "queued");
   assert.equal(rows[0].priority, 1);
   assert.equal(rows[1].priority, 0);
+});
+
+test("Karpo live admission defaults off", async () => {
+  const { coordinator } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100" });
+  const job = {
+    id: "karpo", idempotency_key: "karpo", request_digest: "digest",
+    policy_json: JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+      allowed_route_ids: ["cloud_run_karpo_9b_fp8"], allow_paid: false }),
+    prompt_family: "judge", input_token_estimate: 100, max_output_token_estimate: 1,
+    payload_key: "payloads/karpo/request.json", priority: 1,
+  };
+  const result = await coordinator.enqueueBatch([job]);
+  assert.deepEqual(result.accepted, []);
+  assert.equal(result.rejected[0].reason, "decision_batch_disabled");
+  const enabled = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100", DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100, models: ["gemini/gemini-decision-1"] } },
+  });
+  const admitted = await enabled.coordinator.enqueueBatch([job]);
+  assert.equal(admitted.accepted.length, 1, JSON.stringify(admitted));
+  const stored = [...enabled.sql.exec("SELECT decision_batch_mode FROM jobs WHERE id = ?", job.id)];
+  assert.equal(stored[0].decision_batch_mode, "live");
+});
+
+test("Karpo claims preserve FIFO, resume during pause, and stay out of hosted leases", async () => {
+  const { coordinator, sql } = makeCoordinator({
+    MAX_JOBS_PER_UTC_DAY: "100", DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100 } },
+  });
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"], allow_paid: false });
+  const jobs = ["a-later", "z-first"].map((id, index) => ({
+    id, idempotency_key: id, request_digest: `${id}-digest`, policy_json: policy,
+    prompt_family: "judge", input_token_estimate: 100, max_output_token_estimate: 1,
+    payload_key: `payloads/${id}`, priority: index === 1 ? 0 : 1,
+  }));
+  assert.equal((await coordinator.enqueueBatch(jobs)).accepted.length, 2);
+  const counts = async now => (await coordinator.stats(now)).decision_batches.by_model["karpo-9b-fp8"]
+    .by_purpose["judge:anchor"];
+  assert.equal((await counts(Date.now())).queued, 2);
+  assert.equal((await counts(Date.now())).ingested, 2);
+  const first = await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  assert.equal(first.status, "claimed");
+  assert.equal((await counts(Date.now())).queued, 0);
+  assert.equal((await counts(Date.now())).in_flight, 2);
+  assert.equal((await counts(Date.now() + 86400000)).ingested, 0);
+  assert.deepEqual(first.claim.packets.map(packet => packet.job_id), ["z-first", "a-later"]);
+  assert.equal(coordinator._leaseCount(), 0);
+  const status = await coordinator.decisionBatchStatus({ model: "karpo-9b-fp8" });
+  assert.equal(status.claim.packet_count, 2);
+  assert.equal(JSON.stringify(status).includes("payloads/"), false);
+  const bind = { schema_version: 1, model: "karpo-9b-fp8", claim_id: first.claim.claim_id,
+    action: "bind_attempt", attempt_id: "attempt", manifest_id: "a".repeat(64) };
+  assert.equal((await coordinator.settleDecisionBatch(bind)).status, "applied");
+  assert.equal((await coordinator.settleDecisionBatch(bind)).status, "replay");
+  await assert.rejects(coordinator.settleDecisionBatch({ ...bind, manifest_id: "b".repeat(64) }), /conflicting/);
+  const observed = { ...bind, action: "observe_execution",
+    execution: "projects/test/locations/us-east4/jobs/citypods-karpo-9b-fp8-l4/executions/run-1" };
+  assert.equal((await coordinator.settleDecisionBatch(observed)).status, "applied");
+  assert.equal((await coordinator.settleDecisionBatch(observed)).status, "replay");
+  assert.equal((await coordinator.settleDecisionBatch(bind)).status, "replay");
+  assert.deepEqual(sql.exec("SELECT DISTINCT lease_expires_at FROM jobs WHERE state='leased'")
+    .map(row => row.lease_expires_at), [null]);
+  coordinator.env.DECISION_BATCH_KARPO_LIVE_ENABLED = "false";
+  const again = await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  assert.deepEqual(again, first);
+  assert.equal((await coordinator.cancelBatch(["z-first"])).in_flight[0], "z-first");
+});
+
+test("Karpo claims and settles more than 100 jobs without exceeding SQL parameter limits", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "1000",
+    DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 10000 } } });
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"] });
+  const jobs = Array.from({ length: 129 }, (_, i) => {
+    const id = `large-${String(i).padStart(3, "0")}`;
+    return { id, idempotency_key: id, request_digest: `digest-${id}`, policy_json: policy,
+      prompt_family: "judge", input_token_estimate: 100, max_output_token_estimate: 1,
+      payload_key: `payloads/${id}`, priority: 1 };
+  });
+  assert.equal((await coordinator.enqueueBatch(jobs)).accepted.length, jobs.length);
+  const { claim } = await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  assert.equal(claim.packets.length, jobs.length);
+  const operation = { schema_version: 1, model: claim.model, claim_id: claim.claim_id,
+    action: "bind_attempt", attempt_id: "attempt", manifest_id: "a".repeat(64) };
+  await coordinator.settleDecisionBatch(operation);
+  const execution = "projects/test/locations/us-east4/jobs/citypods-karpo-9b-fp8-l4/executions/run";
+  await coordinator.settleDecisionBatch({ ...operation, action: "observe_execution", execution });
+  const packets = claim.packets.map(packet => ({ job_id: packet.job_id,
+    request_digest: packet.request_digest, output: {} }));
+  const finish = { ...operation, action: "finish_pages", execution, receipt_id: "b".repeat(64) };
+  await assert.rejects(coordinator.finishDecisionBatchPages(finish), /incomplete/);
+  for (let offset = 0; offset < packets.length; offset += 16) {
+    const page = { ...finish, action: "finish_page", offset, packets: packets.slice(offset, offset + 16) };
+    assert.equal((await coordinator.stageDecisionBatchPage({ ...page, complete: false })).completed, false);
+    await assert.rejects(coordinator.finishDecisionBatchPages(finish), /incomplete/);
+    const changed = { ...page, packets: page.packets.map((packet, i) => i ? packet : { ...packet, output: { x: 1 } }) };
+    await assert.rejects(coordinator.stageDecisionBatchPage({ ...changed, complete: false }), /conflicting/);
+    assert.equal((await coordinator.stageDecisionBatchPage({ ...page, complete: true })).completed, true);
+    assert.equal((await coordinator.stageDecisionBatchPage({ ...page, complete: false })).status, "replay");
+  }
+  assert.equal((await coordinator.finishDecisionBatchPages(finish)).status, "applied");
+  assert.equal((await coordinator.finishDecisionBatchPages(finish)).status, "replay");
+  assert.equal(sql.exec("SELECT COUNT(*) AS n FROM jobs WHERE state='completed'")[0].n, jobs.length);
+});
+
+test("unlaunched Karpo release retains only the FIFO prefix and replays exactly", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100",
+    DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100 } } });
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"] });
+  const jobs = ["a", "b", "c"].map((id, priority) => ({ id, idempotency_key: id,
+    request_digest: `digest-${id}`, policy_json: policy, prompt_family: "judge",
+    input_token_estimate: 100, max_output_token_estimate: 1, payload_key: `payloads/${id}`,
+    priority: priority ? 1 : 0 }));
+  assert.equal((await coordinator.enqueueBatch(jobs)).accepted.length, 3);
+  const { claim } = await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  const release = { schema_version: 1, model: "karpo-9b-fp8", claim_id: claim.claim_id,
+    action: "release_unlaunched", packets: { retain: ["a"], rejected: [{ job_id: "b", reason: "oversize" }] } };
+  assert.equal((await coordinator.settleDecisionBatch(release)).status, "applied");
+  assert.equal((await coordinator.settleDecisionBatch(release)).status, "replay");
+  assert.deepEqual(sql.exec("SELECT id, state FROM jobs ORDER BY id").map(row => [row.id, row.state]),
+    [["a", "leased"], ["b", "failed"], ["c", "queued"]]);
+  const again = await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  assert.deepEqual(again.claim.packets.map(packet => packet.job_id), ["a"]);
+  assert.equal((await coordinator.settleDecisionBatch({ ...release,
+    packets: { retain: [], rejected: [] } })).status, "applied");
+  assert.equal(sql.exec("SELECT state FROM jobs WHERE id='a'")[0].state, "queued");
+});
+
+test("a bound Karpo claim can only be released in full before execution", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100",
+    DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100 } } });
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"] });
+  const jobs = ["bound-a", "bound-b"].map(id => ({ id, idempotency_key: id,
+    request_digest: `digest-${id}`, policy_json: policy, prompt_family: "judge",
+    input_token_estimate: 100, max_output_token_estimate: 1, payload_key: `payloads/${id}` }));
+  assert.equal((await coordinator.enqueueBatch(jobs)).accepted.length, 2);
+  const { claim } = await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  const bind = { schema_version: 1, model: "karpo-9b-fp8", claim_id: claim.claim_id,
+    action: "bind_attempt", attempt_id: "attempt", manifest_id: "a".repeat(64) };
+  await coordinator.settleDecisionBatch(bind);
+  const release = { schema_version: 1, model: bind.model, claim_id: bind.claim_id,
+    action: "release_unlaunched", packets: { retain: [], rejected: [] } };
+  await assert.rejects(coordinator.settleDecisionBatch({ ...release,
+    packets: { retain: ["bound-a"], rejected: [] } }), /fenced/);
+  await assert.rejects(coordinator.settleDecisionBatch({ ...release,
+    packets: { retain: [], rejected: [{ job_id: "bound-a", reason: "bad" }] } }), /fenced/);
+  assert.equal((await coordinator.settleDecisionBatch(release)).status, "applied");
+  assert.equal((await coordinator.settleDecisionBatch(release)).status, "replay");
+  assert.deepEqual(sql.exec("SELECT state FROM jobs ORDER BY id").map(row => row.state),
+    ["queued", "queued"]);
+});
+
+test("confirmed Karpo execution failure retries once then exhausts", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100",
+    DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100 } } });
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"] });
+  await coordinator.enqueueBatch([{ id: "failure", idempotency_key: "failure", request_digest: "digest",
+    policy_json: policy, prompt_family: "judge", input_token_estimate: 100,
+    max_output_token_estimate: 1, payload_key: "payloads/failure", priority: 1 }]);
+  for (let index = 0; index < 2; index++) {
+    const { claim } = await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" },
+      Date.now() + index * 86_400_000);
+    const operation = { schema_version: 1, model: "karpo-9b-fp8", claim_id: claim.claim_id,
+      action: "bind_attempt", attempt_id: `attempt-${index}`, manifest_id: "a".repeat(64) };
+    await coordinator.settleDecisionBatch(operation);
+    const execution = `projects/test/locations/us-east4/jobs/citypods-karpo-9b-fp8-l4/executions/run-${index}`;
+    await coordinator.settleDecisionBatch({ ...operation, action: "observe_execution", execution });
+    const failure = { ...operation, action: "finish_failure", execution };
+    assert.equal((await coordinator.settleDecisionBatch(failure)).status, "applied");
+    assert.equal((await coordinator.settleDecisionBatch(failure)).status, "replay");
+    const [row] = sql.exec("SELECT state, attempts FROM jobs WHERE id='failure'");
+    assert.equal(row.state, index === 0 ? "queued" : "failed");
+    assert.equal(row.attempts, index + 1);
+  }
+});
+
+test("confirmed Karpo submission rejection settles without an execution", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100",
+    DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100 } } });
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"] });
+  await coordinator.enqueueBatch([{ id: "rejected", idempotency_key: "rejected", request_digest: "digest",
+    policy_json: policy, prompt_family: "judge", input_token_estimate: 100,
+    max_output_token_estimate: 1, payload_key: "payloads/rejected", priority: 1 }]);
+  const { claim } = await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  const bind = { schema_version: 1, model: "karpo-9b-fp8", claim_id: claim.claim_id,
+    action: "bind_attempt", attempt_id: "attempt", manifest_id: "a".repeat(64) };
+  await coordinator.settleDecisionBatch(bind);
+  const failure = { ...bind, action: "finish_failure", rejection: { http_status: 403 } };
+  assert.equal((await coordinator.settleDecisionBatch(failure)).status, "applied");
+  assert.equal((await coordinator.settleDecisionBatch(failure)).status, "replay");
+  const [job] = sql.exec("SELECT state, attempts FROM jobs WHERE id='rejected'");
+  assert.equal(job.state, "queued");
+  assert.equal(job.attempts, 1);
+});
+
+test("Karpo finish atomically settles matched packets and replays without hosted quota", async () => {
+  const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "100",
+    DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100 } } });
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"] });
+  await coordinator.enqueueBatch(["good", "bad"].map(id => ({ id, idempotency_key: id,
+    request_digest: `digest-${id}`, policy_json: policy, prompt_family: "judge",
+    input_token_estimate: 100, max_output_token_estimate: 1, payload_key: `payloads/${id}`, priority: 1 })));
+  const { claim } = await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  const operation = { schema_version: 1, model: "karpo-9b-fp8", claim_id: claim.claim_id,
+    action: "bind_attempt", attempt_id: "attempt", manifest_id: "a".repeat(64) };
+  await coordinator.settleDecisionBatch(operation);
+  const execution = "projects/test/locations/us-east4/jobs/citypods-karpo-9b-fp8-l4/executions/run";
+  await coordinator.settleDecisionBatch({ ...operation, action: "observe_execution", execution });
+  const finish = { ...operation, action: "finish", execution, receipt_id: "b".repeat(64), packets: [
+    { job_id: "good", request_digest: "digest-good", output: { answers: { q: { noul: 0.8 } } } },
+    { job_id: "bad", request_digest: "digest-bad", error: "invalid_result" },
+  ] };
+  assert.equal((await coordinator.settleDecisionBatch(finish)).status, "applied");
+  assert.equal((await coordinator.settleDecisionBatch(finish)).status, "replay");
+  const { statuses } = await coordinator.pollBatch(["good", "bad"]);
+  const byId = Object.fromEntries(statuses.map(row => [row.id, row]));
+  assert.equal(byId.good.state, "completed");
+  assert.equal(byId.good.result_key, `results/good/${claim.claim_id}.json`);
+  assert.equal(byId.bad.state, "failed");
+  assert.equal(sql.exec("SELECT COUNT(*) AS n FROM attempt_usage")[0].n, 0);
+  const counts = (await coordinator.stats(Date.now())).decision_batches.by_model["karpo-9b-fp8"]
+    .by_purpose["judge:anchor"];
+  assert.deepEqual([counts.queued, counts.in_flight, counts.done, counts.ingested], [0, 0, 1, 2]);
 });
 
 for (const binding of ["compiled", "object", "json", "legacy"]) {

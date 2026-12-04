@@ -132,6 +132,8 @@ pillow==13.0.0
     # via
     #   -r constraints/decision-gpu.in
     #   torchvision
+pybase64==1.5.2
+    # via -r constraints/decision-gpu.in
 pydantic==2.14.3
     # via typer
 pydantic-core==2.50.4

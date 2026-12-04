@@ -900,7 +900,8 @@ or a low-maintenance integration for asynchronous result metrics becomes useful.
   Both models occupy the same `gemma` family slot under the current policy. Family eligibility
   still depends on the producer and the other judges on each item.
 
-Estimate 30 executions of each selected model in 30 days. The L4 job uses 8 vCPU / 32 GiB and
+The historical estimate below uses 30 executions of each selected model in 30 days. Its L4 job
+used 8 vCPU / 32 GiB and
 the full RTX job 20 vCPU / 80 GiB, with zonal redundancy disabled. Billable time has a 60 s
 minimum. Use review/60 §8's measured model load and inference times (495 mixed decisions) in
 `seconds = max(60, load + inference_at_495 × questions / 495 + other_instance_seconds)`.
@@ -914,6 +915,7 @@ extrapolations and cold kernel work may not shrink linearly.
 | 400 | $3.13 / $2.64 | $3.02 / $2.54 | $5.37 / $4.42 | $6.15 / $5.18 | $8.50 / $7.06 |
 | 495 | $3.65 / $3.07 | $3.46 / $2.91 | $5.52 / $4.55 | $7.10 / $5.98 | $9.17 / $7.62 |
 
+These are historical 8-vCPU/32-GiB estimates, not estimates for the selected 4-vCPU/16-GiB job.
 The per-second gross rates used are $0.0003947 regular / $0.0003323 delayed (L4)
 and $0.00088522 / $0.00072922 (RTX), including CPU and memory. At 495 questions the
 two L4 models take about 600 model-active seconds per day. With all CPU/RAM covered by the
@@ -970,24 +972,44 @@ any proposal to settle successful reservations downward only against auditable b
   checkpoint and deployment pins before inference. Keep `cloud_batch.py::run_cloud` as the
   manifest, attempt and generation fence and keep the legacy BF16 path intact. Reuse the
   existing per-item normalized result schema. No hosted server or runtime Hub download.
-- Stage two fixed one-task, parallelism-one, zero-retry L4 Jobs in `us-east4`, 8 vCPU /
-  32 GiB, non-zonal GPU. Use `workers/decision-batch/job.yaml` as the template. Add a distinct
+- Stage two fixed one-task, parallelism-one, zero-retry L4 Jobs in `us-east4`, 4 vCPU /
+  16 GiB, non-zonal GPU. On 2026-12-03 the maintainer chose the smallest supported L4 shape
+  instead of the previously planned 8-vCPU/32-GiB shape: streaming removed the large host copy,
+  and the smaller allocation reduces the reservation. Compare the canary's load, inference and
+  peak memory with review/60 Phase 1 and Phase 3; differences in reader count, input and cold
+  kernels limit direct comparisons. Do not enable recurring use without adequate headroom and
+  an investigated explanation for a material slowdown. Use `workers/decision-batch/job.yaml` as
+  the template. Add a distinct
   L4 envelope to `gpu_launch/profiles.py` and profile data in `config/gpu_profiles.json`.
   Keep the legacy envelope and callers intact. Validate the selected envelope, fixed runtime
   service account and pins in `CloudRunLauncher.verify_job` before reservation. Launch with
   only manifest ID, attempt ID, delayed execution flag and task timeout overrides.
 - Limits for one packet are 32 supported-tag questions and 256 KiB of canonical UTF-8 request
-  data. A launch admits at most 32 packets, 100 questions, 1 MiB canonical input and 64,000
-  estimated padded input tokens. Use `estimate_padded_tokens` on the rendered native
-  requests. Enforce the existing 1,000-row launcher ceiling as an outer bound. Immediately
+  data. On 2026-12-03 the maintainer requested at least 128 LLM jobs per session and approved
+  provisional limits of 256 packets, 256 questions, 2.5 MiB canonical input and 163,840
+  estimated padded input tokens per launch. On 2026-12-04 the maintainer raised the question
+  and row bounds to the existing 1,000-row launcher limit and raised the token bound to the
+  existing 3,000,000-token launcher bound. The 2.5 MiB byte bound remains; the planner and
+  budget reservation can admit a smaller FIFO prefix.
+  Measure the larger envelope before enabling recurring admission; the 96-request matched
+  profiles do not establish its runtime or memory headroom. Use `estimate_padded_tokens` on the
+  rendered native requests. Enforce the existing 1,000-row launcher ceiling as an outer bound. Immediately
   before inference the worker enforces 4,096 encoded tokens per request and the 8,192
   microbatch budget; no truncation. Never split a packet across paid attempts. Reject an
   individually oversize packet visibly. Leave aggregate overflow queued in order.
+- On 2026-12-03 the maintainer approved a paginated internal bridge so larger claims stay within
+  the Cloudflare Free plan's external-subrequest limit. Export at most 16 payloads per request;
+  reserve immutable result pages before writing at most 16 results, then durably mark each page
+  complete. Final settlement checks every page and atomically changes job states. Retries must
+  replay identical pages and reject conflicting content; retain the existing claim and spend fences.
 - Add the Karpo call path to `plan_and_launch` / `plan_launch`, retaining defaults for
   legacy callers. Compare only qualified one-launch candidates, with zero cost tolerance;
   choose by gross Delayed cost, elapsed seconds, then stable GPU name. Price at the greater
   of 60 s and predicted billable seconds. Timeout is the existing 1.25× tail estimate rounded
-  up to 30 s, capped at 420 s. Reserve at regular list rate for timeout plus 60 s of billable
+  up to 30 s, capped at 3,600 s by the existing launcher limit. The maintainer approved the
+  longer timeout on 2026-12-04; GitHub submits and reconciles asynchronously. Size the FIFO
+  prefix against a conservative budget snapshot and recheck the atomic ledger before launch.
+  Reserve at regular list rate for timeout plus 60 s of billable
   startup/teardown contingency. If the cap fails, shrink to the largest fitting FIFO prefix.
   Validate observed startup/teardown against this contingency before recurring enablement.
   Start with L4 only. RTX may enter the allowlist only with matched FP8 and region-specific
@@ -1036,15 +1058,17 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
 
 | Endpoint / coordinator RPC | Request and response |
 |---|---|
-| `/v2/decision-batches:seed-canary` / `enqueueBatch` | `{schema_version:1,model,stage,packets}`. Accept only the versioned fixture digests pinned in Worker test configuration. Derive normal job metadata in the Worker, write server-owned B2 payloads and call ordinary DO insertion with a canary-only identity. Return normal accepted packet IDs. Reuse the exact request on a retry. |
-| `/v2/decision-batches:claim` / `claimDecisionBatch` | `{schema_version:1,model,mode}`, with mode `canary\|live`. Returns `{status:"idle"\|"paused"\|"claimed",claim?}`. A claim contains `claim_id,utc_day,model,mode,packets`; each packet has `job_id,request_digest,payload`. Fetch existing B2 payloads by server-owned pointers after committing the claim. A B2 read failure returns retryable error and the next invocation resumes the same claim. |
+| `/v2/decision-batches:seed-canary` / `enqueueBatch` | `{schema_version:1,model,stage,offset,digests,packets}`. Validate the pinned digest of the full ordered fixture digest list and the current page's payloads. Seed at most 16 packets per invocation, deriving IDs from their absolute fixture indices. Return normal accepted packet IDs. Reuse the exact request on a retry. |
+| `/v2/decision-batches:claim` / `claimDecisionBatch` | `{schema_version:1,model,mode,offset}`, with mode `canary\|live` and offsets in multiples of 16. Returns `{status:"idle"\|"paused"\|"claimed",claim?,offset?,total?}`. Each claim page contains `claim_id,utc_day,model,mode,packets`; packets contain `job_id,request_digest,payload`. Fetch existing B2 payloads by server-owned pointers after committing the claim. A B2 read failure returns retryable error and the next invocation resumes the same claim. |
 | `/v2/decision-batches:status` / `decisionBatchStatus` | `{schema_version:1,model}`. Returns the current claim header, phase, optional attempt/execution reference and packet count, with no evidence. A claim request re-exports an existing claim even during pause. |
-| `/v2/decision-batches:settle` / `settleDecisionBatch` | `{schema_version:1,claim_id,model,action,attempt_id?,manifest_id?,execution?,receipt_id?,packets?}`. Actions and proof requirements are defined below. Response `{status:"applied"\|"replay"\|"stale"}`. Same claim/action/digest replay is a no-op. Conflicting replay is rejected. |
+| `/v2/decision-batches:settle` / `settleDecisionBatch` | `{schema_version:1,claim_id,model,action,attempt_id?,manifest_id?,execution?,receipt_id?,packets?,offset?}`. Result actions `finish_page` and `finish_pages` stage and finalize bounded pages; other actions and proof requirements are defined below. Response `{status:"applied"\|"replay"\|"stale"}`. Same claim/action/digest replay is a no-op. Conflicting replay is rejected. |
 
 - Add two bounded singleton slots via `decision_batch_claims` in `_initSchema`, primary key
   `model`, with claim ID, UTC day, mode, phase, sorted packet binding JSON, attempt/execution
   identity and last applied operation digest. Initialize empty; no job rewrite or Wrangler
   namespace migration. Keep one last terminal claim per model for replay until the next claim.
+  The additive `decision_batch_pages` table records immutable per-claim result pages and their
+  completion state; clear a model's old pages only when allocating its next claim.
   Under `_transactionSync`, scan `job_models` by model in existing
   `(priority, created_at, job_id)` order. Use exactly one eligible model per Karpo job;
   duplicate model aliases or hosted alternatives on the packet are invalid.
@@ -1077,7 +1101,11 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
   payload digest using `llm.py::_dispatch_request_digest` and the singleton fixed route pin; reject mismatched metadata before
   writing objects. On a split, keep the fitting FIFO prefix and return the suffix via
   `release_unlaunched` before fencing the retained subset. Changes to membership are refused
-  once an attempt is attached.
+  once an attempt is attached, except that the bridge may release the entire bound claim
+  after a GCS CAS verifies no reservation exists and fences the attempt ID in the existing
+  `attempts` list. Reservation checks that list in the same CAS, so a concurrent reservation
+  either wins and prevents release or loses to the fence. This terminal exception cannot
+  retain or reject individual members; fencing an unreserved attempt charges no budget.
 - `bind_attempt` sets the immutable manifest/attempt pair before invoking Google.
   `observe_execution` writes only the validated execution reference/phase for that pair.
   `finish` requires the selected GCS receipt ID and exact execution, attempt and manifest
@@ -1098,10 +1126,12 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
   quota or health side effects. `runner.py::_collect` uses the normal output/recipe matching
   path; canary recipes have no publication markers and cannot be consumed as judgments.
 - In `stats`, expose `decision_batches.by_model[model].by_purpose["judge:anchor"]` with
-  `queued,in_flight,done,ingested`, oldest queued age and question telemetry. Use the existing
+  `queued,in_flight,done,ingested` and oldest queued age. Use the existing
   canonical counters' UTC rollup windows, adding counters only for these two routes. Maintain
   them on accepted enqueue, claim, return and terminal commit. Preserve the same conventional
-  packet counts and existing response fields; count individual questions separately. No scan
+  packet counts and existing response fields. On 2026-12-03 the maintainer removed the separate
+  question counters: LLM Job counts provide the desired visibility without per-question state.
+  Per-launch question limits remain resource-safety bounds. No scan
   of terminal history and no additional AI Gateway traffic.
 
 ### K3 · Bridge, billing fence and switchback
@@ -1125,6 +1155,11 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
   list, age, 404, job deletion, CLI timeout or transport failure alone gives no clearance.
   A positive match attaches the execution name in both ledgers. An ambiguous match blocks
   that model and surfaces the reason.
+  The Karpo launcher uses the authenticated Cloud Run REST API so an explicit Google 400, 401,
+  403, 404, 409 or 422 rejection can be recorded in the GCS attempt and settled with
+  `finish_failure` carrying `{rejection:{http_status}}` instead of an execution name. The
+  reservation stays charged. Transport failures, malformed responses and other status codes
+  remain ambiguous and never authorize a second submission.
 - Extend `decision_batch_cloud.py::CloudRunLauncher.execution_state` via a Karpo status
   reader so legacy terminal callers keep their contract. Get the exact v2 execution name,
   check parent and override binding, and treat `completionTime` plus
@@ -1169,10 +1204,11 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
   recording source, amount and attempt. No free-tier/credit offsets in admission. Recheck
   rates at staging, and hold paid work when observed spend or ancillary usage exceeds its
   envelope. This is an admission limit; billing remains the source of actual charges.
-- At the benchmark L4 shape the regular reservation upper bound is
-  `(420+60) × 394.7 = 189,456` microdollars per launch. Even two 420 s reservations per
-  day can exhaust the recurring cap before month end. At 100 decisions/model/day the
-  projected Delayed compute is $2.63/month gross before overhead, as above. Smaller
+- At the selected L4 shape the regular reservation upper bound at the approved one-hour
+  ceiling is `(3600+60) × 290.7 = 1,063,962` microdollars per launch. A smaller planned
+  timeout reserves less; two 420-second reservations per day can still exhaust the recurring
+  cap before month end. The earlier $2.63/month Delayed
+  projection at 100 decisions/model/day used the larger shape and is historical. Smaller
   measured launch envelopes may leave more headroom. Always prefer a visible budget hold
   to relying on credits or assuming a short batch will finish early.
 - Disable new launches via the existing cloud enable gate and separate default-off Worker and workflow settings for
@@ -1190,6 +1226,166 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
 The maintainer authorized a **one-time $4 all-in Karpo canary** on 2026-12-03. Pause after
 writing this design. Implementation owns the following execution plan, within that authorization.
 
+On 2026-12-03 the maintainer additionally requested matched 4-vCPU versus 8-vCPU profiling for
+both models and authorized up to $14 in credit for profiling and
+the canary together. This deliberately expands the earlier $4 qualification scope to obtain
+the CPU comparison that the earlier measurements cannot provide. Keep the existing $4 canary
+ledger fence and reserve at most $10 gross for the additional profiling and its share of
+ancillary costs; the combined ceiling remains $14 gross, without depending on credit offsets.
+Use 16 GiB for both shapes, which Cloud Run supports, so CPU is the only configured shape
+difference. Use identical model, input, loader, GPU, region and cache conditions for each pair.
+
+Read-only preflight on 2026-12-03 found both pinned checkpoint snapshots in the regional model
+bucket, an active GitHub workload identity provider, and a one-GPU non-zonal L4 quota in
+`us-east4`. The two named Karpo Jobs, protected model pins and bridge secret were not present.
+The dispatcher had batch-bucket access but no direct grant on the regional model bucket. The
+existing schema 1 admission ledger was drained. The maintainer reported $298.01 in credit and
+$0.14 spent December 1–3; all but $20 of that credit expires January 6, and confirmed the
+credit covers Cloud Run GPUs and storage. The complete ancillary projection remains a gate
+before provisioning and paid canaries. All ceilings apply to gross cost regardless of credit.
+
+The two existing snapshots total 40,766,634,379 bytes; one month at the published regional
+Standard rate is approximately $0.76. The locally built image is 3,625,011,532 bytes
+uncompressed, or approximately $0.34 for one month at the published Artifact Registry rate.
+As an illustration, four cross-region pulls of that uncompressed size would be about $0.14,
+and two 1,200-second 4-vCPU/2-GiB derive runs at regular rates about $0.19. These figures
+do not establish the required ancillary projection: the exact provisioned image, manifests,
+operation counts, logging and network costs still need a bounded execution plan. See
+[Storage pricing](https://cloud.google.com/storage/pricing),
+[Artifact Registry pricing](https://cloud.google.com/artifact-registry/pricing), and
+[Cloud Run pricing](https://cloud.google.com/run/pricing).
+
+For the expanded matched profile, the read-only inventory found 101,413,048,553 live bytes in
+the regional model bucket, no soft-deleted model bytes, and less than 8,000,000,000 bytes in
+the existing image repository. A conservative canary ancillary projection is $3.24: roughly
+$1.89 for that full model bucket, $0.75 for the existing repository, $0.34 for one new
+uncompressed-size image, $0.14 for four cross-region image pulls, $0.02 for storage operations
+and small transfers, and $0.10 for logging. These are rounded-up planning allowances; actual
+usage and charges must be checked. Separately, two 1,200-second 4-vCPU/2-GiB derive jobs,
+four 420-second GPU profiles with 60 seconds contingency, a profiling image and six image
+pulls, $0.40 for logging and a $1.00 buffer total approximately $2.79. With the four canary
+compute reservations the combined conservative estimate is approximately $6.59 gross.
+Do not assume unbounded retries, extra runs or a credit offset in that estimate.
+The matched profile uses the same frozen 96-row envelope input for all four runs; its
+uncompressed JSONL SHA-256 is
+`51db501e67d02b02314c5e4dcf40895d07d82005fc9b0b771c797f3b3747059a`. Each GPU task has a
+420-second timeout, no automatic retry and 16 GiB host memory; two use four vCPUs and two use
+eight. The two CPU-only manifest derivations have 1,200-second timeouts and no retries.
+The staged profiling image is
+`us-central1-docker.pkg.dev/citypods-decisions/decision-worker/r59-matched-profile@sha256:2003ff78a19f63570fbf16fd1bdab14b861ce41e826b69e294cb79f039ed7eb8`.
+Its CPU-only derivation job is `r59-match-derive-c880b5b5a018`; executions
+`r59-match-derive-c880b5b5a018-vpgcc` (9B) and `r59-match-derive-c880b5b5a018-ckm54` (12B)
+were submitted once each on 2026-12-03. The image uses the frozen input above and the same
+locked production runtime, with a separate profiling harness and publisher-hash metadata.
+Both derivations succeeded: the 9B and 12B executions ran for approximately 85 and 95 seconds,
+respectively. Their 32 MiB manifest SHA-256 values are
+`6d5c54a950eb94dd332ef5323ce7b3ca62ea9b88b89e2d8b6e15deb68835ff50` and
+`3120c381bb682ec0e4fd8334ed9c4bfb8ce896afed7fc4d13927003999f7e617`. Each manifest was
+checked against the pinned publisher LFS hashes before profiling.
+The four matched GPU executions were `r59-prof-9b-4cpu-c880b5b5a018-htr4t`,
+`r59-prof-9b-8cpu-c880b5b5a018-q7vgt`, `r59-prof-12b-4cpu-c880b5b5a018-d76n4`, and
+`r59-prof-12b-8cpu-c880b5b5a018-vpbx8`; each completed successfully with zero task retries.
+
+Matched 9B results, 2026-12-03 (one run per shape): 4 vCPU loaded in 85.32 s and ran
+inference in 114.04 s; 8 vCPU loaded in 87.45 s and ran inference in 112.90 s. Both processed
+all 96 rows, used 3.30 GiB peak cgroup memory and 10.49 GiB peak GPU allocation, and had the
+same input SHA-256. Their 96 matching item IDs had no 0.5-threshold verdict flips; the maximum
+absolute probability difference was 0.0277. These are single runs, not a statistical latency
+estimate. The 4-vCPU load is also in the vicinity of the earlier 92.1-second Phase 1 load,
+with the different slice size and reader count noted below.
+
+Matched 12B results: 4 vCPU loaded in 110.54 s and ran inference in 77.81 s; 8 vCPU loaded
+in 103.15 s and ran inference in 81.41 s. Both processed all 96 rows, used about 3.13 GiB
+peak cgroup memory and 13.16 GiB peak GPU allocation, and had the same input SHA-256. The
+4-vCPU load is slightly above the earlier 79.6–103.2-second Phase 1 range, which used 16
+readers. The runtime logged a Triton warning that its bundled libdevice may cause small
+precision differences.
+
+The four designated smoke questions matched their pinned reference verdicts in all four runs.
+Across the 96-row envelope, each 9B run had two near-threshold verdict differences from its
+Phase 3 reference; the 12B 4-vCPU run had one and the 8-vCPU run had none. The two 12B CPU
+runs differed on one near-threshold verdict. All 96 native request states and questions were
+checked against the Phase 3 inputs. Review/60 recorded some earlier run-to-run variation, but
+its cause was not isolated; these results do not waive review/59's exact-verdict gate.
+
+For a 30-day month with one execution of each model per day and these observed execution
+durations, the 4-vCPU shape uses approximately 51,200 vCPU-seconds; the 8-vCPU shape uses
+approximately 101,900. The published Delayed Jobs CPU free tier is 342,857 vCPU-seconds
+equivalent, shared across the billing account. If sufficient allowance remains, CPU charges
+for either shape are zero; if it is exhausted, the 4-vCPU shape saves approximately $0.64 per
+month at the current $0.0000126 per vCPU-second delayed rate. These are estimates from regular
+profile execution durations, not billed measurements. GPU charges still apply. The admission
+ledger continues to reserve gross regular-rate cost without assuming free tier or credits.
+For 9B, the 4-vCPU probabilities for `subj-4c6a910c5fcca080622f1eea` and
+`subj-ae6b4b8300b48a767808995f` were 0.4950 and 0.4968 versus reference 0.5094 and 0.5399;
+the 8-vCPU run crossed the same two thresholds. For 12B,
+`subj-a2c9f34ff90766cf81b04413` was 0.5069 versus reference 0.4579 on 4 vCPU, while the
+8-vCPU result did not cross the reference threshold.
+The earlier Phase 3 evaluator warmed the model and called it in groups of eight requests in
+the original holdout order, whereas the matched profile called the 96 requests together.
+The maintainer approved one additional 4-vCPU diagnostic per model, within the $14 combined
+ceiling, to repeat the original 135-tag order, warm-up and eight-request grouping. Each has a
+420-second timeout and zero automatic retries; the two GPU reservations total at most $0.28.
+The ordered diagnostic request JSON has SHA-256
+`348e6ff29ae64b87f678442ecf05562fe33df4ff83ce38a8b5ac1541c545c76c`.
+The diagnostic retains the production 4,096-token maximum; the earlier evaluator left the
+runtime's 32,768-token default in place. The largest reference tag request was 1,077 tokens,
+so neither setting truncates or rejects these inputs.
+The diagnostic image is pinned at
+`us-central1-docker.pkg.dev/citypods-decisions/decision-worker/r59-reference-diagnostic@sha256:ddde497f3d43dda923f3b033ad5ae9e5f07dd2de49d7984aef0c4e95873b3c84`.
+The first diagnostic execution, `r59-diag-9b-797c80363e29-q8k9m`, was submitted once.
+It completed all 135 tags and exactly reproduced every saved 9B reference probability,
+including the two verdicts that crossed the threshold in the 96-at-once profile. This
+identifies grouping, ordering or warm-up as a difference in the setup, but a single diagnostic
+does not distinguish those factors or establish that future runs are deterministic.
+The 12B diagnostic, `r59-diag-12b-797c80363e29-lhbb7`, completed all 135 tags with two
+verdict differences against the saved reference. Its mean absolute probability difference
+was 0.01435 and maximum was 0.18902. All four designated smoke cases kept their reference
+verdicts. The two differences were `subj-76ddaafe7dc124c5eeaa0ba7` (0.4887 versus 0.6778)
+and `subj-a2c9f34ff90766cf81b04413` (0.5537 versus 0.4579). Matching the earlier grouping
+therefore did not eliminate the 12B differences; no cause is established and the exact gate
+remains in force. The 12B diagnostic load took 126.15 s on the same 4-vCPU/16-GiB envelope,
+versus 110.54 s in the matched profile, illustrating load-time variation between runs.
+The two derivations, four matched GPU runs and two diagnostics total approximately $0.57 at
+regular list rates using observed execution durations plus 60 seconds per execution. This
+excludes storage and other ancillary charges and is not a reconciled billing amount.
+
+The expanded 4-vCPU profile ran all 135 distinct frozen holdout tag requests in one
+inference call on each model, with the same 420-second task limit and no retries. The
+uncompressed input SHA-256 was
+`1bd9bd8cf265fb3dd5e2baac801817dda292b656f0742cfbde2a333a5511b8d7`; the profiling image was
+`us-central1-docker.pkg.dev/citypods-decisions/decision-worker/r59-expanded-profile@sha256:cf6e9e6fc8d16f72a14ae81b513f236ccf804e2f3d1566940bc326dd76a42ad9`.
+The 9B execution `r59-expanded-9b-4cpu-f2k8l` produced 135 valid results after 97.65 s
+loading and 116.42 s inference; peak host and GPU allocations were 3.25 and 10.48 GiB.
+The 12B execution `r59-expanded-12b-4cpu-sktdh` produced 135 valid results after 141.68 s
+loading and 97.57 s inference; peaks were 3.06 and 13.16 GiB. Against the frozen Phase 3
+references, 9B had 2/135 verdict flips (mean absolute probability difference 0.00773,
+maximum 0.06625) and 12B had 1/135 (mean 0.01277, maximum 0.13877). These are profiling
+measurements, not a completed bridge canary or a waiver of the exact-verdict gate. The
+128-job bridge and both queue modes are separately exercised offline; qualification still
+requires the paginated canary and runtime-cost reconciliation. These two profiling runs add
+approximately $0.18 of regular-rate compute using observed execution durations plus 60 seconds
+each, excluding ancillary charges; this is an estimate rather than reconciled billing.
+
+The subsequent 512-request profile repeated the 135 frozen holdout prompts under distinct
+test identities; it does not represent 512 independent examples. The input JSONL SHA-256 was
+`6066ced1ef4a34e4d9639066bee9789723ac3bced8e9aeb552567520ac017628`. Each 4-vCPU/16-GiB
+L4 execution had a 900-second timeout and no retries. The 9B execution
+`r59-large-9b-4cpu-44226` returned 512 valid results, with 97.85 s loading, 277.96 s
+inference, 399.24 s execution elapsed, 3.23 GiB peak host memory and 10.46 GiB peak GPU.
+The 12B execution `r59-large-12b-4cpu-fr6vx` returned 512 valid results, with 141.18 s
+loading, 287.90 s inference, 450.44 s elapsed, 3.07 GiB host and 13.16 GiB GPU. Thus the
+12B run would have exceeded the former 420-second timeout, while both fit the approved
+one-hour ceiling. The estimate-sized timeouts were 480 s and 540 s, respectively.
+
+Against the Phase 3 references, 9B had 10/512 verdict flips across three distinct prompts
+(mean absolute probability difference 0.00786, maximum 0.06648); 12B had 4/512 flips on one
+prompt (mean 0.01385, maximum 0.16066). Repeats of the same prompt showed no internal verdict
+flips, though probability ranges reached 0.04194 for 9B and 0.12667 for 12B. These runs do
+not waive the exact-verdict gate or replace the paginated end-to-end canary. At regular rates,
+observed execution durations plus 60 seconds each imply about $0.28 combined compute, excluding
+ancillary costs and pending billing reconciliation.
+
 1. Create two two-question packets per model from review/60's frozen holdout tag IDs
    `subj-0b32787cf7b78ac0a5b43a3a`, `subj-0c765cbedee962c4c3f3605c`,
    `subj-1253630d0db42275ee305eff`, and `subj-131512f93586886bf5b3b696`, in that
@@ -1201,10 +1397,11 @@ writing this design. Implementation owns the following execution plan, within th
    the Worker. Exercise grouping separately in offline tests with repeated context.
    No live evidence or publication writes in the drill.
 2. Start with one L4 Delayed canary per model. Allow at most one additional launch per
-   model on a later UTC day for an envelope check (up to 100 questions and 64,000
-   estimated padded tokens using distinct holdout tag IDs, ordered by ID and cut at
-   the first bound; repacket in blocks of at most 32 questions). Four launches reserve at most **$0.758** in
-   compute at the stated per-launch ceiling in the lifetime cap. Before provisioning, inventory
+   model on a later UTC day for an envelope check (128 one-question jobs using distinct
+   holdout tag IDs, ordered by ID and subject to the provisional resource bounds).
+   Seed those jobs in pages of 16. All launches share the $4 lifetime gross canary cap;
+   with a $3.24 ancillary projection, their combined reservations may not exceed $0.76.
+   The former $0.558144 calculation assumed the superseded 420-second ceiling. Before provisioning, inventory
    existing images/weights, eligible credit, quota, WIF and all one-time plus one month of
    ancillary cost. Cap that allocation at **$3.24** and hold if it cannot be bounded.
    Use the committed reference answers. Use test-only recipes
@@ -1217,7 +1414,12 @@ writing this design. Implementation owns the following execution plan, within th
    respectively, bounded task and billable overhead, the expected first zero-retry delayed
    SKU, and a reconciled cost record before enabling recurring admission. Missing billing
    data leaves the schedule disabled. Record start, load, inference, wait, result and
-   reconciliation timings separately; no guaranteed 36-hour enqueue-to-result SLA.
+   reconciliation timings separately; no guaranteed 36-hour enqueue-to-result SLA. Report
+   load against the Phase 1 9B 92.1 s and 12B 79.6–103.2 s observations (planning tails
+   115 s and 130 s), and inference against the Phase 3 run on comparable inputs. Those
+   Phase 1 runs used 16 readers; the planned worker uses eight, and the 9B Phase 1 run used
+   8 MiB slices rather than 32 MiB. Record these differences, host and GPU peaks, and any
+   slowdown; do not treat unlike workloads as a matched benchmark.
 4. Run the tests below before staging. Add a changelog fragment, architecture and roadmap
    lifecycle updates when implementation ships. A reviewed config change after staging is
    required for any production voting or model-specific calibration.
@@ -1225,7 +1427,7 @@ writing this design. Implementation owns the following execution plan, within th
 | Test location | Required cases |
 |---|---|
 | `tests/test_decision_batch{,_worker,_transport,_cloud}.py` and existing GPU launch tests | v1 compatibility; pins and GPU shape mismatch; duplicate rows and qids; phase/status fixtures, wrong execution, tampered or missing output; budget arithmetic, CAS conflict, two models, daily cap, month rollover, migration from empty and active v1 state. |
-| `workers/llm-dispatch-v2/test/{coordinator,routes,scheduled,stats-route-hygiene,row-accounting}.test.js` | Wrong bearer, model, lane or stale lease; exact replay; empty/disabled tick; claim with existing hosted work, hosted reclaim/packed-state isolation, normal poll/ack, retry then exhaustion, queue hold, model/lane packet counters with separate question counts and bounded writes. |
+| `workers/llm-dispatch-v2/test/{coordinator,routes,scheduled,stats-route-hygiene,row-accounting}.test.js` | Wrong bearer, model, lane or stale lease; exact replay; empty/disabled tick; claim with existing hosted work, hosted reclaim/packed-state isolation, normal poll/ack, retry then exhaustion, queue hold, model/lane LLM Job counters and bounded writes. |
 | `tests/test_judging*.py` and pilot script fakes | Explicit fallback/reserve family checks, mixed packet exclusion, switchback, no implicit activation, no publication from canary; crash before/after reservation, Google submission, receipt publication and DO settlement. |
 
 **Sequencing.** K1 worker, fixtures and planner → K2 offline DO claim/receipt path → K3

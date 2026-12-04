@@ -36,6 +36,7 @@ from citypods.compute.llm_policy import (
     DeferredLLMRequest,
     LLMRequestPolicy,
     canonical_model,
+    explicit_batch_route,
 )
 from citypods.compute.llm_submission_telemetry import enabled, record
 from citypods.storage.base import StorageReadUnavailable
@@ -186,11 +187,20 @@ def _index_models(data: Mapping[str, Any]) -> tuple[str, ...]:
         else set(ROUTES)
     )
     allow_paid = bool(policy.get("allow_paid", False)) if isinstance(policy, Mapping) else False
+    try:
+        batch_policy = _deserialize_policy(policy) if isinstance(policy, Mapping) else None
+    except (TypeError, ValueError):
+        batch_policy = None
     return tuple(
         sorted(
             model
             for model, route in ROUTES.items()
-            if model in candidates and (allow_paid or route.free)
+            if model in candidates
+            and (
+                allow_paid
+                or route.free
+                or (batch_policy and explicit_batch_route(route, batch_policy))
+            )
         )
     )
 
@@ -304,7 +314,10 @@ def structural_recovery_context(
         for route in ROUTE_CANDIDATES.get(canonical_model(model), ()):
             if allowed_route_ids is not None and route.route_id not in allowed_route_ids:
                 continue
-            if not policy.allow_paid and not route.free:
+            batch_allowed = explicit_batch_route(route, policy)
+            if route.dispatch_mode == "cloud_run_batch" and not batch_allowed:
+                continue
+            if not policy.allow_paid and not route.free and not batch_allowed:
                 continue
             if route.experimental and not policy.allow_experimental:
                 continue

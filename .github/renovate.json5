@@ -208,6 +208,7 @@
         "safetensors",
         "huggingface-hub",
         "flash-linear-attention",
+        "pybase64",
         "fla-core",
         "torchaudio",
         "torchcodec",

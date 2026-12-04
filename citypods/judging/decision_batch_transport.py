@@ -13,13 +13,25 @@ import io
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 
 from citypods.judging.decision_batch import canonical_json, native_request, normalize_results
 
 
 class PreconditionFailed(Exception):
     """A storage generation precondition did not match."""
+
+
+class KarpoSubmissionRejected(Exception):
+    """A direct Cloud Run submission returned an explicit authenticated rejection."""
+
+    def __init__(self, status: int):
+        if status not in (400, 401, 403, 404, 409, 422):
+            raise ValueError("unsupported Cloud Run rejection")
+        self.status = status
+        super().__init__(f"Cloud Run submission rejected with HTTP {status}")
 
 
 class ObjectStore(Protocol):
@@ -164,6 +176,40 @@ def _manifest(store: ObjectStore, manifest_id: str) -> dict[str, Any]:
     return manifest
 
 
+def migrate_admission_v2(store: ObjectStore) -> None:
+    """Migrate a drained legacy ledger in one generation-conditional write."""
+    key = "dispatch/admission.json"
+    obj = store.get(key)
+    if obj is None:
+        state = {
+            "schema_version": 1,
+            "spent": {},
+            "attempts": [],
+            "selected": {},
+            "outstanding": None,
+        }
+        generation = 0
+    else:
+        state = _json(obj[0])
+        generation = obj[1]
+    if not isinstance(state, dict):
+        raise ValueError("invalid admission ledger")
+    if state.get("schema_version") == 2:
+        return
+    if state.get("schema_version") != 1 or state.get("outstanding") is not None:
+        raise ValueError("legacy admission ledger must be drained before migration")
+    state.pop("outstanding", None)
+    state.update(
+        {
+            "schema_version": 2,
+            "outstanding_by_model": {},
+            "last_launch_utc_day": {},
+            "reservations_by_attempt": {},
+        }
+    )
+    store.put(key, _bytes(state), generation)
+
+
 def reserve_and_launch(
     store: ObjectStore,
     launcher: Launcher,
@@ -174,6 +220,7 @@ def reserve_and_launch(
     mode: str,
     allowances: Mapping[str, int],
     verify_image: Callable[[str], None] | None = None,
+    karpo: Mapping[str, Any] | None = None,
 ) -> str:
     """Reserve all potentially billed windows by CAS, then launch once.
 
@@ -181,6 +228,19 @@ def reserve_and_launch(
     outstanding attempt fenced. Reconciliation requires explicit external evidence.
     """
     manifest = _manifest(store, manifest_id)
+    if karpo is not None:
+        return _reserve_karpo(
+            store,
+            launcher,
+            manifest,
+            manifest_id,
+            attempt_id,
+            reservations,
+            mode,
+            allowances,
+            verify_image,
+            karpo,
+        )
     if manifest["settings"].get("launch_mode") != mode:
         raise ValueError("launch mode does not match manifest")
     if mode not in ("regular", "delayed"):
@@ -203,6 +263,8 @@ def reserve_and_launch(
     obj = store.get(key)
     generation = obj[1] if obj else 0
     state = _json(obj[0]) if obj else {"schema_version": 1, "spent": {}, "outstanding": None}
+    if state.get("schema_version") != 1:
+        raise ValueError("legacy launcher requires a schema 1 admission ledger")
     if state["outstanding"] is not None:
         raise ValueError("an execution is outstanding or requires reconciliation")
     if attempt_id in state.setdefault("attempts", []):
@@ -231,6 +293,290 @@ def reserve_and_launch(
     state["outstanding"]["operation"] = operation
     store.put(key, _bytes(state), generation)
     return operation
+
+
+def _reserve_karpo(
+    store: ObjectStore,
+    launcher: Launcher,
+    manifest: Mapping[str, Any],
+    manifest_id: str,
+    attempt_id: str,
+    reservations: Mapping[str, int],
+    mode: str,
+    allowances: Mapping[str, int],
+    verify_image: Callable[[str], None] | None,
+    karpo: Mapping[str, Any],
+) -> str:
+    """CAS-reserve a fenced attempt once; an ambiguous submit stays reserved."""
+    keys = {
+        "model",
+        "claim_id",
+        "utc_day",
+        "purpose",
+        "job",
+        "timeout",
+        "image_digest",
+        "ancillary_microdollars",
+    }
+    if not isinstance(karpo, Mapping) or set(karpo) != keys:
+        raise ValueError("invalid Karpo reservation")
+    model, purpose = karpo["model"], karpo["purpose"]
+    job_name = {
+        "karpo-9b-fp8": "citypods-karpo-9b-fp8-l4",
+        "karpo-12b-fp8": "citypods-karpo-12b-fp8-l4",
+    }.get(model)
+    timeout = karpo["timeout"]
+    claim_id = karpo["claim_id"]
+    ancillary = karpo["ancillary_microdollars"]
+    batch = manifest.get("settings", {}).get("karpo", {})
+    if (
+        job_name is None
+        or purpose not in ("canary", "live")
+        or mode != "delayed"
+        or not isinstance(claim_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", claim_id)
+        or not isinstance(attempt_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", attempt_id)
+        or type(timeout) is not int
+        or timeout < 30
+        or timeout > 3600
+        or timeout % 30
+        or type(ancillary) is not int
+        or ancillary < 0
+        or ancillary > 8_000_000
+        or not isinstance(karpo["job"], str)
+        or not re.fullmatch(
+            rf"projects/[a-z0-9-]+/locations/us-east4/jobs/{job_name}", karpo["job"]
+        )
+        or not isinstance(karpo["image_digest"], str)
+        or not re.fullmatch(r"sha256:[a-f0-9]{64}", karpo["image_digest"])
+        or manifest.get("image_digest") != karpo["image_digest"]
+        or batch.get("model") != model
+        or batch.get("claim_id") != claim_id
+        or batch.get("mode") != purpose
+        or batch.get("utc_day") != karpo["utc_day"]
+        or manifest.get("settings", {}).get("launch_mode") != "delayed"
+        or verify_image is None
+    ):
+        raise ValueError("Karpo reservation does not match its manifest or job")
+
+    def current_windows() -> set[str]:
+        now = datetime.now(UTC)
+        if karpo["utc_day"] != now.date().isoformat():
+            raise ValueError("Karpo claim day no longer matches UTC")
+        result = {
+            stamp.astimezone(zone).strftime("%Y-%m")
+            for stamp in (now, now + timedelta(hours=24))
+            for zone in (UTC, ZoneInfo("America/Los_Angeles"))
+        }
+        return result | ({"karpo-canary"} if purpose == "canary" else set())
+
+    windows = current_windows()
+    amount = ((timeout + 60) * 2907 + 9) // 10
+    if set(reservations) != windows or any(
+        type(reservations[w]) is not int
+        or reservations[w] != amount
+        or type(allowances.get(w)) is not int
+        or allowances[w] < 0
+        or allowances[w]
+        > (4_000_000 - ancillary if w == "karpo-canary" else 8_000_000 - max(2_000_000, ancillary))
+        for w in windows
+    ):
+        raise ValueError("invalid Karpo budget windows or reservation")
+    verify_image(karpo["image_digest"])
+    key = "dispatch/admission.json"
+    for _ in range(10):
+        if current_windows() != windows:
+            raise ValueError("Karpo billing windows changed before reservation")
+        obj = store.get(key)
+        if obj is None:
+            raise ValueError("schema 2 admission ledger is required")
+        state = _json(obj[0])
+        if state.get("schema_version") != 2:
+            raise ValueError("schema 2 admission ledger is required")
+        slots, days = state["outstanding_by_model"], state["last_launch_utc_day"]
+        attempts = state["reservations_by_attempt"]
+        if slots.get(model) or days.get(model) == karpo["utc_day"]:
+            raise ValueError("Karpo model slot or UTC launch day is already used")
+        if attempt_id in attempts or attempt_id in state.get("attempts", []):
+            raise ValueError("Karpo attempt ID already used")
+        if manifest_id in state.get("selected", {}):
+            raise ValueError("manifest already has a selected result")
+        carried = False
+        for active_id in slots.values():
+            prior = attempts.get(active_id)
+            if not isinstance(prior, dict) or not isinstance(prior.get("allocations"), dict):
+                raise ValueError("unresolved Karpo allocation is unknown")
+            original_amounts = {
+                value for window, value in prior["allocations"].items() if window != "karpo-canary"
+            }
+            if len(original_amounts) != 1 or any(
+                type(value) is not int or value <= 0 for value in original_amounts
+            ):
+                raise ValueError("unresolved Karpo allocation is invalid")
+            prior_amount = original_amounts.pop()
+            carry = prior.setdefault("carry_allocations", {})
+            if not isinstance(carry, dict):
+                raise ValueError("invalid Karpo carry allocations")
+            for window in windows - {"karpo-canary"}:
+                if window not in prior["allocations"] and window not in carry:
+                    carry[window] = prior_amount
+                    state["spent"][window] = state["spent"].get(window, 0) + prior_amount
+                    carried = True
+        hold_reason = None
+        if purpose == "canary":
+            prior_canary = [
+                prior.get("ancillary_microdollars")
+                for prior in attempts.values()
+                if prior.get("mode") == "canary"
+            ]
+            if any(type(value) is not int or value < 0 for value in prior_canary):
+                raise ValueError("canary ancillary projection is unknown")
+            if allowances["karpo-canary"] > 4_000_000 - max([ancillary, *prior_canary]):
+                hold_reason = "canary ancillary projection reduces execution allowance"
+        for window in windows - {"karpo-canary"}:
+            prior_projections = []
+            for prior in attempts.values():
+                if window not in prior.get("allocations", {}) and window not in prior.get(
+                    "carry_allocations", {}
+                ):
+                    continue
+                projection = prior.get("ancillary_microdollars")
+                if type(projection) is not int or projection < 0:
+                    raise ValueError("ancillary projection is unknown")
+                prior_projections.append(projection)
+            effective = max([2_000_000, ancillary, *prior_projections])
+            if allowances[window] > 8_000_000 - effective:
+                hold_reason = "ancillary projection reduces execution allowance"
+        if any(state["spent"].get(w, 0) + amount > allowances[w] for w in windows):
+            hold_reason = "allowance exhausted"
+        if hold_reason:
+            if carried:
+                try:
+                    store.put(key, _bytes(state), obj[1])
+                except PreconditionFailed:
+                    continue
+            raise ValueError(hold_reason)
+        state.setdefault("attempts", []).append(attempt_id)
+        for window in windows:
+            state["spent"][window] = state["spent"].get(window, 0) + amount
+        attempts[attempt_id] = {
+            "model": model,
+            "claim_id": claim_id,
+            "manifest_id": manifest_id,
+            "utc_day": karpo["utc_day"],
+            "mode": purpose,
+            "job": karpo["job"],
+            "timeout": timeout,
+            "image_digest": karpo["image_digest"],
+            "ancillary_microdollars": ancillary,
+            "allocations": dict(reservations),
+            "carry_allocations": {},
+            "state": "reserved",
+        }
+        slots[model] = attempt_id
+        days[model] = karpo["utc_day"]
+        try:
+            store.put(key, _bytes(state), obj[1])
+            break
+        except PreconditionFailed:
+            continue
+    else:
+        raise PreconditionFailed("Karpo admission repeatedly changed")
+    try:
+        execution = launcher.launch(manifest_id, attempt_id, mode)
+    except KarpoSubmissionRejected as exc:
+        _record_karpo_rejection(store, model, claim_id, attempt_id, manifest_id, exc.status)
+        raise
+    if not isinstance(execution, str) or not re.fullmatch(
+        re.escape(karpo["job"]) + r"/executions/[A-Za-z0-9_-]{1,128}", execution
+    ):
+        raise ValueError("launch acknowledgement missing")
+    observe_karpo_execution(
+        store,
+        model=model,
+        claim_id=claim_id,
+        attempt_id=attempt_id,
+        manifest_id=manifest_id,
+        execution=execution,
+    )
+    return execution
+
+
+def _record_karpo_rejection(store, model, claim_id, attempt_id, manifest_id, status):
+    key = "dispatch/admission.json"
+    for _ in range(10):
+        obj = store.get(key)
+        if obj is None:
+            raise ValueError("Karpo admission ledger disappeared")
+        state = _json(obj[0])
+        attempt = state.get("reservations_by_attempt", {}).get(attempt_id)
+        if (
+            state.get("schema_version") != 2
+            or not isinstance(attempt, dict)
+            or state.get("outstanding_by_model", {}).get(model) != attempt_id
+            or attempt.get("model") != model
+            or attempt.get("claim_id") != claim_id
+            or attempt.get("manifest_id") != manifest_id
+            or attempt.get("execution") is not None
+        ):
+            raise ValueError("Karpo rejection does not match the reservation")
+        rejection = {"http_status": status}
+        if attempt.get("rejection") not in (None, rejection):
+            raise ValueError("conflicting Karpo rejection")
+        if attempt.get("rejection") == rejection:
+            return
+        attempt["rejection"] = rejection
+        try:
+            store.put(key, _bytes(state), obj[1])
+            return
+        except PreconditionFailed:
+            continue
+    raise PreconditionFailed("Karpo rejection repeatedly changed")
+
+
+def observe_karpo_execution(
+    store: ObjectStore,
+    *,
+    model: str,
+    claim_id: str,
+    attempt_id: str,
+    manifest_id: str,
+    execution: str,
+) -> str:
+    """Attach a positively matched execution without overwriting another model's state."""
+    key = "dispatch/admission.json"
+    for _ in range(10):
+        obj = store.get(key)
+        if obj is None:
+            raise ValueError("Karpo admission ledger disappeared")
+        state = _json(obj[0])
+        attempt = state.get("reservations_by_attempt", {}).get(attempt_id)
+        if (
+            state.get("schema_version") != 2
+            or not isinstance(attempt, dict)
+            or state.get("outstanding_by_model", {}).get(model) != attempt_id
+            or attempt.get("model") != model
+            or attempt.get("claim_id") != claim_id
+            or attempt.get("manifest_id") != manifest_id
+            or not isinstance(attempt.get("job"), str)
+            or not isinstance(execution, str)
+            or not re.fullmatch(
+                re.escape(attempt["job"]) + r"/executions/[A-Za-z0-9_-]{1,128}", execution
+            )
+        ):
+            raise ValueError("Karpo attempt fence changed")
+        if attempt.get("execution") not in (None, execution):
+            raise ValueError("Karpo execution acknowledgement conflicts")
+        if attempt.get("execution") == execution and attempt.get("state") == "submitted":
+            return "replay"
+        attempt["execution"], attempt["state"] = execution, "submitted"
+        try:
+            store.put(key, _bytes(state), obj[1])
+            return "applied"
+        except PreconditionFailed:
+            continue
+    raise PreconditionFailed("Karpo acknowledgement repeatedly changed")
 
 
 def collect(store: ObjectStore, manifest_id: str, attempt_id: str) -> str:
@@ -292,6 +638,59 @@ def collect(store: ObjectStore, manifest_id: str, attempt_id: str) -> str:
     if state_obj is None:
         raise ValueError("admission missing")
     state = _json(state_obj[0])
+    if state.get("schema_version") == 2:
+        receipt = {
+            "schema_version": 1,
+            "manifest_id": manifest_id,
+            "attempt_id": attempt_id,
+            "completion_generation": completion_obj[1],
+            "completion_sha256": _hash(completion_obj[0]),
+            "output": {
+                "key": completion["key"],
+                "generation": completion["generation"],
+                "sha256": completion["sha256"],
+                "count": completion["count"],
+            },
+        }
+        payload = _bytes(receipt)
+        receipt_id = _hash(payload)
+        selection = {"attempt_id": attempt_id, "completion_sha256": _hash(completion_obj[0])}
+        for _ in range(10):
+            attempt = state.get("reservations_by_attempt", {}).get(attempt_id)
+            model = attempt.get("model") if isinstance(attempt, dict) else None
+            execution = attempt.get("execution") if isinstance(attempt, dict) else None
+            if (
+                not isinstance(model, str)
+                or state.get("outstanding_by_model", {}).get(model) != attempt_id
+                or attempt.get("manifest_id") != manifest_id
+                or not isinstance(execution, str)
+                or execution.rsplit("/", 1)[-1] != completion.get("execution_id")
+            ):
+                raise ValueError("Karpo completion does not match the active execution")
+            selected = state.setdefault("selected", {})
+            if selected.get(manifest_id) not in (None, selection):
+                raise ValueError("another attempt was selected")
+            if attempt.get("terminal_receipt_id") not in (None, receipt_id):
+                raise ValueError("another receipt was selected")
+            _immutable(store, f"receipts/{receipt_id}.json", payload)
+            if (
+                selected.get(manifest_id) == selection
+                and attempt.get("terminal_receipt_id") == receipt_id
+            ):
+                return receipt_id
+            selected[manifest_id] = selection
+            attempt["terminal_receipt_id"] = receipt_id
+            try:
+                store.put(key, _bytes(state), state_obj[1])
+                return receipt_id
+            except PreconditionFailed:
+                state_obj = store.get(key)
+                if state_obj is None:
+                    raise ValueError("admission missing") from None
+                state = _json(state_obj[0])
+                if state.get("schema_version") != 2:
+                    raise ValueError("admission schema changed") from None
+        raise PreconditionFailed("Karpo receipt selection repeatedly changed")
     selected = state.setdefault("selected", {})
     selection = {"attempt_id": attempt_id, "completion_sha256": _hash(completion_obj[0])}
     selected_attempt = selected.get(manifest_id)
@@ -347,3 +746,99 @@ def settle_failed(store: ObjectStore, manifest_id: str, attempt_id: str) -> None
         raise ValueError("attempt is not outstanding")
     state["outstanding"] = None
     store.put(key, _bytes(state), obj[1])
+
+
+def fence_unreserved_karpo(
+    store: ObjectStore, *, model: str, claim_id: str, attempt_id: str
+) -> str:
+    """Prevent reservation of a bound attempt before returning its entire claim to queue."""
+    if (
+        model not in ("karpo-9b-fp8", "karpo-12b-fp8")
+        or not isinstance(claim_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", claim_id)
+        or not isinstance(attempt_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", attempt_id)
+    ):
+        raise ValueError("invalid Karpo unreserved fence")
+    key = "dispatch/admission.json"
+    for _ in range(10):
+        obj = store.get(key)
+        if obj is None:
+            raise ValueError("schema 2 admission ledger is required")
+        state = _json(obj[0])
+        if state.get("schema_version") != 2:
+            raise ValueError("schema 2 admission ledger is required")
+        reservations = state.get("reservations_by_attempt")
+        attempts = state.get("attempts")
+        if not isinstance(reservations, dict) or not isinstance(attempts, list):
+            raise ValueError("invalid Karpo admission ledger")
+        if attempt_id in reservations or any(
+            isinstance(item, dict) and item.get("claim_id") == claim_id
+            for item in reservations.values()
+        ):
+            raise ValueError("Karpo claim has a reservation")
+        if attempt_id in attempts:
+            return "replay"
+        attempts.append(attempt_id)
+        try:
+            store.put(key, _bytes(state), obj[1])
+            return "applied"
+        except PreconditionFailed:
+            continue
+    raise PreconditionFailed("Karpo unreserved fence repeatedly changed")
+
+
+def finalize_karpo(
+    store: ObjectStore,
+    *,
+    model: str,
+    claim_id: str,
+    attempt_id: str,
+    manifest_id: str,
+    execution: str | None,
+    receipt_id: str | None,
+    settlement_status: str,
+) -> str:
+    """Clear a model slot only after its matching DO terminal operation has succeeded."""
+    if settlement_status not in ("applied", "replay"):
+        raise ValueError("DO settlement is not confirmed")
+    key = "dispatch/admission.json"
+    for _ in range(10):
+        obj = store.get(key)
+        if obj is None:
+            raise ValueError("admission missing")
+        state = _json(obj[0])
+        if state.get("schema_version") != 2:
+            raise ValueError("schema 2 admission ledger is required")
+        attempt = state.get("reservations_by_attempt", {}).get(attempt_id)
+        if (
+            not isinstance(attempt, dict)
+            or attempt.get("model") != model
+            or attempt.get("claim_id") != claim_id
+            or attempt.get("manifest_id") != manifest_id
+            or attempt.get("execution") != execution
+            or attempt.get("terminal_receipt_id") != receipt_id
+            or (
+                execution is None
+                and (
+                    receipt_id is not None
+                    or not isinstance(attempt.get("rejection"), dict)
+                    or attempt["rejection"].get("http_status") not in (400, 401, 403, 404, 409, 422)
+                )
+            )
+        ):
+            raise ValueError("Karpo finalization does not match the attempt")
+        target = "finished" if receipt_id is not None else "failed"
+        slot = state.get("outstanding_by_model", {}).get(model)
+        if slot is None and attempt.get("state") == target:
+            return "replay"
+        if slot != attempt_id or attempt.get("state") not in ("reserved", "submitted"):
+            raise ValueError("Karpo attempt is not outstanding")
+        attempt["state"] = target
+        del state["outstanding_by_model"][model]
+        try:
+            store.put(key, _bytes(state), obj[1])
+            return "applied"
+        except PreconditionFailed:
+            continue
+    raise PreconditionFailed("Karpo finalization repeatedly changed")

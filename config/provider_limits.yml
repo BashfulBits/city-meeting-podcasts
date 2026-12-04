@@ -117,6 +117,8 @@ model_routing:
 # `api_base`/`chat_path` are the OpenAI-shaped upstream every account of that provider is called
 # through -- required for every provider.
 providers:
+  # Logical provider for deferred Cloud Run batches; it has no hosted endpoint or API key.
+  cloud_run: {}
   # Airforce custom provider: provides free OpenAI-compatible endpoints.
   # At 1 RPM account-wide, more than one in-flight request cannot increase sustainable throughput
   # and can race the upstream limiter. Live 429 error responses report 1 RPM (plan_rpm: 1),
@@ -1985,3 +1987,26 @@ routes:
     response_timeout_seconds: 720
     tier: backup
     output_context_limit: 16384
+
+  # Deferred batch routes have no hosted API. Their separate ledger controls GPU spending.
+  - route_id: cloud_run_karpo_9b_fp8
+    model: karpo-9b-fp8
+    provider: cloud_run
+    upstream_model: karpo-9b-fp8
+    dispatch_mode: cloud_run_batch
+    api_shape: systemone
+    input_context_limit: 65536
+    output_context_limit: 32
+    hard_input_ceiling: 64000
+    free: false
+
+  - route_id: cloud_run_karpo_12b_fp8
+    model: karpo-12b-fp8
+    provider: cloud_run
+    upstream_model: karpo-12b-fp8
+    dispatch_mode: cloud_run_batch
+    api_shape: systemone
+    input_context_limit: 65536
+    output_context_limit: 32
+    hard_input_ceiling: 64000
+    free: false

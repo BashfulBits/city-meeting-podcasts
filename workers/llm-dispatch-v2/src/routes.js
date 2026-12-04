@@ -266,7 +266,7 @@ export function modelsForJob(job, policy, structuralCatalog = null) {
       const route = structuralCatalog.routes_by_id?.[routeId];
       return (
         route &&
-        (policy.allow_paid || route.free) &&
+        (policy.allow_paid || route.free || route.dispatch_mode === "cloud_run_batch") &&
         routeFitsContext(
           route,
           job.input_token_estimate || 0,
@@ -333,6 +333,7 @@ export function routesEligibleFor(
       if (timeoutExcluded.has(routeId)) continue;
       const route = routeFromCatalog(routeId, dispatchLimits, canonical);
       if (!route) continue;
+      if (route.dispatch_mode === "cloud_run_batch") continue;
       // An explicit rpd: 0 is the catalog's paused-route convention. Filter it before the
       // free/paid admission decision; otherwise a paused free route can outrank a paid sibling,
       // and the final pacing check treats zero as immediately ready.

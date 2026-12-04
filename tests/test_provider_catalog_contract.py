@@ -32,7 +32,15 @@ CORE_MODULES = (
 
 def _configured_providers() -> set[str]:
     limits = yaml.safe_load((ROOT / "config" / "provider_limits.yml").read_text(encoding="utf-8"))
-    return set(limits["providers"])
+    by_provider = {}
+    for route in limits.get("routes", []):
+        by_provider.setdefault(route.get("provider"), []).append(route)
+    return {
+        provider
+        for provider in limits["providers"]
+        if not by_provider.get(provider)
+        or any(route.get("dispatch_mode") != "cloud_run_batch" for route in by_provider[provider])
+    }
 
 
 def test_every_configured_provider_has_exactly_one_plugin_and_no_plugin_is_orphaned():

@@ -121,6 +121,18 @@
           "startup_seconds": 24.0,
           "token_budget": 8192,
           "tokens_per_second": 1263.0
+        },
+        "L4_KARPO": {
+          "cold_overhead_seconds": 0.6,
+          "confidence": "estimated",
+          "config_overhead_seconds": 0.6,
+          "load_seconds": 91.4,
+          "load_seconds_p90": 130.0,
+          "peak_gpu_gib": 12.95,
+          "source": "evals/gpu-profiles/karpo-phase1-streaming.json (review/60 Phase 1): streaming FP8 loader, 2 L4 loads (103.2 s at 8 MiB slices, 79.6 s at 32 MiB), p90 is 1.25x the slower; rate from 8-chapter grouped requests (Phase 0 run and two streaming runs), peak at requests up to 6.3k tokens; estimated for the 4-vCPU/16-GiB Karpo job with eight readers",
+          "startup_seconds": 24.0,
+          "token_budget": 8192,
+          "tokens_per_second": 1263.0
         }
       },
       "family": "generic",
@@ -268,6 +280,18 @@
           "load_seconds_p90": 115.0,
           "peak_gpu_gib": 10.01,
           "source": "evals/gpu-profiles/karpo-phase1-streaming.json (review/60 Phase 1): streaming FP8 loader, 1 L4 load (92.1 s), p90 is 1.25x; rate from the four warm single-pack requests of the 8-chapter run, cold overhead from the first two requests (fla autotune)",
+          "startup_seconds": 24.0,
+          "token_budget": 8192,
+          "tokens_per_second": 1667.0
+        },
+        "L4_KARPO": {
+          "cold_overhead_seconds": 30.6,
+          "confidence": "estimated",
+          "config_overhead_seconds": 30.6,
+          "load_seconds": 92.1,
+          "load_seconds_p90": 115.0,
+          "peak_gpu_gib": 10.01,
+          "source": "evals/gpu-profiles/karpo-phase1-streaming.json (review/60 Phase 1): streaming FP8 loader, 1 L4 load (92.1 s), p90 is 1.25x; rate from the four warm single-pack requests of the 8-chapter run, cold overhead from the first two requests (fla autotune); estimated for the 4-vCPU/16-GiB Karpo job with eight readers",
           "startup_seconds": 24.0,
           "token_budget": 8192,
           "tokens_per_second": 1667.0

@@ -9,7 +9,7 @@ are returned to the caller as a ``SplitRequired`` plan; partitioning chunks is t
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol
 
 from citypods.gpu_launch import kernel_cache
@@ -41,16 +41,22 @@ class JobLauncher(Protocol):
         self, manifest_id: str, attempt_id: str, mode: str, task_timeout: int | None = None
     ) -> str: ...
 
+    def launch_karpo(
+        self, manifest_id: str, attempt_id: str, mode: str, task_timeout: int | None = None
+    ) -> str: ...
+
 
 class _TimedLauncher:
     """Bind the planned timeout so ``reserve_and_launch`` keeps its three-argument contract."""
 
-    def __init__(self, launcher: JobLauncher, timeout: int) -> None:
+    def __init__(self, launcher: JobLauncher, timeout: int, *, karpo: bool = False) -> None:
         self._launcher = launcher
         self._timeout = timeout
+        self._karpo = karpo
 
     def launch(self, manifest_id: str, attempt_id: str, mode: str) -> str:
-        return self._launcher.launch(manifest_id, attempt_id, mode, task_timeout=self._timeout)
+        launch = self._launcher.launch_karpo if self._karpo else self._launcher.launch
+        return launch(manifest_id, attempt_id, mode, task_timeout=self._timeout)
 
 
 def plan_and_launch(
@@ -65,6 +71,11 @@ def plan_and_launch(
     windows: Mapping[str, int],
     mode: str = "regular",
     cache: str = "configs",
+    karpo_settings: Mapping[str, Any] | None = None,
+    karpo_reservation: Mapping[str, Any] | None = None,
+    karpo_pin: Mapping[str, Any] | None = None,
+    karpo_service_account: str | None = None,
+    before_reserve: Callable[[str], None] | None = None,
     **plan_options: Any,
 ) -> tuple[LaunchPlan, str, str]:
     """Return ``(plan, manifest_id, operation)``.
@@ -84,6 +95,23 @@ def plan_and_launch(
     if chosen.launches != 1:
         raise SplitRequired(plan)
     gpu = GPU_CLASSES[chosen.gpu]
+    if karpo_settings is not None and (
+        not plan_options.get("karpo")
+        or chosen.gpu != "L4_KARPO"
+        or mode != "delayed"
+        or karpo_reservation is None
+        or karpo_pin is None
+        or not karpo_service_account
+        or before_reserve is None
+    ):
+        raise ValueError("Karpo launch requires its claim, deployment pins and binding")
+    if karpo_settings is None and any(
+        value is not None
+        for value in (karpo_reservation, karpo_pin, karpo_service_account, before_reserve)
+    ):
+        raise ValueError("Karpo launch settings are required")
+    if plan_options.get("karpo") and karpo_settings is None:
+        raise ValueError("Karpo launch settings are required")
     pin = None
     if cache == "archive":
         key = kernel_cache.cache_key(
@@ -96,29 +124,51 @@ def plan_and_launch(
         pin = kernel_cache.current_pin(store, key)
         if pin is None:
             raise ValueError(f"no kernel cache published for {profile.model_id} on {gpu.name}")
+    settings = {
+        "launch_mode": mode,
+        "max_len": profile.max_len,
+        "token_budget": chosen.token_budget,
+    }
+    if karpo_settings is not None:
+        settings["karpo"] = dict(karpo_settings)
     manifest_id = seal_manifest(
         store,
         chunks,
         model_revision=profile.revision,
         image_digest=image_digest,
-        settings={
-            "launch_mode": mode,
-            "max_len": profile.max_len,
-            "token_budget": chosen.token_budget,
-        },
-        gpu=gpu.name,
+        settings=settings,
+        gpu="L4" if karpo_settings is not None else gpu.name,
         kernel_cache=pin,
         **LIMITS,
     )
     launcher = launchers[gpu.name]
+    if before_reserve is not None:
+        before_reserve(manifest_id)
+    reservation = (
+        ((chosen.timeout_seconds + 60) * 2907 + 9) // 10
+        if karpo_settings is not None
+        else chosen.reservation_microdollars
+    )
+    karpo = (
+        {**karpo_reservation, "timeout": chosen.timeout_seconds}
+        if karpo_reservation is not None
+        else None
+    )
     operation = reserve_and_launch(
         store,
-        _TimedLauncher(launcher, chosen.timeout_seconds),
+        _TimedLauncher(launcher, chosen.timeout_seconds, karpo=karpo_settings is not None),
         manifest_id,
         attempt_id,
-        reservations=dict.fromkeys(windows, chosen.reservation_microdollars),
+        reservations=dict.fromkeys(windows, reservation),
         mode=mode,
         allowances=dict(windows),
-        verify_image=lambda digest: launcher.verify_job(digest, gpu),
+        verify_image=(
+            lambda digest: launcher.verify_job(
+                digest, gpu, deployment_pin=karpo_pin, service_account=karpo_service_account
+            )
+        )
+        if karpo_settings is not None
+        else lambda digest: launcher.verify_job(digest, gpu),
+        karpo=karpo,
     )
     return plan, manifest_id, operation

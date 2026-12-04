@@ -1,8 +1,8 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 62,
-    "providers_count": 13,
+    "routes_count": 64,
+    "providers_count": 14,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
   },
@@ -2420,6 +2420,62 @@
       "reset_timezone": "UTC",
       "provider_rpm": 1,
       "provider_concurrency": 1
+    },
+    {
+      "route_id": "cloud_run_karpo_9b_fp8",
+      "model": "karpo-9b-fp8",
+      "provider": "cloud_run",
+      "upstream_model": "karpo-9b-fp8",
+      "dispatch_mode": "cloud_run_batch",
+      "api_shape": "systemone",
+      "input_context_limit": 65536,
+      "output_context_limit": 32,
+      "hard_input_ceiling": 64000,
+      "free": false,
+      "structured_output_method": "prompt_only",
+      "structured_output_method_source": "default",
+      "structured_output_verified_on": null,
+      "structured_output_response_format": "none",
+      "structured_output_include_schema_in_prompt": true,
+      "structured_output_schema_strip_keys": [],
+      "transports": [
+        "llm-dispatch-v2"
+      ],
+      "direct_model": "",
+      "api_base": "",
+      "ai_gateway_slug": "",
+      "ai_gateway_chat_path": "",
+      "chat_path": "",
+      "api_key_env": "",
+      "reset_timezone": "UTC"
+    },
+    {
+      "route_id": "cloud_run_karpo_12b_fp8",
+      "model": "karpo-12b-fp8",
+      "provider": "cloud_run",
+      "upstream_model": "karpo-12b-fp8",
+      "dispatch_mode": "cloud_run_batch",
+      "api_shape": "systemone",
+      "input_context_limit": 65536,
+      "output_context_limit": 32,
+      "hard_input_ceiling": 64000,
+      "free": false,
+      "structured_output_method": "prompt_only",
+      "structured_output_method_source": "default",
+      "structured_output_verified_on": null,
+      "structured_output_response_format": "none",
+      "structured_output_include_schema_in_prompt": true,
+      "structured_output_schema_strip_keys": [],
+      "transports": [
+        "llm-dispatch-v2"
+      ],
+      "direct_model": "",
+      "api_base": "",
+      "ai_gateway_slug": "",
+      "ai_gateway_chat_path": "",
+      "chat_path": "",
+      "api_key_env": "",
+      "reset_timezone": "UTC"
     }
   ]
 }

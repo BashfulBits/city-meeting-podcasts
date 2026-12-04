@@ -33,6 +33,21 @@ export async function computeRequestDigest(requestPayload) {
   return sha256Hex(canonical);
 }
 
+/** Match Python json.dumps(sort_keys=True) for the typed, JSON-only decision payload contract. */
+export async function decisionBatchRequestDigest(payload, routeId) {
+  const pythonJson = value => {
+    if (typeof value === "string") return JSON.stringify(value).replace(/[\u007f-\uffff]/g,
+      c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    if (value === null || typeof value === "boolean") return JSON.stringify(value);
+    if (typeof value === "number" && Number.isSafeInteger(value)) return String(value);
+    if (Array.isArray(value)) return `[${value.map(pythonJson).join(", ")}]`;
+    if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key =>
+      `${pythonJson(key)}: ${pythonJson(value[key])}`).join(", ")}}`;
+    throw new Error("unsupported value in decision batch digest");
+  };
+  return sha256Hex(pythonJson({ provider_payload: payload, allowed_route_ids: [routeId] }));
+}
+
 export function validateEnqueueJob(job) {
   if (!job || typeof job !== "object" || Array.isArray(job)) {
     return { valid: false, error: "invalid_job", detail: "Job must be an object" };

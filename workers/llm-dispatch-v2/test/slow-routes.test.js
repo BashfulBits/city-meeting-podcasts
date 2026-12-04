@@ -49,9 +49,13 @@ test("validateConfig rejects a result write that does not fit the finalization r
   })));
 });
 
-test("every compiled route pins its timeout; only the slow reasoning routes use 780 s", () => {
+test("hosted routes pin timeouts; Cloud Run batches do not use hosted execution", () => {
   const globalMs = TUNING.values.MAX_RESPONSE_SECONDS * 1000;
   for (const [routeId, route] of Object.entries(LIMITS.routes_by_id)) {
+    if (route.dispatch_mode === "cloud_run_batch") {
+      assert.equal(route.response_timeout_seconds, null, routeId);
+      continue;
+    }
     const seconds = route.response_timeout_seconds;
     assert.ok(Number.isInteger(seconds) && seconds > 0, `${routeId} pins response_timeout_seconds`);
     if (SLOW_ROUTES.includes(routeId)) {

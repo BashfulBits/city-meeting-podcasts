@@ -315,7 +315,24 @@ const CURRENT_SCHEMA_TABLES = [
   "context_probe_attempts",
   "context_manual_weeks",
   "context_manual_attempts",
+  "decision_batch_claims",
+  "decision_batch_pages",
 ];
+
+const DECISION_BATCH_ROUTES = new Set(["cloud_run_karpo_9b_fp8", "cloud_run_karpo_12b_fp8"]);
+const HOSTED_LEASE_SQL = "(lease_route_id IS NULL OR lease_route_id NOT IN " +
+  "('cloud_run_karpo_9b_fp8', 'cloud_run_karpo_12b_fp8'))";
+
+function karpoPolicyModel(policy) {
+  if (!policy || policy.purpose !== "judge:anchor" ||
+      !Array.isArray(policy.allowed_models) || policy.allowed_models.length !== 1 ||
+      (policy.backup_models != null && (!Array.isArray(policy.backup_models) || policy.backup_models.length)) ||
+      !Array.isArray(policy.allowed_route_ids) || policy.allowed_route_ids.length !== 1) return null;
+  const model = policy.allowed_models[0];
+  const route = model === "karpo-9b-fp8" ? "cloud_run_karpo_9b_fp8"
+    : model === "karpo-12b-fp8" ? "cloud_run_karpo_12b_fp8" : null;
+  return route && policy.allowed_route_ids[0] === route ? model : null;
+}
 
 // One source for quota migration, startup readiness, and the write-free mutation preflight.
 const ROUTE_QUOTA_COLUMNS = {
@@ -389,6 +406,21 @@ const CONTEXT_MANUAL_SCHEMA = `
   ) WITHOUT ROWID;
 `;
 
+const DECISION_BATCH_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS decision_batch_claims (
+    model TEXT PRIMARY KEY CHECK (model IN ('karpo-9b-fp8', 'karpo-12b-fp8')),
+    claim_id TEXT NOT NULL, utc_day TEXT NOT NULL, mode TEXT NOT NULL,
+    phase TEXT NOT NULL, packet_bindings_json TEXT NOT NULL,
+    attempt_id TEXT, manifest_id TEXT, execution TEXT, last_operation_digest TEXT
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS decision_batch_pages (
+    model TEXT NOT NULL, claim_id TEXT NOT NULL, page_offset INTEGER NOT NULL,
+    receipt_id TEXT NOT NULL, digest TEXT NOT NULL, packets_json TEXT NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (model, claim_id, page_offset)
+  ) WITHOUT ROWID;
+`;
+
 const CURRENT_SCHEMA_ADDED_COLUMNS = {
   routes: [
     ...Object.keys(ROUTE_QUOTA_COLUMNS),
@@ -409,6 +441,7 @@ const CURRENT_SCHEMA_ADDED_COLUMNS = {
     "size_excluded_routes",
     "quota_excluded_routes",
     "response_timeout_routes",
+    "decision_batch_mode",
     "token_reservation",
     "purpose",
     "schema_retry_count",
@@ -419,6 +452,7 @@ const CURRENT_SCHEMA_ADDED_COLUMNS = {
   ],
   route_failures: ["last_max_tokens_sent", "last_output_tokens", "max_output_tokens"],
   scheduler: [
+    "decision_batch_stats_json",
     "ingress_write_units_today",
     "queued_job_count",
     "queued_job_count_initialized",
@@ -526,11 +560,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // DDL, index rebuilds, or data migrations over their queue to repair quota bookkeeping.
       const additiveOnly = readiness.missing.every(item =>
         ["table:context_probe_weeks", "table:context_probe_attempts",
-          "table:context_manual_weeks", "table:context_manual_attempts"].includes(item) ||
+          "table:context_manual_weeks", "table:context_manual_attempts",
+          "table:decision_batch_claims", "table:decision_batch_pages"].includes(item) ||
         item === "column:jobs.quota_excluded_routes" ||
         item === "column:jobs.response_timeout_routes" ||
         item === "column:jobs.terminal_diagnostic" ||
         item === "column:jobs.stranded_since" ||
+        item === "column:jobs.decision_batch_mode" ||
+        item === "column:scheduler.decision_batch_stats_json" ||
         (item.startsWith("column:scheduler.") &&
           (Object.hasOwn(PACKED_STATE_SCHEDULER_COLUMNS, item.slice("column:scheduler.".length)) ||
             Object.hasOwn(ROUTE_HEALTH_SCHEDULER_COLUMNS, item.slice("column:scheduler.".length)) ||
@@ -546,6 +583,15 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         if (readiness.missing.some(item => item.startsWith("table:context_manual_"))) {
           this._getSql().exec(CONTEXT_MANUAL_SCHEMA);
+        }
+        if (readiness.missing.some(item => ["table:decision_batch_claims", "table:decision_batch_pages"].includes(item))) {
+          this._getSql().exec(DECISION_BATCH_SCHEMA);
+        }
+        if (readiness.missing.includes("column:jobs.decision_batch_mode")) {
+          this._ensureColumn("jobs", "decision_batch_mode", "TEXT");
+        }
+        if (readiness.missing.includes("column:scheduler.decision_batch_stats_json")) {
+          this._ensureColumn("scheduler", "decision_batch_stats_json", "TEXT NOT NULL DEFAULT '{}'");
         }
         if (readiness.missing.includes("column:jobs.quota_excluded_routes")) {
           this._ensureColumn("jobs", "quota_excluded_routes", "TEXT");
@@ -1375,6 +1421,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         utc_day                             TEXT NOT NULL,
         bundle_count_today                  INTEGER NOT NULL DEFAULT 0,
         jobs_ingested_today                 INTEGER NOT NULL DEFAULT 0,
+        decision_batch_stats_json           TEXT NOT NULL DEFAULT '{}',
         queued_job_count                    INTEGER NOT NULL DEFAULT 0,
         queued_job_count_initialized        INTEGER NOT NULL DEFAULT 0,
         ingress_write_units_today           INTEGER NOT NULL DEFAULT 0,
@@ -1465,6 +1512,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       -- already claimed -- is expected and harmless.
       ${CONTEXT_PROBE_SCHEMA}
       ${CONTEXT_MANUAL_SCHEMA}
+      ${DECISION_BATCH_SCHEMA}
       ${JOB_PRIORITY_SYNC_TRIGGER}
     `));
 
@@ -1473,6 +1521,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     // rpd_count, added alongside Phase 2's claimDispatchWindow) to a `routes` table an earlier
     // deploy already created. Defensive, cheap, and a no-op on a fresh instance.
     this._ensureColumn("jobs", "terminal_reason", "TEXT");
+    this._ensureColumn("jobs", "decision_batch_mode", "TEXT");
     this._ensureColumn("jobs", "terminal_catalog_digest", "TEXT");
     this._ensureColumn("jobs", "terminal_diagnostic", "TEXT");
     // Before the clustering migration and the trigger replacement below: both create the
@@ -1552,6 +1601,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     this._ensureColumn("scheduler", "catalog_rescue_cursor", "TEXT");
     this._ensureColumn("scheduler", "catalog_rescue_complete", "INTEGER NOT NULL DEFAULT 0");
     this._ensureColumn("scheduler", "ingress_write_units_today", "INTEGER NOT NULL DEFAULT 0");
+    this._ensureColumn("scheduler", "decision_batch_stats_json", "TEXT NOT NULL DEFAULT '{}'");
     // A recurring producer snapshot needs the queue depth, but COUNT(*) over a retained queue
     // makes that diagnostic proportional to backlog. These two columns turn it into a singleton
     // scheduler-row read. Existing DOs initialize exactly once on their next mutating RPC or
@@ -1742,6 +1792,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       "route_failures",
     ]);
     const ALLOWED_COLUMNS = new Map([
+      ["decision_batch_stats_json", "TEXT NOT NULL DEFAULT '{}'"],
       ["rpd_window_start", "INTEGER NOT NULL DEFAULT 0"],
       ["rpd_count", "INTEGER NOT NULL DEFAULT 0"],
       ["tpd_updated_at", "INTEGER NOT NULL DEFAULT 0"],
@@ -1794,6 +1845,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       ["size_excluded_routes", "TEXT"],
       ["quota_excluded_routes", "TEXT"],
       ["response_timeout_routes", "TEXT"],
+      ["decision_batch_mode", "TEXT"],
       ["active_bundles_json", "TEXT NOT NULL DEFAULT '{}'"],
       ["recovery_stats_json", "TEXT NOT NULL DEFAULT '{}'"],
       ["compact_queue_active", "INTEGER NOT NULL DEFAULT 0"],
@@ -1953,7 +2005,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * let an operator reshape budgets without a redeploy and need not restate route lists, and an
    * absent list must never be read as "no route is allowed".
    */
-  _modelsOutsideLane(job, reservation, dispatchLimits) {
+  _modelsOutsideLane(job, reservation, dispatchLimits, decisionBatchCanary = false) {
     // backup_models is enforced identically to models -- otherwise a lane could smuggle an
     // unbudgeted/unreviewed model into production via backup_models alone, which this ingress gate
     // would otherwise never see.
@@ -1974,6 +2026,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
     } catch {
       return [];
     }
+    if ((this.env.DECISION_BATCH_KARPO_LIVE_ENABLED === "true" ||
+         (decisionBatchCanary && this.env.DECISION_BATCH_KARPO_CANARY_ENABLED === "true")) &&
+        karpoPolicyModel(policy)) return [];
     const requested = [
       ...(Array.isArray(policy?.allowed_models) ? policy.allowed_models : []),
       ...(Array.isArray(policy?.backup_models) ? policy.backup_models : []),
@@ -2992,7 +3047,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     );
   }
 
-  async enqueueBatch(jobs) {
+  async enqueueBatch(jobs, { decisionBatchCanary = false } = {}) {
     const sql = this._getSql();
     const now = Date.now();
     const maxJobsToday = this._maxJobsPerUtcDay();
@@ -3055,6 +3110,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
 
       let newlyInsertedCount = 0;
       let newlyAdmittedWriteUnits = 0;
+      const batchStatsDeltas = Object.create(null);
+      const batchDelta = (model, key, amount) => {
+        if (!model) return;
+        const delta = batchStatsDeltas[model] ||= Object.create(null);
+        delta[key] = (delta[key] || 0) + amount;
+      };
 
       for (const job of jobs) {
         // Check idempotency_key FIRST, before the daily cap. A replay of an already-accepted
@@ -3065,6 +3126,35 @@ export class LLMSchedulerDO extends DurableObjectBase {
           "SELECT id, request_digest, state, priority, created_at, queue_models FROM jobs WHERE idempotency_key = ?",
           job.idempotency_key
         )];
+
+        let submittedPolicy;
+        try {
+          submittedPolicy = typeof job.policy_json === "string"
+            ? JSON.parse(job.policy_json) : job.policy_json || {};
+        } catch {
+          submittedPolicy = {};
+        }
+        if (!submittedPolicy || typeof submittedPolicy !== "object" || Array.isArray(submittedPolicy)) {
+          submittedPolicy = {};
+        }
+        const karpoModels = ["karpo-9b-fp8", "karpo-12b-fp8"];
+        const requestedModels = [
+          ...(Array.isArray(submittedPolicy.allowed_models) ? submittedPolicy.allowed_models : []),
+          ...(Array.isArray(submittedPolicy.backup_models) ? submittedPolicy.backup_models : []),
+        ];
+        if (requestedModels.some(model => karpoModels.includes(model))) {
+          const replay = existing.length && existing[0].request_digest === job.request_digest;
+          const enabled = decisionBatchCanary ? this.env.DECISION_BATCH_KARPO_CANARY_ENABLED
+            : this.env.DECISION_BATCH_KARPO_LIVE_ENABLED;
+          if (!replay && enabled !== "true") {
+            rejected.push({ id: job.id, reason: "decision_batch_disabled" });
+            continue;
+          }
+          if (!karpoPolicyModel(submittedPolicy)) {
+            rejected.push({ id: job.id, reason: "invalid_decision_batch_policy" });
+            continue;
+          }
+        }
 
         if (existing.length > 0) {
           const row = existing[0];
@@ -3132,7 +3222,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
             const supersedeOffenders = this._modelsOutsideLane(
               { ...job, policy_json: policyJson },
               ingressReservations[purpose],
-              dispatchLimits
+              dispatchLimits,
+              decisionBatchCanary
             );
             const invalidSupersedeRoutePins = routeIdsOutsideModelPool(
               { ...job, policy_json: policyJson }, dispatchLimits
@@ -3226,6 +3317,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                  transient_retry_count = 0, queue_models = ?, size_excluded_routes = NULL,
                  quota_excluded_routes = NULL,
                  response_timeout_routes = NULL,
+                 decision_batch_mode = ?,
                  created_at = ?, updated_at = ?
                WHERE id = ?`,
               job.request_digest,
@@ -3238,11 +3330,18 @@ export class LLMSchedulerDO extends DurableObjectBase {
               job.max_output_token_estimate,
               job.payload_key,
               JSON.stringify(queueModels),
+              karpoPolicyModel(submittedPolicy) ? (decisionBatchCanary ? "canary" : "live") : null,
               now,
               now,
               row.id
             );
             this._indexQueuedJobModels(supersededJob, queueModels);
+            if (row.state === "queued") {
+              for (const model of parseQueueModels(row.queue_models) || []) {
+                if (["karpo-9b-fp8", "karpo-12b-fp8"].includes(model)) batchDelta(model, "queued", -1);
+              }
+            }
+            batchDelta(karpoPolicyModel(submittedPolicy), "queued", 1);
             rowBudgetReserved += supersedeRows;
             if (row.state !== "queued" && purposeQueuedCounts.has(purpose)) {
               purposeQueuedCounts.set(purpose, purposeQueuedCounts.get(purpose) + 1);
@@ -3295,7 +3394,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const offendingModels = this._modelsOutsideLane(
           { ...job, policy_json: policyJson },
           reservation,
-          dispatchLimits
+          dispatchLimits,
+          decisionBatchCanary
         );
         const invalidRoutePins = routeIdsOutsideModelPool(
           { ...job, policy_json: policyJson }, dispatchLimits
@@ -3395,8 +3495,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
             id, idempotency_key, request_digest, provider_idempotency_key,
             state, priority, purpose, policy_json, prompt_family,
             input_token_estimate, max_output_token_estimate,
-            payload_key, attempts, queue_models, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+            payload_key, attempts, queue_models, decision_batch_mode, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
           job.id,
           job.idempotency_key,
           job.request_digest,
@@ -3409,10 +3509,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
           job.max_output_token_estimate,
           job.payload_key,
           JSON.stringify(queueModels),
+          karpoPolicyModel(submittedPolicy) ? (decisionBatchCanary ? "canary" : "live") : null,
           now,
           now
         );
         this._indexQueuedJobModels(queuedJob, queueModels);
+        batchDelta(karpoPolicyModel(submittedPolicy), "queued", 1);
+        batchDelta(karpoPolicyModel(submittedPolicy), "ingested", 1);
 
         newlyInsertedCount++;
         queuedAdded += 1;
@@ -3463,7 +3566,476 @@ export class LLMSchedulerDO extends DurableObjectBase {
         );
       }
 
+      this._updateDecisionBatchStats(batchStatsDeltas, now);
       return { accepted, rejected };
+    });
+  }
+
+  /** Apply bounded job-count deltas in the same transaction as their queue transitions. */
+  _updateDecisionBatchStats(deltas, now = Date.now()) {
+    if (!Object.keys(deltas).length) return;
+    const sql = this._getSql();
+    const [row] = [...sql.exec("SELECT decision_batch_stats_json FROM scheduler WHERE id=1")];
+    const stats = parseJsonObject(row?.decision_batch_stats_json);
+    const day = new Date(now).toISOString().slice(0, 10);
+    const models = ["karpo-9b-fp8", "karpo-12b-fp8"];
+    if (!stats.models || typeof stats.models !== "object") stats.models = {};
+    if (stats.utc_day !== day) {
+      for (const model of models) {
+        if (stats.models[model]) {
+          stats.models[model].done = 0;
+          stats.models[model].ingested = 0;
+        }
+      }
+      stats.utc_day = day;
+    }
+    for (const [model, delta] of Object.entries(deltas)) {
+      if (!models.includes(model)) throw new Error("invalid decision batch stats model");
+      const current = stats.models[model] || { queued: 0, in_flight: 0, done: 0, ingested: 0 };
+      for (const key of ["queued", "in_flight", "done", "ingested"]) {
+        const next = (Number(current[key]) || 0) + (Number(delta[key]) || 0);
+        if (next < 0) throw new Error("decision batch stats underflow");
+        current[key] = next;
+      }
+      stats.models[model] = current;
+    }
+    sql.exec("UPDATE scheduler SET decision_batch_stats_json=? WHERE id=1", JSON.stringify(stats));
+  }
+
+  /** Claim a FIFO batch for one Karpo model without entering the hosted lease registry. */
+  async claimDecisionBatch({ model, mode }, now = Date.now()) {
+    const routeByModel = {
+      "karpo-9b-fp8": "cloud_run_karpo_9b_fp8",
+      "karpo-12b-fp8": "cloud_run_karpo_12b_fp8",
+    };
+    if (!Object.hasOwn(routeByModel, model) || !["canary", "live"].includes(mode)) {
+      throw new Error("invalid decision batch claim");
+    }
+    const sql = this._getSql();
+    return this._transactionSync(() => {
+      const fifoPackets = packets => {
+        if (!packets.length) return [];
+        const rows = [];
+        for (const chunk of this._chunks(packets.map(packet => packet.job_id))) {
+          const placeholders = chunk.map(() => "?").join(",");
+          rows.push(...sql.exec(`SELECT id, priority, created_at FROM jobs
+            WHERE id IN (${placeholders})`, ...chunk));
+        }
+        const byId = new Map(rows.map(row => [row.id, row]));
+        if (byId.size !== packets.length) throw new Error("claim member missing");
+        return [...packets].sort((a, b) => {
+          const left = byId.get(a.job_id), right = byId.get(b.job_id);
+          return left.priority - right.priority || left.created_at - right.created_at ||
+            (a.job_id < b.job_id ? -1 : a.job_id > b.job_id ? 1 : 0);
+        });
+      };
+      const [current] = [...sql.exec("SELECT * FROM decision_batch_claims WHERE model = ?", model)];
+      if (current && !["finished", "failed", "released"].includes(current.phase)) {
+        return { status: "claimed", claim: {
+          claim_id: current.claim_id, utc_day: current.utc_day, model: current.model,
+          mode: current.mode, packets: fifoPackets(JSON.parse(current.packet_bindings_json)),
+        } };
+      }
+      const enabled = mode === "canary" ? this.env.DECISION_BATCH_KARPO_CANARY_ENABLED
+        : this.env.DECISION_BATCH_KARPO_LIVE_ENABLED;
+      const route = routeByModel[model];
+      const paused = this._activePauses(now).some(row =>
+        ["global", "provider:cloud_run", `route:${route}`].includes(row.scope));
+      if (enabled !== "true" || paused) return { status: "paused" };
+      this._ensureMigratedJobModels();
+      this._ensureQueuedJobCounter();
+      let jobs;
+      if (this._compactQueueEnabled()) {
+        jobs = [];
+        let after = null, scanned = 0;
+        const cap = this._maxQueuedJobs();
+        while (jobs.length < 256 && scanned < cap) {
+          const page = readCompactCandidates(sql, model, Math.min(1000, cap - scanned), after);
+          if (!page.length) break;
+          jobs.push(...page.filter(row => row.decision_batch_mode === mode).slice(0, 256 - jobs.length));
+          scanned += page.length;
+          const last = page[page.length - 1];
+          after = [last.jm_priority, last.jm_created_at, last.id];
+        }
+      } else {
+        jobs = [...sql.exec(`SELECT jobs.*, job_models.priority AS jm_priority,
+              job_models.created_at AS jm_created_at FROM job_models
+            JOIN jobs ON jobs.id = job_models.job_id
+            WHERE job_models.model = ? AND jobs.state = 'queued' AND jobs.decision_batch_mode = ?
+            ORDER BY job_models.priority, job_models.created_at, job_models.job_id LIMIT 256`, model, mode)];
+      }
+      if (!jobs.length) return { status: "idle" };
+      for (const job of jobs) {
+        const models = parseQueueModels(job.queue_models);
+        const policy = parseJsonObject(job.policy_json);
+        if (models?.length !== 1 || models[0] !== model || karpoPolicyModel(policy) !== model) {
+          throw new Error("invalid decision batch job policy");
+        }
+      }
+      const claimId = crypto.randomUUID();
+      const day = new Date(now).toISOString().slice(0, 10);
+      sql.exec("DELETE FROM decision_batch_pages WHERE model=?", model);
+      const packets = jobs.map(job => ({ job_id: job.id, request_digest: job.request_digest,
+        payload_key: job.payload_key })).sort((a, b) =>
+        a.job_id < b.job_id ? -1 : a.job_id > b.job_id ? 1 : 0);
+      for (const job of jobs) {
+        this._unindexQueuedJob(job);
+        sql.exec(`UPDATE jobs SET state='leased', lease_token=?, lease_route_id=?,
+          lease_expires_at=NULL, bundle_id=NULL, updated_at=? WHERE id=? AND state='queued'`,
+        claimId, route, now, job.id);
+      }
+      sql.exec("UPDATE scheduler SET queued_job_count = MAX(0, queued_job_count - ?) WHERE id=1", jobs.length);
+      this._updateDecisionBatchStats({ [model]: { queued: -jobs.length, in_flight: jobs.length } }, now);
+      sql.exec(`INSERT INTO decision_batch_claims
+        (model, claim_id, utc_day, mode, phase, packet_bindings_json)
+        VALUES (?, ?, ?, ?, 'claimed', ?)
+        ON CONFLICT(model) DO UPDATE SET claim_id=excluded.claim_id, utc_day=excluded.utc_day,
+          mode=excluded.mode, phase=excluded.phase, packet_bindings_json=excluded.packet_bindings_json,
+          attempt_id=NULL, manifest_id=NULL, execution=NULL, last_operation_digest=NULL`,
+      model, claimId, day, mode, JSON.stringify(packets));
+      return { status: "claimed", claim: { claim_id: claimId, utc_day: day, model, mode,
+        packets: fifoPackets(packets) } };
+    });
+  }
+
+  /** Return a claim header without exposing its packet evidence or payload locations. */
+  async decisionBatchStatus({ model }) {
+    if (!["karpo-9b-fp8", "karpo-12b-fp8"].includes(model)) {
+      throw new Error("invalid decision batch model");
+    }
+    const [row] = [...this._getSql().exec(
+      "SELECT * FROM decision_batch_claims WHERE model = ?", model
+    )];
+    if (!row) return { status: "idle" };
+    return { status: "claimed", claim: {
+      claim_id: row.claim_id, utc_day: row.utc_day, model: row.model, mode: row.mode,
+      phase: row.phase, attempt_id: row.attempt_id, manifest_id: row.manifest_id,
+      execution: row.execution, packet_count: JSON.parse(row.packet_bindings_json).length,
+    } };
+  }
+
+  /** Fence a result page before external writes, then record that those writes completed. */
+  async stageDecisionBatchPage(operation) {
+    const { model, claim_id: claimId, attempt_id: attemptId, manifest_id: manifestId,
+      execution, receipt_id: receiptId, offset, packets, complete } = operation || {};
+    if (!["karpo-9b-fp8", "karpo-12b-fp8"].includes(model) ||
+        typeof claimId !== "string" || typeof attemptId !== "string" ||
+        typeof manifestId !== "string" || typeof execution !== "string" ||
+        !/^[a-f0-9]{64}$/.test(receiptId || "") || !Number.isInteger(offset) ||
+        offset < 0 || offset % 16 || !Array.isArray(packets) || !packets.length ||
+        packets.length > 16 || typeof complete !== "boolean") {
+      throw new Error("invalid decision batch page");
+    }
+    const packetsJson = canonicalJson(packets);
+    const digest = await sha256Hex(packetsJson);
+    const sql = this._getSql();
+    return this._transactionSync(() => {
+      const [claim] = sql.exec("SELECT * FROM decision_batch_claims WHERE model=?", model);
+      if (!claim || claim.claim_id !== claimId || claim.attempt_id !== attemptId ||
+          claim.manifest_id !== manifestId || claim.execution !== execution ||
+          !["submitted", "finished"].includes(claim.phase)) throw new Error("stale decision batch page");
+      const members = JSON.parse(claim.packet_bindings_json);
+      const expected = members.slice(offset, offset + 16);
+      if (expected.length !== packets.length || packets.some((packet, i) =>
+        packet?.job_id !== expected[i].job_id || packet.request_digest !== expected[i].request_digest)) {
+        throw new Error("decision batch page membership mismatch");
+      }
+      const [prior] = sql.exec(`SELECT * FROM decision_batch_pages
+        WHERE model=? AND claim_id=? AND page_offset=?`, model, claimId, offset);
+      if (prior && (prior.digest !== digest || prior.receipt_id !== receiptId || prior.packets_json !== packetsJson)) {
+        throw new Error("conflicting decision batch page");
+      }
+      if (!prior) {
+        if (complete || claim.phase !== "submitted") throw new Error("decision batch page not reserved");
+        sql.exec(`INSERT INTO decision_batch_pages
+          (model, claim_id, page_offset, receipt_id, digest, packets_json) VALUES (?, ?, ?, ?, ?, ?)`,
+        model, claimId, offset, receiptId, digest, packetsJson);
+      } else if (complete && !prior.completed) {
+        sql.exec(`UPDATE decision_batch_pages SET completed=1
+          WHERE model=? AND claim_id=? AND page_offset=?`, model, claimId, offset);
+      }
+      return { status: prior?.completed ? "replay" : "applied", completed: Boolean(prior?.completed || complete) };
+    });
+  }
+
+  /** Settle only after every immutable page is durably verified and written. */
+  async finishDecisionBatchPages(operation) {
+    const { model, claim_id: claimId, receipt_id: receiptId } = operation;
+    const sql = this._getSql();
+    const [claim] = sql.exec("SELECT * FROM decision_batch_claims WHERE model=?", model);
+    if (!claim || claim.claim_id !== claimId) return { status: "stale" };
+    const members = JSON.parse(claim.packet_bindings_json);
+    const pages = [...sql.exec(`SELECT * FROM decision_batch_pages
+      WHERE model=? AND claim_id=? ORDER BY page_offset`, model, claimId)];
+    const count = Math.ceil(members.length / 16);
+    if (pages.length !== count || pages.some((page, i) =>
+      page.page_offset !== i * 16 || !page.completed || page.receipt_id !== receiptId)) {
+      throw new Error("decision batch pages incomplete");
+    }
+    const packets = pages.flatMap(page => JSON.parse(page.packets_json));
+    return this._finishDecisionBatch({ ...operation, action: "finish", packets });
+  }
+
+  /** Fence the immutable manifest/attempt before submission and record a matched execution. */
+  async settleDecisionBatch(operation) {
+    const { model, claim_id: claimId, action, attempt_id: attemptId,
+      manifest_id: manifestId, execution } = operation || {};
+    if (action === "release_unlaunched") return this._releaseDecisionBatch(operation);
+    if (action === "finish_failure") return this._failDecisionBatch(operation);
+    if (action === "finish") return this._finishDecisionBatch(operation);
+    const keys = ["schema_version", "model", "claim_id", "action", "attempt_id", "manifest_id",
+      ...(action === "observe_execution" ? ["execution"] : [])];
+    if (!["karpo-9b-fp8", "karpo-12b-fp8"].includes(model) ||
+        operation.schema_version !== 1 || Object.keys(operation).length !== keys.length ||
+        keys.some(key => !Object.hasOwn(operation, key)) ||
+        typeof claimId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(claimId) ||
+        !["bind_attempt", "observe_execution"].includes(action) ||
+        typeof attemptId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(attemptId) ||
+        typeof manifestId !== "string" || !/^[a-f0-9]{64}$/.test(manifestId)) {
+      throw new Error("invalid decision batch settlement");
+    }
+    if (action === "bind_attempt" && execution !== undefined) throw new Error("unexpected execution");
+    if (action === "observe_execution") {
+      const name = model === "karpo-9b-fp8" ? "citypods-karpo-9b-fp8-l4" : "citypods-karpo-12b-fp8-l4";
+      const match = typeof execution === "string" && execution.match(
+        /^projects\/([a-z0-9-]+)\/locations\/us-east4\/jobs\/([a-z0-9-]+)\/executions\/([a-zA-Z0-9_-]+)$/
+      );
+      if (!match || match[2] !== name) throw new Error("invalid decision batch execution");
+    }
+    const digest = await sha256Hex(canonicalJson(operation));
+    const sql = this._getSql();
+    return this._transactionSync(() => {
+      const [row] = [...sql.exec("SELECT * FROM decision_batch_claims WHERE model = ?", model)];
+      if (!row || row.claim_id !== claimId) return { status: "stale" };
+      if (row.last_operation_digest === digest) return { status: "replay" };
+      if (action === "bind_attempt") {
+        if (row.attempt_id === attemptId && row.manifest_id === manifestId) {
+          return { status: "replay" };
+        }
+        if (row.attempt_id !== null || row.manifest_id !== null || row.phase !== "claimed") {
+          throw new Error("conflicting decision batch attempt");
+        }
+        sql.exec(`UPDATE decision_batch_claims SET attempt_id=?, manifest_id=?, phase='bound',
+          last_operation_digest=? WHERE model=? AND claim_id=?`, attemptId, manifestId, digest, model, claimId);
+      } else {
+        if (row.attempt_id !== attemptId || row.manifest_id !== manifestId ||
+            (row.execution !== null && row.execution !== execution) ||
+            !["bound", "submitted"].includes(row.phase)) {
+          throw new Error("conflicting decision batch execution");
+        }
+        if (row.execution === execution) return { status: "replay" };
+        sql.exec(`UPDATE decision_batch_claims SET execution=?, phase='submitted',
+          last_operation_digest=? WHERE model=? AND claim_id=?`, execution, digest, model, claimId);
+      }
+      return { status: "applied" };
+    });
+  }
+
+  async _releaseDecisionBatch(operation) {
+    const { model, claim_id: claimId, packets } = operation || {};
+    if (!operation || Object.keys(operation).sort().join(",") !==
+        "action,claim_id,model,packets,schema_version" || operation.schema_version !== 1 ||
+        !["karpo-9b-fp8", "karpo-12b-fp8"].includes(model) ||
+        typeof claimId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(claimId) ||
+        !packets || typeof packets !== "object" || Array.isArray(packets) ||
+        Object.keys(packets).sort().join(",") !== "rejected,retain" ||
+        !Array.isArray(packets.retain) || !Array.isArray(packets.rejected) ||
+        packets.retain.some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) ||
+        packets.rejected.some(item => !item || typeof item !== "object" || Array.isArray(item) ||
+          Object.keys(item).sort().join(",") !== "job_id,reason" ||
+          typeof item.job_id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(item.job_id) ||
+          typeof item.reason !== "string" || !/^[a-z0-9_]{1,80}$/.test(item.reason))) {
+      throw new Error("invalid decision batch release");
+    }
+    const digest = await sha256Hex(canonicalJson(operation));
+    const sql = this._getSql();
+    return this._transactionSync(() => {
+      const [claim] = [...sql.exec("SELECT * FROM decision_batch_claims WHERE model=?", model)];
+      if (!claim || claim.claim_id !== claimId) return { status: "stale" };
+      if (claim.last_operation_digest === digest) return { status: "replay" };
+      // The bridge may release a whole bound claim after checking the admission ledger.
+      // Partial changes remain forbidden once the manifest and attempt are fenced.
+      const fullBoundRelease = claim.phase === "bound" && claim.execution === null &&
+        packets.retain.length === 0 && packets.rejected.length === 0;
+      if (!(claim.phase === "claimed" && claim.attempt_id === null) && !fullBoundRelease) {
+        throw new Error("decision batch membership is fenced");
+      }
+      const members = JSON.parse(claim.packet_bindings_json);
+      const ids = members.map(member => member.job_id);
+      const reject = new Map(packets.rejected.map(item => [item.job_id, item.reason]));
+      const retain = new Set(packets.retain);
+      if (retain.size !== packets.retain.length || reject.size !== packets.rejected.length ||
+          [...retain].some(id => !ids.includes(id) || reject.has(id)) ||
+          [...reject.keys()].some(id => !ids.includes(id))) {
+        throw new Error("invalid decision batch release membership");
+      }
+      const jobs = [];
+      for (const chunk of this._chunks(ids)) {
+        const placeholders = chunk.map(() => "?").join(",");
+        jobs.push(...sql.exec(`SELECT * FROM jobs WHERE id IN (${placeholders})`, ...chunk));
+      }
+      if (jobs.length !== ids.length || jobs.some(job => job.state !== "leased" || job.lease_token !== claimId)) {
+        throw new Error("stale decision batch lease");
+      }
+      jobs.sort((a, b) => a.priority - b.priority || a.created_at - b.created_at ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      const eligible = jobs.filter(job => !reject.has(job.id)).map(job => job.id);
+      if (JSON.stringify(packets.retain) !== JSON.stringify(eligible.slice(0, retain.size))) {
+        throw new Error("decision batch retain must be a FIFO prefix");
+      }
+      let returned = 0, failed = 0;
+      for (const job of jobs) {
+        if (retain.has(job.id)) continue;
+        if (reject.has(job.id)) {
+          sql.exec(`UPDATE jobs SET state='failed', terminal_reason='decision_batch_rejected',
+            terminal_diagnostic=?, updated_at=? WHERE id=?`,
+          JSON.stringify({ reason: reject.get(job.id) }), Date.now(), job.id);
+          failed++;
+        } else {
+          sql.exec(`UPDATE jobs SET state='queued', lease_token=NULL, lease_route_id=NULL,
+            lease_expires_at=NULL, bundle_id=NULL, updated_at=? WHERE id=?`, Date.now(), job.id);
+          this._indexQueuedJobModels(job, parseQueueModels(job.queue_models));
+          returned++;
+        }
+      }
+      if (returned || failed) sql.exec(`UPDATE scheduler SET queued_job_count=queued_job_count+?,
+        failed_today=failed_today+? WHERE id=1`, returned, failed);
+      this._updateDecisionBatchStats({ [model]: {
+        queued: returned, in_flight: -(returned + failed),
+      } });
+      const retained = members.filter(member => retain.has(member.job_id));
+      sql.exec(`UPDATE decision_batch_claims SET packet_bindings_json=?, phase=?, last_operation_digest=?
+        WHERE model=? AND claim_id=?`, JSON.stringify(retained), retained.length ? "claimed" : "released",
+      digest, model, claimId);
+      return { status: "applied" };
+    });
+  }
+
+  async _failDecisionBatch(operation) {
+    const { model, claim_id: claimId, attempt_id: attemptId, manifest_id: manifestId,
+      execution, rejection } = operation || {};
+    const rejected = rejection !== undefined;
+    const keys = ["schema_version", "model", "claim_id", "action", "attempt_id", "manifest_id",
+      rejected ? "rejection" : "execution"];
+    if (!operation || Object.keys(operation).length !== keys.length ||
+        keys.some(key => !Object.hasOwn(operation, key)) || operation.schema_version !== 1 ||
+        !["karpo-9b-fp8", "karpo-12b-fp8"].includes(model) ||
+        typeof claimId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(claimId) ||
+        typeof attemptId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(attemptId) ||
+        typeof manifestId !== "string" || !/^[a-f0-9]{64}$/.test(manifestId) ||
+        (rejected ? (!rejection || typeof rejection !== "object" || Array.isArray(rejection) ||
+          Object.keys(rejection).join(",") !== "http_status" ||
+          ![400, 401, 403, 404, 409, 422].includes(rejection.http_status)) : typeof execution !== "string")) {
+      throw new Error("invalid decision batch failure");
+    }
+    const digest = await sha256Hex(canonicalJson(operation));
+    const sql = this._getSql();
+    return this._transactionSync(() => {
+      const [claim] = [...sql.exec("SELECT * FROM decision_batch_claims WHERE model=?", model)];
+      if (!claim || claim.claim_id !== claimId) return { status: "stale" };
+      if (claim.last_operation_digest === digest) return { status: "replay" };
+      if (claim.attempt_id !== attemptId || claim.manifest_id !== manifestId ||
+          (rejected ? claim.phase !== "bound" || claim.execution !== null
+            : claim.phase !== "submitted" || claim.execution !== execution)) {
+        throw new Error("decision batch failure does not match submitted execution");
+      }
+      const ids = JSON.parse(claim.packet_bindings_json).map(packet => packet.job_id);
+      const jobs = [];
+      for (const chunk of this._chunks(ids)) {
+        const placeholders = chunk.map(() => "?").join(",");
+        jobs.push(...sql.exec(`SELECT * FROM jobs WHERE id IN (${placeholders})`, ...chunk));
+      }
+      if (jobs.length !== ids.length || jobs.some(job => job.state !== "leased" || job.lease_token !== claimId)) {
+        throw new Error("stale decision batch lease");
+      }
+      let requeued = 0, failed = 0;
+      for (const job of jobs) {
+        if (Number(job.attempts) + 1 < 2) {
+          sql.exec(`UPDATE jobs SET state='queued', attempts=attempts+1, lease_token=NULL,
+            lease_route_id=NULL, lease_expires_at=NULL, bundle_id=NULL, updated_at=? WHERE id=?`,
+          Date.now(), job.id);
+          this._indexQueuedJobModels(job, parseQueueModels(job.queue_models));
+          requeued++;
+        } else {
+          sql.exec(`UPDATE jobs SET state='failed', attempts=attempts+1,
+            terminal_reason='decision_batch_attempts_exhausted', updated_at=? WHERE id=?`,
+          Date.now(), job.id);
+          failed++;
+        }
+      }
+      this._stageSchedulerSet(`queued_job_count=queued_job_count+?, failed_today=failed_today+?,
+        retried_today=retried_today+?`, requeued, failed, requeued);
+      this._updateDecisionBatchStats({ [model]: {
+        queued: requeued, in_flight: -jobs.length,
+      } });
+      sql.exec(`UPDATE decision_batch_claims SET phase='failed', last_operation_digest=?
+        WHERE model=? AND claim_id=?`, digest, model, claimId);
+      return { status: "applied" };
+    });
+  }
+
+  async _finishDecisionBatch(operation) {
+    const { model, claim_id: claimId, attempt_id: attemptId, manifest_id: manifestId,
+      execution, receipt_id: receiptId, packets } = operation || {};
+    const keys = ["schema_version", "model", "claim_id", "action", "attempt_id", "manifest_id",
+      "execution", "receipt_id", "packets"];
+    if (!operation || Object.keys(operation).length !== keys.length ||
+        keys.some(key => !Object.hasOwn(operation, key)) || operation.schema_version !== 1 ||
+        !["karpo-9b-fp8", "karpo-12b-fp8"].includes(model) ||
+        typeof claimId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(claimId) ||
+        typeof attemptId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(attemptId) ||
+        typeof manifestId !== "string" || !/^[a-f0-9]{64}$/.test(manifestId) ||
+        typeof receiptId !== "string" || !/^[a-f0-9]{64}$/.test(receiptId) ||
+        typeof execution !== "string" || !Array.isArray(packets) || !packets.length || packets.length > 256) {
+      throw new Error("invalid decision batch finish");
+    }
+    const digest = await sha256Hex(canonicalJson(operation));
+    const sql = this._getSql();
+    return this._transactionSync(() => {
+      const [claim] = [...sql.exec("SELECT * FROM decision_batch_claims WHERE model=?", model)];
+      if (!claim || claim.claim_id !== claimId) return { status: "stale" };
+      if (claim.last_operation_digest === digest) return { status: "replay" };
+      if (claim.phase !== "submitted" || claim.attempt_id !== attemptId ||
+          claim.manifest_id !== manifestId || claim.execution !== execution) {
+        throw new Error("decision batch finish does not match submitted execution");
+      }
+      const members = JSON.parse(claim.packet_bindings_json);
+      const expected = new Map(members.map(member => [member.job_id, member.request_digest]));
+      if (packets.length !== expected.size || new Set(packets.map(packet => packet?.job_id)).size !== expected.size ||
+          packets.some(packet => !packet || expected.get(packet.job_id) !== packet.request_digest ||
+            (Object.hasOwn(packet, "output") === Object.hasOwn(packet, "error")))) {
+        throw new Error("decision batch packet coverage mismatch");
+      }
+      const jobs = [];
+      for (const chunk of this._chunks(packets.map(packet => packet.job_id))) {
+        const placeholders = chunk.map(() => "?").join(",");
+        jobs.push(...sql.exec(`SELECT id, state, lease_token FROM jobs WHERE id IN (${placeholders})`,
+          ...chunk));
+      }
+      if (jobs.length !== packets.length || jobs.some(job => job.state !== "leased" || job.lease_token !== claimId)) {
+        throw new Error("stale decision batch lease");
+      }
+      let completed = 0, failed = 0;
+      for (const packet of packets) {
+        if (Object.hasOwn(packet, "error")) {
+          if (typeof packet.error !== "string" || !/^[a-z0-9_]{1,80}$/.test(packet.error)) {
+            throw new Error("invalid decision batch packet error");
+          }
+          sql.exec(`UPDATE jobs SET state='failed', attempts=attempts+1,
+            terminal_reason='decision_batch_item_failed', terminal_diagnostic=?, updated_at=? WHERE id=?`,
+          JSON.stringify({ reason: packet.error }), Date.now(), packet.job_id);
+          failed++;
+        } else {
+          sql.exec("UPDATE jobs SET state='completed', attempts=attempts+1, result_key=?, updated_at=? WHERE id=?",
+            `results/${packet.job_id}/${claimId}.json`, Date.now(), packet.job_id);
+          completed++;
+        }
+      }
+      this._stageSchedulerSet("completed_today=completed_today+?, failed_today=failed_today+?", completed, failed);
+      this._updateDecisionBatchStats({ [model]: { in_flight: -jobs.length, done: completed } });
+      sql.exec("UPDATE decision_batch_claims SET phase='finished', last_operation_digest=? WHERE model=? AND claim_id=?",
+        digest, model, claimId);
+      return { status: "applied" };
     });
   }
 
@@ -3727,7 +4299,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                 claim_empty_count_today, claim_reason_counts_json,
                 completed_today, failed_today, retried_today, hourly_burndown_json,
                 catalog_digest, catalog_rescue_cursor, catalog_rescue_complete, recovery_stats_json,
-                compact_queue_active, packed_providers_active, packed_state_active,
+                compact_queue_active, packed_providers_active, packed_state_active, decision_batch_stats_json,
                 length(packed_routes_json) AS packed_routes_bytes,
                 length(packed_estimates_json) AS packed_estimates_bytes,
                 length(packed_leases_json) AS packed_leases_bytes,
@@ -3884,10 +4456,27 @@ export class LLMSchedulerDO extends DurableObjectBase {
       }
       const activeBundles = [...this._activeBundles().values()];
       const activeCalls = activeBundles.reduce((sum, row) => sum + (row.active_call_count || 0), 0);
+      const decisionStats = parseJsonObject(scheduler.decision_batch_stats_json);
+      const decisionByModel = {};
+      for (const model of ["karpo-9b-fp8", "karpo-12b-fp8"]) {
+        const counts = decisionStats.models?.[model] || {};
+        const oldest = counts.queued > 0 ? one(
+          `SELECT MIN(created_at) AS oldest FROM jobs INDEXED BY idx_jobs_queued_purpose
+           WHERE state='queued' AND purpose='judge:anchor' AND queue_models=?`, JSON.stringify([model])
+        ).oldest : null;
+        const today = decisionStats.utc_day === new Date(now).toISOString().slice(0, 10);
+        decisionByModel[model] = { by_purpose: { "judge:anchor": {
+          queued: Number(counts.queued) || 0, in_flight: Number(counts.in_flight) || 0,
+          done: today ? Number(counts.done) || 0 : 0,
+          ingested: today ? Number(counts.ingested) || 0 : 0,
+          oldest_queued_age_seconds: oldest == null ? null : Math.max(0, Math.floor((now - oldest) / 1000)),
+        } } };
+      }
 
       return {
         now,
         jobs: { by_state: { queued: queuedRows } },
+        decision_batches: { by_model: decisionByModel },
         bundles: {
           active: activeBundles.length,
           active_call_count: activeCalls,
@@ -4656,6 +5245,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const inFlight = [];
       const found = new Set();
       let cancelledQueued = 0;
+      const batchStatsDeltas = Object.create(null);
       for (const chunk of this._chunks(jobIds)) {
         const placeholders = chunk.map(() => "?").join(",");
         const rows = [...sql.exec(
@@ -4672,7 +5262,15 @@ export class LLMSchedulerDO extends DurableObjectBase {
             cancelled.push(row.id);
             continue;
           }
-          if (row.state === "queued") this._unindexQueuedJob(row);
+          if (row.state === "queued") {
+            this._unindexQueuedJob(row);
+            for (const model of parseQueueModels(row.queue_models) || []) {
+              if (["karpo-9b-fp8", "karpo-12b-fp8"].includes(model)) {
+                const delta = batchStatsDeltas[model] ||= { queued: 0 };
+                delta.queued--;
+              }
+            }
+          }
           sql.exec(
             "UPDATE jobs SET state = 'purge_pending', updated_at = ? WHERE id = ?",
             Date.now(),
@@ -4688,6 +5286,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
           cancelledQueued
         );
       }
+      this._updateDecisionBatchStats(batchStatsDeltas);
       return { cancelled, in_flight: inFlight, not_found: jobIds.filter((id) => !found.has(id)) };
     });
   }
@@ -4846,11 +5445,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
   _leaseCount(now = null) {
     const packed = this._packed();
     if (packed) {
-      return Object.values(packed.leases).filter(l => now === null || l.lease_expires_at > now).length;
+      return Object.values(packed.leases).filter(l => !DECISION_BATCH_ROUTES.has(l.lease_route_id) &&
+        (now === null || l.lease_expires_at > now)).length;
     }
     return Number([...this._getSql().exec(now === null
-      ? "SELECT COUNT(*) AS n FROM jobs WHERE state='leased'"
-      : "SELECT COUNT(*) AS n FROM jobs WHERE state='leased' AND lease_expires_at > ?", ...(now === null ? [] : [now]))][0]?.n) || 0;
+      ? `SELECT COUNT(*) AS n FROM jobs WHERE state='leased' AND ${HOSTED_LEASE_SQL}`
+      : `SELECT COUNT(*) AS n FROM jobs WHERE state='leased' AND ${HOSTED_LEASE_SQL} AND lease_expires_at > ?`, ...(now === null ? [] : [now]))][0]?.n) || 0;
   }
 
   /** [{lease_route_id, cnt}] for leased jobs, only unexpired ones when `now` is given. */
@@ -4859,25 +5459,27 @@ export class LLMSchedulerDO extends DurableObjectBase {
     if (packed) {
       const counts = new Map();
       for (const lease of Object.values(packed.leases)) {
+        if (DECISION_BATCH_ROUTES.has(lease.lease_route_id)) continue;
         if (now !== null && !(lease.lease_expires_at > now)) continue;
         counts.set(lease.lease_route_id, (counts.get(lease.lease_route_id) || 0) + 1);
       }
       return [...counts].map(([lease_route_id, cnt]) => ({ lease_route_id, cnt }));
     }
     return [...this._getSql().exec(now === null
-      ? "SELECT lease_route_id, COUNT(*) AS cnt FROM jobs WHERE state='leased' GROUP BY lease_route_id"
+      ? `SELECT lease_route_id, COUNT(*) AS cnt FROM jobs WHERE state='leased' AND ${HOSTED_LEASE_SQL} GROUP BY lease_route_id`
       : `SELECT lease_route_id, COUNT(*) AS cnt FROM jobs
-          WHERE state = 'leased' AND lease_expires_at > ? GROUP BY lease_route_id`, ...(now === null ? [] : [now]))];
+          WHERE state = 'leased' AND ${HOSTED_LEASE_SQL} AND lease_expires_at > ? GROUP BY lease_route_id`, ...(now === null ? [] : [now]))];
   }
 
   /** Full job rows whose lease expired before `now`. */
   _expiredLeasedJobs(now) {
     const packed = this._packed();
     if (!packed) {
-      return [...this._getSql().exec("SELECT * FROM jobs WHERE state='leased' AND lease_expires_at < ?", now)];
+      return [...this._getSql().exec(`SELECT * FROM jobs WHERE state='leased' AND ${HOSTED_LEASE_SQL} AND lease_expires_at < ?`, now)];
     }
     const rows = [];
     for (const [id, lease] of Object.entries(packed.leases)) {
+      if (DECISION_BATCH_ROUTES.has(lease.lease_route_id)) continue;
       if (!(lease.lease_expires_at < now)) continue;
       const [job] = [...this._getSql().exec("SELECT * FROM jobs WHERE id = ?", id)];
       // A registry entry whose job is no longer leased is stale: drop it rather than requeue.
@@ -5149,7 +5751,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         if (sizeExcluded.has(routeId)) return false;
         if (quotaExcluded.has(routeId)) return false;
         if (timeoutExcluded.has(routeId)) return false;
-        if (!allowPaid && !route.free) return false;
+        if (!allowPaid && !route.free && route.dispatch_mode !== "cloud_run_batch") return false;
         // Index by context capability only. The claim path has live calibration and accepted
         // sizes; a static ceiling here can hide a route that has actually served this input.
         return routeFitsContext(route, inputTokens, outputTokens, { skipSizeGate: true });
@@ -5216,7 +5818,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     }
     this._drainRowCount();
     if (this._rowsUnflushed) throw new Error("cutover requires an otherwise untouched transaction");
-    const activeLeases = Number([...sql.exec("SELECT COUNT(*) AS n FROM jobs WHERE state='leased'")][0].n);
+    const activeLeases = Number([...sql.exec(`SELECT COUNT(*) AS n FROM jobs WHERE state='leased' AND ${HOSTED_LEASE_SQL}`)][0].n);
     const reserve = activeLeases * ROWS_PER_LEASE_WORST + this._activeBundles().size * ROWS_PER_BUNDLE;
     // Workerd bills schema rows too: reserve for DDL, day rollover and accounting in addition
     // to the data rows counted by the individual migration planners.

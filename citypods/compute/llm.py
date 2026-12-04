@@ -1202,7 +1202,7 @@ class LiteLLMBackend(Backend):
         calling the provider directly rather than to a broken URL: losing gateway analytics is a
         strictly better failure than losing the request.
         """
-        if route is None:
+        if route is None or route.dispatch_mode == "cloud_run_batch":
             return None, {}
         api_base = route.api_base or None
         if direct and route.provider == "gemini":
@@ -1345,6 +1345,59 @@ class LiteLLMBackend(Backend):
             }
         else:
             payload = {"model": resolved_model, "messages": _messages(job), "stream": False}
+        karpo_models = {"karpo-9b-fp8", "karpo-12b-fp8"}
+        karpo = job.inputs.get("karpo")
+        if resolved_model in karpo_models or karpo is not None:
+            from citypods.judging.decision_batch import native_request
+
+            karpo_policy = policy or job.inputs.get("llm_policy")
+            if (
+                resolved_model not in karpo_models
+                or direct
+                or not schema_only
+                or not isinstance(karpo_policy, LLMRequestPolicy)
+                or not karpo_policy.queue_only
+                or karpo_policy.purpose != "judge:anchor"
+                or karpo_policy.allowed_models != (resolved_model,)
+                or karpo_policy.allowed_route_ids
+                != (
+                    {
+                        "karpo-9b-fp8": "cloud_run_karpo_9b_fp8",
+                        "karpo-12b-fp8": "cloud_run_karpo_12b_fp8",
+                    }[resolved_model],
+                )
+                or karpo_policy.backup_models
+                or not isinstance(karpo, dict)
+                or set(karpo) != {"schema_version", "rows_by_qid"}
+                or type(karpo["schema_version"]) is not int
+                or karpo["schema_version"] != 1
+                or not isinstance(karpo["rows_by_qid"], dict)
+            ):
+                raise LLMBackendError("Karpo requires an explicit v2 anchor request")
+            questions = payload.get("systemone", {}).get("questions", {})
+            rows = karpo["rows_by_qid"]
+            if not isinstance(questions, dict) or not rows or set(questions) != set(rows):
+                raise LLMBackendError("Karpo question IDs do not match rows")
+            for qid, row in rows.items():
+                try:
+                    native = native_request(row)
+                    question = row["question"]
+                    expected = {
+                        "type": "noul",
+                        "instructions": f"{question['instructions']}\n\n{native['state']}",
+                        "criteria": {},
+                    }
+                    if (
+                        row.get("task") != "tag"
+                        or row.get("tier") != "T1"
+                        or row.get("question_id") != "supported"
+                        or question.get("type") != "noul"
+                        or questions[qid] != expected
+                    ):
+                        raise ValueError("question and row differ")
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise LLMBackendError("invalid Karpo question or row") from exc
+            payload["karpo"] = karpo
         if policy is not None:
             payload["allow_paid"] = policy.allow_paid
             payload["allow_batch"] = policy.allow_batch

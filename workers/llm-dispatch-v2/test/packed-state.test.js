@@ -351,6 +351,84 @@ test("a packed lease registry that diverges from the jobs table blocks rollback"
     /diverges/);
 });
 
+test("packed cutover and rollback leave non-expiring Karpo claims outside hosted leases", async t => {
+  const clock = { value: Date.UTC(2026, 11, 3, 12) };
+  freeze(t, clock);
+  const f = make();
+  await f.coordinator.enqueueBatch([job("karpo-claim")]);
+  f.sql.exec("DELETE FROM job_models WHERE job_id = ?", "karpo-claim");
+  f.sql.exec(`UPDATE jobs SET state='leased', lease_token='claim',
+    lease_route_id='cloud_run_karpo_9b_fp8', lease_expires_at=NULL,
+    bundle_id=NULL WHERE id='karpo-claim'`);
+  f.sql.exec("UPDATE scheduler SET queued_job_count=0 WHERE id=1");
+  await cutover(f, clock.value);
+  const state = f.sql.exec("SELECT packed_leases_json FROM scheduler WHERE id=1")[0];
+  assert.deepEqual(JSON.parse(state.packed_leases_json), {});
+  await f.coordinator.pauseDispatch({ scope: "global", seconds: 3600 }, clock.value - 960_000);
+  f.coordinator._transactionSync(() => f.coordinator._stagePackedRollback(clock.value, LIMITS));
+  const row = f.sql.exec("SELECT state, lease_token, lease_expires_at FROM jobs WHERE id='karpo-claim'")[0];
+  assert.equal(row.state, "leased");
+  assert.equal(row.lease_token, "claim");
+  assert.equal(row.lease_expires_at, null);
+});
+
+test("Karpo claims read and unindex the compact queue", async t => {
+  const clock = { value: Date.UTC(2026, 11, 3, 12) };
+  freeze(t, clock);
+  const f = make({ DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100 } } });
+  await cutover(f, clock.value);
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"], allow_paid: false });
+  const batchJob = { ...job("compact-karpo"), policy_json: policy, max_output_token_estimate: 1 };
+  assert.equal((await f.coordinator.enqueueBatch([batchJob])).accepted.length, 1);
+  const result = await f.coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  assert.equal(result.status, "claimed");
+  assert.equal(result.claim.packets[0].job_id, "compact-karpo");
+  assert.equal(f.sql.exec("SELECT COUNT(*) AS n FROM compact_queue")[0].n, 0);
+  assert.deepEqual(JSON.parse(f.sql.exec("SELECT packed_leases_json FROM scheduler")[0].packed_leases_json), {});
+});
+
+test("compact Karpo claims and releases 129 jobs", async t => {
+  const clock = { value: Date.UTC(2026, 11, 3, 12) };
+  freeze(t, clock);
+  const f = make({ DECISION_BATCH_KARPO_LIVE_ENABLED: "true", MAX_JOBS_PER_UTC_DAY: "1000",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 10000 } } });
+  await cutover(f, clock.value);
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"], allow_paid: false });
+  const jobs = Array.from({ length: 129 }, (_, i) => ({
+    ...job(`large-${String(i).padStart(3, "0")}`), policy_json: policy, max_output_token_estimate: 1,
+  }));
+  assert.equal((await f.coordinator.enqueueBatch(jobs)).accepted.length, 129);
+  const { claim } = await f.coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  assert.equal(claim.packets.length, 129);
+  assert.equal((await f.coordinator.settleDecisionBatch({ schema_version: 1, model: claim.model,
+    claim_id: claim.claim_id, action: "release_unlaunched", packets: { retain: [], rejected: [] } })).status,
+  "applied");
+  assert.equal(f.sql.exec("SELECT COUNT(*) AS n FROM compact_queue")[0].n, 129);
+});
+
+test("compact Karpo claims find live jobs beyond a full page of canaries", async t => {
+  const clock = { value: Date.UTC(2026, 11, 3, 12) };
+  freeze(t, clock);
+  const f = make({ DECISION_BATCH_KARPO_LIVE_ENABLED: "true", DECISION_BATCH_KARPO_CANARY_ENABLED: "true",
+    MAX_JOBS_PER_UTC_DAY: "2000", MAX_QUEUED_JOBS: "2000",
+    MAX_INGRESS_WRITE_UNITS_PER_UTC_DAY: "20000",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 20000 } } });
+  await cutover(f, clock.value);
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"], allow_paid: false });
+  const batchJob = id => ({ ...job(id), policy_json: policy, max_output_token_estimate: 1 });
+  for (let start = 0; start < 1000; start += 100) {
+    const jobs = Array.from({ length: 100 }, (_, i) => batchJob(`canary-${String(start + i).padStart(4, "0")}`));
+    assert.equal((await f.coordinator.enqueueBatch(jobs, { decisionBatchCanary: true })).accepted.length, 100);
+  }
+  assert.equal((await f.coordinator.enqueueBatch([batchJob("z-live")])).accepted.length, 1);
+  const result = await f.coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  assert.deepEqual(result.claim.packets.map(packet => packet.job_id), ["z-live"]);
+});
+
 test("packed route updates match the legacy SQL for every operation", () => {
   const db = new DatabaseSync(":memory:");
   db.exec(`CREATE TABLE routes (route_id TEXT PRIMARY KEY, ${Object.entries(ROUTE_DEFAULTS).map(([key, value]) =>

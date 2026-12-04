@@ -1,6 +1,8 @@
 name: Deferred Decision API batch rehearsal
 
 on:
+  schedule:
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       action:
@@ -8,7 +10,17 @@ on:
         type: choice
         required: true
         default: rehearsal
-        options: [rehearsal, prepare, launch, status, collect, settle-failed]
+        options: [rehearsal, prepare, launch, status, collect, settle-failed, karpo-tick, karpo-canary]
+      karpo_model:
+        description: Model for the Karpo canary
+        type: choice
+        default: karpo-9b-fp8
+        options: [karpo-9b-fp8, karpo-12b-fp8]
+      karpo_stage:
+        description: Canary stage
+        type: choice
+        default: smoke
+        options: [smoke, envelope]
       mode:
         description: Cloud Run mode for prepare or launch
         type: choice
@@ -26,6 +38,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: decision-batch-control
+  cancel-in-progress: false
 
 jobs:
   rehearsal:
@@ -84,6 +100,8 @@ jobs:
           service_account: >-
             ${{ inputs.action == 'prepare' && vars.DECISION_BATCH_PRODUCER_SA ||
                 inputs.action == 'launch' && vars.DECISION_BATCH_DISPATCHER_SA ||
+                (inputs.action == 'karpo-tick' || inputs.action == 'karpo-canary' ||
+                 github.event_name == 'schedule') && vars.DECISION_BATCH_DISPATCHER_SA ||
                 vars.DECISION_BATCH_COLLECTOR_SA }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
         with:
@@ -94,7 +112,17 @@ jobs:
           CITYPODS_BATCH_BUCKET: ${{ vars.DECISION_BATCH_BUCKET }}
           CITYPODS_BATCH_JOB: ${{ vars.DECISION_BATCH_JOB }}
           CITYPODS_IMAGE_DIGEST: ${{ vars.DECISION_BATCH_IMAGE_DIGEST }}
-          ACTION: ${{ inputs.action }}
+          DECISION_BATCH_ANCILLARY_MICRODOLLARS: ${{ vars.DECISION_BATCH_ANCILLARY_MICRODOLLARS }}
+          DECISION_BATCH_KARPO_9B_PIN: ${{ vars.DECISION_BATCH_KARPO_9B_PIN }}
+          DECISION_BATCH_KARPO_12B_PIN: ${{ vars.DECISION_BATCH_KARPO_12B_PIN }}
+          DECISION_BATCH_KARPO_RUNTIME_SA: ${{ vars.DECISION_BATCH_KARPO_RUNTIME_SA }}
+          DECISION_BATCH_KARPO_CANARY_ENABLED: ${{ vars.DECISION_BATCH_KARPO_CANARY_ENABLED }}
+          DECISION_BATCH_KARPO_LIVE_ENABLED: ${{ vars.DECISION_BATCH_KARPO_LIVE_ENABLED }}
+          DECISION_BATCH_BRIDGE_TOKEN: ${{ secrets.DECISION_BATCH_BRIDGE_TOKEN }}
+          LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
+          ACTION: ${{ github.event_name == 'schedule' && 'karpo-tick' || inputs.action }}
+          KARPO_MODEL: ${{ inputs.karpo_model }}
+          KARPO_STAGE: ${{ inputs.karpo_stage }}
           MODE: ${{ inputs.mode }}
           MANIFEST: ${{ inputs.manifest }}
           ATTEMPT: ${{ inputs.attempt }}
@@ -105,6 +133,8 @@ jobs:
             launch) args=(--mode "$MODE" --manifest "$MANIFEST") ;;
             collect|settle-failed) args=(--manifest "$MANIFEST" --attempt "$ATTEMPT" --execution "$EXECUTION") ;;
             status) args=() ;;
+            karpo-tick) args=() ;;
+            karpo-canary) args=(--model "$KARPO_MODEL" --stage "$KARPO_STAGE") ;;
             *) exit 2 ;;
           esac
           python -m scripts.decision_batch_pilot "$ACTION" "${args[@]}"

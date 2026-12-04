@@ -28,6 +28,8 @@ export const LEGACY_STATE_TABLES = Object.freeze({
 });
 
 const PACKED_TELEMETRY_DDL = "CREATE TABLE packed_telemetry (shard INTEGER PRIMARY KEY, json TEXT NOT NULL)";
+const HOSTED_LEASE_SQL = "(lease_route_id IS NULL OR lease_route_id NOT IN " +
+  "('cloud_run_karpo_9b_fp8', 'cloud_run_karpo_12b_fp8'))";
 
 function pick(row, columns) {
   const out = {};
@@ -93,7 +95,8 @@ export function planPackedMigration(sql, { maxRows, schedulerBytes, maxWrites })
   const usageRows = readAll(sql, "attempt_usage", maxRows);
   const failureRows = readAll(sql, "route_failures", maxRows);
   const leaseRows = [...sql.exec(
-    "SELECT id, bundle_id, lease_route_id, lease_expires_at FROM jobs WHERE state = 'leased' LIMIT ?",
+    `SELECT id, bundle_id, lease_route_id, lease_expires_at FROM jobs
+     WHERE state = 'leased' AND ${HOSTED_LEASE_SQL} LIMIT ?`,
     PACKED_LEASES_MAX_ENTRIES + 1
   )];
   if (leaseRows.length > PACKED_LEASES_MAX_ENTRIES) throw new Error("too many active leases for packed migration");
@@ -168,7 +171,8 @@ export function planPackedRollback(sql, scheduler, { maxRows, maxWrites }) {
   // silently change which calls the legacy queries believe are in flight.
   const registry = JSON.parse(scheduler.packed_leases_json);
   const leased = new Map([...sql.exec(
-    "SELECT id, bundle_id, lease_route_id, lease_expires_at FROM jobs WHERE state = 'leased' LIMIT ?",
+    `SELECT id, bundle_id, lease_route_id, lease_expires_at FROM jobs
+     WHERE state = 'leased' AND ${HOSTED_LEASE_SQL} LIMIT ?`,
     PACKED_LEASES_MAX_ENTRIES + 1
   )].map(row => [row.id, row]));
   if (leased.size !== Object.keys(registry).length ||
