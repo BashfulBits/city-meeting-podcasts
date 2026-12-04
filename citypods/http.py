@@ -391,18 +391,35 @@ def fetch_document_bytes(
     the city hosts on that site rather than on a provider host (#2779), and only a caller that
     knows the city (and so its ``city_website``) passes it; it never widens a direct document.
     """
+    from citypods.provider_request import WORKER_FALLBACK_STATUSES
     from citypods.provider_request import get as provider_get
 
     wrapped = tuple(wrapped_hosts or ())
-    # The shared provider-recovery policy keeps the direct request canonical and adds one Worker
-    # attempt on a denial, so a Swagit agenda URL that 403s is retried through the Worker instead
-    # of being recorded as an unparseable document. Redirects stay followed: the viewer unwrap
-    # below reads the final ``url``, and the adapter validates every hop either way.
-    response = provider_get(session, url, timeout=timeout, allow_redirects=True)
+
+    def _target(resp) -> str | None:
+        # Read the redirect target before any status: Google's viewer shell answers 200, 204 or
+        # an error page depending on its mood, and none of that says anything about the document.
+        return _viewer_target(url, getattr(resp, "url", None), wrapped_hosts=wrapped)
+
+    # Unwrap a viewer shell before treating a denied status as a denial, so a valid PDF behind a
+    # 403 viewer page is still recovered. Only a document fetch that was denied outright (a
+    # Swagit agenda URL) goes to its Workers, exactly once, through the shared provider policy.
     try:
-        # Read the redirect target before the status: Google's viewer shell answers 200, 204 or
-        # an error depending on its mood, and none of that says anything about the document.
-        inner = _viewer_target(url, getattr(response, "url", None), wrapped_hosts=wrapped)
+        response = session.get(url, timeout=timeout, allow_redirects=True)
+    except requests.RequestException:
+        response = provider_get(session, url, timeout=timeout, allow_redirects=True)
+    else:
+        if _target(response) is None and response.status_code in WORKER_FALLBACK_STATUSES:
+            cached = response
+            response = provider_get(
+                session,
+                url,
+                timeout=timeout,
+                allow_redirects=True,
+                direct_get=lambda *_a, **_k: cached,
+            )
+    inner = _target(response)
+    try:
         if inner is None:
             response.raise_for_status()
             return response.content, response.headers.get("Content-Type", "")

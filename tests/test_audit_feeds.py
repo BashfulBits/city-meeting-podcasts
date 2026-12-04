@@ -84,6 +84,61 @@ def test_grouped_body_lists_the_document_urls_each_row_names():
     assert "- `cityA`: <https://citya.granicus.com/MinutesViewer.php?view_id=1&clip_id=2>" in body
 
 
+def test_a_huge_document_section_is_capped_and_the_body_still_fits():
+    """CodeRabbit on #2779: 60 feeds naming long document URLs each would exceed GitHub's
+    body limit from the document section alone, which no state-shedding attempt can fix."""
+    long_url = "https://citya.example/files/" + "a" * 260 + ".pdf"
+    other = long_url.replace("citya", "cityb")
+    rows = {
+        f"city{i:02d}": _FeedRow(
+            slug=f"city{i:02d}",
+            count=1,
+            severity=WARN,
+            example="ex",
+            documents=(long_url, other, long_url.replace("a.pdf", "b.pdf")),
+        )
+        for i in range(_mod._MAX_ROWS)
+    }
+    body = _render_grouped_body(
+        "agenda-quality",
+        rows=rows,
+        first_seen={slug: _NOW.isoformat() for slug in rows},
+        city_of={},
+        feed_context=None,
+        severity=WARN,
+        now=_NOW,
+    )
+    assert len(body) <= _mod._MAX_BODY_CHARS
+    assert "### Documents" in body
+    assert "more feed(s) with document links omitted" in body
+    # The body still fits and the state block still round-trips, so a later run keeps its
+    # first-seen timestamps even after dropping row detail.
+
+
+def test_a_small_document_section_keeps_every_link():
+    """Bound only when needed: a complete body that fits keeps all its links."""
+    rows = {
+        "cityA": _FeedRow(
+            slug="cityA",
+            count=1,
+            severity=WARN,
+            example="ex",
+            documents=("https://citya.example/agenda.pdf",),
+        )
+    }
+    body = _render_grouped_body(
+        "agenda-quality",
+        rows=rows,
+        first_seen={"cityA": _NOW.isoformat()},
+        city_of={},
+        feed_context=None,
+        severity=WARN,
+        now=_NOW,
+    )
+    assert "- `cityA`: <https://citya.example/agenda.pdf>" in body
+    assert "document links omitted" not in body
+
+
 def test_a_rendered_body_carries_its_document_links_into_the_state_block():
     """A later run carries the links forward, so the section does not vanish after a day."""
     rows = {

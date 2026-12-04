@@ -84,6 +84,10 @@ _DEAD_MEETINGS_URL_STATUSES = frozenset({404, 410, 451})
 # exactly the "chatty" outcome this redesign exists to avoid, just moved from many issues to one
 # overlong issue instead. The hidden state block (below) still tracks every affected feed's
 # first-seen date regardless of the display cap, so nothing is lost across runs.
+# The visible document section has its own cap: a check failing on dozens of feeds would
+# otherwise spend the whole GitHub body budget on source URLs alone, leaving no room for the
+# table and the hidden state block, and createIssue would fail.
+_MAX_DOCUMENTS_CHARS = 8000
 _MAX_ROWS = 60
 # GitHub rejects issue bodies over 65,536 characters; leave headroom under that.
 _MAX_BODY_CHARS = 60000
@@ -1190,10 +1194,6 @@ def _render_grouped_body(
         parts.append(f"| _...and {len(ordered_slugs) - _MAX_ROWS} more_ | | | | | |")
 
     documents = [(slug, rows[slug].documents) for slug in shown if rows[slug].documents]
-    if documents:
-        parts += ["", "### Documents", ""]
-        for slug, links in documents:
-            parts.append(f"- `{slug}`: " + ", ".join(f"<{url}>" for url in links[:6]))
 
     if check == "stale":
         parts += ["", "### Audit links", ""]
@@ -1223,18 +1223,50 @@ def _render_grouped_body(
     # The visible table is capped at _MAX_ROWS rows, so the last resort (first_seen for only the
     # displayed feeds) is bounded and always fits.
     head = "\n".join(parts)
+    # Document links are as long as the source URLs they name, so they are capped here too:
+    # keeping them in ``head`` would let no size-recovery attempt (which only sheds state
+    # detail) ever make the body fit. The last resort drops them with a count instead.
+    documents_block = _render_documents_block(documents)
     shown_first_seen = {slug: first_seen[slug] for slug in shown if slug in first_seen}
     attempts = (
-        (first_seen, {}),
-        (first_seen, {"example_chars": 120}),
-        (first_seen, {"include_rows": False}),
-        (shown_first_seen, {"include_rows": False}),
+        (first_seen, {}, True),
+        (first_seen, {"example_chars": 120}, True),
+        (first_seen, {"include_rows": False}, True),
+        (shown_first_seen, {"include_rows": False}, True),
+        (shown_first_seen, {"include_rows": False}, False),
     )
-    for seen, kwargs in attempts:
-        body = head + "\n\n" + _render_state_block(check, seen, rows, **kwargs)
+    for seen, kwargs, include_documents in attempts:
+        body = head
+        if include_documents:
+            body += documents_block
+        body += "\n\n" + _render_state_block(check, seen, rows, **kwargs)
         if len(body) <= _MAX_BODY_CHARS:
             break
     return body
+
+
+def _render_documents_block(documents: list, *, budget: int = _MAX_DOCUMENTS_CHARS) -> str:
+    """The ``### Documents`` section, bounded so the issue body can always fit.
+
+    Each feed contributes up to six full source URLs, so a check failing on dozens of feeds
+    would otherwise exceed GitHub's body limit on its own. Feeds the budget cannot carry are
+    omitted with a count, the same way the feed table caps at ``_MAX_ROWS``.
+    """
+    if not documents:
+        return ""
+    parts = ["", "### Documents", ""]
+    omitted = 0
+    used = 0
+    for slug, links in documents:
+        line = f"- `{slug}`: " + ", ".join(f"<{url}>" for url in links[:6])
+        if used + len(line) + 1 > budget:
+            omitted += 1
+            continue
+        parts.append(line)
+        used += len(line) + 1
+    if omitted:
+        parts.append(f"- _...and {omitted} more feed(s) with document links omitted_")
+    return "\n".join(parts)
 
 
 def _reconcile_grouped(

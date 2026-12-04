@@ -559,6 +559,34 @@ class _DocSession:
         return self.responses[url]
 
 
+def test_a_viewer_denial_is_unwrapped_before_a_worker_attempt(monkeypatch):
+    """CodeRabbit on #2779: a Google viewer page can answer 403 while the PDF it wraps is
+    fine, so the unwrap must run before a denial is handed to the provider Worker fallback."""
+    from citypods.http import fetch_document_bytes
+
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
+    monkeypatch.delenv("SWAGIT_PROXY_BASE_URL", raising=False)
+    monkeypatch.setattr("citypods.provider_request.validate_source_url", lambda *a, **k: None)
+    monkeypatch.setattr("citypods.granicus_proxy.validate_source_url", lambda *a, **k: None)
+
+    start = "https://city.granicus.com/AgendaViewer.php?view_id=1&clip_id=9"
+    inner = "https://city.granicus.com/DocumentViewer.php?file=a.pdf&view=1"
+    wrapped = (
+        "https://docs.google.com/gview?url="
+        + requests.utils.quote(inner, safe="")
+        + "&embedded=true"
+    )
+    session = _DocSession(
+        {
+            start: _DocResponse(wrapped, b"<html>shell</html>", status_code=403),
+            inner: _DocResponse(inner, b"%PDF-1.7 real", "application/pdf"),
+        }
+    )
+    assert fetch_document_bytes(session, start) == (b"%PDF-1.7 real", "application/pdf")
+    assert session.requested == [start, inner]  # no Worker attempt for a viewer shell
+
+
 def test_a_swagit_agenda_url_denied_directly_gets_exactly_one_worker_attempt(monkeypatch):
     """#2779: an agenda URL that Swagit 403s must be retried through the Worker exactly once, and
     the retried document must come back as the real agenda text instead of the 403 body."""
