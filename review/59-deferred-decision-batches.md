@@ -1265,6 +1265,9 @@ respectively. Their 32 MiB manifest SHA-256 values are
 `6d5c54a950eb94dd332ef5323ce7b3ca62ea9b88b89e2d8b6e15deb68835ff50` and
 `3120c381bb682ec0e4fd8334ed9c4bfb8ce896afed7fc4d13927003999f7e617`. Each manifest was
 checked against the pinned publisher LFS hashes before profiling.
+The four matched GPU executions were `r59-prof-9b-4cpu-c880b5b5a018-htr4t`,
+`r59-prof-9b-8cpu-c880b5b5a018-q7vgt`, `r59-prof-12b-4cpu-c880b5b5a018-d76n4`, and
+`r59-prof-12b-8cpu-c880b5b5a018-vpbx8`; each completed successfully with zero task retries.
 
 Matched 9B results, 2026-12-03 (one run per shape): 4 vCPU loaded in 85.32 s and ran
 inference in 114.04 s; 8 vCPU loaded in 87.45 s and ran inference in 112.90 s. Both processed
@@ -1273,6 +1276,32 @@ same input SHA-256. Their 96 matching item IDs had no 0.5-threshold verdict flip
 absolute probability difference was 0.0277. These are single runs, not a statistical latency
 estimate. The 4-vCPU load is also in the vicinity of the earlier 92.1-second Phase 1 load,
 with the different slice size and reader count noted below.
+
+Matched 12B results: 4 vCPU loaded in 110.54 s and ran inference in 77.81 s; 8 vCPU loaded
+in 103.15 s and ran inference in 81.41 s. Both processed all 96 rows, used about 3.13 GiB
+peak cgroup memory and 13.16 GiB peak GPU allocation, and had the same input SHA-256. The
+4-vCPU load is slightly above the earlier 79.6–103.2-second Phase 1 range, which used 16
+readers. The runtime logged a Triton warning that its bundled libdevice may cause small
+precision differences.
+
+The four designated smoke questions matched their pinned reference verdicts in all four runs.
+Across the 96-row envelope, each 9B run had two near-threshold verdict differences from its
+Phase 3 reference; the 12B 4-vCPU run had one and the 8-vCPU run had none. The two 12B CPU
+runs differed on one near-threshold verdict. All 96 native request states and questions were
+checked against the Phase 3 inputs. Review/60 recorded some earlier run-to-run variation, but
+its cause was not isolated; these results do not waive review/59's exact-verdict gate.
+For 9B, the 4-vCPU probabilities for `subj-4c6a910c5fcca080622f1eea` and
+`subj-ae6b4b8300b48a767808995f` were 0.4950 and 0.4968 versus reference 0.5094 and 0.5399;
+the 8-vCPU run crossed the same two thresholds. For 12B,
+`subj-a2c9f34ff90766cf81b04413` was 0.5069 versus reference 0.4579 on 4 vCPU, while the
+8-vCPU result did not cross the reference threshold.
+The earlier Phase 3 evaluator warmed the model and called it in groups of eight requests in
+the original holdout order, whereas the matched profile called the 96 requests together.
+The maintainer approved one additional 4-vCPU diagnostic per model, within the $14 combined
+ceiling, to repeat the original 135-tag order, warm-up and eight-request grouping. Each has a
+420-second timeout and zero automatic retries; the two GPU reservations total at most $0.28.
+The ordered diagnostic request JSON has SHA-256
+`348e6ff29ae64b87f678442ecf05562fe33df4ff83ce38a8b5ac1541c545c76c`.
 
 1. Create two two-question packets per model from review/60's frozen holdout tag IDs
    `subj-0b32787cf7b78ac0a5b43a3a`, `subj-0c765cbedee962c4c3f3605c`,
