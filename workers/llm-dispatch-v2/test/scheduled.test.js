@@ -164,7 +164,7 @@ function makeEnv(overrides = {}, coordinatorOverrides = {}) {
   };
 }
 
-test("decision batch bridge exports and settles 129 jobs in bounded replayable pages", async () => {
+test("decision batch bridge exports and settles 256 jobs in bounded replayable pages", async () => {
   const env = makeEnv({ DECISION_BATCH_BRIDGE_TOKEN: "bridge" }, {
     DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
     DISPATCH_LIMITS_OVERRIDE: undefined,
@@ -188,14 +188,14 @@ test("decision batch bridge exports and settles 129 jobs in bounded replayable p
     const payload = { karpo: { rows_by_qid: { qid: {} } } };
     const digest = await decisionBatchRequestDigest(payload, route);
     const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: [model], allowed_route_ids: [route] });
-    const jobs = Array.from({ length: 129 }, (_, i) => {
+    const jobs = Array.from({ length: 256 }, (_, i) => {
       const id = `page-${String(i).padStart(3, "0")}`, key = `payloads/${id}/request.json`;
       store.set(key, JSON.stringify(payload));
       return { id, idempotency_key: id, request_digest: digest, policy_json: policy,
         prompt_family: "judge", input_token_estimate: 100, max_output_token_estimate: 1, payload_key: key };
     });
     const admitted = await coordinator.enqueueBatch(jobs);
-    assert.equal(admitted.accepted.length, 129, JSON.stringify(admitted.rejected.slice(0, 2)));
+    assert.equal(admitted.accepted.length, 256, JSON.stringify(admitted.rejected.slice(0, 2)));
     const call = async (path, body) => {
       subrequests = 0;
       const response = await handleRequest(new Request(`https://worker/v2/decision-batches:${path}`, {
@@ -207,13 +207,13 @@ test("decision batch bridge exports and settles 129 jobs in bounded replayable p
     };
     const exported = [];
     let claim;
-    for (let offset = 0; offset < 129; offset += 16) {
+    for (let offset = 0; offset < 256; offset += 16) {
       const page = await call("claim", { schema_version: 1, model, mode: "live", offset });
-      assert.equal(page.total, 129);
+      assert.equal(page.total, 256);
       claim = page.claim;
       exported.push(...page.claim.packets);
     }
-    assert.equal(exported.length, 129);
+    assert.equal(exported.length, 256);
     const base = { schema_version: 1, model, claim_id: claim.claim_id, attempt_id: "attempt",
       manifest_id: "a".repeat(64) };
     await coordinator.settleDecisionBatch({ ...base, action: "bind_attempt" });
