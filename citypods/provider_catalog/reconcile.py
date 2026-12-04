@@ -238,7 +238,11 @@ class Report:
 
     @property
     def actionable(self) -> bool:
-        return bool(self.candidates or self.anomalies or self.rate_changes or self.context_changes)
+        from citypods.provider_catalog.issue import anomaly_requires_human, decision_choices
+
+        return bool(
+            decision_choices(self) or any(anomaly_requires_human(a) for a in self.anomalies)
+        )
 
 
 def _route_model_keys(route: Mapping[str, Any]) -> set[str]:

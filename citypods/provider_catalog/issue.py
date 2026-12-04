@@ -16,6 +16,7 @@ import subprocess
 import zlib
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
+from datetime import date
 from glob import escape
 from typing import Any
 
@@ -29,6 +30,8 @@ from citypods.review_issues import (
 
 ISSUE_TITLE = "Provider catalog: pending decisions"
 ISSUE_LABEL = "provider-catalog"
+ISSUE_ROTATE_MAX_DAYS = 14
+ISSUE_ROTATE_MAX_COMMENTS = 20
 MARKER = "<!-- citypods:provider-catalog v=3 -->"
 LEGACY_MARKERS = tuple(f"<!-- citypods:provider-catalog v={v} -->" for v in (1, 2))
 
@@ -166,16 +169,45 @@ def migrate_ticks(body: str) -> str:
     return text[:start] + "\n".join(out) + text[end:]
 
 
-def decision_choices(report: Report) -> tuple[str, ...]:
-    """Every candidate is `add` or `ignore`; a free route that turned paid is `remove` or `ignore`.
+def candidate_choices(candidate) -> tuple[str, ...]:
+    """Checkboxes for one candidate; `testing` candidates offer none until ready."""
+    from citypods.provider_catalog.readiness import (
+        ACTION,
+        READY,
+        candidate_readiness,
+        needs_another_test,
+    )
 
+    state = candidate_readiness(candidate).state
+    key = f"`{candidate.key}`"
+    if state == READY or (state == ACTION and needs_another_test(candidate)):
+        return (f"{key}: {ADD}", f"{key}: {IGNORE}")
+    if state == ACTION:
+        return (f"{key}: {IGNORE}",)
+    return ()
+
+
+def anomaly_requires_human(anomaly) -> bool:
+    """True when an anomaly needs human action or blocks automatic lane repair."""
+    if anomaly.verdict in {"retired", "not_served"}:
+        from citypods.provider_catalog.retire import RETIREMENTS_ENABLED
+
+        return (not RETIREMENTS_ENABLED) or any(
+            not alternates for _lane, alternates in anomaly.lane_usage
+        )
+    return True
+
+
+def decision_choices(report: Report) -> tuple[str, ...]:
+    """Only actionable choices: `ready` / `needs you` candidates, paid routes, and cap/rate changes.
+
+    Candidates still in `testing` emit no checkboxes until limits finish measuring.
     Lane placement is not offered: a new route joins its model pool, and lane membership stays a
     reviewed manual edit. `ignore` on a paid route keeps it as a paid route (acknowledged).
     """
     choices: list[str] = []
     for candidate in report.candidates:
-        key = f"`{candidate.key}`"
-        choices += [f"{key}: {ADD}", f"{key}: {IGNORE}"]
+        choices.extend(candidate_choices(candidate))
     for anomaly in report.anomalies:
         if anomaly.verdict == PAID_ROUTE_VERDICT:
             choices.append(f"`{anomaly.route_id}`: {REMOVE}")
@@ -308,6 +340,38 @@ def _links(members) -> str:
     return " · ".join(f"[{label}]({url})" for label, url in links[:2])
 
 
+def _render_candidate_groups(
+    candidates,
+    floor: float | None,
+    ceiling: float | None,
+    per_candidate,
+) -> list[str]:
+    """Render candidate groups (model header + summary + per-provider lines + optional rows)."""
+    out: list[str] = []
+    groups: dict[str, list] = {}
+    for candidate in candidates:
+        groups.setdefault(_group_key(candidate), []).append(candidate)
+    for members in groups.values():
+        per_member = {c.key: per_candidate(c) for c in members}
+        active = [c for c in members if per_member[c.key] is not None]
+        if not active:
+            continue
+        lead = active[0]
+        name = re.sub(r"(:free|-free)$", "", lead.model)
+        heading = f"**`{name}`** — {_quality_line(lead, floor, ceiling)}"
+        links = _links(active)
+        out += ["", heading + (f" · {links}" if links else "")]
+        summary = next(
+            ((c.facts or {}).get("summary") for c in active if (c.facts or {}).get("summary")),
+            "",
+        )
+        if summary:
+            out.append(f"<sub>{_inline(summary, 160)}</sub>")
+        for candidate in active:
+            out += ["", _route_line(candidate), *per_member[candidate.key]]
+    return out
+
+
 def _render_decision_block(
     choices: Sequence[str],
     checked: set[str],
@@ -320,38 +384,25 @@ def _render_decision_block(
 
     Only the `- [ ] choice` lines are machine-read (checked_decisions/parse_decisions), so any
     heading or description between them is inert. Each model takes a heading line with its
-    quality, one line per provider offering it, and that provider's add/ignore boxes.
+    quality, one line per provider offering it, and that provider's actionable boxes.
     """
 
     def row(choice: str) -> str:
         return f"- [{'x' if choice in checked else ' '}] {choice}"
 
-    out = [DECISION_BLOCK_START]
     placed: set[str] = set()
-    groups: dict[str, list] = {}
-    for candidate in candidates:
-        groups.setdefault(_group_key(candidate), []).append(candidate)
-    for members in groups.values():
-        rows = {c.key: [x for x in choices if x.startswith(f"`{c.key}`: ")] for c in members}
-        if not any(rows.values()):
-            continue
-        lead = members[0]
-        name = re.sub(r"(:free|-free)$", "", lead.model)
-        heading = f"**`{name}`** — {_quality_line(lead, floor, ceiling)}"
-        links = _links(members)
-        out += ["", heading + (f" · {links}" if links else "")]
-        summary = next(
-            ((c.facts or {}).get("summary") for c in members if (c.facts or {}).get("summary")),
-            "",
-        )
-        if summary:
-            out.append(f"<sub>{_inline(summary, 160)}</sub>")
-        for candidate in members:
-            if not rows[candidate.key]:
-                continue
-            out += ["", _route_line(candidate)]
-            out += [row(x) for x in rows[candidate.key]]
-            placed.update(rows[candidate.key])
+
+    def candidate_rows(candidate) -> list[str] | None:
+        rows = [x for x in choices if x.startswith(f"`{candidate.key}`: ")]
+        if not rows:
+            return None
+        placed.update(rows)
+        return [row(x) for x in rows]
+
+    out = [
+        DECISION_BLOCK_START,
+        *_render_candidate_groups(candidates, floor, ceiling, candidate_rows),
+    ]
     leftover = [x for x in choices if x not in placed]
     if leftover:
         by_route = {a.route_id: a for a in anomalies}
@@ -613,9 +664,12 @@ def fulfilled_choices(previous_body, limits, lanes, decisions, today) -> set[str
         route = next(
             (r for r in limits.get("routes") or [] if r.get("route_id") == anomaly.route_id), None
         )
+        if route is None:
+            # The route was removed on main: neither remove nor keep-paid applies anymore.
+            fulfilled.update((f"`{anomaly.route_id}`: {REMOVE}", f"`{anomaly.route_id}`: {IGNORE}"))
+            continue
         if (
-            route
-            and route.get("provider") == anomaly.provider
+            route.get("provider") == anomaly.provider
             and route.get("upstream_model") == anomaly.model
             and route.get("free") is False
             and any(
@@ -777,11 +831,19 @@ def render_body(
         for c in (*report.candidates, *pending)
         if any(choice.startswith(f"`{c.key}`: ") for choice in choices)
     ]
+    measuring = [
+        c
+        for c in report.candidates
+        if f"`{c.key}`: {ADD}" not in fulfilled
+        and f"`{c.key}`: {IGNORE}" not in fulfilled
+        and not candidate_choices(c)
+    ]
     groups = len({_group_key(c) for c in listed})
+    measuring_note = f" ({len(measuring)} measuring)" if measuring else ""
     lines = [
         MARKER,
         f"**Provider catalog, {run_date}:** {groups} new model(s) from "
-        f"{len(listed)} provider route(s), "
+        f"{len(listed)} provider route(s){measuring_note}, "
         f"{len(report.anomalies)} route problem(s). {quality_note}",
         "",
     ]
@@ -806,6 +868,12 @@ def render_body(
             )
         lines.append("")
     lines += _remeasure_lines(report.state.get("remeasure"))
+    if measuring:
+        lines += [
+            "**Measuring (no action needed yet)**",
+            *_render_candidate_groups(measuring, report.floor, ceiling, lambda _c: ()),
+            "",
+        ]
     # The decision block must survive truncation whole: the next update reads ticks back from it
     # (checked_decisions), so a cut block would silently reset them. Only the text above it is
     # ever truncated.
@@ -816,12 +884,12 @@ def render_body(
                 "",
                 "## Decisions",
                 "",
-                "Tick **add** or **ignore** for each new model (per provider), **remove** or "
+                "Tick **add** or **ignore** for each ready model (per provider), **remove** or "
                 "**ignore** (keep as a paid route) for a route that stopped being free, then "
                 "comment `/apply`. **ready** routes are added with their tested input/output "
-                "caps to the model's own pool; lane placement stays a manual edit. **testing** "
-                "routes are still being measured by the daily run: a tick on one stays until "
-                "it is ready. `/apply` replies with what it did and why anything waited.",
+                "caps to the model's own pool; lane placement stays a manual edit. Routes still "
+                "in **testing** appear above without checkboxes until their limits finish "
+                "measuring. `/apply` replies with what it did and why anything waited.",
                 "",
                 _render_decision_block(
                     choices,
@@ -883,8 +951,8 @@ def _gh(args: Sequence[str]) -> str:
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def find_issue(run: Runner = _gh) -> dict[str, Any] | None:
-    """The single managed issue, open or closed: most recent labeled issue carrying the marker."""
+def find_issue(run: Runner = _gh, *, include_closed: bool = False) -> dict[str, Any] | None:
+    """The active managed issue (`--state open` by default) carrying the catalog marker."""
     listed = json.loads(
         run(
             [
@@ -893,11 +961,11 @@ def find_issue(run: Runner = _gh) -> dict[str, Any] | None:
                 "--label",
                 ISSUE_LABEL,
                 "--state",
-                "all",
+                "all" if include_closed else "open",
                 "--limit",
                 "20",
                 "--json",
-                "number,state,body",
+                "number,state,body,createdAt,comments",
             ]
         )
         or "[]"
@@ -908,6 +976,23 @@ def find_issue(run: Runner = _gh) -> dict[str, Any] | None:
     return None
 
 
+def _should_rotate(existing: Mapping[str, Any], *, run_date: str) -> bool:
+    created = str(existing.get("createdAt") or existing.get("created_at") or "")
+    if len(created) >= 10:
+        try:
+            age = (date.fromisoformat(run_date) - date.fromisoformat(created[:10])).days
+            if age > ISSUE_ROTATE_MAX_DAYS:
+                return True
+        except ValueError:
+            pass
+    comments = existing.get("comments")
+    if isinstance(comments, list) and len(comments) > ISSUE_ROTATE_MAX_COMMENTS:
+        return True
+    if type(comments) is int and comments > ISSUE_ROTATE_MAX_COMMENTS:
+        return True
+    return False
+
+
 def _report_from_body(body):
     report = Report()
     try:
@@ -915,6 +1000,33 @@ def _report_from_body(body):
     except (TypeError, ValueError, KeyError):
         pass
     return report
+
+
+def _create_issue(body: str, *, run_date: str, run: Runner) -> str:
+    run(
+        [
+            "label",
+            "create",
+            ISSUE_LABEL,
+            "--color",
+            "1d76db",
+            "--force",
+            "--description",
+            "Provider catalog reconciliation (review/48)",
+        ]
+    )
+    return run(
+        [
+            "issue",
+            "create",
+            "--title",
+            f"{ISSUE_TITLE} ({run_date})",
+            "--label",
+            ISSUE_LABEL,
+            "--body",
+            body,
+        ]
+    )
 
 
 def sync_issue(
@@ -927,7 +1039,7 @@ def sync_issue(
     decisions=None,
     today=None,
 ) -> str:
-    """Create, update, close or reopen the managed issue. Returns a one-line action summary."""
+    """Create, update, rotate, or close the open decision issue. Never reopens closed issues."""
     existing = find_issue(run)
     previous_body = (existing or {}).get("body") or ""
     fulfilled = (
@@ -936,36 +1048,42 @@ def sync_issue(
         else set()
     )
     body = render_body(report, run_date=run_date, previous_body=previous_body, fulfilled=fulfilled)
-    # Selected pending choices remain actionable even when discovery no longer lists the route.
-    actionable = report.actionable or bool(
-        checked_decisions(body, decision_choices(_report_from_body(body)))
+    pending_report = _report_from_body(body)
+    has_choices = bool(
+        (set(decision_choices(report)) - fulfilled)
+        or checked_decisions(body, decision_choices(pending_report))
     )
+    actionable = has_choices or any(anomaly_requires_human(a) for a in report.anomalies)
     if existing is None:
         if not actionable:
             return "no issue: nothing actionable"
-        run(
-            [
-                "label",
-                "create",
-                ISSUE_LABEL,
-                "--color",
-                "1d76db",
-                "--force",
-                "--description",
-                "Provider catalog reconciliation (review/48)",
-            ]
-        )
-        url = run(
-            ["issue", "create", "--title", ISSUE_TITLE, "--label", ISSUE_LABEL, "--body", body]
-        )
+        url = _create_issue(body, run_date=run_date, run=run)
         return f"created {url}"
     number = str(existing["number"])
-    run(["issue", "edit", number, "--body", body])
-    is_open = str(existing.get("state", "")).upper() == "OPEN"
-    if actionable and not is_open:
-        run(["issue", "reopen", number])
-        return f"reopened #{number}"
-    if not actionable and is_open:
-        run(["issue", "close", number, "--comment", "Nothing actionable this week."])
+    if not actionable:
+        run(["issue", "edit", number, "--body", body])
+        run(
+            [
+                "issue",
+                "close",
+                number,
+                "--comment",
+                "All pending decisions resolved; nothing actionable remaining.",
+            ]
+        )
         return f"closed #{number}"
+    if _should_rotate(existing, run_date=run_date):
+        url = _create_issue(body, run_date=run_date, run=run)
+        run(
+            [
+                "issue",
+                "close",
+                number,
+                "--comment",
+                f"Rotated to {url} (open > {ISSUE_ROTATE_MAX_DAYS} days or > "
+                f"{ISSUE_ROTATE_MAX_COMMENTS} comments).",
+            ]
+        )
+        return f"rotated #{number} -> {url}"
+    run(["issue", "edit", number, "--body", body])
     return f"updated #{number}"

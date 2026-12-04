@@ -379,6 +379,18 @@ def prepare_retirements(base_commit):
     flagged = None
     if issue and is_catalog_issue(issue.get("body") or ""):
         flagged = (decode_state(issue["body"]).get("last_full") or {}).get("anomalies")
+    elif os.environ.get("GITHUB_REPOSITORY"):
+        from citypods.provider_catalog.evidence import _gh_download, _gh_json
+        from citypods.provider_catalog.state_store import restore_latest_state
+
+        latest, _ = restore_latest_state(
+            repository=os.environ["GITHUB_REPOSITORY"],
+            now=datetime.now(UTC),
+            api=_gh_json,
+            download=_gh_download,
+        )
+        if latest:
+            flagged = (latest.get("last_full") or {}).get("anomalies")
     if isinstance(flagged, list):
         route_ids &= {
             str(a.get("route_id")) for a in flagged if a.get("verdict") in RETIREMENT_VERDICTS

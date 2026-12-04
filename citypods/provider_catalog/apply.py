@@ -197,15 +197,9 @@ def parse_decisions(body: str, snapshot: Report) -> tuple[Decision, ...]:
 
 
 def _needs_another_test(candidate) -> bool:
-    from citypods.provider_catalog.readiness import ACTION, candidate_readiness
+    from citypods.provider_catalog.readiness import needs_another_test
 
-    discovery = candidate.discovery
-    return bool(
-        isinstance(discovery, Mapping)
-        and discovery.get("retryable") is True
-        and not _verified_input_cap(discovery)
-        and candidate_readiness(candidate).state == ACTION
-    )
+    return needs_another_test(candidate)
 
 
 # How old a stored JSON-output check may be when `/apply`'s re-check is rate-limited; the same

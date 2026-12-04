@@ -552,6 +552,25 @@ def test_unpaused_probes_are_reported_as_contended(monkeypatch):
     assert any("without a drained dispatch pause" in o for o in report.observations)
 
 
+def _ready_discovery():
+    return {
+        "axes": [
+            {"axis": "input", "admitted": 12_000, "count_basis": "input", "control": "input:v2"},
+            {"axis": "output", "admitted": 4_096, "count_basis": "output", "control": "output:v2"},
+        ],
+        "input_characterization": {
+            "admitted_input": 12_000,
+            "generated_output": 200,
+            "count_basis": "input",
+            "control": "input:v2",
+            "identity": "id",
+            "parser_version": "p1",
+            "fixture_version": "discovery-v1",
+            "evidence_digest": "a" * 64,
+        },
+    }
+
+
 def test_a_new_lane_is_offered_with_no_code_change(monkeypatch):
     global LANES
     original = LANES
@@ -590,6 +609,9 @@ def test_a_new_lane_is_offered_with_no_code_change(monkeypatch):
         LANES = original
     new = next(c for c in report.candidates if c.model == "meta-llama/llama-new")
     assert "brand-new-lane" in new.lanes
+    # Waiting candidates are informational only; ready candidates get add/ignore checkboxes.
+    assert decision_choices(report) == ()
+    new.discovery = _ready_discovery()
     # Lane fit is shown as quality information; the decision itself is add or ignore.
     assert "`groq/meta-llama/llama-new`: add" in decision_choices(report)
     assert "good enough for" in render_body(report, run_date="2026-09-24")
@@ -616,6 +638,8 @@ def test_quality_matching_rules():
 
 def test_issue_body_round_trips_state_and_keeps_ticked_boxes(monkeypatch):
     report, _, _ = _run(monkeypatch)
+    for candidate in report.candidates:
+        candidate.discovery = _ready_discovery()
     body = render_body(report, run_date="2026-09-24")
     assert MARKER in body
     assert decode_state(body) == json.loads(json.dumps(report.state))  # tuples become lists
@@ -635,7 +659,13 @@ class FakeGh:
     def __call__(self, args):
         self.calls.append(list(args))
         if args[:2] == ["issue", "list"]:
-            return json.dumps(self.issues)
+            state = args[args.index("--state") + 1] if "--state" in args else "open"
+            rows = [
+                issue
+                for issue in self.issues
+                if state == "all" or str(issue.get("state", "OPEN")).upper() == state.upper()
+            ]
+            return json.dumps(rows)
         return "https://github.test/issues/9" if args[:2] == ["issue", "create"] else ""
 
 
@@ -646,18 +676,63 @@ class FakeGh:
         ([], False, "no issue"),
         ([{"number": 7, "state": "OPEN", "body": MARKER}], True, "updated #7"),
         ([{"number": 7, "state": "OPEN", "body": MARKER}], False, "closed #7"),
-        ([{"number": 7, "state": "CLOSED", "body": MARKER}], True, "reopened #7"),
+        ([{"number": 7, "state": "CLOSED", "body": MARKER}], True, "created"),
         ([{"number": 3, "state": "OPEN", "body": "unrelated"}], True, "created"),
+        (
+            [
+                {
+                    "number": 7,
+                    "state": "OPEN",
+                    "body": MARKER,
+                    "createdAt": "2026-09-01T00:00:00Z",
+                    "comments": [],
+                }
+            ],
+            True,
+            "rotated #7 -> https://github.test/issues/9",
+        ),
+        (
+            [
+                {
+                    "number": 7,
+                    "state": "OPEN",
+                    "body": MARKER,
+                    "createdAt": "2026-09-20T00:00:00Z",
+                    "comments": [{}] * 21,
+                }
+            ],
+            True,
+            "rotated #7 -> https://github.test/issues/9",
+        ),
     ],
 )
-def test_one_rolling_issue_is_created_updated_closed_or_reopened(
+def test_issue_lifecycle_creates_updates_rotates_and_never_reopens_closed(
     monkeypatch, issues, actionable, expected
 ):
     report, _, _ = _run(monkeypatch)
-    if not actionable:
+    if actionable:
+        for candidate in report.candidates:
+            candidate.discovery = _ready_discovery()
+    else:
         report.candidates, report.anomalies = [], []
     gh = FakeGh(issues)
     assert sync_issue(report, run_date="2026-09-24", run=gh).startswith(expected)
+    assert not any(c[:2] == ["issue", "reopen"] for c in gh.calls)
+    if expected.startswith("rotated"):
+        create_idx = next(i for i, c in enumerate(gh.calls) if c[:2] == ["issue", "create"])
+        close_idx = next(i for i, c in enumerate(gh.calls) if c[:2] == ["issue", "close"])
+        assert create_idx < close_idx
+
+
+def test_waiting_only_candidate_does_not_open_or_keep_issue_open(monkeypatch):
+    report, _, _ = _run(monkeypatch)
+    report.anomalies = []  # only the unmeasured `WAITING` candidate remains
+    assert not report.actionable
+    gh = FakeGh([{"number": 7, "state": "OPEN", "body": MARKER}])
+    assert sync_issue(report, run_date="2026-09-24", run=gh) == "closed #7"
+    assert (
+        sync_issue(report, run_date="2026-09-24", run=FakeGh([])) == "no issue: nothing actionable"
+    )
 
 
 # ---- refinements from the 2026-09-24 dry run and discovery backtest ------------------------------
@@ -926,6 +1001,8 @@ def test_the_decision_block_survives_a_truncated_body(monkeypatch):
     report, _, _ = _run(monkeypatch)
     from citypods.provider_catalog.reconcile import Anomaly
 
+    for candidate in report.candidates:
+        candidate.discovery = _ready_discovery()
     choice = "`groq/meta-llama/llama-new`: add"
     ticked = render_body(report, run_date="2026-09-24").replace(
         f"- [ ] {choice}", f"- [x] {choice}"
@@ -1504,6 +1581,7 @@ def test_selected_add_survives_until_the_route_is_on_main():
         ("lane",),
         "2026-10-08",
         structured_output_method="prompt_only",
+        discovery=_ready_discovery(),
     )
     old = Report(candidates=[candidate], state={"last_full": {"candidates": [asdict(candidate)]}})
     choice = "`host/creator/new`: add"
@@ -1547,6 +1625,7 @@ def test_a_route_that_landed_on_main_leaves_the_list_entirely():
         ("lane",),
         "2026-10-08",
         structured_output_method="prompt_only",
+        discovery=_ready_discovery(),
     )
     old = Report(candidates=[candidate], state={"last_full": {"candidates": [asdict(candidate)]}})
     prior = render_body(old, run_date="2026-10-08").replace(
@@ -1607,6 +1686,7 @@ def test_pending_selected_choice_keeps_the_rolling_issue_open():
         (),
         "2026-10-08",
         structured_output_method="prompt_only",
+        discovery=_ready_discovery(),
     )
     old = Report(candidates=[candidate], state={"last_full": {"candidates": [asdict(candidate)]}})
     prior = render_body(old, run_date="2026-10-08").replace(
@@ -1726,6 +1806,39 @@ def test_pending_paid_selection_survives_outage_until_main_fulfills_it():
         Report(), run_date=TODAY.isoformat(), previous_body=rewritten, fulfilled=fulfilled
     )
     assert "- [x] `route`: ignore" not in final
+
+
+def test_removed_not_entitled_route_is_fulfilled_and_closes_issue():
+    from dataclasses import asdict
+
+    from citypods.provider_catalog.issue import fulfilled_choices
+    from citypods.provider_catalog.reconcile import Anomaly, Report
+
+    anomaly = Anomaly("host", "dead_route", "creator/old", "not_entitled", "paid", False)
+    report = Report(anomalies=[anomaly], state={"last_full": {"anomalies": [asdict(anomaly)]}})
+    ticked = render_body(report, run_date=TODAY.isoformat()).replace(
+        "- [ ] `dead_route`: remove", "- [x] `dead_route`: remove"
+    )
+    # Route already deleted from config/provider_limits.yml (`routes: []`): fulfilled immediately.
+    fulfilled = fulfilled_choices(ticked, {"routes": []}, {}, NO_DECISIONS, TODAY)
+    assert fulfilled == {"`dead_route`: remove", "`dead_route`: ignore"}
+    cleared = render_body(
+        Report(), run_date=TODAY.isoformat(), previous_body=ticked, fulfilled=fulfilled
+    )
+    assert "dead_route" not in cleared.split("<!-- citypods:provider-catalog-state")[0]
+    gh = FakeGh([{"number": 2554, "state": "OPEN", "body": ticked}])
+    assert (
+        sync_issue(
+            Report(),
+            run_date=TODAY.isoformat(),
+            run=gh,
+            limits={"routes": []},
+            lanes={},
+            decisions=NO_DECISIONS,
+            today=TODAY,
+        )
+        == "closed #2554"
+    )
 
 
 @pytest.mark.parametrize("value,expected", [("1000", 1000), ("0", 0), ("-1", None), ("1.5", None)])
