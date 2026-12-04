@@ -151,7 +151,11 @@ _LEADING_MARKER = re.compile(r"^\s*\(?([0-9]{1,3}|[ivxlcdm]{1,6}|[a-z]{1,2})\s*[
 _ITEM_REF = re.compile(
     r"^\s*(?P<addendum>addendum\s+)?items?\s+(?P<ref>[a-z]{0,2}-?\d{1,3}[a-z]?)", re.I
 )
-_STRIP_MARKER = re.compile(r"^\s*\(?(?:[0-9]{1,3}|[ivxlcdm]{1,6}|[a-z]{1,2})\s*[.)]\s*", re.I)
+_STRIP_MARKER = re.compile(
+    r"^\s*\(?(?:[0-9]{1,3}(?:\.(?:[0-9]{1,3}|[a-z]))*"
+    r"|[ivxlcdm]{1,6}|[a-z]{1,2})\s*[.)](?!\d)\s*",
+    re.I,
+)
 
 
 def clean_title(title: str) -> str:
@@ -292,8 +296,17 @@ def locate_expected(title: str, agenda_text: str) -> dict[str, Any]:
             if not _norm(lines[i - 1]):
                 continue  # a blank line is never an anchor (its window starts on the next one)
             window = _norm(" ".join(lines[i - 1 : i + 3]))
-            if window.startswith(text[:25]) or (
-                text in window and text[:12] in _norm(lines[i - 1])
+            bare_head = _STRIP_MARKER.sub("", lines[i - 1])
+            bare_window = (
+                _norm(" ".join([bare_head, *lines[i : i + 3]]))
+                if bare_head.strip() and bare_head != lines[i - 1]
+                else ""
+            )
+            if (
+                window.startswith(text[:25])
+                or bare_window.startswith(text[:25])
+                or (text in window and text[:12] in _norm(lines[i - 1]))
+                or (bare_window and text in bare_window and text[:12] in _norm(bare_head))
             ):
                 candidates.append(i)
         if len(candidates) > 1:
@@ -302,19 +315,31 @@ def locate_expected(title: str, agenda_text: str) -> dict[str, Any]:
             # the whole title text.
             full = _norm(_STRIP_MARKER.sub("", t))
 
-            def shared(i: int) -> int:
-                window = _norm(" ".join(lines[i - 1 : i + 3]))
+            def _prefix_len(win: str) -> int:
                 n = 0
-                for a, b in zip(full, window, strict=False):
+                for a, b in zip(full, win, strict=False):
                     if a != b:
                         break
                     n += 1
                 return n
 
+            def shared(i: int) -> int:
+                raw_win = _norm(" ".join(lines[i - 1 : i + 3]))
+                bare_win = _norm(" ".join([_STRIP_MARKER.sub("", lines[i - 1]), *lines[i : i + 3]]))
+                return max(_prefix_len(raw_win), _prefix_len(bare_win))
+
             best = max(shared(c) for c in candidates)
             candidates = [c for c in candidates if shared(c) == best]
-        # A title spanning several lines matches at each of its first lines; keep the first.
-        candidates = [c for c in candidates if c - 1 not in candidates]
+
+        # A title spanning several lines matches at each of its first lines; keep the first,
+        # unless the next line starts its own outline item.
+        def _starts_with_marker(line: str) -> bool:
+            stripped = _STRIP_MARKER.sub("", line)
+            return bool(stripped.strip()) and stripped != line
+
+        candidates = [
+            c for c in candidates if c - 1 not in candidates or _starts_with_marker(lines[c - 1])
+        ]
     if not candidates:
         return {"status": "absent", "reason": "no matching agenda line"}
     if len(candidates) > 1:
