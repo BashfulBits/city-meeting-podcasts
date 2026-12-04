@@ -1761,7 +1761,15 @@ def test_scan_cap_bounds_real_terminal_lease_reads(tmp_path, monkeypatch, intern
 
     summary, claims = worker._run_claim_loop(items, max_worked=1, should_stop=None)
 
-    assert storage.class_b == summary.scanned == summary.skipped == cap
+    # R2B-01's read bound survives in both modes: refusals are still capped, they just stop
+    # spending the *claim* budget for internal workers, which get a bounded refusal allowance on
+    # top of it (2026-12-03: 256 probes, 0 claims, 4-minute runs).
+    # No claim is ever acquired in this fixture, so an internal worker performs exactly its
+    # refusal allowance and never touches the claim budget at all.
+    expected_reads = cap if not internal else ew._INTERNAL_SKIP_ALLOWANCE_FACTOR * cap
+    assert storage.class_b == expected_reads
+    assert summary.skipped == expected_reads  # every read in this fixture is a refusal
+    assert summary.scanned == (cap if not internal else 0)
     assert storage.class_a == writes_before  # terminal claims were never reopened
     assert summary.claimed == summary.completed == summary.failed == 0
     assert claims == []
@@ -1785,14 +1793,45 @@ def test_denied_and_adopted_claims_share_the_same_scan_budget(tmp_path, monkeypa
     assert summary.adopted == summary.claimed == 1
 
 
-def test_internal_unlimited_claim_count_still_has_a_finite_scan_budget(tmp_path, monkeypatch):
+def test_internal_refusals_stay_bounded_without_consuming_the_claim_budget(tmp_path, monkeypatch):
     worker = _internal_worker(tmp_path)
     worker.config = replace(worker.config, max_claims=sys.maxsize)
     monkeypatch.setattr(ew.work_leases, "claim", lambda *a, **k: None)
     summary, _ = worker._run_claim_loop(
-        [_queued(str(i)) for i in range(1000)], max_worked=None, should_stop=None
+        [_queued(str(i)) for i in range(2000)], max_worked=None, should_stop=None
     )
-    assert summary.scanned == summary.skipped == 256
+    # An idle run still cannot walk the whole queue: refusals have their own finite allowance.
+    assert summary.scanned == 0
+    assert summary.skipped == ew._INTERNAL_SKIP_ALLOWANCE_FACTOR * 256
+
+
+def test_internal_claim_budget_survives_a_dense_refusal_block(tmp_path, monkeypatch):
+    """A block of terminal leases must not end the run before it reaches claimable work.
+
+    Regression for the 2026-12-03 production shape: three transcribe workers each exhausted the
+    256-probe budget on refused leases, claimed nothing, and exited after four minutes of a
+    290-minute window.
+    """
+    worker = _internal_worker(tmp_path)
+    _patch_loop(monkeypatch, worker, adopted_uids=set())
+    attempts = []
+
+    def claim(storage, source, uid, **kwargs):
+        attempts.append(uid)
+        return None if int(uid) < 280 else object()
+
+    monkeypatch.setattr(ew.work_leases, "claim", claim)
+    # Duration metadata is not part of this fixture; admit the one real claim directly so the
+    # assertion is about scan accounting, not about the duration gate.
+    monkeypatch.setattr(worker, "_admit_claim", lambda *a, **k: (True, None))
+    items = [_queued(str(i)) for i in range(300)]
+
+    summary, claims = worker._run_claim_loop(items, max_worked=1, should_stop=None)
+
+    assert len(attempts) == 281  # walked past 280 refusals to the first claimable item
+    assert summary.skipped == 280
+    assert summary.scanned == summary.claimed == 1  # one acquired claim, not 256 dead probes
+    assert len(claims) == 1
 
 
 def test_internal_scan_windows_cover_queue_across_runs_and_slots(tmp_path, monkeypatch):

@@ -208,3 +208,43 @@ Both findings were verified against current code:
 
 No second CLI review was needed for these bounded validation/comment changes. The raw structured
 CLI output was retained locally for the maintainer's review. Focused regression tests passed.
+
+
+## R2B-01 amendment — refusal allowance for internal workers, 2026-12-04
+
+R2B-01's scan budget worked as designed but exposed a second-order failure the audit did not
+anticipate: because every refused probe spends a unit, a scanned window dense in **terminal leases**
+(R2B-02's population) retires the whole claim budget without attempting any work. Measured in
+production on 2026-12-03 (ASR run `47198528102`): all three transcribe workers logged
+`scan budget exhausted: attempted=256 candidates=8813 claimed=0 skipped=256`, with
+`completed 0`, `stop_reason: null`, and jobs finishing ~4 minutes into a 290-minute admission
+window. Twelve consecutive runs probed exactly 768 items (3 × 256) and claimed 0–59; the same day's
+worker report showed 12,214 pending ASR entries, 11,302 claimable, 7,647 failed + 1,167 done leases,
+and zero recordings stuck in timeout backoff. The lane was not capacity-limited — it was starving on
+its own bookkeeping.
+
+**`scanned`'s meaning is now worker-specific** (checked against every reader rather than assumed):
+`ExternalWorkerSummary.scanned` reports probes charged to the budget — attempts for external
+workers, acquired claims for internal ones — and the internal budget message is logged as
+`claim budget exhausted: claimed=<n> limit=<cap> ...` so it cannot be read as an attempt count.
+No code path branches on `scanned`; the only readers are the operator-facing summary JSON
+(`run_internal_worker`, `ExternalWorkerSummary.to_dict`), the runtime budget checks inside
+`_run_claim_loop`, and tests. Two pre-existing inconsistencies are left as they are, deliberately:
+the `characterize` path (`external_worker.py:2607`) still sets `scanned = len(candidates)` for its
+targeted diagnostic run, and `work_leases.requeue_failed`'s own summary uses `scanned` for
+*candidates inspected* — a same-name, different-meaning collision worth renaming in a follow-up,
+not a budget input.
+
+**What changed, narrowly:** `max_scan` now bounds *acquired* claims for `InternalTranscribeWorker`,
+and refusals get a separate allowance of `_INTERNAL_SKIP_ALLOWANCE_FACTOR` × the claim budget
+(4 × 256 = 1,024 probes, scaling with a configured `max_scan`, and preserving `0` as the documented
+no-probe setting). External workers are **unchanged** and still charge every attempt, so this does
+not revert R2B-01 for Modal/Beam. Exhausting the refusal allowance logs
+`refusal allowance exhausted` rather than exiting silently, so a still-dense queue remains visible.
+
+**Cost, stated honestly:** the internal per-run envelope rises from ~256 to ~1,280 probes per worker
+— ~0.58M R2 Class-B reads/month at five runs/day with three workers, versus the ~3.88M/month
+measured before R2B-01. It stays bounded, and it is a stopgap: R2B-02's root cause (terminal leases
+remaining in the discovery candidate set) still needs the eligibility/suppression snapshot this
+audit recommended, or an operator requeue. This change does not implement terminal suppression, does
+not reopen anything automatically, and does not touch the R2B-03 report census.

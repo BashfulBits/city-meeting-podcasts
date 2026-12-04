@@ -111,10 +111,18 @@ manifest from canonical records, reaps expired work leases, and then starts iden
 workers; the matrix no longer consumes a static transcribe-plan artifact. H14 extends the planner's
 route classifier with one budget/capacity snapshot; individual workers must not race to predict
 changing GPU availability.
-Idle pull workers have a separate lease-probe budget: `max_scan` counts every attempted claim,
-including held/terminal rejections, and `scanned` reports actual attempts. Internal workers default
-to 256 probes (CLI > `CITYPODS_WORKER_MAX_SCAN` > backend dispatch policy > default), separately
-from their deadline-bounded inference capacity. Each Actions lane supplies its worker count and
+Idle pull workers have a separate lease-probe budget. `scanned` reports probes charged to that
+budget, and its meaning differs by worker: attempts for external workers, acquired claims for
+internal ones.
+External workers charge every attempted claim, including held/terminal rejections, to `max_scan`
+(review/r2-class-b-usage-audit R2B-01). Internal workers spend `max_scan` only on *acquired*
+claims and give cheap lease refusals a separate bounded allowance
+(`_INTERNAL_SKIP_ALLOWANCE_FACTOR` x the claim budget, default 4 x 256 = 1,024 probes), because a
+window dense with terminal leases otherwise retired the whole claim budget: on 2026-12-03 three
+transcribe workers each exhausted 256 probes for zero claims and exited after four minutes of a
+290-minute window. Reads stay hard-bounded in both modes. Internal workers default to 256 probes
+(CLI > `CITYPODS_WORKER_MAX_SCAN` > backend dispatch policy > default), separately from their
+deadline-bounded inference capacity. Each Actions lane supplies its worker count and
 slot; adjacent windows advance with `GITHUB_RUN_NUMBER` across the policy-ordered candidate list.
 A stable queue and worker configuration are covered when successive runs consume their windows;
 churn or early productive completion can change coverage. CAS ownership remains authoritative,

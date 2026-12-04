@@ -79,6 +79,11 @@ jobs:
         run: |
           if [ "$OPERATION" = "requeue-failed-work-leases" ]; then
             args=(--work-class "$WORK_CLASS")
+            # Optional source scope: a large failed population should be reopened in observed
+            # stages (review/r2-class-b-usage-audit R2B-02), not all at once.
+            if [ -n "$SOURCE_KEY" ]; then
+              args+=(--source-key "$SOURCE_KEY")
+            fi
             if [ "$WRITE" = "true" ]; then
               # A mutating dispatch may only change production leases from main (MR-GH-01).
               if [ "$GIT_REF" != "refs/heads/main" ]; then

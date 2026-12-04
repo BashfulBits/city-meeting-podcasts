@@ -26,6 +26,7 @@ from __future__ import annotations
 import tempfile
 import threading
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -483,6 +484,7 @@ def requeue_failed_work_leases(
     storage,
     *,
     work_class: str,
+    source_keys: Sequence[str] | None = None,
     now: datetime | None = None,
     dry_run: bool = False,
 ) -> dict[str, int]:
@@ -490,16 +492,21 @@ def requeue_failed_work_leases(
 
     This is an operator recovery path for a transient incident that exhausted a worker's retries.
     It is deliberately separate from :func:`reconcile_compute`: normal reconciliation must not
-    silently retry poison items that a worker marked failed.
+    silently retry poison items that a worker marked failed. ``source_keys`` limits the recovery to
+    named sources, so a large failed population can be reopened in observed stages instead of all
+    at once (review/r2-class-b-usage-audit R2B-02: do not automatically reopen all failures).
     """
     if work_class not in REAPABLE_WORK_CLASSES:
         raise ValueError(f"unsupported requeue work class: {work_class!r}")
     if not storage_supports_cas(storage):
         raise RuntimeError("failed work-lease recovery requires CAS-capable storage")
+    allowed = set(source_keys) if source_keys else None
     candidates = [
         (wi.source_key, wi.episode_uid)
         for wi in load_manifest(state_dir)
-        if wi.work_class == work_class and wi.state != "done"
+        if wi.work_class == work_class
+        and wi.state != "done"
+        and (allowed is None or wi.source_key in allowed)
     ]
     from citypods.ops import work_leases
 
