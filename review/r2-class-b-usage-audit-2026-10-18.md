@@ -291,6 +291,15 @@ and R2B-01's bound overlap and must not be added together: suppression removes r
 does not make those refusals free. Learning is incremental, so the drop lands over the scans that
 encounter each finished item, not on the first run after deployment.
 
+**Follow-up fix, same day.** It shipped without a `COORDINATION_PREFIXES` entry for
+`work-suppression/`, so `RoutingStorage` routed those buckets to B2, which has no CAS surface: every
+add and clear failed soft (`backend 'b2' is not cas_capable; get_bytes unavailable`) and the snapshot
+was inert. Caught live during the first operator requeue after the merge, which reopened 529 leases
+and reported `clear_failed: 609` with nothing ever suppressed. The prefix is now declared a
+coordination prefix (and ephemeral — a lost bucket only costs one refused probe per item it held),
+with a regression test asserting the production router mapping for a real bucket key instead of
+handing the ledger a CAS fake.
+
 **Not done here.** No pipeline-version bump, no artifact invalidation, no backfill, no automatic
 reopening (unchanged: operator requeue only), and no change to the R2B-03 report census. Done leases
 are kept out of the scan but are still not *adopted* into records — the 1,167 done-but-queued

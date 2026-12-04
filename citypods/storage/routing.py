@@ -46,6 +46,10 @@ from citypods.storage.base import StorageBackend
 #     ``put_cas``. Slot keys are derived (``0..N-1``), never listed.
 #   - ``maintenance-leases/``: short-lived workflow mutexes for manual repairs that must exclude
 #     a sibling lane across its read/modify/push window; keys are fixed and never listed.
+#   - ``work-suppression/`` (R2B-02): the derived terminal-lease suppression snapshot — a fixed set
+#     of ``work-suppression/<pipeline-version>/bucket-<NNNN>.json`` CAS objects read once per
+#     discovery scan. Derived/GET by key, never listed. Without this entry the prefix falls through
+#     to B2, which has no CAS surface, so every bucket write and clear fails.
 COORDINATION_PREFIXES: tuple[str, ...] = (
     "state/compute_budget.json",
     "state/llm_budget.json",
@@ -54,6 +58,7 @@ COORDINATION_PREFIXES: tuple[str, ...] = (
     "state/catalog/manifest.json",
     "work-leases/",
     "work-leases-index/",
+    "work-suppression/",
     "provider-leases/",
     "maintenance-leases/",
 )
@@ -95,6 +100,12 @@ _EPHEMERAL_R2_PREFIXES: dict[str, str] = {
     # is re-created on the next claim. Carries no durable state.
     "provider-leases/": "transient concurrency slots; re-created on next claim",
     "maintenance-leases/": "short-lived workflow mutexes; expiry recovers crashed holders",
+    # Terminal-lease suppression snapshot (R2B-02): advisory only — an entry just lets a scan skip a
+    # probe the lease itself would refuse. A lost bucket costs one refused probe per item it held,
+    # which re-suppresses on that refusal. Never claim authority, so nothing is lost.
+    "work-suppression/": (
+        "advisory terminal-lease suppression; a lost bucket costs one refused probe"
+    ),
 }
 
 
