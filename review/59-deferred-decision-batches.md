@@ -1367,6 +1367,25 @@ requires the paginated canary and runtime-cost reconciliation. These two profili
 approximately $0.18 of regular-rate compute using observed execution durations plus 60 seconds
 each, excluding ancillary charges; this is an estimate rather than reconciled billing.
 
+The subsequent 512-request profile repeated the 135 frozen holdout prompts under distinct
+test identities; it does not represent 512 independent examples. The input JSONL SHA-256 was
+`6066ced1ef4a34e4d9639066bee9789723ac3bced8e9aeb552567520ac017628`. Each 4-vCPU/16-GiB
+L4 execution had a 900-second timeout and no retries. The 9B execution
+`r59-large-9b-4cpu-44226` returned 512 valid results, with 97.85 s loading, 277.96 s
+inference, 399.24 s execution elapsed, 3.23 GiB peak host memory and 10.46 GiB peak GPU.
+The 12B execution `r59-large-12b-4cpu-fr6vx` returned 512 valid results, with 141.18 s
+loading, 287.90 s inference, 450.44 s elapsed, 3.07 GiB host and 13.16 GiB GPU. Thus the
+12B run would have exceeded the former 420-second timeout, while both fit the approved
+one-hour ceiling. The estimate-sized timeouts were 480 s and 540 s, respectively.
+
+Against the Phase 3 references, 9B had 10/512 verdict flips across three distinct prompts
+(mean absolute probability difference 0.00786, maximum 0.06648); 12B had 4/512 flips on one
+prompt (mean 0.01385, maximum 0.16066). Repeats of the same prompt showed no internal verdict
+flips, though probability ranges reached 0.04194 for 9B and 0.12667 for 12B. These runs do
+not waive the exact-verdict gate or replace the paginated end-to-end canary. At regular rates,
+observed execution durations plus 60 seconds each imply about $0.28 combined compute, excluding
+ancillary costs and pending billing reconciliation.
+
 1. Create two two-question packets per model from review/60's frozen holdout tag IDs
    `subj-0b32787cf7b78ac0a5b43a3a`, `subj-0c765cbedee962c4c3f3605c`,
    `subj-1253630d0db42275ee305eff`, and `subj-131512f93586886bf5b3b696`, in that
