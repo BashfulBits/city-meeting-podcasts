@@ -117,6 +117,7 @@ def test_portal_is_preferred_and_noise_is_removed():
         content = (
             b"<nav>noise</nav><main>Official agenda text for council</main><script>bad</script>"
         )
+        status_code = 200
 
         def raise_for_status(self):
             return None
@@ -125,7 +126,7 @@ def test_portal_is_preferred_and_noise_is_removed():
         def __init__(self):
             self.urls = []
 
-        def get(self, url, timeout):
+        def get(self, url, timeout, **kwargs):
             self.urls.append(url)
             return Response()
 
@@ -187,6 +188,32 @@ def test_pdf_quality_gate_keeps_good_native_text_without_ocr():
     assert assessment.status == "accepted"
     assert assessment.method == "native"
     assert calls == []
+
+
+def test_a_zero_byte_document_is_a_settled_rejection_not_a_probe_failure():
+    """Austin's 200 with an empty body reproduced `ocr-probe-failed` forever (#2779)."""
+    calls = []
+
+    def ocr(*args, **kwargs):
+        calls.append((args, kwargs))
+        raise AssertionError("an empty document must not be probed with OCR")
+
+    assessment, links = assess_agenda_document(
+        b"",
+        content_type="application/pdf",
+        source_url=(
+            "https://swagit-attachments.granicus.com/archive/agendas/33459/original/"
+            "document_CA64D73F.pdf"
+        ),
+        ocr_runner=ocr,
+    )
+    assert assessment.status == "rejected"
+    assert assessment.source_type == "pdf"
+    assert assessment.reason == "empty-document"
+    assert assessment.native_chars == 0
+    assert assessment.ocr_chars == 0
+    assert calls == []
+    assert links == []
 
 
 def test_pdf_quality_gate_accepts_ocr_when_embedded_text_is_a_placeholder(monkeypatch):
@@ -253,6 +280,9 @@ def test_is_terminal_agenda_rejection_settles_only_deterministic_reasons():
 
     assert is_terminal_agenda_rejection(assessment("ambiguous-native-and-ocr"))
     assert is_terminal_agenda_rejection(assessment("corrupted-native-text", attempts=4))
+    # Zero bytes are the publisher's stored document, so they reproduce exactly like the above.
+    assert is_terminal_agenda_rejection(assessment("empty-document"))
+    assert not is_terminal_agenda_rejection(assessment("ocr-probe-failed"))
     # A retry can legitimately change these: the fetch may land on the real document next time.
     assert not is_terminal_agenda_rejection(assessment("placeholder-or-low-quality-html"))
     assert not is_terminal_agenda_rejection(assessment("ocr-timeout"))

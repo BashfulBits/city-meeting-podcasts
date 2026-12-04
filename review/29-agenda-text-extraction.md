@@ -677,12 +677,53 @@ clip 4717). Those shells were stored with an empty roster and reused at parser v
 empty body sends the episode back to the provider once (the same mechanism as version 3).
 
 **Not widened, decided:**
-- **The city's `city_website` host.** One Fort Worth sample (City Plan Commission 2025-11-21) wraps a
-  PDF on `www.fortworthtexas.gov`. That host answers automated clients with an Akamai
-  `403 Access Denied`, so trusting it would recover nothing. It would also let a Granicus redirect reach
-  a host the city's own document allowlist rejects (`_validated_document_url` refuses a direct
-  `fortworthtexas.gov` link for a Granicus city). Revisit only if a city-site target proves fetchable.
+- ~~**The city's `city_website` host.**~~ **Widened 2026-12-04 (see below).** One Fort Worth sample
+  (City Plan Commission 2025-11-21) wrapped a PDF on `www.fortworthtexas.gov`, which answered
+  automated clients with an Akamai `403 Access Denied`.
+- **The *direct* city-website document URL stays refused.** `_validated_document_url` keeps rejecting
+  a `fortworthtexas.gov` link for a Granicus city; only a viewer-wrapped hop may reach the city's own
+  website (`http.fetch_document_bytes(..., wrapped_hosts=…)`). A provider config must not gain the city
+  site as a source host.
 - **`<customer>.legistar.com`.** No sampled viewer wraps a document there.
+
+## City-website targets widened (2026-12-04)
+
+The 2026-11 decision above said to revisit only if a city-site target proves fetchable. On 2026-12-04
+re-probing Fort Worth showed the host is fetchable, but **only with a non-spoofed UA**:
+
+| Request | Result |
+|---|---|
+| `www.fortworthtexas.gov/.../12-01-2026-legislative-affairs.pdf`, project `USER_AGENT` | `403`, 607-byte Akamai error page |
+| the same PDF, no `User-Agent` / `python-requests/2.32` | `200 application/pdf`, 739,362 bytes |
+| the same PDF, curl's own UA | `200 application/pdf` |
+
+The project's Chrome UA is a browser identity sent from a non-browser client; the city's Akamai rule
+blocks that mismatch, not automated clients as such. The live `AgendaViewer.php` for view 5 clip 6469
+still 302s to `docs.google.com/gview?url=<that city-hosted PDF>`, so the existing unwrap covers the
+shell; only the target host was refused.
+
+Implemented narrowly:
+
+- `security.city_website_hosts(city_website)` returns exactly the city's `city_website` host and its
+  apex (no arbitrary subdomain, unlike `_city_domain_patterns`).
+- `stages._wrapped_document_hosts(city)` passes that list as `wrapped_hosts` to the agenda and
+  minutes document fetches only. It never widens `_document_allowed_hosts`, so a provider source URL
+  still cannot point at the city's own site.
+- `http.fetch_document_bytes` accepts a wrapped target on `wrapped_hosts`, re-validates it with
+  `validate_source_url(allowed_hosts=allowed_hosts + wrapped_hosts)`, and fetches that one hop with
+  `LIBRARY_USER_AGENT` (`requests.utils.default_user_agent()`) instead of `USER_AGENT`. Redirects to
+  the city site from a portal that did not name it stay refused.
+- A `204`/empty `AgendaViewer.php` answer for a clip is still an empty body, not a document; the agenda
+  backoff keeps retrying those, unchanged.
+
+**Swagit agenda documents go through the Worker.** `/videos/{id}/agenda` joins the accepted Worker path
+list (worker `PATH_RE`, `swagit_proxy._PATH_RE`, its README and tests), and `fetch_document_bytes` now
+gets the page through `provider_request.get`, so a Swagit `403` on an agenda URL is retried through the
+authenticated Worker instead of being recorded as an unparseable document.
+
+**Issue bodies list the documents they name.** Consolidated issue bodies gained a `### Documents`
+section with each affected feed's per-uid agenda/minutes URLs, kept in the hidden state block so a later
+run carries them forward. The guidance already said "the documents below"; nothing was below.
 
 **Same-host targets that were stored empty.** Four of the 20 sampled empty Fort Worth agendas wrap a
 `fortworthgov.granicus.com/DocumentViewer.php?file=…pdf` target. The current code unwraps these and
@@ -691,3 +732,63 @@ stored `e3b0…` hash is SHA-256 of an empty body, which is Google's 204 answer 
 unwrapped. So these are most likely assessments from before same-origin unwrapping shipped
 (2026-11-16), still waiting out the agenda backoff of up to 14 days. They need no code change and
 should clear on their next retry. Confirm that in the next feed-health audit.
+
+## PrimeGov documents redirect to their tenant's Azure Blob account (GH#2779, 2026-12-04)
+
+A PrimeGov portal compiles agenda/minutes/packet PDFs on demand, so its document link is a redirect
+to storage, not the document:
+
+| Request | Result |
+|---|---|
+| `https://wacotexas.primegov.com/Public/CompiledDocument?meetingTemplateId=1668&compileOutputType=1` | `302` |
+| `https://pgwest.blob.core.windows.net/wacotexas/Meetings/338/Agenda_…pdf?sv=…` (short-lived SAS) | `200 application/pdf`, 324,766 bytes |
+| the same hop for the Minutes template (1669) | `200 application/pdf`, 2,126,592 bytes |
+| the same hop for the Packet template (1670) | `200 application/pdf`, 25,048,646 bytes |
+
+`onemeeting` has no entry in `PROVIDER_HOST_ALLOWLIST` (it validates `portal_url`, then constrains no
+host), so the redirect allowlist added on 2026-12-04 refused this hop outright: `document redirect to
+https://pgwest.blob.core.windows.net/wacotexas/… is not allowed`. That is a rejection this branch
+introduced, not a provider change.
+
+**Accepted:** `http._primegov_storage_target` allows one hop from `<tenant>.primegov.com` to
+`<account>.blob.core.windows.net` when the blob URL's first path segment is that same tenant. The
+tenant and the account are both read from the URLs (never from a shared list), so a portal can only
+reach its own container: another tenant's container, a look-alike storage suffix, the bare apex and a
+deeper subdomain are refused. `onemeeting` deliberately gains no host allowlist — its `portal_url` is
+a city's own choice, and the redirect is the only provider-derived host.
+
+## What actually cleared GH#2779 (2026-12-04)
+
+Nothing re-assessed those rows, and the document cannot become accepted:
+
+- `https://austintx.new.swagit.com/videos/45598/agenda` `302`s to
+  `https://v2.swagit.com/system/agendas/33459/original/document_…pdf`, which `301`s to
+  `https://swagit-attachments.granicus.com/archive/agendas/…`, which answers `200 application/pdf`
+  with **`content-length: 0`**, `etag: d41d8cd98f00b204e9800998ecf8427e` (MD5 of the empty string)
+  and `x-amz-meta-mtime: 1382080134` (2013-10-18). The publisher's stored agenda is a zero-byte
+  file: re-assessing it reproduced `rejected`/`ocr-probe-failed` (`native=0`, `ocr=0`)
+  byte-for-byte, and that reason never settles. Only a bare `python-requests`/`curl` UA gets a `403` at the first hop; the project
+  UA follows the chain (`fetch_document_bytes` returned `b"", "application/pdf"` on 2026-12-04). No
+  Worker is involved and no `SWAGIT_PROXY_*` secret is needed.
+- The issue closed at `2026-12-04T14:44:19Z` (`stateReason: COMPLETED`) in a `--city austin-tx`
+  audit whose `pull_canonical_state` restored nothing (`.citypods-state` is empty), so
+  `check_agenda_quality` saw no records and `_reconcile_grouped` closed on empty rows. The body's two
+  rows and its `"documents": []` were written by the preceding *Fort Worth* run, which carried
+  Austin's out-of-scope rows forward without evaluating them (a fresh row would carry its URL).
+- An empty 200 body is now recorded as `rejected`/`empty-document` (`native=0`, `ocr=0`, and no
+  OCR probe at all) instead of `ocr-probe-failed`, and `empty-document` is terminal: after three
+  reproductions under the current pipeline version the row settles, so the audit stops listing a
+  publisher's zero-byte upload as work a human can clear. A later upload that serves real bytes
+  changes `document_hash` and starts a fresh assessment. `ocr-probe-failed` stays retryable: a
+  runner failure (a crashed OCR tool) may not reproduce, while zero bytes always do.
+
+**Guarded:** `scripts/audit_feeds._sources_with_record_store` plus `reconcile(close_allowed=…)` — a
+run that restored no record store for the audited feeds prints `SKIP-CLOSE` instead of closing a
+grouped issue or a stale-cohort child, so an empty state directory can no longer read as "every check
+is clean". The pipeline writes `sources/<key>/episodes.json` for every configured feed it processes
+(even an empty archive), so a feed only lacks one between being added and its first pipeline run.
+
+- The Swagit Worker is only consulted after a denial and sends its own UA; it follows one redirect
+to a same-shape path. An upstream 302 to a cross-path attachment CDN (Austin's chain) is therefore
+refused (`502 upstream redirect refused`), not followed: the Worker must stay a narrow proxy, and
+Austin never reaches it under the project UA.

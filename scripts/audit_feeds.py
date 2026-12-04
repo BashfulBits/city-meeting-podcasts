@@ -84,6 +84,10 @@ _DEAD_MEETINGS_URL_STATUSES = frozenset({404, 410, 451})
 # exactly the "chatty" outcome this redesign exists to avoid, just moved from many issues to one
 # overlong issue instead. The hidden state block (below) still tracks every affected feed's
 # first-seen date regardless of the display cap, so nothing is lost across runs.
+# The visible document section has its own cap: a check failing on dozens of feeds would
+# otherwise spend the whole GitHub body budget on source URLs alone, leaving no room for the
+# table and the hidden state block, and createIssue would fail.
+_MAX_DOCUMENTS_CHARS = 8000
 _MAX_ROWS = 60
 # GitHub rejects issue bodies over 65,536 characters; leave headroom under that.
 _MAX_BODY_CHARS = 60000
@@ -740,6 +744,10 @@ class _FeedRow:
     count: int  # number of underlying findings (e.g. episodes) this run
     severity: str
     example: str
+    # Per-uid agenda/minutes document URLs the rows name. The check's guidance says to inspect
+    # "the documents below", so they get their own section instead of being buried (and truncated)
+    # in the example cell (#2779).
+    documents: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -751,6 +759,19 @@ class _FeedContext:
     source_url: str | None = None
     lifecycle_status: str = "active"
     checks_staleness: bool = True
+
+
+_DOCUMENT_URL_RE = re.compile(r"\b(?:source|minutes)=(https?://\S+)")
+
+
+def _document_links(message: str) -> list[str]:
+    """The agenda/minutes document URLs one finding's rows name, in row order."""
+    links = []
+    for match in _DOCUMENT_URL_RE.finditer(message or ""):
+        url = match.group(1).rstrip(",;)")
+        if url not in links:
+            links.append(url)
+    return links
 
 
 def _group_by_check(findings: list[Finding]) -> dict[str, dict[str, _FeedRow]]:
@@ -771,7 +792,15 @@ def _group_by_check(findings: list[Finding]) -> dict[str, dict[str, _FeedRow]]:
             )
             if len(example) > max_example_chars:
                 example = example[: max_example_chars - 1] + "…"
-            rows[slug] = _FeedRow(slug=slug, count=len(fs), severity=severity, example=example)
+            rows[slug] = _FeedRow(
+                slug=slug,
+                count=len(fs),
+                severity=severity,
+                example=example,
+                documents=tuple(
+                    dict.fromkeys(link for f in fs for link in _document_links(f.message))
+                ),
+            )
         result[check] = rows
     return result
 
@@ -822,7 +851,14 @@ def _parse_state_rows(state: dict) -> dict[str, _FeedRow]:
             or not isinstance(example, str)
         ):
             continue
-        rows[slug] = _FeedRow(slug=slug, count=count, severity=severity, example=example)
+        documents = detail.get("documents")
+        rows[slug] = _FeedRow(
+            slug=slug,
+            count=count,
+            severity=severity,
+            example=example,
+            documents=tuple(str(url) for url in documents) if isinstance(documents, list) else (),
+        )
     return rows
 
 
@@ -841,6 +877,7 @@ def _render_state_block(
                 "severity": r.severity,
                 "count": r.count,
                 "example": r.example if example_chars is None else r.example[:example_chars],
+                "documents": list(r.documents),
             }
             for slug, r in sorted(rows.items())
         }
@@ -1156,6 +1193,8 @@ def _render_grouped_body(
     if len(ordered_slugs) > _MAX_ROWS:
         parts.append(f"| _...and {len(ordered_slugs) - _MAX_ROWS} more_ | | | | | |")
 
+    documents = [(slug, rows[slug].documents) for slug in shown if rows[slug].documents]
+
     if check == "stale":
         parts += ["", "### Audit links", ""]
         for slug in shown:
@@ -1184,18 +1223,64 @@ def _render_grouped_body(
     # The visible table is capped at _MAX_ROWS rows, so the last resort (first_seen for only the
     # displayed feeds) is bounded and always fits.
     head = "\n".join(parts)
+    # Document links are as long as the source URLs they name, so they are capped here too:
+    # keeping them in ``head`` would let no size-recovery attempt (which only sheds state
+    # detail) ever make the body fit. The last resort drops them with a count instead.
+    documents_block = _render_documents_block(documents)
     shown_first_seen = {slug: first_seen[slug] for slug in shown if slug in first_seen}
     attempts = (
-        (first_seen, {}),
-        (first_seen, {"example_chars": 120}),
-        (first_seen, {"include_rows": False}),
-        (shown_first_seen, {"include_rows": False}),
+        (first_seen, {}, True),
+        (first_seen, {"example_chars": 120}, True),
+        (first_seen, {"include_rows": False}, True),
+        (shown_first_seen, {"include_rows": False}, True),
+        (shown_first_seen, {"include_rows": False}, False),
     )
-    for seen, kwargs in attempts:
-        body = head + "\n\n" + _render_state_block(check, seen, rows, **kwargs)
+    for seen, kwargs, include_documents in attempts:
+        body = head
+        if include_documents:
+            body += documents_block
+        body += "\n\n" + _render_state_block(check, seen, rows, **kwargs)
         if len(body) <= _MAX_BODY_CHARS:
             break
     return body
+
+
+def _render_documents_block(documents: list, *, budget: int = _MAX_DOCUMENTS_CHARS) -> str:
+    """The ``### Documents`` section, bounded so the issue body can always fit.
+
+    Each feed contributes up to six full source URLs, so a check failing on dozens of feeds
+    would otherwise exceed GitHub's body limit on its own. Feeds the budget cannot carry are
+    omitted with a count, the same way the feed table caps at ``_MAX_ROWS``.
+    """
+    if not documents:
+        return ""
+    parts = ["", "### Documents", ""]
+    omitted = 0
+    used = 0
+    for slug, links in documents:
+        line = f"- `{slug}`: " + ", ".join(f"<{url}>" for url in links[:6])
+        if used + len(line) + 1 > budget:
+            omitted += 1
+            continue
+        parts.append(line)
+        used += len(line) + 1
+    if omitted:
+        parts.append(f"- _...and {omitted} more feed(s) with document links omitted_")
+    return "\n".join(parts)
+
+
+def _sources_with_record_store(state_dir: Path) -> set[str]:
+    """Source keys whose record store this run actually read (review/29, GH#2779).
+
+    A run that restored no canonical state still names the cities it "audited", so this decides
+    whether that run may close an issue on zero rows.
+    """
+    if not state_dir:
+        return set()  # the pull degraded without a directory at all
+    try:
+        return {path.parent.name for path in Path(state_dir).glob("sources/*/episodes.json")}
+    except OSError:
+        return set()
 
 
 def _reconcile_grouped(
@@ -1209,6 +1294,7 @@ def _reconcile_grouped(
     now: datetime,
     on_issue_created: Callable[[str, int], None] | None = None,
     on_new_rows: Callable[[str, int], None] | None = None,
+    close_allowed: bool = True,
 ) -> tuple[int, int, int]:
     """Reconcile the consolidated (one-issue-per-check) model.
 
@@ -1217,6 +1303,9 @@ def _reconcile_grouped(
     more newly affected feed rows. Neither callback fires for cosmetic refreshes or changed
     detail on an existing row. Automated remediation uses both hooks so a fresh finding and a
     later table expansion each get one dispatch, not one dispatch per day the issue stays open.
+
+    ``close_allowed=False`` (no record store was restored) reports ``SKIP-CLOSE`` instead of
+    closing: an issue with zero rows is only "resolved" if the run actually read its records.
 
     Returns ``(created, updated, closed)``."""
     wanted = {
@@ -1267,18 +1356,27 @@ def _reconcile_grouped(
                 )
 
         if not merged_rows:
-            if issue is not None:
-                if dry_run:
-                    print(f"CLOSE   {_grouped_title(check, n_feeds=0, n_cities=0)}")
-                else:
-                    _gh(
-                        "issue",
-                        "close",
-                        str(issue["number"]),
-                        "--comment",
-                        "✅ Resolved — no feed currently fails this check.",
-                    )
-                closed += 1
+            if issue is None:
+                continue
+            if not close_allowed:
+                # No record store was restored, so this run never read this check's records: it
+                # cannot conclude "no feed currently fails this check" (#2779 closed that way).
+                print(
+                    f"SKIP-CLOSE {_grouped_title(check, n_feeds=0, n_cities=0)}: no record "
+                    "store for the audited feeds this run"
+                )
+                continue
+            if dry_run:
+                print(f"CLOSE   {_grouped_title(check, n_feeds=0, n_cities=0)}")
+            else:
+                _gh(
+                    "issue",
+                    "close",
+                    str(issue["number"]),
+                    "--comment",
+                    "✅ Resolved — no feed currently fails this check.",
+                )
+            closed += 1
             continue
 
         n_feeds = len(merged_rows)
@@ -1421,8 +1519,13 @@ def _reconcile_stale_incidents(
     now: datetime,
     github_repo: str | None,
     suppressed_checks: set[str] | None = None,
+    close_allowed: bool = True,
 ) -> tuple[int, int, int]:
-    """Reconcile lifecycle findings as capped cohort parents with native child issues."""
+    """Reconcile lifecycle findings as capped cohort parents with native child issues.
+
+    ``close_allowed=False`` (no record store was restored) reports ``SKIP-CLOSE`` instead of
+    closing a child: these checks read records too, so an empty pull is not a recovery.
+    """
     wanted = _group_lifecycle_incidents(findings)
     suppressed_checks = suppressed_checks or set()
     wanted = {key: row for key, row in wanted.items() if key[0] not in suppressed_checks}
@@ -1456,6 +1559,9 @@ def _reconcile_stale_incidents(
         else:
             disposition_suppresses = context is not None and context.lifecycle_status != "dormant"
         if audit_inconclusive and not disposition_suppresses:
+            continue
+        if not close_allowed:
+            print(f"SKIP-CLOSE {issue.get('title', key)}: no record store for the audited feeds")
             continue
         if dry_run:
             print(f"CLOSE   {issue.get('title', key)}")
@@ -1843,15 +1949,19 @@ def reconcile(
     now: datetime | None = None,
     on_issue_created: Callable[[str, int], None] | None = None,
     on_new_rows: Callable[[str, int], None] | None = None,
+    close_allowed: bool = True,
 ) -> int:
     """Reconcile the current findings against open GitHub issues.
 
     ``city_of`` maps feed slug -> owning city/entity slug (for the consolidated model's
     per-city count and display column); feeds absent from the mapping display under their own
     slug. ``audited_slugs`` restricts which feeds this run may create/update/close rows or
-    issues for (``None`` = every feed was evaluated, e.g. an unscoped run). ``on_issue_created``
-    and ``on_new_rows`` only apply to the consolidated (grouped) model; per-slug and stale-cohort
-    checks have no remediation hook."""
+    issues for (``None`` = every feed was evaluated, e.g. an unscoped run).
+    ``on_issue_created`` and ``on_new_rows`` only apply to the consolidated (grouped) model;
+    per-slug and stale-cohort checks have no remediation hook. ``close_allowed=False`` (the run
+    restored no record store for the audited feeds) keeps grouped and stale-cohort issues open:
+    ``reconcile`` cannot report "no feed currently fails this check" for records it never read.
+    The per-slug checks are live probes, not record checks, so they still close normally."""
     now = now or datetime.now(UTC)
     city_of = city_of or {}
     github_repo = github_repo or os.environ.get("GITHUB_REPOSITORY")
@@ -1873,6 +1983,7 @@ def reconcile(
         # first-seen values. Until that open marker-owned issue is converted/closed, do not
         # create a duplicate native stale cohort. Dormant-resumed incidents can proceed now.
         suppressed_checks={"stale"} if _issue_key("", "stale") in existing else set(),
+        close_allowed=close_allowed,
     )
     c1, u1, cl1 = _reconcile_grouped(
         findings,
@@ -1884,6 +1995,7 @@ def reconcile(
         now=now,
         on_issue_created=on_issue_created,
         on_new_rows=on_new_rows,
+        close_allowed=close_allowed,
     )
     c2, u2, cl2 = _reconcile_per_slug(
         findings,
@@ -2141,6 +2253,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"body coverage: wrote {len(evidence)} source(s) to {path}")
         return 0
     state_dir = pull_canonical_state(site_config, output_dir)
+    # A state pull that restored nothing must not be read as "every check is clean": closing an
+    # issue claims "no feed currently fails this check", which needs the record store it reads.
+    audited_sources = {source_key(city) for city in cities}
+    close_allowed = audited_sources <= _sources_with_record_store(state_dir)
 
     unexpected_evidence_only = bool(args.unexpected_body_evidence and args.dry_run)
     timeline_diagnostics: list[dict] | None = [] if args.timeline_diagnostics else None
@@ -2214,6 +2330,7 @@ def main(argv: list[str] | None = None) -> int:
         now=now,
         on_issue_created=newly_created.__setitem__,
         on_new_rows=newly_affected.__setitem__,
+        close_allowed=close_allowed,
     )
     remedy_issues = {
         issue_number

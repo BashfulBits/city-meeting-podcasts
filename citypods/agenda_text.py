@@ -357,10 +357,13 @@ def is_unpublished_agenda(assessment: dict | None) -> bool:
 # cannot change the answer. Native-text extraction and the OCR probe are both pure functions of the
 # document, so `ambiguous-native-and-ocr` and `corrupted-native-text` reproduce exactly on every
 # retry: what is left is a decision (accept the native layer, widen the OCR budget, or stop
-# trying), not another attempt. `placeholder-or-low-quality-html` is deliberately *not* terminal --
-# it usually means the fetch landed on a viewer shell, which the portal (or our unwrap) can
-# legitimately change between runs (#2779).
-AGENDA_TERMINAL_REASONS = frozenset({"ambiguous-native-and-ocr", "corrupted-native-text"})
+# trying), not another attempt. `empty-document` is byte-for-byte the same too: a publisher's
+# zero-byte upload can never clear an OCR retry (#2779). `placeholder-or-low-quality-html` is
+# deliberately *not* terminal -- it usually means the fetch landed on a viewer shell, which the
+# portal (or our unwrap) can legitimately change between runs (#2779).
+AGENDA_TERMINAL_REASONS = frozenset(
+    {"ambiguous-native-and-ocr", "corrupted-native-text", "empty-document"}
+)
 AGENDA_TERMINAL_ATTEMPTS = 3
 
 
@@ -547,6 +550,22 @@ def assess_agenda_document(
 ) -> tuple[AgendaTextAssessment, list[DocumentLink]]:
     """Assess one fetched agenda candidate and optionally recover suspicious PDFs with OCR."""
     is_pdf = _is_pdf(content_type, source_url, content)
+    if not content.strip():
+        # A 200 with an empty body is the publisher's stored document, not a transient failure:
+        # the same URL returns the same zero bytes and OCR can only fail on them again, so the
+        # verdict settles as `empty-document` instead of the retryable `ocr-probe-failed` (#2779).
+        return (
+            AgendaTextAssessment(
+                "",
+                source_url,
+                "pdf" if is_pdf else "html",
+                "none",
+                "rejected",
+                "unknown",
+                "empty-document",
+            ),
+            [],
+        )
     native, discovered = extract_document(content, content_type=content_type, source_url=source_url)
     page_count = _pdf_page_count(content) if is_pdf else 0
     native = native[:AGENDA_TEXT_MAX_CHARS]

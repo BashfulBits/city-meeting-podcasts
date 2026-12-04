@@ -533,10 +533,11 @@ class TestPreflightMediaSize:
 
 
 class _DocResponse:
-    def __init__(self, url, body, content_type="text/html"):
+    def __init__(self, url, body, content_type="text/html", status_code=200):
         self.url = url
         self.content = body
         self.headers = {"Content-Type": content_type}
+        self.status_code = status_code
         self.closed = False
 
     def raise_for_status(self):
@@ -550,10 +551,178 @@ class _DocSession:
     def __init__(self, responses):
         self.responses = responses
         self.requested = []
+        self.headers_sent = []
 
-    def get(self, url, timeout=None):
+    def get(self, url, timeout=None, headers=None, allow_redirects=None, hooks=None):
         self.requested.append(url)
+        self.headers_sent.append(dict(headers or {}))
         return self.responses[url]
+
+
+def test_a_document_redirect_off_the_allowlist_is_refused():
+    """CodeRabbit on #2779: requests follows redirects inside the session, where the adapter
+    checks SSRF targets but never the caller's provider allowlist, so an approved document URL
+    could redirect to any other public host and hand back that host's bytes."""
+    from citypods.http import _document_redirect_hook
+    from citypods.security import SecurityError
+
+    start = "https://fortworthgov.granicus.com/AgendaViewer.php?view_id=9&clip_id=4717"
+    hook = _document_redirect_hook(
+        start,
+        allowed_hosts=("*.granicus.com",),
+        wrapped_hosts=("www.fortworthtexas.gov", "fortworthtexas.gov"),
+    )
+
+    def redirect(location):
+        return SimpleNamespace(url=start, headers={"Location": location})
+
+    for allowed in (
+        "/DocumentViewer.php?file=a.pdf",
+        "https://archive-video.granicus.com/x.pdf",
+        "https://www.fortworthtexas.gov/files/a.pdf",
+        "https://docs.google.com/gview?url=https%3A%2F%2Fx.example%2Fa.pdf",
+    ):
+        assert hook(redirect(allowed)) is not None
+
+    with pytest.raises(SecurityError):
+        hook(redirect("https://evil.example/x.pdf"))
+
+
+# Real cross-host document redirect chains, measured live 2026-12-04:
+#   Austin (Swagit): /videos/45598/agenda -> 302 v2.swagit.com -> 301
+#     swagit-attachments.granicus.com -> 200 application/pdf, 0 bytes.
+#   Waco (PrimeGov): /Public/CompiledDocument?meetingTemplateId=1668 -> 302
+#     pgwest.blob.core.windows.net/wacotexas/... -> 200 application/pdf, 324,766 bytes.
+_AUSTIN_AGENDA = "https://austintx.new.swagit.com/videos/45598/agenda"
+_AUSTIN_V2_PDF = (
+    "https://v2.swagit.com/system/agendas/33459/original/"
+    "document_CA64D73F-9341-747E-D82990B92A54D949.pdf"
+)
+_AUSTIN_ATTACHMENT_PDF = (
+    "https://swagit-attachments.granicus.com/archive/agendas/33459/original/"
+    "document_CA64D73F-9341-747E-D82990B92A54D949.pdf"
+)
+_WACO_DOCUMENT = (
+    "https://wacotexas.primegov.com/Public/CompiledDocument"
+    "?meetingTemplateId=1668&compileOutputType=1"
+)
+_WACO_BLOB_PDF = (
+    "https://pgwest.blob.core.windows.net/wacotexas/Meetings/338/"
+    "Agenda_20251231085749867.pdf?sv=2017-04-17&sr=b&sig=abc&sp=r"
+)
+
+
+def test_a_swagit_agenda_redirect_chain_keeps_its_two_granicus_owned_hops():
+    """#2779: Austin's agenda URL is not a `403` for the project UA — it 302s to
+    `v2.swagit.com` and that 301s to the Granicus-owned attachment CDN, so both hops of a
+    legitimate chain must stay reachable (measured live 2026-12-04)."""
+    from citypods.http import _document_redirect_hook
+    from citypods.security import SecurityError, allowed_hosts_for_city
+
+    allowed = allowed_hosts_for_city("swagit", "https://www.austintexas.gov")
+    assert allowed == ("*.swagit.com", "*.granicus.com")
+    for base, location in (
+        (_AUSTIN_AGENDA, _AUSTIN_V2_PDF),
+        (_AUSTIN_V2_PDF, _AUSTIN_ATTACHMENT_PDF),
+    ):
+        hook = _document_redirect_hook(base, allowed_hosts=allowed, wrapped_hosts=())
+        redirect = SimpleNamespace(url=base, headers={"Location": location})
+        assert hook(redirect) is not None
+
+    hook = _document_redirect_hook(_AUSTIN_AGENDA, allowed_hosts=allowed, wrapped_hosts=())
+    for refused in (
+        "https://evil.example/x.pdf",
+        # look-alike hosts that only *end* with the allowlisted label
+        "https://v2.swagit.com.evil.example/x.pdf",
+        "https://swagit-attachments.granicus.com.evil.example/x.pdf",
+    ):
+        with pytest.raises(SecurityError):
+            hook(SimpleNamespace(url=_AUSTIN_AGENDA, headers={"Location": refused}))
+
+
+def test_a_primegov_portal_may_redirect_to_its_own_tenants_storage():
+    """#2779: Waco's PrimeGov compiled-document URL 302s to the storage account holding
+    that tenant's PDFs (`onemeeting` has no host allowlist of its own), so the requested
+    tenant's container must be reachable without widening anything else."""
+    from citypods.http import _document_redirect_hook
+    from citypods.security import SecurityError, allowed_hosts_for_city, city_website_hosts
+
+    allowed = allowed_hosts_for_city("onemeeting", "https://www.waco-texas.com")
+    wrapped = city_website_hosts("https://www.waco-texas.com")
+    assert allowed is None  # this provider constrains its source URL, not the redirect
+    hook = _document_redirect_hook(_WACO_DOCUMENT, allowed_hosts=allowed, wrapped_hosts=wrapped)
+    assert hook(SimpleNamespace(url=_WACO_DOCUMENT, headers={"Location": _WACO_BLOB_PDF}))
+
+    for refused in (
+        # another tenant's container on the same shared storage account
+        "https://pgwest.blob.core.windows.net/traviscotx/Meetings/1/Agenda.pdf",
+        # a look-alike storage suffix or a sub-path that is not the tenant container
+        "https://pgwest.blob.core.windows.net.evil.example/wacotexas/a.pdf",
+        "https://pgwest.blob.core.windows.net/wacotexas.evil.example/a.pdf",
+        "https://pgwest.blob.core.windows.net/other/wacotexas/a.pdf",
+    ):
+        with pytest.raises(SecurityError):
+            hook(SimpleNamespace(url=_WACO_DOCUMENT, headers={"Location": refused}))
+
+    for portal in (
+        # a look-alike portal, the bare apex, and a deeper subdomain (two labels)
+        "https://evilprimegov.com/Public/CompiledDocument?meetingTemplateId=1",
+        "https://primegov.com/Public/CompiledDocument?meetingTemplateId=1",
+        "https://a.b.primegov.com/Public/CompiledDocument?meetingTemplateId=1",
+    ):
+        lookalike = _document_redirect_hook(portal, allowed_hosts=None, wrapped_hosts=())
+        with pytest.raises(SecurityError):
+            lookalike(SimpleNamespace(url=portal, headers={"Location": _WACO_BLOB_PDF}))
+
+
+def test_a_viewer_denial_is_unwrapped_before_a_worker_attempt(monkeypatch):
+    """CodeRabbit on #2779: a Google viewer page can answer 403 while the PDF it wraps is
+    fine, so the unwrap must run before a denial is handed to the provider Worker fallback."""
+    from citypods.http import fetch_document_bytes
+
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
+    monkeypatch.delenv("SWAGIT_PROXY_BASE_URL", raising=False)
+    monkeypatch.setattr("citypods.provider_request.validate_source_url", lambda *a, **k: None)
+    monkeypatch.setattr("citypods.granicus_proxy.validate_source_url", lambda *a, **k: None)
+
+    start = "https://city.granicus.com/AgendaViewer.php?view_id=1&clip_id=9"
+    inner = "https://city.granicus.com/DocumentViewer.php?file=a.pdf&view=1"
+    wrapped = (
+        "https://docs.google.com/gview?url="
+        + requests.utils.quote(inner, safe="")
+        + "&embedded=true"
+    )
+    session = _DocSession(
+        {
+            start: _DocResponse(wrapped, b"<html>shell</html>", status_code=403),
+            inner: _DocResponse(inner, b"%PDF-1.7 real", "application/pdf"),
+        }
+    )
+    assert fetch_document_bytes(session, start) == (b"%PDF-1.7 real", "application/pdf")
+    assert session.requested == [start, inner]  # no Worker attempt for a viewer shell
+
+
+def test_a_swagit_agenda_url_denied_directly_gets_exactly_one_worker_attempt(monkeypatch):
+    """#2779: an agenda URL that Swagit 403s must be retried through the Worker exactly once, and
+    the retried document must come back as the real agenda text instead of the 403 body."""
+    from citypods.http import fetch_document_bytes
+
+    monkeypatch.setenv("SWAGIT_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("SWAGIT_PROXY_TOKEN", "secret")
+    monkeypatch.setattr("citypods.provider_request.validate_source_url", lambda *a, **k: None)
+    monkeypatch.setattr("citypods.swagit_proxy.validate_source_url", lambda *a, **k: None)
+
+    start = "https://austintx.new.swagit.com/videos/45598/agenda"
+    worker = "https://worker.example/v1/swagit/austintx.new.swagit.com/videos/45598/agenda"
+    session = _DocSession(
+        {
+            start: _DocResponse(start, b"Forbidden", status_code=403),
+            worker: _DocResponse(worker, b"%PDF-1.7 recovered", "application/pdf"),
+        }
+    )
+    assert fetch_document_bytes(session, start) == (b"%PDF-1.7 recovered", "application/pdf")
+    assert session.requested == [start, worker]  # exactly one direct try plus one Worker retry
 
 
 def test_fetch_document_bytes_unwraps_a_same_origin_google_viewer_redirect():
@@ -589,6 +758,11 @@ _FW_LEGISTAR_PDF = (
     "https://fortworthgov.legistar1.com/fortworthgov/meetings/2022/2/"
     "1221_A_CITY_COUNCIL_22-02-22_Meeting_Agenda.pdf"
 )
+_FW_WEBSITE_PDF = (
+    "https://www.fortworthtexas.gov/files/assets/public/v/1/city-secretary/documents/"
+    "calendar/2026-agendas/committees/liac-leg-amp-intergovernmental/"
+    "12-01-2026-legislative-affairs.pdf"
+)
 
 
 def test_fetch_document_bytes_unwraps_a_viewer_redirect_to_the_customers_legistar_file_host():
@@ -603,6 +777,64 @@ def test_fetch_document_bytes_unwraps_a_viewer_redirect_to_the_customers_legista
     )
     assert fetch_document_bytes(session, _FW_VIEWER) == (b"%PDF-1.7 fw", "application/pdf")
     assert session.requested == [_FW_VIEWER, _FW_LEGISTAR_PDF]
+
+
+def test_a_grouped_viewer_unwraps_the_pdf_the_city_hosts_on_its_own_website():
+    """#2779: Fort Worth's AgendaViewer wraps a PDF on www.fortworthtexas.gov, which 403s the
+    browser UA but serves the plain library UA."""
+    from citypods.http import LIBRARY_USER_AGENT, fetch_document_bytes
+
+    session = _DocSession(
+        {
+            _FW_VIEWER: _DocResponse(_gview(_FW_WEBSITE_PDF), b"<html>shell</html>"),
+            _FW_WEBSITE_PDF: _DocResponse(_FW_WEBSITE_PDF, b"%PDF-1.7 fw-site", "application/pdf"),
+        }
+    )
+    content, content_type = fetch_document_bytes(
+        session,
+        _FW_VIEWER,
+        allowed_hosts=("*.granicus.com",),
+        wrapped_hosts=("www.fortworthtexas.gov", "fortworthtexas.gov"),
+    )
+    assert (content, content_type) == (b"%PDF-1.7 fw-site", "application/pdf")
+    assert session.headers_sent[-1] == {"User-Agent": LIBRARY_USER_AGENT}
+
+
+def test_a_grouped_viewer_still_refuses_a_city_it_was_not_told_about():
+    """Without ``wrapped_hosts`` the city website is not a viewer target (review/29)."""
+    from citypods.http import fetch_document_bytes
+
+    session = _DocSession({_FW_VIEWER: _DocResponse(_gview(_FW_WEBSITE_PDF), b"shell")})
+    assert fetch_document_bytes(session, _FW_VIEWER)[0] == b"shell"
+    assert session.requested == [_FW_VIEWER]
+
+
+def test_the_unwrapped_city_hop_refuses_a_redirect_off_the_allowlist(monkeypatch):
+    """The inner (wrapped) fetch follows redirects inside the session too, so it applies the
+    same allowlist check as the first request instead of returning another host's bytes."""
+    from citypods.http import fetch_document_bytes
+    from citypods.security import SecurityError
+
+    monkeypatch.setattr("citypods.http.validate_source_url", lambda *args, **kwargs: None)
+    outer = _DocResponse(_gview(_FW_WEBSITE_PDF), b"<html>shell</html>")
+    inner = _DocResponse(_FW_WEBSITE_PDF, b"%PDF-1.7 evil", "application/pdf")
+    inner.headers["Location"] = "https://evil.example/fw.pdf"
+
+    class Session(_DocSession):
+        def get(self, url, timeout=None, headers=None, allow_redirects=None, hooks=None):
+            self.requested.append(url)
+            self.headers_sent.append(dict(headers or {}))
+            response = outer if url != _FW_WEBSITE_PDF else inner
+            hook = (hooks or {}).get("response")
+            return hook(response) if hook is not None else response
+
+    with pytest.raises(SecurityError):
+        fetch_document_bytes(
+            Session({}),
+            _FW_VIEWER,
+            allowed_hosts=("*.granicus.com",),
+            wrapped_hosts=("www.fortworthtexas.gov", "fortworthtexas.gov"),
+        )
 
 
 @pytest.mark.parametrize(

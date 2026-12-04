@@ -52,6 +52,117 @@ def _finding(slug="testcity", check="drift", sev=WARN, msg="something is wrong")
     return Finding(slug, check, sev, msg)
 
 
+def test_grouped_body_lists_the_document_urls_each_row_names():
+    """#2779: guidance says "the documents below", so the per-uid links get their own section."""
+    linked = (
+        "1 roster(s) parsed nobody; uid=abc, date=2026-01-01, minutes="
+        "https://citya.granicus.com/MinutesViewer.php?view_id=1&clip_id=2"
+    )
+    findings = [
+        _finding(slug="cityA", check="roster-quality", msg=linked),
+        _finding(
+            slug="cityA",
+            check="roster-quality",
+            msg=linked.replace("clip_id=2", "clip_id=3").replace("uid=abc", "uid=def"),
+        ),
+    ]
+    rows = _group_by_check(findings)["roster-quality"]
+    assert rows["cityA"].documents == (
+        "https://citya.granicus.com/MinutesViewer.php?view_id=1&clip_id=2",
+        "https://citya.granicus.com/MinutesViewer.php?view_id=1&clip_id=3",
+    )
+    body = _render_grouped_body(
+        "roster-quality",
+        rows=rows,
+        first_seen={"cityA": _NOW.isoformat()},
+        city_of={},
+        feed_context=None,
+        severity=WARN,
+        now=_NOW,
+    )
+    assert "### Documents" in body
+    assert "- `cityA`: <https://citya.granicus.com/MinutesViewer.php?view_id=1&clip_id=2>" in body
+
+
+def test_a_huge_document_section_is_capped_and_the_body_still_fits():
+    """CodeRabbit on #2779: 60 feeds naming long document URLs each would exceed GitHub's
+    body limit from the document section alone, which no state-shedding attempt can fix."""
+    long_url = "https://citya.example/files/" + "a" * 260 + ".pdf"
+    other = long_url.replace("citya", "cityb")
+    rows = {
+        f"city{i:02d}": _FeedRow(
+            slug=f"city{i:02d}",
+            count=1,
+            severity=WARN,
+            example="ex",
+            documents=(long_url, other, long_url.replace("a.pdf", "b.pdf")),
+        )
+        for i in range(_mod._MAX_ROWS)
+    }
+    body = _render_grouped_body(
+        "agenda-quality",
+        rows=rows,
+        first_seen={slug: _NOW.isoformat() for slug in rows},
+        city_of={},
+        feed_context=None,
+        severity=WARN,
+        now=_NOW,
+    )
+    assert len(body) <= _mod._MAX_BODY_CHARS
+    assert "### Documents" in body
+    assert "more feed(s) with document links omitted" in body
+    # The body still fits and the state block still round-trips, so a later run keeps its
+    # first-seen timestamps even after dropping row detail.
+
+
+def test_a_small_document_section_keeps_every_link():
+    """Bound only when needed: a complete body that fits keeps all its links."""
+    rows = {
+        "cityA": _FeedRow(
+            slug="cityA",
+            count=1,
+            severity=WARN,
+            example="ex",
+            documents=("https://citya.example/agenda.pdf",),
+        )
+    }
+    body = _render_grouped_body(
+        "agenda-quality",
+        rows=rows,
+        first_seen={"cityA": _NOW.isoformat()},
+        city_of={},
+        feed_context=None,
+        severity=WARN,
+        now=_NOW,
+    )
+    assert "- `cityA`: <https://citya.example/agenda.pdf>" in body
+    assert "document links omitted" not in body
+
+
+def test_a_rendered_body_carries_its_document_links_into_the_state_block():
+    """A later run carries the links forward, so the section does not vanish after a day."""
+    rows = {
+        "cityA": _FeedRow(
+            slug="cityA",
+            count=1,
+            severity=WARN,
+            example="ex",
+            documents=("https://citya.example/agenda.pdf",),
+        )
+    }
+    body = _render_grouped_body(
+        "agenda-quality",
+        rows=rows,
+        first_seen={"cityA": _NOW.isoformat()},
+        city_of={},
+        feed_context=None,
+        severity=WARN,
+        now=_NOW,
+    )
+    recovered = _parse_state_rows(_parse_state(body))
+    assert recovered["cityA"].documents == ("https://citya.example/agenda.pdf",)
+
+
 def _grouped_issue(
     check: str,
     *,
@@ -1111,6 +1222,44 @@ def test_reconcile_grouped_closes_when_no_feeds_remain():
     assert "20" in close_calls[0]
 
 
+def test_reconcile_grouped_does_not_close_when_the_run_had_no_record_store():
+    """#2779 closed with "✅ Resolved — no feed currently fails this check" from a `--city`
+    run whose canonical state pull restored nothing, so it never read the agenda records
+    whose rows the issue still listed. Closing needs the record store the check reads."""
+    rows = {"cityA": _FeedRow(slug="cityA", count=1, severity=WARN, example="x")}
+    first_seen = {"cityA": _NOW.isoformat()}
+    existing = _grouped_issue("drift", number=40, first_seen=first_seen, rows=rows, now=_NOW)
+    calls = _run_reconcile([], existing, now=_NOW, audited_slugs={"cityA"}, close_allowed=False)
+    assert not calls, "a run that read no records must not claim the check is resolved"
+
+
+def test_stale_child_is_not_closed_when_the_run_had_no_record_store():
+    """Stale-cohort checks read records too, so an empty pull cannot report a recovery (#2779)."""
+    parent = _stale_parent()
+    child = _stale_child()
+    catalog = _stale_catalog(parent, [child])
+    with mock.patch.object(_mod, "_gh") as gh:
+        _mod._reconcile_stale_incidents(
+            [],
+            dry_run=False,
+            audited_slugs=None,
+            feed_context=None,
+            catalog=catalog,
+            now=_NOW,
+            github_repo="test/repo",
+            close_allowed=False,
+        )
+    assert not [call for call in gh.call_args_list if "close" in call.args]
+    assert (child["check"], child["slug"]) in catalog.open_children
+
+
+def test_sources_with_record_store_lists_only_sources_that_were_written(tmp_path):
+    (tmp_path / "sources" / "austin").mkdir(parents=True)
+    (tmp_path / "sources" / "austin" / "episodes.json").write_text('{"episodes": {}}')
+    (tmp_path / "sources" / "never-fetched").mkdir(parents=True)
+    assert _mod._sources_with_record_store(tmp_path) == {"austin"}
+
+
 def test_reconcile_grouped_does_not_close_when_only_some_feeds_clear():
     rows = {
         "cityA": _FeedRow(slug="cityA", count=1, severity=WARN, example="x"),
@@ -1330,6 +1479,17 @@ def test_reconcile_per_slug_scoped_run_does_not_touch_other_city_issue():
 # ---------------------------------------------------------------------------
 
 
+def _fake_city(slug, city_entity=None):
+    """A stand-in `City` with the fields `main()`/`source_key()` read."""
+    return types.SimpleNamespace(
+        slug=slug,
+        city_entity=city_entity,
+        source_id=None,
+        provider="granicus",
+        source={"feed_url": f"https://{slug}.granicus.com/ViewPublisherRSS.php?view_id=1"},
+    )
+
+
 def test_main_pulls_canonical_state_before_auditing(monkeypatch):
     """``main()`` must pull the bucket's canonical state before running checks (not rely solely
     on whatever ``actions/cache/restore`` happened to land on) — otherwise the timeline-integrity
@@ -1352,10 +1512,7 @@ def test_main_pulls_canonical_state_before_auditing(monkeypatch):
 
 
 def test_main_builds_city_of_from_city_entity(monkeypatch, tmp_path):
-    cities = [
-        types.SimpleNamespace(slug="feedA", city_entity="cityA"),
-        types.SimpleNamespace(slug="feedB", city_entity=None),
-    ]
+    cities = [_fake_city("feedA", city_entity="cityA"), _fake_city("feedB")]
     captured: dict = {}
 
     monkeypatch.setattr(_mod, "load_site_config", lambda *_a, **_k: {"defaults": {}})
@@ -1373,6 +1530,35 @@ def test_main_builds_city_of_from_city_entity(monkeypatch, tmp_path):
     _mod.main(["--dry-run"])
 
     assert captured["city_of"] == {"feedA": "cityA", "feedB": "feedB"}
+
+
+def test_main_allows_closing_only_when_the_record_store_was_restored(monkeypatch, tmp_path):
+    """#2779: the run that closed `agenda-quality` restored no canonical state, so it read no
+    records at all and still reported "no feed currently fails this check"."""
+    cities = [_fake_city("feedA", city_entity="cityA")]
+    captured: dict = {}
+
+    monkeypatch.setattr(_mod, "load_site_config", lambda *_a, **_k: {"defaults": {}})
+    monkeypatch.setattr(_mod, "load_city_configs", lambda *_a, **_k: cities)
+    monkeypatch.setattr(_mod, "pull_canonical_state", lambda *_a, **_k: tmp_path)
+    monkeypatch.setattr(_mod, "audit_all", lambda *_a, **_k: [])
+    monkeypatch.setattr(_mod, "_ensure_labels", lambda: None)
+
+    def _fake_reconcile(_findings, **kwargs):
+        captured.update(kwargs)
+        return 0
+
+    monkeypatch.setattr(_mod, "reconcile", _fake_reconcile)
+
+    _mod.main(["--dry-run"])
+    assert captured["close_allowed"] is False  # an empty state dir is not "all clear"
+
+    store = tmp_path / "sources" / _mod.source_key(cities[0])
+    store.mkdir(parents=True)
+    (store / "episodes.json").write_text('{"episodes": {}}')
+
+    _mod.main(["--dry-run"])
+    assert captured["close_allowed"] is True
 
 
 def test_pull_canonical_state_degrades_gracefully_when_bucket_unavailable(monkeypatch, tmp_path):
