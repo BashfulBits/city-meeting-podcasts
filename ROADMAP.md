@@ -58,6 +58,10 @@ TIF defaults to a city aggregate. Remedy/onboarding remain outside route leagues
 
 ## Recently shipped (summary)
 
+- **Karpo Cloud Run batch staging ([#2974](https://github.com/BashfulBits/city-meeting-podcasts/pull/2974)):**
+  9B and 12B have default-off, budget-fenced batch routes and paginated result settlement.
+  Smoke and larger-envelope qualification remain open; no recurring admission is enabled.
+
 - **Video slide chapter images (#26, GH#2707):** a new `slides` lane finds static presentation
   slides in meeting video and publishes them as timed Podcasting 2.0 chapter images. On by
   default for every city; feed-only, no audio re-encode. See

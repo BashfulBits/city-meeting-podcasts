@@ -1,5 +1,9 @@
 # review/59 — Deferred Decision API batches on Cloud Run
 
+**Staging implementation shipped in [PR #2974](https://github.com/BashfulBits/city-meeting-podcasts/pull/2974).**
+This breakout is the point-in-time implementation record; qualification and recurring admission remain
+open and are tracked in [review/11](11-technical-design-roadmap.md).
+
 **Maturity: L3 · 2026-12-03 · [Karpo staging and failover](#karpo-cloud-run-staging-and-failover-l3-2026-12-03).**
 The original L2 qualification pilot is preserved below. This is a follow-up to
 [review/49](49-judge-consensus-admission.md) and
