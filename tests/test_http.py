@@ -553,10 +553,39 @@ class _DocSession:
         self.requested = []
         self.headers_sent = []
 
-    def get(self, url, timeout=None, headers=None, allow_redirects=None):
+    def get(self, url, timeout=None, headers=None, allow_redirects=None, hooks=None):
         self.requested.append(url)
         self.headers_sent.append(dict(headers or {}))
         return self.responses[url]
+
+
+def test_a_document_redirect_off_the_allowlist_is_refused():
+    """CodeRabbit on #2779: requests follows redirects inside the session, where the adapter
+    checks SSRF targets but never the caller's provider allowlist, so an approved document URL
+    could redirect to any other public host and hand back that host's bytes."""
+    from citypods.http import _document_redirect_hook
+    from citypods.security import SecurityError
+
+    start = "https://fortworthgov.granicus.com/AgendaViewer.php?view_id=9&clip_id=4717"
+    hook = _document_redirect_hook(
+        start,
+        allowed_hosts=("*.granicus.com",),
+        wrapped_hosts=("www.fortworthtexas.gov", "fortworthtexas.gov"),
+    )
+
+    def redirect(location):
+        return SimpleNamespace(url=start, headers={"Location": location})
+
+    for allowed in (
+        "/DocumentViewer.php?file=a.pdf",
+        "https://archive-video.granicus.com/x.pdf",
+        "https://www.fortworthtexas.gov/files/a.pdf",
+        "https://docs.google.com/gview?url=https%3A%2F%2Fx.example%2Fa.pdf",
+    ):
+        assert hook(redirect(allowed)) is not None
+
+    with pytest.raises(SecurityError):
+        hook(redirect("https://evil.example/x.pdf"))
 
 
 def test_a_viewer_denial_is_unwrapped_before_a_worker_attempt(monkeypatch):
@@ -642,6 +671,11 @@ _FW_LEGISTAR_PDF = (
     "https://fortworthgov.legistar1.com/fortworthgov/meetings/2022/2/"
     "1221_A_CITY_COUNCIL_22-02-22_Meeting_Agenda.pdf"
 )
+_FW_WEBSITE_PDF = (
+    "https://www.fortworthtexas.gov/files/assets/public/v/1/city-secretary/documents/"
+    "calendar/2026-agendas/committees/liac-leg-amp-intergovernmental/"
+    "12-01-2026-legislative-affairs.pdf"
+)
 
 
 def test_fetch_document_bytes_unwraps_a_viewer_redirect_to_the_customers_legistar_file_host():
@@ -686,13 +720,6 @@ def test_a_grouped_viewer_still_refuses_a_city_it_was_not_told_about():
     session = _DocSession({_FW_VIEWER: _DocResponse(_gview(_FW_WEBSITE_PDF), b"shell")})
     assert fetch_document_bytes(session, _FW_VIEWER)[0] == b"shell"
     assert session.requested == [_FW_VIEWER]
-
-
-_FW_WEBSITE_PDF = (
-    "https://www.fortworthtexas.gov/files/assets/public/v/1/city-secretary/documents/"
-    "calendar/2026-agendas/committees/liac-leg-amp-intergovernmental/"
-    "12-01-2026-legislative-affairs.pdf"
-)
 
 
 @pytest.mark.parametrize(

@@ -21,7 +21,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from fnmatch import fnmatch
-from urllib.parse import parse_qs, urlsplit
+from functools import partial
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -401,13 +402,22 @@ def fetch_document_bytes(
         # an error page depending on its mood, and none of that says anything about the document.
         return _viewer_target(url, getattr(resp, "url", None), wrapped_hosts=wrapped)
 
+    # A redirect is validated against the caller's allowlist before ``requests`` follows it: the
+    # guarded adapter only checks SSRF targets, so an approved URL could otherwise redirect to
+    # another public host and hand back that host's bytes.
+    hooks = {
+        "response": _document_redirect_hook(url, allowed_hosts=allowed_hosts, wrapped_hosts=wrapped)
+    }
+    hooked_get = partial(session.get, hooks=hooks)
     # Unwrap a viewer shell before treating a denied status as a denial, so a valid PDF behind a
     # 403 viewer page is still recovered. Only a document fetch that was denied outright (a
     # Swagit agenda URL) goes to its Workers, exactly once, through the shared provider policy.
     try:
-        response = session.get(url, timeout=timeout, allow_redirects=True)
+        response = hooked_get(url, timeout=timeout, allow_redirects=True)
     except requests.RequestException:
-        response = provider_get(session, url, timeout=timeout, allow_redirects=True)
+        response = provider_get(
+            session, url, timeout=timeout, allow_redirects=True, direct_get=hooked_get
+        )
     else:
         if _target(response) is None and response.status_code in WORKER_FALLBACK_STATUSES:
             cached = response
@@ -486,6 +496,45 @@ def _viewer_target(
 
 def _host_matches(host: str, patterns: Iterable[str]) -> bool:
     return any(fnmatch(host, str(pattern).lower()) for pattern in patterns)
+
+
+def _document_redirect_hook(
+    requested_url: str,
+    *,
+    allowed_hosts: Iterable[str] | None,
+    wrapped_hosts: Iterable[str],
+):
+    """A ``requests`` response hook that refuses a redirect outside the document allowlist.
+
+    ``requests`` follows redirects inside the session, where ``GuardedHTTPAdapter`` validates each
+    hop's SSRF target but cannot see the caller's provider allowlist, so an approved document URL
+    could redirect to any other public host and hand back that host's bytes. Each redirect is
+    checked here before it is sent: provider hosts, the city's own website and the Google viewer
+    hop stay reachable, and the viewer's wrapped document is still validated against the same
+    allowlist before it is fetched.
+    """
+    allowed = tuple(allowed_hosts or ())
+    wrapped = tuple(wrapped_hosts)
+    requested_host = (urlsplit(requested_url).hostname or "").lower()
+    paired = _paired_document_host(requested_host)
+
+    def _guard(response: requests.Response, **_kwargs) -> requests.Response:
+        location = response.headers.get("Location")
+        if not location:
+            return response
+        base = getattr(response, "url", None) or requested_url
+        target = urljoin(base, location)
+        parts = urlsplit(target)
+        host = (parts.hostname or "").lower()
+        if host == (urlsplit(base).hostname or "").lower():
+            return response  # a same-host redirect never leaves the document's origin
+        if host == "docs.google.com" and parts.path == "/gview":
+            return response  # the viewer hop; its wrapped document is checked above
+        if host == paired or _host_matches(host, allowed) or _host_matches(host, wrapped):
+            return response
+        raise SecurityError(f"document redirect to {_redact_url(target)} is not allowed")
+
+    return _guard
 
 
 _GRANICUS_SUFFIX = ".granicus.com"
