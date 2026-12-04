@@ -3110,10 +3110,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
 
       let newlyInsertedCount = 0;
       let newlyAdmittedWriteUnits = 0;
-      const batchStatsDeltas = {};
+      const batchStatsDeltas = Object.create(null);
       const batchDelta = (model, key, amount) => {
         if (!model) return;
-        const delta = batchStatsDeltas[model] ||= {};
+        const delta = batchStatsDeltas[model] ||= Object.create(null);
         delta[key] = (delta[key] || 0) + amount;
       };
 
@@ -5245,7 +5245,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const inFlight = [];
       const found = new Set();
       let cancelledQueued = 0;
-      const batchStatsDeltas = {};
+      const batchStatsDeltas = Object.create(null);
       for (const chunk of this._chunks(jobIds)) {
         const placeholders = chunk.map(() => "?").join(",");
         const rows = [...sql.exec(
