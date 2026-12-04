@@ -144,6 +144,16 @@ _DEFAULT_ADOPT_HEADROOM = 50
 # Internal workers are deadline-bounded, not claim-count-bounded. Keep their lease-probe budget
 # independent of the unlimited transcription count so an idle run cannot scan the entire backlog.
 _DEFAULT_INTERNAL_MAX_SCAN = 256
+# Internal workers spend the claim budget on *acquired* claims only. A cheap lease refusal --
+# terminal ``done``/``failed`` at the current recipe, or a still-held lease -- is telemetry, not
+# work, and retiring the budget on one means a window dense with terminal leases leaves the run
+# unable to claim anything at all: on 2026-12-03 all three transcribe workers logged
+# `scan budget exhausted: attempted=256 candidates=8813 claimed=0 skipped=256` and exited after ~4
+# minutes of a 290-minute admission window. Refusals keep a bounded allowance instead of becoming
+# free, because review/r2-class-b-usage-audit-2026-10-18.md's R2B-01 finding is that unbounded
+# refusal probing (one Class-B GET each) is a real cost. The factor is relative to the claim budget
+# so a smaller configured ``max_scan`` scales the read envelope down with it.
+_INTERNAL_SKIP_ALLOWANCE_FACTOR = 4
 
 # GH#1019: successful transcript commits are coalesced into a bounded batch instead of one
 # push_records_merged() fetch+merge+put of the whole source episodes.json per episode. A batch
@@ -948,6 +958,16 @@ class ExternalTranscribeWorker:
             return self.config.max_scan
         return max(0, self.config.max_claims + _DEFAULT_ADOPT_HEADROOM)
 
+    def _skip_limit(self) -> int | None:
+        """Probe allowance for refusals that does *not* consume the scan budget.
+
+        ``None`` (this base class's behavior, i.e. every external worker) keeps R2B-01's accounting:
+        an attempt spends one unit whether or not it acquires the lease, so a stale or terminal
+        head cannot walk the queue. ``InternalTranscribeWorker`` returns a bounded allowance so a
+        dense refusal block cannot retire a deadline-bounded run's ability to claim anything.
+        """
+        return None
+
     def _run_claim_loop(
         self,
         candidates: list[WorkItem],
@@ -964,20 +984,41 @@ class ExternalTranscribeWorker:
         if max_worked is not None and max_worked <= 0:
             return summary, settled_claims
         scan_cap = self._scan_limit()
+        skip_cap = self._skip_limit()
         for item in ordered:
             if should_stop is not None and should_stop():
                 break
             if max_worked is not None and worked >= max_worked:
                 break
             if summary.scanned >= scan_cap:
+                if skip_cap is None:
+                    # External accounting: the budget is spent by attempts, so say attempts.
+                    print(
+                        f"[{self.config.backend}-worker] scan budget exhausted: "
+                        f"attempted={summary.scanned} candidates={len(candidates)} "
+                        f"claimed={summary.claimed} skipped={summary.skipped}",
+                        flush=True,
+                    )
+                else:
+                    # Internal accounting: the budget is spent by acquired claims only.
+                    print(
+                        f"[{self.config.backend}-worker] claim budget exhausted: "
+                        f"claimed={summary.scanned} limit={scan_cap} "
+                        f"candidates={len(candidates)} refused={summary.skipped}",
+                        flush=True,
+                    )
+                break
+            if skip_cap is not None and summary.skipped >= skip_cap:
                 print(
-                    f"[{self.config.backend}-worker] scan budget exhausted: "
-                    f"attempted={summary.scanned} candidates={len(candidates)} "
-                    f"claimed={summary.claimed} skipped={summary.skipped}",
+                    f"[{self.config.backend}-worker] refusal allowance exhausted: "
+                    f"refused={summary.skipped} limit={skip_cap} "
+                    f"candidates={len(candidates)} claimed={summary.claimed}",
                     flush=True,
                 )
                 break
-            summary.scanned += 1
+            if skip_cap is None:
+                # External accounting: the attempt itself spends the probe, refusal or not.
+                summary.scanned += 1
             claim_owner = f"{self.config.owner}:{summary.claimed}"
             held = work_leases.claim(
                 self.storage,
@@ -991,6 +1032,10 @@ class ExternalTranscribeWorker:
             if held is None:
                 summary.skipped += 1
                 continue
+            if skip_cap is not None:
+                # Internal accounting: only an acquired claim spends the claim budget (external
+                # workers already charged the attempt to it above).
+                summary.scanned += 1
             summary.claimed += 1
             metadata = self._telemetry_metadata(item)
             estimated_runtime_seconds = self._estimate_runtime_seconds(
@@ -2033,6 +2078,18 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
         if self.config.max_scan is not None:
             return self.config.max_scan
         return _DEFAULT_INTERNAL_MAX_SCAN
+
+    def _skip_limit(self) -> int | None:
+        # Refusals get their own ceiling instead of retiring this worker's claim budget, so a
+        # dense terminal-lease block cannot end a deadline-bounded run with zero claims. Scaling
+        # with ``_scan_limit()`` keeps the R2 read envelope tied to the configured budget (and
+        # preserves 0 as the documented no-probe setting) rather than fixing it at a constant.
+        # ``_ordered``'s rotation stride stays window-sized, so a worker that keeps going past its
+        # own window re-reads up to the allowance's worth of the next slots' candidates. That is
+        # deliberate: coverage only improves, and the duplicate reads are already inside the bound
+        # above. Making the stride match the full allowance instead would change the documented
+        # adjacent-window coverage contract for every internal worker.
+        return _INTERNAL_SKIP_ALLOWANCE_FACTOR * self._scan_limit()
 
     def _ordered(self, items: list[WorkItem]) -> list[WorkItem]:
         # Consecutive Actions runs advance one full scan window. Slots take adjacent windows,

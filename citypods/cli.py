@@ -342,6 +342,12 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     rwl.add_argument("--write", action="store_true", help="actually requeue failed leases")
+    rwl.add_argument(
+        "--source-key",
+        action="append",
+        default=None,
+        help="limit recovery to this source key (repeatable; default is every source)",
+    )
     rwl.add_argument("--site-config", default="config/site_config.yml")
     rwl.add_argument("--config-dir", default="config")
     rwl.add_argument("--output-dir", default="docs")
@@ -1100,6 +1106,7 @@ def _compute_requeue_failed_work_leases(args) -> int:
             recovery_state_dir,
             storage,
             work_class=args.work_class,
+            source_keys=args.source_key,
             dry_run=not args.write,
         )
     summary.update({"work_class": args.work_class, "dry_run": not args.write})

@@ -789,6 +789,38 @@ class TestReconcile:
         assert (state_dir / "sentinel").read_text() == "untouched"
         assert not (state_dir / "work.json").exists()
 
+    def test_requeue_can_be_scoped_to_named_sources(self, tmp_path):
+        """A large failed population is reopened in stages, not all at once (R2B-02)."""
+        from citypods.compute.external_worker import _lease_pipeline_version
+        from citypods.ops import work_leases as wl
+
+        bucket = _MemBucket()
+        save_manifest(
+            tmp_path,
+            [
+                WorkItem(source_key="s1", episode_uid="u1", work_class="transcript-asr"),
+                WorkItem(source_key="s2", episode_uid="u2", work_class="transcript-asr"),
+            ],
+        )
+        for source, uid in (("s1", "u1"), ("s2", "u2")):
+            lease = wl.WorkLease(
+                source_key=source,
+                uid=uid,
+                state="failed",
+                pipeline_version=_lease_pipeline_version("transcript-asr"),
+            )
+            bucket.put_cas(wl.lease_key(source, uid), wl._serialize(lease), "application/json")
+
+        summary = requeue_failed_work_leases(
+            tmp_path, bucket, work_class="transcript-asr", source_keys=["s2"]
+        )
+
+        assert summary == {"scanned": 1, "requeued": 1, "skipped": 0, "conflicts": 0}
+        kept, _ = wl.read_lease(bucket, "s1", "u1")
+        reopened, _ = wl.read_lease(bucket, "s2", "u2")
+        assert kept.state == "failed"  # out of scope, untouched
+        assert reopened.state == "queued"
+
     def test_empty_manifest_is_noop(self, tmp_path):
         assert reconcile_compute(tmp_path, storage=None, now=NOW) == {
             "reaped": 0,
