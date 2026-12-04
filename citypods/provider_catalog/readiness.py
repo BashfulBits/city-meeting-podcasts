@@ -109,8 +109,7 @@ def candidate_readiness(candidate) -> Readiness:
             return Readiness(
                 ACTION,
                 "Limits not tested: below the quality bar, so it is not measured automatically.",
-                "Tick `ignore`, or `add` if you want it anyway; `/apply` says what evidence is "
-                "missing.",
+                "Tick `ignore` to dismiss it, or run manual discovery if you still want it.",
             )
         note = getattr(candidate, "measure_note", None)
         if note == CATALOG_MISSING_NOTE:
@@ -160,8 +159,8 @@ def candidate_readiness(candidate) -> Readiness:
         return Readiness(
             WAITING,
             f"Input cap tested: {_tokens(admitted)} tokens{speed}. Output limit not tested yet.",
-            "Tick `add` now. The next daily run measures the output limit; then comment "
-            "`/apply` again (a deferral never loses your tick).",
+            "Nothing to do yet. The next daily run measures the output limit; checkboxes appear "
+            "once it is ready.",
             admitted,
         )
 
@@ -200,11 +199,19 @@ def candidate_readiness(candidate) -> Readiness:
             "Tick `ignore` unless you expect the provider to speed up.",
         )
     if reason in _NOT_MEASURED:
+        if reason == "below_automatic_quality_floor":
+            step = (
+                "Tick `ignore` to dismiss it (automatic discovery skips models at or below "
+                "the quality bar)."
+            )
+        else:
+            step = (
+                "Tick `ignore` to dismiss it, or run manual discovery if you want to re-measure it."
+            )
         return Readiness(
             ACTION,
             "Limits not tested: the daily run does not measure this model automatically.",
-            "Tick `ignore`, or `add` if you want it anyway; `/apply` says what evidence is "
-            "missing.",
+            step,
         )
     if retrying and (discovery.get("retryable") is True or reason == "discovery_stopped_safely"):
         return Readiness(
@@ -223,4 +230,17 @@ def candidate_readiness(candidate) -> Readiness:
         WAITING,
         "Input limit not tested yet.",
         "Nothing to do. The next daily run measures found candidates.",
+    )
+
+
+def needs_another_test(candidate) -> bool:
+    """True when automatic retries exhausted without an input cap and `add` queues a retry."""
+    from citypods.provider_catalog.apply import _verified_input_cap
+
+    discovery = candidate.discovery
+    return bool(
+        isinstance(discovery, Mapping)
+        and discovery.get("retryable") is True
+        and not _verified_input_cap(discovery)
+        and candidate_readiness(candidate).state == ACTION
     )

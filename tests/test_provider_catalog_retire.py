@@ -614,3 +614,16 @@ def test_retirement_probes_only_routes_the_issue_flags_as_retired(tmp_path, monk
     state["last_full"]["anomalies"] = []
     plan = commands.prepare_retirements("main")
     assert seen == [{"old"}] and not plan.removed_routes
+
+    # When no issue is open, prepare_retirements reads flagged routes from restore_latest_state.
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(commands, "find_issue", lambda: None)
+    monkeypatch.setattr(
+        "citypods.provider_catalog.state_store.restore_latest_state",
+        lambda **_kw: (
+            {"last_full": {"anomalies": [{"route_id": "old", "verdict": "retired"}]}},
+            "ok",
+        ),
+    )
+    commands.prepare_retirements("main")
+    assert seen == [{"old"}, {"old"}]

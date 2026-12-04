@@ -18,7 +18,12 @@ from citypods.provider_catalog.apply import (
     proposal_body,
 )
 from citypods.provider_catalog.evidence import RouteEvidence, candidate_digest
-from citypods.provider_catalog.issue import MARKER, _discovery_attempt_diagnostics, render_body
+from citypods.provider_catalog.issue import (
+    MARKER,
+    _discovery_attempt_diagnostics,
+    decision_choices,
+    render_body,
+)
 from citypods.provider_catalog.reconcile import Anomaly, Candidate, Report
 from scripts.provider_catalog_commands import process_event, publish
 
@@ -458,8 +463,9 @@ def test_add_on_a_model_whose_automatic_tests_ran_out_queues_one_more_test():
     still_trying = Report(
         candidates=[replace(CANDIDATE, discovery={**discovery, "auto_attempts": 1})]
     )
-    [decision] = parse_decisions(selected, still_trying)
-    assert decision.action == "add"
+    assert decision_choices(still_trying) == ()
+    with pytest.raises(ValueError, match="unknown or duplicate"):
+        parse_decisions(selected, still_trying)
 
 
 def test_the_issue_shows_tested_caps_not_discovery_diagnostics():
@@ -490,7 +496,15 @@ def test_edited_discovery_preview_cannot_inject_issue_markup():
 
 
 def test_discovery_retry_choice_cannot_be_forged_without_retryable_evidence():
-    report = Report(candidates=[replace(CANDIDATE, discovery={"retryable": False})])
+    ready = {
+        **DISCOVERY,
+        "retryable": False,
+        "axes": [
+            *DISCOVERY["axes"],
+            {"axis": "output", "admitted": 4096, "count_basis": "output", "control": "output:v2"},
+        ],
+    }
+    report = Report(candidates=[replace(CANDIDATE, discovery=ready)])
     body = render_body(report, run_date=TODAY.isoformat()).replace(
         "- [ ] `host/creator/new`: add",
         "- [x] `host/creator/new`: test again",
@@ -679,7 +693,7 @@ def test_human_branch_is_never_replaced():
 
 
 def test_tampered_digest_cannot_supply_an_apply_selection():
-    report = Report(candidates=[replace(CANDIDATE, evidence_digest="forged")])
+    report = Report(candidates=[replace(CANDIDATE, evidence_digest="forged", discovery=DISCOVERY)])
     body = render_body(report, run_date=TODAY.isoformat()).replace(
         "- [ ] `host/creator/new`: add", "- [x] `host/creator/new`: add"
     )
@@ -1221,8 +1235,8 @@ def test_due_only_merge_keeps_current_candidate_without_duplicate_choice():
 
     from citypods.provider_catalog.reconcile import _merge_into_last_full
 
-    previous = replace(CANDIDATE, discovery={"retryable": True, "reason": "partial"})
-    current = replace(CANDIDATE, discovery={"retryable": False, "reason": "complete"})
+    previous = replace(CANDIDATE, discovery={**DISCOVERY, "retryable": True, "reason": "partial"})
+    current = replace(CANDIDATE, discovery={**DISCOVERY, "retryable": False, "reason": "complete"})
     report = Report(candidates=[current])
 
     _merge_into_last_full(report, {"candidates": [asdict(previous)]}, set())
@@ -1424,7 +1438,8 @@ def test_readiness_states_tell_the_maintainer_what_happens_next():
     proof = replace(PROOF, output_context_limit=None)
     waiting = candidate_readiness(replace(CANDIDATE, evidence=proof.to_dict(), discovery=DISCOVERY))
     assert waiting.state == WAITING and waiting.input_cap == 12000 and waiting.output_cap is None
-    assert "/apply" in waiting.next_step
+    assert "checkboxes appear once it is ready" in waiting.next_step
+    assert "/apply" not in waiting.next_step
 
     ready = candidate_readiness(
         replace(CANDIDATE, evidence=proof.to_dict(), discovery=_finished_output_axis())
@@ -1504,7 +1519,9 @@ def test_candidates_automatic_discovery_skips_need_a_decision_not_a_wait(reason)
     from citypods.provider_catalog.readiness import ACTION, candidate_readiness
 
     stub = {"axes": [], "retryable": False, "reason": reason}
-    assert candidate_readiness(replace(CANDIDATE, discovery=stub)).state == ACTION
+    candidate = replace(CANDIDATE, discovery=stub)
+    assert candidate_readiness(candidate).state == ACTION
+    assert decision_choices(Report(candidates=[candidate])) == ("`host/creator/new`: ignore",)
 
 
 def test_publication_failure_does_not_claim_the_checks_failed():

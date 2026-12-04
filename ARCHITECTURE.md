@@ -416,9 +416,11 @@ free routes whose AA score exceeds GPT-OSS-120B, under the v2 provider pause
 and bounded session/run budgets described above. It does not probe configured routes for recurring
 maintenance or publish cap changes automatically.
 
-Results go to one rolling issue (proven candidates with Artificial Analysis scores and lane
-checkboxes, unacknowledged anomalies, collapsed observations) that closes when nothing is
-actionable. Quality uses the paginated `/api/v2/language/models/free` endpoint with the existing
+Results go to an open decision issue (ready/needs-you candidates with Artificial Analysis scores
+and actionable checkboxes, measuring candidates in an informational section without checkboxes, and
+unacknowledged anomalies requiring human action) that closes when nothing is actionable and rotates
+to a fresh issue after 14 days or 20 comments; closed issues are never reopened, and complete
+run-to-run state hands off via `provider-catalog-state-<run_id>` workflow artifacts. Quality uses the paginated `/api/v2/language/models/free` endpoint with the existing
 `ARTIFICIAL_ANALYSIS_API_KEY`; creator names are normalized to publisher identities. A failed page
 leaves the whole run unscored rather than exposing a partial catalog. The weekly endpoint-contract
 workflow separately exercises this client and requires usable reference-model scores; missing

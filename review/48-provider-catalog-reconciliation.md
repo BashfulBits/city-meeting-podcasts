@@ -140,11 +140,14 @@ publisher-alias table — no per-model aliases: AA may prefix the creator; `-it`
 only a slug exactly one creator has. An exact slug always wins, and a normalized match is used only
 when it is unique, so ambiguity stays unscored. Unscored models get research links.
 
-**R5 Low noise.** One rolling issue lists only actionable items: proven candidates and
-unacknowledged anomalies on configured routes. Each anomaly shows the lanes that use the route and
-what else still serves each of them (or that the lane would stall). A free route that became paid
-(`not_entitled`) gets a **remove route / keep as a paid route** checkbox, never an automatic PR. Everything else is in a collapsed Observations
-block. The issue closes when nothing is actionable and reopens (same issue) when something is.
+**R5 Low noise.** Open catalog issues list only actionable items: ready or needs-you candidates,
+paid/method-invalid configured routes, rate/context offers, and anomalies that stall a lane or need
+manual fixes. Each anomaly shows the lanes that use the route and what else still serves each of
+them (or that the lane would stall). A free route that became paid (`not_entitled`) gets a
+`remove` / `ignore` checkbox, never an automatic PR. Candidates still in `testing` appear in an
+informational Measuring block with no checkboxes. An issue closes when nothing is actionable (or
+rotates to a new issue after 14 days or 20 comments) and is never reopened; run-to-run state hands
+off through the reconcile workflow's state artifact. Everything else stays in workflow logs.
 
 **R6 Bounded, useful probing.** At most 3 candidate canaries per provider per run: never-tried
 first, then retries of inconclusive ones, best-scored first within each. Only definitive verdicts
@@ -3775,3 +3778,26 @@ After the merge, the 5 added routes stayed listed (carried from the last full ru
   route on the stored JSON check when that is `proven` and at most `STORED_PROOF_MAX_DAYS` (28, the
   canary memory window) old; the route's `structured_output_verified_on` keeps the stored date and
   the PR notes the reliance.
+
+## Addendum 2026-12-03: actionable checkboxes only, rotated issues, and artifact handoff
+
+Evidence: issue #2554 stayed open for ~6 weeks (54 comments). Two `not_entitled` BeatAPI routes
+removed in PR #2818 (`9810ff3a`) kept re-appearing with `[x] ...: remove` because `fulfilled_choices`
+checked only `keep_paid` (`free: false` + acknowledged) and never checked `route is None`. Meanwhile,
+`testing` candidates (like `inkling-2-small` awaiting output measurement) received `add`/`ignore`
+checkboxes and prompted early `/apply` comments that always deferred.
+
+- **Actionable checkboxes only.** `decision_choices` offers no checkboxes for `testing` (`WAITING`)
+  candidates; they render in an informational **Measuring (no action needed yet)** section and keep
+  their `last_full` entries for `measurement_plan` without keeping an issue open. Non-retryable
+  `ACTION` candidates offer `ignore` only; `READY` and exhausted-retry (`test_again`) candidates
+  offer `add` and `ignore`.
+- **Fulfillment for removed routes.** `fulfilled_choices` marks both `remove` and `ignore` fulfilled
+  once a `not_entitled` route is absent from `config/provider_limits.yml`.
+- **Issue rotation & state handoff (deviates from single-issue R5).** `find_issue` queries open
+  issues only and `sync_issue` never reopens closed issues. An open issue closes once nothing
+  actionable remains, or rotates to a fresh issue (carrying any still-pending ticks) once it is older
+  than 14 days or has more than 20 comments. `state_store.encode_full_state` and
+  `restore_latest_state` persist complete run state (`state_version: 2`, compact + bulk keys) in
+  `provider-catalog-state-<run_id>` artifacts on `main`, with a one-time fallback to closed issue
+  state when upgrading from pre-v2 bulk-only artifacts.

@@ -216,13 +216,33 @@ def _cand(provider, model, **kw):
 
 
 def test_decisions_are_grouped_per_model_and_every_row_is_still_machine_readable():
+    # `CANDIDATE` with ready discovery gets add/ignore checkboxes under ## Decisions.
+    ready_discovery = {
+        "axes": [
+            {"axis": "input", "admitted": 12_000, "count_basis": "input", "control": "input:v2"},
+            {"axis": "output", "admitted": 4_096, "count_basis": "output", "control": "output:v2"},
+        ],
+        "input_characterization": {
+            "admitted_input": 12_000,
+            "generated_output": 200,
+            "count_basis": "input",
+            "control": "input:v2",
+            "identity": "id",
+            "parser_version": "p1",
+            "fixture_version": "discovery-v1",
+            "evidence_digest": "a" * 64,
+        },
+    }
     report = Report(
         candidates=[
             _cand(
-                "kilo", "x/new:free", facts={"summary": "A *fine* model", "expires": "2026-11-30"}
+                "kilo",
+                "x/new:free",
+                discovery=ready_discovery,
+                facts={"summary": "A *fine* model", "expires": "2026-11-30"},
             ),
-            _cand("openrouter", "x/new:free"),
-            _cand("nvidia", "y/other"),
+            _cand("openrouter", "x/new:free", discovery=ready_discovery),
+            _cand("nvidia", "y/other", discovery=ready_discovery),
         ],
         quality_error="Artificial Analysis HTTP 401",
     )
@@ -242,6 +262,112 @@ def test_decisions_are_grouped_per_model_and_every_row_is_still_machine_readable
     )
     [decision] = parse_decisions(ticked, report)
     assert decision.action == "ignore" and decision.key == "kilo/x/new:free"
+
+
+def test_testing_candidates_render_without_checkboxes_and_keep_last_full():
+    waiting = _cand(
+        "nvidia",
+        "thinkingmachines/inkling-2-small",
+        discovery={
+            "axes": [
+                {"axis": "input", "admitted": 1_000_000, "count_basis": "input", "control": "v2"}
+            ],
+            "input_characterization": {
+                "admitted_input": 1_000_000,
+                "generated_output": 200,
+                "count_basis": "input",
+                "control": "v2",
+                "identity": "id",
+                "parser_version": "p1",
+                "fixture_version": "discovery-v1",
+                "evidence_digest": "a" * 64,
+            },
+        },
+    )
+    report = Report(candidates=[waiting])
+    assert decision_choices(report) == ()
+    assert not report.actionable
+    body = render_body(report, run_date="2026-12-03")
+    assert "**Measuring (no action needed yet)**" in body
+    assert "**`nvidia/thinkingmachines/inkling-2-small`**" not in body
+    assert "**`thinkingmachines/inkling-2-small`**" in body
+    assert "<!-- citypods-review-decisions:start -->" not in body
+    assert "- [ ]" not in body
+
+
+def test_full_state_handoff_restores_latest_v2_artifact_and_ignores_legacy():
+    from datetime import UTC, datetime
+
+    from citypods.provider_catalog.state_store import (
+        ARTIFACT_PREFIX,
+        STATE_FILE,
+        encode_full_state,
+        restore_latest_state,
+    )
+
+    state = {
+        "last_full": {"candidates": [{"provider": "nvidia", "model": "inkling-2-small"}]},
+        "route_checks": {"r1": "2026-12-03"},
+        "catalogs": {"nvidia": {}},
+    }
+    raw = encode_full_state(state)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr(STATE_FILE, raw)
+    archive_bytes = buf.getvalue()
+
+    def api(path):
+        if path == "repos/o/r":
+            return {"default_branch": "main"}
+        if "workflows/provider-catalog-reconcile.yml/runs" in path:
+            return {
+                "workflow_runs": [
+                    {
+                        "id": 99,
+                        "path": ".github/workflows/provider-catalog-reconcile.yml",
+                        "head_branch": "main",
+                        "event": "schedule",
+                        "head_repository": {"full_name": "o/r"},
+                        "created_at": "2026-12-03T10:00:00Z",
+                    }
+                ]
+            }
+        if path.endswith("/artifacts?per_page=100"):
+            return {
+                "artifacts": [
+                    {
+                        "id": 7,
+                        "name": f"{ARTIFACT_PREFIX}99",
+                        "size_in_bytes": len(raw),
+                        "expired": False,
+                    }
+                ]
+            }
+        raise AssertionError(path)
+
+    restored, note = restore_latest_state(
+        repository="o/r",
+        now=datetime(2026, 12, 3, 12, 0, tzinfo=UTC),
+        api=api,
+        download=lambda _p: archive_bytes,
+    )
+    assert restored is not None and restored["route_checks"] == {"r1": "2026-12-03"}
+    assert restored["catalogs"] == {"nvidia": {}}
+    assert "99" in note
+
+    # Pre-v2 bulk-only artifact triggers legacy fallback (returns None).
+    legacy_buf = io.BytesIO()
+    legacy_raw = encode_bulk({"catalogs": {"nvidia": {}}})
+    with zipfile.ZipFile(legacy_buf, "w") as archive:
+        archive.writestr(STATE_FILE, legacy_raw)
+    legacy_bytes = legacy_buf.getvalue()
+    fallback, fallback_note = restore_latest_state(
+        repository="o/r",
+        now=datetime(2026, 12, 3, 12, 0, tzinfo=UTC),
+        api=api,
+        download=lambda _p: legacy_bytes,
+    )
+    assert fallback is None and "predates full-state handoff" in fallback_note
 
 
 def test_every_anomaly_says_what_happens_next():

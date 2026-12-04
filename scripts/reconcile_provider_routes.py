@@ -622,18 +622,35 @@ def main(argv: list[str] | None = None) -> int:
 
     today = datetime.now(UTC).date()
     existing = find_issue() if args.sync_issues else None
-    previous_state = decode_state((existing or {}).get("body") or "")
-    if previous_state.get("bulk_ref") and os.environ.get("GITHUB_REPOSITORY"):
+    previous_state: dict[str, Any] = {}
+    if args.sync_issues and os.environ.get("GITHUB_REPOSITORY"):
         from citypods.provider_catalog.evidence import _gh_download, _gh_json
-        from citypods.provider_catalog.state_store import restore_bulk
+        from citypods.provider_catalog.state_store import restore_latest_state
 
-        previous_state, note = restore_bulk(
-            previous_state,
+        loaded, note = restore_latest_state(
             repository=os.environ["GITHUB_REPOSITORY"],
+            now=datetime.now(UTC),
             api=_gh_json,
             download=_gh_download,
         )
         print(f"state: {note}")
+        if loaded is not None:
+            previous_state = loaded
+    if not previous_state and args.sync_issues:
+        # One-time migration or local fallback: read state from open (or legacy closed) issue.
+        seed_issue = existing or find_issue(include_closed=True)
+        previous_state = decode_state((seed_issue or {}).get("body") or "")
+        if previous_state.get("bulk_ref") and os.environ.get("GITHUB_REPOSITORY"):
+            from citypods.provider_catalog.evidence import _gh_download, _gh_json
+            from citypods.provider_catalog.state_store import restore_bulk
+
+            previous_state, note = restore_bulk(
+                previous_state,
+                repository=os.environ["GITHUB_REPOSITORY"],
+                api=_gh_json,
+                download=_gh_download,
+            )
+            print(f"state: {note}")
     rate_run_id = ""
     early = set()
     if args.rate_evidence:
@@ -1012,11 +1029,16 @@ def main(argv: list[str] | None = None) -> int:
         )
         report.state["last_full"]["observations"] = list(report.observations)
     if args.state_artifact and os.environ.get("GITHUB_RUN_ID"):
-        from citypods.provider_catalog.state_store import bulk_ref, encode_bulk, split_bulk
+        import hashlib
 
-        bulk = split_bulk(report.state)[1]
-        args.state_artifact.write_bytes(encode_bulk(bulk))
-        report.state["bulk_ref"] = bulk_ref(bulk, os.environ["GITHUB_RUN_ID"])
+        from citypods.provider_catalog.state_store import encode_full_state
+
+        full_bytes = encode_full_state(report.state)
+        args.state_artifact.write_bytes(full_bytes)
+        report.state["bulk_ref"] = {
+            "run_id": str(os.environ["GITHUB_RUN_ID"]),
+            "sha256": hashlib.sha256(full_bytes).hexdigest(),
+        }
     print(
         f"reconciliation: {len(report.candidates)} candidate(s), "
         f"{len(report.anomalies)} anomaly(ies), {len(report.observations)} observation(s)"
