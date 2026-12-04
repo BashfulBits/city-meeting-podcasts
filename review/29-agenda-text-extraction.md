@@ -766,8 +766,8 @@ Nothing re-assessed those rows, and the document cannot become accepted:
   `https://swagit-attachments.granicus.com/archive/agendas/…`, which answers `200 application/pdf`
   with **`content-length: 0`**, `etag: d41d8cd98f00b204e9800998ecf8427e` (MD5 of the empty string)
   and `x-amz-meta-mtime: 1382080134` (2013-10-18). The publisher's stored agenda is a zero-byte
-  file, so a re-assessment reproduces `rejected`/`ocr-probe-failed` (`native=0`, `ocr=0`)
-  byte-for-byte. Only a bare `python-requests`/`curl` UA gets a `403` at the first hop; the project
+  file: re-assessing it reproduced `rejected`/`ocr-probe-failed` (`native=0`, `ocr=0`)
+  byte-for-byte, and that reason never settles. Only a bare `python-requests`/`curl` UA gets a `403` at the first hop; the project
   UA follows the chain (`fetch_document_bytes` returned `b"", "application/pdf"` on 2026-12-04). No
   Worker is involved and no `SWAGIT_PROXY_*` secret is needed.
 - The issue closed at `2026-12-04T14:44:19Z` (`stateReason: COMPLETED`) in a `--city austin-tx`
@@ -775,9 +775,12 @@ Nothing re-assessed those rows, and the document cannot become accepted:
   `check_agenda_quality` saw no records and `_reconcile_grouped` closed on empty rows. The body's two
   rows and its `"documents": []` were written by the preceding *Fort Worth* run, which carried
   Austin's out-of-scope rows forward without evaluating them (a fresh row would carry its URL).
-- `ocr-probe-failed` is deliberately not terminal, so the row re-files as soon as an audit has the
-  record store again: it is a publisher-side empty upload for review/29 to settle, not a transient
-  failure that a retry clears.
+- An empty 200 body is now recorded as `rejected`/`empty-document` (`native=0`, `ocr=0`, and no
+  OCR probe at all) instead of `ocr-probe-failed`, and `empty-document` is terminal: after three
+  reproductions under the current pipeline version the row settles, so the audit stops listing a
+  publisher's zero-byte upload as work a human can clear. A later upload that serves real bytes
+  changes `document_hash` and starts a fresh assessment. `ocr-probe-failed` stays retryable: a
+  runner failure (a crashed OCR tool) may not reproduce, while zero bytes always do.
 
 **Guarded:** `scripts/audit_feeds._sources_with_record_store` plus `reconcile(close_allowed=…)` — a
 run that restored no record store for the audited feeds prints `SKIP-CLOSE` instead of closing, so an

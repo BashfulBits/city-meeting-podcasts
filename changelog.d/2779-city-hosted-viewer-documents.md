@@ -16,6 +16,11 @@
   the redirect allowlist now accepts that one hop for the requested tenant's container
   only (verified live 2026-12-04), so Waco's agenda, minutes and packet PDFs are not
   newly refused.
+- **A zero-byte agenda settles instead of re-probing forever (#2779).** Austin's stored agenda
+  answers `200 application/pdf` with zero bytes; that is now `rejected`/`empty-document` (and the
+  OCR probe is skipped) rather than the retryable `ocr-probe-failed`, so the row settles once it
+  reproduces under the current pipeline version. A later upload with real bytes changes the
+  `document_hash` and starts a fresh assessment (review/29).
 - **An audit run without a record store no longer closes issues (#2779).** A state pull that
   restored nothing left the `--city` audit reading no records, and it closed `agenda-quality` with
   "no feed currently fails this check" while those rows were still listed; it now prints

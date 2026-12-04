@@ -1270,13 +1270,10 @@ def _render_documents_block(documents: list, *, budget: int = _MAX_DOCUMENTS_CHA
 
 
 def _sources_with_record_store(state_dir: Path) -> set[str]:
-    """Source keys whose record store exists on disk, so this run actually read them.
+    """Source keys whose record store this run actually read (review/29, GH#2779).
 
-    A run that restored no canonical state (no bucket credentials, an unreachable bucket) still
-    names the cities it "audited", so without this it reports "no feed currently fails this
-    check" for every check and closes issues whose rows it never read — #2779 closed exactly
-    that way while its agenda rows were still listed (`pull_canonical_state` degraded to an
-    empty local copy, and the scoped run had no records to evaluate).
+    A run that restored no canonical state still names the cities it "audited", so this decides
+    whether that run may close an issue on zero rows.
     """
     if not state_dir:
         return set()  # the pull degraded without a directory at all
