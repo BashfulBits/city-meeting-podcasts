@@ -87,6 +87,7 @@ def test_route_max_lanes_match_the_job_builders_that_set_the_flag():
     flagged = {
         "chapter-agenda": ROOT / "citypods/chapter_jobs.py",
         "chapter-locator": ROOT / "citypods/chapter_jobs.py",
+        "chapter-titles": ROOT / "citypods/provider_chapter_titles.py",
         "r6-moments": ROOT / "citypods/stages.py",
         "topic-tags:tagger": ROOT / "citypods/tags.py",
     }
@@ -131,6 +132,52 @@ def test_reservation_advice_checks_token_quota_and_route_eligibility_before_chan
     assert "route eligibility" in over["suggestion"]
     assert "output-counting token quota" in under["suggestion"]
     assert "route_max" in under["suggestion"]
+
+
+def test_a_deadline_abort_is_a_failure_and_names_the_route_timeout():
+    """GH#2975: a call aborted at the 720 s deadline must not look like a missing signal."""
+    routes = {"glm": {**ROUTES["glm"], "response_timeout_seconds": 720}}
+    report, [finding] = mon.build_report(
+        [_row("glm", "provider_response_timeout", 8)], routes, LANES
+    )
+    assert finding["failure_class"] == "provider_response_timeout"
+    assert finding["lanes"] == ["r6-moments", "tournament:tag"]
+    assert "`response_timeout_seconds` 720" in finding["suggestion"]
+    assert "requeued" in finding["suggestion"]
+    # The class is fetched from the Worker: a filter without it never sees these rows.
+    assert "provider_response_timeout" in mon.THRESHOLDS
+    assert "provider_response_timeout" in report
+
+
+def test_one_deadline_abort_is_enough_to_report():
+    # Each abort held a route slot for the whole deadline, so a single one is worth naming.
+    _report, [finding] = mon.build_report(
+        [_row("glm", "provider_response_timeout", 1)], ROUTES, LANES
+    )
+    assert finding["count"] == 1
+
+
+def test_slow_calls_report_how_many_returned_no_usage():
+    # 8 of 644 calls took >= 600 s and returned no usage: the aborts at the 720 s deadline.
+    [slow] = mon.usage_findings(
+        [
+            _usage(
+                calls=644,
+                measured_calls=636,
+                slow_calls=8,
+                max_duration_ms=720_000,
+            )
+        ]
+    )
+    assert slow["kind"] == "slow_calls"
+    assert "8 of 644 calls returned no usage" in slow["detail"]
+    assert "provider_response_timeout" in slow["suggestion"]
+
+
+def test_a_slow_call_that_returned_usage_is_not_called_an_abort():
+    [slow] = mon.usage_findings([_usage(calls=40, slow_calls=4, max_duration_ms=700_000)])
+    assert "0 of 40 calls returned no usage" in slow["detail"]
+    assert "provider_response_timeout" not in slow["suggestion"]
 
 
 def test_a_route_without_a_token_quota_cannot_act_on_its_reservation():
