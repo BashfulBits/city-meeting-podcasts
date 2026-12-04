@@ -27,7 +27,8 @@ from citypods.security import validate_source_url
 
 _WORKER_PATH_PREFIX = "/v1/swagit/"
 _PATH_RE = re.compile(
-    r"^(?:views/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)?|videos/[1-9][0-9]*(?:/(?:download|transcript))?)$"
+    r"^(?:views/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)?"
+    r"|videos/[1-9][0-9]*(?:/(?:agenda|download|transcript))?)$"
 )
 _PAGE_RE = re.compile(r"^[1-9][0-9]{0,3}$")  # bounded 1..9999, mirrors MAX_ARCHIVE_PAGES
 

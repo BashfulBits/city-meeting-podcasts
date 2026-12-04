@@ -117,6 +117,7 @@ def test_portal_is_preferred_and_noise_is_removed():
         content = (
             b"<nav>noise</nav><main>Official agenda text for council</main><script>bad</script>"
         )
+        status_code = 200
 
         def raise_for_status(self):
             return None
@@ -125,7 +126,7 @@ def test_portal_is_preferred_and_noise_is_removed():
         def __init__(self):
             self.urls = []
 
-        def get(self, url, timeout):
+        def get(self, url, timeout, **kwargs):
             self.urls.append(url)
             return Response()
 

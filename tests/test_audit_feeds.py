@@ -52,6 +52,62 @@ def _finding(slug="testcity", check="drift", sev=WARN, msg="something is wrong")
     return Finding(slug, check, sev, msg)
 
 
+def test_grouped_body_lists_the_document_urls_each_row_names():
+    """#2779: guidance says "the documents below", so the per-uid links get their own section."""
+    linked = (
+        "1 roster(s) parsed nobody; uid=abc, date=2026-01-01, minutes="
+        "https://citya.granicus.com/MinutesViewer.php?view_id=1&clip_id=2"
+    )
+    findings = [
+        _finding(slug="cityA", check="roster-quality", msg=linked),
+        _finding(
+            slug="cityA",
+            check="roster-quality",
+            msg=linked.replace("clip_id=2", "clip_id=3").replace("uid=abc", "uid=def"),
+        ),
+    ]
+    rows = _group_by_check(findings)["roster-quality"]
+    assert rows["cityA"].documents == (
+        "https://citya.granicus.com/MinutesViewer.php?view_id=1&clip_id=2",
+        "https://citya.granicus.com/MinutesViewer.php?view_id=1&clip_id=3",
+    )
+    body = _render_grouped_body(
+        "roster-quality",
+        rows=rows,
+        first_seen={"cityA": _NOW.isoformat()},
+        city_of={},
+        feed_context=None,
+        severity=WARN,
+        now=_NOW,
+    )
+    assert "### Documents" in body
+    assert "- `cityA`: <https://citya.granicus.com/MinutesViewer.php?view_id=1&clip_id=2>" in body
+
+
+def test_a_rendered_body_carries_its_document_links_into_the_state_block():
+    """A later run carries the links forward, so the section does not vanish after a day."""
+    rows = {
+        "cityA": _FeedRow(
+            slug="cityA",
+            count=1,
+            severity=WARN,
+            example="ex",
+            documents=("https://citya.example/agenda.pdf",),
+        )
+    }
+    body = _render_grouped_body(
+        "agenda-quality",
+        rows=rows,
+        first_seen={"cityA": _NOW.isoformat()},
+        city_of={},
+        feed_context=None,
+        severity=WARN,
+        now=_NOW,
+    )
+    recovered = _parse_state_rows(_parse_state(body))
+    assert recovered["cityA"].documents == ("https://citya.example/agenda.pdf",)
+
+
 def _grouped_issue(
     check: str,
     *,

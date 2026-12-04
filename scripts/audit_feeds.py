@@ -740,6 +740,10 @@ class _FeedRow:
     count: int  # number of underlying findings (e.g. episodes) this run
     severity: str
     example: str
+    # Per-uid agenda/minutes document URLs the rows name. The check's guidance says to inspect
+    # "the documents below", so they get their own section instead of being buried (and truncated)
+    # in the example cell (#2779).
+    documents: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -751,6 +755,19 @@ class _FeedContext:
     source_url: str | None = None
     lifecycle_status: str = "active"
     checks_staleness: bool = True
+
+
+_DOCUMENT_URL_RE = re.compile(r"\b(?:source|minutes)=(https?://\S+)")
+
+
+def _document_links(message: str) -> list[str]:
+    """The agenda/minutes document URLs one finding's rows name, in row order."""
+    links = []
+    for match in _DOCUMENT_URL_RE.finditer(message or ""):
+        url = match.group(1).rstrip(",;)")
+        if url not in links:
+            links.append(url)
+    return links
 
 
 def _group_by_check(findings: list[Finding]) -> dict[str, dict[str, _FeedRow]]:
@@ -771,7 +788,15 @@ def _group_by_check(findings: list[Finding]) -> dict[str, dict[str, _FeedRow]]:
             )
             if len(example) > max_example_chars:
                 example = example[: max_example_chars - 1] + "…"
-            rows[slug] = _FeedRow(slug=slug, count=len(fs), severity=severity, example=example)
+            rows[slug] = _FeedRow(
+                slug=slug,
+                count=len(fs),
+                severity=severity,
+                example=example,
+                documents=tuple(
+                    dict.fromkeys(link for f in fs for link in _document_links(f.message))
+                ),
+            )
         result[check] = rows
     return result
 
@@ -822,7 +847,14 @@ def _parse_state_rows(state: dict) -> dict[str, _FeedRow]:
             or not isinstance(example, str)
         ):
             continue
-        rows[slug] = _FeedRow(slug=slug, count=count, severity=severity, example=example)
+        documents = detail.get("documents")
+        rows[slug] = _FeedRow(
+            slug=slug,
+            count=count,
+            severity=severity,
+            example=example,
+            documents=tuple(str(url) for url in documents) if isinstance(documents, list) else (),
+        )
     return rows
 
 
@@ -841,6 +873,7 @@ def _render_state_block(
                 "severity": r.severity,
                 "count": r.count,
                 "example": r.example if example_chars is None else r.example[:example_chars],
+                "documents": list(r.documents),
             }
             for slug, r in sorted(rows.items())
         }
@@ -1155,6 +1188,12 @@ def _render_grouped_body(
         parts.append(f"| `{slug}` | {city} | {since} | {row.severity} | {row.count} | {example} |")
     if len(ordered_slugs) > _MAX_ROWS:
         parts.append(f"| _...and {len(ordered_slugs) - _MAX_ROWS} more_ | | | | | |")
+
+    documents = [(slug, rows[slug].documents) for slug in shown if rows[slug].documents]
+    if documents:
+        parts += ["", "### Documents", ""]
+        for slug, links in documents:
+            parts.append(f"- `{slug}`: " + ", ".join(f"<{url}>" for url in links[:6]))
 
     if check == "stale":
         parts += ["", "### Audit links", ""]

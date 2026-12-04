@@ -533,10 +533,11 @@ class TestPreflightMediaSize:
 
 
 class _DocResponse:
-    def __init__(self, url, body, content_type="text/html"):
+    def __init__(self, url, body, content_type="text/html", status_code=200):
         self.url = url
         self.content = body
         self.headers = {"Content-Type": content_type}
+        self.status_code = status_code
         self.closed = False
 
     def raise_for_status(self):
@@ -550,10 +551,34 @@ class _DocSession:
     def __init__(self, responses):
         self.responses = responses
         self.requested = []
+        self.headers_sent = []
 
-    def get(self, url, timeout=None):
+    def get(self, url, timeout=None, headers=None, allow_redirects=None):
         self.requested.append(url)
+        self.headers_sent.append(dict(headers or {}))
         return self.responses[url]
+
+
+def test_a_swagit_agenda_url_denied_directly_gets_exactly_one_worker_attempt(monkeypatch):
+    """#2779: an agenda URL that Swagit 403s must be retried through the Worker exactly once, and
+    the retried document must come back as the real agenda text instead of the 403 body."""
+    from citypods.http import fetch_document_bytes
+
+    monkeypatch.setenv("SWAGIT_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("SWAGIT_PROXY_TOKEN", "secret")
+    monkeypatch.setattr("citypods.provider_request.validate_source_url", lambda *a, **k: None)
+    monkeypatch.setattr("citypods.swagit_proxy.validate_source_url", lambda *a, **k: None)
+
+    start = "https://austintx.new.swagit.com/videos/45598/agenda"
+    worker = "https://worker.example/v1/swagit/austintx.new.swagit.com/videos/45598/agenda"
+    session = _DocSession(
+        {
+            start: _DocResponse(start, b"Forbidden", status_code=403),
+            worker: _DocResponse(worker, b"%PDF-1.7 recovered", "application/pdf"),
+        }
+    )
+    assert fetch_document_bytes(session, start) == (b"%PDF-1.7 recovered", "application/pdf")
+    assert session.requested == [start, worker]  # exactly one direct try plus one Worker retry
 
 
 def test_fetch_document_bytes_unwraps_a_same_origin_google_viewer_redirect():
@@ -603,6 +628,43 @@ def test_fetch_document_bytes_unwraps_a_viewer_redirect_to_the_customers_legista
     )
     assert fetch_document_bytes(session, _FW_VIEWER) == (b"%PDF-1.7 fw", "application/pdf")
     assert session.requested == [_FW_VIEWER, _FW_LEGISTAR_PDF]
+
+
+def test_a_grouped_viewer_unwraps_the_pdf_the_city_hosts_on_its_own_website():
+    """#2779: Fort Worth's AgendaViewer wraps a PDF on www.fortworthtexas.gov, which 403s the
+    browser UA but serves the plain library UA."""
+    from citypods.http import LIBRARY_USER_AGENT, fetch_document_bytes
+
+    session = _DocSession(
+        {
+            _FW_VIEWER: _DocResponse(_gview(_FW_WEBSITE_PDF), b"<html>shell</html>"),
+            _FW_WEBSITE_PDF: _DocResponse(_FW_WEBSITE_PDF, b"%PDF-1.7 fw-site", "application/pdf"),
+        }
+    )
+    content, content_type = fetch_document_bytes(
+        session,
+        _FW_VIEWER,
+        allowed_hosts=("*.granicus.com",),
+        wrapped_hosts=("www.fortworthtexas.gov", "fortworthtexas.gov"),
+    )
+    assert (content, content_type) == (b"%PDF-1.7 fw-site", "application/pdf")
+    assert session.headers_sent[-1] == {"User-Agent": LIBRARY_USER_AGENT}
+
+
+def test_a_grouped_viewer_still_refuses_a_city_it_was_not_told_about():
+    """Without ``wrapped_hosts`` the city website is not a viewer target (review/29)."""
+    from citypods.http import fetch_document_bytes
+
+    session = _DocSession({_FW_VIEWER: _DocResponse(_gview(_FW_WEBSITE_PDF), b"shell")})
+    assert fetch_document_bytes(session, _FW_VIEWER)[0] == b"shell"
+    assert session.requested == [_FW_VIEWER]
+
+
+_FW_WEBSITE_PDF = (
+    "https://www.fortworthtexas.gov/files/assets/public/v/1/city-secretary/documents/"
+    "calendar/2026-agendas/committees/liac-leg-amp-intergovernmental/"
+    "12-01-2026-legislative-affairs.pdf"
+)
 
 
 @pytest.mark.parametrize(

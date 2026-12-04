@@ -4645,6 +4645,7 @@ class AgendaTextStage:
                 _validated_document_url(city, url),
                 timeout=30,
                 allowed_hosts=_document_allowed_hosts(city),
+                wrapped_hosts=_wrapped_document_hosts(city),
             )
 
         for ep in _materialize_set(
@@ -5135,6 +5136,7 @@ class MinutesTextStage:
                         _validated_document_url(city, minutes_url),
                         timeout=30,
                         allowed_hosts=_document_allowed_hosts(city),
+                        wrapped_hosts=_wrapped_document_hosts(city),
                     )
                     text, _, text_method = extract_minutes_document(
                         content,
@@ -5320,6 +5322,13 @@ def _document_allowed_hosts(city: City) -> tuple[str, ...] | None:
     from citypods.security import allowed_hosts_for_city
 
     return allowed_hosts_for_city(city.provider, city.city_website)
+
+
+def _wrapped_document_hosts(city: City) -> tuple[str, ...]:
+    """The city's own website hosts, for a portal viewer that wraps a city-hosted PDF (#2779)."""
+    from citypods.security import city_website_hosts
+
+    return city_website_hosts(city.city_website)
 
 
 def _validated_document_url(city: City, url: str) -> str:

@@ -14,7 +14,7 @@ It is **not** a general URL proxy:
 - only `GET` is accepted;
 - requests require `Authorization: Bearer <PROXY_TOKEN>`;
 - only configured Swagit tenant hostnames are accepted;
-- only `/views/...`, `/videos/{numeric-id}`, and `/videos/{numeric-id}/download` are accepted;
+- only `/views/...`, `/videos/{numeric-id}`, `/videos/{numeric-id}/agenda`, and `/videos/{numeric-id}/download` are accepted;
 - only list pages accept a single, bounded `page` query parameter; every other query is refused;
 - upstream redirects are refused except download redirects, whose `Location` is returned for the
   Python caller's existing SSRF validation rather than followed by the Worker;

@@ -47,7 +47,6 @@ test("rejects unknown hosts, malformed paths, extra query params, and non-GET me
     VALID_URL.replace("austintx.new.swagit.com", "evil.example"),
     VALID_URL.replace("austintx.new.swagit.com", "notallowed.new.swagit.com"),
     "https://proxy.example/v1/swagit/austintx.new.swagit.com/videos/0",
-    "https://proxy.example/v1/swagit/austintx.new.swagit.com/videos/12345/agenda",
     "https://proxy.example/v1/swagit/austintx.new.swagit.com/views/117/a/b/c",
     `${VALID_URL}?page=1&token=secret`,
     `${VALID_URL}?redirect=https://example.com`,
@@ -78,6 +77,18 @@ test("fetches video pages and rejects query parameters on them", async () => {
     throw new Error("must not fetch");
   });
   assert.equal(refused.status, 404);
+});
+
+test("fetches agenda endpoints", async () => {
+  const agendaUrl = "https://proxy.example/v1/swagit/austintx.new.swagit.com/videos/12345/agenda";
+  let captured;
+  const response = await handleRequest(request(agendaUrl), ENV, async (url, init) => {
+    captured = { url, init };
+    return new Response("<html>agenda</html>", { status: 200 });
+  });
+  assert.equal(captured.url, "https://austintx.new.swagit.com/videos/12345/agenda");
+  assert.equal(captured.init.redirect, "manual");
+  assert.equal(response.status, 200);
 });
 
 test("fetches transcript endpoints", async () => {

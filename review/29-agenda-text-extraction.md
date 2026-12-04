@@ -677,12 +677,53 @@ clip 4717). Those shells were stored with an empty roster and reused at parser v
 empty body sends the episode back to the provider once (the same mechanism as version 3).
 
 **Not widened, decided:**
-- **The city's `city_website` host.** One Fort Worth sample (City Plan Commission 2025-11-21) wraps a
-  PDF on `www.fortworthtexas.gov`. That host answers automated clients with an Akamai
-  `403 Access Denied`, so trusting it would recover nothing. It would also let a Granicus redirect reach
-  a host the city's own document allowlist rejects (`_validated_document_url` refuses a direct
-  `fortworthtexas.gov` link for a Granicus city). Revisit only if a city-site target proves fetchable.
+- ~~**The city's `city_website` host.**~~ **Widened 2026-12-04 (see below).** One Fort Worth sample
+  (City Plan Commission 2025-11-21) wrapped a PDF on `www.fortworthtexas.gov`, which answered
+  automated clients with an Akamai `403 Access Denied`.
+- **The *direct* city-website document URL stays refused.** `_validated_document_url` keeps rejecting
+  a `fortworthtexas.gov` link for a Granicus city; only a viewer-wrapped hop may reach the city's own
+  website (`http.fetch_document_bytes(..., wrapped_hosts=…)`). A provider config must not gain the city
+  site as a source host.
 - **`<customer>.legistar.com`.** No sampled viewer wraps a document there.
+
+## City-website targets widened (2026-12-04)
+
+The 2026-11 decision above said to revisit only if a city-site target proves fetchable. On 2026-12-04
+re-probing Fort Worth showed the host is fetchable, but **only with a non-spoofed UA**:
+
+| Request | Result |
+|---|---|
+| `www.fortworthtexas.gov/.../12-01-2026-legislative-affairs.pdf`, project `USER_AGENT` | `403`, 607-byte Akamai error page |
+| the same PDF, no `User-Agent` / `python-requests/2.32` | `200 application/pdf`, 739,362 bytes |
+| the same PDF, curl's own UA | `200 application/pdf` |
+
+The project's Chrome UA is a browser identity sent from a non-browser client; the city's Akamai rule
+blocks that mismatch, not automated clients as such. The live `AgendaViewer.php` for view 5 clip 6469
+still 302s to `docs.google.com/gview?url=<that city-hosted PDF>`, so the existing unwrap covers the
+shell; only the target host was refused.
+
+Implemented narrowly:
+
+- `security.city_website_hosts(city_website)` returns exactly the city's `city_website` host and its
+  apex (no arbitrary subdomain, unlike `_city_domain_patterns`).
+- `stages._wrapped_document_hosts(city)` passes that list as `wrapped_hosts` to the agenda and
+  minutes document fetches only. It never widens `_document_allowed_hosts`, so a provider source URL
+  still cannot point at the city's own site.
+- `http.fetch_document_bytes` accepts a wrapped target on `wrapped_hosts`, re-validates it with
+  `validate_source_url(allowed_hosts=allowed_hosts + wrapped_hosts)`, and fetches that one hop with
+  `LIBRARY_USER_AGENT` (`requests.utils.default_user_agent()`) instead of `USER_AGENT`. Redirects to
+  the city site from a portal that did not name it stay refused.
+- A `204`/empty `AgendaViewer.php` answer for a clip is still an empty body, not a document; the agenda
+  backoff keeps retrying those, unchanged.
+
+**Swagit agenda documents go through the Worker.** `/videos/{id}/agenda` joins the accepted Worker path
+list (worker `PATH_RE`, `swagit_proxy._PATH_RE`, its README and tests), and `fetch_document_bytes` now
+gets the page through `provider_request.get`, so a Swagit `403` on an agenda URL is retried through the
+authenticated Worker instead of being recorded as an unparseable document.
+
+**Issue bodies list the documents they name.** Consolidated issue bodies gained a `### Documents`
+section with each affected feed's per-uid agenda/minutes URLs, kept in the hidden state block so a later
+run carries them forward. The guidance already said "the documents below"; nothing was below.
 
 **Same-host targets that were stored empty.** Four of the 20 sampled empty Fort Worth agendas wrap a
 `fortworthgov.granicus.com/DocumentViewer.php?file=…pdf` target. The current code unwraps these and

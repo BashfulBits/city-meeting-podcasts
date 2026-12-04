@@ -235,6 +235,22 @@ def _city_domain_patterns(city_website: str | None) -> tuple[str, ...]:
     return (host, apex, f"*.{apex}")
 
 
+def city_website_hosts(city_website: str | None) -> tuple[str, ...]:
+    """A city's own website host plus its apex (``www.x.gov`` also allows ``x.gov``).
+
+    A Granicus viewer may wrap a PDF the city stores on its own site (#2779). This is deliberately
+    narrower than :func:`_city_domain_patterns`: no arbitrary subdomain is trusted.
+    """
+    website = city_website or ""
+    if website and not _SCHEME_RE.match(website):
+        website = f"https://{website}"
+    host = _hostname(website)
+    if not host:
+        return ()
+    apex = host[4:] if host.startswith("www.") else host
+    return (host, apex) if host != apex else (host,)
+
+
 def allowed_hosts_for_city(provider: str, city_website: str | None) -> tuple[str, ...] | None:
     """Host-allowlist globs for a provider, or ``None`` when no allowlist is configured for
     it (an unknown/future provider — its URLs still get the scheme + fetch-time IP checks,

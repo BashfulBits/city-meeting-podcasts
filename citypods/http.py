@@ -20,6 +20,7 @@ import threading
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from fnmatch import fnmatch
 from urllib.parse import parse_qs, urlsplit
 
 import requests
@@ -45,6 +46,10 @@ USER_AGENT = (
     "Chrome/124.0.0.0 Safari/537.36"
 )
 DEFAULT_TIMEOUT = 30
+# The plain library identity, used only for a document a city hosts on its *own* website (a
+# viewer-wrapped document): Fort Worth serves that PDF to this UA and answers the browser UA above
+# with an Akamai 403 (verified 2026-12-04). Provider hosts keep USER_AGENT.
+LIBRARY_USER_AGENT = requests.utils.default_user_agent()
 _MAX_RETRY_AFTER_SECONDS = 120
 
 
@@ -370,6 +375,7 @@ def fetch_document_bytes(
     *,
     timeout: float = DEFAULT_TIMEOUT,
     allowed_hosts: Iterable[str] | None = None,
+    wrapped_hosts: Iterable[str] | None = None,
 ) -> tuple[bytes, str]:
     """Fetch one document through the guarded session and return bounded buffered bytes.
 
@@ -380,12 +386,23 @@ def fetch_document_bytes(
     ``allowed_hosts`` is the caller's host allowlist (``allowed_hosts_for_city``). When given, the
     document a viewer redirect wraps must match it too, except for the one exact host that
     :func:`_paired_document_host` derives from the requested host.
+
+    ``wrapped_hosts`` is the city's *own* website host allowlist. A portal viewer may wrap a PDF
+    the city hosts on that site rather than on a provider host (#2779), and only a caller that
+    knows the city (and so its ``city_website``) passes it; it never widens a direct document.
     """
-    response = session.get(url, timeout=timeout)
+    from citypods.provider_request import get as provider_get
+
+    wrapped = tuple(wrapped_hosts or ())
+    # The shared provider-recovery policy keeps the direct request canonical and adds one Worker
+    # attempt on a denial, so a Swagit agenda URL that 403s is retried through the Worker instead
+    # of being recorded as an unparseable document. Redirects stay followed: the viewer unwrap
+    # below reads the final ``url``, and the adapter validates every hop either way.
+    response = provider_get(session, url, timeout=timeout, allow_redirects=True)
     try:
         # Read the redirect target before the status: Google's viewer shell answers 200, 204 or
         # an error depending on its mood, and none of that says anything about the document.
-        inner = _viewer_target(url, getattr(response, "url", None))
+        inner = _viewer_target(url, getattr(response, "url", None), wrapped_hosts=wrapped)
         if inner is None:
             response.raise_for_status()
             return response.content, response.headers.get("Content-Type", "")
@@ -395,13 +412,22 @@ def fetch_document_bytes(
             close()
     # The portal redirected to a Google Docs viewer page for its own document; that page is a
     # JavaScript shell, so fetch the document it wraps (one hop, from a host the portal owns).
-    if allowed_hosts is not None:
-        hosts = tuple(allowed_hosts)
+    inner_host = (urlsplit(inner).hostname or "").lower()
+    city_wrapped = _host_matches(inner_host, wrapped)
+    if allowed_hosts is not None or city_wrapped:
+        hosts = tuple(allowed_hosts or ())
         paired = _paired_document_host((urlsplit(url).hostname or "").lower())
-        if paired is not None and (urlsplit(inner).hostname or "").lower() == paired:
+        if paired is not None and inner_host == paired:
             hosts += (paired,)
-        validate_source_url(inner, allowed_hosts=hosts, resolve=True)
-    inner_response = session.get(inner, timeout=timeout)
+        validate_source_url(inner, allowed_hosts=hosts + wrapped, resolve=True)
+    # A city serves its own files to a non-spoofed client and 403s the browser UA above, so a
+    # city-website document is fetched with the plain library UA instead.
+    if city_wrapped:
+        inner_response = session.get(
+            inner, timeout=timeout, headers={"User-Agent": LIBRARY_USER_AGENT}
+        )
+    else:
+        inner_response = session.get(inner, timeout=timeout)
     try:
         inner_response.raise_for_status()
         return inner_response.content, inner_response.headers.get("Content-Type", "")
@@ -411,13 +437,15 @@ def fetch_document_bytes(
             close()
 
 
-def _viewer_target(requested_url: str, final_url: str | None) -> str | None:
+def _viewer_target(
+    requested_url: str, final_url: str | None, *, wrapped_hosts: Iterable[str] = ()
+) -> str | None:
     """The document URL wrapped by a ``docs.google.com/gview`` redirect, if the portal owns it.
 
     Granicus ``AgendaViewer.php`` answers some clips with a 302 to
     ``https://docs.google.com/gview?url=<its own DocumentViewer.php?file=...pdf>``. Only a target
-    that :func:`_same_document_origin` accepts is returned, so a redirect cannot steer the fetch to
-    a third party.
+    that :func:`_same_document_origin` accepts, or one the caller's ``wrapped_hosts`` (the city's
+    own website) names, is returned, so a redirect cannot steer the fetch to a third party.
     """
     if not final_url:
         return None
@@ -431,9 +459,16 @@ def _viewer_target(requested_url: str, final_url: str | None) -> str | None:
     if target.scheme != "https" or not target.hostname:
         return None
     requested_host = (urlsplit(requested_url).hostname or "").lower()
-    if not _same_document_origin(requested_host, target.hostname.lower()):
+    target_host = target.hostname.lower()
+    if not _same_document_origin(requested_host, target_host) and not _host_matches(
+        target_host, wrapped_hosts
+    ):
         return None
     return targets[0]
+
+
+def _host_matches(host: str, patterns: Iterable[str]) -> bool:
+    return any(fnmatch(host, str(pattern).lower()) for pattern in patterns)
 
 
 _GRANICUS_SUFFIX = ".granicus.com"
