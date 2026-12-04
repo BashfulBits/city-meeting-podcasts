@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fix chapter-title dotted markers and mechanical grounding false positives** (`GH#2859`):
+  - Extend `_STRIP_MARKER` and `locate_expected()` to strip multi-segment dotted outline prefixes
+    (`6.1.`, `4.8.`, `3.a.`) without truncating decimals (`10.5`), handle single-line prefixed
+    agenda items, and preserve ambiguity between adjacent numbered items.
+  - Strip short possessives (`'s` / `’s`) before `_norm()` in `_words()`, and allow two-digit
+    year-span end years (`2024-25`, bound to that token span), ordinal quarter phrases (`Q1`-`Q4`),
+    and `TxDOT` expansion (`Texas Department of Transportation`) during grounding checks.
+
 - **Bounded merge-push memory footprint on `ubuntu-24.04` runners (Refs #2859).** Fixed late-run
   runner drops where `push_records_merged()` overlapped live `pipeline` and `build_manifest`
   record caches on a 15.6 GiB host while holding 16 concurrent `remote`/`local`/`merged`
