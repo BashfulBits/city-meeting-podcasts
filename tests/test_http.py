@@ -588,6 +588,93 @@ def test_a_document_redirect_off_the_allowlist_is_refused():
         hook(redirect("https://evil.example/x.pdf"))
 
 
+# Real cross-host document redirect chains, measured live 2026-12-04:
+#   Austin (Swagit): /videos/45598/agenda -> 302 v2.swagit.com -> 301
+#     swagit-attachments.granicus.com -> 200 application/pdf, 0 bytes.
+#   Waco (PrimeGov): /Public/CompiledDocument?meetingTemplateId=1668 -> 302
+#     pgwest.blob.core.windows.net/wacotexas/... -> 200 application/pdf, 324,766 bytes.
+_AUSTIN_AGENDA = "https://austintx.new.swagit.com/videos/45598/agenda"
+_AUSTIN_V2_PDF = (
+    "https://v2.swagit.com/system/agendas/33459/original/"
+    "document_CA64D73F-9341-747E-D82990B92A54D949.pdf"
+)
+_AUSTIN_ATTACHMENT_PDF = (
+    "https://swagit-attachments.granicus.com/archive/agendas/33459/original/"
+    "document_CA64D73F-9341-747E-D82990B92A54D949.pdf"
+)
+_WACO_DOCUMENT = (
+    "https://wacotexas.primegov.com/Public/CompiledDocument"
+    "?meetingTemplateId=1668&compileOutputType=1"
+)
+_WACO_BLOB_PDF = (
+    "https://pgwest.blob.core.windows.net/wacotexas/Meetings/338/"
+    "Agenda_20251231085749867.pdf?sv=2017-04-17&sr=b&sig=abc&sp=r"
+)
+
+
+def test_a_swagit_agenda_redirect_chain_keeps_its_two_granicus_owned_hops():
+    """#2779: Austin's agenda URL is not a `403` for the project UA — it 302s to
+    `v2.swagit.com` and that 301s to the Granicus-owned attachment CDN, so both hops of a
+    legitimate chain must stay reachable (measured live 2026-12-04)."""
+    from citypods.http import _document_redirect_hook
+    from citypods.security import SecurityError, allowed_hosts_for_city
+
+    allowed = allowed_hosts_for_city("swagit", "https://www.austintexas.gov")
+    assert allowed == ("*.swagit.com", "*.granicus.com")
+    for base, location in (
+        (_AUSTIN_AGENDA, _AUSTIN_V2_PDF),
+        (_AUSTIN_V2_PDF, _AUSTIN_ATTACHMENT_PDF),
+    ):
+        hook = _document_redirect_hook(base, allowed_hosts=allowed, wrapped_hosts=())
+        redirect = SimpleNamespace(url=base, headers={"Location": location})
+        assert hook(redirect) is not None
+
+    hook = _document_redirect_hook(_AUSTIN_AGENDA, allowed_hosts=allowed, wrapped_hosts=())
+    for refused in (
+        "https://evil.example/x.pdf",
+        # look-alike hosts that only *end* with the allowlisted label
+        "https://v2.swagit.com.evil.example/x.pdf",
+        "https://swagit-attachments.granicus.com.evil.example/x.pdf",
+    ):
+        with pytest.raises(SecurityError):
+            hook(SimpleNamespace(url=_AUSTIN_AGENDA, headers={"Location": refused}))
+
+
+def test_a_primegov_portal_may_redirect_to_its_own_tenants_storage():
+    """#2779: Waco's PrimeGov compiled-document URL 302s to the storage account holding
+    that tenant's PDFs (`onemeeting` has no host allowlist of its own), so the requested
+    tenant's container must be reachable without widening anything else."""
+    from citypods.http import _document_redirect_hook
+    from citypods.security import SecurityError, allowed_hosts_for_city, city_website_hosts
+
+    allowed = allowed_hosts_for_city("onemeeting", "https://www.waco-texas.com")
+    wrapped = city_website_hosts("https://www.waco-texas.com")
+    assert allowed is None  # this provider constrains its source URL, not the redirect
+    hook = _document_redirect_hook(_WACO_DOCUMENT, allowed_hosts=allowed, wrapped_hosts=wrapped)
+    assert hook(SimpleNamespace(url=_WACO_DOCUMENT, headers={"Location": _WACO_BLOB_PDF}))
+
+    for refused in (
+        # another tenant's container on the same shared storage account
+        "https://pgwest.blob.core.windows.net/traviscotx/Meetings/1/Agenda.pdf",
+        # a look-alike storage suffix or a sub-path that is not the tenant container
+        "https://pgwest.blob.core.windows.net.evil.example/wacotexas/a.pdf",
+        "https://pgwest.blob.core.windows.net/wacotexas.evil.example/a.pdf",
+        "https://pgwest.blob.core.windows.net/other/wacotexas/a.pdf",
+    ):
+        with pytest.raises(SecurityError):
+            hook(SimpleNamespace(url=_WACO_DOCUMENT, headers={"Location": refused}))
+
+    for portal in (
+        # a look-alike portal, the bare apex, and a deeper subdomain (two labels)
+        "https://evilprimegov.com/Public/CompiledDocument?meetingTemplateId=1",
+        "https://primegov.com/Public/CompiledDocument?meetingTemplateId=1",
+        "https://a.b.primegov.com/Public/CompiledDocument?meetingTemplateId=1",
+    ):
+        lookalike = _document_redirect_hook(portal, allowed_hosts=None, wrapped_hosts=())
+        with pytest.raises(SecurityError):
+            lookalike(SimpleNamespace(url=portal, headers={"Location": _WACO_BLOB_PDF}))
+
+
 def test_a_viewer_denial_is_unwrapped_before_a_worker_attempt(monkeypatch):
     """CodeRabbit on #2779: a Google viewer page can answer 403 while the PDF it wraps is
     fine, so the unwrap must run before a denial is handed to the provider Worker fallback."""

@@ -1222,6 +1222,24 @@ def test_reconcile_grouped_closes_when_no_feeds_remain():
     assert "20" in close_calls[0]
 
 
+def test_reconcile_grouped_does_not_close_when_the_run_had_no_record_store():
+    """#2779 closed with "✅ Resolved — no feed currently fails this check" from a `--city`
+    run whose canonical state pull restored nothing, so it never read the agenda records
+    whose rows the issue still listed. Closing needs the record store the check reads."""
+    rows = {"cityA": _FeedRow(slug="cityA", count=1, severity=WARN, example="x")}
+    first_seen = {"cityA": _NOW.isoformat()}
+    existing = _grouped_issue("drift", number=40, first_seen=first_seen, rows=rows, now=_NOW)
+    calls = _run_reconcile([], existing, now=_NOW, audited_slugs={"cityA"}, close_allowed=False)
+    assert not calls, "a run that read no records must not claim the check is resolved"
+
+
+def test_sources_with_record_store_lists_only_sources_that_were_written(tmp_path):
+    (tmp_path / "sources" / "austin").mkdir(parents=True)
+    (tmp_path / "sources" / "austin" / "episodes.json").write_text('{"episodes": {}}')
+    (tmp_path / "sources" / "never-fetched").mkdir(parents=True)
+    assert _mod._sources_with_record_store(tmp_path) == {"austin"}
+
+
 def test_reconcile_grouped_does_not_close_when_only_some_feeds_clear():
     rows = {
         "cityA": _FeedRow(slug="cityA", count=1, severity=WARN, example="x"),
@@ -1441,6 +1459,17 @@ def test_reconcile_per_slug_scoped_run_does_not_touch_other_city_issue():
 # ---------------------------------------------------------------------------
 
 
+def _fake_city(slug, city_entity=None):
+    """A stand-in `City` with the fields `main()`/`source_key()` read."""
+    return types.SimpleNamespace(
+        slug=slug,
+        city_entity=city_entity,
+        source_id=None,
+        provider="granicus",
+        source={"feed_url": f"https://{slug}.granicus.com/ViewPublisherRSS.php?view_id=1"},
+    )
+
+
 def test_main_pulls_canonical_state_before_auditing(monkeypatch):
     """``main()`` must pull the bucket's canonical state before running checks (not rely solely
     on whatever ``actions/cache/restore`` happened to land on) — otherwise the timeline-integrity
@@ -1463,10 +1492,7 @@ def test_main_pulls_canonical_state_before_auditing(monkeypatch):
 
 
 def test_main_builds_city_of_from_city_entity(monkeypatch, tmp_path):
-    cities = [
-        types.SimpleNamespace(slug="feedA", city_entity="cityA"),
-        types.SimpleNamespace(slug="feedB", city_entity=None),
-    ]
+    cities = [_fake_city("feedA", city_entity="cityA"), _fake_city("feedB")]
     captured: dict = {}
 
     monkeypatch.setattr(_mod, "load_site_config", lambda *_a, **_k: {"defaults": {}})
@@ -1484,6 +1510,35 @@ def test_main_builds_city_of_from_city_entity(monkeypatch, tmp_path):
     _mod.main(["--dry-run"])
 
     assert captured["city_of"] == {"feedA": "cityA", "feedB": "feedB"}
+
+
+def test_main_allows_closing_only_when_the_record_store_was_restored(monkeypatch, tmp_path):
+    """#2779: the run that closed `agenda-quality` restored no canonical state, so it read no
+    records at all and still reported "no feed currently fails this check"."""
+    cities = [_fake_city("feedA", city_entity="cityA")]
+    captured: dict = {}
+
+    monkeypatch.setattr(_mod, "load_site_config", lambda *_a, **_k: {"defaults": {}})
+    monkeypatch.setattr(_mod, "load_city_configs", lambda *_a, **_k: cities)
+    monkeypatch.setattr(_mod, "pull_canonical_state", lambda *_a, **_k: tmp_path)
+    monkeypatch.setattr(_mod, "audit_all", lambda *_a, **_k: [])
+    monkeypatch.setattr(_mod, "_ensure_labels", lambda: None)
+
+    def _fake_reconcile(_findings, **kwargs):
+        captured.update(kwargs)
+        return 0
+
+    monkeypatch.setattr(_mod, "reconcile", _fake_reconcile)
+
+    _mod.main(["--dry-run"])
+    assert captured["close_allowed"] is False  # an empty state dir is not "all clear"
+
+    store = tmp_path / "sources" / _mod.source_key(cities[0])
+    store.mkdir(parents=True)
+    (store / "episodes.json").write_text('{"episodes": {}}')
+
+    _mod.main(["--dry-run"])
+    assert captured["close_allowed"] is True
 
 
 def test_pull_canonical_state_degrades_gracefully_when_bucket_unavailable(monkeypatch, tmp_path):

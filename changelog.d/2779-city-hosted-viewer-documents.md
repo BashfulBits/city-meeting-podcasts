@@ -11,3 +11,12 @@
 - **Feed-health issues list the documents they name (#2779).** Consolidated issue bodies gain a
   `### Documents` section with each affected feed's per-uid agenda/minutes URLs, carried in the
   hidden state block so a later run keeps them.
+- **PrimeGov's compiled documents reach their tenant's storage account (#2779).** A
+  `/Public/CompiledDocument` link 302s to `pgwest.blob.core.windows.net/<tenant>/…`, and
+  the redirect allowlist now accepts that one hop for the requested tenant's container
+  only (verified live 2026-12-04), so Waco's agenda, minutes and packet PDFs are not
+  newly refused.
+- **An audit run without a record store no longer closes issues (#2779).** A state pull that
+  restored nothing left the `--city` audit reading no records, and it closed `agenda-quality` with
+  "no feed currently fails this check" while those rows were still listed; it now prints
+  `SKIP-CLOSE` and leaves the issue for a run that has the records.

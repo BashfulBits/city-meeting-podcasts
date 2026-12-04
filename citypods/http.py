@@ -511,7 +511,10 @@ def _document_redirect_hook(
     could redirect to any other public host and hand back that host's bytes. Each redirect is
     checked here before it is sent: provider hosts, the city's own website and the Google viewer
     hop stay reachable, and the viewer's wrapped document is still validated against the same
-    allowlist before it is fetched.
+    allowlist before it is fetched. A PrimeGov portal (``onemeeting`` has no host allowlist of
+    its own) compiles its PDFs on demand, so its document URL 302s to the storage account that
+    holds them; that hop is derived from the requested tenant (``_primegov_storage_target``),
+    never read from the redirect.
     """
     allowed = tuple(allowed_hosts or ())
     wrapped = tuple(wrapped_hosts)
@@ -530,7 +533,12 @@ def _document_redirect_hook(
             return response  # a same-host redirect never leaves the document's origin
         if host == "docs.google.com" and parts.path == "/gview":
             return response  # the viewer hop; its wrapped document is checked above
-        if host == paired or _host_matches(host, allowed) or _host_matches(host, wrapped):
+        if (
+            host == paired
+            or _host_matches(host, allowed)
+            or _host_matches(host, wrapped)
+            or _primegov_storage_target(requested_host, host, parts.path)
+        ):
             return response
         raise SecurityError(f"document redirect to {_redact_url(target)} is not allowed")
 
@@ -543,6 +551,15 @@ _GRANICUS_SUFFIX = ".granicus.com"
 # paired; see ``_paired_document_host``.
 _LEGISTAR_FILES_SUFFIX = ".legistar1.com"
 _DNS_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+# PrimeGov (the ``onemeeting`` provider) compiles agenda/minutes/packet PDFs on demand:
+# ``/Public/CompiledDocument`` answers 302 to a shared Azure Blob account
+# (``https://pgwest.blob.core.windows.net/<tenant>/Meetings/...``) whose first path segment is
+# the portal's own tenant label (verified live 2026-12-04: Waco's ``meetingTemplateId=1668``
+# returns 200 ``application/pdf``, 324,766 bytes). The blob URL carries a short-lived SAS
+# signature, so it is fetched directly; only the *requested* tenant's container is accepted, so
+# one city's portal can never wrap another city's document.
+_PRIMEGOV_SUFFIX = ".primegov.com"
+_PRIMEGOV_STORAGE_SUFFIX = ".blob.core.windows.net"
 
 
 def _paired_document_host(requested_host: str) -> str | None:
@@ -560,6 +577,28 @@ def _paired_document_host(requested_host: str) -> str | None:
     if not _DNS_LABEL_RE.match(customer):
         return None
     return f"{customer}{_LEGISTAR_FILES_SUFFIX}"
+
+
+def _primegov_storage_target(requested_host: str, target_host: str, target_path: str) -> bool:
+    """Whether a PrimeGov portal may redirect to the storage account holding its documents.
+
+    The requested host must be exactly ``<tenant>.primegov.com`` and the target a
+    ``<account>.blob.core.windows.net`` URL whose first path segment is that same tenant. Both
+    the tenant and the storage account come from the URLs, never from a shared list, so the
+    request only ever reaches the tenant it named.
+    """
+    if not requested_host.endswith(_PRIMEGOV_SUFFIX):
+        return False
+    tenant = requested_host[: -len(_PRIMEGOV_SUFFIX)]
+    if not _DNS_LABEL_RE.match(tenant):
+        return False
+    if not target_host.endswith(_PRIMEGOV_STORAGE_SUFFIX):
+        return False
+    account = target_host[: -len(_PRIMEGOV_STORAGE_SUFFIX)]
+    if not _DNS_LABEL_RE.match(account):
+        return False
+    container = target_path.lstrip("/").split("/", 1)[0].lower()
+    return container == tenant
 
 
 def _same_document_origin(requested_host: str, target_host: str) -> bool:

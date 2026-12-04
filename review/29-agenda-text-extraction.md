@@ -732,3 +732,53 @@ stored `e3b0…` hash is SHA-256 of an empty body, which is Google's 204 answer 
 unwrapped. So these are most likely assessments from before same-origin unwrapping shipped
 (2026-11-16), still waiting out the agenda backoff of up to 14 days. They need no code change and
 should clear on their next retry. Confirm that in the next feed-health audit.
+
+## PrimeGov documents redirect to their tenant's Azure Blob account (GH#2779, 2026-12-04)
+
+A PrimeGov portal compiles agenda/minutes/packet PDFs on demand, so its document link is a redirect
+to storage, not the document:
+
+| Request | Result |
+|---|---|
+| `https://wacotexas.primegov.com/Public/CompiledDocument?meetingTemplateId=1668&compileOutputType=1` | `302` |
+| `https://pgwest.blob.core.windows.net/wacotexas/Meetings/338/Agenda_…pdf?sv=…` (short-lived SAS) | `200 application/pdf`, 324,766 bytes |
+| the same hop for the Minutes template (1669) | `200 application/pdf`, 2,126,592 bytes |
+| the same hop for the Packet template (1670) | `200 application/pdf`, 25,048,646 bytes |
+
+`onemeeting` has no entry in `PROVIDER_HOST_ALLOWLIST` (it validates `portal_url`, then constrains no
+host), so the redirect allowlist added on 2026-12-04 refused this hop outright: `document redirect to
+https://pgwest.blob.core.windows.net/wacotexas/… is not allowed`. That is a rejection this branch
+introduced, not a provider change.
+
+**Accepted:** `http._primegov_storage_target` allows one hop from `<tenant>.primegov.com` to
+`<account>.blob.core.windows.net` when the blob URL's first path segment is that same tenant. The
+tenant and the account are both read from the URLs (never from a shared list), so a portal can only
+reach its own container: another tenant's container, a look-alike storage suffix, the bare apex and a
+deeper subdomain are refused. `onemeeting` deliberately gains no host allowlist — its `portal_url` is
+a city's own choice, and the redirect is the only provider-derived host.
+
+## What actually cleared GH#2779 (2026-12-04)
+
+Nothing re-assessed those rows, and the document cannot become accepted:
+
+- `https://austintx.new.swagit.com/videos/45598/agenda` `302`s to
+  `https://v2.swagit.com/system/agendas/33459/original/document_…pdf`, which `301`s to
+  `https://swagit-attachments.granicus.com/archive/agendas/…`, which answers `200 application/pdf`
+  with **`content-length: 0`**, `etag: d41d8cd98f00b204e9800998ecf8427e` (MD5 of the empty string)
+  and `x-amz-meta-mtime: 1382080134` (2013-10-18). The publisher's stored agenda is a zero-byte
+  file, so a re-assessment reproduces `rejected`/`ocr-probe-failed` (`native=0`, `ocr=0`)
+  byte-for-byte. Only a bare `python-requests`/`curl` UA gets a `403` at the first hop; the project
+  UA follows the chain (`fetch_document_bytes` returned `b"", "application/pdf"` on 2026-12-04). No
+  Worker is involved and no `SWAGIT_PROXY_*` secret is needed.
+- The issue closed at `2026-12-04T14:44:19Z` (`stateReason: COMPLETED`) in a `--city austin-tx`
+  audit whose `pull_canonical_state` restored nothing (`.citypods-state` is empty), so
+  `check_agenda_quality` saw no records and `_reconcile_grouped` closed on empty rows. The body's two
+  rows and its `"documents": []` were written by the preceding *Fort Worth* run, which carried
+  Austin's out-of-scope rows forward without evaluating them (a fresh row would carry its URL).
+- `ocr-probe-failed` is deliberately not terminal, so the row re-files as soon as an audit has the
+  record store again: it is a publisher-side empty upload for review/29 to settle, not a transient
+  failure that a retry clears.
+
+**Guarded:** `scripts/audit_feeds._sources_with_record_store` plus `reconcile(close_allowed=…)` — a
+run that restored no record store for the audited feeds prints `SKIP-CLOSE` instead of closing, so an
+empty state directory can no longer read as "every check is clean".

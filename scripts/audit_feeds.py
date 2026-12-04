@@ -1269,6 +1269,23 @@ def _render_documents_block(documents: list, *, budget: int = _MAX_DOCUMENTS_CHA
     return "\n".join(parts)
 
 
+def _sources_with_record_store(state_dir: Path) -> set[str]:
+    """Source keys whose record store exists on disk, so this run actually read them.
+
+    A run that restored no canonical state (no bucket credentials, an unreachable bucket) still
+    names the cities it "audited", so without this it reports "no feed currently fails this
+    check" for every check and closes issues whose rows it never read — #2779 closed exactly
+    that way while its agenda rows were still listed (`pull_canonical_state` degraded to an
+    empty local copy, and the scoped run had no records to evaluate).
+    """
+    if not state_dir:
+        return set()  # the pull degraded without a directory at all
+    try:
+        return {path.parent.name for path in Path(state_dir).glob("sources/*/episodes.json")}
+    except OSError:
+        return set()
+
+
 def _reconcile_grouped(
     findings: list[Finding],
     *,
@@ -1280,6 +1297,7 @@ def _reconcile_grouped(
     now: datetime,
     on_issue_created: Callable[[str, int], None] | None = None,
     on_new_rows: Callable[[str, int], None] | None = None,
+    close_allowed: bool = True,
 ) -> tuple[int, int, int]:
     """Reconcile the consolidated (one-issue-per-check) model.
 
@@ -1288,6 +1306,9 @@ def _reconcile_grouped(
     more newly affected feed rows. Neither callback fires for cosmetic refreshes or changed
     detail on an existing row. Automated remediation uses both hooks so a fresh finding and a
     later table expansion each get one dispatch, not one dispatch per day the issue stays open.
+
+    ``close_allowed=False`` (no record store was restored) reports ``SKIP-CLOSE`` instead of
+    closing: an issue with zero rows is only "resolved" if the run actually read its records.
 
     Returns ``(created, updated, closed)``."""
     wanted = {
@@ -1338,18 +1359,27 @@ def _reconcile_grouped(
                 )
 
         if not merged_rows:
-            if issue is not None:
-                if dry_run:
-                    print(f"CLOSE   {_grouped_title(check, n_feeds=0, n_cities=0)}")
-                else:
-                    _gh(
-                        "issue",
-                        "close",
-                        str(issue["number"]),
-                        "--comment",
-                        "✅ Resolved — no feed currently fails this check.",
-                    )
-                closed += 1
+            if issue is None:
+                continue
+            if not close_allowed:
+                # No record store was restored, so this run never read this check's records: it
+                # cannot conclude "no feed currently fails this check" (#2779 closed that way).
+                print(
+                    f"SKIP-CLOSE {_grouped_title(check, n_feeds=0, n_cities=0)}: no record "
+                    "store for the audited feeds this run"
+                )
+                continue
+            if dry_run:
+                print(f"CLOSE   {_grouped_title(check, n_feeds=0, n_cities=0)}")
+            else:
+                _gh(
+                    "issue",
+                    "close",
+                    str(issue["number"]),
+                    "--comment",
+                    "✅ Resolved — no feed currently fails this check.",
+                )
+            closed += 1
             continue
 
         n_feeds = len(merged_rows)
@@ -1914,6 +1944,7 @@ def reconcile(
     now: datetime | None = None,
     on_issue_created: Callable[[str, int], None] | None = None,
     on_new_rows: Callable[[str, int], None] | None = None,
+    close_allowed: bool = True,
 ) -> int:
     """Reconcile the current findings against open GitHub issues.
 
@@ -1922,7 +1953,10 @@ def reconcile(
     slug. ``audited_slugs`` restricts which feeds this run may create/update/close rows or
     issues for (``None`` = every feed was evaluated, e.g. an unscoped run). ``on_issue_created``
     and ``on_new_rows`` only apply to the consolidated (grouped) model; per-slug and stale-cohort
-    checks have no remediation hook."""
+    checks have no remediation hook. ``close_allowed=False`` (the run restored no record store for
+    the audited feeds) keeps their issues open: ``reconcile`` cannot report "no feed currently
+    fails this check" for records it never read, and the per-slug checks are live probes, not
+    record checks, so they still close normally."""
     now = now or datetime.now(UTC)
     city_of = city_of or {}
     github_repo = github_repo or os.environ.get("GITHUB_REPOSITORY")
@@ -1955,6 +1989,7 @@ def reconcile(
         now=now,
         on_issue_created=on_issue_created,
         on_new_rows=on_new_rows,
+        close_allowed=close_allowed,
     )
     c2, u2, cl2 = _reconcile_per_slug(
         findings,
@@ -2212,6 +2247,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"body coverage: wrote {len(evidence)} source(s) to {path}")
         return 0
     state_dir = pull_canonical_state(site_config, output_dir)
+    # A state pull that restored nothing must not be read as "every check is clean": closing an
+    # issue claims "no feed currently fails this check", which needs the record store it reads.
+    audited_sources = {source_key(city) for city in cities}
+    close_allowed = audited_sources <= _sources_with_record_store(state_dir)
 
     unexpected_evidence_only = bool(args.unexpected_body_evidence and args.dry_run)
     timeline_diagnostics: list[dict] | None = [] if args.timeline_diagnostics else None
@@ -2285,6 +2324,7 @@ def main(argv: list[str] | None = None) -> int:
         now=now,
         on_issue_created=newly_created.__setitem__,
         on_new_rows=newly_affected.__setitem__,
+        close_allowed=close_allowed,
     )
     remedy_issues = {
         issue_number
