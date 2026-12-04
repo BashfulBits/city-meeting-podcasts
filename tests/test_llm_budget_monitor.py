@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -226,6 +229,46 @@ def test_the_stats_request_names_only_the_classes_the_report_acts_on(monkeypatch
     monkeypatch.setattr(mon.requests, "get", fake_get)
     mon.fetch_stats("https://dispatch.example.com", "token")
     assert seen["failure_class"].split(",") == sorted(mon.THRESHOLDS)
+
+
+def test_a_slow_call_names_the_orcarouter_glm_leg_ceiling_of_780_s():
+    # The slow reasoning legs pin 780 s, so a hardcoded 720 s would understate the slot held.
+    routes = json.loads(mon.WORKER_CATALOG.read_text())["routes_by_id"]
+    route_id = "orcarouter_zai_glm_5_3_flash_free"
+    assert routes[route_id]["response_timeout_seconds"] == 780
+    [slow] = mon.usage_findings([_usage(route_id=route_id, slow_calls=4)], routes)
+    assert slow["kind"] == "slow_calls"
+    assert "route ceiling 780 s" in slow["detail"]
+    assert "720" not in slow["detail"]
+
+
+def test_a_slow_call_on_a_route_without_a_declared_deadline_claims_no_ceiling():
+    # No catalog row (or a route with no response_timeout_seconds): print no ceiling at all.
+    [slow] = mon.usage_findings([_usage(slow_calls=3, max_duration_ms=700_000)])
+    assert "ceiling" not in slow["detail"]
+    assert "0 of 40 calls returned no usage" in slow["detail"]
+
+
+def test_the_stats_filter_refuses_more_classes_than_the_worker_accepts(monkeypatch):
+    # The Worker slices the class list and drops the rest silently, so a class past its cap would
+    # never be reported: fail loudly instead of under-reporting.
+    monkeypatch.setattr(mon, "THRESHOLDS", {f"class_{i}": 1 for i in range(11)})
+    with pytest.raises(RuntimeError, match="failure_class"):
+        mon.fetch_stats("https://dispatch.example.com", "token")
+
+
+def test_the_acted_on_classes_fit_the_workers_filtered_stats_window():
+    """One filtered request shares a single row window: no class may crowd another out."""
+    coordinator = (ROOT / "workers/llm-dispatch-v2/src/coordinator.js").read_text()
+    index = (ROOT / "workers/llm-dispatch-v2/src/index.js").read_text()
+    assert "FILTERED_FAILURE_LIMIT = 1000" in coordinator
+    assert ".slice(0, 10)" in index
+    assert mon.STATS_CLASS_FILTER_LIMIT == 10 and mon.STATS_FILTERED_ROW_LIMIT == 1000
+    routes = json.loads(mon.WORKER_CATALOG.read_text())["routes_by_id"]
+    # One row per (day, route, class): all of them must fit the filtered window at once, or the
+    # lowest-count classes start falling off it as the catalog grows.
+    assert len(mon.THRESHOLDS) <= mon.STATS_CLASS_FILTER_LIMIT
+    assert len(mon.THRESHOLDS) * len(routes) <= mon.STATS_FILTERED_ROW_LIMIT
 
 
 def test_content_policy_refusals_are_reported_with_route_specific_advice():
