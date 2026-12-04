@@ -277,3 +277,68 @@ def test_unbundle_answers_returns_only_one_meetings_chapters_under_their_own_ids
     }
     assert unbundle_answers(flat, "ep-2") == {"c1": {"short_title": "Two"}}
     assert unbundle_answers(flat, "ep-3") == {}
+
+
+def test_ungrounded_terms_handles_short_possessives_year_spans_quarters_and_txdot():
+    from citypods.chapter_title_window import ungrounded_terms
+
+    # Short possessives ('Sam's', 'Ann's') normalize consistently on both sides.
+    assert (
+        ungrounded_terms(
+            "Sam's Club Variance Request",
+            "Consider variance request from Sam's Club on Main Street.",
+        )
+        == []
+    )
+    assert (
+        ungrounded_terms(
+            "Ann’s Grocery Site Plan",
+            "Public hearing for Ann's Grocery site plan approval.",
+        )
+        == []
+    )
+    assert ungrounded_terms("Bob's Club Request", "Request from Sam's Club.") == ["Bob"]
+
+    # Fiscal year spans ('2024-25', '1999-00') accept two-digit end years from 4-digit years.
+    assert (
+        ungrounded_terms(
+            "FY 2024-25 Budget Presentation",
+            "Presentation of the Fiscal Year 2024 and 2025 proposed budgets.",
+        )
+        == []
+    )
+    assert (
+        ungrounded_terms(
+            "Audit 1999-00 Review",
+            "Review of 1999 and 2000 municipal financial audit.",
+        )
+        == []
+    )
+    assert ungrounded_terms("FY 2024-25 Budget", "Fiscal Year 2024 budget review.") == ["25"]
+    assert ungrounded_terms(
+        "FY 2024-25 Budget for 25 Schools",
+        "Fiscal Year 2024 and 2025 budget for schools.",
+    ) == ["25"]
+
+    # Quarter shorthand ('Q1'..'Q4') matches ordinal quarter phrases.
+    assert (
+        ungrounded_terms(
+            "FY2023 Q1 Investment Results",
+            "Presentation of First Quarter FY2023 financial and investment results.",
+        )
+        == []
+    )
+    assert ungrounded_terms("FY2023 Q1 Report", "Fourth Quarter FY2023 report.") == ["Q1"]
+
+    # Mixed-case acronym alias ('TxDOT') matches expanded agency name.
+    assert (
+        ungrounded_terms(
+            "TxDOT Grant Agreement",
+            "Execute agreement with the Texas Department of Transportation for grant funds.",
+        )
+        == []
+    )
+    assert ungrounded_terms(
+        "FDOT Grant Agreement",
+        "Execute agreement with the Texas Department of Transportation for grant funds.",
+    ) == ["FDOT"]

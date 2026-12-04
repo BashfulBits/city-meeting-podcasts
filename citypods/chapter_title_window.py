@@ -309,7 +309,10 @@ def _grounded(term: str, source: set[str]) -> bool:
 def _words(text: str) -> set[str]:
     """Every word of ``text``, normalised as ``_terms`` does, boilerplate words included."""
     out = set()
-    for w in _WORD.findall(_norm(text).replace("-", " ")):
+    # Strip trailing possessives before `_norm` drops apostrophes so short names ("Sam's" -> "sam")
+    # match regardless of whether the source uses `'`, curly `’`, or plain "Sam".
+    cleaned = re.sub(r"['’]s\b", "", text, flags=re.IGNORECASE)
+    for w in _WORD.findall(_norm(cleaned).replace("-", " ")):
         w = re.sub(r"'s$", "", w.strip("'.-"))
         out.add(w.rstrip("s") if len(w) > 4 and not w.endswith("ss") else w)
     return out
@@ -457,6 +460,12 @@ def _acronym_in(letters: str, words: Sequence[str]) -> bool:
     )
 
 
+_PHRASE_ALIASES: dict[str, tuple[str, ...]] = {
+    "txdot": ("texas department of transportation",),
+}
+_QUARTER_ORDINALS = {"1": "first", "2": "second", "3": "third", "4": "fourth"}
+
+
 class _Source:
     """One grounding source, indexed for the abbreviation-aware checks (review/62 §14.19)."""
 
@@ -464,6 +473,7 @@ class _Source:
         self.have = _words(source)
         self.plain = _plain_words(source)
         self.plain_set = set(self.plain)
+        self.plain_text = " ".join(self.plain)
         self.digits = set(re.findall(r"\d+", source)) | _spelled_numbers(self.plain)
         # Acronyms the source itself uses, digits dropped ("FY2027" -> FY, "HHSC").
         self.acronyms = {
@@ -478,6 +488,8 @@ class _Source:
         if any(full in self.plain_set for full in _ABBREVIATIONS.get(w, ())):
             return True
         if any(abbr in self.plain_set for abbr in _EXPANSIONS.get(w, ())):
+            return True
+        if any(phrase in self.plain_text for phrase in _PHRASE_ALIASES.get(w, ())):
             return True
         if w in _ORDINALS or w in _NUMBER_WORDS:
             n = _ORDINALS.get(w, _NUMBER_WORDS.get(w))
@@ -609,6 +621,40 @@ def _in_place_name(tokens: Sequence[str], i: int) -> bool:
     return False
 
 
+def _year_span_end_grounded(
+    title: str,
+    token: str,
+    token_span: tuple[int, int],
+    digits: set[str],
+) -> bool:
+    """True when a two-digit range end ("25" in "2024-25") expands to a source 4-digit year."""
+    if len(token) != 2 or not token.isdigit():
+        return False
+    tok_start, tok_end = token_span
+    pattern = rf"(?<!\d)((?:19|20)\d{{2}})\s*[-/]\s*({re.escape(token)})(?!\d)"
+    for match in re.finditer(pattern, title):
+        m_start, m_end = match.span(2)
+        if not (tok_start <= m_start and m_end <= tok_end):
+            continue
+        start_year = int(match.group(1))
+        century = start_year // 100
+        if int(token) < start_year % 100:
+            century += 1
+        if str(start_year) in digits and str(century * 100 + int(token)) in digits:
+            return True
+    return False
+
+
+def _quarter_grounded(token: str, src: _Source) -> bool:
+    """True when "Q1".."Q4" matches both quarter terminology and its quarter number in source."""
+    match = re.fullmatch(r"Q([1-4])", token)
+    if not match:
+        return False
+    q = match.group(1)
+    has_quarter = "quarter" in src.plain_set or "quarterly" in src.plain_set
+    return has_quarter and (q in src.digits or _QUARTER_ORDINALS[q] in src.plain_set)
+
+
 def ungrounded_terms(title: str, source: str, *, title_case_lenient: bool = False) -> list[str]:
     """Facts in ``title`` that ``source`` does not support: numbers, and capitalised words (in a
     sentence-case title, names of people, places and projects). The first word is held to the
@@ -623,8 +669,10 @@ def ungrounded_terms(title: str, source: str, *, title_case_lenient: bool = Fals
     have, digits = src.have, src.digits
     lenient = title_case_lenient and is_title_case(title)
     out = []
-    tokens = _TOKEN.findall(title.replace("-", " "))
-    for i, raw in enumerate(tokens):
+    token_matches = list(_TOKEN.finditer(title.replace("-", " ")))
+    tokens = [m.group(0) for m in token_matches]
+    for i, raw_match in enumerate(token_matches):
+        raw = raw_match.group(0)
         token = re.sub(r"'s$", "", raw.strip("'.-&"))
         if not token or token.rstrip("s") in COMMON_ACRONYMS:
             continue
@@ -632,6 +680,10 @@ def ungrounded_terms(title: str, source: str, *, title_case_lenient: bool = Fals
         if numeric:
             if _words(token) <= have:
                 continue  # verbatim: "5th", "COA10-02"
+            if _year_span_end_grounded(title, token, raw_match.span(), digits) or _quarter_grounded(
+                token, src
+            ):
+                continue
             # "FY2026" or "2,246": every run of digits must be in the source.
             letters = re.sub(r"[\d,.]", "", token)
             if letters.lower() in {"st", "nd", "rd", "th"}:

@@ -1234,3 +1234,53 @@ def test_prefetch_forgets_unused_reads_when_the_next_chunk_starts(tmp_path, monk
         assert prefetch.agenda(second.uid, second.links["agenda_text_artifact_key"]) is not None
     finally:
         prefetch.close()
+
+
+def test_locate_expected_handles_dotted_subsection_markers():
+    from citypods.provider_chapter_titles import locate_expected
+
+    split_agenda = (
+        "6.\n"
+        "CONSIDERATION OF MINUTES\n"
+        "6.1.\n"
+        "April 8, 2025, Afternoon Meeting\n"
+        "6.2.\n"
+        "April 8, 2025, Evening Meeting\n"
+    )
+    hit = locate_expected("6.1. April 8, 2025, Afternoon Meeting", split_agenda)
+    assert hit == {"status": "located", "anchor": 4}
+
+    inline_agenda = (
+        "4.\n"
+        "MUNICIPAL POLICY\n"
+        "4.8. Municipal Policy Update on Downtown Transit\n"
+        "3.a. Foo Bar Item\n"
+        "Budget is $10.5 million for FY26.\n"
+    )
+    inline_hit = locate_expected("4.8. Municipal Policy Update on Downtown Transit", inline_agenda)
+    assert inline_hit == {"status": "located", "anchor": 3}
+
+    letter_hit = locate_expected("3.a. Foo Bar Item", inline_agenda)
+    assert letter_hit == {"status": "located", "anchor": 4}
+
+    assert locate_expected("10.5 million", inline_agenda) == {"status": "located", "anchor": 5}
+    assert locate_expected("6.1. Unrelated Missing Item", split_agenda)["status"] == "absent"
+
+    lookalike = (
+        "6.1. Consideration and Approval of FY 2024 Budget Adjustment\n"
+        "for Parks\n"
+        "6.2. Consideration and Approval of FY 2024 Budget Adjustment\n"
+        "for Streets\n"
+    )
+    assert locate_expected(
+        "6.2. Consideration and Approval of FY 2024 Budget Adjustment for Streets",
+        lookalike,
+    ) == {"status": "located", "anchor": 3}
+
+    adjacent_numbered = (
+        "1. Consideration and Approval of Parks Plan\n2. Consideration and Approval of Roads Plan\n"
+    )
+    assert locate_expected("Consideration and Approval of Transit Plan", adjacent_numbered) == {
+        "status": "ambiguous",
+        "candidates": [1, 2],
+    }
