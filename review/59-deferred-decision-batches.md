@@ -1227,12 +1227,77 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
 
 ### K4 · Qualification, acceptance and handoff
 
-On 2026-12-04 the maintainer selected Iowa for the Karpo jobs and model storage. The original
-Virginia canaries below remain historical evidence; the region change needs independently pinned
-Iowa manifests and protected Job configuration, and does not waive qualification or enable
-recurring admission. Before enabling production, compare a public, digest-pinned GitHub Container
-Registry image and upstream model retrieval against regional storage, including runtime, network,
-availability, licensing and integrity costs. Retain the existing advance gross budget reservation.
+#### Handoff: Iowa cutover and qualification (2026-12-04)
+
+Implementation [#2974](https://github.com/BashfulBits/city-meeting-podcasts/pull/2974)
+shipped with live admission disabled. The two Virginia 4-vCPU/16-GiB L4 delayed smoke
+executions succeeded and were reconciled by the protected bridge: each returned the four
+pinned verdicts reject, accept, accept, reject. The larger end-to-end 128-LLM-job canary,
+actual billing reconciliation, measured live calibration and the exact-verdict qualification
+gate are still open. The original-grouping 9B diagnostic reproduced 135 reference
+probabilities; 12B had two verdict flips in 135. Earlier expanded profiles also had
+near-threshold flips. Smoke success does not waive the gate. The protected scheduled tick
+required a human environment review, so unattended reconciliation still needs an operational
+solution. The user needs only LLM Job statistics, not counts of bundled questions.
+
+The maintainer accepts the delayed-start window and selected Iowa for jobs and storage.
+Iowa already held the two pinned upstream snapshots; all 17 source objects per model matched
+the Virginia copies by size, CRC32C and available MD5. CPU-only Iowa derivation jobs then
+verified publisher SHA-256 hashes and produced generation-pinned 32-MiB slice manifests.
+The permanent objects in `citypods-decisions-713543755942-batches` are:
+
+| Model | Manifest key under `manifests/` | Generation | SHA-256 |
+|---|---|---:|---|
+| 9B | `karpo-9b-iowa-ab2bc22b965afc4a.json` | `1796437724166480` | `ab2bc22b965afc4a0ecc386bf97388c04b96d2f1addc7808f90718cae223a0d3` |
+| 12B | `karpo-12b-iowa-bda865bcaf27a54d.json` | `1796437823191568` | `bda865bcaf27a54db0c30e830eedae492e9abd2095ea03e63e4ef2e6c477131c` |
+
+The source derivations were `r59-iowa-manifest-derive-slc5r` and
+`r59-iowa-manifest-derive-xbd7w`. Do not pin their temporary outputs: the batch bucket has a
+14-day `attempts/` lifecycle. No Iowa GPU job or deployment pin was created at handoff.
+Iowa's no-zonal L4 quota was not confirmed; the Service Usage quota record showed Virginia at
+one and no effective Iowa allocation. An automated approval review rejected creating an Iowa
+GPU job before quota and manifest verification; manifests are now verified but job creation
+still needs approval and a quota/provisioning check. [#2994](https://github.com/BashfulBits/city-meeting-podcasts/pull/2994)
+merged the Iowa routing change; do not switch the protected pins or trigger canary/live
+launches until Iowa jobs exist and are verified. Keep the Virginia pins and objects until
+cutover succeeds.
+[#2995](https://github.com/BashfulBits/city-meeting-podcasts/issues/2995) tracks the remaining work.
+
+The user-provided 2026-12-04 live-cost report showed approximately $0.34 gross estimated:
+$0.22 L4, $0.09 regular CPU/RAM, and $0.03 delayed CPU/RAM, with actual cost still $0.00 at
+export. That day included the two 512-request profiles as well as the two smoke canaries;
+their roughly 1,222 observed GPU seconds imply about $0.228 at $0.0001867/second. These
+values agree approximately, not per execution or as a finalized bill. The user-authorized
+profiling plus canary ceiling remains $14 gross, with the canary's separate $4 lifetime fence;
+confirm the remaining reservation and ancillary headroom before any further paid launch.
+
+The Virginia model bucket held about 94 GiB, the Iowa model bucket about 111 GiB, the Iowa
+image repository about 14 GB and the Iowa batch bucket about 0.6 MB. The approximate combined
+storage estimate was $5.30/month before credits and other charges; both model buckets and the
+repository contain other experimental resources. The two Karpo checkpoint copies occupy
+about 38 GiB per region, roughly $0.76/month per extra copy at $0.02/GiB-month. Iowa's 5-GiB
+Cloud Storage allowance is shared and already consumed by existing Iowa storage; do not count
+it again. Check current sizes, shared users and soft-deleted objects before estimating savings.
+The `r59-*` profile images are still referenced by job definitions; do not delete them without
+reviewing their consumers and reproducibility. No model or image data was deleted at handoff.
+
+Cloud Monitoring's `run.googleapis.com/container/billable_instance_time`,
+`container/cpu/allocation_time` and `container/memory/allocation_time` were successfully
+queried for the 9B Cloud Run job. These metrics are sampled each minute and may arrive up to
+120 seconds later. A small rate-times-usage calculation can provide an estimate, not an exact
+SKU bill or complete ancillary accounting. Keep the gross reservation fence; finalized Google
+billing may lag more than a day and must be attributable before reducing reservations. The
+maintainer does not want a large billing reconciliation system.
+[Monitoring metrics](https://docs.cloud.google.com/monitoring/api/metrics_gcp_p_z) ·
+[Billing export](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery)
+
+The publicly available 9B and 12B checkpoints are specialized MachinePulseAI decision models;
+the container image is custom, packaging the pinned runtime, FP8 loader and Citypods adapter.
+Compare a public digest-pinned GitHub Container Registry image, source-hosted weights and, if
+licensed and supported, a weight-containing image with regional streaming. Verify licensing,
+public-content safety, image availability, exact pins, network charges, cold-start time and
+total GPU/CPU/RAM cost. Cloud Run imports images at deployment; do not assume a registry pull
+per execution. These alternatives are unbenchmarked and do not change the current pins.
 
 The maintainer authorized a **one-time $4 all-in Karpo canary** on 2026-12-03. Pause after
 writing this design. Implementation owns the following execution plan, within that authorization.

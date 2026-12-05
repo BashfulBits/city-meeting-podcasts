@@ -5,6 +5,11 @@ Depends on [`review/59`](59-deferred-decision-batches.md) (the GPU launcher in P
 document does not change that PR; the loader, the Karpo adapter and the evaluation each land in
 their own PR.
 
+**Later deployment evidence:** [review/59 K4](59-deferred-decision-batches.md#k4--qualification-acceptance-and-handoff)
+records the 4-vCPU/8-vCPU comparison, verdict variation, successful Virginia smoke canaries,
+Iowa model-manifest verification, cost evidence and still-open production gates. The evaluation
+results here do not themselves authorize recurring use or waive those gates.
+
 ## 1. Question
 
 Can Cloud Run GPUs give Citypods (a) a quality fallback if OpenRouter drops the Perplexity Decider
