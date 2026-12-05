@@ -598,11 +598,17 @@ def test_an_untrusted_event_is_a_quiet_outcome_but_a_storage_failure_is_a_red_ru
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 
 
-def test_the_feedback_workflow_is_safe_on_pull_request_target():
+def test_signal_accepts_the_pull_request_event_name():
+    payload = pr_payload("closed", merged=True)
+    assert signal(payload, name="pull_request") == signal(payload, name="pull_request_target")
+
+
+def test_the_feedback_workflow_is_safe_on_pull_request():
     text = (WORKFLOWS / "remedy-feedback.yml").read_text()
     flow = yaml.safe_load(text)
+    assert "pull_request_target" not in flow[True]  # refused on public repos by default
     assert flow["permissions"] == {} and "concurrency" not in flow  # not workflow-level
-    assert flow[True]["pull_request_target"]["types"] == ["closed", "reopened"]  # YAML `on` is True
+    assert flow[True]["pull_request"]["types"] == ["closed", "reopened"]  # YAML `on` is True
     for name in ("feedback", "reconcile"):
         # Job-level, so unrelated PR events never enter the group, and every waiting remedy run is
         # kept: a group otherwise holds one pending run and replaces it with the next.

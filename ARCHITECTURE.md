@@ -1540,7 +1540,7 @@ week, open caps, round-robin by city, stable decision markers and branches); the
 as `publication_plan`. With `publication_mode: live` in `config/remedy.yml` the publisher executes it:
 one isolated worktree and branch per PR (manifest-limited staging, the repository gate on the exact
 tree, stable decision markers and bindings in the body), a refinement issue for a rejected PR, and
-`remedy-feedback.yml` (merge, close and reopen on `pull_request_target`/`issues`, plus a daily
+`remedy-feedback.yml` (merge, close and reopen on `pull_request`/`issues`, plus a daily
 reconciliation) and `/remedy reopen` record what people do as P2 decision events. All of it shares
 the `remedy-taxonomy-writes` concurrency group.
 

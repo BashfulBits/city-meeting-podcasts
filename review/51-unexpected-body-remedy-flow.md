@@ -1701,7 +1701,7 @@ its plan. In `live` mode (`scripts/remedy_p3_publish.py`, `citypods/remedy_publi
   the evidence hash, the models and reasoning each vote used, the changed files with their hash, and
   the limits of the check. A repeat dispatch updates or leaves a marked open artifact; a closed one is
   not republished unless reopened.
-- **Feedback** (`remedy-feedback.yml`, `citypods/remedy_feedback.py`): `pull_request_target` and
+- **Feedback** (`remedy-feedback.yml`, `citypods/remedy_feedback.py`): `pull_request` and
   `issues` (`closed`, `reopened`) check out `main` only, hold no model keys, and accept an event only
   from a human with write access on an artifact the repository's own Actions identity opened, whose
   bindings recompute to the decision ids and whose branch is the one the decisions derive. A merge
@@ -1762,7 +1762,8 @@ followed by a branch switch. Limit staging and rollback to files in that manifes
 `verify_remedy_mutations` on the exact PR tree and refresh hashes before push. Whole-repo Ruff and
 full offline tests remain required, with feed snapshots only when feed output intentionally changes.
 
-`remedy-feedback.yml` uses `pull_request_target` types `[closed, reopened]` and `issues` types
+`remedy-feedback.yml` uses `pull_request` (not `pull_request_target`, which GitHub refuses on public
+repos by default; same-repo bot PRs still get secrets) types `[closed, reopened]` and `issues` types
 `[closed, reopened]` only for feedback: checkout main, never PR head, run no fork-controlled code,
 provide no LLM/provider keys, give read contents/PR plus issue write only. Validate exact repo,
 recognized ledger artifact, actor permissions for policy-changing commands and delivery ID.

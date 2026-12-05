@@ -2,12 +2,18 @@ name: Remedy feedback
 
 # Review/51 P4: what a person does to a remedy PR or issue (merge, close, reopen) becomes an
 # immutable P2 decision event, so a rejected change cannot regenerate and a refinement issue can
-# answer it. Written to be safe on `pull_request_target`: it checks out `main`, never the PR head,
-# runs no fork-controlled code, holds no model provider keys, and only appends to the remedy
-# ledger under its maintenance lease. A daily reconciliation recovers any event it missed.
+# answer it. It checks out `main`, never the PR head, runs no fork-controlled code, holds no model
+# provider keys, and only appends to the remedy ledger under its maintenance lease. A daily
+# reconciliation recovers any event it missed.
+#
+# Triggered by `pull_request`, not `pull_request_target`: GitHub now refuses `pull_request_target`
+# on public repositories by default (startup_failure on every PR close). Remedy PRs are same-repo
+# branches opened by Actions, so `pull_request` still receives secrets; the job guard below skips
+# forks and every PR that is not a marked remedy PR. A PR opened before this trigger existed has no
+# `pull_request` trigger in its merge ref and is recovered by the daily reconciliation.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed, reopened]
   issues:
     types: [closed, reopened]
