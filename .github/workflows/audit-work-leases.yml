@@ -5,6 +5,16 @@ name: Audit Work Leases (manual)
 # leased+expired that the scheduled reaper isn't seeing. Not scheduled — dispatch manually only.
 on:
   workflow_dispatch:
+    inputs:
+      states:
+        description: "Comma-separated lease states to detail"
+        default: done
+      max_rows:
+        description: "Detail rows per state"
+        default: "40"
+      only:
+        description: "Only detail rows whose bucket key contains one of these comma-separated fragments"
+        default: ""
 
 permissions:
   contents: read
@@ -36,7 +46,16 @@ jobs:
         run: pip install -e ".[storage]" -c constraints/prod.txt
 
       - name: Audit raw work-lease ledger
-        run: python scripts/compute/audit_work_leases.py | tee "$GITHUB_STEP_SUMMARY"
+        env:
+          AUDIT_STATES: ${{ inputs.states }}
+          AUDIT_MAX_ROWS: ${{ inputs.max_rows }}
+          AUDIT_ONLY: ${{ inputs.only }}
+        # shellcheck disable=SC2016 — the variables are expanded by the shell, not by Actions
+        run: |
+          python scripts/compute/audit_work_leases.py \
+            --states "$AUDIT_STATES" \
+            --max-rows "$AUDIT_MAX_ROWS" \
+            --only "$AUDIT_ONLY" | tee "$GITHUB_STEP_SUMMARY"
 
       - name: Preview compute reconcile (dry run, writes nothing)
         run: citypods compute reconcile --dry-run | tee -a "$GITHUB_STEP_SUMMARY"
