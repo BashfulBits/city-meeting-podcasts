@@ -1127,6 +1127,10 @@ def test_audit_all_unexpected_evidence_only_skips_view_counts(monkeypatch, tmp_p
     assert len(view_count_calls) == 0
 
 
+_COUNCIL = ["Jane Doe", "Bob Chair", "Alice Smith"]
+_WRONG = ["Wanda Wrong", "Otto Other", "Thea Third"]
+
+
 def _roster_record(status, *, body="City Council", uid_date=None, members=()):
     # Recent by default: the aggregate empty test is bounded to `_ROSTER_AUDIT_RECENT_DAYS`, so a
     # fixed historical date would silently place a fixture outside the window under test.
@@ -1150,9 +1154,11 @@ def test_roster_quality_reports_a_disjoint_roster_on_sight():
     lane, so a diagnostic written by the speaker-identity lane never survives its push.
     """
     records = {
-        "u1": _roster_record("parsed", uid_date="2026-01-01", members=["Jane Doe", "Bob Chair"]),
-        "u2": _roster_record("parsed", uid_date="2026-02-01", members=["Jane Doe", "New Member"]),
-        "u3": _roster_record("parsed", uid_date="2026-03-01", members=["Wrong One", "Other Wrong"]),
+        "u1": _roster_record("parsed", uid_date="2026-01-01", members=_COUNCIL),
+        "u2": _roster_record(
+            "parsed", uid_date="2026-02-01", members=[*_COUNCIL[:2], "New Member"]
+        ),
+        "u3": _roster_record("parsed", uid_date="2026-03-01", members=_WRONG),
     }
     finding = check_roster_quality("council", records, body="City Council")
     assert finding is not None
@@ -1385,22 +1391,23 @@ def test_roster_quality_matches_one_member_across_name_forms():
     assert check_roster_quality("council", records, body="City Council") is None
 
 
+_LIBRARY = ["Liz Reader", "Max Stacks", "Dee Binder"]
+
+
 def test_roster_quality_compares_each_body_of_a_combined_feed_with_itself():
     """A combined feed's first Library Board roster is not disjoint from its Council's."""
     records = {
-        "u1": _roster_record("parsed", uid_date="2026-01-01", members=["Jane Doe"]),
+        "u1": _roster_record("parsed", uid_date="2026-01-01", members=_COUNCIL),
         "u2": _roster_record(
-            "parsed", body="Library Board", uid_date="2026-02-01", members=["Liz Reader"]
+            "parsed", body="Library Board", uid_date="2026-02-01", members=_LIBRARY
         ),
         "u3": _roster_record(
             "parsed",
             body="Library Board on 2026-03-01 1:00 PM",
             uid_date="2026-03-01",
-            members=["Liz Reader"],
+            members=_LIBRARY,
         ),
-        "u4": _roster_record(
-            "parsed", body="Library Board", uid_date="2026-04-01", members=["Wrong One"]
-        ),
+        "u4": _roster_record("parsed", body="Library Board", uid_date="2026-04-01", members=_WRONG),
     }
     finding = check_roster_quality("city", records)
     assert finding is not None
@@ -1412,10 +1419,10 @@ def test_roster_quality_treats_a_per_body_feeds_session_labels_as_one_body():
     """ "Evening Meeting" and "Afternoon Council" are both sessions of the feed's own body."""
     records = {
         "u1": _roster_record(
-            "parsed", body="Afternoon Council", uid_date="2026-01-01", members=["Jane Doe"]
+            "parsed", body="Afternoon Council", uid_date="2026-01-01", members=_COUNCIL
         ),
         "u2": _roster_record(
-            "parsed", body="Evening Council", uid_date="2026-02-01", members=["Wrong One"]
+            "parsed", body="Evening Council", uid_date="2026-02-01", members=_WRONG
         ),
     }
     assert check_roster_quality("council", records, body="Council") is not None
@@ -1453,3 +1460,67 @@ def test_roster_surname_key_skips_generational_suffixes():
     assert _roster_surname_key("Alice Adams Jr.") == "adams"
     assert _roster_surname_key("Bob Baker III") == "baker"
     assert _roster_surname_key("Robert Baker") == "baker"
+
+
+def test_roster_quality_does_not_judge_a_presider_only_roster():
+    """A presider cue yields one surname per meeting; neither it nor a junk entry is a roster, so
+    two of them sharing nobody (Arlington 2008-2016) is not a wrong-text parse (#2782)."""
+    records = {
+        "u1": _roster_record("parsed", uid_date="2026-01-01", members=_COUNCIL),
+        "u2": _roster_record("parsed", uid_date="2026-02-01", members=["Wanda Wrong"]),
+        "u3": _roster_record("parsed", uid_date="2026-03-01", members=["Community Services"]),
+    }
+    assert check_roster_quality("council", records, body="City Council") is None
+
+
+def test_roster_quality_needs_a_real_baseline():
+    """Junk as the only earlier roster ("I)", a two-name fragment) is not a membership to be
+    disjoint from: the next correct roster must not be condemned by it (Arlington P&Z, #2782)."""
+    records = {
+        "u1": _roster_record("parsed", uid_date="2026-01-01", members=["Finley", "I)"]),
+        "u2": _roster_record("parsed", uid_date="2026-02-01", members=_COUNCIL),
+    }
+    assert check_roster_quality("council", records, body="City Council") is None
+
+
+def test_roster_quality_clears_a_turnover_once_the_next_roster_confirms_it():
+    """The first roster after an election shares nobody; the second shares names with it, so the
+    body turned over and nothing was mis-parsed. Without this the first stays reported forever."""
+    new = ["Nia Newcomer", "Omar Outgoing", "Pat Pro"]
+    records = {
+        "u1": _roster_record("parsed", uid_date="2026-01-01", members=_COUNCIL),
+        "u2": _roster_record("parsed", uid_date="2026-02-01", members=new),
+        "u3": _roster_record("parsed", uid_date="2026-03-01", members=[*new[:2], "Quinn Quorum"]),
+    }
+    assert check_roster_quality("council", records, body="City Council") is None
+
+
+def test_roster_quality_keeps_an_uncorroborated_outlier_out_of_the_baseline():
+    """A wrong-text roster stays reported, and it must not become what the next correct roster is
+    judged against (Fort Worth 2009 -> 2011)."""
+    records = {
+        "u1": _roster_record("parsed", uid_date="2026-01-01", members=_COUNCIL),
+        "u2": _roster_record("parsed", uid_date="2026-02-01", members=_WRONG),
+        "u3": _roster_record("parsed", uid_date="2026-03-01", members=_COUNCIL),
+    }
+    finding = check_roster_quality("council", records, body="City Council")
+    assert finding is not None
+    assert finding.message.startswith("1 roster(s)")
+    assert "uid=u2" in finding.message
+    assert "uid=u3" not in finding.message
+
+
+def test_roster_quality_counts_an_absentee_only_roster_as_empty_not_disjoint():
+    """ "Commissioners Absent: Melissa Carr" with the present line missed names nobody who attended:
+    no usable roster, not a wrong one."""
+    absent = _roster_record("parsed", members=["Melissa Carr"])
+    absent["minutes_roster"]["members"][0]["status"] = "absent"
+    records = {
+        "u1": _roster_record("parsed", uid_date="2026-01-01", members=_COUNCIL),
+        "absent": absent,
+        **{f"e{i}": _roster_record("empty") for i in range(3)},
+    }
+    finding = check_roster_quality("council", records, body="City Council")
+    assert finding is not None
+    assert finding.message.startswith("0 roster(s)")
+    assert "4 of" in finding.message

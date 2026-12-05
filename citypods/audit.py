@@ -1006,6 +1006,13 @@ _ROSTER_AUDIT_RECENT_DAYS = 90
 # that shares nobody with its roster from nine years earlier turned over, it did not mis-parse.
 # Two years is shorter than any full turnover of a staggered-term body seen in the archive.
 _ROSTER_DISJOINT_LOOKBACK_DAYS = 730
+# A baseline is only evidence when it is a real roster. A presider cue yields one surname per
+# meeting ("Cluck", then "Capehart"), and one junk entry ("I)", "Community Services Department")
+# is a roster too; two such rosters share nobody without anything having gone wrong, and a junk
+# roster as the *baseline* condemns the next correct one (Arlington P&Z, #2782). Three is the
+# smallest body the archive holds that is also a council or board rather than a presider.
+_ROSTER_DISJOINT_MIN_BASELINE = 3
+_ROSTER_ABSENT_STATUSES = frozenset({"absent", "excused", "recused"})
 _JOINT_MEETING_RE = re.compile(r"\bjoint\b", re.I)
 
 
@@ -1088,12 +1095,25 @@ def check_roster_quality(
             continue
         if _published_timestamp(record) >= cutoff:
             considered += 1
-        members = {
-            " ".join(str(row.get("name") or "").casefold().split())
+        rows = [
+            row
             for row in (roster or {}).get("members") or []
             if isinstance(row, Mapping) and str(row.get("name") or "").strip()
-        }
-        members = {_roster_surname_key(member) for member in members} - {""}
+        ]
+        members = {_roster_surname_key(str(row["name"])) for row in rows} - {""}
+        attending = {
+            _roster_surname_key(str(row["name"]))
+            for row in rows
+            if str(row.get("status") or "").casefold() not in _ROSTER_ABSENT_STATUSES
+        } - {""}
+        if members and not attending:
+            # Only absentees parsed ("Commissioners Absent: Melissa Carr" with the present line
+            # missed, or a narrative "was not present" caught). That is no usable roster, not a
+            # wrong one: it names nobody who attended, so it cannot be tested against the body's
+            # membership, and it is counted with the empty rosters instead.
+            if _published_timestamp(record) >= cutoff:
+                empty.append((uid, record))
+            continue
         if members:
             scoped.append((uid, record, members))
 
@@ -1101,9 +1121,17 @@ def check_roster_quality(
     # audio lane, so a diagnostic written by the speaker-identity lane is discarded by
     # foreign-block protection before it ever reaches a record. Records already hold every
     # roster this body has published, which is all the comparison needs.
-    # Per body, the (published time, surnames) of each roster already seen, oldest first.
+    # Per body, the (published time, surnames) of each *trusted* roster seen so far, oldest first.
     seen_before: dict[str, list[tuple[float, set[str]]]] = {}
+    # Rosters that shared nobody with a trusted baseline, held out of it until a later roster
+    # settles what they were: if that one shares a name with them the body simply turned over (a
+    # new mayor, an election), and if not they stay reported as parsed from the wrong text. A
+    # wrong-text roster therefore never becomes the baseline the next correct roster is judged
+    # against (Fort Worth 2009 -> 2011), and a real turnover is reported at most until the next
+    # meeting rather than on every one.
+    quarantined: dict[str, list[tuple[float, str, dict, set[str]]]] = {}
     lookback = _ROSTER_DISJOINT_LOOKBACK_DAYS * 86400
+    disjoint_uids: dict[str, tuple[str, dict]] = {}
     for uid, record, members in sorted(
         scoped, key=lambda item: str(item[1].get("published") or "")
     ):
@@ -1111,15 +1139,27 @@ def check_roster_quality(
             # A joint meeting's roster lists the other body's members too, or only theirs: it is
             # neither evidence against this body's membership nor a baseline for it (#2782).
             continue
+        if len(members) < _ROSTER_DISJOINT_MIN_BASELINE:
+            continue  # a presider cue or a stray entry is neither judged nor a baseline
         published = _published_timestamp(record)
-        history = seen_before.setdefault(_roster_body_key(record, body), [])
+        key = _roster_body_key(record, body)
+        history = seen_before.setdefault(key, [])
+        held = quarantined.setdefault(key, [])
+        held[:] = [item for item in held if published - item[0] <= lookback]
+        # A later roster that shares anyone with a held outlier corroborates it: the body turned
+        # over (or the typo was one meeting's), so the outlier joins the baseline and is no
+        # longer reported.
+        for item in [item for item in held if members & item[3]]:
+            held.remove(item)
+            disjoint_uids.pop(item[1], None)
+            history.append((item[0], item[3]))
         recent = set().union(*(names for when, names in history if published - when <= lookback))
-        # A body that shares nobody with its own recent meetings did not turn over, it parsed the
-        # wrong text. A meeting with no recent roster of its body has nothing to be disjoint from
-        # and is never counted.
-        if recent and not (members & recent):
-            disjoint.append((uid, record))
+        if len(recent) >= _ROSTER_DISJOINT_MIN_BASELINE and not (members & recent):
+            held.append((published, uid, record, members))
+            disjoint_uids[uid] = (uid, record)
+            continue
         history.append((published, members))
+    disjoint = list(disjoint_uids.values())
 
     affected = disjoint + empty
     # A disjoint roster is reported on sight -- it actively corrupts attribution, so one is

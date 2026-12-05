@@ -2025,3 +2025,85 @@ def test_member_heading_stops_at_the_next_section_heading():
     names = {row["name"] for row in rows}
     assert "Brendan Jones" in names
     assert not any("Invocation" in name for name in names)
+
+
+def test_roster_splits_sentence_separated_titled_members_and_rejoins_a_wrapped_line():
+    """HLC minutes print "PRESENT: Chair Roy Anderson. Vice-Chair Mary Anderson. Commissioners:
+    Linnie" and wrap onto a line-numbered "McAdams, ..." (#2782)."""
+    text = (
+        "7 Hall, 215 E. McKinney Street , Denton , Texas , at which the following items were "
+        "considered:\n"
+        "8 PRESENT: Chair Roy Anderson. Vice-Chair Mary Anderson. Commissioners: Linnie \n"
+        "9 McAdams, Melody Kohout, Angie Stripling, Evan Stone and Janell Cottam. \n"
+        "10 \n"
+        "ABSENT: Commissioners : Kady Finley. \n"
+    )
+    rows = parse_roster(text)
+    present = [r["name"] for r in rows if r["status"] == "present"]
+    assert present == [
+        "Roy Anderson",
+        "Mary Anderson",
+        "Linnie McAdams",
+        "Melody Kohout",
+        "Angie Stripling",
+        "Evan Stone",
+        "Janell Cottam",
+    ]
+
+
+def test_roster_reads_a_bare_member_label_as_present_when_only_absentees_carry_a_status():
+    text = (
+        "Commissioners: Chair Patrice Lyke, Jim Owen, Daniel Krutka, Henry Jason, Jeff King, and "
+        "Clay\nThurmond\n"
+        "Commissioners Absent: Melissa Carr\n"
+        "Staff Members: Pritam Deshmukh, City Traffic Engineer\n"
+    )
+    rows = {(r["name"], r["status"]) for r in parse_roster(text)}
+    assert ("Patrice Lyke", "present") in rows
+    assert ("Clay Thurmond", "present") in rows
+    assert ("Melissa Carr", "absent") in rows
+
+
+def test_roster_leaves_a_bare_member_list_alone_when_a_member_present_line_exists():
+    text = "Commissioners: Jane Doe, Bob Roe\nPRESENT: Alice Smith, Carl Jones\nABSENT: Dee Park\n"
+    rows = {(r["name"], r["status"]) for r in parse_roster(text)}
+    assert rows == {("Alice Smith", "present"), ("Carl Jones", "present"), ("Dee Park", "absent")}
+
+
+def test_roster_recovers_a_bare_member_list_despite_a_staff_present_line():
+    text = (
+        "Commissioners: Alice Smith, Bob Jones, Carol Brown\n"
+        "Commissioners Absent: Dee Park\n"
+        "Staff Present: City Manager Evan Stone\n"
+    )
+    members = {(r["name"], r["status"]) for r in parse_roster(text) if r.get("section") != "staff"}
+    assert {("Alice Smith", "present"), ("Bob Jones", "present")} <= members
+
+
+def test_roster_keeps_st_inside_a_name_and_a_heading_out_of_a_wrapped_surname():
+    rows = parse_roster("PRESENT: Mary St. Clair, John Doe, Jane Roe\n")
+    assert "Mary St. Clair" in {r["name"] for r in rows}
+    rows = parse_roster("PRESENT: Council Members Cluck, Wolff\nFinance\n\n")
+    assert "Wolff Finance" not in {r["name"] for r in rows}
+
+
+def test_roster_ignores_a_speaker_card_sentence_that_mentions_the_mayor():
+    text = (
+        "XVI. CITIZEN PRESENTATIONS\n"
+        "Ms. Shawna Bateman, 1440 Sierra Springs Drive, Bedford, Texas, completed a citizen "
+        "presentation card and was recognized by Mayor Price but was not present in the Council "
+        "Chamber.\n"
+    )
+    assert parse_roster(text) == []
+
+
+def test_roster_rejects_an_organisation_or_office_as_a_member_name():
+    from citypods.agenda_text import _clean_roster_name
+
+    for junk in (
+        "Community Services Department",
+        "Citizens Development Center",
+        "Committee Chairman",
+    ):
+        assert _clean_roster_name(junk) is None
+    assert _clean_roster_name("Mario Canizares") == "Mario Canizares"
