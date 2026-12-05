@@ -2547,7 +2547,9 @@ instead of settled `done`, while a live holder is left alone. `claim(adopt_termi
 converse — a same-recipe `done` lease never blocks a candidate the records still queue, so adoption
 re-pushes the missing record with no operator action — and `load_suppression(...,
 states={"failed"})` keeps the snapshot from hiding that drift (a `failed` attempt remains a
-completed attempt and is still skipped). `gc_audio.py` reopens a settled lease when it deletes the
+completed attempt and is still skipped). The snapshot is now `failed`-only: a `done` settle writes
+no entry, so the `done` population the scan no longer reads stops being written and older entries
+retire on read and are pruned by their bucket's next write. `gc_audio.py` reopens a settled lease when it deletes the
 transcript that verdict was inferred from. This also clears the ~3,100 orphaned `leased` leases held
 by already-finished items, which the candidate-only sweep never reached. No pipeline-version bump
 and no artifact invalidation: stuck items repair on their next claim — adoption where the transcript

@@ -590,6 +590,9 @@ class ExternalTranscribeWorker:
         # flush proves the record push landed (see ``_settle_claim_lease``), so `done` can never
         # again mean "artifact written, record lost".
         self._claim_owner_by_uid: dict[tuple[str, str], str] = {}
+        # Claims whose transcript record push has landed, awaiting their `done` settle. Drained
+        # after the run's budget settlement (see ``_settle_claims_done``).
+        self._pending_lease_settles: list[tuple[str, str]] = []
 
     def _budget_policy(self, work_class: str | None = None):
         return backend_policy(
@@ -866,6 +869,9 @@ class ExternalTranscribeWorker:
                 summary.actual_spend_dollars = actual_spend_dollars
                 summary.actual_runtime_seconds = actual_runtime_seconds
                 summary.spend_source = spend_source
+            # Last: records are durable and the budget is settled, so the lease can carry `done`
+            # without stranding a reservation the reaper can no longer see (above).
+            self._settle_claims_done()
             worker_tracker.record("worker-finish")
             summary.update_resource_peaks(worker_tracker)
 
@@ -1071,6 +1077,10 @@ class ExternalTranscribeWorker:
                 estimated_runtime_seconds=estimated_runtime_seconds,
             )
             if not admitted:
+                # The claim was acquired for admission only; nothing ran and no record will ever be
+                # flushed for it, so drop the settle hook or a denied claim would leave this uid
+                # owned by a claim that never completes (and the map would grow all run).
+                self._claim_owner_by_uid.pop((item.source_key, item.episode_uid), None)
                 work_leases.abandon(
                     self.storage,
                     item.source_key,
@@ -1113,6 +1123,9 @@ class ExternalTranscribeWorker:
                         cycle=budget_cycle,
                     )
                 ):
+                    # Same as the admission denial: budget never admitted this claim, so it will
+                    # never flush a record and must not keep the settle hook.
+                    self._claim_owner_by_uid.pop((item.source_key, item.episode_uid), None)
                     work_leases.abandon(
                         self.storage,
                         item.source_key,
@@ -1669,7 +1682,24 @@ class ExternalTranscribeWorker:
         flushed = [(sk, uid) for sk, uids in owned_uids.items() for uid in uids]
         self._pending_transcript_records = {}
         self._pending_transcript_since = None
-        for pushed_key, uid in flushed:
+        # Record durable, but do NOT settle the lease here: the reaper is what recovers a dead
+        # worker's budget reservation, and a `done` lease is invisible to it. Ordering is
+        # records → budget → lease (see ``_settle_claims_done``).
+        self._pending_lease_settles.extend(flushed)
+
+    def _settle_claims_done(self) -> None:
+        """Settle every claim whose record push landed — only once the budget has been settled.
+
+        ``run()`` calls this after its per-claim ``settle_reservation`` loop. That order matters:
+        the reaper returns a dead worker's reservation when it reaps a *``leased``* lease, so a
+        worker killed between the flush and its budget settlement would strand the reservation in
+        ``max_inflight`` for the rest of the cycle if the lease were already ``done``. Settling
+        last keeps both recoverable — a kill before this point leaves a ``leased`` lease over a
+        durable record, so the reaper requeues the item and the next run adopts it (idempotent)
+        rather than losing in-flight capacity.
+        """
+        pending, self._pending_lease_settles = self._pending_lease_settles, []
+        for pushed_key, uid in pending:
             self._settle_claim_lease(pushed_key, uid)
 
     def _settle_claim_lease(self, source_key: str, uid: str) -> None:
@@ -2168,6 +2198,7 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
         # be published even when no later claim reaches the normal size/age flush threshold.
         try:
             self._flush_pending_transcripts(raise_on_transient=False)
+            self._settle_claims_done()
         except Exception as exc:  # noqa: BLE001 - preserve the claim outcome, like external run()
             print(
                 f"[{self.config.backend}-worker] warning: end-of-run transcript batch "

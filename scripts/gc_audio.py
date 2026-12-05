@@ -271,7 +271,14 @@ def reopen_leases_for_deleted_transcripts(storage, state_dir, deleted_keys) -> d
         if uid is None:
             continue
         summary["checked"] += 1
-        if work_leases.reopen_settled_for_deleted_artifact(storage, source, uid) == "requeued":
+        # One item's coordination-storage failure must not abort the sweep after deletions have
+        # already happened (the state push, report and issue reconcile all come after this call).
+        try:
+            outcome = work_leases.reopen_settled_for_deleted_artifact(storage, source, uid)
+        except Exception as exc:  # noqa: BLE001 — lease bookkeeping must not fail the GC
+            print(f"LEASE RESET FAILED  {source}/{uid}: {exc}")
+            continue
+        if outcome == "requeued":
             summary["requeued"] += 1
             print(f"LEASE REOPENED  {source}/{uid} (artifact deleted: {key})")
     return summary

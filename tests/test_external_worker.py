@@ -1537,14 +1537,30 @@ def test_run_flushes_pending_transcripts_at_end_of_run(tmp_path, monkeypatch):
     """GH#1019: ``run()`` must drain any still-pending batch before returning, even if it never hit
     the size/age bound, so a short run's completions aren't left unpushed in memory. Uses an empty
     candidate manifest so the claim loop itself does nothing — only the end-of-run flush matters."""
+    from tests._cas_fake import MemCAS
+
     worker = _loop_worker(tmp_path, [])
     push_calls = _patch_transcribe_item(monkeypatch, worker, exists=False)
+    worker.storage = storage = MemCAS()
+    wl = ew.work_leases
+    wl.claim(
+        storage,
+        "src",
+        "a",
+        owner="modal:test:0",
+        ttl_seconds=600,
+        pipeline_version=ew.ASR_PIPELINE_VERSION,
+    )
+    worker._claim_owner_by_uid[("src", "a")] = "modal:test:0"
     worker._pending_transcript_records = {"src": {"a": {"uid": "a"}}}
 
     worker.run()
 
     assert push_calls == [{"sources": ["src"], "owned_uids": {"src": frozenset({"a"})}}]
     assert worker._pending_transcript_records == {}
+    # The end-of-run drain settles the claim once both the record and the budget are durable.
+    assert wl.read_lease(storage, "src", "a")[0].state == "done"
+    assert worker._pending_lease_settles == []
 
 
 def test_benchmark_transcription_skips_record_persist(tmp_path, monkeypatch):
@@ -2118,12 +2134,35 @@ def test_done_lease_on_a_queued_candidate_is_reclaimed_adopted_and_settled(tmp_p
     assert summary.claimed == 1 and summary.adopted == 1
     assert wl.read_lease(storage, "src", "a")[0].state == "leased"  # not done yet
 
-    # The adoption re-queued the record; the flush is what proves the push landed.
+    # The adoption re-queues the record; the flush proves the push landed, but the lease only
+    # settles once the run drains it *after* its budget settlement (see _settle_claims_done).
     worker._pending_transcript_records = {"src": {"a": {"uid": "a"}}}
     monkeypatch.setattr(ew, "push_records_merged", lambda *a, **k: 1)
     worker._flush_pending_transcripts()
 
+    assert wl.read_lease(storage, "src", "a")[0].state == "leased"
+    worker._settle_claims_done()
+
     assert wl.read_lease(storage, "src", "a")[0].state == "done"
+    assert worker._pending_lease_settles == []
+
+
+def test_denied_admission_drops_the_claim_owner_hook(tmp_path, monkeypatch):
+    worker = _loop_worker(tmp_path, ["a"])
+    monkeypatch.setattr(ew.work_leases, "claim", lambda *a, **k: object())
+    monkeypatch.setattr(ew.work_leases, "abandon", lambda *a, **k: True)
+    monkeypatch.setattr(worker, "_telemetry_metadata", lambda item: {"duration_hours": 1.0})
+    monkeypatch.setattr(worker, "_estimate_runtime_seconds", lambda *a, **k: 60.0)
+    monkeypatch.setattr(worker, "_admit_claim", lambda *a, **k: (False, "insufficient-backstop"))
+
+    summary, claims = worker._run_claim_loop([_queued("a")], max_worked=1, should_stop=None)
+
+    assert summary.claimed == 1 and summary.skipped == 1
+    assert claims == []
+    # Nothing ran and no record will ever flush for this claim, so the settle hook must be dropped:
+    # a stale entry would sit in the map for the rest of the run and could settle a uid whose
+    # record a later claim re-queues.
+    assert worker._claim_owner_by_uid == {}
 
 
 def test_failed_record_flush_leaves_the_lease_for_the_reaper(tmp_path, monkeypatch):
