@@ -436,9 +436,19 @@ def reconcile_compute(
             for wi in items
             if wi.work_class in REAPABLE_WORK_CLASSES and wi.state != "done"
         ]
+        # The item set the *records* still queue. A lease is never settled `done` from a visible
+        # artifact while its item is in here: the artifact is that run's write half, and only the
+        # record push proves completion. Settling `done` anyway created the terminal leases the
+        # item's own queue could no longer reopen (claim refuses a terminal lease at its recipe, and
+        # adoption only runs inside a claimed run), which is what needed an operator requeue.
+        pending_keys = set(candidates)
+        # Work class per item across the *whole* manifest, finished or not: a lease the index still
+        # holds for an already-finished item settles `done` from that item's own artifact, so the
+        # probe must use its lane's filename prefix (ASR and provider-align share neither prefix nor
+        # recipe). Only manifest-pending items skip the probe entirely (see below).
         work_classes_by_key: dict[tuple[str, str], set[str]] = {}
         for wi in items:
-            if wi.work_class in REAPABLE_WORK_CLASSES and wi.state != "done":
+            if wi.work_class in REAPABLE_WORK_CLASSES:
                 work_classes_by_key.setdefault((wi.source_key, wi.episode_uid), set()).add(
                     wi.work_class
                 )
@@ -447,6 +457,9 @@ def reconcile_compute(
             return _transcript_artifact_present(
                 storage, source_key, uid, work_classes_by_key.get((source_key, uid))
             )
+
+        def manifest_pending(source_key: str, uid: str) -> bool:
+            return (source_key, uid) in pending_keys
 
         def on_completed(owner: str) -> None:
             settle_reservation(storage, owner, _backend(owner), now=now)
@@ -466,6 +479,7 @@ def reconcile_compute(
                 now=now,
                 integrity_candidates=candidates,
                 integrity_partition=work_leases.integrity_partition_for(now),
+                manifest_pending=manifest_pending,
             )
         else:
             leases = reap_work_leases(
@@ -475,6 +489,7 @@ def reconcile_compute(
                 on_completed=on_completed,
                 on_requeued=on_requeued,
                 now=now,
+                manifest_pending=manifest_pending,
             )
     return {"reaped": reaped, "settled": settled, "in_flight": in_flight, "leases": leases}
 

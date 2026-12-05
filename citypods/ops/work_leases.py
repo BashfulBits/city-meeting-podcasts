@@ -21,8 +21,13 @@ transcript:
    only when it looks claimable; start scanning at a worker-specific offset so N workers target N
    different items first → ≈1 Class-A per *claimed* item, not per *attempt*.
 3. **Infer completion.** The content-addressed transcript artifact + the free B2 record write ARE
-   the durable completion signal, so a worker need not write a ``done`` lease — the reaper sweeps
-   "leased but artifact present → done".
+   the durable completion signal, but **only the record decides**: the record is the product
+   surface, the discovery manifest is rebuilt from it, and a worker therefore settles ``done`` once
+   its record push has landed (:func:`release`). A lease is never settled ``done`` from a visible
+   artifact while the manifest still queues the item — an artifact the records don't reference is a
+   run whose record half never landed, which is exactly the second-state drift that left 1,167
+   episodes blocked behind terminal ``done`` leases in 2026-12. ``claim(adopt_terminal=True)`` is
+   the converse of the same rule: a queued candidate outranks a stale ``done`` lease.
 4. **Generous TTL.** Renew is the exception (only long-audio jobs renew mid-inference, §5).
 
 **Frozen vs. not, precisely.** :func:`claim` / :func:`renew` / :func:`release` / :func:`reap` and
@@ -236,13 +241,19 @@ def _drop_index_entries(storage, n: int, entry_ids: Sequence[str]) -> None:
 
 
 # --- Terminal suppression snapshot (R2B-02) -----------------------------------------------------
-# ``claim()`` refuses a terminal ``done``/``failed`` lease at the same recipe for the price of a
-# Class-B GET, so a discovery queue that still lists finished episodes retires a worker's scan
-# budget without ever attempting work: review/r2-class-b-usage-audit-2026-10-18.md measured 8,824
-# terminal lease states among 12,750 pending ASR entries (R2B-02). This is the **derived** snapshot
-# that audit asked for, sharded exactly like the active-lease index and keyed by pipeline version,
-# so a recipe bump starts an empty snapshot and a new recipe can never be hidden behind entries
-# written for an older one.
+# ``claim()`` refuses a terminal ``failed`` lease at the same recipe for the price of a Class-B GET,
+# so a discovery queue that still lists finished attempts retires a worker's scan budget without
+# ever attempting work: review/r2-class-b-usage-audit-2026-10-18.md measured 8,824 terminal lease
+# states among 12,750 pending ASR entries (R2B-02). This is the **derived** snapshot that audit
+# asked for, sharded exactly like the active-lease index and keyed by pipeline version, so a recipe
+# bump starts an empty snapshot and a new recipe can never be hidden behind entries written for an
+# older one.
+#
+# **``failed`` only.** A ``done`` entry was the *record-drift* case (an artifact settled as done
+# while the records still queued the item), so scans stopped reading ``done`` entries and no writer
+# creates one any more: such an entry is retired on read and pruned by its bucket's next write (see
+# :func:`_suppression_expired`). Suppression now covers exactly one thing — a completed *attempt*
+# that a normal sweep must not retry.
 #
 # It is deliberately NOT claim authority (R2B-02: "do not cache lease authority"): an entry is
 # written only *after* an authoritative read shows a lease terminal, it only lets a scan skip a
@@ -296,13 +307,17 @@ def _serialize_suppression_bucket(entries: dict[str, dict]) -> bytes:
 
 
 def _suppression_expired(meta, cutoff: datetime) -> bool:
-    """True for an entry that must stop suppressing: aged out, malformed, or not terminal."""
+    """True for an entry that must stop suppressing: aged out, malformed, or not ``failed``.
+
+    ``done`` entries are retired here rather than merely ignored at the call site: the snapshot is
+    ``failed``-only, so a ``done`` entry written by an older build must stop suppressing on the next
+    read *and* be dropped by its bucket's next write (the compaction below uses this predicate), or
+    it would linger for its full TTL as dead coordination data.
+    """
     if not isinstance(meta, dict):
         return True
     settled = _parse_dt(meta.get("settled_at"))
-    return (
-        str(meta.get("state", "")) not in ("done", "failed") or settled is None or settled < cutoff
-    )
+    return str(meta.get("state", "")) != "failed" or settled is None or settled < cutoff
 
 
 def _mutate_suppression_bucket(
@@ -359,9 +374,17 @@ def suppress_settled(
     *,
     now: datetime | None = None,
 ) -> None:
-    """Record that ``(source_key, uid)`` settled terminally at ``pipeline_version``, so a later
+    """Record that ``(source_key, uid)`` settled ``failed`` at ``pipeline_version``, so a later
     discovery scan skips the probe the lease itself would refuse. Best-effort, like the index: a
-    failure here only leaves the item being probed (and refused) exactly as before."""
+    failure here only leaves the item being probed (and refused) exactly as before.
+
+    A ``done`` settle writes nothing: the snapshot is ``failed``-only (a done verdict is the
+    record's to make, and hiding it is what stranded finished-but-unrecorded episodes behind an
+    operator requeue). Callers may pass any terminal state — the guard lives here so no writer can
+    reintroduce a dead ``done`` entry.
+    """
+    if state != "failed":
+        return
     if not pipeline_version:
         return  # a version-less entry could never be invalidated by a recipe bump
     now = now or datetime.now(UTC)
@@ -418,6 +441,7 @@ def load_suppression(
     *,
     now: datetime | None = None,
     bucket_count: int = SUPPRESSION_BUCKET_COUNT,
+    states: frozenset[str] | set[str] | None = None,
 ) -> set[tuple[str, str]]:
     """Return the ``(source_key, uid)`` pairs already settled terminally at ``pipeline_version``.
 
@@ -428,6 +452,11 @@ def load_suppression(
 
     Fail-open by contract: no entry, an unreadable bucket, or an empty ``pipeline_version`` means
     the caller sees no suppression and probes exactly as it did before R2B-02.
+
+    ``states`` restricts the answer to entries settled in those states. A discovery scan passes
+    ``{"failed"}``: a failed entry is a completed attempt it should not re-probe, while a ``done``
+    entry for an item the manifest still queues is the record-drift case the scan exists to
+    *repair* — skipping it is what made the drift permanent and the requeue necessary.
     """
     if not pipeline_version or bucket_count <= 0:
         return set()
@@ -437,6 +466,8 @@ def load_suppression(
         entries, _bucket_etag = _load_suppression_bucket(storage, pipeline_version, n)
         for meta in entries.values():
             if _suppression_expired(meta, cutoff):
+                continue
+            if states is not None and str(meta.get("state", "")) not in states:
                 continue
             source_key, uid = str(meta.get("source_key", "")), str(meta.get("uid", ""))
             if source_key and uid:
@@ -538,6 +569,7 @@ def claim(
     now: datetime | None = None,
     update_index: bool = False,
     suppress_refusals: bool = False,
+    adopt_terminal: bool = False,
 ) -> WorkLease | None:
     """Competitively claim ``uid`` for ``owner`` via CAS. Returns the held :class:`WorkLease`, or
     ``None`` when the item is not claimable (already leased+unexpired / terminal) or another worker
@@ -549,11 +581,21 @@ def claim(
     the     whole backlog. Off by default: existing callers that don't sweep via the index keep the
     original ≈1-Class-A-per-claim cost unchanged.
 
-    ``suppress_refusals`` records a same-recipe terminal refusal in the terminal-suppression
-    snapshot (:func:`suppress_settled`, R2B-02). The refusal *is* the authoritative evidence that
-    the item is finished, so this is how a population of terminal leases written before the
-    snapshot existed becomes suppressed: the first scan pays those probes, every later scan skips
-    them. Best-effort, and never on the success path."""
+    ``suppress_refusals`` records a same-recipe terminal ``failed`` refusal in the
+    terminal-suppression snapshot (:func:`suppress_settled`, R2B-02). The refusal *is* the
+    authoritative evidence that the attempt is finished, so this is how a population of terminal
+    leases written before the snapshot existed becomes suppressed: the first scan pays those
+    probes, every later scan skips them. A ``done`` refusal records nothing (the snapshot is
+    ``failed``-only). Best-effort, and never on the success path.
+
+    ``adopt_terminal`` is for a caller whose *own* queue still lists the item (the discovery
+    manifest is rebuilt from the durable records, which are the product surface): there, a
+    same-recipe ``done`` lease is stale evidence, not a refusal, and refusing it is what forced an
+    operator requeue — the item then sits queued forever because adoption is the only cheap way to
+    repair the record half and adoption runs inside a claimed run. The record wins, because a
+    ``done`` lease is only ever written from a finished record *or* inferred from an artifact no
+    record mentions. A ``failed`` lease is never adopted: that is a completed attempt, and
+    reopening it is the operator's explicit :func:`requeue_failed` decision."""
     from citypods.storage import CASConflict
 
     now = now or datetime.now(UTC)
@@ -564,7 +606,14 @@ def claim(
         and bool(pipeline_version)
         and existing.pipeline_version != pipeline_version
     )
-    if existing is not None and not stale_terminal and not existing.is_claimable(now):
+    adopt = (
+        adopt_terminal
+        and existing is not None
+        and existing.state == "done"
+        and bool(pipeline_version)
+        and existing.pipeline_version == pipeline_version
+    )
+    if existing is not None and not stale_terminal and not adopt and not existing.is_claimable(now):
         if suppress_refusals and existing.state in {"done", "failed"} and existing.pipeline_version:
             # The read we just did is claim authority saying "finished at this recipe"; record it so
             # the next discovery scan skips this probe rather than repeating it every run.
@@ -659,9 +708,10 @@ def release(
 
         ``update_index`` drops this item's GH#1018 active-index entry on a successful settle (it is
     no longer active) — see :func:`claim`'s docstring for the tradeoff. ``suppress`` additionally
-    records the settle in the terminal-suppression snapshot (:func:`suppress_settled`, R2B-02) so
-    later discovery scans skip the probe this lease would refuse; it is opt-in for the same reason
-    ``update_index`` is (one extra best-effort CAS on a shared bucket per settle).
+    records a ``failed`` settle in the terminal-suppression snapshot (:func:`suppress_settled`,
+    R2B-02) so later discovery scans skip the probe this lease would refuse; a ``done`` settle
+    writes nothing (the snapshot is ``failed``-only). It is opt-in for the same reason
+    ``update_index`` is (one extra best-effort CAS on a shared bucket per failed attempt).
     """
     from citypods.storage import CASConflict
 
@@ -799,6 +849,49 @@ def requeue_failed(
     return summary
 
 
+def reopen_settled_for_deleted_artifact(
+    storage,
+    source_key: str,
+    uid: str,
+    *,
+    now: datetime | None = None,
+) -> str:
+    """Reopen a lease whose ``done`` verdict the artifact GC just invalidated.
+
+    ``done`` is inferred from an artifact that survives in the bucket, so deleting that artifact
+    (``scripts/gc_audio.py`` reaping an object no record references) must not leave a terminal
+    lease behind: it would keep refusing the item for work whose output is gone, which is one of
+    the two ways an episode got stuck behind the operator-requeue path. Only ``done`` is touched —
+    ``failed`` is a completed attempt, ``leased`` has a live or expired holder, ``queued`` is
+    already open — and the item's suppression entry is dropped so the reopen is visible to the next
+    discovery scan (same contract as :func:`requeue_failed`).
+
+    Returns ``"requeued"``, ``"absent"`` (no lease object), ``"skipped"`` (another state), or
+    ``"conflict"`` (a sibling claimed it first — harmless, the ledger will be swept again).
+    """
+    from citypods.storage import CASConflict
+
+    now = now or datetime.now(UTC)
+    existing, etag = read_lease(storage, source_key, uid)
+    if existing is None or etag is None:
+        return "absent"
+    if existing.state != "done":
+        return "skipped"
+    existing.state = "queued"
+    existing.owner = ""
+    existing.lease_expiry = None
+    existing.updated_at = now
+    try:
+        storage.put_cas(
+            lease_key(source_key, uid), _serialize(existing), "application/json", if_match=etag
+        )
+    except CASConflict:
+        return "conflict"
+    _index_remove(storage, source_key, uid)
+    clear_suppressed(storage, existing.pipeline_version, source_key, uid)
+    return "requeued"
+
+
 def _settle_leased(
     storage,
     source_key: str,
@@ -809,27 +902,44 @@ def _settle_leased(
     artifact_present: Callable[[str, str], bool],
     now: datetime,
     dry_run: bool,
+    manifest_pending: Callable[[str, str], bool] | None = None,
 ) -> str:
     """Apply one already-read ``leased`` lease's reap decision. Returns ``"completed"``,
     ``"requeued"``, ``"in_flight"`` (still running, untouched), or ``"skip"`` (a sibling won the
     CAS race — leave it for the next sweep). Shared by :func:`reap` and :func:`reap_indexed`
     (GH#1018) so the candidate-probe and index-driven sweeps can never disagree on what "reap this
-    lease" means — only how they choose *which* leases to look at differs."""
+    lease" means — only how they choose *which* leases to look at differs.
+
+    ``manifest_pending`` decides whether the durable **record** still queues this item. When it
+    does, a visible artifact is not completion: it is a run whose record half never landed (and the
+    artifact was likely just left behind for the orphan GC). Settling ``done`` there is what put
+    1,167 episodes behind a terminal lease their own queue could never reopen — so the item is
+    handed back instead (``queued`` once the holder is gone), letting the next claim re-run the
+    cheap adoption path and re-push the record. ``None`` keeps the pre-existing artifact-only rule
+    for a caller with no record view at all."""
     from citypods.storage import CASConflict
 
-    if artifact_present(source_key, uid):
-        existing.state, existing.lease_expiry, existing.updated_at = "done", None, now
+    if manifest_pending is not None and manifest_pending(source_key, uid):
+        # The queue (rebuilt from the records on every reconcile) still wants this work. A live
+        # holder may be about to push its record, so only an expired lease is taken back.
+        if not existing.is_expired(now):
+            return "in_flight"
+        outcome = "requeued"
+    elif artifact_present(source_key, uid):
         outcome = "completed"
     elif existing.is_expired(now):
+        outcome = "requeued"
+    else:
+        return "in_flight"
+    if outcome == "completed":
+        existing.state, existing.lease_expiry, existing.updated_at = "done", None, now
+    else:
         existing.state, existing.owner, existing.lease_expiry, existing.updated_at = (
             "queued",
             "",
             None,
             now,
         )
-        outcome = "requeued"
-    else:
-        return "in_flight"
     if dry_run:  # read-only preview: count what would change, write nothing
         return outcome
     try:
@@ -838,10 +948,9 @@ def _settle_leased(
         )
     except CASConflict:
         return "skip"  # a worker raced us (claimed/renewed) — leave it, re-sweep next cycle
-    if outcome == "completed":
-        # Finished at this recipe: suppress it so the next discovery scan does not pay a refused
-        # probe for it every run (R2B-02). Derived only — the lease stays claim authority.
-        suppress_settled(storage, existing.pipeline_version, source_key, uid, "done", now=now)
+    # No suppression on completion: the record removes a finished item from the discovery queue, so
+    # there is no refused probe to amortize, and a `done` entry would be the one thing that could
+    # hide a later route-driven requeue at the same recipe (the snapshot is failed-only).
     return outcome
 
 
@@ -879,6 +988,7 @@ def reap(
     on_requeued: Callable[[str], None] | None = None,
     now: datetime | None = None,
     dry_run: bool = False,
+    manifest_pending: Callable[[str, str], bool] | None = None,
 ) -> dict:
     """Sweep the leases for ``candidates`` (``(source_key, uid)`` pairs DERIVED from the discovery
     index — never an R2 list). For each held lease: artifact present → settle ``done`` (completion
@@ -893,6 +1003,7 @@ def reap(
 
     ``dry_run`` previews the same counts WITHOUT writing (read-only) — what a real sweep would do —
     so ``compute reconcile --dry-run`` reports work-lease effects, not just legacy work.json leases.
+    ``manifest_pending`` is forwarded to :func:`_settle_leased` (record-authority completion).
     """
     now = now or datetime.now(UTC)
     completed = requeued = in_flight = 0
@@ -910,6 +1021,7 @@ def reap(
             artifact_present=artifact_present,
             now=now,
             dry_run=dry_run,
+            manifest_pending=manifest_pending,
         )
         if outcome == "in_flight":
             in_flight += 1
@@ -933,6 +1045,7 @@ def reap_indexed(
     bucket_count: int = INDEX_BUCKET_COUNT,
     integrity_candidates: Sequence[tuple[str, str]] | None = None,
     integrity_partition: int | None = None,
+    manifest_pending: Callable[[str, str], bool] | None = None,
 ) -> dict:
     """Sweep the GH#1018 active-lease index instead of probing every candidate.
 
@@ -963,6 +1076,10 @@ def reap_indexed(
     backlog coverage every ``bucket_count`` runs.
 
     ``dry_run`` previews without writing (lease or index), same contract as :func:`reap`.
+    ``manifest_pending`` decides record-authority completion for every entry this sweep finds
+    (forwarded to :func:`_settle_leased`), including leases the index still holds for an item the
+    manifest has finished — those settle ``done`` and leave the index, which is how the
+    ~3,100 orphaned ``leased`` leases on already-finished items clear themselves.
     """
     now = now or datetime.now(UTC)
     completed = requeued = in_flight = 0
@@ -990,6 +1107,7 @@ def reap_indexed(
                 artifact_present=artifact_present,
                 now=now,
                 dry_run=dry_run,
+                manifest_pending=manifest_pending,
             )
             if outcome == "in_flight":
                 in_flight += 1
@@ -1028,6 +1146,7 @@ def reap_indexed(
                 artifact_present=artifact_present,
                 now=now,
                 dry_run=dry_run,
+                manifest_pending=manifest_pending,
             )
             if outcome == "in_flight":
                 in_flight += 1

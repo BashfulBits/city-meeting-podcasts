@@ -581,7 +581,12 @@ class TestReconcile:
         reclaimed, _etag = wl.read_lease(bucket, "s1", "u1")
         assert reclaimed.state == "queued" and reclaimed.owner == ""
 
-    def test_work_lease_reaper_covers_provider_alignment_classes(self, tmp_path):
+    def test_work_lease_reaper_hands_back_artifacts_the_records_still_queue(self, tmp_path):
+        # An artifact whose record was never committed is a run that lost its record half. Both
+        # manifest items are still queued (the manifest is rebuilt from the records), so neither
+        # lease may be settled `done` — that terminal verdict is exactly what the item's own queue
+        # could never reopen. They are handed back so the next claim adopts the artifact and
+        # re-pushes the record; adoption runs inside a claimed run, so refusing it is the lockout.
         from citypods.ops import work_leases as wl
 
         bucket = _MemBucket()
@@ -599,8 +604,6 @@ class TestReconcile:
                 ttl_seconds=1,
                 now=NOW - timedelta(hours=1),
             )
-        # Provider alignment has a distinct content-addressed filename prefix from ASR. Reconcile
-        # must settle this completed lease instead of requeueing it as an unfinished ASR item.
         bucket.objs["transcripts/s1/align-provider-align-align-done.vtt"] = b"WEBVTT\n"
         bucket.objs["transcripts/s1/align-provider-align-align-done.words.json"] = (
             b'{"words":[{"word":"ok","start":0,"end":1}]}'
@@ -610,13 +613,41 @@ class TestReconcile:
             tmp_path, bucket, now=NOW, sweep_work_leases=True, use_lease_index=False
         )
 
-        assert summary["leases"]["requeued"] == 1
-        assert summary["leases"]["completed"] == 1
+        assert summary["leases"]["completed"] == 0
+        assert summary["leases"]["requeued"] == 2
         assert all(
-            wl.read_lease(bucket, item.source_key, item.episode_uid)[0].state
-            == ("done" if item.episode_uid == "align" else "queued")
+            wl.read_lease(bucket, item.source_key, item.episode_uid)[0].state == "queued"
             for item in items
         )
+
+    def test_work_lease_reaper_settles_a_finished_alignment_item_from_its_own_lane(self, tmp_path):
+        # The records *have* finished this item (manifest done), so a lease the index still holds
+        # for it is settled `done` — and the artifact probe must use the provider-align prefix, not
+        # ASR's, or a completed alignment would be requeued as unfinished ASR work.
+        from citypods.ops import work_leases as wl
+
+        bucket = _MemBucket()
+        item = _item("align", "provider-transcript-align")
+        item.state = "done"
+        save_manifest(tmp_path, [item])
+        wl.claim(
+            bucket,
+            item.source_key,
+            item.episode_uid,
+            owner="modal:old",
+            ttl_seconds=1,
+            now=NOW - timedelta(hours=1),
+            update_index=True,
+        )
+        bucket.objs["transcripts/s1/align-provider-align-align-done.vtt"] = b"WEBVTT\n"
+        bucket.objs["transcripts/s1/align-provider-align-align-done.words.json"] = (
+            b'{"words":[{"word":"ok","start":0,"end":1}]}'
+        )
+
+        summary = reconcile_compute(tmp_path, bucket, now=NOW, sweep_work_leases=True)
+
+        assert summary["leases"]["completed"] == 1
+        assert wl.read_lease(bucket, "s1", "align")[0].state == "done"
 
     def test_requeue_failed_work_leases_is_class_scoped(self, tmp_path):
         from citypods.ops import work_leases as wl

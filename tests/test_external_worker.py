@@ -1537,14 +1537,30 @@ def test_run_flushes_pending_transcripts_at_end_of_run(tmp_path, monkeypatch):
     """GH#1019: ``run()`` must drain any still-pending batch before returning, even if it never hit
     the size/age bound, so a short run's completions aren't left unpushed in memory. Uses an empty
     candidate manifest so the claim loop itself does nothing — only the end-of-run flush matters."""
+    from tests._cas_fake import MemCAS
+
     worker = _loop_worker(tmp_path, [])
     push_calls = _patch_transcribe_item(monkeypatch, worker, exists=False)
+    worker.storage = storage = MemCAS()
+    wl = ew.work_leases
+    wl.claim(
+        storage,
+        "src",
+        "a",
+        owner="modal:test:0",
+        ttl_seconds=600,
+        pipeline_version=ew.ASR_PIPELINE_VERSION,
+    )
+    worker._claim_owner_by_uid[("src", "a")] = "modal:test:0"
     worker._pending_transcript_records = {"src": {"a": {"uid": "a"}}}
 
     worker.run()
 
     assert push_calls == [{"sources": ["src"], "owned_uids": {"src": frozenset({"a"})}}]
     assert worker._pending_transcript_records == {}
+    # The end-of-run drain settles the claim once both the record and the budget are durable.
+    assert wl.read_lease(storage, "src", "a")[0].state == "done"
+    assert worker._pending_lease_settles == []
 
 
 def test_benchmark_transcription_skips_record_persist(tmp_path, monkeypatch):
@@ -1736,7 +1752,7 @@ def test_storage_outage_defers_claim_and_requeues_without_failure(tmp_path, monk
 
 @pytest.mark.parametrize("internal", [False, True])
 @pytest.mark.parametrize("cap", [0, 3])
-@pytest.mark.parametrize("state", ["failed", "done", "leased"])
+@pytest.mark.parametrize("state", ["failed", "leased"])
 def test_scan_cap_bounds_real_terminal_lease_reads(tmp_path, monkeypatch, internal, cap, state):
     from tests._cas_fake import MemCAS
 
@@ -1771,7 +1787,7 @@ def test_scan_cap_bounds_real_terminal_lease_reads(tmp_path, monkeypatch, intern
     # write per refusal) so the same finished item is not probed again next run; a merely held
     # lease seeds nothing. The bound is still proportional to the configured budget, never to the
     # 100-item backlog.
-    terminal = state in {"done", "failed"}
+    terminal = state == "failed"  # a same-recipe done lease is adopted now, not refused
     # The scan pays one fixed snapshot read of ``SUPPRESSION_BUCKET_COUNT`` buckets up front
     # (R2B-02), then the bounded probes; a terminal refusal adds one bucket read because it seeds
     # an entry.
@@ -2023,7 +2039,7 @@ def _scan_worker(tmp_path, storage):
     )
 
 
-def test_scan_skips_candidates_already_settled_at_this_recipe(tmp_path, monkeypatch):
+def test_scan_skips_only_failed_suppression_and_never_record_drift(tmp_path, monkeypatch):
     storage = _CasStore()
     wl = ew.work_leases
     now = datetime.now(UTC)
@@ -2038,8 +2054,7 @@ def test_scan_skips_candidates_already_settled_at_this_recipe(tmp_path, monkeypa
             now=now,
         )
         wl.release(storage, "src", uid, owner="w", state=state, suppress=True, now=now)
-
-        worker = _scan_worker(tmp_path, storage)
+    worker = _scan_worker(tmp_path, storage)
     monkeypatch.setattr(ew.work_leases, "claim", lambda *a, **k: None)
 
     summary, _claims = worker._run_claim_loop(
@@ -2048,10 +2063,13 @@ def test_scan_skips_candidates_already_settled_at_this_recipe(tmp_path, monkeypa
         should_stop=None,
     )
 
-    # Terminal leases are unclaimable at the same recipe, so probing them was pure scan budget: the
-    # two are dropped before the scan and only the live item is actually attempted.
-    assert summary.suppressed == 2
-    assert summary.claimed == 0 and summary.skipped == 1
+    # A failed entry is a completed attempt the sweep must not retry, so its probe is skipped. A
+    # done entry on a *candidate* is by definition record drift (the manifest is rebuilt from the
+    # records), so it is probed and re-claimed rather than hidden — hiding it is what made the
+    # drift permanent and the operator requeue necessary.
+    assert summary.suppressed == 1
+    assert summary.claimed == 0  # claim patched to refuse, so both probes are counted as skips
+    assert summary.skipped == 2
 
 
 def test_scan_keeps_candidates_without_a_suppression_snapshot(tmp_path):
@@ -2077,3 +2095,103 @@ def test_discovery_scan_ignores_suppression_written_for_another_recipe(tmp_path)
     # A bump invalidates the snapshot by namespace, so the old entry can never hide the new recipe.
     assert [item.episode_uid for item in kept] == ["a"]
     assert suppressed == 0
+
+
+def test_done_lease_on_a_queued_candidate_is_reclaimed_adopted_and_settled(tmp_path, monkeypatch):
+    """A ``done`` lease must not lock out the item its own queue still lists.
+
+    The 2026-12 production shape: the reaper inferred ``done`` from an artifact after a record push
+    was lost, so the records kept queueing the episode while ``claim`` refused it. Adoption only
+    runs inside a *claimed* run, so nothing could ever repair the record and an operator requeue was
+    the only way out. Here the candidate is re-claimed, adopted, and settled ``done`` again only
+    once its record is durably pushed.
+    """
+    from tests._cas_fake import MemCAS
+
+    worker = _loop_worker(tmp_path, ["a"])
+    worker.storage = storage = MemCAS()
+    wl = ew.work_leases
+    now = datetime.now(UTC)
+    wl.claim(
+        storage,
+        "src",
+        "a",
+        owner="old",
+        ttl_seconds=60,
+        pipeline_version=ew.ASR_PIPELINE_VERSION,
+        now=now,
+    )
+    wl.release(storage, "src", "a", owner="old", state="done", suppress=True, now=now)
+    monkeypatch.setattr(worker, "_telemetry_metadata", lambda item: {"duration_hours": 1.0})
+    monkeypatch.setattr(worker, "_estimate_runtime_seconds", lambda *a, **k: 60.0)
+    monkeypatch.setattr(worker, "_admit_claim", lambda *a, **k: (True, None))
+    monkeypatch.setattr(worker, "_append_telemetry_sample", lambda **k: None)
+    monkeypatch.setattr(worker, "_run_with_renewal", lambda item, tracker, *, owner: True)
+
+    summary, _claims = worker._run_claim_loop([_queued("a")], max_worked=1, should_stop=None)
+
+    assert summary.suppressed == 0  # the done entry no longer hides a queued candidate
+    assert summary.claimed == 1 and summary.adopted == 1
+    assert wl.read_lease(storage, "src", "a")[0].state == "leased"  # not done yet
+
+    # The adoption re-queues the record; the flush proves the push landed, but the lease only
+    # settles once the run drains it *after* its budget settlement (see _settle_claims_done).
+    worker._pending_transcript_records = {"src": {"a": {"uid": "a"}}}
+    monkeypatch.setattr(ew, "push_records_merged", lambda *a, **k: 1)
+    worker._flush_pending_transcripts()
+
+    assert wl.read_lease(storage, "src", "a")[0].state == "leased"
+    worker._settle_claims_done()
+
+    assert wl.read_lease(storage, "src", "a")[0].state == "done"
+    assert worker._pending_lease_settles == []
+
+
+def test_denied_admission_drops_the_claim_owner_hook(tmp_path, monkeypatch):
+    worker = _loop_worker(tmp_path, ["a"])
+    monkeypatch.setattr(ew.work_leases, "claim", lambda *a, **k: object())
+    monkeypatch.setattr(ew.work_leases, "abandon", lambda *a, **k: True)
+    monkeypatch.setattr(worker, "_telemetry_metadata", lambda item: {"duration_hours": 1.0})
+    monkeypatch.setattr(worker, "_estimate_runtime_seconds", lambda *a, **k: 60.0)
+    monkeypatch.setattr(worker, "_admit_claim", lambda *a, **k: (False, "insufficient-backstop"))
+
+    summary, claims = worker._run_claim_loop([_queued("a")], max_worked=1, should_stop=None)
+
+    assert summary.claimed == 1 and summary.skipped == 1
+    assert claims == []
+    # Nothing ran and no record will ever flush for this claim, so the settle hook must be dropped:
+    # a stale entry would sit in the map for the rest of the run and could settle a uid whose
+    # record a later claim re-queues.
+    assert worker._claim_owner_by_uid == {}
+
+
+def test_failed_record_flush_leaves_the_lease_for_the_reaper(tmp_path, monkeypatch):
+    from tests._cas_fake import MemCAS
+
+    worker = _loop_worker(tmp_path, ["a"])
+    worker.storage = storage = MemCAS()
+    wl = ew.work_leases
+    wl.claim(
+        storage,
+        "src",
+        "a",
+        owner="modal:test:0",
+        ttl_seconds=600,
+        pipeline_version=ew.ASR_PIPELINE_VERSION,
+        update_index=True,
+    )
+    worker._claim_owner_by_uid[("src", "a")] = "modal:test:0"
+    worker._pending_transcript_records = {"src": {"a": {"uid": "a"}}}
+
+    def unavailable(*args, **kwargs):
+        raise ew.TransientStateSyncError("storage unavailable")
+
+    monkeypatch.setattr(ew, "push_records_merged", unavailable)
+
+    with pytest.raises(ew.TransientStateSyncError):
+        worker._flush_pending_transcripts()
+
+    # ``done`` is only written once the record push lands: a failed flush leaves the lease to
+    # expire, so the reaper hands the item back and a later run retries the push.
+    assert wl.read_lease(storage, "src", "a")[0].state == "leased"
+    assert ("src", "a") in worker._claim_owner_by_uid

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
 from citypods.records import save_records
 from citypods.storage.local import LocalStorage
@@ -60,6 +61,49 @@ def test_summarize_groups_by_city_with_totals():
     assert summary["total_bytes"] == 350
     assert summary["by_city"]["fort-worth-tx"] == {"files": 2, "bytes": 300}
     assert summary["by_city"]["denton-county-tx"] == {"files": 1, "bytes": 50}
+
+
+def test_transcript_uid_for_key_resolves_only_lane_artifacts_the_records_know():
+    uids = {"abc123", "def456"}
+    assert gc_audio.transcript_uid_for_key("abc123-asr-deadbeef.vtt", uids) == "abc123"
+    assert gc_audio.transcript_uid_for_key("abc123-asr-deadbeef.words.json", uids) == "abc123"
+    assert gc_audio.transcript_uid_for_key("def456-provider-align-spec.vtt", uids) == "def456"
+    # A provider content hash is not a lane artifact, and an unknown prefix is not a uid.
+    assert gc_audio.transcript_uid_for_key("abc123-provider-deadbeef.vtt", uids) is None
+    assert gc_audio.transcript_uid_for_key("zzz999-asr-deadbeef.vtt", uids) is None
+    # A uid that itself contains the infix still resolves: the records decide the split point.
+    assert gc_audio.transcript_uid_for_key("abc-asr-asr-deadbeef.vtt", {"abc-asr"}) == "abc-asr"
+
+
+def test_deleting_a_transcript_reopens_the_items_done_work_lease(tmp_path):
+    """A ``done`` lease is only ever inferred from an existing artifact, so reaping that artifact
+    must reopen the lease — otherwise the ledger keeps refusing work whose output is gone."""
+    from citypods.ops import work_leases as wl
+    from tests._cas_fake import MemCAS
+
+    state = tmp_path / "state"
+    save_records(state, "src", {"u1": {"uid": "u1"}, "u2": {"uid": "u2"}})
+    storage = MemCAS()
+    now = datetime.now(UTC)
+    for uid in ("u1", "u2"):
+        wl.claim(storage, "src", uid, owner="w", ttl_seconds=60, pipeline_version="v3", now=now)
+        wl.release(storage, "src", uid, owner="w", state="done", now=now)
+
+    summary = gc_audio.reopen_leases_for_deleted_transcripts(
+        storage,
+        state,
+        [
+            "transcripts/src/u1-asr-deadbeef.vtt",
+            # provider content hash: not a leased lane artifact
+            "transcripts/src/u2-provider-deadbeef.vtt",
+            # audio keys are re-transcribable but carry no artifact-inferred lease verdict
+            "granicus/src/u2-spec.m4a",
+        ],
+    )
+
+    assert summary == {"checked": 1, "requeued": 1}
+    assert wl.read_lease(storage, "src", "u1")[0].state == "queued"
+    assert wl.read_lease(storage, "src", "u2")[0].state == "done"
 
 
 def test_human_bytes():
