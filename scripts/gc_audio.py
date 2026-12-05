@@ -216,6 +216,67 @@ def attribute(key: str, mapping: dict[str, str]) -> str:
     return mapping.get(src, _UNCONFIGURED)
 
 
+_LANE_TRANSCRIPT_INFIXES = ("-asr-", "-provider-align-")
+
+
+def transcript_uid_for_key(fname: str, uids) -> str | None:
+    """The episode uid a transcript object filename belongs to, or ``None``.
+
+    Matched against the records' own uids rather than by splitting on the infix: a uid may itself
+    contain ``-asr-`` (lane keys are ``<uid>-asr-<recipe>`` / ``<uid>-provider-align-<spec>``), so
+    the split point is the first occurrence that yields a uid the records actually know. Provider
+    content-hash keys (``<uid>-provider-<hash>``) carry no work lease and are not matched.
+    """
+    for infix in _LANE_TRANSCRIPT_INFIXES:
+        start = 0
+        while (idx := fname.find(infix, start)) >= 0:
+            candidate = fname[:idx]
+            if candidate in uids:
+                return candidate
+            start = idx + 1
+    return None
+
+
+def reopen_leases_for_deleted_transcripts(storage, state_dir, deleted_keys) -> dict[str, int]:
+    """Reopen the work lease behind every transcript artifact this run deleted.
+
+    A ``done`` lease is only ever inferred from an artifact that exists, so deleting that artifact
+    (its record never referenced it) must reopen the item — otherwise the ledger keeps refusing
+    work whose output is gone, which is one of the two ways an episode ended up needing an operator
+    requeue. See ``work_leases.reopen_settled_for_deleted_artifact``. Returns counts for the run
+    summary; a backend without CAS has no lease ledger and is skipped entirely, and lease
+    bookkeeping never fails the GC.
+    """
+    summary = {"checked": 0, "requeued": 0}
+    lanes = [key for key in deleted_keys if key.startswith(_TRANSCRIPT_PREFIX)]
+    if not lanes or not getattr(storage, "cas_capable", False):
+        return summary
+
+    from citypods.ops import work_leases
+    from citypods.records import load_records
+
+    records_by_source: dict[str, dict] = {}
+    for key in lanes:
+        parts = key.split("/")
+        if len(parts) != 3:
+            continue
+        source, fname = parts[1], parts[2]
+        if source not in records_by_source:
+            try:
+                records_by_source[source] = load_records(state_dir, source)
+            except Exception as exc:  # noqa: BLE001 — lease bookkeeping must not fail the GC
+                print(f"LEASE RESET SKIPPED  {key}: records unavailable: {exc}")
+                records_by_source[source] = {}
+        uid = transcript_uid_for_key(fname, records_by_source[source])
+        if uid is None:
+            continue
+        summary["checked"] += 1
+        if work_leases.reopen_settled_for_deleted_artifact(storage, source, uid) == "requeued":
+            summary["requeued"] += 1
+            print(f"LEASE REOPENED  {source}/{uid} (artifact deleted: {key})")
+    return summary
+
+
 def summarize(orphans: list[Orphan]) -> dict:
     by_city: dict[str, dict[str, int]] = defaultdict(lambda: {"files": 0, "bytes": 0})
     for o in orphans:
@@ -665,6 +726,9 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
 
+    leases = reopen_leases_for_deleted_transcripts(storage, state_dir, sorted(actually_deleted))
+    lease_note = f"; {leases['requeued']} work lease(s) reopened" if leases["requeued"] else ""
+
     if args.push_state and (auto_mode or deleted_count):
         # Final push covers the orphan ledger (end-of-run-only durability, see above) and re-asserts
         # the reclaim log — a cheap consistency backstop on a clean finish.
@@ -701,7 +765,8 @@ def main(argv: list[str] | None = None) -> int:
         f"\n{len(referenced)} referenced; {summary['total_files']} {action} "
         f"({human_bytes(summary['total_bytes'])}){auto_note}; "
         f"{kept_young} skipped (younger than {args.min_age_days}d); "
-        f"{kept_unmanaged} non-artifact objects protected (state/, models/, clips/, …)."
+        f"{kept_unmanaged} non-artifact objects protected (state/, models/, clips/, …)"
+        f"{lease_note}."
     )
     return 0
 

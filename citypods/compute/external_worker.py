@@ -585,6 +585,11 @@ class ExternalTranscribeWorker:
         # in this loop), so a plain dict is safe without locking.
         self._pending_transcript_records: dict[str, dict[str, dict]] = {}
         self._pending_transcript_since: float | None = None
+        # (source_key, uid) -> the claim owner that is holding it, for items claimed in this run. A
+        # successful inference only *queues* its record; the lease settles `done` when the batch
+        # flush proves the record push landed (see ``_settle_claim_lease``), so `done` can never
+        # again mean "artifact written, record lost".
+        self._claim_owner_by_uid: dict[tuple[str, str], str] = {}
 
     def _budget_policy(self, work_class: str | None = None):
         return backend_policy(
@@ -1039,6 +1044,11 @@ class ExternalTranscribeWorker:
                 # recipe: record it so later scans skip the probe instead of repeating it every
                 # run (R2B-02). This is also how the pre-existing terminal backlog gets suppressed.
                 suppress_refusals=True,
+                # Every candidate here is queued by the *records*, so a terminal `done` lease is
+                # stale evidence rather than a refusal: re-claim it and let the adoption path
+                # re-push the record that never landed. Without this, a finished episode stayed
+                # queued forever and only the operator requeue path could move it.
+                adopt_terminal=True,
             )
             if held is None:
                 summary.skipped += 1
@@ -1048,6 +1058,7 @@ class ExternalTranscribeWorker:
                 # workers already charged the attempt to it above).
                 summary.scanned += 1
             summary.claimed += 1
+            self._claim_owner_by_uid[(item.source_key, item.episode_uid)] = claim_owner
             metadata = self._telemetry_metadata(item)
             estimated_runtime_seconds = self._estimate_runtime_seconds(
                 item,
@@ -1124,6 +1135,7 @@ class ExternalTranscribeWorker:
                 adopted = self._run_with_retry(item, tracker, owner=claim_owner)
             except ClaimDeferred as exc:
                 actual = max(0.0, time.monotonic() - started)
+                self._claim_owner_by_uid.pop((item.source_key, item.episode_uid), None)
                 if str(exc) == "invalid-word-sidecar":
                     self._record_invalid_words_backoff(item)
                 work_leases.abandon(
@@ -1141,6 +1153,7 @@ class ExternalTranscribeWorker:
                 outcome = "deferred"
             except Exception as exc:
                 actual = max(0.0, time.monotonic() - started)
+                self._claim_owner_by_uid.pop((item.source_key, item.episode_uid), None)
                 work_leases.release(
                     self.storage,
                     item.source_key,
@@ -1302,20 +1315,26 @@ class ExternalTranscribeWorker:
         return candidates
 
     def _without_suppressed(self, candidates: list[WorkItem]) -> tuple[list[WorkItem], int]:
-        """Split off discovered items whose lease already settled terminally here (R2B-02).
+        """Split off discovered items whose lease already settled terminally as ``failed`` here.
 
-        ``work_leases.claim`` refuses such an item for the price of a Class-B GET, so a queue that
-        still lists finished episodes retires the scan budget without ever attempting work. The
-        snapshot read here is *derived* from settled leases and is not claim authority — the GET/CAS
+        The snapshot read is *derived* from settled leases and is not claim authority — the GET/CAS
         before a real claim is untouched — and it fails open (unsupported storage, absent or
         unreadable snapshot → every candidate kept), so the worst case is exactly the pre-R2B-02
-        scan cost, never hidden work. Returns the kept candidates and how many were dropped.
+        scan cost, never hidden work.
+
+        Only ``failed`` entries are honoured. A ``failed`` item is a completed attempt that a
+        normal sweep must not retry, so skipping its probe protects the scan budget (R2B-01). A
+        ``done`` entry for a candidate is by definition the record-drift case — the manifest is
+        derived from the records, so an item it still queues is not finished however terminal its
+        lease looks — and skipping it is exactly what made that drift permanent and forced an
+        operator requeue. Those candidates are kept, claimed (:func:`work_leases.claim` with
+        ``adopt_terminal``) and repaired by the adoption path.
         """
         if not hasattr(self.storage, "get_bytes"):
             return candidates, 0
         version = _lease_pipeline_version(self.config.work_class)
         try:
-            suppressed = work_leases.load_suppression(self.storage, version)
+            suppressed = work_leases.load_suppression(self.storage, version, states={"failed"})
         except Exception as exc:  # noqa: BLE001 — suppression is an optimization, never a gate
             print(
                 f"[{self.config.backend}-worker] suppression snapshot unavailable "
@@ -1331,7 +1350,7 @@ class ExternalTranscribeWorker:
             return candidates, 0
         print(
             f"[{self.config.backend}-worker] dropped {dropped} of {len(candidates)} discovered "
-            f"candidates already settled (recipe {version})",
+            f"candidates already settled failed (recipe {version})",
             flush=True,
         )
         return kept, dropped
@@ -1647,8 +1666,43 @@ class ExternalTranscribeWorker:
         if pushed != len(source_keys):
             where = f" for {ref_uid}" if ref_uid else ""
             raise RuntimeError(f"failed to flush batched transcript records{where}")
+        flushed = [(sk, uid) for sk, uids in owned_uids.items() for uid in uids]
         self._pending_transcript_records = {}
         self._pending_transcript_since = None
+        for pushed_key, uid in flushed:
+            self._settle_claim_lease(pushed_key, uid)
+
+    def _settle_claim_lease(self, source_key: str, uid: str) -> None:
+        """Settle a claimed item's lease ``done`` once its transcript record is durably pushed.
+
+        Completion has two halves — the content-addressed artifact and the record block that points
+        at it — and only the second one is durable proof for the queue, which is rebuilt from the
+        records. Settling ``done`` at inference success instead (or inferring it from a visible
+        artifact while the record still queues the item) is what left finished episodes behind
+        terminal leases their own queue could never reopen. So the settle rides the batch flush.
+
+        Best-effort: a failed settle leaves the lease ``leased``, it expires, and the reaper hands
+        the item back for adoption — never lost. ``suppress`` stays off because the record itself
+        removes the item from the queue, so there is no later refused probe to amortize, and a
+        ``done`` entry is precisely what would hide a route-driven requeue at the same recipe.
+        """
+        owner = self._claim_owner_by_uid.pop((source_key, uid), None)
+        if not owner or not getattr(self.storage, "cas_capable", False):
+            return
+        try:
+            work_leases.release(
+                self.storage,
+                source_key,
+                uid,
+                owner=owner,
+                state="done",
+                update_index=True,
+            )
+        except Exception as exc:  # noqa: BLE001 — the reaper is this item's backstop
+            print(
+                f"[{self.config.backend}-worker] lease settle failed for {source_key}/{uid}: {exc}",
+                flush=True,
+            )
 
     def _run_align_item(
         self,

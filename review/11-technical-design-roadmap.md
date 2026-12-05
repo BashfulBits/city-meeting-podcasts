@@ -2523,9 +2523,35 @@ fails open, an operator requeue deletes the entry, and a recipe-keyed namespace 
 expiry (7 days, re-suppressed on the next refusal) repair drift. Reading is a pure scan of the 64
 buckets — no lease reads and no writes — and aged-entry pruning rides the next write of a bucket, so
 a scan never mutates coordination state and the snapshot stays bounded without a sweep. The run
-summary reports `suppressed`. No pipeline-version bump, artifact invalidation, catalog backfill, or automatic
-reopening; done-lease *adoption* into records stays a separate follow-up. See the audit's R2B-02
-implementation amendment.
+summary reports `suppressed`. No pipeline-version bump, artifact invalidation, or catalog backfill.
+The done-lease *adoption* follow-up this section named has since shipped (next section). See the
+audit's R2B-02 implementation amendment.
+
+### Record-authority work-lease completion — Shipped (2026-12-05)
+
+Operational H14/H19 follow-up closing the done-lease half of R2B-02; no strategic queue change. A
+2026-12-04 audit (`audit_work_leases.py --states done`) found ~1,167 episodes whose lease was
+terminal `done` while the records still queued the work — and adoption, the only cheap repair, runs
+inside a *claimed* run, which `claim()` refused at that recipe, so an operator requeue was the sole
+exit. Cause: finished-ness lived in two unreconciled places. The worker's success path never wrote
+`done`, so the reaper inferred it from artifact presence alone; when a transcript-record push was
+lost (GH#833 / a GH#1019 batch flush failure), the artifact stayed while the record did not, and the
+reaper settled `done` for an item the records still called queued. The R2B-02 suppression snapshot
+then hid those items from the very scan that could repair them.
+
+The rule is now **the record decides**. A worker settles `done` only after its transcript batch
+flush confirms the record push (`external_worker._settle_claim_lease`), and `reconcile_compute`
+passes `manifest_pending` (from the reconciled records) to both sweeps: with the item still queued,
+a visible artifact is not completion, so an expired lease is handed back `queued` for adoption
+instead of settled `done`, while a live holder is left alone. `claim(adopt_terminal=True)` is the
+converse — a same-recipe `done` lease never blocks a candidate the records still queue, so adoption
+re-pushes the missing record with no operator action — and `load_suppression(...,
+states={"failed"})` keeps the snapshot from hiding that drift (a `failed` attempt remains a
+completed attempt and is still skipped). `gc_audio.py` reopens a settled lease when it deletes the
+transcript that verdict was inferred from. This also clears the ~3,100 orphaned `leased` leases held
+by already-finished items, which the candidate-only sweep never reached. No pipeline-version bump
+and no artifact invalidation: stuck items repair on their next claim — adoption where the transcript
+survives, re-transcription where the GC already removed it.
 
 ### Scheduled workflow reliability follow-up (2026-10-19)
 

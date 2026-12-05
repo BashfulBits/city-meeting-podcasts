@@ -941,3 +941,174 @@ def test_suppression_read_is_fail_open_on_a_corrupt_bucket():
     bucket.objs[key] = b"{not json"
     # Fail open: no suppression (the pre-R2B-02 probe cost), never an exception or lost work.
     assert wl.load_suppression(bucket, "v3", now=NOW) == set()
+
+
+# --- Record-authority completion (2026-12 terminal ``done`` leases) ------------------------------
+
+
+def test_claim_adopts_a_done_lease_for_an_item_its_queue_still_lists():
+    bucket = _MemCAS()
+    wl.claim(bucket, "s1", "u1", owner="w1", ttl_seconds=600, pipeline_version="v3", now=NOW)
+    assert wl.release(bucket, "s1", "u1", owner="w1", state="done", now=NOW) is True
+
+    # A caller with no record view (the reference loop) still sees a terminal refusal.
+    assert (
+        wl.claim(bucket, "s1", "u1", owner="w2", ttl_seconds=600, pipeline_version="v3", now=NOW)
+        is None
+    )
+    # The discovery queue is rebuilt from the records, so its listing outranks the stale lease:
+    # the item is re-claimed, and its run re-pushes the record the settle never had.
+    held = wl.claim(
+        bucket,
+        "s1",
+        "u1",
+        owner="w2",
+        ttl_seconds=600,
+        pipeline_version="v3",
+        now=NOW,
+        adopt_terminal=True,
+    )
+    assert held is not None
+    assert held.state == "leased" and held.owner == "w2"
+    assert held.attempts == 2  # the adoption run is a real attempt, not a free probe
+
+
+def test_adopt_terminal_never_reopens_a_failed_lease():
+    bucket = _MemCAS()
+    wl.claim(bucket, "s1", "u1", owner="w1", ttl_seconds=600, pipeline_version="v3", now=NOW)
+    wl.release(bucket, "s1", "u1", owner="w1", state="failed", now=NOW)
+    # A failed lease is a completed attempt: reopening it is the operator's requeue decision.
+    assert (
+        wl.claim(
+            bucket,
+            "s1",
+            "u1",
+            owner="w2",
+            ttl_seconds=600,
+            pipeline_version="v3",
+            now=NOW,
+            adopt_terminal=True,
+        )
+        is None
+    )
+
+
+def test_adopt_terminal_needs_a_recipe_to_match():
+    bucket = _MemCAS()
+    wl.claim(bucket, "s1", "u1", owner="w1", ttl_seconds=600, now=NOW)
+    wl.release(bucket, "s1", "u1", owner="w1", state="done", now=NOW)
+    # No recipe on either side means no evidence the terminal verdict is *this* recipe's.
+    assert (
+        wl.claim(bucket, "s1", "u1", owner="w2", ttl_seconds=600, now=NOW, adopt_terminal=True)
+        is None
+    )
+
+
+def test_suppression_state_filter_lets_record_drift_through():
+    bucket = _MemCAS()
+    wl.suppress_settled(bucket, "v3", "s1", "u1", "done", now=NOW)
+    wl.suppress_settled(bucket, "v3", "s1", "u2", "failed", now=NOW)
+    assert wl.load_suppression(bucket, "v3", now=NOW) == {("s1", "u1"), ("s1", "u2")}
+    # A discovery scan only honours the failed attempt; the done entry is the record-drift case it
+    # has to probe (and repair), not hide.
+    assert wl.load_suppression(bucket, "v3", now=NOW, states={"failed"}) == {("s1", "u2")}
+
+
+def test_reaper_hands_back_an_artifact_whose_record_still_queues_it():
+    bucket = _MemCAS()
+    wl.claim(
+        bucket,
+        "s1",
+        "u1",
+        owner="dead",
+        ttl_seconds=600,
+        pipeline_version="v3",
+        now=NOW - timedelta(hours=2),
+        update_index=True,
+    )
+    summary = wl.reap_indexed(
+        bucket,
+        artifact_present=lambda s, u: True,
+        now=NOW,
+        manifest_pending=lambda s, u: True,
+    )
+    # Artifact present, record still queued → not completion: hand the item back so the next claim
+    # adopts the artifact and re-pushes the record (the half that never landed).
+    assert summary["completed"] == 0
+    assert summary["requeued"] == 1
+    lease = wl.read_lease(bucket, "s1", "u1")[0]
+    assert lease.state == "queued" and lease.owner == ""
+    assert wl._load_index_bucket(bucket, wl.index_bucket_for("s1", "u1"))[0] == {}
+
+
+def test_reaper_leaves_a_live_holder_alone_while_its_record_is_unfinished():
+    bucket = _MemCAS()
+    wl.claim(bucket, "s1", "u1", owner="w1", ttl_seconds=600, pipeline_version="v3", now=NOW)
+    summary = wl.reap(
+        bucket,
+        [("s1", "u1")],
+        artifact_present=lambda s, u: True,
+        now=NOW,
+        manifest_pending=lambda s, u: True,
+    )
+    # The holder may still be about to flush its record — never steal a live lease for it.
+    assert summary == {"completed": 0, "requeued": 0, "in_flight": 1}
+    assert wl.read_lease(bucket, "s1", "u1")[0].state == "leased"
+
+
+def test_reaper_still_settles_done_when_the_records_consider_it_finished():
+    bucket = _MemCAS()
+    wl.claim(
+        bucket,
+        "s1",
+        "u1",
+        owner="w1",
+        ttl_seconds=600,
+        pipeline_version="v3",
+        now=NOW - timedelta(hours=2),
+        update_index=True,
+    )
+    summary = wl.reap_indexed(
+        bucket,
+        artifact_present=lambda s, u: True,
+        now=NOW,
+        manifest_pending=lambda s, u: False,
+    )
+    assert summary["completed"] == 1
+    assert wl.read_lease(bucket, "s1", "u1")[0].state == "done"
+
+
+def test_deleted_artifact_reopens_its_done_lease_and_drops_suppression():
+    bucket = _MemCAS()
+    wl.claim(
+        bucket,
+        "s1",
+        "u1",
+        owner="w1",
+        ttl_seconds=600,
+        pipeline_version="v3",
+        now=NOW,
+        update_index=True,
+    )
+    wl.release(
+        bucket, "s1", "u1", owner="w1", state="done", suppress=True, now=NOW, update_index=True
+    )
+    assert wl.load_suppression(bucket, "v3", now=NOW) == {("s1", "u1")}
+
+    assert wl.reopen_settled_for_deleted_artifact(bucket, "s1", "u1", now=NOW) == "requeued"
+
+    lease = wl.read_lease(bucket, "s1", "u1")[0]
+    assert lease.state == "queued" and lease.owner == ""
+    # The reopen must be visible to discovery, exactly like an operator requeue (R2B-02).
+    assert wl.load_suppression(bucket, "v3", now=NOW) == set()
+    assert wl._load_index_bucket(bucket, wl.index_bucket_for("s1", "u1"))[0] == {}
+
+
+def test_deleted_artifact_leaves_every_other_lease_state_alone():
+    bucket = _MemCAS()
+    assert wl.reopen_settled_for_deleted_artifact(bucket, "s1", "u1", now=NOW) == "absent"
+    wl.claim(bucket, "s1", "u1", owner="w1", ttl_seconds=600, pipeline_version="v3", now=NOW)
+    wl.release(bucket, "s1", "u1", owner="w1", state="failed", now=NOW)
+    # A failed attempt and a live claim are not artifact-inferred verdicts — leave them.
+    assert wl.reopen_settled_for_deleted_artifact(bucket, "s1", "u1", now=NOW) == "skipped"
+    assert wl.read_lease(bucket, "s1", "u1")[0].state == "failed"
