@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+Keep Karpo L4 batch placement in Virginia (`us-east4`) after Iowa (`us-central1`) L4 quota
+requests were denied, and clean up duplicate Iowa Karpo models/manifests and one-off `r59-*`
+profiling jobs/images.
+
 Move the planned Karpo L4 batch placement to Iowa, with its regional model and batch storage.
 Live admission remains disabled pending deployment pins, qualification and cost verification.
 
