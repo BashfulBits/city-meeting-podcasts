@@ -2555,6 +2555,45 @@ by already-finished items, which the candidate-only sweep never reached. No pipe
 and no artifact invalidation: stuck items repair on their next claim — adoption where the transcript
 survives, re-transcription where the GC already removed it.
 
+Post-fix census (2026-12-05, both dispatched from `main` with the census mode shipped in
+[#2992](https://github.com/BashfulBits/city-meeting-podcasts/pull/2992) — `audit_work_leases.py
+--states done` plus its `compute reconcile --dry-run`):
+[run 47460614186](https://github.com/BashfulBits/city-meeting-podcasts/actions/runs/47460614186) at
+01:20Z and
+[run 47524156702](https://github.com/BashfulBits/city-meeting-podcasts/actions/runs/47524156702) at
+13:58Z, 12.6 h apart and either side of the first scheduled ASR run on the merged code.
+
+| `done`-lease bucket | 01:20Z | 13:58Z |
+|---|---:|---:|
+| manifest done + artifact yes + current recipe | 9,587 | 9,603 |
+| manifest queued + artifact **no** + current recipe | 1,208 | 1,146 |
+| manifest queued + artifact **no** + `provider-align:7` | 456 | 467 |
+| manifest queued + artifact **yes** (adoptable) | 47 | 40 |
+| manifest queued + artifact **yes** + `provider-align:7` | 2 | 6 |
+| manifest done + artifact **no** | 107 | 107 |
+| `MISSING_FROM_MANIFEST` + artifact **no** + recipe 3 | 58 | 58 |
+
+Ledger totals `failed`/`done`/`leased`/`queued`: 3,387 / 11,475 / 3,032 / 5,033 at 01:20Z and
+3,387 / 11,437 / 3,026 / 5,078 at 13:58Z.
+
+The record-drift population is shrinking without operator action and `failed` is flat, which is the
+acceptance shape: no new failures, no suppression of the drift. The dry-run reconcile sees no
+expired lease in either snapshot (`0 leased (0 expired)`, 0 budget reservations) and went from
+`0 requeue, 7 settle (6 in-flight)` to `1 requeue, 0 settle (2 in-flight)` — the reaper no longer
+settles items the records still queue. The 2026-12-05 08:15Z run, the first on this code, finished
+7 transcribe items and 1 align adoption with `failed: 0`, its `suppressed` counter counting only
+`failed` entries.
+
+Remaining backlog and its limiter: ~1,619 items still queue with no artifact and need real
+re-transcription (1,146 current recipe, 467 `provider-align:7`, 6 recipe 3), draining at roughly 60
+items per 12 h on the current three-transcribe-slot matrix — each item takes 3,500–6,500 s of
+wall clock for a ~3.3 h meeting, one at a time per slot. At that rate the backlog takes on the
+order of two weeks, so **capacity, not correctness, is now the binding constraint**: raising the
+transcribe matrix past its documented three-slot hold is a maintainer decision, as is any bulk GPU
+spend. The 107 `manifest=done, artifact=no` and 58 `MISSING_FROM_MANIFEST` rows are unchanged in
+both snapshots and stay separate follow-ups (a record claiming a missing object, and a source the
+views no longer produce).
+
 ### Scheduled workflow reliability follow-up (2026-10-19)
 
 Operational repair for runs `39281744190`, `39305567571`, and `39306727062`: H15 deduplicates
