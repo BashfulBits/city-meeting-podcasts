@@ -124,15 +124,15 @@
         },
         "L4_KARPO": {
           "cold_overhead_seconds": 0.6,
-          "confidence": "estimated",
+          "confidence": "measured",
           "config_overhead_seconds": 0.6,
-          "load_seconds": 91.4,
-          "load_seconds_p90": 130.0,
-          "peak_gpu_gib": 12.95,
-          "source": "evals/gpu-profiles/karpo-phase1-streaming.json (review/60 Phase 1): streaming FP8 loader, 2 L4 loads (103.2 s at 8 MiB slices, 79.6 s at 32 MiB), p90 is 1.25x the slower; rate from 8-chapter grouped requests (Phase 0 run and two streaming runs), peak at requests up to 6.3k tokens; estimated for the 4-vCPU/16-GiB Karpo job with eight readers",
+          "load_seconds": 114.5,
+          "load_seconds_p90": 143.0,
+          "peak_gpu_gib": 13.16,
+          "source": "us-east4 4-vCPU/16-GiB L4 runs: matched 96-row (110.97 s load), expanded 135-row (141.68 s load), and 128-job envelope canary cxs6t (114.49 s load, 92.25 s inference for 87,293 tokens, 13.16 GiB GPU peak, 3.06 GiB cgroup peak, 1/128 flip vs ref, mean abs diff 0.01243)",
           "startup_seconds": 24.0,
           "token_budget": 8192,
-          "tokens_per_second": 1263.0
+          "tokens_per_second": 946.0
         }
       },
       "family": "generic",
@@ -286,15 +286,15 @@
         },
         "L4_KARPO": {
           "cold_overhead_seconds": 30.6,
-          "confidence": "estimated",
+          "confidence": "measured",
           "config_overhead_seconds": 30.6,
-          "load_seconds": 92.1,
-          "load_seconds_p90": 115.0,
-          "peak_gpu_gib": 10.01,
-          "source": "evals/gpu-profiles/karpo-phase1-streaming.json (review/60 Phase 1): streaming FP8 loader, 1 L4 load (92.1 s), p90 is 1.25x; rate from the four warm single-pack requests of the 8-chapter run, cold overhead from the first two requests (fla autotune); estimated for the 4-vCPU/16-GiB Karpo job with eight readers",
+          "load_seconds": 98.0,
+          "load_seconds_p90": 125.0,
+          "peak_gpu_gib": 10.48,
+          "source": "us-east4 4-vCPU/16-GiB L4 runs: matched 96-row (93.56 s load), expanded 135-row (97.65 s load), 512-row (98 s load), and 128-job envelope canary sgp6t (99.88 s load, 126.10 s inference for 86,054 tokens, 10.48 GiB GPU peak, 3.25 GiB cgroup peak, 2/128 flips vs ref, mean abs diff 0.00727)",
           "startup_seconds": 24.0,
           "token_budget": 8192,
-          "tokens_per_second": 1667.0
+          "tokens_per_second": 900.0
         }
       },
       "family": "qwen_fla",
