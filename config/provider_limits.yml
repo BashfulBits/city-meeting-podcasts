@@ -2010,3 +2010,26 @@ routes:
     output_context_limit: 32
     hard_input_ceiling: 64000
     free: false
+  # Input cap evidence: 999996 provider-counted input tokens admitted; 233 output tokens
+  # generated in the same request (control input:v2).
+  # The hard_input_ceiling is the admitted input lower bound; the estimated rejection is not
+  # used as a cap.
+  # Provider/catalog input_context_limit claim: not published; source:
+  # https://integrate.api.nvidia.com/v1/models. Operational context is at least the empirically
+  # observed input plus generated output.
+  # Output context: configured value 3072 is sourced from a measured output search (a verified
+  # lower bound, not a proven maximum).
+  - route_id: nvidia_thinkingmachines_inkling_2_small
+    model: thinkingmachines/inkling-2-small
+    provider: nvidia
+    upstream_model: thinkingmachines/inkling-2-small
+    account_id: primary
+    input_context_limit: 1000229
+    hard_input_ceiling: 999996
+    structured_output_method: json_schema
+    structured_output_verified_on: '2026-12-05'
+    rpm: 1
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    output_context_limit: 3072
