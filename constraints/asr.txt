@@ -56,7 +56,7 @@ faster-whisper==1.2.1
     # via
     #   -r constraints/asr.in
     #   whisperx
-filelock==4.2.1
+filelock==4.3.0
     # via
     #   huggingface-hub
     #   pyannote-pipeline
