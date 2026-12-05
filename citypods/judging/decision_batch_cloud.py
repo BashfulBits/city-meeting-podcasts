@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -15,6 +16,7 @@ from citypods.judging.decision_batch_transport import KarpoSubmissionRejected, P
 
 STORAGE = "https://storage.googleapis.com"
 RUN = "https://run.googleapis.com/v2"
+MONITORING = "https://monitoring.googleapis.com/v3"
 METADATA = (
     "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
 )
@@ -405,6 +407,77 @@ class CloudRunLauncher:
             return "running" if running or description.get("startTime") else "pending"
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             return "unknown"
+
+    def karpo_execution_usage(
+        self,
+        execution: str,
+        *,
+        min_age_seconds: int = 120,
+    ) -> dict[str, float] | None:
+        """Query Cloud Monitoring for actual billed instance/CPU/RAM usage of a finished job."""
+        prefix = f"{self.job}/executions/"
+        if not execution.startswith(prefix) or not IDENTIFIER_RE.fullmatch(
+            execution[len(prefix) :]
+        ):
+            raise ValueError("execution must belong to the configured job")
+        parts = self.job.split("/")
+        if len(parts) != 6:
+            return None
+        project, location, job_name = parts[1], parts[3], parts[5]
+        try:
+            description = json.loads(_read(_authorized(f"{RUN}/{execution}", self.access_token())))
+            start_raw = description.get("startTime")
+            end_raw = description.get("completionTime")
+            if not start_raw or not end_raw:
+                return None
+            start_dt = datetime.fromisoformat(start_raw.replace("Z", "+00:00"))
+            end_dt = datetime.fromisoformat(end_raw.replace("Z", "+00:00"))
+            if (datetime.now(UTC) - end_dt).total_seconds() < min_age_seconds:
+                return None
+            interval_start = (start_dt - timedelta(seconds=60)).isoformat().replace("+00:00", "Z")
+            interval_end = (end_dt + timedelta(seconds=180)).isoformat().replace("+00:00", "Z")
+            metrics = {
+                "billable_instance_seconds": "run.googleapis.com/container/billable_instance_time",
+                "cpu_allocation_seconds": "run.googleapis.com/container/cpu/allocation_time",
+                "memory_allocation_gib_seconds": (
+                    "run.googleapis.com/container/memory/allocation_time"
+                ),
+            }
+            usage: dict[str, float] = {}
+            for key, metric_type in metrics.items():
+                query = urlencode(
+                    {
+                        "filter": (
+                            f'metric.type="{metric_type}" AND resource.type="cloud_run_job" '
+                            f'AND resource.labels.job_name="{job_name}" '
+                            f'AND resource.labels.location="{location}"'
+                        ),
+                        "interval.startTime": interval_start,
+                        "interval.endTime": interval_end,
+                    }
+                )
+                payload = json.loads(
+                    _read(
+                        _authorized(
+                            f"{MONITORING}/projects/{project}/timeSeries?{query}",
+                            self.access_token(),
+                        )
+                    )
+                )
+                total = 0.0
+                for series in payload.get("timeSeries", []):
+                    for point in series.get("points", []):
+                        val = point.get("value", {})
+                        if "doubleValue" in val:
+                            total += float(val["doubleValue"])
+                        elif "int64Value" in val:
+                            total += float(int(val["int64Value"]))
+                if total <= 0:
+                    return None
+                usage[key] = round(total, 6)
+            return usage
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return None
 
     def matching_karpo_executions(self, manifest_id: str, attempt_id: str) -> list[str]:
         """Find exact attempt overrides; an empty list never proves non-submission."""
