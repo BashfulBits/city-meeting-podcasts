@@ -1872,8 +1872,9 @@ the shared gross budget in GCS, and reconciles exact execution and result identi
 settling the original LLM Jobs. It keeps job counts by model without tracking bundled question
 counts. The Karpo L4 jobs run in Virginia (`us-east4`), where non-zonal L4 quota is approved.
 Claim payloads and results use bounded pages with durable progress and atomic final
-settlement. The 4-vCPU/16-GiB L4 profiles are estimates for canary use only; live admission remains
-disabled pending measured calibration, benchmark comparison and the other review/59 gates.
+settlement. The 4-vCPU/16-GiB L4 profiles are measured from the `us-east4` 128-job envelope
+canaries; live admission remains disabled pending finalized billing verification, Cloud
+Monitoring cost-reconciliation, and hosting-cost comparison.
 [Design and acceptance gates](review/59-deferred-decision-batches.md)
 
 Explicit immutable-public reads in the storage adapter can use the configured CDN; ordinary

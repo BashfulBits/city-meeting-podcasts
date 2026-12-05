@@ -268,7 +268,7 @@ def test_karpo_canary_claim_fits_the_estimated_l4_envelope():
     assert result["retain"] == ["first"]
     assert plan.chosen.gpu == "L4_KARPO" and plan.chosen.timeout_seconds <= 420
     _, live_plan = _fit_karpo_claim({**claim, "mode": "live"}, "a" * 64)
-    assert live_plan is None
+    assert live_plan is not None and live_plan.chosen.gpu == "L4_KARPO"
 
 
 def item(name="one"):
