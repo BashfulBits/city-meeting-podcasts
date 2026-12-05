@@ -257,6 +257,8 @@ def _karpo_finish_pages(operation: dict, packets: list[dict]) -> dict:
 
 
 def _karpo_launcher(model: str) -> CloudRunLauncher:
+    from citypods.gpu_launch.profiles import GPU_CLASSES
+
     names = {
         "karpo-9b-fp8": "citypods-karpo-9b-fp8-l4",
         "karpo-12b-fp8": "citypods-karpo-12b-fp8-l4",
@@ -269,8 +271,9 @@ def _karpo_launcher(model: str) -> CloudRunLauncher:
     )
     if not match:
         raise ValueError("configured Cloud Run project is missing or invalid")
+    region = GPU_CLASSES["L4_KARPO"].region
     return CloudRunLauncher(
-        f"projects/{match.group(1)}/locations/{match.group(2)}/jobs/{names[model]}",
+        f"projects/{match.group(1)}/locations/{region}/jobs/{names[model]}",
         _access_token,
     )
 

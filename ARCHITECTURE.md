@@ -1870,8 +1870,8 @@ The opt-in Karpo batch routes use a separate claim and settlement fence in the e
 coordinator. A protected bridge pins each model's Cloud Run Job and weight manifest, reserves
 the shared gross budget in GCS, and reconciles exact execution and result identities before
 settling the original LLM Jobs. It keeps job counts by model without tracking bundled question
-counts. The Karpo L4 job uses Iowa, in the region of the configured batch job. Claim payloads
-and results use bounded pages with durable progress and atomic final
+counts. The Karpo L4 jobs run in Virginia (`us-east4`), where non-zonal L4 quota is approved.
+Claim payloads and results use bounded pages with durable progress and atomic final
 settlement. The 4-vCPU/16-GiB L4 profiles are estimates for canary use only; live admission remains
 disabled pending measured calibration, benchmark comparison and the other review/59 gates.
 [Design and acceptance gates](review/59-deferred-decision-batches.md)
