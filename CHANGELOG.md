@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Provider-catalog `/apply` no longer fails its own validation.** The fresh-lanes retirement test
+  read the live state artifact whenever `GITHUB_REPOSITORY` was set, which is always true in the
+  workflow, so `reconcile` was never reached. The test now clears that variable.
+
 - **Roster-quality audit (#2782): fewer false "disjoint" rosters, same signal for real ones.** The
   comparison now needs evidence on both sides: a roster is judged (and kept as a baseline) only with
   3+ distinct surnames, so a presider cue ("Cluck") or a junk fragment ("I)") neither condemns nor
