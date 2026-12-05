@@ -356,3 +356,41 @@ def test_canary_refuses_more_tasks_or_retries_than_reserved(monkeypatch):
     task["maxRetries"] = 1
     with pytest.raises(ValueError, match="canary envelope"):
         launcher.verify_canary_job(digest)
+
+
+def test_karpo_execution_usage_queries_monitoring_and_fails_closed(monkeypatch):
+    execution = f"{JOB}/executions/exec-1"
+    responses = {
+        "billable_instance_time": {"timeSeries": [{"points": [{"value": {"doubleValue": 205.5}}]}]},
+        "cpu%2Fallocation_time": {"timeSeries": [{"points": [{"value": {"doubleValue": 882.2}}]}]},
+        "memory%2Fallocation_time": {
+            "timeSeries": [{"points": [{"value": {"doubleValue": 3288.76}}]}]
+        },
+    }
+
+    def read(request):
+        url = request.full_url
+        if url.endswith(f"/{execution}"):
+            return json.dumps(
+                {
+                    "startTime": "2026-12-05T05:15:28Z",
+                    "completionTime": "2026-12-05T05:19:47Z",
+                }
+            ).encode()
+        for key, body in responses.items():
+            if key in url:
+                return json.dumps(body).encode()
+        raise AssertionError(f"unexpected URL {url}")
+
+    monkeypatch.setattr(cloud, "_read", read)
+    launcher = cloud.CloudRunLauncher(JOB, lambda: "opaque")
+    usage = launcher.karpo_execution_usage(execution, min_age_seconds=0)
+    assert usage == {
+        "billable_instance_seconds": 205.5,
+        "cpu_allocation_seconds": 882.2,
+        "memory_allocation_gib_seconds": 3288.76,
+    }
+
+    # Fails closed when metrics are missing or HTTP fails.
+    responses["billable_instance_time"] = {"timeSeries": []}
+    assert launcher.karpo_execution_usage(execution, min_age_seconds=0) is None
