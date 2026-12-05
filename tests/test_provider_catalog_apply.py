@@ -1692,3 +1692,18 @@ def test_a_stalled_gh_call_that_recovers_succeeds(monkeypatch):
     monkeypatch.setattr(evidence, "_sleep", lambda _s: None)
     assert evidence._gh_api("repos/x/y") == b"{}"
     assert len(attempts) == 2
+
+
+def test_failed_validation_tests_log_their_output_but_not_to_the_comment(capsys):
+    import subprocess
+    import sys
+
+    from scripts import provider_catalog_commands as commands
+
+    # The label only starts with "tests" for a pytest invocation.
+    with pytest.raises(subprocess.CalledProcessError) as raised:
+        commands.run([sys.executable, "-m", "pytest", "-q", "--no-such-option-for-test"])
+    log = capsys.readouterr().err
+    assert "tests failed" in log
+    assert "no-such-option-for-test" in log
+    assert "no-such-option-for-test" not in commands.describe_failed_command(raised.value)

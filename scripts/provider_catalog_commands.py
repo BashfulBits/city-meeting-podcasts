@@ -99,14 +99,36 @@ def _progress(message):
     print(f"[apply] {message}", file=sys.stderr, flush=True)
 
 
+def _log_test_failure(exc, limit=150):
+    """Put the tail of a failed pytest run in the workflow log, never in the public comment.
+
+    The comment names only the failing node IDs (see describe_failed_command), which left a
+    deterministic CI-only failure undiagnosable. The workflow log masks registered secrets, so the
+    assertion text is safe there.
+    """
+    parts = []
+    for stream in (exc.stdout, exc.stderr):
+        if isinstance(stream, bytes):
+            stream = stream.decode("utf-8", "replace")
+        if isinstance(stream, str) and stream.strip():
+            parts.append(stream.strip())
+    tail = "\n".join("\n".join(parts).splitlines()[-limit:])
+    _progress(f"tests failed; last {limit} lines of output follow\n{tail}")
+
+
 def run(args):
     label = _step_label(args)
     timeout = TEST_TIMEOUT_SECONDS if label.startswith("tests") else COMMAND_TIMEOUT_SECONDS
     started = time.monotonic()
     _progress(f"start {label}")
-    out = subprocess.run(
-        args, cwd=ROOT, check=True, capture_output=True, text=True, timeout=timeout
-    ).stdout.strip()
+    try:
+        out = subprocess.run(
+            args, cwd=ROOT, check=True, capture_output=True, text=True, timeout=timeout
+        ).stdout.strip()
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        if label.startswith("tests"):
+            _log_test_failure(exc)
+        raise
     _progress(f"done {label} in {time.monotonic() - started:.0f}s")
     return out
 
