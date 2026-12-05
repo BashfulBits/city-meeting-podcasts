@@ -5495,7 +5495,12 @@ MINUTES_VOTES_PIPELINE_VERSION = "1"
 # layout junk ("I)", "|") dropped from names (#2782).
 # "7": re-fetch the shells stored before Google viewer redirects to the customer's own
 # `<customer>.legistar1.com` file host were unwrapped (Fort Worth minutes, #2779).
-MINUTES_ROSTER_PARSER_VERSION = "7"
+# "8": sentence-separated titled members ("PRESENT: Chair A. Vice-Chair B. Commissioners: ..."), a
+# list wrapped between a first and last name, a bare "Commissioners:" list beside an "Absent" line,
+# organisations/offices ("Community Services Department", "Committee Chairman") dropped from names,
+# and speaker-card sentences ("... recognized by Mayor Price but was not present") no longer read
+# as absent members (#2782). Re-parsed from the stored text artifact, so no provider fetch.
+MINUTES_ROSTER_PARSER_VERSION = "8"
 MINUTES_ROSTER_PIPELINE_VERSION = "1"
 KNOWN_TEXT_ALIGN_PIPELINE_VERSION = PROVIDER_ALIGN_PIPELINE_VERSION
 PROVIDER_NATIVE_PIPELINE_VERSION = "1"

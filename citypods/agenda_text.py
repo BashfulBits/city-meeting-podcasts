@@ -1592,6 +1592,27 @@ _NON_NAME_TOKENS = frozenset(
         "yes",
     }
 )
+# Words that make a span an organisation or a role, never a person: "Community Services
+# Department", "Citizens Development Center", "Committee Chairman" were all enrolled as members
+# from a presider or attendance line (Fort Worth 2009, Arlington 2008-09; #2782).
+_ORGANIZATION_WORDS = frozenset(
+    {
+        "department",
+        "division",
+        "center",
+        "centre",
+        "bureau",
+        "agency",
+        "authority",
+        "association",
+        "services",
+        "committee",
+        "commission",
+        "chairman",
+        "chairwoman",
+        "chairperson",
+    }
+)
 # Role and modifier words that can lead a staff title. Stripped from the front of a roster entry
 # one word at a time (see `_clean_roster_name`), which covers the open-ended real phrasings --
 # "City Manager", "Interim Assistant City Manager", "Deputy Chief of Police" -- without trying to
@@ -1823,6 +1844,8 @@ def _clean_roster_name(raw: str) -> str | None:
     cleaned = " ".join(words).strip(" .,:;")
     if len(cleaned) < 2 or not any(char.isalpha() for char in cleaned):
         return None
+    if any(word.casefold().strip(".,") in _ORGANIZATION_WORDS for word in words):
+        return None
     if all(
         word.casefold().strip(".,") in _GENERIC_ROSTER_WORDS or word.strip(".,") in _STAFF_ACRONYMS
         for word in words
@@ -1910,7 +1933,9 @@ def _last_entry_is_incomplete(previous: str) -> bool:
     "Council Members Keely" and "Council Member Robert J." are unfinished (a surname follows on the
     next line); "Bob Jones" is a complete name.
     """
-    last = re.split(r",|;|&|\band\b", previous)[-1]
+    # A label or sentence boundary also ends an entry: "Chair Roy Anderson. Commissioners: Linnie"
+    # leaves "Linnie" unfinished, not a six-word name (#2782).
+    last = re.split(r",|;|&|\band\b|:|(?<=[a-z]{2}\.)\s", previous)[-1]
     words = [
         w
         for w in last.split()
@@ -1931,10 +1956,43 @@ def _wraps_onto(previous: str, line: str) -> bool:
         # after a complete name ("Bob Jones") a line like "Budget, Finance and Policy" is a heading.
         return _last_entry_is_incomplete(previous)
     words = previous.replace(",", " ").split()
+    if (
+        _LONE_SURNAME_RE.match(line)
+        and line.casefold() not in _WRAP_HEADING_WORDS
+        and _last_entry_is_incomplete(previous)
+        and _has_full_name_entry(previous)
+    ):
+        # "..., Jeff King, and Clay" / "Thurmond": a full-name list that wraps between a first and
+        # last name. Only after full names, so a list of bare surnames ("Cluck, Wolff") does not
+        # swallow the next heading.
+        return True
     return bool(
         _SHORT_NAME_TAIL_RE.match(line)
         and len(words) >= 2
         and words[-2].casefold().strip(".") in _GENERIC_ROSTER_WORDS
+    )
+
+
+_LONE_SURNAME_RE = re.compile(r"^[A-Z][a-z'\u2019-]{2,19}$")
+_WRAP_HEADING_WORDS = frozenset(
+    {"minutes", "agenda", "call", "pledge", "invocation", "roll", "regular", "special", "consent"}
+)
+
+
+def _has_full_name_entry(previous: str) -> bool:
+    """Whether an entry before the last one is a first-and-last name (not a bare surname)."""
+    entries = re.split(r",|;|&|\band\b|:|(?<=[a-z]{2}\.)\s", previous)[:-1]
+    return any(
+        len(
+            [
+                word
+                for word in entry.split()
+                if not _INITIAL_RE.match(word)
+                and word.casefold().strip(".") not in _GENERIC_ROSTER_WORDS
+            ]
+        )
+        >= 2
+        for entry in entries
     )
 
 
@@ -2047,9 +2105,15 @@ _DASH_ROLE_SUFFIX_RE = re.compile(
 # A colon is not a boundary: "Staff: A and B were in attendance" must keep its label. A period
 # after an initial or title abbreviation ("Robert J. Van Dyke", "Mr. Metayer") is not one either.
 _NOT_AFTER_ABBREVIATION = (
-    r"(?<!\b[A-Z]\.)(?<!\bJr\.)(?<!\bSr\.)(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bMrs\.)"
+    r"(?<!\b[A-Z]\.)(?<!\bJr\.)(?<!\bSr\.)(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\bSt\.)"
 )
 _SENTENCE_START_RE = re.compile(rf"(?:^|{_NOT_AFTER_ABBREVIATION}(?<=\.)\s+(?=[A-Z]))")
+# A structured attendance line can separate its members with sentences instead of commas ("PRESENT:
+# Chair Roy Anderson. Vice-Chair Mary Anderson. Commissioners: ..."), which read as one over-long
+# entry and lost both names (#2782). An initial or title abbreviation does not end one.
+_ATTENDANCE_ENTRY_SPLIT_RE = re.compile(
+    rf"(,|;|\s{{2,}}|\s+(?:and|&)\s+|{_NOT_AFTER_ABBREVIATION}(?<=\.)\s+(?=[A-Z]))"
+)
 # Prose is read from short cues ("... were in attendance"), looking back a bounded distance for the
 # sentence they end. Scanning every position with a lazy sentence-spanning pattern was two orders
 # of magnitude slower on a real document and ran for every episode.
@@ -2069,6 +2133,13 @@ _MEMBER_EVIDENCE_WORDS = _ROSTER_MEMBER_WORDS | frozenset(
     {"mayor", "chair", "vice", "commissioner", "tem", "councilmember", "councilmembers"}
 )
 _QUORUM_TAIL_RE = re.compile(r"\bquorum\s*$", re.I)
+# "Ms. Jane Doe, 1440 Sierra Springs Drive, completed a citizen presentation card and was recognized
+# by Mayor Price but was not present": a member of the public (and the mayor's name in the sentence
+# is "member evidence"), not an absent member. Fort Worth's minutes carry one per speaker card.
+_PUBLIC_PARTICIPANT_RE = re.compile(
+    r"\b(?:citizen\s+presentation|presentation\s+card|speaker\s+card|comment\s+card|appeared\s+before)\b"
+    r"|\b\d{2,5}\s+[A-Z][a-z]+\s+(?:[A-Z][a-z]+\s+)?(?:Dr|Drive|St|Street|Ave|Avenue|Rd|Road|Ln|Lane|Blvd|Way|Ct|Court)\b",
+)
 _PROSE_ABSENT_CUE_RE = re.compile(
     r"\s+(?:was|were)\s+(?P<phrase>absent|not\s+present|excused)\b"
     rf"(?!\s+{_PRIOR_MEETING})",
@@ -2344,6 +2415,8 @@ def _parse_prose_attendance(text: str) -> list[dict]:
                 continue
             if _QUORUM_TAIL_RE.search(sentence):
                 continue  # "A quorum was not present." names nobody (#2782)
+            if _PUBLIC_PARTICIPANT_RE.search(sentence):
+                continue  # a speaker card or an address: a resident, not a member (#2782)
             evidence = f"{sentence} {match.group(0).strip()}"
             rows += _prose_roster_rows(sentence, status, None, evidence)
     presider = _PRESIDER_CUE_RE.search(flat)
@@ -2400,7 +2473,7 @@ def _member_entries(
     are staff: the first opens with a title, the second is a title after a comma, which marks the
     name before it. Staff headings keep every entry.
     """
-    pieces = _ATTENDANCE_SPLIT_CAPTURE_RE.split(names_text)
+    pieces = _ATTENDANCE_ENTRY_SPLIT_RE.split(names_text)
     entries: list[str | None] = []
     for index in range(0, len(pieces), 2):
         piece = pieces[index]
@@ -2530,8 +2603,47 @@ def _parse_titled_member_blocks(text: str) -> list[dict]:
     return rows
 
 
+# "Commissioners: Chair Patrice Lyke, Jim Owen, ..." then "Commissioners Absent: Melissa Carr":
+# some minutes label the list of those who attended with the office alone and only the absentees
+# with a status word (Denton Traffic Safety, #2782).
+_BARE_MEMBER_LABEL_RE = re.compile(
+    r"^([ \t]*(?:\d{1,3}[ \t]+)?"
+    r"(?:commissioners?|(?:council|board|committee|commission)[ \t]*members?|members))"
+    r"([ \t]*:[ \t]*\S)",
+    re.I | re.M,
+)
+_IMPLIED_PRESENT_LOOKBACK_CHARS = 600
+
+
+def _with_implied_present(text: str) -> str:
+    """Label a bare member list "Present" when the minutes name only their absentees by status.
+
+    Only when no line anywhere carries a ``present`` status (so nothing is overridden) and an
+    ``absent``/``excused`` line follows the bare label within a short distance: the label then
+    heads the attendees by the document's own structure, not by a guess about what it means.
+    """
+    statuses = list(_ATTENDANCE_STATUS_RE.finditer(text))
+    # A staff list ("Staff Present: City Manager Evan Stone") is not the members' present line.
+    if any(
+        m.group("status").casefold() == "present"
+        and _roster_section(m.group("qualifier")) != "staff"
+        for m in statuses
+    ):
+        return text
+    absent = next((m for m in statuses if m.group("status").casefold() != "recused"), None)
+    if absent is None:
+        return text
+    window_start = max(0, absent.start() - _IMPLIED_PRESENT_LOOKBACK_CHARS)
+    labels = list(_BARE_MEMBER_LABEL_RE.finditer(text, window_start, absent.start()))
+    if not labels:
+        return text
+    label = labels[-1]
+    return f"{text[: label.start(1)]}{label.group(1)} Present{text[label.start(2) :]}"
+
+
 def parse_roster(text: str) -> list[dict]:
     """Conservative member extraction from attendance lines; never invents names."""
+    text = _with_implied_present(text)
     result: list[dict] = []
     for match in _ATTENDANCE_STATUS_RE.finditer(text):
         qualifier = match.group("qualifier")
