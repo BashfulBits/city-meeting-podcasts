@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+Record the 2026-12-05 `us-east4` 128-job `envelope` canary results (`sgp6t` and `cxs6t`) and
+promote `karpo-9b-fp8` and `karpo-12b-fp8` `L4_KARPO` profiles to `measured` in
+`config/gpu_profiles.json` (live admission remains disabled).
+
 - **Residual work-lease census diagnosed.** Review/11 records the detail-mode census of the two
   static `done`-lease buckets: the 107 `manifest=done, artifact=no` rows are duplicate feed views
   whose objects live under another source prefix, and the 58 `MISSING_FROM_MANIFEST` rows are
