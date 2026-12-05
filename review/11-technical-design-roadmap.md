@@ -2527,7 +2527,7 @@ summary reports `suppressed`. No pipeline-version bump, artifact invalidation, o
 The done-lease *adoption* follow-up this section named has since shipped (next section). See the
 audit's R2B-02 implementation amendment.
 
-### Record-authority work-lease completion — Shipped (2026-12-05)
+### Record-authority work-lease completion — Shipped ([#2991](https://github.com/BashfulBits/city-meeting-podcasts/pull/2991), 2026-12-05)
 
 Operational H14/H19 follow-up closing the done-lease half of R2B-02; no strategic queue change. A
 2026-12-04 audit (`audit_work_leases.py --states done`) found ~1,167 episodes whose lease was
