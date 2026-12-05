@@ -1227,12 +1227,58 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
 
 ### K4 · Qualification, acceptance and handoff
 
-On 2026-12-04 the maintainer selected Iowa for the Karpo jobs and model storage. The original
-Virginia canaries below remain historical evidence; the region change needs independently pinned
-Iowa manifests and protected Job configuration, and does not waive qualification or enable
-recurring admission. Before enabling production, compare a public, digest-pinned GitHub Container
-Registry image and upstream model retrieval against regional storage, including runtime, network,
-availability, licensing and integrity costs. Retain the existing advance gross budget reservation.
+#### Handoff: Virginia (`us-east4`) retention, cleanup and qualification (2026-12-04)
+
+Implementation [#2974](https://github.com/BashfulBits/city-meeting-podcasts/pull/2974)
+shipped with live admission disabled. The two Virginia (`us-east4`) 4-vCPU/16-GiB L4 delayed
+smoke executions succeeded and were reconciled by the protected bridge: each returned the four
+pinned verdicts reject, accept, accept, reject. The larger end-to-end 128-LLM-job canary,
+actual billing reconciliation, measured live calibration and the exact-verdict qualification
+gate are still open. The original-grouping 9B diagnostic reproduced 135 reference
+probabilities; 12B had two verdict flips in 135. Earlier expanded profiles also had
+near-threshold flips. Smoke success does not waive the gate. The protected scheduled tick
+required a human environment review, so unattended reconciliation still needs an operational
+solution. The user needs only LLM Job statistics, not counts of bundled questions.
+
+On 2026-12-04 the maintainer initially explored moving Karpo L4 jobs to Iowa (`us-central1`,
+routing merged in [#2994](https://github.com/BashfulBits/city-meeting-podcasts/pull/2994)).
+However, Cloud Quotas denied `NvidiaL4GpuAllocNoZonalRedundancyPerProjectRegion` in
+`us-central1` (`grantedValue: 0`) across both automated API and manual Console requests,
+while `us-east4` holds an approved allocation of `1` and already has both Cloud Run jobs
+(`citypods-karpo-9b-fp8-l4`, `citypods-karpo-12b-fp8-l4`) and Virginia manifest pins active.
+In addition, Iowa's shared 5-GiB Cloud Storage free allowance ($0.10/month at $0.02/GiB-month)
+is already consumed by existing Iowa storage. The maintainer therefore decided to keep Karpo
+L4 in `us-east4`, revert `L4_KARPO` routing to `us-east4`, and clean up the unused Iowa
+duplicate Karpo 9B/12B checkpoint copies (~38 GiB), unused Iowa manifest JSONs, and one-off
+`r59-*` profiling Cloud Run jobs and Artifact Registry images.
+[#2995](https://github.com/BashfulBits/city-meeting-podcasts/issues/2995) tracks the remaining work.
+
+The user-provided 2026-12-04 live-cost report showed approximately $0.34 gross estimated:
+$0.22 L4, $0.09 regular CPU/RAM, and $0.03 delayed CPU/RAM, with actual cost still $0.00 at
+export. That day included the two 512-request profiles as well as the two smoke canaries;
+their roughly 1,222 observed GPU seconds imply about $0.228 at $0.0001867/second. These
+values agree approximately, not per execution or as a finalized bill. The user-authorized
+profiling plus canary ceiling remains $14 gross, with the canary's separate $4 lifetime fence;
+confirm the remaining reservation and ancillary headroom before any further paid launch.
+
+Cloud Monitoring's `run.googleapis.com/container/billable_instance_time`,
+`container/cpu/allocation_time` and `container/memory/allocation_time` were successfully
+queried for the 9B Cloud Run job. These metrics are sampled each minute and may arrive up to
+120 seconds later. A small rate-times-usage calculation can provide an estimate, not an exact
+SKU bill or complete ancillary accounting. Keep the gross reservation fence; finalized Google
+billing may lag more than a day and must be attributable before reducing reservations. The
+maintainer does not want a large billing reconciliation system.
+[Monitoring metrics](https://docs.cloud.google.com/monitoring/api/metrics_gcp_p_z) ·
+[Billing export](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery)
+
+The publicly available 9B and 12B checkpoints are specialized MachinePulseAI decision models;
+the container image is custom, packaging the pinned runtime, FP8 loader and Citypods adapter.
+Before enabling recurring admission, compare a public digest-pinned GitHub Container Registry
+image, source-hosted weights and, if licensed and supported, a weight-containing image with
+regional streaming. Verify licensing, public-content safety, image availability, exact pins,
+network charges, cold-start time and total GPU/CPU/RAM cost. Cloud Run imports images at
+deployment; do not assume a registry pull per execution. These alternatives are unbenchmarked
+and do not change the current pins.
 
 The maintainer authorized a **one-time $4 all-in Karpo canary** on 2026-12-03. Pause after
 writing this design. Implementation owns the following execution plan, within that authorization.

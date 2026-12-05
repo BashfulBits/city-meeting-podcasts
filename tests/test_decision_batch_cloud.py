@@ -49,7 +49,7 @@ def test_karpo_job_requires_exact_deployment_pin_and_service_account(monkeypatch
         return json.dumps({"template": template}).encode()
 
     monkeypatch.setattr(cloud, "_read", read)
-    launcher = cloud.CloudRunLauncher(JOB, lambda: "token")
+    launcher = cloud.CloudRunLauncher(JOB.replace("us-central1", "us-east4"), lambda: "token")
     launcher.verify_job(
         digest, GPU_CLASSES["L4_KARPO"], deployment_pin=pin, service_account="worker@example.test"
     )
