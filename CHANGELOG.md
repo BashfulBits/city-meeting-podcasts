@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+Move the planned Karpo L4 batch placement to Iowa, with its regional model and batch storage.
+Live admission remains disabled pending deployment pins, qualification and cost verification.
+
 - **Finished work stops needing the operator requeue path.** A terminal `done` work lease is now
   only written once the item's transcript **record** push lands and the run's budget is settled
   (`external_worker._settle_claims_done`, after the GH#1019 batch flush, so a killed worker never
