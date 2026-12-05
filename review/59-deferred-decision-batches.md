@@ -1233,12 +1233,15 @@ Implementation [#2974](https://github.com/BashfulBits/city-meeting-podcasts/pull
 shipped with live admission disabled. The two Virginia (`us-east4`) 4-vCPU/16-GiB L4 delayed
 smoke executions succeeded and were reconciled by the protected bridge: each returned the four
 pinned verdicts reject, accept, accept, reject. The larger end-to-end 128-LLM-job canary,
-actual billing reconciliation, measured live calibration and the exact-verdict qualification
-gate are still open. The original-grouping 9B diagnostic reproduced 135 reference
-probabilities; 12B had two verdict flips in 135. Earlier expanded profiles also had
-near-threshold flips. Smoke success does not waive the gate. The protected scheduled tick
-required a human environment review, so unattended reconciliation still needs an operational
-solution. The user needs only LLM Job statistics, not counts of bundled questions.
+actual billing reconciliation and measured live calibration are still open. The original-grouping
+9B diagnostic reproduced 135 reference probabilities; 12B had two verdict flips in 135, and
+earlier expanded profiles also had near-threshold flips. On 2026-12-04 the maintainer approved
+a **bounded exact-verdict gate** for these fallback/reserve FP8 routes: `0/4` flips on the
+designated smoke set, `<= 2/135` (`<= 1.5%`) near-threshold flips on the 135-item holdout set,
+and `<= 0.02` mean absolute probability difference, reflecting normal FP8 batch-shape jitter.
+The protected scheduled tick required a human environment review, so unattended reconciliation
+still needs an operational solution. The user needs only LLM Job statistics, not counts of
+bundled questions.
 
 On 2026-12-04 the maintainer initially explored moving Karpo L4 jobs to Iowa (`us-central1`,
 routing merged in [#2994](https://github.com/BashfulBits/city-meeting-podcasts/pull/2994)).
