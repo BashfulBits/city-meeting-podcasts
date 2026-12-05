@@ -2591,8 +2591,57 @@ wall clock for a ~3.3 h meeting, one at a time per slot. At that rate the backlo
 order of two weeks, so **capacity, not correctness, is now the binding constraint**: raising the
 transcribe matrix past its documented three-slot hold is a maintainer decision, as is any bulk GPU
 spend. The 107 `manifest=done, artifact=no` and 58 `MISSING_FROM_MANIFEST` rows are unchanged in
-both snapshots and stay separate follow-ups (a record claiming a missing object, and a source the
-views no longer produce).
+both snapshots; both are diagnosed below, and neither is a record claiming a missing object.
+
+### Residual done-lease census: both populations diagnosed (2026-12-05)
+
+Operational follow-up; no strategic or pipeline change, and no repair applied. The census detail
+mode shipped in
+[#3007](https://github.com/BashfulBits/city-meeting-podcasts/pull/3007) (`--only` bucket filter,
+plus source/record/object existence per row) separates the two static buckets the post-fix census
+left: neither needs a pipeline repair.
+
+Third census
+([run 47536674023](https://github.com/BashfulBits/city-meeting-podcasts/actions/runs/47536674023),
+15:31Z, dispatched from the #3007 branch): `failed` 3,387, `done` 11,440, `leased` 3,023,
+`queued` 5,078 — 3 leases settled normally against the 13:58Z snapshot, the two buckets
+unchanged. All 165 detailed rows are `>30d` old.
+
+* **107 `manifest=done + artifact=no` are duplicate feed views, not missing objects.** For every
+  one of the 107 both `record_key_exists` and `record_words_key_exists` are true, and the
+  record's transcript key carries a *different* source prefix than its lease: 80 under
+  `43663bc4511b`, 27 under `f9afe970563e` (lease source `fe4d235eef5a`). Stage 2 coalesces
+  duplicate stable-meeting views onto one canonical source (`AudioArtifactCache` keyed by
+  `(provider, uid)`) and writes the transcript there, but a work lease is keyed
+  `work-leases/<source_key>/<uid>.json` per feed view. Discovery lists only the lease's own
+  source prefix, so a non-canonical view cannot see its artifact and the census labels it
+  `artifact=no`. The manifest verdict is consistent (`transcript-asr`, recipe 3, no provider
+  entry: 106 rows carry no `selection`, 1 is `asr`); nothing is missing and nothing is blocked.
+* **58 `MISSING_FROM_MANIFEST` are intact history under a source key the config no longer
+  produces.** All 58 have `record_exists`, `record_key_exists` and `record_words_key_exists`
+  true, with their transcripts listed under the retired prefix, and `0134e94361a5` matches no
+  configured source (42 sources; `source_key` is `sha1(provider + source JSON)[:12]`, so a source
+  edit or a retired city changes it). Their leases are inert: the manifest is rebuilt only from
+  configured sources, so no sweep derives these keys and no view serves them.
+
+The census `artifact` column is a *computed-recipe prefix* check, not a
+record-referenced-object check: `artifact=no` on a `done` row means "no object under the lease's
+own source prefix", while the detail row's `record_key_exists` is the object check.
+
+Proposed repair (one change, both populations), not yet applied:
+
+1. Key the Stage-2 lease by the canonical meeting / source family instead of the per-view
+   `source_key`, so duplicate views share one lease (and one ledger entry) with the work that
+   actually runs.
+2. Prune terminal (`done`/`failed`) leases whose `source_key` is unconfigured — a dry-run-first
+   operator command beside `compute reconcile`; never touch `leased` leases, records or artifacts
+   (retired-source history is retained deliberately; another configured source may still reference
+   the same objects).
+3. Census/report follow-up: read the artifact column from the record's referenced key, so a
+   duplicate view and a retired source both report `artifact=yes` instead of a false miss.
+
+Neither population costs a scan probe: their leases are terminal and both sweeps reach candidates
+only from the configured-source manifest, so this is ledger litter, not blocked work.
 
 ### Scheduled workflow reliability follow-up (2026-10-19)
 
