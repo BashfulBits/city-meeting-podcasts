@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Residual work-lease census diagnosed.** Review/11 records the detail-mode census of the two
+  static `done`-lease buckets: the 107 `manifest=done, artifact=no` rows are duplicate feed views
+  whose objects live under another source prefix, and the 58 `MISSING_FROM_MANIFEST` rows are
+  intact history under a source the config no longer produces — neither is a record claiming a
+  missing object. The section proposes canonical-source lease keying and a dry-run-first prune of
+  terminal leases for unconfigured sources; no pipeline behavior changed.
+
 - **Work-lease census detail mode.** The manual `audit_work_leases.py` audit can restrict detail
   rows to bucket-key fragments (`--only`) and now reports, per retained row, whether the source is
   still configured, whether a record exists, whether the record's own transcript/words keys
