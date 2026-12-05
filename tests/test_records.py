@@ -2615,6 +2615,38 @@ def test_confirmed_dead_recheck_due_flat_interval():
     assert confirmed_dead_recheck_due(ep, now)
 
 
+def test_availability_recheck_due_by_verdict():
+    from citypods.availability import (
+        AVAILABLE,
+        CONFIRMED_EMPTY,
+        CONFIRMED_PARTIAL,
+        SUSPECTED_EMPTY,
+        SUSPECTED_PARTIAL,
+        MediaAvailability,
+    )
+    from citypods.records import BACKOFF_BASE, availability_recheck_due
+
+    now = datetime.now(UTC)
+    ep = _ep("g1")
+
+    def verdict(state, age):
+        ep.media_availability = MediaAvailability(state=state, last_check=(now - age).isoformat())
+        return availability_recheck_due(ep, now)
+
+    ep.media_availability = None
+    assert not availability_recheck_due(ep, now)
+    # Unconfirmed verdicts wait one backoff base so the confirming fetch is independent.
+    for state in (SUSPECTED_EMPTY, SUSPECTED_PARTIAL):
+        assert not verdict(state, BACKOFF_BASE / 2)
+        assert verdict(state, BACKOFF_BASE + timedelta(minutes=1))
+    # Confirmed verdicts keep the flat 30-day cadence.
+    for state in (CONFIRMED_EMPTY, CONFIRMED_PARTIAL):
+        assert not verdict(state, timedelta(days=2))
+        assert verdict(state, timedelta(days=31))
+    # Playable media never forces a refetch.
+    assert not verdict(AVAILABLE, timedelta(days=365))
+
+
 def test_exact_body_selectors_do_not_change_source_namespace_or_episode_uids():
     original = _city(source={"feed_url": "F"})
     exact = _city(source={"feed_url": "F", "body_exact": ["UDC Advisory Committee"]})

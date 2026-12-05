@@ -738,6 +738,19 @@ class TestChapterAlignment:
         fs = _findings([ep])
         assert any(f.check == "timeline-chapter-out-of-range" for f in fs)
 
+    def test_withheld_media_skips_chapter_range_check(self):
+        # A withheld episode is out of every feed; its stale hosted object cannot anchor chapters.
+        from citypods.availability import SUSPECTED_EMPTY, MediaAvailability
+
+        ep = _ep()
+        ep.timeline = _good_timeline()
+        ep.audio_duration_served = 3300.0
+        ep.chapters = [{"start": 3400, "title": "Out of range"}]
+        ep.chapters_basis = "served"
+        ep.media_availability = MediaAvailability(state=SUSPECTED_EMPTY)
+        fs = _findings([ep])
+        assert not any(f.check == "timeline-chapter-out-of-range" for f in fs)
+
     def test_chapter_in_range_ok(self):
         ep = _ep()
         ep.timeline = _good_timeline()

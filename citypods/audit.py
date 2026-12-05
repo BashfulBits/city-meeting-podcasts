@@ -1979,7 +1979,10 @@ def check_timeline_integrity(
         # "served:<plan-signature>" / "served:<plan-signature>@<edl-digest>" (the signature, and
         # then the digest, are what make a re-plan detectable), so match the prefix here and let
         # `citypods.chapters` parse the rest.
-        if ep.chapters_basis.startswith("served") and served_dur is not None:
+        # Withheld media is out of every feed, so its stale hosted object's length says nothing
+        # about where chapters land; skip it like §3 does (GH#795) instead of filing an
+        # out-of-range finding that can never drain while the verdict stands.
+        if ep.chapters_basis.startswith("served") and served_dur is not None and not withheld:
             # A stamp that no longer matches the episode's plan means these chapters were authored
             # for a previous timeline (#2783).
             stale_cause = _stale_served_chapters_cause(ep)

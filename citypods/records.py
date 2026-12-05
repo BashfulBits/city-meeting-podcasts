@@ -34,7 +34,7 @@ from datetime import date as Date
 from pathlib import Path
 from typing import Literal
 
-from citypods.availability import MediaAvailability
+from citypods.availability import SUSPECTED_EMPTY, SUSPECTED_PARTIAL, MediaAvailability
 from citypods.bodies import body_key, canonical_body, rank_by_body
 from citypods.chapters import episode_public_chapters, episode_served_chapters
 from citypods.durations import (
@@ -179,6 +179,29 @@ def confirmed_dead_recheck_due(ep: Episode, now: datetime) -> bool:
     if last is None:
         return True
     return now >= last + CONFIRMED_DEAD_RECHECK_INTERVAL
+
+
+def availability_recheck_due(ep: Episode, now: datetime) -> bool:
+    """True when ``ep``'s media-availability verdict is due for another independent fetch.
+
+    The silence/availability pass lives in ``TimelineStage``, but a stage-completion marker hides
+    an unchanged episode from that stage, so without this nothing ever fetched an unconfirmed
+    verdict again: a ``suspected_empty`` meeting sat on one silent confirmation indefinitely and
+    never reached ``confirmed_empty``. Unconfirmed verdicts (``suspected_empty`` /
+    ``suspected_partial``) recheck one backoff base after the last check, so the confirming fetch
+    is independent of the first; confirmed ones (dead or partial) keep the flat
+    :func:`confirmed_dead_recheck_due` cadence. Playable verdicts never force a recheck."""
+    av = ep.media_availability
+    if av is None:
+        return False
+    if av.is_confirmed_dead() or av.is_confirmed_partial():
+        return confirmed_dead_recheck_due(ep, now)
+    if av.effective_state() not in {SUSPECTED_EMPTY, SUSPECTED_PARTIAL}:
+        return False
+    last = _parse_iso_utc(av.last_check)
+    if last is None:
+        return True
+    return now >= last + BACKOFF_BASE
 
 
 def transcript_timeout_backoff_until(ep: Episode) -> datetime | None:
