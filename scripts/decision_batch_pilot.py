@@ -265,12 +265,13 @@ def _karpo_launcher(model: str) -> CloudRunLauncher:
         raise ValueError("invalid Karpo model")
     configured_job = os.environ.get("CITYPODS_BATCH_JOB", "")
     match = re.fullmatch(
-        r"projects/([a-z0-9-]+)/locations/[a-z0-9-]+/jobs/[a-z0-9-]+", configured_job
+        r"projects/([a-z0-9-]+)/locations/([a-z0-9-]+)/jobs/[a-z0-9-]+", configured_job
     )
     if not match:
         raise ValueError("configured Cloud Run project is missing or invalid")
     return CloudRunLauncher(
-        f"projects/{match.group(1)}/locations/us-east4/jobs/{names[model]}", _access_token
+        f"projects/{match.group(1)}/locations/{match.group(2)}/jobs/{names[model]}",
+        _access_token,
     )
 
 

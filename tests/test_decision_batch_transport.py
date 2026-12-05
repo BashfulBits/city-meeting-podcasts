@@ -54,6 +54,14 @@ class Launch:
         return "operation"
 
 
+def test_karpo_launcher_uses_configured_job_region(monkeypatch):
+    from scripts import decision_batch_pilot as pilot
+
+    monkeypatch.setenv("CITYPODS_BATCH_JOB", "projects/test/locations/us-central1/jobs/legacy")
+    launcher = pilot._karpo_launcher("karpo-9b-fp8")
+    assert launcher.job == "projects/test/locations/us-central1/jobs/citypods-karpo-9b-fp8-l4"
+
+
 def test_karpo_reconciliation_never_resubmits_an_ambiguous_attempt(monkeypatch):
     from scripts import decision_batch_pilot as pilot
 

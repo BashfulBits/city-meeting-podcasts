@@ -1223,6 +1223,13 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
 
 ### K4 · Qualification, acceptance and handoff
 
+On 2026-12-04 the maintainer selected Iowa for the Karpo jobs and model storage. The original
+Virginia canaries below remain historical evidence; the region change needs independently pinned
+Iowa manifests and protected Job configuration, and does not waive qualification or enable
+recurring admission. Before enabling production, compare a public, digest-pinned GitHub Container
+Registry image and upstream model retrieval against regional storage, including runtime, network,
+availability, licensing and integrity costs. Retain the existing advance gross budget reservation.
+
 The maintainer authorized a **one-time $4 all-in Karpo canary** on 2026-12-03. Pause after
 writing this design. Implementation owns the following execution plan, within that authorization.
 
