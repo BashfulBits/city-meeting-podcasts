@@ -415,6 +415,87 @@ class TestConfirmedDeadCadence:
         assert stats.ran == 1
 
 
+class TestAvailabilityRecheckReachesPlanner:
+    """An unconfirmed availability verdict must get its confirming fetch even after the episode's
+    EDL is current and its stage-completion marker matches: neither changes when the media is
+    re-judged, so without the recheck gate a suspected_empty meeting never hardened."""
+
+    @staticmethod
+    def _planned_ep(stage, state, *, age_days: float):
+        from citypods.availability import MediaAvailability
+        from citypods.stages import stage_input_fingerprint, stage_output_pointer
+
+        ep = _ep()
+        ep.timeline = Timeline(
+            version=stage._signature(),
+            segments=(
+                Segment(
+                    served_start=0.0,
+                    served_end=3600.0,
+                    kind="source",
+                    source_id="s0",
+                    source_start=0.0,
+                    source_end=3600.0,
+                ),
+            ),
+        )
+        last = (datetime.now(UTC) - timedelta(days=age_days)).isoformat()
+        ep.media_availability = MediaAvailability(state=state, last_check=last)
+        ep.stage_completion["timeline"] = {
+            "state": "complete-empty",
+            "version": stage.version,
+            "input_fingerprint": stage_input_fingerprint(stage, ep, _city()),
+            "output": stage_output_pointer("timeline", ep),
+        }
+        return ep
+
+    def test_due_suspected_empty_is_dirty_and_replans(self, tmp_path):
+        from citypods.availability import SUSPECTED_EMPTY
+        from citypods.stages import stage_is_dirty
+
+        planner = _CountingPlanner()
+        stage = TimelineStage(planners=[planner])
+        ep = self._planned_ep(stage, SUSPECTED_EMPTY, age_days=2)
+
+        assert stage_is_dirty(stage, ep, _city())
+        stats = stage.process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+        assert planner.calls == 1  # the confirming fetch happened despite a current EDL
+        assert stats.ran == 1
+
+    def test_fresh_suspected_empty_waits_for_an_independent_fetch(self, tmp_path):
+        from citypods.availability import SUSPECTED_EMPTY
+        from citypods.stages import stage_is_dirty
+
+        planner = _CountingPlanner()
+        stage = TimelineStage(planners=[planner])
+        ep = self._planned_ep(stage, SUSPECTED_EMPTY, age_days=0)
+
+        assert not stage_is_dirty(stage, ep, _city())
+        stats = stage.process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+        assert planner.calls == 0
+        assert stats.reused == 1
+
+    def test_confirmed_dead_past_window_is_dirty_and_replans(self, tmp_path):
+        from citypods.availability import CONFIRMED_EMPTY
+        from citypods.stages import stage_is_dirty
+
+        planner = _CountingPlanner()
+        stage = TimelineStage(planners=[planner])
+        ep = self._planned_ep(stage, CONFIRMED_EMPTY, age_days=31)
+
+        assert stage_is_dirty(stage, ep, _city())
+        stage.process(FakeProvider(), _city(), [ep], _ctx(tmp_path))
+        assert planner.calls == 1
+
+    def test_playable_verdict_stays_clean(self):
+        from citypods.availability import AVAILABLE
+        from citypods.stages import stage_is_dirty
+
+        stage = TimelineStage(planners=[_CountingPlanner()])
+        ep = self._planned_ep(stage, AVAILABLE, age_days=90)
+        assert not stage_is_dirty(stage, ep, _city())
+
+
 # ---------------------------------------------------------------------------
 # TimelineStage — planner raises a provider-throttle error (e.g. SilencePlanner's
 # source-cache prefetch hits a 403). Must be counted in stats + record the per-episode

@@ -143,6 +143,7 @@ from citypods.records import (
     _capped_exponential_backoff,
     _in_backoff,
     _parse_iso_utc,
+    availability_recheck_due,
     confirmed_dead_recheck_due,
     transcript_media_hash,
     transcript_timeout_backoff_until,
@@ -1166,6 +1167,11 @@ def stage_is_dirty(
     # review/62: dirty exactly while a provider chapter's title is missing, stale or in flight.
     if stage.name == "chapter_titles":
         return episode_needs_chapter_titles(ep)
+    # The availability verdict is re-judged by a fresh fetch in TimelineStage, not by any input
+    # the fingerprint sees. Without this, a completion marker stamped on the first silent fetch
+    # hid the episode forever and a suspected_empty verdict never got its confirming fetch.
+    if stage.name == "timeline" and availability_recheck_due(ep, datetime.now(UTC)):
+        return True
     marker = ep.stage_completion.get(stage.name) if isinstance(ep.stage_completion, dict) else None
     if stage.name == "native_diarize" and isinstance(marker, dict):
         # A prior R7 run could have marked an unselected or prerequisite-missing episode complete
@@ -4228,11 +4234,15 @@ class TimelineStage:
             stale_source_basis = (
                 require_decoded_source_basis and not self._has_healthy_decoded_source_basis(ep)
             )
+            # A due availability recheck needs the planner's fresh fetch even when the EDL is
+            # current; otherwise the reuse below would swallow the recheck that made it dirty.
+            recheck_availability = availability_recheck_due(ep, datetime.now(UTC))
             if (
                 ep.timeline is not None
                 and ep.timeline.version == sig
                 and not force_replan
                 and not stale_source_basis
+                and not recheck_availability
             ):
                 with lock:
                     stats.reused += 1

@@ -647,7 +647,11 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   finding for a quarantined episode. A `timeline-replan` repair flag bypasses the exponential backoff
   for transient/broken-EDL episodes, but the flat confirmed-dead cadence takes precedence (the
   audit-owned integrity block can't be lane-cleared, so a flag never forces an every-run re-decode of
-  quarantined media) (GH#795, [`review/20`](review/20-timeline-audio-integrity-repair.md)).
+  quarantined media) (GH#795, [`review/20`](review/20-timeline-audio-integrity-repair.md)). Both
+  cadences reach the planner through `records.availability_recheck_due`, which re-dirties the
+  `timeline` stage-completion marker and bypasses EDL reuse when a recheck is due (`suspected_*`
+  one backoff base after `last_check`, so the confirming fetch is independent; confirmed verdicts
+  on the flat cadence). Without it the marker hid unchanged episodes and no verdict ever re-ran.
 - **Timeline served↔source EDL** — silence-trim/concat/intro/transcripts/clips all reduce to one
   served-vs-source time map (see [`review/08`](review/08-timeline-and-content-transforms.md)).
 - **Bucket-as-truth state** — derived artifacts survive Actions cache eviction.
