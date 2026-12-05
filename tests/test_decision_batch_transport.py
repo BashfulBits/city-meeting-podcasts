@@ -1155,3 +1155,62 @@ def test_wrong_output_generation_keeps_fence():
         collect(store, manifest, "attempt")
     with pytest.raises(ValueError, match="outstanding"):
         launch(store, manifest, Launch(), attempt="next")
+
+
+def test_finalize_karpo_reconciles_actual_microdollars_when_provided():
+    from scripts import decision_batch_pilot as pilot
+
+    store, manifest, karpo, reservations, allowances = karpo_setup()
+    execution = f"{karpo['job']}/executions/execution"
+
+    class _ExecLauncher:
+        def launch(self, *_args):
+            return execution
+
+    reserve_and_launch(
+        store,
+        _ExecLauncher(),
+        manifest,
+        attempt_id="attempt",
+        mode="delayed",
+        verify_image=lambda _d: None,
+        karpo=karpo,
+        reservations=reservations,
+        allowances=allowances,
+    )
+    row = json.loads(
+        gzip.decompress(
+            store.get(next(key for key in store.objects if key.startswith("pending/")))[0]
+        )
+    )
+    completion(store, manifest, row)
+    receipt = collect(store, manifest, "attempt")
+    finalize_karpo(
+        store,
+        model=karpo["model"],
+        claim_id=karpo["claim_id"],
+        attempt_id="attempt",
+        manifest_id=manifest,
+        execution=execution,
+        receipt_id=receipt,
+        settlement_status="applied",
+        actual_microdollars=62_211,
+        usage_metrics={"billable_instance_seconds": 205.55},
+    )
+    state = json.loads(store.get("dispatch/admission.json")[0])
+    attempt = state["reservations_by_attempt"]["attempt"]
+    assert attempt["original_allocations"] == reservations
+    assert attempt["allocations"] == {k: min(v, 62_211) for k, v in reservations.items()}
+    assert attempt["reconciled_microdollars"] == 62_211
+    assert attempt["monitoring_usage"] == {"billable_instance_seconds": 205.55}
+
+    class FakeLauncher:
+        def karpo_execution_usage(self, _exec):
+            return {
+                "billable_instance_seconds": 205.547749,
+                "cpu_allocation_seconds": 882.202148,
+                "memory_allocation_gib_seconds": 3288.763986,
+            }
+
+    cost, _ = pilot._karpo_monitoring_cost_microdollars(FakeLauncher(), execution)
+    assert cost == 62211

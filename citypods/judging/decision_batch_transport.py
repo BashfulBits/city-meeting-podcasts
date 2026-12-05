@@ -798,6 +798,8 @@ def finalize_karpo(
     execution: str | None,
     receipt_id: str | None,
     settlement_status: str,
+    actual_microdollars: int | None = None,
+    usage_metrics: dict[str, float] | None = None,
 ) -> str:
     """Clear a model slot only after its matching DO terminal operation has succeeded."""
     if settlement_status not in ("applied", "replay"):
@@ -835,6 +837,20 @@ def finalize_karpo(
         if slot != attempt_id or attempt.get("state") not in ("reserved", "submitted"):
             raise ValueError("Karpo attempt is not outstanding")
         attempt["state"] = target
+        if (
+            target == "finished"
+            and type(actual_microdollars) is int
+            and actual_microdollars > 0
+            and isinstance(attempt.get("allocations"), dict)
+        ):
+            attempt.setdefault("original_allocations", dict(attempt["allocations"]))
+            attempt["allocations"] = {
+                window: min(int(reserved), actual_microdollars)
+                for window, reserved in attempt["original_allocations"].items()
+            }
+            attempt["reconciled_microdollars"] = actual_microdollars
+            if isinstance(usage_metrics, dict):
+                attempt["monitoring_usage"] = dict(usage_metrics)
         del state["outstanding_by_model"][model]
         try:
             store.put(key, _bytes(state), obj[1])
