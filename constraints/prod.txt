@@ -57,7 +57,7 @@ docstring-parser==0.18.0
     # via instructor
 fastuuid==0.14.0
     # via litellm
-filelock==4.2.1
+filelock==4.3.0
     # via
     #   huggingface-hub
     #   litellm
