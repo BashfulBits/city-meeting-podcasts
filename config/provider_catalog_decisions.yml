@@ -113,6 +113,18 @@ ignored:
     model: gemini-robotics-er-2-preview
     reason: Maintainer /apply selection
     decided_on: '2026-11-23'
+  - provider: kilo
+    model: recursive/flint-v1.1:free
+    reason: Maintainer /apply selection
+    decided_on: '2026-12-05'
+  - provider: openrouter
+    model: recursive/flint-v1.1:free
+    reason: Maintainer /apply selection
+    decided_on: '2026-12-05'
+  - provider: openrouter
+    model: ~recursive/flint-latest:free
+    reason: Maintainer /apply selection
+    decided_on: '2026-12-05'
 acknowledged:
   - provider: beatapi_secondary
     model_glob: "*"
