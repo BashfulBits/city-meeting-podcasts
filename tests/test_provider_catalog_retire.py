@@ -563,6 +563,9 @@ def test_retirement_preparation_reads_fresh_lanes_after_main_changes(tmp_path, m
     monkeypatch.setattr(commands, "_control", lambda _: object())
     monkeypatch.setattr(commands, "load_decisions", lambda: Decisions())
     monkeypatch.setattr(commands, "find_issue", lambda: None)
+    # With no open issue and GITHUB_REPOSITORY set (always, in the /apply workflow), the flagged
+    # routes come from the real latest state artifact and would filter out this test's routes.
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
     seen = []
 
     def reconcile(limits, lanes, *args, **kwargs):
