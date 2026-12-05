@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Work-lease census detail mode.** The manual `audit_work_leases.py` audit can restrict detail
+  rows to bucket-key fragments (`--only`) and now reports, per retained row, whether the source is
+  still configured, whether a record exists, whether the record's own transcript/words keys
+  resolve to objects, and every transcript object stored under the uid. Those facts distinguish a
+  record claiming a missing object from a census classifier that cannot see a provider-native
+  layout or a source the config no longer produces.
+
 - **Provider-catalog `/apply` no longer fails its own validation.** The fresh-lanes retirement test
   read the live state artifact whenever `GITHUB_REPOSITORY` was set, which is always true in the
   workflow, so `reconcile` was never reached. The test now clears that variable.
