@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Provider-catalog `/apply` logs why its validation tests failed.** The public comment names only
+  failing test IDs, so a CI-only failure could not be diagnosed. The last 150 lines of the pytest
+  output now go to the workflow log (not the comment).
+
 Keep Karpo L4 batch placement in Virginia (`us-east4`) after Iowa (`us-central1`) L4 quota
 requests were denied, and clean up duplicate Iowa Karpo models/manifests and one-off `r59-*`
 profiling jobs/images.
