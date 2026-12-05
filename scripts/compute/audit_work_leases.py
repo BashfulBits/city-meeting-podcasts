@@ -26,6 +26,15 @@ hand. The census cross-tabs each terminal lease against the three facts that can
 Artifact presence here is a *listing* check (a ``<uid>-asr-*.vtt`` plus its ``.words.json``
 sidecar exist), not the reaper's byte-level word-timing validation, so treat a small gap against
 ``reconcile``'s own counts as expected.
+
+``--only`` narrows the detail rows to bucket-key fragments (``--only "artifact=no"``), and a
+detailed row also carries the facts the bucket label alone cannot show: whether the source is
+still configured, whether a record exists at all, whether the record's own transcript/words keys
+resolve to objects, and every transcript object the bucket holds under that uid. Two bucket labels
+need those facts to be read correctly: ``MISSING_FROM_MANIFEST`` rows have no work class, so their
+``artifact=no`` is structural (no recipe prefix to look for) rather than evidence, and a
+provider-native transcript is stored as ``<uid>-provider-<spec>.vtt`` with a
+``-provider-native-`` words sidecar, which the recipe-prefix test below does not recognize.
 """
 
 from __future__ import annotations
@@ -56,14 +65,19 @@ _RECIPE_PREFIXES = {
 }
 
 
-def _artifact_index(storage, source_keys: list[str]) -> dict[tuple[str, str], list[str]]:
-    """Map ``(source_key, uid)`` to the transcript ``.vtt`` keys present, from one listing pass.
+def _artifact_index(
+    storage, source_keys: list[str]
+) -> tuple[dict[tuple[str, str], list[str]], dict[str, list[str]]]:
+    """Transcript filenames per source, plus the ``(source_key, uid)`` recipe-prefixed index.
 
     Listing ``transcripts/<source>/`` once per source keeps the audit to ~42 Class-A ops instead of
     one per ledger object. Only presence is recorded here (see the module docstring on word-timing
-    validation).
+    validation). The second map keeps every ``.vtt`` filename per source so a detailed row can show
+    what the bucket actually holds under its uid even when the recipe-prefix test or the uid parse
+    does not recognize it.
     """
     found: dict[tuple[str, str], list[str]] = defaultdict(list)
+    filenames: dict[str, list[str]] = defaultdict(list)
     for src in source_keys:
         try:
             keys = [key for key, _ in storage.list_objects(f"{_TRANSCRIPT_PREFIX}{src}/")]
@@ -74,11 +88,12 @@ def _artifact_index(storage, source_keys: list[str]) -> dict[tuple[str, str], li
             if not key.endswith(".vtt"):
                 continue
             fname = key.rsplit("/", 1)[-1]
+            filenames[src].append(fname)
             uid = fname.split("-asr-")[0].split("-provider-align-")[0]
             if f"{key[:-4]}.words.json" not in present:
                 continue
             found[(src, uid)].append(fname)
-    return found
+    return found, filenames
 
 
 def _record_transcript(records: dict, uid: str) -> dict:
@@ -110,6 +125,30 @@ def _current_recipe(cls: str | None) -> str | None:
     return ASR_PIPELINE_VERSION
 
 
+def _add_detail(
+    storage,
+    row: dict,
+    records_by_source: dict,
+    city_by_source: dict,
+    transcript_filenames: dict[str, list[str]],
+) -> None:
+    """Attach the object-level facts a bucket label cannot show, for one already-selected row.
+
+    Only retained detail rows pay the two ``exists`` reads, so ``--max-rows`` bounds the cost of a
+    run whose states hold thousands of leases.
+    """
+    source_key, uid = row["source_key"], row["uid"]
+    record_key = str(row.get("record_transcript_key") or "")
+    words_key = str(row.get("record_words_key") or "")
+    row["source_configured"] = source_key in city_by_source
+    row["record_exists"] = uid in records_by_source.get(source_key, {})
+    row["record_key_exists"] = bool(record_key) and storage.exists(record_key)
+    row["record_words_key_exists"] = bool(words_key) and storage.exists(words_key)
+    row["transcript_objects_for_uid"] = [
+        fname for fname in transcript_filenames.get(source_key, []) if fname.startswith(f"{uid}-")
+    ][:8]
+
+
 def _age_bucket(age_hours: float | None) -> str:
     if age_hours is None:
         return "unknown"
@@ -130,9 +169,15 @@ def main() -> int:
         help="comma-separated lease states to detail (default: done; 'leased' is the old report)",
     )
     parser.add_argument("--max-rows", type=int, default=40, help="detail rows per state to print")
+    parser.add_argument(
+        "--only",
+        default="",
+        help="comma-separated bucket-key fragments to detail (default: every bucket)",
+    )
     args = parser.parse_args()
 
     wanted = {s.strip() for s in args.states.split(",") if s.strip()}
+    only = [s.strip() for s in args.only.split(",") if s.strip()]
 
     site_config = load_site_config(args.site_config)
     output_dir = Path(args.output_dir)
@@ -144,28 +189,11 @@ def main() -> int:
 
     now = datetime.now(UTC)
 
-    with tempfile.TemporaryDirectory() as td:
-        snapshot = Path(td)
-        pull_state(storage, snapshot)
-        state_manifest = load_manifest(snapshot)
-        city_by_source: dict[str, object] = {}
-        for city in load_city_configs("config", site_config.get("defaults", {})):
-            city_by_source.setdefault(source_key(city), city)
-        records_by_source = {src: load_records(snapshot, src) for src in sorted(city_by_source)}
-        # Rebuild exactly what report_workers.py counts as "pending" (records → manifest, then the
-        # persisted operational overlay), so ``manifest_state`` here is the same state the census
-        # prints and the discovery scan filters on.
-        manifest_sources = [
-            (src, city_by_source[src], records_by_source[src]) for src in sorted(city_by_source)
-        ]
-        manifest = overlay_persisted_operational_state(
-            build_manifest(manifest_sources), state_manifest
-        )
-    manifest_by_key = {(wi.source_key, wi.episode_uid): wi for wi in manifest}
-    artifacts = _artifact_index(storage, sorted(city_by_source))
-
+    # Read the ledger before the state pull: its source keys decide which transcript prefixes get
+    # listed, so a lease for a source no longer in the config still has its bucket checked instead
+    # of reporting ``artifact=no`` for a listing that never ran.
     state_counts: Counter[str] = Counter()
-    by_state: dict[str, list[dict]] = defaultdict(list)
+    leases: list[WorkLease] = []
     for key, _last_modified in storage.list_objects(f"{LEASE_PREFIX}/"):
         got = storage.get_bytes(key)
         if got is None:
@@ -177,8 +205,34 @@ def main() -> int:
             state_counts["unparseable"] += 1
             continue
         state_counts[lease.state] += 1
-        if lease.state not in wanted:
-            continue
+        if lease.state in wanted:
+            leases.append(lease)
+
+    with tempfile.TemporaryDirectory() as td:
+        snapshot = Path(td)
+        pull_state(storage, snapshot)
+        state_manifest = load_manifest(snapshot)
+        city_by_source: dict[str, object] = {}
+        for city in load_city_configs("config", site_config.get("defaults", {})):
+            city_by_source.setdefault(source_key(city), city)
+        # Records for a configured source build the manifest; a retired source's records are loaded
+        # too so a detailed row can say whether the episode still exists under its old key.
+        records_sources = sorted(set(city_by_source) | {lease.source_key for lease in leases})
+        records_by_source = {src: load_records(snapshot, src) for src in records_sources}
+        # Rebuild exactly what report_workers.py counts as "pending" (records → manifest, then the
+        # persisted operational overlay), so ``manifest_state`` here is the same state the census
+        # prints and the discovery scan filters on.
+        manifest_sources = [
+            (src, city_by_source[src], records_by_source[src]) for src in sorted(city_by_source)
+        ]
+        manifest = overlay_persisted_operational_state(
+            build_manifest(manifest_sources), state_manifest
+        )
+    manifest_by_key = {(wi.source_key, wi.episode_uid): wi for wi in manifest}
+    artifacts, transcript_filenames = _artifact_index(storage, records_sources)
+
+    by_state: dict[str, list[dict]] = defaultdict(list)
+    for lease in leases:
         cls = _class_for(manifest_by_key, lease.source_key, lease.uid)
         class_artifacts = artifacts.get((lease.source_key, lease.uid), [])
         suffix = _RECIPE_PREFIXES.get(cls or "", "")
@@ -187,6 +241,15 @@ def main() -> int:
         updated = lease.updated_at
         age_hours = (now - updated).total_seconds() / 3600 if updated else None
         transcript = _record_transcript(records_by_source.get(lease.source_key, {}), lease.uid)
+        current = _current_recipe(cls)
+        matches_current = lease.pipeline_version == current if current is not None else None
+        bucket_key = " + ".join(
+            (
+                f"manifest={item.state if item is not None else 'MISSING_FROM_MANIFEST'}",
+                f"artifact={'yes' if recipe_artifacts else 'no'}",
+                f"recipe={'current' if matches_current else lease.pipeline_version}",
+            )
+        )
         row = {
             "source_key": lease.source_key,
             "uid": lease.uid,
@@ -194,20 +257,18 @@ def main() -> int:
             "work_class": cls,
             "manifest_state": item.state if item is not None else "MISSING_FROM_MANIFEST",
             "recipe": lease.pipeline_version,
-            "matches_current_recipe": (
-                lease.pipeline_version == _current_recipe(cls)
-                if _current_recipe(cls) is not None
-                else None
-            ),
+            "matches_current_recipe": matches_current,
             "artifact_present": bool(recipe_artifacts),
             "artifact_any_class": class_artifacts[:3],
             "record_transcript_key": transcript.get("key"),
+            "record_words_key": transcript.get("words_key"),
             "record_selection": transcript.get("selection"),
             "attempts": lease.attempts,
             "updated_at": updated.isoformat() if updated else None,
             "age": _age_bucket(age_hours),
             "owner": lease.owner,
             "lease_expiry": lease.lease_expiry.isoformat() if lease.lease_expiry else None,
+            "bucket": bucket_key,
         }
         by_state[lease.state].append(row)
 
@@ -234,8 +295,11 @@ def main() -> int:
             {"key": " + ".join(k), "count": n} for k, n in cross.most_common(12)
         ]
         summary["top_sources"][state] = Counter(r["source_key"] for r in rows).most_common(8)
-        rows_sorted = sorted(rows, key=lambda r: r["updated_at"] or "")
-        summary["rows"][state] = rows_sorted[: args.max_rows]
+        matched = [r for r in rows if not only or any(fragment in r["bucket"] for fragment in only)]
+        rows_sorted = sorted(matched, key=lambda r: r["updated_at"] or "")[: args.max_rows]
+        for row in rows_sorted:
+            _add_detail(storage, row, records_by_source, city_by_source, transcript_filenames)
+        summary["rows"][state] = rows_sorted
     print(json.dumps(summary, indent=2))
     return 0
 
