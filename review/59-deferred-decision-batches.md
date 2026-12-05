@@ -1232,16 +1232,33 @@ are validated before a DO call. Never accept caller-supplied URLs or storage loc
 Implementation [#2974](https://github.com/BashfulBits/city-meeting-podcasts/pull/2974)
 shipped with live admission disabled. The two Virginia (`us-east4`) 4-vCPU/16-GiB L4 delayed
 smoke executions succeeded and were reconciled by the protected bridge: each returned the four
-pinned verdicts reject, accept, accept, reject. The larger end-to-end 128-LLM-job canary,
-actual billing reconciliation and measured live calibration are still open. The original-grouping
-9B diagnostic reproduced 135 reference probabilities; 12B had two verdict flips in 135, and
-earlier expanded profiles also had near-threshold flips. On 2026-12-04 the maintainer approved
-a **bounded exact-verdict gate** for these fallback/reserve FP8 routes: `0/4` flips on the
-designated smoke set, `<= 2/135` (`<= 1.5%`) near-threshold flips on the 135-item holdout set,
-and `<= 0.02` mean absolute probability difference, reflecting normal FP8 batch-shape jitter.
-The protected scheduled tick required a human environment review, so unattended reconciliation
-still needs an operational solution. The user needs only LLM Job statistics, not counts of
-bundled questions.
+pinned verdicts reject, accept, accept, reject.
+
+On 2026-12-04 the maintainer approved a **bounded exact-verdict gate** for these
+fallback/reserve FP8 routes: `0/4` flips on the designated smoke set, `<= 2/135` (`<= 1.5%`)
+near-threshold flips on the 135-item holdout set, and `<= 0.02` mean absolute probability
+difference, reflecting normal FP8 batch-shape jitter. `decision-batch-canary` was also
+updated to remove `required_reviewers` (retaining `main`-only branch protection, WIF,
+live-off, and GCS budget fences) so scheduled `karpo-tick` runs reconcile unattended.
+
+On 2026-12-05 both `us-east4` 128-job `envelope` canaries completed, settled cleanly, and
+passed the bounded exact-verdict gate:
+- **Karpo 9B (`citypods-karpo-9b-fp8-l4-sgp6t`):** `4m 19.47s` total (`99.88s` load,
+  `126.10s` inference for `86,054` tokens, `10.48 GiB` GPU peak, `3.25 GiB` cgroup peak);
+  `128/128` valid results, `4/4` smoke matched, `2/128` (`1.56%`) flips vs. Phase 3
+  reference (`mean_abs_diff=0.00727`, `max=0.06625`); settled by scheduled `karpo-tick`
+  run `47496950775`.
+- **Karpo 12B (`citypods-karpo-12b-fp8-l4-cxs6t`):** `3m 51.2s` total (`114.49s` load,
+  `92.25s` inference for `87,293` tokens, `13.16 GiB` GPU peak, `3.06 GiB` cgroup peak);
+  `128/128` valid results, `4/4` smoke matched, `1/128` (`0.78%`) flip vs. Phase 3
+  reference (`mean_abs_diff=0.01243`, `max=0.11578`); settled by `karpo-tick` run
+  `47526545214`.
+
+Based on these measurements, `config/gpu_profiles.json` promotes both `L4_KARPO`
+calibrations from `estimated` to `measured`. Finalized billing verification, a fast Cloud
+Monitoring post-job cost-reconciliation hook (paired with slower billing/SKU price
+reconciliation), and the GHCR/HF hosting comparison remain open before enabling recurring
+live admission. The user needs only LLM Job statistics, not counts of bundled questions.
 
 On 2026-12-04 the maintainer initially explored moving Karpo L4 jobs to Iowa (`us-central1`,
 routing merged in [#2994](https://github.com/BashfulBits/city-meeting-podcasts/pull/2994)).
