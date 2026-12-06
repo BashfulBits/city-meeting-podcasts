@@ -2161,3 +2161,35 @@ study of the fallbacks that had a window and still failed (757 before this chang
 60 of the 2,811 agenda artifacts hold raw PDF syntax ("5 0 obj ... stream"), not extracted
 text: an `AgendaTextStage` defect, separate from this lane.
 
+### 14.30 Transcript-window fallback design (2026-12-05, L2)
+
+Design for rescuing chapters that remain untitled (in `provider_fallbacks` or `POSITION_ONLY`)
+after the agenda-grounded chain finishes.
+
+**Measured scope (2026-12-05).** Of the 6,923 chapters still without a real title after §14.29
+(2,495 `capped` — addressed separately by raising `AGENDA_TEXT_MAX_CHARS` to 3M — plus 3,010
+`no line`, 1,067 `thin`, and 351 `agenda<2000`), **2,460 (35.5%)** have a transcript (`1,138`
+no-line, `730` capped, `407` thin, `185` short-agenda) and **4,463 (64.5%)** have none yet. A
+12-chapter sample (`transcripts.json`) confirmed that the 6 chapters with transcripts clearly
+identify the item topic in speech (e.g., cat euthanasia report spikes, Regional Intelligence
+Center briefing, minutes approval, PUC docket 49125).
+
+**Design (maintainer-approved direction, L2 → L3 after eval).**
+1. **Trigger:** Runs only for chapters that end the agenda-grounded chain as a provider fallback
+   or `POSITION_ONLY` title, when the episode has a stored transcript with segments inside the
+   chapter's `[start, end)` served-time span.
+2. **Full-section transcript input:** Pass the **entire transcript section** from the chapter's
+   `start` up to the next chapter's `start` (since the substantive overview often appears in a
+   staff presentation mid-item rather than the opening seconds), bounded only by route context
+   capacity.
+3. **Grounding & validation:** Run the existing grounding check against the chapter's transcript
+   excerpt (instead of the agenda), enforce the 45-character `short_title` limit, and reject
+   position-only repeats (`POSITION_ONLY`).
+4. **Gradual transcript backfill:** Meetings without a transcript are not held back — they take
+   their cleaned provider fallback title now. When ASR backfill later populates `transcript_key`,
+   the lane re-opens only that meeting's fallback / `POSITION_ONLY` chapters; if a transcript
+   title succeeds, the MP3 gets a single ID3 `replace_tag` pass with no audio re-encode.
+5. **Next step before implementation:** Build a small dev eval (~30–50 chapters with transcripts
+   from the 2,460-chapter pool) to verify prompt grounding and title quality before moving to L3.
+
+
