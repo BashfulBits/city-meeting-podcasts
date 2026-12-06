@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Karpo shadow canary (#2995): `judging.shadow_anchors` in `config/site_config.yml` sends up to 2
+  first-tier "supported" tag packets per judge run to each of `karpo-9b-fp8` and `karpo-12b-fp8`
+  through the real judge, Worker bridge and `karpo-tick` path. Shadow answers are recorded under the
+  Karpo model's own identity and never join `judge:anchor` models, so calibration, display and
+  escalation are unchanged.
+
 - **Chapter-title source counts on `/admin/status` (GH#2859, review/62 §14.30 item 6):**
   `embedded_chapters.title_gate` records where each chapter's short title came from, and
   `status_counts()["chapter_titles"]` reports per-chapter counts (`llm`, `position_only`,
