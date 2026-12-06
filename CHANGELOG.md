@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Karpo FP8 Run:ai streaming (`citypods.judging.karpo_stream`, #2995):** Added an optional
+  `derived_fp8` manifest path that streams pre-quantized FP8 shards via `runai-model-streamer`
+  with GCS generation/size preflight and per-tensor SHA-256 verification before GPU copy, and
+  pinned `runai-model-streamer` / `runai-model-streamer-gcs` in the `decision-gpu` lane.
+
 - **Chapter titles: the agenda locator finds labelled items (GH#2859, review/62 §14.29).** An
   item number alone on its line ("27.", "S2") now takes the text below it, a heading with no
   sub-items takes its paragraph, and "Item #R1", "Item B.1", "Item A" and Dallas titles with a
