@@ -65,6 +65,18 @@ GATE_UNTITLED = "untitled"
 GATE_NO_AGENDA = "no_agenda"
 GATE_NOT_APPLICABLE = "not_applicable"
 
+# Where a finished episode's short title for one chapter came from (review/62 §14.30 item 6).
+# ``llm``: an LLM title that names the subject; ``position_only``: an LLM title that only names a
+# position ("Item 65"); the other three serve the clipped provider title (``fallback_short_title``).
+TITLE_SOURCE_LLM = "llm"
+TITLE_SOURCE_POSITION_ONLY = "position_only"
+TITLE_SOURCE_PROVIDER_FALLBACK = "provider_fallback"
+TITLE_SOURCE_ABSTAINED = "abstained"
+TITLE_SOURCE_INVALID_SHORT = "invalid_short"
+FALLBACK_TITLE_SOURCES = frozenset(
+    {TITLE_SOURCE_PROVIDER_FALLBACK, TITLE_SOURCE_ABSTAINED, TITLE_SOURCE_INVALID_SHORT}
+)
+
 
 # ---------------------------------------------------------------------------------------------
 # The encode gate
@@ -78,6 +90,8 @@ class TitleGate:
     status: str
     reason: str = ""
     titles: Mapping[str, str] = field(default_factory=dict)
+    # One ``TITLE_SOURCE_*`` per chapter id, set only on ``finished``.
+    sources: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def eligible(self) -> bool:
@@ -105,6 +119,8 @@ def title_gate(ep: Any) -> TitleGate:
     """
     from citypods.provider_chapter_titles import (
         LOCATOR_VERSION,
+        POSITION_ONLY,
+        clean_title,
         current_state,
         fallback_short_title,
     )
@@ -135,6 +151,7 @@ def title_gate(ep: Any) -> TitleGate:
         # §14.29): wait for it rather than encode now and rewrite the tag later.
         return TitleGate(GATE_PENDING, "reopen")
     titles: dict[str, str] = {}
+    sources: dict[str, str] = {}
     stored_titles = state.get("titles") or {}
     fallbacks = set(state.get("provider_fallbacks") or ())
     abstained = set(state.get("abstained") or ())
@@ -147,15 +164,21 @@ def title_gate(ep: Any) -> TitleGate:
             short = _valid_short({"short": fallback_short_title(str(chapter.get("title") or ""))})
             if short is None:
                 return TitleGate(GATE_UNTITLED, "no-provider-title")
-            used.add(
-                "provider-fallbacks"
-                if cid in fallbacks
-                else "abstained"
-                if cid in abstained
-                else "short-title"
-            )
+            if cid in fallbacks:
+                used.add("provider-fallbacks")
+                sources[cid] = TITLE_SOURCE_PROVIDER_FALLBACK
+            elif cid in abstained:
+                used.add("abstained")
+                sources[cid] = TITLE_SOURCE_ABSTAINED
+            else:
+                used.add("short-title")
+                sources[cid] = TITLE_SOURCE_INVALID_SHORT
+        elif POSITION_ONLY.match(clean_title(short)):
+            sources[cid] = TITLE_SOURCE_POSITION_ONLY
+        else:
+            sources[cid] = TITLE_SOURCE_LLM
         titles[cid] = short
-    return TitleGate(GATE_FINISHED, ",".join(sorted(used)), titles=titles)
+    return TitleGate(GATE_FINISHED, ",".join(sorted(used)), titles=titles, sources=sources)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -644,9 +667,12 @@ def materialize_embedded_audio(
 
 
 def status_counts(episodes: Sequence[Any]) -> dict:
-    """Gate states and MP3 coverage over the episodes the gate applies to."""
+    """Gate states and MP3 coverage over the episodes the gate applies to, plus chapter-level
+    title sources over finished episodes (review/62 §14.30 item 6), so a rise in provider-title
+    fallbacks or position-only titles shows even while every episode still finishes."""
     by_gate: dict[str, int] = {}
     reasons: dict[str, int] = {}
+    by_source: dict[str, int] = {}
     on_mp3 = 0
     awaiting_retag = 0
     for ep in episodes:
@@ -657,6 +683,8 @@ def status_counts(episodes: Sequence[Any]) -> dict:
         if gate.reason:
             key = f"{gate.status}:{gate.reason}"
             reasons[key] = reasons.get(key, 0) + 1
+        for source in gate.sources.values():
+            by_source[source] = by_source.get(source, 0) + 1
         if served_plan(ep):
             on_mp3 += 1
             if not gate.eligible:
@@ -666,6 +694,23 @@ def status_counts(episodes: Sequence[Any]) -> dict:
         "by_reason": dict(sorted(reasons.items())),
         "on_mp3": on_mp3,
         "mp3_awaiting_titles": awaiting_retag,
+        "chapter_titles": _title_source_summary(by_source),
+    }
+
+
+def _title_source_summary(by_source: Mapping[str, int]) -> dict:
+    total = sum(by_source.values())
+    fallback = sum(n for source, n in by_source.items() if source in FALLBACK_TITLE_SOURCES)
+    position_only = by_source.get(TITLE_SOURCE_POSITION_ONLY, 0)
+
+    def share(n: int) -> float:
+        return round(n / total, 4) if total else 0.0
+
+    return {
+        "chapters": total,
+        "by_source": dict(sorted(by_source.items())),
+        "fallback_share": share(fallback),
+        "position_only_share": share(position_only),
     }
 
 

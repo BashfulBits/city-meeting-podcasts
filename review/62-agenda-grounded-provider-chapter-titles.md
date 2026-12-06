@@ -2216,6 +2216,10 @@ Center briefing, minutes approval, PUC docket 49125).
    report chapter-level title-source counts over eligible episodes — LLM agenda-titled, LLM
    transcript-titled, position-only repeats, and provider-title fallbacks (plus fallback share) —
    so any quality regression is visible immediately rather than masked by episode-level gate
-   completion.
+   completion. **Built 2026-12-06** (GH#2859): `TitleGate.sources` records one source per chapter
+   and `status_counts()["chapter_titles"]` reports `chapters`, `by_source` (`llm`,
+   `position_only`, `provider_fallback`, `abstained`, `invalid_short`), `fallback_share` (the last
+   three) and `position_only_share` over finished episodes. A `transcript` source is added with the
+   transcript-window tier itself; until then every LLM title is agenda-grounded.
 
 

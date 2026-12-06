@@ -559,6 +559,42 @@ def test_status_counts():
     assert counts["by_gate"] == {"finished": 2, "pending": 1}
     assert counts["by_reason"] == {"finished:provider-fallbacks": 1, "pending:not-started": 1}
     assert counts["on_mp3"] == 0
+    # Chapter-level sources cover the two finished episodes only (3 chapters each).
+    assert counts["chapter_titles"] == {
+        "chapters": 6,
+        "by_source": {"llm": 5, "provider_fallback": 1},
+        "fallback_share": round(1 / 6, 4),
+        "position_only_share": 0.0,
+    }
+
+
+def test_gate_records_each_chapters_title_source():
+    ep = _episode()
+    ids = _ids(ep)
+    _finish(
+        ep,
+        ["Item 2", "x" * 46, None],
+        abstained=[ids[2]],
+    )
+    gate = ec.title_gate(ep)
+    assert gate.eligible
+    assert gate.sources == {
+        ids[0]: ec.TITLE_SOURCE_POSITION_ONLY,
+        ids[1]: ec.TITLE_SOURCE_INVALID_SHORT,
+        ids[2]: ec.TITLE_SOURCE_ABSTAINED,
+    }
+    assert gate.reason == "abstained,short-title"
+    assert ec.title_gate(_finish(_episode())).sources == dict.fromkeys(ids, ec.TITLE_SOURCE_LLM)
+
+
+def test_status_counts_title_shares_with_no_finished_episodes():
+    counts = ec.status_counts([_episode("b")])
+    assert counts["chapter_titles"] == {
+        "chapters": 0,
+        "by_source": {},
+        "fallback_share": 0.0,
+        "position_only_share": 0.0,
+    }
 
 
 # ---------------------------------------------------------------------------------------------
