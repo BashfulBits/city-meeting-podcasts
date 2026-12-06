@@ -18,8 +18,8 @@ the judge stack and use as a tag prefilter each require separate evidence and a 
 L4 Delayed Jobs in `us-east4`. Both passed the bounded exact-verdict gate on 128-job envelope
 canaries, their `L4_KARPO` profiles are measured, scheduled reconciliation runs unattended, and
 Cloud Monitoring usage at the billed SKU rates reconciles each reservation (verified against the
-2026-12-03..05 billing export). Only the hosting-cost comparison remains before a maintainer
-decision on recurring admission. See [§ Karpo Cloud Run staging and
+2026-12-03..05 billing export). The hosting comparison kept regional GCS streaming. Recurring
+admission now waits only on a maintainer decision. See [§ Karpo Cloud Run staging and
 failover](#karpo-cloud-run-staging-and-failover-l3-2026-12-03) and its K4 handoff. The rest of
 this header describes the earlier GLiDE pilot.
 
@@ -41,9 +41,12 @@ open-weight routes (§8, recommendations in §9): GLiDE-9B is as accurate on tag
 tags-only. The recommended Perplexity fallback is now **Karpo 9B, FP8, on an L4**; the cheaper
 tags-only fallback is elephant-1; the independent Gemma-family voice is Karpo 31B (RTX) or 12B
 (L4). Read this document's GLiDE sections as the infrastructure record (loader, launcher,
-transport, canaries), not the model recommendation. GLiDE-9B weights stay available for the
-canary lane; the S1 Gemma, Liquid d1-3B and Karpo 4B weights were removed from the model buckets
-on 2026-11-18 (re-downloadable from Hugging Face).
+transport, canaries), not the model recommendation. The S1 Gemma, Liquid d1-3B and Karpo 4B
+weights were removed from the model buckets on 2026-11-18. On 2026-12-05 the maintainer approved
+removing every model copy except the two live Karpo 9B/12B pins in `us-east4`: GLiDE-9B (both
+regions), elephant-1, the older `karpo/` 9B and 4B revisions and the Iowa Karpo 31B. The legacy
+GLiDE jobs and the review/60 evaluation jobs need a fresh, verified download from Hugging Face
+before they can run again.
 
 **Still open from this review.** The launch gates below (timeout and admission cap, scale and model
 qualification), slice D (qualification and optional recurring shadow, now with Karpo 9B as the
@@ -124,12 +127,15 @@ Karpo separately under the project budget before adding a model or enabling a vo
 [Cloud Run GPUs](https://docs.cloud.google.com/run/docs/configuring/jobs/gpu) ·
 [Cloud Run pricing](https://cloud.google.com/run/pricing)
 
-MachinePulse distributes newly acquired Karpo 31B weights under its Community License as of
-November 12, 2026, including downloads of earlier revisions. The 12B release also uses the
-Community License. Karpo's 90-day language exempts a pilot with no paying customers from its
-production and external commercial use definitions. External commercial use, including a free
-service operated for commercial advantage, requires attribution. Commercial production by entities
-over $10M in annual revenue requires a separate agreement.
+**License (corrected 2026-12-05).** An earlier version of this section said the 31B and 12B
+weights were under a MachinePulse Community License with commercial-use thresholds. That is wrong
+for the revisions Citypods uses. The pinned Karpo 9B (`0fb72987…`) and 12B (`66464031…`)
+revisions ship the Apache License 2.0, a NOTICE (MachinePulse copyright; 9B derived from
+Qwen3.5-9B, 12B from Gemma 4 12B-it, both Apache-2.0) and the base model's license under
+`licenses/`. Redistribution, including of modified or quantized weights, requires a copy of the
+license, the retained NOTICE and attribution notices, and change notices on modified files;
+there is no commercial threshold. The model cards ask for attribution but do not require it.
+The inference code is also Apache-2.0. Re-check the license whenever a pin changes.
 [31B weight license](https://huggingface.co/MachinePulseAI/karpo-decision-31B/blob/main/LICENSE) ·
 [12B weight license](https://huggingface.co/MachinePulseAI/karpo-decision-12B/blob/main/LICENSE)
 
@@ -1322,6 +1328,38 @@ regional streaming. Verify licensing, public-content safety, image availability,
 network charges, cold-start time and total GPU/CPU/RAM cost. Cloud Run imports images at
 deployment; do not assume a registry pull per execution. These alternatives are unbenchmarked
 and do not change the current pins.
+
+**Hosting decision (2026-12-05): keep regional GCS streaming.** The maintainer closed the
+comparison on analysis without paid runs. Any change could save at most the two live checkpoint
+copies: 37.97 GiB at $0.023/GiB-month in `us-east4`, about $0.87/month.
+- *Hugging Face at runtime.* The jobs use Direct VPC with `all-traffic` egress and Private
+  Google Access, so internet downloads would need Cloud NAT at $0.045/GiB processed: about $1.71
+  per day both models run, or roughly $50/month at daily launches. The alternative,
+  `private-ranges-only` egress, gives up the network containment. Hugging Face's free download
+  allowance is not stated and anonymous requests are rate-limited. Google calls startup
+  downloads from the internet unpredictable.
+- *Weights in a public GHCR image.* Cloud Run reaches GHCR only through an Artifact Registry
+  remote repository, which caches the image at Artifact Registry rates (several times GCS) and
+  rejects layers over 9.9 GB. Google advises against images over 10 GB, and the FP8
+  quantize-while-streaming loader would need a local-file path.
+- *App image only on GHCR.* Cloud Run already imports the image at deployment. An Artifact
+  Registry cleanup policy for unused digests gets the same saving more simply.
+
+**Storage class.** GCS first-byte latency does not depend on storage class, but the colder
+classes charge per GiB read. `us-east4` per-month prices are Standard $0.023, Nearline $0.013,
+Coldline $0.006 and Archive $0.0025 per GiB; retrieval is $0.01, $0.02 and $0.05 per GiB, with
+30-, 90- and 365-day minimums. Each launch reads its whole checkpoint, so a fixed colder class
+breaks even at about one full read of both models per month: one read for Nearline, 0.85 for
+Coldline, 0.41 for Archive. At up to one launch per model per day, Nearline would cost about
+$11.90/month against $0.87. Autoclass is the only option that is never worse: it charges no
+retrieval or early-deletion fees, moves idle objects to Nearline after 30 days and to Coldline
+after 90, and returns read objects to Standard. It saves at most about $0.38 to $0.65 a month,
+and only in months when the reserve routes are not used.
+[Storage classes](https://docs.cloud.google.com/storage/docs/storage-classes) ·
+[Autoclass](https://docs.cloud.google.com/storage/docs/autoclass) ·
+[Cloud NAT pricing](https://cloud.google.com/nat/pricing) ·
+[Cloud Run deploying](https://docs.cloud.google.com/run/docs/deploying) ·
+[Hugging Face rate limits](https://huggingface.co/docs/hub/rate-limits)
 
 The maintainer authorized a **one-time $4 all-in Karpo canary** on 2026-12-03. Pause after
 writing this design. Implementation owns the following execution plan, within that authorization.

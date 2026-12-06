@@ -1879,8 +1879,9 @@ Claim payloads and results use bounded pages with durable progress and atomic fi
 settlement. The 4-vCPU/16-GiB L4 profiles are measured from the `us-east4` 128-job envelope
 canaries. After a successful collection the bridge lowers the reservation to the Cloud
 Monitoring usage times the billed `us-east4` SKU rates (verified against the 2026-12-03..05
-billing export, no safety multiplier). Live admission remains disabled pending the
-hosting-cost comparison and a maintainer decision.
+billing export, no safety multiplier). Weights stay in the regional GCS bucket (the hosting
+comparison in review/59 rejected Hugging Face and GHCR). Live admission remains disabled
+pending a maintainer decision.
 [Design and acceptance gates](review/59-deferred-decision-batches.md)
 
 Explicit immutable-public reads in the storage adapter can use the configured CDN; ordinary
