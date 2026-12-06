@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Transcript-fallback design (GH#2859, review/62 §14.30):** Documented the L2 design for
+  titling remaining fallback / position-only chapters from their full `[start, end)` transcript
+  section when agenda matching cannot help, with gradual re-opening as transcript backfill lands.
+
 - **MP3 cost and quality plan (GH#2859, review/62 §13.9):** Recorded measured archive
   storage/egress figures for 96 kbps mono CBR `libmp3lame`, the M4A rollback policy, and the
   live production M4A app check (§13.1 item 6: Overcast shows `ffmpeg` M4A chapters; Apple
