@@ -171,6 +171,11 @@ class JudgingContext:
     sibling_max_outstanding: dict[str, int] = field(default_factory=dict)
     # model -> the Worker's packing ceiling (chars/4 estimate) for the model's smallest route.
     sibling_pack_ceilings: dict[str, int] = field(default_factory=dict)
+    # Shadow anchors (review/59 Karpo): model -> most packets one run may send it. They re-ask only
+    # the first-tier "supported" tag question the lane's own anchor already judges, record under
+    # their own model identity, and never enter ``anchor.models`` (no calibration, display or
+    # escalation use). Empty: off.
+    shadow_anchors: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -756,7 +761,7 @@ def _retired_role(marker: Mapping[str, Any], ctx: JudgingContext) -> str | None:
     packet for a model the sibling lane no longer lists (Gemma 4 31B, review/58 12.6)."""
     role = str(marker.get("judge_role") or "")
     model = str(marker.get("judge_model") or "")
-    if role == "anchor" and model not in ctx.anchor.models:
+    if role == "anchor" and model not in ctx.anchor.models and model not in ctx.shadow_anchors:
         return "anchor"
     if role == "sibling" and model and model not in ctx.sibling.models:
         return "sibling"
@@ -973,12 +978,24 @@ def plan(
                 judges = ([("anchor", anchor_model)] if anchor_model else []) + (
                     [("sibling", sibling)] if sibling else []
                 )
+                if subject.task == "tag":
+                    judges += [
+                        ("anchor", shadow)
+                        for shadow in sorted(ctx.shadow_anchors)
+                        if shadow != anchor_model
+                        and anchor_for([subject.producer_model], [shadow], ctx.families) == shadow
+                    ]
                 for role, model in judges:
+                    shadow = role == "anchor" and model in ctx.shadow_anchors
                     for tier, sample in _due_tiers(subject, spec, role, ctx, model):
+                        if shadow and (tier != spec.first_tier or sample != "routine"):
+                            continue
                         evidence = spec.evidence(subject, tier, texts)
                         if evidence is None:
                             # Recorded so an unchanged episode is not revisited for it every pass
                             # (episode_needs_judging); a new transcript re-opens it.
+                            if shadow:
+                                continue
                             if texts.identity and not ctx.dry_run:
                                 for question in per_question:
                                     ledger.mark_unbuildable(
@@ -990,6 +1007,8 @@ def plan(
                                     )
                             continue
                         for question in per_question:
+                            if shadow and question.id != "supported":
+                                continue
                             key = (
                                 subject.subject_id,
                                 question.id,
@@ -1001,7 +1020,9 @@ def plan(
                             if ledger.has_key(subject, key):
                                 # Judged already; a sampled subject is asked once more, worded
                                 # differently, so the report can count the judge's flips (PR5).
-                                if _stability_due(subject, question, model, tier, sample, key, ctx):
+                                if not shadow and _stability_due(
+                                    subject, question, model, tier, sample, key, ctx
+                                ):
                                     stats.episodes_with_work.add(subject.episode_uid)
                                     units.setdefault((role, model), []).append(
                                         [
@@ -1017,7 +1038,8 @@ def plan(
                                     )
                                 continue
                             item = Item(question, tier, evidence, (subject,), sample)
-                            stats.episodes_with_work.add(subject.episode_uid)
+                            if not shadow:
+                                stats.episodes_with_work.add(subject.episode_uid)
                             if spec.selection_policy == "top_k_per_group":
                                 group_units.setdefault((role, model), []).append(item)
                             else:
@@ -1492,6 +1514,7 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
     # anchor run cap ahead of it every pass, but takes at most a share of that cap.
     anchor_cap = ctx.run_caps.get(ANCHOR_PURPOSE)
     later_anchor_left = None if anchor_cap is None else max(1, int(anchor_cap * LATER_ANCHOR_SHARE))
+    shadow_left = {model: max(0, int(cap)) for model, cap in ctx.shadow_anchors.items()}
     order = sorted(
         units.items(),
         key=lambda pair: (
@@ -1502,7 +1525,8 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
     )
     for (role, model), judge_units in order:
         purpose = PURPOSES[role]
-        later_anchor = role == "anchor" and model != primary_anchor
+        shadow = role == "anchor" and model in ctx.shadow_anchors
+        later_anchor = role == "anchor" and model != primary_anchor and not shadow
         backend = _backend_for(role, model, ctx)
         result = pack(judge_units, backend, purpose=purpose, role=role, judge_model=model)
         stats.counts["payload_too_large"] += result.payload_too_large
@@ -1515,6 +1539,11 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
             if role == "sibling" and ctx.sibling_room.get(model, 1) <= 0:
                 stats.counts[f"run_cap_outstanding:{purpose}"] += 1
                 break
+            if shadow:
+                if shadow_left[model] <= 0:
+                    stats.counts[f"run_cap_shadow:{model}"] += 1
+                    break
+                shadow_left[model] -= 1
             if later_anchor and later_anchor_left is not None:
                 if later_anchor_left <= 0:
                     stats.counts[f"run_cap_share:{model}"] += 1

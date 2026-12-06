@@ -1760,7 +1760,7 @@ class JudgeStage(LLMProducerStage):
             dispatch_v2_model_headroom,
             dispatch_v2_pack_ceilings,
         )
-        from citypods.judging.backends import anchor_backend_class
+        from citypods.judging.backends import ANCHOR_BACKENDS, anchor_backend_class
 
         anchor_backend = anchor_backend_class(anchor.primary_model)
         anchor_ratio = dispatch_v2_learned_input_ratio(
@@ -1829,6 +1829,11 @@ class JudgeStage(LLMProducerStage):
                 if limit is not None
             },
             adjudicator=adjudicator,
+            shadow_anchors={
+                str(model): int(cap)
+                for model, cap in (config.get("shadow_anchors") or {}).items()
+                if model in ANCHOR_BACKENDS and cap and int(cap) > 0
+            },
             calibration_sample_rate=float(config.get("calibration_sample_rate", 0.03)),
             stability_sample_rate=float(config.get("stability_sample_rate", 0.02)),
             probes=probes,

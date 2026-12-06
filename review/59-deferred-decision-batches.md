@@ -1571,6 +1571,13 @@ bridge, migration and recovery → K4 protected manual canaries → optional rec
 after gate evidence. K1–K4 are tracked in one implementation issue. Review/49 P6 and
 publication calibration are separate work.
 
+**Shadow canary (2026-12-06).** `judging.shadow_anchors` routes a bounded sample (2 packets per
+judge run per model, at most 24 a day) of first-tier "supported" tag items to both Karpo models
+through the real judge, Worker bridge and hourly `karpo-tick`. Results arrive after the Delayed Job
+settles (12-24 h) and are recorded as anchor-role judgments under the Karpo model identity,
+outside `judge:anchor` models. Compare them with the Gemini/Perplexity anchor values before any
+promotion; remove the config entry to stop.
+
 **Do not modify for this slice.** Existing Gemini and Perplexity model order or deployment,
 sibling/adjudicator behavior, chapter or moment transport, publication policy, AI Gateway,
 historical decisions, the GLiDE pilot resource envelope, or existing model profiles for
