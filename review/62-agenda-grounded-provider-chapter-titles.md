@@ -2191,5 +2191,10 @@ Center briefing, minutes approval, PUC docket 49125).
    title succeeds, the MP3 gets a single ID3 `replace_tag` pass with no audio re-encode.
 5. **Next step before implementation:** Build a small dev eval (~30–50 chapters with transcripts
    from the 2,460-chapter pool) to verify prompt grounding and title quality before moving to L3.
+6. **Visibility and regression guard:** `/admin/status` (`embedded_chapters.status_counts`) should
+   report chapter-level title-source counts over eligible episodes — LLM agenda-titled, LLM
+   transcript-titled, position-only repeats, and provider-title fallbacks (plus fallback share) —
+   so any quality regression is visible immediately rather than masked by episode-level gate
+   completion.
 
 
