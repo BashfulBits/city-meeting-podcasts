@@ -14,6 +14,7 @@ import pytest
 from citypods import embedded_chapters as ec
 from citypods.id3_chapters import parse_tag, tag_length
 from citypods.models import City, Episode
+from citypods.provider_chapter_titles import LOCATOR_VERSION
 from citypods.stages import _chapter_title_rows, _chapter_titles_identity
 from citypods.storage.local import LocalStorage
 
@@ -77,6 +78,7 @@ def _finish(ep: Episode, shorts: list[str] = SHORT, **extra) -> Episode:
         "pending": [],
         "provider_fallbacks": [],
         "status": "completed",
+        "locator_version": LOCATOR_VERSION,
         **extra,
     }
     return ep

@@ -10180,10 +10180,13 @@ def episode_needs_chapter_titles(ep: Episode) -> bool:
     chapters, ids = _chapter_title_rows(ep)
     if not chapters:
         return False
+    from citypods.provider_chapter_titles import LOCATOR_VERSION
+
     state = ep.provider_chapter_titles or {}
     if not _chapter_titles_current(state, _chapter_titles_identity(ep, chapters, ids)):
         return True
-    return state.get("status") != "completed"
+    # A newer locator reopens what the old one left untitled (review/62 §14.29).
+    return state.get("status") != "completed" or state.get("locator_version") != LOCATOR_VERSION
 
 
 def _is_chapter_title_model_failure(error: Exception) -> bool:
@@ -10404,11 +10407,13 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         from citypods.compute.llm_deferred import look_up_deferred
         from citypods.provider_chapter_titles import (
             CHAPTERS_PER_JOB,
+            LOCATOR_VERSION,
             build_bundle_job,
             build_title_job,
             bundle_prompt_chars,
             finalize_titles,
             parse_answers,
+            reopen_for_locator,
             unbundle_answers,
         )
 
@@ -10447,6 +10452,9 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 if state.get("pending"):
                     _cancel_chapter_title_jobs(ctx, stats, list(state["pending"]))
                 state = {**identity, "titles": {}, "abstained": [], "failures": {}, "pending": []}
+            state, reopened = reopen_for_locator(state, ids)
+            if reopened:
+                stats.quality("reopened-by-locator", len(reopened))
             pending = [p for p in state.get("pending") or [] if isinstance(p, dict)]
             stale = [p for p in pending if not _chapter_title_entry_is_current(p, chain)]
             if stale:
@@ -10513,7 +10521,14 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             if state.get("source_hash") not in {None, source_hash}:
                 # Same key, new bytes: nothing already answered describes this agenda.
                 _cancel_chapter_title_jobs(ctx, stats, pending)
-                state = {**identity, "titles": {}, "abstained": [], "failures": {}, "pending": []}
+                state = {
+                    **identity,
+                    "titles": {},
+                    "abstained": [],
+                    "failures": {},
+                    "pending": [],
+                    "locator_version": LOCATOR_VERSION,
+                }
                 in_flight, resubmit = [], []
                 stored_bundles[:] = [b for b in stored_bundles if b[0] is not ep]
                 mine = []

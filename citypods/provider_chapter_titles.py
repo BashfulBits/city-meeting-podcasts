@@ -35,6 +35,12 @@ LANE_PROMPT_VERSION = "window-v1"
 # 3 (review/62 §14.15): window-first. The lane asks for titles of a deterministic item window and
 # checks them with ``window_failures``; there are no abstentions. Neither 2 nor 3 ran in production.
 PIPELINE_VERSION = "3"
+# The agenda locator and item window (review/62 §14.29). Not part of the identity: when it moves,
+# only chapters the old locator left without an LLM title (a provider-title fallback, or a title
+# that only repeats a position label such as "Item 65") are asked again; accepted titles stay.
+# 2: "Item #R1", letter and dotted labels, a leading item number, bare-marker and paragraph
+#    windows.
+LOCATOR_VERSION = "2"
 # The eval called with at most 10 chapters of one meeting per request (review/62 §3, §14.13), so
 # production stays inside the measured regime. A longer meeting takes several jobs.
 CHAPTERS_PER_JOB = 10
@@ -148,8 +154,12 @@ _PROCEDURAL = re.compile(
     re.IGNORECASE,
 )
 _LEADING_MARKER = re.compile(r"^\s*\(?([0-9]{1,3}|[ivxlcdm]{1,6}|[a-z]{1,2})\s*[.)]", re.I)
+# "Item 5", "Item 5A", "Item C8", "Item #R1", "Item B.1" (dotted), and letter-only labels
+# "Item A" / "Item VI" (review/62 §14.29).
 _ITEM_REF = re.compile(
-    r"^\s*(?P<addendum>addendum\s+)?items?\s+(?P<ref>[a-z]{0,2}-?\d{1,3}[a-z]?)", re.I
+    r"^\s*(?P<addendum>addendum\s+)?items?\s+#?\s*"
+    r"(?P<ref>[a-z]{1,2}\.\d{1,3}|[a-z]{0,2}-?\d{1,3}[a-z]?|[A-Z]{1,4})(?![\w.]|-[a-z])",
+    re.I,
 )
 _STRIP_MARKER = re.compile(
     r"^\s*\(?(?:[0-9]{1,3}(?:\.(?:[0-9]{1,3}|[a-z]))*"
@@ -271,13 +281,62 @@ def fallback_short_title(provider_title: str) -> str:
     return " ".join(words).rstrip(" ,;:-–—/&(") + "…"
 
 
+# A title that only names a position: "Item 65", "Items 55 - 60", "Item B.1 (Part 2 of 2)".
+POSITION_ONLY = re.compile(
+    r"^\s*items?\s+#?[\w.\-]{1,7}(?:\s*(?:,|&|-|–|and)\s*#?[\w.\-]{1,7})*"
+    r"(?:\s*\(part \d+ of \d+\))?\s*$",
+    re.I,
+)
+
+
+def reopen_for_locator(state: Mapping[str, Any], ids: Sequence[str]) -> tuple[dict, list[str]]:
+    """Bring a title state to :data:`LOCATOR_VERSION`, reopening the chapters an older locator
+    left without an LLM title: provider-title fallbacks and position-only titles lose their title
+    and their failures, so the chain asks for them again. Returns the state and the reopened ids.
+    """
+    out = dict(state)
+    reopened: list[str] = []
+    if out.get("locator_version") != LOCATOR_VERSION and out.get("titles") is not None:
+        titles = dict(out.get("titles") or {})
+        failures = dict(out.get("failures") or {})
+        fallbacks = set(out.get("provider_fallbacks") or ())
+        for cid in ids:
+            short = str((titles.get(cid) or {}).get("short") or "")
+            if cid in fallbacks or (cid in titles and POSITION_ONLY.match(clean_title(short))):
+                titles.pop(cid, None)
+                failures.pop(cid, None)
+                reopened.append(cid)
+        out["titles"], out["failures"] = titles, failures
+        if reopened:
+            out["status"] = "pending"
+            out["provider_fallbacks"] = [
+                c for c in out.get("provider_fallbacks") or () if c not in reopened
+            ]
+    out["locator_version"] = LOCATOR_VERSION
+    return out, reopened
+
+
 def _norm(value: str) -> str:
     return _evidence_comparison_text(value.replace("\xa0", " ").replace("‐", "-")).casefold()
 
 
-def _marker_lines(lines: list[str], marker: str) -> list[int]:
-    pattern = re.compile(rf"^\s*\(?{re.escape(marker)}\s*[.):\s]", re.I)
+def _marker_lines(lines: list[str], marker: str, *, exact_case: bool = False) -> list[int]:
+    """Lines that open with ``marker``: "5.", "(5)", "R1 -", "Item #R1-", "#R10 - ", or the
+    marker alone on its line ("R5", "27.", never a bare "27"). ``exact_case`` keeps a letter
+    label ("A") from matching lower-case sub-items ("a.")."""
+    # A bare number alone on a line is usually a page number, so only a label with a letter
+    # ("R5", "S2") may stand alone.
+    alone = "" if marker.isdigit() else "|$"
+    pattern = re.compile(
+        rf"^\s*(?:item\s*)?#?\s*\(?{re.escape(marker)}(?:\s*[.):]|\s*[-–]\s|\s{alone})",
+        0 if exact_case else re.I,
+    )
     return [i for i, line in enumerate(lines, 1) if pattern.match(line.replace("\xa0", " "))]
+
+
+# A leading item number on a descriptive title ("27. 23-2577 An ordinance ..."): when the text
+# is not found, the agenda line with that number is (Legistar prints the file id elsewhere).
+_LEADING_NUMBER = re.compile(r"^\s*(\d{1,3})[.)]\s")
 
 
 def locate_expected(title: str, agenda_text: str) -> dict[str, Any]:
@@ -309,6 +368,9 @@ def locate_expected(title: str, agenda_text: str) -> dict[str, Any]:
                         len(lines) + 1,
                     )
                     candidates += [c for c in _marker_lines(lines, compact[2]) if parent < c < nxt]
+            elif ref.isalpha():
+                # A letter or Roman-numeral label: section headings use capitals.
+                candidates = _marker_lines(lines, ref.upper(), exact_case=True)
             else:
                 candidates = _marker_lines(lines, ref)
                 if not candidates and re.fullmatch(r"[a-z]{1,2}-?\d{1,3}", ref, re.I):
@@ -389,6 +451,9 @@ def locate_expected(title: str, agenda_text: str) -> dict[str, Any]:
         candidates = [
             c for c in candidates if c - 1 not in candidates or _starts_with_marker(lines[c - 1])
         ]
+        number = _LEADING_NUMBER.match(t)
+        if not candidates and number:
+            candidates = _marker_lines(lines, number[1])
     if not candidates:
         return {"status": "absent", "reason": "no matching agenda line"}
     if len(candidates) > 1:

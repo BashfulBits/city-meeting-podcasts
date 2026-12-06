@@ -324,3 +324,23 @@ def test_ungrounded_terms_handles_short_possessives_year_spans_quarters_and_txdo
         "FDOT Grant Agreement",
         "Execute agreement with the Texas Department of Transportation for grant funds.",
     ) == ["FDOT"]
+
+
+def test_a_bare_marker_line_takes_the_text_below_it():
+    # Austin: the item number alone on a line, its text on the next lines (review/62 §14.29).
+    lines = ["87.", "District(s): District 7", "C14-2019-0008 - Honeycomb Park rezoning", "88."]
+    assert item_window(lines, 1) == (1, 3)
+    addison = ["S2", "RECONVENE INTO REGULAR SESSION:", "S3"]
+    assert item_window(addison, 1) == (1, 2)
+
+
+def test_a_heading_without_sub_items_takes_its_paragraph():
+    lines = [
+        "A. CITIZEN COMMUNICATION",
+        "",
+        "The first four speakers signed up prior to the meeting may speak",
+        "for three minutes on items not posted.",
+        "",
+        "B. APPROVAL OF MINUTES",
+    ]
+    assert item_window(lines, 1) == (1, 4)

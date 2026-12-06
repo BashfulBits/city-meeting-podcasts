@@ -22,6 +22,8 @@ from citypods.records import audio_spec_hash, episode_to_record, record_to_episo
 from citypods.stages import (
     ProviderChapterTitlesStage,
     StageContext,
+    _chapter_title_rows,
+    _chapter_titles_identity,
     _is_chapter_title_model_failure,
     episode_needs_chapter_titles,
 )
@@ -1318,3 +1320,78 @@ def test_locate_expected_handles_dotted_subsection_markers():
         "status": "ambiguous",
         "candidates": [1, 2],
     }
+
+
+# --- the locator and window rescue (review/62 §14.29) -------------------------------------------
+
+
+def _anchor(title: str, agenda: str):
+    found = pct.locate_expected(title, agenda)
+    return found.get("anchor") if found["status"] == "located" else found["status"]
+
+
+def test_locator_reads_hash_dotted_and_letter_labels():
+    addison = "Item #R1- Announcements\nItem #R2- Consent Agenda.\n#R10 - \nBudget workshop"
+    assert _anchor("Item R1", addison) == 1
+    assert _anchor("Item R10", addison) == 3
+    assert _anchor("Item S2", "ES1\nClosed session\nS2\nReconvene into regular session") == 3
+    work = "B. Briefings\nB.1 Legislative Update\nB.2 Smart Cities Update"
+    assert _anchor("Item B.1", work) == 2
+    # A letter label is a capital section heading; a lower-case sub-item "e." does not count.
+    hlc = "D. OLD BUSINESS\ne. Sign permit\nE. DISCUSSION ON THE COMMISSION REPORT"
+    assert _anchor("Item E", hlc) == 3
+    # "Items 6-8" still reads as item 6, and "Item IV-A" is not mistaken for section IV.
+    assert _anchor("Items 6-8", "5. Minutes\n6. Contract\n7. Lease\n8. Grant") == 2
+    assert _anchor("Item IV-A", "IV. NEW BUSINESS\nV. ADJOURN") == "absent"
+
+
+def test_a_bare_page_number_is_not_an_item_marker():
+    agenda = "1. Call to order\n3\n2. Budget hearing\n3. Zoning case"
+    assert _anchor("Item 3", agenda) == 4
+
+
+def test_a_descriptive_title_falls_back_to_its_leading_item_number():
+    # Dallas (Legistar): the provider title adds the file id the agenda prints on its own line.
+    dallas = (
+        "27.\nAn ordinance amending Chapter 31, Offenses - Miscellaneous\n23-2577\nOrdinance\n"
+        "28.\nAn ordinance amending Chapter 43\n23-2600"
+    )
+    assert _anchor("27. 23-2577 An ordinance amending Chapter 31, “Offenses”", dallas) == 1
+
+
+def test_reopen_for_locator_reopens_only_untitled_chapters():
+    state = {
+        "titles": {
+            "a": {"short": "Downtown wayfinding plan"},
+            "b": {"short": "Item 65"},
+            "c": {"short": "Items 55 - 60 (Part 1 of 2)"},
+        },
+        "failures": {"b": [], "d": [{"model": "m", "reasons": ["clipped"]}]},
+        "provider_fallbacks": ["d"],
+        "status": "completed",
+    }
+    out, reopened = pct.reopen_for_locator(state, ["a", "b", "c", "d"])
+    assert reopened == ["b", "c", "d"]
+    assert set(out["titles"]) == {"a"} and out["failures"] == {}
+    assert out["status"] == "pending" and out["provider_fallbacks"] == []
+    assert out["locator_version"] == pct.LOCATOR_VERSION
+    # Once current, nothing more is reopened.
+    again, none = pct.reopen_for_locator({**out, "titles": {"b": {"short": "Item 65"}}}, ["b"])
+    assert none == [] and again["titles"] == {"b": {"short": "Item 65"}}
+
+
+def test_a_stale_locator_version_sends_the_meeting_back_to_the_lane():
+    ep = _episode()
+    chapters, ids = _chapter_title_rows(ep)
+    ep.provider_chapter_titles = {
+        **_chapter_titles_identity(ep, chapters, ids),
+        "titles": {cid: {"short": "Real title"} for cid in ids},
+        "abstained": [],
+        "failures": {},
+        "pending": [],
+        "provider_fallbacks": [],
+        "status": "completed",
+    }
+    assert episode_needs_chapter_titles(ep)
+    ep.provider_chapter_titles["locator_version"] = pct.LOCATOR_VERSION
+    assert not episode_needs_chapter_titles(ep)

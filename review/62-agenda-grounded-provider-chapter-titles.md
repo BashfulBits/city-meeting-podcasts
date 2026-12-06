@@ -2099,3 +2099,65 @@ only repeat the label, the same text the fallback now serves.
 **Next.** Study the fallbacks (groups 2–3) and the position-only titles (group 4) with the
 answers §14.27 now keeps, and find what would give them an LLM title.
 
+### 14.29 The agenda locator and item window: why "Item 65" stayed "Item 65" (2026-12-05)
+
+Every chapter §14.28 counts as untitled was read against its agenda with the production locator:
+10,793 position-only titles and 1,968 fallbacks, on 2,811 agendas (production archive,
+2026-12-05). A chapter can only get more than its label when it has a **useful window**: an
+agenda window of at least 50 characters. Before this change, 42 of the 10,793 had one.
+
+**Causes found.**
+- **Bare-marker lines.** Austin agendas print the item number alone ("27.", Addison "S2") with
+  its text on the lines below. `item_window` read the short line as a heading over marked
+  sub-items, found none, and stopped: the window was "27.", so the model could only repeat the
+  label. 2,581 of the 2,623 located position-only chapters had such a window.
+- **Labels the locator did not parse.** `_ITEM_REF` required a digit, so "Item A", "Item VI"
+  and "Item B.1" fell through to title-text matching, which cannot match a bare label; Addison's
+  "Item #R1-" and "#R10 - " lines did not count as markers.
+- **A heading with no sub-items** ("A. CITIZEN COMMUNICATION", a blank line, its paragraph)
+  stopped at the heading.
+- **Descriptive titles with a file id.** Dallas titles ("27. 23-2577 An ordinance amending
+  ...") do not match the agenda text, where the file id is on its own line after the item.
+
+**Changed (`LOCATOR_VERSION` 2).**
+- `item_window`: a bare marker line reads on through its continuation lines and stops at the
+  next marker, bare ones included; a heading whose first following line is an unmarked
+  paragraph takes that paragraph.
+- `_ITEM_REF` accepts `#`, dotted ("B.1") and letter or Roman labels; a letter label matches
+  only capital section headings (`exact_case`), never "a." sub-items. "Items 6-8" still reads
+  as item 6; "Item IV-A" is not read as section IV.
+- `_marker_lines` accepts "Item #R1-", "#R10 - " and a lettered label alone on its line ("R5").
+  A bare number alone ("3") is not a marker: it is usually a page number.
+- A descriptive title that matches no line falls back to its leading item number.
+
+**Result on the same chapters.**
+
+| | Chapters | Useful window before | After |
+|---|---|---|---|
+| Position-only titles | 10,793 | 42 | 4,574 |
+| Provider-title fallbacks | 1,968 | 757 | 1,264 |
+
+Six windows were lost; the four checked were wrong before ("Item B4" took a consent item "4."
+elsewhere in the agenda). On the frozen eval set (223 chapters) every anchor and window is
+unchanged, so §14.17's measured quality stands.
+
+**Reopening, not re-titling.** `LOCATOR_VERSION` is stored on the title state, outside the
+identity. A state below it is reopened once (`reopen_for_locator`): fallbacks and titles that
+only repeat a position label (`POSITION_ONLY`) lose their title and failures and go back to the
+chain; every other title stays. About 12,750 chapters are asked again, not 122,000. Until the
+lane has visited a meeting, the encode gate holds it as `pending:reopen`, so no MP3 is encoded
+and then retagged. The answers rejected on the way are now kept (§14.27): that rerun is the
+study of the fallbacks that had a window and still failed (757 before this change).
+
+**Not fixed here (still without a useful window).**
+
+| Cause | Position-only | Fallback |
+|---|---|---|
+| No agenda line for the label (numbering differs, restarts per section, or text missing) | 2,687 | 323 |
+| Agenda text cut at `AGENDA_TEXT_MAX_CHARS` (50,000; 462 episodes) | 2,318 | 177 |
+| Window under 50 characters ("Item #R2- Consent Agenda.") | 889 | 178 |
+| Agenda text under 2,000 characters | 325 | 26 |
+
+60 of the 2,811 agenda artifacts hold raw PDF syntax ("5 0 obj ... stream"), not extracted
+text: an `AgendaTextStage` defect, separate from this lane.
+

@@ -45,6 +45,11 @@ CONTRACT = "chapter-title-window"
 # Hard limit for the short title: every chapter surface a podcast app shows (review/62 §13.5).
 SHORT_HARD = 45
 ITEM_MAX_LINES = 12
+_BARE_MARKER = re.compile(
+    r"^\s*(?:item\s*)?#?\s*\(?(?:[a-z]{0,3}-?\d{1,3}[a-z]?|[a-z]{1,2}\.\d{1,3}|[ivx]{1,5}|[a-z])"
+    r"\s*[.):\-–]?\s*$",
+    re.I,
+)
 ITEM_MAX_CHARS = 1500
 # An anchor line shorter than this (marker and spaces aside) is a heading: the window also takes
 # the lines under it.
@@ -101,13 +106,16 @@ def item_window(lines: Sequence[str], anchor: int, stop: int | None = None) -> t
     """
     last = len(lines) if stop is None else min(len(lines), stop - 1)
     last = min(max(last, anchor), anchor + ITEM_MAX_LINES - 1)
-    heading = len(_LEADING_MARKER.sub("", lines[anchor - 1]).strip()) < HEADING_CHARS
+    # A marker alone on its line ("27.", "R5", "Item #R5") is followed by its item's text: read
+    # on as continuation lines, not as a heading over marked sub-items (review/62 §14.29).
+    bare = bool(_BARE_MARKER.match(lines[anchor - 1].replace("\xa0", " ")))
+    heading = not bare and len(_LEADING_MARKER.sub("", lines[anchor - 1]).strip()) < HEADING_CHARS
     own = _LEADING_MARKER.match(lines[anchor - 1].replace("\xa0", " "))
     end, chars, in_sub = anchor, len(lines[anchor - 1]), False
     for i in range(anchor + 1, last + 1):
         line = lines[i - 1].replace("\xa0", " ")
         mark = _LEADING_MARKER.match(line)
-        marked = bool(mark)
+        marked = bool(mark) or bool(_BARE_MARKER.match(line))  # "S3" alone opens the next item
         if heading and own and mark and mark[1].isdigit() == own[1].isdigit():
             break  # a sibling ("1." then "2."): a short item, not a heading over sub-items
         if chars + len(line) > ITEM_MAX_CHARS:
@@ -120,6 +128,10 @@ def item_window(lines: Sequence[str], anchor: int, stop: int | None = None) -> t
         if heading:
             if marked:
                 in_sub = True
+            elif not in_sub and end == anchor and not _caps_heading(line):
+                # A heading with no marked sub-items ("A. CITIZEN COMMUNICATION", a blank, then
+                # its paragraph): the paragraph is the item's text (review/62 §14.29).
+                heading = False
             elif not in_sub or _caps_heading(line):
                 break
         elif marked:
