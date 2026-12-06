@@ -42,7 +42,11 @@ provider_chapter_titles_bundle_meetings: true
 # Serving the MP3, its chapters JSON and the notes TOC also needs
 # `reference_chapter_overlays_enabled`. `embedded_chapters_per_run` (unset = bounded by the run's
 # stop window) caps uploads per audio pass for the metered backfill.
-embedded_chapter_overlays_enabled: false
+# 2026-12-06: production on for the step (e) backfill (review/62 §13.5), serving still off
+# (`reference_chapter_overlays_enabled: false`), so feeds keep the M4A until step (f). Start at
+# 25 MP3 uploads per audio run; raise once the throwaway-feed app check and the sync audit pass.
+embedded_chapter_overlays_enabled: true
+embedded_chapters_per_run: 25
 # R5 topic tagging. Rules are always available. Dispatch collects validated LLM candidates in
 # shadow storage; the generic calibration matrix controls visibility. The initial 1.0 fallback is
 # intentionally conservative and can be lowered only after the weekly human-review process has

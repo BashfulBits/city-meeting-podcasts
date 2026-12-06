@@ -977,6 +977,12 @@ JSON, agenda-only description timestamps) behind `embedded_chapter_overlays_enab
 encode gate above; (d) the slide-art pipeline; (e) MP3 backfill of gated episodes, newest first,
 with orphan GC and the sync audit; (f) enable serving.
 
+**Step (e) started 2026-12-06.** `embedded_chapter_overlays_enabled: true` with
+`embedded_chapters_per_run: 25`; serving stays off (`reference_chapter_overlays_enabled` unset),
+so feeds keep the M4A. Before raising the cap or starting step (f): check the first MP3s in a
+throwaway feed in Overcast, Apple Podcasts and Pocket Casts (C4 chapters, `sq3` art), confirm the
+sync audit is clean, and watch `/admin/status` (`on_mp3`, `chapter_titles` shares).
+
 **Slide fill (amends §13.3 item 6).** The square canvas is filled from the slide's own edges, not a
 fixed background: sample the top and bottom rows separately, and when each is close to one colour,
 fill the space above with the top colour and below with the bottom colour, so the slide appears to
