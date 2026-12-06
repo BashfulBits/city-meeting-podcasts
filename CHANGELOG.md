@@ -15,6 +15,16 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **MP3 cost and quality plan (GH#2859, review/62 §13.9):** Recorded measured archive
+  storage/egress figures for 96 kbps mono CBR `libmp3lame`, the M4A rollback policy, and the
+  live production M4A app check (§13.1 item 6: Overcast shows `ffmpeg` M4A chapters; Apple
+  Podcasts does not).
+
+- **Raise agenda text safety cap (GH#2859):** Raised `AGENDA_TEXT_MAX_CHARS` and
+  `MAX_TEXT_CHARS` from `50_000` / `1_000_000` to `3_000_000` (~3× the longest 951-page packets in
+  the catalog), re-extracting only previously truncated/50k-capped agendas while bounding
+  `episode_tag_inputs` to `100_000` chars for non-chaptered episodes.
+
 - **Karpo FP8 Run:ai streaming (`citypods.judging.karpo_stream`, #2995):** Added an optional
   `derived_fp8` manifest path that streams pre-quantized FP8 shards via `runai-model-streamer`
   with GCS generation/size preflight and per-tensor SHA-256 verification before GPU copy, and
