@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Re-enabled the Karpo shadow canary (`judging.shadow_anchors`, 2 packets per judge run per model)
+  now that the dispatch Worker's `DECISION_BATCH_KARPO_LIVE_ENABLED` secret is set (#2995).
+
 - **Throwaway chaptered-MP3 test feed builder (GH#2859, review/62 §13.5):**
   `scripts/embedded_chapters_test_feed.py` renders a `[TEST]` feed of episodes that already have a
   chaptered MP3, with the production renderer and `embedded_chapters=True`, as a static site for
