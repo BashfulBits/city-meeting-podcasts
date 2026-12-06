@@ -1691,3 +1691,27 @@ def test_tag_response_accepts_many_chapter_suggestions():
         for i in range(75)
     ]
     assert len(model.model_validate({"tags": tags}).tags) == 75
+
+
+def test_episode_tag_inputs_bounds_legacy_agenda_text(tmp_path):
+    from datetime import UTC, datetime
+
+    from citypods.models import Episode
+    from citypods.storage import LocalStorage
+    from citypods.tags import episode_tag_inputs
+
+    storage = LocalStorage(tmp_path, "https://example.test")
+    path = storage._path("agendas/big.txt")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(("Agenda item\n" * 20_000).encode())
+    ep = Episode(
+        uid="ep-1",
+        guid="ep-1",
+        title="Meeting",
+        published=datetime(2026, 12, 1, tzinfo=UTC),
+        video_url="https://example.test/ep-1.mp4",
+        links={"agenda_text_artifact_key": "agendas/big.txt"},
+        agenda_text_quality={"status": "accepted", "eligibility": "agenda"},
+    )
+    _titles, agenda_text, _tx = episode_tag_inputs(ep, storage)
+    assert len(agenda_text) == 100_000

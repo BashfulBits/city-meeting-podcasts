@@ -28,9 +28,9 @@ _URL_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
 # signal -- keyword phrases are English- and convention-specific; an item identifier embedded in
 # a document's own name is not.
 _ITEM_ID_RE = re.compile(r"\b[A-Za-z]{1,4}-?\d{2,4}(?:-\d{1,4})?\b")
-MAX_TEXT_CHARS = 1_000_000
+MAX_TEXT_CHARS = 3_000_000
 MAX_LINKS = 200
-AGENDA_TEXT_MAX_CHARS = 50_000
+AGENDA_TEXT_MAX_CHARS = 3_000_000
 BACKUP_ITEM_MAX_CHARS = 20_000
 # Bumped 2 -> 3 (GH#1092): line-preserving placeholder classification, bounded native/OCR
 # similarity, and scaled OCR budgets change the persisted quality decision.
@@ -592,6 +592,7 @@ def assess_agenda_document(
                 "short-notice",
                 native_chars=len(native),
                 page_count=page_count,
+                truncated=len(native) >= AGENDA_TEXT_MAX_CHARS,
             ),
             discovered,
         )
@@ -606,6 +607,7 @@ def assess_agenda_document(
                 "agenda",
                 "native-quality-pass",
                 native_chars=len(native),
+                truncated=len(native) >= AGENDA_TEXT_MAX_CHARS,
             ),
             discovered,
         )
@@ -621,6 +623,7 @@ def assess_agenda_document(
                 "native-quality-pass",
                 native_chars=len(native),
                 page_count=page_count,
+                truncated=len(native) >= AGENDA_TEXT_MAX_CHARS,
             ),
             discovered,
         )
@@ -846,6 +849,7 @@ def assess_agenda_document(
             page_count=page_count,
             native_ocr_similarity=native_similarity,
             ocr_mean_confidence=probe_confidence,
+            truncated=len(native) >= AGENDA_TEXT_MAX_CHARS,
         ),
         discovered,
     )

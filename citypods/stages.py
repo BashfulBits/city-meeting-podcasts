@@ -4688,6 +4688,10 @@ class AgendaTextStage:
                 and quality.get("status") == "accepted"
                 and quality.get("pipeline_version") == AGENDA_TEXT_QUALITY_VERSION
                 and not quality.get("last_assessment")
+                # Re-extract episodes previously capped at the old 50,000-char limit once.
+                and not quality.get("truncated")
+                and (quality.get("native_chars") or 0) != 50_000
+                and (quality.get("ocr_chars") or 0) != 50_000
             ):
                 stats.reused += 1
                 continue

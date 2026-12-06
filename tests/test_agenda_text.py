@@ -2107,3 +2107,23 @@ def test_roster_rejects_an_organisation_or_office_as_a_member_name():
     ):
         assert _clean_roster_name(junk) is None
     assert _clean_roster_name("Mario Canizares") == "Mario Canizares"
+
+
+def test_agenda_text_cap_accepts_long_documents_without_truncating():
+    from citypods.agenda_text import (
+        AGENDA_TEXT_MAX_CHARS,
+        MAX_TEXT_CHARS,
+        assess_agenda_document,
+    )
+
+    assert AGENDA_TEXT_MAX_CHARS == 3_000_000
+    assert MAX_TEXT_CHARS == 3_000_000
+    body = "\n".join(f"{i}. Agenda item {i} discussion and action" for i in range(1, 2500))
+    assert len(body) > 50_000
+    html = f"<html><body><pre>{body}</pre></body></html>".encode()
+    assessment, _links = assess_agenda_document(
+        html, content_type="text/html", source_url="https://example.test/agenda"
+    )
+    assert assessment.status == "accepted"
+    assert len(assessment.text) > 50_000
+    assert assessment.truncated is False
