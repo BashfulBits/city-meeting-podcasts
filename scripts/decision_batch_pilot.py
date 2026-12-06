@@ -980,13 +980,16 @@ def _karpo_admit(store, model: str, mode: str) -> str:
 KARPO_DELAYED_GPU_MICRODOLLARS_PER_S = 186.7
 KARPO_DELAYED_CPU_MICRODOLLARS_PER_S = 12.6
 KARPO_DELAYED_MEM_GIB_MICRODOLLARS_PER_S = 1.4
-KARPO_MONITORING_SAFETY_FACTOR = 1.15
 
 
 def _karpo_monitoring_cost_microdollars(
     launcher: CloudRunLauncher, execution: str
 ) -> tuple[int, dict[str, float]] | None:
-    """Estimate gross delayed-job cost from Cloud Monitoring metrics with a safety buffer."""
+    """Estimate gross delayed-job cost from Cloud Monitoring usage at the billed SKU rates.
+
+    The rates match the us-east4 SKUs on the 2026-12-03..05 billing export (review/59 K4), so the
+    estimate is used as is, without a buffer: the recurring $8 gross cap is the headroom.
+    """
     getter = getattr(launcher, "karpo_execution_usage", None)
     usage = getter(execution) if callable(getter) else None
     if not usage:
@@ -998,7 +1001,7 @@ def _karpo_monitoring_cost_microdollars(
     )
     if raw <= 0:
         return None
-    return math.ceil(raw * KARPO_MONITORING_SAFETY_FACTOR), usage
+    return math.ceil(raw), usage
 
 
 def _karpo_reconcile(store, model: str) -> str:
