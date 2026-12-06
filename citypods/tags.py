@@ -957,7 +957,7 @@ def episode_tag_inputs(
     if agenda_text and not agenda_chapter_eligible(quality):
         agenda_text = ""
     if agenda_text:
-        agenda_text = _strip_preamble(agenda_text, chapter_titles)
+        agenda_text = _strip_preamble(agenda_text, chapter_titles)[:100_000]
     backup_text = _episode_backup_text(ep, storage) if agenda_chapter_eligible(quality) else ""
     if backup_text:
         agenda_text = f"{agenda_text}\n\n--- backup/attachment documents ---\n\n{backup_text}"

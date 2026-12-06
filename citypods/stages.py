@@ -4680,6 +4680,11 @@ class AgendaTextStage:
                 continue
             quality = ep.agenda_text_quality or {}
             agenda_artifact_key = links_map.get("agenda_text_artifact_key")
+            was_old_cap_truncated = quality.get("max_chars") != AGENDA_TEXT_MAX_CHARS and (
+                bool(quality.get("truncated"))
+                or quality.get("native_chars") == 50_000
+                or quality.get("ocr_chars") == 50_000
+            )
             if (
                 ep.agenda_text_url == agenda_url
                 and ep.agenda_backup_url
@@ -4688,6 +4693,8 @@ class AgendaTextStage:
                 and quality.get("status") == "accepted"
                 and quality.get("pipeline_version") == AGENDA_TEXT_QUALITY_VERSION
                 and not quality.get("last_assessment")
+                # Re-extract episodes previously capped at the old 50,000-char limit once.
+                and not was_old_cap_truncated
             ):
                 stats.reused += 1
                 continue
@@ -4769,6 +4776,7 @@ class AgendaTextStage:
                 ]
                 now = datetime.now(UTC)
                 quality = assessment.as_dict()
+                quality["max_chars"] = AGENDA_TEXT_MAX_CHARS
                 document_hash = hashlib.sha256(content).hexdigest()
                 same_document = (
                     prior_assessment.get("document_hash") == document_hash
