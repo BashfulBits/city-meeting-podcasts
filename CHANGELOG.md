@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Karpo Run:ai FP8 rollout & cleanup (#2995):** Removed ~130 GiB of unused GCS model copies,
+  deployed the Run:ai-enabled `karpo-review59` image and `derived_fp8` manifests to both
+  `us-east4` Karpo L4 jobs, verified per-tensor SHA-256 loading on both models, and enabled
+  `DECISION_BATCH_KARPO_LIVE_ENABLED`.
+
 - **Square slide art renderer (GH#2859, review/62 §13.7):** Replaced edge-wash/blur fills in
   `citypods/slide_art.py` with the slide's dominant neutral colour plus a subtle raised-card drop
   shadow (`ART_TAG = "sq3"`, `ART_RECIPE = "square-neutral-shadow-v1"`).
