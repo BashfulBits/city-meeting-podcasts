@@ -324,11 +324,17 @@ def _marker_lines(lines: list[str], marker: str, *, exact_case: bool = False) ->
     """Lines that open with ``marker``: "5.", "(5)", "R1 -", "Item #R1-", "#R10 - ", or the
     marker alone on its line ("R5", "27.", never a bare "27"). ``exact_case`` keeps a letter
     label ("A") from matching lower-case sub-items ("a.")."""
-    # A bare number alone on a line is usually a page number, so only a label with a letter
-    # ("R5", "S2") may stand alone.
-    alone = "" if marker.isdigit() else "|$"
+    # What may follow the marker. A number or a lone letter needs punctuation ("8.", "A)") or,
+    # for a number, text on the same line: a bare "8" is a page number and "a ca. 1951 house"
+    # is prose. A label mixing letters and digits ("R5", "S2") may also stand alone.
+    if marker.isalpha() and len(marker) == 1:
+        after = r"\s*[.):]|\s*[-–]\s"
+    elif marker.isdigit():
+        after = r"\s*[.):]|\s*[-–]\s|\s+\S"
+    else:
+        after = r"\s*[.):]|\s*[-–]\s|\s+\S|\s*$"
     pattern = re.compile(
-        rf"^\s*(?:item\s*)?#?\s*\(?{re.escape(marker)}(?:\s*[.):]|\s*[-–]\s|\s{alone})",
+        rf"^\s*(?:item\s*)?#?\s*\(?{re.escape(marker)}(?:{after})",
         0 if exact_case else re.I,
     )
     return [i for i, line in enumerate(lines, 1) if pattern.match(line.replace("\xa0", " "))]

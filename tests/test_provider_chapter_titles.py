@@ -1348,6 +1348,10 @@ def test_locator_reads_hash_dotted_and_letter_labels():
 def test_a_bare_page_number_is_not_an_item_marker():
     agenda = "1. Call to order\n3\n2. Budget hearing\n3. Zoning case"
     assert _anchor("Item 3", agenda) == 4
+    # A digit followed by text on the same line still counts, while prose starting with "a "
+    # does not count as a lettered item marker.
+    assert _anchor("Item 3", "1. Call to order\n3\n3 Zoning case") == 3
+    assert _anchor("Item A", "1. Historic review\na ca. 1951 house\nA. New business") == 3
 
 
 def test_a_descriptive_title_falls_back_to_its_leading_item_number():
