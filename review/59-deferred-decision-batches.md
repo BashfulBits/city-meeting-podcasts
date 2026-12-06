@@ -1354,7 +1354,15 @@ Coldline, 0.41 for Archive. At up to one launch per model per day, Nearline woul
 $11.90/month against $0.87. Autoclass is the only option that is never worse: it charges no
 retrieval or early-deletion fees, moves idle objects to Nearline after 30 days and to Coldline
 after 90, and returns read objects to Standard. It saves at most about $0.38 to $0.65 a month,
-and only in months when the reserve routes are not used.
+and only in months when the reserve routes are not used. Autoclass was enabled on the
+`us-east4` model bucket on 2026-12-05, with Archive as the terminal class.
+
+The bucket holds the publisher's BF16 checkpoints, verified against the publisher's hashes, and
+the loader quantizes to FP8 while streaming. The 9B is 15.66 GiB stored and about 9.2 GiB on the
+GPU; the 12B is 22.28 GiB stored and about 12.2 GiB on the GPU. Storing pre-quantized FP8 copies
+instead would save about $0.38/month at Standard rates, and might shorten loads. It would replace
+the publisher hashes with a project-derived trust root, require change notices under Apache-2.0,
+need a new loader path, and require re-running the paid exact-verdict canaries. Not pursued.
 [Storage classes](https://docs.cloud.google.com/storage/docs/storage-classes) ·
 [Autoclass](https://docs.cloud.google.com/storage/docs/autoclass) ·
 [Cloud NAT pricing](https://cloud.google.com/nat/pricing) ·
