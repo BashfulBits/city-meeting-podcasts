@@ -442,10 +442,8 @@ judging:
   # tag items each) a day per model. They re-ask what the lane's anchor already judges, are recorded
   # under the Karpo model's own identity, and never feed calibration, display or escalation. Remove
   # a model (or set 0) to stop; queued packets still collect.
-  # OFF 2026-12-06: the Worker rejects Karpo jobs (rejected_decision_batch_disabled) until its own
-  # DECISION_BATCH_KARPO_LIVE_ENABLED is "true", and the rejection fails the judge run. Re-enable
-  # with {"karpo-9b-fp8": 2, "karpo-12b-fp8": 2} once the Worker flag is set.
-  shadow_anchors: {}
+  # Re-enabled 2026-12-06 after the Worker secret DECISION_BATCH_KARPO_LIVE_ENABLED was set.
+  shadow_anchors: {"karpo-9b-fp8": 2, "karpo-12b-fp8": 2}
   all_tiers_sample_rate: 0.05
   calibration_sample_rate: 0.03
   stability_sample_rate: 0.02
