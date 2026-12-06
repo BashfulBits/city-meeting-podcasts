@@ -15,6 +15,29 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Chapter titles: the agenda locator finds labelled items (GH#2859, review/62 §14.29).** An
+  item number alone on its line ("27.", "S2") now takes the text below it, a heading with no
+  sub-items takes its paragraph, and "Item #R1", "Item B.1", "Item A" and Dallas titles with a
+  leading item number are matched. Chapters with a usable agenda window: 42 → 4,574 of 10,793
+  position-only titles, 757 → 1,264 of 1,968 provider-title fallbacks. A new `LOCATOR_VERSION`
+  reopens only those chapters once; accepted titles stay, and the encode gate waits for it.
+
+- **Chapter-title fallback: item labels and cut titles (GH#2859, review/62 §14.28).** A capital
+  "A" ending a title ("Item A", "Item IV-A") is an item label, not a cut-off article, so the
+  `clipped` check no longer rejects it. Title-casing keeps item labels as written, where the
+  fallback had served "Item a" for 600 chapters. A fallback over 45 characters drops its leading
+  agenda markers ("2.", "6. B.") and is cut between words, never after "of" or "and".
+
+- **Title Case grounding rule not adopted (GH#2966, review/62 §14.27).** The shadow rule would
+  have rescued 198 chapters (0.16% of LLM-titled chapters, against a 1% bar), so it, its shadow
+  record and the rolling monitor issue job in `chapter-titles.yml` are removed.
+
+
+- **Rejected chapter-title answers are kept for every reason.** `failures[cid][i].answer` stores
+  the rejected titles, the words the grounding check held against them, whether the chapter had
+  agenda text, and a 300-character excerpt, so provider-title fallbacks can be studied. Never
+  served.
+
 - Karpo batch reconciliation now uses the Cloud Monitoring cost estimate as is, without the 1.15×
   safety multiplier. The billed `us-east4` GPU, delayed CPU and delayed memory rates matched the
   reconciliation constants on the 2026-12-03..05 billing export ($1.44 gross, $0.00 net after
