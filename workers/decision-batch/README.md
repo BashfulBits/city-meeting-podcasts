@@ -48,7 +48,10 @@ share Qwen lineage with GLiDE; their upstream runtime was experimental and is no
    `DECISION_BATCH_BUCKET`, `DECISION_BATCH_JOB`, and `DECISION_BATCH_IMAGE_DIGEST`.
    The workflow pins Cloud SDK 593.0.0. The job is a fully qualified resource name and the
    digest has the form `sha256:<64 hex characters>`. Set `DECISION_BATCH_CLOUD_ENABLED=true` only
-   when ready. Add a required reviewer to the GitHub environment during the canary.
+   when ready. Add a required reviewer to the GitHub environment during a first canary. For
+   scheduled Karpo operation (`karpo-tick`), `decision-batch-canary` has no required reviewers
+   (since 2026-12-04) so reconciliation runs unattended; the `main`-only deployment branch rule,
+   WIF scoping, the live-off variable and the GCS budget fences stay in place.
 
 ## Reproducibility gates
 

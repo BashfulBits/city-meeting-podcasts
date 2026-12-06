@@ -1213,4 +1213,4 @@ def test_finalize_karpo_reconciles_actual_microdollars_when_provided():
             }
 
     cost, _ = pilot._karpo_monitoring_cost_microdollars(FakeLauncher(), execution)
-    assert cost == 62211
+    assert cost == 54096  # 205.55 GPU-s, 882.2 vCPU-s, 3,288.8 GiB-s at the delayed us-east4 rates

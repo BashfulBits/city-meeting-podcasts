@@ -11,7 +11,17 @@ The original L2 qualification pilot is preserved below. This is a follow-up to
 It adds a way for GitHub Actions to produce typed decisions for offline GPU inference. Promotion into
 the judge stack and use as a tag prefilter each require separate evidence and a maintainer decision.
 
-## Status and outcome (updated 2026-11-18)
+## Status and outcome (updated 2026-12-05)
+
+**Karpo (current work).** Karpo 9B and 12B FP8 batch routes shipped default-off in
+[#2974](https://github.com/BashfulBits/city-meeting-podcasts/pull/2974) and run as 4-vCPU/16-GiB
+L4 Delayed Jobs in `us-east4`. Both passed the bounded exact-verdict gate on 128-job envelope
+canaries, their `L4_KARPO` profiles are measured, scheduled reconciliation runs unattended, and
+Cloud Monitoring usage at the billed SKU rates reconciles each reservation (verified against the
+2026-12-03..05 billing export). Only the hosting-cost comparison remains before a maintainer
+decision on recurring admission. See [§ Karpo Cloud Run staging and
+failover](#karpo-cloud-run-staging-and-failover-l3-2026-12-03) and its K4 handoff. The rest of
+this header describes the earlier GLiDE pilot.
 
 **Goal.** Give Citypods a second, independent *capacity source* for typed decisions (tag and moment
 validation, later chapter tags): GitHub Actions produces the questions, an offline GPU job answers
@@ -1255,10 +1265,9 @@ passed the bounded exact-verdict gate:
   `47526545214`.
 
 Based on these measurements, `config/gpu_profiles.json` promotes both `L4_KARPO`
-calibrations from `estimated` to `measured`. Finalized billing verification, a fast Cloud
-Monitoring post-job cost-reconciliation hook (paired with slower billing/SKU price
-reconciliation), and the GHCR/HF hosting comparison remain open before enabling recurring
-live admission. The user needs only LLM Job statistics, not counts of bundled questions.
+calibrations from `estimated` to `measured`. Billing verification and the Cloud Monitoring
+reconciliation hook are now done (below); the GHCR/HF hosting comparison remains open before
+enabling recurring live admission. The user needs only LLM Job statistics, not counts of bundled questions.
 
 On 2026-12-04 the maintainer initially explored moving Karpo L4 jobs to Iowa (`us-central1`,
 routing merged in [#2994](https://github.com/BashfulBits/city-meeting-podcasts/pull/2994)).
@@ -1288,6 +1297,20 @@ queried for the 9B Cloud Run job. These metrics are sampled each minute and may 
 SKU bill or complete ancillary accounting. Keep the gross reservation fence; finalized Google
 billing may lag more than a day and must be attributable before reducing reservations. The
 maintainer does not want a large billing reconciliation system.
+
+**Billing verification (2026-12-05).** The maintainer's by-SKU billing export for
+2026-12-03..05 shows $1.44 gross, fully offset by credits ($0.00 net). The billed `us-east4`
+rates match the constants the reconciliation uses: 3,485.24 L4 GPU-seconds billed $0.65 (186.7
+µ$/s), 3,322.47 delayed vCPU-seconds $0.04 (12.6 µ$/s) and 13,289.89 delayed GiB-seconds $0.02
+(1.4 µ$/GiB-s). Regular-job CPU/RAM from the profiles and canaries was $0.32 in `us-east4` and
+$0.05 in `us-central1` (the CPU-only derivations). Storage was $0.28 (about 13 GiB-months
+across Virginia and US regional buckets for the three days) and Artifact Registry $0.08;
+operations, monitoring, and Virginia-internal transfer (318.8 GiB in from Google services, the
+weight streaming) were free. With the rates confirmed, the maintainer accepted the Cloud
+Monitoring estimate as the reconciled cost without a safety multiplier: after a successful
+collection, `finalize_karpo` lowers the reservation to `min(reserved, rate × usage)`. The $8
+gross monthly cap, under the roughly $10 monthly credit, is the headroom. Failed or
+unreconciled executions keep their full reservation.
 [Monitoring metrics](https://docs.cloud.google.com/monitoring/api/metrics_gcp_p_z) ·
 [Billing export](https://docs.cloud.google.com/billing/docs/how-to/export-data-bigquery)
 
