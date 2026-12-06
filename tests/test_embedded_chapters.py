@@ -110,6 +110,9 @@ def test_gate_pending_states():
     assert ec.title_gate(ep) == ec.TitleGate(ec.GATE_PENDING, "not-started")
     _finish(ep, status="pending")
     assert ec.title_gate(ep) == ec.TitleGate(ec.GATE_PENDING, "in-flight")
+    # A state from an older agenda locator waits for the lane to reopen it (review/62 §14.29).
+    _finish(ep, locator_version="1")
+    assert ec.title_gate(ep) == ec.TitleGate(ec.GATE_PENDING, "reopen")
 
 
 def test_gate_fallback_chapters_use_the_title_cased_provider_title():
