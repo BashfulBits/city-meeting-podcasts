@@ -1119,6 +1119,27 @@ served-time starts. It is reversible by setting the flag false; the eval invento
 frozen admission bar for `chapter-locator`) is unchanged. The flag is in the page context hash,
 so the next build re-renders every episode page and feed.
 
+### 13.9 Cost and quality plan (2026-12-05)
+
+Resolves §13 requirement 4 and the #2859 MP3 cost-and-quality plan before step (e) backfill.
+
+**Live production M4A check (§13.1 item 6, 2026-12-05).** Tested *City Council Meetings – Nov 05, 2026* (9 `ffmpeg`-embedded chapters) in the live `austin-tx-city-council` feed: **Overcast** displays all chapters; **Apple Podcasts** displays none. Combined with §13.1 (ChapterForge M4As omit the chapter list in Apple Podcasts and break mid-chapter slide art in Overcast), MP3 + ID3 (`C4`) remains necessary.
+
+**Codec and quality choice.** Maintainer confirmed **96 kbps mono CBR `libmp3lame`** (`-ac 1 -b:a 96k`), already wired in `citypods/embedded_chapters.py:transcode_args`:
+- 96 kbps mono gives spoken-word content the per-channel bit budget of 192 kbps stereo in LAME 3.100 without joint-stereo phase artifacts.
+- CBR avoids VBR Xing-table drift on HTTP byte-range seeks for chapter jumps in iOS players.
+- Once `embedded_chapter_overlays_enabled` is on, new episodes encode directly from source audio (no M4A → MP3 generation loss); only existing archived M4As are transcoded.
+
+**Measured archive storage & egress (production state snapshot, 2026-12-05).**
+- **Full archive:** 32,325 retained episodes; 28,794 with hosted M4A audio (**2.038 TB**).
+- **Chaptered subset:** 17,733 chaptered episodes; 17,527 with hosted M4A audio (**1.223 TB** M4A). Across the 16,533 with recorded duration (`30,739.4` hours; 994 missing duration), 96 kbps mono CBR (`43.2 MB/hr`) adds **1.328 TB** (`1.208 TiB`) of MP3 audio — **~1.41 TB** scaled across all 17,527 chaptered episodes.
+- **Slide art overhead:** 449 episodes currently have eligible `slide_refs` (`citypods/slide_art.py`); 12 sampled 1400×1400 square JPEGs average ~149 KB (90–221 KB), adding < 1 GB across the archive (both as cached square-art objects and ID3 `APIC` frames).
+- **Backfill egress:** Transcoding reads each existing M4A once from B2 (~1.22 TB total download across the metered backfill) and uploads ~1.41 TB of MP3s. Serving egress replaces M4A downloads with MP3 downloads (~15% larger per hour than the 1.223 TB M4A baseline).
+
+**Rollback and retention.**
+- `ep.audio` keeps the M4A key and bytes untouched; the MP3 lives under `<m4a-stem>-ch<hash>.mp3` (`ep.embedded_audio`). Turning `reference_chapter_overlays_enabled` or `embedded_chapter_overlays_enabled` off immediately reverts feeds to the M4A with zero re-encoding.
+- Because the M4A remains referenced on every episode record, both M4As (~1.22 TB) and MP3s (~1.41 TB) coexist in B2 until an explicit future decision drops M4A retention. `audio-gc.yml` already tracks `embedded_audio` keys and enforces the 7-day orphan quarantine.
+
 ## 14. Title quality: length per surface, absolute rubric and `titles-v2` (2026-12-01)
 
 Design and eval only. No production enablement, flag, config or route change. Dev split only (148
