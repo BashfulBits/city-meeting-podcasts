@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Square slide art renderer (GH#2859, review/62 §13.7):** Replaced edge-wash/blur fills in
+  `citypods/slide_art.py` with the slide's dominant neutral colour plus a subtle raised-card drop
+  shadow (`ART_TAG = "sq3"`, `ART_RECIPE = "square-neutral-shadow-v1"`).
+
 - **Transcript-fallback design (GH#2859, review/62 §14.30):** Documented the L2 design for
   titling remaining fallback / position-only chapters from their full `[start, end)` transcript
   section when agenda matching cannot help, with gradual re-opening as transcript backfill lands.
