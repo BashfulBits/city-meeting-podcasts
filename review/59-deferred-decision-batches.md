@@ -1345,6 +1345,20 @@ generation/size preflight and verifies every streamed tensor's SHA-256 (`name|dt
 bytes) on CPU before copying to the GPU. Temporary `r59-fp8-*` Cloud Run jobs, Artifact Registry
 images, and GCS test objects were cleaned up after the benchmark.
 
+**Production rollout (2026-12-06).** The ~130 GiB of unused model copies (`GLiDE-9B` in Virginia and
+Iowa, old `karpo/` 9B/4B revisions, `elephant-1`, and Iowa `Karpo 31B`) were removed from GCS,
+leaving `models-east4` at `40.77 GB` (just the live `9B` and `12B` pins) and `models` at `0` bytes.
+`karpo-review59:runai-v1` (`sha256:a551fdcc...`) was built and deployed to both `us-east4` Cloud
+Run jobs (`citypods-karpo-9b-fp8-l4` and `citypods-karpo-12b-fp8-l4`) with newly derived and
+validated `derived_fp8` manifests (`manifests/karpo-9b-fp8-df6eea8c823287d7.json` and
+`manifests/karpo-12b-fp8-8894f9978529451b.json`) and updated `decision-batch-canary` environment
+pins. Live Run:ai + per-tensor SHA-256 smoke checks passed on both jobs (`karpo-9b-fp8`: `34.52 s`,
+`286.2 MB/s`, `959` tensors verified; `karpo-12b-fp8`: `41.69 s`, `312.5 MB/s`, `1005` tensors
+verified), and `DECISION_BATCH_KARPO_LIVE_ENABLED` was enabled (`true`). Both `karpo-9b-fp8` and
+`karpo-12b-fp8` are registered in `citypods/compute/llm_routes.json`, `config/provider_limits.yml`,
+`workers/llm-dispatch-v2/src/dispatch_limits.json`, `config/gpu_profiles.json`, and
+`config/site_config.yml` (`llm_families`) as reserve routes.
+
 The maintainer authorized a **one-time $4 all-in Karpo canary** on 2026-12-03. Pause after
 writing this design. Implementation owns the following execution plan, within that authorization.
 
