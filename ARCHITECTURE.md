@@ -1883,6 +1883,10 @@ billing export, no safety multiplier). An optional `derived_fp8` manifest path i
 `citypods/judging/karpo_stream.py` streams pre-quantized FP8 shards via `runai-model-streamer`
 with GCS generation/size preflight and per-tensor SHA-256 verification before GPU copy. Both
 `us-east4` Karpo L4 jobs run this path with `DECISION_BATCH_KARPO_LIVE_ENABLED=true`.
+The judge stage's `judging.shadow_anchors` (site_config) adds a bounded shadow canary: each judge
+run may send up to N first-tier "supported" tag packets per Karpo model (12 runs a day), re-asking
+what the lane's anchor already judges. Shadow packets record under the Karpo model identity and are
+not in `judge:anchor` models, so they never feed calibration, display or escalation.
 [Design and acceptance gates](review/59-deferred-decision-batches.md)
 
 Explicit immutable-public reads in the storage adapter can use the configured CDN; ordinary

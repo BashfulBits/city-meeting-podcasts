@@ -3287,3 +3287,42 @@ def test_a_gemma_model_may_sibling_the_gemini_anchor_and_gemini_may_anchor_gemma
     assert GEMMA_26B not in sibling_candidates(
         GEMMA_31B, sibling, REPO_FAMILIES, exclude_families=anchor_excluded
     )
+
+
+def test_shadow_anchor_asks_only_first_tier_supported_and_stays_out_of_the_lane():
+    dispatch = FakeDispatch()
+    ep = _episode()
+    shadow = {"karpo-9b-fp8": 2, "karpo-12b-fp8": 2}
+    first = runner.run([ep], _ctx(dispatch, shadow_anchors=shadow))
+    karpo = [
+        (packet, job)
+        for packet, job in dispatch.submitted.values()
+        if packet.judge_model.startswith("karpo-")
+    ]
+    assert karpo, "a family-independent Karpo model receives shadow packets"
+    assert {packet.judge_model for packet, _ in karpo} <= set(shadow)
+    for packet, job in karpo:
+        assert packet.role == "anchor" and packet.purpose == "judge:anchor"
+        assert {item.tier for item in packet.items} == {"T1"}
+        assert {item.question.id for item in packet.items} == {"supported"}
+        assert job.inputs["llm_policy"].allowed_route_ids
+    assert first.counts["packets:anchor"] >= 1
+    assert "karpo-9b-fp8" not in LANES["judge:anchor"].models
+    dispatch.answer(anchor_p=0.9)
+    runner.run([ep], _ctx(dispatch, shadow_anchors=shadow))
+    models = {(r["judge_role"], r["judge_model"]) for r in _tag_judgments(ep)}
+    assert any(model.startswith("karpo-") for _, model in models)
+    # Judged once: a third pass sends nothing new to a shadow model.
+    again = runner.run([ep], _ctx(dispatch, shadow_anchors=shadow))
+    assert not any(p.judge_model.startswith("karpo-") for p, _ in dispatch.submitted.values())
+    assert again.counts["items_submitted"] == 0
+
+
+def test_shadow_anchor_is_off_by_default_and_capped_per_run():
+    dispatch = FakeDispatch()
+    runner.run([_episode()], _ctx(dispatch))
+    assert not any(p.judge_model.startswith("karpo-") for p, _ in dispatch.submitted.values())
+    capped = FakeDispatch()
+    result = runner.run([_episode()], _ctx(capped, shadow_anchors={"karpo-9b-fp8": 0}))
+    assert not any(p.judge_model.startswith("karpo-") for p, _ in capped.submitted.values())
+    assert result.counts["errored"] == 0
