@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Turned the Karpo shadow canary off (`judging.shadow_anchors: {}`): the dispatch Worker's own
+  `DECISION_BATCH_KARPO_LIVE_ENABLED` flag is off, so it rejected the shadow packets and failed the
+  judge run. Re-enable after the Worker flag is set (#2995).
+
 - Karpo shadow canary (#2995): `judging.shadow_anchors` in `config/site_config.yml` sends up to 2
   first-tier "supported" tag packets per judge run to each of `karpo-9b-fp8` and `karpo-12b-fp8`
   through the real judge, Worker bridge and `karpo-tick` path. Shadow answers are recorded under the
