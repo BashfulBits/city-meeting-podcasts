@@ -97,6 +97,8 @@ decision-gpu = [
     "Pillow>=12.3.0",
     "pybase64>=1.4.1",
     "flash-linear-attention>=0.5.2",
+    "runai-model-streamer>=0.16.1",
+    "runai-model-streamer-gcs>=0.16.1",
 ]
 dev = ["pytest>=8.0", "ruff>=0.6", "boto3>=1.34", "pip-tools>=7.4"]
 

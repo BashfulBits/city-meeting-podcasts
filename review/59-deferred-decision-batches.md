@@ -1323,6 +1323,28 @@ network charges, cold-start time and total GPU/CPU/RAM cost. Cloud Run imports i
 deployment; do not assume a registry pull per execution. These alternatives are unbenchmarked
 and do not change the current pins.
 
+**Derived FP8 + Run:ai Model Streamer benchmark (2026-12-05).** Pre-quantizing the pinned BF16
+weights to `float8_e4m3fn` reduces stored sizes from `16.79 GB` / `23.92 GB` to `9.88 GB` (9B) and
+`13.03 GB` (12B) while producing bit-identical GPU weight state digests (`b461dcca08830b62` for 9B,
+`9c42f7c402e7fb9c` for 12B). A 6-mode L4 benchmark in `us-east4` on the 96-row frozen envelope
+compared production BF16 streaming against five derived-FP8 loaders:
+- **Run:ai Model Streamer** (`runai-model-streamer` + `runai-model-streamer-gcs`): `57.3–61.2 s`
+  total load (`21.2–21.8 s` stream at `454–467 MB/s`) with `5.4 GiB` peak host RAM on 9B, and
+  `47.3 s` total load (`32.1 s` stream at `406 MB/s`) with `5.4 GiB` peak host RAM on 12B.
+- **Container image streaming**: fastest (`39.2–54.8 s` 9B, `25.4–51.5 s` 12B), but saturated
+  the `16 GiB` host cgroup (`14.6 GiB` 9B, `15.99 GiB` 12B) and requires Artifact Registry storage
+  (~$0.10/GiB-month vs. GCS Standard $0.023/GiB-month with Autoclass).
+- **Cloud Storage FUSE** (`61.4–70.4 s` 9B, `77.8 s` 12B) and **local download + `safe_open`**
+  (`87.8 s` 9B, `103.7 s` 12B) also approached `16 GiB` host RAM on 12B (`15.98–15.99 GiB`).
+- **Derived slice-stream**: `65.4 s` on 12B (`3.1 GiB` host RAM).
+
+Because `runai-model-streamer` (`0.16.1`) only checks safetensors header shape/offset consistency
+and does not pin GCS generations or verify hashes, `citypods.judging.karpo_stream` adds an
+optional `derived_fp8` manifest section (`karpo-fp8-e4m3-v1`) that performs a fail-closed GCS
+generation/size preflight and verifies every streamed tensor's SHA-256 (`name|dtype|shape` + raw
+bytes) on CPU before copying to the GPU. Temporary `r59-fp8-*` Cloud Run jobs, Artifact Registry
+images, and GCS test objects were cleaned up after the benchmark.
+
 The maintainer authorized a **one-time $4 all-in Karpo canary** on 2026-12-03. Pause after
 writing this design. Implementation owns the following execution plan, within that authorization.
 

@@ -216,6 +216,8 @@
         "sherpa-onnx",
         "numpy",
         "opencv-python-headless",
+        "runai-model-streamer",
+        "runai-model-streamer-gcs",
       ],
       groupName: "output-affecting: python (needs approval + smoke)",
       dependencyDashboardApproval: true,

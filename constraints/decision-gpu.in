@@ -19,3 +19,5 @@ numpy>=2.5.3
 Pillow>=12.3.0
 pybase64>=1.4.1
 flash-linear-attention>=0.5.2
+runai-model-streamer>=0.16.1
+runai-model-streamer-gcs>=0.16.1

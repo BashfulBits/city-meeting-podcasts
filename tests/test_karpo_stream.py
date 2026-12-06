@@ -514,3 +514,195 @@ def test_hf_backbone_loader_streams_without_a_decision_config(mocked_load, monke
     )
     with pytest.raises(ValueError, match="needs load_karpo"):
         karpo_stream.load_hf_backbone(manifest, "token", device="cpu")
+
+
+def _sample_derived_fp8(tensors_map=None):
+    digest = "a" * 64
+    return {
+        "format": "karpo-fp8-e4m3-v1",
+        "prefix": "derived/rev/karpo-fp8-e4m3-v1",
+        "objects": [
+            {
+                "name": "derived/rev/karpo-fp8-e4m3-v1/model-00001-of-00001.safetensors",
+                "generation": "42",
+                "size": 1024,
+                "sha256": digest,
+                "slices": [digest],
+            }
+        ],
+        "tensors": tensors_map or {"w": digest},
+    }
+
+
+def test_validate_derived_fp8_rejects_bad_inputs():
+    pin = karpo_stream.Pin("p", 2048)
+    base = {"slice_bytes": 4096, "derived_fp8": _sample_derived_fp8()}
+    assert karpo_stream._validate_derived_fp8(base, pin)["format"] == "karpo-fp8-e4m3-v1"
+
+    bad_prefix = copy.deepcopy(base)
+    bad_prefix["derived_fp8"]["prefix"] = "derived/../evil"
+    with pytest.raises(ValueError, match="prefix"):
+        karpo_stream._validate_derived_fp8(bad_prefix, pin)
+
+    bad_obj = copy.deepcopy(base)
+    bad_obj["derived_fp8"]["objects"][0]["name"] = "other/model-00001-of-00001.safetensors"
+    with pytest.raises(ValueError, match="object name"):
+        karpo_stream._validate_derived_fp8(bad_obj, pin)
+
+    oversize = copy.deepcopy(base)
+    oversize["derived_fp8"]["objects"][0]["size"] = 4096
+    with pytest.raises(ValueError, match="identity or hashes"):
+        karpo_stream._validate_derived_fp8(oversize, pin)
+
+    bad_tensor_sha = copy.deepcopy(base)
+    bad_tensor_sha["derived_fp8"]["tensors"]["w"] = "not-a-sha"
+    with pytest.raises(ValueError, match="tensor digest"):
+        karpo_stream._validate_derived_fp8(bad_tensor_sha, pin)
+
+
+def test_verify_gcs_objects_checks_generation_and_size(monkeypatch):
+    class _Resp:
+        def __init__(self, payload):
+            self._payload = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(self._payload).encode()
+
+    obj = {"name": "derived/rev/shard.safetensors", "generation": "99", "size": 512}
+    monkeypatch.setattr(
+        karpo_stream._GCS_OPENER,
+        "open",
+        lambda req, timeout=30: _Resp({"generation": "99", "size": "512"}),
+    )
+    karpo_stream._verify_gcs_objects("my-bucket", [obj], "tok")
+
+    monkeypatch.setattr(
+        karpo_stream._GCS_OPENER,
+        "open",
+        lambda req, timeout=30: _Resp({"generation": "100", "size": "512"}),
+    )
+    with pytest.raises(ValueError, match="metadata mismatch"):
+        karpo_stream._verify_gcs_objects("my-bucket", [obj], "tok")
+
+
+def test_stream_backbone_runai_verifies_tensors(need_gemma, ref_module, tiny, monkeypatch):
+    ref_backbone, _ = karpo_stream.build_backbone(
+        tiny, "gemma4_unified", torch, fp8=True, device=torch.device("cpu")
+    )
+    ref_state = {}
+    for name, tensor in ref_backbone.state_dict().items():
+        if tensor.dtype == torch.float8_e4m3fn:
+            ref_state[name] = torch.ones_like(tensor, dtype=torch.bfloat16).to(tensor.dtype)
+        else:
+            ref_state[name] = torch.randn_like(tensor)
+
+    derived = _sample_derived_fp8(
+        {name: karpo_stream.tensor_sha256(name, t, torch) for name, t in ref_state.items()}
+    )
+    manifest = {"bucket": "bkt", "slice_bytes": 4096, "derived_fp8": derived}
+
+    def make_streamer(items):
+        class _FakeStreamer:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def stream_files(self, paths, device="cpu"):
+                assert paths == [f"gs://bkt/{derived['objects'][0]['name']}"]
+                assert device == "cpu"
+
+            def get_tensors(self):
+                return iter(items)
+
+        return _FakeStreamer
+
+    stats = {}
+    backbone, _, extras = karpo_stream._stream_backbone_runai(
+        manifest,
+        derived,
+        "tok",
+        tiny,
+        "gemma4_unified",
+        device=torch.device("cpu"),
+        stats=stats,
+        streamer_cls=make_streamer(list(ref_state.items())),
+        verify_objects=False,
+    )
+    assert extras == {}
+    assert stats["derived_fp8"] is True
+    assert stats["verified_tensors"] == len(ref_state)
+    for name, expected in ref_state.items():
+        actual = backbone.state_dict()[name]
+        assert actual.dtype == expected.dtype
+        assert actual.view(torch.uint8).equal(expected.view(torch.uint8))
+
+    # Tampered tensor fails SHA-256 verification.
+    tampered = list(ref_state.items())
+    k0, t0 = tampered[0]
+    bad = t0.clone()
+    bad.view(torch.uint8).bitwise_xor_(1)
+    tampered[0] = (k0, bad)
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        karpo_stream._stream_backbone_runai(
+            manifest,
+            derived,
+            "tok",
+            tiny,
+            "gemma4_unified",
+            device=torch.device("cpu"),
+            stats=None,
+            streamer_cls=make_streamer(tampered),
+            verify_objects=False,
+        )
+
+    # Missing tensor fails completeness check.
+    with pytest.raises(ValueError, match="missing tensors"):
+        karpo_stream._stream_backbone_runai(
+            manifest,
+            derived,
+            "tok",
+            tiny,
+            "gemma4_unified",
+            device=torch.device("cpu"),
+            stats=None,
+            streamer_cls=make_streamer(list(ref_state.items())[:-1]),
+            verify_objects=False,
+        )
+
+    # Duplicate tensor fails.
+    dup = list(ref_state.items()) + [list(ref_state.items())[0]]
+    with pytest.raises(ValueError, match="duplicate tensor"):
+        karpo_stream._stream_backbone_runai(
+            manifest,
+            derived,
+            "tok",
+            tiny,
+            "gemma4_unified",
+            device=torch.device("cpu"),
+            stats=None,
+            streamer_cls=make_streamer(dup),
+            verify_objects=False,
+        )
+
+    # Unexpected tensor fails.
+    extra = list(ref_state.items()) + [("bogus.weight", torch.zeros(1))]
+    with pytest.raises(ValueError, match="unexpected tensor"):
+        karpo_stream._stream_backbone_runai(
+            manifest,
+            derived,
+            "tok",
+            tiny,
+            "gemma4_unified",
+            device=torch.device("cpu"),
+            stats=None,
+            streamer_cls=make_streamer(extra),
+            verify_objects=False,
+        )
