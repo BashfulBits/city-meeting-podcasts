@@ -1881,8 +1881,8 @@ canaries. After a successful collection the bridge lowers the reservation to the
 Monitoring usage times the billed `us-east4` SKU rates (verified against the 2026-12-03..05
 billing export, no safety multiplier). An optional `derived_fp8` manifest path in
 `citypods/judging/karpo_stream.py` streams pre-quantized FP8 shards via `runai-model-streamer`
-with GCS generation/size preflight and per-tensor SHA-256 verification before GPU copy. Live
-admission remains disabled pending the hosting-cost comparison and a maintainer decision.
+with GCS generation/size preflight and per-tensor SHA-256 verification before GPU copy. Both
+`us-east4` Karpo L4 jobs run this path with `DECISION_BATCH_KARPO_LIVE_ENABLED=true`.
 [Design and acceptance gates](review/59-deferred-decision-batches.md)
 
 Explicit immutable-public reads in the storage adapter can use the configured CDN; ordinary
