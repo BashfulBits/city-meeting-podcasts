@@ -2064,3 +2064,38 @@ written before this change keep their `grounding` key; nothing reads it.
 LLM-titled chapters), 1,968 chapters (1.6%) are on the provider-title fallback, above the
 maintainer's target of under 1%. The next pass studies them with these records (§14.28).
 
+### 14.28 Provider-title fallbacks: what failed, and the first fixes (2026-12-05)
+
+Maintainer target: the provider-title fallback stays a fallback, under 1% of chapters. Read of
+the production archive on 2026-12-05: 1,968 of 122,860 chapters on finished episodes (1.6%).
+Each fallback's failure reasons per model (rejected answer text was kept only for grounding-only
+rejections before §14.27):
+
+| Group | Chapters | Share | What failed |
+|---|---|---|---|
+| Lettered item labels ("Item A", "Item IV-A") | 604 | 31% | all models `clipped` |
+| Provider titles of 200+ characters (mostly Austin) | 451 | 23% | `ungrounded`, `short_overlong` |
+| Other | 913 | 46% | mostly `ungrounded`; 121 `short_overlong` with every model |
+
+A fourth problem is larger than every fallback together: about 10,785 accepted titles (8.9%) are
+still position-only ("Item 65", "Item B2"), concentrated in four feeds. Their chapter has no
+agenda window, so `absent_ungrounded` lets the model use only the provider title's words.
+
+**Fixed here.**
+- `clipped` read a capital "A" ending a title as the article "a", so "Item IV-A" was rejected
+  while "Item IV-B" in the same meeting passed. "A" now counts only in lower case.
+- `title_case` lower-cased the label letter, so the fallback served "Item a" and "Item IV-a"
+  (600 chapters). Item labels after a label word ("Item", "Phase", "Exhibit"), a lone capital
+  letter ending the title and hyphenated letter labels ("IV-A") keep their case; the article
+  inside a title is still lower case.
+- A fallback over 45 characters drops up to three leading agenda markers ("2.", "6. B.") and is
+  cut between words, never inside a word or after a joining word ("…of", "…and"). Of the 1,968
+  production fallbacks, 1,417 change.
+
+The fallback is computed at the gate, not stored, and no MP3 has been encoded, so nothing needs a
+reset. Answers already rejected as `clipped` are not retried: for these chapters a model can
+only repeat the label, the same text the fallback now serves.
+
+**Next.** Study the fallbacks (groups 2–3) and the position-only titles (group 4) with the
+answers §14.27 now keeps, and find what would give them an LLM title.
+

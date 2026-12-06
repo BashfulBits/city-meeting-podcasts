@@ -780,6 +780,41 @@ def test_fallback_short_title_is_title_cased_and_clipped_to_45():
     assert len(pct.fallback_short_title("x" * 45)) == 45
 
 
+def test_fallback_keeps_item_labels_and_cuts_at_a_word():
+    # review/62 §14.28: 604 production fallbacks were lettered items, served as "Item a".
+    assert pct.fallback_short_title("Item A") == "Item A"
+    assert pct.fallback_short_title("Item IV-A") == "Item IV-A"
+    assert pct.fallback_short_title("Item A (Part 2 of 2)") == "Item A (Part 2 of 2)"
+    # The article is still lower case, in a shouted title or a Title Case one.
+    assert pct.title_case("APPROVAL OF A CONTRACT") == "Approval of a Contract"
+    assert pct.title_case("Approve A Resolution for Plan B") == "Approve a Resolution for Plan B"
+    # A long title loses its agenda marker and is cut between words, not after "of".
+    assert pct.fallback_short_title(
+        "2. Discussion and Recommendation of Austin Water Capital Improvement Program"
+    ) == ("Discussion and Recommendation of Austin\u2026")
+    cut = pct.fallback_short_title(
+        "2. Staff briefing by Director Gail McCant regarding updates related to oversight"
+    )
+    assert cut == "Staff Briefing by Director Gail McCant\u2026"
+    assert pct.fallback_short_title(
+        "6. B. Approval of award of RFP 02-16-2332 for janitorial services"
+    ) == ("Approval of Award of RFP 02-16-2332\u2026")
+    # A short numbered title keeps its marker: it fits as it is.
+    assert pct.fallback_short_title("2. Public Comment") == "2. Public Comment"
+
+
+def test_a_capital_a_ending_a_title_is_a_label_not_a_cut():
+    from citypods.chapter_title_window import window_failures
+
+    window = "IV. NEW BUSINESS\nA. Election of officers"
+    assert "clipped" not in window_failures(
+        {"short_title": "Item IV-A", "standard_title": "Item IV-A"}, window, "Item IV-A"
+    )
+    assert "clipped" in window_failures(
+        {"short_title": "Purchase of a", "standard_title": "Purchase of a"}, window, "Item IV-A"
+    )
+
+
 # --- bundled meetings (review/62 §14.21) --------------------------------------------------------
 
 

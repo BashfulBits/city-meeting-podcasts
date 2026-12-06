@@ -187,11 +187,35 @@ def _title_case_part(part: str, *, first: bool, shouting: bool) -> str:
     return f"{lead}{lower[:1].upper()}{lower[1:]}{trail}"
 
 
+# Words that an item label follows ("Item A", "Phase IV-B", "Exhibit C").
+_LABEL_WORDS = frozenset(
+    "item items section part phase exhibit attachment appendix schedule option alternative "
+    "tract lot block zone case agenda article chapter subchapter".split()
+)
+_ROMAN = re.compile(r"^(?=[IVXL])X{0,3}(?:IX|IV|V?I{0,3})$|^L$")
+
+
+def _label(word: str, prev: str, last: bool) -> bool:
+    """An item label kept as written: a capital letter or Roman numeral after a label word
+    ("Item A", "Item IV-A"), a lone capital letter ending the title, or a letter joined to a
+    numeral by a hyphen ("IV-A")."""
+    core = word.strip(".,;:()")
+    if not core or not core.replace("-", "").isalpha() or not core.isupper():
+        return False
+    parts = core.split("-")
+    if not all(len(p) == 1 or _ROMAN.match(p) for p in parts):
+        return False
+    if prev.strip(".,;:()").lower() in _LABEL_WORDS:
+        return True
+    return len(parts) > 1 or (len(core) == 1 and last)
+
+
 def title_case(title: str) -> str:
     """Headline case for a provider chapter title, keeping acronyms, codes and mixed case.
 
     A title typed in capitals ("ORDINANCE ADOPTING THE FY 2027 BUDGET") is read as shouting: each
-    word is capitalized and only :data:`COMMON_ACRONYMS` stay upper case.
+    word is capitalized and only :data:`COMMON_ACRONYMS` stay upper case. Item labels keep their
+    case ("Item A", "Item IV-A"), so a label letter is not read as the article "a".
     """
     words = clean_title(title).split()
     letters = [c for c in "".join(words) if c.isalpha()]
@@ -200,6 +224,9 @@ def title_case(title: str) -> str:
     for i, word in enumerate(words):
         if any(c.isdigit() for c in word):
             out.append(word)  # a code or number kept whole ("ZC-11-061", "SF-1", "2026-27")
+            continue
+        if i > 0 and _label(word, words[i - 1], i == len(words) - 1):
+            out.append(word)
             continue
         parts = _WORD_PARTS.split(word)
         out.append(
@@ -211,15 +238,37 @@ def title_case(title: str) -> str:
     return " ".join(out)
 
 
+# Words a cut fallback title should not end on ("…of the" reads as broken).
+_DANGLING = _SMALL_WORDS | {"regarding", "including", "&", "-", "–", "—"}
+
+
 def fallback_short_title(provider_title: str) -> str:
     """The absolute fallback short title, used only when every model failed a chapter (§14.19).
 
-    The provider's own title, title-cased; one over 45 characters is cut to 44 and ends in "…".
+    The provider's own title, title-cased. One over 45 characters loses its leading agenda
+    markers ("2.", "6. B.", "IV)"), then is cut at a word boundary, never inside a word or
+    after a small word, and ends in "…".
     """
     title = title_case(provider_title)
-    if len(title) > SHORT_FLAG:
-        title = title[: SHORT_FLAG - 1].rstrip(" ,;:-–—/&(") + "…"
-    return title
+    if len(title) <= SHORT_FLAG:
+        return title
+    stripped = title
+    for _ in range(3):  # "6. B. Approval of ..." has two
+        stripped = _STRIP_MARKER.sub("", stripped, count=1).strip()
+    if stripped:
+        title = stripped[:1].upper() + stripped[1:]
+    if len(title) <= SHORT_FLAG:
+        return title
+    words = title[:SHORT_FLAG].split()
+    if title[SHORT_FLAG - 1] != " " and title[SHORT_FLAG : SHORT_FLAG + 1] not in {"", " "}:
+        words = words[:-1]  # the last word was cut
+    while len(words) > 1 and (
+        len(" ".join(words)) > SHORT_FLAG - 1 or words[-1].strip(" ,;:/(").lower() in _DANGLING
+    ):
+        words = words[:-1]
+    if not words:  # one word longer than the limit
+        return title[: SHORT_FLAG - 1] + "…"
+    return " ".join(words).rstrip(" ,;:-–—/&(") + "…"
 
 
 def _norm(value: str) -> str:
@@ -480,9 +529,11 @@ _OUTCOME = re.compile(
     r"approves|passes|adopts|denies|awards|rejects)\b",
     re.I,
 )
+# A title ending in a joining word looks cut off. "A" counts only in lower case: a capital
+# "A" ending a title is an item label ("Item A", "Item IV-A"), not the article.
 _CLIPPED_END = re.compile(
-    r"(?:\.\.\.|…|\b(?:and|or|of|for|the|a|an|to|in|on|with|by|from|at|regarding|including)"
-    r")\s*$",
+    r"(?:\.\.\.|…|\b(?:and|or|of|for|the|an|to|in|on|with|by|from|at|regarding|including)"
+    r"|\b(?-i:a))\s*$",
     re.I,
 )
 _ACRONYM = re.compile(r"\b[A-Z]{2,6}s?\b")
