@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import random
 from datetime import UTC, datetime
 
 from PIL import Image, ImageDraw
@@ -62,81 +61,39 @@ def test_output_is_an_opaque_square_jpeg():
     assert len(data) <= sa.MAX_BYTES
 
 
-def test_a_plain_background_continues_above_and_below():
+def test_a_plain_background_uses_capped_neutral_fill_and_drop_shadow():
     canvas, plan = sa.render_square(_slide())
-    assert plan.mode == "solid"
-    assert _close(_top_left(canvas), WHITE) and _close(_bottom_left(canvas), WHITE)
+    assert plan.mode == "neutral"
+    assert plan.top == plan.bottom == (245, 245, 245)
+    # Far above and below the slide uses the neutral background; immediately below the slide
+    # edge is darker from the drop shadow.
+    assert _close(_top_left(canvas), (245, 245, 245), tol=4)
+    assert _close(_bottom_left(canvas), (245, 245, 245), tol=4)
+    y_bottom = (sa.ART_SIZE + round(720 * sa.ART_SIZE / 1280)) // 2
+    assert sum(canvas.getpixel((700, y_bottom + 6))) < sum(_bottom_left(canvas)) - 40
 
 
-def test_a_dark_slide_continues_in_black():
+def test_a_dark_slide_lifts_neutral_fill_for_shadow_contrast():
     canvas, plan = sa.render_square(_slide((0, 0, 0)))
-    assert plan.mode == "solid" and _top_left(canvas) == (0, 0, 0)
+    assert plan.mode == "neutral"
+    assert plan.top == (56, 58, 64)
+    assert _close(_top_left(canvas), (56, 58, 64), tol=4)
 
 
-def test_thin_strips_do_not_set_the_fill_the_main_background_does():
-    # A dark header bar and a coloured footer rule, on a white slide: the bands are white.
-    slide = _slide(WHITE, header=(40, 60, 70), footer=(0, 170, 200))
+def test_a_saturated_slide_with_no_neutral_pixels_uses_default_grey():
+    slide = Image.new("RGB", (1280, 720), (20, 40, 180))
     canvas, plan = sa.render_square(slide)
-    assert plan.mode == "solid"
-    assert "strip" in plan.reason
-    assert _close(_top_left(canvas), WHITE) and _close(_bottom_left(canvas), WHITE)
+    assert plan.mode == "neutral"
+    assert plan.top == (224, 226, 230)
+    assert _close(_top_left(canvas), (224, 226, 230), tol=4)
 
 
-def test_a_strip_with_no_main_background_falls_back_to_blur():
-    # Header bar over a busy photograph-like body: nothing to continue.
-    rng = random.Random(1)
-    noise = Image.frombytes(
-        "RGB", (320, 180), bytes(rng.randrange(256) for _ in range(320 * 180 * 3))
-    )
-    slide = noise.resize((1280, 720))
-    ImageDraw.Draw(slide).rectangle((0, 0, 1280, 50), fill=(40, 60, 70))
-    _canvas, plan = sa.render_square(slide)
-    assert plan.mode == "blur"
-
-
-def test_two_tone_slide_keeps_each_side_its_own_colour():
-    slide = Image.new("RGB", (1280, 720), (20, 40, 90))
-    ImageDraw.Draw(slide).rectangle((0, 360, 1280, 720), fill=(235, 235, 235))
+def test_a_grey_deck_picks_its_dominant_neutral_over_header_and_footer_bars():
+    slide = _slide((210, 212, 214), header=(20, 60, 140), footer=(0, 170, 200))
     canvas, plan = sa.render_square(slide)
-    assert plan.mode == "solid"
-    assert _close(_top_left(canvas), (20, 40, 90)) and _close(_bottom_left(canvas), (235, 235, 235))
-
-
-def test_a_logo_on_the_edge_does_not_stop_the_background():
-    slide = _slide()
-    ImageDraw.Draw(slide).rectangle((1150, 700, 1280, 720), fill=(180, 30, 40))  # swoosh, bottom
-    canvas, plan = sa.render_square(slide)
-    assert plan.mode == "solid" and _close(_bottom_left(canvas), WHITE)
-
-
-def test_bars_down_both_sides_stop_a_flat_band():
-    slide = _slide()
-    draw = ImageDraw.Draw(slide)
-    draw.rectangle((0, 0, 130, 720), fill=(0, 0, 0))  # uneven, so not cropped as a pillarbox
-    draw.rectangle((1190, 0, 1280, 720), fill=(0, 0, 0))
-    _canvas, plan = sa.render_square(slide)
-    assert plan.mode == "blur"
-
-
-def test_a_header_colour_continues_into_the_wash():
-    # Not a clean background (a photo body), but the crimson header's colour should carry upward.
-    rng = random.Random(3)
-    body = Image.frombytes("RGB", (160, 90), bytes(rng.randrange(256) for _ in range(160 * 90 * 3)))
-    slide = body.resize((1280, 720))
-    ImageDraw.Draw(slide).rectangle((0, 0, 1280, 120), fill=(140, 0, 50))
-    canvas, plan = sa.render_square(slide)
-    assert plan.mode == "blur"
-    red, green, blue = canvas.getpixel((700, 120))
-    assert red > green + 60 and red > blue + 40  # crimson just above the slide
-
-
-def test_a_photograph_sits_on_a_blurred_copy_of_itself():
-    rng = random.Random(2)
-    photo = Image.frombytes(
-        "RGB", (160, 90), bytes(rng.randrange(256) for _ in range(160 * 90 * 3))
-    )
-    canvas, plan = sa.render_square(photo.resize((1280, 720)))
-    assert plan.mode == "blur" and canvas.size == (sa.ART_SIZE, sa.ART_SIZE)
+    assert plan.mode == "neutral"
+    assert _close(plan.top, (210, 212, 214), tol=8)
+    assert _close(_top_left(canvas), plan.top, tol=4)
 
 
 def test_capture_junk_rows_do_not_hide_the_background():
@@ -149,7 +106,7 @@ def test_capture_junk_rows_do_not_hide_the_background():
         draw.rectangle((0, 6 + i, 1280, 6 + i), fill=(shade, shade, shade))
     draw.rectangle((0, 0, 0, 720), fill=(0, 0, 0))
     canvas, plan = sa.render_square(slide)
-    assert plan.mode == "solid" and _close(_top_left(canvas), WHITE)
+    assert plan.mode == "neutral" and _close(_top_left(canvas), (244, 244, 244), tol=6)
 
 
 def test_a_dark_slide_is_not_trimmed_as_a_border():
@@ -163,7 +120,7 @@ def test_black_pillarbox_bars_are_cropped_when_the_rest_is_a_screen_shape():
     slide.paste(inner, (160, 0))
     assert sa.trim_bars(slide).size == (960, 720)
     canvas, plan = sa.render_square(slide)
-    assert plan.mode == "solid" and _close(_top_left(canvas), WHITE)
+    assert plan.mode == "neutral" and _close(_top_left(canvas), (244, 244, 244), tol=6)
 
 
 # ---------------------------------------------------------------------------------------------
