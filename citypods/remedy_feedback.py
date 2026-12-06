@@ -106,14 +106,14 @@ def _recognize(
 
 
 def signal_from_event(event_name: str, payload: Mapping[str, Any], *, repository: str) -> Signal:
-    """Verify a ``pull_request_target`` or ``issues`` payload and name what happened."""
+    """Verify a ``pull_request`` (or legacy ``pull_request_target``) or ``issues`` payload."""
     if (payload.get("repository") or {}).get("full_name") != repository:
         raise FeedbackError("event is not for this repository")
     sender = payload.get("sender") or {}
     if sender.get("type") == "Bot" or not sender.get("login"):
         raise FeedbackError("bots do not produce remedy feedback")
     action = str(payload.get("action") or "")
-    if event_name == "pull_request_target":
+    if event_name in ("pull_request", "pull_request_target"):
         artifact, kind = payload.get("pull_request") or {}, "pr"
     elif event_name == "issues":
         artifact, kind = payload.get("issue") or {}, "issue"
