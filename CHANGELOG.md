@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Chapter-title source counts on `/admin/status` (GH#2859, review/62 §14.30 item 6):**
+  `embedded_chapters.title_gate` records where each chapter's short title came from, and
+  `status_counts()["chapter_titles"]` reports per-chapter counts (`llm`, `position_only`,
+  `provider_fallback`, `abstained`, `invalid_short`) with fallback and position-only shares over
+  finished episodes, so a title-quality regression shows even while episodes still finish.
+
 - **Karpo Run:ai FP8 rollout & cleanup (#2995):** Removed ~130 GiB of unused GCS model copies,
   deployed the Run:ai-enabled `karpo-review59` image and `derived_fp8` manifests to both
   `us-east4` Karpo L4 jobs, verified per-tensor SHA-256 loading on both models, and enabled
