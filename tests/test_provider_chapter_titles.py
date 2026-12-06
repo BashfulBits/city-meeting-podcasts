@@ -361,15 +361,14 @@ def test_a_failed_chapter_goes_to_the_next_model(tmp_path, monkeypatch, chain):
     assert set(state["titles"]) == {ids[1]}
     (attempt,) = state["failures"][ids[0]]
     assert attempt["model"] == "model-a" and attempt["reasons"] == ["ungrounded"]
-    # review/62 §14.20: the shadow Title Case rule is recorded with the rejection, never applied.
-    # An invented address is still rejected under it.
-    shadow = attempt["grounding"]
-    assert shadow["terms"] == ["100", "Oak"] and shadow["title_case_accepts"] is False
-    assert shadow["provider_title"] == "Item 2" and shadow["source_excerpt"]
+    # review/62 §14.27: the rejected answer is kept with the rejection, never served.
+    answer = attempt["answer"]
+    assert answer["terms"] == ["100", "Oak"] and answer["window"] == "agenda"
+    assert answer["short"] and answer["source_excerpt"]
+    # A missing answer has nothing to keep.
     assert state["failures"][ids[2]] == [{"model": "model-a", "reasons": ["missing"]}]
     assert state["status"] == "pending" and state["provider_fallbacks"] == []
     assert episode_needs_chapter_titles(ep)
-    assert stats.quality_counts.get("shadow:title-case-rejects") == 1
 
     stats, fake = _run(monkeypatch, storage, [ep], answers)
     # Only the failed chapters are asked again, and of the next model.

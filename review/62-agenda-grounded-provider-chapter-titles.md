@@ -1864,6 +1864,8 @@ provider title at all.
 
 ### 14.20 Generation on, with a shadow Title Case grounding rule and its monitor (2026-12-02)
 
+> **Outcome (2026-12-05, §14.27):** not adopted; the shadow rule and the monitor are removed.
+
 **Generation on (§13.5 step (b)).** `provider_chapter_titles_enabled` is true, and the
 `chapter-titles` workflow runs every two hours on odd UTC hours: the dispatch Worker fires it at
 :41 (`config/producer_triggers.yml`) and a GitHub schedule at :45 is the fallback, skipped by the
@@ -2040,3 +2042,25 @@ reasoning tokens, 30/30 valid, `0` failures). Both routes had no `reasoning_cont
 so `rpd: 0` was removed and `reasoning_controls: {low: {reasoning_effort: low}}` was added
 (`config/provider_limits.yml`) to match OrcaRouter/NVIDIA and the `chapter-titles` /
 `judge:adjudicator` lane settings.
+
+### 14.27 Title Case rule not adopted; rejected answers kept for every reason (2026-12-05)
+
+**Decision (maintainer, 2026-12-05): the §14.20 Title Case rule is not adopted.** The monitor
+(GH#2966) last read 2,985 grounding-only rejections; the rule would have accepted 1,241, but a
+later model titled 754 of those chapters anyway, and it would have rescued 198 chapters from the
+fallback, 0.16% of 122,237 LLM-titled chapters against the 1% bar. `title_case_lenient`,
+`is_title_case`, `grounding_shadow`, `citypods/chapter_title_grounding.py`, its script and the
+`grounding-issue` job are removed; GH#2966 is closed.
+
+**What replaces the shadow record.** The shadow record was the only stored copy of a rejected
+answer, and only for grounding-only rejections, so a fallback rejected as `clipped` or
+`short_overlong` could not be studied. `rejected_answer` now keeps, with every rejection that
+had an answer (`failures[cid][i].answer`): the short and standard titles, the words the
+grounding check held against them (`absent_ungrounded` when the chapter had no agenda text),
+`window` (`agenda` or `absent`) and a 300-character excerpt. It is never served. Records
+written before this change keep their `grounding` key; nothing reads it.
+
+**Why it matters.** On the production archive (2026-12-05, 12,709 completed episodes, 120,892
+LLM-titled chapters), 1,968 chapters (1.6%) are on the provider-title fallback, above the
+maintainer's target of under 1%. The next pass studies them with these records (§14.28).
+

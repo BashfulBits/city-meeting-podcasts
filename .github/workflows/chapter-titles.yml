@@ -26,8 +26,6 @@ permissions:
 jobs:
   titles:
     runs-on: ubuntu-24.04
-    outputs:
-      grounding_has_data: ${{ steps.grounding.outputs.has_data }}
     # Same shape as the chapter lanes: the in-process stop budget fires before the step timeout.
     timeout-minutes: 240
     steps:
@@ -91,29 +89,6 @@ jobs:
           LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
         run: python -m citypods.cli enrich --lane chapter-titles
 
-      # review/62 §14.20: shadow measurement of the Title Case grounding rule, from the archive this
-      # run just pulled and updated (after a successful title step only). It never changes a title.
-      # The `grounding-issue` job files the
-      # report, so this job keeps read-only permissions. An observation only: never fails the run.
-      - name: Build the grounding monitor report
-        id: grounding
-        if: steps.schedule_guard.outputs.skip != 'true'
-        continue-on-error: true
-        run: |
-          python scripts/chapter_title_grounding_monitor.py --out grounding-monitor > /dev/null
-          cat grounding-monitor/report.md >> "$GITHUB_STEP_SUMMARY"
-          echo "has_data=$(cat grounding-monitor/has_data)" >> "$GITHUB_OUTPUT"
-
-      - name: Upload the grounding monitor report
-        if: steps.schedule_guard.outputs.skip != 'true'
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: grounding-monitor-${{ github.run_id }}
-          path: grounding-monitor/report.md
-          if-no-files-found: ignore
-          retention-days: 7
-
       - name: Summarize LLM submission telemetry
         if: always() && steps.schedule_guard.outputs.skip != 'true'
         env:
@@ -131,42 +106,3 @@ jobs:
           path: ${{ runner.temp }}/llm-submission-telemetry.jsonl
           if-no-files-found: ignore
           retention-days: 30
-
-  # review/62 §14.20: keeps one rolling issue with the grounding monitor's counts, examples and
-  # recommendation. Never closes it: enabling the rule is the maintainer's decision. The report is
-  # model and agenda text rendered only inside code spans (citypods/chapter_title_grounding.py).
-  grounding-issue:
-    needs: titles
-    if: needs.titles.outputs.grounding_has_data == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    continue-on-error: true
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Install pinned gh CLI
-        uses: ./.github/actions/setup-gh-cli
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: grounding-monitor-${{ github.run_id }}
-          path: grounding-monitor
-      - name: Open or update the grounding monitor issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          TITLE="Chapter-title grounding monitor (Title Case rule)"
-          existing=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
-            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n1)
-          { cat grounding-monitor/report.md; echo; echo "Run: $RUN_URL"; } > body.md
-          if [ -n "$existing" ]; then
-            gh issue edit "$existing" --body-file body.md
-          else
-            gh issue create --title "$TITLE" --body-file body.md
-          fi

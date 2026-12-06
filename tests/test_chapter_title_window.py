@@ -5,9 +5,8 @@ from citypods.chapter_title_window import (
     absent_ungrounded,
     build_messages,
     chapter_windows,
-    grounding_shadow,
-    is_title_case,
     item_window,
+    rejected_answer,
     served_titles,
     ungrounded_terms,
     window_failures,
@@ -181,46 +180,29 @@ def test_a_short_numbered_item_stops_at_its_next_sibling():
     assert item_window(lines, 1) == (1, 3)
 
 
-def test_title_case_rule_reads_lone_capitalised_words_as_descriptive():
-    # review/62 §14.20 (shadow only): Title Case answers are rejected for descriptive words.
+def test_title_case_descriptive_words_are_still_held_to_the_source():
+    # review/62 §14.27: the Title Case rule (§14.20) was measured and not adopted, so a
+    # capitalised descriptive word missing from the agenda is still rejected.
     src = "Waiver of External Funding Application Policies - Sasha Kane, FY 2013 program"
     title = "FY 2013 Program and External Funding Application Policy Waiver"
-    assert is_title_case(title) and not is_title_case("Waiver of the funding policy")
-    # "Policy" is not "Policies" to the stem check: the false rejection seen on MiniMax (§14.19).
     assert ungrounded_terms(title, src) == ["Policy"]
-    assert ungrounded_terms(title, src, title_case_lenient=True) == []
-    # Numbers, acronyms and street names are still held to the source.
-    assert ungrounded_terms("FY2026 External Funding Waiver", src, title_case_lenient=True) == [
-        "FY2026"
-    ]
-    assert ungrounded_terms(
-        "Funding Waiver for Maple Street Project", src, title_case_lenient=True
-    ) == ["Maple", "Street"]
-    # The place word ending a name is checked too ("Road" in the source is not "Street"), while an
-    # abbreviation of it still matches.
-    road = "Oak Road repairs and resurfacing"
-    assert ungrounded_terms("Oak Street Repair Project", road, title_case_lenient=True) == [
-        "Street"
-    ]
-    st = "Oak St. repairs and resurfacing"
-    assert ungrounded_terms("Oak Street Repair Project", st, title_case_lenient=True) == []
-    # A sentence-case title is unaffected: there a capital still marks a name.
-    assert ungrounded_terms("Funding waiver for Rules", src, title_case_lenient=True) == ["Rules"]
 
 
-def test_grounding_shadow_is_recorded_only_for_grounding_only_rejections():
+def test_a_rejected_answer_is_recorded_for_any_reason():
     src = "Waiver of External Funding Application Policies"
     cand = {
         "short_title": "Funding Rules Waiver",
         "standard_title": "External Funding Rules Waiver",
     }
-    shadow = grounding_shadow(cand, src, "Item 4")
-    assert shadow is not None and shadow["terms"] == ["Rules"]
-    assert shadow["title_case_accepts"] is True and shadow["still_ungrounded"] == []
-    assert shadow["provider_title"] == "Item 4" and shadow["source_excerpt"].startswith("Waiver")
+    record = rejected_answer(cand, src, "Item 4")
+    assert record["terms"] == ["Rules"] and record["window"] == "agenda"
+    assert record["short"] == "Funding Rules Waiver"
+    assert record["source_excerpt"].startswith("Waiver")
     long = {**cand, "short_title": "x" * (SHORT_HARD + 1)}
-    assert grounding_shadow(long, src, "Item 4") is None  # other failures too
-    assert grounding_shadow(cand, "Item 4", "Item 4") is None  # no agenda text
+    assert rejected_answer(long, src, "Item 4")["short"] == long["short_title"]
+    # With no agenda text, every word must come from the provider title.
+    absent = rejected_answer(cand, "Item 4", "Item 4")
+    assert absent["window"] == "absent" and "funding" in absent["terms"]
 
 
 # --- bundled calls (review/62 §14.21) -----------------------------------------------------------
