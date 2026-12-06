@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Chaptered MP3 production on, serving off (GH#2859, review/62 §13.5 step (e)):**
+  `embedded_chapter_overlays_enabled: true` with `embedded_chapters_per_run: 25`. The audio lane
+  now encodes finished episodes, newest first, to 96 kbps mono MP3 with ID3 chapters and slide
+  art. `reference_chapter_overlays_enabled` stays unset, so feeds keep serving the M4A.
+
 - Turned the Karpo shadow canary off (`judging.shadow_anchors: {}`): the dispatch Worker's own
   `DECISION_BATCH_KARPO_LIVE_ENABLED` flag is off, so it rejected the shadow packets and failed the
   judge run. Re-enable after the Worker flag is set (#2995).
