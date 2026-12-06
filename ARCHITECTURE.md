@@ -2582,11 +2582,10 @@ The stage is source-scoped (`_SOURCE_STAGE_NAMES`): one call per source builds o
 `dispatch_job_batch` for every meeting it has work for, not one enqueue request per episode.
 Generation is behind `provider_chapter_titles_enabled`, on since 2026-12-02: the
 `chapter-titles` workflow runs on odd UTC hours, fired by the dispatch Worker's producer trigger
-with a GitHub schedule fallback. A rejection for grounding alone also records, in shadow, what a
-Title Case rule would decide (review/62 §14.20; `failures[cid][i].grounding`); served titles never
-use it. After each run the workflow's `grounding-issue` job keeps one rolling GitHub issue with the
-counts, examples and a recommendation (`citypods/chapter_title_grounding.py`); the title job
-itself keeps read-only permissions. Behind `provider_chapter_titles_bundle_meetings` (on since
+with a GitHub schedule fallback. Every rejected answer is kept with its rejection
+(`failures[cid][i].answer`: titles, ungrounded words, whether the chapter had agenda text, an
+excerpt; review/62 §14.27) so fallbacks can be studied; it is never served. The Title Case
+grounding rule measured in shadow (§14.20, GH#2966) was not adopted and its monitor removed. Behind `provider_chapter_titles_bundle_meetings` (on since
 2026-12-03, review/62 §14.21) the stage packs several meetings' new jobs for one model into one
 request (`build_bundle_job`, at most 30 chapters and 40,000 prompt characters, a meeting once per
 bundle); chapter ids are namespaced `uid|chapter_id`, each member's entry carries the shared recipe

@@ -45,6 +45,11 @@ CONTRACT = "chapter-title-window"
 # Hard limit for the short title: every chapter surface a podcast app shows (review/62 §13.5).
 SHORT_HARD = 45
 ITEM_MAX_LINES = 12
+_BARE_MARKER = re.compile(
+    r"^\s*(?:item\s*)?#?\s*\(?(?:[a-z]{0,3}-?\d{1,3}[a-z]?|[a-z]{1,2}\.\d{1,3}|[ivx]{1,5}|[a-z])"
+    r"\s*[.):\-–]?\s*$",
+    re.I,
+)
 ITEM_MAX_CHARS = 1500
 # An anchor line shorter than this (marker and spaces aside) is a heading: the window also takes
 # the lines under it.
@@ -101,13 +106,16 @@ def item_window(lines: Sequence[str], anchor: int, stop: int | None = None) -> t
     """
     last = len(lines) if stop is None else min(len(lines), stop - 1)
     last = min(max(last, anchor), anchor + ITEM_MAX_LINES - 1)
-    heading = len(_LEADING_MARKER.sub("", lines[anchor - 1]).strip()) < HEADING_CHARS
+    # A marker alone on its line ("27.", "R5", "Item #R5") is followed by its item's text: read
+    # on as continuation lines, not as a heading over marked sub-items (review/62 §14.29).
+    bare = bool(_BARE_MARKER.match(lines[anchor - 1].replace("\xa0", " ")))
+    heading = not bare and len(_LEADING_MARKER.sub("", lines[anchor - 1]).strip()) < HEADING_CHARS
     own = _LEADING_MARKER.match(lines[anchor - 1].replace("\xa0", " "))
     end, chars, in_sub = anchor, len(lines[anchor - 1]), False
     for i in range(anchor + 1, last + 1):
         line = lines[i - 1].replace("\xa0", " ")
         mark = _LEADING_MARKER.match(line)
-        marked = bool(mark)
+        marked = bool(mark) or bool(_BARE_MARKER.match(line))  # "S3" alone opens the next item
         if heading and own and mark and mark[1].isdigit() == own[1].isdigit():
             break  # a sibling ("1." then "2."): a short item, not a heading over sub-items
         if chars + len(line) > ITEM_MAX_CHARS:
@@ -120,6 +128,10 @@ def item_window(lines: Sequence[str], anchor: int, stop: int | None = None) -> t
         if heading:
             if marked:
                 in_sub = True
+            elif not in_sub and end == anchor and not _caps_heading(line):
+                # A heading with no marked sub-items ("A. CITIZEN COMMUNICATION", a blank, then
+                # its paragraph): the paragraph is the item's text (review/62 §14.29).
+                heading = False
             elif not in_sub or _caps_heading(line):
                 break
         elif marked:
@@ -594,33 +606,6 @@ def _opens_a_name(title: str, tokens: Sequence[str]) -> bool:
     return nxt.lower() in _PLACE_WORDS or (nxt[0].isupper() and not nxt.isupper())
 
 
-def is_title_case(title: str) -> bool:
-    """Most content words are capitalised ("Waiver of Funding Application Policy"), so a capital
-    letter says nothing about whether a word is a name."""
-    words = [w for w in _TOKEN.findall(title.replace("-", " ")) if w.isalpha()]
-    content = [w for w in words if w.lower() not in _FUNCTION_WORDS and not w.isupper()]
-    return len(content) >= 3 and sum(w[0].isupper() for w in content) >= 0.75 * len(content)
-
-
-def _in_place_name(tokens: Sequence[str], i: int) -> bool:
-    """``tokens[i]`` is part of a run of capitalised words ending in a place word ("Crown Valley
-    Boulevard", "Maple Street"), the place word itself included."""
-    word = tokens[i].strip("'.-&")
-    if i > 0 and word.lower() in _PLACE_WORDS:
-        prev = tokens[i - 1].strip("'.-&")
-        if prev and prev[0].isupper():
-            return True
-    for j in range(i, min(len(tokens), i + 4)):
-        word = tokens[j].strip("'.-&")
-        if not word:
-            return False
-        if j > i and word.lower() in _PLACE_WORDS:
-            return True
-        if not word[0].isupper():
-            return False
-    return False
-
-
 def _year_span_end_grounded(
     title: str,
     token: str,
@@ -655,19 +640,17 @@ def _quarter_grounded(token: str, src: _Source) -> bool:
     return has_quarter and (q in src.digits or _QUARTER_ORDINALS[q] in src.plain_set)
 
 
-def ungrounded_terms(title: str, source: str, *, title_case_lenient: bool = False) -> list[str]:
+def ungrounded_terms(title: str, source: str) -> list[str]:
     """Facts in ``title`` that ``source`` does not support: numbers, and capitalised words (in a
     sentence-case title, names of people, places and projects). The first word is held to the
     source only when it opens a name ("Maple Street resurfacing"); a lone capitalised first word
-    ("Rezoning ...") reads as sentence case. ``title_case_lenient`` is the shadow rule measured
-    by :func:`grounding_shadow`, not applied to served titles.
+    ("Rezoning ...") reads as sentence case.
 
     Plain descriptive words ("rezoning", "tribute") are the model's own wording and pass: the
     window fixes the item, so the remaining risk is an invented name or number.
     """
     src = _Source(source)
     have, digits = src.have, src.digits
-    lenient = title_case_lenient and is_title_case(title)
     out = []
     token_matches = list(_TOKEN.finditer(title.replace("-", " ")))
     tokens = [m.group(0) for m in token_matches]
@@ -697,10 +680,6 @@ def ungrounded_terms(title: str, source: str, *, title_case_lenient: bool = Fals
         name_like = (
             token[0].isupper() and not token.isupper() and (i > 0 or _opens_a_name(title, tokens))
         )
-        if name_like and lenient and not _in_place_name(tokens, i):
-            # Shadow rule (review/62 §14.20): in a Title Case title a lone capitalised word is
-            # read as a descriptive word; numbers, acronyms and street names are still checked.
-            name_like = False
         acronym = token.isupper() and len(token) > 1 and token.isalpha()
         if not (numeric or name_like or acronym):
             continue
@@ -768,40 +747,29 @@ def window_failures(
     return failures
 
 
-SHADOW_EXCERPT_CHARS = 300
+REJECTED_EXCERPT_CHARS = 300
 
 
-def grounding_shadow(
+def rejected_answer(
     cand: Mapping[str, Any], window_text: str, provider_title: str
-) -> dict[str, Any] | None:
-    """For an answer rejected only as ``ungrounded`` against an agenda window, what the shadow
-    Title Case rule (review/62 §14.20) would decide, with what is needed to review it by hand.
+) -> dict[str, Any]:
+    """What a rejected answer said, stored with the rejection so fallbacks can be studied later.
 
-    Recorded with the rejection; served titles never use it. None when it does not apply (other
-    failures too, or no agenda window).
+    Kept for every rejection reason (review/62 §14.27): the titles, the words the grounding
+    check held against them, whether the chapter had agenda text (``window``) and an excerpt of
+    that text. Never served.
     """
-    if window_failures(cand, window_text, provider_title) != ["ungrounded"]:
-        return None
-    if not window_text.replace(clean_title(provider_title), "").strip():
-        return None  # no agenda text: the provider-title check, which the rule does not change
     source = f"{window_text}\n{clean_title(provider_title)}"
     short = (cand.get("short_title") or "").strip()
     standard = (cand.get("standard_title") or "").strip()
-    terms = sorted({*ungrounded_terms(short, source), *ungrounded_terms(standard, source)})
-    still = sorted(
-        {
-            *ungrounded_terms(short, source, title_case_lenient=True),
-            *ungrounded_terms(standard, source, title_case_lenient=True),
-        }
-    )
+    absent = not window_text.replace(clean_title(provider_title), "").strip()
+    check = absent_ungrounded if absent else ungrounded_terms
     return {
-        "provider_title": clean_title(provider_title),
         "short": short,
         "standard": standard,
-        "terms": terms,
-        "title_case_accepts": not still,
-        "still_ungrounded": still,
-        "source_excerpt": " ".join(window_text.split())[:SHADOW_EXCERPT_CHARS],
+        "terms": sorted({*check(short, source), *check(standard, source)}),
+        "window": "absent" if absent else "agenda",
+        "source_excerpt": " ".join(window_text.split())[:REJECTED_EXCERPT_CHARS],
     }
 
 

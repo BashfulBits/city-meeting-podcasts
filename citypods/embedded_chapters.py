@@ -103,7 +103,11 @@ def title_gate(ep: Any) -> TitleGate:
     the fallback title, and the reason names which kinds did. ``untitled``: such a chapter has
     no provider title to fall back on either. Only ``finished`` encodes.
     """
-    from citypods.provider_chapter_titles import current_state, fallback_short_title
+    from citypods.provider_chapter_titles import (
+        LOCATOR_VERSION,
+        current_state,
+        fallback_short_title,
+    )
     from citypods.stages import (
         _chapter_title_rows,
         _chapter_titles_current,
@@ -126,6 +130,10 @@ def title_gate(ep: Any) -> TitleGate:
         return TitleGate(GATE_PENDING, "reset")
     if state.get("status") != "completed":
         return TitleGate(GATE_PENDING, "in-flight")
+    if state.get("locator_version") != LOCATOR_VERSION:
+        # A newer agenda locator will reopen this meeting's untitled chapters (review/62
+        # §14.29): wait for it rather than encode now and rewrite the tag later.
+        return TitleGate(GATE_PENDING, "reopen")
     titles: dict[str, str] = {}
     stored_titles = state.get("titles") or {}
     fallbacks = set(state.get("provider_fallbacks") or ())

@@ -10180,10 +10180,13 @@ def episode_needs_chapter_titles(ep: Episode) -> bool:
     chapters, ids = _chapter_title_rows(ep)
     if not chapters:
         return False
+    from citypods.provider_chapter_titles import LOCATOR_VERSION
+
     state = ep.provider_chapter_titles or {}
     if not _chapter_titles_current(state, _chapter_titles_identity(ep, chapters, ids)):
         return True
-    return state.get("status") != "completed"
+    # A newer locator reopens what the old one left untitled (review/62 §14.29).
+    return state.get("status") != "completed" or state.get("locator_version") != LOCATOR_VERSION
 
 
 def _is_chapter_title_model_failure(error: Exception) -> bool:
@@ -10404,11 +10407,13 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         from citypods.compute.llm_deferred import look_up_deferred
         from citypods.provider_chapter_titles import (
             CHAPTERS_PER_JOB,
+            LOCATOR_VERSION,
             build_bundle_job,
             build_title_job,
             bundle_prompt_chars,
             finalize_titles,
             parse_answers,
+            reopen_for_locator,
             unbundle_answers,
         )
 
@@ -10447,6 +10452,9 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 if state.get("pending"):
                     _cancel_chapter_title_jobs(ctx, stats, list(state["pending"]))
                 state = {**identity, "titles": {}, "abstained": [], "failures": {}, "pending": []}
+            state, reopened = reopen_for_locator(state, ids)
+            if reopened:
+                stats.quality("reopened-by-locator", len(reopened))
             pending = [p for p in state.get("pending") or [] if isinstance(p, dict)]
             stale = [p for p in pending if not _chapter_title_entry_is_current(p, chain)]
             if stale:
@@ -10513,7 +10521,14 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             if state.get("source_hash") not in {None, source_hash}:
                 # Same key, new bytes: nothing already answered describes this agenda.
                 _cancel_chapter_title_jobs(ctx, stats, pending)
-                state = {**identity, "titles": {}, "abstained": [], "failures": {}, "pending": []}
+                state = {
+                    **identity,
+                    "titles": {},
+                    "abstained": [],
+                    "failures": {},
+                    "pending": [],
+                    "locator_version": LOCATOR_VERSION,
+                }
                 in_flight, resubmit = [], []
                 stored_bundles[:] = [b for b in stored_bundles if b[0] is not ep]
                 mine = []
@@ -10707,7 +10722,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 failure = ["unexpected-result"]
             index_of = {cid: index for index, cid in enumerate(ids)}
             rows = [(cid, index_of[cid]) for cid in group["ids"] if cid in index_of]
-            grounding: dict[str, dict] = {}
+            rejected: dict[str, dict] = {}
             if failure is None:
                 accepted, abstained, failed = finalize_titles(
                     answers,
@@ -10717,7 +10732,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     model=model,
                     route_id=getattr(result, "route_id", None),
                     recipe=group["recipe"],
-                    grounding=grounding,
+                    rejected=rejected,
                 )
             else:
                 accepted, abstained, failed = {}, [], {cid: failure for cid, _ in rows}
@@ -10726,14 +10741,9 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             failures = state.setdefault("failures", {})
             for cid, reasons in failed.items():
                 attempt: dict[str, Any] = {"model": model, "reasons": reasons}
-                if cid in grounding:
-                    # Shadow only (review/62 §14.20): read by the grounding monitor.
-                    attempt["grounding"] = grounding[cid]
-                    stats.quality(
-                        "shadow:title-case-accepts"
-                        if grounding[cid]["title_case_accepts"]
-                        else "shadow:title-case-rejects"
-                    )
+                if cid in rejected:
+                    # Never served (review/62 §14.27): kept so fallbacks can be studied.
+                    attempt["answer"] = rejected[cid]
                 failures.setdefault(cid, []).append(attempt)
             for reason in sorted({r for reasons in failed.values() for r in reasons}):
                 stats.quality(f"rejected:{reason}")

@@ -35,6 +35,12 @@ LANE_PROMPT_VERSION = "window-v1"
 # 3 (review/62 §14.15): window-first. The lane asks for titles of a deterministic item window and
 # checks them with ``window_failures``; there are no abstentions. Neither 2 nor 3 ran in production.
 PIPELINE_VERSION = "3"
+# The agenda locator and item window (review/62 §14.29). Not part of the identity: when it moves,
+# only chapters the old locator left without an LLM title (a provider-title fallback, or a title
+# that only repeats a position label such as "Item 65") are asked again; accepted titles stay.
+# 2: "Item #R1", letter and dotted labels, a leading item number, bare-marker and paragraph
+#    windows.
+LOCATOR_VERSION = "2"
 # The eval called with at most 10 chapters of one meeting per request (review/62 §3, §14.13), so
 # production stays inside the measured regime. A longer meeting takes several jobs.
 CHAPTERS_PER_JOB = 10
@@ -148,8 +154,12 @@ _PROCEDURAL = re.compile(
     re.IGNORECASE,
 )
 _LEADING_MARKER = re.compile(r"^\s*\(?([0-9]{1,3}|[ivxlcdm]{1,6}|[a-z]{1,2})\s*[.)]", re.I)
+# "Item 5", "Item 5A", "Item C8", "Item #R1", "Item B.1" (dotted), and letter-only labels
+# "Item A" / "Item VI" (review/62 §14.29).
 _ITEM_REF = re.compile(
-    r"^\s*(?P<addendum>addendum\s+)?items?\s+(?P<ref>[a-z]{0,2}-?\d{1,3}[a-z]?)", re.I
+    r"^\s*(?P<addendum>addendum\s+)?items?\s+#?\s*"
+    r"(?P<ref>[a-z]{1,2}\.\d{1,3}|[a-z]{0,2}-?\d{1,3}[a-z]?|[A-Z]{1,4})(?![\w.]|-[a-z])",
+    re.I,
 )
 _STRIP_MARKER = re.compile(
     r"^\s*\(?(?:[0-9]{1,3}(?:\.(?:[0-9]{1,3}|[a-z]))*"
@@ -187,11 +197,35 @@ def _title_case_part(part: str, *, first: bool, shouting: bool) -> str:
     return f"{lead}{lower[:1].upper()}{lower[1:]}{trail}"
 
 
+# Words that an item label follows ("Item A", "Phase IV-B", "Exhibit C").
+_LABEL_WORDS = frozenset(
+    "item items section part phase exhibit attachment appendix schedule option alternative "
+    "tract lot block zone case agenda article chapter subchapter".split()
+)
+_ROMAN = re.compile(r"^(?=[IVXL])X{0,3}(?:IX|IV|V?I{0,3})$|^L$")
+
+
+def _label(word: str, prev: str, last: bool) -> bool:
+    """An item label kept as written: a capital letter or Roman numeral after a label word
+    ("Item A", "Item IV-A"), a lone capital letter ending the title, or a letter joined to a
+    numeral by a hyphen ("IV-A")."""
+    core = word.strip(".,;:()")
+    if not core or not core.replace("-", "").isalpha() or not core.isupper():
+        return False
+    parts = core.split("-")
+    if not all(len(p) == 1 or _ROMAN.match(p) for p in parts):
+        return False
+    if prev.strip(".,;:()").lower() in _LABEL_WORDS:
+        return True
+    return len(parts) > 1 or (len(core) == 1 and last)
+
+
 def title_case(title: str) -> str:
     """Headline case for a provider chapter title, keeping acronyms, codes and mixed case.
 
     A title typed in capitals ("ORDINANCE ADOPTING THE FY 2027 BUDGET") is read as shouting: each
-    word is capitalized and only :data:`COMMON_ACRONYMS` stay upper case.
+    word is capitalized and only :data:`COMMON_ACRONYMS` stay upper case. Item labels keep their
+    case ("Item A", "Item IV-A"), so a label letter is not read as the article "a".
     """
     words = clean_title(title).split()
     letters = [c for c in "".join(words) if c.isalpha()]
@@ -200,6 +234,9 @@ def title_case(title: str) -> str:
     for i, word in enumerate(words):
         if any(c.isdigit() for c in word):
             out.append(word)  # a code or number kept whole ("ZC-11-061", "SF-1", "2026-27")
+            continue
+        if i > 0 and _label(word, words[i - 1], i == len(words) - 1):
+            out.append(word)
             continue
         parts = _WORD_PARTS.split(word)
         out.append(
@@ -211,24 +248,101 @@ def title_case(title: str) -> str:
     return " ".join(out)
 
 
+# Words a cut fallback title should not end on ("…of the" reads as broken).
+_DANGLING = _SMALL_WORDS | {"regarding", "including", "&", "-", "–", "—"}
+
+
 def fallback_short_title(provider_title: str) -> str:
     """The absolute fallback short title, used only when every model failed a chapter (§14.19).
 
-    The provider's own title, title-cased; one over 45 characters is cut to 44 and ends in "…".
+    The provider's own title, title-cased. One over 45 characters loses its leading agenda
+    markers ("2.", "6. B.", "IV)"), then is cut at a word boundary, never inside a word or
+    after a small word, and ends in "…".
     """
     title = title_case(provider_title)
-    if len(title) > SHORT_FLAG:
-        title = title[: SHORT_FLAG - 1].rstrip(" ,;:-–—/&(") + "…"
-    return title
+    if len(title) <= SHORT_FLAG:
+        return title
+    stripped = title
+    for _ in range(3):  # "6. B. Approval of ..." has two
+        stripped = _STRIP_MARKER.sub("", stripped, count=1).strip()
+    if stripped:
+        title = stripped[:1].upper() + stripped[1:]
+    if len(title) <= SHORT_FLAG:
+        return title
+    words = title[:SHORT_FLAG].split()
+    if title[SHORT_FLAG - 1] != " " and title[SHORT_FLAG : SHORT_FLAG + 1] not in {"", " "}:
+        words = words[:-1]  # the last word was cut
+    while len(words) > 1 and (
+        len(" ".join(words)) > SHORT_FLAG - 1 or words[-1].strip(" ,;:/(").lower() in _DANGLING
+    ):
+        words = words[:-1]
+    if not words:  # one word longer than the limit
+        return title[: SHORT_FLAG - 1] + "…"
+    return " ".join(words).rstrip(" ,;:-–—/&(") + "…"
+
+
+# A title that only names a position: "Item 65", "Items 55 - 60", "Item B.1 (Part 2 of 2)".
+POSITION_ONLY = re.compile(
+    r"^\s*items?\s+#?[\w.\-]{1,7}(?:\s*(?:,|&|-|–|and)\s*#?[\w.\-]{1,7})*"
+    r"(?:\s*\(part \d+ of \d+\))?\s*$",
+    re.I,
+)
+
+
+def reopen_for_locator(state: Mapping[str, Any], ids: Sequence[str]) -> tuple[dict, list[str]]:
+    """Bring a title state to :data:`LOCATOR_VERSION`, reopening the chapters an older locator
+    left without an LLM title: provider-title fallbacks and position-only titles lose their title
+    and their failures, so the chain asks for them again. Returns the state and the reopened ids.
+    """
+    out = dict(state)
+    reopened: list[str] = []
+    if out.get("locator_version") != LOCATOR_VERSION and out.get("titles") is not None:
+        titles = dict(out.get("titles") or {})
+        failures = dict(out.get("failures") or {})
+        fallbacks = set(out.get("provider_fallbacks") or ())
+        for cid in ids:
+            short = str((titles.get(cid) or {}).get("short") or "")
+            if cid in fallbacks or (cid in titles and POSITION_ONLY.match(clean_title(short))):
+                titles.pop(cid, None)
+                failures.pop(cid, None)
+                reopened.append(cid)
+        out["titles"], out["failures"] = titles, failures
+        if reopened:
+            out["status"] = "pending"
+            out["provider_fallbacks"] = [
+                c for c in out.get("provider_fallbacks") or () if c not in reopened
+            ]
+    out["locator_version"] = LOCATOR_VERSION
+    return out, reopened
 
 
 def _norm(value: str) -> str:
     return _evidence_comparison_text(value.replace("\xa0", " ").replace("‐", "-")).casefold()
 
 
-def _marker_lines(lines: list[str], marker: str) -> list[int]:
-    pattern = re.compile(rf"^\s*\(?{re.escape(marker)}\s*[.):\s]", re.I)
+def _marker_lines(lines: list[str], marker: str, *, exact_case: bool = False) -> list[int]:
+    """Lines that open with ``marker``: "5.", "(5)", "R1 -", "Item #R1-", "#R10 - ", or the
+    marker alone on its line ("R5", "27.", never a bare "27"). ``exact_case`` keeps a letter
+    label ("A") from matching lower-case sub-items ("a.")."""
+    # What may follow the marker. A number or a lone letter needs punctuation ("8.", "A)") or,
+    # for a number, text on the same line: a bare "8" is a page number and "a ca. 1951 house"
+    # is prose. A label mixing letters and digits ("R5", "S2") may also stand alone.
+    if marker.isalpha() and len(marker) == 1:
+        after = r"\s*[.):]|\s*[-–]\s"
+    elif marker.isdigit():
+        after = r"\s*[.):]|\s*[-–]\s|\s+\S"
+    else:
+        after = r"\s*[.):]|\s*[-–]\s|\s+\S|\s*$"
+    pattern = re.compile(
+        rf"^\s*(?:item\s*)?#?\s*\(?{re.escape(marker)}(?:{after})",
+        0 if exact_case else re.I,
+    )
     return [i for i, line in enumerate(lines, 1) if pattern.match(line.replace("\xa0", " "))]
+
+
+# A leading item number on a descriptive title ("27. 23-2577 An ordinance ..."): when the text
+# is not found, the agenda line with that number is (Legistar prints the file id elsewhere).
+_LEADING_NUMBER = re.compile(r"^\s*(\d{1,3})[.)]\s")
 
 
 def locate_expected(title: str, agenda_text: str) -> dict[str, Any]:
@@ -260,6 +374,9 @@ def locate_expected(title: str, agenda_text: str) -> dict[str, Any]:
                         len(lines) + 1,
                     )
                     candidates += [c for c in _marker_lines(lines, compact[2]) if parent < c < nxt]
+            elif ref.isalpha():
+                # A letter or Roman-numeral label: section headings use capitals.
+                candidates = _marker_lines(lines, ref.upper(), exact_case=True)
             else:
                 candidates = _marker_lines(lines, ref)
                 if not candidates and re.fullmatch(r"[a-z]{1,2}-?\d{1,3}", ref, re.I):
@@ -340,6 +457,9 @@ def locate_expected(title: str, agenda_text: str) -> dict[str, Any]:
         candidates = [
             c for c in candidates if c - 1 not in candidates or _starts_with_marker(lines[c - 1])
         ]
+        number = _LEADING_NUMBER.match(t)
+        if not candidates and number:
+            candidates = _marker_lines(lines, number[1])
     if not candidates:
         return {"status": "absent", "reason": "no matching agenda line"}
     if len(candidates) > 1:
@@ -480,9 +600,11 @@ _OUTCOME = re.compile(
     r"approves|passes|adopts|denies|awards|rejects)\b",
     re.I,
 )
+# A title ending in a joining word looks cut off. "A" counts only in lower case: a capital
+# "A" ending a title is an item label ("Item A", "Item IV-A"), not the article.
 _CLIPPED_END = re.compile(
-    r"(?:\.\.\.|…|\b(?:and|or|of|for|the|a|an|to|in|on|with|by|from|at|regarding|including)"
-    r")\s*$",
+    r"(?:\.\.\.|…|\b(?:and|or|of|for|the|an|to|in|on|with|by|from|at|regarding|including)"
+    r"|\b(?-i:a))\s*$",
     re.I,
 )
 _ACRONYM = re.compile(r"\b[A-Z]{2,6}s?\b")
@@ -841,13 +963,13 @@ def finalize_titles(
     model: str,
     route_id: str | None,
     recipe: str,
-    grounding: dict[str, dict] | None = None,
+    rejected: dict[str, dict] | None = None,
 ) -> tuple[dict[str, dict], list[str], dict[str, list[str]]]:
     """Split one job's answers into accepted titles, abstentions and failures, by chapter id.
 
-    ``grounding``, when given, is filled with the shadow Title Case decision for each chapter
-    rejected only as ``ungrounded`` (``grounding_shadow``, review/62 §14.20); it never changes
-    what is accepted.
+    ``rejected``, when given, is filled with what each rejected answer said
+    (``rejected_answer``, review/62 §14.27) so fallbacks can be studied; it never changes what
+    is accepted.
 
     Window-first (review/62 §14.15): each chapter's answer is checked against its own item
     window (``window_failures``). The window fixes the item, so there is no locator cross-check,
@@ -856,8 +978,8 @@ def finalize_titles(
     """
     from citypods.chapter_title_window import (
         chapter_windows,
-        grounding_shadow,
         grounding_source,
+        rejected_answer,
         served_titles,
         window_failures,
     )
@@ -873,10 +995,8 @@ def finalize_titles(
         failures = window_failures(cand, source, provider_title)
         if failures:
             failed[cid] = failures
-            if grounding is not None and failures == ["ungrounded"] and cand is not None:
-                shadow = grounding_shadow(cand, source, provider_title)
-                if shadow is not None:
-                    grounding[cid] = shadow
+            if rejected is not None and cand is not None:
+                rejected[cid] = rejected_answer(cand, source, provider_title)
             continue
         assert cand is not None
         served = served_titles(cand)
