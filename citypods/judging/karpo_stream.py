@@ -12,14 +12,19 @@ used only after SHA-256 verification. A checkpoint whose ``decision_config.json`
 ``backbone`` path is refused, because that is a filesystem path read from remote content.
 """
 
+import hashlib
 import importlib
 import json
+import re
 import resource
 import tempfile
 import time
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from citypods.judging.glide_stream import fetch_small_objects
 from citypods.judging.glide_stream import validate_manifest as _validate
@@ -96,8 +101,96 @@ FP8_MODULES = {
 }
 
 
+_DERIVED_FP8_FORMAT = "karpo-fp8-e4m3-v1"
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
+_GENERATION_RE = re.compile(r"[1-9][0-9]*")
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    """Refuse redirects so bearer credentials only go to the GCS API host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise HTTPError(
+            req.full_url, code, "refusing to follow a redirect with a credential", headers, fp
+        )
+
+
+_GCS_OPENER = build_opener(_NoRedirect)
+
+
 def _is_weight(path):
     return path.endswith(".safetensors") and path.rsplit("/", 1)[-1].startswith("model")
+
+
+def _validate_derived_fp8(manifest, pin):
+    """Validate an optional ``derived_fp8`` section on a Karpo manifest."""
+    derived = manifest.get("derived_fp8")
+    if not isinstance(derived, dict):
+        raise ValueError("invalid derived_fp8 manifest section")
+    if derived.get("format") != _DERIVED_FP8_FORMAT:
+        raise ValueError("unexpected derived_fp8 format")
+    prefix = derived.get("prefix")
+    if (
+        not isinstance(prefix, str)
+        or not prefix
+        or prefix.startswith("/")
+        or prefix.endswith("/")
+        or "\\" in prefix
+        or "\x00" in prefix
+        or any(part in ("", ".", "..") for part in prefix.split("/"))
+    ):
+        raise ValueError("invalid derived_fp8 prefix")
+    chunk = manifest["slice_bytes"]
+    objects = derived.get("objects")
+    if not isinstance(objects, list) or not objects:
+        raise ValueError("invalid derived_fp8 objects")
+    seen_names = set()
+    total = 0
+    for obj in objects:
+        if not isinstance(obj, dict):
+            raise ValueError("invalid derived_fp8 object")
+        name = obj.get("name")
+        if (
+            not isinstance(name, str)
+            or not name.startswith(prefix + "/")
+            or not name.endswith(".safetensors")
+            or name in seen_names
+        ):
+            raise ValueError("invalid derived_fp8 object name")
+        rel = name[len(prefix) + 1 :]
+        if "/" in rel or rel in ("", ".", "..") or "\\" in rel or "\x00" in rel:
+            raise ValueError("unsafe derived_fp8 object path")
+        seen_names.add(name)
+        generation, size, digest, slices = (
+            obj.get(k) for k in ("generation", "size", "sha256", "slices")
+        )
+        if (
+            not isinstance(generation, str)
+            or not _GENERATION_RE.fullmatch(generation)
+            or type(size) is not int
+            or not 0 < size <= pin.weight_bytes
+            or not isinstance(digest, str)
+            or not _SHA256_RE.fullmatch(digest)
+            or not isinstance(slices, list)
+            or len(slices) != (size + chunk - 1) // chunk
+            or any(not isinstance(h, str) or not _SHA256_RE.fullmatch(h) for h in slices)
+        ):
+            raise ValueError("invalid derived_fp8 object identity or hashes")
+        total += size
+    if total > pin.weight_bytes:
+        raise ValueError("derived_fp8 objects exceed pinned weight size")
+    tensors = derived.get("tensors")
+    if not isinstance(tensors, dict) or not tensors:
+        raise ValueError("invalid derived_fp8 tensors map")
+    for tensor_name, tensor_sha in tensors.items():
+        if (
+            not isinstance(tensor_name, str)
+            or not tensor_name
+            or not isinstance(tensor_sha, str)
+            or not _SHA256_RE.fullmatch(tensor_sha)
+        ):
+            raise ValueError("invalid derived_fp8 tensor digest")
+    return derived
 
 
 def validate_manifest(manifest):
@@ -122,6 +215,8 @@ def validate_manifest(manifest):
         pin.weight_bytes
     ):
         raise ValueError("weight objects do not match the pinned size")
+    if manifest.get("derived_fp8") is not None:
+        _validate_derived_fp8(manifest, pin)
     return paths
 
 
@@ -199,6 +294,105 @@ def _binding(paths, manifest, path):
         manifest["slice_bytes"],
         tuple(obj["slices"]),
     )
+
+
+def tensor_sha256(name, tensor, torch):
+    """SHA-256 over tensor name, dtype, shape, and raw little-endian bytes."""
+    t = tensor.detach().contiguous()
+    h = hashlib.sha256()
+    h.update(f"{name}|{t.dtype}|{tuple(t.shape)}\n".encode())
+    h.update(memoryview(t.reshape(-1).view(torch.uint8).cpu().numpy()))
+    return h.hexdigest()
+
+
+def _verify_gcs_objects(bucket, objects, token):
+    """Fail-closed preflight checking each GCS object's generation and byte size."""
+    for obj in objects:
+        url = (
+            "https://storage.googleapis.com/storage/v1/b/"
+            + quote(bucket, safe="")
+            + "/o/"
+            + quote(obj["name"], safe="")
+            + "?fields=generation,size"
+        )
+        with _GCS_OPENER.open(
+            Request(url, headers={"Authorization": "Bearer " + token}), timeout=30
+        ) as resp:
+            meta = json.load(resp)
+        if (
+            str(meta.get("generation")) != obj["generation"]
+            or int(meta.get("size", -1)) != (obj["size"])
+        ):
+            raise ValueError(f"derived FP8 GCS metadata mismatch: {obj['name']}")
+
+
+def _stream_backbone_runai(
+    manifest,
+    derived,
+    token,
+    directory,
+    model_type,
+    *,
+    device,
+    stats,
+    streamer_cls=None,
+    verify_objects=True,
+):
+    """Load pre-quantized FP8 shards via Run:ai Model Streamer with per-tensor SHA-256 checks."""
+    import torch
+
+    if streamer_cls is None:
+        from runai_model_streamer.safetensors_streamer.safetensors_streamer import (
+            SafetensorsStreamer as streamer_cls,
+        )
+
+    if verify_objects:
+        _verify_gcs_objects(manifest["bucket"], derived["objects"], token)
+
+    backbone, shells = build_backbone(directory, model_type, torch, fp8=True, device=device)
+    direct = dict(backbone.state_dict())
+    expected_tensors = derived["tensors"]
+    try:
+        if set(direct) != set(expected_tensors):
+            raise ValueError("derived FP8 tensor map does not match backbone state")
+        gs_paths = [f"gs://{manifest['bucket']}/{obj['name']}" for obj in derived["objects"]]
+        seen = set()
+        started = time.monotonic()
+        with streamer_cls() as streamer:
+            streamer.stream_files(gs_paths, device="cpu")
+            for name, tensor in streamer.get_tensors():
+                expected_sha = expected_tensors.get(name)
+                if expected_sha is None:
+                    raise ValueError(f"unexpected tensor in derived FP8 stream: {name}")
+                if name in seen:
+                    raise ValueError(f"duplicate tensor in derived FP8 stream: {name}")
+                if tensor_sha256(name, tensor, torch) != expected_sha:
+                    raise ValueError(f"SHA-256 mismatch for derived FP8 tensor: {name}")
+                target = direct[name]
+                if target.shape != tensor.shape or target.dtype != tensor.dtype:
+                    raise ValueError(f"shape or dtype mismatch for derived FP8 tensor: {name}")
+                target.copy_(tensor, non_blocking=False)
+                seen.add(name)
+        if seen != set(expected_tensors):
+            missing = sorted(set(expected_tensors) - seen)
+            raise ValueError(f"missing tensors in derived FP8 stream: {missing[:5]}")
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+        elapsed = time.monotonic() - started
+        if stats is not None:
+            size = sum(obj["size"] for obj in derived["objects"])
+            stats.update(
+                stream_seconds=round(elapsed, 2),
+                stream_bytes=size,
+                stream_mb_per_s=round(size / 1e6 / elapsed, 1) if elapsed > 0 else 0.0,
+                derived_fp8=True,
+                verified_tensors=len(seen),
+                host_rss_gib=round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, 2),
+            )
+        return backbone, shells, {}
+    except BaseException:
+        direct = backbone = shells = None
+        raise
 
 
 def _stream_backbone(
@@ -343,18 +537,32 @@ def load_karpo(
             rows = collect.result().get(checkpoints.READOUT_KEY)
             if rows is None or rows.ndim != 2:
                 raise ValueError("invalid readout")
-            backbone, shells, _ = _stream_backbone(
-                manifest,
-                paths,
-                token,
-                temp,
-                model_type,
-                pin,
-                fp8=fp8,
-                device=device,
-                workers=workers,
-                stats=stats,
-            )
+            derived = manifest.get("derived_fp8")
+            if derived is not None:
+                if not fp8:
+                    raise ValueError("derived FP8 manifest requires fp8=True")
+                backbone, shells, _ = _stream_backbone_runai(
+                    manifest,
+                    derived,
+                    token,
+                    temp,
+                    model_type,
+                    device=device,
+                    stats=stats,
+                )
+            else:
+                backbone, shells, _ = _stream_backbone(
+                    manifest,
+                    paths,
+                    token,
+                    temp,
+                    model_type,
+                    pin,
+                    fp8=fp8,
+                    device=device,
+                    workers=workers,
+                    stats=stats,
+                )
             backbone.eval()
             readout = Readout.from_rows(
                 rows, checkpoints._dtype(config.readout_dtype), family.logit_cap(backbone)
