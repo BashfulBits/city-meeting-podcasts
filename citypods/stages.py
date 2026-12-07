@@ -321,6 +321,11 @@ class StageContext:
     # review/62 §14.21: pack several meetings' new title jobs into one request (site_config
     # `provider_chapter_titles_bundle_meetings`, default false).
     chapter_titles_bundle_meetings: bool = False
+    # review/62 §14.30: the transcript-window tier for chapters the agenda chain left as provider
+    # fallbacks or position-only titles (site_config
+    # `provider_chapter_titles_transcript_fallback_enabled`, default false). Off: no transcript is
+    # read, nothing reopens, and any pending transcript job is retired so the episode settles.
+    chapter_titles_transcript_fallback: bool = False
     # review/62 §13.5 (GH#2859): make a chaptered MP3 for each episode whose LLM chapter titles
     # are finished (site_config `embedded_chapter_overlays_enabled`, default false). Serving it
     # also needs `reference_chapter_overlays_enabled`.
@@ -1127,6 +1132,7 @@ def stage_is_dirty(
     judge_audit_rows: Mapping[str, Any] | None = None,
     tag_llm_enabled: bool = False,
     embedded_chapters_enabled: bool = False,
+    chapter_titles_transcript_fallback: bool = False,
 ) -> bool:
     # review/62 §13.5: the MP3 step runs inside the audio stage, whose marker covers only the
     # M4A. Finished (or reset) titles must re-admit an episode whose M4A is already current.
@@ -1166,7 +1172,9 @@ def stage_is_dirty(
         return True
     # review/62: dirty exactly while a provider chapter's title is missing, stale or in flight.
     if stage.name == "chapter_titles":
-        return episode_needs_chapter_titles(ep)
+        return episode_needs_chapter_titles(
+            ep, transcript_fallback=chapter_titles_transcript_fallback
+        )
     # The availability verdict is re-judged by a fresh fetch in TimelineStage, not by any input
     # the fingerprint sees. Without this, a completion marker stamped on the first silent fetch
     # hid the episode forever and a suspected_empty verdict never got its confirming fetch.
@@ -10166,6 +10174,16 @@ def _has_transcript_fallback_candidates(state: Mapping[str, Any], ids: Sequence[
     return False
 
 
+def _transcript_backfill_due(ep: Episode, state: Mapping[str, Any], ids: Sequence[str]) -> bool:
+    """Whether the episode has a transcript the transcript tier has not settled against yet and a
+    chapter it could still improve (review/62 §14.30)."""
+    return bool(
+        ep.transcript_key
+        and state.get("transcript_key") != ep.transcript_key
+        and _has_transcript_fallback_candidates(state, ids)
+    )
+
+
 def _transcript_fallback_open(
     state: Mapping[str, Any],
     ids: Sequence[str],
@@ -10235,7 +10253,7 @@ def has_titleable_chapters(ep: Episode) -> bool:
     return bool(ep.chapters) and not _are_part_markers(ep.chapters)
 
 
-def episode_needs_chapter_titles(ep: Episode) -> bool:
+def episode_needs_chapter_titles(ep: Episode, *, transcript_fallback: bool = False) -> bool:
     """Chaptered episode with an agenda whose titles are missing, stale or in flight."""
     if not has_titleable_chapters(ep) or not (ep.links or {}).get("agenda_text_artifact_key"):
         return False
@@ -10250,13 +10268,9 @@ def episode_needs_chapter_titles(ep: Episode) -> bool:
     # A newer locator reopens what the old one left untitled (review/62 §14.29).
     if state.get("status") != "completed" or state.get("locator_version") != LOCATOR_VERSION:
         return True
-    # ASR backfill may later populate transcript_key for a meeting with fallback / position-only
-    # chapters (review/62 §14.30): reopen only if it has eligible chapters.
-    return bool(
-        ep.transcript_key
-        and state.get("transcript_key") != ep.transcript_key
-        and _has_transcript_fallback_candidates(state, ids)
-    )
+    # A transcript the tier has not used yet reopens a meeting with fallback / position-only
+    # chapters (review/62 §14.30), only while the tier is on.
+    return transcript_fallback and _transcript_backfill_due(ep, state, ids)
 
 
 def _is_chapter_title_model_failure(error: Exception) -> bool:
@@ -10316,7 +10330,9 @@ class _ChapterTitlesPrefetch:
             for ep in episodes
             if (ep.uid or ep.guid)
             and (ep.links or {}).get("agenda_text_artifact_key")
-            and episode_needs_chapter_titles(ep)
+            and episode_needs_chapter_titles(
+                ep, transcript_fallback=self._ctx.chapter_titles_transcript_fallback
+            )
         ]
         self._next = 0
         self._pos = {(ep.uid or ep.guid): i for i, ep in enumerate(self._queue)}
@@ -10416,7 +10432,10 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             if not (ep.links or {}).get("agenda_text_artifact_key"):
                 yield "chapter-titles", uid, "blocked"
                 continue
-            yield "chapter-titles", uid, "ready" if episode_needs_chapter_titles(ep) else "reused"
+            ready = episode_needs_chapter_titles(
+                ep, transcript_fallback=ctx.chapter_titles_transcript_fallback
+            )
+            yield "chapter-titles", uid, "ready" if ready else "reused"
 
     def process(
         self, provider, city: City, episodes: list[Episode], ctx: StageContext
@@ -10476,6 +10495,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             build_transcript_title_job,
             chapter_transcript_windows,
             finalize_transcript_titles,
+            pack_transcript_jobs,
         )
         from citypods.compute.base import JobHandle, JobResult
         from citypods.compute.llm import dispatch_job_batch
@@ -10505,7 +10525,9 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             prefetch.start(materialized)
         for ep in materialized:
             uid = ep.uid or ep.guid
-            if not uid or not episode_needs_chapter_titles(ep):
+            if not uid or not episode_needs_chapter_titles(
+                ep, transcript_fallback=ctx.chapter_titles_transcript_fallback
+            ):
                 continue
             work = ctx.llm_work.item("chapter-titles", uid, producer=self.name)
             if prefetch is not None:
@@ -10532,7 +10554,12 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             if reopened:
                 stats.quality("reopened-by-locator", len(reopened))
             pending = [p for p in state.get("pending") or [] if isinstance(p, dict)]
-            stale = [p for p in pending if not _chapter_title_entry_is_current(p, chain)]
+            stale = [
+                p
+                for p in pending
+                if not _chapter_title_entry_is_current(p, chain)
+                or (p.get("tier") == "transcript" and not ctx.chapter_titles_transcript_fallback)
+            ]
             if stale:
                 # Retire a pending job whose model has left the lane: cancel its queued handle,
                 # discard the client record, and drop the entry so its chapters are asked again
@@ -10572,12 +10599,9 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 state["pending"] = pending
             held = {cid for entry in pending for cid in entry.get("ids") or ()}
             fresh = [cid for cid in _chapter_titles_open(state, ids, chain) if cid not in held]
-            tx_pending = any(e.get("tier") == "transcript" for e in pending)
-            tx_backfill = bool(
-                ep.transcript_key
-                and state.get("transcript_key") != ep.transcript_key
-                and _has_transcript_fallback_candidates(state, ids)
-            )
+            tx_on = ctx.chapter_titles_transcript_fallback
+            tx_pending = tx_on and any(e.get("tier") == "transcript" for e in pending)
+            tx_backfill = tx_on and _transcript_backfill_due(ep, state, ids)
             if not resubmit and not fresh and not mine and not tx_pending and not tx_backfill:
                 ep.provider_chapter_titles = _settle_chapter_titles(state, ids, chain)
                 if in_flight:
@@ -10626,7 +10650,8 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             excerpts: list[str] | None = None
             tx_hash = ""
             tx_needed = bool(
-                ep.transcript_key
+                tx_on
+                and ep.transcript_key
                 and (
                     tx_pending
                     or (
@@ -10692,10 +10717,13 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 )
                 if tx_model is not None:
                     tx_by_model.setdefault(tx_model, []).append(cid)
+            tx_chars = {cid: len(excerpts[index_of[cid]]) for cid in tx_fresh} if excerpts else {}
             for model, cids in tx_by_model.items():
                 groups += [
-                    (model, cids[i : i + CHAPTERS_PER_JOB], None, "transcript")
-                    for i in range(0, len(cids), CHAPTERS_PER_JOB)
+                    (model, job_ids, None, "transcript")
+                    for job_ids in pack_transcript_jobs(
+                        cids, tx_chars, max_chapters=CHAPTERS_PER_JOB
+                    )
                 ]
             held_back: str | None = None
             for model, cids, stored_recipe, tier in groups:
@@ -12148,6 +12176,7 @@ def run_stages(
                 # is "clean" here and never reaches the MP3 step, so only episodes that needed
                 # M4A work this run would ever get a chaptered MP3.
                 embedded_chapters_enabled=ctx.embedded_chapter_overlays_enabled,
+                chapter_titles_transcript_fallback=ctx.chapter_titles_transcript_fallback,
             )
         ]
         clean = len(episodes) - len(dirty)

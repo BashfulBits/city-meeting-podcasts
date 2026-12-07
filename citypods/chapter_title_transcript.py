@@ -38,6 +38,9 @@ from citypods.provider_chapter_titles import (
 
 TRANSCRIPT_PROMPT_VERSION = "transcript-v1"
 TRANSCRIPT_MAX_CHARS = 60_000
+# Transcript characters per job: one long section goes alone, short ones share a job. Without it,
+# CHAPTERS_PER_JOB full sections could reach 600k characters in one request.
+TRANSCRIPT_CHARS_PER_JOB = 60_000
 TRANSCRIPT_TRUNCATION_MARKER = "\n[...]\n"
 
 TRANSCRIPT_PROMPT = """You title chapters of a city government meeting recording for a podcast.
@@ -133,6 +136,30 @@ def chapter_transcript_windows(
     return out
 
 
+def pack_transcript_jobs(
+    cids: Sequence[str],
+    excerpt_chars: Mapping[str, int],
+    *,
+    max_chapters: int,
+    max_chars: int = TRANSCRIPT_CHARS_PER_JOB,
+) -> list[list[str]]:
+    """Split chapter ids, in order, into jobs of at most ``max_chapters`` chapters and about
+    ``max_chars`` transcript characters (a single larger section still gets its own job)."""
+    jobs: list[list[str]] = []
+    current: list[str] = []
+    size = 0
+    for cid in cids:
+        n = excerpt_chars.get(cid, 0)
+        if current and (len(current) >= max_chapters or size + n > max_chars):
+            jobs.append(current)
+            current, size = [], 0
+        current.append(cid)
+        size += n
+    if current:
+        jobs.append(current)
+    return jobs
+
+
 def build_transcript_messages(
     *,
     body: str,
@@ -222,12 +249,11 @@ def finalize_transcript_titles(
             served = served_titles(cand)
             if POSITION_ONLY.match(clean_title(served["short_title"])):
                 failures = ["position_only"]
-        if failures:
-            failed[cid] = failures
+        if failures or cand is None:
+            failed[cid] = failures or ["missing"]
             if rejected is not None and cand is not None:
                 rejected[cid] = rejected_answer(cand, excerpt, provider_title)
             continue
-        assert cand is not None
         served = served_titles(cand)
         accepted[cid] = {
             "standard": served["standard_title"],
@@ -246,6 +272,7 @@ def finalize_transcript_titles(
 
 
 __all__ = [
+    "TRANSCRIPT_CHARS_PER_JOB",
     "TRANSCRIPT_MAX_CHARS",
     "TRANSCRIPT_PROMPT",
     "TRANSCRIPT_PROMPT_VERSION",
@@ -254,4 +281,5 @@ __all__ = [
     "chapter_transcript_excerpt",
     "chapter_transcript_windows",
     "finalize_transcript_titles",
+    "pack_transcript_jobs",
 ]

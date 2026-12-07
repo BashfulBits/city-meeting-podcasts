@@ -130,7 +130,6 @@ def title_gate(ep: Any) -> TitleGate:
         _chapter_title_rows,
         _chapter_titles_current,
         _chapter_titles_identity,
-        _has_transcript_fallback_candidates,
         has_titleable_chapters,
     )
 
@@ -152,15 +151,6 @@ def title_gate(ep: Any) -> TitleGate:
     if state.get("locator_version") != LOCATOR_VERSION:
         # A newer agenda locator will reopen this meeting's untitled chapters (review/62
         # §14.29): wait for it rather than encode now and rewrite the tag later.
-        return TitleGate(GATE_PENDING, "reopen")
-    tx_key = getattr(ep, "transcript_key", None)
-    if (
-        tx_key
-        and state.get("transcript_key") != tx_key
-        and _has_transcript_fallback_candidates(state, ids)
-    ):
-        # ASR backfill populated a transcript for a meeting with fallback / position-only
-        # chapters (review/62 §14.30): wait for the title lane before encoding.
         return TitleGate(GATE_PENDING, "reopen")
     titles: dict[str, str] = {}
     sources: dict[str, str] = {}

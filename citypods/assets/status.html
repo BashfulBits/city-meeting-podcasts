@@ -395,7 +395,7 @@ function renderBacklog(){
     <div>${Object.entries(EC.by_gate||{}).map(([k,n])=>`${esc(k)} <strong>${fmtNum(n)}</strong>`).join(' · ')||'<span class="muted">no provider-chaptered episodes</span>'}</div>
     <div>On MP3 <strong>${fmtNum(EC.on_mp3||0)}</strong> · MP3 awaiting new titles <strong>${fmtNum(EC.mp3_awaiting_titles||0)}</strong>${Object.keys(EC.by_reason||{}).length?` · ${Object.entries(EC.by_reason).map(([k,n])=>`${esc(k)} ${fmtNum(n)}`).join(' · ')}`:''}</div>
     <div>Chapter titles (finished episodes, <strong>${fmtNum(EC.chapter_titles?.chapters||0)}</strong> chapters): ${Object.entries(EC.chapter_titles?.by_source||{}).map(([k,n])=>`${esc(k)} <strong>${fmtNum(n)}</strong>`).join(' · ')||'<span class="muted">none yet</span>'} · fallback <strong>${((EC.chapter_titles?.fallback_share||0)*100).toFixed(1)}%</strong> · position-only <strong>${((EC.chapter_titles?.position_only_share||0)*100).toFixed(1)}%</strong></div>
-    <div class="muted" style="font-size:.75rem;margin-top:.25rem">Only <em>finished</em> episodes (every chapter has an LLM short title of 45 chars or fewer) are encoded; pending and fallback episodes keep their M4A.</div>
+    <div class="muted" style="font-size:.75rem;margin-top:.25rem">Only <em>finished</em> episodes are encoded: every chapter has a short title of 45 chars or fewer, an LLM title where one passed its checks, otherwise the provider title clipped to 45 (counted above as fallback). Pending episodes keep their M4A.</div>
   </div>
 </div>`;
 }

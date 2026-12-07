@@ -597,7 +597,7 @@ def test_status_counts_title_shares_with_no_finished_episodes():
     }
 
 
-def test_title_gate_records_transcript_source_and_reopens_on_backfill():
+def test_title_gate_records_transcript_source_and_waits_for_the_lane():
     ep = _episode("tx-1")
     _chapters, ids = _chapter_title_rows(ep)
     _finish(ep, ["Call to Order", "Animal Shelter Cat Euthanasia", "Adjournment"])
@@ -612,16 +612,15 @@ def test_title_gate_records_transcript_source_and_reopens_on_backfill():
     }
     assert counts["chapter_titles"]["fallback_share"] == 0.0
 
-    # A finished episode with a fallback chapter reopens when transcript_key is populated.
+    # A new transcript alone does not hold the gate (the tier may be off); the lane reopens the
+    # meeting by writing a pending transcript job, which the gate already waits for.
     ep2 = _episode("tx-2")
     _chapters2, ids2 = _chapter_title_rows(ep2)
     _finish(ep2, ["Call to Order", None, "Adjournment"], provider_fallbacks=[ids2[1]])
-    assert ec.title_gate(ep2).eligible
     ep2.transcript_key = "transcripts/tx-2.vtt"
-    reopened = ec.title_gate(ep2)
-    assert not reopened.eligible
-    assert reopened.status == ec.GATE_PENDING
-    assert reopened.reason == "reopen"
+    assert ec.title_gate(ep2).eligible
+    ep2.provider_chapter_titles["status"] = "pending"
+    assert ec.title_gate(ep2) == ec.TitleGate(ec.GATE_PENDING, "in-flight")
 
 
 # ---------------------------------------------------------------------------------------------

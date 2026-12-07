@@ -160,12 +160,14 @@ def test_stage_reopens_for_transcript_backfill_and_upgrades_fallback(tmp_path, m
         "provider_fallbacks": [],
     }
     # Without transcript_key, episode stays completed.
-    assert not episode_needs_chapter_titles(ep)
+    assert not episode_needs_chapter_titles(ep, transcript_fallback=True)
 
-    # Once ASR backfill sets transcript_key, the position-only chapter reopens.
+    # Once ASR backfill sets transcript_key, the position-only chapter reopens, only with the
+    # tier on (`provider_chapter_titles_transcript_fallback_enabled`).
     ep.transcript_key = tx_key
     ep.transcript_format = "vtt"
-    assert episode_needs_chapter_titles(ep)
+    assert not episode_needs_chapter_titles(ep)
+    assert episode_needs_chapter_titles(ep, transcript_fallback=True)
 
     monkeypatch.setattr(
         "citypods.provider_chapter_titles.chain_models",
@@ -205,6 +207,12 @@ def test_stage_reopens_for_transcript_backfill_and_upgrades_fallback(tmp_path, m
         chapter_titles_bundle_meetings=True,
     )
     city = SimpleNamespace(slug="test-city", full_artifact_episodes=100, max_episodes=100)
+    # Tier off: the completed meeting is not reopened and nothing is dispatched.
+    before = json.dumps(ep.provider_chapter_titles, sort_keys=True)
+    ProviderChapterTitlesStage().process(None, city, [ep], ctx)
+    assert json.dumps(ep.provider_chapter_titles, sort_keys=True) == before
+
+    ctx.chapter_titles_transcript_fallback = True
     stats = ProviderChapterTitlesStage().process(None, city, [ep], ctx)
 
     assert stats.ran == 1
@@ -212,4 +220,86 @@ def test_stage_reopens_for_transcript_backfill_and_upgrades_fallback(tmp_path, m
     assert ep.provider_chapter_titles["transcript_key"] == tx_key
     assert ep.provider_chapter_titles["titles"][ids[1]]["short"] == "Shelter cat euthanasia spike"
     assert ep.provider_chapter_titles["titles"][ids[1]]["match"] == "transcript"
-    assert not episode_needs_chapter_titles(ep)
+    assert not episode_needs_chapter_titles(ep, transcript_fallback=True)
+
+
+def test_turning_the_tier_off_retires_a_pending_transcript_job(tmp_path, monkeypatch):
+    """A transcript job left pending when the flag goes off must not hold the episode forever."""
+    from citypods.stages import _chapter_title_rows, _chapter_titles_identity
+
+    storage = LocalStorage(tmp_path, "https://example.test")
+    agenda_key = "documents/src/ep-2/agenda.txt"
+    p = storage._path(agenda_key)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(b"1. Call to Order\n")
+    ep = Episode(
+        uid="ep-2",
+        guid="ep-2",
+        title="Meeting",
+        published=datetime(2026, 12, 1, tzinfo=UTC),
+        video_url="https://example.test/ep-2.mp4",
+        source_chapters=[
+            {"title": "Call to Order", "start": 0.0, "end": 60.0},
+            {"title": "Item 3C", "start": 60.0, "end": 180.0},
+        ],
+        links={"agenda_text_artifact_key": agenda_key},
+        transcript_key="transcripts/src/ep-2.vtt",
+        transcript_format="vtt",
+    )
+    chapters, ids = _chapter_title_rows(ep)
+    ep.provider_chapter_titles = {
+        **_chapter_titles_identity(ep, chapters, ids),
+        "locator_version": LOCATOR_VERSION,
+        "status": "pending",
+        "titles": {
+            ids[0]: {"short": "Call to Order", "standard": "Call to Order", "match": "item"},
+            ids[1]: {"short": "Item 3C", "standard": "Item 3C", "match": "absent"},
+        },
+        "abstained": [],
+        "failures": {},
+        "pending": [
+            {"recipe": "r-tx", "model": "zai/glm-5.3-flash", "ids": [ids[1]], "tier": "transcript"}
+        ],
+        "provider_fallbacks": [],
+    }
+    monkeypatch.setattr(
+        "citypods.provider_chapter_titles.chain_models", lambda: ("zai/glm-5.3-flash",)
+    )
+    cancelled = []
+    monkeypatch.setattr(
+        "citypods.stages._cancel_chapter_title_jobs",
+        lambda ctx, stats, entries: cancelled.extend(e["recipe"] for e in entries),
+    )
+
+    def no_dispatch(storage_arg, jobs):
+        raise AssertionError("tier off: nothing may be dispatched")
+
+    monkeypatch.setattr("citypods.compute.llm.dispatch_job_batch", no_dispatch)
+    ctx = StageContext(
+        ffmpeg="ffmpeg",
+        max_kbps=96,
+        dry_run=False,
+        storage=storage,
+        provider_chapter_titles_enabled=True,
+    )
+    city = SimpleNamespace(slug="test-city", full_artifact_episodes=100, max_episodes=100)
+    ProviderChapterTitlesStage().process(None, city, [ep], ctx)
+    state = ep.provider_chapter_titles
+    assert cancelled == ["r-tx"]
+    assert state["pending"] == [] and state["status"] == "completed"
+    assert "transcript_key" not in state
+
+
+def test_pack_transcript_jobs_bounds_characters_and_chapters():
+    from citypods.chapter_title_transcript import pack_transcript_jobs
+
+    chars = {"a": 50_000, "b": 20_000, "c": 5_000, "d": 5_000, "e": 90_000}
+    jobs = pack_transcript_jobs(list(chars), chars, max_chapters=10, max_chars=60_000)
+    # "b" does not fit beside "a"; "c" and "d" join "b"; the oversized "e" goes alone.
+    assert jobs == [["a"], ["b", "c", "d"], ["e"]]
+    small = {cid: 10 for cid in "abcde"}
+    assert pack_transcript_jobs(list(small), small, max_chapters=2) == [
+        ["a", "b"],
+        ["c", "d"],
+        ["e"],
+    ]
