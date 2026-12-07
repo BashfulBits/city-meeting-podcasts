@@ -120,6 +120,29 @@ def test_build_and_finalize_transcript_titles():
     assert failed2 == {"c0": ["position_only"]}
     assert "c0" in rejected
 
+    # A descriptive title with a number in neither the transcript nor the provider title fails
+    # grounding on its own (not only through the position-only check).
+    rejected3: dict[str, dict] = {}
+    accepted3, failed3 = finalize_transcript_titles(
+        {
+            "c0": {
+                "id": "c0",
+                "short_title": "Shelter cat euthanasia 2099",
+                "standard_title": "Animal shelter cat euthanasia report for 2099",
+            }
+        },
+        chapters=chapters,
+        excerpts=excerpts,
+        rows=[("c0", 0)],
+        model="zai/glm-5.3-flash",
+        route_id=None,
+        recipe=job.recipe_hash,
+        rejected=rejected3,
+    )
+    assert not accepted3
+    assert failed3["c0"] and "position_only" not in failed3["c0"]
+    assert "c0" in rejected3
+
 
 def test_stage_reopens_for_transcript_backfill_and_upgrades_fallback(tmp_path, monkeypatch):
     storage = LocalStorage(tmp_path, "https://example.test")
@@ -303,3 +326,80 @@ def test_pack_transcript_jobs_bounds_characters_and_chapters():
         ["c", "d"],
         ["e"],
     ]
+
+
+def test_a_new_transcript_advances_the_chain_instead_of_retrying(tmp_path, monkeypatch):
+    """Settled on transcript K0, then K1 arrives: a model K1 rejected is not asked again."""
+    from citypods.stages import _chapter_title_rows, _chapter_titles_identity
+
+    storage = LocalStorage(tmp_path, "https://example.test")
+    agenda_key = "documents/src/ep-3/agenda.txt"
+    tx_key = "transcripts/src/ep-3-k1.vtt"
+    for key, payload in ((agenda_key, b"1. Call to Order\n"), (tx_key, SAMPLE_VTT)):
+        p = storage._path(key)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(payload)
+    ep = Episode(
+        uid="ep-3",
+        guid="ep-3",
+        title="Meeting",
+        published=datetime(2026, 12, 1, tzinfo=UTC),
+        video_url="https://example.test/ep-3.mp4",
+        source_chapters=[
+            {"title": "Call to Order", "start": 0.0, "end": 60.0},
+            {"title": "Item 3C", "start": 60.0, "end": 180.0},
+        ],
+        links={"agenda_text_artifact_key": agenda_key},
+        transcript_key=tx_key,
+        transcript_format="vtt",
+    )
+    chapters, ids = _chapter_title_rows(ep)
+    ep.provider_chapter_titles = {
+        **_chapter_titles_identity(ep, chapters, ids),
+        "locator_version": LOCATOR_VERSION,
+        "status": "completed",
+        "transcript_key": "transcripts/src/ep-3-k0.vtt",  # settled on the older transcript
+        "titles": {
+            ids[0]: {"short": "Call to Order", "standard": "Call to Order", "match": "item"},
+            ids[1]: {"short": "Item 3C", "standard": "Item 3C", "match": "absent"},
+        },
+        "abstained": [],
+        "failures": {},
+        "pending": [],
+        "provider_fallbacks": [],
+    }
+    chain = ("zai/glm-5.3-flash", "minimaxai/minimax-m3.1-flash")
+    monkeypatch.setattr("citypods.provider_chapter_titles.chain_models", lambda: chain)
+    asked: list[str] = []
+
+    def reject_everything(storage_arg, jobs):
+        out = []
+        for job in jobs:
+            asked.append(job.inputs["llm_policy"].allowed_models[0])
+            answer = {"id": ids[1], "short_title": "Item 3C", "standard_title": "Item 3C"}
+            out.append(
+                JobResult(
+                    task=job.task,
+                    recipe_hash=job.recipe_hash,
+                    output=json.dumps({"chapters": [answer]}),
+                )
+            )
+        return out
+
+    monkeypatch.setattr("citypods.compute.llm.dispatch_job_batch", reject_everything)
+    ctx = StageContext(
+        ffmpeg="ffmpeg",
+        max_kbps=96,
+        dry_run=False,
+        storage=storage,
+        provider_chapter_titles_enabled=True,
+        chapter_titles_transcript_fallback=True,
+    )
+    city = SimpleNamespace(slug="test-city", full_artifact_episodes=100, max_episodes=100)
+    for _ in range(3):
+        ProviderChapterTitlesStage().process(None, city, [ep], ctx)
+    # Each model is asked once for K1; then the tier settles on K1 and stops.
+    assert asked == list(chain)
+    state = ep.provider_chapter_titles
+    assert state["transcript_key"] == tx_key and state["status"] == "completed"
+    assert not episode_needs_chapter_titles(ep, transcript_fallback=True)

@@ -10668,8 +10668,13 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                         stats.defer("transcript-key-present-but-unreadable", sample=uid)
                         continue
                 else:
-                    if state.get("transcript_key") not in {None, ep.transcript_key}:
+                    # Failures belong to the transcript they were made against. ``transcript_key``
+                    # is only the key the tier last *settled* on, so comparing with it would wipe
+                    # a new transcript's failures on every pass until it settles, and the chain
+                    # would retry its first model forever instead of advancing.
+                    if state.get("transcript_failures_key") != ep.transcript_key:
                         state["transcript_failures"] = {}
+                        state["transcript_failures_key"] = ep.transcript_key
                     excerpts = chapter_transcript_windows(
                         chapters, tx_bytes, ep.transcript_format or "vtt"
                     )

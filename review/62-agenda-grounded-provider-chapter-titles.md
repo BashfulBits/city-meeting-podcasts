@@ -2238,7 +2238,8 @@ Center briefing, minutes approval, PUC docket 49125).
 - **Trigger.** Only chapters the agenda chain finished as provider fallbacks (every model failed)
   or position-only titles, with transcript segments starting in `[start, next chapter start)`.
   Same model chain as the agenda tier; its own `transcript_failures`, so agenda failures do not
-  use up the transcript tier.
+  use up the transcript tier. They are kept per transcript (`transcript_failures_key`), so a
+  replaced transcript starts the chain again once and then advances through it.
 - **Size.** Each section is capped at 60,000 characters (head and tail kept); a job packs chapters
   up to 60,000 transcript characters (`pack_transcript_jobs`), so one long section goes alone.
   Transcript jobs are never bundled across meetings.
