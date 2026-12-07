@@ -2188,7 +2188,7 @@ study of the fallbacks that had a window and still failed (757 before this chang
 60 of the 2,811 agenda artifacts hold raw PDF syntax ("5 0 obj ... stream"), not extracted
 text: an `AgendaTextStage` defect, separate from this lane.
 
-### 14.30 Transcript-window fallback design (2026-12-05, L2)
+### 14.30 Transcript-window fallback design (2026-12-05, Implemented)
 
 Design for rescuing chapters that remain untitled (in `provider_fallbacks` or `POSITION_ONLY`)
 after the agenda-grounded chain finishes.

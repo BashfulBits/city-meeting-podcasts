@@ -10139,15 +10139,64 @@ def _chapter_titles_current(state: Mapping[str, Any], identity: Mapping[str, Any
 
 
 def _chapter_title_next_model(
-    state: Mapping[str, Any], cid: str, chain: Sequence[str]
+    state: Mapping[str, Any], cid: str, chain: Sequence[str], *, failures_key: str = "failures"
 ) -> str | None:
     """The first model of the chain that has not yet failed this chapter (None: all have)."""
     tried = {
         attempt.get("model")
-        for attempt in (state.get("failures") or {}).get(cid) or []
+        for attempt in (state.get(failures_key) or {}).get(cid) or []
         if isinstance(attempt, Mapping)
     }
     return next((model for model in chain if model not in tried), None)
+
+
+def _has_transcript_fallback_candidates(state: Mapping[str, Any], ids: Sequence[str]) -> bool:
+    """Whether any chapter is a provider fallback or position-only title."""
+    from citypods.provider_chapter_titles import POSITION_ONLY, clean_title
+
+    titles = state.get("titles") or {}
+    fallbacks = set(state.get("provider_fallbacks") or ())
+    for cid in ids:
+        if cid in fallbacks:
+            return True
+        entry = titles.get(cid)
+        short = entry.get("short") if isinstance(entry, Mapping) else None
+        if isinstance(short, str) and POSITION_ONLY.match(clean_title(short)):
+            return True
+    return False
+
+
+def _transcript_fallback_open(
+    state: Mapping[str, Any],
+    ids: Sequence[str],
+    excerpts: Sequence[str],
+    chain: Sequence[str],
+) -> list[str]:
+    """Chapters whose agenda chain ended as fallback or position-only and have a transcript."""
+    from citypods.provider_chapter_titles import POSITION_ONLY, clean_title
+
+    titles = state.get("titles") or {}
+    abstained = set(state.get("abstained") or ())
+    out: list[str] = []
+    for cid, excerpt in zip(ids, excerpts, strict=True):
+        if not excerpt:
+            continue
+        entry = titles.get(cid)
+        short = entry.get("short") if isinstance(entry, Mapping) else None
+        is_pos_only = isinstance(short, str) and bool(POSITION_ONLY.match(clean_title(short)))
+        agenda_done = (
+            cid not in titles
+            and cid not in abstained
+            and _chapter_title_next_model(state, cid, chain) is None
+        )
+        if not (is_pos_only or agenda_done):
+            continue
+        if (
+            _chapter_title_next_model(state, cid, chain, failures_key="transcript_failures")
+            is not None
+        ):
+            out.append(cid)
+    return out
 
 
 def _chapter_title_entry_is_current(entry: Mapping[str, Any], chain: Sequence[str]) -> bool:
@@ -10199,7 +10248,15 @@ def episode_needs_chapter_titles(ep: Episode) -> bool:
     if not _chapter_titles_current(state, _chapter_titles_identity(ep, chapters, ids)):
         return True
     # A newer locator reopens what the old one left untitled (review/62 §14.29).
-    return state.get("status") != "completed" or state.get("locator_version") != LOCATOR_VERSION
+    if state.get("status") != "completed" or state.get("locator_version") != LOCATOR_VERSION:
+        return True
+    # ASR backfill may later populate transcript_key for a meeting with fallback / position-only
+    # chapters (review/62 §14.30): reopen only if it has eligible chapters.
+    return bool(
+        ep.transcript_key
+        and state.get("transcript_key") != ep.transcript_key
+        and _has_transcript_fallback_candidates(state, ids)
+    )
 
 
 def _is_chapter_title_model_failure(error: Exception) -> bool:
@@ -10415,6 +10472,11 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         chain,
         prefetch: _ChapterTitlesPrefetch | None = None,
     ) -> None:
+        from citypods.chapter_title_transcript import (
+            build_transcript_title_job,
+            chapter_transcript_windows,
+            finalize_transcript_titles,
+        )
         from citypods.compute.base import JobHandle, JobResult
         from citypods.compute.llm import dispatch_job_batch
         from citypods.compute.llm_deferred import look_up_deferred
@@ -10435,6 +10497,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         # for open chapters, grouped by each chapter's next model.
         prepared: list[tuple[Episode, dict, dict, Any, bool]] = []
         context: dict[int, tuple[str, list[dict], list[str]]] = {}
+        transcript_context: dict[int, tuple[list[str], str]] = {}
         pass1_held_episodes: set[int] = set()
         # Stored answers to bundled jobs (review/62 §14.21), applied in pass 3 without a dispatch.
         stored_bundles: list[tuple[Episode, dict, Any]] = []
@@ -10509,7 +10572,13 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 state["pending"] = pending
             held = {cid for entry in pending for cid in entry.get("ids") or ()}
             fresh = [cid for cid in _chapter_titles_open(state, ids, chain) if cid not in held]
-            if not resubmit and not fresh and not mine:
+            tx_pending = any(e.get("tier") == "transcript" for e in pending)
+            tx_backfill = bool(
+                ep.transcript_key
+                and state.get("transcript_key") != ep.transcript_key
+                and _has_transcript_fallback_candidates(state, ids)
+            )
+            if not resubmit and not fresh and not mine and not tx_pending and not tx_backfill:
                 ep.provider_chapter_titles = _settle_chapter_titles(state, ids, chain)
                 if in_flight:
                     work.defer("queued")
@@ -10554,33 +10623,110 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             agenda_text = raw.decode("utf-8", errors="replace")
             context[id(ep)] = (agenda_text, chapters, ids)
             index_of = {cid: index for index, cid in enumerate(ids)}
-            groups: list[tuple[str, list[str], str | None]] = [
-                (entry["model"], list(entry["ids"]), entry["recipe"]) for entry in resubmit
+            excerpts: list[str] | None = None
+            tx_hash = ""
+            tx_needed = bool(
+                ep.transcript_key
+                and (
+                    tx_pending
+                    or (
+                        state.get("transcript_key") != ep.transcript_key
+                        and (not _chapter_titles_open(state, ids, chain) or tx_backfill)
+                    )
+                )
+            )
+            if tx_needed:
+                tx_bytes = _read_storage_bytes(ctx.storage, ep.transcript_key)
+                if tx_bytes is None:
+                    if not resubmit and not fresh and not mine:
+                        work.defer("blocked")
+                        stats.defer("transcript-key-present-but-unreadable", sample=uid)
+                        continue
+                else:
+                    if state.get("transcript_key") not in {None, ep.transcript_key}:
+                        state["transcript_failures"] = {}
+                    excerpts = chapter_transcript_windows(
+                        chapters, tx_bytes, ep.transcript_format or "vtt"
+                    )
+                    tx_hash = hashlib.sha256(tx_bytes).hexdigest()
+                    transcript_context[id(ep)] = (excerpts, tx_hash)
+            tx_fresh = (
+                [
+                    cid
+                    for cid in _transcript_fallback_open(state, ids, excerpts, chain)
+                    if cid not in held
+                ]
+                if excerpts is not None
+                else []
+            )
+            if (
+                not resubmit
+                and not fresh
+                and not mine
+                and not tx_fresh
+                and excerpts is not None
+                and not in_flight
+            ):
+                ep.provider_chapter_titles = _settle_chapter_titles(
+                    state, ids, chain, transcript_key=ep.transcript_key
+                )
+                work.consumed()
+                stats.ran += 1
+                continue
+            groups: list[tuple[str, list[str], str | None, str | None]] = [
+                (entry["model"], list(entry["ids"]), entry["recipe"], entry.get("tier"))
+                for entry in resubmit
             ]
             by_model: dict[str, list[str]] = {}
             for cid in fresh:
                 by_model.setdefault(_chapter_title_next_model(state, cid, chain), []).append(cid)
             for model, cids in by_model.items():
                 groups += [
-                    (model, cids[i : i + CHAPTERS_PER_JOB], None)
+                    (model, cids[i : i + CHAPTERS_PER_JOB], None, None)
+                    for i in range(0, len(cids), CHAPTERS_PER_JOB)
+                ]
+            tx_by_model: dict[str, list[str]] = {}
+            for cid in tx_fresh:
+                tx_model = _chapter_title_next_model(
+                    state, cid, chain, failures_key="transcript_failures"
+                )
+                if tx_model is not None:
+                    tx_by_model.setdefault(tx_model, []).append(cid)
+            for model, cids in tx_by_model.items():
+                groups += [
+                    (model, cids[i : i + CHAPTERS_PER_JOB], None, "transcript")
                     for i in range(0, len(cids), CHAPTERS_PER_JOB)
                 ]
             held_back: str | None = None
-            for model, cids, stored_recipe in groups:
+            for model, cids, stored_recipe, tier in groups:
                 rows = [(cid, index_of[cid]) for cid in cids if cid in index_of]
                 if not rows:
                     continue
                 try:
-                    job = build_title_job(
-                        episode_uid=uid,
-                        body=ep.body or "",
-                        published=ep.published.isoformat(),
-                        agenda_text=agenda_text,
-                        agenda_source_hash=source_hash,
-                        chapters=chapters,
-                        rows=rows,
-                        model=model,
-                    )
+                    if tier == "transcript":
+                        if excerpts is None:
+                            continue
+                        job = build_transcript_title_job(
+                            episode_uid=uid,
+                            body=ep.body or "",
+                            published=ep.published.isoformat(),
+                            transcript_source_hash=tx_hash,
+                            chapters=chapters,
+                            excerpts=excerpts,
+                            rows=rows,
+                            model=model,
+                        )
+                    else:
+                        job = build_title_job(
+                            episode_uid=uid,
+                            body=ep.body or "",
+                            published=ep.published.isoformat(),
+                            agenda_text=agenda_text,
+                            agenda_source_hash=source_hash,
+                            chapters=chapters,
+                            rows=rows,
+                            model=model,
+                        )
                 except Exception as exc:  # noqa: BLE001 -- one bad episode must not stop the pass
                     work.defer("errored")
                     stats.errors.append(f"{uid}: chapter titles: {exc}")
@@ -10605,7 +10751,13 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 if is_new and ctx.chapter_titles_dispatch_capped():
                     held_back = held_back or "ingress_limited"
                     continue
-                group = {"recipe": job.recipe_hash, "model": model, "ids": [c for c, _ in rows]}
+                group: dict[str, Any] = {
+                    "recipe": job.recipe_hash,
+                    "model": model,
+                    "ids": [c for c, _ in rows],
+                }
+                if tier:
+                    group["tier"] = tier
                 prepared.append((ep, state, group, work.bind(job), is_new))
             if held_back is not None:
                 pass1_held_episodes.add(id(ep))
@@ -10637,12 +10789,12 @@ class ProviderChapterTitlesStage(LLMProducerStage):
         # Preserve newest-first priority across models when bundles pack by model before admission.
         if ctx.chapter_titles_bundle_meetings and len(units) > 1:
             prep_order = {
-                (id(ep), group["model"], tuple(group["ids"])): idx
+                (id(ep), group["model"], tuple(group["ids"]), group.get("tier")): idx
                 for idx, (ep, _state, group, _job, _is_new) in enumerate(prepared)
             }
             units.sort(
                 key=lambda u: min(
-                    prep_order[(id(ep), group["model"], tuple(group["ids"]))]
+                    prep_order[(id(ep), group["model"], tuple(group["ids"]), group.get("tier"))]
                     for ep, _state, group, _job, _is_new in u[0]
                 )
             )
@@ -10736,22 +10888,38 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             index_of = {cid: index for index, cid in enumerate(ids)}
             rows = [(cid, index_of[cid]) for cid in group["ids"] if cid in index_of]
             rejected: dict[str, dict] = {}
+            is_tx_tier = group.get("tier") == "transcript"
             if failure is None:
-                accepted, abstained, failed = finalize_titles(
-                    answers,
-                    agenda_text=agenda_text,
-                    chapters=chapters,
-                    rows=rows,
-                    model=model,
-                    route_id=getattr(result, "route_id", None),
-                    recipe=group["recipe"],
-                    rejected=rejected,
-                )
+                if is_tx_tier:
+                    excerpts = transcript_context[id(ep)][0]
+                    accepted, failed = finalize_transcript_titles(
+                        answers,
+                        chapters=chapters,
+                        excerpts=excerpts,
+                        rows=rows,
+                        model=model,
+                        route_id=getattr(result, "route_id", None),
+                        recipe=group["recipe"],
+                        rejected=rejected,
+                    )
+                    abstained = []
+                else:
+                    accepted, abstained, failed = finalize_titles(
+                        answers,
+                        agenda_text=agenda_text,
+                        chapters=chapters,
+                        rows=rows,
+                        model=model,
+                        route_id=getattr(result, "route_id", None),
+                        recipe=group["recipe"],
+                        rejected=rejected,
+                    )
             else:
                 accepted, abstained, failed = {}, [], {cid: failure for cid, _ in rows}
             state.setdefault("titles", {}).update(accepted)
-            state["abstained"] = sorted({*(state.get("abstained") or ()), *abstained})
-            failures = state.setdefault("failures", {})
+            if not is_tx_tier:
+                state["abstained"] = sorted({*(state.get("abstained") or ()), *abstained})
+            failures = state.setdefault("transcript_failures" if is_tx_tier else "failures", {})
             for cid, reasons in failed.items():
                 attempt: dict[str, Any] = {"model": model, "reasons": reasons}
                 if cid in rejected:
@@ -10764,7 +10932,19 @@ class ProviderChapterTitlesStage(LLMProducerStage):
 
         for ep in touched.values():
             _agenda, _chapters, ids = context[id(ep)]
-            state = _settle_chapter_titles(ep.provider_chapter_titles, ids, chain)
+            cur_state = ep.provider_chapter_titles
+            settled_tx_key: str | None = None
+            if (
+                ep.transcript_key
+                and id(ep) in transcript_context
+                and not cur_state.get("pending")
+                and not _chapter_titles_open(cur_state, ids, chain)
+                and not _transcript_fallback_open(
+                    cur_state, ids, transcript_context[id(ep)][0], chain
+                )
+            ):
+                settled_tx_key = ep.transcript_key
+            state = _settle_chapter_titles(cur_state, ids, chain, transcript_key=settled_tx_key)
             ep.provider_chapter_titles = state
             work = ctx.llm_work.item("chapter-titles", ep.uid or ep.guid, producer=self.name)
             if state["status"] == "completed":
@@ -10797,7 +10977,7 @@ def _bundle_chapter_title_units(
     units: list[tuple[list, Any]] = []
     by_model: dict[str, list] = {}
     for item in prepared:
-        if item[4]:
+        if item[4] and item[2].get("tier") != "transcript":
             by_model.setdefault(item[2]["model"], []).append(item)
         else:
             units.append(([item], item[3]))
@@ -10875,7 +11055,13 @@ def _cancel_chapter_title_jobs(ctx, stats, entries: list[dict]) -> None:
     _cancel_chapter_fallbacks(ctx, stats, [e for e in entries if not e.get("bundle")])
 
 
-def _settle_chapter_titles(state: Mapping[str, Any], ids: Sequence[str], chain) -> dict:
+def _settle_chapter_titles(
+    state: Mapping[str, Any],
+    ids: Sequence[str],
+    chain,
+    *,
+    transcript_key: str | None = None,
+) -> dict:
     """Mark the state completed once no job is pending and no chapter has a model left to try.
 
     ``provider_fallbacks`` lists the chapters every model failed: they keep the provider title.
@@ -10885,6 +11071,8 @@ def _settle_chapter_titles(state: Mapping[str, Any], ids: Sequence[str], chain) 
     abstained = set(out.get("abstained") or ())
     done = not out.get("pending") and not _chapter_titles_open(out, ids, chain)
     out["status"] = "completed" if done else "pending"
+    if transcript_key is not None and done:
+        out["transcript_key"] = transcript_key
     out["provider_fallbacks"] = [
         cid
         for cid in ids
