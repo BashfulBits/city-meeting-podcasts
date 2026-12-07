@@ -843,3 +843,32 @@ def test_sync_audit_catches_id3_json_and_toc_drift(tmp_path):
     ep.audio_key = "granicus/testville/ep-1-spec2.m4a"
     assert ec.audit_episode_sync(ep, good_mp3) == []
     assert check_embedded_chapters_sync("testville", [ep], storage=storage) == []
+
+
+def test_run_stages_admits_a_current_m4a_for_its_mp3():
+    """A clean audio marker must not keep a finished episode from the MP3 step (step (e))."""
+    from citypods.stages import StageContext, StageStats, _mark_stage_complete, run_stages
+
+    class _Audio:
+        name = "audio"
+        version = "test"
+
+        def __init__(self):
+            self.seen: list[str] = []
+
+        def process(self, provider, city, episodes, ctx):
+            self.seen.extend(ep.uid for ep in episodes)
+            return StageStats(self.name)
+
+    city, stage = _city(), _Audio()
+    ep = _finish(_episode())
+    _mark_stage_complete(stage, [ep], city, StageStats("audio"))
+
+    off = StageContext(storage=None, ffmpeg=None, max_kbps=96, dry_run=False)
+    run_stages(None, city, [ep], [stage], off, quiet=True)
+    assert stage.seen == []  # flag off: the completed M4A marker keeps it clean
+
+    on = StageContext(storage=None, ffmpeg=None, max_kbps=96, dry_run=False)
+    on.embedded_chapter_overlays_enabled = True
+    run_stages(None, city, [ep], [stage], on, quiet=True)
+    assert stage.seen == [ep.uid]
