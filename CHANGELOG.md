@@ -15,6 +15,16 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Transcript-window chapter title fallback (GH#2859, review/62 §14.30):** Added
+  `citypods/chapter_title_transcript.py` and wired it into `ProviderChapterTitlesStage` and
+  `embedded_chapters.title_gate` (`TITLE_SOURCE_TRANSCRIPT = "transcript"`) so chapters left in
+  `provider_fallbacks` or `POSITION_ONLY` are titled from their full `[start, end)` transcript
+  section, with automatic reopen when ASR backfill populates `transcript_key`. Behind
+  `provider_chapter_titles_transcript_fallback_enabled` (default false) until the review/62 §14.30
+  eval; jobs pack up to 60,000 transcript characters, and turning the flag off retires pending
+  transcript jobs. The `/admin/status` embedded-chapters note now says provider-title fallbacks
+  are encoded and counted.
+
 - **Chaptered MP3 backfill never reached already-hosted episodes (GH#2859, review/62 §13.5
   step (e)):** `run_stages` re-checked audio dirtiness without `embedded_chapters_enabled`, so an
   episode whose M4A was already current counted as clean and skipped the MP3 step. Only episodes
