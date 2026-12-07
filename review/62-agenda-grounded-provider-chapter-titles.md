@@ -2192,7 +2192,7 @@ study of the fallbacks that had a window and still failed (757 before this chang
 60 of the 2,811 agenda artifacts hold raw PDF syntax ("5 0 obj ... stream"), not extracted
 text: an `AgendaTextStage` defect, separate from this lane.
 
-### 14.30 Transcript-window fallback design (2026-12-05, L2)
+### 14.30 Transcript-window fallback design (2026-12-05, L2; built default off 2026-12-06)
 
 Design for rescuing chapters that remain untitled (in `provider_fallbacks` or `POSITION_ONLY`)
 after the agenda-grounded chain finishes.
@@ -2231,5 +2231,31 @@ Center briefing, minutes approval, PUC docket 49125).
    `position_only`, `provider_fallback`, `abstained`, `invalid_short`), `fallback_share` (the last
    three) and `position_only_share` over finished episodes. A `transcript` source is added with the
    transcript-window tier itself; until then every LLM title is agenda-grounded.
+
+**Built default off (2026-12-06, GH#2859).** `citypods/chapter_title_transcript.py` plus the
+`ProviderChapterTitlesStage` tier, behind `provider_chapter_titles_transcript_fallback_enabled`
+(false). Decisions made in the code, for review:
+- **Trigger.** Only chapters the agenda chain finished as provider fallbacks (every model failed)
+  or position-only titles, with transcript segments starting in `[start, next chapter start)`.
+  Same model chain as the agenda tier; its own `transcript_failures`, so agenda failures do not
+  use up the transcript tier. They are kept per transcript (`transcript_failures_key`), so a
+  replaced transcript starts the chain again once and then advances through it.
+- **Size.** Each section is capped at 60,000 characters (head and tail kept); a job packs chapters
+  up to 60,000 transcript characters (`pack_transcript_jobs`), so one long section goes alone.
+  Transcript jobs are never bundled across meetings.
+- **Checks.** `window_failures` against the transcript section (names and numbers must appear in
+  it, or in the provider title), plus a `POSITION_ONLY` rejection. Accepted titles carry
+  `match: "transcript"` and `prompt_version: transcript-v1`; `/admin/status` counts them as
+  `transcript`.
+- **Reopen.** The lane records the `transcript_key` it settled against; a new or changed transcript
+  for a meeting that still has a fallback or position-only chapter reopens it once, only while the
+  flag is on. The encode gate has no reopen of its own: it holds the meeting once the lane writes
+  the pending transcript job (`pending:in-flight`), so with the flag off nothing is held.
+- **Off.** No transcript is read and nothing reopens; a pending transcript job is cancelled and
+  dropped (like a job for a model that left the chain), so the meeting settles.
+
+**Before enabling:** the item 5 eval (about 30–50 chapters with transcripts from the 2,460-chapter
+pool: grounding against ASR errors, title quality, calls and tokens per chapter), recorded here.
+Enabling is its own config change; turning it on reopens the eligible finished meetings once.
 
 

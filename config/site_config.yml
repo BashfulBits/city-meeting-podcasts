@@ -35,6 +35,12 @@ provider_chapter_titles_enabled: true
 # single-meeting deferred records after the over-dispatch burst of 2026-12-02, and a bundled job is
 # about a quarter of the ingress cost of one job per meeting.
 provider_chapter_titles_bundle_meetings: true
+# review/62 §14.30 (GH#2859): a transcript-window tier for chapters the agenda chain left as provider
+# fallbacks or position-only titles, from the chapter's full [start, next start) transcript section.
+# Off until the §14.30 item 5 eval passes. Turning it on reopens every finished meeting with a
+# transcript and such a chapter once (one extra title job per ~60k transcript characters); turning
+# it off retires its pending jobs, so no meeting waits on it.
+provider_chapter_titles_transcript_fallback_enabled: false
 # review/62 §13.5 (GH#2859): the one chapter renderer. When true, the audio lane transcodes each
 # episode whose title lane has FINISHED to an MP3 with ID3 chapters (C4 layout); a chapter every
 # model failed uses its provider title, title-cased and cut to 45 chars (review/62 §14.19).

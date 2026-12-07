@@ -464,6 +464,7 @@ class SourcePipeline:
                     judge_audit_rows=self.ctx.judge_audit_rows,
                     tag_llm_enabled=bool(self.ctx.tag_backend),
                     embedded_chapters_enabled=self.ctx.embedded_chapter_overlays_enabled,
+                    chapter_titles_transcript_fallback=self.ctx.chapter_titles_transcript_fallback,
                 ):
                     result.append((uid, f"{stage.name}_incomplete"))
         return result
@@ -2171,7 +2172,11 @@ def _run_enrich_global_queue(
 
         for state in prepared.values():
             state["candidate_episodes"] = [
-                ep for ep in state["candidate_episodes"] if episode_needs_chapter_titles(ep)
+                ep
+                for ep in state["candidate_episodes"]
+                if episode_needs_chapter_titles(
+                    ep, transcript_fallback=ctx.chapter_titles_transcript_fallback
+                )
             ]
     elif ctx.lane == "chapter":
         from citypods.stages import (
@@ -3672,6 +3677,9 @@ def _build_impl(
             site_config.get("reference_chapter_overlays_enabled", False)
         ),
         provider_chapter_titles_enabled=provider_chapter_titles_enabled,
+        chapter_titles_transcript_fallback=bool(
+            site_config.get("provider_chapter_titles_transcript_fallback_enabled", False)
+        ),
         chapter_titles_bundle_meetings=bool(
             site_config.get("provider_chapter_titles_bundle_meetings", False)
         ),

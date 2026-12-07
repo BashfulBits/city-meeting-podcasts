@@ -597,6 +597,32 @@ def test_status_counts_title_shares_with_no_finished_episodes():
     }
 
 
+def test_title_gate_records_transcript_source_and_waits_for_the_lane():
+    ep = _episode("tx-1")
+    _chapters, ids = _chapter_title_rows(ep)
+    _finish(ep, ["Call to Order", "Animal Shelter Cat Euthanasia", "Adjournment"])
+    ep.provider_chapter_titles["titles"][ids[1]]["match"] = "transcript"
+    gate = ec.title_gate(ep)
+    assert gate.eligible
+    assert gate.sources[ids[1]] == ec.TITLE_SOURCE_TRANSCRIPT
+    counts = ec.status_counts([ep])
+    assert counts["chapter_titles"]["by_source"] == {
+        ec.TITLE_SOURCE_LLM: 2,
+        ec.TITLE_SOURCE_TRANSCRIPT: 1,
+    }
+    assert counts["chapter_titles"]["fallback_share"] == 0.0
+
+    # A new transcript alone does not hold the gate (the tier may be off); the lane reopens the
+    # meeting by writing a pending transcript job, which the gate already waits for.
+    ep2 = _episode("tx-2")
+    _chapters2, ids2 = _chapter_title_rows(ep2)
+    _finish(ep2, ["Call to Order", None, "Adjournment"], provider_fallbacks=[ids2[1]])
+    ep2.transcript_key = "transcripts/tx-2.vtt"
+    assert ec.title_gate(ep2).eligible
+    ep2.provider_chapter_titles["status"] = "pending"
+    assert ec.title_gate(ep2) == ec.TitleGate(ec.GATE_PENDING, "in-flight")
+
+
 # ---------------------------------------------------------------------------------------------
 # Real ffmpeg: the transcode and the tag survive a probe
 # ---------------------------------------------------------------------------------------------

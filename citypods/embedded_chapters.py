@@ -66,9 +66,11 @@ GATE_NO_AGENDA = "no_agenda"
 GATE_NOT_APPLICABLE = "not_applicable"
 
 # Where a finished episode's short title for one chapter came from (review/62 §14.30 item 6).
-# ``llm``: an LLM title that names the subject; ``position_only``: an LLM title that only names a
-# position ("Item 65"); the other three serve the clipped provider title (``fallback_short_title``).
+# ``llm``: an agenda-grounded LLM title; ``transcript``: a transcript-grounded LLM title;
+# ``position_only``: an LLM title that only names a position ("Item 65"); the other three serve
+# the clipped provider title (``fallback_short_title``).
 TITLE_SOURCE_LLM = "llm"
+TITLE_SOURCE_TRANSCRIPT = "transcript"
 TITLE_SOURCE_POSITION_ONLY = "position_only"
 TITLE_SOURCE_PROVIDER_FALLBACK = "provider_fallback"
 TITLE_SOURCE_ABSTAINED = "abstained"
@@ -175,6 +177,8 @@ def title_gate(ep: Any) -> TitleGate:
                 sources[cid] = TITLE_SOURCE_INVALID_SHORT
         elif POSITION_ONLY.match(clean_title(short)):
             sources[cid] = TITLE_SOURCE_POSITION_ONLY
+        elif (stored_titles.get(cid) or {}).get("match") == "transcript":
+            sources[cid] = TITLE_SOURCE_TRANSCRIPT
         else:
             sources[cid] = TITLE_SOURCE_LLM
         titles[cid] = short
