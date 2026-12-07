@@ -982,6 +982,10 @@ with orphan GC and the sync audit; (f) enable serving.
 so feeds keep the M4A. Before raising the cap or starting step (f): check the first MP3s in a
 throwaway feed in Overcast, Apple Podcasts and Pocket Casts (C4 chapters, `sq3` art), confirm the
 sync audit is clean, and watch `/admin/status` (`on_mp3`, `chapter_titles` shares).
+First run (2026-12-06, audio run 47671972526): 1 MP3, because `run_stages` re-checked audio
+dirtiness without `embedded_chapters_enabled` and skipped every episode whose M4A was already
+current; fixed in the following PR. Finished episodes in sources whose audio never downloaded
+(e.g. Arlington Tomorrow Foundation, `truncated-backoff`) defer as `embedded-no-hosted-m4a`.
 
 **Slide fill (amends §13.3 item 6).** The square canvas is filled from the slide's own edges, not a
 fixed background: sample the top and bottom rows separately, and when each is close to one colour,

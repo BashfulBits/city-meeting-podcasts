@@ -12144,6 +12144,10 @@ def run_stages(
                 judging_config=ctx.judging_config,
                 judge_audit_rows=ctx.judge_audit_rows,
                 tag_llm_enabled=bool(ctx.tag_backend),
+                # review/62 §13.5 step (e): without this an episode whose M4A is already current
+                # is "clean" here and never reaches the MP3 step, so only episodes that needed
+                # M4A work this run would ever get a chaptered MP3.
+                embedded_chapters_enabled=ctx.embedded_chapter_overlays_enabled,
             )
         ]
         clean = len(episodes) - len(dirty)
