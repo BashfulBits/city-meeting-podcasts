@@ -494,7 +494,8 @@ def reconcile_cross_feed_episodes(
     complete archive as suppressed copies carrying the canonical UID; the public projection
     contains only recordings not already represented by a canonical feed.  An unmatched
     recording that was assigned a canonical episode's UID is rekeyed, so it cannot overwrite
-    that observation in the record store (GH#3054).
+    that observation in the record store (GH#3054).  A rekey made here is not in that run's
+    dirty-UID set; ``rekey_claimed_aggregate_uids`` applies it before planning from the next run.
     """
     by_guid: dict[str, Episode] = {}
     canonical_uids: set[str] = set()

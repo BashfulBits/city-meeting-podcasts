@@ -40,6 +40,16 @@ from citypods.state import resolve_state_dir
 from citypods.storage import make_storage
 
 
+def _is_missing(storage, key: str) -> bool:
+    """True unless storage confirms the object. A failed check counts as missing, so one bad key
+    cannot abort the scan and a possible loss is still reported."""
+    try:
+        return not storage.exists(key)
+    except Exception as exc:  # noqa: BLE001 — fail toward alerting
+        print(f"::warning title=Reclaim watchdog::existence check failed for {key}: {exc}")
+        return True
+
+
 def find_resurrections(
     state_dir: Path, *, storage=None, now: datetime | None = None
 ) -> list[reclaim_log.DeletionEntry]:
@@ -53,7 +63,7 @@ def find_resurrections(
     return [
         recoverable[k]
         for k in referenced
-        if k in recoverable and (storage is None or not storage.exists(k))
+        if k in recoverable and (storage is None or _is_missing(storage, k))
     ]
 
 

@@ -258,7 +258,9 @@ def test_watchdog_flags_a_re_referenced_reaped_key(tmp_path):
     assert key in body and "restore before" in body.lower()
 
 
-@pytest.mark.parametrize("present, flagged", [(True, False), (False, True)])
+@pytest.mark.parametrize(
+    "present, flagged", [(True, False), (False, True), (OSError("unreachable"), True)]
+)
 def test_watchdog_flags_only_keys_missing_from_storage(tmp_path, present, flagged):
     # GH#3054: a key re-materialized after its delete has nothing to restore.
     now = datetime(2026, 6, 1, tzinfo=UTC)
@@ -273,6 +275,8 @@ def test_watchdog_flags_only_keys_missing_from_storage(tmp_path, present, flagge
 
     class _Storage:
         def exists(self, _key):
+            if isinstance(present, Exception):
+                raise present
             return present
 
     hits = check_reclaim_resurrection.find_resurrections(tmp_path, storage=_Storage(), now=now)
