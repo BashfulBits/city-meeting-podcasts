@@ -6,6 +6,6 @@
     "test": "node --test"
   },
   "devDependencies": {
-    "wrangler": "4.169.1"
+    "wrangler": "4.171.1"
   }
 }
