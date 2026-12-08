@@ -291,7 +291,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CITY_REQUEST_STATUS_WEBHOOK_URL: ${{ secrets.CITY_REQUEST_STATUS_WEBHOOK_URL }}
         run: |
-          # r12-commands.yml records the city-scoped approval beside the exact evidence marker.
+          # The /r12 command (commands.yml) records the city-scoped approval beside that marker.
           # This step intentionally operates only on files extracted from those markers, never on
           # an LLM re-run or a hand-parsed Markdown diff.
           python scripts/r12_collect_approved.py --repository "${{ github.repository }}" --out r12-batch

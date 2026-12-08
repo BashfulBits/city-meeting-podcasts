@@ -268,6 +268,16 @@ Use one of these instead:
 - **The web UI filter**: select `Status` → `Failure` on the runs page. The filter applies to the
   current view only; it is not a saved default.
 
+Since 2026-12-08 every comment command shares one workflow (`commands.yml`, "Issue commands"), so
+one comment is one run instead of five. Deleting the retired workflow files does not delete
+their runs: GitHub keeps a workflow in the sidebar while any run of it still exists, so the old
+entries stay listed until their runs are gone. Prune one with `gh run delete` (permanent):
+
+```bash
+gh run list --workflow stale-commands.yml --limit 1000 --json databaseId \
+  --jq '.[].databaseId' | xargs -n1 gh run delete
+```
+
 A `startup_failure` is a run GitHub refused to start: zero jobs, and a log page with no steps to
 read. Before treating one as breakage, check whether its trigger is still allowed --
 `pull_request_target`, for example, is blocked by default in public repositories since 2026-12-02,

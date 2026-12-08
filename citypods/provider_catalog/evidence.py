@@ -1567,6 +1567,13 @@ def validate_discovery_retry_receipt(envelope, *, repository, now):
     return payload
 
 
+# `/apply` -- and the discovery-retry receipt it retains -- lives in the consolidated
+# issue-command workflow. A receipt is authenticated against `issue_comment` runs of
+# exactly this file: no other workflow's run can have produced one.
+COMMANDS_WORKFLOW = "commands.yml"
+COMMANDS_WORKFLOW_PATH = ".github/workflows/commands.yml"
+
+
 def discover_discovery_retry_receipts(
     *, repository, now, api=_gh_json, download=_gh_download, ancestor=_main_ancestor
 ):
@@ -1577,10 +1584,10 @@ def discover_discovery_retry_receipts(
         raise ValueError("invalid repository identity")
     prefix = f"repos/{repository}"
     repo = api(prefix)
-    workflow = api(f"{prefix}/actions/workflows/provider-catalog-commands.yml")
+    workflow = api(f"{prefix}/actions/workflows/{COMMANDS_WORKFLOW}")
     if (
         repo.get("full_name") != repository
-        or workflow.get("path") != ".github/workflows/provider-catalog-commands.yml"
+        or workflow.get("path") != COMMANDS_WORKFLOW_PATH
         or type(workflow.get("id")) is not int
         or workflow["id"] <= 0
     ):
@@ -1598,7 +1605,7 @@ def discover_discovery_retry_receipts(
                 "page": page,
             }
         )
-        result = api(f"{prefix}/actions/workflows/provider-catalog-commands.yml/runs?{query}")
+        result = api(f"{prefix}/actions/workflows/{COMMANDS_WORKFLOW}/runs?{query}")
         runs = result["workflow_runs"]
         if len(runs) < 100:
             exhausted = True
