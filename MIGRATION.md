@@ -98,3 +98,14 @@ configurations are removed, but alias feed stubs and pages preserve their URLs. 
 source record namespaces and audio pointers stay stable; no pipeline version is bumped.
 Broader selector coverage can admit historical recordings through normal bounded processing.
 See [coverage policy](review/tif-coverage-2026-10.md) for the census and exclusions.
+
+## Aggregate-only recordings on a dedicated meeting's UID (GH#3054)
+
+**What changed:** a city-wide aggregate feed's recording that no dedicated feed carries, but that
+was sequenced onto a dedicated meeting's uid, now gets a uid derived from that uid and its
+provider guid. Every other uid is unchanged.
+
+**Impact:** one known recording when this shipped (Austin all-boards, Swagit video 225628, City
+Council Proclamations, 2023-05-04). Its record had been overwritten by the dedicated meeting's
+observation, so it had no published item to move. No operator action is needed; it appears after
+an audio run next re-reads the full listing.

@@ -458,6 +458,30 @@ def attach_auxiliary_agenda_links(
         _fill_missing_links(episode.links, record.links)
 
 
+def _rekey_uid(episode: Episode) -> None:
+    episode.uid = hashlib.sha1(f"{episode.uid}|{episode.guid}".encode()).hexdigest()[:16]
+
+
+def rekey_claimed_aggregate_uids(episodes: list[Episode], persisted: dict) -> None:
+    """Rekey aggregate rows whose UID a stored observation already gives to another recording.
+
+    UIDs are sequenced within one feed's listing, so an aggregate view can assign a canonical
+    meeting's UID to a different same-day recording (GH#3054).  This must run before
+    ``merge_persisted``, or that recording inherits the other meeting's artifacts.  A GUID that
+    is itself a stored observation is left alone: reconciliation replaces it by GUID.
+    """
+    claimed = {
+        uid: rec.get("provider_guid")
+        for uid, rec in persisted.items()
+        if (rec.get("integrity") or {}).get("aggregate_suppressed")
+    }
+    observed = set(claimed.values())
+    for episode in episodes:
+        owner = claimed.get(episode.uid or "")
+        if owner and owner != episode.guid and episode.guid not in observed:
+            _rekey_uid(episode)
+
+
 def reconcile_cross_feed_episodes(
     canonical_sources: Iterable[Iterable[Episode]], aggregate: list[Episode]
 ) -> tuple[list[Episode], list[Episode], int]:
@@ -468,12 +492,17 @@ def reconcile_cross_feed_episodes(
     matching can collapse distinct same-day sessions.  Canonical episodes retain their
     existing UID and content-addressed identity.  Matched observations are retained in the
     complete archive as suppressed copies carrying the canonical UID; the public projection
-    contains only recordings not already represented by a canonical feed.
+    contains only recordings not already represented by a canonical feed.  An unmatched
+    recording that was assigned a canonical episode's UID is rekeyed, so it cannot overwrite
+    that observation in the record store (GH#3054).
     """
     by_guid: dict[str, Episode] = {}
+    canonical_uids: set[str] = set()
     for episodes in canonical_sources:
         for episode in episodes:
             by_guid.setdefault(episode.guid, episode)
+            if episode.uid:
+                canonical_uids.add(episode.uid)
 
     unique: list[Episode] = []
     complete: list[Episode] = []
@@ -481,6 +510,8 @@ def reconcile_cross_feed_episodes(
     for episode in aggregate:
         existing = by_guid.get(episode.guid)
         if existing is None:
+            if episode.uid in canonical_uids:
+                _rekey_uid(episode)
             unique.append(episode)
             complete.append(episode)
             continue

@@ -36,6 +36,7 @@ from citypods.records import (
     prune_archive,
     reconcile_cross_feed_episodes,
     record_to_episode,
+    rekey_claimed_aggregate_uids,
     save_calendar_records,
     save_records,
     shard_assignment,
@@ -180,6 +181,47 @@ def test_cross_feed_reconciliation_does_not_use_uid_when_guid_differs():
     assert reconciled == 0
     assert kept == [aggregate]
     assert complete == [aggregate]
+
+
+def test_aggregate_recording_never_shares_a_canonical_meetings_uid():
+    # GH#3054: the aggregate lists a second same-day recording first, so per-listing sequencing
+    # hands it the canonical meeting's UID.
+    city = _city(provider="swagit")
+    canonical = _ep("225610")
+    assign_uids(city, [canonical])
+
+    def listing():
+        rows = [_ep("225628"), _ep("225610")]
+        assign_uids(city, rows)
+        assert rows[0].uid == canonical.uid
+        return rows
+
+    kept, complete, _ = reconcile_cross_feed_episodes([[canonical]], listing())
+    assert [ep.guid for ep in kept] == ["225628"]
+    assert len({ep.uid for ep in complete}) == 2
+    persisted = {ep.uid: episode_to_record(ep) for ep in complete}
+    assert persisted[canonical.uid]["provider_guid"] == "225610"
+
+    # Next run: the same UID is chosen before hydration, with no canonical feed needed.
+    rows = listing()
+    other_uid = rows[1].uid
+    rekey_claimed_aggregate_uids(rows, persisted)
+    assert [ep.uid for ep in rows] == [kept[0].uid, other_uid]
+
+
+def test_stored_observation_does_not_rekey_reordered_canonical_recordings():
+    persisted = {}
+    for uid, guid in (("u1", "a"), ("u2", "b")):
+        ep = _ep(guid)
+        ep.uid = uid
+        ep.integrity = {"aggregate_suppressed": True}
+        persisted[uid] = episode_to_record(ep)
+    first, second = _ep("b"), _ep("a")
+    first.uid, second.uid = "u1", "u2"
+
+    rekey_claimed_aggregate_uids([first, second], persisted)
+
+    assert (first.uid, second.uid) == ("u1", "u2")
 
 
 def test_cross_feed_reconciliation_does_not_match_guid_across_provider_sources():
