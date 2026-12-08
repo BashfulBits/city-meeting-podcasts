@@ -1,0 +1,72 @@
+name: Workflow health
+
+# One deduplicated signal for workflow runs that actually executed and failed.
+#
+# GitHub has no setting to hide `skipped` runs from the Actions list, and command workflows that
+# trigger on `issue_comment`/`workflow_run` and then skip their jobs create one such run per event:
+# 166 skipped against 5 real failures in the first four days of December 2026. A zero-job
+# `startup_failure` is equally misleading the other way -- red, no jobs, no log -- and 20 of them
+# came from one platform change (GitHub began blocking `pull_request_target` by default in public
+# repositories on 2026-12-02). Neither could be noticed by scanning the list.
+#
+# `scripts/workflow_health.py` reads the same API, drops every run that did not execute, groups
+# what is left by (workflow, outcome, failing step), and keeps exactly one issue: opened when
+# something executed and failed, refreshed daily, and closed when the window is clean.
+
+on:
+  schedule:
+    # 06:41 UTC: daily, and off the hour tick so it does not pile onto the 31 other schedules.
+    - cron: "41 6 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: How many days back to check.
+        required: false
+        default: "7"
+        type: string
+      dry_run:
+        description: Print the report without touching the issue.
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: workflow-health
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      # Full checkout: setup-gh-cli reads constraints/gh-cli.txt, and scripts/python_lanes.py
+      # reads a sparse-checkout path list as a constraint install, so keep it simple.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-gh-cli
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+      - name: Report executed failures
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          # Free-form inputs are read from env, never interpolated into shell text.
+          DAYS_INPUT: ${{ inputs.days }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+        run: |
+          set -o pipefail
+          days="${DAYS_INPUT:-7}"
+          args=(--repository "$REPOSITORY" --days "$days" --result workflow-health.json)
+          if [ "${DRY_RUN_INPUT:-false}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python scripts/workflow_health.py "${args[@]}"

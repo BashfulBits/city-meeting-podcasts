@@ -388,9 +388,10 @@ def test_automatic_removal_requires_successful_weekly_full_main_run(monkeypatch,
     ):
         changed = {**workflow_run, **change}
         event.write_text(json.dumps({"action": "completed", "workflow_run": changed}))
+        # A completion that does not authorize a write is a designed no-op, not a failure.
         assert (
             commands.main(["--event", str(event), "--automatic-retirements", "--out", str(output)])
-            == 1
+            == commands.EXIT_DEFERRED
         )
         assert "accepted" not in json.loads(output.read_text())
 
@@ -426,7 +427,10 @@ def test_automatic_limits_accept_scheduled_run_whose_name_is_the_run_name(monkey
     )
     workflow_run["path"] = ".github/workflows/other.yml"
     event.write_text(json.dumps({"action": "completed", "workflow_run": workflow_run}))
-    assert commands.main(["--event", str(event), "--automatic-limits", "--out", str(output)]) == 1
+    assert (
+        commands.main(["--event", str(event), "--automatic-limits", "--out", str(output)])
+        == commands.EXIT_DEFERRED
+    )
 
 
 def test_automatic_command_output_does_not_persist_trust_gate(monkeypatch, tmp_path):
@@ -439,7 +443,8 @@ def test_automatic_command_output_does_not_persist_trust_gate(monkeypatch, tmp_p
     event.write_text(json.dumps({"action": "completed", "workflow_run": {}}))
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
     assert (
-        commands.main(["--event", str(event), "--automatic-retirements", "--out", str(output)]) == 1
+        commands.main(["--event", str(event), "--automatic-retirements", "--out", str(output)])
+        == commands.EXIT_DEFERRED
     )
     result = json.loads(output.read_text())
     assert result["comment"] == "Preparing evidence-gated route removals."

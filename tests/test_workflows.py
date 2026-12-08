@@ -460,10 +460,14 @@ def test_heavy_workflow_is_isolated_from_pages(workflow, group):
 
 @pytest.mark.parametrize("workflow,_lane,job_name", HEAVY_WORKFLOWS)
 def test_heavy_workflow_treats_graceful_yield_as_success(workflow, _lane, job_name):
-    """The designed graceful yield is exit 0 (the shard stops starting new work after ``StopSignal``
-    fires, finishes in-flight work, then exits). A 143 (SIGTERM) after the stop signal is the
-    Actions hard cap landing mid-yield — still an expected yield, not a failure — and it never
-    touched the Pages deploy, which is a separate workflow."""
+    """A 143 (SIGTERM) is never a failed item, so neither shape of it goes red.
+
+    The designed yield exits 0 (the shard stops starting new work after ``StopSignal`` fires,
+    finishes in-flight work, then exits). A 143 *with* the stop marker is the Actions hard cap
+    landing mid-yield; a 143 *without* it is the runner being reclaimed. Per-item completion is
+    persisted either way, so both annotate and exit 0 -- a red run for a reclaim buries a real
+    failure, and none of this touches the Pages deploy, which is a separate workflow.
+    """
     _wf, job = _job(workflow, job_name)
     step = next(
         s
@@ -472,9 +476,15 @@ def test_heavy_workflow_treats_graceful_yield_as_success(workflow, _lane, job_na
         or "citypods compute run-internal-worker" in str(s.get("run", ""))
     )
     run = str(step.get("run", ""))
-    assert 'if [ "$code" -eq 143 ] &&' in run
+    assert 'if [ "$code" -eq 143 ]; then' in run
     assert 'grep -q "stop: newer build queued behind this run"' in run
     assert "yielded to newer run" in run
+    # A reclaim is only inferred when the worker logged no application error of its own; a
+    # traceback keeps the step red rather than being filed as infrastructure noise.
+    assert '! grep -q "Traceback (most recent call last)"' in run
+    assert "worker reclaimed" in run
+    # Only the fall-through exit may fail the step.
+    assert run.count('exit "$code"') == 1
 
 
 def test_no_combined_enrich_workflow():
@@ -2356,3 +2366,63 @@ def test_clear_terminal_failures_exposes_safe_tag_reset_on_main_only():
     assert step["env"]["RESET_TAG_EXHAUSTED_INPUT"] == "${{ inputs.reset_tag_exhausted }}"
     assert "--reset-tag-exhausted" in step["run"]
     assert '"$GIT_REF" != "refs/heads/main"' in step["run"]
+
+
+def test_no_workflow_uses_pull_request_target():
+    """GitHub blocks `pull_request_target` by default in public repositories (enforced 2026-12-02).
+
+    A workflow that uses it does not start: the run is a zero-job `startup_failure` with no log.
+    Every merged PR produced one of those for days before anyone connected it to the platform
+    change, and each looked exactly like a real breakage. The fix belongs in the trigger, so there
+    is deliberately no per-file allowance here -- a workflow that genuinely needs this event also
+    needs an explicit repository Actions policy, which is a maintainer decision, not a code one.
+    """
+    offenders = []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        # GitHub accepts a mapping, a scalar (`on: pull_request_target`) and a list
+        # (`on: [pull_request_target]`); all three mean the same trigger.
+        triggers = _on(yaml.safe_load(path.read_text()))
+        if isinstance(triggers, str):
+            triggers = {triggers: None}
+        elif isinstance(triggers, list):
+            triggers = dict.fromkeys(str(name) for name in triggers)
+        if isinstance(triggers, dict) and "pull_request_target" in triggers:
+            offenders.append(path.name)
+    assert not offenders, (
+        "pull_request_target cannot start in a public repository; use pull_request instead:\n"
+        + "\n".join(offenders)
+    )
+
+
+def test_workflow_health_reports_only_executed_failures_on_a_staggered_schedule():
+    wf, job = _job("workflow-health.yml", "health")
+    # Off the hour tick, and a minute no other scheduled workflow claims.
+    assert _on(wf)["schedule"] == [{"cron": "41 6 * * *"}]
+    assert set(_on(wf)) == {"schedule", "workflow_dispatch"}
+    assert job["permissions"] == {"contents": "read", "issues": "write", "actions": "read"}
+    step = next(s for s in job["steps"] if s.get("name") == "Report executed failures")
+    assert step["timeout-minutes"] == 10 and job["timeout-minutes"] == 15
+    # Free-form dispatch inputs are read from the environment, never interpolated into shell text.
+    assert "inputs." not in step["run"]
+    assert step["env"]["DAYS_INPUT"] == "${{ inputs.days }}"
+    assert step["env"]["DRY_RUN_INPUT"] == "${{ inputs.dry_run }}"
+    assert "scripts/workflow_health.py" in step["run"]
+
+
+def test_every_provider_catalog_job_maps_a_designed_deferral_to_a_warning():
+    """Exit 78 means "nothing published, nothing broken"; a caller that misses it stays red."""
+    cases = (
+        ("apply", "provider_catalog_commands.py", "/apply deferred"),
+        ("limits", "--automatic-limits", "Rate maintenance deferred"),
+        ("retirements", "--automatic-retirements", "Route removals deferred"),
+    )
+    for job_name, needle, marker in cases:
+        _wf, job = _job("provider-catalog-commands.yml", job_name)
+        run = str(job["steps"][_step_index(job, needle)]["run"])
+        assert 'if [ "$code" -eq 78 ]; then' in run, job_name
+        after = run.split('if [ "$code" -eq 78 ]; then')[1]
+        # 78 becomes a warning and a success ...
+        assert "exit 0" in after[:400], job_name
+        assert marker in run, job_name
+        # ... while anything else still fails the job.
+        assert 'exit "$code"' in after, job_name
