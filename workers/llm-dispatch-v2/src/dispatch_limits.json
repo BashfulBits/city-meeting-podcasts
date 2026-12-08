@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 65,
+    "routes_count": 64,
     "providers_count": 14,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
@@ -2813,55 +2813,6 @@
       "request_params": null,
       "reasoning_controls": null
     },
-    "kilo_baidu_ernie_5_5_flash_preview_free": {
-      "route_id": "kilo_baidu_ernie_5_5_flash_preview_free",
-      "stream_response": null,
-      "ai_gateway_max_attempts": null,
-      "model": "baidu/ernie-5.5-flash-preview",
-      "provider": "kilo",
-      "upstream_model": "baidu/ernie-5.5-flash-preview:free",
-      "input_context_limit": 1024000,
-      "output_context_limit": 921600,
-      "hard_input_ceiling": 957162,
-      "hard_input_ceiling_tolerance": null,
-      "response_timeout_seconds": 720,
-      "input_token_ratio": null,
-      "account_id": "primary",
-      "rpm": 1,
-      "rpd": null,
-      "tpd": null,
-      "tpm": null,
-      "concurrency": 1,
-      "request_start_margin_seconds": null,
-      "tpm_window_margin_seconds": null,
-      "free": true,
-      "input_per_token": null,
-      "output_per_token": null,
-      "pricing": null,
-      "reset_timezone": null,
-      "observed_on": null,
-      "observed_rpm": null,
-      "observed_burst": null,
-      "observed_input_ceiling": null,
-      "observed_recovery_seconds": null,
-      "retry_after_trustworthy": null,
-      "upstream_429_default": null,
-      "tier": null,
-      "api_shape": null,
-      "dispatch_mode": null,
-      "request_path": null,
-      "api_base": null,
-      "ai_gateway_slug": null,
-      "ai_gateway_chat_path": null,
-      "chat_path": null,
-      "yields_to": null,
-      "structured_output_method": "json_schema",
-      "structured_output_response_format": "json_schema",
-      "structured_output_include_schema_in_prompt": false,
-      "structured_output_schema_strip_keys": [],
-      "request_params": null,
-      "reasoning_controls": null
-    },
     "nvidia_mistralai_mistral_large_4_1t_a52b": {
       "route_id": "nvidia_mistralai_mistral_large_4_1t_a52b",
       "stream_response": null,
@@ -3707,12 +3658,11 @@
     "minimaxai/minimax-m3.1-flash": [
       "nvidia_minimaxai_minimax_m3_1_flash"
     ],
-    "baidu/ernie-5.5-flash-preview": [
-      "kilo_baidu_ernie_5_5_flash_preview_free",
-      "openrouter_baidu_ernie_5_5_flash_preview_free"
-    ],
     "mistralai/mistral-large-4-1t-a52b": [
       "nvidia_mistralai_mistral_large_4_1t_a52b"
+    ],
+    "baidu/ernie-5.5-flash-preview": [
+      "openrouter_baidu_ernie_5_5_flash_preview_free"
     ],
     "particle-ai/particle-1": [
       "openrouter_particle_ai_particle_1_free",
@@ -3838,10 +3788,9 @@
     "beatapi/minimax-m3.1-flash-free": "minimax/minimax-m3.1-flash",
     "minimaxai/minimax-m3.1-flash": "minimaxai/minimax-m3.1-flash",
     "nvidia/minimaxai/minimax-m3.1-flash": "minimaxai/minimax-m3.1-flash",
-    "baidu/ernie-5.5-flash-preview:free": "baidu/ernie-5.5-flash-preview",
-    "kilo/baidu/ernie-5.5-flash-preview:free": "baidu/ernie-5.5-flash-preview",
     "mistralai/mistral-large-4-1t-a52b": "mistralai/mistral-large-4-1t-a52b",
     "nvidia/mistralai/mistral-large-4-1t-a52b": "mistralai/mistral-large-4-1t-a52b",
+    "baidu/ernie-5.5-flash-preview:free": "baidu/ernie-5.5-flash-preview",
     "openrouter/baidu/ernie-5.5-flash-preview:free": "baidu/ernie-5.5-flash-preview",
     "particle-ai/particle-1:free": "particle-ai/particle-1",
     "openrouter/particle-ai/particle-1:free": "particle-ai/particle-1",
