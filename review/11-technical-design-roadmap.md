@@ -2705,3 +2705,21 @@ Implementation, retained evidence, accepted limitations and operational closeout
 packet reconstruction and additional models. Generated packets/reports and run-specific recovery
 helpers remain local/ignored. The implementation is not Shipped until PR #2541 merges; deployment
 and an observed production cycle remain to verify. No new bakeoff or judge-league gate is required.
+
+### Workflow failure signal and deferral classification — 2026-12-08
+
+Operational repair after the 2026-12-05 run list. In four days the repository recorded 20 zero-job
+`startup_failure` runs (GitHub began blocking `pull_request_target` in public repositories on
+2026-12-02, and every merged PR then failed to start), three red `/apply` runs that were designed
+deferrals rather than faults, one ASR shard reported as failed after a runner reclaim, and 166
+`skipped` runs against 5 real failures.
+
+`workflow-health.yml` with `scripts/workflow_health.py` reads the Actions API daily and reports
+only runs that executed and failed, grouped by (workflow, outcome, failing step), in one rolling
+`Workflow health` issue that closes when the window is clean; `skipped`/`cancelled`/`neutral` are
+counted and named but never filed. Operator commands exit 78 (sysexits `EX_CONFIG`) for a designed
+deferral and 1 only for an unexpected failure, which the workflow maps to a warning. A bare exit
+143 is a runner reclaim, annotated rather than failed, in both heavy lanes. `tests/test_workflows.py`
+guards the `pull_request_target` trigger repo-wide.
+
+No pipeline version, artifact, catalog record, or ROADMAP sequencing change; nothing is backfilled.

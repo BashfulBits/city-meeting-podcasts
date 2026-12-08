@@ -94,6 +94,12 @@ jobs:
           set -e
           jq -r '.comment' provider-catalog-command.json > provider-catalog-command.md
           gh issue comment "$ISSUE_NUMBER" --body-file provider-catalog-command.md
+          # 78 is a designed deferral: nothing was published and nothing is broken. The comment
+          # above says why, so a warning carries it without reading as breakage.
+          if [ "$code" -eq 78 ]; then
+            echo "::warning title=/apply deferred::Nothing was published; the issue comment explains why."
+            exit 0
+          fi
           exit "$code"
       - name: Retain authorized discovery retry receipt
         if: always() && github.event_name == 'issue_comment'
@@ -139,8 +145,12 @@ jobs:
             --automatic-limits --out provider-catalog-limits.json
           code=$?
           set -e
-          # Always surface the reason (a rejected gate or deferral exits non-zero).
+          # Always surface the reason; a designed deferral arrives as 78, not as a red run.
           jq -r '.comment' provider-catalog-limits.json || true
+          if [ "$code" -eq 78 ]; then
+            echo "::warning title=Rate maintenance deferred::Nothing was published; see the log above."
+            exit 0
+          fi
           exit "$code"
   retirements:
     needs: limits
@@ -197,6 +207,10 @@ jobs:
             --automatic-retirements --out provider-catalog-retirements.json
           code=$?
           set -e
-          # Always surface the reason (a rejected gate or deferral exits non-zero).
+          # Always surface the reason; a designed deferral arrives as 78, not as a red run.
           jq -r '.comment' provider-catalog-retirements.json || true
+          if [ "$code" -eq 78 ]; then
+            echo "::warning title=Route removals deferred::Nothing was published; see the log above."
+            exit 0
+          fi
           exit "$code"

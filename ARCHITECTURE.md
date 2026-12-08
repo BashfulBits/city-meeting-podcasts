@@ -731,6 +731,15 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
 
 ## Hosting & CI/CD
 
+- **Workflow failure signal** → `workflow-health.yml` runs daily and reads the Actions API
+  through `scripts/workflow_health.py`, reporting only runs that executed and failed -- grouped
+  by (workflow, outcome, failing step) -- in one rolling `Workflow health` issue that closes
+  itself when the window is clean. `skipped`, `cancelled` and `neutral` runs are counted and
+  named but never filed: they outnumber real failures by roughly 30:1 here, and GitHub has no
+  setting to hide them from the run list. `startup_failure` is reported separately because it
+  has no jobs and no log. Operator commands distinguish a designed deferral (exit 78, sysexits
+  `EX_CONFIG`) from an unexpected failure (exit 1), and the heavy lanes treat a bare SIGTERM
+  (exit 143) as a runner reclaim rather than a failed shard.
 - **Static site** → Jinja2 templates render to `docs/`; Jekyll disabled (`docs/.nojekyll`); served by
   GitHub Pages at the configured custom domain.
 - **Object storage** → Backblaze B2 (S3 API) fronted by a Cloudflare Worker/CDN (free egress) for
