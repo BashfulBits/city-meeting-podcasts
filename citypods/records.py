@@ -459,7 +459,7 @@ def attach_auxiliary_agenda_links(
 
 
 def _rekey_uid(episode: Episode) -> None:
-    episode.uid = hashlib.sha1(f"{episode.uid}|{episode.guid}".encode()).hexdigest()[:16]
+    episode.uid = hashlib.sha256(f"{episode.uid}|{episode.guid}".encode()).hexdigest()[:16]
 
 
 def rekey_claimed_aggregate_uids(episodes: list[Episode], persisted: dict) -> None:
