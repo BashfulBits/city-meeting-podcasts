@@ -72,8 +72,8 @@ def render_issue_body(hits: list[reclaim_log.DeletionEntry]) -> str:
     lines = [
         f"## 🚨 {len(hits)} reclaimed object(s) re-referenced — restore before {earliest}",
         "",
-        "A record references an object the storage-reclaim GC deleted, and nothing has "
-        "written it since. On B2 the "
+        "A record references an object the storage-reclaim GC deleted, and storage does not "
+        "show it written again (it is missing, or its existence check failed). On B2 the "
         "prior version is still restorable, but **only until each `recover_by` deadline below** — "
         "the version is purged and the data is unrecoverable. Restore the affected object's prior "
         "version from the B2 bucket (or re-materialize it) **before** its deadline.",
