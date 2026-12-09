@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Karpo diagnostics (#2995): judge runs count failed submissions as
+  `errored_submit:<model>:<reason>`, using the Worker's rejection reason when the error carries one,
+  so a silently rejected shadow packet is visible in the run summary. A manual, bridge-token-only
+  `POST /v2/decision-batches:inspect` returns one Karpo model's jobs grouped by state, claim mode
+  and terminal reason, the oldest open rows, the stored counters and the current claim. It scans
+  the jobs table once and returns no payloads, keys or policies.
+
 - **Unexpected-body remedy PRs are reviewable at a glance.** Each accepted rule's report row now
   carries locally derived evidence (row count, date range, GUIDs) instead of only the model's
   rationale. Edits that put a recent meeting on a dormant, paused or retired feed are flagged as a
