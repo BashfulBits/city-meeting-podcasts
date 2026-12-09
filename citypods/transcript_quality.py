@@ -308,7 +308,9 @@ def _write_rollup_mirror(
     try:
         if hasattr(storage, "get_file") and hasattr(storage, "list_objects"):
             # Merge-push: only a backend that can read the remote copy can union with it.
-            push_transcript_quality_rollups_merged(storage, state_dir)
+            # It skips (returns 0) rather than raises when the remote copy cannot be read.
+            if not push_transcript_quality_rollups_merged(storage, state_dir):
+                raise RuntimeError("merge-push skipped: remote rollup copy could not be read")
         else:
             storage.put_file(f"state/{ROLLUPS_NAME}", rollups_path(state_dir), "application/json")
     except Exception as exc:  # noqa: BLE001

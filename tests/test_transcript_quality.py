@@ -2278,3 +2278,23 @@ def test_failed_sample_syncs_before_next_sample(tmp_path, monkeypatch):
             storage=object(),
         )
     assert len(pushed) == 1
+
+
+def test_mutate_rollups_ledger_without_cas_raises_when_remote_read_skips_the_push(tmp_path):
+    """The merge-push skips instead of raising on an unreadable remote. With no CAS commit behind
+    it, that skip must not look like a stored decision."""
+    from citypods.statesync import STATE_PREFIX
+    from citypods.storage.local import LocalStorage
+    from citypods.transcript_quality import mutate_rollups_ledger
+
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    corrupt = tmp_path / "corrupt.json"
+    corrupt.write_text("not json")
+    key = f"{STATE_PREFIX}/transcript_quality_rollups.json"
+    bucket.put_file(key, corrupt, "application/json")
+
+    with pytest.raises(RuntimeError, match="merge-push skipped"):
+        mutate_rollups_ledger(tmp_path / "state", bucket, lambda rows: rows)
+    kept = tmp_path / "kept.json"
+    assert bucket.get_file(key, kept)
+    assert kept.read_text() == "not json"
