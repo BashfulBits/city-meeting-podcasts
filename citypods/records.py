@@ -428,6 +428,11 @@ def _video_identity(url: object) -> tuple[str, str] | None:
     return (parts.netloc.lower(), match.group(1)) if match else None
 
 
+def _different_videos(a: object, b: object) -> bool:
+    first, second = _video_identity(a), _video_identity(b)
+    return bool(first and second and first[0] == second[0] and first[1] != second[1])
+
+
 def built_from_other_video(rec: Mapping, video_url: object) -> bool:
     """True when a record's derived data came from a different video than ``video_url``.
 
@@ -437,8 +442,7 @@ def built_from_other_video(rec: Mapping, video_url: object) -> bool:
     sources = rec.get("sources") or []
     if len(sources) != 1 or not isinstance(sources[0], Mapping):
         return False
-    built, current = _video_identity(sources[0].get("ref")), _video_identity(video_url)
-    return bool(built and current and built[0] == current[0] and built[1] != current[1])
+    return _different_videos(sources[0].get("ref"), video_url)
 
 
 def _fill_missing_links(target: dict, source: Mapping[str, object] | None) -> None:
@@ -2425,9 +2429,13 @@ def merge_preserving_foreign(
         elif remote_rec and not built_from_other_video(remote_rec, remote_rec.get("video_url")):
             # A lane holding another video's data (a snapshot taken before a repair) must not
             # write any of it over the sound remote record.
-            if built_from_other_video(
-                local_rec, local_rec.get("video_url")
-            ) or built_from_other_video(local_rec, remote_rec.get("video_url")):
+            # A lane without the listing cannot be newer than the stored record, so a different
+            # video URL is as telling as a stored source (legacy records have none).
+            if (
+                built_from_other_video(local_rec, local_rec.get("video_url"))
+                or built_from_other_video(local_rec, remote_rec.get("video_url"))
+                or _different_videos(local_rec.get("video_url"), remote_rec.get("video_url"))
+            ):
                 print(f"[records] kept remote record over another video's data uid={uid}")
                 continue
         if remote_rec:

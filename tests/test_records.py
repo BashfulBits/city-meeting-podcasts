@@ -3046,3 +3046,19 @@ def test_same_clip_under_another_view_url_does_not_move_between_uids():
     pin_persisted_uids(city, [relisted], persisted)
 
     assert relisted.uid == listed.uid
+
+
+def test_stale_lane_without_a_source_list_cannot_write_over_a_repaired_record():
+    repaired = _built_from(_CLIP.format(5219), _CLIP.format(5219))
+    stale = _built_from(_CLIP.format(5218), _CLIP.format(5218))
+    stale["sources"] = []  # a legacy record: only its video URL says which video it was
+    stale["transcript"] = {"key": "wrong.vtt"}
+
+    merged = merge_preserving_foreign(
+        {"u1": repaired},
+        {"u1": stale},
+        protected_blocks_for_lane("transcribe"),
+        lane="transcribe",
+    )
+
+    assert merged["u1"] == repaired
