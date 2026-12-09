@@ -40,6 +40,7 @@ from citypods.statesync import (
     record_write_lock,
     snapshot_records,
 )
+from citypods.storage import StorageReadUnavailable
 from citypods.storage.local import LocalStorage
 
 
@@ -1836,3 +1837,59 @@ def test_edit_made_during_a_maintenance_push_is_not_lost(tmp_path):
     assert load_records(dirs["titles"], "src")["u1"]["summary"] == "written during the push"
     assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 1
     assert fetch_remote_records(bucket, "src")["u1"]["summary"] == "written during the push"
+
+
+def _stale_manifest_setup(tmp_path):
+    """A bucket whose manifest still holds the seed digest of a record file that a lane has since
+    rewritten through the merge push, which never refreshes the manifest."""
+    bucket = _CASLocal(tmp_path / "bucket", "https://example.invalid")
+    seed = tmp_path / "seed"
+    save_records(seed, "src", {"u1": {"uid": "u1"}})
+    push_state(bucket, seed)
+    lane = tmp_path / "lane"
+    pull_state(bucket, lane)
+    records = load_records(lane, "src")
+    records["u1"]["transcript"] = {"key": "t.vtt"}
+    save_records(lane, "src", records)
+    push_records_merged(
+        bucket, lane, ["src"], protected_blocks=protected_blocks_for_lane("transcribe")
+    )
+    key = f"{STATE_PREFIX}/sources/src/episodes.json"
+    manifest = json.loads(bucket.get_bytes(statesync.MANIFEST_KEY)[0])
+    assert manifest["objects"]["sources/src/episodes.json"]["digest"] != statesync._digest(
+        bucket._path(key)
+    )
+    return bucket
+
+
+def test_a_pull_leaves_nothing_dirty_even_when_the_remote_manifest_is_stale(tmp_path):
+    bucket = _stale_manifest_setup(tmp_path)
+    later = tmp_path / "later"
+    pull_state(bucket, later)
+    assert statesync._select_dirty_source_keys(later, ["src"], "episodes.json") == []
+
+
+def test_a_file_edited_after_the_pull_is_still_dirty(tmp_path):
+    bucket = _stale_manifest_setup(tmp_path)
+    later = tmp_path / "later"
+    pull_state(bucket, later)
+    records = load_records(later, "src")
+    records["u1"]["summary"] = "edited after the pull"
+    save_records(later, "src", records)
+    assert statesync._select_dirty_source_keys(later, ["src"], "episodes.json") == ["src"]
+
+
+def test_a_file_whose_download_failed_is_not_trusted_as_the_baseline(tmp_path):
+    _stale_manifest_setup(tmp_path)
+    later = tmp_path / "later"
+    save_records(later, "src", {"u1": {"uid": "u1", "summary": "unpushed local work"}})
+
+    class _Down(_CASLocal):
+        def get_file(self, key, local_path):
+            if key.endswith("sources/src/episodes.json"):
+                raise StorageReadUnavailable(key, TimeoutError("timed out"))  # keeps the local copy
+            return super().get_file(key, local_path)
+
+    down = _Down(tmp_path / "bucket", "https://example.invalid")
+    pull_state(down, later)
+    assert statesync._select_dirty_source_keys(later, ["src"], "episodes.json") == ["src"]
