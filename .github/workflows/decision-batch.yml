@@ -10,7 +10,7 @@ on:
         type: choice
         required: true
         default: rehearsal
-        options: [rehearsal, prepare, launch, status, collect, settle-failed, karpo-tick, karpo-canary]
+        options: [rehearsal, prepare, launch, status, collect, settle-failed, karpo-tick, karpo-canary, karpo-inspect]
       karpo_model:
         description: Model for the Karpo canary
         type: choice
@@ -133,7 +133,7 @@ jobs:
             launch) args=(--mode "$MODE" --manifest "$MANIFEST") ;;
             collect|settle-failed) args=(--manifest "$MANIFEST" --attempt "$ATTEMPT" --execution "$EXECUTION") ;;
             status) args=() ;;
-            karpo-tick) args=() ;;
+            karpo-tick|karpo-inspect) args=() ;;
             karpo-canary) args=(--model "$KARPO_MODEL" --stage "$KARPO_STAGE") ;;
             *) exit 2 ;;
           esac
