@@ -109,6 +109,18 @@ export function learnedCeilings(route, now = Date.now(), ttlMs = LEARNED_CEILING
 }
 
 /**
+ * The active per-request raw-estimate prompt cap (`prompt_cap_estimate`, e.g. OrcaRouter's
+ * `err_free_prompt_cap`), or 0 when unset or older than `ttlMs`.
+ */
+export function effectivePromptCap(route, now = Date.now(), ttlMs = LEARNED_CEILING_TTL_MS) {
+  const cap = Number(route?.prompt_cap_estimate) || 0;
+  if (cap <= 0) return 0;
+  const at = Number(route?.prompt_cap_at) || 0;
+  if (now - at > ttlMs) return 0;
+  return cap;
+}
+
+/**
  * The ONE input-size gate (review/55): why this route will not take an input of `rawEstimate`
  * (chars/4), or null when it will. The claim's eligibility filter (routes.js) and the pacing check
  * (pacing.js) both call it, so they cannot drift apart. It compares the size at the ADMISSION ratio

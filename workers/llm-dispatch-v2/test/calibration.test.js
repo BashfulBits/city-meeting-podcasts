@@ -7,6 +7,7 @@ import {
   MIN_OUTPUT_RESERVE,
   calibrationFor,
   ADMIT_HEADROOM,
+  effectivePromptCap,
   LEARNED_CEILING_TTL_MS,
   PACK_HEADROOM,
   hardInputCeilingLimit,
@@ -139,6 +140,17 @@ test("learnedCeilings ignores entries older than the TTL and resolves contradict
       input_rejected_min: 15000, input_rejected_at: now - 10 }, now),
     { acceptedMax: 0, rejectedMin: 15000 }
   );
+});
+
+test("effectivePromptCap expires after LEARNED_CEILING_TTL_MS", () => {
+  const now = 10 * LEARNED_CEILING_TTL_MS;
+  assert.equal(effectivePromptCap({}, now), 0);
+  assert.equal(effectivePromptCap({ prompt_cap_estimate: 40000, prompt_cap_at: now - 1000 }, now), 40000);
+  assert.equal(
+    effectivePromptCap({ prompt_cap_estimate: 40000, prompt_cap_at: now - LEARNED_CEILING_TTL_MS - 1 }, now),
+    0
+  );
+  assert.equal(effectivePromptCap({ prompt_cap_estimate: 40000, prompt_cap_at: 0 }, now), 0);
 });
 
 test("admission uses a lower quantile than reservation and packing, and is not floored by the prior", () => {

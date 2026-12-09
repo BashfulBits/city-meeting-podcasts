@@ -36,6 +36,7 @@
  */
 
 import {
+  effectivePromptCap,
   inputSizeRefusal,
   outputReserveFor,
   routeInputTokenRatio,
@@ -383,8 +384,9 @@ export function earliestSafeStart(route, job, earliestCandidateTime, now, option
     if (refusal) return refuse(refusal);
   }
 
-  if (!options.contextProbe && Number(route?.prompt_cap_estimate) > 0 &&
-      Number(job?.input_token_estimate) > Number(route.prompt_cap_estimate)) {
+  const promptCap = effectivePromptCap(route, now);
+  if (!options.contextProbe && promptCap > 0 &&
+      Number(job?.input_token_estimate) > promptCap) {
     return refuse("over_prompt_cap");
   }
   const tpd = Number(route?.tpd);

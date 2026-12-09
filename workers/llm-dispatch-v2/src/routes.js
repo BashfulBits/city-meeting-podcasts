@@ -11,7 +11,7 @@
  * build-time dependency on v1's directory continuing to exist past its Phase 3 retirement.
  */
 
-import { inputSizeRefusal, routeInputTokenRatio, scaledInputTokens } from "./calibration.js";
+import { effectivePromptCap, inputSizeRefusal, routeInputTokenRatio, scaledInputTokens } from "./calibration.js";
 
 /** Follow model_aliases until a non-aliased (canonical) model name is reached. */
 export function canonicalModelName(model, dispatchLimits) {
@@ -96,6 +96,11 @@ export function routeFitsContext(route, inputTokens, outputTokens, sizing = null
   inputTokens = scaledInputTokens(inputTokens, admit);
   const contextLimit = route.input_context_limit || 32768;
   const outputLimit = route.output_context_limit || 1024;
+  const effectiveRoute = sizing?.route || route;
+  const promptCap = effectivePromptCap(effectiveRoute, sizing?.now);
+  if (!sizing?.skipSizeGate && promptCap > 0 && rawEstimate > promptCap) {
+    return false;
+  }
   // Tolerant here: this coarse filter only decides which routes a claim may consider. Whether
   // a near miss is actually tried is the claim's drain-pass decision (earliestSafeStart).
   if (
@@ -242,7 +247,7 @@ function expandModelRouting(models, structuralCatalog) {
 /** Every model a job may use. Structural fallback uses the full configured catalog, never
  * admission's pause-filtered catalog or live quota/health state. Omitting the catalog retains
  * the original attempts/schema-only behavior for callers that cannot establish structural fit. */
-export function modelsForJob(job, policy, structuralCatalog = null) {
+export function modelsForJob(job, policy, structuralCatalog = null, sizingFor = null) {
   const allowedModels = Array.isArray(policy?.allowed_models) ? policy.allowed_models : [];
   const backupModels = Array.isArray(policy?.backup_models) ? policy.backup_models : [];
   if (backupModelsActive(job, policy)) {
@@ -270,7 +275,8 @@ export function modelsForJob(job, policy, structuralCatalog = null) {
         routeFitsContext(
           route,
           job.input_token_estimate || 0,
-          job.max_output_token_estimate || 0
+          job.max_output_token_estimate || 0,
+          sizingFor?.(route, job)
         )
       );
     });
@@ -305,7 +311,7 @@ export function routesEligibleFor(
   sizingFor = null
 ) {
   const policy = jobPolicy(job);
-  const modelsToConsider = modelsForJob(job, policy, structuralCatalog);
+  const modelsToConsider = modelsForJob(job, policy, structuralCatalog, sizingFor);
   const allowPaid = Boolean(policy?.allow_paid);
   const allowedRouteIds = policy?.allowed_route_ids === undefined
     ? null

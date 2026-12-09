@@ -35,7 +35,7 @@ export const ROUTE_DEFAULTS = Object.freeze({
   provisional_reservation: 0, settled_usage: 0, cost_accumulated: 0, throttle_streak: 0,
   last_provider_status: null, blocked_until: null, buffer_seconds: 0, buffer_updated_at: 0,
   payment_required_streak: 0, upstream_capacity_streak: 0, last_failure_class: "",
-  tpd_updated_at: 0, tpd_used: 0, prompt_cap_estimate: 0, input_window_json: "[]",
+  tpd_updated_at: 0, tpd_used: 0, prompt_cap_estimate: 0, prompt_cap_at: 0, input_window_json: "[]",
   input_accepted_max: 0, input_accepted_at: 0, input_rejected_min: 0, input_rejected_at: 0,
 });
 export const ROUTE_COLUMNS = Object.freeze(["route_id", ...Object.keys(ROUTE_DEFAULTS)]);

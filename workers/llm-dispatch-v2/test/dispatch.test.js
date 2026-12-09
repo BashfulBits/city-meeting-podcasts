@@ -1132,8 +1132,9 @@ test("packingCeiling is the smallest free route's limit over the p95 packing rat
   assert.equal([...sql.exec("SELECT COUNT(*) AS n FROM routes WHERE route_id='gemma-roomy'")][0].n, 0);
   assert.equal(await coordinator.packingCeiling("no/such-model", "judge"), null);
   // A learned free-prompt cap is a raw estimate limit and tightens the preflight further.
-  coordinator._getOrCreateRouteLedger("gemma-roomy", Date.now(), {});
-  sql.exec("UPDATE routes SET prompt_cap_estimate = 3000 WHERE route_id = 'gemma-roomy'");
+  const cappedNow = Date.now();
+  coordinator._getOrCreateRouteLedger("gemma-roomy", cappedNow, {});
+  sql.exec("UPDATE routes SET prompt_cap_estimate = 3000, prompt_cap_at = ? WHERE route_id = 'gemma-roomy'", cappedNow);
   const capped = await coordinator.packingCeiling("google/gemma-4-31b-it", "judge");
   assert.equal(capped.routes.find((r) => r.route_id === "gemma-roomy").input_estimate_limit, 3000);
   assert.equal(capped.pack_ceiling_input_estimate, 3000);
@@ -3851,7 +3852,7 @@ test("learned Orca caps remove oversized queue heads so short work can drain", a
     MAX_CANDIDATE_LOOKAHEAD: "2", MAX_JOBS_PER_MODEL_CLAIM: "1" });
   const now = Date.now();
   coordinator._getOrCreateRouteLedger("orca", now, catalog.routes_by_id.orca);
-  sql.exec("UPDATE routes SET prompt_cap_estimate=500 WHERE route_id='orca'");
+  sql.exec("UPDATE routes SET prompt_cap_estimate=500, prompt_cap_at=? WHERE route_id='orca'", now);
   await coordinator.enqueueBatch([1000, 1000, 1000, 100].map((input, i) => makeJob(`orca-${i}`, {
     input_token_estimate: input, policy_json: JSON.stringify({ allowed_models: ["orca"] }),
   })));

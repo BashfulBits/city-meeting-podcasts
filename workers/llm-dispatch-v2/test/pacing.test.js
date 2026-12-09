@@ -392,7 +392,7 @@ test("TPD refills continuously: the reported 748-token deficit takes 323.136 sec
 });
 
 test("learned free prompt cap preserves small requests and rejects larger ones", () => {
-  const route = freshRoute({ prompt_cap_estimate: 1000 });
+  const route = freshRoute({ prompt_cap_estimate: 1000, prompt_cap_at: NOW });
   assert.notEqual(earliestSafeStart(route,
     { input_token_estimate: 1000, max_output_token_estimate: 0 }, NOW, NOW), null);
   assert.equal(earliestSafeStart(route,

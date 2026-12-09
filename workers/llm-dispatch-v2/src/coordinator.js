@@ -84,6 +84,7 @@ import {
   CALIBRATION_FULL_SAMPLES,
   CALIBRATION_WINDOW,
   calibrationFor,
+  effectivePromptCap,
   hardInputCeilingLimit,
   LEARNED_CEILING_TTL_MS,
   learnedCeilings,
@@ -339,6 +340,7 @@ const ROUTE_QUOTA_COLUMNS = {
   tpd_updated_at: "INTEGER NOT NULL DEFAULT 0",
   tpd_used: "INTEGER NOT NULL DEFAULT 0",
   prompt_cap_estimate: "INTEGER NOT NULL DEFAULT 0",
+  prompt_cap_at: "INTEGER NOT NULL DEFAULT 0",
   input_window_json: "TEXT NOT NULL DEFAULT '[]'",
   // Learned input sizes (review/55 piece 3), in the provider's tokens.
   input_accepted_max: "INTEGER NOT NULL DEFAULT 0",
@@ -1798,6 +1800,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       ["tpd_updated_at", "INTEGER NOT NULL DEFAULT 0"],
       ["tpd_used", "INTEGER NOT NULL DEFAULT 0"],
       ["prompt_cap_estimate", "INTEGER NOT NULL DEFAULT 0"],
+      ["prompt_cap_at", "INTEGER NOT NULL DEFAULT 0"],
       ["input_accepted_max", "INTEGER NOT NULL DEFAULT 0"],
       ["input_accepted_at", "INTEGER NOT NULL DEFAULT 0"],
       ["input_rejected_min", "INTEGER NOT NULL DEFAULT 0"],
@@ -2154,8 +2157,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
   _exceedsEveryLiveCeiling(job, eligibleRoutes, calibrationCache, now = Date.now()) {
     if (!eligibleRoutes || eligibleRoutes.length === 0) return false;
     for (const route of eligibleRoutes) {
-      if (Number(route.prompt_cap_estimate) > 0 &&
-          Number(job.input_token_estimate) > Number(route.prompt_cap_estimate)) continue;
+      const promptCap = effectivePromptCap(route, now);
+      if (promptCap > 0 &&
+          Number(job.input_token_estimate) > promptCap) continue;
       // The size admission uses: a route that has actually served an input larger than its
       // configured ceiling is not one the job structurally exceeds (see pacing.js).
       const limit = Math.max(
@@ -4872,7 +4876,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const routeRows = this._packed() ? this._routeRows() : [...sql.exec(
       `SELECT route_id, blocked_until, throttle_streak, payment_required_streak,
               last_provider_status, rpd_count, rpd_day_key, buffer_seconds, buffer_updated_at,
-              provisional_reservation, settled_usage, tpd_used, tpd_updated_at, prompt_cap_estimate,
+              provisional_reservation, settled_usage, tpd_used, tpd_updated_at,
+              prompt_cap_estimate, prompt_cap_at,
               input_accepted_max, input_accepted_at, input_rejected_min, input_rejected_at,
               rpm_count, tpm_reserved, full_token_budget,
               token_budget_updated_at, tpm_window_start, rpm_window_start, rpd_window_start
@@ -4937,7 +4942,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         rpd_day_key: row.rpd_day_key,
         tpd_limit: catalogRoute?.tpd ?? null,
         tpd_used: catalogRoute ? dailyTokenDebt(merged, now) : row.tpd_used,
-        prompt_cap_estimate: row.prompt_cap_estimate,
+        prompt_cap_estimate: effectivePromptCap(row, now),
         // Learned input sizes in the provider's tokens (review/55 piece 3); 0 = none/expired.
         input_accepted_max: learnedCeilings(row, now).acceptedMax,
         input_rejected_min: learnedCeilings(row, now).rejectedMin,
@@ -6984,12 +6989,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const row = {
       input_accepted_max: full.input_accepted_max, input_accepted_at: full.input_accepted_at,
       input_rejected_min: full.input_rejected_min, input_rejected_at: full.input_rejected_at,
-      prompt_cap_estimate: full.prompt_cap_estimate,
+      prompt_cap_estimate: full.prompt_cap_estimate, prompt_cap_at: full.prompt_cap_at,
     };
     const route = { ...stored, ...row, route_id: routeId, model };
     const calibration = this._calibration(route, family);
     let limit = packingInputLimit(route, calibration.packRatio, now);
-    const promptCap = Number(route.prompt_cap_estimate) || 0;
+    const promptCap = effectivePromptCap(route, now);
     if (promptCap > 0) limit = limit == null ? promptCap : Math.min(limit, promptCap);
     return { route, calibration, limit };
   }
@@ -9355,14 +9360,19 @@ export class LLMSchedulerDO extends DurableObjectBase {
             // traffic alive and stop admitting this size or larger on the affected route.
             const cap = Math.max(1, Number(job.input_token_estimate) - 1);
             this._mutateRoute(job.lease_route_id, row => {
-              row.prompt_cap_estimate = row.prompt_cap_estimate > 0 ? Math.min(row.prompt_cap_estimate, cap) : cap;
+              row.prompt_cap_estimate = row.prompt_cap_estimate > 0 && now - row.prompt_cap_at <= LEARNED_CEILING_TTL_MS
+                ? Math.min(row.prompt_cap_estimate, cap) : cap;
+              row.prompt_cap_at = now;
               row.last_provider_status = result.provider_status_code;
               row.last_failure_class = result.failure_class;
             }, () => sql.exec(
-              `UPDATE routes SET prompt_cap_estimate = CASE WHEN prompt_cap_estimate > 0
+              `UPDATE routes SET prompt_cap_estimate = CASE
+                 WHEN prompt_cap_estimate > 0 AND ? - prompt_cap_at <= ?
                  THEN MIN(prompt_cap_estimate, ?) ELSE ? END,
+                 prompt_cap_at = ?,
                  last_provider_status = ?, last_failure_class = ? WHERE route_id = ?`,
-              cap, cap, result.provider_status_code, result.failure_class, job.lease_route_id
+              now, LEARNED_CEILING_TTL_MS, cap, cap, now,
+              result.provider_status_code, result.failure_class, job.lease_route_id
             ));
           } else if (isRouteInputLimit) {
             // The route stays selectable for every other job: this job carries its own exclusion
