@@ -2170,7 +2170,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // The ADMISSION ratio, like the claim's size gates (pacing.js): the structural check must
       // never fail a job those gates would let through.
       const { admitRatio } = this._calibration(route, job.prompt_family, calibrationCache);
-      if (scaledInputTokens(job.input_token_estimate, admitRatio) <= limit) return false;
+      const admitted = scaledInputTokens(job.input_token_estimate, admitRatio);
+      // pacing.js refuses a Gemini job above the per-minute input quota (`input_over_minute_quota`)
+      // whatever the route has served before, so a learned `input_accepted_max` above the quota
+      // must not make the route look structurally able to take it: the job would neither dispatch
+      // nor fail, and the producer would never re-plan it smaller.
+      const tpm = Number(route.tpm);
+      if (route.provider === "gemini" && tpm > 0 && admitted > tpm) continue;
+      if (admitted <= limit) return false;
     }
     return true;
   }
