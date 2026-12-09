@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Concurrent record writes are serialized.** Each source's record file is now fetched, merged
+  and uploaded under a short per-source lock, including from the maintenance scripts, which now
+  apply only the fields they changed. Transcripts and other results could previously be
+  overwritten seconds after being saved. The lock does not fence a write that stalls past its
+  10-minute lifetime. A push that would change nothing is
+  skipped without locking or uploading, which also stops piling up identical stored versions.
+
 - **Aggregate feeds no longer reuse a canonical meeting's UID for a different recording (#3054).**
   Per-listing same-day sequencing could give an aggregate-only video the UID of a dedicated feed's
   meeting, so one record overwrote the other, the recording was never published, and its repeated
