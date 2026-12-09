@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A stale lane can no longer write a legacy record's data over a repaired one.** The lane merge
+  now also compares video URLs, so a record with no stored source list is covered.
+
 - **Jobs no longer push record files they did not change.** The remote sync manifest is only
   refreshed by whole-file pushes, so its digests for record files written by the merge push were
   stale (43 of 48 on 2026-12-09) and every later job read them as modified. A pull now records the
