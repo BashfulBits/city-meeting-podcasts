@@ -3698,6 +3698,34 @@ export class LLMSchedulerDO extends DurableObjectBase {
     });
   }
 
+  /**
+   * Manual diagnosis of one Karpo model's jobs (never scheduled): counts by state and claim mode,
+   * the oldest rows of each group and the stored per-model counters. It scans the jobs table once,
+   * so it is exposed only to the bridge token and returns no payloads, keys or policies.
+   */
+  async inspectDecisionBatchQueue({ model }) {
+    if (!["karpo-9b-fp8", "karpo-12b-fp8"].includes(model)) {
+      throw new Error("invalid decision batch model");
+    }
+    const sql = this._getSql();
+    const needle = JSON.stringify(model);
+    const groups = [...sql.exec(`SELECT state, decision_batch_mode AS mode, terminal_reason,
+        COUNT(*) AS jobs, MIN(created_at) AS oldest_created_at, MAX(updated_at) AS newest_updated_at
+      FROM jobs WHERE instr(policy_json, ?) > 0
+      GROUP BY state, decision_batch_mode, terminal_reason ORDER BY state, mode`, needle)];
+    const oldest = [...sql.exec(`SELECT id, state, decision_batch_mode AS mode, priority,
+        created_at, lease_route_id, terminal_reason FROM jobs
+      WHERE instr(policy_json, ?) > 0 AND state NOT IN ('completed', 'failed')
+      ORDER BY created_at LIMIT 10`, needle)];
+    const [scheduler] = [...sql.exec("SELECT decision_batch_stats_json FROM scheduler WHERE id=1")];
+    const counters = parseJsonObject(scheduler?.decision_batch_stats_json)?.models?.[model] ?? null;
+    const [claim] = [...sql.exec(
+      "SELECT claim_id, utc_day, mode, phase, attempt_id, execution FROM decision_batch_claims WHERE model = ?",
+      model
+    )];
+    return { model, groups, oldest_open: oldest, counters, claim: claim ?? null };
+  }
+
   /** Return a claim header without exposing its packet evidence or payload locations. */
   async decisionBatchStatus({ model }) {
     if (!["karpo-9b-fp8", "karpo-12b-fp8"].includes(model)) {
