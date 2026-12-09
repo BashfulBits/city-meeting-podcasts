@@ -2160,6 +2160,15 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const promptCap = effectivePromptCap(route, now);
       if (promptCap > 0 &&
           Number(job.input_token_estimate) > promptCap) continue;
+      const { admitRatio } = this._calibration(route, job.prompt_family, calibrationCache);
+      const admitted = scaledInputTokens(job.input_token_estimate, admitRatio);
+      // pacing.js refuses a Gemini job above the per-minute input quota (`input_over_minute_quota`)
+      // whatever the route has served before or whether it has a configured ceiling, so neither a
+      // learned `input_accepted_max` above the quota nor an absent ceiling may make the route look
+      // structurally able to take it: the job would neither dispatch nor fail, and the producer
+      // would never re-plan it smaller. An input equal to the quota is still admissible.
+      const tpm = Number(route.tpm);
+      if (route.provider === "gemini" && tpm > 0 && admitted > tpm) continue;
       // The size admission uses: a route that has actually served an input larger than its
       // configured ceiling is not one the job structurally exceeds (see pacing.js).
       const limit = Math.max(
@@ -2169,14 +2178,6 @@ export class LLMSchedulerDO extends DurableObjectBase {
       if (!Number.isFinite(limit)) return false;
       // The ADMISSION ratio, like the claim's size gates (pacing.js): the structural check must
       // never fail a job those gates would let through.
-      const { admitRatio } = this._calibration(route, job.prompt_family, calibrationCache);
-      const admitted = scaledInputTokens(job.input_token_estimate, admitRatio);
-      // pacing.js refuses a Gemini job above the per-minute input quota (`input_over_minute_quota`)
-      // whatever the route has served before, so a learned `input_accepted_max` above the quota
-      // must not make the route look structurally able to take it: the job would neither dispatch
-      // nor fail, and the producer would never re-plan it smaller.
-      const tpm = Number(route.tpm);
-      if (route.provider === "gemini" && tpm > 0 && admitted > tpm) continue;
       if (admitted <= limit) return false;
     }
     return true;

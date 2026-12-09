@@ -656,12 +656,13 @@ test("over_prompt_cap via sizingFor unlocks backup_models in routesEligibleFor",
     routesEligibleFor(job, catalog, catalog, sizingFor).map((r) => r.route_id),
     ["b-route"]
   );
-  // skipSizeGate preserves structural context-window-only checks (e.g. oversize detection).
+  // skipSizeGate collects routes by context window alone (oversize detection), but backup
+  // activation still applies the size gate, so the fitting backup is in the structural set.
   assert.deepEqual(
     routesEligibleFor(job, catalog, catalog, (route, j) => ({
       ...sizingFor(route, j),
       skipSizeGate: true,
     })).map((r) => r.route_id),
-    ["p-route"]
+    ["p-route", "b-route"]
   );
 });

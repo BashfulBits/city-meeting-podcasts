@@ -12,3 +12,6 @@
   learned `input_accepted_max` above `tpm` made the route look structurally able, so a job that
   pacing refused forever was neither dispatched nor failed `unadmissible`, and the producer never
   re-planned it smaller (8 `topic-tags:tagger` jobs queued for ~4.8 days).
+- **Packed route ledgers written before `prompt_cap_at` still parse.** `parsePackedRoutes` reads an
+  absent `prompt_cap_at` as `0` (a present value is still validated), so the deploy cannot reject
+  the live packed state. Backup activation keeps the size gate on the structural path.

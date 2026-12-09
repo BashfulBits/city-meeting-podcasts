@@ -276,7 +276,9 @@ export function modelsForJob(job, policy, structuralCatalog = null, sizingFor = 
           route,
           job.input_token_estimate || 0,
           job.max_output_token_estimate || 0,
-          sizingFor?.(route, job)
+          // The structural caller skips the size gate to collect routes; deciding whether the
+          // primary fits (and so whether backups activate) must still apply it.
+          sizingFor ? { ...sizingFor(route, job), skipSizeGate: false } : null
         )
       );
     });
