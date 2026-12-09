@@ -258,6 +258,31 @@ def test_watchdog_flags_a_re_referenced_reaped_key(tmp_path):
     assert key in body and "restore before" in body.lower()
 
 
+@pytest.mark.parametrize(
+    "present, flagged", [(True, False), (False, True), (OSError("unreachable"), True)]
+)
+def test_watchdog_flags_only_keys_missing_from_storage(tmp_path, present, flagged):
+    # GH#3054: a key re-materialized after its delete has nothing to restore.
+    now = datetime(2026, 6, 1, tzinfo=UTC)
+    key = "transcripts/src1/uid1-spec.vtt"
+    _write_episode(tmp_path, "src1", "uid1", key)
+    reclaim_log.append_deletions(
+        tmp_path,
+        [reclaim_log.make_entry(key, backend="b2", reason="o", retention_days=30, now=now)],
+        retention_days=30,
+        now=now,
+    )
+
+    class _Storage:
+        def exists(self, _key):
+            if isinstance(present, Exception):
+                raise present
+            return present
+
+    hits = check_reclaim_resurrection.find_resurrections(tmp_path, storage=_Storage(), now=now)
+    assert bool(hits) is flagged
+
+
 def test_watchdog_ignores_key_past_recovery_window(tmp_path):
     deleted = datetime(2026, 1, 1, tzinfo=UTC)  # recover_by 2026-01-31
     later = datetime(2026, 6, 1, tzinfo=UTC)  # window long closed
