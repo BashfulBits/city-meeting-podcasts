@@ -215,6 +215,14 @@ jobs:
             gh issue comment "$ISSUE_INPUT" --body-file remedy-fallback.md
           fi
 
+      - name: Report requests too large to submit
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python scripts/oversize_issue.py
+
       - name: Publish report to the job summary
         if: always()
         run: |

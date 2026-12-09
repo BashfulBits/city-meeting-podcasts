@@ -1056,6 +1056,9 @@ routes:
     rpm: 20
     rpd: 200
     hard_input_ceiling: 249027
+    # Nemotron 3.5 Super VL vs chars/4: p95 2.08 on tag packets (Worker calibration, 128 samples,
+    # 2026-12-09). The Worker's measured per-family ratio overrides this once it has samples.
+    input_token_ratio: 2.1
     free: true
     # review/62 (GH#2859): used only by the chapter-titles lane, which sets "off". The Kilo gateway
     # honors this switch on the Nemotron 3 Ultra leg (verified 2026-11-15, review/58 §12.5); on
@@ -1109,6 +1112,9 @@ routes:
     output_context_limit: 262144
     account_id: primary
     hard_input_ceiling: 249027
+    # Nemotron 3.5 Super VL vs chars/4: p95 2.08 on tag packets (Worker calibration, 128 samples,
+    # 2026-12-09). The Worker's measured per-family ratio overrides this once it has samples.
+    input_token_ratio: 2.1
     rpm: 10
     concurrency: 1
     free: true
@@ -1243,6 +1249,9 @@ routes:
     observed_on: "2026-10-17"
     observed_burst: 5
     hard_input_ceiling: 249027
+    # Nemotron 3.5 Super VL vs chars/4: p95 2.08 on tag packets (Worker calibration, 128 samples,
+    # 2026-12-09). The Worker's measured per-family ratio overrides this once it has samples.
+    input_token_ratio: 2.1
     observed_input_ceiling: 249027
     upstream_429_default: upstream_capacity
 

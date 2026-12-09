@@ -10,3 +10,10 @@
 - **LLM Dispatch v2 prefers the smallest route class a job fits.** Within the same free and tier
   class, routes about 1.5x apart in input limit are ranked smallest first, then by remaining
   capacity, so large-context calls are kept for large jobs.
+- **A request too large to submit now files a warning issue.** The chapter locator (held over-cap),
+  tagger (a chapter that cannot be split), judge (an item over its packet limit), remedy, and any
+  lane whose recipe the Worker refused as `unadmissible` record the UID, estimated tokens and limit;
+  `scripts/oversize_issue.py` files one issue each. Locator splitting stays off: it failed its
+  2026-11-30 quality evaluation (more false chapter starts).
+- **Nemotron 3.5 Super VL routes state `input_token_ratio: 2.1`** in `provider_limits.yml`, so the
+  tagger's fallback when the Worker cannot be read no longer sizes them at 1.0.

@@ -1008,7 +1008,7 @@ def test_a_single_chapter_above_the_target_goes_alone_to_a_larger_measured_route
 
     chapters = [
         chapter("c0", "Chapter SMALL one", 1_000),
-        chapter("c1", "Chapter BIG", 75_000),  # ~150k tokens: over the target, under ~249k
+        chapter("c1", "Chapter BIG", 55_000),  # ~110k tokens: over the target, under ~118k
         chapter("c2", "Chapter SMALL two", 1_000),
     ]
     backend = Backend()

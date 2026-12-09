@@ -101,6 +101,7 @@ from citypods.chapters import (
 from citypods.compute import DispatchCoordinator, InferenceJob
 from citypods.compute.llm_work import LLMWorkTracker
 from citypods.compute.local import LocalBackend
+from citypods.compute.oversize_report import record_oversize
 from citypods.diarize import (
     DEFAULT_DIARIZE_MODEL,
     DEFAULT_EMBEDDING_MODEL,
@@ -3223,6 +3224,16 @@ class TagsStage(LLMProducerStage):
                                 else "queued"
                             )
                             completed_llm_recipe = None
+                            if resolved_model == "payload-too-large":
+                                record_oversize(
+                                    lane=TAGGER_PURPOSE,
+                                    reason="chapter_cannot_be_split_further",
+                                    uid=str(ep.uid or ep.guid),
+                                    input_tokens=tag_call_metadata.get("input_tokens_estimate"),
+                                    limit=tag_call_metadata.get("route_input_context_limit"),
+                                    city=city.slug,
+                                    recipe_hash=llm_recipe,
+                                )
                             stats.defer(
                                 "tag-llm-oversized"
                                 if resolved_model == "payload-too-large"
@@ -11392,6 +11403,15 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
                     stats.defer(
                         "locator-over-input-cap",
                         sample=f"{uid}: {exc.input_tokens} estimated tokens",
+                    )
+                    record_oversize(
+                        lane="chapter-locator",
+                        reason="over_input_cap",
+                        uid=uid,
+                        input_tokens=exc.input_tokens,
+                        limit=exc.cap,
+                        city=city.slug,
+                        transcript_hash=transcript_hash,
                     )
                     continue
             except Exception as exc:  # noqa: BLE001 -- one locator failure must not abort the

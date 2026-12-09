@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from citypods.chapter_locator_split import LOCATOR_SPLIT_ENV
 from citypods.compute.base import JobHandle, JobResult
 from citypods.stages import ChapterBoundaryLocatorStage
@@ -273,3 +275,14 @@ def test_a_refused_split_part_is_cut_smaller_instead_of_rebuilt(tmp_path, monkey
     refused.add(first[0])
     second = run()
     assert len(second) > len(first) and not refused & set(second)
+
+
+def test_a_held_over_cap_packet_is_recorded_for_a_warning_issue(tmp_path, monkeypatch):
+    storage, ep, ctx = _setup(tmp_path, monkeypatch, enabled=False)
+    path = tmp_path / "oversize.jsonl"
+    monkeypatch.setenv("CITYPODS_OVERSIZE_REPORT", str(path))
+    ctx.chapter_llm_backend = FakeBackend(_handle(0))
+    ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    [event] = [json.loads(line) for line in path.read_text().splitlines()]
+    assert event["lane"] == "chapter-locator" and event["uid"]
+    assert event["input_tokens"] > event["limit"]
