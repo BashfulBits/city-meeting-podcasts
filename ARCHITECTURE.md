@@ -2533,8 +2533,13 @@ family before the configured backlog policy, and persist each source once.
 H15 evaluation deduplicates shared-source sample identities before applying its batch limit.
 Generated candidates retain local transcript/word references for scoring alongside their published
 review URLs. Each sample has a ten-minute POSIX signal budget (native inference may delay delivery);
-completed raw events and rollup evidence are saved incrementally. The Actions timeout remains the
-outer bound. Judge-audit scoped sync paths are relative to the state root; packaging owns items and
+completed raw events and rollup evidence are saved incrementally. Rollup evidence has two stores —
+an R2 CAS ledger that serializes concurrent writes and a B2 mirror that survives R2 expiry — so
+every read is their union and every mirror write is a merge-push, never an overwrite of whichever
+copy the current runner happened to pull; `transcript-quality merge-ledger` repairs evidence that a
+B2-only evaluation run left in the mirror, `package-review` refuses a non-CAS store, and the review
+resolver can target explicit issue numbers for a decision checked on an already-closed issue. The
+Actions timeout remains the outer bound. Judge-audit scoped sync paths are relative to the state root; packaging owns items and
 ingestion owns answers. Dispatch pause/resume/status transport failures retry once, while admission
 and reservation remain single-attempt. Retirement failures expose only safe operation/status/error
 categories, preserving exclusive-control verification before any removal.

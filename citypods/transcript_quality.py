@@ -45,7 +45,6 @@ from citypods.statesync import (
     push_transcript_quality_log_merged,
 )
 from citypods.storage import make_storage
-from citypods.storage.routing import RoutingStorage
 
 if TYPE_CHECKING:
     from citypods.ctc_align import CtcFitResult
@@ -272,18 +271,53 @@ def _serialize_ledger(rows: list[dict]) -> bytes:
     return (json.dumps(body, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
-def _write_rollup_mirror(state_dir: Path, rows: list[dict], storage=None) -> dict:
+def _merge_rollup_rows(*groups: list[dict]) -> list[dict]:
+    """Union row groups, later groups winning a same-``sample_id`` tie.
+
+    ``_normalize_rollups`` still refuses to let a bare re-evaluation replace a human decision, so
+    callers order the groups weakest-to-strongest: mirror then CAS, and recovery payload then the
+    ledger it is being merged into.
+    """
+    return _normalize_rollups([row for group in groups for row in group])
+
+
+def _write_rollup_mirror(
+    state_dir: Path,
+    rows: list[dict],
+    storage=None,
+    *,
+    strict: bool = False,
+) -> dict:
+    """Persist normalized rows locally and merge-push them to the B2 mirror.
+
+    The mirror push is a **merge**, never a blind overwrite of the local view. A runner that pulled
+    a thin or partial snapshot must not erase rows another run already stored: that is how
+    ``state/transcript_quality_rollups.json`` shrank to two samples while the R2 ledger still held
+    the rest, leaving the two stores disagreeing about which samples exist.
+
+    ``strict`` marks a call with no CAS commit behind it (the B2-only mutation path): the mirror is
+    then the only durable home, so a failed push must propagate instead of being logged as a
+    warning for a decision that was never actually stored.
+    """
     body = {"version": 1, "rows": _normalize_rollups(rows)}
     save_rollups(state_dir, body)
-    if storage is None:
+    if storage is None or not hasattr(storage, "put_file"):
         return body
-    local_path = rollups_path(state_dir)
+    from citypods.statesync import push_transcript_quality_rollups_merged
+
     try:
-        if isinstance(storage, RoutingStorage):
-            storage.primary.put_file(f"state/{ROLLUPS_NAME}", local_path, "application/json")
-        elif hasattr(storage, "put_file"):
-            storage.put_file(f"state/{ROLLUPS_NAME}", local_path, "application/json")
+        if hasattr(storage, "get_file") and hasattr(storage, "list_objects"):
+            # Merge-push: only a backend that can read the remote copy can union with it.
+            # It skips (returns 0) rather than raises when the remote copy cannot be read.
+            if not push_transcript_quality_rollups_merged(storage, state_dir):
+                raise RuntimeError("merge-push skipped: remote rollup copy could not be read")
+        else:
+            storage.put_file(f"state/{ROLLUPS_NAME}", rollups_path(state_dir), "application/json")
     except Exception as exc:  # noqa: BLE001
+        if strict:
+            # No CAS commit exists on this run, so nothing durable holds this write yet: report
+            # the failure rather than letting the caller claim the decision was stored.
+            raise
         # Best-effort mirror push: the CAS write (the authoritative copy) already succeeded by
         # the time this runs, so raising here would turn a successfully-stored decision into a
         # reported failure. Log so a transient B2 blip is visible instead of silently swallowed;
@@ -293,10 +327,22 @@ def _write_rollup_mirror(state_dir: Path, rows: list[dict], storage=None) -> dic
             "decision persisted to CAS, will re-mirror on next write",
             flush=True,
         )
-    return body
+        return body
+    # The merge may have restored rows only the durable mirror held; return what the two stores
+    # now agree on so a caller never mistakes its own thin view for the whole ledger.
+    return load_rollups(state_dir)
 
 
 def load_rollups_ledger(state_dir: Path, storage=None) -> dict:
+    """Read the authoritative rollup rows, unioning anything only the durable mirror holds.
+
+    The CAS ledger serializes concurrent writes, but it is not a complete record on its own: an
+    evaluation run without R2 credentials writes samples to the B2 mirror only, and a mirror that
+    lagged behind the ledger can hold the *only* copy of a sample. Returning the CAS rows alone
+    made those samples invisible to ingest, packaging and sampling even though both stores agreed
+    the evidence existed. The union is order-insensitive — ``_normalize_rollups`` keeps a human
+    decision over a bare re-evaluation — so a mirror row can never overwrite a reviewed one.
+    """
     if storage is not None and getattr(storage, "cas_capable", False):
         try:
             got = storage.get_bytes(LEDGER_STATE_KEY)
@@ -309,7 +355,9 @@ def load_rollups_ledger(state_dir: Path, storage=None) -> dict:
             except (TypeError, ValueError):
                 parsed = _empty_ledger()
             if isinstance(parsed, dict):
-                rows = _normalize_rollups(list(parsed.get("rows", [])))
+                rows = _merge_rollup_rows(
+                    list(load_rollups(state_dir).get("rows", [])), list(parsed.get("rows", []))
+                )
                 _write_rollup_mirror(state_dir, rows)
                 return {"version": 1, "rows": rows}
     return load_rollups(state_dir)
@@ -327,15 +375,10 @@ def mutate_rollups_ledger(
         current = load_rollups(state_dir)
         rows = _normalize_rollups(list(current.get("rows", [])))
         updated = mutate(rows) or rows
-        result = _write_rollup_mirror(state_dir, updated, storage=None)
-        if storage is not None:
-            # No R2 CAS available for this run (e.g. B2-only backend): the write above is
-            # local-only, so merge-push it now rather than leaving human review decisions
-            # stranded on the runner's ephemeral filesystem.
-            from citypods.statesync import push_transcript_quality_rollups_merged
-
-            push_transcript_quality_rollups_merged(storage, state_dir)
-        return result
+        # No R2 CAS available for this run (e.g. B2-only backend): the mirror write merge-pushes
+        # what changed, so the decision still lands remotely instead of staying stranded on the
+        # runner's ephemeral filesystem. Strict, because that push is now the only durable write.
+        return _write_rollup_mirror(state_dir, updated, storage=storage, strict=True)
     from citypods.storage import CASConflict
 
     last: CASConflict | None = None
@@ -350,7 +393,11 @@ def mutate_rollups_ledger(
             except (TypeError, ValueError):
                 parsed = _empty_ledger()
             current = parsed if isinstance(parsed, dict) else _empty_ledger()
-        rows = _normalize_rollups(list(current.get("rows", [])))
+        # Union the pulled mirror into every CAS write as well: a sample that reached only the
+        # mirror (a B2-only evaluation run) must be carried forward, not dropped on rewrite.
+        rows = _merge_rollup_rows(
+            list(load_rollups(state_dir).get("rows", [])), list(current.get("rows", []))
+        )
         updated = mutate(rows) or rows
         body = _serialize_ledger(updated)
         try:
@@ -364,6 +411,46 @@ def mutate_rollups_ledger(
             sleep(min(0.05 * 2**attempt, 1.0))
     assert last is not None
     raise last
+
+
+def merge_rollups_ledger(state_dir: Path, storage, rows: list[dict]) -> dict:
+    """Union recovered rollup evidence into the authoritative CAS ledger.
+
+    Recovery path for the split-brain where an evaluation run wrote samples to the B2 mirror only
+    (no R2 credentials) while ingest, packaging and sampling read the CAS ledger: the reviewer's
+    checked decision then failed with "sample evidence not found" even though the mirror held the
+    sample. Only sample_ids the ledger does not already carry are added, so an existing human
+    decision is never replaced, and the CAS mutation keeps this safe under concurrent writers.
+    """
+    incoming = _normalize_rollups(rows)
+    incoming_ids = sorted({sid for row in incoming for sid in (row.get("evidence") or {})})
+    if not incoming_ids:
+        raise ValueError("no sample evidence to merge")
+    if storage is None or not getattr(storage, "cas_capable", False):
+        raise ValueError(
+            "no CAS ledger available to merge into: recovering evidence into the B2 mirror alone "
+            "reproduces the split-brain this command exists to repair"
+        )
+    result = mutate_rollups_ledger(
+        state_dir, storage, lambda current: _merge_rollup_rows(incoming, current)
+    )
+    present = {sid for row in result.get("rows", []) for sid in (row.get("evidence") or {})}
+    stored = [sid for sid in incoming_ids if sid in present]
+    missing = [sid for sid in incoming_ids if sid not in present]
+    return {
+        "version": 1,
+        "merged": bool(stored) and not missing,
+        "stored": stored,
+        "missing": missing,
+    }
+
+
+def _maybe_storage(site_config: dict, output_dir: Path):
+    """Best-effort storage handle; ``None`` degrades to local-mirror reads (dev/dry runs)."""
+    try:
+        return make_storage(site_config, site_config.get("base_url", ""), output_dir)
+    except Exception:
+        return None
 
 
 def _maybe_pull_durable_state(site_config: dict, output_dir: Path, state_dir: Path) -> None:
@@ -895,7 +982,7 @@ def _episode_candidate_pair(city: City, ep, *, config: QualityConfig) -> dict | 
     }
 
 
-def _known_sample_ids(state_dir: Path) -> set[str]:
+def _known_sample_ids(state_dir: Path, storage=None) -> set[str]:
     """sample_ids that already have rollup evidence (reviewed or not).
 
     sample_id is deterministic over stable inputs (source, episode, provider spec hash,
@@ -904,8 +991,11 @@ def _known_sample_ids(state_dir: Path) -> set[str]:
     the sampler ever reaching deeper into the catalog. A genuine change (new provider document,
     different challenger model) naturally produces a different sample_id, so this never blocks
     real new evidence.
+
+    Reads the ledger union (see ``load_rollups_ledger``), not the local mirror alone: sampling
+    from a mirror that lagged the ledger re-sampled reviews the reviewer had already answered.
     """
-    rollups = load_rollups(state_dir)
+    rollups = load_rollups_ledger(state_dir, storage)
     known: set[str] = set()
     for row in rollups.get("rows", []):
         known.update(str(sid) for sid in (row.get("evidence") or {}))
@@ -918,13 +1008,14 @@ def build_sample_manifest(
     output_dir: str,
     *,
     limit: int,
+    storage=None,
 ) -> dict:
     site_config = load_site_config(site_config_path)
     cities = load_city_configs(config_dir, site_config.get("defaults", {}))
     state_dir = resolve_state_dir(site_config, Path(output_dir))
     samples: list[dict] = []
     quality_config = load_quality_config(site_config)
-    already_sampled = _known_sample_ids(state_dir)
+    already_sampled = _known_sample_ids(state_dir, storage)
     for city in cities:
         records = load_records(state_dir, source_key(city))
         for rec in records.values():
@@ -2187,7 +2278,18 @@ def package_reviews(
     batch_size: int,
     storage=None,
     config: QualityConfig | None = None,
+    allow_local_ledger: bool = False,
 ) -> dict:
+    if not getattr(storage, "cas_capable", False) and not allow_local_ledger:
+        # Publishing a batch is the point of no return: the issues ask a human for a decision
+        # whose only durable home is the CAS ledger. Without R2 — including a `make_storage` that
+        # fell back to None because no backend credentials are present — the decision can be
+        # stored in a mirror the ledger disagrees with, so the checked box is unreadable later.
+        raise RuntimeError(
+            "package-review requires the R2 CAS ledger (or --allow-local-ledger for a dev run): "
+            "a batch packaged from a B2-only or local mirror produces review issues whose "
+            "decisions cannot be stored"
+        )
     config = config or QualityConfig()
     rollups = load_rollups_ledger(state_dir, storage)
     rows = rollups.get("rows", [])
@@ -2898,6 +3000,22 @@ def build_parser() -> argparse.ArgumentParser:
     pk.add_argument("--site-config", default="config/site_config.yml")
     pk.add_argument("--output-dir", default="docs")
     pk.add_argument("--out-dir", required=True)
+    pk.add_argument(
+        "--allow-local-ledger",
+        action="store_true",
+        help="package from a local/B2-only mirror (dev only; production needs the R2 CAS ledger)",
+    )
+
+    ml = sub.add_parser(
+        "merge-ledger",
+        help="union recovered rollup evidence into the CAS ledger (split-brain recovery)",
+    )
+    ml.add_argument("--site-config", default="config/site_config.yml")
+    ml.add_argument("--output-dir", default="docs")
+    ml.add_argument(
+        "--from-file",
+        help="rollups JSON to merge (default: the local mirror pulled from storage)",
+    )
 
     ing = sub.add_parser("ingest-review", help="ingest a reviewed GitHub issue body")
     ing.add_argument("--site-config", default="config/site_config.yml")
@@ -2934,7 +3052,11 @@ def main(argv: list[str] | None = None) -> int:
         state_dir = resolve_state_dir(site_config, output_dir)
         _maybe_pull_durable_state(site_config, output_dir, state_dir)
         manifest = build_sample_manifest(
-            args.site_config, args.config_dir, args.output_dir, limit=args.limit
+            args.site_config,
+            args.config_dir,
+            args.output_dir,
+            limit=args.limit,
+            storage=_maybe_storage(site_config, output_dir),
         )
         out = Path(args.out)
         _write_json(out, manifest)
@@ -2946,6 +3068,20 @@ def main(argv: list[str] | None = None) -> int:
     state_dir = resolve_state_dir(site_config, output_dir)
     _maybe_pull_durable_state(site_config, output_dir, state_dir)
     storage = make_storage(site_config, site_config.get("base_url", ""), output_dir)
+    if args.command == "merge-ledger":
+        try:
+            payload = (
+                json.loads(Path(args.from_file).read_text())
+                if args.from_file
+                else load_rollups(state_dir)
+            )
+            rows = list(payload.get("rows", [])) if isinstance(payload, dict) else list(payload)
+            result = merge_rollups_ledger(state_dir, storage, rows)
+        except ValueError as exc:
+            print(json.dumps({"merged": False, "reason": str(exc)}, indent=2, sort_keys=True))
+            return 1
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0 if result["merged"] else 1
     if args.command == "evaluate":
         manifest = json.loads(Path(args.manifest).read_text())
         cities = load_city_configs(args.config_dir, site_config.get("defaults", {}))
@@ -2981,6 +3117,7 @@ def main(argv: list[str] | None = None) -> int:
             batch_size=config.review_batch_size,
             storage=storage,
             config=config,
+            allow_local_ledger=args.allow_local_ledger,
         )
         print(f"packaged {len(manifest['children'])} H15 review issue(s)")
         return 0
