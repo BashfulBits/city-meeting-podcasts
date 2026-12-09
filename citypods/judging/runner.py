@@ -18,6 +18,7 @@ siblings come from outside the ``google`` family (see ``citypods.judging.familie
 from __future__ import annotations
 
 import math
+import re
 import sys
 import time
 from collections import Counter
@@ -1572,6 +1573,7 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
                 _return_run_slot(ctx, purpose)
                 stats.counts["errored"] += 1
                 stats.counts[f"errored:{type(exc).__name__}"] += 1
+                stats.counts[f"errored_submit:{model}:{_submit_error_reason(exc)}"] += 1
                 continue
             stats.counts[f"packets:{role}"] += 1
             if role == "sibling" and model in ctx.sibling_room:
@@ -1586,6 +1588,16 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
             else:
                 stats.counts["errored"] += 1
     return finish()
+
+
+_REJECTION_REASON = re.compile(r"rejected job \S+: ([a-z0-9_]{1,64})$")
+
+
+def _submit_error_reason(exc: BaseException) -> str:
+    """A bounded, payload-free label for a failed submission: the Worker's rejection reason when
+    the message carries one, otherwise the exception class (messages can name jobs or payloads)."""
+    match = _REJECTION_REASON.search(str(exc))
+    return match.group(1) if match else type(exc).__name__
 
 
 def _estimate_text_cache_value_bytes(value: EpisodeTexts | TextsUnavailable) -> int:

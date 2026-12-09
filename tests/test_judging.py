@@ -687,7 +687,7 @@ class FakeDispatch:
 
     def submit(self, packet, job):
         if self.fail:
-            raise RuntimeError("ingress down")
+            raise self.fail if isinstance(self.fail, Exception) else RuntimeError("ingress down")
         self.submitted[packet.recipe_hash] = (packet, job)
         handle = JobHandle(
             task="judge", recipe_hash=packet.recipe_hash, backend="v2", ref=packet.recipe_hash
@@ -846,12 +846,25 @@ def test_the_anchor_escalates_to_t2_only_in_the_band():
     assert not calm.submitted
 
 
+def test_a_worker_rejection_is_counted_by_model_and_reason():
+    from citypods.compute.llm import LLMBackendError
+
+    dispatch = FakeDispatch()
+    dispatch.fail = LLMBackendError("LLM dispatch v2 rejected job judge-abc123: queue_full")
+    result = runner.run([_episode()], _ctx(dispatch))
+    reasons = {k: v for k, v in result.counts.items() if k.startswith("errored_submit:")}
+    assert reasons and all(k.endswith(":queue_full") for k in reasons)
+    assert sum(reasons.values()) == result.counts["errored"]
+    assert not any("abc123" in k for k in result.counts)
+
+
 def test_a_failed_or_lost_packet_writes_nothing_and_is_replanned():
     dispatch = FakeDispatch()
     dispatch.fail = True
     ep = _episode()
     result = runner.run([ep], _ctx(dispatch))
     assert result.counts["errored"] == 3 and not _tag_judgments(ep)
+    assert sum(v for k, v in result.counts.items() if k.endswith(":RuntimeError")) == 6
     assert not _any_pending(ep)
     # A submitted packet whose record disappears (cancelled, structurally blocked) is re-planned.
     dispatch.fail = False

@@ -457,6 +457,7 @@ export async function handleRequest(request, env) {
   const batchEndpoints = new Set([
     "/v2/decision-batches:seed-canary", "/v2/decision-batches:claim",
     "/v2/decision-batches:status", "/v2/decision-batches:settle",
+    "/v2/decision-batches:inspect",
   ]);
   if (batchEndpoints.has(path)) {
     if (request.method !== "POST") return errorResponse(405, "method_not_allowed", "POST required");
@@ -663,6 +664,7 @@ export async function handleRequest(request, env) {
     const coordinator = getCoordinator(env);
     try {
       if (path.endsWith(":status")) return jsonResponse(await coordinator.decisionBatchStatus(body));
+      if (path.endsWith(":inspect")) return jsonResponse(await coordinator.inspectDecisionBatchQueue(body));
       const result = await coordinator.claimDecisionBatch(body);
       if (result.status !== "claimed") return jsonResponse(result);
       const b2 = b2ClientFromEnv(env);

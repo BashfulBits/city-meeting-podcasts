@@ -182,3 +182,13 @@ with a safe bounded timeout ceiling and corresponding worst-case reservation, co
 budget including ancillary costs, and complete scale, delayed-mode and model-quality qualification.
 The 16-reader and prefetch comparisons in review/59 are single observations and do not establish
 a better production default.
+
+## Diagnosing a stuck Karpo queue
+
+If `karpo-tick` reports a model `idle` while `/v2/stats` shows queued Karpo jobs, call the
+bridge-token-only `POST /v2/decision-batches:inspect` with `{"schema_version": 1, "model":
+"karpo-9b-fp8"}` (or `karpo-12b-fp8`). It groups that model's jobs by state, claim mode
+(`live` or `canary`) and terminal reason, lists the oldest open rows, and returns the stored
+counters and claim. A live claim only takes `live`-mode queued jobs. The call scans the jobs
+table once, so run it by hand, not on a schedule. Judge summaries count failed submissions as
+`errored_submit:<model>:<reason>`.

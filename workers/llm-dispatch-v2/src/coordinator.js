@@ -3698,6 +3698,53 @@ export class LLMSchedulerDO extends DurableObjectBase {
     });
   }
 
+  /**
+   * Manual diagnosis of one Karpo model's jobs (never scheduled): counts by state and claim mode,
+   * the oldest rows of each group and the stored per-model counters. It scans the jobs table once,
+   * so it is exposed only to the bridge token and returns no payloads, keys or policies.
+   */
+  async inspectDecisionBatchQueue({ model }) {
+    if (!["karpo-9b-fp8", "karpo-12b-fp8"].includes(model)) {
+      throw new Error("invalid decision batch model");
+    }
+    const sql = this._getSql();
+    // Match the parsed model in either list, as admission does: an escaped spelling of the same
+    // name must still match, and a malformed legacy policy simply matches nothing.
+    const forModel = `EXISTS (SELECT 1 FROM json_each(
+        CASE WHEN json_valid(policy_json) THEN policy_json ELSE '{}' END, '$.allowed_models')
+        WHERE value = ?1)
+      OR EXISTS (SELECT 1 FROM json_each(
+        CASE WHEN json_valid(policy_json) THEN policy_json ELSE '{}' END, '$.backup_models')
+        WHERE value = ?1)`;
+    const rows = [...sql.exec(`SELECT id, state, decision_batch_mode AS mode, priority, created_at,
+        updated_at, lease_route_id, terminal_reason FROM jobs WHERE ${forModel}`, model)];
+    const byGroup = new Map();
+    for (const row of rows) {
+      const key = JSON.stringify([row.state, row.mode, row.terminal_reason]);
+      const group = byGroup.get(key) || { state: row.state, mode: row.mode,
+        terminal_reason: row.terminal_reason, jobs: 0, oldest_created_at: row.created_at,
+        newest_updated_at: row.updated_at };
+      group.jobs += 1;
+      group.oldest_created_at = Math.min(group.oldest_created_at, row.created_at);
+      group.newest_updated_at = Math.max(group.newest_updated_at, row.updated_at);
+      byGroup.set(key, group);
+    }
+    const groups = [...byGroup.values()].sort((a, b) =>
+      String(a.state).localeCompare(String(b.state)) || String(a.mode).localeCompare(String(b.mode)));
+    const oldest = rows
+      .filter(row => !["completed", "failed", "purge_pending"].includes(row.state))
+      .sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .slice(0, 10)
+      .map(({ updated_at: _updated, ...row }) => row);
+    const [scheduler] = [...sql.exec("SELECT decision_batch_stats_json FROM scheduler WHERE id=1")];
+    const counters = parseJsonObject(scheduler?.decision_batch_stats_json)?.models?.[model] ?? null;
+    const [claim] = [...sql.exec(
+      "SELECT claim_id, utc_day, mode, phase, attempt_id, execution FROM decision_batch_claims WHERE model = ?",
+      model
+    )];
+    return { model, groups, oldest_open: oldest, counters, claim: claim ?? null };
+  }
+
   /** Return a claim header without exposing its packet evidence or payload locations. */
   async decisionBatchStatus({ model }) {
     if (!["karpo-9b-fp8", "karpo-12b-fp8"].includes(model)) {
