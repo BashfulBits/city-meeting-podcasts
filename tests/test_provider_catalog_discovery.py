@@ -4919,3 +4919,127 @@ def test_reasoning_only_in_the_total_does_not_admit_an_output_probe():
     }
     observed = rules.discovery_observation(Response(200, body=json.dumps(body)), out, transient)
     assert observed.outcome != "admitted"
+
+
+def test_retry_receipt_survives_a_failing_sibling_job_and_the_workflow_rename():
+    import io
+    import json
+    import re
+    import zipfile
+    from urllib.parse import parse_qs, urlparse
+
+    from citypods.provider_catalog.evidence import (
+        DISCOVERY_RETRY_RECEIPT_FILE,
+        discover_discovery_retry_receipts,
+        discovery_retry_receipt,
+    )
+
+    now = datetime(2026, 12, 9, 12, tzinfo=UTC)
+    comment_created = "2026-12-05T10:00:00Z"
+    run_by_id = {
+        11: {
+            "id": 11,
+            "created_at": "2026-12-09T10:00:00Z",
+            "status": "completed",
+            "conclusion": "failure",
+            "event": "issue_comment",
+            "workflow_id": 501,
+            "head_branch": "main",
+            "head_repository": {"full_name": "owner/repo"},
+            "head_sha": "a" * 40,
+        },
+        12: {
+            "id": 12,
+            "created_at": "2026-12-02T10:00:00Z",
+            "status": "completed",
+            "conclusion": "failure",
+            "event": "issue_comment",
+            "workflow_id": 502,
+            "head_branch": "main",
+            "head_repository": {"full_name": "owner/repo"},
+            "head_sha": "b" * 40,
+        },
+    }
+    jobs = {
+        11: [
+            {"name": "catalog-apply", "status": "completed", "conclusion": "success"},
+            {"name": "review-resolve", "status": "completed", "conclusion": "failure"},
+        ],
+        12: [
+            {"name": "apply", "status": "completed", "conclusion": "success"},
+            {"name": "limits", "status": "completed", "conclusion": "failure"},
+        ],
+    }
+    candidate_keys = {11: "groq/model-a", 12: "groq/model-b"}
+
+    def receipt(run_id):
+        envelope = discovery_retry_receipt(
+            repository="owner/repo",
+            issue_number=2271,
+            candidate_key=candidate_keys[run_id],
+            result_revision="c" * 64,
+            comment_id=123,
+            comment_created_at=comment_created,
+            command_run_id=str(run_id),
+            command_head_sha=run_by_id[run_id]["head_sha"],
+            now=now,
+        )
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w") as archive:
+            archive.writestr(DISCOVERY_RETRY_RECEIPT_FILE, json.dumps(envelope))
+        return stream.getvalue()
+
+    def api(path):
+        if path == "repos/owner/repo":
+            return {"full_name": "owner/repo", "default_branch": "main"}
+        if path.endswith("/actions/workflows/commands.yml"):
+            return {"id": 501, "path": ".github/workflows/commands.yml"}
+        if path.endswith("/actions/workflows/provider-catalog-commands.yml"):
+            return {"id": 502, "path": ".github/workflows/provider-catalog-commands.yml"}
+        if "/runs?" in path:
+            query = parse_qs(urlparse(path).query)
+            workflow_id = 501 if "/commands.yml/runs?" in path else 502
+            window_start, window_end = query["created"][0].split("..")
+            runs = [
+                run
+                for run in run_by_id.values()
+                if run["workflow_id"] == workflow_id
+                and window_start <= run["created_at"] <= window_end
+            ]
+            return {"workflow_runs": runs if query["page"] == ["1"] else []}
+        if "/jobs?" in path:
+            run_id = int(re.search(r"/runs/(\d+)/jobs", path).group(1))
+            return {"jobs": jobs[run_id]}
+        if "/artifacts?" in path:
+            run_id = int(re.search(r"/runs/(\d+)/artifacts", path).group(1))
+            return {
+                "artifacts": [
+                    {
+                        "id": run_id,
+                        "name": f"provider-catalog-discovery-retry-{run_id}",
+                        "expired": False,
+                        "size_in_bytes": 512,
+                    }
+                ]
+            }
+        if path.endswith("/issues/comments/123"):
+            return {
+                "body": "/apply",
+                "issue_url": "https://api.github.com/repos/owner/repo/issues/2271",
+                "author_association": "MEMBER",
+                "created_at": comment_created,
+            }
+        raise AssertionError(path)
+
+    def download(path):
+        return receipt(int(re.search(r"/artifacts/(\d+)/zip", path).group(1)))
+
+    rows, gaps = discover_discovery_retry_receipts(
+        repository="owner/repo",
+        now=now,
+        api=api,
+        download=download,
+        ancestor=lambda _sha: True,
+    )
+    assert gaps == ()
+    assert sorted(row["command_run_id"] for row in rows) == ["11", "12"]

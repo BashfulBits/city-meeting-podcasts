@@ -97,10 +97,10 @@ def test_provider_fetch_workflows_wire_both_worker_fallbacks(workflow, job_name,
 
 
 def test_stale_commands_are_authorized_review_prs_from_fresh_main():
-    wf, job = _job("stale-commands.yml", "lifecycle-pr")
-    assert set(_on(wf)) == {"issue_comment"}
+    wf, job = _job("commands.yml", "stale-lifecycle-pr")
+    assert "issue_comment" in _on(wf)
     assert wf["permissions"] == {}
-    assert wf["concurrency"] == {
+    assert job["concurrency"] == {
         "group": "stale-command-${{ github.event.issue.number }}",
         "cancel-in-progress": False,
     }
@@ -141,7 +141,7 @@ def test_stale_commands_are_authorized_review_prs_from_fresh_main():
 
 
 def test_remedy_workflows_request_static_minimum_permissions():
-    commands, command_job = _job("remedy-commands.yml", "remedy")
+    commands, command_job = _job("commands.yml", "remedy")
     assert commands["permissions"] == {}
     assert command_job["permissions"] == {
         "actions": "write",
@@ -169,8 +169,8 @@ def test_remedy_evidence_collection_is_authenticated_and_read_only():
 
 def test_issue_command_workflows_share_exact_repository_permission_gate():
     for workflow_file, job_name, script in (
-        ("stale-commands.yml", "lifecycle-pr", "scripts/stale_commands.py"),
-        ("r12-commands.yml", "command", "scripts/r12_commands.py"),
+        ("commands.yml", "stale-lifecycle-pr", "scripts/stale_commands.py"),
+        ("commands.yml", "r12", "scripts/r12_commands.py"),
     ):
         _wf, job = _job(workflow_file, job_name)
         command_step = next(step for step in job["steps"] if script in str(step.get("run", "")))
@@ -180,7 +180,7 @@ def test_issue_command_workflows_share_exact_repository_permission_gate():
 
 
 def test_shared_review_resolution_isolates_one_bad_child_and_still_finalizes():
-    _wf, job = _job("review-issue-resolve.yml", "resolve")
+    _wf, job = _job("commands.yml", "review-resolve")
     run = next(
         step["run"] for step in job["steps"] if "resolve_review_issue.py" in step.get("run", "")
     )
@@ -273,17 +273,18 @@ def test_speaker_calibration_review_gate_matches_packaged_titles():
 
 
 def test_shared_review_resolver_is_event_driven_and_scans_open_managed_children():
-    wf, job = _job("review-issue-resolve.yml", job_name="resolve")
+    wf, job = _job("commands.yml", job_name="review-resolve")
     triggers = _on(wf)
     assert set(triggers) >= {"issues", "issue_comment", "schedule", "workflow_dispatch"}
-    assert wf["permissions"] == {"contents": "read", "issues": "write"}
-    assert job["needs"] == ["debounce"]
+    assert wf["permissions"] == {}
+    assert job["permissions"] == {"contents": "read", "issues": "write"}
+    assert job["needs"] == ["review-debounce"]
     assert job["concurrency"] == {
         "group": "weekly-review-resolution",
         "cancel-in-progress": False,
     }
 
-    _, debounce = _job("review-issue-resolve.yml", job_name="debounce")
+    _, debounce = _job("commands.yml", job_name="review-debounce")
     assert debounce["concurrency"] == {
         "group": "weekly-review-debounce",
         "cancel-in-progress": True,
@@ -1809,7 +1810,7 @@ def test_workflow_step_level_timeouts_and_ordering(
 
 
 def test_provider_catalog_commands_use_trusted_base_permissions_and_shared_lock():
-    wf, job = _job("provider-catalog-commands.yml", "apply")
+    wf, job = _job("commands.yml", "catalog-apply")
     observe, _ = _job("provider-catalog-reconcile.yml", "reconcile")
     assert _on(wf)["issue_comment"]["types"] == ["created"]
     assert wf["permissions"] == {}
@@ -1843,7 +1844,7 @@ def test_provider_catalog_commands_use_trusted_base_permissions_and_shared_lock(
 
 
 def test_rate_consumer_uses_trusted_main_and_read_only_artifacts_without_provider_secrets():
-    wf, job = _job("provider-catalog-commands.yml", "limits")
+    wf, job = _job("commands.yml", "catalog-limits")
     assert _on(wf)["workflow_run"] == {
         "workflows": ["Provider catalog reconciliation"],
         "types": ["completed"],
@@ -1884,10 +1885,10 @@ def test_manual_dispatch_can_repeat_the_daily_incremental_run():
 
 def test_route_removals_run_only_after_weekly_full_reconcile_under_writer_lock():
     producer, _ = _job("provider-catalog-reconcile.yml", "reconcile")
-    workflow, job = _job("provider-catalog-commands.yml", "retirements")
+    workflow, job = _job("commands.yml", "catalog-retirements")
     assert "weekly-full" in producer["run-name"]
     assert "daily-incremental" in producer["run-name"]
-    assert job["needs"] == "limits"
+    assert job["needs"] == "catalog-limits"
     assert "always()" in job["if"]
     assert "workflow_run.path == '.github/workflows/provider-catalog-reconcile.yml'" in job["if"]
     assert "display_title == 'Provider catalog reconciliation (weekly-full)'" in job["if"]
@@ -2341,7 +2342,7 @@ def test_constraints_drift_gate_is_bounded_and_never_skips_silently():
 def test_only_real_writers_share_the_provider_catalog_writer_lock():
     # A skipped comment or reconciliation event in the shared group would replace a queued
     # `/apply` (one pending run per group) and cancel it.
-    wf = yaml.safe_load(Path(".github/workflows/provider-catalog-commands.yml").read_text())
+    wf = yaml.safe_load(Path(".github/workflows/commands.yml").read_text())
     group = wf["concurrency"]["group"]
     assert wf["concurrency"]["cancel-in-progress"] is False
     assert "'provider-catalog-writers'" in group
@@ -2357,6 +2358,66 @@ def test_only_real_writers_share_the_provider_catalog_writer_lock():
         assert needle in group
     reconcile = yaml.safe_load(Path(".github/workflows/provider-catalog-reconcile.yml").read_text())
     assert reconcile["concurrency"]["group"] == "provider-catalog-writers"
+
+
+def test_one_workflow_listens_for_issue_comments_and_the_retired_files_are_gone():
+    """One run per comment. A second `issue_comment` listener recreates the skipped-run noise."""
+    listeners = [
+        path.name
+        for path in sorted(WORKFLOWS.glob("*.yml"))
+        if "issue_comment" in _on(yaml.safe_load(path.read_text()))
+    ]
+    assert listeners == ["commands.yml"]
+    for retired in (
+        "stale-commands.yml",
+        "r12-commands.yml",
+        "remedy-commands.yml",
+        "provider-catalog-commands.yml",
+        "review-issue-resolve.yml",
+    ):
+        assert not (WORKFLOWS / retired).exists(), f"{retired} would add a skipped run per comment"
+
+
+def test_every_issue_command_keeps_its_own_gate_prefix_and_permissions():
+    """Merging files merges the trigger, never the authority: one prefix, one gate, one grant."""
+    wf = yaml.safe_load((WORKFLOWS / "commands.yml").read_text())
+    claimed: dict[str, set[str]] = {}
+    for name, job in wf["jobs"].items():
+        condition = str(job.get("if") or "")
+        if "github.event.comment" not in condition:
+            continue  # workflow_run / issues / schedule jobs gate on their own event payload
+        head = condition.strip().removeprefix("${{").strip()
+        assert head.startswith("github.event_name == 'issue_comment'"), name
+        assert "github.event.comment.author_association" in condition, name
+        assert 'contains(fromJSON(\'["OWNER","MEMBER","COLLABORATOR"]\')' in condition, name
+        assert isinstance(job.get("permissions"), dict) and job["permissions"], name
+        # `/remedy`, `/remedy ` and `/remedy reopen ` are all the `remedy` command family.
+        for literal in re.findall(r"'/([^']*)'", condition):
+            claimed.setdefault(literal.split()[0], set()).add(name)
+    assert claimed == {
+        "stale": {"stale-lifecycle-pr"},
+        "r12": {"r12"},
+        "body-disposition": {"body-disposition"},
+        "remedy": {"remedy", "remedy-reopen"},
+        "apply": {"catalog-apply"},
+    }
+
+
+def test_per_issue_command_order_moved_to_the_job_that_needs_it():
+    wf = yaml.safe_load((WORKFLOWS / "commands.yml").read_text())
+    jobs = wf["jobs"]
+    assert jobs["stale-lifecycle-pr"]["concurrency"] == {
+        "group": "stale-command-${{ github.event.issue.number }}",
+        "cancel-in-progress": False,
+    }
+    for name in ("body-disposition", "remedy"):
+        assert jobs[name]["concurrency"] == {
+            "group": "remedy-command-${{ github.event.issue.number }}",
+            "cancel-in-progress": False,
+        }
+    assert jobs["remedy-reopen"]["concurrency"]["group"] == "remedy-taxonomy-writes"
+    assert jobs["review-debounce"]["concurrency"]["cancel-in-progress"] is True
+    assert jobs["review-resolve"]["concurrency"]["group"] == "weekly-review-resolution"
 
 
 def test_clear_terminal_failures_exposes_safe_tag_reset_on_main_only():
@@ -2412,12 +2473,12 @@ def test_workflow_health_reports_only_executed_failures_on_a_staggered_schedule(
 def test_every_provider_catalog_job_maps_a_designed_deferral_to_a_warning():
     """Exit 78 means "nothing published, nothing broken"; a caller that misses it stays red."""
     cases = (
-        ("apply", "provider_catalog_commands.py", "/apply deferred"),
-        ("limits", "--automatic-limits", "Rate maintenance deferred"),
-        ("retirements", "--automatic-retirements", "Route removals deferred"),
+        ("catalog-apply", "provider_catalog_commands.py", "/apply deferred"),
+        ("catalog-limits", "--automatic-limits", "Rate maintenance deferred"),
+        ("catalog-retirements", "--automatic-retirements", "Route removals deferred"),
     )
     for job_name, needle, marker in cases:
-        _wf, job = _job("provider-catalog-commands.yml", job_name)
+        _wf, job = _job("commands.yml", job_name)
         run = str(job["steps"][_step_index(job, needle)]["run"])
         assert 'if [ "$code" -eq 78 ]; then' in run, job_name
         after = run.split('if [ "$code" -eq 78 ]; then')[1]

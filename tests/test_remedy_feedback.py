@@ -645,8 +645,8 @@ def test_the_feedback_workflow_is_safe_on_pull_request():
 
 
 def test_the_reopen_job_is_maintainer_only_and_runs_from_main():
-    flow = yaml.safe_load((WORKFLOWS / "remedy-commands.yml").read_text())
-    job = flow["jobs"]["reopen"]
+    flow = yaml.safe_load((WORKFLOWS / "commands.yml").read_text())
+    job = flow["jobs"]["remedy-reopen"]
     assert job["concurrency"] == {
         "group": "remedy-taxonomy-writes",
         "cancel-in-progress": False,
@@ -723,8 +723,8 @@ def test_a_graphql_bot_login_is_normalized_so_actions_artifacts_are_recognized()
     [
         ("remedy-feedback.yml", "feedback"),
         ("remedy-feedback.yml", "reconcile"),
-        ("remedy-commands.yml", "disposition"),
-        ("remedy-commands.yml", "reopen"),
+        ("commands.yml", "body-disposition"),
+        ("commands.yml", "remedy-reopen"),
     ],
 )
 def test_feedback_jobs_install_policy_dependencies(workflow, job_name):

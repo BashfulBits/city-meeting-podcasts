@@ -1,0 +1,787 @@
+name: Issue commands
+
+# One workflow for every slash command, and for the two pipelines that issue traffic drives: the
+# provider-catalog apply/rate/removal consumers and the shared weekly review resolution.
+#
+# GitHub starts one run per matching workflow for every event, and a run whose jobs all gate
+# themselves off still lands in the Actions list as `skipped`. With one file per command a single
+# comment produced five runs and four of them were noise: the seven days to 2026-12-08 measured 615
+# `issue_comment` runs, 610 of them skipped, and `r12-commands.yml`/`remedy-commands.yml` executed
+# no job at all. Those skipped runs are what pushed real failures out of sight (CONTRIBUTING.md,
+# "Reading the Actions run list"). Consolidated, one comment is one run, and only the one job whose
+# prefix it names executes.
+#
+# Merging the files merges the trigger, never the authority. Every job keeps its own `if:` gate, its
+# own `permissions:` block and its own serialisation. To add a command, copy that shape: a
+# `startsWith(github.event.comment.body, '/<prefix> ')` gate with
+# `github.event_name == 'issue_comment'` first, the OWNER/MEMBER/COLLABORATOR association check
+# (each script re-checks live write permission, because the association alone is stale), and a
+# job-level `permissions:` block. tests/test_workflows.py holds every job to it.
+
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [edited]
+  workflow_run:
+    workflows: [Provider catalog reconciliation]
+    types: [completed]
+  schedule:
+    - cron: "38 14 * * 1" # weekly review resolution, Monday
+  workflow_dispatch:
+
+permissions: {}
+
+# Only a real writer waits for the shared writer lock: an authorised `/apply` on the catalog issue,
+# or the success of a scheduled run on main. Every other comment, every review edit and every other
+# reconciliation completion also starts this workflow and then skips the jobs that do not apply; if
+# those entered the group they would replace a queued `/apply` (GitHub keeps one pending run per
+# group), as happened to the 2026-11-22 apply that waited behind a manual weekly run. They get a
+# group of their own. Per-issue command order is enforced per job instead (`stale-command-<n>`,
+# `remedy-command-<n>`), because this group now covers every job in the file.
+concurrency:
+  group: >-
+    ${{ ((github.event_name == 'issue_comment' && github.event.issue.pull_request == null &&
+          github.event.comment.body == '/apply' &&
+          contains(github.event.issue.body, '<!-- citypods:provider-catalog v=') &&
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
+            github.event.comment.author_association)) ||
+        (github.event_name == 'workflow_run' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'schedule' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository.full_name == github.repository)) &&
+      'provider-catalog-writers' || format('provider-catalog-ignored-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  stale-lifecycle-pr:
+    # `/stale pause|dormant|retire` on a feed-health issue: a collaborator-authorised refresh lands
+    # as a deterministic, validated review PR (review/37), never as a direct push to main.
+    if: >-
+      ${{ github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request == null &&
+        startsWith(github.event.comment.body, '/stale ') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: stale-command-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned gh CLI
+        uses: ./.github/actions/setup-gh-cli
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install command dependencies
+        run: pip install -e ".[dev]" -c constraints/dev.txt
+
+      - name: Validate command and prepare YAML
+        id: command
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PATH: ${{ github.event_path }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ACTOR: ${{ github.event.comment.user.login }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if ! gh api "repos/$REPOSITORY/collaborators/$ACTOR/permission" > actor-permission.json; then
+            echo '{"permission":"none"}' > actor-permission.json
+          fi
+          set +e
+          python scripts/stale_commands.py --event "$EVENT_PATH" --repo-root . \
+            --permission actor-permission.json --out stale-command.json
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            jq -r '.comment' stale-command.json > stale-command-comment.md
+            gh issue comment "$ISSUE_NUMBER" --body-file stale-command-comment.md
+            echo "accepted=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "accepted=true" >> "$GITHUB_OUTPUT"
+          jq -r '"issue_number=" + (.issue_number | tostring),
+            "branch=" + .branch,
+            "config_path=" + .config_path,
+            "commit_message=" + .commit_message,
+            "pr_title=" + .pr_title' stale-command.json >> "$GITHUB_OUTPUT"
+
+      - name: Open or update lifecycle PR
+        if: steps.command.outputs.accepted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ steps.command.outputs.issue_number }}
+          BRANCH: ${{ steps.command.outputs.branch }}
+          CONFIG_PATH: ${{ steps.command.outputs.config_path }}
+          COMMIT_MESSAGE: ${{ steps.command.outputs.commit_message }}
+          PR_TITLE: ${{ steps.command.outputs.pr_title }}
+        run: |
+          git switch --create "$BRANCH"
+          git add -- "$CONFIG_PATH"
+          git diff --cached --check
+          pytest -q tests/test_config.py tests/test_stale_commands.py
+
+          if git diff --cached --quiet; then
+            jq -r '.issue_comment + " The requested lifecycle is already committed on `main`; no PR is needed."' \
+              stale-command.json > stale-command-comment.md
+            gh issue comment "$ISSUE_NUMBER" --body-file stale-command-comment.md
+            exit 0
+          fi
+
+          remote_exists=false
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH:refs/remotes/origin/$BRANCH"
+            remote_exists=true
+          fi
+          unchanged=false
+          if [ "$remote_exists" = true ] && git diff --quiet "origin/$BRANCH" --; then
+            unchanged=true
+          fi
+          if [ "$unchanged" = false ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "$COMMIT_MESSAGE"
+            gh auth setup-git
+            git push --force-with-lease origin "HEAD:$BRANCH"
+          fi
+
+          jq -r '.pr_body' stale-command.json > stale-command-pr.md
+          pr=$(gh pr list --head "$BRANCH" --base main --state open --json url --jq '.[0].url')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$PR_TITLE" --body-file stale-command-pr.md
+          else
+            pr=$(gh pr create --head "$BRANCH" --base main --title "$PR_TITLE" \
+              --body-file stale-command-pr.md)
+          fi
+          gh pr edit "$pr" --add-label type:operations --add-label area:ops \
+            --milestone "Phase H Complete"
+          jq -r --arg pr "$pr" '.issue_comment + "\n\nMaintainer-review PR: " + $pr' \
+            stale-command.json > stale-command-comment.md
+          gh issue comment "$ISSUE_NUMBER" --body-file stale-command-comment.md
+
+  r12:
+    # `/r12 approve|...` on a city request: records the city-scoped approval beside the exact
+    # evidence marker and dispatches the batch build that reads those markers only.
+    if: >-
+      ${{ github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request == null &&
+        startsWith(github.event.comment.body, '/r12 ') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install pinned gh CLI
+        uses: ./.github/actions/setup-gh-cli
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+
+      - name: Install command dependencies
+        run: pip install -e . -c constraints/prod.txt
+
+      - name: Validate and record command
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          ACTOR: ${{ github.event.comment.user.login }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          issue=${{ github.event.issue.number }}
+          gh api "repos/$REPOSITORY/issues/$issue" > issue.json
+          gh api "repos/$REPOSITORY/issues/$issue/comments?per_page=100" > comments.json
+          if ! gh api "repos/$REPOSITORY/collaborators/$ACTOR/permission" > actor-permission.json; then
+            echo '{"permission":"none"}' > actor-permission.json
+          fi
+          python scripts/r12_commands.py --issue issue.json --comments comments.json \
+            --command "$COMMENT_BODY" --permission actor-permission.json --out command.json
+          jq -r '.add_labels[]?' command.json | while read -r label; do
+            gh issue edit "$issue" --add-label "$label"
+          done
+          jq -r '.remove_labels[]?' command.json | while read -r label; do
+            gh issue edit "$issue" --remove-label "$label"
+          done
+          jq -r '.comment // empty' command.json > reply.md
+          if [ -s reply.md ]; then gh issue comment "$issue" --body-file reply.md; fi
+          if [ "$(jq -r '.dispatch_batch // false' command.json)" = true ]; then
+            gh workflow run city-discovery.yml --ref main -f mode=batch
+          fi
+
+  body-disposition:
+    # `/body-disposition` on the remedy P3 issue: a maintainer's checked disposition goes into the
+    # remedy ledger under the remedy lease. No provider fetch and no model call.
+    if: >-
+      ${{ github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request == null &&
+        startsWith(github.event.comment.body, '/body-disposition') &&
+        github.event.issue.user.login == 'github-actions[bot]' &&
+        contains(github.event.issue.body, '<!-- citypods:remedy-p3:binding=') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: remedy-command-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - name: Install storage and policy dependencies
+        run: pip install -e ".[storage,llm]" -c constraints/prod.txt
+      - name: Check current repository write permission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          ACTOR: ${{ github.event.comment.user.login }}
+        run: |
+          if ! gh api "repos/$REPOSITORY/collaborators/$ACTOR/permission" > actor-permission.json; then
+            echo '{"permission":"none"}' > actor-permission.json
+          fi
+      - name: Record checked P3 disposition under the remedy lease
+        id: decision
+        env:
+          AUDIO_STORAGE_BACKEND: routing
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          PYTHONPATH=. python scripts/remedy_disposition_command.py \
+            --event "$GITHUB_EVENT_PATH" \
+            --permission actor-permission.json \
+            --result disposition-result.json
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "message=✅ Human disposition appended to the remedy ledger." >> "$GITHUB_OUTPUT"
+            echo "close_issue=$(jq -r '.close_issue // false' disposition-result.json)" \
+              >> "$GITHUB_OUTPUT"
+          else
+            message=$(jq -r '.error // "decision rejected"' disposition-result.json)
+            delimiter=$(uuidgen)
+            {
+              echo "message<<$delimiter"
+              printf '❌ %s\n' "$message"
+              echo "$delimiter"
+            } >> "$GITHUB_OUTPUT"
+            echo "close_issue=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Reply with disposition result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          MESSAGE: ${{ steps.decision.outputs.message }}
+        run: gh issue comment "$ISSUE_NUMBER" --body "$MESSAGE"
+
+      - name: Close completed disposition issue
+        if: steps.decision.outputs.close_issue == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: gh issue close "$ISSUE_NUMBER"
+
+  remedy:
+    # `/remedy` on the feed-health audit's consolidated `unexpected-body` issue re-dispatches
+    # remedy-unexpected-bodies.yml for it. audit.yml already dispatches that workflow when it
+    # creates the issue or adds a new affected-feed row (see the creation and new-row hooks in
+    # scripts/audit_feeds.py); it deliberately does not run again for cosmetic refreshes or changed
+    # detail on an existing row. This command remains for when a maintainer wants another pass.
+    #
+    # The permission gate is the live one (`citypods.github_permissions`), not the possibly-stale
+    # `author_association` alone. No pip install is needed here --
+    # `citypods/github_permissions.py` has zero third-party imports.
+    if: >-
+      ${{ github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request == null &&
+        (github.event.comment.body == '/remedy' || startsWith(github.event.comment.body, '/remedy ')) &&
+        contains(github.event.issue.body, '<!-- citypods:feed-health:key=unexpected-body -->') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: remedy-command-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Install pinned gh CLI
+        uses: ./.github/actions/setup-gh-cli
+
+      - name: Validate command
+        id: command
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PATH: ${{ github.event_path }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ACTOR: ${{ github.event.comment.user.login }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if ! gh api "repos/$REPOSITORY/collaborators/$ACTOR/permission" > actor-permission.json; then
+            echo '{"permission":"none"}' > actor-permission.json
+          fi
+          set +e
+          PYTHONPATH=. python scripts/remedy_commands.py --event "$EVENT_PATH" \
+            --permission actor-permission.json --out remedy-command.json
+          code=$?
+          set -e
+          jq -r '.comment' remedy-command.json > remedy-command-comment.md
+          gh issue comment "$ISSUE_NUMBER" --body-file remedy-command-comment.md
+          if [ "$code" -ne 0 ]; then
+            echo "accepted=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "accepted=true" >> "$GITHUB_OUTPUT"
+
+      # The command's own job only needs to re-trigger the real remedy run, not do its work --
+      # remedy-unexpected-bodies.yml posts its own full classification-and-PR-link comment on
+      # completion, same as the automatic dispatch from audit.yml does.
+      - name: Dispatch remedy-unexpected-bodies.yml
+        if: steps.command.outputs.accepted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh workflow run remedy-unexpected-bodies.yml --repo "$GITHUB_REPOSITORY" \
+            -f issue="$ISSUE_NUMBER" -f apply=true
+
+  remedy-reopen:
+    # `/remedy reopen <decision_id>` on a remedy PR or issue: a maintainer asks for a settled or
+    # rejected decision to be reconsidered. It records a P2 `proposed` event with the decision's own
+    # hashes; it cannot change policy, evidence or an alias grant, and the next publication pass
+    # reopens or updates the artifact within the weekly budget.
+    if: >-
+      ${{ github.event_name == 'issue_comment' &&
+        startsWith(github.event.comment.body, '/remedy reopen ') &&
+        github.event.issue.user.login == 'github-actions[bot]' &&
+        contains(github.event.issue.body, '<!-- citypods:remedy:v1:') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: remedy-taxonomy-writes
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - name: Install storage and policy dependencies
+        run: pip install -e ".[storage,llm]" -c constraints/prod.txt
+      - name: Fetch the actor's permission and the artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          ACTOR: ${{ github.event.comment.user.login }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          IS_PR: ${{ github.event.issue.pull_request != null }}
+        run: |
+          if ! gh api "repos/$REPOSITORY/collaborators/$ACTOR/permission" > actor-permission.json; then
+            echo '{"permission":"none"}' > actor-permission.json
+          fi
+          if [ "$IS_PR" = "true" ]; then
+            gh api "repos/$REPOSITORY/pulls/$ISSUE_NUMBER" > artifact.json
+          fi
+      - name: Record the reopening
+        id: reopen
+        env:
+          AUDIO_STORAGE_BACKEND: routing
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          REPOSITORY: ${{ github.repository }}
+          IS_PR: ${{ github.event.issue.pull_request != null }}
+        run: |
+          set +e
+          artifact=()
+          if [ "$IS_PR" = "true" ]; then artifact=(--artifact artifact.json); fi
+          PYTHONPATH=. python scripts/remedy_feedback.py reopen             --event "$GITHUB_EVENT_PATH" --permission actor-permission.json             --repository "$REPOSITORY" "${artifact[@]}" --result reopen-result.json
+          code=$?
+          set -e
+          if [ "$(jq -r '.accepted' reopen-result.json)" = "true" ]; then
+            echo "message=✅ Reopening recorded. The next publication pass will reopen or update this within the weekly budget." >> "$GITHUB_OUTPUT"
+          else
+            delimiter=$(uuidgen)
+            {
+              echo "message<<$delimiter"
+              printf '❌ %s\n' "$(jq -r '.error // "reopen rejected"' reopen-result.json)"
+              echo "$delimiter"
+            } >> "$GITHUB_OUTPUT"
+          fi
+          exit "$code"
+      - name: Reply with the result
+        if: always() && steps.reopen.outputs.message != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          MESSAGE: ${{ steps.reopen.outputs.message }}
+        run: gh issue comment "$ISSUE_NUMBER" --body "$MESSAGE"
+
+  catalog-apply:
+    # Exact `/apply` from a repository writer on the current provider-catalog rolling issue.
+    if: >-
+      ${{ github.event_name == 'issue_comment' && github.event.issue.pull_request == null &&
+        github.event.comment.body == '/apply' &&
+        contains(github.event.issue.body, '<!-- citypods:provider-catalog v=') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
+          github.event.comment.author_association) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - uses: ./.github/actions/setup-gh-cli
+      - run: pip install -e ".[dev,llm]" -c constraints/dev.txt
+      - name: Apply authorized current selections
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PATH: ${{ github.event_path }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ACTOR: ${{ github.event.comment.user.login }}
+          REPOSITORY: ${{ github.repository }}
+          LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
+          LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
+          ARTIFICIAL_ANALYSIS_API_KEY: ${{ secrets.ARTIFICIAL_ANALYSIS_API_KEY }}
+          # Exactly the keys the planner uses (test_workflows derives this set from config).
+          AIRFORCE_API_KEY: ${{ secrets.AIRFORCE_API_KEY }}
+          BEATAPI_API_KEY: ${{ secrets.BEATAPI_API_KEY }}
+          BEATAPI_API_KEY_SECONDARY: ${{ secrets.BEATAPI_API_KEY_SECONDARY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_SECONDARY: ${{ secrets.GEMINI_API_KEY_SECONDARY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          ORCAROUTER_API_KEY: ${{ secrets.ORCAROUTER_API_KEY }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
+          SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+        run: |
+          if ! gh api "repos/$REPOSITORY/collaborators/$ACTOR/permission" > actor-permission.json; then
+            echo '{"permission":"none"}' > actor-permission.json
+          fi
+          gh auth setup-git
+          set +e
+          python scripts/provider_catalog_commands.py --event "$EVENT_PATH" \
+            --permission actor-permission.json --retry-receipt provider-catalog-discovery-retry.json \
+            --out provider-catalog-command.json
+          code=$?
+          set -e
+          jq -r '.comment' provider-catalog-command.json > provider-catalog-command.md
+          gh issue comment "$ISSUE_NUMBER" --body-file provider-catalog-command.md
+          # 78 is a designed deferral: nothing was published and nothing is broken. The comment
+          # above says why, so a warning carries it without reading as breakage.
+          if [ "$code" -eq 78 ]; then
+            echo "::warning title=/apply deferred::Nothing was published; the issue comment explains why."
+            exit 0
+          fi
+          exit "$code"
+      - name: Retain authorized discovery retry receipt
+        if: always() && github.event_name == 'issue_comment'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: provider-catalog-discovery-retry-${{ github.run_id }}
+          path: provider-catalog-discovery-retry.json
+          retention-days: 90
+          if-no-files-found: ignore
+
+  catalog-limits:
+    # Rate tightening proven by the reconciliation's own evidence. No provider secret: it reads the
+    # retained artifact's bounded data and never executes it.
+    if: >-
+      ${{ github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'schedule' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - uses: ./.github/actions/setup-gh-cli
+      - run: pip install -e ".[dev,llm]" -c constraints/dev.txt
+      - name: Prepare proven rate tightening
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PATH: ${{ github.event_path }}
+        run: |
+          gh auth setup-git
+          set +e
+          python scripts/provider_catalog_commands.py --event "$EVENT_PATH" \
+            --automatic-limits --out provider-catalog-limits.json
+          code=$?
+          set -e
+          # Always surface the reason; a designed deferral arrives as 78, not as a red run.
+          jq -r '.comment' provider-catalog-limits.json || true
+          if [ "$code" -eq 78 ]; then
+            echo "::warning title=Rate maintenance deferred::Nothing was published; see the log above."
+            exit 0
+          fi
+          exit "$code"
+
+  catalog-retirements:
+    needs: catalog-limits
+    if: >-
+      ${{ always() && github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'schedule' &&
+        github.event.workflow_run.path == '.github/workflows/provider-catalog-reconcile.yml' &&
+        (github.event.workflow_run.display_title == 'Provider catalog reconciliation (weekly-full)' ||
+          github.event.workflow_run.display_title == 'Provider catalog reconciliation (daily-incremental)') &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - uses: ./.github/actions/setup-gh-cli
+      - run: pip install -e ".[dev,llm]" -c constraints/dev.txt
+      - name: Prepare fresh evidence-gated route removals
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PATH: ${{ github.event_path }}
+          LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
+          LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
+          AIRFORCE_API_KEY: ${{ secrets.AIRFORCE_API_KEY }}
+          BEATAPI_API_KEY: ${{ secrets.BEATAPI_API_KEY }}
+          BEATAPI_API_KEY_SECONDARY: ${{ secrets.BEATAPI_API_KEY_SECONDARY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          KILO_API_KEY: ${{ secrets.KILO_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          ORCAROUTER_API_KEY: ${{ secrets.ORCAROUTER_API_KEY }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
+          SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+        run: |
+          gh auth setup-git
+          set +e
+          python scripts/provider_catalog_commands.py --event "$EVENT_PATH" \
+            --automatic-retirements --out provider-catalog-retirements.json
+          code=$?
+          set -e
+          # Always surface the reason; a designed deferral arrives as 78, not as a red run.
+          jq -r '.comment' provider-catalog-retirements.json || true
+          if [ "$code" -eq 78 ]; then
+            echo "::warning title=Route removals deferred::Nothing was published; see the log above."
+            exit 0
+          fi
+          exit "$code"
+
+  review-debounce:
+    # A review issue is edited box by box; waiting for the edits to cease keeps one resolution pass
+    # per batch instead of one per checkbox.
+    name: Debounce review edits
+    if: >-
+      (github.event_name == 'issues' || github.event_name == 'issue_comment') &&
+      (contains(github.event.issue.labels.*.name, 'agent:weekly-review') ||
+       contains(github.event.issue.body, '<!-- citypods-review:'))
+    concurrency:
+      group: weekly-review-debounce
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for review edits to cease
+        run: |
+          echo "Pending weekly review resolution until edits have ceased for 5 minutes..."
+          sleep 300
+
+  review-resolve:
+    name: Resolve managed reviews
+    needs: [review-debounce]
+    if: |
+      always() &&
+      !cancelled() &&
+      !failure() &&
+      (
+        github.event_name == 'schedule' ||
+        github.event_name == 'workflow_dispatch' ||
+        needs.review-debounce.result == 'success'
+      )
+    concurrency:
+      group: weekly-review-resolution
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-gh-cli
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - name: Install
+        run: pip install -e ".[storage,wer,llm]" -c constraints/prod.txt
+      - name: Resolve managed review children
+        env:
+          GH_TOKEN: ${{ github.token }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ISSUE: ${{ github.event.issue.number || '' }}
+          EVENT_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            issues=$(
+              gh issue list --state open --label agent:weekly-review \
+                --limit 500 --json number --jq '.[].number'
+            )
+          else
+            permission=$(
+              gh api "repos/$GITHUB_REPOSITORY/collaborators/$EVENT_ACTOR/permission" \
+                --jq .permission
+            )
+            case "$permission" in
+              admin|maintain|write)
+                # Sweep all open managed review issues so any decisions checked during
+                # the debounce quiet period are resolved together in this batch.
+                issues=$(
+                  gh issue list --state open --label agent:weekly-review \
+                    --limit 500 --json number --jq '.[].number'
+                )
+                if [ -n "$EVENT_ISSUE" ]; then
+                  issues=$(printf '%s\n%s\n' "$EVENT_ISSUE" "$issues" | awk '!seen[$0]++ && NF')
+                fi
+                ;;
+              *) echo "Ignoring untrusted review editor: $EVENT_ACTOR ($permission)"; exit 0 ;;
+            esac
+          fi
+          for issue in $issues; do
+            if ! gh issue view "$issue" --json body,url > issue.json; then
+              echo "::warning::Failed to read review issue #$issue; skipping"
+              continue
+            fi
+            body=$(jq -r .body issue.json)
+            if ! grep -q '<!-- citypods-review:' <<<"$body"; then
+              continue
+            fi
+            # Skip issues with no checked decision boxes to avoid unnecessary work.
+            if ! grep -Eq '^- \[[xX]\] ' <<<"$body"; then
+              continue
+            fi
+            printf '%s\n' "$body" > issue.md
+            actor="$EVENT_ACTOR"
+            if [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              actor="github-actions"
+            fi
+            rm -f result.log
+            if ! python scripts/resolve_review_issue.py --issue-number "$issue" \
+                --issue-url "$(jq -r .url issue.json)" --actor "$actor" \
+                --body-file issue.md > result.log; then
+              echo "::warning::Failed to evaluate review issue #$issue; skipping"
+              continue
+            fi
+            if tail -1 result.log | jq -e '.stored == true' >/dev/null; then
+              if ! gh issue close "$issue" --comment "Stored managed review decision."; then
+                echo "::warning::Review issue #$issue was already closed or could not be closed"
+              fi
+            fi
+          done
+      - name: Finalize cleared batches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/finalize_review_batches.py

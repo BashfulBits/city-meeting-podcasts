@@ -7,7 +7,7 @@ deliberately not again while that issue stays open and later runs add or change 
 finding added after the first automated pass has nothing kicking off remediation for it. `/remedy`,
 posted as a comment on that issue by anyone with repository write access, re-dispatches it.
 
-Usage (see .github/workflows/remedy-commands.yml):
+Usage (see .github/workflows/commands.yml):
     python scripts/remedy_commands.py --event "$GITHUB_EVENT_PATH" \\
         --permission actor-permission.json --out remedy-command.json
 """
