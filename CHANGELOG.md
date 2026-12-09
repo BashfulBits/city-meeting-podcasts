@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Same-day recordings keep their identity.** A reordered or newly inserted session no longer
+  swaps UIDs between recordings, which had left some episodes serving another meeting's audio and
+  transcript. Records built from a different video are now discarded and rebuilt.
+
 - **Concurrent record writes are serialized.** Each source's record file is now fetched, merged
   and uploaded under a short per-source lock, including from the maintenance scripts, which now
   apply only the fields they changed. Transcripts and other results could previously be
