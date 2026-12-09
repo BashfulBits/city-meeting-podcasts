@@ -2655,6 +2655,20 @@ operation/status/category diagnostics and retries only idempotent pause/resume/s
 failures once. No admission/reservation retries, pipeline-version changes, automatic backfill, or
 roadmap sequencing changes are introduced.
 
+### H15 review-ledger recovery (2026-12-09)
+
+The 2026-12-07 H15 batch (#3038–#3050) failed to ingest because an evaluation run with B2
+credentials but no R2 credentials wrote its samples to the rollups mirror while the resolver read
+the R2 CAS ledger, and the mirror had separately been overwritten with a thin two-sample view.
+Reads now union the two stores and mirror writes merge-push; `transcript-quality merge-ledger`
+unions recovered evidence into the ledger, `package-review` refuses a non-CAS store, the sampler
+skips sample ids from the ledger union, and the resolver accepts explicit `review_issues` (closed or
+previously failed issues) while commenting a hard ingest failure on the issue exactly once. All 13
+checked decisions were recovered on 2026-12-09 ([run
+48386696575](https://github.com/BashfulBits/city-meeting-podcasts/actions/runs/48386696575)). No
+pipeline-version change and no backfill: existing decisions are untouched, and only evidence a store
+had lost is re-unioned. Details in [review/12 §H15](12-hardening-and-efficiency.md#h15--transcript-quality-metric-periodic-caption-trust-scoring).
+
 Judge-contract prerequisite under review (2026-10-20): the maintainer authorized direct
 route evaluations through the production parser and typed per-kind reply fields before
 PR7 calibration. Parsed sibling decisions remain usable independently of quote quality;
