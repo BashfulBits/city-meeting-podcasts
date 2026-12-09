@@ -668,6 +668,9 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   and tombstone registrations from state writers. Missing, corrupt, or incompatible manifests
   fall back to the existing full list/restore path; CAS-managed coordination keys remain outside
   the manifest.
+  The remote manifest's digests for record files are only refreshed by whole-file pushes (the merge
+  pushes never update it), so a pull rewrites the local copy with the digests of the bytes it
+  downloaded; that local copy is the "changed since this pull" baseline for dirty selection.
 - **Fail-soft durable restore** — `pull_state()` retries recognized transient per-object download
   failures, keeps successfully restored objects, and retains the failed object's existing local or
   cache copy for later self-healing instead of aborting the Audio run.

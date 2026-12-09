@@ -527,8 +527,18 @@ def pull_state(
     with ThreadPoolExecutor(max_workers=workers) as pool:
         # ``map`` re-raises the first non-transient error from any worker (propagating a real 403
         # to the caller, exactly as the serial loop did), and otherwise yields one bool per key.
-        restored = sum(1 for got in pool.map(_restore_one, keys) if got)
+        results = list(pool.map(_restore_one, keys))
+    restored = sum(1 for got in results if got)
     if manifest is not None:
+        # The remote manifest is only refreshed by whole-file pushes; the merge pushes that write
+        # most record files never update it, so its digests for them are stale (43 of 48 record
+        # files on 2026-12-09). The local copy is the baseline for "changed since this pull", so
+        # it must describe the bytes just downloaded or every such file reads as modified.
+        for key, got in zip(keys, results, strict=True):
+            rel = key[len(STATE_PREFIX) + 1 :]
+            dest = _safe_state_destination(state_dir, rel)
+            if got and dest is not None and dest.is_file():
+                manifest["objects"][rel] = _manifest_object(rel, dest)
         _write_local_manifest(state_dir, manifest)
     return restored
 
