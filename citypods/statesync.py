@@ -852,14 +852,17 @@ def snapshot_records(state_dir: Path, source_keys, dest: Path) -> None:
     for sk in set(source_keys):
         source = records_path(Path(state_dir), sk)
         if source.is_file():
-            target = records_path(Path(dest), sk)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            staged = target.with_name(f"{target.name}.{os.getpid()}.tmp")
-            try:
-                shutil.copyfile(source, staged)
-                os.replace(staged, target)  # a reader sees the old baseline or the whole new one
-            finally:
-                staged.unlink(missing_ok=True)
+            _copy_atomic(source, records_path(Path(dest), sk))
+
+
+def _copy_atomic(source: Path, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staged = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+    try:
+        shutil.copyfile(source, staged)
+        os.replace(staged, target)  # a reader sees the old file or the whole new one
+    finally:
+        staged.unlink(missing_ok=True)
 
 
 _ABSENT = object()
@@ -925,6 +928,8 @@ def push_record_changes(
         edits = {u: r for u, r in local.items() if u in before and before[u] != r}
         if not edits:
             continue
+        local_path = records_path(state_dir, sk)
+        read_digest = _digest(local_path)
         try:
             with (
                 record_write_lock(storage, sk, log=emit) as assert_held,
@@ -944,11 +949,21 @@ def push_record_changes(
                 storage.put_file(
                     f"{STATE_PREFIX}/sources/{sk}/episodes.json", staged, "application/json"
                 )
-                path = records_path(state_dir, sk)
-                shutil.copyfile(staged, path)
+                uploaded_digest = _digest(staged)
+                # The baseline is what was uploaded, not whatever the workspace holds by now; and a
+                # workspace edited since it was read is left alone, still an edit to push.
+                _copy_atomic(staged, records_path(baseline_dir, sk))
+                untouched = _digest(local_path) == read_digest
+                if untouched:
+                    _copy_atomic(staged, local_path)
             pushed += 1  # durable from here on; the rest is bookkeeping
-            snapshot_records(state_dir, [sk], baseline_dir)
-            _mark_source_file_clean(state_dir, f"sources/{sk}/episodes.json", path)
+            if untouched:
+                _mark_source_file_clean(
+                    state_dir,
+                    f"sources/{sk}/episodes.json",
+                    local_path,
+                    uploaded_digest=uploaded_digest,
+                )
         except Exception as exc:  # noqa: BLE001 — skip this source rather than clobber it
             emit(f"state: WARNING could not finish pushing record changes for {sk}: {exc}")
     return pushed

@@ -1819,3 +1819,20 @@ def test_failed_upload_leaves_the_workspace_and_baseline_untouched(tmp_path):
 
     assert load_records(dirs["titles"], "src") == workspace_before
     assert load_records(baseline, "src") == baseline_before
+
+
+def test_edit_made_during_a_maintenance_push_is_not_lost(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    baseline = tmp_path / "baseline"
+    snapshot_records(dirs["titles"], ["src"], baseline)
+    _edit(dirs["titles"], audio={"key": "a.m4a", "attempts": 0})
+
+    def edit_mid_push():
+        _edit(dirs["titles"], summary="written during the push")
+
+    bucket.during_upload = edit_mid_push
+    assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 1
+
+    assert load_records(dirs["titles"], "src")["u1"]["summary"] == "written during the push"
+    assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 1
+    assert fetch_remote_records(bucket, "src")["u1"]["summary"] == "written during the push"
