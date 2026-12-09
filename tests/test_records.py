@@ -3046,3 +3046,50 @@ def test_same_clip_under_another_view_url_does_not_move_between_uids():
     pin_persisted_uids(city, [relisted], persisted)
 
     assert relisted.uid == listed.uid
+
+
+def test_stale_lane_without_a_source_list_cannot_write_over_a_repaired_record():
+    repaired = _built_from(_CLIP.format(5219), _CLIP.format(5219))
+    stale = _built_from(_CLIP.format(5218), _CLIP.format(5218))
+    stale["sources"] = []  # a legacy record: only its video URL says which video it was
+    stale["transcript"] = {"key": "wrong.vtt"}
+
+    merged = merge_preserving_foreign(
+        {"u1": repaired},
+        {"u1": stale},
+        protected_blocks_for_lane("transcribe"),
+        lane="transcribe",
+    )
+
+    assert merged["u1"] == repaired
+
+
+def test_a_changed_listing_url_does_not_discard_a_concatenations_completed_work():
+    def concatenated(url):
+        rec = _built_from(url, _CLIP.format(5218))
+        rec["sources"] = rec["sources"] * 2  # two source segments, one stored plan
+        return rec
+
+    remote = concatenated(_CLIP.format(5219))
+    local = concatenated(_CLIP.format(5218))
+    local["transcript"] = {"key": "new.vtt"}
+
+    merged = merge_preserving_foreign(
+        {"u1": remote}, {"u1": local}, protected_blocks_for_lane("transcribe"), lane="transcribe"
+    )
+
+    assert merged["u1"]["transcript"] == {"key": "new.vtt"}
+
+
+def test_stale_legacy_record_cannot_write_over_a_repair_that_became_a_concatenation():
+    remote = _built_from(_CLIP.format(5219), _CLIP.format(5219))
+    remote["sources"] = remote["sources"] * 2
+    stale = _built_from(_CLIP.format(5218), _CLIP.format(5218))
+    stale["sources"] = []
+    stale["transcript"] = {"key": "wrong.vtt"}
+
+    merged = merge_preserving_foreign(
+        {"u1": remote}, {"u1": stale}, protected_blocks_for_lane("transcribe"), lane="transcribe"
+    )
+
+    assert merged["u1"] == remote
