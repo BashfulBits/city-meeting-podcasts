@@ -3708,15 +3708,22 @@ export class LLMSchedulerDO extends DurableObjectBase {
       throw new Error("invalid decision batch model");
     }
     const sql = this._getSql();
-    const needle = JSON.stringify(model);
+    // Match the parsed model in either list, as admission does: an escaped spelling of the same
+    // name must still match, and a malformed legacy policy simply matches nothing.
+    const forModel = `EXISTS (SELECT 1 FROM json_each(
+        CASE WHEN json_valid(policy_json) THEN policy_json ELSE '{}' END, '$.allowed_models')
+        WHERE value = ?1)
+      OR EXISTS (SELECT 1 FROM json_each(
+        CASE WHEN json_valid(policy_json) THEN policy_json ELSE '{}' END, '$.backup_models')
+        WHERE value = ?1)`;
     const groups = [...sql.exec(`SELECT state, decision_batch_mode AS mode, terminal_reason,
         COUNT(*) AS jobs, MIN(created_at) AS oldest_created_at, MAX(updated_at) AS newest_updated_at
-      FROM jobs WHERE instr(policy_json, ?) > 0
-      GROUP BY state, decision_batch_mode, terminal_reason ORDER BY state, mode`, needle)];
+      FROM jobs WHERE ${forModel}
+      GROUP BY state, decision_batch_mode, terminal_reason ORDER BY state, mode`, model)];
     const oldest = [...sql.exec(`SELECT id, state, decision_batch_mode AS mode, priority,
         created_at, lease_route_id, terminal_reason FROM jobs
-      WHERE instr(policy_json, ?) > 0 AND state NOT IN ('completed', 'failed')
-      ORDER BY created_at LIMIT 10`, needle)];
+      WHERE (${forModel}) AND state NOT IN ('completed', 'failed', 'purge_pending')
+      ORDER BY created_at LIMIT 10`, model)];
     const [scheduler] = [...sql.exec("SELECT decision_batch_stats_json FROM scheduler WHERE id=1")];
     const counters = parseJsonObject(scheduler?.decision_batch_stats_json)?.models?.[model] ?? null;
     const [claim] = [...sql.exec(

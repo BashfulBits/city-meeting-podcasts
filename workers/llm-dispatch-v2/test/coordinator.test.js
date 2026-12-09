@@ -153,7 +153,7 @@ test("Karpo claims preserve FIFO, resume during pause, and stay out of hosted le
 });
 
 test("Karpo queue inspection groups one model's jobs by state and mode without payloads", async () => {
-  const { coordinator } = makeCoordinator({
+  const { coordinator, sql } = makeCoordinator({
     MAX_JOBS_PER_UTC_DAY: "100", DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
     INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100 } },
   });
@@ -164,12 +164,20 @@ test("Karpo queue inspection groups one model's jobs by state and mode without p
     prompt_family: "judge", input_token_estimate: 100, max_output_token_estimate: 1,
     payload_key: `payloads/${id}`, priority: 1,
   });
+  const escaped = job("e", "karpo-9b-fp8");
+  escaped.policy_json = escaped.policy_json.replace("karpo-9b-fp8", "karpo-\\u0039b-fp8");
   await coordinator.enqueueBatch([job("a", "karpo-9b-fp8"), job("b", "karpo-9b-fp8"),
-    job("c", "karpo-12b-fp8")]);
+    job("c", "karpo-12b-fp8"), escaped]);
+  sql.exec("UPDATE jobs SET state = 'purge_pending', created_at = 0 WHERE id = 'b'");
+  sql.exec("INSERT INTO jobs (id, idempotency_key, request_digest, state, priority, purpose, " +
+    "policy_json, prompt_family, input_token_estimate, max_output_token_estimate, payload_key, " +
+    "attempts, created_at, updated_at) VALUES ('legacy', 'legacy', 'd', 'failed', 1, " +
+    "'judge:anchor', 'not json', 'judge', 1, 1, 'p', 0, 0, 0)");
   const inspected = await coordinator.inspectDecisionBatchQueue({ model: "karpo-9b-fp8" });
-  assert.deepEqual(inspected.groups.map(g => [g.state, g.mode, g.jobs]), [["queued", "live", 2]]);
-  assert.deepEqual(inspected.oldest_open.map(row => row.id).sort(), ["a", "b"]);
-  assert.equal(inspected.counters.queued, 2);
+  assert.deepEqual(inspected.groups.map(g => [g.state, g.mode, g.jobs]),
+    [["purge_pending", "live", 1], ["queued", "live", 2]]);
+  assert.deepEqual(inspected.oldest_open.map(row => row.id).sort(), ["a", "e"]);
+  assert.equal(inspected.counters.queued, 3);
   assert.equal(inspected.claim, null);
   assert.equal(JSON.stringify(inspected).includes("payloads/"), false);
   await assert.rejects(coordinator.inspectDecisionBatchQueue({ model: "gemini" }), /invalid/);
