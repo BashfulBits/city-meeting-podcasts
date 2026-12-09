@@ -372,16 +372,21 @@ def pin_persisted_uids(city: City, episodes: list[Episode], persisted: Mapping[s
     """Keep each provider recording on the UID its record already has.
 
     ``assign_uids`` numbers same-day recordings by listing order, so a reordered or newly inserted
-    session would move records between recordings (GH#3054 follow-up). A GUID with exactly one
-    stored record keeps that UID; a new GUID that lands on a UID so kept gets its own. A GUID with
-    no record is left as computed, which is what carries identity across a provider migration.
-    Reviewed ``uid_overrides`` always win.
+    session would move records between recordings (GH#3054 follow-up). A recording is recognised
+    by video id where its GUID names one (Granicus lists a clip under several ``view_id`` URLs),
+    else by the GUID. One with exactly one stored record keeps that UID; a new one that lands on a
+    UID so kept gets its own. One with no record is left as computed, which is what carries
+    identity across a provider migration. Reviewed ``uid_overrides`` always win.
     """
-    stored: dict[str, list[str]] = {}
+
+    def recording(guid: str) -> object:
+        return _video_identity(guid) or guid
+
+    stored: dict[object, list[str]] = {}
     for uid, rec in persisted.items():
         guid = rec.get("provider_guid")
         if guid and not (rec.get("integrity") or {}).get("aggregate_suppressed"):
-            stored.setdefault(guid, []).append(uid)
+            stored.setdefault(recording(guid), []).append(uid)
     # Overrides are reserved first so no stored UID can be restored on top of one.
     kept = {ep.uid or "" for ep in episodes if ep.guid in city.uid_overrides}
     placed: dict[str, str | None] = {}
@@ -389,10 +394,10 @@ def pin_persisted_uids(city: City, episodes: list[Episode], persisted: Mapping[s
     for episode in episodes:
         if episode.guid in city.uid_overrides:
             continue
-        if episode.guid in placed:  # the same recording listed twice keeps one UID
+        if episode.guid in placed:  # the same row listed twice keeps one UID
             episode.uid = placed[episode.guid]
             continue
-        uids = stored.get(episode.guid, [])
+        uids = stored.get(recording(episode.guid), [])
         if episode.uid in uids and episode.uid not in kept:
             kept.add(episode.uid)
         elif len(uids) == 1 and uids[0] not in kept:
@@ -403,7 +408,7 @@ def pin_persisted_uids(city: City, episodes: list[Episode], persisted: Mapping[s
             continue
         placed[episode.guid] = episode.uid
     for episode in unplaced:
-        if episode.guid in placed:
+        if episode.guid in placed:  # the same row listed twice keeps one UID
             episode.uid = placed[episode.guid]
             continue
         if episode.uid in kept:
@@ -2423,6 +2428,7 @@ def merge_preserving_foreign(
             if built_from_other_video(
                 local_rec, local_rec.get("video_url")
             ) or built_from_other_video(local_rec, remote_rec.get("video_url")):
+                print(f"[records] kept remote record over another video's data uid={uid}")
                 continue
         if remote_rec:
             local_status = local_rec.get("stage_completion")

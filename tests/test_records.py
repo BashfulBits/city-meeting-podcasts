@@ -3032,3 +3032,17 @@ def test_stored_uid_is_never_restored_on_top_of_an_override(override_first):
 
     uids = {ep.guid: ep.uid for ep in rows}
     assert uids["b"] == "taken" and uids["a"] != "taken"
+
+
+def test_same_clip_under_another_view_url_does_not_move_between_uids():
+    city = _city()
+    view = "https://c.granicus.com/MediaPlayer.php?view_id={}&clip_id=1162"
+    (listed,) = _sessions(city, view.format(10))
+    twin = _ep(view.format(12))
+    twin.uid = "older-twin"
+    persisted = {ep.uid: episode_to_record(ep) for ep in (listed, twin)}
+    (relisted,) = _sessions(city, view.format(12))
+
+    pin_persisted_uids(city, [relisted], persisted)
+
+    assert relisted.uid == listed.uid
