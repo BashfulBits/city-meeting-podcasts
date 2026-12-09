@@ -2042,7 +2042,7 @@ def audit_city(
     (backlog / dropped / regression) and the archive_newest staleness correction.
     ``resolve`` is the provider's media-URL re-resolver for dead-enclosure self-healing.
     """
-    from citypods.records import assign_uids, merge_persisted
+    from citypods.records import assign_uids, merge_persisted, pin_persisted_uids
     from citypods.seeds import merge_seed_episodes
 
     try:
@@ -2076,6 +2076,7 @@ def audit_city(
     # Stable identity + persisted artifacts (hosted audio) so the backlog check can tell a
     # stalled pipeline from a normal in-progress backfill.
     assign_uids(city, episodes)
+    pin_persisted_uids(city, episodes, records or {})
     unexpected = None
     if related_cities is not None:
         related_cities = list(related_cities)

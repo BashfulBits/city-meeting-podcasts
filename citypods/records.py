@@ -33,6 +33,7 @@ from datetime import UTC, datetime, timedelta
 from datetime import date as Date
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from citypods.availability import SUSPECTED_EMPTY, SUSPECTED_PARTIAL, MediaAvailability
 from citypods.bodies import body_key, canonical_body, rank_by_body
@@ -365,6 +366,60 @@ def assign_uids(city: City, episodes: list[AgendaSource]) -> None:
                 f"the same stable UID {ep.uid!r}"
             )
         by_uid[ep.uid] = provider_guid
+
+
+def pin_persisted_uids(city: City, episodes: list[Episode], persisted: Mapping[str, dict]) -> None:
+    """Keep each provider recording on the UID its record already has.
+
+    ``assign_uids`` numbers same-day recordings by listing order, so a reordered or newly inserted
+    session would move records between recordings (GH#3054 follow-up). A GUID with exactly one
+    stored record keeps that UID; a new GUID that lands on a UID so kept gets its own. A GUID with
+    no record is left as computed, which is what carries identity across a provider migration.
+    Reviewed ``uid_overrides`` always win.
+    """
+    stored: dict[str, list[str]] = {}
+    for uid, rec in persisted.items():
+        guid = rec.get("provider_guid")
+        if guid and not (rec.get("integrity") or {}).get("aggregate_suppressed"):
+            stored.setdefault(guid, []).append(uid)
+    kept: set[str] = set()
+    unplaced: list[Episode] = []
+    for episode in episodes:
+        uids = stored.get(episode.guid, [])
+        if episode.guid in city.uid_overrides or episode.uid in uids:
+            kept.add(episode.uid or "")
+        elif len(uids) == 1 and uids[0] not in kept:
+            episode.uid = uids[0]
+            kept.add(episode.uid)
+        else:
+            unplaced.append(episode)
+    for episode in unplaced:
+        if episode.uid in kept:
+            _rekey_uid(episode)
+
+
+def _video_identity(url: object) -> tuple[str, str] | None:
+    """``(host, video id)`` for a URL that names its video by id (Granicus, Swagit), else None."""
+    if not isinstance(url, str):
+        return None
+    parts = urlsplit(url)
+    match = re.search(r"(?:^|&)clip_id=(\d+)", parts.query) or re.search(
+        r"/videos/(\d+)(?:/|$)", parts.path
+    )
+    return (parts.netloc.lower(), match.group(1)) if match else None
+
+
+def built_from_other_video(rec: Mapping, video_url: object) -> bool:
+    """True when a record's derived data came from a different video than ``video_url``.
+
+    Only a provable mismatch counts: one stored source, and two ids on the same host. A provider
+    migration changes the host, and keeps its hosted audio.
+    """
+    sources = rec.get("sources") or []
+    if len(sources) != 1 or not isinstance(sources[0], Mapping):
+        return False
+    built, current = _video_identity(sources[0].get("ref")), _video_identity(video_url)
+    return bool(built and current and built[0] == current[0] and built[1] != current[1])
 
 
 def _fill_missing_links(target: dict, source: Mapping[str, object] | None) -> None:
@@ -2343,6 +2398,13 @@ def merge_preserving_foreign(
             continue
         rec = dict(local_rec)
         remote_rec = remote.get(uid)
+        if (
+            remote_rec
+            and built_from_other_video(remote_rec, local_rec.get("video_url"))
+            and not built_from_other_video(local_rec, local_rec.get("video_url"))
+        ):
+            # Remote's artifacts belong to another video, so none of them are worth preserving.
+            remote_rec = None
         if remote_rec:
             local_status = local_rec.get("stage_completion")
             remote_status = remote_rec.get("stage_completion")
@@ -2482,6 +2544,13 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
     for ep in episodes:
         rec = records.get(ep.uid or "")
         if not rec:
+            continue
+        if built_from_other_video(rec, ep.video_url):
+            # Another recording's audio, timeline and transcript: rebuild rather than attach.
+            print(
+                f"[records] discarding data built from another video uid={ep.uid} guid={ep.guid}",
+                flush=True,
+            )
             continue
         audio = rec.get("audio") or {}
         ep.audio_key = audio.get("key")
