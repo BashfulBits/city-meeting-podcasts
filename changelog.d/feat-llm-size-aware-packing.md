@@ -17,3 +17,6 @@
   2026-11-30 quality evaluation (more false chapter starts).
 - **Nemotron 3.5 Super VL routes state `input_token_ratio: 2.1`** in `provider_limits.yml`, so the
   tagger's fallback when the Worker cannot be read no longer sizes them at 1.0.
+- **The chapter tagger sends each transcript once.** A chapter's `transcript_text` repeated the text
+  of its `transcript_segments` in the same prompt; it is now left out of the request when it adds
+  nothing. Evidence checks still read the full chapter.

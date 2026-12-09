@@ -511,6 +511,17 @@ def _tag_recipe_quota_blocked(storage: Any, recipe_hash: str) -> bool:
         return False
 
 
+def _without_repeated_transcript(chapter: dict[str, Any]) -> dict[str, Any]:
+    """The chapter as it is sent: ``transcript_text`` is dropped when it only repeats the text of
+    ``transcript_segments``, which would otherwise be paid for twice. Local readers (evidence
+    checks, splitting) keep the full chapter."""
+    segments = chapter.get("transcript_segments") or []
+    joined = "\n".join(str(segment.get("text") or "") for segment in segments)
+    if not segments or chapter.get("transcript_text") != joined:
+        return chapter
+    return {key: value for key, value in chapter.items() if key != "transcript_text"}
+
+
 def split_unadmissible_tag_request(
     chapters: list[dict[str, Any]],
 ) -> list[list[dict[str, Any]]] | None:
@@ -1190,7 +1201,7 @@ def llm_tag_suggestions(
                 {"id": tag.id, "label": tag.label, "description": tag.description}
                 for tag in taxonomy.tags
             ],
-            "chapters": chapters,
+            "chapters": [_without_repeated_transcript(chapter) for chapter in chapters],
         }
         return [
             {

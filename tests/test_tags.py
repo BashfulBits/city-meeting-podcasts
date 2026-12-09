@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+
+import pytest
 
 from citypods.models import Episode
 from citypods.tags import (
@@ -1796,3 +1799,61 @@ def test_a_batch_leaves_room_for_the_output_contract_and_no_other_headroom():
     assert contract_tokens(LLM_CONTRACT) > 0
     [tier] = size_tiers([{"route_id": "r", "input_estimate_limit": 100_000, "daily_requests": 1}])
     assert 100_000 / LIMIT_GRID <= tier.limit <= 100_000
+
+
+@pytest.mark.parametrize(
+    ("segments", "text", "sends_text"),
+    [
+        ([{"start": 0, "end": 1, "text": "housing one"}], "housing one", False),
+        ([{"start": 0, "end": 1, "text": "housing one"}], "housing one and more", True),
+        ([], "housing only as text", True),
+    ],
+)
+def test_a_chapter_transcript_is_sent_once(segments, text, sends_text):
+    from citypods.compute.base import JobResult
+
+    class Config:
+        model = "gemini/gemini-3.1-flash-lite"
+        additional_models = ()
+
+    class Backend:
+        storage = None
+        config = Config()
+        jobs: list = []
+
+        def run_inference(self, job):
+            self.jobs = [job]
+            return JobResult(
+                task=job.task,
+                recipe_hash=job.recipe_hash,
+                output={"choices": [{"message": {"content": '{"tags":[]}'}}]},
+                model="gemini/gemini-3.1-flash-lite",
+            )
+
+    taxonomy = taxonomy_from_dict(
+        {
+            "version": 1,
+            "source_refs": {"x": "https://example.test"},
+            "tags": [{"id": "housing", "source_refs": ["x"], "rules": {"include": ["housing"]}}],
+        }
+    )
+    backend = Backend()
+    llm_tag_suggestions(
+        backend,
+        taxonomy=taxonomy,
+        agenda_item_titles="",
+        agenda_text="",
+        transcript_text="",
+        recipe_hash="r",
+        chapter_inputs=[
+            {
+                "chapter_id": "c0",
+                "title": "Chapter",
+                "agenda_text": "",
+                "transcript_text": text,
+                "transcript_segments": segments,
+            }
+        ],
+    )
+    [chapter] = json.loads(backend.jobs[0].inputs["messages"][1]["content"])["chapters"]
+    assert ("transcript_text" in chapter) is sends_text
