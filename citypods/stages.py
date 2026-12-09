@@ -11660,7 +11660,7 @@ def _drive_locator_split(
         plan_split,
         worker_part_cap,
     )
-    from citypods.compute.llm_deferred import discard_completed_result
+    from citypods.compute.llm_deferred import discard_completed_result, structurally_unadmissible
 
     max_part = worker_part_cap(_chapter_llm_backend(ctx))
     if shrink:
@@ -11676,6 +11676,19 @@ def _drive_locator_split(
             input_tokens=exc.input_tokens,
             max_part_tokens=max_part,
         )
+        # A part the Worker has since failed as too large would be rebuilt unchanged: cut smaller
+        # until no planned part carries that record (the budget is part of each part's recipe).
+        for _ in range(4):
+            if not any(structurally_unadmissible(ctx.storage, j.recipe_hash) for j in plan.jobs):
+                break
+            plan = plan_split(
+                episode_uid=uid,
+                agenda=agenda,
+                transcript_hash=transcript_hash,
+                units=units,
+                input_tokens=exc.input_tokens,
+                max_part_tokens=int(plan.part_budget * 0.7),
+            )
     except ValueError as plan_error:
         if work is not None:
             work.defer("policy_held")

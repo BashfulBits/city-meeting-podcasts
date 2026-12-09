@@ -1115,6 +1115,17 @@ test("a job takes the smallest route class it fits, leaving larger routes for la
   assert.deepEqual(plan.jobs.map((job) => job.lease_route_id ?? job.route_id), ["snug"]);
 });
 
+test("lane spreading does not move a job to a larger route while the smaller one has room", async () => {
+  const { coordinator } = makeCoordinator({
+    DISPATCH_LIMITS_OVERRIDE: SIZE_CATALOG,
+    MAX_BUNDLE_JOBS: "2",
+    MAX_JOBS_PER_MODEL_CLAIM: "2",
+  });
+  await coordinator.enqueueBatch([gemmaJob("small-1", 5000), gemmaJob("small-2", 5000)]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 60);
+  assert.deepEqual(plan.jobs.map((job) => job.lease_route_id ?? job.route_id), ["snug", "snug"]);
+});
+
 test("a job only a retired route could take is failed for re-planning", async () => {
   // The 900k route is gone; the survivor's context window cannot hold the job at all.
   const catalog = {

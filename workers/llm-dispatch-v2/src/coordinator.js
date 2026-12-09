@@ -7764,10 +7764,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
                 (leftPlan?.routeScores.get(left.route_id) || 0)
             );
           });
-          const routeOrder = [
-            ...eligibleRoutes.filter((route) => !seenRoutes.has(route.route_id)),
-            ...eligibleRoutes.filter((route) => seenRoutes.has(route.route_id)),
-          ];
+          // Spread over lanes only within one cost, tier and size class: an unused larger route
+          // must not jump ahead of a smaller one that still has capacity.
+          const routeOrder = [...eligibleRoutes].sort((left, right) =>
+            Number(Boolean(right.free)) - Number(Boolean(left.free)) ||
+            Number(right.tier !== "backup") - Number(left.tier !== "backup") ||
+            sizeBand(left) - sizeBand(right) ||
+            Number(seenRoutes.has(left.route_id)) - Number(seenRoutes.has(right.route_id))
+          );
           // Routes this job fits that refused it only because they are blocked or at a cap. The
           // stranding check after this loop needs that set to cover *all* of them: a job held back
           // by the bundle's lane or concurrency budget is backlog, not a stranded job.

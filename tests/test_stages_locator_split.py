@@ -250,3 +250,26 @@ def test_a_packet_the_worker_failed_as_too_large_is_replanned_as_parts(tmp_path,
     ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
     assert len(backend.submitted_jobs) >= 2
     assert ep.generated_agenda_candidates["locator_split"]["parts"] == len(backend.submitted_jobs)
+
+
+def test_a_refused_split_part_is_cut_smaller_instead_of_rebuilt(tmp_path, monkeypatch):
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    refused: set[str] = set()
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.structurally_unadmissible",
+        lambda _storage, recipe: recipe in refused,
+    )
+
+    def run():
+        backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
+        backend.enqueue_batch = lambda jobs, _b=backend: (
+            _b.submitted_jobs.extend(jobs) or [_handle(i) for i, _ in enumerate(jobs)]
+        )
+        ctx.chapter_llm_backend = backend
+        ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+        return [job.recipe_hash for job in backend.submitted_jobs]
+
+    first = run()
+    refused.add(first[0])
+    second = run()
+    assert len(second) > len(first) and not refused & set(second)

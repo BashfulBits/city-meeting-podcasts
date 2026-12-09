@@ -1139,6 +1139,7 @@ def llm_tag_suggestions(
     deadline_at: Any | None = None,
     call_metadata_out: dict[str, Any] | None = None,
     _batched: bool = False,
+    _tiers: tuple[SizeTier, ...] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], bool, str | None]:
     """Run and validate additive suggestions; return episode tags, chapter tags, dispatched, and
     the resolved model that produced them (``None`` when dispatched/unresolved). When ``dispatched``
@@ -1257,6 +1258,14 @@ def llm_tag_suggestions(
         "max_tokens": TAG_OUTPUT_TOKEN_BUDGET,
         "max_tokens_mode": "route_max",
     }
+
+    def size_snapshot(models: Any) -> tuple[SizeTier, ...]:
+        """One preflight per planning operation: child batches reuse the parent's tiers."""
+        nonlocal _tiers
+        if _tiers is None:
+            _tiers = _tag_size_tiers(backend, models)
+        return _tiers
+
     backend_storage = getattr(backend, "storage", None)
     backend_config = getattr(backend, "config", None)
     backend_model = getattr(backend_config, "model", None)
@@ -1305,6 +1314,7 @@ def llm_tag_suggestions(
                 purpose=purpose,
                 call_metadata_out=metadata,
                 _batched=True,
+                _tiers=_tiers,
             )
             piece_metadata.append(metadata)
             pending = pending or piece_pending
@@ -1360,7 +1370,7 @@ def llm_tag_suggestions(
             batch_target = tag_batch_target(primary_routes)
             # The Worker's calibrated per-route limits, when it can be read, replace the static
             # catalog ratios and mix batch sizes by the daily calls available at each size.
-            tiers = _tag_size_tiers(backend, configured_models)
+            tiers = size_snapshot(configured_models)
 
             def fits_any_allowed_route(candidate_messages: list[dict[str, str]], size: int) -> bool:
                 if size > TAGGER_MAX_REQUEST_BYTES:
@@ -1443,6 +1453,7 @@ def llm_tag_suggestions(
                         purpose=purpose,
                         call_metadata_out=metadata,
                         _batched=True,
+                        _tiers=_tiers,
                     )
                     batch_metadata.append(metadata)
                     pending = pending or batch_pending
@@ -1506,7 +1517,7 @@ def llm_tag_suggestions(
         # oversized batch is just dispatched to a route that may reject it. Limits are shown in the
         # raw chars/4 units of ``token_estimate``.
         provable_routes = _tag_provable_routes(candidate_routes)
-        tiers = _tag_size_tiers(backend, allowed_models)
+        tiers = size_snapshot(allowed_models)
         fits = (
             token_estimate <= tiers[-1].limit
             if tiers
