@@ -72,6 +72,17 @@ source:
     - '*Project Update*'
     - 'Charter Review Commission: Community Meeting'
     - 'Charter Review Commission: Community Meeting'
+  body_includes:
+    - provider_guid: "411742"
+      body: "Mayor's 2026 State City of Address"
+    - provider_guid: "341709"
+      body: "Dallas Police & Dallas Fire Rescue Chiefs Swearing in Ceremony"
+    - provider_guid: "205511"
+      body: "Mayor Grow South Meeting"
+    - provider_guid: "205508"
+      body: "Mayor Grow South Meeting"
+    - provider_guid: "205496"
+      body: "Grow Grow South Townview 2-11-14"
 lifecycle:
   status: dormant
   reason: "latest observed meeting was 471 days ago; intermittent public informational meetings"
