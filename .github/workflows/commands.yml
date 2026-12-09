@@ -29,6 +29,19 @@ on:
   schedule:
     - cron: "38 14 * * 1" # weekly review resolution, Monday
   workflow_dispatch:
+    inputs:
+      review_issues:
+        description: >-
+          Comma-separated review issue numbers to resolve, including closed ones (empty: sweep
+          every open agent:weekly-review child)
+        required: false
+        type: string
+      ledger_merge_file:
+        description: >-
+          Repo-relative path to a rollups JSON whose evidence must be unioned into the H15 CAS
+          ledger before resolving (recovery for a mirror-only batch; empty: skip)
+        required: false
+        type: string
 
 permissions: {}
 
@@ -707,6 +720,32 @@ jobs:
           cache: pip
       - name: Install
         run: pip install -e ".[storage,wer,llm]" -c constraints/prod.txt
+      - name: Merge recovered H15 evidence into the ledger
+        # A batch is only resolvable once its sample rows are in the CAS ledger ingest reads. When
+        # an evaluation run had B2 credentials but no R2 credentials, the rows landed in the mirror
+        # only and every checked box failed with "sample evidence not found". The union here puts
+        # them in the authoritative ledger first. Gated on the dispatch input so a normal sweep
+        # never touches it.
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.ledger_merge_file != '' }}
+        env:
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          LEDGER_MERGE_FILE: ${{ inputs.ledger_merge_file }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "$LEDGER_MERGE_FILE" ]; then
+            echo "::error::ledger_merge_file '$LEDGER_MERGE_FILE' is not present in this ref"
+            exit 1
+          fi
+          citypods transcript-quality merge-ledger --from-file "$LEDGER_MERGE_FILE"
       - name: Resolve managed review children
         env:
           GH_TOKEN: ${{ github.token }}
@@ -722,10 +761,16 @@ jobs:
           R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
           EVENT_NAME: ${{ github.event_name }}
           EVENT_ISSUE: ${{ github.event.issue.number || '' }}
+          EVENT_ISSUES: ${{ inputs.review_issues || '' }}
           EVENT_ACTOR: ${{ github.actor }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+          if [ -n "$EVENT_ISSUES" ]; then
+            # Explicit numbers: a recovery pass must be able to reach a decision checked on an
+            # issue that is already closed, or one whose earlier ingest failed, which the open
+            # sweep can never see.
+            issues=$(printf '%s' "$EVENT_ISSUES" | tr ', ' '\n\n' | awk 'NF')
+          elif [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             issues=$(
               gh issue list --state open --label agent:weekly-review \
                 --limit 500 --json number --jq '.[].number'
@@ -751,11 +796,15 @@ jobs:
             esac
           fi
           for issue in $issues; do
-            if ! gh issue view "$issue" --json body,url > issue.json; then
+            case "$issue" in
+              ''|*[!0-9]*) echo "::warning::Ignoring non-numeric review issue '$issue'"; continue ;;
+            esac
+            if ! gh issue view "$issue" --json body,url,state > issue.json; then
               echo "::warning::Failed to read review issue #$issue; skipping"
               continue
             fi
             body=$(jq -r .body issue.json)
+            issue_state=$(jq -r .state issue.json)
             if ! grep -q '<!-- citypods-review:' <<<"$body"; then
               continue
             fi
@@ -768,16 +817,34 @@ jobs:
             if [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
               actor="github-actions"
             fi
-            rm -f result.log
+            rm -f result.log result.err
             if ! python scripts/resolve_review_issue.py --issue-number "$issue" \
                 --issue-url "$(jq -r .url issue.json)" --actor "$actor" \
-                --body-file issue.md > result.log; then
+                --body-file issue.md > result.log 2> result.err; then
+              # A hard ingest failure used to vanish into a workflow warning, so a checked box sat
+              # unresolved with no trace on the issue itself. Say why, exactly once per issue.
               echo "::warning::Failed to evaluate review issue #$issue; skipping"
+              marker="<!-- citypods-review-error:$issue -->"
+              if ! gh issue view "$issue" --json comments \
+                  --jq '.comments[].body' | grep -qF "$marker"; then
+                {
+                  printf '%s\n' "$marker"
+                  printf '**This review decision could not be stored automatically.**\n\n'
+                  printf '```\n%s\n```\n\n' "$(tail -c 2000 result.err)"
+                  printf 'Re-run `.github/workflows/commands.yml` with '
+                  printf '`review_issues=%s` once the cause is fixed.\n' "$issue"
+                } > error.md
+                gh issue comment "$issue" --body-file error.md || true
+              fi
               continue
             fi
             if tail -1 result.log | jq -e '.stored == true' >/dev/null; then
-              if ! gh issue close "$issue" --comment "Stored managed review decision."; then
-                echo "::warning::Review issue #$issue was already closed or could not be closed"
+              if [ "$issue_state" != "OPEN" ]; then
+                # Recovery over an already-closed issue: the decision still stores, so record the
+                # confirmation as a comment instead of reopening it.
+                gh issue comment "$issue" --body "Stored managed review decision." || true
+              elif ! gh issue close "$issue" --comment "Stored managed review decision."; then
+                echo "::warning::Review issue #$issue could not be closed"
               fi
             fi
           done

@@ -193,6 +193,37 @@ def test_shared_review_resolution_isolates_one_bad_child_and_still_finalizes():
     )
 
 
+def test_shared_review_resolver_can_recover_closed_issues_and_merge_ledger_evidence():
+    """The scheduled sweep only sees open issues, so a decision checked on an issue that was
+    closed (or whose ingest failed) needs explicit targeting — and a mirror-only batch needs its
+    evidence unioned into the CAS ledger before the checked box can be read at all."""
+    wf, job = _job("commands.yml", job_name="review-resolve")
+    inputs = _on(wf)["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"review_issues", "ledger_merge_file"}
+
+    resolve = next(
+        step for step in job["steps"] if step.get("name") == "Resolve managed review children"
+    )
+    run = resolve["run"]
+    assert resolve["env"]["EVENT_ISSUES"] == "${{ inputs.review_issues || '' }}"
+    assert '"$EVENT_ISSUES"' in run
+    # A hard ingest failure gets one marker-deduped comment naming the reason and the recovery run.
+    assert "citypods-review-error" in run
+    assert "review_issues=%s" in run
+    # An already-closed issue still records the stored confirmation instead of reopening.
+    assert 'issue_state" != "OPEN"' in run
+
+    merge_index = _step_index(job, "merge-ledger --from-file")
+    assert merge_index >= 0
+    merge = job["steps"][merge_index]
+    assert merge["name"] == "Merge recovered H15 evidence into the ledger"
+    assert merge["if"] == (
+        "${{ github.event_name == 'workflow_dispatch' && inputs.ledger_merge_file != '' }}"
+    )
+    assert merge["env"]["LEDGER_MERGE_FILE"] == "${{ inputs.ledger_merge_file }}"
+    assert merge_index < job["steps"].index(resolve)
+
+
 # H6b split the combined enrich into two sharded, lane-pinned workflows.
 # Third element is the job name within the workflow file (audio.yml has a wait-for-contracts
 # pre-job so the heavy job must be addressed by name, not by position).
