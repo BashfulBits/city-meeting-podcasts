@@ -281,13 +281,23 @@ def _merge_rollup_rows(*groups: list[dict]) -> list[dict]:
     return _normalize_rollups([row for group in groups for row in group])
 
 
-def _write_rollup_mirror(state_dir: Path, rows: list[dict], storage=None) -> dict:
+def _write_rollup_mirror(
+    state_dir: Path,
+    rows: list[dict],
+    storage=None,
+    *,
+    strict: bool = False,
+) -> dict:
     """Persist normalized rows locally and merge-push them to the B2 mirror.
 
     The mirror push is a **merge**, never a blind overwrite of the local view. A runner that pulled
     a thin or partial snapshot must not erase rows another run already stored: that is how
     ``state/transcript_quality_rollups.json`` shrank to two samples while the R2 ledger still held
     the rest, leaving the two stores disagreeing about which samples exist.
+
+    ``strict`` marks a call with no CAS commit behind it (the B2-only mutation path): the mirror is
+    then the only durable home, so a failed push must propagate instead of being logged as a
+    warning for a decision that was never actually stored.
     """
     body = {"version": 1, "rows": _normalize_rollups(rows)}
     save_rollups(state_dir, body)
@@ -302,6 +312,10 @@ def _write_rollup_mirror(state_dir: Path, rows: list[dict], storage=None) -> dic
         else:
             storage.put_file(f"state/{ROLLUPS_NAME}", rollups_path(state_dir), "application/json")
     except Exception as exc:  # noqa: BLE001
+        if strict:
+            # No CAS commit exists on this run, so nothing durable holds this write yet: report
+            # the failure rather than letting the caller claim the decision was stored.
+            raise
         # Best-effort mirror push: the CAS write (the authoritative copy) already succeeded by
         # the time this runs, so raising here would turn a successfully-stored decision into a
         # reported failure. Log so a transient B2 blip is visible instead of silently swallowed;
@@ -361,8 +375,8 @@ def mutate_rollups_ledger(
         updated = mutate(rows) or rows
         # No R2 CAS available for this run (e.g. B2-only backend): the mirror write merge-pushes
         # what changed, so the decision still lands remotely instead of staying stranded on the
-        # runner's ephemeral filesystem.
-        return _write_rollup_mirror(state_dir, updated, storage=storage)
+        # runner's ephemeral filesystem. Strict, because that push is now the only durable write.
+        return _write_rollup_mirror(state_dir, updated, storage=storage, strict=True)
     from citypods.storage import CASConflict
 
     last: CASConflict | None = None
@@ -2264,18 +2278,15 @@ def package_reviews(
     config: QualityConfig | None = None,
     allow_local_ledger: bool = False,
 ) -> dict:
-    if (
-        storage is not None
-        and not getattr(storage, "cas_capable", False)
-        and not allow_local_ledger
-    ):
+    if not getattr(storage, "cas_capable", False) and not allow_local_ledger:
         # Publishing a batch is the point of no return: the issues ask a human for a decision
-        # whose only durable home is the CAS ledger. Without R2 the decision can be stored in a
-        # mirror the ledger disagrees with, so the checked box is silently unreadable later.
+        # whose only durable home is the CAS ledger. Without R2 — including a `make_storage` that
+        # fell back to None because no backend credentials are present — the decision can be
+        # stored in a mirror the ledger disagrees with, so the checked box is unreadable later.
         raise RuntimeError(
             "package-review requires the R2 CAS ledger (or --allow-local-ledger for a dev run): "
-            "a batch packaged from a B2-only mirror produces review issues whose decisions "
-            "cannot be stored"
+            "a batch packaged from a B2-only or local mirror produces review issues whose "
+            "decisions cannot be stored"
         )
     config = config or QualityConfig()
     rollups = load_rollups_ledger(state_dir, storage)

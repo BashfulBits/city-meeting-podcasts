@@ -773,7 +773,9 @@ def test_package_and_ingest_review(tmp_path):
             ],
         },
     )
-    out = package_reviews(state_dir, out_dir=tmp_path / "issues", batch_size=10)
+    out = package_reviews(
+        state_dir, out_dir=tmp_path / "issues", batch_size=10, allow_local_ledger=True
+    )
     assert out["children"][0]["sample_id"] == "sample-1"
     body_file = Path(out["children"][0]["body_file"])
     edited = body_file.read_text().replace(
@@ -1076,6 +1078,24 @@ def test_known_sample_ids_reads_the_ledger_union_not_just_the_mirror(tmp_path):
     assert _known_sample_ids(state_dir, cas) == {"sample-in-ledger"}
 
 
+def test_mutate_rollups_ledger_without_cas_reports_a_failed_mirror_push(tmp_path):
+    """With no CAS commit behind it, the mirror push is the only durable write: a failure must
+    propagate so ingest cannot report ``stored: true`` for a decision nothing kept."""
+    from citypods.transcript_quality import mutate_rollups_ledger
+
+    class _FailingBucket:
+        cas_capable = False
+
+        def put_file(self, key, path, content_type):
+            raise RuntimeError("network blip")
+
+    state_dir = tmp_path / "state"
+    with pytest.raises(RuntimeError, match="network blip"):
+        mutate_rollups_ledger(
+            state_dir, _FailingBucket(), lambda rows: rows + [_mirror_row("sample-1")]
+        )
+
+
 def test_merge_rollups_ledger_adds_missing_samples_and_keeps_decisions(tmp_path):
     from citypods.transcript_quality import merge_rollups_ledger
 
@@ -1161,6 +1181,9 @@ def test_package_reviews_requires_a_cas_ledger(tmp_path):
 
     with pytest.raises(RuntimeError, match="requires the R2 CAS ledger"):
         package_reviews(state_dir, out_dir=tmp_path / "issues", batch_size=5, storage=bucket)
+    # No storage at all is the same hazard: `make_storage` returns None without backend creds.
+    with pytest.raises(RuntimeError, match="requires the R2 CAS ledger"):
+        package_reviews(state_dir, out_dir=tmp_path / "issues", batch_size=5)
 
     # Dev/dry-run escape hatch still packages from the local mirror.
     manifest = package_reviews(

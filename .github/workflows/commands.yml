@@ -825,16 +825,20 @@ jobs:
               # unresolved with no trace on the issue itself. Say why, exactly once per issue.
               echo "::warning::Failed to evaluate review issue #$issue; skipping"
               marker="<!-- citypods-review-error:$issue -->"
-              if ! gh issue view "$issue" --json comments \
-                  --jq '.comments[].body' | grep -qF "$marker"; then
-                {
-                  printf '%s\n' "$marker"
-                  printf '**This review decision could not be stored automatically.**\n\n'
-                  printf '```\n%s\n```\n\n' "$(tail -c 2000 result.err)"
-                  printf 'Re-run `.github/workflows/commands.yml` with '
-                  printf '`review_issues=%s` once the cause is fixed.\n' "$issue"
-                } > error.md
-                gh issue comment "$issue" --body-file error.md || true
+              if comments=$(gh issue view "$issue" --json comments --jq '.comments[].body'); then
+                if ! grep -qF "$marker" <<<"$comments"; then
+                  {
+                    printf '%s\n' "$marker"
+                    printf '**This review decision could not be stored automatically.**\n\n'
+                    printf '```\n%s\n```\n\n' "$(tail -c 2000 result.err)"
+                    printf 'Re-run `.github/workflows/commands.yml` with '
+                    printf '`review_issues=%s` once the cause is fixed.\n' "$issue"
+                  } > error.md
+                  gh issue comment "$issue" --body-file error.md || true
+                fi
+              else
+                # A failed lookup must not be read as "no marker yet": that would post a duplicate.
+                echo "::warning::Could not read comments on #$issue; not posting the failure"
               fi
               continue
             fi
