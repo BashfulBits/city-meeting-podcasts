@@ -39,11 +39,13 @@ def record_oversize(
         "limit": limit,
         **details,
     }
-    print(
-        f"::warning title=LLM request too large::{lane} {uid or details.get('recipe_hash')}: "
-        f"{input_tokens} estimated tokens, limit {limit} ({reason})",
-        flush=True,
+    message = (
+        f"{lane} {uid or details.get('recipe_hash')}: "
+        f"{input_tokens} estimated tokens, limit {limit} ({reason})"
     )
+    # Escaped so provider-influenced text cannot start a second workflow command.
+    message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::warning title=LLM request too large::{message}", flush=True)
     path = report_path()
     if not path:
         return

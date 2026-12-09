@@ -240,9 +240,14 @@ def test_provider_chapter_exclusion_cancels_queued_split_parts(tmp_path, monkeyp
 def test_a_packet_the_worker_failed_as_too_large_is_replanned_as_parts(tmp_path, monkeypatch):
     # Under every catalog cap, but no remaining route would take it (a larger one was retired).
     storage, ep, ctx = _setup(tmp_path, monkeypatch, cap=100_000)
+    original: list[str] = []
+
+    def only_the_whole_packet(_storage, recipe):
+        original.extend([] if original else [recipe])
+        return recipe == original[0]
+
     monkeypatch.setattr(
-        "citypods.compute.llm_deferred.structurally_unadmissible",
-        lambda _storage, _recipe: True,
+        "citypods.compute.llm_deferred.structurally_unadmissible", only_the_whole_packet
     )
     backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
     backend.enqueue_batch = lambda jobs, _b=backend: (
@@ -286,3 +291,16 @@ def test_a_held_over_cap_packet_is_recorded_for_a_warning_issue(tmp_path, monkey
     [event] = [json.loads(line) for line in path.read_text().splitlines()]
     assert event["lane"] == "chapter-locator" and event["uid"]
     assert event["input_tokens"] > event["limit"]
+
+
+def test_a_plan_whose_every_cut_is_refused_sends_nothing(tmp_path, monkeypatch):
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.structurally_unadmissible", lambda _storage, _recipe: True
+    )
+    backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
+    backend.enqueue_batch = lambda jobs, _b=backend: _b.submitted_jobs.extend(jobs) or []
+    ctx.chapter_llm_backend = backend
+    stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    assert backend.submitted_jobs == []
+    assert stats.defer_reasons == {"locator-over-input-cap": 1}

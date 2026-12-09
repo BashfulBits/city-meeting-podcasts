@@ -75,6 +75,8 @@ def plan_split(
         raise ValueError("no locator overflow route is configured; cannot split")
     if max_part_tokens is not None:
         route_cap = min(route_cap, max_part_tokens)
+        if route_cap <= 0:
+            raise ValueError("no room for a locator part; cannot split")
     items = [
         LocatorAgendaItem(
             index=item.index,

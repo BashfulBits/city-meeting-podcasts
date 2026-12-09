@@ -1124,7 +1124,9 @@ def classify_unexpected_bodies(
         record_oversize(
             lane="remedy",
             reason="single_finding_over_evidence_budget",
-            uid=str(evidence.get("city") or evidence.get("source_key") or "unknown"),
+            uid=str(
+                evidence.get("source_key") or (evidence.get("city") or {}).get("slug") or "unknown"
+            ),
             input_tokens=compact_tokens,
             limit=EVIDENCE_TOKEN_BUDGET,
         )

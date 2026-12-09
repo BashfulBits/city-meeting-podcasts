@@ -11423,7 +11423,16 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
             # Episode metadata can lag the deferred registry. Check the current recipe before
             # reserving a slot: consuming a cached result or replaying an existing handle must
             # not displace new work, even when this run has already exhausted its producer cap.
-            if locator_split_enabled() and structurally_unadmissible(ctx.storage, job.recipe_hash):
+            try:
+                refused = locator_split_enabled() and structurally_unadmissible(
+                    ctx.storage, job.recipe_hash
+                )
+            except Exception as exc:  # noqa: BLE001 -- an unreadable marker defers this episode
+                if work is not None:
+                    work.defer("errored")
+                stats.errors.append(f"{uid}: chapter locator: reading failure marker: {exc}")
+                continue
+            if refused:
                 # The Worker failed this packet as too large for every route that is left (a
                 # larger one was retired or refused it): re-plan it as smaller parts.
                 oversize = LocatorInputOverCapError(
@@ -11698,9 +11707,9 @@ def _drive_locator_split(
         )
         # A part the Worker has since failed as too large would be rebuilt unchanged: cut smaller
         # until no planned part carries that record (the budget is part of each part's recipe).
-        for _ in range(4):
-            if not any(structurally_unadmissible(ctx.storage, j.recipe_hash) for j in plan.jobs):
-                break
+        # Ends when no part is refused, or plan_split can cut no smaller (ValueError below), so a
+        # refused plan is never dispatched.
+        while any(structurally_unadmissible(ctx.storage, j.recipe_hash) for j in plan.jobs):
             plan = plan_split(
                 episode_uid=uid,
                 agenda=agenda,
@@ -11713,6 +11722,11 @@ def _drive_locator_split(
         if work is not None:
             work.defer("policy_held")
         stats.defer("locator-over-input-cap", sample=f"{uid}: split not possible: {plan_error}")
+        return None
+    except Exception as exc:  # noqa: BLE001 -- an unreadable marker defers this episode
+        if work is not None:
+            work.defer("errored")
+        stats.errors.append(f"{uid}: chapter locator split: planning: {exc}")
         return None
     outcome = dispatch_split_parts(ctx, plan, work=work, backend=_chapter_llm_backend(ctx))
     metadata = plan.metadata()

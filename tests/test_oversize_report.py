@@ -64,3 +64,10 @@ def test_a_worker_refused_recipe_is_reported_with_its_uid_and_limits(tmp_path, m
     [event] = [json.loads(line) for line in path.read_text().splitlines()]
     assert event["uid"] == "uid-1" and event["reason"] == "refused_by_worker"
     assert event["input_tokens"] >= 1000
+
+
+def test_the_warning_cannot_carry_a_second_workflow_command(capsys, monkeypatch):
+    monkeypatch.delenv("RUNNER_TEMP", raising=False)
+    monkeypatch.delenv("CITYPODS_OVERSIZE_REPORT", raising=False)
+    record_oversize(lane="l", reason="r", uid="u\n::error::boom")
+    assert capsys.readouterr().out.count("\n") == 1

@@ -4279,10 +4279,11 @@ def _report_unadmissible_block(job: InferenceJob, marker: Mapping[str, Any]) -> 
         for route in ROUTE_CANDIDATES.get(canonical_model(model), ())
     }
     messages = job.inputs.get("messages")
+    identity = getattr(job.inputs.get("_llm_work"), "identity", None)
     record_oversize(
         lane=purpose,
         reason="refused_by_worker",
-        uid=getattr(job.inputs.get("_llm_work"), "identity", None),
+        uid=None if identity is None else str(identity),
         input_tokens=estimate_tokens(messages) if messages else None,
         limit=max(limits.values(), default=None),
         recipe_hash=job.recipe_hash,
