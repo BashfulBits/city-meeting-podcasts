@@ -6,6 +6,8 @@ provider: swagit
 source:
   list_url: https://dallastx.new.swagit.com/views/113/city-council
   body: Joint Education Task Force
+  body_any:
+    - "Joint Education Taskforce"
 lifecycle:
   status: retired
   reason: latest observed meeting was 2016-11-10 (3681 days ago)
