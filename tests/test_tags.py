@@ -1719,6 +1719,7 @@ def test_episode_tag_inputs_bounds_legacy_agenda_text(tmp_path):
 
 def test_chapter_tagger_sizes_batches_from_the_workers_limits_and_splits_an_oversized_chapter():
     from citypods.compute.base import JobResult
+    from citypods.compute.llm import contract_tokens
     from citypods.compute.llm_policy import estimate_tokens
 
     class Config:
@@ -1781,4 +1782,17 @@ def test_chapter_tagger_sizes_batches_from_the_workers_limits_and_splits_an_over
     )
 
     assert len(backend.jobs) > 1
-    assert all(estimate_tokens(job.inputs["messages"]) <= 20_000 for job in backend.jobs)
+    overhead = contract_tokens(backend.jobs[0].inputs["structured_output"])
+    assert overhead > 0
+    assert all(estimate_tokens(job.inputs["messages"]) + overhead <= 20_000 for job in backend.jobs)
+
+
+def test_a_batch_leaves_room_for_the_output_contract_and_no_other_headroom():
+    from citypods.compute.llm import contract_tokens
+    from citypods.compute.packet_sizing import LIMIT_GRID, size_tiers
+    from citypods.tags import LLM_CONTRACT, ensure_llm_contract
+
+    ensure_llm_contract()
+    assert contract_tokens(LLM_CONTRACT) > 0
+    [tier] = size_tiers([{"route_id": "r", "input_estimate_limit": 100_000, "daily_requests": 1}])
+    assert 100_000 / LIMIT_GRID <= tier.limit <= 100_000

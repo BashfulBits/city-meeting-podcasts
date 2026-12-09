@@ -1149,7 +1149,7 @@ def llm_tag_suggestions(
     quota exhaustion for the whole run, since it says nothing about remaining capacity."""
     model = ensure_llm_contract()
     from citypods.compute.base import InferenceJob, JobHandle, JobResult
-    from citypods.compute.llm import LLMBackendError
+    from citypods.compute.llm import LLMBackendError, contract_tokens
     from citypods.compute.llm_policy import (
         ROUTE_CANDIDATES,
         ROUTES,
@@ -1371,13 +1371,15 @@ def llm_tag_suggestions(
             # The Worker's calibrated per-route limits, when it can be read, replace the static
             # catalog ratios and mix batch sizes by the daily calls available at each size.
             tiers = size_snapshot(configured_models)
+            # The Worker counts the output contract in a job's estimate; so must a batch.
+            overhead = contract_tokens(LLM_CONTRACT) if tiers else 0
 
             def fits_any_allowed_route(candidate_messages: list[dict[str, str]], size: int) -> bool:
                 if size > TAGGER_MAX_REQUEST_BYTES:
                     return False
                 input_tokens = estimate_tokens(candidate_messages)
                 if tiers:
-                    return input_tokens <= tiers[-1].limit
+                    return input_tokens + overhead <= tiers[-1].limit
                 return any(_tag_route_fits(route, input_tokens) for route in provable_routes)
 
             def fits_batch_target(candidate_messages: list[dict[str, str]], size: int) -> bool:
@@ -1389,7 +1391,7 @@ def llm_tag_suggestions(
                     return fits_any_allowed_route(candidate_messages, size)
                 return (
                     size <= TAGGER_MAX_REQUEST_BYTES
-                    and estimate_tokens(candidate_messages) <= target
+                    and estimate_tokens(candidate_messages) + overhead <= target
                 )
 
             batches: list[list[dict[str, Any]]] = []
@@ -1519,7 +1521,7 @@ def llm_tag_suggestions(
         provable_routes = _tag_provable_routes(candidate_routes)
         tiers = size_snapshot(allowed_models)
         fits = (
-            token_estimate <= tiers[-1].limit
+            token_estimate + contract_tokens(LLM_CONTRACT) <= tiers[-1].limit
             if tiers
             else any(_tag_route_fits(route, token_estimate) for route in provable_routes)
         )

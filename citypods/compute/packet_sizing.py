@@ -22,10 +22,9 @@ from typing import Any
 # A route whose limit is under this share of the largest is not a packing target.
 MIN_TIER_SHARE = 1 / 3
 # Limits are floored to a geometric grid so a small calibration drift does not re-split a packet
-# (a different split is a different recipe, and would be submitted again).
-LIMIT_GRID = 1.15
-# Headroom under the Worker's limit: the producer's estimate and the packet wrapper are approximate.
-PACK_SAFETY = 0.93
+# (a different split is a different recipe, and would be submitted again). No further headroom is
+# taken: the Worker's limit is already at its p95 packing ratio, above the ratio it admits at.
+LIMIT_GRID = 1.05
 
 
 @dataclass(frozen=True)
@@ -62,7 +61,7 @@ def size_tiers(routes: Iterable[Mapping[str, Any]]) -> tuple[SizeTier, ...]:
     for limit, daily in rows:
         if limit < largest * MIN_TIER_SHARE:
             continue
-        key = max(1, int(_grid_floor(limit) * PACK_SAFETY))
+        key = max(1, _grid_floor(limit))
         tiers[key] = tiers.get(key, 0.0) + (default if daily is None else daily)
     return tuple(SizeTier(limit, daily) for limit, daily in sorted(tiers.items()) if daily > 0)
 

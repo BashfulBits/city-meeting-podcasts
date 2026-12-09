@@ -1782,7 +1782,7 @@ class LiteLLMBackend(Backend):
         )
         input_estimate = estimate_tokens(payload.get("messages", messages))
         if payload.get("structured_output"):
-            input_estimate += math.ceil(len(json.dumps(payload["structured_output"])) / 4)
+            input_estimate += structured_output_tokens(payload["structured_output"])
         return structural_recovery_context(
             policy,
             input_estimate=input_estimate,
@@ -2546,7 +2546,7 @@ class LiteLLMBackend(Backend):
             messages = _messages(job)
             in_tokens = estimate_tokens(payload.get("messages", messages))
             if payload.get("structured_output"):
-                in_tokens += math.ceil(len(json.dumps(payload["structured_output"])) / 4)
+                in_tokens += structured_output_tokens(payload["structured_output"])
             out_tokens = self._output_token_budget(job)
             priority = policy.priority if policy else 1
 
@@ -3660,9 +3660,7 @@ class LiteLLMBackend(Backend):
         request_digest = hashlib.sha256(canonical_payload.encode("utf-8")).hexdigest()
         input_token_estimate = estimate_tokens(corrected_messages)
         if corrected_payload.get("structured_output"):
-            input_token_estimate += math.ceil(
-                len(json.dumps(corrected_payload["structured_output"])) / 4
-            )
+            input_token_estimate += structured_output_tokens(corrected_payload["structured_output"])
 
         try:
             storage.put_cas(
@@ -4289,6 +4287,17 @@ def _report_unadmissible_block(job: InferenceJob, marker: Mapping[str, Any]) -> 
         recipe_hash=job.recipe_hash,
         route_limits=limits,
     )
+
+
+def structured_output_tokens(structured_output: Mapping[str, Any]) -> int:
+    """What a structured output contract adds to a job's ``input_token_estimate``."""
+    return math.ceil(len(json.dumps(structured_output)) / 4)
+
+
+def contract_tokens(name: str) -> int:
+    """``structured_output_tokens`` for a registered contract, for producers sizing packets."""
+    model = response_model(name)
+    return structured_output_tokens({"name": model.__name__, "schema": model.model_json_schema()})
 
 
 def dispatch_v2_pack_routes(

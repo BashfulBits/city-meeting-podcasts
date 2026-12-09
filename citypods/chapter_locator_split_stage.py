@@ -22,8 +22,10 @@ import citypods.chapter_locator as chapter_locator
 from citypods.chapter_artifacts import AgendaCandidatesArtifact, recipe_hash
 from citypods.chapter_jobs import _response_content, build_locator_job
 from citypods.chapter_locator import (
+    LOCATOR_CONTRACT,
     LocatorAgendaItem,
     LocatorUnit,
+    ensure_locator_contract,
     validate_locator_response_partial,
 )
 from citypods.chapter_locator_split import (
@@ -36,7 +38,7 @@ from citypods.chapter_locator_split import (
     plan_split_windows,
 )
 from citypods.compute.base import InferenceJob, JobHandle, JobResult
-from citypods.compute.llm import dispatch_v2_pack_routes
+from citypods.compute.llm import contract_tokens, dispatch_v2_pack_routes
 from citypods.compute.packet_sizing import size_tiers
 
 
@@ -118,7 +120,10 @@ def worker_part_cap(backend: Any) -> int | None:
         [chapter_locator.MINIMAX_LOCATOR_MODEL], "agenda-chapter-locate", backend=backend
     )
     tiers = size_tiers(rows)
-    return tiers[-1].limit if tiers else None
+    if not tiers:
+        return None
+    ensure_locator_contract()
+    return tiers[-1].limit - contract_tokens(LOCATOR_CONTRACT)
 
 
 @dataclass(frozen=True)
