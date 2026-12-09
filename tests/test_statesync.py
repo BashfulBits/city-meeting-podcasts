@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from citypods import statesync
 from citypods.models import AgendaRecord
 from citypods.records import (
     calendar_records_path,
@@ -22,6 +23,7 @@ from citypods.records import (
 from citypods.statesync import (
     STATE_PREFIX,
     TransientStateSyncError,
+    _apply_changes,
     ensure_remote_manifest,
     fetch_remote_records,
     mark_state_deleted,
@@ -29,11 +31,14 @@ from citypods.statesync import (
     pull_state,
     push_asr_runtime_log_merged,
     push_calendar_records_merged,
+    push_record_changes,
     push_records_merged,
     push_state,
     push_transcript_quality_log_merged,
     push_transcript_quality_rollups_merged,
     reconcile_state,
+    record_write_lock,
+    snapshot_records,
 )
 from citypods.storage.local import LocalStorage
 
@@ -373,7 +378,7 @@ def test_push_records_merged_checks_maintenance_lease_before_writing(tmp_path):
         )
         == 1
     )
-    assert lease.checked == 1
+    assert lease.checked == 2  # on entry, and again just before the upload (the lock may wait)
 
 
 def test_push_calendar_records_merged_preserves_concurrent_history(tmp_path):
@@ -1648,3 +1653,186 @@ def test_push_calendar_records_merged_skips_unchanged_sources(tmp_path):
     assert push_calendar_records_merged(bucket, state_dir, ["src1"]) == 1
     remote_records = load_calendar_records(tmp_path / "bucket" / "state", "src1")
     assert remote_records["u1"].title == "Revision C"
+
+
+class _RecordRaceBucket(_CASLocal):
+    """CAS-capable bucket that can run a sibling writer in the middle of the next record upload."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._cas_guard = threading.Lock()
+        self.during_upload = None
+        self.record_uploads = 0
+        self.lock_writes = 0
+
+    def put_cas(self, key, *args, **kwargs):
+        with self._cas_guard:
+            if key.startswith("maintenance-leases/"):
+                self.lock_writes += 1
+            return super().put_cas(key, *args, **kwargs)
+
+    def put_file(self, key, local_path, content_type):
+        if key.endswith("episodes.json"):
+            self.record_uploads += 1
+        hook, self.during_upload = self.during_upload, None
+        if hook and key.endswith("episodes.json"):
+            hook()
+        return super().put_file(key, local_path, content_type)
+
+
+def _race_setup(tmp_path):
+    bucket = _RecordRaceBucket(tmp_path / "bucket", "https://example.invalid")
+    seed = tmp_path / "seed"
+    save_records(seed, "src", {"u1": {"uid": "u1", "audio": {"key": "a.m4a"}}})
+    push_state(bucket, seed)
+    dirs = {}
+    for name in ("titles", "asr"):
+        dirs[name] = tmp_path / name
+        pull_state(bucket, dirs[name])
+    bucket.record_uploads = bucket.lock_writes = 0
+    return bucket, dirs
+
+
+def _edit(state_dir, **blocks):
+    records = load_records(state_dir, "src")
+    records["u1"].update(blocks)
+    save_records(state_dir, "src", records)
+
+
+def _push_lane(bucket, state_dir, lane):
+    return push_records_merged(
+        bucket,
+        state_dir,
+        ["src"],
+        protected_blocks=protected_blocks_for_lane(lane),
+        lane=lane,
+    )
+
+
+def test_concurrent_record_writer_waits_instead_of_being_overwritten(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    _edit(dirs["titles"], provider_chapter_titles={"v": 1})
+    _edit(dirs["asr"], transcript={"key": "t.vtt"})
+    sibling = threading.Thread(target=_push_lane, args=(bucket, dirs["asr"], "transcribe"))
+
+    def run_sibling():
+        sibling.start()
+        sibling.join(timeout=1.0)  # unlocked, it would finish here and then be overwritten
+
+    bucket.during_upload = run_sibling
+    _push_lane(bucket, dirs["titles"], "chapter-titles")
+    sibling.join(timeout=30)
+
+    record = fetch_remote_records(bucket, "src")["u1"]
+    assert record["transcript"] == {"key": "t.vtt"}
+    assert record["provider_chapter_titles"] == {"v": 1}
+
+
+def test_busy_record_lock_skips_or_raises_without_writing(tmp_path, monkeypatch):
+    monkeypatch.setattr(statesync, "RECORD_WRITE_LOCK_WAIT_SECONDS", 0)
+    bucket, dirs = _race_setup(tmp_path)
+    _edit(dirs["asr"], transcript={"key": "t.vtt"})
+    with record_write_lock(bucket, "src", log=print):
+        assert _push_lane(bucket, dirs["asr"], "transcribe") == 0
+        with pytest.raises(TransientStateSyncError):
+            push_records_merged(
+                bucket,
+                dirs["asr"],
+                ["src"],
+                protected_blocks=frozenset(),
+                raise_on_transient=True,
+            )
+    assert "transcript" not in fetch_remote_records(bucket, "src")["u1"]
+    assert _push_lane(bucket, dirs["asr"], "transcribe") == 1
+
+
+def test_record_changes_keep_what_was_written_since_the_pull(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    baseline = tmp_path / "baseline"
+    snapshot_records(dirs["titles"], ["src"], baseline)
+    _edit(dirs["titles"], audio={"key": "a.m4a", "attempts": 0})
+    _edit(dirs["asr"], transcript={"key": "t.vtt"})
+    _push_lane(bucket, dirs["asr"], "transcribe")
+
+    assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 1
+
+    record = fetch_remote_records(bucket, "src")["u1"]
+    assert record["transcript"] == {"key": "t.vtt"}
+    assert record["audio"] == {"key": "a.m4a", "attempts": 0}
+    assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 0
+
+
+def test_push_that_adds_nothing_takes_no_lock_and_uploads_nothing(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    _edit(dirs["asr"], transcript={"key": "t.vtt"})
+    assert _push_lane(bucket, dirs["asr"], "transcribe") == 1
+    uploads, lock_writes = bucket.record_uploads, bucket.lock_writes
+    assert uploads == 1 and lock_writes == 2
+
+    # A lane that does not own `transcript` and holds a different one: its merge keeps the
+    # remote's, so the result equals what is stored although its own file is modified.
+    _edit(dirs["titles"], transcript={"key": "stale.vtt"})
+    assert _push_lane(bucket, dirs["titles"], "chapter-titles") == 1
+
+    assert (bucket.record_uploads, bucket.lock_writes) == (uploads, lock_writes)
+    assert fetch_remote_records(bucket, "src")["u1"]["transcript"] == {"key": "t.vtt"}
+    assert load_records(dirs["titles"], "src")["u1"]["transcript"] == {"key": "t.vtt"}
+    assert _push_lane(bucket, dirs["titles"], "chapter-titles") == 0  # no longer queued
+
+
+def test_push_that_changes_something_still_locks_and_uploads(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    _edit(dirs["titles"], provider_chapter_titles={"v": 1})
+    assert _push_lane(bucket, dirs["titles"], "chapter-titles") == 1
+    assert bucket.record_uploads == 1 and bucket.lock_writes == 2  # acquire and release
+
+
+def test_replay_keeps_what_a_sibling_wrote_into_the_same_block():
+    # Both sides created `audio`; the maintenance edit must not drop the sibling's key.
+    remote = {"audio": {"key": "new.m4a"}}
+    _apply_changes(remote, {}, {"audio": {"attempts": 0}})
+    assert remote == {"audio": {"key": "new.m4a", "attempts": 0}}
+
+
+def test_replay_keeps_a_sibling_removal_instead_of_restoring_stale_fields():
+    before = {"audio": {"key": "old.m4a", "attempts": 2}}
+    remote: dict = {}  # a sibling cleared the block
+    _apply_changes(remote, before, {"audio": {"key": "old.m4a", "attempts": 0}})
+    assert remote == {}
+
+
+def test_failed_upload_leaves_the_workspace_and_baseline_untouched(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    baseline = tmp_path / "baseline"
+    snapshot_records(dirs["titles"], ["src"], baseline)
+    _edit(dirs["titles"], audio={"key": "a.m4a", "attempts": 0})
+    _edit(dirs["asr"], transcript={"key": "t1.vtt"})
+    _push_lane(bucket, dirs["asr"], "transcribe")
+    workspace_before = load_records(dirs["titles"], "src")
+    baseline_before = load_records(baseline, "src")
+
+    def refuse(*args, **kwargs):
+        raise OSError("upload failed")
+
+    bucket.put_file = refuse
+    assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 0
+
+    assert load_records(dirs["titles"], "src") == workspace_before
+    assert load_records(baseline, "src") == baseline_before
+
+
+def test_edit_made_during_a_maintenance_push_is_not_lost(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    baseline = tmp_path / "baseline"
+    snapshot_records(dirs["titles"], ["src"], baseline)
+    _edit(dirs["titles"], audio={"key": "a.m4a", "attempts": 0})
+
+    def edit_mid_push():
+        _edit(dirs["titles"], summary="written during the push")
+
+    bucket.during_upload = edit_mid_push
+    assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 1
+
+    assert load_records(dirs["titles"], "src")["u1"]["summary"] == "written during the push"
+    assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 1
+    assert fetch_remote_records(bucket, "src")["u1"]["summary"] == "written during the push"

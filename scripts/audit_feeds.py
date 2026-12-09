@@ -50,7 +50,7 @@ from citypods.config import load_city_configs, load_site_config
 from citypods.records import source_key
 from citypods.security import iter_source_urls
 from citypods.state import pull_canonical_state
-from citypods.statesync import push_state
+from citypods.statesync import push_record_changes, snapshot_records
 from citypods.storage import make_storage
 
 LABELS = {
@@ -2262,6 +2262,14 @@ def main(argv: list[str] | None = None) -> int:
     timeline_diagnostics: list[dict] | None = [] if args.timeline_diagnostics else None
     unexpected_evidence: list | None = [] if args.unexpected_body_evidence else None
     now = datetime.now(UTC)
+    baseline = None
+    if args.persist_timeline_integrity and not args.dry_run:
+        baseline = tempfile.TemporaryDirectory()
+        snapshot_records(
+            Path(state_dir),
+            [source_key(city) for city in cities],
+            Path(baseline.name),
+        )
     findings = audit_all(
         cities,
         site_config=site_config,
@@ -2292,8 +2300,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"unexpected-body evidence: wrote {count} source bundle(s) to {path}")
     if args.persist_timeline_integrity and not args.dry_run:
         storage = make_storage(site_config, site_config.get("base_url", ""), output_dir)
-        prefixes = sorted({f"sources/{source_key(city)}/" for city in cities})
-        pushed = push_state(storage, Path(state_dir), only_prefixes=prefixes)
+        pushed = push_record_changes(
+            storage,
+            Path(state_dir),
+            Path(baseline.name),
+            [source_key(city) for city in cities],
+        )
+        baseline.cleanup()
         print(f"timeline integrity: pushed {pushed} state file(s)")
     for f in findings:
         print(f"  {f.severity:5} {f.slug} [{f.check}] {f.message}")
