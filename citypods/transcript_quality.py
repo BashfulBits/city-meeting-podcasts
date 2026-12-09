@@ -272,7 +272,12 @@ def _serialize_ledger(rows: list[dict]) -> bytes:
 
 
 def _merge_rollup_rows(*groups: list[dict]) -> list[dict]:
-    """Union row groups; ``_normalize_rollups`` keeps a human decision over a bare re-evaluation."""
+    """Union row groups, later groups winning a same-``sample_id`` tie.
+
+    ``_normalize_rollups`` still refuses to let a bare re-evaluation replace a human decision, so
+    callers order the groups weakest-to-strongest: mirror then CAS, and recovery payload then the
+    ledger it is being merged into.
+    """
     return _normalize_rollups([row for group in groups for row in group])
 
 
@@ -335,7 +340,7 @@ def load_rollups_ledger(state_dir: Path, storage=None) -> dict:
                 parsed = _empty_ledger()
             if isinstance(parsed, dict):
                 rows = _merge_rollup_rows(
-                    list(parsed.get("rows", [])), list(load_rollups(state_dir).get("rows", []))
+                    list(load_rollups(state_dir).get("rows", [])), list(parsed.get("rows", []))
                 )
                 _write_rollup_mirror(state_dir, rows)
                 return {"version": 1, "rows": rows}
@@ -375,7 +380,7 @@ def mutate_rollups_ledger(
         # Union the pulled mirror into every CAS write as well: a sample that reached only the
         # mirror (a B2-only evaluation run) must be carried forward, not dropped on rewrite.
         rows = _merge_rollup_rows(
-            list(current.get("rows", [])), list(load_rollups(state_dir).get("rows", []))
+            list(load_rollups(state_dir).get("rows", [])), list(current.get("rows", []))
         )
         updated = mutate(rows) or rows
         body = _serialize_ledger(updated)
@@ -411,7 +416,7 @@ def merge_rollups_ledger(state_dir: Path, storage, rows: list[dict]) -> dict:
             "reproduces the split-brain this command exists to repair"
         )
     result = mutate_rollups_ledger(
-        state_dir, storage, lambda current: _merge_rollup_rows(current, incoming)
+        state_dir, storage, lambda current: _merge_rollup_rows(incoming, current)
     )
     present = {sid for row in result.get("rows", []) for sid in (row.get("evidence") or {})}
     stored = [sid for sid in incoming_ids if sid in present]

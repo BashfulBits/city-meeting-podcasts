@@ -1029,6 +1029,39 @@ def test_load_rollups_ledger_unions_samples_only_the_mirror_holds(tmp_path):
     )
 
 
+def test_load_rollups_ledger_prefers_the_ledger_on_ties_but_keeps_mirror_decisions(tmp_path):
+    """For a sample_id both stores carry, the CAS ledger is the newer authoritative copy; a human
+    decision is permanent wherever it landed, so the mirror's decision still wins."""
+    state_dir = tmp_path / "state"
+    save_rollups(
+        state_dir,
+        {
+            "version": 1,
+            "rows": [
+                _mirror_row("sample-tie", metrics={"text": "mirror"}),
+                _mirror_row("sample-decided", manual_decision="a_better"),
+            ],
+        },
+    )
+    cas = MemCAS()
+    cas.seed(
+        "state/transcript_quality_ledger.json",
+        json.dumps(
+            {
+                "version": 1,
+                "rows": [
+                    _mirror_row("sample-tie", metrics={"text": "ledger"}),
+                    _mirror_row("sample-decided"),
+                ],
+            }
+        ).encode(),
+    )
+
+    evidence = load_rollups_ledger(state_dir, cas)["rows"][0]["evidence"]
+    assert evidence["sample-tie"]["metrics"] == {"text": "ledger"}
+    assert evidence["sample-decided"]["manual_decision"] == "a_better"
+
+
 def test_known_sample_ids_reads_the_ledger_union_not_just_the_mirror(tmp_path):
     from citypods.transcript_quality import _known_sample_ids
 
