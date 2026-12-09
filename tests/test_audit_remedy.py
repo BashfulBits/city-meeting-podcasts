@@ -34,6 +34,7 @@ from citypods.audit_remedy import (
     _compact_evidence,
     _new_feed_lifecycle,
     _resolve_decisions,
+    append_routing_regressions,
     apply_remedy_plan,
     build_p3_review_decision,
     classify_unexpected_bodies,
@@ -43,9 +44,14 @@ from citypods.audit_remedy import (
     format_p3_manual_issue,
     format_remedy_markdown,
     gather_unexpected_body_evidence,
+    lifecycle_impacts,
+    proposal_evidence,
+    reconcile_spelling_variants,
     remedy_batches,
+    routing_regression_rows,
     safe_classification_error,
     stable_body_selector,
+    unmatched_after_apply,
     validate_proposals,
     verify_remedy_mutations,
     write_evidence_file,
@@ -1542,3 +1548,165 @@ def test_p3_manual_issue_contains_per_feed_and_overall_checkboxes():
             candidate_feeds=[("../unsafe", "bad")],
             evidence_markdown="Evidence",
         )
+
+
+# --- spelling-variant reconciliation and the post-apply audit check ---------------------------
+
+
+def test_spelling_variant_of_an_accepted_union_is_routed_to_the_same_feed():
+    accepted = [proposal(unexpected_body="Joint Education Task Force")]
+    out = reconcile_spelling_variants(
+        accepted,
+        [("test-source", "Joint Education Taskforce"), ("test-source", "Unrelated Panel")],
+    )
+    assert [(p.unexpected_body, p.action, p.target_feeds) for p in out] == [
+        ("Joint Education Taskforce", "union", ["test-city-council"])
+    ]
+
+
+def test_spelling_variant_of_a_new_feed_targets_the_new_slug():
+    accepted = [
+        proposal(
+            unexpected_body="Joint Education Task Force",
+            action="new_feed",
+            target_feeds=[],
+            new_feed_slug="test-city-joint-education",
+            new_feed_title="t",
+            new_feed_description="d",
+        )
+    ]
+    out = reconcile_spelling_variants(accepted, [("test-source", "Joint Education Taskforce")])
+    assert out[0].target_feeds == ["test-city-joint-education"]
+
+
+def test_one_off_pins_and_other_sources_are_never_generalized():
+    pinned = proposal(
+        unexpected_body="Joint Education Task Force",
+        action="single_uid_inclusion",
+        provider_guids=["g1"],
+    )
+    assert (
+        reconcile_spelling_variants([pinned], [("test-source", "Joint Education Taskforce")]) == []
+    )
+    union = proposal(unexpected_body="Joint Education Task Force")
+    assert (
+        reconcile_spelling_variants([union], [("other-source", "Joint Education Taskforce")]) == []
+    )
+
+
+def _bundle_for(repo, labels):
+    from citypods.records import source_key
+
+    council = make_city("test-city-council", "City Council", body_any=["Work Session"])
+    return {
+        "source_key": source_key(council),
+        "unexpected_findings": [
+            {
+                "unexpected_body": label,
+                "episodes": [
+                    {
+                        "provider_guid": f"g-{i}",
+                        "published": "2026-05-10T18:00:00+00:00",
+                        "title": label,
+                        "body": label,
+                    }
+                ],
+            }
+            for i, label in enumerate(labels)
+        ],
+    }
+
+
+def test_unmatched_after_apply_reports_only_what_the_edited_config_still_misses(
+    evidence, repo, monkeypatch
+):
+    monkeypatch.setattr("citypods.config.validate_city_sources", lambda *a, **k: None)
+    bundle = _bundle_for(repo, ["Council Special Meeting", "Council TIRZ"])
+    assert unmatched_after_apply([bundle], repo)[bundle["source_key"]] == [
+        "Council Special Meeting",
+        "Council TIRZ",
+    ]
+    apply_remedy_plan(
+        RemedyPlan(accepted=[proposal()]),
+        feed_paths=feed_paths_by_slug(repo),
+        source_context=SourceContext.from_city(make_city("test-city-council", "City Council")),
+        repo_root=repo,
+    )
+    assert unmatched_after_apply([bundle], repo)[bundle["source_key"]] == ["Council TIRZ"]
+
+
+def test_unmatched_after_apply_skips_a_source_it_cannot_resolve(repo, monkeypatch):
+    monkeypatch.setattr("citypods.config.validate_city_sources", lambda *a, **k: None)
+    assert unmatched_after_apply([{"source_key": "nope", "unexpected_findings": []}], repo) == {}
+
+
+# --- evidence, lifecycle impact and routing regression rows ----------------------------------
+
+
+def test_proposal_evidence_is_derived_from_the_audit_rows_not_the_rationale(evidence):
+    text = proposal_evidence(proposal(rationale="made up"), evidence)
+    assert "2 row(s)" in text and "2026-05-10..2026-05-15" in text and "guid-101" in text
+    assert "made up" not in text
+    assert "none found" in proposal_evidence(proposal(unexpected_body="Nope"), evidence)
+
+
+def test_report_shows_local_evidence_next_to_the_rationale(evidence, repo):
+    plan = RemedyPlan(accepted=[proposal()])
+    assert "evidence: 2 row(s)" in format_remedy_markdown(plan, evidence)
+
+
+def _make_feed_dormant(repo):
+    path = repo / "config" / "feeds" / "test-city-council.yml"
+    path.write_text(
+        path.read_text(encoding="utf-8") + "lifecycle:\n  status: dormant\n  reason: quiet\n",
+        encoding="utf-8",
+    )
+
+
+def test_recent_row_on_a_dormant_feed_is_flagged(evidence, repo):
+    _make_feed_dormant(repo)
+    bundle = {**evidence, "source_key": "test-source"}
+    lines = lifecycle_impacts(
+        [proposal()], [bundle], feed_paths_by_slug(repo), now=datetime(2026, 6, 1, tzinfo=UTC)
+    )
+    assert len(lines) == 1 and "dormant" in lines[0] and "test-city-council" in lines[0]
+
+
+def test_old_rows_or_active_feeds_are_not_flagged(evidence, repo):
+    bundle = {**evidence, "source_key": "test-source"}
+    paths = feed_paths_by_slug(repo)
+    assert (
+        lifecycle_impacts([proposal()], [bundle], paths, now=datetime(2026, 6, 1, tzinfo=UTC)) == []
+    )
+    _make_feed_dormant(repo)
+    assert (
+        lifecycle_impacts([proposal()], [bundle], paths, now=datetime(2030, 1, 1, tzinfo=UTC)) == []
+    )
+
+
+def test_routing_rows_cover_each_action_and_append_idempotently(tmp_path):
+    rows = routing_regression_rows(
+        [
+            proposal(),
+            proposal(
+                unexpected_body="Council TIRZ",
+                action="single_uid_inclusion",
+                provider_guids=["guid-103"],
+            ),
+            proposal(
+                unexpected_body="Joint Panel",
+                action="new_feed",
+                target_feeds=[],
+                new_feed_slug="test-city-joint-panel",
+            ),
+        ]
+    )
+    assert rows == [
+        {"label": "Council Special Meeting", "feed": "test-city-council"},
+        {"label": "Council TIRZ", "feed": "test-city-council", "guid": "guid-103"},
+        {"label": "Joint Panel", "feed": "test-city-joint-panel"},
+    ]
+    path = tmp_path / "t" / "rows.jsonl"
+    assert append_routing_regressions(rows, path) is True
+    assert append_routing_regressions(rows, path) is False
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 3
