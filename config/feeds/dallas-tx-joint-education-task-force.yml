@@ -1,0 +1,15 @@
+# Added by automated unexpected-body remediation.
+# Rationale: 'Joint Education Task Force' is a distinct recurring body with 4 observed meetings spanning 2014 to 2016, meeting the 3+ threshold for a new feed.
+slug: dallas-tx-joint-education-task-force
+city: dallas-tx
+provider: swagit
+source:
+  list_url: https://dallastx.new.swagit.com/views/113/city-council
+  body: Joint Education Task Force
+lifecycle:
+  status: retired
+  reason: latest observed meeting was 2016-11-10 (3681 days ago)
+podcast_title: 'Dallas: Joint Education Task Force'
+podcast_author: City of Dallas, TX
+podcast_email: ''
+podcast_description: Meetings of the Joint Education Task Force in Dallas.
