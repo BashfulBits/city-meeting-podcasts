@@ -1568,10 +1568,44 @@ def validate_discovery_retry_receipt(envelope, *, repository, now):
 
 
 # `/apply` -- and the discovery-retry receipt it retains -- lives in the consolidated
-# issue-command workflow. A receipt is authenticated against `issue_comment` runs of
-# exactly this file: no other workflow's run can have produced one.
+# issue-command workflow. A receipt is authenticated against the `catalog-apply` job, not the run
+# conclusion: an unrelated job that fails in the same run must not invalidate it. The predecessor
+# stays trusted while receipts it uploaded are still unconsumed, so an `/apply` on the evening
+# before the cutover keeps its promised retest.
 COMMANDS_WORKFLOW = "commands.yml"
 COMMANDS_WORKFLOW_PATH = ".github/workflows/commands.yml"
+LEGACY_COMMANDS_WORKFLOW = "provider-catalog-commands.yml"
+LEGACY_COMMANDS_WORKFLOW_PATH = ".github/workflows/provider-catalog-commands.yml"
+RETRY_RECEIPT_JOBS = (
+    (COMMANDS_WORKFLOW, COMMANDS_WORKFLOW_PATH, "catalog-apply"),
+    (LEGACY_COMMANDS_WORKFLOW, LEGACY_COMMANDS_WORKFLOW_PATH, "apply"),
+)
+# Receipts live for 90 days. The consolidated workflow starts one run per issue comment -- about
+# 17 a day -- and a filtered run search stops at 1000 results, so one flat scan would soon stop
+# short, report a gap and discard every retest. Bounded windows cover the full retention instead.
+RETRY_RECEIPT_DAYS = 90
+RETRY_RECEIPT_WINDOW = timedelta(days=7)
+RETRY_RECEIPT_PAGES = 10
+
+
+def _retry_receipt_workflows(prefix, api):
+    """Trusted command workflows and the job that writes their receipt, newest first."""
+    trusted = []
+    for index, (name, path, job) in enumerate(RETRY_RECEIPT_JOBS):
+        try:
+            workflow = api(f"{prefix}/actions/workflows/{name}")
+        except subprocess.CalledProcessError:
+            if index == 0:
+                raise
+            continue  # a fully pruned predecessor cannot hold an unconsumed receipt
+        if (
+            workflow.get("path") != path
+            or type(workflow.get("id")) is not int
+            or workflow["id"] <= 0
+        ):
+            raise ValueError("invalid retry workflow identity")
+        trusted.append((name, workflow, job))
+    return trusted
 
 
 def discover_discovery_retry_receipts(
@@ -1584,112 +1618,131 @@ def discover_discovery_retry_receipts(
         raise ValueError("invalid repository identity")
     prefix = f"repos/{repository}"
     repo = api(prefix)
-    workflow = api(f"{prefix}/actions/workflows/{COMMANDS_WORKFLOW}")
-    if (
-        repo.get("full_name") != repository
-        or workflow.get("path") != COMMANDS_WORKFLOW_PATH
-        or type(workflow.get("id")) is not int
-        or workflow["id"] <= 0
-    ):
+    if repo.get("full_name") != repository:
         raise ValueError("invalid retry workflow identity")
     from urllib.parse import urlencode
 
-    receipts, gaps, exhausted = {}, [], False
-    for page in range(1, 6):
-        query = urlencode(
-            {
-                "branch": repo["default_branch"],
-                "event": "issue_comment",
-                "status": "completed",
-                "per_page": 100,
-                "page": page,
-            }
-        )
-        result = api(f"{prefix}/actions/workflows/{COMMANDS_WORKFLOW}/runs?{query}")
-        runs = result["workflow_runs"]
-        if len(runs) < 100:
-            exhausted = True
-        for run in runs:
-            created = datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
-            if created.tzinfo is None or created > now:
-                raise ValueError("invalid retry command timestamp")
-            if created < now - timedelta(days=90):
-                exhausted = True
-                continue
-            run_id = str(run.get("id", ""))
-            if not re.fullmatch(r"[0-9]{1,20}", run_id):
-                raise ValueError("invalid retry command run ID")
-            listing = api(f"{prefix}/actions/runs/{run_id}/artifacts?per_page=100")
-            named = [
-                item
-                for item in listing.get("artifacts") or []
-                if item.get("name") == f"provider-catalog-discovery-retry-{run_id}"
-            ]
-            if not named:
-                continue
-            try:
-                if len(named) != 1 or (
-                    str(run.get("id")) != run_id
-                    or run.get("status") != "completed"
-                    or run.get("conclusion") != "success"
-                    or run.get("event") != "issue_comment"
-                    or run.get("workflow_id") != workflow["id"]
-                    or run.get("head_branch") != repo["default_branch"]
-                    or (run.get("head_repository") or {}).get("full_name") != repository
-                    or not re.fullmatch(r"[0-9a-f]{40}", str(run.get("head_sha")))
-                    or not ancestor(run["head_sha"])
-                ):
-                    raise ValueError("untrusted retry command run")
-                artifact = named[0]
-                if (
-                    artifact.get("expired")
-                    or type(artifact.get("id")) is not int
-                    or type(artifact.get("size_in_bytes")) is not int
-                    or not 0 < artifact["size_in_bytes"] <= 16_384
-                ):
-                    raise ValueError("invalid retry receipt artifact bounds")
-                raw = download(f"{prefix}/actions/artifacts/{artifact['id']}/zip")
-                if len(raw) > 16_384:
-                    raise ValueError("oversized retry receipt archive")
-                with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-                    files = archive.infolist()
-                    if len(files) != 1 or files[0].filename != DISCOVERY_RETRY_RECEIPT_FILE:
-                        raise ValueError("unexpected retry receipt archive")
-                    envelope = json.loads(archive.read(files[0]))
-                payload = validate_discovery_retry_receipt(envelope, repository=repository, now=now)
-                if (
-                    payload["command_run_id"] != run_id
-                    or payload["command_head_sha"] != run["head_sha"]
-                ):
-                    raise ValueError("retry receipt command provenance mismatch")
-                comment = api(f"{prefix}/issues/comments/{payload['comment_id']}")
-                expected_issue_url = (
-                    f"https://api.github.com/{prefix}/issues/{payload['issue_number']}"
+    now = now.astimezone(UTC)
+    edge = now - timedelta(days=RETRY_RECEIPT_DAYS)
+    receipts, gaps = {}, []
+    for name, workflow, job in _retry_receipt_workflows(prefix, api):
+        window_end = now
+        while window_end > edge:
+            window_start = max(edge, window_end - RETRY_RECEIPT_WINDOW)
+            covered = False
+            for page in range(1, RETRY_RECEIPT_PAGES + 1):
+                query = urlencode(
+                    {
+                        "branch": repo["default_branch"],
+                        "event": "issue_comment",
+                        "status": "completed",
+                        "created": (
+                            f"{window_start:%Y-%m-%dT%H:%M:%SZ}..{window_end:%Y-%m-%dT%H:%M:%SZ}"
+                        ),
+                        "per_page": 100,
+                        "page": page,
+                    }
                 )
-                if (
-                    comment.get("body") != "/apply"
-                    or comment.get("issue_url") != expected_issue_url
-                    or comment.get("author_association") not in {"OWNER", "MEMBER", "COLLABORATOR"}
-                    or datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
-                    != datetime.fromisoformat(payload["comment_created_at"])
-                ):
-                    raise ValueError("retry receipt is not bound to an authorized /apply comment")
-                receipts[payload["receipt_id"]] = payload
-            except (
-                OSError,
-                ValueError,
-                TypeError,
-                KeyError,
-                AttributeError,
-                subprocess.CalledProcessError,
-                zipfile.BadZipFile,
-                zlib.error,
-            ):
-                gaps.append(f"retry command {run_id}: unverified receipt")
-        if exhausted:
-            break
-    if not exhausted:
-        gaps.append("retry receipt enumeration exceeded its bound")
+                result = api(f"{prefix}/actions/workflows/{name}/runs?{query}")
+                runs = result["workflow_runs"]
+                if len(runs) < 100:
+                    covered = True
+                for run in runs:
+                    created = datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+                    if created.tzinfo is None or created > now:
+                        raise ValueError("invalid retry command timestamp")
+                    run_id = str(run.get("id", ""))
+                    if not re.fullmatch(r"[0-9]{1,20}", run_id):
+                        raise ValueError("invalid retry command run ID")
+                    listing = api(f"{prefix}/actions/runs/{run_id}/artifacts?per_page=100")
+                    named = [
+                        item
+                        for item in listing.get("artifacts") or []
+                        if item.get("name") == f"provider-catalog-discovery-retry-{run_id}"
+                    ]
+                    if not named:
+                        continue
+                    try:
+                        job_listing = api(f"{prefix}/actions/runs/{run_id}/jobs?per_page=100")
+                        jobs = [
+                            item
+                            for item in job_listing.get("jobs") or []
+                            if item.get("name") == job
+                        ]
+                        if (
+                            len(named) != 1
+                            or len(jobs) != 1
+                            or (
+                                str(run.get("id")) != run_id
+                                or run.get("status") != "completed"
+                                or run.get("event") != "issue_comment"
+                                or run.get("workflow_id") != workflow["id"]
+                                or jobs[0].get("status") != "completed"
+                                or jobs[0].get("conclusion") != "success"
+                                or run.get("head_branch") != repo["default_branch"]
+                                or (run.get("head_repository") or {}).get("full_name") != repository
+                                or not re.fullmatch(r"[0-9a-f]{40}", str(run.get("head_sha")))
+                                or not ancestor(run["head_sha"])
+                            )
+                        ):
+                            raise ValueError("untrusted retry command run")
+                        artifact = named[0]
+                        if (
+                            artifact.get("expired")
+                            or type(artifact.get("id")) is not int
+                            or type(artifact.get("size_in_bytes")) is not int
+                            or not 0 < artifact["size_in_bytes"] <= 16_384
+                        ):
+                            raise ValueError("invalid retry receipt artifact bounds")
+                        raw = download(f"{prefix}/actions/artifacts/{artifact['id']}/zip")
+                        if len(raw) > 16_384:
+                            raise ValueError("oversized retry receipt archive")
+                        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                            files = archive.infolist()
+                            if len(files) != 1 or files[0].filename != DISCOVERY_RETRY_RECEIPT_FILE:
+                                raise ValueError("unexpected retry receipt archive")
+                            envelope = json.loads(archive.read(files[0]))
+                        payload = validate_discovery_retry_receipt(
+                            envelope, repository=repository, now=now
+                        )
+                        if (
+                            payload["command_run_id"] != run_id
+                            or payload["command_head_sha"] != run["head_sha"]
+                        ):
+                            raise ValueError("retry receipt command provenance mismatch")
+                        comment = api(f"{prefix}/issues/comments/{payload['comment_id']}")
+                        expected_issue_url = (
+                            f"https://api.github.com/{prefix}/issues/{payload['issue_number']}"
+                        )
+                        if (
+                            comment.get("body") != "/apply"
+                            or comment.get("issue_url") != expected_issue_url
+                            or comment.get("author_association")
+                            not in {"OWNER", "MEMBER", "COLLABORATOR"}
+                            or datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
+                            != datetime.fromisoformat(payload["comment_created_at"])
+                        ):
+                            raise ValueError(
+                                "retry receipt is not bound to an authorized /apply comment"
+                            )
+                        receipts[payload["receipt_id"]] = payload
+                    except (
+                        OSError,
+                        ValueError,
+                        TypeError,
+                        KeyError,
+                        AttributeError,
+                        subprocess.CalledProcessError,
+                        zipfile.BadZipFile,
+                        zlib.error,
+                    ):
+                        gaps.append(f"retry command {run_id}: unverified receipt")
+                if covered:
+                    break
+            if not covered:
+                gaps.append("retry receipt enumeration exceeded its bound")
+                break
+            window_end = window_start
     return tuple(receipts.values()), tuple(gaps)
 
 

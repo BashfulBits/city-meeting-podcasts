@@ -388,7 +388,9 @@ never supply cap evidence. A current-run timing estimate can defer a probe befor
 when it will not fit the remaining session. Input/combined baseline rules and budgets remain
 unchanged; timing-limited results retain an admitted lower bound and unknown numerical maximum.
 An authorized `/apply` can queue a next-UTC-day retry receipt without making provider calls; the daily reconciliation authenticates it
-and resumes compatible history. Provider plugins explicitly declare usage/parser capabilities;
+against the `catalog-apply` job of an `issue_comment` run (not the run conclusion, so a failing
+sibling job cannot invalidate it) and also reads `provider-catalog-commands.yml` until receipts
+uploaded before the cutover expire, then resumes compatible history. Provider plugins explicitly declare usage/parser capabilities;
 unknown size errors create no cap proof. NVIDIA combined discovery uses provider input plus
 requested output, with at least the requested output generated on a length finish and exact
 summed-context refusal evidence. Shared output and combined fixtures use varied numbered rows to reduce voluntary early stops;
