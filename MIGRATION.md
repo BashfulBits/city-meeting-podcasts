@@ -109,3 +109,20 @@ provider guid. Every other uid is unchanged.
 Council Proclamations, 2023-05-04). Its record had been overwritten by the dedicated meeting's
 observation, so it had no published item to move. No operator action is needed; it appears after
 an audio run next re-reads the full listing.
+
+## UIDs pinned to the provider recording; foreign media discarded
+
+**What changed:** `assign_uids` numbers same-day recordings by listing order. A recording (by video
+id, else GUID) that already has exactly one record now keeps that record's uid, so a reordered or inserted session no
+longer moves records between recordings. A new GUID that would land on a kept uid gets its own.
+Calendar rows without a video are still numbered by listing order. Unknown GUIDs are numbered as before, so provider migrations behave as they did.
+
+**Existing damage:** records whose single stored source names a different video id on the same host
+than their `video_url` have that derived data discarded and rebuilt. The dry-run list from
+2026-12-08 is
+[`review/evidence/2026-12-08-records-built-from-other-video.tsv`](review/evidence/2026-12-08-records-built-from-other-video.tsv):
+73 records, 66 still listed by their provider.
+
+**Impact:** pinning changed no uid among 25,711 listed recordings on 2026-12-08. An affected episode
+has no hosted audio from the run that discards it until it is re-encoded. The 7 records no longer
+listed are not reached automatically.

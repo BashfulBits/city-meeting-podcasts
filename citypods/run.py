@@ -118,6 +118,7 @@ from citypods.records import (
     merge_calendar_records,
     merge_persisted,
     migrate_legacy_manifests,
+    pin_persisted_uids,
     project_body_retained_archive,
     project_calendar_records,
     protected_blocks_for_lane,
@@ -599,6 +600,7 @@ class SourcePipeline:
             flush=True,
         )
         assign_uids(city, episodes)
+        pin_persisted_uids(city, episodes, persisted)
         if city.source.get("aggregate"):
             rekey_claimed_aggregate_uids(episodes, persisted)
         previous = self.refresh_state.get(key, {}).get("episode_fingerprints")

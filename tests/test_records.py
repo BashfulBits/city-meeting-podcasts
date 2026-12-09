@@ -15,6 +15,7 @@ from citypods.records import (
     attach_auxiliary_agenda_links,
     audio_object_key,
     audio_spec_hash,
+    built_from_other_video,
     episode_to_record,
     estimate_audio_shard_work,
     estimate_transcribe_shard_work,
@@ -29,6 +30,7 @@ from citypods.records import (
     merge_records,
     migrate_legacy_manifests,
     pending_transcribe_items,
+    pin_persisted_uids,
     project_body_retained_archive,
     project_calendar_records,
     project_retained_archive,
@@ -45,7 +47,7 @@ from citypods.records import (
     transcript_media_hash,
     transcript_timeout_backoff_until,
 )
-from citypods.timeline import Segment, Timeline
+from citypods.timeline import Segment, SourceMedia, Timeline
 
 
 def _city(provider="granicus", source=None, author="City of Denton, TX"):
@@ -2913,3 +2915,134 @@ def test_save_records_skips_rewrite_and_dirty_journal_when_unchanged(tmp_path):
     save_records(tmp_path, "src", rec)
     assert "sources/src/episodes.json" in dirty_path.read_text()
     assert load_records(tmp_path, "src") == rec
+
+
+def _sessions(city, *guids):
+    rows = [_ep(guid) for guid in guids]
+    assign_uids(city, rows)
+    return rows
+
+
+def test_pinned_uids_follow_the_recording_through_a_reorder_and_an_insert():
+    city = _city()
+    persisted = {ep.uid: episode_to_record(ep) for ep in _sessions(city, "a", "b")}
+    uid_of = {rec["provider_guid"]: uid for uid, rec in persisted.items()}
+
+    rows = _sessions(city, "new", "b", "a")
+    pin_persisted_uids(city, rows, persisted)
+
+    assert {ep.guid: ep.uid for ep in rows if ep.guid != "new"} == uid_of
+    assert len({ep.uid for ep in rows}) == 3
+
+
+def test_unknown_guid_keeps_the_computed_uid_for_provider_migration():
+    city = _city()
+    (old,) = _sessions(city, "granicus-1")
+    (new,) = _sessions(city, "swagit-9")
+    pin_persisted_uids(city, [new], {old.uid: episode_to_record(old)})
+    assert new.uid == old.uid
+
+
+def _built_from(video_url, built_ref):
+    ep = _ep("g")
+    ep.uid, ep.video_url = "u1", video_url
+    ep.audio_key = "old.m4a"
+    ep.sources = [
+        SourceMedia(
+            id="s0",
+            provider="granicus",
+            ref=built_ref,
+            media_kind="direct",
+            duration=None,
+            watch_url=None,
+        )
+    ]
+    return episode_to_record(ep)
+
+
+_CLIP = "https://c.granicus.com/DownloadFile.php?view_id=2&clip_id={}"
+
+
+@pytest.mark.parametrize(
+    "built_ref, foreign",
+    [
+        (_CLIP.format(5218), True),
+        ("https://c.granicus.com/MediaPlayer.php?view_id=9&clip_id=5219", False),
+        ("https://other.granicus.com/DownloadFile.php?clip_id=5218", False),
+        ("https://media.example/abc.mp4", False),
+    ],
+)
+def test_built_from_other_video_needs_a_provable_mismatch(built_ref, foreign):
+    url = _CLIP.format(5219)
+    assert built_from_other_video(_built_from(url, built_ref), url) is foreign
+
+
+def test_data_built_from_another_video_is_neither_attached_nor_preserved():
+    url = _CLIP.format(5219)
+    stale = _built_from(url, _CLIP.format(5218))
+    stale["transcript"] = {"key": "old.vtt"}
+    fresh = _ep("g")
+    fresh.uid, fresh.video_url = "u1", url
+
+    merge_persisted([fresh], {"u1": stale})
+    assert fresh.audio_key is None and not fresh.sources
+
+    merged = merge_preserving_foreign(
+        {"u1": stale},
+        {"u1": episode_to_record(fresh)},
+        protected_blocks_for_lane("audio"),
+        lane="audio",
+    )
+    assert not (merged["u1"].get("transcript") or {}).get("key")
+    assert not (merged["u1"].get("audio") or {}).get("key")
+    assert not merged["u1"].get("sources")
+
+
+@pytest.mark.parametrize(
+    "local_url, local_built",
+    [
+        (5219, 5218),  # snapshot taken before the repair
+        (5218, 5218),  # snapshot taken before a URL correction
+    ],
+)
+def test_stale_non_audio_lane_cannot_write_another_videos_data(local_url, local_built):
+    repaired = _built_from(_CLIP.format(5219), _CLIP.format(5219))
+    stale = _built_from(_CLIP.format(local_url), _CLIP.format(local_built))
+    stale["transcript"] = {"key": "wrong.vtt"}
+
+    merged = merge_preserving_foreign(
+        {"u1": repaired},
+        {"u1": stale},
+        protected_blocks_for_lane("transcribe"),
+        lane="transcribe",
+    )
+
+    assert merged["u1"] == repaired
+
+
+@pytest.mark.parametrize("override_first", [True, False])
+def test_stored_uid_is_never_restored_on_top_of_an_override(override_first):
+    city = _city()
+    (a,) = _sessions(city, "a")
+    persisted = {"taken": episode_to_record(a)}
+    city.uid_overrides = {"b": "taken"}
+    rows = _sessions(city, "b", "a") if override_first else _sessions(city, "a", "b")
+
+    pin_persisted_uids(city, rows, persisted)
+
+    uids = {ep.guid: ep.uid for ep in rows}
+    assert uids["b"] == "taken" and uids["a"] != "taken"
+
+
+def test_same_clip_under_another_view_url_does_not_move_between_uids():
+    city = _city()
+    view = "https://c.granicus.com/MediaPlayer.php?view_id={}&clip_id=1162"
+    (listed,) = _sessions(city, view.format(10))
+    twin = _ep(view.format(12))
+    twin.uid = "older-twin"
+    persisted = {ep.uid: episode_to_record(ep) for ep in (listed, twin)}
+    (relisted,) = _sessions(city, view.format(12))
+
+    pin_persisted_uids(city, [relisted], persisted)
+
+    assert relisted.uid == listed.uid
