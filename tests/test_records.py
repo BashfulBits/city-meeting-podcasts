@@ -3079,3 +3079,17 @@ def test_a_changed_listing_url_does_not_discard_a_concatenations_completed_work(
     )
 
     assert merged["u1"]["transcript"] == {"key": "new.vtt"}
+
+
+def test_stale_legacy_record_cannot_write_over_a_repair_that_became_a_concatenation():
+    remote = _built_from(_CLIP.format(5219), _CLIP.format(5219))
+    remote["sources"] = remote["sources"] * 2
+    stale = _built_from(_CLIP.format(5218), _CLIP.format(5218))
+    stale["sources"] = []
+    stale["transcript"] = {"key": "wrong.vtt"}
+
+    merged = merge_preserving_foreign(
+        {"u1": remote}, {"u1": stale}, protected_blocks_for_lane("transcribe"), lane="transcribe"
+    )
+
+    assert merged["u1"] == remote
