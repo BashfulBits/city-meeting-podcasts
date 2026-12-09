@@ -3062,3 +3062,20 @@ def test_stale_lane_without_a_source_list_cannot_write_over_a_repaired_record():
     )
 
     assert merged["u1"] == repaired
+
+
+def test_a_changed_listing_url_does_not_discard_a_concatenations_completed_work():
+    def concatenated(url):
+        rec = _built_from(url, _CLIP.format(5218))
+        rec["sources"] = rec["sources"] * 2  # two source segments, one stored plan
+        return rec
+
+    remote = concatenated(_CLIP.format(5219))
+    local = concatenated(_CLIP.format(5218))
+    local["transcript"] = {"key": "new.vtt"}
+
+    merged = merge_preserving_foreign(
+        {"u1": remote}, {"u1": local}, protected_blocks_for_lane("transcribe"), lane="transcribe"
+    )
+
+    assert merged["u1"]["transcript"] == {"key": "new.vtt"}

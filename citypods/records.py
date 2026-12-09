@@ -2430,11 +2430,16 @@ def merge_preserving_foreign(
             # A lane holding another video's data (a snapshot taken before a repair) must not
             # write any of it over the sound remote record.
             # A lane without the listing cannot be newer than the stored record, so a different
-            # video URL is as telling as a stored source (legacy records have none).
+            # video URL is as telling as a stored source (legacy records have none). A
+            # concatenation is identified by its source list, not by its listing URL.
+            concatenated = any(len(rec.get("sources") or []) > 1 for rec in (local_rec, remote_rec))
             if (
                 built_from_other_video(local_rec, local_rec.get("video_url"))
                 or built_from_other_video(local_rec, remote_rec.get("video_url"))
-                or _different_videos(local_rec.get("video_url"), remote_rec.get("video_url"))
+                or (
+                    not concatenated
+                    and _different_videos(local_rec.get("video_url"), remote_rec.get("video_url"))
+                )
             ):
                 print(f"[records] kept remote record over another video's data uid={uid}")
                 continue
