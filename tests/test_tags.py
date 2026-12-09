@@ -1715,3 +1715,70 @@ def test_episode_tag_inputs_bounds_legacy_agenda_text(tmp_path):
     )
     _titles, agenda_text, _tx = episode_tag_inputs(ep, storage)
     assert len(agenda_text) == 100_000
+
+
+def test_chapter_tagger_sizes_batches_from_the_workers_limits_and_splits_an_oversized_chapter():
+    from citypods.compute.base import JobResult
+    from citypods.compute.llm_policy import estimate_tokens
+
+    class Config:
+        model = "gemini/gemini-3.1-flash-lite"
+        additional_models = ()
+        dispatch_v2_url = ""
+
+    class Storage:
+        cas_capable = True
+
+    class Backend:
+        storage = Storage()
+        config = Config()
+
+        def __init__(self):
+            self.jobs = []
+
+        def dispatch_v2_pack_ceiling(self, model, prompt_family):
+            assert prompt_family == "tag"
+            return {
+                "routes": [{"route_id": "r", "input_estimate_limit": 20_000, "daily_requests": 500}]
+            }
+
+        def run_inference(self, job):
+            self.jobs.append(job)
+            return JobResult(
+                task=job.task,
+                recipe_hash=job.recipe_hash,
+                output={"choices": [{"message": {"content": '{"tags":[]}'}}]},
+                model="gemini/gemini-3.1-flash-lite",
+            )
+
+    Config.dispatch_v2_url = "https://worker.test"
+    taxonomy = taxonomy_from_dict(
+        {
+            "version": 1,
+            "source_refs": {"x": "https://example.test"},
+            "tags": [{"id": "housing", "source_refs": ["x"], "rules": {"include": ["housing"]}}],
+        }
+    )
+    # One chapter alone is far over the Worker's limit; the static catalog would have sent it.
+    segments = [{"start": i, "end": i + 1, "text": "housing " * 400} for i in range(100)]
+    backend = Backend()
+    llm_tag_suggestions(
+        backend,
+        taxonomy=taxonomy,
+        agenda_item_titles="",
+        agenda_text="",
+        transcript_text="",
+        recipe_hash="oversized-chapter",
+        chapter_inputs=[
+            {
+                "chapter_id": "c0",
+                "title": "Chapter",
+                "agenda_text": "",
+                "transcript_text": "\n".join(s["text"] for s in segments),
+                "transcript_segments": segments,
+            }
+        ],
+    )
+
+    assert len(backend.jobs) > 1
+    assert all(estimate_tokens(job.inputs["messages"]) <= 20_000 for job in backend.jobs)

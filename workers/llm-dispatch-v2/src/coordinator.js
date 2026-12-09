@@ -528,6 +528,9 @@ const RETIRED_SCHEMA_OBJECTS = [
   ["trigger", "trg_jobs_queued_count_state"],
 ];
 
+// Routes whose largest inputs are within this ratio count as the same size class.
+const ROUTE_SIZE_BAND_RATIO = 1.5;
+
 export class LLMSchedulerDO extends DurableObjectBase {
   constructor(ctx, env) {
     super(ctx, env);
@@ -2150,6 +2153,17 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const { inputRatio, admitRatio } = this._calibration(route, job.prompt_family, calibrationCache);
       return { inputRatio, admitRatio, route: mergeRoute(route), now };
     };
+  }
+
+  /** The class of input size a route takes, as a log-scale band of its largest raw (chars/4)
+   * input: routes within about 1.5x of each other share a band and are ranked by capacity. A route
+   * stating no limit ranks as the largest. */
+  _routeSizeBand(route, promptFamily, calibrationCache, now) {
+    const { admitRatio } = this._calibration(route, promptFamily, calibrationCache);
+    let limit = packingInputLimit(route, admitRatio, now);
+    const promptCap = effectivePromptCap(route, now);
+    if (promptCap > 0) limit = limit == null ? promptCap : Math.min(limit, promptCap);
+    return limit > 0 ? Math.floor(Math.log(limit) / Math.log(ROUTE_SIZE_BAND_RATIO)) : 1000;
   }
 
   /** A structural learned-ceiling rejection, independent of pause or spent daily quota.
@@ -6978,6 +6992,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
         route_id: routeId,
         pack_ratio: calibration.packRatio,
         input_estimate_limit: limit,
+        // The route's daily request allowance (null = none stated), so a producer can mix packet
+        // sizes in proportion to the calls available at each size.
+        daily_requests: configuredLimit(stored.rpd) ??
+          (configuredLimit(stored.rpm) !== null ? configuredLimit(stored.rpm) * 1440 : null),
       });
       if (limit != null) ceiling = ceiling == null ? limit : Math.min(ceiling, limit);
     }
@@ -7711,6 +7729,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
           // model alphabetically (usually Gemini) claims the whole bundle and a later Llama
           // alternate is never considered, even when fewer than maxBundleJobs are available.
           // Stable sort preserves the caller's allowed_models order when live capacity ties.
+          const sizeBand = (route) =>
+            this._routeSizeBand(getMergedRoute(route), job.prompt_family, calibrationCache, now);
           const eligibleRoutes = routesEligibleFor(
             job,
             dispatchLimits,
@@ -7735,6 +7755,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
               // (review/49 section 4c), so an idle one must not outrank a busy primary on raw
               // headroom.
               Number(right.tier !== "backup") - Number(left.tier !== "backup") ||
+              // Then the smallest route class this job fits, so larger routes' calls stay free
+              // for the packets only they can take. A route with no capacity is passed over by
+              // the loop below, so this never makes a job wait for a spent route.
+              sizeBand(left) - sizeBand(right) ||
               (rightPlan?.score || 0) - (leftPlan?.score || 0) ||
               (rightPlan?.routeScores.get(right.route_id) || 0) -
                 (leftPlan?.routeScores.get(left.route_id) || 0)

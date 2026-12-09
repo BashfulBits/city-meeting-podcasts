@@ -1095,6 +1095,41 @@ test("an oversized job fails even when the model's live uncapped route cannot fi
   assert.equal([...sql.exec("SELECT state FROM jobs WHERE id = 'big'")][0].state, "failed");
 });
 
+const SIZE_ROUTE = {
+  provider: "sambanova", upstream_model: "gemma-4-31b-it", rpm: 20, tpm: 10_000_000,
+  input_token_ratio: 1, free: true, input_context_limit: 1_000_000, output_context_limit: 32768,
+};
+const SIZE_CATALOG = {
+  model_aliases: {},
+  model_routes_map: { "google/gemma-4-31b-it": ["huge", "snug"] },
+  routes_by_id: {
+    huge: { ...SIZE_ROUTE, rpd: 1000, hard_input_ceiling: 900_000 },
+    snug: { ...SIZE_ROUTE, rpd: 100, hard_input_ceiling: 20_000 },
+  },
+};
+
+test("a job takes the smallest route class it fits, leaving larger routes for larger jobs", async () => {
+  const { coordinator } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: SIZE_CATALOG });
+  await coordinator.enqueueBatch([gemmaJob("small", 5000)]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+  assert.deepEqual(plan.jobs.map((job) => job.lease_route_id ?? job.route_id), ["snug"]);
+});
+
+test("a job only a retired route could take is failed for re-planning", async () => {
+  // The 900k route is gone; the survivor's context window cannot hold the job at all.
+  const catalog = {
+    ...SIZE_CATALOG,
+    model_routes_map: { "google/gemma-4-31b-it": ["snug"] },
+    routes_by_id: { snug: { ...SIZE_CATALOG.routes_by_id.snug, input_context_limit: 32768 } },
+  };
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  await coordinator.enqueueBatch([gemmaJob("orphaned", 200_000)]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+  assert.equal(plan.claim_diagnostics.unroutable_failed, 1);
+  const [row] = [...sql.exec("SELECT state, terminal_reason FROM jobs WHERE id = 'orphaned'")];
+  assert.deepEqual([row.state, row.terminal_reason], ["failed", "unadmissible"]);
+});
+
 test("packingCeiling is the smallest free route's limit over the p95 packing ratio", async () => {
   const catalog = {
     ...CEILING_CATALOG,

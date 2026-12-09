@@ -233,3 +233,20 @@ def test_provider_chapter_exclusion_cancels_queued_split_parts(tmp_path, monkeyp
     from citypods.compute.llm_deferred import look_up_deferred
 
     assert look_up_deferred(storage, "part0") is None
+
+
+def test_a_packet_the_worker_failed_as_too_large_is_replanned_as_parts(tmp_path, monkeypatch):
+    # Under every catalog cap, but no remaining route would take it (a larger one was retired).
+    storage, ep, ctx = _setup(tmp_path, monkeypatch, cap=100_000)
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.structurally_unadmissible",
+        lambda _storage, _recipe: True,
+    )
+    backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
+    backend.enqueue_batch = lambda jobs, _b=backend: (
+        _b.submitted_jobs.extend(jobs) or [_handle(i) for i, _ in enumerate(jobs)]
+    )
+    ctx.chapter_llm_backend = backend
+    ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    assert len(backend.submitted_jobs) >= 2
+    assert ep.generated_agenda_candidates["locator_split"]["parts"] == len(backend.submitted_jobs)

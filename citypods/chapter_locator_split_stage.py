@@ -36,6 +36,8 @@ from citypods.chapter_locator_split import (
     plan_split_windows,
 )
 from citypods.compute.base import InferenceJob, JobHandle, JobResult
+from citypods.compute.llm import dispatch_v2_pack_routes
+from citypods.compute.packet_sizing import size_tiers
 
 
 @dataclass(frozen=True)
@@ -65,11 +67,14 @@ def plan_split(
     transcript_hash: str,
     units: Sequence[LocatorUnit],
     input_tokens: int,
+    max_part_tokens: int | None = None,
 ) -> SplitPlan:
     """Windows and part jobs for an over-cap packet. Raises ``ValueError`` if it cannot split."""
     route_cap = chapter_locator.LOCATOR_OVERFLOW_MAX_INPUT_TOKENS
     if route_cap <= 0:
         raise ValueError("no locator overflow route is configured; cannot split")
+    if max_part_tokens is not None:
+        route_cap = min(route_cap, max_part_tokens)
     items = [
         LocatorAgendaItem(
             index=item.index,
@@ -99,6 +104,19 @@ def plan_split(
         for window in windows
     )
     return SplitPlan(tuple(windows), jobs, budget, route_cap, input_tokens)
+
+
+def worker_part_cap(backend: Any) -> int | None:
+    """The largest part the Worker will admit for the overflow model, or None when unread.
+
+    Follows route retirement and calibration without a catalog edit."""
+    if not hasattr(backend, "dispatch_v2_pack_ceiling"):
+        return None
+    rows = dispatch_v2_pack_routes(
+        [chapter_locator.MINIMAX_LOCATOR_MODEL], "agenda-chapter-locate", backend=backend
+    )
+    tiers = size_tiers(rows)
+    return tiers[-1].limit if tiers else None
 
 
 @dataclass(frozen=True)

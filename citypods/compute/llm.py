@@ -3750,6 +3750,9 @@ class BatchingDispatchBackend:
         with self._lock:
             return len(self._queued)
 
+    def dispatch_v2_pack_ceiling(self, model: str, prompt_family: str) -> Mapping[str, Any]:
+        return self._backend.dispatch_v2_pack_ceiling(model, prompt_family)
+
     def _can_batch(self, job: InferenceJob) -> bool:
         policy = job.inputs.get("llm_policy") if isinstance(job.inputs, Mapping) else None
         return bool(
@@ -4243,6 +4246,36 @@ def dispatch_v2_pack_ceilings(
         if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
             ceilings[model] = int(value)
     return ceilings
+
+
+def dispatch_v2_pack_routes(
+    models: Sequence[str], prompt_family: str, *, backend: Any = None
+) -> list[Mapping[str, Any]]:
+    """The packing-preflight route rows of every model, for ``packet_sizing.size_tiers``.
+
+    Empty when no Worker is configured; a model whose read fails is left out."""
+    client = backend if hasattr(backend, "dispatch_v2_pack_ceiling") else None
+    if client is None:
+        try:
+            client = LiteLLMBackend(LLMBackendConfig.from_env())
+        except ValueError:
+            return []
+    if not client.config.dispatch_v2_url:
+        return []
+    rows: list[Mapping[str, Any]] = []
+    for model in models:
+        try:
+            data = client.dispatch_v2_pack_ceiling(model, prompt_family)
+        except LLMBackendError as exc:
+            print(
+                f"llm packing ceiling lookup for {model} failed ({exc}); using the default",
+                flush=True,
+            )
+            continue
+        routes = data.get("routes")
+        if isinstance(routes, list):
+            rows.extend(route for route in routes if isinstance(route, Mapping))
+    return rows
 
 
 def dispatch_v2_model_headroom(models: Sequence[str], *, backend: Any = None) -> dict[str, float]:
