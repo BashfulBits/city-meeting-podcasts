@@ -38,6 +38,7 @@
 import {
   effectivePromptCap,
   inputSizeRefusal,
+  minuteQuotaInputLimit,
   outputReserveFor,
   routeInputTokenRatio,
   scaledInputTokens,
@@ -406,7 +407,8 @@ export function earliestSafeStart(route, job, earliestCandidateTime, now, option
   // Google counts input tokens in a trailing minute. Idle bucket credit cannot buy a burst
   // beyond that window, and two fixed windows must not admit two minutes' tokens together.
   if (route?.provider === "gemini" && tpm > 0) {
-    if (admitEstimate > tpm) return refuse("input_over_minute_quota");
+    // A single input above the quota is refused only when the route has not served one that large.
+    if (admitEstimate > minuteQuotaInputLimit(route, now)) return refuse("input_over_minute_quota");
     // A job admitted at the lower ratio but reserved at the conservative one occupies the whole
     // minute window at most.
     const windowTokens = Math.min(inputEstimate, tpm);

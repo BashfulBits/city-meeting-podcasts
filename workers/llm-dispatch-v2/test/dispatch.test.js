@@ -1181,7 +1181,30 @@ test("a job over a route's configured ceiling is not failed once the route has s
   assert.notEqual([...sql.exec("SELECT state FROM jobs WHERE id = 'served-size'")][0].state, "failed");
 });
 
-test("a job over a Gemini route's per-minute input quota is failed even when the route once served more", async () => {
+test("a job over a Gemini route's per-minute input quota is failed unless the route has served that size", async () => {
+  // pacing.js refuses it forever (input_over_minute_quota), so it must fail here and be re-planned.
+  const catalog = {
+    ...CEILING_CATALOG,
+    routes_by_id: { "gemma-ai-studio": { ...CEILING_CATALOG.routes_by_id["gemma-ai-studio"], tpm: 8000 } },
+  };
+  const { coordinator, sql } = makeCoordinator({
+    DISPATCH_LIMITS_OVERRIDE: catalog,
+    MAX_BUNDLE_JOBS: "2",
+    MAX_JOBS_PER_MODEL_CLAIM: "2",
+  });
+  sql.exec(
+    `INSERT INTO estimates (key, margin_tokens, sample_count, recent_observed_summary, updated_at)
+     VALUES (?, 0, 64, ?, 0)`,
+    "gemma-ai-studio:google/gemma-4-31b-it:tags",
+    JSON.stringify({ r: Array(64).fill(1.4), o: Array(64).fill(200) })
+  );
+  await coordinator.enqueueBatch([gemmaJob("over-quota", 7500)]); // 9,000+ at any admit ratio > 8,000 tpm
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+  assert.equal(plan.claim_diagnostics.oversize_failed_jobs, 1);
+  assert.equal([...sql.exec("SELECT state FROM jobs WHERE id = 'over-quota'")][0].state, "failed");
+});
+
+test("a job over a Gemini route's per-minute input quota stays queued once the route has served that size", async () => {
   // pacing.js refuses it forever (input_over_minute_quota); without this the structural check
   // would count the route's learned accepted size and leave the job queued, never re-planned.
   const catalog = {
@@ -1207,8 +1230,8 @@ test("a job over a Gemini route's per-minute input quota is failed even when the
   );
   await coordinator.enqueueBatch([gemmaJob("over-quota", 7500)]); // 9,000+ at any admit ratio > 8,000 tpm
   const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
-  assert.equal(plan.claim_diagnostics.oversize_failed_jobs, 1);
-  assert.equal([...sql.exec("SELECT state FROM jobs WHERE id = 'over-quota'")][0].state, "failed");
+  assert.equal(plan.claim_diagnostics.oversize_failed_jobs, 0);
+  assert.notEqual([...sql.exec("SELECT state FROM jobs WHERE id = 'over-quota'")][0].state, "failed");
 });
 
 test("an oversized job stays queued while a fitting uncapped route has spent daily quota", async () => {

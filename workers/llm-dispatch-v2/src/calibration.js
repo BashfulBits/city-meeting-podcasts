@@ -84,6 +84,19 @@ export function hardInputCeilingLimit(route, { tolerant = false } = {}) {
   return Math.min(Math.floor(ceiling * (1 + slack)), quotaCeiling);
 }
 
+/**
+ * The largest single input, in the provider's tokens, a Gemini route will be sent against its
+ * per-minute input quota: the quota (`tpm`), or the largest input the route has actually accepted
+ * when that is larger (Gemini 3.5 Flash Lite served ~289k against a 250k `tpm`). Like the
+ * configured ceiling, the quota gives way to served evidence; a later size refusal sets
+ * `input_rejected_min`, which `learnedCeilings` weighs against it. Infinity for any other route.
+ */
+export function minuteQuotaInputLimit(route, now = Date.now()) {
+  const tpm = Number(route?.tpm);
+  if (route?.provider !== "gemini" || !(tpm > 0)) return Number.POSITIVE_INFINITY;
+  return Math.max(tpm, learnedCeilings(route, now).acceptedMax);
+}
+
 /** How long a learned accepted/rejected input size is trusted before the route is re-tested. */
 export const LEARNED_CEILING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 

@@ -528,6 +528,22 @@ test("tpmWindowMarginMs ignores absent, zero, negative and non-numeric margins",
   assert.equal(minInterRequestGapMs({ rpm: 30, tpm_window_margin_seconds: 15 }), 2000);
 });
 
+test("a Gemini input over tpm is admitted only once the route has served one that large", () => {
+  const over = job({ input_token_estimate: 12000 });
+  const fresh = freshRoute({ provider: "gemini", tpm: 10000, input_token_ratio: 1 });
+  assert.equal(earliestSafeStart(fresh, over, NOW, NOW), null);
+  // Served evidence already lifted the ceiling gate; the explicit quota gate used to refuse it.
+  const ceilinged = { ...fresh, hard_input_ceiling: 50000, input_accepted_max: 15000, input_accepted_at: NOW };
+  assert.notEqual(earliestSafeStart(ceilinged, over, NOW, NOW), null);
+  const served = { ...fresh, input_accepted_max: 15000, input_accepted_at: NOW };
+  assert.notEqual(earliestSafeStart(served, over, NOW, NOW), null);
+  // Above even what it has served, the quota still refuses.
+  assert.equal(earliestSafeStart(served, job({ input_token_estimate: 16000 }), NOW, NOW), null);
+  // An expired served size no longer lifts the quota.
+  const stale = { ...fresh, input_accepted_max: 15000, input_accepted_at: NOW - 8 * 24 * 3600 * 1000 };
+  assert.equal(earliestSafeStart(stale, over, NOW, NOW), null);
+});
+
 test("pending Google input survives slow starts until lease plus window", () => {
   const route = freshRoute({ provider: "gemini", tpm: 14400, input_token_ratio: 1,
     tpm_window_margin_seconds: 15,

@@ -88,6 +88,7 @@ import {
   hardInputCeilingLimit,
   LEARNED_CEILING_TTL_MS,
   learnedCeilings,
+  minuteQuotaInputLimit,
   outputReserveFor,
   packingInputLimit,
   parseCalibrationSummary,
@@ -2163,12 +2164,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const { admitRatio } = this._calibration(route, job.prompt_family, calibrationCache);
       const admitted = scaledInputTokens(job.input_token_estimate, admitRatio);
       // pacing.js refuses a Gemini job above the per-minute input quota (`input_over_minute_quota`)
-      // whatever the route has served before or whether it has a configured ceiling, so neither a
-      // learned `input_accepted_max` above the quota nor an absent ceiling may make the route look
-      // structurally able to take it: the job would neither dispatch nor fail, and the producer
-      // would never re-plan it smaller. An input equal to the quota is still admissible.
-      const tpm = Number(route.tpm);
-      if (route.provider === "gemini" && tpm > 0 && admitted > tpm) continue;
+      // unless the route has served an input that large, with or without a configured ceiling. The
+      // structural check applies the same limit so the two cannot disagree: a job one refuses
+      // forever must fail here (and be re-planned smaller), not sit queued.
+      if (admitted > minuteQuotaInputLimit(route, now)) continue;
       // The size admission uses: a route that has actually served an input larger than its
       // configured ceiling is not one the job structurally exceeds (see pacing.js).
       const limit = Math.max(
