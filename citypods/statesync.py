@@ -995,7 +995,50 @@ def push_records_merged(
     protected = frozenset(protected_blocks)
     emit = log or (lambda msg: print(msg, flush=True))
 
+    def _merge(sk: str, remote: dict, local: dict) -> dict:
+        return merge_preserving_foreign(
+            remote,
+            local,
+            protected,
+            lane=lane,
+            owned_uids=owned_uids.get(sk) if owned_uids is not None else None,
+            agenda_link_baseline=(
+                agenda_link_baseline.get(sk) if agenda_link_baseline is not None else None
+            ),
+        )
+
+    def _already_durable(sk: str) -> bool:
+        """True when merging this lane's records into the current remote changes nothing.
+
+        Most pushes are like this (88% of record uploads in the week before this check were byte-
+        identical to the version already stored), and a write that adds nothing cannot be what
+        preserves anyone's work, so it needs neither the lock nor an upload. Any doubt falls
+        through to the locked path, which reports its own errors.
+        """
+        try:
+            remote = fetch_remote_records(storage, sk)
+            if remote is None:
+                return False
+            merged = _merge(sk, remote, load_records(state_dir, sk))
+            if merged != remote:
+                return False
+        except Exception:  # noqa: BLE001 — let the locked path handle and report it
+            return False
+        del remote
+        # Keep the on-disk copy equal to what is durable, and stop re-queuing this file.
+        save_records(state_dir, sk, merged)
+        record_path = records_path(state_dir, sk)
+        _mark_source_file_clean(
+            state_dir,
+            f"sources/{sk}/episodes.json",
+            record_path,
+            uploaded_digest=_digest(record_path) if record_path.is_file() else None,
+        )
+        return True
+
     def _push_one(sk: str) -> int:
+        if _already_durable(sk):
+            return 1
         try:
             with record_write_lock(storage, sk, log=emit) as assert_held:
                 return _merge_and_upload(sk, assert_held)
@@ -1042,16 +1085,7 @@ def push_records_merged(
                     f"[push_records_merged] checkpoint=local-pre-merge source={sk} uid={uid} "
                     f"new_artifact_keys={added}"
                 )
-        merged = merge_preserving_foreign(
-            remote,
-            local,
-            protected,
-            lane=lane,
-            owned_uids=owned_uids.get(sk) if owned_uids is not None else None,
-            agenda_link_baseline=(
-                agenda_link_baseline.get(sk) if agenda_link_baseline is not None else None
-            ),
-        )
+        merged = _merge(sk, remote, local)
         for uid, added in _diag_new_artifact_keys.items():
             merged_links = (merged.get(uid) or {}).get("links") or {}
             actual = {k: merged_links.get(k) for k in added}

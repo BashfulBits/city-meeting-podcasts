@@ -190,7 +190,7 @@ uids — the cross-*uid* lost update two shards splitting one source would other
 Because the file lives on B2 (no compare-and-swap) and every lane rewrites it, each source's
 fetch→merge→upload also runs under a per-source CAS lease on R2 (`statesync.record_write_lock`,
 `maintenance-leases/record-write/<source>.json`); without it a write landing inside another's window
-was erased. A busy or unavailable lock skips that source's push (or raises for callers that ask), and
+was erased. A push whose merge changes nothing (most of them) takes no lock and uploads nothing. A busy or unavailable lock skips that source's push (or raises for callers that ask), and
 maintenance scripts replay only their own field changes (`statesync.push_record_changes`). A manual
 unscoped run still pushes the whole snapshot unlocked. Most
 lanes own whole blocks (tags, moments, judging, slides); the two chapter lanes share `generated_agenda_candidates`

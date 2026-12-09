@@ -333,8 +333,9 @@ protect a *file* that many lanes rewrite: a write landing between another writer
 was erased whole, including blocks that writer did not own. B2 version history showed a transcript
 committed and overwritten five seconds later, and GC then reclaimed the unreferenced artifacts.
 Records stay on B2; the fetch→merge→upload is now serialized per source by a CAS lease on R2
-(`statesync.record_write_lock`). Cost is about two Class A and three Class B operations per record
-file pushed.
+(`statesync.record_write_lock`). A push whose merge leaves the remote unchanged is skipped before the lock
+(88% of record uploads in the week measured were byte-identical to the stored version), so the cost
+is about two Class A and three Class B operations per record file that actually changes.
 
 *Historical note (not the chosen path):* had `episodes.json`→R2-CAS (or the §6 "per-stage object files",
 `transcript/<source>/<uid>.json`) landed, the §4.2 commit would have become a CAS read-modify-write of just

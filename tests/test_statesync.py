@@ -1661,12 +1661,18 @@ class _RecordRaceBucket(_CASLocal):
         super().__init__(*args, **kwargs)
         self._cas_guard = threading.Lock()
         self.during_upload = None
+        self.record_uploads = 0
+        self.lock_writes = 0
 
-    def put_cas(self, *args, **kwargs):
+    def put_cas(self, key, *args, **kwargs):
         with self._cas_guard:
-            return super().put_cas(*args, **kwargs)
+            if key.startswith("maintenance-leases/"):
+                self.lock_writes += 1
+            return super().put_cas(key, *args, **kwargs)
 
     def put_file(self, key, local_path, content_type):
+        if key.endswith("episodes.json"):
+            self.record_uploads += 1
         hook, self.during_upload = self.during_upload, None
         if hook and key.endswith("episodes.json"):
             hook()
@@ -1682,6 +1688,7 @@ def _race_setup(tmp_path):
     for name in ("titles", "asr"):
         dirs[name] = tmp_path / name
         pull_state(bucket, dirs[name])
+    bucket.record_uploads = bucket.lock_writes = 0
     return bucket, dirs
 
 
@@ -1752,3 +1759,28 @@ def test_record_changes_keep_what_was_written_since_the_pull(tmp_path):
     assert record["transcript"] == {"key": "t.vtt"}
     assert record["audio"] == {"key": "a.m4a", "attempts": 0}
     assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 0
+
+
+def test_push_that_adds_nothing_takes_no_lock_and_uploads_nothing(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    _edit(dirs["asr"], transcript={"key": "t.vtt"})
+    assert _push_lane(bucket, dirs["asr"], "transcribe") == 1
+    uploads, lock_writes = bucket.record_uploads, bucket.lock_writes
+    assert uploads == 1 and lock_writes == 2
+
+    # A lane that does not own `transcript` and holds a different one: its merge keeps the
+    # remote's, so the result equals what is stored although its own file is modified.
+    _edit(dirs["titles"], transcript={"key": "stale.vtt"})
+    assert _push_lane(bucket, dirs["titles"], "chapter-titles") == 1
+
+    assert (bucket.record_uploads, bucket.lock_writes) == (uploads, lock_writes)
+    assert fetch_remote_records(bucket, "src")["u1"]["transcript"] == {"key": "t.vtt"}
+    assert load_records(dirs["titles"], "src")["u1"]["transcript"] == {"key": "t.vtt"}
+    assert _push_lane(bucket, dirs["titles"], "chapter-titles") == 0  # no longer queued
+
+
+def test_push_that_changes_something_still_locks_and_uploads(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    _edit(dirs["titles"], provider_chapter_titles={"v": 1})
+    assert _push_lane(bucket, dirs["titles"], "chapter-titles") == 1
+    assert bucket.record_uploads == 1 and bucket.lock_writes == 2  # acquire and release
