@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import signal
+import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -30,7 +31,7 @@ from citypods.records import (
     source_key,
 )
 from citypods.state import resolve_state_dir
-from citypods.statesync import pull_state, push_state
+from citypods.statesync import pull_state, push_record_changes, snapshot_records
 from citypods.storage import make_storage
 
 
@@ -96,7 +97,10 @@ def main(argv: list[str] | None = None) -> int:
     deadline_at = datetime.now(UTC) + timedelta(minutes=args.run_time_budget_minutes)
 
     cities = load_city_configs(args.config_dir, site_config.get("defaults", {}))
-    checked = missing = sources_changed = sources_skipped = 0
+    baseline = tempfile.TemporaryDirectory()
+    snapshot_records(state_dir, [source_key(c) for c in cities], Path(baseline.name))
+    changed_sources: set[str] = set()
+    checked = missing = sources_skipped = 0
     for city in cities:
         if stop_state.requested or datetime.now(UTC) >= deadline_at:
             sources_skipped += 1
@@ -123,15 +127,22 @@ def main(argv: list[str] | None = None) -> int:
                     src,
                     {ep.uid: episode_to_record(ep) for ep in episodes if ep.uid},
                 )
-                sources_changed += 1
+                changed_sources.add(src)
         except Exception as exc:  # noqa: BLE001 - one bad source shouldn't sink the whole audit
             print(f"audio integrity: source={src} failed: {exc}", flush=True)
 
-    pushed = push_state(storage, state_dir) if args.push_state and sources_changed else 0
+    pushed = (
+        push_record_changes(
+            storage, state_dir, Path(baseline.name), changed_sources, normalize=True
+        )
+        if args.push_state
+        else 0
+    )
+    baseline.cleanup()
     print(
         f"audio integrity: partition={partition}/{args.partitions} checked={checked} "
-        f"missing={missing} sources_changed={sources_changed} sources_skipped={sources_skipped} "
-        f"pushed={pushed}"
+        f"missing={missing} sources_changed={len(changed_sources)} "
+        f"sources_skipped={sources_skipped} pushed={pushed}"
     )
     return 0
 

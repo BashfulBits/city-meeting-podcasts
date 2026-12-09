@@ -186,7 +186,13 @@ scope alone does not (`records.merge_preserving_foreign`; `stages.LANE_STAGES` k
 work-class stages so it never re-derives a foreign block — review/12 §H6). When transcribe runs
 per-episode, the same merge also preserves **across uids**: a shard passes its `owned_uids`, so it
 writes a `transcript` block only for the uids it owns and keeps the freshest remote for siblings'
-uids — the cross-*uid* lost update two shards splitting one source would otherwise hit (review/18 §3.2). Most
+uids — the cross-*uid* lost update two shards splitting one source would otherwise hit (review/18 §3.2).
+Because the file lives on B2 (no compare-and-swap) and every lane rewrites it, each source's
+fetch→merge→upload also runs under a per-source CAS lease on R2 (`statesync.record_write_lock`,
+`maintenance-leases/record-write/<source>.json`); without it a write landing inside another's window
+was erased. A busy or unavailable lock skips that source's push (or raises for callers that ask), and
+maintenance scripts replay only their own field changes (`statesync.push_record_changes`). A manual
+unscoped run still pushes the whole snapshot unlocked. Most
 lanes own whole blocks (tags, moments, judging, slides); the two chapter lanes share `generated_agenda_candidates`
 and merge it **key by key**: `chapter-locator` owns every locator key (`records._LOCATOR_AGENDA_CANDIDATE_KEYS`:
 status, recipe, job ref, boundary artifact, result labels `locator_model` / `locator_prompt_version` /

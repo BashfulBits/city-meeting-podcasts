@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from citypods import statesync
 from citypods.models import AgendaRecord
 from citypods.records import (
     calendar_records_path,
@@ -29,11 +30,14 @@ from citypods.statesync import (
     pull_state,
     push_asr_runtime_log_merged,
     push_calendar_records_merged,
+    push_record_changes,
     push_records_merged,
     push_state,
     push_transcript_quality_log_merged,
     push_transcript_quality_rollups_merged,
     reconcile_state,
+    record_write_lock,
+    snapshot_records,
 )
 from citypods.storage.local import LocalStorage
 
@@ -1648,3 +1652,103 @@ def test_push_calendar_records_merged_skips_unchanged_sources(tmp_path):
     assert push_calendar_records_merged(bucket, state_dir, ["src1"]) == 1
     remote_records = load_calendar_records(tmp_path / "bucket" / "state", "src1")
     assert remote_records["u1"].title == "Revision C"
+
+
+class _RecordRaceBucket(_CASLocal):
+    """CAS-capable bucket that can run a sibling writer in the middle of the next record upload."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._cas_guard = threading.Lock()
+        self.during_upload = None
+
+    def put_cas(self, *args, **kwargs):
+        with self._cas_guard:
+            return super().put_cas(*args, **kwargs)
+
+    def put_file(self, key, local_path, content_type):
+        hook, self.during_upload = self.during_upload, None
+        if hook and key.endswith("episodes.json"):
+            hook()
+        return super().put_file(key, local_path, content_type)
+
+
+def _race_setup(tmp_path):
+    bucket = _RecordRaceBucket(tmp_path / "bucket", "https://example.invalid")
+    seed = tmp_path / "seed"
+    save_records(seed, "src", {"u1": {"uid": "u1", "audio": {"key": "a.m4a"}}})
+    push_state(bucket, seed)
+    dirs = {}
+    for name in ("titles", "asr"):
+        dirs[name] = tmp_path / name
+        pull_state(bucket, dirs[name])
+    return bucket, dirs
+
+
+def _edit(state_dir, **blocks):
+    records = load_records(state_dir, "src")
+    records["u1"].update(blocks)
+    save_records(state_dir, "src", records)
+
+
+def _push_lane(bucket, state_dir, lane):
+    return push_records_merged(
+        bucket,
+        state_dir,
+        ["src"],
+        protected_blocks=protected_blocks_for_lane(lane),
+        lane=lane,
+    )
+
+
+def test_concurrent_record_writer_waits_instead_of_being_overwritten(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    _edit(dirs["titles"], provider_chapter_titles={"v": 1})
+    _edit(dirs["asr"], transcript={"key": "t.vtt"})
+    sibling = threading.Thread(target=_push_lane, args=(bucket, dirs["asr"], "transcribe"))
+
+    def run_sibling():
+        sibling.start()
+        sibling.join(timeout=1.0)  # unlocked, it would finish here and then be overwritten
+
+    bucket.during_upload = run_sibling
+    _push_lane(bucket, dirs["titles"], "chapter-titles")
+    sibling.join(timeout=30)
+
+    record = fetch_remote_records(bucket, "src")["u1"]
+    assert record["transcript"] == {"key": "t.vtt"}
+    assert record["provider_chapter_titles"] == {"v": 1}
+
+
+def test_busy_record_lock_skips_or_raises_without_writing(tmp_path, monkeypatch):
+    monkeypatch.setattr(statesync, "RECORD_WRITE_LOCK_WAIT_SECONDS", 0)
+    bucket, dirs = _race_setup(tmp_path)
+    _edit(dirs["asr"], transcript={"key": "t.vtt"})
+    with record_write_lock(bucket, "src", log=print):
+        assert _push_lane(bucket, dirs["asr"], "transcribe") == 0
+        with pytest.raises(TransientStateSyncError):
+            push_records_merged(
+                bucket,
+                dirs["asr"],
+                ["src"],
+                protected_blocks=frozenset(),
+                raise_on_transient=True,
+            )
+    assert "transcript" not in fetch_remote_records(bucket, "src")["u1"]
+    assert _push_lane(bucket, dirs["asr"], "transcribe") == 1
+
+
+def test_record_changes_keep_what_was_written_since_the_pull(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    baseline = tmp_path / "baseline"
+    snapshot_records(dirs["titles"], ["src"], baseline)
+    _edit(dirs["titles"], audio={"key": "a.m4a", "attempts": 0})
+    _edit(dirs["asr"], transcript={"key": "t.vtt"})
+    _push_lane(bucket, dirs["asr"], "transcribe")
+
+    assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 1
+
+    record = fetch_remote_records(bucket, "src")["u1"]
+    assert record["transcript"] == {"key": "t.vtt"}
+    assert record["audio"] == {"key": "a.m4a", "attempts": 0}
+    assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 0

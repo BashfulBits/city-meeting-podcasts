@@ -53,12 +53,13 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 from pathlib import Path
 
 from citypods.config import load_city_configs, load_site_config
 from citypods.records import load_records, save_records, source_key
 from citypods.state import resolve_state_dir
-from citypods.statesync import pull_state, push_state
+from citypods.statesync import pull_state, push_record_changes, snapshot_records
 from citypods.storage import make_storage
 
 # Backoff fields cleared to force a clean re-attempt (mirrors the audio block in episode_to_record).
@@ -288,6 +289,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"available source count: {available_sources}")
         return 1
 
+    baseline = tempfile.TemporaryDirectory()
+    snapshot_records(state_dir, selected, Path(baseline.name))
+
     summary = reset_materialize_backoff(
         state_dir,
         selected,
@@ -325,9 +329,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {key} ({provider}): {n} record(s)")
 
     if args.apply and storage is not None and summary["touched_sources"]:
-        prefixes = [f"sources/{sk}/" for sk in sorted(summary["touched_sources"])]
-        pushed = push_state(storage, state_dir, only_prefixes=prefixes)
-        print(f"state: pushed {pushed} file(s) back (scoped to {len(prefixes)} source(s))")
+        touched = summary["touched_sources"]
+        pushed = push_record_changes(storage, state_dir, Path(baseline.name), touched)
+        print(f"state: pushed {pushed} of {len(touched)} source record file(s)")
+        if pushed < len(touched):
+            print("some sources were not pushed (see warnings); run this again")
+            return 1
 
     verb = "reset" if args.apply else "would reset (dry-run)"
     print(

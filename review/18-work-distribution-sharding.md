@@ -328,6 +328,14 @@ writer** (its lease-holder), so the §3.2 owned-block foreign-preserving merge c
 the cross-**uid** race CAS would have guarded against cannot occur. The lease **ledger** is control-plane
 and lives on R2; only the **record write** stays on B2.
 
+**Correction (2026-12): the merge alone did not suffice.** Single ownership of a *block* does not
+protect a *file* that many lanes rewrite: a write landing between another writer's fetch and upload
+was erased whole, including blocks that writer did not own. B2 version history showed a transcript
+committed and overwritten five seconds later, and GC then reclaimed the unreferenced artifacts.
+Records stay on B2; the fetch→merge→upload is now serialized per source by a CAS lease on R2
+(`statesync.record_write_lock`). Cost is about two Class A and two Class B operations per record
+file pushed.
+
 *Historical note (not the chosen path):* had `episodes.json`→R2-CAS (or the §6 "per-stage object files",
 `transcript/<source>/<uid>.json`) landed, the §4.2 commit would have become a CAS read-modify-write of just
 the owning uid's object, dissolving the cross-block rule entirely. Retained only to document the discarded
