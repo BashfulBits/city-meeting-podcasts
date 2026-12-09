@@ -43,9 +43,11 @@ from citypods.audit_remedy import (
     format_p3_manual_issue,
     format_remedy_markdown,
     gather_unexpected_body_evidence,
+    reconcile_spelling_variants,
     remedy_batches,
     safe_classification_error,
     stable_body_selector,
+    unmatched_after_apply,
     validate_proposals,
     verify_remedy_mutations,
     write_evidence_file,
@@ -1542,3 +1544,93 @@ def test_p3_manual_issue_contains_per_feed_and_overall_checkboxes():
             candidate_feeds=[("../unsafe", "bad")],
             evidence_markdown="Evidence",
         )
+
+
+# --- spelling-variant reconciliation and the post-apply audit check ---------------------------
+
+
+def test_spelling_variant_of_an_accepted_union_is_routed_to_the_same_feed():
+    accepted = [proposal(unexpected_body="Joint Education Task Force")]
+    out = reconcile_spelling_variants(
+        accepted,
+        [("test-source", "Joint Education Taskforce"), ("test-source", "Unrelated Panel")],
+    )
+    assert [(p.unexpected_body, p.action, p.target_feeds) for p in out] == [
+        ("Joint Education Taskforce", "union", ["test-city-council"])
+    ]
+
+
+def test_spelling_variant_of_a_new_feed_targets_the_new_slug():
+    accepted = [
+        proposal(
+            unexpected_body="Joint Education Task Force",
+            action="new_feed",
+            target_feeds=[],
+            new_feed_slug="test-city-joint-education",
+            new_feed_title="t",
+            new_feed_description="d",
+        )
+    ]
+    out = reconcile_spelling_variants(accepted, [("test-source", "Joint Education Taskforce")])
+    assert out[0].target_feeds == ["test-city-joint-education"]
+
+
+def test_one_off_pins_and_other_sources_are_never_generalized():
+    pinned = proposal(
+        unexpected_body="Joint Education Task Force",
+        action="single_uid_inclusion",
+        provider_guids=["g1"],
+    )
+    assert (
+        reconcile_spelling_variants([pinned], [("test-source", "Joint Education Taskforce")]) == []
+    )
+    union = proposal(unexpected_body="Joint Education Task Force")
+    assert (
+        reconcile_spelling_variants([union], [("other-source", "Joint Education Taskforce")]) == []
+    )
+
+
+def _bundle_for(repo, labels):
+    from citypods.records import source_key
+
+    council = make_city("test-city-council", "City Council", body_any=["Work Session"])
+    return {
+        "source_key": source_key(council),
+        "unexpected_findings": [
+            {
+                "unexpected_body": label,
+                "episodes": [
+                    {
+                        "provider_guid": f"g-{i}",
+                        "published": "2026-05-10T18:00:00+00:00",
+                        "title": label,
+                        "body": label,
+                    }
+                ],
+            }
+            for i, label in enumerate(labels)
+        ],
+    }
+
+
+def test_unmatched_after_apply_reports_only_what_the_edited_config_still_misses(
+    evidence, repo, monkeypatch
+):
+    monkeypatch.setattr("citypods.config.validate_city_sources", lambda *a, **k: None)
+    bundle = _bundle_for(repo, ["Council Special Meeting", "Council TIRZ"])
+    assert unmatched_after_apply([bundle], repo)[bundle["source_key"]] == [
+        "Council Special Meeting",
+        "Council TIRZ",
+    ]
+    apply_remedy_plan(
+        RemedyPlan(accepted=[proposal()]),
+        feed_paths=feed_paths_by_slug(repo),
+        source_context=SourceContext.from_city(make_city("test-city-council", "City Council")),
+        repo_root=repo,
+    )
+    assert unmatched_after_apply([bundle], repo)[bundle["source_key"]] == ["Council TIRZ"]
+
+
+def test_unmatched_after_apply_skips_a_source_it_cannot_resolve(repo, monkeypatch):
+    monkeypatch.setattr("citypods.config.validate_city_sources", lambda *a, **k: None)
+    assert unmatched_after_apply([{"source_key": "nope", "unexpected_findings": []}], repo) == {}

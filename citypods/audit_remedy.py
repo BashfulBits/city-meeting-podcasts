@@ -1437,6 +1437,100 @@ def _render_new_feed(proposal: BodyProposal, context: SourceContext) -> str:
     return header + yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
 
 
+def _variant_key(label: str) -> str:
+    """Spelling-insensitive identity: ``Task Force`` and ``Taskforce`` collapse together."""
+    return body_key(label).replace(" ", "")
+
+
+def reconcile_spelling_variants(
+    accepted: list[BodyProposal],
+    unresolved: list[tuple[str, str]],
+) -> list[BodyProposal]:
+    """Route manual-review labels that are mere respellings of an accepted body.
+
+    Batches are classified independently (and possibly by different models), so one batch can
+    accept ``Joint Education Task Force`` while another leaves ``Joint Education Taskforce`` in
+    manual review as "belonging to" it. The audit then keeps flagging the variant after the PR
+    merges. Only an exact match after normalization (case, punctuation, ``&``, plurals, spacing)
+    is reconciled, and only onto ``union``/``new_feed`` targets: a one-off GUID pin never
+    generalizes to a differently spelled label. ``unresolved`` is ``(source_key, label)`` pairs.
+    """
+    targets: dict[tuple[str, str], BodyProposal] = {}
+    accepted_labels = {(p.source_key, p.unexpected_body) for p in accepted}
+    for proposal in accepted:
+        if proposal.action in {"union", "new_feed"}:
+            targets.setdefault(
+                (proposal.source_key, _variant_key(proposal.unexpected_body)), proposal
+            )
+
+    reconciled: list[BodyProposal] = []
+    seen: set[tuple[str, str]] = set()
+    for source_key, label in unresolved:
+        key = (source_key, _variant_key(label))
+        if not key[1] or (source_key, label) in accepted_labels or (source_key, label) in seen:
+            continue
+        base = targets.get(key)
+        if base is None:
+            continue
+        seen.add((source_key, label))
+        feeds = [base.new_feed_slug] if base.action == "new_feed" else list(base.target_feeds)
+        reconciled.append(
+            BodyProposal(
+                source_key=source_key,
+                unexpected_body=label,
+                action="union",
+                target_feeds=feeds,
+                body_selector=label,
+                rationale=(
+                    f"Spelling variant of {base.unexpected_body!r}, accepted in this same run "
+                    f"as {base.action}; the labels are identical after normalization."
+                ),
+            )
+        )
+    return reconciled
+
+
+def unmatched_after_apply(
+    bundles: list[dict[str, Any]],
+    repo_root: str | Path = ".",
+) -> dict[str, list[str]]:
+    """Re-run the audit's own matcher on the evidence against the *edited* feed config.
+
+    Returns ``{source_key: [labels still unexpected]}`` for every source whose feeds could be
+    resolved. The evidence carries every observed episode (guid and body) of each unexpected
+    label, and :func:`citypods.audit.collect_unexpected_bodies` is the very function the audit
+    uses, with no archive filter, so an empty result means the next audit sees none of these rows.
+    A source whose feeds cannot be found is omitted rather than reported clean.
+    """
+    from citypods.audit import collect_unexpected_bodies
+    from citypods.config import load_city_configs
+    from citypods.records import source_key
+
+    cities = load_city_configs(Path(repo_root) / "config", {})
+    remaining: dict[str, list[str]] = {}
+    for bundle in bundles:
+        key = bundle.get("source_key", "")
+        related = [city for city in cities if source_key(city) == key]
+        if not related:
+            continue
+        episodes = [
+            Episode(
+                guid=str(item["provider_guid"]),
+                title=str(item.get("title") or ""),
+                published=datetime.fromisoformat(item["published"])
+                if item.get("published")
+                else datetime.min.replace(tzinfo=UTC),
+                body=item.get("body") or finding["unexpected_body"],
+                video_url="",
+            )
+            for finding in bundle.get("unexpected_findings", [])
+            for item in finding.get("episodes", [])
+        ]
+        rows = collect_unexpected_bodies(episodes, {}, related_cities=related)
+        remaining[key] = sorted(str(row["body"]) for row in rows.values())
+    return remaining
+
+
 def verify_remedy_mutations(repo_root: str | Path = ".") -> tuple[bool, str]:
     """Run the repository's own gate before any automated change is offered for review.
 
