@@ -9,6 +9,7 @@ label and leaves its siblings' labels alone.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -388,3 +389,31 @@ def test_fort_worth_four_corporation_joint_title_reaches_each_named_body(feeds) 
         "fort-worth-tx-fort-worth-housing-finance-corporation",
     )
     assert all(matches(joint, source_body_filter(feeds[slug].source)) for slug in slugs)
+
+
+# Rules applied by the automated unexpected-body remedy (scripts/remedy_unexpected_bodies.py)
+# append one row each: {"label", "feed"[, "guid"]}. A label row must still be claimed by its feed's
+# body selector; a GUID row must still be pinned in that feed's body_includes.
+_REMEDY_ROWS = Path(__file__).parent / "data" / "remedy_routed_labels.jsonl"
+
+
+def _remedy_rows() -> list:
+    if not _REMEDY_ROWS.exists():
+        return []
+    rows = [json.loads(line) for line in _REMEDY_ROWS.read_text(encoding="utf-8").splitlines()]
+    return [
+        pytest.param(row, id=f"{row['feed']}:{row.get('guid') or row['label']}") for row in rows
+    ]
+
+
+REMEDY_ROUTED = _remedy_rows()
+
+
+@pytest.mark.parametrize("row", REMEDY_ROUTED)
+def test_remedy_applied_rule_still_routes_to_its_feed(row, feeds) -> None:
+    city = feeds[row["feed"]]
+    if row.get("guid"):
+        pinned = {inc.provider_guid for inc in source_body_inclusions(city.source)}
+        assert row["guid"] in pinned
+    else:
+        assert matches(row["label"], source_body_filter(city.source))

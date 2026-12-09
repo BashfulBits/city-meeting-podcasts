@@ -1531,6 +1531,121 @@ def unmatched_after_apply(
     return remaining
 
 
+def proposal_evidence(proposal: BodyProposal, evidence: dict[str, Any]) -> str:
+    """Locally derived facts for a proposal (never the model's own words): rows, dates, GUIDs.
+
+    A reviewer must be able to check a permanent ``body_any``/inclusion rule against the rows it
+    was built from without trusting the classifier's rationale.
+    """
+    for finding in evidence.get("unexpected_findings", []):
+        if finding.get("unexpected_body") != proposal.unexpected_body:
+            continue
+        dates = finding.get("date_range") or {}
+        span = (dates.get("earliest") or "?")[:10]
+        if (dates.get("latest") or "")[:10] not in {"", span}:
+            span += f"..{dates['latest'][:10]}"
+        guids = [str(e.get("provider_guid", "")) for e in finding.get("episodes", [])]
+        shown = ", ".join(guids[:3]) + (f", +{len(guids) - 3} more" if len(guids) > 3 else "")
+        return f"evidence: {finding.get('count', len(guids))} row(s), {span}; GUIDs {shown}"
+    return "evidence: none found for this label"
+
+
+def lifecycle_impacts(
+    accepted: list[BodyProposal],
+    bundles: list[dict[str, Any]],
+    feed_paths: dict[str, Path],
+    *,
+    now: datetime | None = None,
+) -> list[str]:
+    """Flag edits that put a *recent* meeting on a non-active feed.
+
+    A dormant, paused or retired feed that suddenly gains a recent row looks like a resumption to
+    the lifecycle audit, which then opens its own issue. The remedy states the impact rather than
+    flipping the status: reactivating a feed changes what gets published, a human decision.
+    """
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=STALE_FEED_DORMANT_DAYS)
+    findings = {
+        (bundle.get("source_key", ""), f["unexpected_body"]): f
+        for bundle in bundles
+        for f in bundle.get("unexpected_findings", [])
+    }
+    lines: list[str] = []
+    for proposal in accepted:
+        if proposal.action == "new_feed":
+            continue
+        finding = findings.get((proposal.source_key, proposal.unexpected_body))
+        if not finding:
+            continue
+        pinned = set(proposal.provider_guids)
+        rows = [
+            e
+            for e in finding.get("episodes", [])
+            if proposal.action != "single_uid_inclusion" or e.get("provider_guid") in pinned
+        ]
+        newest = max((e.get("published") or "" for e in rows), default="")
+        try:
+            newest_at = datetime.fromisoformat(newest)
+        except ValueError:
+            continue
+        if newest_at.tzinfo is None:
+            newest_at = newest_at.replace(tzinfo=UTC)
+        if newest_at < cutoff:
+            continue
+        for slug in proposal.target_feeds:
+            path = feed_paths.get(slug)
+            if path is None:
+                continue
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            status = (data.get("lifecycle") or {}).get("status", "active")
+            if status != "active":
+                lines.append(
+                    f"`{slug}` is `{status}` but now gains {proposal.unexpected_body!r} "
+                    f"(newest {newest[:10]}); expect a resumption finding unless it is "
+                    "reactivated or the row is excluded."
+                )
+    return lines
+
+
+def routing_regression_rows(accepted: list[BodyProposal]) -> list[dict[str, str]]:
+    """One ``{label, feed[, guid]}`` row per applied rule, for the shared routing test.
+
+    ``new_feed`` rows point at the new slug; ``union`` rows at each target; single-UID pins
+    carry the GUID because a one-off must be asserted by identity, not by its label.
+    """
+    rows: list[dict[str, str]] = []
+    for proposal in accepted:
+        if proposal.action == "new_feed":
+            rows.append({"label": proposal.unexpected_body, "feed": proposal.new_feed_slug})
+        elif proposal.action == "union":
+            rows += [{"label": proposal.unexpected_body, "feed": s} for s in proposal.target_feeds]
+        else:
+            rows += [
+                {"label": proposal.unexpected_body, "feed": s, "guid": g}
+                for s in proposal.target_feeds
+                for g in proposal.provider_guids
+            ]
+    return rows
+
+
+def append_routing_regressions(rows: list[dict[str, str]], path: str | Path) -> bool:
+    """Append rows not already present (idempotent); returns whether the file changed."""
+    target = Path(path)
+    existing = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
+    known = {line for line in existing if line.strip()}
+    fresh = []
+    for row in rows:
+        line = json.dumps(row, sort_keys=True, ensure_ascii=False)
+        if line not in known:
+            known.add(line)
+            fresh.append(line)
+    if not fresh:
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join([*existing, *fresh]).strip("\n") + "\n", encoding="utf-8")
+    return True
+
+
 def verify_remedy_mutations(repo_root: str | Path = ".") -> tuple[bool, str]:
     """Run the repository's own gate before any automated change is offered for review.
 
@@ -1604,7 +1719,9 @@ def format_remedy_markdown(plan: RemedyPlan, evidence: dict[str, Any]) -> str:
             target = ", ".join(proposal.target_feeds)
         lines.append(
             f"| {_markdown_table_cell(proposal.unexpected_body)} | **{proposal.action}** | "
-            f"{_markdown_table_cell(target)} | {_markdown_table_cell(proposal.rationale)} |"
+            f"{_markdown_table_cell(target)} | "
+            f"{_markdown_table_cell(proposal.rationale)} "
+            f"({_markdown_table_cell(proposal_evidence(proposal, evidence))}) |"
         )
     if not plan.accepted:
         lines.append("| _(none accepted)_ | | | |")

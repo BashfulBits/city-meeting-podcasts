@@ -37,12 +37,15 @@ from citypods.audit_remedy import (
     RemedyPlan,
     SourceContext,
     _markdown_table_cell,
+    append_routing_regressions,
     apply_remedy_plan,
     classify_unexpected_bodies,
     feed_paths_by_slug,
     format_remedy_markdown,
+    lifecycle_impacts,
     reconcile_spelling_variants,
     remedy_batches,
+    routing_regression_rows,
     safe_classification_error,
     unmatched_after_apply,
     validate_proposals,
@@ -351,8 +354,7 @@ def main(argv: list[str] | None = None) -> int:
             "effect):\n\n" + "\n".join(f"- {_markdown_table_cell(item)}" for item in broken)
         )
         _write_report(args.output, [report_md])
-        _run(["git", "checkout", "--", "config/feeds"], cwd=repo_root, check=False)
-        _run(["git", "clean", "-fd", "config/feeds"], cwd=repo_root, check=False)
+        _revert_edits(repo_root)
         _post_final_comment(
             args.issue,
             report_md=report_md,
@@ -364,6 +366,18 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
+    # Record each applied rule in the shared routing regression table (asserted against the real
+    # config by tests/test_feed_body_routing.py) so a later selector edit cannot silently undo it.
+    applied = accepted_all + variants
+    append_routing_regressions(routing_regression_rows(applied), repo_root / ROUTING_REGRESSIONS)
+    impacts = lifecycle_impacts(applied, bundles, feed_paths)
+    report_md += "\n\nLifecycle impact:\n\n" + (
+        "\n".join(f"- {line}" for line in impacts) if impacts else "- none"
+    )
+    (repo_root / "remedy-summary.md").write_text(
+        _pr_summary(args.issue, accepted_total, left, impacts), encoding="utf-8"
+    )
+
     _log(f"Modified {len(modified)} file(s); verifying…")
     ok, message = verify_remedy_mutations(repo_root=repo_root)
     _log(f"Verification: {message}")
@@ -372,8 +386,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if not ok:
         _log("Verification failed; reverting the working tree.")
-        _run(["git", "checkout", "--", "config/feeds"], cwd=repo_root, check=False)
-        _run(["git", "clean", "-fd", "config/feeds"], cwd=repo_root, check=False)
+        _revert_edits(repo_root)
         _post_final_comment(
             args.issue,
             report_md=report_md,
@@ -398,6 +411,40 @@ def main(argv: list[str] | None = None) -> int:
     if not args.issue:
         _log("Changes applied and verified. Pass --issue N to open a pull request.")
     return int(bool(failed_total))
+
+
+ROUTING_REGRESSIONS = Path("tests") / "data" / "remedy_routed_labels.jsonl"
+
+
+def _revert_edits(repo_root: Path) -> None:
+    for pathspec in ("config/feeds", str(ROUTING_REGRESSIONS)):
+        _run(["git", "checkout", "--", pathspec], cwd=repo_root, check=False)
+        _run(["git", "clean", "-fd", pathspec], cwd=repo_root, check=False)
+
+
+def _pr_summary(issue: str | None, applied: int, left: int, impacts: list[str]) -> str:
+    """The reviewer-facing head of the PR body: state of the fix and what to check."""
+    lines = [
+        "### Status",
+        "",
+        f"- {applied} rule(s) applied; after applying them the audit's matcher still sees "
+        f"{left} unmatched label(s) (manual review or deferred).",
+        f"- #{issue} stays open until a later audit observes zero unmatched rows."
+        if issue
+        else "- No issue linked.",
+        "- Each applied rule is recorded in `tests/data/remedy_routed_labels.jsonl` and asserted "
+        "against the real config.",
+        "",
+        "### Reviewer checklist",
+        "",
+        "- [ ] Each rule's row count, date range and GUIDs (see the table) match expectations",
+        "- [ ] Every `union` is a genuine alias: it applies to all future rows with that label",
+        "- [ ] New feeds have a sensible slug, title and lifecycle",
+    ]
+    if impacts:
+        lines += ["- [ ] Lifecycle impact below is acceptable, or the feed status is updated", ""]
+        lines += [f"> {line}" for line in impacts]
+    return "\n".join(lines) + "\n"
 
 
 def _write_report(output: str, reports: list[str]) -> None:
@@ -509,7 +556,7 @@ def _open_pull_request(issue: str, evidence_path: Path, repo_root: Path) -> str 
 
     _checkout_remedy_branch(branch, repo_root)
 
-    _run(["git", "add", "config/feeds"], cwd=repo_root)
+    _run(["git", "add", "config/feeds", str(ROUTING_REGRESSIONS)], cwd=repo_root)
     staged = _run(["git", "diff", "--cached", "--quiet"], cwd=repo_root, check=False)
     if staged.returncode == 0:
         # Same content digest as a prior run: nothing new to commit. If that prior run already
@@ -543,6 +590,9 @@ def _open_pull_request(issue: str, evidence_path: Path, repo_root: Path) -> str 
         f"Proposals were generated from the audit's own `unexpected-body` rows and re-validated "
         f"against that evidence before being applied; anything unverifiable was rejected."
     )
+    summary = repo_root / "remedy-summary.md"
+    if summary.exists():
+        body += "\n\n" + summary.read_text(encoding="utf-8")
     report = repo_root / "remedy-report.md"
     if report.exists():
         body += "\n\n" + report.read_text(encoding="utf-8")[:40000]
