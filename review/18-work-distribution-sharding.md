@@ -337,6 +337,11 @@ Records stay on B2; the fetch→merge→upload is now serialized per source by a
 (88% of record uploads in the week measured were byte-identical to the stored version), so the cost
 is about two Class A and three Class B operations per record file that actually changes.
 
+**Limit:** the lease serializes cooperating writers while it is valid. B2 has no conditional write,
+so a writer that stalls after its last ownership check and past the 10-minute lease can still land
+an upload over a newer holder's. Ownership is rechecked immediately before the upload, and an upload
+takes seconds, so this needs a stall far longer than any observed; it is not fenced.
+
 *Historical note (not the chosen path):* had `episodes.json`→R2-CAS (or the §6 "per-stage object files",
 `transcript/<source>/<uid>.json`) landed, the §4.2 commit would have become a CAS read-modify-write of just
 the owning uid's object, dissolving the cross-block rule entirely. Retained only to document the discarded

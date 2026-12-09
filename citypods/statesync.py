@@ -854,7 +854,12 @@ def snapshot_records(state_dir: Path, source_keys, dest: Path) -> None:
         if source.is_file():
             target = records_path(Path(dest), sk)
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
+            staged = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+            try:
+                shutil.copyfile(source, staged)
+                os.replace(staged, target)  # a reader sees the old baseline or the whole new one
+            finally:
+                staged.unlink(missing_ok=True)
 
 
 _ABSENT = object()
@@ -868,8 +873,15 @@ def _apply_changes(target: dict, before: dict, after: dict) -> None:
             continue
         if new is _ABSENT:
             target.pop(key, None)
-        elif isinstance(old, dict) and isinstance(new, dict) and isinstance(target.get(key), dict):
-            _apply_changes(target[key], old, new)
+        elif (
+            isinstance(new, dict)
+            and isinstance(target.get(key), dict)
+            and (old is _ABSENT or isinstance(old, dict))
+        ):
+            # Both sides hold the block (a sibling may have created it too): replay leaf edits.
+            _apply_changes(target[key], {} if old is _ABSENT else old, new)
+        elif isinstance(old, dict) and isinstance(new, dict):
+            continue  # a sibling removed the block this edit changed; keep the removal
         else:
             target[key] = new
 
@@ -914,25 +926,31 @@ def push_record_changes(
         if not edits:
             continue
         try:
-            with record_write_lock(storage, sk, log=emit) as assert_held:
+            with (
+                record_write_lock(storage, sk, log=emit) as assert_held,
+                tempfile.TemporaryDirectory() as scratch,
+            ):
                 remote = fetch_remote_records(storage, sk)
                 if remote is None:
                     raise TransientStateSyncError("remote record unreadable")
                 for uid, record in edits.items():
                     if uid in remote:
                         _apply_changes(remote[uid], before[uid], record)
-                save_records(state_dir, sk, remote)
-                path = records_path(state_dir, sk)
+                # Upload from a scratch copy: a failed upload must leave the workspace and the
+                # baseline as they were, so a retry still sees only this caller's edit.
+                save_records(Path(scratch), sk, remote)
+                staged = records_path(Path(scratch), sk)
                 assert_held()
                 storage.put_file(
-                    f"{STATE_PREFIX}/sources/{sk}/episodes.json", path, "application/json"
+                    f"{STATE_PREFIX}/sources/{sk}/episodes.json", staged, "application/json"
                 )
+                path = records_path(state_dir, sk)
+                shutil.copyfile(staged, path)
+            pushed += 1  # durable from here on; the rest is bookkeeping
+            snapshot_records(state_dir, [sk], baseline_dir)
+            _mark_source_file_clean(state_dir, f"sources/{sk}/episodes.json", path)
         except Exception as exc:  # noqa: BLE001 — skip this source rather than clobber it
-            emit(f"state: WARNING could not push record changes for {sk}: {exc}")
-            continue
-        snapshot_records(state_dir, [sk], baseline_dir)
-        _mark_source_file_clean(state_dir, f"sources/{sk}/episodes.json", path)
-        pushed += 1
+            emit(f"state: WARNING could not finish pushing record changes for {sk}: {exc}")
     return pushed
 
 
@@ -958,7 +976,8 @@ def push_records_merged(
     §H6). For each owned source this re-reads the CURRENT remote record, preserves
     ``protected_blocks`` from it over the local copy (``records.merge_preserving_foreign``), writes
     the merge back to ``state_dir`` (so the on-disk and pushed copies match), then uploads it.
-    Returns the number of source files pushed.
+    Returns the number of source files made durable. A merge that leaves the remote unchanged
+    counts: the records are already there, and callers use the count as proof of that.
 
     Fail-safe: if a source's remote record exists but cannot be re-read (transient backend error),
     that source is SKIPPED — never push a possibly-stale whole record over a sibling's newer one.
@@ -1101,6 +1120,8 @@ def push_records_merged(
         record_path = records_path(state_dir, sk)
         uploaded_digest = _digest(record_path) if record_path.is_file() else None
         assert_held()
+        if maintenance_lease is not None:
+            maintenance_lease.assert_held()  # it may have lapsed while this waited for the lock
         storage.put_file(
             f"{STATE_PREFIX}/sources/{sk}/episodes.json",
             record_path,

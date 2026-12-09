@@ -98,7 +98,6 @@ def main(argv: list[str] | None = None) -> int:
 
     cities = load_city_configs(args.config_dir, site_config.get("defaults", {}))
     baseline = tempfile.TemporaryDirectory()
-    snapshot_records(state_dir, [source_key(c) for c in cities], Path(baseline.name))
     changed_sources: set[str] = set()
     checked = missing = sources_skipped = 0
     for city in cities:
@@ -110,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
             raw = load_records(state_dir, src)
             if not raw:
                 continue
+            if args.push_state:
+                snapshot_records(state_dir, [src], Path(baseline.name))
             episodes = [record_to_episode(record) for record in raw.values()]
             before = {ep.uid: ep.audio_verification.copy() for ep in episodes if ep.uid}
             source_checked, source_missing = audit_verified_audio(
@@ -139,11 +140,15 @@ def main(argv: list[str] | None = None) -> int:
         else 0
     )
     baseline.cleanup()
+    unpushed = len(changed_sources) - pushed if args.push_state else 0
     print(
         f"audio integrity: partition={partition}/{args.partitions} checked={checked} "
         f"missing={missing} sources_changed={len(changed_sources)} "
         f"sources_skipped={sources_skipped} pushed={pushed}"
     )
+    if unpushed > 0:
+        print(f"audio integrity: {unpushed} source(s) not pushed (see warnings)", flush=True)
+        return 1
     return 0
 
 

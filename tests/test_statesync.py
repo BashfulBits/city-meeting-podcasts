@@ -23,6 +23,7 @@ from citypods.records import (
 from citypods.statesync import (
     STATE_PREFIX,
     TransientStateSyncError,
+    _apply_changes,
     ensure_remote_manifest,
     fetch_remote_records,
     mark_state_deleted,
@@ -377,7 +378,7 @@ def test_push_records_merged_checks_maintenance_lease_before_writing(tmp_path):
         )
         == 1
     )
-    assert lease.checked == 1
+    assert lease.checked == 2  # on entry, and again just before the upload (the lock may wait)
 
 
 def test_push_calendar_records_merged_preserves_concurrent_history(tmp_path):
@@ -1784,3 +1785,37 @@ def test_push_that_changes_something_still_locks_and_uploads(tmp_path):
     _edit(dirs["titles"], provider_chapter_titles={"v": 1})
     assert _push_lane(bucket, dirs["titles"], "chapter-titles") == 1
     assert bucket.record_uploads == 1 and bucket.lock_writes == 2  # acquire and release
+
+
+def test_replay_keeps_what_a_sibling_wrote_into_the_same_block():
+    # Both sides created `audio`; the maintenance edit must not drop the sibling's key.
+    remote = {"audio": {"key": "new.m4a"}}
+    _apply_changes(remote, {}, {"audio": {"attempts": 0}})
+    assert remote == {"audio": {"key": "new.m4a", "attempts": 0}}
+
+
+def test_replay_keeps_a_sibling_removal_instead_of_restoring_stale_fields():
+    before = {"audio": {"key": "old.m4a", "attempts": 2}}
+    remote: dict = {}  # a sibling cleared the block
+    _apply_changes(remote, before, {"audio": {"key": "old.m4a", "attempts": 0}})
+    assert remote == {}
+
+
+def test_failed_upload_leaves_the_workspace_and_baseline_untouched(tmp_path):
+    bucket, dirs = _race_setup(tmp_path)
+    baseline = tmp_path / "baseline"
+    snapshot_records(dirs["titles"], ["src"], baseline)
+    _edit(dirs["titles"], audio={"key": "a.m4a", "attempts": 0})
+    _edit(dirs["asr"], transcript={"key": "t1.vtt"})
+    _push_lane(bucket, dirs["asr"], "transcribe")
+    workspace_before = load_records(dirs["titles"], "src")
+    baseline_before = load_records(baseline, "src")
+
+    def refuse(*args, **kwargs):
+        raise OSError("upload failed")
+
+    bucket.put_file = refuse
+    assert push_record_changes(bucket, dirs["titles"], baseline, ["src"]) == 0
+
+    assert load_records(dirs["titles"], "src") == workspace_before
+    assert load_records(baseline, "src") == baseline_before
