@@ -2996,3 +2996,39 @@ def test_data_built_from_another_video_is_neither_attached_nor_preserved():
     assert not (merged["u1"].get("transcript") or {}).get("key")
     assert not (merged["u1"].get("audio") or {}).get("key")
     assert not merged["u1"].get("sources")
+
+
+@pytest.mark.parametrize(
+    "local_url, local_built",
+    [
+        (5219, 5218),  # snapshot taken before the repair
+        (5218, 5218),  # snapshot taken before a URL correction
+    ],
+)
+def test_stale_non_audio_lane_cannot_write_another_videos_data(local_url, local_built):
+    repaired = _built_from(_CLIP.format(5219), _CLIP.format(5219))
+    stale = _built_from(_CLIP.format(local_url), _CLIP.format(local_built))
+    stale["transcript"] = {"key": "wrong.vtt"}
+
+    merged = merge_preserving_foreign(
+        {"u1": repaired},
+        {"u1": stale},
+        protected_blocks_for_lane("transcribe"),
+        lane="transcribe",
+    )
+
+    assert merged["u1"] == repaired
+
+
+@pytest.mark.parametrize("override_first", [True, False])
+def test_stored_uid_is_never_restored_on_top_of_an_override(override_first):
+    city = _city()
+    (a,) = _sessions(city, "a")
+    persisted = {"taken": episode_to_record(a)}
+    city.uid_overrides = {"b": "taken"}
+    rows = _sessions(city, "b", "a") if override_first else _sessions(city, "a", "b")
+
+    pin_persisted_uids(city, rows, persisted)
+
+    uids = {ep.guid: ep.uid for ep in rows}
+    assert uids["b"] == "taken" and uids["a"] != "taken"

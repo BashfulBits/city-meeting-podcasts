@@ -382,20 +382,34 @@ def pin_persisted_uids(city: City, episodes: list[Episode], persisted: Mapping[s
         guid = rec.get("provider_guid")
         if guid and not (rec.get("integrity") or {}).get("aggregate_suppressed"):
             stored.setdefault(guid, []).append(uid)
-    kept: set[str] = set()
+    # Overrides are reserved first so no stored UID can be restored on top of one.
+    kept = {ep.uid or "" for ep in episodes if ep.guid in city.uid_overrides}
+    placed: dict[str, str | None] = {}
     unplaced: list[Episode] = []
     for episode in episodes:
+        if episode.guid in city.uid_overrides:
+            continue
+        if episode.guid in placed:  # the same recording listed twice keeps one UID
+            episode.uid = placed[episode.guid]
+            continue
         uids = stored.get(episode.guid, [])
-        if episode.guid in city.uid_overrides or episode.uid in uids:
-            kept.add(episode.uid or "")
+        if episode.uid in uids and episode.uid not in kept:
+            kept.add(episode.uid)
         elif len(uids) == 1 and uids[0] not in kept:
             episode.uid = uids[0]
             kept.add(episode.uid)
         else:
             unplaced.append(episode)
+            continue
+        placed[episode.guid] = episode.uid
     for episode in unplaced:
+        if episode.guid in placed:
+            episode.uid = placed[episode.guid]
+            continue
         if episode.uid in kept:
             _rekey_uid(episode)
+        kept.add(episode.uid or "")
+        placed[episode.guid] = episode.uid
 
 
 def _video_identity(url: object) -> tuple[str, str] | None:
@@ -2398,13 +2412,18 @@ def merge_preserving_foreign(
             continue
         rec = dict(local_rec)
         remote_rec = remote.get(uid)
-        if (
-            remote_rec
-            and built_from_other_video(remote_rec, local_rec.get("video_url"))
-            and not built_from_other_video(local_rec, local_rec.get("video_url"))
-        ):
-            # Remote's artifacts belong to another video, so none of them are worth preserving.
-            remote_rec = None
+        if remote_rec and "audio" not in protected:
+            # This run owns audio, so its listing says which video this is. Artifacts built from
+            # another one are not worth preserving.
+            if built_from_other_video(remote_rec, local_rec.get("video_url")):
+                remote_rec = None
+        elif remote_rec and not built_from_other_video(remote_rec, remote_rec.get("video_url")):
+            # A lane holding another video's data (a snapshot taken before a repair) must not
+            # write any of it over the sound remote record.
+            if built_from_other_video(
+                local_rec, local_rec.get("video_url")
+            ) or built_from_other_video(local_rec, remote_rec.get("video_url")):
+                continue
         if remote_rec:
             local_status = local_rec.get("stage_completion")
             remote_status = remote_rec.get("stage_completion")
