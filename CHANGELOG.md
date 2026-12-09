@@ -15,6 +15,20 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Unexpected-body remedy PRs are reviewable at a glance.** Each accepted rule's report row now
+  carries locally derived evidence (row count, date range, GUIDs) instead of only the model's
+  rationale. Edits that put a recent meeting on a dormant, paused or retired feed are flagged as a
+  lifecycle impact. Every applied rule is recorded in `tests/data/remedy_routed_labels.jsonl` and
+  asserted against the real config. The PR body opens with a status block (rules applied, labels
+  still unmatched, the issue stays open until the audit passes) and a reviewer checklist.
+
+- **Unexpected-body remedy PRs are checked against the audit before they open.** After applying
+  edits, the remedy re-runs the audit's own matcher on the collected evidence; an accepted label
+  that still matches no feed fails verification instead of shipping, and the report states how many
+  labels remain for manual review. Labels that are only a respelling of a body accepted in the same
+  run (`Task Force` vs `Taskforce`) are now routed to that body's feed rather than left in manual
+  review by a different batch.
+
 - **A stale lane can no longer write a legacy record's data over a repaired one.** The lane merge
   now also compares video URLs, so a record with no stored source list is covered.
 
