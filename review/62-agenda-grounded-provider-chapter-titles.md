@@ -986,6 +986,11 @@ First run (2026-12-06, audio run 47671972526): 1 MP3, because `run_stages` re-ch
 dirtiness without `embedded_chapters_enabled` and skipped every episode whose M4A was already
 current; fixed in the following PR. Finished episodes in sources whose audio never downloaded
 (e.g. Arlington Tomorrow Foundation, `truncated-backoff`) defer as `embedded-no-hosted-m4a`.
+The cap is per audio shard, so each four-shard run makes 100 MP3s (six runs 2026-12-07..09: 100
+each, no errors). The sync audit (GH#3057) reported slide-art `APIC` mismatches because slide art
+is identified by recipe and source slide, not by a byte hash; it now requires a JPEG, and the same
+bytes for the same art id, for those entries, and compares bytes only for content-hash ids. It
+cannot detect a wrong but valid picture on a slide entry.
 
 **Slide fill (amends §13.3 item 6).** The square canvas is filled from the slide's own edges, not a
 fixed background: sample the top and bottom rows separately, and when each is close to one colour,

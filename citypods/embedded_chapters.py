@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import struct
 import subprocess
 import tempfile
@@ -747,6 +748,10 @@ def read_id3_tag(storage: Any, key: str) -> bytes | None:
     return None
 
 
+_CONTENT_SHA = re.compile(r"[0-9a-f]{64}")
+_JPEG_MAGIC = b"\xff\xd8"
+
+
 def _audit_plan_structure(plan: Sequence[PlanEntry]) -> list[str]:
     issues: list[str] = []
     agenda = [e for e in plan if e.toc]
@@ -807,6 +812,8 @@ def _audit_id3(plan: Sequence[PlanEntry], mp3_bytes: bytes) -> list[str]:
     if len(tag.chapters) != len(plan):
         issues.append(f"ID3 CHAP count {len(tag.chapters)} != plan count {len(plan)}")
         return issues
+    # Bytes seen per art identity: one identity must always carry the same picture.
+    art_bytes: dict[str, str] = {}
     for chap, entry in zip(tag.chapters, plan, strict=True):
         if chap["element_id"] != entry.element_id:
             issues.append(f"ID3 CHAP id {chap['element_id']!r} != {entry.element_id!r}")
@@ -821,8 +828,16 @@ def _audit_id3(plan: Sequence[PlanEntry], mp3_bytes: bytes) -> list[str]:
         if entry.img_sha:
             if img is None:
                 issues.append(f"ID3 CHAP {entry.element_id} missing APIC image")
-            elif _sha(img.data) != entry.img_sha:
-                issues.append(f"ID3 CHAP {entry.element_id} APIC image digest mismatch")
+            elif _CONTENT_SHA.fullmatch(entry.img_sha):
+                if _sha(img.data) != entry.img_sha:
+                    issues.append(f"ID3 CHAP {entry.element_id} APIC image digest mismatch")
+            else:
+                # Slide art is identified by its recipe and source slide (``slide_art.SlideRef``),
+                # not by a hash of its bytes, so the bytes cannot be checked against the plan.
+                if not img.data.startswith(_JPEG_MAGIC):
+                    issues.append(f"ID3 CHAP {entry.element_id} APIC image is not a JPEG")
+                elif art_bytes.setdefault(entry.img_sha, _sha(img.data)) != _sha(img.data):
+                    issues.append(f"ID3 CHAP {entry.element_id} APIC image differs for one art id")
         elif img is not None:
             issues.append(f"ID3 CHAP {entry.element_id} carries unexpected APIC image")
     return issues

@@ -50,7 +50,7 @@ provider_chapter_titles_transcript_fallback_enabled: false
 # stop window) caps uploads per audio pass for the metered backfill.
 # 2026-12-06: production on for the step (e) backfill (review/62 §13.5), serving still off
 # (`reference_chapter_overlays_enabled: false`), so feeds keep the M4A until step (f). Start at
-# 25 MP3 uploads per audio run; raise once the throwaway-feed app check and the sync audit pass.
+# 25 MP3 uploads per audio shard (100 per run with four shards); raise once the throwaway-feed app check and the sync audit pass.
 embedded_chapter_overlays_enabled: true
 embedded_chapters_per_run: 25
 # R5 topic tagging. Rules are always available. Dispatch collects validated LLM candidates in
