@@ -38,19 +38,22 @@ from citypods.provider_chapter_titles import (
     _norm,
     clean_title,
     locate_chapter,
+    locate_expected,
 )
 
 WINDOW_PROMPT_VERSION = "window-v1"
 CONTRACT = "chapter-title-window"
 # Hard limit for the short title: every chapter surface a podcast app shows (review/62 §13.5).
 SHORT_HARD = 45
-ITEM_MAX_LINES = 12
 _BARE_MARKER = re.compile(
     r"^\s*(?:item\s*)?#?\s*\(?(?:[a-z]{0,3}-?\d{1,3}[a-z]?|[a-z]{1,2}\.\d{1,3}|[ivx]{1,5}|[a-z])"
     r"\s*[.):\-–]?\s*$",
     re.I,
 )
-ITEM_MAX_CHARS = 1500
+# A safety bound only (review/62 §14.31): an item's window runs to its own end or to the next
+# agenda line another chapter points at, whichever comes first. The bound stops a heading over a
+# whole consent agenda from filling a bundled request; it is not a target length.
+ITEM_MAX_CHARS = 12_000
 # An anchor line shorter than this (marker and spaces aside) is a heading: the window also takes
 # the lines under it.
 HEADING_CHARS = 40
@@ -99,13 +102,14 @@ def item_window(lines: Sequence[str], anchor: int, stop: int | None = None) -> t
     """The item's own lines (1-based, inclusive): the anchor and its continuation lines.
 
     An item ends at the first blank line or line starting with an outline marker, before
-    ``stop`` (the next chapter's anchor) and within the line and character caps. A heading
+    ``stop`` (the next agenda line any other chapter points at) and within the safety bound
+    :data:`ITEM_MAX_CHARS`. A heading
     anchor ("EXECUTIVE SESSION") instead takes the marked sub-items directly under it, with their
     continuation lines, and ends at the first unmarked line that does not continue one (the next
     heading), or at a sibling of a marked anchor ("1. Oak Street rezoning" stops at "2.").
     """
     last = len(lines) if stop is None else min(len(lines), stop - 1)
-    last = min(max(last, anchor), anchor + ITEM_MAX_LINES - 1)
+    last = max(last, anchor)
     # A marker alone on its line ("27.", "R5", "Item #R5") is followed by its item's text: read
     # on as continuation lines, not as a heading over marked sub-items (review/62 §14.29).
     bare = bool(_BARE_MARKER.match(lines[anchor - 1].replace("\xa0", " ")))
@@ -141,12 +145,46 @@ def item_window(lines: Sequence[str], anchor: int, stop: int | None = None) -> t
     return anchor, end
 
 
+def _range_refs(title: str) -> list[str]:
+    """The items a multi-item title names after its first: "Items 55 - 60" gives 56 to 60,
+    "Items 3, 5 & 8" gives 5 and 8, "Items C1 - C4" gives C2 to C4. Ranges over 30 items and
+    titles naming no further item give nothing."""
+    m = _MULTI_ITEM.match(clean_title(title))
+    if not m:
+        return []
+    refs: list[str] = []
+    tokens = re.split(r"\s*(?:,|&|\band\b)\s*", m["refs"].strip(), flags=re.I)
+    for tok in tokens:
+        rng = re.fullmatch(r"([a-z]{0,2})(\d{1,3})\s*[-–]\s*([a-z]{0,2})(\d{1,3})", tok, re.I)
+        if rng and rng[1].lower() == (rng[3] or rng[1]).lower():
+            lo, hi = int(rng[2]), int(rng[4])
+            if 0 <= hi - lo <= 30:
+                refs += [f"{rng[1]}{n}" for n in range(lo, hi + 1)]
+                continue
+        if re.fullmatch(r"[a-z]{0,2}\d{1,3}[a-z]?", tok, re.I):
+            refs.append(tok)
+    return refs[1:]
+
+
+_MULTI_ITEM = re.compile(
+    r"^\s*items?\s+(?P<refs>[a-z]{0,2}\d{1,3}[a-z]?"
+    r"(?:\s*(?:,|&|-|–|\band\b)\s*[a-z]{0,2}\d{1,3}[a-z]?)+)"
+    r"(?:\s*\(part \d+ of \d+\))?\s*$",
+    re.I,
+)
+
+
 def chapter_windows(
     agenda_text: str, chapters: Sequence[Mapping[str, Any]]
 ) -> list[dict[str, Any]]:
-    """One window per chapter: ``{"status": "item", "start", "end"}`` or ``{"status": "absent"}``.
+    """One window per chapter: ``{"status": "item", "start", "end", "parts"}`` or
+    ``{"status": "absent"}``.
 
-    ``chapters`` is the meeting's served chapter list, in order (``title`` per chapter).
+    ``chapters`` is the meeting's served chapter list, in order (``title`` per chapter). A
+    window runs from its anchor to the item's own end, never past the next agenda line another
+    chapter points at, in agenda order rather than meeting order (review/62 §14.31). A
+    multi-item chapter ("Items 55 - 60", "Items 3, 5 & 8") gets one part per named item;
+    ``start``/``end`` are the outer bounds.
     """
     lines = agenda_text.splitlines()
     found = [locate_chapter(c, agenda_text) for c in chapters]
@@ -160,14 +198,44 @@ def chapter_windows(
         inside = [c for c in f.get("candidates") or [] if lo <= c <= hi]
         if len(inside) == 1:
             anchors[i] = inside[0]
+    claimed = sorted({a for a in anchors if a is not None})
     out = []
     for i, anchor in enumerate(anchors):
         if anchor is None:
             out.append({"status": "absent"})
             continue
-        stop = next((a for a in anchors[i + 1 :] if a is not None and a > anchor), None)
-        start, end = item_window(lines, anchor, stop)
-        out.append({"status": "item", "anchor": anchor, "start": start, "end": end})
+        own = {anchor}
+        for ref in _range_refs(str(chapters[i].get("title") or "")):
+            extra = locate_expected(f"Item {ref}", agenda_text)
+            if extra["status"] == "located":
+                own.add(extra["anchor"])
+            elif extra["status"] == "ambiguous":
+                after = [c for c in extra.get("candidates") or [] if c > anchor]
+                if after:
+                    own.add(min(after))
+        others = [a for a in claimed if a not in own]
+        parts: list[tuple[int, int]] = []
+        chars = 0
+        for a in sorted(own):
+            stop = next((b for b in others if b > a), None)
+            start, end = item_window(lines, a, stop)
+            size = sum(len(line) for line in lines[start - 1 : end])
+            if parts and chars + size > ITEM_MAX_CHARS:
+                break
+            chars += size
+            if parts and start <= parts[-1][1] + 1:
+                parts[-1] = (parts[-1][0], max(parts[-1][1], end))
+            else:
+                parts.append((start, end))
+        out.append(
+            {
+                "status": "item",
+                "anchor": anchor,
+                "start": parts[0][0],
+                "end": parts[-1][1],
+                "parts": parts,
+            }
+        )
     return out
 
 
@@ -175,7 +243,10 @@ def window_text(agenda_text: str, window: Mapping[str, Any]) -> str:
     if window.get("status") != "item":
         return ""
     lines = agenda_text.splitlines()
-    return "\n".join(line.strip() for line in lines[window["start"] - 1 : window["end"]]).strip()
+    parts = window.get("parts") or [(window["start"], window["end"])]
+    return "\n[...]\n".join(
+        "\n".join(line.strip() for line in lines[start - 1 : end]).strip() for start, end in parts
+    ).strip()
 
 
 def grounding_source(agenda_text: str, window: Mapping[str, Any], provider_title: str) -> str:

@@ -2620,7 +2620,9 @@ precision; independent review is required before activation. No pipeline backfil
 Agenda-grounded titles for provider chapters (review/62 §12.2) are written by the `chapter-titles`
 lane (`ProviderChapterTitlesStage`, `citypods/provider_chapter_titles.py`) into their own lane-owned
 block, `ep.provider_chapter_titles`, keyed by `chapter_id`. The lane is window-first (review/62
-§14.15): code cuts each chapter's own agenda item text (`citypods/chapter_title_window.py`), and
+§14.15): code cuts each chapter's own agenda item text (`citypods/chapter_title_window.py`; it
+stops at the next line any chapter claims and covers every item of a multi-item chapter, review/62
+§14.31), and
 the model only titles that text. It never searches the agenda, so it cannot pick the wrong item; a
 chapter the agenda lacks is titled from its provider title. Each job is pinned to one model, and a
 chapter whose answer fails the window checks (short title over 45 characters, clipped, an invented

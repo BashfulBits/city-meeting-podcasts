@@ -9,6 +9,7 @@ production state, routes or pipeline versions. Design and results: [review/62](.
 | `spans.json` | Gold agenda anchor per chapter: `method: auto` (deterministic locator) or `method: agent` (labeled by the agent from the agenda text; **not** human labels). `status: absent` means the correct behavior is to abstain. Test-split anchors are added only after the design is frozen. |
 | `backup.json` | First per-chapter backup document by **production's own** `AgendaTextStage` (re-run against capture storage). Result: no real document is attributed to any main-set chapter (Granicus links are MediaPlayer video-index pages). |
 | `supplement.json`, `backup-supplement.json` | **Exploratory** set: 30 chapters from 6 recent Denton County Commissioners Court meetings (a feed in neither chapter-agenda split), with first backup documents attributed by **harness-only manifest order** (not production). Split 20 dev / 10 test by meeting. Used for variants (c) and (e). |
+| `transcript-set.json` | Transcript-tier sample (review/62 §14.32); excerpts are not committed. `scripts/eval_chapter_title_transcript.py` freezes, runs and reports it; results are `results/transcript-*.json`. |
 | `results/` | One file per variant × model: raw replies kept so validators can re-score without new calls. |
 | `rounds/<name>/items.json` | The blind ranking payload seeded into the ranking artifact's database. |
 | `rounds/<name>/key.json` | Candidate key → variant/model cells. **Do not open while ranking.** |

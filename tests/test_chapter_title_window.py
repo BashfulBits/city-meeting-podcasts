@@ -344,3 +344,40 @@ def test_a_heading_without_sub_items_takes_its_paragraph():
         "B. APPROVAL OF MINUTES",
     ]
     assert item_window(lines, 1) == (1, 4)
+
+
+# --- the agenda span (review/62 §14.31) ---------------------------------------------------------
+
+
+def _texts(agenda: str, titles: list[str]) -> list[str]:
+    windows = chapter_windows(agenda, [{"title": t} for t in titles])
+    return [window_text(agenda, w) for w in windows]
+
+
+def test_a_window_stops_at_any_line_another_chapter_points_at():
+    # Taken out of order: item 3 is heard before item 2, so "up to the next chapter" in time
+    # order would run item 1 into item 3's text.
+    agenda = (
+        "1. Rezoning of 100 Oak Street\ncontinued detail\n2. Library contract\n3. Park master plan"
+    )
+    first, third, second = _texts(agenda, ["Item 1", "Item 3", "Item 2"])
+    assert first == "1. Rezoning of 100 Oak Street\ncontinued detail"
+    assert third == "3. Park master plan" and second == "2. Library contract"
+
+
+def test_a_long_item_is_no_longer_cut_at_twelve_lines():
+    body = [f"line {i} about the Elm Street paving" for i in range(30)]
+    agenda = "\n".join(["1. Paving contract", *body, "2. Adjourn"])
+    (text,) = _texts(agenda, ["Item 1"])
+    assert text.splitlines()[-1] == "line 29 about the Elm Street paving"
+
+
+def test_a_multi_item_chapter_runs_to_the_end_of_its_last_item():
+    agenda = "55. Water rates\n56. Sewer rates\n57. Drainage fee\n58. Library hours"
+    (text, other) = _texts(agenda, ["Items 55 - 57", "Item 58"])
+    assert "Water rates" in text and "Drainage fee" in text and "Library" not in text
+    assert other == "58. Library hours"
+    # A list names each item; the unnamed ones between are left out.
+    (listed,) = _texts(agenda, ["Items 55 & 57"])
+    assert "Water rates" in listed and "Drainage fee" in listed and "Sewer" not in listed
+    assert "[...]" in listed
