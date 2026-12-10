@@ -187,7 +187,8 @@ a better production default.
 
 If `karpo-tick` reports a model `idle` while `/v2/stats` shows queued Karpo jobs, call the
 bridge-token-only `POST /v2/decision-batches:inspect` with `{"schema_version": 1, "model":
-"karpo-9b-fp8"}` (or `karpo-12b-fp8`). It groups that model's jobs by state, claim mode
+"karpo-9b-fp8"}` (or `karpo-12b-fp8`), or dispatch `decision-batch.yml` with action
+`karpo-inspect`, which holds the token and prints both models. It groups that model's jobs by state, claim mode
 (`live` or `canary`) and terminal reason, lists the oldest open rows, and returns the stored
 counters and claim. A live claim only takes `live`-mode queued jobs. The call scans the jobs
 table once, so run it by hand, not on a schedule. Judge summaries count failed submissions as
