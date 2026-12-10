@@ -1920,6 +1920,10 @@ The judge stage's `judging.shadow_anchors` (site_config) adds a bounded shadow c
 run may send up to N first-tier "supported" tag packets per Karpo model (12 runs a day), re-asking
 what the lane's anchor already judges. Shadow packets record under the Karpo model identity and are
 not in `judge:anchor` models, so they never feed calibration, display or escalation.
+The Worker's retired-lane-model sweep skips these jobs, and a packet blocked by its failure marker
+does not hold a shadow slot. For diagnosis, `decision-batch.yml` action `karpo-inspect` lists one
+model's jobs by state without payloads. The GLiDE pilot, probe and evaluation cloud resources were
+removed on 2026-12-10; only the two Karpo jobs, their image, weights and run records remain.
 [Design and acceptance gates](review/59-deferred-decision-batches.md)
 
 Explicit immutable-public reads in the storage adapter can use the configured CDN; ordinary
