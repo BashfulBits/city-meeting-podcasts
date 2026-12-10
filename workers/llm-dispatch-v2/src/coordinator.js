@@ -3602,6 +3602,23 @@ export class LLMSchedulerDO extends DurableObjectBase {
     sql.exec("UPDATE scheduler SET decision_batch_stats_json=? WHERE id=1", JSON.stringify(stats));
   }
 
+  /**
+   * Zero a model's stored queued count when it has no queued job in either claim mode. A job that
+   * leaves the queue by a path other than claim or cancel (a sweep failing it) never decrements
+   * it, so `/v2/stats` would report phantom work forever.
+   */
+  _repairDecisionBatchQueuedCount(model, now) {
+    const sql = this._getSql();
+    const [scheduler] = [...sql.exec("SELECT decision_batch_stats_json FROM scheduler WHERE id=1")];
+    const queued = parseJsonObject(scheduler?.decision_batch_stats_json)?.models?.[model]?.queued;
+    if (!queued) return;
+    const any = this._compactQueueEnabled()
+      ? readCompactCandidates(sql, model, 1).length
+      : [...sql.exec(`SELECT 1 FROM job_models JOIN jobs ON jobs.id = job_models.job_id
+          WHERE job_models.model = ? AND jobs.state = 'queued' LIMIT 1`, model)].length;
+    if (!any) this._updateDecisionBatchStats({ [model]: { queued: -queued } }, now);
+  }
+
   /** Claim a FIFO batch for one Karpo model without entering the hosted lease registry. */
   async claimDecisionBatch({ model, mode }, now = Date.now()) {
     const routeByModel = {
@@ -3664,7 +3681,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
             WHERE job_models.model = ? AND jobs.state = 'queued' AND jobs.decision_batch_mode = ?
             ORDER BY job_models.priority, job_models.created_at, job_models.job_id LIMIT 256`, model, mode)];
       }
-      if (!jobs.length) return { status: "idle" };
+      if (!jobs.length) {
+        this._repairDecisionBatchQueuedCount(model, now);
+        return { status: "idle" };
+      }
       for (const job of jobs) {
         const models = parseQueueModels(job.queue_models);
         const policy = parseJsonObject(job.policy_json);
@@ -6262,6 +6282,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
       : { updated_at: last.updated_at, id: last.id };
     let failed = 0;
     for (const job of rows) {
+      // Decision-batch jobs are routed by claimDecisionBatch, not by a lane's model list, and
+      // admission exempts them (_modelsOutsideLane). Retiring them here failed every queued Karpo
+      // job within the hour, before the next karpo-tick could claim it (2026-12-07).
+      if (karpoPolicyModel(jobPolicy(job))) continue;
       const declared = reservations?.[job.purpose];
       const declaredModels = [
         ...(Array.isArray(declared?.models) ? declared.models : []),
