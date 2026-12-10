@@ -9367,18 +9367,27 @@ export class LLMSchedulerDO extends DurableObjectBase {
             // traffic alive and stop admitting this size or larger on the affected route.
             const cap = Math.max(1, Number(job.input_token_estimate) - 1);
             this._mutateRoute(job.lease_route_id, row => {
-              row.prompt_cap_estimate = row.prompt_cap_estimate > 0 && now - row.prompt_cap_at <= LEARNED_CEILING_TTL_MS
-                ? Math.min(row.prompt_cap_estimate, cap) : cap;
-              row.prompt_cap_at = now;
+              const keepExisting = row.prompt_cap_estimate > 0 &&
+                now - row.prompt_cap_at <= LEARNED_CEILING_TTL_MS &&
+                row.prompt_cap_estimate <= cap;
+              if (!keepExisting) {
+                row.prompt_cap_estimate = cap;
+                row.prompt_cap_at = now;
+              }
               row.last_provider_status = result.provider_status_code;
               row.last_failure_class = result.failure_class;
             }, () => sql.exec(
-              `UPDATE routes SET prompt_cap_estimate = CASE
-                 WHEN prompt_cap_estimate > 0 AND ? - prompt_cap_at <= ?
-                 THEN MIN(prompt_cap_estimate, ?) ELSE ? END,
-                 prompt_cap_at = ?,
+              `UPDATE routes SET
+                 prompt_cap_at = CASE
+                   WHEN prompt_cap_estimate > 0 AND ? - prompt_cap_at <= ?
+                     AND prompt_cap_estimate <= ?
+                   THEN prompt_cap_at ELSE ? END,
+                 prompt_cap_estimate = CASE
+                   WHEN prompt_cap_estimate > 0 AND ? - prompt_cap_at <= ?
+                   THEN MIN(prompt_cap_estimate, ?) ELSE ? END,
                  last_provider_status = ?, last_failure_class = ? WHERE route_id = ?`,
-              now, LEARNED_CEILING_TTL_MS, cap, cap, now,
+              now, LEARNED_CEILING_TTL_MS, cap, now,
+              now, LEARNED_CEILING_TTL_MS, cap, cap,
               result.provider_status_code, result.failure_class, job.lease_route_id
             ));
           } else if (isRouteInputLimit) {

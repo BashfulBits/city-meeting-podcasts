@@ -5050,3 +5050,62 @@ test("tuning lockstep: the compiled dispatch tuning carries the stranding window
   const bare = new LLMSchedulerDO({ storage }, {});
   assert.equal(bare._routeStrandAfterSeconds(), TUNING.values.ROUTE_STRAND_AFTER_SECONDS);
 });
+
+test("completeBatch keeps prompt_cap_at paired with the retained minimum prompt_cap_estimate", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  const readRoute = (routeId) => {
+    const sched = sql.exec("SELECT packed_state_active, packed_routes_json FROM scheduler")[0];
+    return sched?.packed_state_active
+      ? JSON.parse(sched.packed_routes_json)[routeId]
+      : sql.exec("SELECT * FROM routes WHERE route_id = ?", routeId)[0];
+  };
+  const now = Date.now();
+  const sixDaysAgo = now - 6 * 24 * 60 * 60 * 1000;
+
+  await coordinator.enqueueBatch([makeJob("cap-1", { input_token_estimate: 1001 })]);
+  const plan1 = await coordinator.claimDispatchWindow(now, 25);
+  assert.equal(plan1.jobs.length, 1);
+  const job1 = plan1.jobs[0];
+  await coordinator.completeBatch(plan1.bundle_id, plan1.execution_token, [{
+    job_id: job1.id,
+    lease_token: job1.lease_token,
+    attempt_id: "cap-a1",
+    planned_at: job1.not_before_at,
+    actual_start_at: now,
+    actual_end_at: now + 10,
+    outcome: "terminal_error",
+    failure_class: "free_prompt_cap",
+    provider_status_code: 413,
+    retryable: false,
+  }]);
+  const afterFirst = readRoute(job1.route_id);
+  assert.equal(afterFirst.prompt_cap_estimate, 1000);
+  assert.ok(afterFirst.prompt_cap_at >= now);
+
+  // Backdate the 1000-token cap to 6 days ago, then reject a larger (5000) in-flight job.
+  // The smaller cap (1000) is retained, and its original timestamp (sixDaysAgo) must NOT be refreshed.
+  coordinator._mutateRoute(job1.route_id, (row) => {
+    row.prompt_cap_at = sixDaysAgo;
+  }, () => sql.exec("UPDATE routes SET prompt_cap_at = ? WHERE route_id = ?", sixDaysAgo, job1.route_id));
+  await coordinator.enqueueBatch([makeJob("cap-2", { input_token_estimate: 500 })]);
+  const plan2 = await coordinator.claimDispatchWindow(now, 25);
+  const job2 = plan2.jobs.find((j) => j.id === "cap-2");
+  assert.ok(job2);
+  sql.exec("UPDATE jobs SET input_token_estimate = 5000 WHERE id = 'cap-2'");
+  await coordinator.completeBatch(plan2.bundle_id, plan2.execution_token, [{
+    job_id: job2.id,
+    lease_token: job2.lease_token,
+    attempt_id: "cap-a2",
+    planned_at: job2.not_before_at,
+    actual_start_at: now,
+    actual_end_at: now + 10,
+    outcome: "terminal_error",
+    failure_class: "free_prompt_cap",
+    provider_status_code: 413,
+    retryable: false,
+  }]);
+
+  const afterSecond = readRoute(job2.route_id);
+  assert.equal(afterSecond.prompt_cap_estimate, 1000);
+  assert.equal(afterSecond.prompt_cap_at, sixDaysAgo);
+});
