@@ -5155,3 +5155,47 @@ test("completeBatch keeps prompt_cap_at paired with the retained minimum prompt_
   assert.equal(afterSecond.prompt_cap_estimate, 1000);
   assert.equal(afterSecond.prompt_cap_at, sixDaysAgo);
 });
+
+test("claimDispatchWindow spills a second job to a larger fitting route when a smaller route's rpm is provisionally full", async () => {
+  const catalog = {
+    routes_by_id: {
+      snug: {
+        route_id: "snug",
+        model: "m",
+        provider: "p1",
+        free: true,
+        rpm: 1,
+        tpm: 100_000,
+        rpd: 100,
+        hard_input_ceiling: 10_000,
+        input_context_limit: 16_000,
+        output_context_limit: 4_000,
+      },
+      big: {
+        route_id: "big",
+        model: "m",
+        provider: "p2",
+        free: true,
+        rpm: 10,
+        tpm: 100_000,
+        rpd: 100,
+        hard_input_ceiling: 100_000,
+        input_context_limit: 128_000,
+        output_context_limit: 4_000,
+      },
+    },
+    model_routes_map: { m: ["snug", "big"] },
+    providers: { p1: { rpm: 100, tpm: 1_000_000 }, p2: { rpm: 100, tpm: 1_000_000 } },
+  };
+  const { coordinator } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const now = Date.now();
+  await coordinator.enqueueBatch([
+    makeJob("s1", { input_token_estimate: 500, policy_json: JSON.stringify({ allowed_models: ["m"] }) }),
+    makeJob("s2", { input_token_estimate: 500, policy_json: JSON.stringify({ allowed_models: ["m"] }) }),
+  ]);
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  assert.equal(plan.jobs.length, 2);
+  const byId = new Map(plan.jobs.map((j) => [j.id, j.route_id]));
+  assert.equal(byId.get("s1"), "snug");
+  assert.equal(byId.get("s2"), "big");
+});

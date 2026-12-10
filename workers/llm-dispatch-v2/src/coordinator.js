@@ -7609,6 +7609,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const chosen = [];
       const chosenJobIds = new Set();
       const seenRoutes = new Set();
+      const provisionalRoutes = new Map();
       const drainCandidates = [];
       const drainJobIds = new Set();
       // Jobs too large for every route that can serve them now, even with the ceiling tolerance.
@@ -7835,7 +7836,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
               continue;
             }
 
-            const merged = getMergedRoute(route);
+            const merged = provisionalRoutes.get(route.route_id) || getMergedRoute(route);
             const options = capacityOptions(route, job);
             const gate = {};
             if (!routeHasCapacityFor(merged, job, now, windowSeconds, { ...options, gate })) {
@@ -7867,6 +7868,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
             chosen.push({ job, route });
             chosenJobIds.add(job.id);
             seenRoutes.add(route.route_id);
+            const waitResult = computeRouteLaneWait(merged, job, now, now, options);
+            if (waitResult !== null) {
+              provisionalRoutes.set(
+                route.route_id,
+                this._applyProvisionalReservation(merged, waitResult.reservation, waitResult.not_before_at)
+              );
+            }
             acceptedForModel += 1;
             break;
           }
