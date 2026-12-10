@@ -35,13 +35,19 @@ def enabled() -> bool:
 
 
 @lru_cache(maxsize=1)
-def _specs() -> dict[str, tuple[str, Mapping[str, Any]]]:
-    """Logical model name -> (family, spec); empty when the configuration cannot be read."""
+def _config() -> Mapping[str, Any]:
+    """``config/tokenizers.yml``; empty when it cannot be read."""
     try:
-        data = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
+        return yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc:
         print(f"::warning title=Tokenizer configuration unreadable::{type(exc).__name__}")
         return {}
+
+
+@lru_cache(maxsize=1)
+def _specs() -> dict[str, tuple[str, Mapping[str, Any]]]:
+    """Logical chat model name -> (family, spec)."""
+    data = _config()
     return {
         str(model): (family, spec)
         for family, spec in (data.get("tokenizers") or {}).items()
@@ -95,9 +101,12 @@ def _encoder(family: str, spec: Mapping[str, Any]) -> Callable[[str], int] | Non
 def count_text(model: str, text: str) -> int | None:
     """Tokens ``model``'s tokenizer makes of ``text`` (no wrapper overhead), or None."""
     entry = _specs().get(model)
-    if entry is None or not enabled():
+    return None if entry is None else _count(*entry, text)
+
+
+def _count(family: str, spec: Mapping[str, Any], text: str) -> int | None:
+    if not enabled():
         return None
-    family, spec = entry
     key = (family, hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest())
     if (cached := _COUNTS.get(key)) is not None:
         return cached
@@ -160,3 +169,53 @@ def counts_by_model(
         for model in dict.fromkeys(models)
     }
     return {model: count for model, count in counted.items() if count is not None}
+
+
+def count_typed_tokens(model: str, request: Mapping[str, Any]) -> int | None:
+    """The input tokens expected for a typed-question request ``{state, questions}``, or None."""
+    rule = (_config().get("typed") or {}).get(model)
+    questions = request.get("questions")
+    if not rule or not isinstance(questions, Mapping) or not questions:
+        return None
+    family = rule["tokenizer"]
+    spec = (_config().get("tokenizers") or {}).get(family)
+    if not spec:
+        return None
+    state = request.get("state")
+    if not isinstance(state, str):
+        state = json.dumps(state, ensure_ascii=False) if state else rule.get("empty_state", "")
+    if rule.get("questions") == "json":
+        texts = [json.dumps(questions, ensure_ascii=False)]
+    else:
+        texts = [
+            str(question.get(part) if part == "instructions" else json.dumps(question[part]))
+            for question in questions.values()
+            for part in ("instructions", "criteria")
+            if isinstance(question, Mapping) and question.get(part)
+        ]
+    counts = [_count(family, spec, text) for text in (state, *texts)]
+    if any(count is None for count in counts):
+        return None
+    state_tokens, *question_tokens = counts
+    return (
+        state_tokens
+        + int(rule["question_passes"]) * sum(question_tokens)
+        + int(rule["base"])
+        + int(rule["per_question"]) * len(questions)
+    )
+
+
+def typed_counts_by_model(models: Sequence[str], request: Mapping[str, Any]) -> dict[str, int]:
+    """``count_typed_tokens`` for every model a typed job may run on."""
+    counted = {model: count_typed_tokens(model, request) for model in dict.fromkeys(models)}
+    return {model: count for model, count in counted.items() if count is not None}
+
+
+def typed_fixed_tokens(model: str) -> int | None:
+    """What a typed request costs on ``model`` before its first question (state left empty)."""
+    rule = (_config().get("typed") or {}).get(model)
+    if not rule:
+        return None
+    spec = (_config().get("tokenizers") or {}).get(rule["tokenizer"])
+    state = _count(rule["tokenizer"], spec, rule.get("empty_state", "")) if spec else None
+    return None if state is None else state + int(rule["base"])

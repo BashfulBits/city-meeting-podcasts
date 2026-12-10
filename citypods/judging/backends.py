@@ -19,6 +19,7 @@ from typing import Any, Literal
 from citypods.compute.base import InferenceJob
 from citypods.compute.llm_policy import LLMRequestPolicy
 from citypods.compute.llm_policy import estimate_tokens as estimate_message_tokens
+from citypods.compute.token_count import count_typed_tokens, typed_fixed_tokens
 from citypods.judging.tasks import Evidence, QuestionSpec, Subject
 
 JUDGE_CONTRACT = "judge-answers-v1"
@@ -252,6 +253,8 @@ JEV_HARD_INPUT_CEILING = 58_000
 # read the packer assumes JEV counts 25% more tokens than chars/4.
 JEV_UNMEASURED_RATIO = 1.25
 JEV_RATIO_MARGIN = 1.05
+# With real token counts the only error left is a few tokens per request.
+COUNTED_PACK_SHARE = 0.98
 
 
 # Gemini Decision 1 (review/58 WP9), the anchor since BeatAPI retired free JEV on 2026-11-05. Its
@@ -301,6 +304,22 @@ class JevBackend:
     output_reservation = 1_024  # within the route's 4,096 output reservation (Slice 3a fit)
     hard_input_ceiling = JEV_HARD_INPUT_CEILING
     route_id = JEV_ROUTE_ID
+    # The model whose own tokenizer sizes packets, once ``use_token_counts`` finds one.
+    counting_model: str | None = None
+    _fixed_tokens = 0
+
+    def use_token_counts(self, model: str) -> None:
+        """Size packets by ``model``'s real token count instead of chars/4 times a ratio.
+
+        Karpo reads every question twice, so its real count is far above that estimate. Without
+        a tokenizer for the model nothing changes."""
+        fixed = typed_fixed_tokens(model)
+        if fixed is None:
+            return
+        self.counting_model = model
+        self._fixed_tokens = fixed
+        self.max_total_tokens = int(self.hard_input_ceiling * COUNTED_PACK_SHARE) - fixed
+        self.max_question_tokens = min(type(self).max_question_tokens, self.max_total_tokens)
 
     def __init__(self, input_ratio: float | None = None) -> None:
         """Size packets so the Worker admits them: the whole packet, as the producer will
@@ -316,6 +335,11 @@ class JevBackend:
 
     def item_tokens(self, item: Item) -> int:
         """The item's share of the request the producer estimates: its question as serialized."""
+        if self.counting_model:
+            request = {"state": {}, "questions": {item.qid: _jev_question(item)}}
+            counted = count_typed_tokens(self.counting_model, request)
+            if counted is not None:
+                return counted - self._fixed_tokens
         return estimate_tokens(json.dumps({item.qid: _jev_question(item)}, sort_keys=True))
 
     def build(self, packet: Packet) -> InferenceJob:
