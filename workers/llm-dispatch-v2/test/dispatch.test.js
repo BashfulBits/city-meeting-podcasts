@@ -5218,3 +5218,116 @@ test("a producer's counted tokens replace the ratio at every size gate", async (
     assert.equal(plan.jobs.length, dispatched, id);
   }
 });
+
+test("_modelsForQueuedJob indexes backup models when live prompt_cap_estimate rejects primary despite counted fit", async () => {
+  const catalog = {
+    routes_by_id: {
+      "prim-r": {
+        route_id: "prim-r",
+        model: "prim-m",
+        provider: "p1",
+        free: true,
+        rpm: 10,
+        tpm: 100_000,
+        rpd: 1,
+        hard_input_ceiling: 10_000,
+        input_context_limit: 32_000,
+        output_context_limit: 4_000,
+        prior_input_token_ratio: 1.2,
+      },
+      "back-r": {
+        route_id: "back-r",
+        model: "back-m",
+        provider: "p2",
+        free: true,
+        rpm: 10,
+        tpm: 100_000,
+        rpd: 100,
+        hard_input_ceiling: 100_000,
+        input_context_limit: 128_000,
+        output_context_limit: 4_000,
+      },
+    },
+    model_routes_map: { "prim-m": ["prim-r"], "back-m": ["back-r"] },
+    providers: { p1: { rpm: 100, tpm: 1_000_000 }, p2: { rpm: 100, tpm: 1_000_000 } },
+  };
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const now = Date.now();
+  coordinator._getOrCreateRouteLedger("prim-r", now, catalog.routes_by_id["prim-r"]);
+  coordinator._mutateRoute("prim-r", (row) => {
+    row.prompt_cap_estimate = 10_000;
+    row.prompt_cap_at = now;
+  }, () => sql.exec(
+    "UPDATE routes SET prompt_cap_estimate = 10000, prompt_cap_at = ? WHERE route_id = 'prim-r'",
+    now
+  ));
+  await coordinator.enqueueBatch([makeJob("cap-backup", {
+    input_token_estimate: 15_000,
+    policy_json: JSON.stringify({
+      allowed_models: ["prim-m"],
+      backup_models: ["back-m"],
+      backup_after_attempts: 1,
+      input_tokens_by_model: { "prim-m": 9_000 },
+    }),
+  })]);
+  const indexed = [...sql.exec("SELECT model FROM job_models WHERE job_id = 'cap-backup'")].map((r) => r.model);
+  assert.ok(indexed.includes("back-m"), `expected back-m in ${JSON.stringify(indexed)}`);
+});
+
+test("schemaRetry charges writeUnits using sanitized clonePolicy without source token counts", async () => {
+  const catalog = {
+    routes_by_id: {
+      "prim-r": {
+        route_id: "prim-r",
+        model: "prim-m",
+        provider: "p1",
+        free: true,
+        rpm: 10,
+        tpm: 100_000,
+        rpd: 100,
+        hard_input_ceiling: 10_000,
+        input_context_limit: 32_000,
+        output_context_limit: 4_000,
+        prior_input_token_ratio: 1.2,
+      },
+      "back-r": {
+        route_id: "back-r",
+        model: "back-m",
+        provider: "p2",
+        free: true,
+        rpm: 10,
+        tpm: 100_000,
+        rpd: 100,
+        hard_input_ceiling: 100_000,
+        input_context_limit: 128_000,
+        output_context_limit: 4_000,
+      },
+    },
+    model_routes_map: { "prim-m": ["prim-r"], "back-m": ["back-r"] },
+    providers: { p1: { rpm: 100, tpm: 1_000_000 }, p2: { rpm: 100, tpm: 1_000_000 } },
+  };
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const now = Date.now();
+  await coordinator.enqueueBatch([makeJob("src-1", {
+    input_token_estimate: 5_000,
+    policy_json: JSON.stringify({
+      allowed_models: ["prim-m"],
+      backup_models: ["back-m"],
+      backup_after_attempts: 2,
+      input_tokens_by_model: { "prim-m": 9_000 },
+    }),
+  })]);
+  sql.exec("UPDATE jobs SET state = 'completed' WHERE id = 'src-1'");
+  sql.exec("DELETE FROM ingress_purpose");
+  // Corrected estimate 16,000 at ratio 1.2 exceeds prim-r's 10,000 ceiling once source counts are
+  // stripped, activating back-m. Both prim-m (skipSizeGate) and back-m are indexed => 3 + 2 = 5 units.
+  const res = await coordinator.schemaRetry("src-1", {
+    corrected_input_token_estimate: 16_000,
+    corrected_request_digest: "digest-2",
+    corrected_payload_key: "payload-2",
+  });
+  assert.equal(res.status, "accepted");
+  const charged = [...sql.exec("SELECT write_units FROM ingress_purpose WHERE purpose = 'unspecified'")][0]?.write_units;
+  const cloneModels = [...sql.exec("SELECT model FROM job_models WHERE job_id = ?", res.id)].length;
+  assert.equal(charged, 3 + cloneModels);
+});

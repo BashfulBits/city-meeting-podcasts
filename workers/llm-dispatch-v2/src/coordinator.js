@@ -4220,9 +4220,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // schema_retry_count the clone will actually be created with -- otherwise a correction that
       // activates backup-model indexing (schema_retry_count >= 1) would be charged as if it only
       // indexed the primary model, undercounting against the purpose/global write-unit budgets.
+      // The corrected payload is not the one the producer counted; size it by estimate again, and
+      // sanitize before charging writeUnits so charging and indexing see the exact same policy.
+      const clonePolicy = withoutTokenCounts(source.policy_json);
       const nextSchemaRetryCount = (Number(source.schema_retry_count) || 0) + 1;
       const retryJob = {
         ...source,
+        policy_json: clonePolicy,
         input_token_estimate: retry.corrected_input_token_estimate,
         max_output_token_estimate: source.max_output_token_estimate,
         attempts: source.attempts,
@@ -4259,9 +4263,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // the same backup_after_attempts threshold as a job that failed the same number of times on
       // plain dispatch attempts (backupModelsActive, routes.js) -- otherwise a schema-correction
       // clone would always start over at attempts=0 and could never surface a backup model.
-      // (nextSchemaRetryCount computed above, before the write-unit charge.)
-      // The corrected payload is not the one the producer counted; size it by estimate again.
-      const clonePolicy = withoutTokenCounts(source.policy_json);
+      // (nextSchemaRetryCount and clonePolicy computed above, before the write-unit charge.)
       const queuedClone = {
         id,
         policy_json: clonePolicy,
@@ -5824,7 +5826,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
       return [];
     }
     // The full catalog also permits structural fallback without fabricating provider attempts.
-    const allowedModels = modelsForJob(job, policy, dispatchLimits);
+    // Pass live route sizing so backup models stay indexed when a live cap (e.g. prompt_cap_estimate)
+    // rejects the primary even though counted input fits its static ceiling.
+    const sizingFor = this._sizingResolver(
+      Date.now(),
+      (route) => ({ ...route, ...this._routeRow(route.route_id) }),
+      new Map()
+    );
+    const allowedModels = modelsForJob(job, policy, dispatchLimits, sizingFor);
     const allowPaid = Boolean(policy?.allow_paid);
     const inputTokens = job.input_token_estimate || 0;
     const outputTokens = job.max_output_token_estimate || 0;
