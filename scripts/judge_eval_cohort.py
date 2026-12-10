@@ -32,6 +32,8 @@ SIBLINGS = ("openrouter/nvidia/nemotron-3.5-super-vl:free", "qwen/qwen3.8-27b")
 # Yes/no questions only; "usefulness" (a grade) and "best" (a choice) are not labelled this way.
 QUESTIONS = {"tag": ("supported",), "moment": ("supported", "publishable")}
 PER_EPISODE = 6
+# Bucket copies of the two files, so a CI run can continue where the last one stopped.
+REMOTE = {name: f"judge-eval/{name}" for name in ("cohort.json", "results.json")}
 
 
 def _rank(value: str) -> str:
@@ -72,6 +74,22 @@ def select(candidates: Sequence[Mapping[str, Any]], limit: int) -> list[Mapping[
                 break
         queues = [queue for queue in queues if queue]
     return chosen
+
+
+def sync(directory: Path, *, upload: bool) -> None:
+    from citypods.config import load_site_config
+    from citypods.storage import make_storage
+
+    site = load_site_config("config/site_config.yml")
+    storage = make_storage(site, site.get("base_url", ""), directory / "out")
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, key in REMOTE.items():
+        path = directory / name
+        if not upload:
+            if storage.exists(key):
+                storage.get_file(key, path)
+        elif path.exists():
+            storage.put_file(key, path, "application/json")
 
 
 def freeze(args) -> int:
@@ -281,6 +299,7 @@ def run(args) -> int:
         else:
             counts[(model, "pending")] += len(packet.items)
         results_path.write_text(json.dumps(results, indent=1, default=str))
+        print(f"{model}: {type(outcome).__name__}", flush=True)
     for (model, state), n in sorted(counts.items()):
         print(f"{model:48} {state:12} {n}")
     return 0
@@ -289,6 +308,9 @@ def run(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dir", type=Path, default=DEFAULT_DIR)
+    parser.add_argument(
+        "--sync", action="store_true", help="restore from and save to the bucket (CI)"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     frz = sub.add_parser("freeze")
     frz.add_argument("--state-dir", type=Path, required=True)
@@ -299,7 +321,13 @@ def main(argv: list[str] | None = None) -> int:
     send = sub.add_parser("run")
     send.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    return freeze(args) if args.command == "freeze" else run(args)
+    if args.sync:
+        sync(args.dir, upload=False)
+    try:
+        return freeze(args) if args.command == "freeze" else run(args)
+    finally:
+        if args.sync:
+            sync(args.dir, upload=True)
 
 
 if __name__ == "__main__":
