@@ -2226,10 +2226,14 @@ class SlidesStage:
     name = "slides"
     version = "1"
 
-    def __init__(self, run: Callable[..., Any] | None = None) -> None:
+    def __init__(
+        self, run: Callable[..., Any] | None = None, stream_run: Callable[..., Any] | None = None
+    ) -> None:
         import subprocess
 
+        self._custom_run = run is not None
         self._run = run or subprocess.run
+        self._stream_run = stream_run
 
     def process(
         self, provider, city: City, episodes: list[Episode], ctx: StageContext
@@ -2439,6 +2443,105 @@ class SlidesStage:
         err.__cause__ = None
         raise err
 
+    def _stream_motion(self, command: list[str], timeout: float) -> tuple[list[float], list[Any]]:
+        import subprocess
+        import threading
+
+        import numpy as np
+
+        from citypods import slides as sl
+
+        if self._stream_run is not None:
+            return self._stream_run(command, timeout)
+        proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        stderr_chunks: list[bytes] = []
+        timed_out = threading.Event()
+
+        def _on_timeout() -> None:
+            timed_out.set()
+            proc.kill()
+
+        def _drain() -> None:
+            assert proc.stderr is not None
+            while True:
+                chunk = proc.stderr.read(65536)
+                if not chunk:
+                    break
+                stderr_chunks.append(chunk)
+
+        timer = threading.Timer(timeout, _on_timeout)
+        drainer = threading.Thread(target=_drain, daemon=True)
+        timer.start()
+        drainer.start()
+        frame_bytes = sl.MOTION_WIDTH * sl.MOTION_HEIGHT
+        frames: list[Any] = []
+        assert proc.stdout is not None
+        try:
+            while True:
+                buf = proc.stdout.read(frame_bytes)
+                if len(buf) < frame_bytes:
+                    break
+                frames.append(
+                    np.frombuffer(buf, dtype=np.uint8)
+                    .reshape(sl.MOTION_HEIGHT, sl.MOTION_WIDTH)
+                    .copy()
+                )
+            rc = proc.wait(timeout=max(0.1, timeout))
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            proc.stdout.close()
+            drainer.join(timeout=5.0)
+            if proc.stderr is not None:
+                proc.stderr.close()
+        stderr_bytes = b"".join(stderr_chunks)
+        if timed_out.is_set():
+            self._raise_redacted_timeout(
+                subprocess.TimeoutExpired(command, timeout, stderr=stderr_bytes),
+                command,
+            )
+        if rc != 0:
+            raise subprocess.CalledProcessError(rc, command, stderr=stderr_bytes)
+        pts = sl.parse_showinfo_pts(stderr_bytes.decode("utf-8", errors="replace"))
+        return pts, frames
+
+    def _detect_with_pip(
+        self,
+        binary: str,
+        url: str,
+        config: dict[str, Any],
+        timeout: float,
+        *,
+        ctx: StageContext | None = None,
+    ) -> tuple[list[Any], tuple[float, float, float, float] | None, list[Any]]:
+        import subprocess
+
+        from citypods import slides as sl
+
+        command = sl.motion_command(binary, url, config)
+        try:
+            pts, frames = self._stream_motion(command, timeout)
+        except subprocess.CalledProcessError as exc:
+            fallback = self._maybe_fallback_command(command, url, exc.stderr)
+            if fallback is None:
+                self._raise_redacted_error(exc, command)
+            try:
+                pts, frames = self._stream_motion(fallback, timeout)
+                if ctx and ctx.transport_telemetry:
+                    ctx.transport_telemetry.record_worker_fallback((url,), outcome="success")
+            except subprocess.CalledProcessError as fb_exc:
+                if ctx and ctx.transport_telemetry:
+                    ctx.transport_telemetry.record_worker_fallback((url,), outcome="failure")
+                self._raise_redacted_error(fb_exc, command, fallback)
+        return sl.detect_freeze_and_pip(
+            pts,
+            frames,
+            noise_db=float(config["noise_db"]),
+            min_duration_seconds=float(config["min_duration_seconds"]),
+        )
+
     def _detect(self, provider, city, ep, ctx, config, budget) -> str:
         from citypods import slides as sl
         from citypods.http import HOST_LIMITER
@@ -2488,19 +2591,35 @@ class SlidesStage:
                 HOST_LIMITER.slot(url),
                 DISTRIBUTED_PROVIDER_LEASES.slots((url,), stop=ctx.stop),
             ):
-                text = self._run_text(
-                    sl.detect_command(binary, url, config), timeout, url=url, ctx=ctx
-                )
-            intervals = sl.parse_freeze_intervals(text, probe.duration)
-            intervals, trimmed = sl.edge_trim(
-                intervals,
+                if not self._custom_run or self._stream_run is not None:
+                    full_ivs, pip_rect, pip_ivs = self._detect_with_pip(
+                        binary, url, config, timeout, ctx=ctx
+                    )
+                else:
+                    text = self._run_text(
+                        sl.detect_command(binary, url, config), timeout, url=url, ctx=ctx
+                    )
+                    full_ivs = sl.parse_freeze_intervals(text, probe.duration)
+                    pip_rect, pip_ivs = None, []
+            full_ivs, trimmed = sl.edge_trim(
+                full_ivs,
                 duration=probe.duration,
                 edge_seconds=float(config["edge_trim_seconds"]),
                 first_chapter_start=first_chapter,
             )
             if trimmed:
                 rejected["edge_trim"] = rejected.get("edge_trim", 0) + trimmed
-            for interval in intervals:
+            pip_ivs, pip_trimmed = sl.edge_trim(
+                pip_ivs,
+                duration=probe.duration,
+                edge_seconds=float(config["edge_trim_seconds"]),
+                first_chapter_start=first_chapter,
+            )
+            if pip_trimmed:
+                rejected["edge_trim"] = rejected.get("edge_trim", 0) + pip_trimmed
+            tagged = [(iv, None) for iv in full_ivs] + [(iv, pip_rect) for iv in pip_ivs]
+            tagged.sort(key=lambda pair: pair[0].start)
+            for interval, crop_rect in tagged:
                 if captured >= capture_limit:
                     capped = True
                     break
@@ -2519,6 +2638,8 @@ class SlidesStage:
                 if image is None:
                     rejected["capture"] = rejected.get("capture", 0) + 1
                     continue
+                if crop_rect is not None:
+                    image = sl.crop_region(image, crop_rect)
                 metrics = sl.frame_metrics(image)
                 reason = sl.pixel_rejection(metrics, config)
                 if reason is not None:

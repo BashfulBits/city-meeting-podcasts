@@ -33,7 +33,7 @@ from citypods.http import USER_AGENT
 from citypods.models import Episode
 from citypods.timeline import edl_duration, remap, source_to_served, timeline_digest
 
-SLIDES_PIPELINE_VERSION = "1"
+SLIDES_PIPELINE_VERSION = "2"
 SLIDES_IMAGE_RECIPE = "jpeg-1280x720-pad-q82-v1"
 SLIDES_RECIPE = f"{SLIDES_PIPELINE_VERSION}:{SLIDES_IMAGE_RECIPE}"
 
@@ -52,6 +52,15 @@ _MERGE_MAX_GAP_SECONDS = 30.0
 _FALLBACK_DURATION_SECONDS = 4 * 3600
 _FALLBACK_BIT_RATE = 8_000_000
 _EDGE_PIXEL_THRESHOLD = 40
+MOTION_WIDTH = 160
+MOTION_HEIGHT = 90
+MOTION_GRID = (32, 18)  # 5x5 pixel blocks over 160x90
+_PIP_MIN_FRACTION = 0.60
+_PIP_MIN_SECONDS = 60.0
+_PIP_MIN_SHARE = 0.03
+_PIP_MIN_NEW_INTERVALS = 2
+_PIP_AREA_TOLERANCE = 0.93
+_PIP_CORNER_TOLERANCE = 0.98
 # ffmpeg protocols a remote video read may use. Same set as the audio lane minus ``file`` so a
 # hostile HLS manifest cannot point a segment at a local path (SECURITY.md, ffmpeg whitelist).
 PROTOCOL_WHITELIST = "crypto,data,http,https,tcp,tls"
@@ -264,6 +273,167 @@ def capture_command(binary: str, url: str, at: float) -> list[str]:
 
 
 _FREEZE_RE = re.compile(r"lavfi\.freezedetect\.freeze_(start|end)=(-?[0-9.]+(?:e[-+]?\d+)?)")
+_FREEZE_RE = re.compile(r"lavfi\.freezedetect\.freeze_(start|end)=(-?[0-9.]+(?:e[-+]?\d+)?)")
+_SHOWINFO_PTS_RE = re.compile(r"pts_time:(-?[0-9.]+(?:e[-+]?\d+)?)")
+
+
+def motion_command(binary: str, url: str, config: Mapping[str, Any]) -> list[str]:
+    """Stream downscaled grayscale frames to stdout and ``showinfo`` PTS to stderr."""
+    skip = ["-skip_frame", "nokey"] if config.get("decode", "keyframes") == "keyframes" else []
+    fps = "fps=1," if config.get("decode") == "fps1" else ""
+    return [
+        binary,
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "info",
+        *_remote_args(url),
+        *skip,
+        "-i",
+        url,
+        "-map",
+        "0:v:0",
+        "-an",
+        "-sn",
+        "-dn",
+        "-fps_mode",
+        "vfr",
+        "-vf",
+        f"{fps}scale={MOTION_WIDTH}:{MOTION_HEIGHT},format=gray,showinfo",
+        "-f",
+        "rawvideo",
+        "-",
+    ]
+
+
+def parse_showinfo_pts(text: str) -> list[float]:
+    """Extract frame presentation timestamps (seconds) from ``ffmpeg`` ``showinfo`` output."""
+    return [max(0.0, float(raw)) for raw in _SHOWINFO_PTS_RE.findall(text or "")]
+
+
+def _static_intervals(
+    pts: Sequence[float], static_mask: Sequence[bool], min_duration: float
+) -> list[Interval]:
+    """Contiguous runs where ``static_mask[i]`` holds between ``pts[i]`` and ``pts[i + 1]``."""
+    out: list[Interval] = []
+    start: float | None = None
+    for index, is_static in enumerate(static_mask):
+        if is_static and start is None:
+            start = pts[index]
+        elif not is_static and start is not None:
+            if pts[index] - start >= min_duration:
+                out.append(Interval(start, pts[index]))
+            start = None
+    if start is not None and pts[-1] - start >= min_duration:
+        out.append(Interval(start, pts[-1]))
+    return out
+
+
+def _overlaps_any(interval: Interval, others: Sequence[Interval]) -> bool:
+    """True when at least half of ``interval`` is already covered by ``others``."""
+    dur = interval.duration
+    if dur <= 0:
+        return True
+    covered = sum(max(0.0, min(interval.end, o.end) - max(interval.start, o.start)) for o in others)
+    return covered >= 0.5 * dur
+
+
+def detect_freeze_and_pip(
+    pts: Sequence[float],
+    frames: Sequence[Any],
+    *,
+    noise_db: float = -50.0,
+    min_duration_seconds: float = 15.0,
+) -> tuple[list[Interval], tuple[float, float, float, float] | None, list[Interval]]:
+    """Detect full-frame freezes and any Picture-in-Picture 16:9 slide region (>= 60% W and H).
+
+    Returns ``(full_intervals, pip_rect, pip_intervals)`` where ``pip_rect`` is normalized
+    ``(x, y, w, h)`` in ``[0, 1]`` when a consistent PiP slide region is found, else ``None``.
+    """
+    import numpy as np
+
+    n = min(len(pts), len(frames))
+    if n < 2:
+        return [], None, []
+    pts = pts[:n]
+    gw, gh = MOTION_GRID
+    bh, bw = MOTION_HEIGHT // gh, MOTION_WIDTH // gw
+
+    def _to_blocks(frame: Any) -> Any:
+        return (
+            np.asarray(frame, dtype=np.uint8)
+            .reshape(gh, bh, gw, bw)
+            .transpose(0, 2, 1, 3)
+            .reshape(gh, gw, bh * bw)
+            .astype(np.float32)
+        )
+
+    pair_mses = []
+    prev_blocks = _to_blocks(frames[0])
+    for frame in frames[1:n]:
+        cur_blocks = _to_blocks(frame)
+        diff = (cur_blocks - prev_blocks) / 255.0
+        pair_mses.append((diff**2).mean(axis=2))
+        prev_blocks = cur_blocks
+    block_mses = np.stack(pair_mses, axis=0)
+    full_rmses = np.sqrt(block_mses.mean(axis=(1, 2)))
+    dts = np.diff(np.asarray(pts, dtype=np.float64))
+    rmse_thresh = 10.0 ** (float(noise_db) / 20.0)
+    mse_thresh = rmse_thresh**2
+    full_static = full_rmses <= rmse_thresh
+    full_intervals = _static_intervals(pts, full_static.tolist(), float(min_duration_seconds))
+
+    total_dur = max(0.0, float(pts[-1] - pts[0]))
+    min_pip_dur = max(_PIP_MIN_SECONDS, _PIP_MIN_SHARE * total_dur)
+    min_cw = max(1, int(round(_PIP_MIN_FRACTION * gw)))
+    min_ch = max(1, int(round(_PIP_MIN_FRACTION * gh)))
+
+    cands: list[tuple[float, int, bool, int, int, int, int, Any]] = []
+    for cw in range(min_cw, gw):
+        ch = round(cw * gh / gw)
+        if ch < min_ch or ch > gh:
+            continue
+        area = cw * ch
+        for y in range(0, gh - ch + 1):
+            for x in range(0, gw - cw + 1):
+                inside_mse = block_mses[:, y : y + ch, x : x + cw].mean(axis=(1, 2))
+                static_in = inside_mse <= mse_thresh
+                pip_dur = float(dts[static_in & (~full_static)].sum())
+                corner = (x == 0 or x + cw == gw) and (y == 0 or y + ch == gh)
+                cands.append((pip_dur, area, corner, x, y, cw, ch, static_in))
+
+    if not cands:
+        return full_intervals, None, []
+    max_pip_dur = max(c[0] for c in cands)
+    if max_pip_dur < min_pip_dur:
+        return full_intervals, None, []
+
+    viable = [c for c in cands if c[0] >= _PIP_AREA_TOLERANCE * max_pip_dur]
+    best_area = max(c[1] for c in viable)
+    same_size = [c for c in viable if c[1] == best_area]
+    best_size_dur = max(c[0] for c in same_size)
+    best = max(
+        [c for c in same_size if c[0] >= _PIP_CORNER_TOLERANCE * best_size_dur],
+        key=lambda c: (c[2], c[0]),
+    )
+    _, _, _, bx, by, bcw, bch, b_static = best
+    rect_intervals = _static_intervals(pts, b_static.tolist(), float(min_duration_seconds))
+    pip_intervals = [iv for iv in rect_intervals if not _overlaps_any(iv, full_intervals)]
+    if len(pip_intervals) < _PIP_MIN_NEW_INTERVALS:
+        return full_intervals, None, []
+    rect_norm = (bx / gw, by / gh, bcw / gw, bch / gh)
+    return full_intervals, rect_norm, pip_intervals
+
+
+def crop_region(image: Image.Image, rect: tuple[float, float, float, float]) -> Image.Image:
+    """Crop ``image`` to normalized ``(x, y, w, h)`` bounds."""
+    rx, ry, rw, rh = rect
+    width, height = image.size
+    left = max(0, min(width - 1, round(rx * width)))
+    top = max(0, min(height - 1, round(ry * height)))
+    right = max(left + 1, min(width, round((rx + rw) * width)))
+    bottom = max(top + 1, min(height, round((ry + rh) * height)))
+    return image.crop((left, top, right, bottom))
 
 
 def parse_freeze_intervals(text: str, duration: float | None = None) -> list[Interval]:
