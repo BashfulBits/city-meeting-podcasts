@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import DISPATCH_LIMITS from "../src/dispatch_limits.json" with { type: "json" };
 import {
   backupModelsActive,
+  countedInputRatio,
+  withoutTokenCounts,
   modelForRouteId,
   modelsForJob,
   routesEligibleFor,
@@ -665,4 +667,14 @@ test("over_prompt_cap via sizingFor unlocks backup_models in routesEligibleFor",
     })).map((r) => r.route_id),
     ["p-route", "b-route"]
   );
+});
+
+test("token counts are dropped when a job's payload changes, and follow the physical route", () => {
+  const policy = JSON.stringify({ purpose: "p", input_tokens_by_model: { "m-a": 900, "m-b": 100 } });
+  assert.deepEqual(JSON.parse(withoutTokenCounts(policy)), { purpose: "p" });
+  assert.equal(withoutTokenCounts('{"purpose":"p"}'), '{"purpose":"p"}');
+  // A route serving m-a through pool m-b is sized with m-a's tokenizer.
+  const limits = { routes_by_id: { r: { model: "m-a" } }, model_aliases: {} };
+  const job = { policy_json: policy, input_token_estimate: 600 };
+  assert.equal(countedInputRatio(job, { route_id: "r", model: "m-b" }, limits), 1.5);
 });

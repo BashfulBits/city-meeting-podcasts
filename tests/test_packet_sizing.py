@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from citypods.compute.packet_sizing import pick_target, size_tiers
+from citypods.compute.packet_sizing import pick_tier, size_tiers
 
 
 def _route(route_id, limit, daily):
@@ -30,7 +30,7 @@ def test_a_retired_largest_route_lowers_the_packing_sizes():
 
 def test_targets_are_deterministic_and_follow_daily_calls():
     tiers = size_tiers([_route("huge", 900_000, 100), _route("snug", 400_000, 300)])
-    assert pick_target(tiers, "episode:0") == pick_target(tiers, "episode:0")
-    picked = Counter(pick_target(tiers, f"episode:{i}") for i in range(4000))
+    assert pick_tier(tiers, "episode:0") == pick_tier(tiers, "episode:0")
+    picked = Counter(pick_tier(tiers, f"episode:{i}").limit for i in range(4000))
     assert 0.70 < picked[tiers[0].limit] / 4000 < 0.80
-    assert pick_target((), "x") is None
+    assert pick_tier((), "x") is None

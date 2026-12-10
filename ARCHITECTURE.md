@@ -1262,6 +1262,15 @@ their `schedule:` as the fallback: a schedule-triggered run first runs
 `repository_dispatch` or `workflow_dispatch` run of the same workflow on the same branch succeeded
 and started within 45 min (sweep), 90 min (agenda, locator, judge) or 180 min (tag); schedule runs
 never count (a skipped run also ends green), and any API error runs the job normally.
+Queued v2 jobs carry real token counts. For every model a job may run on (primary, additional and
+backup), `citypods/compute/token_count.py` counts the messages and output contract with that
+model's own tokenizer (`config/tokenizers.yml`: pinned public files, the Gemma 4 tokenizer for
+Gemini) plus a measured per-model wrapper, and sends
+`policy.input_tokens_by_model`. The Worker uses the count in place of its learned chars/4 ratio at
+every size gate and in token accounting. A model without a count, or a tokenizer that cannot load,
+falls back to the ratio. The preflight also states each route's `token_limit`, which the tagger
+packs against.
+
 Variable-size producers read the same preflight (`GET /v2/calibration?model=`, per route: input
 limit and daily request allowance). The chapter tagger mixes batch sizes across size tiers in
 proportion to daily calls (`citypods/compute/packet_sizing.py`; routes under a third of the largest

@@ -1857,3 +1857,85 @@ def test_a_chapter_transcript_is_sent_once(segments, text, sends_text):
     )
     [chapter] = json.loads(backend.jobs[0].inputs["messages"][1]["content"])["chapters"]
     assert ("transcript_text" in chapter) is sends_text
+
+
+def test_chapter_tagger_packs_by_the_models_own_token_count(monkeypatch):
+    from citypods.compute import token_count
+    from citypods.compute.base import JobResult
+
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
+    monkeypatch.setattr(token_count, "_ENCODERS", {})
+    monkeypatch.setattr(token_count, "_COUNTS", {})
+    # A tokenizer far denser than chars/4 (one token per character).
+    monkeypatch.setattr(token_count, "_load", lambda _spec: len)
+
+    class Config:
+        model = "gemini/gemini-3.1-flash-lite"
+        additional_models = ()
+        dispatch_v2_url = "https://worker.test"
+
+    class Storage:
+        cas_capable = True
+
+    class Backend:
+        storage = Storage()
+        config = Config()
+        jobs: list = []
+
+        def dispatch_v2_pack_ceiling(self, model, prompt_family):
+            return {
+                "routes": [
+                    {
+                        "route_id": "r",
+                        "model": model,
+                        "input_estimate_limit": 1_000_000,
+                        "token_limit": 40_000,
+                        "daily_requests": 500,
+                    }
+                ]
+            }
+
+        def run_inference(self, job):
+            self.jobs.append(job)
+            return JobResult(
+                task=job.task,
+                recipe_hash=job.recipe_hash,
+                output={"choices": [{"message": {"content": '{"tags":[]}'}}]},
+                model="gemini/gemini-3.1-flash-lite",
+            )
+
+    taxonomy = taxonomy_from_dict(
+        {
+            "version": 1,
+            "source_refs": {"x": "https://example.test"},
+            "tags": [{"id": "housing", "source_refs": ["x"], "rules": {"include": ["housing"]}}],
+        }
+    )
+    backend = Backend()
+    llm_tag_suggestions(
+        backend,
+        taxonomy=taxonomy,
+        agenda_item_titles="",
+        agenda_text="",
+        transcript_text="",
+        recipe_hash="counted",
+        chapter_inputs=[
+            {
+                "chapter_id": f"c{i}",
+                "title": f"Chapter {i}",
+                "agenda_text": "",
+                "transcript_text": "housing " * 1_500,
+                "transcript_segments": [],
+            }
+            for i in range(8)
+        ],
+    )
+    # By chars/4 the whole meeting fits one packet; by real tokens it does not.
+    assert len(backend.jobs) > 1
+    for job in backend.jobs:
+        count = token_count.count_input_tokens(
+            "gemini/gemini-3.1-flash-lite",
+            job.inputs["messages"],
+            None,
+        )
+        assert count <= 40_000

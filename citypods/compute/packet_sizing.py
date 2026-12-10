@@ -31,42 +31,67 @@ LIMIT_GRID = 1.05
 class SizeTier:
     limit: int
     daily_requests: float
+    # Set when ``limit`` is in a model's own tokens rather than chars/4: the model to count with,
+    # and any learned cap on the chars/4 estimate that still applies.
+    model: str | None = None
+    raw_cap: int | None = None
 
 
 def _grid_floor(value: int) -> int:
     return int(LIMIT_GRID ** math.floor(math.log(value) / math.log(LIMIT_GRID)))
 
 
-def size_tiers(routes: Iterable[Mapping[str, Any]]) -> tuple[SizeTier, ...]:
+def size_tiers(
+    routes: Iterable[Mapping[str, Any]], *, counted: bool = False
+) -> tuple[SizeTier, ...]:
     """The packing tiers, smallest first, for the routes of a lane's models.
 
     ``routes`` are the preflight's route rows. A route stating no input limit is ignored; one
-    stating no daily allowance counts as the largest allowance stated by any other.
+    stating no daily allowance counts as the largest allowance stated by any other. With
+    ``counted``, limits are each route's ``token_limit`` and tiers are kept per model.
     """
-    rows: list[tuple[int, float | None]] = []
+    field = "token_limit" if counted else "input_estimate_limit"
+    rows: list[tuple[int, float | None, str | None, int | None]] = []
     seen: set[str] = set()
     for route in routes:
-        limit = route.get("input_estimate_limit")
+        limit = route.get(field)
         route_id = str(route.get("route_id") or "")
         if route_id in seen or not isinstance(limit, (int, float)) or limit <= 1:
             continue
         seen.add(route_id)
         daily = route.get("daily_requests")
-        rows.append((int(limit), float(daily) if isinstance(daily, (int, float)) else None))
+        model = str(route.get("model") or "") if counted else ""
+        if counted and not model:
+            continue
+        cap = route.get("raw_estimate_cap") if counted else None
+        rows.append(
+            (
+                int(limit),
+                float(daily) if isinstance(daily, (int, float)) else None,
+                model or None,
+                int(cap) if isinstance(cap, (int, float)) and cap > 0 else None,
+            )
+        )
     if not rows:
         return ()
-    largest = max(limit for limit, _ in rows)
-    default = max((daily for _, daily in rows if daily is not None), default=1.0)
-    tiers: dict[int, float] = {}
-    for limit, daily in rows:
+    largest = max(row[0] for row in rows)
+    default = max((row[1] for row in rows if row[1] is not None), default=1.0)
+    tiers: dict[tuple[int, str | None, int | None], float] = {}
+    for limit, daily, model, cap in rows:
         if limit < largest * MIN_TIER_SHARE:
             continue
-        key = max(1, _grid_floor(limit))
+        key = (max(1, _grid_floor(limit)), model, cap)
         tiers[key] = tiers.get(key, 0.0) + (default if daily is None else daily)
-    return tuple(SizeTier(limit, daily) for limit, daily in sorted(tiers.items()) if daily > 0)
+    return tuple(
+        SizeTier(limit, daily, model, cap)
+        for (limit, model, cap), daily in sorted(
+            tiers.items(), key=lambda item: (item[0][0], item[0][1] or "", item[0][2] or 0)
+        )
+        if daily > 0
+    )
 
 
-def pick_target(tiers: tuple[SizeTier, ...], seed: str) -> int | None:
+def pick_tier(tiers: tuple[SizeTier, ...], seed: str) -> SizeTier | None:
     """The packing target for the packet identified by ``seed``: deterministic for a seed, and
     across seeds spread over the tiers in proportion to their daily requests."""
     total = sum(tier.daily_requests for tier in tiers)
@@ -76,5 +101,5 @@ def pick_target(tiers: tuple[SizeTier, ...], seed: str) -> int | None:
     for tier in tiers:
         point -= tier.daily_requests
         if point < 0:
-            return tier.limit
-    return tiers[-1].limit
+            return tier
+    return tiers[-1]

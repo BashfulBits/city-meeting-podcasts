@@ -317,7 +317,9 @@ def _backend_for(role: str, model: str, ctx: JudgingContext | None = None):
             if ctx is not None and model == ctx.anchor.primary_model
             else None
         )
-        return anchor_backend_class(model)(ratio)
+        backend = anchor_backend_class(model)(ratio)
+        backend.use_token_counts(model)
+        return backend
     if role == "adjudicator":
         return _adjudicator_backend()
     return _sibling_backend(model, ctx.sibling_pack_ceilings if ctx is not None else None)

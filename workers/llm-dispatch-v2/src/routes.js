@@ -130,6 +130,37 @@ export function jobPolicy(job) {
   }
 }
 
+/**
+ * The ratio of the producer's real token count for this job on this route's model
+ * (`policy.input_tokens_by_model`, from the model's own tokenizer) to its chars/4 estimate, or
+ * null when it sent none. With it the size gates and token accounting use the count itself
+ * instead of the learned ratio. Producer data, so an implausible ratio is ignored.
+ */
+export function countedInputRatio(job, route, dispatchLimits) {
+  const counts = jobPolicy(job).input_tokens_by_model;
+  if (!counts || typeof counts !== "object") return null;
+  // The physical route's primary model names the tokenizer, whichever pool the job came through.
+  const name = modelForRouteId(route?.route_id, dispatchLimits) || route?.model || "";
+  const model = canonicalModelName(name, dispatchLimits);
+  const count = Object.hasOwn(counts, model) ? Number(counts[model]) : NaN;
+  const estimate = Number(job?.input_token_estimate);
+  if (!(count > 0 && estimate > 0)) return null;
+  const ratio = count / estimate;
+  return ratio >= 0.25 && ratio <= 8 ? ratio : null;
+}
+
+/** `policy_json` without the producer's token counts, for a job whose payload has changed. */
+export function withoutTokenCounts(policyJson) {
+  const { input_tokens_by_model: counts, ...policy } = jobPolicy({ policy_json: policyJson });
+  return counts === undefined ? policyJson : JSON.stringify(policy);
+}
+
+/** `sizing` for `routeFitsContext` with the job's counted ratio, when it has one. */
+function countedSizing(job, route, dispatchLimits, sizing) {
+  const ratio = countedInputRatio(job, route, dispatchLimits);
+  return ratio == null ? sizing : { ...sizing, inputRatio: ratio, admitRatio: ratio };
+}
+
 /** Route ids that rejected this job's input size (`jobs.size_excluded_routes`, a JSON array). */
 export function sizeExcludedRoutes(job) {
   return excludedRoutes(job?.size_excluded_routes);
@@ -278,7 +309,9 @@ export function modelsForJob(job, policy, structuralCatalog = null, sizingFor = 
           job.max_output_token_estimate || 0,
           // The structural caller skips the size gate to collect routes; deciding whether the
           // primary fits (and so whether backups activate) must still apply it.
-          sizingFor ? { ...sizingFor({ ...route, route_id: route.route_id ?? routeId }, job), skipSizeGate: false } : null
+          countedSizing(job, { ...route, route_id: routeId }, structuralCatalog, sizingFor
+            ? { ...sizingFor({ ...route, route_id: route.route_id ?? routeId }, job), skipSizeGate: false }
+            : null)
         )
       );
     });
@@ -347,7 +380,8 @@ export function routesEligibleFor(
       // and the final pacing check treats zero as immediately ready.
       if (route.rpd != null && Number(route.rpd) === 0) continue;
       if (!allowPaid && !route.free) continue;
-      if (!routeFitsContext(route, inputTokens, outputTokens, sizingFor?.(route, job))) continue;
+      const sizing = countedSizing(job, route, dispatchLimits, sizingFor?.(route, job) ?? null);
+      if (!routeFitsContext(route, inputTokens, outputTokens, sizing)) continue;
       seenRouteIds.add(routeId);
       eligible.push(route);
     }
