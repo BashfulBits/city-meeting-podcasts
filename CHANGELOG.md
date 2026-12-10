@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- A Karpo shadow packet whose recipe is blocked by its terminal-failure marker no longer uses up
+  the run's shadow allowance. The judge skips it (up to 20 per model per run, counted as
+  `shadow_blocked:<model>`) and sends the next packet, so the same blocked packets can no longer
+  stall the shadow sample on every run (#2995).
+
 - The Worker's hourly retired-lane-model sweep no longer fails queued Karpo decision-batch jobs
   (admission already exempts them from the `judge:anchor` lane's model list). It had failed every
   Karpo shadow job queued since 2026-12-07, before `karpo-tick` could claim it. A Karpo claim that
