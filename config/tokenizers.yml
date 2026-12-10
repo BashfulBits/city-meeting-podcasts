@@ -71,11 +71,6 @@ tokenizers:
     file: tiktoken.model
     overhead: 96
     models: [moonshotai/kimi-k3.1-pro]
-  openai:
-    # GPT-6.1 Sol is closed and has no stored calls; tiktoken's newest encoding is the best proxy.
-    tiktoken_encoding: o200k_base
-    overhead: 256
-    models: [openai/gpt-6.1-sol]
   pplx-decider:
     repo: perplexity-ai/pplx-decider-v1.3
     revision: 1e8da83870a39a7213293b152d895c69ca8182e1

@@ -1264,8 +1264,8 @@ and started within 45 min (sweep), 90 min (agenda, locator, judge) or 180 min (t
 never count (a skipped run also ends green), and any API error runs the job normally.
 Queued v2 jobs carry real token counts. For every model a job may run on (primary, additional and
 backup), `citypods/compute/token_count.py` counts the messages and output contract with that
-model's own tokenizer (`config/tokenizers.yml`: pinned public files, tiktoken for GPT, the Gemma 4
-tokenizer for Gemini) plus a measured per-model wrapper, and sends
+model's own tokenizer (`config/tokenizers.yml`: pinned public files, the Gemma 4 tokenizer for
+Gemini) plus a measured per-model wrapper, and sends
 `policy.input_tokens_by_model`. The Worker uses the count in place of its learned chars/4 ratio at
 every size gate and in token accounting. A model without a count, or a tokenizer that cannot load,
 falls back to the ratio. The preflight also states each route's `token_limit`, which the tagger
