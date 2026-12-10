@@ -190,7 +190,8 @@ def main(argv: list[str] | None = None) -> int:
 
         total_planned = 0
         total_removed = 0
-        updated_rels: list[str] = []
+        synced_rels: set[str] = set()
+        manifest_failed = False
         for sk, city in sorted(city_by_sk.items(), key=lambda kv: kv[1].slug):
             if source_filter and sk not in source_filter:
                 continue
@@ -219,6 +220,7 @@ def main(argv: list[str] | None = None) -> int:
             if not args.apply:
                 continue
 
+            rel = f"sources/{sk}/episodes.json"
             with record_write_lock(storage, sk, log=print) as assert_held:
                 remote = fetch_remote_records(storage, sk)
                 if remote is None:
@@ -242,12 +244,14 @@ def main(argv: list[str] | None = None) -> int:
                     staged = records_path(scratch_dir, sk)
                     assert_held()
                     storage.put_file(
-                        f"{STATE_PREFIX}/sources/{sk}/episodes.json",
+                        f"{STATE_PREFIX}/{rel}",
                         staged,
                         "application/json",
                     )
                 save_records(state_dir, sk, remote)
-                updated_rels.append(f"sources/{sk}/episodes.json")
+                if not publish_manifest_entries(storage, state_dir, [rel], log=print):
+                    manifest_failed = True
+                synced_rels.add(rel)
                 total_removed += len(fresh_plan)
                 print(f"source {sk}: removed {len(fresh_plan)} record(s)")
 
@@ -258,24 +262,39 @@ def main(argv: list[str] | None = None) -> int:
                 if source_filter and sk not in source_filter:
                     continue
                 rel = f"sources/{sk}/episodes.json"
-                if rel in updated_rels:
+                if rel in synced_rels:
                     continue
-                remote = fetch_remote_records(storage, sk)
-                if remote is None:
-                    continue
-                save_records(state_dir, sk, remote)
-                local_digest = _digest(records_path(state_dir, sk))
-                if manifest_objs.get(rel, {}).get("digest") != local_digest:
-                    old_digest = manifest_objs.get(rel, {}).get("digest")
-                    print(f"manifest drift: {rel} ({old_digest} -> {local_digest})")
-                    updated_rels.append(rel)
-
-        if args.apply and updated_rels:
-            ok = publish_manifest_entries(storage, state_dir, updated_rels, log=print)
-            print(f"Manifest updated for {len(updated_rels)} source(s): ok={ok}")
+                if args.apply:
+                    with record_write_lock(storage, sk, log=print):
+                        remote = fetch_remote_records(storage, sk)
+                        if remote is None:
+                            continue
+                        save_records(state_dir, sk, remote)
+                        local_digest = _digest(records_path(state_dir, sk))
+                        if manifest_objs.get(rel, {}).get("digest") != local_digest:
+                            old_digest = manifest_objs.get(rel, {}).get("digest")
+                            print(f"manifest drift: {rel} ({old_digest} -> {local_digest})")
+                            if not publish_manifest_entries(storage, state_dir, [rel], log=print):
+                                manifest_failed = True
+                else:
+                    remote = fetch_remote_records(storage, sk)
+                    if remote is None:
+                        continue
+                    save_records(state_dir, sk, remote)
+                    local_digest = _digest(records_path(state_dir, sk))
+                    if manifest_objs.get(rel, {}).get("digest") != local_digest:
+                        old_digest = manifest_objs.get(rel, {}).get("digest")
+                        print(f"manifest drift: {rel} ({old_digest} -> {local_digest})")
 
         mode = "applied" if args.apply else "dry-run"
         print(f"Summary ({mode}): planned={total_planned}, removed={total_removed}")
+        if manifest_failed:
+            print(
+                "ERROR: failed to update catalog/manifest.json; "
+                "recover by running with --sync-manifest --apply",
+                file=sys.stderr,
+            )
+            return 1
     return 0
 
 
