@@ -30,6 +30,7 @@ from citypods.chapter_locator import (
 )
 from citypods.chapter_locator_split import (
     LOCATOR_SPLIT_VERSION,
+    PART_PROMPT_RESERVE_TOKENS,
     SplitWindow,
     agenda_overhead_tokens,
     merge_part_anchors,
@@ -38,7 +39,7 @@ from citypods.chapter_locator_split import (
     plan_split_windows,
 )
 from citypods.compute.base import InferenceJob, JobHandle, JobResult
-from citypods.compute.llm import contract_tokens, dispatch_v2_pack_routes
+from citypods.compute.llm import contract_payload, contract_tokens, dispatch_v2_pack_routes
 from citypods.compute.packet_sizing import SizeTier, size_tiers
 from citypods.compute.token_count import count_input_tokens
 
@@ -114,20 +115,21 @@ def plan_split(
     budget = part_budget(route_cap)
     windows, jobs = _build(budget)
     if part_token_tier is not None and part_token_tier.model is not None:
+        ensure_locator_contract()
+        contract = contract_payload(LOCATOR_CONTRACT)
+        floor = overhead + PART_PROMPT_RESERVE_TOKENS
         while True:
             counts = [
-                count_input_tokens(part_token_tier.model, job.inputs["messages"], LOCATOR_CONTRACT)
+                count_input_tokens(part_token_tier.model, job.inputs["messages"], contract)
                 for job in jobs
             ]
             worst = max((c for c in counts if c is not None), default=0)
             if worst <= part_token_tier.limit:
                 break
-            next_budget = min(
-                budget - 1, max(1, int(budget * part_token_tier.limit / worst * 0.98))
-            )
-            if next_budget <= 0 or next_budget >= budget:
+            if budget <= floor + 1:
                 raise ValueError("no room for a locator part under model token limit")
-            budget = next_budget
+            scaled = int(budget * part_token_tier.limit / worst * 0.98)
+            budget = min(budget - 1, max(floor + 1, scaled))
             windows, jobs = _build(budget)
     return SplitPlan(tuple(windows), jobs, budget, route_cap, input_tokens)
 
@@ -142,7 +144,8 @@ def worker_part_tier(backend: Any) -> SizeTier | None:
     counted = size_tiers(rows, counted=True)
     if counted:
         ensure_locator_contract()
-        if count_input_tokens(counted[-1].model, [{"content": "x"}], LOCATOR_CONTRACT) is not None:
+        contract = contract_payload(LOCATOR_CONTRACT)
+        if count_input_tokens(counted[-1].model, [{"content": "x"}], contract) is not None:
             return counted[-1]
     raw = size_tiers(rows)
     return raw[-1] if raw else None

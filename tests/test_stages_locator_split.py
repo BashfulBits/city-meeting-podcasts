@@ -339,9 +339,68 @@ def test_worker_part_tier_shrinks_parts_to_counted_token_limit(tmp_path, monkeyp
     assert not stats.errors
     assert len(backend.submitted_jobs) >= 2
     from citypods.chapter_locator import LOCATOR_CONTRACT
+    from citypods.compute.llm import contract_payload
 
+    contract = contract_payload(LOCATOR_CONTRACT)
     for job in backend.submitted_jobs:
         counted = token_count.count_input_tokens(
-            "minimaxai/minimax-m3.1-flash", job.inputs["messages"], LOCATOR_CONTRACT
+            "minimaxai/minimax-m3.1-flash", job.inputs["messages"], contract
         )
         assert counted is not None and counted <= 12000
+
+
+def test_plan_split_does_not_skip_usable_budget_below_overhead_floor(tmp_path, monkeypatch):
+    from citypods.chapter_artifacts import AgendaCandidate, AgendaCandidatesArtifact
+    from citypods.chapter_locator import LOCATOR_CONTRACT, build_locator_units
+    from citypods.chapter_locator_split_stage import plan_split
+    from citypods.compute import token_count
+    from citypods.compute.llm import contract_payload
+    from citypods.compute.packet_sizing import SizeTier
+
+    _shrink_bands(monkeypatch, v4_max=10, cap=50_000)
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
+    monkeypatch.setattr(token_count, "_ENCODERS", {})
+    monkeypatch.setattr(token_count, "_COUNTS", {})
+    # 1 char = 1 token (4x denser than chars/4), so initial unsplit/split parts exceed limit,
+    # and budget * limit / worst * 0.98 would undershoot overhead + PART_PROMPT_RESERVE_TOKENS.
+    monkeypatch.setattr(token_count, "_load", lambda _spec: len)
+
+    units, _ = build_locator_units(words_data=None, vtt_data=_long_vtt(200))
+    agenda = AgendaCandidatesArtifact(
+        recipe="r",
+        episode_uid="ep-floor",
+        source_hash="sh",
+        model="m",
+        prompt_version="1",
+        items=[
+            AgendaCandidate(
+                index=i,
+                kind="item",
+                title=f"Item {i}: " + "agenda detail " * 8,
+                evidence_text="ev " * 8,
+                line_start=i + 1,
+                line_end=i + 2,
+                locator_cues=["cue"],
+                display_ref=str(i),
+                status="accepted",
+            )
+            for i in range(6)
+        ],
+    )
+    tier = SizeTier(limit=15_000, daily_requests=100, model="minimaxai/minimax-m3.1-flash")
+    plan = plan_split(
+        episode_uid="ep-floor",
+        agenda=agenda,
+        transcript_hash="th",
+        units=units,
+        input_tokens=60_000,
+        max_part_tokens=5_000,
+        part_token_tier=tier,
+    )
+    contract = contract_payload(LOCATOR_CONTRACT)
+    assert len(plan.jobs) >= 2
+    for job in plan.jobs:
+        counted = token_count.count_input_tokens(
+            "minimaxai/minimax-m3.1-flash", job.inputs["messages"], contract
+        )
+        assert counted is not None and counted <= 15_000
