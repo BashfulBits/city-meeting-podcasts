@@ -92,3 +92,51 @@ def test_plan_removals_skips_when_multiple_live_hits() -> None:
         live_guids_by_uid={"uid_a": guid_2001, "uid_b": guid_2001},
     )
     assert planned == []
+
+
+def test_publish_manifest_entries_updates_cas(tmp_path) -> None:
+    import json
+
+    from citypods.statesync import MANIFEST_KEY, MANIFEST_VERSION, publish_manifest_entries
+
+    rel = "sources/abc123/episodes.json"
+    target = tmp_path / rel
+    target.parent.mkdir(parents=True)
+    target.write_text('{"episodes": {}}\n')
+
+    class _FakeCASStorage:
+        cas_capable = True
+
+        def __init__(self) -> None:
+            self.objects: dict[str, bytes] = {
+                MANIFEST_KEY: json.dumps(
+                    {
+                        "version": MANIFEST_VERSION,
+                        "generation": 4,
+                        "objects": {rel: {"size": 999, "digest": "stale"}},
+                        "tombstones": [rel],
+                    }
+                ).encode()
+            }
+
+        def get_file(self, key: str, dest) -> None:
+            raise NotImplementedError
+
+        def list_objects(self, prefix: str = ""):
+            return []
+
+        def get_bytes(self, key: str):
+            data = self.objects.get(key)
+            return (data, "etag-1") if data is not None else None
+
+        def put_cas(self, key: str, payload: bytes, content_type: str, **kwargs) -> None:
+            assert kwargs.get("if_match") == "etag-1"
+            self.objects[key] = payload
+
+    storage = _FakeCASStorage()
+    assert publish_manifest_entries(storage, tmp_path, [rel])
+    updated = json.loads(storage.objects[MANIFEST_KEY])
+    assert updated["generation"] == 5
+    assert updated["objects"][rel]["size"] == target.stat().st_size
+    assert updated["objects"][rel]["digest"] != "stale"
+    assert rel not in updated["tombstones"]

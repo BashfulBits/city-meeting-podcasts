@@ -26,6 +26,11 @@ on:
         required: false
         type: boolean
         default: false
+      sync_manifest:
+        description: "Also refresh catalog/manifest.json for any source whose B2 digest drifted"
+        required: false
+        type: boolean
+        default: false
       apply:
         description: "Actually mutate state (unchecked = dry-run)"
         required: false
@@ -114,6 +119,7 @@ jobs:
           SOURCE: ${{ inputs.source }}
           SKIP_MISMATCHED: ${{ inputs.skip_mismatched }}
           SKIP_ORPHANED_DUPS: ${{ inputs.skip_orphaned_dups }}
+          SYNC_MANIFEST: ${{ inputs.sync_manifest }}
           GIT_REF: ${{ github.ref }}
           APPLY_INPUT: ${{ inputs.apply }}
         run: |
@@ -121,6 +127,7 @@ jobs:
           if [ -n "$SOURCE" ]; then ARGS+=(--source "$SOURCE"); fi
           if [ "$SKIP_MISMATCHED" = "true" ]; then ARGS+=(--skip-mismatched); fi
           if [ "$SKIP_ORPHANED_DUPS" = "true" ]; then ARGS+=(--skip-orphaned-dups); fi
+          if [ "$SYNC_MANIFEST" = "true" ]; then ARGS+=(--sync-manifest); fi
           if [ "$APPLY_INPUT" = "true" ]; then
             if [ "$GIT_REF" != "refs/heads/main" ]; then
               echo "::error::apply can only mutate state from main"
