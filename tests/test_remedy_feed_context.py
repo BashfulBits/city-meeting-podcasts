@@ -115,7 +115,7 @@ def test_optional_messages_leave_default_schema_shape_unchanged(probe):
     "candidate,variant",
     [
         (model, variant)
-        for model in ["flashlite", "kimi", "glm_full", "glm_flash", "sol", "deepseek", "gptoss"]
+        for model in ["flashlite", "kimi", "glm_full", "glm_flash", "deepseek", "gptoss"]
         for variant in ["explicit_policy", "title_examples"]
     ],
 )

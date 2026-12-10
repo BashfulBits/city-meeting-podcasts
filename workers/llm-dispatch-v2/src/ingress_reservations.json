@@ -148,7 +148,6 @@
       "daily_write_units": 22957,
       "max_queued_jobs": 200,
       "models": [
-        "openai/gpt-6.1-sol",
         "zai/glm-5.3-flash",
         "deepseek/deepseek-v4.1-flash",
         "gemini/gemini-decision-1"
