@@ -1,0 +1,2 @@
+- **Locator split packing with tokenizer counts**: `worker_part_tier` and `plan_split` in `citypods/chapter_locator_split_stage.py` now read the Worker's counted `token_limit` tier (`size_tiers(..., counted=True)`) and shrink split windows when `count_input_tokens` exceeds the model's real-token limit, falling back to `input_estimate_limit` when uncountable.
+- **Choice & score question sizing tests**: Added unit tests in `tests/test_token_count.py` covering `choice` and `score` question token counting (`criteria` + `instructions` / JSON) across decision and Karpo models.

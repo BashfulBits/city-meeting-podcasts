@@ -304,3 +304,44 @@ def test_a_plan_whose_every_cut_is_refused_sends_nothing(tmp_path, monkeypatch):
     stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
     assert backend.submitted_jobs == []
     assert stats.defer_reasons == {"locator-over-input-cap": 1}
+
+
+def test_worker_part_tier_shrinks_parts_to_counted_token_limit(tmp_path, monkeypatch):
+    from citypods.compute import token_count
+
+    storage, ep, ctx = _setup(tmp_path, monkeypatch, cap=5000)
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
+    monkeypatch.setattr(token_count, "_ENCODERS", {})
+    monkeypatch.setattr(token_count, "_COUNTS", {})
+    # 1 char = 1 token (4x denser than chars/4), so raw budget fits 5000 while real count is ~4x.
+    monkeypatch.setattr(token_count, "_load", lambda _spec: len)
+
+    from types import SimpleNamespace
+
+    backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
+    backend.config = SimpleNamespace(dispatch_v2_url="https://worker.test")
+    backend.dispatch_v2_pack_ceiling = lambda model, purpose: {
+        "routes": [
+            {
+                "route_id": "minimax-r",
+                "model": "minimaxai/minimax-m3.1-flash",
+                "token_limit": 12000,
+                "input_estimate_limit": 5000,
+                "daily_requests": 100,
+            }
+        ]
+    }
+    backend.enqueue_batch = lambda jobs, _b=backend: (
+        _b.submitted_jobs.extend(jobs) or [_handle(i) for i, _ in enumerate(jobs)]
+    )
+    ctx.chapter_llm_backend = backend
+    stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    assert not stats.errors
+    assert len(backend.submitted_jobs) >= 2
+    from citypods.chapter_locator import LOCATOR_CONTRACT
+
+    for job in backend.submitted_jobs:
+        counted = token_count.count_input_tokens(
+            "minimaxai/minimax-m3.1-flash", job.inputs["messages"], LOCATOR_CONTRACT
+        )
+        assert counted is not None and counted <= 12000
