@@ -38,11 +38,12 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   prune:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
       B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
@@ -54,6 +55,8 @@ jobs:
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       R2_BUCKET: ${{ secrets.R2_BUCKET }}
       R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+      SWAGIT_PROXY_BASE_URL: ${{ secrets.SWAGIT_PROXY_BASE_URL }}
+      SWAGIT_PROXY_TOKEN: ${{ secrets.SWAGIT_PROXY_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -66,6 +69,45 @@ jobs:
 
       - name: Install
         run: pip install -e ".[storage]" -c constraints/prod.txt
+
+      - name: Drain active record-writing workflows
+        if: ${{ inputs.apply && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SELF_RUN_ID: ${{ github.run_id }}
+        run: |
+          WRITERS=(
+            audio.yml asr.yml tag.yml moments.yml slides.yml judge.yml
+            chapter-agenda.yml chapter-locator.yml chapter-titles.yml
+            reclaim-transcript.yml r7-diarization.yml
+            judge-audit.yml judge-audit-promote.yml
+          )
+          deadline=$(( $(date +%s) + 1200 ))
+          while :; do
+            active=()
+            for wf in "${WRITERS[@]}"; do
+              ids=$(gh run list -R "$GH_REPO" --workflow "$wf" \
+                --status in_progress --json databaseId -q '.[].databaseId' || true)
+              qids=$(gh run list -R "$GH_REPO" --workflow "$wf" \
+                --status queued --json databaseId -q '.[].databaseId' || true)
+              for id in $ids $qids; do
+                if [ -n "$id" ] && [ "$id" != "$SELF_RUN_ID" ]; then
+                  active+=("${wf}:${id}")
+                fi
+              done
+            done
+            if [ "${#active[@]}" -eq 0 ]; then
+              echo "No active record-writing workflows."
+              break
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::Timed out waiting for active record writers: ${active[*]}"
+              exit 1
+            fi
+            echo "Waiting for active record writers: ${active[*]}"
+            sleep 30
+          done
 
       - name: Prune duplicate UIDs
         env:

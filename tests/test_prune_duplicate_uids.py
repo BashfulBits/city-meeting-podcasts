@@ -46,7 +46,7 @@ def test_plan_removals_mismatched_duplicate() -> None:
         "solo_bad": _granicus_rec("solo_bad", 9999, built_clip_id=9998),
     }
     assert has_duplicate_candidates(records)
-    planned = plan_removals(records, live_uids=set(), include_orphaned_dups=False)
+    planned = plan_removals(records, live_guids_by_uid={}, include_orphaned_dups=False)
     assert [p.uid for p in planned] == ["stale1"]
     assert planned[0].reason == "mismatched-duplicate"
     assert planned[0].kept_uids == ("good1",)
@@ -63,10 +63,22 @@ def test_plan_removals_orphaned_duplicate_guid() -> None:
         "sup_a": _granicus_rec("sup_a", 1003, suppressed=True),
         "sup_b": _granicus_rec("sup_b", 1003),
     }
-    planned = plan_removals(records, live_uids={"live_uid"})
+    guid_1001 = records["live_uid"]["provider_guid"]
+    planned = plan_removals(records, live_guids_by_uid={"live_uid": guid_1001})
     assert [p.uid for p in planned] == ["old_uid"]
     assert planned[0].reason == "orphaned-duplicate-guid"
     assert planned[0].kept_uids == ("live_uid",)
+
+
+def test_plan_removals_requires_matching_recording_identity() -> None:
+    records = {
+        "uid_a": _granicus_rec("uid_a", 1001),
+        "uid_b": _granicus_rec("uid_b", 1001),
+    }
+    # A different recording H happens to compute uid_a while clip 1001 is absent from live.
+    other_guid = "https://fortworthgov.granicus.com/DownloadFile.php?view_id=10&clip_id=9999"
+    planned = plan_removals(records, live_guids_by_uid={"uid_a": other_guid})
+    assert planned == []
 
 
 def test_plan_removals_skips_when_multiple_live_hits() -> None:
@@ -74,5 +86,9 @@ def test_plan_removals_skips_when_multiple_live_hits() -> None:
         "uid_a": _granicus_rec("uid_a", 2001),
         "uid_b": _granicus_rec("uid_b", 2001),
     }
-    planned = plan_removals(records, live_uids={"uid_a", "uid_b"})
+    guid_2001 = records["uid_a"]["provider_guid"]
+    planned = plan_removals(
+        records,
+        live_guids_by_uid={"uid_a": guid_2001, "uid_b": guid_2001},
+    )
     assert planned == []

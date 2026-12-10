@@ -26,6 +26,7 @@ import argparse
 import collections
 import sys
 import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,7 +82,7 @@ def has_duplicate_candidates(records: dict) -> bool:
 
 def plan_removals(
     records: dict,
-    live_uids: set[str] | None,
+    live_guids_by_uid: Mapping[str, str] | None,
     *,
     include_mismatched: bool = True,
     include_orphaned_dups: bool = True,
@@ -115,7 +116,7 @@ def plan_removals(
                 body=str(rec.get("body") or ""),
             )
 
-    if include_orphaned_dups and live_uids is not None:
+    if include_orphaned_dups and live_guids_by_uid is not None:
         by_guid: dict[str, list[tuple[str, dict]]] = collections.defaultdict(list)
         for uid, rec in records.items():
             if not isinstance(rec, dict) or uid in removals:
@@ -126,10 +127,10 @@ def plan_removals(
             if guid:
                 by_guid[guid].append((uid, rec))
 
-        for _guid, items in sorted(by_guid.items()):
+        for guid, items in sorted(by_guid.items()):
             if len(items) < 2:
                 continue
-            live_hits = [uid for uid, _ in items if uid in live_uids]
+            live_hits = [uid for uid, _ in items if live_guids_by_uid.get(uid) == guid]
             if len(live_hits) != 1:
                 continue
             kept = (live_hits[0],)
@@ -147,11 +148,11 @@ def plan_removals(
     return [removals[uid] for uid in sorted(removals)]
 
 
-def _live_uids_for_city(city, persisted: dict) -> set[str]:
+def _live_uids_for_city(city, persisted: dict) -> dict[str, str]:
     episodes = get_provider(city.provider).fetch_episodes(city.source)
     assign_uids(city, episodes)
     pin_persisted_uids(city, episodes, persisted)
-    return {ep.uid for ep in episodes if ep.uid}
+    return {ep.uid: ep.guid for ep in episodes if ep.uid and ep.guid}
 
 
 def main(argv: list[str] | None = None) -> int:
