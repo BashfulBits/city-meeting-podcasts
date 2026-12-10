@@ -197,11 +197,17 @@ def count_typed_tokens(model: str, request: Mapping[str, Any]) -> int | None:
     if any(count is None for count in counts):
         return None
     state_tokens, *question_tokens = counts
+    default_per_q = int(rule["per_question"])
+    by_type = rule.get("per_question_by_type") or {}
+    question_overhead = sum(
+        int(by_type.get(q.get("type"), default_per_q)) if isinstance(q, Mapping) else default_per_q
+        for q in questions.values()
+    )
     return (
         state_tokens
         + int(rule["question_passes"]) * sum(question_tokens)
         + int(rule["base"])
-        + int(rule["per_question"]) * len(questions)
+        + question_overhead
     )
 
 
