@@ -176,8 +176,9 @@ def freeze(args) -> int:
             question = spec.question(row["question_id"])
             subject = _subject(row)
             evidence = spec.evidence(subject, spec.first_tier, texts[uid])
-            if evidence is None:
+            if evidence is None or row["key"] in known:
                 continue
+            known.add(row["key"])
             kept += 1
             added.append(
                 {
@@ -212,7 +213,9 @@ def _subject(row: Mapping[str, Any]):
 
 def packets(cohort: Sequence[Mapping[str, Any]]):
     """(model, backend, packet) per judge, deterministic for a given cohort batch."""
-    from citypods.judging.backends import Item, Packet, anchor_backend_class
+    from dataclasses import replace
+
+    from citypods.judging.backends import Item, anchor_backend_class
     from citypods.judging.packing import pack
     from citypods.judging.runner import _sibling_backend
     from citypods.judging.tasks import Evidence, task
@@ -241,7 +244,11 @@ def packets(cohort: Sequence[Mapping[str, Any]]):
             ]
             result = pack(usable, backend, purpose=f"judge:{role}", role=role, judge_model=model)
             for packet in result.packets:
-                assert isinstance(packet, Packet)
+                # Karpo rejects a repeated question. Drop repeats inside the packet only, so
+                # packets without any keep the recipe they were first submitted under.
+                unique = tuple({item.qid: item for item in packet.items}.values())
+                if model.startswith("karpo-") and len(unique) < len(packet.items):
+                    packet = replace(packet, items=unique)
                 yield model, backend, packet
 
 
