@@ -374,6 +374,10 @@ class LLMBackendError(RuntimeError):
     """A safe, provider-agnostic adapter error (provider response bodies are not exposed)."""
 
 
+class LLMRetryBlockedError(LLMBackendError):
+    """This recipe's terminal-failure marker refuses another submission; nothing was sent."""
+
+
 class LLMDispatchRejectedError(LLMBackendError):
     """The ingress Worker refused one job for a reason that record itself cannot change.
 
@@ -1739,7 +1743,7 @@ class LiteLLMBackend(Backend):
         if not terminal_failure_retry_allowed(
             self.storage, job.recipe_hash, recovery_context=self._structural_recovery_context(job)
         ):
-            raise LLMBackendError(
+            raise LLMRetryBlockedError(
                 "LLM terminal retry limit or structural recovery gate blocks this recipe; "
                 "change the input/recipe, clear its failure marker after investigating, "
                 "or wait for an eligible route generation"

@@ -192,4 +192,5 @@ bridge-token-only `POST /v2/decision-batches:inspect` with `{"schema_version": 1
 (`live` or `canary`) and terminal reason, lists the oldest open rows, and returns the stored
 counters and claim. A live claim only takes `live`-mode queued jobs. The call scans the jobs
 table once, so run it by hand, not on a schedule. Judge summaries count failed submissions as
-`errored_submit:<model>:<reason>`.
+`errored_submit:<model>:<reason>`. A shadow packet blocked by its
+terminal-failure marker is skipped and counted as `shadow_blocked:<model>`.

@@ -3352,6 +3352,29 @@ def test_shadow_anchor_asks_only_first_tier_supported_and_stays_out_of_the_lane(
     assert again.counts["items_submitted"] == 0
 
 
+def test_a_blocked_shadow_packet_does_not_hold_the_slot(monkeypatch):
+    from citypods.compute.llm import LLMRetryBlockedError
+    from citypods.judging.backends import KarpoBackend
+
+    monkeypatch.setattr(KarpoBackend, "max_items", 1)  # one packet per tag
+    dispatch = FakeDispatch()
+    refused: list[str] = []
+    submit = dispatch.submit
+
+    def blocking(packet, job):
+        if packet.judge_model == "karpo-9b-fp8" and not refused:
+            refused.append(packet.recipe_hash)
+            raise LLMRetryBlockedError("LLM terminal retry limit blocks this recipe")
+        return submit(packet, job)
+
+    dispatch.submit = blocking
+    result = runner.run([_episode()], _ctx(dispatch, shadow_anchors={"karpo-9b-fp8": 1}))
+    sent = [p for p, _ in dispatch.submitted.values() if p.judge_model == "karpo-9b-fp8"]
+    assert refused and len(sent) == 1 and sent[0].recipe_hash != refused[0]
+    assert result.counts["shadow_blocked:karpo-9b-fp8"] == 1
+    assert result.counts["errored"] == 0
+
+
 def test_shadow_anchor_is_off_by_default_and_capped_per_run():
     dispatch = FakeDispatch()
     runner.run([_episode()], _ctx(dispatch))
