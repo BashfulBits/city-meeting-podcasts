@@ -84,6 +84,19 @@ export function hardInputCeilingLimit(route, { tolerant = false } = {}) {
   return Math.min(Math.floor(ceiling * (1 + slack)), quotaCeiling);
 }
 
+/**
+ * The largest single input, in the provider's tokens, a Gemini route will be sent against its
+ * per-minute input quota: the quota (`tpm`), or the largest input the route has actually accepted
+ * when that is larger (Gemini 3.5 Flash Lite served ~289k against a 250k `tpm`). Like the
+ * configured ceiling, the quota gives way to served evidence; a later size refusal sets
+ * `input_rejected_min`, which `learnedCeilings` weighs against it. Infinity for any other route.
+ */
+export function minuteQuotaInputLimit(route, now = Date.now()) {
+  const tpm = Number(route?.tpm);
+  if (route?.provider !== "gemini" || !(tpm > 0)) return Number.POSITIVE_INFINITY;
+  return Math.max(tpm, learnedCeilings(route, now).acceptedMax);
+}
+
 /** How long a learned accepted/rejected input size is trusted before the route is re-tested. */
 export const LEARNED_CEILING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -106,6 +119,18 @@ export function learnedCeilings(route, now = Date.now(), ttlMs = LEARNED_CEILING
     else acceptedMax = 0;
   }
   return { acceptedMax, rejectedMin };
+}
+
+/**
+ * The active per-request raw-estimate prompt cap (`prompt_cap_estimate`, e.g. OrcaRouter's
+ * `err_free_prompt_cap`), or 0 when unset or older than `ttlMs`.
+ */
+export function effectivePromptCap(route, now = Date.now(), ttlMs = LEARNED_CEILING_TTL_MS) {
+  const cap = Number(route?.prompt_cap_estimate) || 0;
+  if (cap <= 0) return 0;
+  const at = Number(route?.prompt_cap_at) || 0;
+  if (now - at > ttlMs) return 0;
+  return cap;
 }
 
 /**

@@ -42,6 +42,7 @@ from citypods.compute.base import InferenceJob
 from citypods.compute.interactive import interactive_policy, submit_and_wait
 from citypods.compute.llm import LiteLLMBackend, LLMBackendConfig, LLMStructuredOutputError
 from citypods.compute.llm_policy import estimate_tokens
+from citypods.compute.oversize_report import record_oversize
 from citypods.compute.structured import register_response_model
 from citypods.feed_yaml_edit import add_body_any, add_body_include, assert_only_addition
 from citypods.models import City, Episode
@@ -1118,7 +1119,17 @@ def classify_unexpected_bodies(
     """
     register_response_model(DECISION_CONTRACT, BodyDecisions)
     compact = _compact_evidence(evidence)
-    if estimate_tokens([{"content": json.dumps(compact)}]) > EVIDENCE_TOKEN_BUDGET:
+    compact_tokens = estimate_tokens([{"content": json.dumps(compact)}])
+    if compact_tokens > EVIDENCE_TOKEN_BUDGET:
+        record_oversize(
+            lane="remedy",
+            reason="single_finding_over_evidence_budget",
+            uid=str(
+                evidence.get("source_key") or (evidence.get("city") or {}).get("slug") or "unknown"
+            ),
+            input_tokens=compact_tokens,
+            limit=EVIDENCE_TOKEN_BUDGET,
+        )
         raise RemedyEvidenceError("single finding exceeds the compact evidence budget")
     deadline = min(
         deadline_at or datetime.max.replace(tzinfo=UTC),

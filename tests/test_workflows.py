@@ -1293,7 +1293,7 @@ def test_chapter_workflows_wire_graceful_yield(workflow, job_name):
     """Chapter producers also use the bounded StopSignal path, so they need Actions API access
     to yield when a newer run is queued instead of waiting for the full wall-clock window."""
     wf, job = _job(workflow, job_name)
-    assert wf["permissions"] == {"contents": "read", "actions": "read"}
+    assert wf["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
     step = next(s for s in job["steps"] if "enrich --lane" in str(s.get("run", "")))
     assert step["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
 
@@ -1317,7 +1317,7 @@ def test_moments_workflow_is_bounded_and_uses_v2_dispatch():
     # One regular two-hourly fallback slot (review/58 section 12.1), not nine irregular crons.
     assert [item["cron"] for item in _on(wf)["schedule"]] == ["28 1-23/2 * * *"]
     assert _on(wf)["repository_dispatch"] == {"types": ["moments"]}
-    assert wf["permissions"] == {"contents": "read", "actions": "read"}
+    assert wf["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
     assert wf["concurrency"] == {
         "group": "r7-speaker-evaluation-state",
         "cancel-in-progress": False,
@@ -2135,7 +2135,7 @@ def test_producer_workflow_accepts_the_worker_dispatch_and_keeps_its_schedule(en
         "group": _PRODUCER_CONCURRENCY[entry["workflow"]],
         "cancel-in-progress": False,
     }
-    assert wf["permissions"] == {"contents": "read", "actions": "read"}
+    assert wf["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
 
 
 @pytest.mark.parametrize("entry", _PRODUCER_TRIGGERS, ids=lambda e: e["workflow"])

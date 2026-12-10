@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from citypods.chapter_locator_split import LOCATOR_SPLIT_ENV
 from citypods.compute.base import JobHandle, JobResult
 from citypods.stages import ChapterBoundaryLocatorStage
@@ -233,3 +235,72 @@ def test_provider_chapter_exclusion_cancels_queued_split_parts(tmp_path, monkeyp
     from citypods.compute.llm_deferred import look_up_deferred
 
     assert look_up_deferred(storage, "part0") is None
+
+
+def test_a_packet_the_worker_failed_as_too_large_is_replanned_as_parts(tmp_path, monkeypatch):
+    # Under every catalog cap, but no remaining route would take it (a larger one was retired).
+    storage, ep, ctx = _setup(tmp_path, monkeypatch, cap=100_000)
+    original: list[str] = []
+
+    def only_the_whole_packet(_storage, recipe):
+        original.extend([] if original else [recipe])
+        return recipe == original[0]
+
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.structurally_unadmissible", only_the_whole_packet
+    )
+    backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
+    backend.enqueue_batch = lambda jobs, _b=backend: (
+        _b.submitted_jobs.extend(jobs) or [_handle(i) for i, _ in enumerate(jobs)]
+    )
+    ctx.chapter_llm_backend = backend
+    ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    assert len(backend.submitted_jobs) >= 2
+    assert ep.generated_agenda_candidates["locator_split"]["parts"] == len(backend.submitted_jobs)
+
+
+def test_a_refused_split_part_is_cut_smaller_instead_of_rebuilt(tmp_path, monkeypatch):
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    refused: set[str] = set()
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.structurally_unadmissible",
+        lambda _storage, recipe: recipe in refused,
+    )
+
+    def run():
+        backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
+        backend.enqueue_batch = lambda jobs, _b=backend: (
+            _b.submitted_jobs.extend(jobs) or [_handle(i) for i, _ in enumerate(jobs)]
+        )
+        ctx.chapter_llm_backend = backend
+        ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+        return [job.recipe_hash for job in backend.submitted_jobs]
+
+    first = run()
+    refused.add(first[0])
+    second = run()
+    assert len(second) > len(first) and not refused & set(second)
+
+
+def test_a_held_over_cap_packet_is_recorded_for_a_warning_issue(tmp_path, monkeypatch):
+    storage, ep, ctx = _setup(tmp_path, monkeypatch, enabled=False)
+    path = tmp_path / "oversize.jsonl"
+    monkeypatch.setenv("CITYPODS_OVERSIZE_REPORT", str(path))
+    ctx.chapter_llm_backend = FakeBackend(_handle(0))
+    ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    [event] = [json.loads(line) for line in path.read_text().splitlines()]
+    assert event["lane"] == "chapter-locator" and event["uid"]
+    assert event["input_tokens"] > event["limit"]
+
+
+def test_a_plan_whose_every_cut_is_refused_sends_nothing(tmp_path, monkeypatch):
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.structurally_unadmissible", lambda _storage, _recipe: True
+    )
+    backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
+    backend.enqueue_batch = lambda jobs, _b=backend: _b.submitted_jobs.extend(jobs) or []
+    ctx.chapter_llm_backend = backend
+    stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    assert backend.submitted_jobs == []
+    assert stats.defer_reasons == {"locator-over-input-cap": 1}

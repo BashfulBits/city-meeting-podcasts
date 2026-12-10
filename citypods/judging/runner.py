@@ -32,6 +32,7 @@ from citypods.compute.llm import LLMRetryBlockedError
 from citypods.compute.llm_lanes import LaneConfig
 from citypods.compute.llm_policy import ROUTE_CANDIDATES, canonical_model
 from citypods.compute.llm_submission_telemetry import record as record_submission_telemetry
+from citypods.compute.oversize_report import record_oversize
 from citypods.judging import ledger
 from citypods.judging.adjudication import (
     adjudication_unbuildable_key,
@@ -1535,6 +1536,15 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
         backend = _backend_for(role, model, ctx)
         result = pack(judge_units, backend, purpose=purpose, role=role, judge_model=model)
         stats.counts["payload_too_large"] += result.payload_too_large
+        for qid, size in result.oversize:
+            record_oversize(
+                lane=purpose,
+                reason="item_over_packet_limit",
+                uid=qid,
+                input_tokens=size,
+                limit=backend.max_total_tokens,
+                judge_model=model,
+            )
         if result.units_split:
             stats.counts["units_split"] += result.units_split
         for packet in result.packets:

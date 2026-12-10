@@ -101,6 +101,7 @@ from citypods.chapters import (
 from citypods.compute import DispatchCoordinator, InferenceJob
 from citypods.compute.llm_work import LLMWorkTracker
 from citypods.compute.local import LocalBackend
+from citypods.compute.oversize_report import record_oversize
 from citypods.diarize import (
     DEFAULT_DIARIZE_MODEL,
     DEFAULT_EMBEDDING_MODEL,
@@ -3223,6 +3224,16 @@ class TagsStage(LLMProducerStage):
                                 else "queued"
                             )
                             completed_llm_recipe = None
+                            if resolved_model == "payload-too-large":
+                                record_oversize(
+                                    lane=TAGGER_PURPOSE,
+                                    reason="chapter_cannot_be_split_further",
+                                    uid=str(ep.uid or ep.guid),
+                                    input_tokens=tag_call_metadata.get("input_tokens_estimate"),
+                                    limit=tag_call_metadata.get("route_input_context_limit"),
+                                    city=city.slug,
+                                    recipe_hash=llm_recipe,
+                                )
                             stats.defer(
                                 "tag-llm-oversized"
                                 if resolved_model == "payload-too-large"
@@ -11153,6 +11164,7 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
     def process(
         self, provider, city: City, episodes: list[Episode], ctx: StageContext
     ) -> StageStats:
+        from citypods import chapter_locator
         from citypods.chapter_artifacts import AgendaCandidatesArtifact, artifact_key
         from citypods.chapter_jobs import (
             LOCATOR_MODELS,
@@ -11170,7 +11182,12 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
         from citypods.chapter_locator_split import locator_split_enabled
         from citypods.compute.base import JobHandle, JobResult
         from citypods.compute.llm import dispatch_job_batch
-        from citypods.compute.llm_deferred import discard_completed_result, look_up_deferred
+        from citypods.compute.llm_deferred import (
+            discard_completed_result,
+            look_up_deferred,
+            structurally_unadmissible,
+        )
+        from citypods.compute.llm_policy import estimate_tokens
 
         stats = StageStats(self.name)
         self.census(city, episodes, ctx)
@@ -11387,6 +11404,15 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
                         "locator-over-input-cap",
                         sample=f"{uid}: {exc.input_tokens} estimated tokens",
                     )
+                    record_oversize(
+                        lane="chapter-locator",
+                        reason="over_input_cap",
+                        uid=uid,
+                        input_tokens=exc.input_tokens,
+                        limit=exc.cap,
+                        city=city.slug,
+                        transcript_hash=transcript_hash,
+                    )
                     continue
             except Exception as exc:  # noqa: BLE001 -- one locator failure must not abort the
                 # build pass for every other episode
@@ -11397,6 +11423,38 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
             # Episode metadata can lag the deferred registry. Check the current recipe before
             # reserving a slot: consuming a cached result or replaying an existing handle must
             # not displace new work, even when this run has already exhausted its producer cap.
+            try:
+                refused = locator_split_enabled() and structurally_unadmissible(
+                    ctx.storage, job.recipe_hash
+                )
+            except Exception as exc:  # noqa: BLE001 -- an unreadable marker defers this episode
+                if work is not None:
+                    work.defer("errored")
+                stats.errors.append(f"{uid}: chapter locator: reading failure marker: {exc}")
+                continue
+            if refused:
+                # The Worker failed this packet as too large for every route that is left (a
+                # larger one was retired or refused it): re-plan it as smaller parts.
+                oversize = LocatorInputOverCapError(
+                    estimate_tokens(job.inputs["messages"]),
+                    chapter_locator.LOCATOR_OVERFLOW_MAX_INPUT_TOKENS,
+                )
+                split_prepared = _drive_locator_split(
+                    ctx,
+                    stats,
+                    ep,
+                    uid,
+                    work,
+                    agenda,
+                    transcript_hash,
+                    units,
+                    raw_agenda,
+                    oversize,
+                    shrink=True,
+                )
+                if split_prepared is None:
+                    continue
+                job, raw_agenda = split_prepared
             cached = look_up_deferred(ctx.storage, job.recipe_hash)
             is_new_dispatch = not (
                 isinstance(cached, JobResult)
@@ -11615,7 +11673,7 @@ class ChapterBoundaryLocatorStage(LLMProducerStage):
 
 
 def _drive_locator_split(
-    ctx, stats, ep, uid, work, agenda, transcript_hash, units, raw_agenda, exc
+    ctx, stats, ep, uid, work, agenda, transcript_hash, units, raw_agenda, exc, *, shrink=False
 ):
     """Run one over-cap episode through the split path (GH#2651; switch on only).
 
@@ -11629,9 +11687,15 @@ def _drive_locator_split(
         merge_split_parts,
         merged_result_job,
         plan_split,
+        worker_part_cap,
     )
-    from citypods.compute.llm_deferred import discard_completed_result
+    from citypods.compute.llm_deferred import discard_completed_result, structurally_unadmissible
 
+    max_part = worker_part_cap(_chapter_llm_backend(ctx))
+    if shrink:
+        # The refused packet may be under every stated limit; force it into at least two parts.
+        smaller = int(exc.input_tokens * 0.7)
+        max_part = smaller if max_part is None else min(max_part, smaller)
     try:
         plan = plan_split(
             episode_uid=uid,
@@ -11639,11 +11703,30 @@ def _drive_locator_split(
             transcript_hash=transcript_hash,
             units=units,
             input_tokens=exc.input_tokens,
+            max_part_tokens=max_part,
         )
+        # A part the Worker has since failed as too large would be rebuilt unchanged: cut smaller
+        # until no planned part carries that record (the budget is part of each part's recipe).
+        # Ends when no part is refused, or plan_split can cut no smaller (ValueError below), so a
+        # refused plan is never dispatched.
+        while any(structurally_unadmissible(ctx.storage, j.recipe_hash) for j in plan.jobs):
+            plan = plan_split(
+                episode_uid=uid,
+                agenda=agenda,
+                transcript_hash=transcript_hash,
+                units=units,
+                input_tokens=exc.input_tokens,
+                max_part_tokens=int(plan.part_budget * 0.7),
+            )
     except ValueError as plan_error:
         if work is not None:
             work.defer("policy_held")
         stats.defer("locator-over-input-cap", sample=f"{uid}: split not possible: {plan_error}")
+        return None
+    except Exception as exc:  # noqa: BLE001 -- an unreadable marker defers this episode
+        if work is not None:
+            work.defer("errored")
+        stats.errors.append(f"{uid}: chapter locator split: planning: {exc}")
         return None
     outcome = dispatch_split_parts(ctx, plan, work=work, backend=_chapter_llm_backend(ctx))
     metadata = plan.metadata()

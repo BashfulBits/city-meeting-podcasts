@@ -85,6 +85,7 @@ from citypods.compute.llm_submission_telemetry import (
 from citypods.compute.llm_submission_telemetry import (
     record as record_submission_telemetry,
 )
+from citypods.compute.oversize_report import record_oversize
 from citypods.compute.structured import ResponseModel, parse_structured_json, response_model
 from citypods.compute.structured_shaping import messages_with_schema, shape_for_route
 from citypods.storage.s3 import b2_from_env
@@ -1457,6 +1458,13 @@ class LiteLLMBackend(Backend):
             return
         input_tokens = estimate_tokens(messages)
         if input_tokens > route.input_context_limit:
+            record_oversize(
+                lane="direct-call",
+                reason="over_route_context",
+                input_tokens=input_tokens,
+                limit=route.input_context_limit,
+                route_id=route.route_id,
+            )
             raise LLMBackendError(
                 "LLM input exceeds route context limit "
                 f"({input_tokens}>{route.input_context_limit})"
@@ -1740,9 +1748,14 @@ class LiteLLMBackend(Backend):
         existing = look_up_deferred(self.storage, job.recipe_hash)
         if existing is not None:
             return existing
+        marker: dict[str, Any] = {}
         if not terminal_failure_retry_allowed(
-            self.storage, job.recipe_hash, recovery_context=self._structural_recovery_context(job)
+            self.storage,
+            job.recipe_hash,
+            recovery_context=self._structural_recovery_context(job),
+            marker_snapshot=marker,
         ):
+            _report_unadmissible_block(job, marker)
             raise LLMRetryBlockedError(
                 "LLM terminal retry limit or structural recovery gate blocks this recipe; "
                 "change the input/recipe, clear its failure marker after investigating, "
@@ -1769,7 +1782,7 @@ class LiteLLMBackend(Backend):
         )
         input_estimate = estimate_tokens(payload.get("messages", messages))
         if payload.get("structured_output"):
-            input_estimate += math.ceil(len(json.dumps(payload["structured_output"])) / 4)
+            input_estimate += structured_output_tokens(payload["structured_output"])
         return structural_recovery_context(
             policy,
             input_estimate=input_estimate,
@@ -2364,6 +2377,7 @@ class LiteLLMBackend(Backend):
                     recovery_context=context,
                     marker_snapshot=marker,
                 ):
+                    _report_unadmissible_block(job, marker)
                     out[i] = LLMBackendError(
                         "LLM recipe awaits structural recovery or retry review"
                     )
@@ -2532,7 +2546,7 @@ class LiteLLMBackend(Backend):
             messages = _messages(job)
             in_tokens = estimate_tokens(payload.get("messages", messages))
             if payload.get("structured_output"):
-                in_tokens += math.ceil(len(json.dumps(payload["structured_output"])) / 4)
+                in_tokens += structured_output_tokens(payload["structured_output"])
             out_tokens = self._output_token_budget(job)
             priority = policy.priority if policy else 1
 
@@ -3646,9 +3660,7 @@ class LiteLLMBackend(Backend):
         request_digest = hashlib.sha256(canonical_payload.encode("utf-8")).hexdigest()
         input_token_estimate = estimate_tokens(corrected_messages)
         if corrected_payload.get("structured_output"):
-            input_token_estimate += math.ceil(
-                len(json.dumps(corrected_payload["structured_output"])) / 4
-            )
+            input_token_estimate += structured_output_tokens(corrected_payload["structured_output"])
 
         try:
             storage.put_cas(
@@ -3749,6 +3761,9 @@ class BatchingDispatchBackend:
     def queued_count(self) -> int:
         with self._lock:
             return len(self._queued)
+
+    def dispatch_v2_pack_ceiling(self, model: str, prompt_family: str) -> Mapping[str, Any]:
+        return self._backend.dispatch_v2_pack_ceiling(model, prompt_family)
 
     def _can_batch(self, job: InferenceJob) -> bool:
         policy = job.inputs.get("llm_policy") if isinstance(job.inputs, Mapping) else None
@@ -4243,6 +4258,76 @@ def dispatch_v2_pack_ceilings(
         if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
             ceilings[model] = int(value)
     return ceilings
+
+
+def _report_unadmissible_block(job: InferenceJob, marker: Mapping[str, Any]) -> None:
+    """Record a recipe the Worker refused as too large for every route and that is still blocked.
+
+    The tagger is left out: it re-plans such a recipe smaller and reports only what it cannot."""
+    if marker.get("terminal_reason") != "unadmissible":
+        return
+    policy = job.inputs.get("llm_policy")
+    purpose = str(getattr(policy, "purpose", "") or job.task)
+    if purpose.startswith("topic-tags"):
+        return
+    models = tuple(getattr(policy, "allowed_models", ()) or ())
+    limits = {
+        route.route_id: route.hard_input_ceiling or route.input_context_limit
+        for model in models
+        for route in ROUTE_CANDIDATES.get(canonical_model(model), ())
+    }
+    messages = job.inputs.get("messages")
+    identity = getattr(job.inputs.get("_llm_work"), "identity", None)
+    record_oversize(
+        lane=purpose,
+        reason="refused_by_worker",
+        uid=None if identity is None else str(identity),
+        input_tokens=estimate_tokens(messages) if messages else None,
+        limit=max(limits.values(), default=None),
+        recipe_hash=job.recipe_hash,
+        route_limits=limits,
+    )
+
+
+def structured_output_tokens(structured_output: Mapping[str, Any]) -> int:
+    """What a structured output contract adds to a job's ``input_token_estimate``."""
+    return math.ceil(len(json.dumps(structured_output)) / 4)
+
+
+def contract_tokens(name: str) -> int:
+    """``structured_output_tokens`` for a registered contract, for producers sizing packets."""
+    model = response_model(name)
+    return structured_output_tokens({"name": model.__name__, "schema": model.model_json_schema()})
+
+
+def dispatch_v2_pack_routes(
+    models: Sequence[str], prompt_family: str, *, backend: Any = None
+) -> list[Mapping[str, Any]]:
+    """The packing-preflight route rows of every model, for ``packet_sizing.size_tiers``.
+
+    Empty when no Worker is configured; a model whose read fails is left out."""
+    client = backend if hasattr(backend, "dispatch_v2_pack_ceiling") else None
+    if client is None:
+        try:
+            client = LiteLLMBackend(LLMBackendConfig.from_env())
+        except ValueError:
+            return []
+    if not client.config.dispatch_v2_url:
+        return []
+    rows: list[Mapping[str, Any]] = []
+    for model in models:
+        try:
+            data = client.dispatch_v2_pack_ceiling(model, prompt_family)
+        except LLMBackendError as exc:
+            print(
+                f"llm packing ceiling lookup for {model} failed ({exc}); using the default",
+                flush=True,
+            )
+            continue
+        routes = data.get("routes")
+        if isinstance(routes, list):
+            rows.extend(route for route in routes if isinstance(route, Mapping))
+    return rows
 
 
 def dispatch_v2_model_headroom(models: Sequence[str], *, backend: Any = None) -> dict[str, float]:

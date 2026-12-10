@@ -522,6 +522,18 @@ test("telemetry shards stay under their cap by evicting old days, never today's 
   assert.equal(shardFor("route-a"), shardFor("route-a"));
 });
 
+test("a packed route written before prompt_cap_at existed parses with the default", () => {
+  const { prompt_cap_at: _absent, ...legacy } = { route_id: "r", ...ROUTE_DEFAULTS };
+  const routes = parsePackedRoutes(JSON.stringify({ r: legacy }));
+  assert.equal(routes.r.prompt_cap_at, 0);
+  assert.throws(
+    () => parsePackedRoutes(JSON.stringify({ r: { ...legacy, prompt_cap_at: "x" } })),
+    /invalid packed route/
+  );
+  const { tpd_used: _other, ...missingOther } = { route_id: "r", ...ROUTE_DEFAULTS };
+  assert.throws(() => parsePackedRoutes(JSON.stringify({ r: missingOther })), /invalid packed route/);
+});
+
 test("packed parsers reject malformed rows instead of repairing them", () => {
   assert.throws(() => parsePackedRoutes('{"a":{"route_id":"b"}}'), /invalid packed route/);
   assert.throws(() => parsePackedRoutes("[]"), /invalid packed routes/);

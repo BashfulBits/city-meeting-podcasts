@@ -20,6 +20,8 @@ on:
 permissions:
   contents: read
   actions: read
+  # One warning issue per LLM request too large to submit.
+  issues: write
 
 concurrency:
   group: llm-topic-tags
@@ -98,6 +100,14 @@ jobs:
           GRANICUS_PROXY_BASE_URL: ${{ secrets.GRANICUS_PROXY_BASE_URL }}
           GRANICUS_PROXY_TOKEN: ${{ secrets.GRANICUS_PROXY_TOKEN }}
         run: python -m citypods.cli enrich --lane tag
+
+      - name: Report requests too large to submit
+        if: always() && steps.schedule_guard.outputs.skip != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python scripts/oversize_issue.py
 
       - name: Summarize LLM submission telemetry
         if: always() && steps.schedule_guard.outputs.skip != 'true'

@@ -1262,6 +1262,14 @@ their `schedule:` as the fallback: a schedule-triggered run first runs
 `repository_dispatch` or `workflow_dispatch` run of the same workflow on the same branch succeeded
 and started within 45 min (sweep), 90 min (agenda, locator, judge) or 180 min (tag); schedule runs
 never count (a skipped run also ends green), and any API error runs the job normally.
+Variable-size producers read the same preflight (`GET /v2/calibration?model=`, per route: input
+limit and daily request allowance). The chapter tagger mixes batch sizes across size tiers in
+proportion to daily calls (`citypods/compute/packet_sizing.py`; routes under a third of the largest
+limit are not packed down to), and the locator split caps parts at the overflow model's live limit
+and re-splits a packet the Worker failed `unadmissible` (behind `CITYPODS_LOCATOR_SPLIT`). The claim
+ranks routes of the same cost and tier smallest size class first (classes about 1.5x apart), then by
+remaining capacity, so larger routes' calls stay free for the packets only they can take. A retired
+route lowers the tiers on the next run; queued jobs no remaining route fits fail `unadmissible`.
 Chat judge packing sizes the complete serialized messages and structured contract in the same
 raw units as enqueue. Google Gemma packing preflight also returns a separate model/prompt-family
 feedback target: Google successes and same-generation NVIDIA recoveries form a bounded 128-packet
