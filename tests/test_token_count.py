@@ -89,10 +89,10 @@ def test_choice_and_score_questions_count_criteria_and_instructions(counting):
         "Answer each question using only the evidence given in that question's instructions."
     )
     q_json_len = len(json.dumps(request["questions"], ensure_ascii=False))
-    # gemini/gemini-decision-1: questions: json, passes=1, base=36, choice=20, score=38
+    # gemini/gemini-decision-1: questions: json, passes=1, base=36 (+7 score), choice=20, score=27
     assert (
         token_count.count_typed_tokens("gemini/gemini-decision-1", request)
-        == len(empty_state) + q_json_len + 36 + 20 + 38
+        == len(empty_state) + q_json_len + 36 + 7 + 20 + 27
     )
     # perplexity/pplx-decider-v1.3: questions: json, passes=1, base=60, per_question=2
     assert (
