@@ -42,9 +42,7 @@ def test_every_chat_model_a_lane_uses_has_a_tokenizer():
         for lane in lanes.values()
         for model in (*(lane.get("models") or ()), *(lane.get("backup_models") or ()))
     }
-    # Unavailable since 2026-12-09 and being removed from the lanes (#3081), so not counted.
-    retired = {"openai/gpt-6.1-sol"}
-    assert not (used - typed - retired - set(token_count._specs()))
+    assert not (used - typed - set(token_count._specs()))
 
 
 def test_a_typed_request_counts_state_and_questions_by_the_models_rule(counting):
