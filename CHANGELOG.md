@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- The Worker's hourly retired-lane-model sweep no longer fails queued Karpo decision-batch jobs
+  (admission already exempts them from the `judge:anchor` lane's model list). It had failed every
+  Karpo shadow job queued since 2026-12-07, before `karpo-tick` could claim it. A Karpo claim that
+  finds no queued job also resets the stale queued count in `/v2/stats` (#2995).
+
 - `decision-batch.yml` action `karpo-inspect` (#2995): calls the read-only
   `/v2/decision-batches:inspect` for both Karpo models with the environment's bridge token and
   prints the results, so a stuck queue can be diagnosed without handling the token locally.
