@@ -9,7 +9,7 @@ from typing import Any
 
 from citypods.judging.backends import Item
 
-GLIDE_MAX_OPTIONS = 255
+MAX_OPTIONS = 255
 
 
 def canonical_json(value: Any) -> str:
@@ -84,7 +84,7 @@ def serialize_jsonl(rows: Sequence[Mapping[str, Any]]) -> str:
 
 
 def native_request(row: Mapping[str, Any]) -> dict[str, Any]:
-    """Map one item to a native GLiDE request, retaining its exact answer key."""
+    """Map one item to a native decision request, retaining its exact answer key."""
     if type(row.get("schema_version")) is not int or row["schema_version"] != 1:
         raise ValueError("unsupported item schema version")
     state = row.get("state")
@@ -101,7 +101,7 @@ def native_request(row: Mapping[str, Any]) -> dict[str, Any]:
         valid = (
             set(question) == {"type", "instructions", "criteria"}
             and isinstance(criteria, list)
-            and 0 < len(criteria) <= GLIDE_MAX_OPTIONS
+            and 0 < len(criteria) <= MAX_OPTIONS
             and all(isinstance(value, str) for value in criteria)
             and "subject_ids" not in row
         )
@@ -110,7 +110,7 @@ def native_request(row: Mapping[str, Any]) -> dict[str, Any]:
         valid = (
             set(question) == {"type", "instructions", "criteria"}
             and isinstance(criteria, Mapping)
-            and 0 < len(criteria) <= GLIDE_MAX_OPTIONS
+            and 0 < len(criteria) <= MAX_OPTIONS
             and all(isinstance(k, str) and isinstance(v, str) for k, v in criteria.items())
             and isinstance(subject_ids, Mapping)
             and set(subject_ids) == set(criteria)

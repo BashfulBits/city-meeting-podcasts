@@ -125,7 +125,7 @@ def records_from_result(
 ) -> list[dict[str, Any]]:
     """Measurement records from a probe/completion file; accepts both known layouts.
 
-    ``telemetry`` layout: a GLiDE-style run (``run_batch`` telemetry with its ``profile``), either
+    ``telemetry`` layout: a worker run (``run_batch`` telemetry with its ``profile``), either
     bare or wrapped as ``{"telemetry": ...}``. ``records`` layout: the backbone probe, one record
     per token budget with ``micro_batches`` carrying cold and warm seconds.
     """

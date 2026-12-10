@@ -15,7 +15,6 @@ from citypods.gpu_launch.profiles import (
     ModelProfile,
     load_profiles,
 )
-from citypods.gpu_launch.warmup import run_warmup, shape_tokens, warm_shapes
 from citypods.judging.decision_batch_transport import PreconditionFailed
 from scripts.eval_decision_batch import frozen_items
 
@@ -168,32 +167,6 @@ def test_token_estimator_tracks_the_frozen_batch():
             + sum(len(str(k)) + len(str(v)) for k, v in items)
         )
     assert estimate_padded_tokens(chars) == pytest.approx(53_360, rel=0.05)
-
-
-def test_warm_shapes_cover_every_nb_and_the_row_sweep():
-    shapes = warm_shapes("qwen_fla", 16384, 4096)
-    nb = {-(-r * w // 2048) for r, w in shapes if w == 1024}
-    assert nb == set(range(1, 9))
-    assert {r for r, w in shapes if w == 24} == set(range(1, 33))
-    assert shape_tokens(shapes) > 16384
-    small = warm_shapes("qwen_fla", 4096, 4096)
-    assert max(r * w for r, w in small if w == 1024) == 4096
-    assert len(warm_shapes("generic", 16384, 4096)) == 3
-    with pytest.raises(ValueError, match="unknown warm-up family"):
-        warm_shapes("nope", 1, 1)
-
-
-def test_run_warmup_calls_every_shape_and_syncs():
-    calls, syncs = [], []
-    ticks = iter([0.0, 2.5])
-    report = run_warmup(
-        lambda r, w: calls.append((r, w)),
-        [(1, 8), (2, 8)],
-        sync=lambda: syncs.append(1),
-        clock=lambda: next(ticks),
-    )
-    assert calls == [(1, 8), (2, 8)] and syncs == [1]
-    assert report == {"shapes": 2, "tokens": 24, "seconds": 2.5}
 
 
 class MemoryStore:

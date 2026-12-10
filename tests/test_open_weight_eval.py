@@ -1,23 +1,9 @@
-"""Request building, scoring and the cloud worker's fake-model paths (review/60 Phase 3)."""
-
-import importlib.util
-from pathlib import Path
+"""Request building and scoring for the open-weight decision evaluation (review/60 Phase 3)."""
 
 import pytest
 
 from citypods.judging import moment_task, tag_task
 from citypods.judging import open_weight_eval as ev
-
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def _worker():
-    spec = importlib.util.spec_from_file_location(
-        "ow_worker", ROOT / "workers/decision-batch/open_weight_eval_worker.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def test_rubrics_match_production():
@@ -181,56 +167,6 @@ def test_gold_rows_join_every_manifest_item():
     }
 
 
-class _FakeDecider:
-    def __init__(self):
-        self.calls = []
-
-    def plan(self, request):
-        if request["state"] == "HUGE":
-            raise LookupError("too long")
-        return [request]
-
-    def decide(self, requests, plans=None):
-        self.calls.append(len(requests))
-        return [
-            {"answers": {q: {"noul": 0.75} for q in r["questions"]}, "usage": {"input_tokens": 7}}
-            for r in requests
-        ]
-
-
-def test_worker_karpo_runner_maps_errors_and_batches():
-    worker = _worker()
-    fake = _FakeDecider()
-    runner = worker.KarpoRunner(fake, LookupError, KeyError)
-    request = {"state": "s", "questions": {"supported": {}}}
-    replies = runner.run([request, {"state": "HUGE", "questions": {}}, request])
-    assert replies[1] == "too_large" and fake.calls == [2]
-    docs = worker.answer_docs(
-        {"tags/a": request, "tags/b": {"state": "HUGE", "questions": {}}, "tags/c": request},
-        replies,
-        {},
-    )
-    assert docs["tags/a"]["p"] == 0.75 and docs["tags/a"]["tokens"] == 7
-    assert docs["tags/b"] == {
-        "request": "tags/b",
-        "seconds": None,
-        "p": None,
-        "status": "too_large",
-    }
-
-
-def test_worker_answer_docs_fan_out_chapter_questions():
-    worker = _worker()
-    request = {"state": "s", "questions": {"x-tag": {}, "y-tag": {}}}
-    reply = {
-        "answers": {"x-tag": {"noul": 0.2}, "y-tag": {"noul": 0.9}},
-        "usage": {"input_tokens": 9},
-    }
-    docs = worker.answer_docs({"chapters/c1": request}, [reply], {"chapters/c1": 0.5})
-    assert docs["chapters/c1/x-tag"]["p"] == 0.2 and docs["chapters/c1/y-tag"]["p"] == 0.9
-    assert docs["chapters/c1/y-tag"]["request"] == "chapters/c1"
-
-
 def test_probability_rejects_overflow_and_out_of_range():
     assert ev._prob({"p": 10**400, "status": "ok"}) is None
     assert ev._prob({"p": 1.2}) is None
@@ -265,23 +201,3 @@ def test_stratified_mean_keeps_stratum_weights_when_an_episode_repeats():
     # drawing the first yes row twice changes that stratum's mean, not the stratum's weight
     twice = ev._group_mean(values, strata, [0, 0, 2, 3])
     assert twice == pytest.approx((mix["yes"] * 1.0 + mix["no"] * 0.5) / (mix["yes"] + mix["no"]))
-
-
-def test_run_api_helpers_and_split_check(tmp_path):
-    from scripts import open_weight_eval as cli
-
-    assert cli._probability({"noul": 10**400}) is None
-    assert cli._probability({"noul": 1.2}) is None
-    assert cli._probability({"noul": 0.4}) == 0.4
-    cli._write_atomic(tmp_path / "a.json", {"split": "dev", "answers": {"tags/x": {"p": 0.5}}})
-    assert not (tmp_path / "a.json.tmp").exists()
-    with pytest.raises(SystemExit):
-        cli.merge_answers([str(tmp_path / "a.json")], "holdout")
-    assert cli.merge_answers([str(tmp_path / "a.json")], "all")["tags/x"]["p"] == 0.5
-
-
-def test_no_redirect_handler_refuses_to_follow():
-    from scripts import open_weight_eval as cli
-
-    handler = cli._NoRedirect()
-    assert handler.redirect_request(None, None, 302, "Found", {}, "https://elsewhere") is None

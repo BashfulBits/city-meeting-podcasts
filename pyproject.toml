@@ -83,8 +83,8 @@ llm = [
     # for anything instructor's own code paths do internally.
     "instructor>=1.15",             # Pydantic structured outputs and bounded validation retries
 ]
-# GLiDE-9B's validated inference stack; isolate it from the WhisperX ASR lane.
-# Its `glide` source is supplied separately at the pinned model revision.
+# The Karpo decision worker's inference stack; isolate it from the WhisperX ASR lane.
+# Its runner source is supplied separately by workers/decision-batch/karpo.Dockerfile.
 decision-gpu = [
     "torch>=2.14.0",
     "torchvision>=0.29.0",

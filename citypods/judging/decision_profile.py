@@ -2,7 +2,7 @@
 
 The canary telemetry only records whole-phase seconds. Short prompts on an L4 ran at roughly a
 tenth of the tensor throughput their size implies, so these helpers record *where* inference time
-goes: the prompt-length distribution and GLiDE's padding, one timing per forward micro-batch, which
+goes: the prompt-length distribution and its padding, one timing per forward micro-batch, which
 fast kernels are active, and how many Triton kernels were compiled during the run. Everything here
 is plain Python and takes injected hooks, so it is unit-testable without a GPU.
 """
@@ -40,7 +40,7 @@ def _percentile(sorted_values: Sequence[int], fraction: float) -> int:
 
 
 def pack_microbatches(lengths: Sequence[int], token_budget: int) -> tuple[int, int]:
-    """Return (micro-batch count, padded tokens) under GLiDE's length-sorted greedy packing.
+    """Return (micro-batch count, padded tokens) under the runtime's length-sorted greedy packing.
 
     This mirrors the pinned runtime: ascending sort, grow a batch while rows * longest <= budget.
     """
@@ -57,7 +57,7 @@ def pack_microbatches(lengths: Sequence[int], token_budget: int) -> tuple[int, i
 
 
 def token_summary(tokens: Sequence[int], token_budget: int | None) -> dict[str, Any]:
-    """Prompt-length distribution and the padding GLiDE will add (one question per request)."""
+    """Prompt-length distribution and the padding the runtime adds (one question per request)."""
     values = sorted(int(t) for t in tokens)
     if not values:
         return {"count": 0}

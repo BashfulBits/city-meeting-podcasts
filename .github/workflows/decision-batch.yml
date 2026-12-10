@@ -1,4 +1,4 @@
-name: Deferred Decision API batch rehearsal
+name: Karpo decision batches
 
 on:
   schedule:
@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Decision pilot action
+        description: Karpo batch action
         type: choice
         required: true
-        default: rehearsal
-        options: [rehearsal, prepare, launch, status, collect, settle-failed, karpo-tick, karpo-canary, karpo-inspect]
+        default: status
+        options: [status, karpo-tick, karpo-canary, karpo-inspect]
       karpo_model:
         description: Model for the Karpo canary
         type: choice
@@ -21,20 +21,6 @@ on:
         type: choice
         default: smoke
         options: [smoke, envelope]
-      mode:
-        description: Cloud Run mode for prepare or launch
-        type: choice
-        default: regular
-        options: [regular, delayed]
-      manifest:
-        description: Manifest ID for launch or reconciliation
-        type: string
-      attempt:
-        description: Attempt ID for reconciliation
-        type: string
-      execution:
-        description: Fully qualified execution name for reconciliation
-        type: string
 
 permissions:
   contents: read
@@ -44,39 +30,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  rehearsal:
-    if: inputs.action == 'rehearsal'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version-file: .python-version
-          cache: pip
-      - name: Install test dependencies
-        run: pip install -e ".[dev,llm]" -c constraints/dev.txt
-      - name: Export frozen tag and moment decisions
-        env:
-          BATCH_FILE: ${{ runner.temp }}/decision-requests.jsonl.gz
-        run: python -m scripts.eval_decision_batch --output "$BATCH_FILE"
-      - name: Preview regular and delayed launch commands
-        run: |
-          python -m scripts.eval_decision_batch --preview-launch regular
-          python -m scripts.eval_decision_batch --preview-launch delayed
-      - name: Exercise the Cloud Run worker with a fake model
-        env:
-          CITYPODS_TEST_DECISION_BATCH: ${{ runner.temp }}/decision-requests.jsonl.gz
-        run: >-
-          python -m pytest -q tests/test_decision_batch.py tests/test_decision_batch_worker.py
-          tests/test_decision_batch_transport.py tests/test_decision_batch_cloud.py
-
   cloud-run:
-    # review/59. Owner enables the repository variable after provisioning the protected environment.
+    # review/59. The repository variable switches every cloud action off.
     if: >-
-      inputs.action != 'rehearsal' && github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' &&
       vars.DECISION_BATCH_CLOUD_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -98,9 +55,7 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.DECISION_BATCH_WIF_PROVIDER }}
           service_account: >-
-            ${{ inputs.action == 'prepare' && vars.DECISION_BATCH_PRODUCER_SA ||
-                inputs.action == 'launch' && vars.DECISION_BATCH_DISPATCHER_SA ||
-                (inputs.action == 'karpo-tick' || inputs.action == 'karpo-canary' ||
+            ${{ (inputs.action == 'karpo-tick' || inputs.action == 'karpo-canary' ||
                  github.event_name == 'schedule') && vars.DECISION_BATCH_DISPATCHER_SA ||
                 vars.DECISION_BATCH_COLLECTOR_SA }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
@@ -111,7 +66,6 @@ jobs:
         env:
           CITYPODS_BATCH_BUCKET: ${{ vars.DECISION_BATCH_BUCKET }}
           CITYPODS_BATCH_JOB: ${{ vars.DECISION_BATCH_JOB }}
-          CITYPODS_IMAGE_DIGEST: ${{ vars.DECISION_BATCH_IMAGE_DIGEST }}
           DECISION_BATCH_ANCILLARY_MICRODOLLARS: ${{ vars.DECISION_BATCH_ANCILLARY_MICRODOLLARS }}
           DECISION_BATCH_KARPO_9B_PIN: ${{ vars.DECISION_BATCH_KARPO_9B_PIN }}
           DECISION_BATCH_KARPO_12B_PIN: ${{ vars.DECISION_BATCH_KARPO_12B_PIN }}
@@ -123,15 +77,8 @@ jobs:
           ACTION: ${{ github.event_name == 'schedule' && 'karpo-tick' || inputs.action }}
           KARPO_MODEL: ${{ inputs.karpo_model }}
           KARPO_STAGE: ${{ inputs.karpo_stage }}
-          MODE: ${{ inputs.mode }}
-          MANIFEST: ${{ inputs.manifest }}
-          ATTEMPT: ${{ inputs.attempt }}
-          EXECUTION: ${{ inputs.execution }}
         run: |
           case "$ACTION" in
-            prepare) args=(--mode "$MODE") ;;
-            launch) args=(--mode "$MODE" --manifest "$MANIFEST") ;;
-            collect|settle-failed) args=(--manifest "$MANIFEST" --attempt "$ATTEMPT" --execution "$EXECUTION") ;;
             status) args=() ;;
             karpo-tick|karpo-inspect) args=() ;;
             karpo-canary) args=(--model "$KARPO_MODEL" --stage "$KARPO_STAGE") ;;

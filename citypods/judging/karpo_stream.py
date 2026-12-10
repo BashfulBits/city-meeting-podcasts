@@ -26,8 +26,8 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from citypods.judging.glide_stream import fetch_small_objects
-from citypods.judging.glide_stream import validate_manifest as _validate
+from citypods.judging.weight_manifest import fetch_small_objects
+from citypods.judging.weight_manifest import validate_manifest as _validate
 from citypods.weight_streaming import GCSManifest, stream_gcs_safetensors
 
 
@@ -67,7 +67,7 @@ MODELS = {
         62_546_329_272,
     ),
     # Plain Hugging Face checkpoints in ForConditionalGeneration layout: weights only (the
-    # authors' runtimes run through citypods.judging.open_weight_runtimes). No readout and no
+    # authors' runtimes were removed on 2026-12-10, review/60). No readout and no
     # Karpo decision config.
     "ae28efb0ae759c3494a1078c0a56eda10a9adb38": Pin(
         "hf/Poindexter-Labs__Copernicus-31B/ae28efb0ae759c3494a1078c0a56eda10a9adb38",
@@ -439,8 +439,8 @@ def _stream_backbone(
 def load_hf_backbone(manifest, token, *, fp8=False, device="cuda", workers=8, stats=None):
     """Stream a pinned plain Hugging Face checkpoint into its backbone; returns (backbone, extras).
 
-    For the checkpoints pinned with ``kind="hf"`` (weights only; their authors' runtimes are driven
-    by ``citypods.judging.open_weight_runtimes``). ``extras`` holds the tensors outside the
+    For the checkpoints pinned with ``kind="hf"`` (weights only; the authors' runtimes that drove
+    them were removed on 2026-12-10, review/60). ``extras`` holds the tensors outside the
     backbone the pin asks to keep (such as ``lm_head.weight``). The model is
     discarded on any failure.
     """
