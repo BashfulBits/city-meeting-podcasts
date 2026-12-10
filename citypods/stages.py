@@ -11687,11 +11687,13 @@ def _drive_locator_split(
         merge_split_parts,
         merged_result_job,
         plan_split,
-        worker_part_cap,
+        raw_part_cap,
+        worker_part_tier,
     )
     from citypods.compute.llm_deferred import discard_completed_result, structurally_unadmissible
 
-    max_part = worker_part_cap(_chapter_llm_backend(ctx))
+    part_tier = worker_part_tier(_chapter_llm_backend(ctx))
+    max_part = raw_part_cap(part_tier)
     if shrink:
         # The refused packet may be under every stated limit; force it into at least two parts.
         smaller = int(exc.input_tokens * 0.7)
@@ -11704,6 +11706,7 @@ def _drive_locator_split(
             units=units,
             input_tokens=exc.input_tokens,
             max_part_tokens=max_part,
+            part_token_tier=part_tier,
         )
         # A part the Worker has since failed as too large would be rebuilt unchanged: cut smaller
         # until no planned part carries that record (the budget is part of each part's recipe).
@@ -11717,6 +11720,7 @@ def _drive_locator_split(
                 units=units,
                 input_tokens=exc.input_tokens,
                 max_part_tokens=int(plan.part_budget * 0.7),
+                part_token_tier=part_tier,
             )
     except ValueError as plan_error:
         if work is not None:

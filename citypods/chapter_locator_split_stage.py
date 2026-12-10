@@ -30,6 +30,7 @@ from citypods.chapter_locator import (
 )
 from citypods.chapter_locator_split import (
     LOCATOR_SPLIT_VERSION,
+    PART_PROMPT_RESERVE_TOKENS,
     SplitWindow,
     agenda_overhead_tokens,
     merge_part_anchors,
@@ -38,8 +39,9 @@ from citypods.chapter_locator_split import (
     plan_split_windows,
 )
 from citypods.compute.base import InferenceJob, JobHandle, JobResult
-from citypods.compute.llm import contract_tokens, dispatch_v2_pack_routes
-from citypods.compute.packet_sizing import size_tiers
+from citypods.compute.llm import contract_payload, contract_tokens, dispatch_v2_pack_routes
+from citypods.compute.packet_sizing import SizeTier, size_tiers
+from citypods.compute.token_count import count_input_tokens
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,7 @@ def plan_split(
     units: Sequence[LocatorUnit],
     input_tokens: int,
     max_part_tokens: int | None = None,
+    part_token_tier: SizeTier | None = None,
 ) -> SplitPlan:
     """Windows and part jobs for an over-cap packet. Raises ``ValueError`` if it cannot split."""
     route_cap = chapter_locator.LOCATOR_OVERFLOW_MAX_INPUT_TOKENS
@@ -90,40 +93,80 @@ def plan_split(
         for item in agenda.items
         if item.status == "accepted"
     ]
-    budget = part_budget(route_cap)
-    windows = plan_split_windows(
-        units, budget=budget, agenda_tokens=agenda_overhead_tokens(items, units)
-    )
-    if len(windows) < 2:
-        raise ValueError("packet does not need a split")
-    jobs = tuple(
-        build_locator_job(
-            episode_uid=episode_uid,
-            agenda=agenda,
-            transcript_hash=transcript_hash,
-            units=units,
-            split_window=window,
-            split_part_budget=budget,
+    overhead = agenda_overhead_tokens(items, units)
+
+    def _build(budget: int) -> tuple[list[SplitWindow], tuple[InferenceJob, ...]]:
+        windows = plan_split_windows(units, budget=budget, agenda_tokens=overhead)
+        if len(windows) < 2:
+            raise ValueError("packet does not need a split")
+        jobs = tuple(
+            build_locator_job(
+                episode_uid=episode_uid,
+                agenda=agenda,
+                transcript_hash=transcript_hash,
+                units=units,
+                split_window=window,
+                split_part_budget=budget,
+            )
+            for window in windows
         )
-        for window in windows
-    )
+        return windows, jobs
+
+    budget = part_budget(route_cap)
+    windows, jobs = _build(budget)
+    if part_token_tier is not None and part_token_tier.model is not None:
+        ensure_locator_contract()
+        contract = contract_payload(LOCATOR_CONTRACT)
+        floor = overhead + PART_PROMPT_RESERVE_TOKENS
+        while True:
+            counts = [
+                count_input_tokens(part_token_tier.model, job.inputs["messages"], contract)
+                for job in jobs
+            ]
+            worst = max((c for c in counts if c is not None), default=0)
+            if worst <= part_token_tier.limit:
+                break
+            if budget <= floor + 1:
+                raise ValueError("no room for a locator part under model token limit")
+            scaled = int(budget * part_token_tier.limit / worst * 0.98)
+            budget = min(budget - 1, max(floor + 1, scaled))
+            windows, jobs = _build(budget)
     return SplitPlan(tuple(windows), jobs, budget, route_cap, input_tokens)
+
+
+def worker_part_tier(backend: Any) -> SizeTier | None:
+    """The Worker's largest packing tier for the overflow model, preferring real token counts."""
+    if not hasattr(backend, "dispatch_v2_pack_ceiling"):
+        return None
+    rows = dispatch_v2_pack_routes(
+        [chapter_locator.MINIMAX_LOCATOR_MODEL], "agenda-chapter-locate", backend=backend
+    )
+    counted = size_tiers(rows, counted=True)
+    if counted:
+        ensure_locator_contract()
+        contract = contract_payload(LOCATOR_CONTRACT)
+        if count_input_tokens(counted[-1].model, [{"content": "x"}], contract) is not None:
+            return counted[-1]
+    raw = size_tiers(rows)
+    return raw[-1] if raw else None
+
+
+def raw_part_cap(tier: SizeTier | None) -> int | None:
+    """The chars/4 part cap implied by ``tier``, or None when no raw estimate cap applies."""
+    if tier is None:
+        return None
+    raw_limit = tier.limit if tier.model is None else tier.raw_cap
+    if raw_limit is None:
+        return None
+    ensure_locator_contract()
+    return raw_limit - contract_tokens(LOCATOR_CONTRACT)
 
 
 def worker_part_cap(backend: Any) -> int | None:
     """The largest part the Worker will admit for the overflow model, or None when unread.
 
     Follows route retirement and calibration without a catalog edit."""
-    if not hasattr(backend, "dispatch_v2_pack_ceiling"):
-        return None
-    rows = dispatch_v2_pack_routes(
-        [chapter_locator.MINIMAX_LOCATOR_MODEL], "agenda-chapter-locate", backend=backend
-    )
-    tiers = size_tiers(rows)
-    if not tiers:
-        return None
-    ensure_locator_contract()
-    return tiers[-1].limit - contract_tokens(LOCATOR_CONTRACT)
+    return raw_part_cap(worker_part_tier(backend))
 
 
 @dataclass(frozen=True)

@@ -88,13 +88,18 @@ tokenizers:
 #   tokens = state + question_passes x questions + base + per_question x number of questions.
 # `questions: json` counts the questions object as JSON; `text` counts instructions and criteria.
 typed:
-  # Live calls, 2026-12-09: within 0.2% over 6 calls of 1 to 25 questions.
+  # Live calls, 2026-12-09: within 0.2% over 6 calls of 1 to 25 questions (noul); 2026-12-10:
+  # choice safe; score 1..25q fit within 0.9% with +7 base and 27/question.
   gemini/gemini-decision-1:
     tokenizer: gemma4
     questions: json
     question_passes: 1
     base: 36
+    base_by_type:
+      score: 7
     per_question: 20
+    per_question_by_type:
+      score: 27
     # What the Worker sends as `input` when the state is empty (api_shapes.js).
     empty_state: Answer each question using only the evidence given in that question's instructions.
   # Live calls, 2026-12-09: never under, at most 1% over, across 6 calls of 1 to 25 questions.
