@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Embedded-chapter sync audit flagged every slide-art MP3 (GH#3057, GH#2859):** slide art is
+  identified by recipe and source slide (`square-neutral-shadow-v1:<file>`), but the audit compared
+  that identity with the SHA-256 of the `APIC` bytes, so 51 feeds failed. Recipe-identified art is
+  now checked for a JPEG `APIC` and for identical bytes per id; content-hash ids are compared as
+  before.
+
 - **GPT-6.1 Sol free routes.** `gpt-6.1-sol-free` returns 404 on both BeatAPI accounts, and the paid
   model will not be used. Both routes and the `remedy:p3` lane entry are removed. The retired
   `legacy-sol-v1` role plan stays so old stored observations still read; production runs
