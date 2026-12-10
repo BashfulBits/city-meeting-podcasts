@@ -1450,26 +1450,6 @@ routes:
     observed_on: "2026-10-07"
     upstream_429_default: upstream_capacity
 
-  - route_id: beatapi_gpt_6_1_sol_free
-    model: beatapi/gpt-6.1-sol
-    model_key: openai/gpt-6.1-sol
-    provider: beatapi
-    tier: backup
-    upstream_model: gpt-6.1-sol-free
-    response_timeout_seconds: 720
-    # Same metadata caveat as gpt-6-astra-free.
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
-    rpd: 1000
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-07"
-    upstream_429_default: upstream_capacity
-
   # Second-account copies of the five BeatAPI chat routes above: same models, limits and `backup`
   # tier, on their own account window. No `yields_to`: JEV runs on the primary account, so these
   # never compete with it (moving chat load here also frees the primary window for JEV).
@@ -1481,26 +1461,6 @@ routes:
     upstream_model: deepseek-v4.1-flash-free
     response_timeout_seconds: 720
     # Pools with NVIDIA's deepseek-v4.1-flash. Reasoning model.
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
-    rpd: 1000
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-07"
-    upstream_429_default: upstream_capacity
-
-  - route_id: beatapi_secondary_gpt_6_1_sol_free
-    model: beatapi/gpt-6.1-sol
-    model_key: openai/gpt-6.1-sol
-    provider: beatapi_secondary
-    tier: backup
-    upstream_model: gpt-6.1-sol-free
-    response_timeout_seconds: 720
-    # Same metadata caveat as gpt-6-astra-free.
     input_context_limit: 128000
     output_context_limit: 16384
     account_id: primary
