@@ -126,8 +126,11 @@ Pass 2 runs at most `max_slides_per_episode + slack` times (slack absorbs filter
 | City denylist | dHash within Hamming 6 of any `slides.exclude_dhashes` entry in the city config | Known per-city slates the other rules miss |
 | Consecutive duplicate | dHash within Hamming 6 of the previous kept slide → merge intervals | A slide re-detected after a brief cursor move |
 
-Known limitation: picture-in-picture layouts (slide plus a moving presenter inset) do not freeze,
-so they are missed. A per-city `detect_region` crop could fix it later. It is not in this design.
+General PiP / split-screen detection (added 2026-12-10): Pass 1 streams downscaled `160x90`
+grayscale keyframes once (`motion_command`) and runs `detect_freeze_and_pip` over a `32x18` block
+grid. Alongside normal full-frame freezes, if a 16:9 sub-rectangle (>= 60% of frame width and
+height) stays static for at least 60s and 3% of the video while motion occurs outside it (and
+yields at least 2 new intervals), those intervals are captured and cropped to that region.
 
 Cross-episode recurrence (the same frame in several meetings of one body, which reliably marks room
 shots and slates) is effective but needs new per-body state. It is held back as an optional slice
