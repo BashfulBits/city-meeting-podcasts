@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- `scripts/judge_eval_cohort.py` (#2995): freezes a stratified set of tag and moment yes/no
+  questions, asks every anchor and sibling judge all of them, and keeps the answers outside the
+  judging ledger, for scoring against human labels.
+
 - **Queued LLM jobs carry real token counts per model.** Producers count each job with the
   tokenizer of every model it may run on (`config/tokenizers.yml`) and the Worker uses those counts
   instead of a learned chars/4 ratio; the chapter tagger packs against each route's `token_limit`.
