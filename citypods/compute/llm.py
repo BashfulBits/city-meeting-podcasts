@@ -88,6 +88,7 @@ from citypods.compute.llm_submission_telemetry import (
 from citypods.compute.oversize_report import record_oversize
 from citypods.compute.structured import ResponseModel, parse_structured_json, response_model
 from citypods.compute.structured_shaping import messages_with_schema, shape_for_route
+from citypods.compute.token_count import counts_by_model
 from citypods.storage.s3 import b2_from_env
 
 LLM_TASKS: frozenset[Task] = frozenset(
@@ -2551,6 +2552,18 @@ class LiteLLMBackend(Backend):
             priority = policy.priority if policy else 1
 
             policy_json_payload = _dispatch_policy_json_payload(policy, allowed)
+            # Each model the job may run on (primary, additional and backup) gets its own count,
+            # so the Worker can size it on any route without a ratio.
+            counted = counts_by_model(
+                [
+                    canonical_model(name)
+                    for name in (*allowed, *(getattr(policy, "backup_models", ()) or ()))
+                ],
+                payload.get("messages", messages),
+                payload.get("structured_output"),
+            )
+            if counted:
+                policy_json_payload["input_tokens_by_model"] = counted
 
             prepared_jobs.append(
                 {
@@ -4294,10 +4307,15 @@ def structured_output_tokens(structured_output: Mapping[str, Any]) -> int:
     return math.ceil(len(json.dumps(structured_output)) / 4)
 
 
+def contract_payload(name: str) -> dict[str, Any]:
+    """The ``structured_output`` a queued job carries for a registered contract."""
+    model = response_model(name)
+    return {"name": model.__name__, "schema": model.model_json_schema()}
+
+
 def contract_tokens(name: str) -> int:
     """``structured_output_tokens`` for a registered contract, for producers sizing packets."""
-    model = response_model(name)
-    return structured_output_tokens({"name": model.__name__, "schema": model.model_json_schema()})
+    return structured_output_tokens(contract_payload(name))
 
 
 def dispatch_v2_pack_routes(

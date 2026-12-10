@@ -5199,3 +5199,22 @@ test("claimDispatchWindow spills a second job to a larger fitting route when a s
   assert.equal(byId.get("s1"), "snug");
   assert.equal(byId.get("s2"), "big");
 });
+
+test("a producer's counted tokens replace the ratio at every size gate", async () => {
+  // 15,000 chars/4 at the route's 1.2 ratio is over the 10,000 ceiling; the model's own tokenizer
+  // says 9,000, so the job dispatches. A count over the ceiling blocks a job the ratio would take.
+  const policy = (count) => JSON.stringify({
+    allowed_models: ["google/gemma-4-31b-it"], allow_paid: false,
+    input_tokens_by_model: { "google/gemma-4-31b-it": count },
+  });
+  for (const [id, estimate, count, dispatched] of [
+    ["fits-by-count", 15_000, 9_000, 1],
+    ["over-by-count", 5_000, 12_000, 0],
+    ["no-count", 15_000, undefined, 0],
+  ]) {
+    const { coordinator } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: CEILING_CATALOG });
+    await coordinator.enqueueBatch([gemmaJob(id, estimate, { policy_json: policy(count) })]);
+    const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+    assert.equal(plan.jobs.length, dispatched, id);
+  }
+});

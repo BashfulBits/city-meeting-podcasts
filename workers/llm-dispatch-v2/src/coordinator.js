@@ -48,6 +48,7 @@ import {
   ROWS_PER_LEASE_WORST,
 } from "./write_budget.js";
 import {
+  countedInputRatio,
   canonicalModelName,
   jobPolicy,
   modelForRouteId,
@@ -2150,7 +2151,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * admission as the pacing check (review/55) instead of the catalog's prior ratio. */
   _sizingResolver(now, mergeRoute, calibrationCache) {
     return (route, job) => {
-      const { inputRatio, admitRatio } = this._calibration(route, job.prompt_family, calibrationCache);
+      const { inputRatio, admitRatio } = this._jobCalibration(route, job, calibrationCache);
       return { inputRatio, admitRatio, route: mergeRoute(route), now };
     };
   }
@@ -2175,7 +2176,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const promptCap = effectivePromptCap(route, now);
       if (promptCap > 0 &&
           Number(job.input_token_estimate) > promptCap) continue;
-      const { admitRatio } = this._calibration(route, job.prompt_family, calibrationCache);
+      const { admitRatio } = this._jobCalibration(route, job, calibrationCache);
       const admitted = scaledInputTokens(job.input_token_estimate, admitRatio);
       // pacing.js refuses a Gemini job above the per-minute input quota (`input_over_minute_quota`)
       // unless the route has served an input that large, with or without a configured ceiling. The
@@ -5847,7 +5848,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
         if (!allowPaid && !route.free && route.dispatch_mode !== "cloud_run_batch") return false;
         // Index by context capability only. The claim path has live calibration and accepted
         // sizes; a static ceiling here can hide a route that has actually served this input.
-        return routeFitsContext(route, inputTokens, outputTokens, { skipSizeGate: true });
+        const ratio = countedInputRatio(job, { ...route, route_id: routeId }, dispatchLimits);
+        return routeFitsContext(route, inputTokens, outputTokens, {
+          skipSizeGate: true,
+          ...(ratio == null ? {} : { inputRatio: ratio, admitRatio: ratio }),
+        });
       });
       if (fitsSomeConfiguredRoute) models.add(canonical);
     }
@@ -6921,6 +6926,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
     };
   }
 
+  /** `_calibration` for one job: its producer-counted tokens for this route's model, when it
+   * sent them, replace both learned input ratios (they are estimates of that same number). */
+  _jobCalibration(route, job, cache = null) {
+    const calibration = this._calibration(route, job.prompt_family, cache);
+    const ratio = countedInputRatio(job, route, this._dispatchLimits());
+    return ratio == null ? calibration : { ...calibration, inputRatio: ratio, admitRatio: ratio };
+  }
+
   /** Calibrated input ratio and output forecast for one route/model/prompt family (see
    * calibration.js). `cache` is an optional per-claim Map so a claim that weighs the same route
    * for several jobs of one family reads its estimates row once. */
@@ -6980,7 +6993,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const stored = limits.routes_by_id?.[routeId];
       // Only an explicit zero daily quota pauses a route; null means unspecified (unlimited).
       if (!stored || !stored.free || (stored.rpd != null && Number(stored.rpd) === 0)) continue;
-      const { calibration, limit: normalLimit } = this._packingRouteLimit(
+      const { route, calibration, limit: normalLimit } = this._packingRouteLimit(
         routeId, canonical, family, now
       );
       let limit = normalLimit;
@@ -6988,10 +7001,16 @@ export class LLMSchedulerDO extends DurableObjectBase {
         limit = limit == null ? feedback.input_estimate_target
           : Math.min(limit, feedback.input_estimate_target);
       }
+      const rawCap = effectivePromptCap(route, now);
       routes.push({
         route_id: routeId,
+        model: canonical,
         pack_ratio: calibration.packRatio,
         input_estimate_limit: limit,
+        // The same limit in the provider's tokens, for a producer that counts with the model's
+        // tokenizer. `raw_estimate_cap` is a learned cap on the chars/4 estimate, if any.
+        token_limit: packingInputLimit(route, 1, now),
+        raw_estimate_cap: rawCap > 0 ? rawCap : null,
         // The route's daily request allowance (null = none stated), so a producer can mix packet
         // sizes in proportion to the calls available at each size.
         daily_requests: configuredLimit(stored.rpd) ??
@@ -7564,9 +7583,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const providerLedger = route.provider
           ? getMergedProvider(route.provider, providerCfg)
           : null;
-        const { inputRatio, admitRatio, outputForecast } = this._calibration(
+        const { inputRatio, admitRatio, outputForecast } = this._jobCalibration(
           route,
-          job.prompt_family,
+          job,
           calibrationCache
         );
         return {
@@ -8114,9 +8133,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         let workingRoute = getMergedRoute(route);
         const providerCfg = dispatchLimits.providers?.[route.provider];
         for (const job of routeJobs) {
-          const { inputRatio, admitRatio, outputForecast } = this._calibration(
+          const { inputRatio, admitRatio, outputForecast } = this._jobCalibration(
             route,
-            job.prompt_family,
+            job,
             calibrationCache
           );
           const providerLedger = route.provider
@@ -9434,9 +9453,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
             const rejectedInput = rejectedRoute
               ? scaledInputTokens(
                   job.input_token_estimate,
-                  this._calibration(
+                  this._jobCalibration(
                     { ...rejectedRoute, route_id: job.lease_route_id },
-                    job.prompt_family
+                    job
                   ).inputRatio
                 )
               : Number(job.input_token_estimate) || 0;
