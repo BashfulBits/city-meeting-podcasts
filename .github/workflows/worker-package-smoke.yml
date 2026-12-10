@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "26"
       - name: Test Worker
@@ -41,7 +41,7 @@ jobs:
           apiToken: smoke-test-no-cloudflare-access
           accountId: "00000000000000000000000000000000"
           workingDirectory: workers/${{ matrix.worker }}
-          wranglerVersion: "4.171.1"
+          wranglerVersion: "4.173.1"
           command: deploy --dry-run --outdir /tmp/worker-package
       - name: Verify bundle exists and exact Wrangler was installed
         working-directory: workers/${{ matrix.worker }}
