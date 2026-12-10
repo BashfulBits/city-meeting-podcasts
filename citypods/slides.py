@@ -315,17 +315,24 @@ def _static_intervals(
     pts: Sequence[float], static_mask: Sequence[bool], min_duration: float
 ) -> list[Interval]:
     """Contiguous runs where ``static_mask[i]`` holds between ``pts[i]`` and ``pts[i + 1]``."""
-    out: list[Interval] = []
-    start: float | None = None
+    return [Interval(pts[s], pts[e]) for s, e in _static_spans(pts, static_mask, min_duration)]
+
+
+def _static_spans(
+    pts: Sequence[float], static_mask: Sequence[bool], min_duration: float
+) -> list[tuple[int, int]]:
+    """Index pairs ``(start_idx, end_idx)`` for contiguous static runs >= ``min_duration``."""
+    out: list[tuple[int, int]] = []
+    start: int | None = None
     for index, is_static in enumerate(static_mask):
         if is_static and start is None:
-            start = pts[index]
+            start = index
         elif not is_static and start is not None:
-            if pts[index] - start >= min_duration:
-                out.append(Interval(start, pts[index]))
+            if pts[index] - pts[start] >= min_duration:
+                out.append((start, index))
             start = None
-    if start is not None and pts[-1] - start >= min_duration:
-        out.append(Interval(start, pts[-1]))
+    if start is not None and pts[-1] - pts[start] >= min_duration:
+        out.append((start, len(pts) - 1))
     return out
 
 
@@ -412,10 +419,19 @@ def detect_freeze_and_pip(
     best_area = max(c[1] for c in viable)
     same_size = [c for c in viable if c[1] == best_area]
     best_size_dur = max(c[0] for c in same_size)
-    best = max(
-        [c for c in same_size if c[0] >= _PIP_CORNER_TOLERANCE * best_size_dur],
-        key=lambda c: (c[2], c[0]),
-    )
+    near_best = [c for c in same_size if c[0] >= _PIP_CORNER_TOLERANCE * best_size_dur]
+
+    def _slide_change_score(cand: tuple[float, int, bool, int, int, int, int, Any]) -> float:
+        _, _, _, cx, cy, ccw, cch, c_static = cand
+        spans = _static_spans(pts, c_static.tolist(), float(min_duration_seconds))
+        if len(spans) < 2:
+            return 0.0
+        mids = [_to_blocks(frames[(s + e) // 2])[cy : cy + cch, cx : cx + ccw] for s, e in spans]
+        return float(
+            np.mean([((mids[i + 1] - mids[i]) / 255.0) ** 2 for i in range(len(mids) - 1)])
+        )
+
+    best = max(near_best, key=lambda c: (c[2], _slide_change_score(c), c[0]))
     _, _, _, bx, by, bcw, bch, b_static = best
     rect_intervals = _static_intervals(pts, b_static.tolist(), float(min_duration_seconds))
     pip_intervals = [iv for iv in rect_intervals if not _overlaps_any(iv, full_intervals)]
