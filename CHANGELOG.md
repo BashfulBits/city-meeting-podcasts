@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **GH#3054 stale & duplicate UID pruning.** Added `scripts/prune_duplicate_uids.py` and
+  the `prune-duplicate-uids.yml` manual workflow (dry-run by default; `--apply` under
+  `record_write_lock` from `main`) to remove mismatched-video duplicates and orphaned
+  pre-#3064 duplicate-GUID records where a single live counterpart exists.
+
 - **Embedded-chapter sync audit flagged every slide-art MP3 (GH#3057, GH#2859):** slide art is
   identified by recipe and source slide (`square-neutral-shadow-v1:<file>`), but the audit compared
   that identity with the SHA-256 of the `APIC` bytes, so 51 feeds failed. Recipe-identified art is
