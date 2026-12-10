@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **GPT-6.1 Sol free routes.** `gpt-6.1-sol-free` returns 404 on both BeatAPI accounts, and the paid
+  model will not be used. Both routes and the `remedy:p3` lane entry are removed. The retired
+  `legacy-sol-v1` role plan stays so old stored observations still read; production runs
+  `flash-deepseek-human-v3`, which never used Sol.
+
 - A Karpo shadow packet whose recipe is blocked by its terminal-failure marker no longer uses up
   the run's shadow allowance. The judge skips it (up to 20 per model per run, counted as
   `shadow_blocked:<model>`) and sends the next packet, so the same blocked packets can no longer
