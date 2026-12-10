@@ -180,7 +180,7 @@ jobs:
   deploy:
     needs: render
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 60
     permissions:
       pages: write
       id-token: write
@@ -203,8 +203,8 @@ jobs:
       # actions/deploy-pages defaults to a 10-minute timeout (600000 ms), which is too short
       # when GitHub Pages takes >10 min to sync a ~730 MB site artifact, and calling deploy-pages
       # immediately after upload-pages-artifact can hit an artifact-metadata propagation race.
-      # Wait briefly for artifact metadata, use a 30-minute timeout (1800000 ms) per attempt, and
-      # retry twice with backoff on transient Pages backend failures.
+      # Wait briefly for artifact metadata, use an ~18-minute timeout (1100000 ms) per attempt so
+      # up to 3 attempts fit inside the 60-minute job timeout, and retry twice with backoff.
       - name: Wait for Pages artifact metadata
         run: sleep 10
 
@@ -212,7 +212,7 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         with:
-          timeout: 1800000
+          timeout: 1100000
           error_count: 20
         continue-on-error: true
 
@@ -225,7 +225,7 @@ jobs:
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         with:
-          timeout: 1800000
+          timeout: 1100000
           error_count: 20
         continue-on-error: true
 
@@ -238,5 +238,5 @@ jobs:
         if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         with:
-          timeout: 1800000
+          timeout: 1100000
           error_count: 20
