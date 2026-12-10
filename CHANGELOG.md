@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- `decision-batch.yml` action `karpo-inspect` (#2995): calls the read-only
+  `/v2/decision-batches:inspect` for both Karpo models with the environment's bridge token and
+  prints the results, so a stuck queue can be diagnosed without handling the token locally.
+
+
+- `errored_submit:<model>:<reason>` now labels the dispatch client's own errors (for example an
+  idempotency conflict), not only Worker rejections, with job ids removed (#2995).
+
 - **H15 review ledger split-brain.** The transcript-quality rollup evidence lives in an R2 CAS
   ledger and a B2 mirror, but each read used one exclusively: a sample written by an evaluation run
   with B2 credentials but no R2 credentials was invisible to ingest, so every checked review box
