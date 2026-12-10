@@ -1591,13 +1591,24 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
 
 
 _REJECTION_REASON = re.compile(r"rejected job \S+: ([a-z0-9_]{1,64})$")
+_JOB_REFERENCE = re.compile(r"\bjob \S+")
 
 
 def _submit_error_reason(exc: BaseException) -> str:
-    """A bounded, payload-free label for a failed submission: the Worker's rejection reason when
-    the message carries one, otherwise the exception class (messages can name jobs or payloads)."""
-    match = _REJECTION_REASON.search(str(exc))
-    return match.group(1) if match else type(exc).__name__
+    """A bounded, payload-free label for a failed submission.
+
+    The Worker's rejection reason when the message carries one. Otherwise the dispatch client's own
+    ``LLMBackendError`` text (fixed phrases; job ids removed) as a slug, so a client-side refusal
+    such as an idempotency conflict is told apart from a Worker rejection. Other exception types
+    report their class only, since their messages may quote content."""
+    message = str(exc)
+    match = _REJECTION_REASON.search(message)
+    if match:
+        return match.group(1)
+    if type(exc).__name__ != "LLMBackendError":
+        return type(exc).__name__
+    slug = re.sub(r"[^a-z]+", "_", _JOB_REFERENCE.sub("", message).lower()).strip("_")
+    return slug[:64] or type(exc).__name__
 
 
 def _estimate_text_cache_value_bytes(value: EpisodeTexts | TextsUnavailable) -> int:

@@ -858,6 +858,27 @@ def test_a_worker_rejection_is_counted_by_model_and_reason():
     assert not any("abc123" in k for k in result.counts)
 
 
+@pytest.mark.parametrize(
+    ("message", "label"),
+    [
+        (
+            "LLM dispatch v2 idempotency conflict for job judge-abc123",
+            "llm_dispatch_v_idempotency_conflict_for",
+        ),
+        ("invalid Karpo question or row", "invalid_karpo_question_or_row"),
+    ],
+)
+def test_a_client_side_submit_error_is_labelled_without_job_ids(message, label):
+    from citypods.compute.llm import LLMBackendError
+
+    dispatch = FakeDispatch()
+    dispatch.fail = LLMBackendError(message)
+    result = runner.run([_episode()], _ctx(dispatch))
+    reasons = [k for k in result.counts if k.startswith("errored_submit:")]
+    assert reasons and all(k.endswith(f":{label}") for k in reasons)
+    assert not any("abc" in k for k in result.counts)
+
+
 def test_a_failed_or_lost_packet_writes_nothing_and_is_replanned():
     dispatch = FakeDispatch()
     dispatch.fail = True
