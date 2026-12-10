@@ -1,5 +1,9 @@
 # 60 — Open-weight decision model evaluation
 
+> **2026-12-10:** the evaluation Cloud Run jobs, images and non-Karpo model weights were deleted
+> ([review/59 § Cloud cleanup](59-deferred-decision-batches.md#cloud-cleanup-2026-12-10)). The
+> results here stand; re-running means rebuilding images and downloading verified weights.
+
 Status: **L1 — plan approved 2026-11-17; the local screen, labeling, Phase 0 and Phase 1 (streaming loader, Karpo 12B and 9B) are done and the Phase 3 runs are in (§8, last entry); the Phase 4 memo is §9.**
 Depends on [`review/59`](59-deferred-decision-batches.md) (the GPU launcher in PR #2695). This
 document does not change that PR; the loader, the Karpo adapter and the evaluation each land in
