@@ -1,5 +1,6 @@
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -249,7 +250,7 @@ def test_apply_logs_discard_progress_to_stderr(capsys):
     assert "discard progress 5/5 (100.0%)" in stderr
 
 
-def test_apply_stops_early_on_should_stop_and_reports_it():
+def test_apply_stops_early_on_should_stop_and_reports_it(monkeypatch):
     """A stopped run must not silently drop work: candidates not yet discarded when the stop
     fires must still exist in the registry afterward (safe for a later run to pick up), and the
     report must say plainly that it stopped early rather than implying a clean, complete pass."""
@@ -270,20 +271,34 @@ def test_apply_stops_early_on_should_stop_and_reports_it():
         def cancel_batch(self, refs):
             return {"cancelled": refs, "in_flight": [], "not_found": []}
 
+    # With an in-memory store the single worker could finish all ten discards before the main
+    # thread ran its third check, so hold the 4th and later ones until the queue is shut down.
+    queue_shut = threading.Event()
+    real_discard_deferred = reconcile_module.discard_deferred
+
+    def held_discard_deferred(storage, recipe_hash, *, expected_ref=None):
+        if int(recipe_hash.rsplit("-", 1)[-1]) >= 3:
+            assert queue_shut.wait(timeout=5), "the executor was never shut down"
+        return real_discard_deferred(storage, recipe_hash, expected_ref=expected_ref)
+
+    class ShutdownSignallingExecutor(ThreadPoolExecutor):
+        def shutdown(self, wait=True, *, cancel_futures=False):
+            super().shutdown(wait=False, cancel_futures=cancel_futures)
+            queue_shut.set()
+            super().shutdown(wait=wait)
+
+    monkeypatch.setattr(reconcile_module, "discard_deferred", held_discard_deferred)
+    monkeypatch.setattr(reconcile_module, "ThreadPoolExecutor", ShutdownSignallingExecutor)
+
     calls = {"count": 0}
 
     def should_stop() -> bool:
         calls["count"] += 1
         return calls["count"] >= 3
 
-    # A single worker makes completion order deterministic (submission order): should_stop() is
-    # checked once per completed discard, so the 3rd candidate is always discarded (it already
-    # completed by the time its check trips the stop) before the loop breaks. Whether a 4th
-    # candidate is *also* discarded is a genuine, expected race: the single worker thread may
-    # already have started (or even finished) it before the main thread's check-and-break runs --
-    # and per the fix this regression-tests, that in-flight discard's real, already-executed
-    # mutation must still be picked up and counted, not silently dropped. So the only guarantee is
-    # discarded_count in {3, 4}, not an exact value.
+    # One worker completes in submission order and should_stop() is checked once per completion, so
+    # the 3rd discard trips it. The 4th is either already running (held above, then counted once
+    # released) or still queued and cancelled; nothing later can run.
     result = _apply(storage, Backend(), candidates, discard_workers=1, should_stop=should_stop)
 
     assert result["deadline_reached"] is True
