@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Evaluation cohort (#2995): a meeting listed under two sources no longer adds a question twice,
+  and Karpo packets drop repeats instead of failing with a duplicate question ID.
+
 - **Locator split packing with tokenizer counts**: `worker_part_tier` and `plan_split` in
   `citypods/chapter_locator_split_stage.py` now read the Worker's counted `token_limit` tier
   (`size_tiers(..., counted=True)`) and shrink split windows when `count_input_tokens` exceeds
