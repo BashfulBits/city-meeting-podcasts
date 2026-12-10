@@ -123,6 +123,7 @@ def count_input_tokens(
     model: str,
     messages: Sequence[Mapping[str, Any]],
     structured_output: Mapping[str, Any] | None = None,
+    tools: Sequence[Mapping[str, Any]] | None = None,
 ) -> int | None:
     """The provider's prompt tokens expected for one request on ``model``, or None.
 
@@ -134,6 +135,8 @@ def count_input_tokens(
     ]
     if structured_output:
         texts.append(json.dumps(structured_output))
+    if tools:
+        texts.append(json.dumps(tools))
     total = overhead(model)
     for text in texts:
         count = count_text(model, text)
@@ -147,12 +150,13 @@ def counts_by_model(
     models: Sequence[str],
     messages: Sequence[Mapping[str, Any]],
     structured_output: Mapping[str, Any] | None = None,
+    tools: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, int]:
     """``count_input_tokens`` for every model a job may run on; uncountable models are left out."""
     if not messages:
         return {}
     counted = {
-        model: count_input_tokens(model, messages, structured_output)
+        model: count_input_tokens(model, messages, structured_output, tools)
         for model in dict.fromkeys(models)
     }
     return {model: count for model, count in counted.items() if count is not None}

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import re
 import tempfile
 from collections.abc import Sequence
@@ -473,6 +472,19 @@ def tag_batch_target(primary_routes: Any) -> int | None:
     if not measured:
         return None
     return int(min(_tag_route_capacity(r) for r in measured) * TAG_BATCH_CAPACITY_FRACTION)
+
+
+def _fits_size_tier(
+    tier: SizeTier, messages: list[dict[str, str]], estimate: int, contract: Any
+) -> bool:
+    """Whether a request fits one packing tier. ``estimate`` is its chars/4 size including the
+    output contract; a tier in a model's own tokens also honors its cap on that estimate."""
+    if tier.model is None:
+        return estimate <= tier.limit
+    if tier.raw_cap is not None and estimate > tier.raw_cap:
+        return False
+    counted = count_input_tokens(tier.model, messages, contract)
+    return counted is not None and counted <= tier.limit
 
 
 def _tag_size_tiers(backend: Any, models: Any) -> tuple[SizeTier, ...]:
@@ -1395,12 +1407,7 @@ def llm_tag_suggestions(
 
             def fits_tier(candidate_messages: list[dict[str, str]], tier: SizeTier) -> bool:
                 estimate = estimate_tokens(candidate_messages) + overhead
-                if tier.model is None:
-                    return estimate <= tier.limit
-                if tier.raw_cap is not None and estimate > tier.raw_cap:
-                    return False
-                counted = count_input_tokens(tier.model, candidate_messages, contract)
-                return counted is not None and counted <= tier.limit
+                return _fits_size_tier(tier, candidate_messages, estimate, contract)
 
             def fits_any_allowed_route(candidate_messages: list[dict[str, str]], size: int) -> bool:
                 if size > TAGGER_MAX_REQUEST_BYTES:
@@ -1551,12 +1558,7 @@ def llm_tag_suggestions(
         if tiers:
             contract = contract_payload(LLM_CONTRACT)
             estimate = token_estimate + contract_tokens(LLM_CONTRACT)
-            fits = any(
-                estimate <= tier.limit
-                if tier.model is None
-                else (count_input_tokens(tier.model, messages, contract) or math.inf) <= tier.limit
-                for tier in tiers
-            )
+            fits = any(_fits_size_tier(tier, messages, estimate, contract) for tier in tiers)
         else:
             fits = any(_tag_route_fits(route, token_estimate) for route in provable_routes)
         if candidate_routes and not fits:

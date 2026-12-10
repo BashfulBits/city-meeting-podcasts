@@ -139,13 +139,20 @@ export function jobPolicy(job) {
 export function countedInputRatio(job, route, dispatchLimits) {
   const counts = jobPolicy(job).input_tokens_by_model;
   if (!counts || typeof counts !== "object") return null;
-  const name = route?.model || modelForRouteId(route?.route_id, dispatchLimits) || "";
+  // The physical route's primary model names the tokenizer, whichever pool the job came through.
+  const name = modelForRouteId(route?.route_id, dispatchLimits) || route?.model || "";
   const model = canonicalModelName(name, dispatchLimits);
   const count = Object.hasOwn(counts, model) ? Number(counts[model]) : NaN;
   const estimate = Number(job?.input_token_estimate);
   if (!(count > 0 && estimate > 0)) return null;
   const ratio = count / estimate;
   return ratio >= 0.25 && ratio <= 8 ? ratio : null;
+}
+
+/** `policy_json` without the producer's token counts, for a job whose payload has changed. */
+export function withoutTokenCounts(policyJson) {
+  const { input_tokens_by_model: counts, ...policy } = jobPolicy({ policy_json: policyJson });
+  return counts === undefined ? policyJson : JSON.stringify(policy);
 }
 
 /** `sizing` for `routeFitsContext` with the job's counted ratio, when it has one. */

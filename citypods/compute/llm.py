@@ -2561,6 +2561,7 @@ class LiteLLMBackend(Backend):
                 ],
                 payload.get("messages", messages),
                 payload.get("structured_output"),
+                payload.get("tools"),
             )
             if counted:
                 policy_json_payload["input_tokens_by_model"] = counted

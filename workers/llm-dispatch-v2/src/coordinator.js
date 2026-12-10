@@ -49,6 +49,7 @@ import {
 } from "./write_budget.js";
 import {
   countedInputRatio,
+  withoutTokenCounts,
   canonicalModelName,
   jobPolicy,
   modelForRouteId,
@@ -4259,9 +4260,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // plain dispatch attempts (backupModelsActive, routes.js) -- otherwise a schema-correction
       // clone would always start over at attempts=0 and could never surface a backup model.
       // (nextSchemaRetryCount computed above, before the write-unit charge.)
+      // The corrected payload is not the one the producer counted; size it by estimate again.
+      const clonePolicy = withoutTokenCounts(source.policy_json);
       const queuedClone = {
         id,
-        policy_json: source.policy_json,
+        policy_json: clonePolicy,
         priority: source.priority,
         input_token_estimate: retry.corrected_input_token_estimate,
         max_output_token_estimate: source.max_output_token_estimate,
@@ -4283,7 +4286,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         source.provider_idempotency_key,
         source.priority,
         purpose,
-        source.policy_json,
+        clonePolicy,
         source.prompt_family,
         retry.corrected_input_token_estimate,
         source.max_output_token_estimate,
