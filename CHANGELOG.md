@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **GH#3054 prune manifest sync.** Updated `scripts/prune_duplicate_uids.py` and
+  `.github/workflows/prune-duplicate-uids.yml` (via `statesync.publish_manifest_entries` and
+  `--sync-manifest`) so `catalog/manifest.json` is refreshed via CAS after pruning, ensuring
+  `Build & Deploy`'s `build-state-` cache restores the pruned `episodes.json` files from B2.
+
 - **General Picture-in-Picture (PiP) slide detection** (`citypods/slides.py`, `citypods/stages.py`):
   Pass 1 now detects both full-frame static slides and split-screen/PiP slides in a single
   streamed pass by tracking block-level motion over a 32x18 grid (`160x90` grayscale keyframes)
