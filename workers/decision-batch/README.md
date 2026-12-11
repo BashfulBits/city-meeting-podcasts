@@ -27,7 +27,8 @@ lock hash and weight manifest generation and SHA-256. The same pins are stored a
 
 ## Operating it
 
-`decision-batch.yml` runs `karpo-tick` on a schedule: it reconciles finished executions, then
+The dispatch Worker's cron starts `karpo-tick` every two hours (`config/producer_triggers.yml`);
+the workflow's own schedule is the fallback. Each tick it reconciles finished executions, then
 admits at most one launch per model per UTC day under the $8 gross monthly cap.
 `DECISION_BATCH_KARPO_LIVE_ENABLED` (both the environment variable and the Worker secret) turns
 live admission off. The environment has no required reviewers so reconciliation runs unattended;

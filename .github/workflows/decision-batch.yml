@@ -1,8 +1,12 @@
 name: Karpo decision batches
 
 on:
+  # review/58 WP6b: the dispatch Worker's cron fires the repository_dispatch below
+  # (config/producer_triggers.yml); this schedule is the fallback. client_payload is unused.
   schedule:
-    - cron: '17 * * * *'
+    - cron: '50 */2 * * *'
+  repository_dispatch:
+    types: [karpo-tick]
   workflow_dispatch:
     inputs:
       action:
@@ -24,6 +28,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: decision-batch-control
@@ -40,29 +45,46 @@ jobs:
     environment: decision-batch-canary
     permissions:
       contents: read
+      actions: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Skip scheduled run when the Worker trigger already ran
+        id: schedule_guard
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_FILE: decision-batch.yml
+          WINDOW_MINUTES: "90"
+          # Manual status/inspect runs do no reconciliation, so only Worker ticks count.
+          DISPATCH_ONLY: "true"
+        continue-on-error: true
+        run: bash scripts/producer_schedule_guard.sh
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        if: steps.schedule_guard.outputs.skip != 'true'
         with:
           python-version-file: .python-version
           cache: pip
       - name: Install
+        if: steps.schedule_guard.outputs.skip != 'true'
         run: pip install -e ".[storage,llm]" -c constraints/prod.txt
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        if: steps.schedule_guard.outputs.skip != 'true'
         with:
           workload_identity_provider: ${{ vars.DECISION_BATCH_WIF_PROVIDER }}
           service_account: >-
             ${{ (inputs.action == 'karpo-tick' || inputs.action == 'karpo-canary' ||
-                 github.event_name == 'schedule') && vars.DECISION_BATCH_DISPATCHER_SA ||
+                 github.event_name != 'workflow_dispatch') && vars.DECISION_BATCH_DISPATCHER_SA ||
                 vars.DECISION_BATCH_COLLECTOR_SA }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+        if: steps.schedule_guard.outputs.skip != 'true'
         with:
           version: '593.0.0'
           install_components: beta
       - name: Run one canary control operation
+        if: steps.schedule_guard.outputs.skip != 'true'
         env:
           CITYPODS_BATCH_BUCKET: ${{ vars.DECISION_BATCH_BUCKET }}
           CITYPODS_BATCH_JOB: ${{ vars.DECISION_BATCH_JOB }}
@@ -74,7 +96,7 @@ jobs:
           DECISION_BATCH_KARPO_LIVE_ENABLED: ${{ vars.DECISION_BATCH_KARPO_LIVE_ENABLED }}
           DECISION_BATCH_BRIDGE_TOKEN: ${{ secrets.DECISION_BATCH_BRIDGE_TOKEN }}
           LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
-          ACTION: ${{ github.event_name == 'schedule' && 'karpo-tick' || inputs.action }}
+          ACTION: ${{ github.event_name != 'workflow_dispatch' && 'karpo-tick' || inputs.action }}
           KARPO_MODEL: ${{ inputs.karpo_model }}
           KARPO_STAGE: ${{ inputs.karpo_stage }}
         run: |

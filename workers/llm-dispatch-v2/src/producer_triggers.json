@@ -149,6 +149,25 @@
         21,
         23
       ]
+    },
+    {
+      "event_type": "karpo-tick",
+      "workflow": "decision-batch.yml",
+      "minute": 47,
+      "hours": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ]
     }
   ]
 }

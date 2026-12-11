@@ -2090,6 +2090,7 @@ _PRODUCER_CONCURRENCY = {
     "judge.yml": "llm-judge",
     "moments.yml": "r7-speaker-evaluation-state",
     "chapter-titles.yml": "chapter-titles",
+    "decision-batch.yml": "decision-batch-control",
 }
 
 
@@ -2135,7 +2136,11 @@ def test_producer_workflow_accepts_the_worker_dispatch_and_keeps_its_schedule(en
         "group": _PRODUCER_CONCURRENCY[entry["workflow"]],
         "cancel-in-progress": False,
     }
-    assert wf["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
+    # The Karpo tick opens no issues; its OIDC grant is on the job, behind the environment.
+    expected = {"contents": "read", "actions": "read"}
+    if entry["workflow"] != "decision-batch.yml":
+        expected["issues"] = "write"
+    assert wf["permissions"] == expected
 
 
 @pytest.mark.parametrize("entry", _PRODUCER_TRIGGERS, ids=lambda e: e["workflow"])
@@ -2148,11 +2153,14 @@ def test_producer_workflow_schedule_guard_skips_only_schedule_runs(entry):
     assert guard["id"] == "schedule_guard"
     assert guard["if"] == "github.event_name == 'schedule'"
     assert guard["run"] == "bash scripts/producer_schedule_guard.sh"
-    assert guard["env"] == {
+    expected_env = {
         "GH_TOKEN": "${{ github.token }}",
         "WORKFLOW_FILE": entry["workflow"],
         "WINDOW_MINUTES": str(entry["schedule_guard_minutes"]),
     }
+    if entry["workflow"] == "decision-batch.yml":
+        expected_env["DISPATCH_ONLY"] = "true"
+    assert guard["env"] == expected_env
     # Fail-open twice over: the script never exits non-zero on its own, and a crash anyway must
     # not fail the run or skip its steps.
     assert guard["continue-on-error"] is True
@@ -2206,6 +2214,7 @@ def _run_guard(
     workflow="tag.yml",
     repository="example-owner/example-repo",
     branch="main",
+    dispatch_only="",
 ):
     import os
     import subprocess
@@ -2232,6 +2241,7 @@ def _run_guard(
         "RUNNER_TEMP": str(tmp_path),
         "WORKFLOW_FILE": workflow,
         "WINDOW_MINUTES": window,
+        "DISPATCH_ONLY": dispatch_only,
     }
     result = subprocess.run(
         ["bash", str(_GUARD_SCRIPT)], env=env, capture_output=True, text=True, check=False
@@ -2269,6 +2279,15 @@ def test_schedule_guard_script_skips_only_on_a_recent_dispatched_success(tmp_pat
         args = args_file.read_text(encoding="utf-8").splitlines()
         assert "status=completed" in args
         assert f"branch={kwargs.get('branch', 'main')}" in args
+
+
+@pytest.mark.parametrize(("dispatch_only", "counts_manual"), [("", True), ("true", False)])
+def test_schedule_guard_can_ignore_manual_runs(tmp_path, dispatch_only, counts_manual):
+    result, _ = _run_guard(tmp_path, gh_stdout="12", dispatch_only=dispatch_only)
+    assert result.returncode == 0, result.stderr
+    query = (tmp_path / "gh-args.txt").read_text(encoding="utf-8")
+    assert ('.event == "repository_dispatch"' in query) is True
+    assert ('.event == "workflow_dispatch"' in query) is counts_manual
 
 
 def test_schedule_guard_filter_counts_only_dispatched_runs_by_start_time():

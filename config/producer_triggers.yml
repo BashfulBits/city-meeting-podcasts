@@ -85,3 +85,10 @@ triggers:
     every_n_hours: 2
     hour_offset: 1
     schedule_guard_minutes: 90
+  # review/59: reconcile finished Karpo executions and admit the day's launch; GitHub cron
+  # "50 */2 * * *". GitHub ran the old hourly cron about twice a day, which delayed results.
+  - event_type: karpo-tick
+    workflow: decision-batch.yml
+    minute: 47
+    every_n_hours: 2
+    schedule_guard_minutes: 90
