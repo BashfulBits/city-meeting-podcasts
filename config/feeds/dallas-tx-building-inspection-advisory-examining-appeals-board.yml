@@ -1,0 +1,19 @@
+# Added per maintainer override in #3208 (single BIA feed for all 4 GUIDs).
+# Deviation record: p0-final-disposition-2026-10-06:433-434 and
+# p0-post-merge-check-2026-10-08:49 mark BIA not-to-pursue (below 5-UID
+# threshold, do not create feed/selector). Maintainer explicitly approved a
+# single distinct BIA feed to avoid misrouting these rows to PLAB.
+# Covers 378667, 281329, 345207, 338548.
+slug: dallas-tx-building-inspection-advisory-examining-appeals-board
+city: dallas-tx
+provider: swagit
+source:
+  list_url: https://dallastx.new.swagit.com/views/113/city-council
+  body: "Building Inspection Advisory, Examining and Appeals Board"
+  body_any:
+    - "Building Inspection Advisory, Examining & Appeals Boards"
+    - "Building Inspection Advisory, Examining and Appeals Board Special Called Meeting"
+podcast_title: "Dallas: Building Inspection Advisory, Examining and Appeals Board"
+podcast_author: "City of Dallas, TX"
+podcast_email: ""
+podcast_description: "Building Inspection Advisory, Examining and Appeals Board meetings for Dallas."
