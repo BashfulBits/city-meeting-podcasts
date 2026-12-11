@@ -362,9 +362,11 @@ def _tag_evidence_for_quote(subject, item, texts, evidence):
     ):
         from citypods.judging.tag_task import _evidence as tag_evidence
 
-        old = tag_evidence(subject, item.tier, texts, legacy=True)
-        if old is not None and old.digest == item.evidence.digest:
-            return old
+        # The layout before LLM evidence's ``start`` was read, then the older T2 layout.
+        for older in ({"quoted_start": False}, {"legacy": True}):
+            old = tag_evidence(subject, item.tier, texts, **older)
+            if old is not None and old.digest == item.evidence.digest:
+                return old
     return evidence
 
 

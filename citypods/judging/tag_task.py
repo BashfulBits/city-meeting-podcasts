@@ -110,8 +110,18 @@ def _chapter(texts: EpisodeTexts, chapter_id: Any):
 
 
 def _evidence(
-    subject: Subject, tier: ContextTier, texts: EpisodeTexts, *, legacy: bool = False
+    subject: Subject,
+    tier: ContextTier,
+    texts: EpisodeTexts,
+    *,
+    legacy: bool = False,
+    quoted_start: bool = True,
 ) -> Evidence | None:
+    """The evidence for a tag at ``tier``.
+
+    ``quoted_start=False`` centres as the builder did before it read LLM evidence's ``start``, and
+    ``legacy`` also uses the older T2 layout; both only rebuild answers asked earlier."""
+    quoted_start = quoted_start and not legacy
     candidate = subject.payload
     tag_id = str(candidate.get("id") or "")
     chapter = _chapter(texts, candidate.get("chapter_id"))
@@ -128,7 +138,7 @@ def _evidence(
             return None
         body = _words(" … ".join(spans), T0_WORD_CAP)
     elif tier == "T1":
-        center = _first_time(candidate, quoted_start=not legacy)
+        center = _first_time(candidate, quoted_start=quoted_start)
         if center is None and chapter:
             center = chapter[2]
         if center is None or not texts.segments:
@@ -146,7 +156,7 @@ def _evidence(
             end = chapter[3] if chapter[3] is not None else float("inf")
             body = _window(texts.segments, chapter[2], end, T2_WORD_CAP)
         elif chapter:
-            center = _first_time(candidate, quoted_start=not legacy)
+            center = _first_time(candidate, quoted_start=quoted_start)
             if center is None:
                 center = chapter[2]
             end = chapter[3] if chapter[3] is not None else float("inf")
@@ -162,7 +172,7 @@ def _evidence(
             context = _window(texts.segments, chapter[2], end, T2_WORD_CAP - len(focus.split()))
             body = f"{focus} {context}".strip()
         else:
-            center = _first_time(candidate, quoted_start=not legacy)
+            center = _first_time(candidate, quoted_start=quoted_start)
             if center is None:
                 return None
             # About 1,800 words around the first evidence time (roughly 12 minutes of speech).

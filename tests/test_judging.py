@@ -350,6 +350,17 @@ def test_llm_tag_evidence_is_centred_on_the_quote_not_the_chapter_start():
     ctx = _ctx(FakeDispatch())
     rebuilt = runner._evidence_text(subject, item, {}, ctx, {subject.episode_uid: ep}, set())
     assert rebuilt == old.text
+    # Every T2 layout an answer may have been asked with still rebuilds to its own digest.
+    layouts = [
+        spec.evidence(subject, "T2", TEXTS),
+        _evidence(subject, "T2", TEXTS, quoted_start=False),
+        _evidence(subject, "T2", TEXTS, legacy=True),
+    ]
+    assert len({layout.digest for layout in layouts}) == 3
+    for layout in layouts:
+        asked = Item(spec.questions[0], "T2", layout, (subject,))
+        got = runner._evidence_text(subject, asked, {}, ctx, {subject.episode_uid: ep}, set())
+        assert got == layout.text
 
 
 def test_tag_t2_keeps_late_t1_and_rejects_wrong_chapter():
