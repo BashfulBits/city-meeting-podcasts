@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **CLI build summary `held` status.** Handled `CityResult.status == "held"` in
+  `citypods/cli.py` (`_run_build`) instead of raising `KeyError: 'held'` during `render`.
+
 ### Documentation
 
 - **Karpo close-out documentation.** review/59, review/11, ARCHITECTURE, ROADMAP and the
