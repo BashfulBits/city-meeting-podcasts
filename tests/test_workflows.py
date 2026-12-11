@@ -2090,6 +2090,7 @@ _PRODUCER_CONCURRENCY = {
     "judge.yml": "llm-judge",
     "moments.yml": "r7-speaker-evaluation-state",
     "chapter-titles.yml": "chapter-titles",
+    "decision-batch.yml": "decision-batch-control",
 }
 
 
@@ -2135,7 +2136,11 @@ def test_producer_workflow_accepts_the_worker_dispatch_and_keeps_its_schedule(en
         "group": _PRODUCER_CONCURRENCY[entry["workflow"]],
         "cancel-in-progress": False,
     }
-    assert wf["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
+    # The Karpo tick opens no issues; its OIDC grant is on the job, behind the environment.
+    expected = {"contents": "read", "actions": "read"}
+    if entry["workflow"] != "decision-batch.yml":
+        expected["issues"] = "write"
+    assert wf["permissions"] == expected
 
 
 @pytest.mark.parametrize("entry", _PRODUCER_TRIGGERS, ids=lambda e: e["workflow"])
