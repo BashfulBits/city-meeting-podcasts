@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **ASR gold set** (`evals/asr-gold/`): 109 human-transcribed 30 s meeting windows from 42
+  sources, 35 Spanish windows, their audio and agenda text, and scripts to score a decode run.
+
 - **Stuck chapter-agenda stop test made deterministic.** Its in-memory discards now take as long
   as real storage calls, so the worker can no longer run several ahead of the stop check.
 
