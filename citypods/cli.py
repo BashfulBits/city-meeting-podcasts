@@ -522,15 +522,17 @@ def _run_build(args, *, phase: str, dry_run: bool) -> int:
     )
     built = sum(r.status == "built" for r in results)
     skipped = sum(r.status == "skipped" for r in results)
+    held = sum(r.status == "held" for r in results)
     errors = [r for r in results if r.status == "error"]
     for r in results:
-        mark = {"built": "✓", "skipped": "·", "error": "✗"}[r.status]
+        mark = {"built": "✓", "skipped": "·", "held": "⏸", "error": "✗"}.get(r.status, "?")
         extra = f" ({r.episode_count} eps)" if r.status == "built" else ""
-        if r.status == "error":
+        if r.status in ("error", "held") and r.detail:
             extra = f" — {r.detail}"
         print(f"  {mark} {r.slug}{extra}")
     suffix = " (dry run)" if dry_run else ""
-    print(f"\n{built} built, {skipped} skipped, {len(errors)} errors{suffix}")
+    held_part = f", {held} held" if held else ""
+    print(f"\n{built} built, {skipped} skipped{held_part}, {len(errors)} errors{suffix}")
     if errors:
         return 1
     # GH#377: a run cut short by SIGTERM persisted what it could, but it did NOT finish the backlog.
