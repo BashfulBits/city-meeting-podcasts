@@ -15,6 +15,27 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+### Documentation
+
+- **Karpo close-out documentation.** review/59, review/11, ARCHITECTURE, ROADMAP and the
+  decision-batch runbook record the Karpo live state, the 2026-12-07 stall and its fixes, the
+  2026-12-17 human-label evaluation, and the 2026-12-10 removal of the GLiDE, probe and
+  review/60 cloud resources (#2995).
+
+- **Dead GLiDE and evaluation code removed.** The GLiDE pilot and review/60 evaluation code
+  whose cloud jobs and weights no longer exist: the GLiDE streaming and hashed-download loaders,
+  the slice deriver, the kernel warm-up job, the probe and evaluation workers, images and CLIs,
+  and the `rehearsal`, `prepare`, `launch`, `collect` and `settle-failed` actions of
+  `decision-batch.yml` (#2995).
+
+
+- **Shared manifest helpers renamed.** The manifest helpers the Karpo loader shares moved from
+  `judging/glide_stream.py` to `judging/weight_manifest.py`; the decision-batch runbook now
+  describes only the Karpo route.
+- **Tests name only live models.** Repository tests refer only to the live Karpo 9B/12B FP8
+  models: planner tests use a synthetic profile fixture, and tests for other checkpoints are
+  gone. The evaluation plumbing (profiles, pins, loaders) is unchanged (#2995).
+
 - **GH#3054 prune manifest sync.** Updated `scripts/prune_duplicate_uids.py` and
   `.github/workflows/prune-duplicate-uids.yml` (via `statesync.publish_manifest_entries` and
   `--sync-manifest`) so `catalog/manifest.json` is refreshed via CAS after pruning, ensuring
