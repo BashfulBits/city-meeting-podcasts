@@ -21,7 +21,9 @@ import yaml
 
 from citypods.agenda_text import agenda_chapter_eligible, resolve_chapter_spans
 from citypods.chapters import episode_served_chapters
+from citypods.compute.packet_sizing import SizeTier, pick_tier, size_tiers
 from citypods.compute.structured import parse_structured_json
+from citypods.compute.token_count import count_input_tokens
 
 TAGGER_VERSION = "2"
 CHAPTER_PIPELINE_VERSION = "1"
@@ -413,6 +415,8 @@ def tag_input_fingerprint_variants(
 # Share of the primary route's tested capacity one tag batch may fill. ``input_token_ratio`` is a
 # measurement, not a guarantee, so batches leave this much headroom under the tested ceiling.
 TAG_BATCH_CAPACITY_FRACTION = 0.93
+# The ``prompt_family`` the Worker calibrates tag requests under (the job's task).
+TAG_PROMPT_FAMILY = "tag"
 
 
 def _tag_route_fits(route: Any, input_tokens: int) -> bool:
@@ -470,6 +474,33 @@ def tag_batch_target(primary_routes: Any) -> int | None:
     return int(min(_tag_route_capacity(r) for r in measured) * TAG_BATCH_CAPACITY_FRACTION)
 
 
+def _fits_size_tier(
+    tier: SizeTier, messages: list[dict[str, str]], estimate: int, contract: Any
+) -> bool:
+    """Whether a request fits one packing tier. ``estimate`` is its chars/4 size including the
+    output contract; a tier in a model's own tokens also honors its cap on that estimate."""
+    if tier.model is None:
+        return estimate <= tier.limit
+    if tier.raw_cap is not None and estimate > tier.raw_cap:
+        return False
+    counted = count_input_tokens(tier.model, messages, contract)
+    return counted is not None and counted <= tier.limit
+
+
+def _tag_size_tiers(backend: Any, models: Any) -> tuple[SizeTier, ...]:
+    """The Worker's packing tiers for the tagger's models; empty when it cannot be read."""
+    if not hasattr(backend, "dispatch_v2_pack_ceiling"):
+        return ()
+    from citypods.compute.llm import dispatch_v2_pack_routes
+
+    routes = dispatch_v2_pack_routes(models, TAG_PROMPT_FAMILY, backend=backend)
+    # Pack in real tokens when the Worker states token limits and every model can be counted.
+    counted = size_tiers(routes, counted=True)
+    if counted and all(count_input_tokens(tier.model, [{"content": "x"}]) for tier in counted):
+        return counted
+    return size_tiers(routes)
+
+
 def _tag_recipe_unadmissible(storage: Any, recipe_hash: str) -> bool:
     """Whether the Worker failed this tag recipe as too large for every live route.
 
@@ -497,6 +528,17 @@ def _tag_recipe_quota_blocked(storage: Any, recipe_hash: str) -> bool:
         return isinstance(marker, dict) and marker.get("status") == "quota_blocked"
     except Exception:  # noqa: BLE001 -- preserve the backend's original refusal
         return False
+
+
+def _without_repeated_transcript(chapter: dict[str, Any]) -> dict[str, Any]:
+    """The chapter as it is sent: ``transcript_text`` is dropped when it only repeats the text of
+    ``transcript_segments``, which would otherwise be paid for twice. Local readers (evidence
+    checks, splitting) keep the full chapter."""
+    segments = chapter.get("transcript_segments") or []
+    joined = "\n".join(str(segment.get("text") or "") for segment in segments)
+    if not segments or chapter.get("transcript_text") != joined:
+        return chapter
+    return {key: value for key, value in chapter.items() if key != "transcript_text"}
 
 
 def split_unadmissible_tag_request(
@@ -1127,6 +1169,7 @@ def llm_tag_suggestions(
     deadline_at: Any | None = None,
     call_metadata_out: dict[str, Any] | None = None,
     _batched: bool = False,
+    _tiers: tuple[SizeTier, ...] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], bool, str | None]:
     """Run and validate additive suggestions; return episode tags, chapter tags, dispatched, and
     the resolved model that produced them (``None`` when dispatched/unresolved). When ``dispatched``
@@ -1136,7 +1179,7 @@ def llm_tag_suggestions(
     quota exhaustion for the whole run, since it says nothing about remaining capacity."""
     model = ensure_llm_contract()
     from citypods.compute.base import InferenceJob, JobHandle, JobResult
-    from citypods.compute.llm import LLMBackendError
+    from citypods.compute.llm import LLMBackendError, contract_payload, contract_tokens
     from citypods.compute.llm_policy import (
         ROUTE_CANDIDATES,
         ROUTES,
@@ -1177,7 +1220,7 @@ def llm_tag_suggestions(
                 {"id": tag.id, "label": tag.label, "description": tag.description}
                 for tag in taxonomy.tags
             ],
-            "chapters": chapters,
+            "chapters": [_without_repeated_transcript(chapter) for chapter in chapters],
         }
         return [
             {
@@ -1245,6 +1288,14 @@ def llm_tag_suggestions(
         "max_tokens": TAG_OUTPUT_TOKEN_BUDGET,
         "max_tokens_mode": "route_max",
     }
+
+    def size_snapshot(models: Any) -> tuple[SizeTier, ...]:
+        """One preflight per planning operation: child batches reuse the parent's tiers."""
+        nonlocal _tiers
+        if _tiers is None:
+            _tiers = _tag_size_tiers(backend, models)
+        return _tiers
+
     backend_storage = getattr(backend, "storage", None)
     backend_config = getattr(backend, "config", None)
     backend_model = getattr(backend_config, "model", None)
@@ -1293,6 +1344,7 @@ def llm_tag_suggestions(
                 purpose=purpose,
                 call_metadata_out=metadata,
                 _batched=True,
+                _tiers=_tiers,
             )
             piece_metadata.append(metadata)
             pending = pending or piece_pending
@@ -1346,15 +1398,30 @@ def llm_tag_suggestions(
                 if route is not None
             ]
             batch_target = tag_batch_target(primary_routes)
+            # The Worker's calibrated per-route limits, when it can be read, replace the static
+            # catalog ratios and mix batch sizes by the daily calls available at each size.
+            tiers = size_snapshot(configured_models)
+            # The Worker counts the output contract in a job's estimate; so must a batch.
+            overhead = contract_tokens(LLM_CONTRACT) if tiers else 0
+            contract = contract_payload(LLM_CONTRACT) if tiers else None
+
+            def fits_tier(candidate_messages: list[dict[str, str]], tier: SizeTier) -> bool:
+                estimate = estimate_tokens(candidate_messages) + overhead
+                return _fits_size_tier(tier, candidate_messages, estimate, contract)
 
             def fits_any_allowed_route(candidate_messages: list[dict[str, str]], size: int) -> bool:
                 if size > TAGGER_MAX_REQUEST_BYTES:
                     return False
+                if tiers:
+                    return any(fits_tier(candidate_messages, tier) for tier in reversed(tiers))
                 input_tokens = estimate_tokens(candidate_messages)
                 return any(_tag_route_fits(route, input_tokens) for route in provable_routes)
 
             def fits_batch_target(candidate_messages: list[dict[str, str]], size: int) -> bool:
-                """Grow a batch only while it still fits the primary route's tested capacity."""
+                """Grow a batch only while it fits this batch's size target."""
+                if tiers:
+                    tier = pick_tier(tiers, f"{recipe_hash}:{len(batches)}")
+                    return size <= TAGGER_MAX_REQUEST_BYTES and fits_tier(candidate_messages, tier)
                 if batch_target is None:
                     return fits_any_allowed_route(candidate_messages, size)
                 return (
@@ -1423,6 +1490,7 @@ def llm_tag_suggestions(
                         purpose=purpose,
                         call_metadata_out=metadata,
                         _batched=True,
+                        _tiers=_tiers,
                     )
                     batch_metadata.append(metadata)
                     pending = pending or batch_pending
@@ -1486,9 +1554,14 @@ def llm_tag_suggestions(
         # oversized batch is just dispatched to a route that may reject it. Limits are shown in the
         # raw chars/4 units of ``token_estimate``.
         provable_routes = _tag_provable_routes(candidate_routes)
-        if candidate_routes and not any(
-            _tag_route_fits(route, token_estimate) for route in provable_routes
-        ):
+        tiers = size_snapshot(allowed_models)
+        if tiers:
+            contract = contract_payload(LLM_CONTRACT)
+            estimate = token_estimate + contract_tokens(LLM_CONTRACT)
+            fits = any(_fits_size_tier(tier, messages, estimate, contract) for tier in tiers)
+        else:
+            fits = any(_tag_route_fits(route, token_estimate) for route in provable_routes)
+        if candidate_routes and not fits:
             capacities = {
                 route.route_id or route.model: _tag_route_capacity(route)
                 for route in provable_routes

@@ -11,7 +11,7 @@
  * build-time dependency on v1's directory continuing to exist past its Phase 3 retirement.
  */
 
-import { inputSizeRefusal, routeInputTokenRatio, scaledInputTokens } from "./calibration.js";
+import { effectivePromptCap, inputSizeRefusal, routeInputTokenRatio, scaledInputTokens } from "./calibration.js";
 
 /** Follow model_aliases until a non-aliased (canonical) model name is reached. */
 export function canonicalModelName(model, dispatchLimits) {
@@ -96,6 +96,11 @@ export function routeFitsContext(route, inputTokens, outputTokens, sizing = null
   inputTokens = scaledInputTokens(inputTokens, admit);
   const contextLimit = route.input_context_limit || 32768;
   const outputLimit = route.output_context_limit || 1024;
+  const effectiveRoute = sizing?.route || route;
+  const promptCap = effectivePromptCap(effectiveRoute, sizing?.now);
+  if (!sizing?.skipSizeGate && promptCap > 0 && rawEstimate > promptCap) {
+    return false;
+  }
   // Tolerant here: this coarse filter only decides which routes a claim may consider. Whether
   // a near miss is actually tried is the claim's drain-pass decision (earliestSafeStart).
   if (
@@ -123,6 +128,37 @@ export function jobPolicy(job) {
   } catch {
     return {};
   }
+}
+
+/**
+ * The ratio of the producer's real token count for this job on this route's model
+ * (`policy.input_tokens_by_model`, from the model's own tokenizer) to its chars/4 estimate, or
+ * null when it sent none. With it the size gates and token accounting use the count itself
+ * instead of the learned ratio. Producer data, so an implausible ratio is ignored.
+ */
+export function countedInputRatio(job, route, dispatchLimits) {
+  const counts = jobPolicy(job).input_tokens_by_model;
+  if (!counts || typeof counts !== "object") return null;
+  // The physical route's primary model names the tokenizer, whichever pool the job came through.
+  const name = modelForRouteId(route?.route_id, dispatchLimits) || route?.model || "";
+  const model = canonicalModelName(name, dispatchLimits);
+  const count = Object.hasOwn(counts, model) ? Number(counts[model]) : NaN;
+  const estimate = Number(job?.input_token_estimate);
+  if (!(count > 0 && estimate > 0)) return null;
+  const ratio = count / estimate;
+  return ratio >= 0.25 && ratio <= 8 ? ratio : null;
+}
+
+/** `policy_json` without the producer's token counts, for a job whose payload has changed. */
+export function withoutTokenCounts(policyJson) {
+  const { input_tokens_by_model: counts, ...policy } = jobPolicy({ policy_json: policyJson });
+  return counts === undefined ? policyJson : JSON.stringify(policy);
+}
+
+/** `sizing` for `routeFitsContext` with the job's counted ratio, when it has one. */
+function countedSizing(job, route, dispatchLimits, sizing) {
+  const ratio = countedInputRatio(job, route, dispatchLimits);
+  return ratio == null ? sizing : { ...sizing, inputRatio: ratio, admitRatio: ratio };
 }
 
 /** Route ids that rejected this job's input size (`jobs.size_excluded_routes`, a JSON array). */
@@ -242,7 +278,7 @@ function expandModelRouting(models, structuralCatalog) {
 /** Every model a job may use. Structural fallback uses the full configured catalog, never
  * admission's pause-filtered catalog or live quota/health state. Omitting the catalog retains
  * the original attempts/schema-only behavior for callers that cannot establish structural fit. */
-export function modelsForJob(job, policy, structuralCatalog = null) {
+export function modelsForJob(job, policy, structuralCatalog = null, sizingFor = null) {
   const allowedModels = Array.isArray(policy?.allowed_models) ? policy.allowed_models : [];
   const backupModels = Array.isArray(policy?.backup_models) ? policy.backup_models : [];
   if (backupModelsActive(job, policy)) {
@@ -270,7 +306,12 @@ export function modelsForJob(job, policy, structuralCatalog = null) {
         routeFitsContext(
           route,
           job.input_token_estimate || 0,
-          job.max_output_token_estimate || 0
+          job.max_output_token_estimate || 0,
+          // The structural caller skips the size gate to collect routes; deciding whether the
+          // primary fits (and so whether backups activate) must still apply it.
+          countedSizing(job, { ...route, route_id: routeId }, structuralCatalog, sizingFor
+            ? { ...sizingFor({ ...route, route_id: route.route_id ?? routeId }, job), skipSizeGate: false }
+            : null)
         )
       );
     });
@@ -305,7 +346,7 @@ export function routesEligibleFor(
   sizingFor = null
 ) {
   const policy = jobPolicy(job);
-  const modelsToConsider = modelsForJob(job, policy, structuralCatalog);
+  const modelsToConsider = modelsForJob(job, policy, structuralCatalog, sizingFor);
   const allowPaid = Boolean(policy?.allow_paid);
   const allowedRouteIds = policy?.allowed_route_ids === undefined
     ? null
@@ -339,7 +380,8 @@ export function routesEligibleFor(
       // and the final pacing check treats zero as immediately ready.
       if (route.rpd != null && Number(route.rpd) === 0) continue;
       if (!allowPaid && !route.free) continue;
-      if (!routeFitsContext(route, inputTokens, outputTokens, sizingFor?.(route, job))) continue;
+      const sizing = countedSizing(job, route, dispatchLimits, sizingFor?.(route, job) ?? null);
+      if (!routeFitsContext(route, inputTokens, outputTokens, sizing)) continue;
       seenRouteIds.add(routeId);
       eligible.push(route);
     }

@@ -1,0 +1,249 @@
+#!/usr/bin/env python
+"""Remove stale mismatched records and orphaned duplicate-GUID UIDs from state.
+
+Why this exists (GH#3054 follow-up):
+  1. Three Fort Worth records remained mismatched (``built_from_other_video``) because the
+     provider listing now maps each recording to a newer UID, so normal runs never rebuild the
+     old UID while ``Build & Deploy`` still renders it from ``episodes.json``.
+  2. Pre-#3064 UID drift (provider body renames, 1-day date shifts, or same-day session
+     reordering) left ~235 ``provider_guid`` values with two non-suppressed UIDs in
+     ``episodes.json``: one live UID returned by the provider listing, and one orphaned old UID.
+
+For each affected source, this script:
+  * Fetches the live provider listing and runs ``assign_uids`` + ``pin_persisted_uids`` to
+    identify the live UIDs.
+  * Plans removals for:
+    - mismatched records (``built_from_other_video``) that have a valid same-video counterpart;
+    - orphaned duplicate-GUID UIDs where a ``provider_guid`` has >1 non-suppressed UID and
+      **exactly one** of them is in the live listing (never guessing when 0 or >1 are live).
+  * Under ``--apply``, acquires ``record_write_lock`` per source, re-fetches remote records,
+    re-computes removals against the fresh snapshot, and uploads the updated ``episodes.json``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import sys
+import tempfile
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from citypods.config import load_city_configs, load_site_config
+from citypods.providers import get_provider
+from citypods.records import (
+    _video_identity,
+    assign_uids,
+    built_from_other_video,
+    load_records,
+    pin_persisted_uids,
+    records_path,
+    save_records,
+    source_key,
+)
+from citypods.statesync import (
+    STATE_PREFIX,
+    fetch_remote_records,
+    pull_state,
+    record_write_lock,
+)
+from citypods.storage import make_storage
+
+
+@dataclass(frozen=True)
+class PlannedRemoval:
+    """One stale or orphaned record UID slated for removal."""
+
+    uid: str
+    reason: str
+    kept_uids: tuple[str, ...]
+    published: str
+    body: str
+
+
+def has_duplicate_candidates(records: dict) -> bool:
+    """True when ``records`` has any mismatched record or any multi-UID ``provider_guid``."""
+    guids: dict[str, int] = collections.Counter()
+    for rec in records.values():
+        if not isinstance(rec, dict):
+            continue
+        if built_from_other_video(rec, rec.get("video_url")):
+            return True
+        if (rec.get("integrity") or {}).get("aggregate_suppressed"):
+            continue
+        guid = rec.get("provider_guid")
+        if guid:
+            guids[guid] += 1
+            if guids[guid] > 1:
+                return True
+    return False
+
+
+def plan_removals(
+    records: dict,
+    live_guids_by_uid: Mapping[str, str] | None,
+    *,
+    include_mismatched: bool = True,
+    include_orphaned_dups: bool = True,
+) -> list[PlannedRemoval]:
+    """Identify stale mismatched records and orphaned duplicate-GUID UIDs (pure, no I/O)."""
+    removals: dict[str, PlannedRemoval] = {}
+
+    if include_mismatched:
+        valid_by_vid: dict[tuple[str, str], list[str]] = collections.defaultdict(list)
+        for uid, rec in records.items():
+            if not isinstance(rec, dict):
+                continue
+            vid = _video_identity(rec.get("video_url"))
+            if vid and not built_from_other_video(rec, rec.get("video_url")):
+                valid_by_vid[vid].append(uid)
+
+        for uid, rec in sorted(records.items()):
+            if not isinstance(rec, dict):
+                continue
+            if not built_from_other_video(rec, rec.get("video_url")):
+                continue
+            vid = _video_identity(rec.get("video_url"))
+            counterparts = tuple(sorted(k for k in valid_by_vid.get(vid, ()) if k != uid))
+            if not counterparts:
+                continue
+            removals[uid] = PlannedRemoval(
+                uid=uid,
+                reason="mismatched-duplicate",
+                kept_uids=counterparts,
+                published=str(rec.get("published") or "")[:10],
+                body=str(rec.get("body") or ""),
+            )
+
+    if include_orphaned_dups and live_guids_by_uid is not None:
+        by_guid: dict[str, list[tuple[str, dict]]] = collections.defaultdict(list)
+        for uid, rec in records.items():
+            if not isinstance(rec, dict) or uid in removals:
+                continue
+            if (rec.get("integrity") or {}).get("aggregate_suppressed"):
+                continue
+            guid = rec.get("provider_guid")
+            if guid:
+                by_guid[guid].append((uid, rec))
+
+        for guid, items in sorted(by_guid.items()):
+            if len(items) < 2:
+                continue
+            live_hits = [uid for uid, _ in items if live_guids_by_uid.get(uid) == guid]
+            if len(live_hits) != 1:
+                continue
+            kept = (live_hits[0],)
+            for uid, rec in sorted(items):
+                if uid == live_hits[0]:
+                    continue
+                removals[uid] = PlannedRemoval(
+                    uid=uid,
+                    reason="orphaned-duplicate-guid",
+                    kept_uids=kept,
+                    published=str(rec.get("published") or "")[:10],
+                    body=str(rec.get("body") or ""),
+                )
+
+    return [removals[uid] for uid in sorted(removals)]
+
+
+def _live_uids_for_city(city, persisted: dict) -> dict[str, str]:
+    episodes = get_provider(city.provider).fetch_episodes(city.source)
+    assign_uids(city, episodes)
+    pin_persisted_uids(city, episodes, persisted)
+    return {ep.uid: ep.guid for ep in episodes if ep.uid and ep.guid}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", default="config/site_config.yml")
+    parser.add_argument("--cities-dir", default="config")
+    parser.add_argument("--source", action="append", default=[], help="Filter to source key(s)")
+    parser.add_argument("--skip-mismatched", action="store_true")
+    parser.add_argument("--skip-orphaned-dups", action="store_true")
+    parser.add_argument("--apply", action="store_true", help="Mutate remote state (else dry-run)")
+    args = parser.parse_args(argv)
+
+    source_filter = {s.strip() for s in args.source if s.strip()} or None
+    site_cfg = load_site_config(args.config)
+    cities = load_city_configs(args.cities_dir, site_cfg.get("defaults", {}))
+    city_by_sk: dict[str, object] = {}
+    for city in cities:
+        city_by_sk.setdefault(source_key(city), city)
+
+    storage = make_storage(site_cfg, "https://example.invalid", "docs")
+    with tempfile.TemporaryDirectory() as state_tmp:
+        state_dir = Path(state_tmp)
+        pull_state(storage, state_dir, only_prefixes=["sources/"], log=print)
+
+        include_mismatched = not args.skip_mismatched
+        include_orphaned = not args.skip_orphaned_dups
+
+        total_planned = 0
+        total_removed = 0
+        for sk, city in sorted(city_by_sk.items(), key=lambda kv: kv[1].slug):
+            if source_filter and sk not in source_filter:
+                continue
+            persisted = load_records(state_dir, sk)
+            if not persisted or not has_duplicate_candidates(persisted):
+                continue
+
+            live_uids = _live_uids_for_city(city, persisted) if include_orphaned else None
+            planned = plan_removals(
+                persisted,
+                live_uids,
+                include_mismatched=include_mismatched,
+                include_orphaned_dups=include_orphaned,
+            )
+            if not planned:
+                continue
+
+            print(f"source {sk} ({city.slug}): {len(planned)} removal(s) planned")
+            for item in planned:
+                print(
+                    f"  - {item.uid} [{item.reason}] pub={item.published} "
+                    f"body={item.body!r} -> keep={','.join(item.kept_uids)}"
+                )
+            total_planned += len(planned)
+
+            if not args.apply:
+                continue
+
+            with record_write_lock(storage, sk, log=print) as assert_held:
+                remote = fetch_remote_records(storage, sk)
+                if remote is None:
+                    print(f"WARNING: remote record unreadable for {sk}; skipping", file=sys.stderr)
+                    continue
+                fresh_live = _live_uids_for_city(city, remote) if include_orphaned else None
+                fresh_plan = plan_removals(
+                    remote,
+                    fresh_live,
+                    include_mismatched=include_mismatched,
+                    include_orphaned_dups=include_orphaned,
+                )
+                if not fresh_plan:
+                    print(f"source {sk}: nothing left to remove under lock")
+                    continue
+                for item in fresh_plan:
+                    remote.pop(item.uid, None)
+                with tempfile.TemporaryDirectory() as scratch:
+                    scratch_dir = Path(scratch)
+                    save_records(scratch_dir, sk, remote)
+                    staged = records_path(scratch_dir, sk)
+                    assert_held()
+                    storage.put_file(
+                        f"{STATE_PREFIX}/sources/{sk}/episodes.json",
+                        staged,
+                        "application/json",
+                    )
+                total_removed += len(fresh_plan)
+                print(f"source {sk}: removed {len(fresh_plan)} record(s)")
+
+        mode = "applied" if args.apply else "dry-run"
+        print(f"Summary ({mode}): planned={total_planned}, removed={total_removed}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

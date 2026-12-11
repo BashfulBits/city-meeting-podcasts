@@ -48,6 +48,8 @@ import {
   ROWS_PER_LEASE_WORST,
 } from "./write_budget.js";
 import {
+  countedInputRatio,
+  withoutTokenCounts,
   canonicalModelName,
   jobPolicy,
   modelForRouteId,
@@ -84,9 +86,11 @@ import {
   CALIBRATION_FULL_SAMPLES,
   CALIBRATION_WINDOW,
   calibrationFor,
+  effectivePromptCap,
   hardInputCeilingLimit,
   LEARNED_CEILING_TTL_MS,
   learnedCeilings,
+  minuteQuotaInputLimit,
   outputReserveFor,
   packingInputLimit,
   parseCalibrationSummary,
@@ -339,6 +343,7 @@ const ROUTE_QUOTA_COLUMNS = {
   tpd_updated_at: "INTEGER NOT NULL DEFAULT 0",
   tpd_used: "INTEGER NOT NULL DEFAULT 0",
   prompt_cap_estimate: "INTEGER NOT NULL DEFAULT 0",
+  prompt_cap_at: "INTEGER NOT NULL DEFAULT 0",
   input_window_json: "TEXT NOT NULL DEFAULT '[]'",
   // Learned input sizes (review/55 piece 3), in the provider's tokens.
   input_accepted_max: "INTEGER NOT NULL DEFAULT 0",
@@ -524,6 +529,9 @@ const RETIRED_SCHEMA_OBJECTS = [
   ["trigger", "trg_jobs_queued_count_delete"],
   ["trigger", "trg_jobs_queued_count_state"],
 ];
+
+// Routes whose largest inputs are within this ratio count as the same size class.
+const ROUTE_SIZE_BAND_RATIO = 1.5;
 
 export class LLMSchedulerDO extends DurableObjectBase {
   constructor(ctx, env) {
@@ -1798,6 +1806,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       ["tpd_updated_at", "INTEGER NOT NULL DEFAULT 0"],
       ["tpd_used", "INTEGER NOT NULL DEFAULT 0"],
       ["prompt_cap_estimate", "INTEGER NOT NULL DEFAULT 0"],
+      ["prompt_cap_at", "INTEGER NOT NULL DEFAULT 0"],
       ["input_accepted_max", "INTEGER NOT NULL DEFAULT 0"],
       ["input_accepted_at", "INTEGER NOT NULL DEFAULT 0"],
       ["input_rejected_min", "INTEGER NOT NULL DEFAULT 0"],
@@ -2143,9 +2152,20 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * admission as the pacing check (review/55) instead of the catalog's prior ratio. */
   _sizingResolver(now, mergeRoute, calibrationCache) {
     return (route, job) => {
-      const { inputRatio, admitRatio } = this._calibration(route, job.prompt_family, calibrationCache);
+      const { inputRatio, admitRatio } = this._jobCalibration(route, job, calibrationCache);
       return { inputRatio, admitRatio, route: mergeRoute(route), now };
     };
+  }
+
+  /** The class of input size a route takes, as a log-scale band of its largest raw (chars/4)
+   * input: routes within about 1.5x of each other share a band and are ranked by capacity. A route
+   * stating no limit ranks as the largest. */
+  _routeSizeBand(route, promptFamily, calibrationCache, now) {
+    const { admitRatio } = this._calibration(route, promptFamily, calibrationCache);
+    let limit = packingInputLimit(route, admitRatio, now);
+    const promptCap = effectivePromptCap(route, now);
+    if (promptCap > 0) limit = limit == null ? promptCap : Math.min(limit, promptCap);
+    return limit > 0 ? Math.floor(Math.log(limit) / Math.log(ROUTE_SIZE_BAND_RATIO)) : 1000;
   }
 
   /** A structural learned-ceiling rejection, independent of pause or spent daily quota.
@@ -2154,8 +2174,16 @@ export class LLMSchedulerDO extends DurableObjectBase {
   _exceedsEveryLiveCeiling(job, eligibleRoutes, calibrationCache, now = Date.now()) {
     if (!eligibleRoutes || eligibleRoutes.length === 0) return false;
     for (const route of eligibleRoutes) {
-      if (Number(route.prompt_cap_estimate) > 0 &&
-          Number(job.input_token_estimate) > Number(route.prompt_cap_estimate)) continue;
+      const promptCap = effectivePromptCap(route, now);
+      if (promptCap > 0 &&
+          Number(job.input_token_estimate) > promptCap) continue;
+      const { admitRatio } = this._jobCalibration(route, job, calibrationCache);
+      const admitted = scaledInputTokens(job.input_token_estimate, admitRatio);
+      // pacing.js refuses a Gemini job above the per-minute input quota (`input_over_minute_quota`)
+      // unless the route has served an input that large, with or without a configured ceiling. The
+      // structural check applies the same limit so the two cannot disagree: a job one refuses
+      // forever must fail here (and be re-planned smaller), not sit queued.
+      if (admitted > minuteQuotaInputLimit(route, now)) continue;
       // The size admission uses: a route that has actually served an input larger than its
       // configured ceiling is not one the job structurally exceeds (see pacing.js).
       const limit = Math.max(
@@ -2165,8 +2193,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       if (!Number.isFinite(limit)) return false;
       // The ADMISSION ratio, like the claim's size gates (pacing.js): the structural check must
       // never fail a job those gates would let through.
-      const { admitRatio } = this._calibration(route, job.prompt_family, calibrationCache);
-      if (scaledInputTokens(job.input_token_estimate, admitRatio) <= limit) return false;
+      if (admitted <= limit) return false;
     }
     return true;
   }
@@ -3602,6 +3629,23 @@ export class LLMSchedulerDO extends DurableObjectBase {
     sql.exec("UPDATE scheduler SET decision_batch_stats_json=? WHERE id=1", JSON.stringify(stats));
   }
 
+  /**
+   * Zero a model's stored queued count when it has no queued job in either claim mode. A job that
+   * leaves the queue by a path other than claim or cancel (a sweep failing it) never decrements
+   * it, so `/v2/stats` would report phantom work forever.
+   */
+  _repairDecisionBatchQueuedCount(model, now) {
+    const sql = this._getSql();
+    const [scheduler] = [...sql.exec("SELECT decision_batch_stats_json FROM scheduler WHERE id=1")];
+    const queued = parseJsonObject(scheduler?.decision_batch_stats_json)?.models?.[model]?.queued;
+    if (!queued) return;
+    const any = this._compactQueueEnabled()
+      ? readCompactCandidates(sql, model, 1).length
+      : [...sql.exec(`SELECT 1 FROM job_models JOIN jobs ON jobs.id = job_models.job_id
+          WHERE job_models.model = ? AND jobs.state = 'queued' LIMIT 1`, model)].length;
+    if (!any) this._updateDecisionBatchStats({ [model]: { queued: -queued } }, now);
+  }
+
   /** Claim a FIFO batch for one Karpo model without entering the hosted lease registry. */
   async claimDecisionBatch({ model, mode }, now = Date.now()) {
     const routeByModel = {
@@ -3664,7 +3708,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
             WHERE job_models.model = ? AND jobs.state = 'queued' AND jobs.decision_batch_mode = ?
             ORDER BY job_models.priority, job_models.created_at, job_models.job_id LIMIT 256`, model, mode)];
       }
-      if (!jobs.length) return { status: "idle" };
+      if (!jobs.length) {
+        this._repairDecisionBatchQueuedCount(model, now);
+        return { status: "idle" };
+      }
       for (const job of jobs) {
         const models = parseQueueModels(job.queue_models);
         const policy = parseJsonObject(job.policy_json);
@@ -3696,6 +3743,53 @@ export class LLMSchedulerDO extends DurableObjectBase {
       return { status: "claimed", claim: { claim_id: claimId, utc_day: day, model, mode,
         packets: fifoPackets(packets) } };
     });
+  }
+
+  /**
+   * Manual diagnosis of one Karpo model's jobs (never scheduled): counts by state and claim mode,
+   * the oldest rows of each group and the stored per-model counters. It scans the jobs table once,
+   * so it is exposed only to the bridge token and returns no payloads, keys or policies.
+   */
+  async inspectDecisionBatchQueue({ model }) {
+    if (!["karpo-9b-fp8", "karpo-12b-fp8"].includes(model)) {
+      throw new Error("invalid decision batch model");
+    }
+    const sql = this._getSql();
+    // Match the parsed model in either list, as admission does: an escaped spelling of the same
+    // name must still match, and a malformed legacy policy simply matches nothing.
+    const forModel = `EXISTS (SELECT 1 FROM json_each(
+        CASE WHEN json_valid(policy_json) THEN policy_json ELSE '{}' END, '$.allowed_models')
+        WHERE value = ?1)
+      OR EXISTS (SELECT 1 FROM json_each(
+        CASE WHEN json_valid(policy_json) THEN policy_json ELSE '{}' END, '$.backup_models')
+        WHERE value = ?1)`;
+    const rows = [...sql.exec(`SELECT id, state, decision_batch_mode AS mode, priority, created_at,
+        updated_at, lease_route_id, terminal_reason FROM jobs WHERE ${forModel}`, model)];
+    const byGroup = new Map();
+    for (const row of rows) {
+      const key = JSON.stringify([row.state, row.mode, row.terminal_reason]);
+      const group = byGroup.get(key) || { state: row.state, mode: row.mode,
+        terminal_reason: row.terminal_reason, jobs: 0, oldest_created_at: row.created_at,
+        newest_updated_at: row.updated_at };
+      group.jobs += 1;
+      group.oldest_created_at = Math.min(group.oldest_created_at, row.created_at);
+      group.newest_updated_at = Math.max(group.newest_updated_at, row.updated_at);
+      byGroup.set(key, group);
+    }
+    const groups = [...byGroup.values()].sort((a, b) =>
+      String(a.state).localeCompare(String(b.state)) || String(a.mode).localeCompare(String(b.mode)));
+    const oldest = rows
+      .filter(row => !["completed", "failed", "purge_pending"].includes(row.state))
+      .sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .slice(0, 10)
+      .map(({ updated_at: _updated, ...row }) => row);
+    const [scheduler] = [...sql.exec("SELECT decision_batch_stats_json FROM scheduler WHERE id=1")];
+    const counters = parseJsonObject(scheduler?.decision_batch_stats_json)?.models?.[model] ?? null;
+    const [claim] = [...sql.exec(
+      "SELECT claim_id, utc_day, mode, phase, attempt_id, execution FROM decision_batch_claims WHERE model = ?",
+      model
+    )];
+    return { model, groups, oldest_open: oldest, counters, claim: claim ?? null };
   }
 
   /** Return a claim header without exposing its packet evidence or payload locations. */
@@ -4126,9 +4220,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // schema_retry_count the clone will actually be created with -- otherwise a correction that
       // activates backup-model indexing (schema_retry_count >= 1) would be charged as if it only
       // indexed the primary model, undercounting against the purpose/global write-unit budgets.
+      // The corrected payload is not the one the producer counted; size it by estimate again, and
+      // sanitize before charging writeUnits so charging and indexing see the exact same policy.
+      const clonePolicy = withoutTokenCounts(source.policy_json);
       const nextSchemaRetryCount = (Number(source.schema_retry_count) || 0) + 1;
       const retryJob = {
         ...source,
+        policy_json: clonePolicy,
         input_token_estimate: retry.corrected_input_token_estimate,
         max_output_token_estimate: source.max_output_token_estimate,
         attempts: source.attempts,
@@ -4165,10 +4263,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // the same backup_after_attempts threshold as a job that failed the same number of times on
       // plain dispatch attempts (backupModelsActive, routes.js) -- otherwise a schema-correction
       // clone would always start over at attempts=0 and could never surface a backup model.
-      // (nextSchemaRetryCount computed above, before the write-unit charge.)
+      // (nextSchemaRetryCount and clonePolicy computed above, before the write-unit charge.)
       const queuedClone = {
         id,
-        policy_json: source.policy_json,
+        policy_json: clonePolicy,
         priority: source.priority,
         input_token_estimate: retry.corrected_input_token_estimate,
         max_output_token_estimate: source.max_output_token_estimate,
@@ -4190,7 +4288,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         source.provider_idempotency_key,
         source.priority,
         purpose,
-        source.policy_json,
+        clonePolicy,
         source.prompt_family,
         retry.corrected_input_token_estimate,
         source.max_output_token_estimate,
@@ -4805,7 +4903,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const routeRows = this._packed() ? this._routeRows() : [...sql.exec(
       `SELECT route_id, blocked_until, throttle_streak, payment_required_streak,
               last_provider_status, rpd_count, rpd_day_key, buffer_seconds, buffer_updated_at,
-              provisional_reservation, settled_usage, tpd_used, tpd_updated_at, prompt_cap_estimate,
+              provisional_reservation, settled_usage, tpd_used, tpd_updated_at,
+              prompt_cap_estimate, prompt_cap_at,
               input_accepted_max, input_accepted_at, input_rejected_min, input_rejected_at,
               rpm_count, tpm_reserved, full_token_budget,
               token_budget_updated_at, tpm_window_start, rpm_window_start, rpd_window_start
@@ -4870,7 +4969,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         rpd_day_key: row.rpd_day_key,
         tpd_limit: catalogRoute?.tpd ?? null,
         tpd_used: catalogRoute ? dailyTokenDebt(merged, now) : row.tpd_used,
-        prompt_cap_estimate: row.prompt_cap_estimate,
+        prompt_cap_estimate: effectivePromptCap(row, now),
         // Learned input sizes in the provider's tokens (review/55 piece 3); 0 = none/expired.
         input_accepted_max: learnedCeilings(row, now).acceptedMax,
         input_rejected_min: learnedCeilings(row, now).rejectedMin,
@@ -5727,7 +5826,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
       return [];
     }
     // The full catalog also permits structural fallback without fabricating provider attempts.
-    const allowedModels = modelsForJob(job, policy, dispatchLimits);
+    // Pass live route sizing so backup models stay indexed when a live cap (e.g. prompt_cap_estimate)
+    // rejects the primary even though counted input fits its static ceiling.
+    const sizingFor = this._sizingResolver(
+      Date.now(),
+      (route) => ({ ...route, ...this._routeRow(route.route_id) }),
+      new Map()
+    );
+    const allowedModels = modelsForJob(job, policy, dispatchLimits, sizingFor);
     const allowPaid = Boolean(policy?.allow_paid);
     const inputTokens = job.input_token_estimate || 0;
     const outputTokens = job.max_output_token_estimate || 0;
@@ -5754,7 +5860,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
         if (!allowPaid && !route.free && route.dispatch_mode !== "cloud_run_batch") return false;
         // Index by context capability only. The claim path has live calibration and accepted
         // sizes; a static ceiling here can hide a route that has actually served this input.
-        return routeFitsContext(route, inputTokens, outputTokens, { skipSizeGate: true });
+        const ratio = countedInputRatio(job, { ...route, route_id: routeId }, dispatchLimits);
+        return routeFitsContext(route, inputTokens, outputTokens, {
+          skipSizeGate: true,
+          ...(ratio == null ? {} : { inputRatio: ratio, admitRatio: ratio }),
+        });
       });
       if (fitsSomeConfiguredRoute) models.add(canonical);
     }
@@ -6215,6 +6325,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
       : { updated_at: last.updated_at, id: last.id };
     let failed = 0;
     for (const job of rows) {
+      // Decision-batch jobs are routed by claimDecisionBatch, not by a lane's model list, and
+      // admission exempts them (_modelsOutsideLane). Retiring them here failed every queued Karpo
+      // job within the hour, before the next karpo-tick could claim it (2026-12-07).
+      if (karpoPolicyModel(jobPolicy(job))) continue;
       const declared = reservations?.[job.purpose];
       const declaredModels = [
         ...(Array.isArray(declared?.models) ? declared.models : []),
@@ -6824,6 +6938,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
     };
   }
 
+  /** `_calibration` for one job: its producer-counted tokens for this route's model, when it
+   * sent them, replace both learned input ratios (they are estimates of that same number). */
+  _jobCalibration(route, job, cache = null) {
+    const calibration = this._calibration(route, job.prompt_family, cache);
+    const ratio = countedInputRatio(job, route, this._dispatchLimits());
+    return ratio == null ? calibration : { ...calibration, inputRatio: ratio, admitRatio: ratio };
+  }
+
   /** Calibrated input ratio and output forecast for one route/model/prompt family (see
    * calibration.js). `cache` is an optional per-claim Map so a claim that weighs the same route
    * for several jobs of one family reads its estimates row once. */
@@ -6883,7 +7005,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const stored = limits.routes_by_id?.[routeId];
       // Only an explicit zero daily quota pauses a route; null means unspecified (unlimited).
       if (!stored || !stored.free || (stored.rpd != null && Number(stored.rpd) === 0)) continue;
-      const { calibration, limit: normalLimit } = this._packingRouteLimit(
+      const { route, calibration, limit: normalLimit } = this._packingRouteLimit(
         routeId, canonical, family, now
       );
       let limit = normalLimit;
@@ -6891,10 +7013,20 @@ export class LLMSchedulerDO extends DurableObjectBase {
         limit = limit == null ? feedback.input_estimate_target
           : Math.min(limit, feedback.input_estimate_target);
       }
+      const rawCap = effectivePromptCap(route, now);
       routes.push({
         route_id: routeId,
+        model: canonical,
         pack_ratio: calibration.packRatio,
         input_estimate_limit: limit,
+        // The same limit in the provider's tokens, for a producer that counts with the model's
+        // tokenizer. `raw_estimate_cap` is a learned cap on the chars/4 estimate, if any.
+        token_limit: packingInputLimit(route, 1, now),
+        raw_estimate_cap: rawCap > 0 ? rawCap : null,
+        // The route's daily request allowance (null = none stated), so a producer can mix packet
+        // sizes in proportion to the calls available at each size.
+        daily_requests: configuredLimit(stored.rpd) ??
+          (configuredLimit(stored.rpm) !== null ? configuredLimit(stored.rpm) * 1440 : null),
       });
       if (limit != null) ceiling = ceiling == null ? limit : Math.min(ceiling, limit);
     }
@@ -6913,12 +7045,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const row = {
       input_accepted_max: full.input_accepted_max, input_accepted_at: full.input_accepted_at,
       input_rejected_min: full.input_rejected_min, input_rejected_at: full.input_rejected_at,
-      prompt_cap_estimate: full.prompt_cap_estimate,
+      prompt_cap_estimate: full.prompt_cap_estimate, prompt_cap_at: full.prompt_cap_at,
     };
     const route = { ...stored, ...row, route_id: routeId, model };
     const calibration = this._calibration(route, family);
     let limit = packingInputLimit(route, calibration.packRatio, now);
-    const promptCap = Number(route.prompt_cap_estimate) || 0;
+    const promptCap = effectivePromptCap(route, now);
     if (promptCap > 0) limit = limit == null ? promptCap : Math.min(limit, promptCap);
     return { route, calibration, limit };
   }
@@ -7463,9 +7595,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const providerLedger = route.provider
           ? getMergedProvider(route.provider, providerCfg)
           : null;
-        const { inputRatio, admitRatio, outputForecast } = this._calibration(
+        const { inputRatio, admitRatio, outputForecast } = this._jobCalibration(
           route,
-          job.prompt_family,
+          job,
           calibrationCache
         );
         return {
@@ -7508,6 +7640,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const chosen = [];
       const chosenJobIds = new Set();
       const seenRoutes = new Set();
+      const provisionalRoutes = new Map();
       const drainCandidates = [];
       const drainJobIds = new Set();
       // Jobs too large for every route that can serve them now, even with the ceiling tolerance.
@@ -7628,6 +7761,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
           // model alphabetically (usually Gemini) claims the whole bundle and a later Llama
           // alternate is never considered, even when fewer than maxBundleJobs are available.
           // Stable sort preserves the caller's allowed_models order when live capacity ties.
+          const sizeBand = (route) =>
+            this._routeSizeBand(getMergedRoute(route), job.prompt_family, calibrationCache, now);
           const eligibleRoutes = routesEligibleFor(
             job,
             dispatchLimits,
@@ -7652,15 +7787,23 @@ export class LLMSchedulerDO extends DurableObjectBase {
               // (review/49 section 4c), so an idle one must not outrank a busy primary on raw
               // headroom.
               Number(right.tier !== "backup") - Number(left.tier !== "backup") ||
+              // Then the smallest route class this job fits, so larger routes' calls stay free
+              // for the packets only they can take. A route with no capacity is passed over by
+              // the loop below, so this never makes a job wait for a spent route.
+              sizeBand(left) - sizeBand(right) ||
               (rightPlan?.score || 0) - (leftPlan?.score || 0) ||
               (rightPlan?.routeScores.get(right.route_id) || 0) -
                 (leftPlan?.routeScores.get(left.route_id) || 0)
             );
           });
-          const routeOrder = [
-            ...eligibleRoutes.filter((route) => !seenRoutes.has(route.route_id)),
-            ...eligibleRoutes.filter((route) => seenRoutes.has(route.route_id)),
-          ];
+          // Spread over lanes only within one cost, tier and size class: an unused larger route
+          // must not jump ahead of a smaller one that still has capacity.
+          const routeOrder = [...eligibleRoutes].sort((left, right) =>
+            Number(Boolean(right.free)) - Number(Boolean(left.free)) ||
+            Number(right.tier !== "backup") - Number(left.tier !== "backup") ||
+            sizeBand(left) - sizeBand(right) ||
+            Number(seenRoutes.has(left.route_id)) - Number(seenRoutes.has(right.route_id))
+          );
           // Routes this job fits that refused it only because they are blocked or at a cap. The
           // stranding check after this loop needs that set to cover *all* of them: a job held back
           // by the bundle's lane or concurrency budget is backlog, not a stranded job.
@@ -7724,7 +7867,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
               continue;
             }
 
-            const merged = getMergedRoute(route);
+            const merged = provisionalRoutes.get(route.route_id) || getMergedRoute(route);
             const options = capacityOptions(route, job);
             const gate = {};
             if (!routeHasCapacityFor(merged, job, now, windowSeconds, { ...options, gate })) {
@@ -7756,6 +7899,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
             chosen.push({ job, route });
             chosenJobIds.add(job.id);
             seenRoutes.add(route.route_id);
+            const waitResult = computeRouteLaneWait(merged, job, now, now, options);
+            if (waitResult !== null) {
+              provisionalRoutes.set(
+                route.route_id,
+                this._applyProvisionalReservation(merged, waitResult.reservation, waitResult.not_before_at)
+              );
+            }
             acceptedForModel += 1;
             break;
           }
@@ -7995,9 +8145,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         let workingRoute = getMergedRoute(route);
         const providerCfg = dispatchLimits.providers?.[route.provider];
         for (const job of routeJobs) {
-          const { inputRatio, admitRatio, outputForecast } = this._calibration(
+          const { inputRatio, admitRatio, outputForecast } = this._jobCalibration(
             route,
-            job.prompt_family,
+            job,
             calibrationCache
           );
           const providerLedger = route.provider
@@ -9284,14 +9434,28 @@ export class LLMSchedulerDO extends DurableObjectBase {
             // traffic alive and stop admitting this size or larger on the affected route.
             const cap = Math.max(1, Number(job.input_token_estimate) - 1);
             this._mutateRoute(job.lease_route_id, row => {
-              row.prompt_cap_estimate = row.prompt_cap_estimate > 0 ? Math.min(row.prompt_cap_estimate, cap) : cap;
+              const keepExisting = row.prompt_cap_estimate > 0 &&
+                now - row.prompt_cap_at <= LEARNED_CEILING_TTL_MS &&
+                row.prompt_cap_estimate <= cap;
+              if (!keepExisting) {
+                row.prompt_cap_estimate = cap;
+                row.prompt_cap_at = now;
+              }
               row.last_provider_status = result.provider_status_code;
               row.last_failure_class = result.failure_class;
             }, () => sql.exec(
-              `UPDATE routes SET prompt_cap_estimate = CASE WHEN prompt_cap_estimate > 0
-                 THEN MIN(prompt_cap_estimate, ?) ELSE ? END,
+              `UPDATE routes SET
+                 prompt_cap_at = CASE
+                   WHEN prompt_cap_estimate > 0 AND ? - prompt_cap_at <= ?
+                     AND prompt_cap_estimate <= ?
+                   THEN prompt_cap_at ELSE ? END,
+                 prompt_cap_estimate = CASE
+                   WHEN prompt_cap_estimate > 0 AND ? - prompt_cap_at <= ?
+                   THEN MIN(prompt_cap_estimate, ?) ELSE ? END,
                  last_provider_status = ?, last_failure_class = ? WHERE route_id = ?`,
-              cap, cap, result.provider_status_code, result.failure_class, job.lease_route_id
+              now, LEARNED_CEILING_TTL_MS, cap, now,
+              now, LEARNED_CEILING_TTL_MS, cap, cap,
+              result.provider_status_code, result.failure_class, job.lease_route_id
             ));
           } else if (isRouteInputLimit) {
             // The route stays selectable for every other job: this job carries its own exclusion
@@ -9301,9 +9465,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
             const rejectedInput = rejectedRoute
               ? scaledInputTokens(
                   job.input_token_estimate,
-                  this._calibration(
+                  this._jobCalibration(
                     { ...rejectedRoute, route_id: job.lease_route_id },
-                    job.prompt_family
+                    job
                   ).inputRatio
                 )
               : Number(job.input_token_estimate) || 0;

@@ -1095,6 +1095,52 @@ test("an oversized job fails even when the model's live uncapped route cannot fi
   assert.equal([...sql.exec("SELECT state FROM jobs WHERE id = 'big'")][0].state, "failed");
 });
 
+const SIZE_ROUTE = {
+  provider: "sambanova", upstream_model: "gemma-4-31b-it", rpm: 20, tpm: 10_000_000,
+  input_token_ratio: 1, free: true, input_context_limit: 1_000_000, output_context_limit: 32768,
+};
+const SIZE_CATALOG = {
+  model_aliases: {},
+  model_routes_map: { "google/gemma-4-31b-it": ["huge", "snug"] },
+  routes_by_id: {
+    huge: { ...SIZE_ROUTE, rpd: 1000, hard_input_ceiling: 900_000 },
+    snug: { ...SIZE_ROUTE, rpd: 100, hard_input_ceiling: 20_000 },
+  },
+};
+
+test("a job takes the smallest route class it fits, leaving larger routes for larger jobs", async () => {
+  const { coordinator } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: SIZE_CATALOG });
+  await coordinator.enqueueBatch([gemmaJob("small", 5000)]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+  assert.deepEqual(plan.jobs.map((job) => job.lease_route_id ?? job.route_id), ["snug"]);
+});
+
+test("lane spreading does not move a job to a larger route while the smaller one has room", async () => {
+  const { coordinator } = makeCoordinator({
+    DISPATCH_LIMITS_OVERRIDE: SIZE_CATALOG,
+    MAX_BUNDLE_JOBS: "2",
+    MAX_JOBS_PER_MODEL_CLAIM: "2",
+  });
+  await coordinator.enqueueBatch([gemmaJob("small-1", 5000), gemmaJob("small-2", 5000)]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 60);
+  assert.deepEqual(plan.jobs.map((job) => job.lease_route_id ?? job.route_id), ["snug", "snug"]);
+});
+
+test("a job only a retired route could take is failed for re-planning", async () => {
+  // The 900k route is gone; the survivor's context window cannot hold the job at all.
+  const catalog = {
+    ...SIZE_CATALOG,
+    model_routes_map: { "google/gemma-4-31b-it": ["snug"] },
+    routes_by_id: { snug: { ...SIZE_CATALOG.routes_by_id.snug, input_context_limit: 32768 } },
+  };
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  await coordinator.enqueueBatch([gemmaJob("orphaned", 200_000)]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+  assert.equal(plan.claim_diagnostics.unroutable_failed, 1);
+  const [row] = [...sql.exec("SELECT state, terminal_reason FROM jobs WHERE id = 'orphaned'")];
+  assert.deepEqual([row.state, row.terminal_reason], ["failed", "unadmissible"]);
+});
+
 test("packingCeiling is the smallest free route's limit over the p95 packing ratio", async () => {
   const catalog = {
     ...CEILING_CATALOG,
@@ -1132,8 +1178,9 @@ test("packingCeiling is the smallest free route's limit over the p95 packing rat
   assert.equal([...sql.exec("SELECT COUNT(*) AS n FROM routes WHERE route_id='gemma-roomy'")][0].n, 0);
   assert.equal(await coordinator.packingCeiling("no/such-model", "judge"), null);
   // A learned free-prompt cap is a raw estimate limit and tightens the preflight further.
-  coordinator._getOrCreateRouteLedger("gemma-roomy", Date.now(), {});
-  sql.exec("UPDATE routes SET prompt_cap_estimate = 3000 WHERE route_id = 'gemma-roomy'");
+  const cappedNow = Date.now();
+  coordinator._getOrCreateRouteLedger("gemma-roomy", cappedNow, {});
+  sql.exec("UPDATE routes SET prompt_cap_estimate = 3000, prompt_cap_at = ? WHERE route_id = 'gemma-roomy'", cappedNow);
   const capped = await coordinator.packingCeiling("google/gemma-4-31b-it", "judge");
   assert.equal(capped.routes.find((r) => r.route_id === "gemma-roomy").input_estimate_limit, 3000);
   assert.equal(capped.pack_ceiling_input_estimate, 3000);
@@ -1178,6 +1225,59 @@ test("a job over a route's configured ceiling is not failed once the route has s
   const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
   assert.equal(plan.claim_diagnostics.oversize_failed_jobs, 0);
   assert.notEqual([...sql.exec("SELECT state FROM jobs WHERE id = 'served-size'")][0].state, "failed");
+});
+
+test("a job over a Gemini route's per-minute input quota is failed unless the route has served that size", async () => {
+  // pacing.js refuses it forever (input_over_minute_quota), so it must fail here and be re-planned.
+  const catalog = {
+    ...CEILING_CATALOG,
+    routes_by_id: { "gemma-ai-studio": { ...CEILING_CATALOG.routes_by_id["gemma-ai-studio"], tpm: 8000 } },
+  };
+  const { coordinator, sql } = makeCoordinator({
+    DISPATCH_LIMITS_OVERRIDE: catalog,
+    MAX_BUNDLE_JOBS: "2",
+    MAX_JOBS_PER_MODEL_CLAIM: "2",
+  });
+  sql.exec(
+    `INSERT INTO estimates (key, margin_tokens, sample_count, recent_observed_summary, updated_at)
+     VALUES (?, 0, 64, ?, 0)`,
+    "gemma-ai-studio:google/gemma-4-31b-it:tags",
+    JSON.stringify({ r: Array(64).fill(1.4), o: Array(64).fill(200) })
+  );
+  await coordinator.enqueueBatch([gemmaJob("over-quota", 7500)]); // 9,000+ at any admit ratio > 8,000 tpm
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+  assert.equal(plan.claim_diagnostics.oversize_failed_jobs, 1);
+  assert.equal([...sql.exec("SELECT state FROM jobs WHERE id = 'over-quota'")][0].state, "failed");
+});
+
+test("a job over a Gemini route's per-minute input quota stays queued once the route has served that size", async () => {
+  // pacing.js refuses it forever (input_over_minute_quota); without this the structural check
+  // would count the route's learned accepted size and leave the job queued, never re-planned.
+  const catalog = {
+    ...CEILING_CATALOG,
+    routes_by_id: { "gemma-ai-studio": { ...CEILING_CATALOG.routes_by_id["gemma-ai-studio"], tpm: 8000 } },
+  };
+  const { coordinator, sql } = makeCoordinator({
+    DISPATCH_LIMITS_OVERRIDE: catalog,
+    MAX_BUNDLE_JOBS: "2",
+    MAX_JOBS_PER_MODEL_CLAIM: "2",
+  });
+  sql.exec(
+    `INSERT INTO estimates (key, margin_tokens, sample_count, recent_observed_summary, updated_at)
+     VALUES (?, 0, 64, ?, 0)`,
+    "gemma-ai-studio:google/gemma-4-31b-it:tags",
+    JSON.stringify({ r: Array(64).fill(1.4), o: Array(64).fill(200) })
+  );
+  coordinator._getOrCreateRouteLedger("gemma-ai-studio", Date.now(), {});
+  sql.exec(
+    "UPDATE routes SET input_accepted_max = 20000, input_accepted_at = ? WHERE route_id = ?",
+    Date.now(),
+    "gemma-ai-studio"
+  );
+  await coordinator.enqueueBatch([gemmaJob("over-quota", 7500)]); // 9,000+ at any admit ratio > 8,000 tpm
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+  assert.equal(plan.claim_diagnostics.oversize_failed_jobs, 0);
+  assert.notEqual([...sql.exec("SELECT state FROM jobs WHERE id = 'over-quota'")][0].state, "failed");
 });
 
 test("an oversized job stays queued while a fitting uncapped route has spent daily quota", async () => {
@@ -3851,7 +3951,7 @@ test("learned Orca caps remove oversized queue heads so short work can drain", a
     MAX_CANDIDATE_LOOKAHEAD: "2", MAX_JOBS_PER_MODEL_CLAIM: "1" });
   const now = Date.now();
   coordinator._getOrCreateRouteLedger("orca", now, catalog.routes_by_id.orca);
-  sql.exec("UPDATE routes SET prompt_cap_estimate=500 WHERE route_id='orca'");
+  sql.exec("UPDATE routes SET prompt_cap_estimate=500, prompt_cap_at=? WHERE route_id='orca'", now);
   await coordinator.enqueueBatch([1000, 1000, 1000, 100].map((input, i) => makeJob(`orca-${i}`, {
     input_token_estimate: input, policy_json: JSON.stringify({ allowed_models: ["orca"] }),
   })));
@@ -4995,4 +5095,239 @@ test("tuning lockstep: the compiled dispatch tuning carries the stranding window
   const { storage } = createMockSqlStorage();
   const bare = new LLMSchedulerDO({ storage }, {});
   assert.equal(bare._routeStrandAfterSeconds(), TUNING.values.ROUTE_STRAND_AFTER_SECONDS);
+});
+
+test("completeBatch keeps prompt_cap_at paired with the retained minimum prompt_cap_estimate", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  const readRoute = (routeId) => {
+    const sched = sql.exec("SELECT packed_state_active, packed_routes_json FROM scheduler")[0];
+    return sched?.packed_state_active
+      ? JSON.parse(sched.packed_routes_json)[routeId]
+      : sql.exec("SELECT * FROM routes WHERE route_id = ?", routeId)[0];
+  };
+  const now = Date.now();
+  const sixDaysAgo = now - 6 * 24 * 60 * 60 * 1000;
+
+  await coordinator.enqueueBatch([makeJob("cap-1", { input_token_estimate: 1001 })]);
+  const plan1 = await coordinator.claimDispatchWindow(now, 25);
+  assert.equal(plan1.jobs.length, 1);
+  const job1 = plan1.jobs[0];
+  await coordinator.completeBatch(plan1.bundle_id, plan1.execution_token, [{
+    job_id: job1.id,
+    lease_token: job1.lease_token,
+    attempt_id: "cap-a1",
+    planned_at: job1.not_before_at,
+    actual_start_at: now,
+    actual_end_at: now + 10,
+    outcome: "terminal_error",
+    failure_class: "free_prompt_cap",
+    provider_status_code: 413,
+    retryable: false,
+  }]);
+  const afterFirst = readRoute(job1.route_id);
+  assert.equal(afterFirst.prompt_cap_estimate, 1000);
+  assert.ok(afterFirst.prompt_cap_at >= now);
+
+  // Backdate the 1000-token cap to 6 days ago, then reject a larger (5000) in-flight job.
+  // The smaller cap (1000) is retained, and its original timestamp (sixDaysAgo) must NOT be refreshed.
+  coordinator._mutateRoute(job1.route_id, (row) => {
+    row.prompt_cap_at = sixDaysAgo;
+  }, () => sql.exec("UPDATE routes SET prompt_cap_at = ? WHERE route_id = ?", sixDaysAgo, job1.route_id));
+  await coordinator.enqueueBatch([makeJob("cap-2", { input_token_estimate: 500 })]);
+  const plan2 = await coordinator.claimDispatchWindow(now, 25);
+  const job2 = plan2.jobs.find((j) => j.id === "cap-2");
+  assert.ok(job2);
+  sql.exec("UPDATE jobs SET input_token_estimate = 5000 WHERE id = 'cap-2'");
+  await coordinator.completeBatch(plan2.bundle_id, plan2.execution_token, [{
+    job_id: job2.id,
+    lease_token: job2.lease_token,
+    attempt_id: "cap-a2",
+    planned_at: job2.not_before_at,
+    actual_start_at: now,
+    actual_end_at: now + 10,
+    outcome: "terminal_error",
+    failure_class: "free_prompt_cap",
+    provider_status_code: 413,
+    retryable: false,
+  }]);
+
+  const afterSecond = readRoute(job2.route_id);
+  assert.equal(afterSecond.prompt_cap_estimate, 1000);
+  assert.equal(afterSecond.prompt_cap_at, sixDaysAgo);
+});
+
+test("claimDispatchWindow spills a second job to a larger fitting route when a smaller route's rpm is provisionally full", async () => {
+  const catalog = {
+    routes_by_id: {
+      snug: {
+        route_id: "snug",
+        model: "m",
+        provider: "p1",
+        free: true,
+        rpm: 1,
+        tpm: 100_000,
+        rpd: 100,
+        hard_input_ceiling: 10_000,
+        input_context_limit: 16_000,
+        output_context_limit: 4_000,
+      },
+      big: {
+        route_id: "big",
+        model: "m",
+        provider: "p2",
+        free: true,
+        rpm: 10,
+        tpm: 100_000,
+        rpd: 100,
+        hard_input_ceiling: 100_000,
+        input_context_limit: 128_000,
+        output_context_limit: 4_000,
+      },
+    },
+    model_routes_map: { m: ["snug", "big"] },
+    providers: { p1: { rpm: 100, tpm: 1_000_000 }, p2: { rpm: 100, tpm: 1_000_000 } },
+  };
+  const { coordinator } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const now = Date.now();
+  await coordinator.enqueueBatch([
+    makeJob("s1", { input_token_estimate: 500, policy_json: JSON.stringify({ allowed_models: ["m"] }) }),
+    makeJob("s2", { input_token_estimate: 500, policy_json: JSON.stringify({ allowed_models: ["m"] }) }),
+  ]);
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  assert.equal(plan.jobs.length, 2);
+  const byId = new Map(plan.jobs.map((j) => [j.id, j.route_id]));
+  assert.equal(byId.get("s1"), "snug");
+  assert.equal(byId.get("s2"), "big");
+});
+
+test("a producer's counted tokens replace the ratio at every size gate", async () => {
+  // 15,000 chars/4 at the route's 1.2 ratio is over the 10,000 ceiling; the model's own tokenizer
+  // says 9,000, so the job dispatches. A count over the ceiling blocks a job the ratio would take.
+  const policy = (count) => JSON.stringify({
+    allowed_models: ["google/gemma-4-31b-it"], allow_paid: false,
+    input_tokens_by_model: { "google/gemma-4-31b-it": count },
+  });
+  for (const [id, estimate, count, dispatched] of [
+    ["fits-by-count", 15_000, 9_000, 1],
+    ["over-by-count", 5_000, 12_000, 0],
+    ["no-count", 15_000, undefined, 0],
+  ]) {
+    const { coordinator } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: CEILING_CATALOG });
+    await coordinator.enqueueBatch([gemmaJob(id, estimate, { policy_json: policy(count) })]);
+    const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+    assert.equal(plan.jobs.length, dispatched, id);
+  }
+});
+
+test("_modelsForQueuedJob indexes backup models when live prompt_cap_estimate rejects primary despite counted fit", async () => {
+  const catalog = {
+    routes_by_id: {
+      "prim-r": {
+        route_id: "prim-r",
+        model: "prim-m",
+        provider: "p1",
+        free: true,
+        rpm: 10,
+        tpm: 100_000,
+        rpd: 1,
+        hard_input_ceiling: 10_000,
+        input_context_limit: 32_000,
+        output_context_limit: 4_000,
+        prior_input_token_ratio: 1.2,
+      },
+      "back-r": {
+        route_id: "back-r",
+        model: "back-m",
+        provider: "p2",
+        free: true,
+        rpm: 10,
+        tpm: 100_000,
+        rpd: 100,
+        hard_input_ceiling: 100_000,
+        input_context_limit: 128_000,
+        output_context_limit: 4_000,
+      },
+    },
+    model_routes_map: { "prim-m": ["prim-r"], "back-m": ["back-r"] },
+    providers: { p1: { rpm: 100, tpm: 1_000_000 }, p2: { rpm: 100, tpm: 1_000_000 } },
+  };
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const now = Date.now();
+  coordinator._getOrCreateRouteLedger("prim-r", now, catalog.routes_by_id["prim-r"]);
+  coordinator._mutateRoute("prim-r", (row) => {
+    row.prompt_cap_estimate = 10_000;
+    row.prompt_cap_at = now;
+  }, () => sql.exec(
+    "UPDATE routes SET prompt_cap_estimate = 10000, prompt_cap_at = ? WHERE route_id = 'prim-r'",
+    now
+  ));
+  await coordinator.enqueueBatch([makeJob("cap-backup", {
+    input_token_estimate: 15_000,
+    policy_json: JSON.stringify({
+      allowed_models: ["prim-m"],
+      backup_models: ["back-m"],
+      backup_after_attempts: 1,
+      input_tokens_by_model: { "prim-m": 9_000 },
+    }),
+  })]);
+  const indexed = [...sql.exec("SELECT model FROM job_models WHERE job_id = 'cap-backup'")].map((r) => r.model);
+  assert.ok(indexed.includes("back-m"), `expected back-m in ${JSON.stringify(indexed)}`);
+});
+
+test("schemaRetry charges writeUnits using sanitized clonePolicy without source token counts", async () => {
+  const catalog = {
+    routes_by_id: {
+      "prim-r": {
+        route_id: "prim-r",
+        model: "prim-m",
+        provider: "p1",
+        free: true,
+        rpm: 10,
+        tpm: 100_000,
+        rpd: 100,
+        hard_input_ceiling: 10_000,
+        input_context_limit: 32_000,
+        output_context_limit: 4_000,
+        prior_input_token_ratio: 1.2,
+      },
+      "back-r": {
+        route_id: "back-r",
+        model: "back-m",
+        provider: "p2",
+        free: true,
+        rpm: 10,
+        tpm: 100_000,
+        rpd: 100,
+        hard_input_ceiling: 100_000,
+        input_context_limit: 128_000,
+        output_context_limit: 4_000,
+      },
+    },
+    model_routes_map: { "prim-m": ["prim-r"], "back-m": ["back-r"] },
+    providers: { p1: { rpm: 100, tpm: 1_000_000 }, p2: { rpm: 100, tpm: 1_000_000 } },
+  };
+  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const now = Date.now();
+  await coordinator.enqueueBatch([makeJob("src-1", {
+    input_token_estimate: 5_000,
+    policy_json: JSON.stringify({
+      allowed_models: ["prim-m"],
+      backup_models: ["back-m"],
+      backup_after_attempts: 2,
+      input_tokens_by_model: { "prim-m": 9_000 },
+    }),
+  })]);
+  sql.exec("UPDATE jobs SET state = 'completed' WHERE id = 'src-1'");
+  sql.exec("DELETE FROM ingress_purpose");
+  // Corrected estimate 16,000 at ratio 1.2 exceeds prim-r's 10,000 ceiling once source counts are
+  // stripped, activating back-m. Both prim-m (skipSizeGate) and back-m are indexed => 3 + 2 = 5 units.
+  const res = await coordinator.schemaRetry("src-1", {
+    corrected_input_token_estimate: 16_000,
+    corrected_request_digest: "digest-2",
+    corrected_payload_key: "payload-2",
+  });
+  assert.equal(res.status, "accepted");
+  const charged = [...sql.exec("SELECT write_units FROM ingress_purpose WHERE purpose = 'unspecified'")][0]?.write_units;
+  const cloneModels = [...sql.exec("SELECT model FROM job_models WHERE job_id = ?", res.id)].length;
+  assert.equal(charged, 3 + cloneModels);
 });

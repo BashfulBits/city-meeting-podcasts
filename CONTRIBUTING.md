@@ -251,6 +251,45 @@ Instead, add an isolated fragment file in `changelog.d/<id-or-slug>.md` (e.g.
   automatically compiles all pending fragments into `CHANGELOG.md` under `## Unreleased` and removes
   the fragment files.
 
+## Reading the Actions run list
+
+GitHub has no setting that hides `skipped` runs from the Actions page, and most command workflows
+here create one run per event and then skip their jobs: in a typical four days that is ~166 skipped
+runs against ~5 real failures. Scanning the list is therefore not a reliable way to find what broke.
+
+Use one of these instead:
+
+- **The `Workflow health` issue**, which `workflow-health.yml` refreshes daily. It lists only runs
+  that executed and failed, grouped by failing step, and closes itself when the window is clean.
+- **`gh`**, which skips the UI entirely: `gh run list --status failure --limit 50` for the most
+  recent failures, or `gh run list --created '>=2026-12-01' --status failure` for an absolute
+  window (comparison operators work; a bare date means that one day). Add `--json` for machine
+  output, and drop `--status` to see every conclusion.
+- **The web UI filter**: select `Status` → `Failure` on the runs page. The filter applies to the
+  current view only; it is not a saved default.
+
+Since 2026-12-08 every comment command shares one workflow (`commands.yml`, "Issue commands"), so
+one comment is one run instead of five. Deleting the retired workflow files does not delete
+their runs: GitHub keeps a workflow in the sidebar while any run of it still exists, so the old
+entries stay listed until their runs are gone. Prune one with `gh run delete` (permanent):
+
+```bash
+gh run list --workflow stale-commands.yml --limit 1000 --json databaseId \
+  --jq '.[].databaseId' | xargs -n1 gh run delete
+```
+
+One call deletes at most 1,000 runs, so repeat it until the listing prints no IDs. Leave
+`provider-catalog-commands.yml` alone while an `/apply` retest receipt is pending: a run carries
+its receipt artifact, and deleting the run deletes the receipt before the daily reconciliation can
+select it. Receipts expire after 90 days.
+
+A `startup_failure` is a run GitHub refused to start: zero jobs, and a log page with no steps to
+read. Before treating one as breakage, check whether its trigger is still allowed --
+`pull_request_target`, for example, is blocked by default in public repositories since 2026-12-02,
+and a blocked run carries an error annotation (the repository's Actions policy insights list them
+too). A `startup_failure` with neither an annotation nor a recent trigger/config change is the case
+worth investigating.
+
 ## How to add an enrichment stage
 
 A new per-episode feature is almost always a **stage**, not a core change.

@@ -152,6 +152,78 @@ test("Karpo claims preserve FIFO, resume during pause, and stay out of hosted le
   assert.equal((await coordinator.cancelBatch(["z-first"])).in_flight[0], "z-first");
 });
 
+test("Karpo queue inspection groups one model's jobs by state and mode without payloads", async () => {
+  const { coordinator, sql } = makeCoordinator({
+    MAX_JOBS_PER_UTC_DAY: "100", DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100 } },
+  });
+  const job = (id, model) => ({
+    id, idempotency_key: id, request_digest: `${id}-digest`,
+    policy_json: JSON.stringify({ purpose: "judge:anchor", allowed_models: [model],
+      allowed_route_ids: [`cloud_run_${model.replaceAll("-", "_")}`] }),
+    prompt_family: "judge", input_token_estimate: 100, max_output_token_estimate: 1,
+    payload_key: `payloads/${id}`, priority: 1,
+  });
+  const escaped = job("e", "karpo-9b-fp8");
+  escaped.policy_json = escaped.policy_json.replace("karpo-9b-fp8", "karpo-\\u0039b-fp8");
+  await coordinator.enqueueBatch([job("a", "karpo-9b-fp8"), job("b", "karpo-9b-fp8"),
+    job("c", "karpo-12b-fp8"), escaped]);
+  sql.exec("UPDATE jobs SET state = 'purge_pending', created_at = 0 WHERE id = 'b'");
+  sql.exec("INSERT INTO jobs (id, idempotency_key, request_digest, state, priority, purpose, " +
+    "policy_json, prompt_family, input_token_estimate, max_output_token_estimate, payload_key, " +
+    "attempts, created_at, updated_at) VALUES ('legacy', 'legacy', 'd', 'failed', 1, " +
+    "'judge:anchor', 'not json', 'judge', 1, 1, 'p', 0, 0, 0)");
+  const inspected = await coordinator.inspectDecisionBatchQueue({ model: "karpo-9b-fp8" });
+  assert.deepEqual(inspected.groups.map(g => [g.state, g.mode, g.jobs]),
+    [["purge_pending", "live", 1], ["queued", "live", 2]]);
+  assert.deepEqual(inspected.oldest_open.map(row => row.id).sort(), ["a", "e"]);
+  assert.equal(inspected.counters.queued, 3);
+  assert.equal(inspected.claim, null);
+  assert.equal(JSON.stringify(inspected).includes("payloads/"), false);
+  await assert.rejects(coordinator.inspectDecisionBatchQueue({ model: "gemini" }), /invalid/);
+});
+
+test("the retired-lane sweep leaves queued Karpo decision-batch jobs claimable", async () => {
+  const { coordinator, sql } = makeCoordinator({
+    MAX_JOBS_PER_UTC_DAY: "100", DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100,
+      models: ["gemini/gemini-decision-1"] } },
+  });
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"] });
+  await coordinator.enqueueBatch([{ id: "k", idempotency_key: "k", request_digest: "d",
+    policy_json: policy, prompt_family: "judge", input_token_estimate: 100,
+    max_output_token_estimate: 1, payload_key: "payloads/k", priority: 1 }]);
+  // The judge:anchor lane declares no Karpo model, which is what retired them in production.
+  assert.equal(coordinator._reconcileRetiredLaneModels(sql, Date.now(), "digest"), 0);
+  assert.equal([...sql.exec("SELECT state FROM jobs WHERE id='k'")][0].state, "queued");
+  const claimed = await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" });
+  assert.equal(claimed.status, "claimed");
+});
+
+test("an idle Karpo claim repairs a queued count left behind by failed jobs", async () => {
+  const { coordinator, sql } = makeCoordinator({
+    MAX_JOBS_PER_UTC_DAY: "100", DECISION_BATCH_KARPO_LIVE_ENABLED: "true",
+    INGRESS_PURPOSE_RESERVATIONS: { "judge:anchor": { daily_write_units: 100,
+      models: ["gemini/gemini-decision-1"] } },
+  });
+  const queued = async () => (await coordinator.stats(Date.now()))
+    .decision_batches.by_model["karpo-9b-fp8"].by_purpose["judge:anchor"].queued;
+  const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: ["karpo-9b-fp8"],
+    allowed_route_ids: ["cloud_run_karpo_9b_fp8"] });
+  await coordinator.enqueueBatch([{ id: "gone", idempotency_key: "gone", request_digest: "d",
+    policy_json: policy, prompt_family: "judge", input_token_estimate: 100,
+    max_output_token_estimate: 1, payload_key: "payloads/gone", priority: 1 }]);
+  // A path that fails the row without touching the counter, as the sweep did.
+  const [row] = [...sql.exec("SELECT * FROM jobs WHERE id='gone'")];
+  sql.exec("UPDATE jobs SET state='failed' WHERE id='gone'");
+  coordinator._unindexQueuedJob(row);
+  assert.equal(await queued(), 1);
+  assert.deepEqual(await coordinator.claimDecisionBatch({ model: "karpo-9b-fp8", mode: "live" }),
+    { status: "idle" });
+  assert.equal(await queued(), 0);
+});
+
 test("Karpo claims and settles more than 100 jobs without exceeding SQL parameter limits", async () => {
   const { coordinator, sql } = makeCoordinator({ MAX_JOBS_PER_UTC_DAY: "1000",
     DECISION_BATCH_KARPO_LIVE_ENABLED: "true",

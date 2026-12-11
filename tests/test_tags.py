@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+
+import pytest
 
 from citypods.models import Episode
 from citypods.tags import (
@@ -1008,7 +1011,7 @@ def test_a_single_chapter_above_the_target_goes_alone_to_a_larger_measured_route
 
     chapters = [
         chapter("c0", "Chapter SMALL one", 1_000),
-        chapter("c1", "Chapter BIG", 75_000),  # ~150k tokens: over the target, under ~249k
+        chapter("c1", "Chapter BIG", 55_000),  # ~110k tokens: over the target, under ~118k
         chapter("c2", "Chapter SMALL two", 1_000),
     ]
     backend = Backend()
@@ -1715,3 +1718,224 @@ def test_episode_tag_inputs_bounds_legacy_agenda_text(tmp_path):
     )
     _titles, agenda_text, _tx = episode_tag_inputs(ep, storage)
     assert len(agenda_text) == 100_000
+
+
+def test_chapter_tagger_sizes_batches_from_the_workers_limits_and_splits_an_oversized_chapter():
+    from citypods.compute.base import JobResult
+    from citypods.compute.llm import contract_tokens
+    from citypods.compute.llm_policy import estimate_tokens
+
+    class Config:
+        model = "gemini/gemini-3.1-flash-lite"
+        additional_models = ()
+        dispatch_v2_url = ""
+
+    class Storage:
+        cas_capable = True
+
+    class Backend:
+        storage = Storage()
+        config = Config()
+
+        def __init__(self):
+            self.jobs = []
+
+        def dispatch_v2_pack_ceiling(self, model, prompt_family):
+            assert prompt_family == "tag"
+            return {
+                "routes": [{"route_id": "r", "input_estimate_limit": 20_000, "daily_requests": 500}]
+            }
+
+        def run_inference(self, job):
+            self.jobs.append(job)
+            return JobResult(
+                task=job.task,
+                recipe_hash=job.recipe_hash,
+                output={"choices": [{"message": {"content": '{"tags":[]}'}}]},
+                model="gemini/gemini-3.1-flash-lite",
+            )
+
+    Config.dispatch_v2_url = "https://worker.test"
+    taxonomy = taxonomy_from_dict(
+        {
+            "version": 1,
+            "source_refs": {"x": "https://example.test"},
+            "tags": [{"id": "housing", "source_refs": ["x"], "rules": {"include": ["housing"]}}],
+        }
+    )
+    # One chapter alone is far over the Worker's limit; the static catalog would have sent it.
+    segments = [{"start": i, "end": i + 1, "text": "housing " * 400} for i in range(100)]
+    backend = Backend()
+    llm_tag_suggestions(
+        backend,
+        taxonomy=taxonomy,
+        agenda_item_titles="",
+        agenda_text="",
+        transcript_text="",
+        recipe_hash="oversized-chapter",
+        chapter_inputs=[
+            {
+                "chapter_id": "c0",
+                "title": "Chapter",
+                "agenda_text": "",
+                "transcript_text": "\n".join(s["text"] for s in segments),
+                "transcript_segments": segments,
+            }
+        ],
+    )
+
+    assert len(backend.jobs) > 1
+    overhead = contract_tokens(backend.jobs[0].inputs["structured_output"])
+    assert overhead > 0
+    assert all(estimate_tokens(job.inputs["messages"]) + overhead <= 20_000 for job in backend.jobs)
+
+
+def test_a_batch_leaves_room_for_the_output_contract_and_no_other_headroom():
+    from citypods.compute.llm import contract_tokens
+    from citypods.compute.packet_sizing import LIMIT_GRID, size_tiers
+    from citypods.tags import LLM_CONTRACT, ensure_llm_contract
+
+    ensure_llm_contract()
+    assert contract_tokens(LLM_CONTRACT) > 0
+    [tier] = size_tiers([{"route_id": "r", "input_estimate_limit": 100_000, "daily_requests": 1}])
+    assert 100_000 / LIMIT_GRID <= tier.limit <= 100_000
+
+
+@pytest.mark.parametrize(
+    ("segments", "text", "sends_text"),
+    [
+        ([{"start": 0, "end": 1, "text": "housing one"}], "housing one", False),
+        ([{"start": 0, "end": 1, "text": "housing one"}], "housing one and more", True),
+        ([], "housing only as text", True),
+    ],
+)
+def test_a_chapter_transcript_is_sent_once(segments, text, sends_text):
+    from citypods.compute.base import JobResult
+
+    class Config:
+        model = "gemini/gemini-3.1-flash-lite"
+        additional_models = ()
+
+    class Backend:
+        storage = None
+        config = Config()
+        jobs: list = []
+
+        def run_inference(self, job):
+            self.jobs = [job]
+            return JobResult(
+                task=job.task,
+                recipe_hash=job.recipe_hash,
+                output={"choices": [{"message": {"content": '{"tags":[]}'}}]},
+                model="gemini/gemini-3.1-flash-lite",
+            )
+
+    taxonomy = taxonomy_from_dict(
+        {
+            "version": 1,
+            "source_refs": {"x": "https://example.test"},
+            "tags": [{"id": "housing", "source_refs": ["x"], "rules": {"include": ["housing"]}}],
+        }
+    )
+    backend = Backend()
+    llm_tag_suggestions(
+        backend,
+        taxonomy=taxonomy,
+        agenda_item_titles="",
+        agenda_text="",
+        transcript_text="",
+        recipe_hash="r",
+        chapter_inputs=[
+            {
+                "chapter_id": "c0",
+                "title": "Chapter",
+                "agenda_text": "",
+                "transcript_text": text,
+                "transcript_segments": segments,
+            }
+        ],
+    )
+    [chapter] = json.loads(backend.jobs[0].inputs["messages"][1]["content"])["chapters"]
+    assert ("transcript_text" in chapter) is sends_text
+
+
+def test_chapter_tagger_packs_by_the_models_own_token_count(monkeypatch):
+    from citypods.compute import token_count
+    from citypods.compute.base import JobResult
+
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
+    monkeypatch.setattr(token_count, "_ENCODERS", {})
+    monkeypatch.setattr(token_count, "_COUNTS", {})
+    # A tokenizer far denser than chars/4 (one token per character).
+    monkeypatch.setattr(token_count, "_load", lambda _spec: len)
+
+    class Config:
+        model = "gemini/gemini-3.1-flash-lite"
+        additional_models = ()
+        dispatch_v2_url = "https://worker.test"
+
+    class Storage:
+        cas_capable = True
+
+    class Backend:
+        storage = Storage()
+        config = Config()
+        jobs: list = []
+
+        def dispatch_v2_pack_ceiling(self, model, prompt_family):
+            return {
+                "routes": [
+                    {
+                        "route_id": "r",
+                        "model": model,
+                        "input_estimate_limit": 1_000_000,
+                        "token_limit": 40_000,
+                        "daily_requests": 500,
+                    }
+                ]
+            }
+
+        def run_inference(self, job):
+            self.jobs.append(job)
+            return JobResult(
+                task=job.task,
+                recipe_hash=job.recipe_hash,
+                output={"choices": [{"message": {"content": '{"tags":[]}'}}]},
+                model="gemini/gemini-3.1-flash-lite",
+            )
+
+    taxonomy = taxonomy_from_dict(
+        {
+            "version": 1,
+            "source_refs": {"x": "https://example.test"},
+            "tags": [{"id": "housing", "source_refs": ["x"], "rules": {"include": ["housing"]}}],
+        }
+    )
+    backend = Backend()
+    llm_tag_suggestions(
+        backend,
+        taxonomy=taxonomy,
+        agenda_item_titles="",
+        agenda_text="",
+        transcript_text="",
+        recipe_hash="counted",
+        chapter_inputs=[
+            {
+                "chapter_id": f"c{i}",
+                "title": f"Chapter {i}",
+                "agenda_text": "",
+                "transcript_text": "housing " * 1_500,
+                "transcript_segments": [],
+            }
+            for i in range(8)
+        ],
+    )
+    # By chars/4 the whole meeting fits one packet; by real tokens it does not.
+    assert len(backend.jobs) > 1
+    for job in backend.jobs:
+        count = token_count.count_input_tokens(
+            "gemini/gemini-3.1-flash-lite",
+            job.inputs["messages"],
+            None,
+        )
+        assert count <= 40_000

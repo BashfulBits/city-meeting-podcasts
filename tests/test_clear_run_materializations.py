@@ -160,7 +160,7 @@ def test_main_reports_actual_deleted_count_not_candidate_count(monkeypatch, tmp_
     log_file.write_text(LOG)
 
     class UnsupportedStorage:
-        """Lacks the storage protocol push_state() needs, so push_state() always returns 0 —
+        """Lacks the storage protocol the push needs, so nothing is ever pushed —
         every candidate delete is skipped, but object_keys still lists it as a candidate."""
 
         def delete(self, key):
@@ -172,7 +172,7 @@ def test_main_reports_actual_deleted_count_not_candidate_count(monkeypatch, tmp_
     monkeypatch.setattr(crm, "pull_state", lambda *a, **k: 0)
 
     rc = crm.main(["--log-file", str(log_file), "--apply", "--delete-objects"])
-    assert rc == 0
+    assert rc == 1  # a push that saved nothing must not look successful
     out = capsys.readouterr().out
     # The push failed, so nothing was actually deleted — the accurate count is 0.
     assert "0 object(s) deleted" in out

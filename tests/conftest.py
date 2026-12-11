@@ -136,3 +136,9 @@ def sample_episodes() -> list[Episode]:
             description="First.",
         ),
     ]
+
+
+@pytest.fixture(autouse=True)
+def _no_tokenizer_downloads(monkeypatch):
+    """Token counting downloads tokenizer files; tests opt back in with their own encoder."""
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "0")

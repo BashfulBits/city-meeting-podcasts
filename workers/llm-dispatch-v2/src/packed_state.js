@@ -35,9 +35,11 @@ export const ROUTE_DEFAULTS = Object.freeze({
   provisional_reservation: 0, settled_usage: 0, cost_accumulated: 0, throttle_streak: 0,
   last_provider_status: null, blocked_until: null, buffer_seconds: 0, buffer_updated_at: 0,
   payment_required_streak: 0, upstream_capacity_streak: 0, last_failure_class: "",
-  tpd_updated_at: 0, tpd_used: 0, prompt_cap_estimate: 0, input_window_json: "[]",
+  tpd_updated_at: 0, tpd_used: 0, prompt_cap_estimate: 0, prompt_cap_at: 0, input_window_json: "[]",
   input_accepted_max: 0, input_accepted_at: 0, input_rejected_min: 0, input_rejected_at: 0,
 });
+// Route columns added after packed state went live: an absent key is the default, not corruption.
+const ADDED_ROUTE_COLUMNS = new Set(["prompt_cap_at"]);
 export const ROUTE_COLUMNS = Object.freeze(["route_id", ...Object.keys(ROUTE_DEFAULTS)]);
 
 export function newRouteRow(routeId, seedBudget, now) {
@@ -97,6 +99,9 @@ export function parsePackedRoutes(text) {
   for (const [id, row] of Object.entries(routes)) {
     if (row.route_id !== id) throw new Error("invalid packed route ledger");
     for (const [key, fallback] of Object.entries(ROUTE_DEFAULTS)) {
+      // Columns added after a packed ledger was written read as their default (0 = none learned);
+      // a present value is still validated below.
+      if (!Object.hasOwn(row, key) && ADDED_ROUTE_COLUMNS.has(key)) row[key] = fallback;
       if (!Object.hasOwn(row, key)) throw new Error("invalid packed route ledger");
       const value = row[key];
       const ok = typeof fallback === "number" ? typeof value === "number" && Number.isFinite(value)

@@ -276,9 +276,20 @@ jobs:
           fi
           code=${PIPESTATUS[0]}
           set -e
-          if [ "$code" -eq 143 ] && grep -q "stop: newer build queued behind this run" "$log"; then
-            echo "::warning title=Audio yielded to newer run::Shard ${{ matrix.shard }} exited 143 after the graceful-yield stop signal. The queued run will resume."
-            exit 0
+          if [ "$code" -eq 143 ]; then
+            if grep -q "stop: newer build queued behind this run" "$log"; then
+              echo "::warning title=Audio yielded to newer run::Shard ${{ matrix.shard }} exited 143 after the graceful-yield stop signal. The queued run will resume."
+              exit 0
+            fi
+            # A SIGTERM with no stop marker and no application error is the runner reclaiming the
+            # shard, not a failed item. The worker installs its own SIGTERM handler
+            # (`install_signal_handlers`), which logs "stop: signal 15 received" and lets the run
+            # exit 0 through the graceful path -- so an application outcome is never 143. A
+            # traceback in the log still means the worker failed on its own, and that stays red.
+            if ! grep -q "Traceback (most recent call last)" "$log"; then
+              echo "::warning title=Audio worker reclaimed::Shard ${{ matrix.shard }} exited 143 (SIGTERM) without a stop marker or traceback — runner reclaim, not a failed item. Per-item completion is persisted; the next run resumes."
+              exit 0
+            fi
           fi
           exit "$code"
 

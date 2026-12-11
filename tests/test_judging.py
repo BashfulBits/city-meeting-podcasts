@@ -687,7 +687,7 @@ class FakeDispatch:
 
     def submit(self, packet, job):
         if self.fail:
-            raise RuntimeError("ingress down")
+            raise self.fail if isinstance(self.fail, Exception) else RuntimeError("ingress down")
         self.submitted[packet.recipe_hash] = (packet, job)
         handle = JobHandle(
             task="judge", recipe_hash=packet.recipe_hash, backend="v2", ref=packet.recipe_hash
@@ -846,12 +846,46 @@ def test_the_anchor_escalates_to_t2_only_in_the_band():
     assert not calm.submitted
 
 
+def test_a_worker_rejection_is_counted_by_model_and_reason():
+    from citypods.compute.llm import LLMBackendError
+
+    dispatch = FakeDispatch()
+    dispatch.fail = LLMBackendError("LLM dispatch v2 rejected job judge-abc123: queue_full")
+    result = runner.run([_episode()], _ctx(dispatch))
+    reasons = {k: v for k, v in result.counts.items() if k.startswith("errored_submit:")}
+    assert reasons and all(k.endswith(":queue_full") for k in reasons)
+    assert sum(reasons.values()) == result.counts["errored"]
+    assert not any("abc123" in k for k in result.counts)
+
+
+@pytest.mark.parametrize(
+    ("message", "label"),
+    [
+        (
+            "LLM dispatch v2 idempotency conflict for job judge-abc123",
+            "llm_dispatch_v_idempotency_conflict_for",
+        ),
+        ("invalid Karpo question or row", "invalid_karpo_question_or_row"),
+    ],
+)
+def test_a_client_side_submit_error_is_labelled_without_job_ids(message, label):
+    from citypods.compute.llm import LLMBackendError
+
+    dispatch = FakeDispatch()
+    dispatch.fail = LLMBackendError(message)
+    result = runner.run([_episode()], _ctx(dispatch))
+    reasons = [k for k in result.counts if k.startswith("errored_submit:")]
+    assert reasons and all(k.endswith(f":{label}") for k in reasons)
+    assert not any("abc" in k for k in result.counts)
+
+
 def test_a_failed_or_lost_packet_writes_nothing_and_is_replanned():
     dispatch = FakeDispatch()
     dispatch.fail = True
     ep = _episode()
     result = runner.run([ep], _ctx(dispatch))
     assert result.counts["errored"] == 3 and not _tag_judgments(ep)
+    assert sum(v for k, v in result.counts.items() if k.endswith(":RuntimeError")) == 6
     assert not _any_pending(ep)
     # A submitted packet whose record disappears (cancelled, structurally blocked) is re-planned.
     dispatch.fail = False
@@ -3316,6 +3350,29 @@ def test_shadow_anchor_asks_only_first_tier_supported_and_stays_out_of_the_lane(
     again = runner.run([ep], _ctx(dispatch, shadow_anchors=shadow))
     assert not any(p.judge_model.startswith("karpo-") for p, _ in dispatch.submitted.values())
     assert again.counts["items_submitted"] == 0
+
+
+def test_a_blocked_shadow_packet_does_not_hold_the_slot(monkeypatch):
+    from citypods.compute.llm import LLMRetryBlockedError
+    from citypods.judging.backends import KarpoBackend
+
+    monkeypatch.setattr(KarpoBackend, "max_items", 1)  # one packet per tag
+    dispatch = FakeDispatch()
+    refused: list[str] = []
+    submit = dispatch.submit
+
+    def blocking(packet, job):
+        if packet.judge_model == "karpo-9b-fp8" and not refused:
+            refused.append(packet.recipe_hash)
+            raise LLMRetryBlockedError("LLM terminal retry limit blocks this recipe")
+        return submit(packet, job)
+
+    dispatch.submit = blocking
+    result = runner.run([_episode()], _ctx(dispatch, shadow_anchors={"karpo-9b-fp8": 1}))
+    sent = [p for p, _ in dispatch.submitted.values() if p.judge_model == "karpo-9b-fp8"]
+    assert refused and len(sent) == 1 and sent[0].recipe_hash != refused[0]
+    assert result.counts["shadow_blocked:karpo-9b-fp8"] == 1
+    assert result.counts["errored"] == 0
 
 
 def test_shadow_anchor_is_off_by_default_and_capped_per_run():

@@ -1496,6 +1496,16 @@ capped-deque pattern from PR #324):
   (`state/transcript_quality_ledger.json`, R2) when available, with a merge-push fallback
   (`push_transcript_quality_rollups_merged`) so a run without R2 CAS still lands remotely instead
   of staying stranded on the runner's local filesystem.
+- **Two stores, one truth (2026-12-09).** The CAS ledger and the B2 mirror are each a partial view:
+  an evaluation run with B2 credentials but no R2 credentials writes samples the ledger never sees,
+  and a run whose pulled mirror lagged the ledger holds the only copy of others. Every read
+  (`load_rollups_ledger`, and so ingest, packaging and the sampler's "already sampled" set) is
+  therefore a **union** of the two, and every mirror write is a **merge-push**, never a blind
+  overwrite of the runner's local view. `citypods transcript-quality merge-ledger [--from-file]`
+  unions recovered evidence into the CAS ledger for a batch already stranded; `package-review`
+  refuses to publish a batch from a non-CAS store (`--allow-local-ledger` is the dev escape hatch),
+  and the resolver workflow accepts explicit `review_issues` so a decision checked on an
+  already-closed or previously-failed issue can still be stored.
 - A derived per-source/body **`TranscriptQualityRoute`** (`route_mode`: `provider-align` |
   `fresh-asr` | `unknown`) the lane router reads — see "Routing payoff" below for how `route_mode`
   is actually decided.
@@ -1564,10 +1574,13 @@ capped-deque pattern from PR #324):
 - A separate weekly **packaging** workflow (`asr-quality-review.yml`) opens/updates a native GitHub
 parent/sub-issue review batch from whatever close-call samples accumulated; its finalizer queries that
 native relationship before closing a cleared parent.
-- The shared **decision ingester** workflow (`review-issue-resolve.yml`) reacts to trusted issue edits and
-  comments, records exactly-one-primary task-box decisions, comments with the stored result, and closes
-  the child issue. Its scheduled safety net scans every open `agent:weekly-review` child, so H15 cannot
-  silently miss an event; the common finalizer closes a parent only after all its native children resolve.
+- The shared **decision ingester** workflow (`commands.yml`, formerly `review-issue-resolve.yml`)
+  reacts to trusted issue edits and comments, records exactly-one-primary task-box decisions,
+  comments with the stored result, and closes the child issue. Its scheduled safety net scans every
+  open `agent:weekly-review` child; a hard ingest failure now posts the reason on the issue once
+  (marker-deduped) instead of vanishing into a workflow warning, and a `workflow_dispatch` run can
+  name explicit `review_issues` to recover a decision checked on an already-closed issue. The common
+  finalizer closes a parent only after all its native children resolve.
 - **Routing payoff (implemented both directions):** `TranscriptQualityRoute.route_mode` is a
   source/body policy, not an episode-level review gate. `provider-align` selects an existing
   provider-aligned artifact or schedules provider wording through stable-ts; `fresh-asr` selects

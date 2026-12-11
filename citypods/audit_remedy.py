@@ -42,6 +42,7 @@ from citypods.compute.base import InferenceJob
 from citypods.compute.interactive import interactive_policy, submit_and_wait
 from citypods.compute.llm import LiteLLMBackend, LLMBackendConfig, LLMStructuredOutputError
 from citypods.compute.llm_policy import estimate_tokens
+from citypods.compute.oversize_report import record_oversize
 from citypods.compute.structured import register_response_model
 from citypods.feed_yaml_edit import add_body_any, add_body_include, assert_only_addition
 from citypods.models import City, Episode
@@ -1118,7 +1119,17 @@ def classify_unexpected_bodies(
     """
     register_response_model(DECISION_CONTRACT, BodyDecisions)
     compact = _compact_evidence(evidence)
-    if estimate_tokens([{"content": json.dumps(compact)}]) > EVIDENCE_TOKEN_BUDGET:
+    compact_tokens = estimate_tokens([{"content": json.dumps(compact)}])
+    if compact_tokens > EVIDENCE_TOKEN_BUDGET:
+        record_oversize(
+            lane="remedy",
+            reason="single_finding_over_evidence_budget",
+            uid=str(
+                evidence.get("source_key") or (evidence.get("city") or {}).get("slug") or "unknown"
+            ),
+            input_tokens=compact_tokens,
+            limit=EVIDENCE_TOKEN_BUDGET,
+        )
         raise RemedyEvidenceError("single finding exceeds the compact evidence budget")
     deadline = min(
         deadline_at or datetime.max.replace(tzinfo=UTC),
@@ -1437,6 +1448,215 @@ def _render_new_feed(proposal: BodyProposal, context: SourceContext) -> str:
     return header + yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
 
 
+def _variant_key(label: str) -> str:
+    """Spelling-insensitive identity: ``Task Force`` and ``Taskforce`` collapse together."""
+    return body_key(label).replace(" ", "")
+
+
+def reconcile_spelling_variants(
+    accepted: list[BodyProposal],
+    unresolved: list[tuple[str, str]],
+) -> list[BodyProposal]:
+    """Route manual-review labels that are mere respellings of an accepted body.
+
+    Batches are classified independently (and possibly by different models), so one batch can
+    accept ``Joint Education Task Force`` while another leaves ``Joint Education Taskforce`` in
+    manual review as "belonging to" it. The audit then keeps flagging the variant after the PR
+    merges. Only an exact match after normalization (case, punctuation, ``&``, plurals, spacing)
+    is reconciled, and only onto ``union``/``new_feed`` targets: a one-off GUID pin never
+    generalizes to a differently spelled label. ``unresolved`` is ``(source_key, label)`` pairs.
+    """
+    targets: dict[tuple[str, str], BodyProposal] = {}
+    accepted_labels = {(p.source_key, p.unexpected_body) for p in accepted}
+    for proposal in accepted:
+        if proposal.action in {"union", "new_feed"}:
+            targets.setdefault(
+                (proposal.source_key, _variant_key(proposal.unexpected_body)), proposal
+            )
+
+    reconciled: list[BodyProposal] = []
+    seen: set[tuple[str, str]] = set()
+    for source_key, label in unresolved:
+        key = (source_key, _variant_key(label))
+        if not key[1] or (source_key, label) in accepted_labels or (source_key, label) in seen:
+            continue
+        base = targets.get(key)
+        if base is None:
+            continue
+        seen.add((source_key, label))
+        feeds = [base.new_feed_slug] if base.action == "new_feed" else list(base.target_feeds)
+        reconciled.append(
+            BodyProposal(
+                source_key=source_key,
+                unexpected_body=label,
+                action="union",
+                target_feeds=feeds,
+                body_selector=label,
+                rationale=(
+                    f"Spelling variant of {base.unexpected_body!r}, accepted in this same run "
+                    f"as {base.action}; the labels are identical after normalization."
+                ),
+            )
+        )
+    return reconciled
+
+
+def unmatched_after_apply(
+    bundles: list[dict[str, Any]],
+    repo_root: str | Path = ".",
+) -> dict[str, list[str]]:
+    """Re-run the audit's own matcher on the evidence against the *edited* feed config.
+
+    Returns ``{source_key: [labels still unexpected]}`` for every source whose feeds could be
+    resolved. The evidence carries every observed episode (guid and body) of each unexpected
+    label, and :func:`citypods.audit.collect_unexpected_bodies` is the very function the audit
+    uses, with no archive filter, so an empty result means the next audit sees none of these rows.
+    A source whose feeds cannot be found is omitted rather than reported clean.
+    """
+    from citypods.audit import collect_unexpected_bodies
+    from citypods.config import load_city_configs
+    from citypods.records import source_key
+
+    cities = load_city_configs(Path(repo_root) / "config", {})
+    remaining: dict[str, list[str]] = {}
+    for bundle in bundles:
+        key = bundle.get("source_key", "")
+        related = [city for city in cities if source_key(city) == key]
+        if not related:
+            continue
+        episodes = [
+            Episode(
+                guid=str(item["provider_guid"]),
+                title=str(item.get("title") or ""),
+                published=datetime.fromisoformat(item["published"])
+                if item.get("published")
+                else datetime.min.replace(tzinfo=UTC),
+                body=item.get("body") or finding["unexpected_body"],
+                video_url="",
+            )
+            for finding in bundle.get("unexpected_findings", [])
+            for item in finding.get("episodes", [])
+        ]
+        rows = collect_unexpected_bodies(episodes, {}, related_cities=related)
+        remaining[key] = sorted(str(row["body"]) for row in rows.values())
+    return remaining
+
+
+def proposal_evidence(proposal: BodyProposal, evidence: dict[str, Any]) -> str:
+    """Locally derived facts for a proposal (never the model's own words): rows, dates, GUIDs.
+
+    A reviewer must be able to check a permanent ``body_any``/inclusion rule against the rows it
+    was built from without trusting the classifier's rationale.
+    """
+    for finding in evidence.get("unexpected_findings", []):
+        if finding.get("unexpected_body") != proposal.unexpected_body:
+            continue
+        dates = finding.get("date_range") or {}
+        span = (dates.get("earliest") or "?")[:10]
+        if (dates.get("latest") or "")[:10] not in {"", span}:
+            span += f"..{dates['latest'][:10]}"
+        guids = [str(e.get("provider_guid", "")) for e in finding.get("episodes", [])]
+        shown = ", ".join(guids[:3]) + (f", +{len(guids) - 3} more" if len(guids) > 3 else "")
+        return f"evidence: {finding.get('count', len(guids))} row(s), {span}; GUIDs {shown}"
+    return "evidence: none found for this label"
+
+
+def lifecycle_impacts(
+    accepted: list[BodyProposal],
+    bundles: list[dict[str, Any]],
+    feed_paths: dict[str, Path],
+    *,
+    now: datetime | None = None,
+) -> list[str]:
+    """Flag edits that put a *recent* meeting on a non-active feed.
+
+    A dormant, paused or retired feed that suddenly gains a recent row looks like a resumption to
+    the lifecycle audit, which then opens its own issue. The remedy states the impact rather than
+    flipping the status: reactivating a feed changes what gets published, a human decision.
+    """
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=STALE_FEED_DORMANT_DAYS)
+    findings = {
+        (bundle.get("source_key", ""), f["unexpected_body"]): f
+        for bundle in bundles
+        for f in bundle.get("unexpected_findings", [])
+    }
+    lines: list[str] = []
+    for proposal in accepted:
+        if proposal.action == "new_feed":
+            continue
+        finding = findings.get((proposal.source_key, proposal.unexpected_body))
+        if not finding:
+            continue
+        pinned = set(proposal.provider_guids)
+        rows = [
+            e
+            for e in finding.get("episodes", [])
+            if proposal.action != "single_uid_inclusion" or e.get("provider_guid") in pinned
+        ]
+        newest = max((e.get("published") or "" for e in rows), default="")
+        try:
+            newest_at = datetime.fromisoformat(newest)
+        except ValueError:
+            continue
+        if newest_at.tzinfo is None:
+            newest_at = newest_at.replace(tzinfo=UTC)
+        if newest_at < cutoff:
+            continue
+        for slug in proposal.target_feeds:
+            path = feed_paths.get(slug)
+            if path is None:
+                continue
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            status = (data.get("lifecycle") or {}).get("status", "active")
+            if status != "active":
+                lines.append(
+                    f"`{slug}` is `{status}` but now gains {proposal.unexpected_body!r} "
+                    f"(newest {newest[:10]}); expect a resumption finding unless it is "
+                    "reactivated or the row is excluded."
+                )
+    return lines
+
+
+def routing_regression_rows(accepted: list[BodyProposal]) -> list[dict[str, str]]:
+    """One ``{label, feed[, guid]}`` row per applied rule, for the shared routing test.
+
+    ``new_feed`` rows point at the new slug; ``union`` rows at each target; single-UID pins
+    carry the GUID because a one-off must be asserted by identity, not by its label.
+    """
+    rows: list[dict[str, str]] = []
+    for proposal in accepted:
+        if proposal.action == "new_feed":
+            rows.append({"label": proposal.unexpected_body, "feed": proposal.new_feed_slug})
+        elif proposal.action == "union":
+            rows += [{"label": proposal.unexpected_body, "feed": s} for s in proposal.target_feeds]
+        else:
+            rows += [
+                {"label": proposal.unexpected_body, "feed": s, "guid": g}
+                for s in proposal.target_feeds
+                for g in proposal.provider_guids
+            ]
+    return rows
+
+
+def append_routing_regressions(rows: list[dict[str, str]], path: str | Path) -> bool:
+    """Append rows not already present (idempotent); returns whether the file changed."""
+    target = Path(path)
+    existing = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
+    known = {line for line in existing if line.strip()}
+    fresh = []
+    for row in rows:
+        line = json.dumps(row, sort_keys=True, ensure_ascii=False)
+        if line not in known:
+            known.add(line)
+            fresh.append(line)
+    if not fresh:
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join([*existing, *fresh]).strip("\n") + "\n", encoding="utf-8")
+    return True
+
+
 def verify_remedy_mutations(repo_root: str | Path = ".") -> tuple[bool, str]:
     """Run the repository's own gate before any automated change is offered for review.
 
@@ -1510,7 +1730,9 @@ def format_remedy_markdown(plan: RemedyPlan, evidence: dict[str, Any]) -> str:
             target = ", ".join(proposal.target_feeds)
         lines.append(
             f"| {_markdown_table_cell(proposal.unexpected_body)} | **{proposal.action}** | "
-            f"{_markdown_table_cell(target)} | {_markdown_table_cell(proposal.rationale)} |"
+            f"{_markdown_table_cell(target)} | "
+            f"{_markdown_table_cell(proposal.rationale)} "
+            f"({_markdown_table_cell(proposal_evidence(proposal, evidence))}) |"
         )
     if not plan.accepted:
         lines.append("| _(none accepted)_ | | | |")

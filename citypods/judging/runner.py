@@ -18,6 +18,7 @@ siblings come from outside the ``google`` family (see ``citypods.judging.familie
 from __future__ import annotations
 
 import math
+import re
 import sys
 import time
 from collections import Counter
@@ -27,9 +28,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from citypods.compute.base import JobHandle, JobResult
+from citypods.compute.llm import LLMRetryBlockedError
 from citypods.compute.llm_lanes import LaneConfig
 from citypods.compute.llm_policy import ROUTE_CANDIDATES, canonical_model
 from citypods.compute.llm_submission_telemetry import record as record_submission_telemetry
+from citypods.compute.oversize_report import record_oversize
 from citypods.judging import ledger
 from citypods.judging.adjudication import (
     adjudication_unbuildable_key,
@@ -82,6 +85,8 @@ ANCHOR_PURPOSE = "judge:anchor"
 # The most of one pass's anchor run cap that the anchors after the first may take together
 # (review/58 12.9): 30 of the lane's 120 packets a day.
 LATER_ANCHOR_SHARE = 0.25
+# Packets refused by their terminal-failure marker that one shadow model may skip in a pass.
+SHADOW_BLOCKED_SKIP_LIMIT = 20
 SIBLING_PURPOSE = "judge:sibling"
 ADJUDICATOR_PURPOSE = "judge:adjudicator"
 PURPOSES = {
@@ -312,7 +317,9 @@ def _backend_for(role: str, model: str, ctx: JudgingContext | None = None):
             if ctx is not None and model == ctx.anchor.primary_model
             else None
         )
-        return anchor_backend_class(model)(ratio)
+        backend = anchor_backend_class(model)(ratio)
+        backend.use_token_counts(model)
+        return backend
     if role == "adjudicator":
         return _adjudicator_backend()
     return _sibling_backend(model, ctx.sibling_pack_ceilings if ctx is not None else None)
@@ -1515,6 +1522,7 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
     anchor_cap = ctx.run_caps.get(ANCHOR_PURPOSE)
     later_anchor_left = None if anchor_cap is None else max(1, int(anchor_cap * LATER_ANCHOR_SHARE))
     shadow_left = {model: max(0, int(cap)) for model, cap in ctx.shadow_anchors.items()}
+    shadow_blocked = {model: 0 for model in ctx.shadow_anchors}
     order = sorted(
         units.items(),
         key=lambda pair: (
@@ -1530,6 +1538,15 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
         backend = _backend_for(role, model, ctx)
         result = pack(judge_units, backend, purpose=purpose, role=role, judge_model=model)
         stats.counts["payload_too_large"] += result.payload_too_large
+        for qid, size in result.oversize:
+            record_oversize(
+                lane=purpose,
+                reason="item_over_packet_limit",
+                uid=qid,
+                input_tokens=size,
+                limit=backend.max_total_tokens,
+                judge_model=model,
+            )
         if result.units_split:
             stats.counts["units_split"] += result.units_split
         for packet in result.packets:
@@ -1568,10 +1585,24 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
                 break
             try:
                 outcome = ctx.submit(packet, backend.build(packet))
+            except LLMRetryBlockedError as exc:
+                _return_run_slot(ctx, purpose)
+                if shadow and shadow_blocked[model] < SHADOW_BLOCKED_SKIP_LIMIT:
+                    # Nothing was sent, and this packet stays blocked on every later pass, so it
+                    # must not hold the shadow sample's slot ahead of packets that can run.
+                    shadow_blocked[model] += 1
+                    shadow_left[model] += 1
+                    stats.counts[f"shadow_blocked:{model}"] += 1
+                    continue
+                stats.counts["errored"] += 1
+                stats.counts[f"errored:{type(exc).__name__}"] += 1
+                stats.counts[f"errored_submit:{model}:{_submit_error_reason(exc)}"] += 1
+                continue
             except Exception as exc:  # noqa: BLE001 -- a failed submission writes no marker
                 _return_run_slot(ctx, purpose)
                 stats.counts["errored"] += 1
                 stats.counts[f"errored:{type(exc).__name__}"] += 1
+                stats.counts[f"errored_submit:{model}:{_submit_error_reason(exc)}"] += 1
                 continue
             stats.counts[f"packets:{role}"] += 1
             if role == "sibling" and model in ctx.sibling_room:
@@ -1586,6 +1617,27 @@ def _run(episodes: Sequence[Any], ctx: JudgingContext, texts_cache: TextCache) -
             else:
                 stats.counts["errored"] += 1
     return finish()
+
+
+_REJECTION_REASON = re.compile(r"rejected job \S+: ([a-z0-9_]{1,64})$")
+_JOB_REFERENCE = re.compile(r"\bjob \S+")
+
+
+def _submit_error_reason(exc: BaseException) -> str:
+    """A bounded, payload-free label for a failed submission.
+
+    The Worker's rejection reason when the message carries one. Otherwise the dispatch client's own
+    ``LLMBackendError`` text (fixed phrases; job ids removed) as a slug, so a client-side refusal
+    such as an idempotency conflict is told apart from a Worker rejection. Other exception types
+    report their class only, since their messages may quote content."""
+    message = str(exc)
+    match = _REJECTION_REASON.search(message)
+    if match:
+        return match.group(1)
+    if type(exc).__name__ not in ("LLMBackendError", "LLMRetryBlockedError"):
+        return type(exc).__name__
+    slug = re.sub(r"[^a-z]+", "_", _JOB_REFERENCE.sub("", message).lower()).strip("_")
+    return slug[:64] or type(exc).__name__
 
 
 def _estimate_text_cache_value_bytes(value: EpisodeTexts | TextsUnavailable) -> int:

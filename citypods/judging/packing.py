@@ -23,6 +23,8 @@ class PackResult:
     packets: tuple[Packet, ...]
     payload_too_large: int
     units_split: int = 0
+    # (qid, estimated tokens) of each item counted in payload_too_large
+    oversize: tuple[tuple[str, int], ...] = ()
 
 
 def item_size(backend: Any, item: Item) -> int:
@@ -64,6 +66,7 @@ def pack(
     packets: list[Packet] = []
     current: list[Item] = []
     too_large = 0
+    oversize: list[tuple[str, int]] = []
     split = 0
 
     def flush() -> None:
@@ -109,5 +112,6 @@ def pack(
                     packets.append(Packet(purpose, role, judge_model, (item,)))
                 else:
                     too_large += 1
+                    oversize.append((item.qid, size))
     flush()
-    return PackResult(tuple(packets), too_large, split)
+    return PackResult(tuple(packets), too_large, split, tuple(oversize))

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import DISPATCH_LIMITS from "../src/dispatch_limits.json" with { type: "json" };
 import {
   backupModelsActive,
+  countedInputRatio,
+  withoutTokenCounts,
   modelForRouteId,
   modelsForJob,
   routesEligibleFor,
@@ -606,4 +608,73 @@ test("modelsForJob and routesEligibleFor expand model_routing overflow targets",
   const routes = routesEligibleFor(job, DISPATCH_LIMITS);
   assert.ok(routes.some((route) => route.route_id === "beatapi_deepseek_v4_1_flash_free"));
   assert.ok(routes.some((route) => route.route_id === "beatapi_secondary_deepseek_v4_1_flash_free"));
+});
+
+test("over_prompt_cap via sizingFor unlocks backup_models in routesEligibleFor", () => {
+  const catalog = {
+    model_routes_map: {
+      primary: ["p-route"],
+      backup: ["b-route"],
+    },
+    routes_by_id: {
+      "p-route": {
+        route_id: "p-route",
+        free: true,
+        input_context_limit: 1_000_000,
+        output_context_limit: 16_384,
+      },
+      "b-route": {
+        route_id: "b-route",
+        free: true,
+        input_context_limit: 1_000_000,
+        output_context_limit: 16_384,
+      },
+    },
+  };
+  const job = {
+    input_token_estimate: 50_000,
+    max_output_token_estimate: 4_000,
+    attempts: 0,
+    schema_retry_count: 0,
+    policy_json: JSON.stringify({
+      allowed_models: ["primary"],
+      backup_models: ["backup"],
+      backup_after_attempts: 12,
+    }),
+  };
+  const now = 10_000_000_000;
+  const sizingFor = (route) =>
+    route.route_id === "p-route"
+      ? { route: { ...route, prompt_cap_estimate: 40_000, prompt_cap_at: now }, now }
+      : { route, now };
+
+  // Without live sizing, structural primary fits and backup stays inactive.
+  assert.deepEqual(
+    routesEligibleFor(job, catalog, catalog).map((r) => r.route_id),
+    ["p-route"]
+  );
+  // With live prompt_cap_estimate below input_token_estimate, primary fails and backup unlocks.
+  assert.deepEqual(
+    routesEligibleFor(job, catalog, catalog, sizingFor).map((r) => r.route_id),
+    ["b-route"]
+  );
+  // skipSizeGate collects routes by context window alone (oversize detection), but backup
+  // activation still applies the size gate, so the fitting backup is in the structural set.
+  assert.deepEqual(
+    routesEligibleFor(job, catalog, catalog, (route, j) => ({
+      ...sizingFor(route, j),
+      skipSizeGate: true,
+    })).map((r) => r.route_id),
+    ["p-route", "b-route"]
+  );
+});
+
+test("token counts are dropped when a job's payload changes, and follow the physical route", () => {
+  const policy = JSON.stringify({ purpose: "p", input_tokens_by_model: { "m-a": 900, "m-b": 100 } });
+  assert.deepEqual(JSON.parse(withoutTokenCounts(policy)), { purpose: "p" });
+  assert.equal(withoutTokenCounts('{"purpose":"p"}'), '{"purpose":"p"}');
+  // A route serving m-a through pool m-b is sized with m-a's tokenizer.
+  const limits = { routes_by_id: { r: { model: "m-a" } }, model_aliases: {} };
+  const job = { policy_json: policy, input_token_estimate: 600 };
+  assert.equal(countedInputRatio(job, { route_id: "r", model: "m-b" }, limits), 1.5);
 });

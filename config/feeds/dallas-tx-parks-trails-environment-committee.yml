@@ -6,6 +6,7 @@ source:
   body: "Parks, Trails & Environment Committee"
   body_any:
     - "Environment and Sustainability"
+    - "Parks, Trails, and the Environment Committee"
   body_includes:
     - provider_guid: "202579"
       body: "Special Called Environment and Sustainability"

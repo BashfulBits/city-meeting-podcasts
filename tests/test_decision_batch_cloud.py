@@ -394,3 +394,21 @@ def test_karpo_execution_usage_queries_monitoring_and_fails_closed(monkeypatch):
     # Fails closed when metrics are missing or HTTP fails.
     responses["billable_instance_time"] = {"timeSeries": []}
     assert launcher.karpo_execution_usage(execution, min_age_seconds=0) is None
+
+
+def test_karpo_inspect_queries_both_models_read_only(monkeypatch, capsys):
+    import scripts.decision_batch_pilot as pilot
+
+    calls = []
+    monkeypatch.setattr(
+        pilot,
+        "_karpo_bridge_post",
+        lambda action, body: calls.append((action, body)) or {"model": body["model"]},
+    )
+    monkeypatch.setattr(pilot, "_access_token", lambda: pytest.fail("needs no cloud token"))
+    pilot.main(["karpo-inspect"])
+    assert calls == [
+        ("inspect", {"schema_version": 1, "model": "karpo-9b-fp8"}),
+        ("inspect", {"schema_version": 1, "model": "karpo-12b-fp8"}),
+    ]
+    assert capsys.readouterr().out.count('"karpo_inspect"') == 2

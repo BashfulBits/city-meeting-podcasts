@@ -227,17 +227,27 @@ def test_completed_chat_result_must_come_from_a_route_of_the_requested_model():
     from citypods.compute.llm_policy import ROUTE_CANDIDATES
 
     other = next(
-        r.route_id for r in ROUTE_CANDIDATES[P3_MODELS["sol"]] if r.route_id != P3_ROUTES["sol"]
+        r.route_id
+        for r in ROUTE_CANDIDATES[P3_MODELS["glm_flash"]]
+        if r.route_id != P3_ROUTES["glm_flash"]
     )
     # Any route in the pool is acceptable, not only the reference route.
-    for route in (P3_ROUTES["sol"], other):
-        _response_from_result(_chat_result(route_id=route), role="sol", finding_id="finding-1")
+    for route in (P3_ROUTES["glm_flash"], other):
+        _response_from_result(
+            _chat_result(route_id=route, model=P3_MODELS["glm_flash"]),
+            role="glm_flash",
+            finding_id="finding-1",
+        )
     with pytest.raises(ValueError, match="outside the model's pool"):
         _response_from_result(
-            _chat_result(route_id="another-route"), role="sol", finding_id="finding-1"
+            _chat_result(route_id="another-route", model=P3_MODELS["glm_flash"]),
+            role="glm_flash",
+            finding_id="finding-1",
         )
     with pytest.raises(ValueError, match="logical model"):
-        _response_from_result(_chat_result(model="other/model"), role="sol", finding_id="finding-1")
+        _response_from_result(
+            _chat_result(model="other/model"), role="glm_flash", finding_id="finding-1"
+        )
 
 
 def test_jev_result_requires_expected_item_and_bounded_probabilities():

@@ -893,3 +893,140 @@ def test_stage_is_dirty_revisits_failed_slides():
         "proxy_recovered": True,
     }
     assert stage_is_dirty(stage, ep, city) is False
+
+
+# ---------------------------------------------------------------------------
+# General Picture-in-Picture (PiP) slide detection
+# ---------------------------------------------------------------------------
+
+
+def test_motion_command_and_parse_showinfo_pts():
+    cmd = sl.motion_command("ffmpeg", "https://v.example.com/a.mp4", sl.DEFAULTS)
+    assert "-fps_mode" in cmd and "vfr" in cmd
+    assert "rawvideo" in cmd
+    vf = cmd[cmd.index("-vf") + 1]
+    assert f"scale={sl.MOTION_WIDTH}:{sl.MOTION_HEIGHT}" in vf
+    assert "showinfo" in vf
+
+    stderr = (
+        "[Parsed_showinfo_1 @ 0x1] n:   0 pts:      0 pts_time:0.001   pos:123\n"
+        "[Parsed_showinfo_1 @ 0x1] n:   1 pts:  18000 pts_time:2.001   pos:456\n"
+    )
+    assert sl.parse_showinfo_pts(stderr) == [0.001, 2.001]
+    assert sl.parse_showinfo_pts("") == []
+
+
+def test_detect_freeze_and_pip_recovers_pip_slides_with_moving_inset():
+    import numpy as np
+
+    w, h = sl.MOTION_WIDTH, sl.MOTION_HEIGHT
+    pts: list[float] = []
+    frames: list[np.ndarray] = []
+    # 120s meeting at 2s keyframes: 3 slides of 30s each in top-left 75%x72%,
+    # while right 25% presenter box + bottom bar change every frame.
+    slide_w, slide_h = int(0.75 * w), int(0.72 * h)
+    for idx in range(61):
+        t = idx * 2.0
+        pts.append(t)
+        frame = np.zeros((h, w), dtype=np.uint8)
+        slide_id = idx // 15  # changes at t=30, 60, 90
+        frame[:slide_h, :slide_w] = (40 + slide_id * 45) % 240
+        # Moving presenter in right PiP box and ticking clock in bottom bar
+        frame[:, slide_w:] = ((idx * 37) % 200) + 20
+        frame[slide_h:, :] = ((idx * 53) % 200) + 20
+        frames.append(frame)
+
+    full_ivs, pip_rect, pip_ivs = sl.detect_freeze_and_pip(
+        pts, frames, noise_db=-50.0, min_duration_seconds=15.0
+    )
+    assert full_ivs == []
+    assert pip_rect is not None
+    rx, ry, rw, rh = pip_rect
+    assert rx == 0.0 and ry == 0.0
+    assert rw >= 0.60 and rh >= 0.60
+    assert len(pip_ivs) >= 3
+
+
+def test_detect_freeze_and_pip_rejects_non_pip_camera_and_keeps_full_frame():
+    import numpy as np
+
+    w, h = sl.MOTION_WIDTH, sl.MOTION_HEIGHT
+    # Case 1: full-frame camera motion (no slides) -> no full_ivs, no pip_rect
+    pts = [i * 2.0 for i in range(40)]
+    cam_frames = [np.full((h, w), (i * 29) % 250, dtype=np.uint8) for i in range(40)]
+    full_ivs, pip_rect, pip_ivs = sl.detect_freeze_and_pip(pts, cam_frames)
+    assert full_ivs == []
+    assert pip_rect is None
+    assert pip_ivs == []
+
+    # Case 2: full-frame slides -> full_ivs found, no PiP crop triggered
+    slide_frames = [np.full((h, w), 50 if i < 20 else 180, dtype=np.uint8) for i in range(40)]
+    full_ivs, pip_rect, pip_ivs = sl.detect_freeze_and_pip(pts, slide_frames)
+    assert len(full_ivs) == 2
+    assert pip_rect is None
+    assert pip_ivs == []
+
+
+def test_crop_region_and_stage_pip_path():
+    import numpy as np
+
+    # Build a 1280x720 frame with a distinct slide in top-left 75%x78%
+    full_img = Image.new("RGB", (1280, 720), (20, 20, 20))
+    slide_panel = _slide_image(seed=1, size=(960, 560))
+    full_img.paste(slide_panel, (0, 0))
+    cropped = sl.crop_region(full_img, (0.0, 0.0, 0.75, 560 / 720))
+    assert cropped.size == (960, 560)
+
+    w, h = sl.MOTION_WIDTH, sl.MOTION_HEIGHT
+    # 400s meeting (edge_trim_seconds=120s) with two PiP slides in the middle (130..190, 200..260)
+    pts = [i * 5.0 for i in range(81)]
+    frames = []
+    for i in range(81):
+        t = pts[i]
+        f = np.zeros((h, w), dtype=np.uint8)
+        if 130 <= t <= 190:
+            f[: int(0.72 * h), : int(0.75 * w)] = 60
+        elif 200 <= t <= 260:
+            f[: int(0.72 * h), : int(0.75 * w)] = 190
+        else:
+            f[: int(0.72 * h), : int(0.75 * w)] = (i * 31) % 220
+        f[:, int(0.75 * w) :] = (i * 41) % 220
+        f[int(0.72 * h) :, :] = (i * 67) % 220
+        frames.append(f)
+
+    full_img_b = Image.new("RGB", (1280, 720), (20, 20, 20))
+    full_img_b.paste(_slide_image(seed=2, size=(960, 560)), (0, 0))
+    fake = _FakeFfmpeg(freeze_text="", frames={133.0: full_img, 203.0: full_img_b})
+    ep = _episode()
+    storage = _Storage()
+    stage = SlidesStage(run=fake, stream_run=lambda cmd, timeout: (pts, frames))
+    stats = stage.process(_Provider(), _city(), [ep], _ctx(storage))
+    assert ep.slides["status"] == "ready"
+    assert len(ep.slides["items"]) == 2
+    assert stats.ran == 1
+
+
+def test_stream_motion_real_subprocess_and_timeout():
+    import sys
+
+    stage = SlidesStage()
+    frame_bytes = sl.MOTION_WIDTH * sl.MOTION_HEIGHT
+    # Real subprocess: emit 2 frames + showinfo PTS on stderr
+    ok_cmd = [
+        sys.executable,
+        "-c",
+        (
+            "import sys; "
+            f"sys.stdout.buffer.write(b'\\x10' * {frame_bytes * 2}); "
+            "sys.stdout.buffer.flush(); "
+            "sys.stderr.write('pts_time:0.0\\npts_time:2.0\\n')"
+        ),
+    ]
+    pts, frames = stage._stream_motion(ok_cmd, timeout=5.0)
+    assert pts == [0.0, 2.0]
+    assert len(frames) == 2
+
+    # Timeout while stdout is still open and stalled
+    stall_cmd = [sys.executable, "-c", "import time; time.sleep(10)"]
+    with pytest.raises(subprocess.TimeoutExpired):
+        stage._stream_motion(stall_cmd, timeout=0.2)

@@ -36,12 +36,13 @@ import argparse
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from citypods.config import load_site_config
 from citypods.records import load_records, save_records
 from citypods.state import resolve_state_dir
-from citypods.statesync import pull_state, push_state
+from citypods.statesync import pull_state, push_record_changes, snapshot_records
 from citypods.storage import make_storage
 
 # Matches the per-episode host line emitted by citypods/media.py, e.g.:
@@ -101,6 +102,7 @@ def clear_materializations(
     deleted = 0
     touched: set[str] = set()
     object_keys: list[str] = []
+    unpushed: set[str] = set()
     for source_key, uids in sorted(affected.items()):
         records = load_records(state_dir, source_key)
         if not records:
@@ -125,22 +127,21 @@ def clear_materializations(
         if changed:
             touched.add(source_key)
             if apply:
-                save_records(state_dir, source_key, records)
-                if keys_to_delete:
-                    # save_records() only writes local state -- the durable copy lives in the
-                    # bucket. A crash between deleting an object and main()'s single end-of-run
-                    # push_state() call would leave the *durable* record still pointing at an
-                    # object we already deleted. Push this source's state now, scoped to just
-                    # this source, before deleting any of its objects: a crash after this push
-                    # leaves a record pointing at a (still-present) object, never the reverse.
-                    pushed = push_state(
-                        storage, state_dir, only_prefixes=[f"sources/{source_key}/"]
-                    )
-                    if not pushed:
+                with tempfile.TemporaryDirectory() as baseline:
+                    snapshot_records(state_dir, [source_key], Path(baseline))
+                    save_records(state_dir, source_key, records)
+                    if storage is None:
+                        continue
+                    # save_records() only writes local state; the durable copy lives in the
+                    # bucket. Push this source before deleting any of its objects: a crash after
+                    # the push leaves an unreferenced object, never a record pointing at a
+                    # deleted one.
+                    if not push_record_changes(storage, state_dir, Path(baseline), [source_key]):
                         print(
-                            f"  warning: durable push for {source_key} pushed 0 file(s); "
+                            f"  warning: durable push for {source_key} failed; "
                             "skipping its object delete(s) to avoid a dangling durable record"
                         )
+                        unpushed.add(source_key)
                         continue
                     for key in keys_to_delete:
                         storage.delete(key)
@@ -150,6 +151,7 @@ def clear_materializations(
         "deleted": deleted,
         "touched_sources": touched,
         "object_keys": object_keys,
+        "unpushed": unpushed,
     }
 
 
@@ -204,11 +206,6 @@ def main(argv: list[str] | None = None) -> int:
         apply=args.apply,
     )
 
-    if args.apply and storage is not None and summary["touched_sources"]:
-        prefixes = [f"sources/{sk}/" for sk in sorted(summary["touched_sources"])]
-        pushed = push_state(storage, state_dir, only_prefixes=prefixes)
-        print(f"state: pushed {pushed} file(s) back (scoped to {len(prefixes)} source(s))")
-
     verb = "cleared" if args.apply else "would clear (dry-run)"
     applying_deletes = args.apply and args.delete_objects
     del_verb = "deleted" if applying_deletes else "would delete (dry-run)"
@@ -222,6 +219,10 @@ def main(argv: list[str] | None = None) -> int:
         f"{reported_count} object(s) {del_verb}"
         + ("" if args.apply else "  — re-run with --apply to make changes")
     )
+    if summary["unpushed"]:
+        n = len(summary["unpushed"])
+        print(f"{n} source(s) were not pushed (see warnings); run this again")
+        return 1
     return 0
 
 

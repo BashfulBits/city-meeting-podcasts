@@ -195,6 +195,22 @@ def test_chapters_carry_square_art_made_from_the_stored_slides(tmp_path):
     assert any(e.img and f"/{sa.ART_TAG}-a.jpg" in e.img for e in ec.served_plan(ep))
     # The art is stored once, under its content-addressed key.
     assert storage.exists(f"slides/{ep.uid}/{sa.ART_TAG}-a.jpg")
+    # GH#3057: slide art is identified by recipe, not by a hash of its bytes; the audit must not
+    # report that as a mismatch.
+    assert ec.audit_episode_sync(ep, storage=storage) == []
+
+
+def test_audit_still_flags_broken_slide_art(tmp_path):
+    ep = _finish(_episode(published=datetime(2026, 8, 1, tzinfo=UTC)))
+    _with_slides(ep, [("a", 0, 70), ("b", 70, 150)])
+    storage: LocalStorage = _storage(tmp_path, ep)
+    _store_slides(storage, ep)
+    _materialize(storage, [ep], _Runner(), art_for=ec.slide_art_refs, art_data=_loader(storage))
+    mp3 = storage._path(ep.embedded_audio["key"]).read_bytes()
+    assert ec.audit_episode_sync(ep, mp3) == []
+    # A picture that is not a JPEG is reported.
+    broken = mp3.replace(b"\xff\xd8\xff", b"\x00\x00\x00", 1)
+    assert any("not a JPEG" in issue for issue in ec.audit_episode_sync(ep, broken))
 
 
 def test_new_slides_after_the_mp3_exists_make_the_episode_dirty_again(tmp_path):

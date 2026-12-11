@@ -7,10 +7,12 @@ points at an object we deleted*. On B2 the deleted version is still restorable, 
 retention window closes. This watchdog runs every scheduled reclaim cycle and asks one question:
 
     referenced_audio_keys(live)  ∩  {reclaim-log keys whose recover_by is still in the future}
+        ∩  {keys with no object in storage now}
 
 Any non-empty intersection is data-loss-in-progress. It is a *deterministic* check — no need to
 intercept every read — because the only way a deleted object matters again is if a record references
-it, and that shows up in the live set on the next state pull.
+it, and that shows up in the live set on the next state pull. The last term drops keys the pipeline
+has since re-materialized (content-addressed keys recur when work is redone).
 
 On a hit the script writes a report for the workflow to open/refresh ONE HIGH-priority issue
 (``issue-body.md`` + ``resurrection.json`` + ``has_resurrection``), mirroring the audio-GC issue
@@ -38,15 +40,31 @@ from citypods.state import resolve_state_dir
 from citypods.storage import make_storage
 
 
+def _is_missing(storage, key: str) -> bool:
+    """True unless storage confirms the object. A failed check counts as missing, so one bad key
+    cannot abort the scan and a possible loss is still reported."""
+    try:
+        return not storage.exists(key)
+    except Exception as exc:  # noqa: BLE001 — fail toward alerting
+        print(f"::warning title=Reclaim watchdog::existence check failed for {key}: {exc}")
+        return True
+
+
 def find_resurrections(
-    state_dir: Path, *, now: datetime | None = None
+    state_dir: Path, *, storage=None, now: datetime | None = None
 ) -> list[reclaim_log.DeletionEntry]:
-    """Reclaim-log entries whose key is back in the live set while still restorable. Newest-deadline
-    ordering is applied by the caller for reporting."""
+    """Reclaim-log entries whose key is back in the live set, still missing from ``storage``, and
+    still restorable. A key that was written again after its delete has nothing to restore
+    (GH#3054). Without ``storage`` every re-referenced key is reported. Newest-deadline ordering is
+    applied by the caller for reporting."""
     now = now or datetime.now(UTC)
     referenced = referenced_audio_keys(state_dir)
     recoverable = {e.key: e for e in reclaim_log.load_recoverable(state_dir, now=now)}
-    return [recoverable[k] for k in referenced if k in recoverable]
+    return [
+        recoverable[k]
+        for k in referenced
+        if k in recoverable and (storage is None or _is_missing(storage, k))
+    ]
 
 
 def render_issue_body(hits: list[reclaim_log.DeletionEntry]) -> str:
@@ -54,7 +72,8 @@ def render_issue_body(hits: list[reclaim_log.DeletionEntry]) -> str:
     lines = [
         f"## 🚨 {len(hits)} reclaimed object(s) re-referenced — restore before {earliest}",
         "",
-        "A record now references an object the storage-reclaim GC previously deleted. On B2 the "
+        "A record references an object the storage-reclaim GC deleted, and storage does not "
+        "show it written again (it is missing, or its existence check failed). On B2 the "
         "prior version is still restorable, but **only until each `recover_by` deadline below** — "
         "the version is purged and the data is unrecoverable. Restore the affected object's prior "
         "version from the B2 bucket (or re-materialize it) **before** its deadline.",
@@ -126,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
 
         pull_state(storage, state_dir)
 
-    hits = find_resurrections(state_dir)
+    hits = find_resurrections(state_dir, storage=storage)
     if args.out:
         _write_report(Path(args.out), hits)
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from citypods.chapter_locator_split import LOCATOR_SPLIT_ENV
 from citypods.compute.base import JobHandle, JobResult
 from citypods.stages import ChapterBoundaryLocatorStage
@@ -233,3 +235,172 @@ def test_provider_chapter_exclusion_cancels_queued_split_parts(tmp_path, monkeyp
     from citypods.compute.llm_deferred import look_up_deferred
 
     assert look_up_deferred(storage, "part0") is None
+
+
+def test_a_packet_the_worker_failed_as_too_large_is_replanned_as_parts(tmp_path, monkeypatch):
+    # Under every catalog cap, but no remaining route would take it (a larger one was retired).
+    storage, ep, ctx = _setup(tmp_path, monkeypatch, cap=100_000)
+    original: list[str] = []
+
+    def only_the_whole_packet(_storage, recipe):
+        original.extend([] if original else [recipe])
+        return recipe == original[0]
+
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.structurally_unadmissible", only_the_whole_packet
+    )
+    backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
+    backend.enqueue_batch = lambda jobs, _b=backend: (
+        _b.submitted_jobs.extend(jobs) or [_handle(i) for i, _ in enumerate(jobs)]
+    )
+    ctx.chapter_llm_backend = backend
+    ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    assert len(backend.submitted_jobs) >= 2
+    assert ep.generated_agenda_candidates["locator_split"]["parts"] == len(backend.submitted_jobs)
+
+
+def test_a_refused_split_part_is_cut_smaller_instead_of_rebuilt(tmp_path, monkeypatch):
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    refused: set[str] = set()
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.structurally_unadmissible",
+        lambda _storage, recipe: recipe in refused,
+    )
+
+    def run():
+        backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
+        backend.enqueue_batch = lambda jobs, _b=backend: (
+            _b.submitted_jobs.extend(jobs) or [_handle(i) for i, _ in enumerate(jobs)]
+        )
+        ctx.chapter_llm_backend = backend
+        ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+        return [job.recipe_hash for job in backend.submitted_jobs]
+
+    first = run()
+    refused.add(first[0])
+    second = run()
+    assert len(second) > len(first) and not refused & set(second)
+
+
+def test_a_held_over_cap_packet_is_recorded_for_a_warning_issue(tmp_path, monkeypatch):
+    storage, ep, ctx = _setup(tmp_path, monkeypatch, enabled=False)
+    path = tmp_path / "oversize.jsonl"
+    monkeypatch.setenv("CITYPODS_OVERSIZE_REPORT", str(path))
+    ctx.chapter_llm_backend = FakeBackend(_handle(0))
+    ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    [event] = [json.loads(line) for line in path.read_text().splitlines()]
+    assert event["lane"] == "chapter-locator" and event["uid"]
+    assert event["input_tokens"] > event["limit"]
+
+
+def test_a_plan_whose_every_cut_is_refused_sends_nothing(tmp_path, monkeypatch):
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        "citypods.compute.llm_deferred.structurally_unadmissible", lambda _storage, _recipe: True
+    )
+    backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
+    backend.enqueue_batch = lambda jobs, _b=backend: _b.submitted_jobs.extend(jobs) or []
+    ctx.chapter_llm_backend = backend
+    stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    assert backend.submitted_jobs == []
+    assert stats.defer_reasons == {"locator-over-input-cap": 1}
+
+
+def test_worker_part_tier_shrinks_parts_to_counted_token_limit(tmp_path, monkeypatch):
+    from citypods.compute import token_count
+
+    storage, ep, ctx = _setup(tmp_path, monkeypatch, cap=5000)
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
+    monkeypatch.setattr(token_count, "_ENCODERS", {})
+    monkeypatch.setattr(token_count, "_COUNTS", {})
+    # 1 char = 1 token (4x denser than chars/4), so raw budget fits 5000 while real count is ~4x.
+    monkeypatch.setattr(token_count, "_load", lambda _spec: len)
+
+    from types import SimpleNamespace
+
+    backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
+    backend.config = SimpleNamespace(dispatch_v2_url="https://worker.test")
+    backend.dispatch_v2_pack_ceiling = lambda model, purpose: {
+        "routes": [
+            {
+                "route_id": "minimax-r",
+                "model": "minimaxai/minimax-m3.1-flash",
+                "token_limit": 12000,
+                "input_estimate_limit": 5000,
+                "daily_requests": 100,
+            }
+        ]
+    }
+    backend.enqueue_batch = lambda jobs, _b=backend: (
+        _b.submitted_jobs.extend(jobs) or [_handle(i) for i, _ in enumerate(jobs)]
+    )
+    ctx.chapter_llm_backend = backend
+    stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
+    assert not stats.errors
+    assert len(backend.submitted_jobs) >= 2
+    from citypods.chapter_locator import LOCATOR_CONTRACT
+    from citypods.compute.llm import contract_payload
+
+    contract = contract_payload(LOCATOR_CONTRACT)
+    for job in backend.submitted_jobs:
+        counted = token_count.count_input_tokens(
+            "minimaxai/minimax-m3.1-flash", job.inputs["messages"], contract
+        )
+        assert counted is not None and counted <= 12000
+
+
+def test_plan_split_does_not_skip_usable_budget_below_overhead_floor(tmp_path, monkeypatch):
+    from citypods.chapter_artifacts import AgendaCandidate, AgendaCandidatesArtifact
+    from citypods.chapter_locator import LOCATOR_CONTRACT, build_locator_units
+    from citypods.chapter_locator_split_stage import plan_split
+    from citypods.compute import token_count
+    from citypods.compute.llm import contract_payload
+    from citypods.compute.packet_sizing import SizeTier
+
+    _shrink_bands(monkeypatch, v4_max=10, cap=50_000)
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
+    monkeypatch.setattr(token_count, "_ENCODERS", {})
+    monkeypatch.setattr(token_count, "_COUNTS", {})
+    # 1 char = 1 token (4x denser than chars/4), so initial unsplit/split parts exceed limit,
+    # and budget * limit / worst * 0.98 would undershoot overhead + PART_PROMPT_RESERVE_TOKENS.
+    monkeypatch.setattr(token_count, "_load", lambda _spec: len)
+
+    units, _ = build_locator_units(words_data=None, vtt_data=_long_vtt(200))
+    agenda = AgendaCandidatesArtifact(
+        recipe="r",
+        episode_uid="ep-floor",
+        source_hash="sh",
+        model="m",
+        prompt_version="1",
+        items=[
+            AgendaCandidate(
+                index=i,
+                kind="item",
+                title=f"Item {i}: " + "agenda detail " * 8,
+                evidence_text="ev " * 8,
+                line_start=i + 1,
+                line_end=i + 2,
+                locator_cues=["cue"],
+                display_ref=str(i),
+                status="accepted",
+            )
+            for i in range(6)
+        ],
+    )
+    tier = SizeTier(limit=15_000, daily_requests=100, model="minimaxai/minimax-m3.1-flash")
+    plan = plan_split(
+        episode_uid="ep-floor",
+        agenda=agenda,
+        transcript_hash="th",
+        units=units,
+        input_tokens=60_000,
+        max_part_tokens=5_000,
+        part_token_tier=tier,
+    )
+    contract = contract_payload(LOCATOR_CONTRACT)
+    assert len(plan.jobs) >= 2
+    for job in plan.jobs:
+        counted = token_count.count_input_tokens(
+            "minimaxai/minimax-m3.1-flash", job.inputs["messages"], contract
+        )
+        assert counted is not None and counted <= 15_000

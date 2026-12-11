@@ -40,7 +40,7 @@ from citypods.transcript_quality import (
     save_raw_log,
     save_rollups,
 )
-from tests._cas_fake import MemCAS
+from tests._cas_fake import MemCAS, MemStorage
 
 
 def _write_candidate(
@@ -809,7 +809,9 @@ def test_package_and_ingest_review(tmp_path):
             ],
         },
     )
-    out = package_reviews(state_dir, out_dir=tmp_path / "issues", batch_size=10)
+    out = package_reviews(
+        state_dir, out_dir=tmp_path / "issues", batch_size=10, allow_local_ledger=True
+    )
     assert out["children"][0]["sample_id"] == "sample-1"
     body_file = Path(out["children"][0]["body_file"])
     edited = body_file.read_text().replace(
@@ -1005,6 +1007,254 @@ def test_mutate_rollups_ledger_without_cas_still_merge_pushes_remotely(tmp_path)
         "rows"
     ][0]["evidence"]
     assert set(remote_evidence) == {"sample-remote", "sample-local"}
+
+
+def _mirror_row(sample_id: str, **evidence) -> dict:
+    return {
+        "source_key": "src-1",
+        "body_key": "city-council",
+        "body_name": "City Council",
+        "evidence": {
+            sample_id: {
+                "sample_id": sample_id,
+                "episode_uid": "ep-1",
+                "review_page": "https://example.invalid/review",
+                "clip_start": 0.0,
+                "clip_end": 3.0,
+                "needs_review": True,
+                "blind_mapping": {
+                    "A": {"candidate_id": "one"},
+                    "B": {"candidate_id": "two"},
+                },
+                **evidence,
+            }
+        },
+    }
+
+
+def test_load_rollups_ledger_unions_samples_only_the_mirror_holds(tmp_path):
+    """A B2-only evaluation run leaves its samples in the mirror while the CAS ledger (which
+    ingest reads) stays empty. Returning CAS rows alone made the reviewer's checked box fail with
+    "sample evidence not found", so the ledger read must union the mirror."""
+    state_dir = tmp_path / "state"
+    save_rollups(
+        state_dir,
+        {"version": 1, "rows": [_mirror_row("sample-mirror")]},
+    )
+    cas = MemCAS()
+    cas.seed(
+        "state/transcript_quality_ledger.json",
+        json.dumps({"version": 1, "rows": [_mirror_row("sample-ledger")]}).encode(),
+    )
+
+    ledger = load_rollups_ledger(state_dir, cas)
+    evidence = ledger["rows"][0]["evidence"]
+    assert set(evidence) == {"sample-ledger", "sample-mirror"}
+
+    # The regression in one step: a decision on the mirror-only sample must now be ingestable.
+    body = render_issue_body(
+        {**evidence["sample-mirror"], "source_key": "src-1", "body_key": "city-council"}
+    ).replace("- [ ] A is better", "- [x] A is better")
+    result = ingest_review_decision(
+        state_dir, issue_number=21, issue_body=body, actor="recoverer", storage=cas
+    )
+    assert result["stored"] is True
+    assert (
+        load_rollups_ledger(state_dir, cas)["rows"][0]["evidence"]["sample-mirror"][
+            "manual_decision"
+        ]
+        == "a_better"
+    )
+
+
+def test_load_rollups_ledger_prefers_the_ledger_on_ties_but_keeps_mirror_decisions(tmp_path):
+    """For a sample_id both stores carry, the CAS ledger is the newer authoritative copy; a human
+    decision is permanent wherever it landed, so the mirror's decision still wins."""
+    state_dir = tmp_path / "state"
+    save_rollups(
+        state_dir,
+        {
+            "version": 1,
+            "rows": [
+                _mirror_row("sample-tie", metrics={"text": "mirror"}),
+                _mirror_row("sample-decided", manual_decision="a_better"),
+            ],
+        },
+    )
+    cas = MemCAS()
+    cas.seed(
+        "state/transcript_quality_ledger.json",
+        json.dumps(
+            {
+                "version": 1,
+                "rows": [
+                    _mirror_row("sample-tie", metrics={"text": "ledger"}),
+                    _mirror_row("sample-decided"),
+                ],
+            }
+        ).encode(),
+    )
+
+    evidence = load_rollups_ledger(state_dir, cas)["rows"][0]["evidence"]
+    assert evidence["sample-tie"]["metrics"] == {"text": "ledger"}
+    assert evidence["sample-decided"]["manual_decision"] == "a_better"
+
+
+def test_known_sample_ids_reads_the_ledger_union_not_just_the_mirror(tmp_path):
+    from citypods.transcript_quality import _known_sample_ids
+
+    state_dir = tmp_path / "state"
+    save_rollups(state_dir, {"version": 1, "rows": []})
+    cas = MemCAS()
+    cas.seed(
+        "state/transcript_quality_ledger.json",
+        json.dumps({"version": 1, "rows": [_mirror_row("sample-in-ledger")]}).encode(),
+    )
+
+    assert _known_sample_ids(state_dir, cas) == {"sample-in-ledger"}
+
+
+def test_mutate_rollups_ledger_without_cas_reports_a_failed_mirror_push(tmp_path):
+    """With no CAS commit behind it, the mirror push is the only durable write: a failure must
+    propagate so ingest cannot report ``stored: true`` for a decision nothing kept."""
+    from citypods.transcript_quality import mutate_rollups_ledger
+
+    class _FailingBucket:
+        cas_capable = False
+
+        def put_file(self, key, path, content_type):
+            raise RuntimeError("network blip")
+
+    state_dir = tmp_path / "state"
+    with pytest.raises(RuntimeError, match="network blip"):
+        mutate_rollups_ledger(
+            state_dir, _FailingBucket(), lambda rows: rows + [_mirror_row("sample-1")]
+        )
+
+
+def test_merge_rollups_ledger_adds_missing_samples_and_keeps_decisions(tmp_path):
+    from citypods.transcript_quality import merge_rollups_ledger
+
+    state_dir = tmp_path / "state"
+    save_rollups(state_dir, {"version": 1, "rows": []})
+    cas = MemCAS()
+    cas.seed(
+        "state/transcript_quality_ledger.json",
+        json.dumps(
+            {"version": 1, "rows": [_mirror_row("sample-review", manual_decision="b_better")]}
+        ).encode(),
+    )
+    # The recovery payload carries the mirror-only sample plus a bare re-evaluation of a sample
+    # the ledger already decided. The decision must survive, and the new sample must land.
+    payload = [
+        _mirror_row("sample-recovered"),
+        _mirror_row("sample-review", manual_decision=None),
+    ]
+
+    first = merge_rollups_ledger(state_dir, cas, payload)
+    assert first["merged"] is True
+    assert first["stored"] == ["sample-recovered", "sample-review"]
+    assert first["missing"] == []
+
+    ledger = load_rollups_ledger(state_dir, cas)["rows"][0]["evidence"]
+    assert set(ledger) == {"sample-recovered", "sample-review"}
+    assert ledger["sample-review"]["manual_decision"] == "b_better"
+
+    # Idempotent: replaying the same recovery payload changes nothing and still reports success.
+    second = merge_rollups_ledger(state_dir, cas, payload)
+    assert second["merged"] is True
+    assert (
+        load_rollups_ledger(state_dir, cas)["rows"][0]["evidence"]["sample-review"][
+            "manual_decision"
+        ]
+        == "b_better"
+    )
+
+
+def test_merge_rollups_ledger_refuses_a_non_cas_store(tmp_path):
+    from citypods.storage.local import LocalStorage
+    from citypods.transcript_quality import merge_rollups_ledger
+
+    state_dir = tmp_path / "state"
+    save_rollups(state_dir, {"version": 1, "rows": []})
+    payload = [_mirror_row("sample-recovered")]
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+
+    with pytest.raises(ValueError, match="no CAS ledger"):
+        merge_rollups_ledger(state_dir, bucket, payload)
+    with pytest.raises(ValueError, match="no CAS ledger"):
+        merge_rollups_ledger(state_dir, None, payload)
+    with pytest.raises(ValueError, match="no sample evidence"):
+        merge_rollups_ledger(state_dir, MemCAS(), [])
+
+
+def test_merge_ledger_cli_reports_the_stored_samples(tmp_path, monkeypatch, capsys):
+    import citypods.transcript_quality as tq
+    from citypods.storage.routing import RoutingStorage
+
+    state_dir = tmp_path / "state"
+    store = RoutingStorage(primary=MemStorage(), coordination=MemCAS())
+    payload = tmp_path / "payload.json"
+    payload.write_text(json.dumps({"version": 1, "rows": [_mirror_row("sample-cli")]}))
+    site_config = tmp_path / "site.yml"
+    site_config.write_text("state:\n  local_path: " + str(state_dir) + "\n")
+    monkeypatch.setattr(tq, "make_storage", lambda *args, **kwargs: store)
+    monkeypatch.setattr(tq, "resolve_state_dir", lambda config, out_dir: state_dir)
+
+    rc = tq.main(["merge-ledger", "--site-config", str(site_config), "--from-file", str(payload)])
+
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out == {"merged": True, "missing": [], "stored": ["sample-cli"], "version": 1}
+
+
+def test_package_reviews_requires_a_cas_ledger(tmp_path):
+    from citypods.storage.local import LocalStorage
+
+    state_dir = tmp_path / "state"
+    save_rollups(state_dir, {"version": 1, "rows": [_mirror_row("sample-1")]})
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+
+    with pytest.raises(RuntimeError, match="requires the R2 CAS ledger"):
+        package_reviews(state_dir, out_dir=tmp_path / "issues", batch_size=5, storage=bucket)
+    # No storage at all is the same hazard: `make_storage` returns None without backend creds.
+    with pytest.raises(RuntimeError, match="requires the R2 CAS ledger"):
+        package_reviews(state_dir, out_dir=tmp_path / "issues", batch_size=5)
+
+    # Dev/dry-run escape hatch still packages from the local mirror.
+    manifest = package_reviews(
+        state_dir,
+        out_dir=tmp_path / "issues",
+        batch_size=5,
+        storage=bucket,
+        allow_local_ledger=True,
+    )
+    assert manifest["children"][0]["sample_id"] == "sample-1"
+
+
+def test_rollup_mirror_push_merges_instead_of_overwriting_remote_rows(tmp_path):
+    """A runner with a thin local mirror must never shrink the durable B2 rollups: the mirror push
+    is a merge, both locally and remotely."""
+    from citypods.transcript_quality import _write_rollup_mirror
+
+    state_dir = tmp_path / "state"
+    remote_rows = [_mirror_row("sample-remote")]
+    store = MemStorage()
+    store.seed(
+        "state/transcript_quality_rollups.json",
+        json.dumps({"version": 1, "rows": remote_rows}).encode(),
+    )
+    save_rollups(state_dir, {"version": 1, "rows": [_mirror_row("sample-local")]})
+
+    merged = _write_rollup_mirror(state_dir, [_mirror_row("sample-local")], storage=store)
+
+    assert set(merged["rows"][0]["evidence"]) == {"sample-remote", "sample-local"}
+    assert set(load_rollups(state_dir)["rows"][0]["evidence"]) == {
+        "sample-remote",
+        "sample-local",
+    }
+    remote = json.loads(store.objs["state/transcript_quality_rollups.json"])
+    assert set(remote["rows"][0]["evidence"]) == {"sample-remote", "sample-local"}
 
 
 @pytest.mark.parametrize(
@@ -2310,3 +2560,23 @@ def test_failed_sample_syncs_before_next_sample(tmp_path, monkeypatch):
             storage=object(),
         )
     assert len(pushed) == 1
+
+
+def test_mutate_rollups_ledger_without_cas_raises_when_remote_read_skips_the_push(tmp_path):
+    """The merge-push skips instead of raising on an unreadable remote. With no CAS commit behind
+    it, that skip must not look like a stored decision."""
+    from citypods.statesync import STATE_PREFIX
+    from citypods.storage.local import LocalStorage
+    from citypods.transcript_quality import mutate_rollups_ledger
+
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    corrupt = tmp_path / "corrupt.json"
+    corrupt.write_text("not json")
+    key = f"{STATE_PREFIX}/transcript_quality_rollups.json"
+    bucket.put_file(key, corrupt, "application/json")
+
+    with pytest.raises(RuntimeError, match="merge-push skipped"):
+        mutate_rollups_ledger(tmp_path / "state", bucket, lambda rows: rows)
+    kept = tmp_path / "kept.json"
+    assert bucket.get_file(key, kept)
+    assert kept.read_text() == "not json"

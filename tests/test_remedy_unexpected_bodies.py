@@ -180,3 +180,188 @@ def test_empty_evidence_posts_a_terminal_report(tmp_path, monkeypatch):
     )
     assert _mod.main(["--evidence-file", str(evidence), "--issue", "1231"]) == 0
     assert "no unexpected labels" in comments[0]["report_md"]
+
+
+def test_main_apply_reconciles_variant_flags_dormant_feed_and_writes_regressions(
+    tmp_path, monkeypatch
+):
+    import json
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from citypods.audit_remedy import BodyProposal, RemedyOutput, RemedyPlan
+
+    dormant_feed = tmp_path / "config" / "feeds" / "dormant-council.yml"
+    dormant_feed.parent.mkdir(parents=True)
+    dormant_feed.write_text("lifecycle:\n  status: dormant\n", encoding="utf-8")
+    feed_paths = {"dormant-council": dormant_feed}
+
+    recent = datetime.now(UTC).strftime("%Y-%m-%dT12:00:00+00:00")
+    bundle = {
+        "source_key": "test",
+        "city": {"slug": "test-city"},
+        "existing_feeds": [{"slug": "dormant-council"}],
+        "unexpected_findings": [
+            {
+                "unexpected_body": "Special Session",
+                "episodes": [{"provider_guid": "g1", "published": recent}],
+            },
+            {
+                "unexpected_body": "Special Sessions",
+                "episodes": [{"provider_guid": "g2", "published": recent}],
+            },
+        ],
+    }
+    evidence = tmp_path / "evidence.json"
+    evidence.write_text(json.dumps({"sources": [bundle]}), encoding="utf-8")
+
+    monkeypatch.setattr(_mod, "load_site_config", lambda path: {})
+    monkeypatch.setattr(_mod, "make_storage", lambda *args: None)
+    monkeypatch.setattr(
+        _mod, "load_city_configs", lambda *args: [SimpleNamespace(slug="dormant-council")]
+    )
+    monkeypatch.setattr(_mod, "feed_paths_by_slug", lambda *args: feed_paths)
+    monkeypatch.setattr(_mod.SourceContext, "from_city", lambda *args: None)
+
+    proposal = BodyProposal(
+        source_key="test",
+        unexpected_body="Special Session",
+        action="union",
+        target_feeds=["dormant-council"],
+        rationale="Council special session",
+    )
+    monkeypatch.setattr(
+        _mod,
+        "classify_unexpected_bodies",
+        lambda *args, **kwargs: RemedyOutput(
+            proposals=[proposal],
+            unresolved={"Special Sessions": "plural variant"},
+            model="test-model",
+        ),
+    )
+    monkeypatch.setattr(
+        _mod, "validate_proposals", lambda remedy, *args: RemedyPlan(accepted=remedy.proposals)
+    )
+
+    applied_labels: list[str] = []
+
+    def fake_apply(plan, **kwargs):
+        applied_labels.extend(p.unexpected_body for p in plan.accepted)
+        return [dormant_feed]
+
+    monkeypatch.setattr(_mod, "apply_remedy_plan", fake_apply)
+    monkeypatch.setattr(_mod, "unmatched_after_apply", lambda *args: {"test": []})
+    monkeypatch.setattr(_mod, "verify_remedy_mutations", lambda **kwargs: (True, "passed"))
+    monkeypatch.setattr(_mod, "_open_pull_request", lambda *args: "https://example.test/pr/2")
+    comments = []
+    monkeypatch.setattr(
+        _mod, "_post_final_comment", lambda *args, **kwargs: comments.append(kwargs)
+    )
+
+    code = _mod.main(
+        [
+            "--evidence-file",
+            str(evidence),
+            "--repo-root",
+            str(tmp_path),
+            "--output",
+            str(tmp_path / "report.md"),
+            "--issue",
+            "1232",
+            "--apply",
+        ]
+    )
+    assert code == 0
+    assert applied_labels == ["Special Session", "Special Sessions"]
+
+    regressions = [
+        json.loads(line)
+        for line in (tmp_path / _mod.ROUTING_REGRESSIONS).read_text(encoding="utf-8").splitlines()
+    ]
+    assert regressions == [
+        {"feed": "dormant-council", "label": "Special Session"},
+        {"feed": "dormant-council", "label": "Special Sessions"},
+    ]
+
+    summary = (tmp_path / "remedy-summary.md").read_text(encoding="utf-8")
+    assert "2 rule(s) applied" in summary
+    assert "### Reviewer checklist" in summary
+    assert "`dormant-council` is `dormant`" in summary
+
+    assert comments[0]["pr_url"] == "https://example.test/pr/2"
+    assert comments[0]["verification_failed"] is False
+    report = comments[0]["report_md"]
+    assert "Reconciled spelling variants" in report
+    assert "Lifecycle impact:" in report
+    assert "Post-apply audit check: 0 label(s) still unmatched" in report
+    assert "Verification: passed" in report
+
+
+def test_main_reverts_when_applied_label_remains_unmatched(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    from citypods.audit_remedy import BodyProposal, RemedyOutput, RemedyPlan
+
+    feed_file = tmp_path / "config" / "feeds" / "council.yml"
+    feed_file.parent.mkdir(parents=True)
+    feed_file.write_text("lifecycle:\n  status: active\n", encoding="utf-8")
+
+    bundle = {
+        "source_key": "test",
+        "city": {"slug": "test-city"},
+        "existing_feeds": [{"slug": "council"}],
+        "unexpected_findings": [
+            {"unexpected_body": "Special", "episodes": [{"provider_guid": "g1"}]}
+        ],
+    }
+    evidence = tmp_path / "evidence.json"
+    evidence.write_text(json.dumps({"sources": [bundle]}), encoding="utf-8")
+
+    monkeypatch.setattr(_mod, "load_site_config", lambda path: {})
+    monkeypatch.setattr(_mod, "make_storage", lambda *args: None)
+    monkeypatch.setattr(_mod, "load_city_configs", lambda *args: [SimpleNamespace(slug="council")])
+    monkeypatch.setattr(_mod, "feed_paths_by_slug", lambda *args: {"council": feed_file})
+    monkeypatch.setattr(_mod.SourceContext, "from_city", lambda *args: None)
+
+    proposal = BodyProposal(
+        source_key="test",
+        unexpected_body="Special",
+        action="union",
+        target_feeds=["council"],
+        rationale="Council special session",
+    )
+    monkeypatch.setattr(
+        _mod,
+        "classify_unexpected_bodies",
+        lambda *args, **kwargs: RemedyOutput(proposals=[proposal], model="test-model"),
+    )
+    monkeypatch.setattr(_mod, "validate_proposals", lambda *args: RemedyPlan(accepted=[proposal]))
+    monkeypatch.setattr(_mod, "apply_remedy_plan", lambda *args, **kwargs: [feed_file])
+    monkeypatch.setattr(_mod, "unmatched_after_apply", lambda *args: {"test": ["Special"]})
+
+    reverted: list[object] = []
+    monkeypatch.setattr(_mod, "_revert_edits", lambda root: reverted.append(root))
+    comments = []
+    monkeypatch.setattr(
+        _mod, "_post_final_comment", lambda *args, **kwargs: comments.append(kwargs)
+    )
+
+    code = _mod.main(
+        [
+            "--evidence-file",
+            str(evidence),
+            "--repo-root",
+            str(tmp_path),
+            "--output",
+            str(tmp_path / "report.md"),
+            "--issue",
+            "1233",
+            "--apply",
+        ]
+    )
+    assert code == 1
+    assert reverted == [tmp_path]
+    assert comments[0]["pr_url"] is None
+    assert comments[0]["verification_failed"] is True
+    assert "Accepted labels still unmatched after applying" in comments[0]["report_md"]

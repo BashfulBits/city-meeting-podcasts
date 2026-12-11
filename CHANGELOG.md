@@ -15,6 +15,214 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **General Picture-in-Picture (PiP) slide detection** (`citypods/slides.py`, `citypods/stages.py`):
+  Pass 1 now detects both full-frame static slides and split-screen/PiP slides in a single
+  streamed pass by tracking block-level motion over a 32x18 grid (`160x90` grayscale keyframes)
+  and cropping any persistent 16:9 slide region (>= 60% of frame width and height) when motion
+  stays outside it. Bumps `SLIDES_PIPELINE_VERSION` to `"2"` (`SLIDES_RECIPE`
+  `"2:jpeg-1280x720-pad-q82-v1"`), so already-stored `ep.slides` records are auto-invalidated
+  and gradually re-processed within the per-run caps (`max_episodes_per_run`,
+  `max_video_gb_per_run`).
+
+- **Build & Deploy Pages timeout fix.** Raised `actions/deploy-pages` `timeout` from the
+  10-minute default to ~18 minutes (`1100000` ms) with `error_count: 20` and a 10-second
+  post-upload metadata wait in `.github/workflows/deploy.yml`, preventing ~730 MB `syncing_files`
+  deployments from aborting at 10 minutes while staying within the 60-minute job timeout.
+
+- Evaluation cohort (#2995): a meeting listed under two sources no longer adds a question twice,
+  and Karpo packets drop repeats instead of failing with a duplicate question ID.
+
+- **Locator split packing with tokenizer counts**: `worker_part_tier` and `plan_split` in
+  `citypods/chapter_locator_split_stage.py` now read the Worker's counted `token_limit` tier
+  (`size_tiers(..., counted=True)`) and shrink split windows when `count_input_tokens` exceeds
+  the model's real-token limit, falling back to `input_estimate_limit` when uncountable.
+- **Choice & score question sizing**: Added `base_by_type.score: 7` and
+  `per_question_by_type.score: 27` for `gemini/gemini-decision-1` in `config/tokenizers.yml`
+  (within 0.9% across 1-25 live `score` questions) and unit tests in `tests/test_token_count.py`
+  covering `choice` and `score` question token counting across decision and Karpo models.
+
+- `scripts/judge_eval_cohort.py` (#2995): freezes a stratified set of tag and moment yes/no
+  questions, asks every anchor and sibling judge all of them, and keeps the answers outside the
+  judging ledger, for scoring against human labels.
+
+- **Queued LLM jobs carry real token counts per model.** Producers count each job with the
+  tokenizer of every model it may run on (`config/tokenizers.yml`) and the Worker uses those counts
+  instead of a learned chars/4 ratio; the chapter tagger packs against each route's `token_limit`.
+  Over 1,015 stored calls no provider reported more tokens than counted, where chars/4 was off by
+  up to 3.1x. Without a count, behaviour is unchanged; `CITYPODS_TOKEN_COUNT=0` turns it off.
+- **Typed-question (decision) models are counted too:** Gemini Decision 1, Perplexity Decider and
+  both Karpo models, whose real input is far above chars/4 (Karpo reads each question twice). The
+  judge packers size packets by those counts. Over 4,347 Karpo eval requests the count was never
+  more than 6 tokens off.
+
+- **LLM producers size packets from the Worker's live limits.** The chapter tagger now reads
+  `GET /v2/calibration?model=` and mixes batch sizes in proportion to each size tier's daily calls,
+  instead of sizing from static catalog ratios (Nemotron's counted as 1.0 against a measured ~2.1).
+  A chapter over the largest limit is split before it is submitted.
+- **The chapter-locator split follows the Worker too.** Parts are capped at the overflow model's
+  live limit, and a packet the Worker failed `unadmissible` is re-planned as smaller parts (only
+  with `CITYPODS_LOCATOR_SPLIT` on, which it is not by default).
+- **LLM Dispatch v2 prefers the smallest route class a job fits.** Within the same free and tier
+  class, routes about 1.5x apart in input limit are ranked smallest first, then by remaining
+  capacity, so large-context calls are kept for large jobs.
+- **A request too large to submit now files a warning issue.** The chapter locator (held over-cap),
+  tagger (a chapter that cannot be split), judge (an item over its packet limit), remedy, and any
+  lane whose recipe the Worker refused as `unadmissible` record the UID, estimated tokens and limit;
+  `scripts/oversize_issue.py` files one issue each. Locator splitting stays off: it failed its
+  2026-11-30 quality evaluation (more false chapter starts).
+- **Nemotron 3.5 Super VL routes state `input_token_ratio: 2.1`** in `provider_limits.yml`, so the
+  tagger's fallback when the Worker cannot be read no longer sizes them at 1.0.
+- **The chapter tagger sends each transcript once.** A chapter's `transcript_text` repeated the text
+  of its `transcript_segments` in the same prompt; it is now left out of the request when it adds
+  nothing. Evidence checks still read the full chapter.
+
+- **LLM Dispatch v2 `prompt_cap_estimate` TTL and `backup_models` fallback.** Added a
+  `prompt_cap_at` timestamp column to `routes` and `effectivePromptCap()` using
+  `LEARNED_CEILING_TTL_MS` (7 days) so learned `err_free_prompt_cap` limits expire and re-test
+  instead of pinning routes permanently. Also checked `prompt_cap_estimate` in
+  `routeFitsContext()` and threaded `sizingFor` into `modelsForJob()` so `over_prompt_cap`
+  refusals unlock declared `backup_models` when primary routes cannot fit the packet.
+- **LLM Dispatch v2 Gemini per-minute input quota yields to served evidence.** A single Gemini
+  input above `tpm` was refused as `input_over_minute_quota` even when the route had already
+  served that size (Gemini 3.5 Flash Lite accepted ~289k against a 250k `tpm`). The limit is now
+  `max(tpm, learned input_accepted_max)` (`minuteQuotaInputLimit`), in pacing and in the
+  structural oversize check alike, so the two agree: a job pacing refuses forever now fails
+  `unadmissible` and is re-planned smaller instead of sitting queued (8 `topic-tags:tagger` jobs
+  for ~4.8 days). A later size refusal still sets `input_rejected_min`, and the learned size
+  expires after 7 days.
+- **Packed route ledgers written before `prompt_cap_at` still parse.** `parsePackedRoutes` reads
+  an absent `prompt_cap_at` as `0` (a present value is still validated), so the deploy cannot
+  reject the live packed state. Backup activation keeps the size gate on the structural path.
+
+- **GH#3054 stale & duplicate UID pruning.** Added `scripts/prune_duplicate_uids.py` and
+  the `prune-duplicate-uids.yml` manual workflow (dry-run by default; `--apply` under
+  `record_write_lock` from `main`) to remove mismatched-video duplicates and orphaned
+  pre-#3064 duplicate-GUID records where a single live counterpart exists.
+
+- **Embedded-chapter sync audit flagged every slide-art MP3 (GH#3057, GH#2859):** slide art is
+  identified by recipe and source slide (`square-neutral-shadow-v1:<file>`), but the audit compared
+  that identity with the SHA-256 of the `APIC` bytes, so 51 feeds failed. Recipe-identified art is
+  now checked for a JPEG `APIC` and for identical bytes per id; content-hash ids are compared as
+  before.
+
+- **GPT-6.1 Sol free routes.** `gpt-6.1-sol-free` returns 404 on both BeatAPI accounts, and the paid
+  model will not be used. Both routes and the `remedy:p3` lane entry are removed. The retired
+  `legacy-sol-v1` role plan stays so old stored observations still read; production runs
+  `flash-deepseek-human-v3`, which never used Sol.
+
+- A Karpo shadow packet whose recipe is blocked by its terminal-failure marker no longer uses up
+  the run's shadow allowance. The judge skips it (up to 20 per model per run, counted as
+  `shadow_blocked:<model>`) and sends the next packet, so the same blocked packets can no longer
+  stall the shadow sample on every run (#2995).
+
+- The Worker's hourly retired-lane-model sweep no longer fails queued Karpo decision-batch jobs
+  (admission already exempts them from the `judge:anchor` lane's model list). It had failed every
+  Karpo shadow job queued since 2026-12-07, before `karpo-tick` could claim it. A Karpo claim that
+  finds no queued job also resets the stale queued count in `/v2/stats` (#2995).
+
+- `decision-batch.yml` action `karpo-inspect` (#2995): calls the read-only
+  `/v2/decision-batches:inspect` for both Karpo models with the environment's bridge token and
+  prints the results, so a stuck queue can be diagnosed without handling the token locally.
+
+
+- `errored_submit:<model>:<reason>` now labels the dispatch client's own errors (for example an
+  idempotency conflict), not only Worker rejections, with job ids removed (#2995).
+
+- **H15 review ledger split-brain.** The transcript-quality rollup evidence lives in an R2 CAS
+  ledger and a B2 mirror, but each read used one exclusively: a sample written by an evaluation run
+  with B2 credentials but no R2 credentials was invisible to ingest, so every checked review box
+  failed with "sample evidence not found" and the workflow only logged a warning. Reads now union
+  both stores and mirror pushes merge instead of overwriting the runner's pulled view (which had
+  shrunk the durable mirror to two samples). New `transcript-quality merge-ledger` recovers stranded
+  evidence into the CAS ledger, `package-review` refuses to publish a batch from a non-CAS store
+  (`--allow-local-ledger` for dev), the sampler skips sample ids from the ledger rather than the
+  mirror, and the review resolver can target explicit `review_issues` (closed or previously failed)
+  while commenting a hard ingest failure on the issue instead of hiding it in a warning.
+
+- Karpo diagnostics (#2995): judge runs count failed submissions as
+  `errored_submit:<model>:<reason>`, using the Worker's rejection reason when the error carries one,
+  so a silently rejected shadow packet is visible in the run summary. A manual, bridge-token-only
+  `POST /v2/decision-batches:inspect` returns one Karpo model's jobs grouped by state, claim mode
+  and terminal reason, the oldest open rows, the stored counters and the current claim. It scans
+  the jobs table once and returns no payloads, keys or policies.
+
+- **Unexpected-body remedy PRs are reviewable at a glance.** Each accepted rule's report row now
+  carries locally derived evidence (row count, date range, GUIDs) instead of only the model's
+  rationale. Edits that put a recent meeting on a dormant, paused or retired feed are flagged as a
+  lifecycle impact. Every applied rule is recorded in `tests/data/remedy_routed_labels.jsonl` and
+  asserted against the real config. The PR body opens with a status block (rules applied, labels
+  still unmatched, the issue stays open until the audit passes) and a reviewer checklist.
+
+- **Unexpected-body remedy PRs are checked against the audit before they open.** After applying
+  edits, the remedy re-runs the audit's own matcher on the collected evidence; an accepted label
+  that still matches no feed fails verification instead of shipping, and the report states how many
+  labels remain for manual review. Labels that are only a respelling of a body accepted in the same
+  run (`Task Force` vs `Taskforce`) are now routed to that body's feed rather than left in manual
+  review by a different batch.
+
+- **A stale lane can no longer write a legacy record's data over a repaired one.** The lane merge
+  now also compares video URLs, so a record with no stored source list is covered.
+
+- **Jobs no longer push record files they did not change.** The remote sync manifest is only
+  refreshed by whole-file pushes, so its digests for record files written by the merge push were
+  stale (43 of 48 on 2026-12-09) and every later job read them as modified. A pull now records the
+  digests of the bytes it downloaded as the baseline for "changed since this pull".
+
+- **Same-day recordings keep their identity.** A reordered or newly inserted session no longer
+  swaps UIDs between recordings, which had left some episodes serving another meeting's audio and
+  transcript. Records built from a different video are now discarded and rebuilt.
+
+- **Concurrent record writes are serialized.** Each source's record file is now fetched, merged
+  and uploaded under a short per-source lock, including from the maintenance scripts, which now
+  apply only the fields they changed. Transcripts and other results could previously be
+  overwritten seconds after being saved. The lock does not fence a write that stalls past its
+  10-minute lifetime. A push that would change nothing is
+  skipped without locking or uploading, which also stops piling up identical stored versions.
+
+- **Aggregate feeds no longer reuse a canonical meeting's UID for a different recording (#3054).**
+  Per-listing same-day sequencing could give an aggregate-only video the UID of a dedicated feed's
+  meeting, so one record overwrote the other, the recording was never published, and its repeated
+  re-encodes of the shared meeting's audio could be left unreferenced and reclaimed. The
+  aggregate-only recording now gets its own UID.
+- **Reclaim watchdog skips rewritten objects (#3054).** A deleted key that storage shows the
+  pipeline has since written again no longer raises a data-loss alert. A failed existence check
+  still alerts.
+
+- **Consolidated issue-command workflows.** `stale-commands.yml`, `r12-commands.yml`,
+  `remedy-commands.yml`, `provider-catalog-commands.yml` and `review-issue-resolve.yml` are
+  replaced by one `commands.yml` ("Issue commands"). GitHub starts one run per matching workflow
+  for every event, so a single comment used to create five runs, four of them `skipped`; the seven
+  days to 2026-12-08 measured 615 `issue_comment` runs with 610 skipped, and two of those
+  workflows executed no job at all. One comment is now one run, and each slash-command job still
+  runs only for its own prefix. The review jobs are separate from that dispatch: a comment on an
+  `agent:weekly-review` issue starts `review-debounce` without matching any prefix, and
+  `review-resolve` follows it. Every job keeps its own `if:` gate, job-level `permissions:`
+  block and serialisation,
+  so the merged file grants no authority the separate files did not have. Per-issue ordering moved
+  from the workflow level to the jobs (`stale-command-<n>`, `remedy-command-<n>`); the provider
+  catalog writer lock stays at the workflow level. The `/apply` discovery-retry receipt is now
+  authenticated against the `catalog-apply` job of an `issue_comment` run, and the reader also
+  scans `provider-catalog-commands.yml` so a receipt uploaded before the cutover keeps its
+  promised retest (`citypods/provider_catalog/evidence.py`). Deleting the retired files does
+  not delete their run
+  history; `CONTRIBUTING.md` documents the `gh run delete` prune.
+
+- **Workflow failures now surface as one deduplicated issue, and designed deferrals stop going
+  red.** `workflow-health.yml` (daily) reads the Actions API and reports only runs that executed
+  and failed, grouped by (workflow, outcome, failing step); `skipped`, `cancelled` and `neutral`
+  runs are counted and named but never filed, and the issue closes itself when the window is
+  clean -- but never when coverage was incomplete (a create-filtered search caps at 1,000 results,
+  so the window is read one day at a time and a capped day keeps the issue open).
+  `startup_failure` is called out separately because it has no jobs and no log. In
+  `scripts/provider_catalog_commands.py` a designed deferral -- main moved, retry `/apply`, a
+  provider pause, a gate that is not met yet -- now exits 78, and only an unexpected crash exits 1,
+  so the three deferred `/apply` runs of 2026-12-05 no longer read as breakage. ASR and Audio treat
+  an exit 143 as a runner reclaim -- only when the worker logged no stop marker and no traceback --
+  instead of a failed shard: per-item completion is persisted, so the next run resumes, and a
+  worker that failed on its own still goes red. `tests/test_workflows.py` now fails the build if any
+  workflow uses `pull_request_target`, which GitHub blocks by default in public repositories since
+  2026-12-02 -- every merged PR had produced a zero-job `startup_failure`.
+
 - **Transcript-window chapter title fallback (GH#2859, review/62 §14.30):** Added
   `citypods/chapter_title_transcript.py` and wired it into `ProviderChapterTitlesStage` and
   `embedded_chapters.title_gate` (`TITLE_SOURCE_TRANSCRIPT = "transcript"`) so chapters left in

@@ -1056,6 +1056,9 @@ routes:
     rpm: 20
     rpd: 200
     hard_input_ceiling: 249027
+    # Nemotron 3.5 Super VL vs chars/4: p95 2.08 on tag packets (Worker calibration, 128 samples,
+    # 2026-12-09). The Worker's measured per-family ratio overrides this once it has samples.
+    input_token_ratio: 2.1
     free: true
     # review/62 (GH#2859): used only by the chapter-titles lane, which sets "off". The Kilo gateway
     # honors this switch on the Nemotron 3 Ultra leg (verified 2026-11-15, review/58 §12.5); on
@@ -1109,6 +1112,9 @@ routes:
     output_context_limit: 262144
     account_id: primary
     hard_input_ceiling: 249027
+    # Nemotron 3.5 Super VL vs chars/4: p95 2.08 on tag packets (Worker calibration, 128 samples,
+    # 2026-12-09). The Worker's measured per-family ratio overrides this once it has samples.
+    input_token_ratio: 2.1
     rpm: 10
     concurrency: 1
     free: true
@@ -1243,6 +1249,9 @@ routes:
     observed_on: "2026-10-17"
     observed_burst: 5
     hard_input_ceiling: 249027
+    # Nemotron 3.5 Super VL vs chars/4: p95 2.08 on tag packets (Worker calibration, 128 samples,
+    # 2026-12-09). The Worker's measured per-family ratio overrides this once it has samples.
+    input_token_ratio: 2.1
     observed_input_ceiling: 249027
     upstream_429_default: upstream_capacity
 
@@ -1450,26 +1459,6 @@ routes:
     observed_on: "2026-10-07"
     upstream_429_default: upstream_capacity
 
-  - route_id: beatapi_gpt_6_1_sol_free
-    model: beatapi/gpt-6.1-sol
-    model_key: openai/gpt-6.1-sol
-    provider: beatapi
-    tier: backup
-    upstream_model: gpt-6.1-sol-free
-    response_timeout_seconds: 720
-    # Same metadata caveat as gpt-6-astra-free.
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
-    rpd: 1000
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-07"
-    upstream_429_default: upstream_capacity
-
   # Second-account copies of the five BeatAPI chat routes above: same models, limits and `backup`
   # tier, on their own account window. No `yields_to`: JEV runs on the primary account, so these
   # never compete with it (moving chat load here also frees the primary window for JEV).
@@ -1481,26 +1470,6 @@ routes:
     upstream_model: deepseek-v4.1-flash-free
     response_timeout_seconds: 720
     # Pools with NVIDIA's deepseek-v4.1-flash. Reasoning model.
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
-    rpd: 1000
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-07"
-    upstream_429_default: upstream_capacity
-
-  - route_id: beatapi_secondary_gpt_6_1_sol_free
-    model: beatapi/gpt-6.1-sol
-    model_key: openai/gpt-6.1-sol
-    provider: beatapi_secondary
-    tier: backup
-    upstream_model: gpt-6.1-sol-free
-    response_timeout_seconds: 720
-    # Same metadata caveat as gpt-6-astra-free.
     input_context_limit: 128000
     output_context_limit: 16384
     account_id: primary
@@ -1669,20 +1638,6 @@ routes:
   # observed input plus generated output.
   # Output context: configured value 921600 is sourced from the provider catalog and is subject
   # to this PR's review.
-  - route_id: kilo_baidu_ernie_5_5_flash_preview_free
-    model: baidu/ernie-5.5-flash-preview
-    provider: kilo
-    upstream_model: baidu/ernie-5.5-flash-preview:free
-    response_timeout_seconds: 720
-    account_id: primary
-    input_context_limit: 1024000
-    hard_input_ceiling: 957162
-    structured_output_method: json_schema
-    structured_output_verified_on: '2026-11-14'
-    rpm: 1
-    concurrency: 1
-    free: true
-    output_context_limit: 921600
   # Input cap evidence: 603019 provider-counted input tokens admitted; 323 output tokens
   # generated in the same request (control input:v2).
   # The hard_input_ceiling is the admitted input lower bound; the estimated rejection is not

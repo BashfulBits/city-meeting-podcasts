@@ -24,10 +24,15 @@ from __future__ import annotations
 import gc
 import hashlib
 import json
+import os
+import random
+import shutil
 import tempfile
 import threading
+import time
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from posixpath import normpath
@@ -522,8 +527,18 @@ def pull_state(
     with ThreadPoolExecutor(max_workers=workers) as pool:
         # ``map`` re-raises the first non-transient error from any worker (propagating a real 403
         # to the caller, exactly as the serial loop did), and otherwise yields one bool per key.
-        restored = sum(1 for got in pool.map(_restore_one, keys) if got)
+        results = list(pool.map(_restore_one, keys))
+    restored = sum(1 for got in results if got)
     if manifest is not None:
+        # The remote manifest is only refreshed by whole-file pushes; the merge pushes that write
+        # most record files never update it, so its digests for them are stale (43 of 48 record
+        # files on 2026-12-09). The local copy is the baseline for "changed since this pull", so
+        # it must describe the bytes just downloaded or every such file reads as modified.
+        for key, got in zip(keys, results, strict=True):
+            rel = key[len(STATE_PREFIX) + 1 :]
+            dest = _safe_state_destination(state_dir, rel)
+            if got and dest is not None and dest.is_file():
+                manifest["objects"][rel] = _manifest_object(rel, dest)
         _write_local_manifest(state_dir, manifest)
     return restored
 
@@ -784,6 +799,186 @@ def fetch_remote_records(storage, src_key: str) -> dict | None:
     return data.get("episodes", {}) if isinstance(data, dict) else {}
 
 
+# A record file is shared by every lane and lives on B2, which has no compare-and-swap, so the
+# fetch→merge→upload below is serialized by a short per-source lease on the R2 control plane.
+# The wait outlasts the TTL, so a holder that died is always waited out.
+RECORD_WRITE_LOCK_TTL_SECONDS = 10 * 60
+RECORD_WRITE_LOCK_WAIT_SECONDS = 12 * 60
+_RECORD_WRITE_LOCK_MAX_POLL_SECONDS = 15.0
+
+
+@contextmanager
+def record_write_lock(storage, src_key: str, *, log):
+    """Hold the write lock for one source's ``episodes.json``.
+
+    Yields a callable to run immediately before the upload; it raises if the lock was lost. Every
+    way of failing to hold the lock raises :class:`TransientStateSyncError`. A backend without
+    compare-and-swap (local, tests) has no concurrent writers to exclude and runs unlocked.
+    """
+    if not getattr(storage, "cas_capable", False):
+        yield lambda: None
+        return
+    from citypods.ops import maintenance_leases as leases
+
+    key = f"{leases.MAINTENANCE_LEASE_PREFIX}record-write/{src_key}.json"
+    run_id = os.environ.get("GITHUB_RUN_ID")
+    owner = f"github-actions:records:{run_id}" if run_id else f"local:records:{os.getpid()}"
+    deadline = time.monotonic() + RECORD_WRITE_LOCK_WAIT_SECONDS
+    delay = 0.5
+    while True:
+        try:
+            lease = leases.acquire(
+                storage, owner=owner, key=key, ttl_seconds=RECORD_WRITE_LOCK_TTL_SECONDS
+            )
+            break
+        except leases.MaintenanceLeaseBusy as exc:
+            if time.monotonic() >= deadline:
+                raise TransientStateSyncError(f"record write lock busy: {exc}") from exc
+            time.sleep(delay * random.uniform(0.5, 1.5))  # noqa: S311 -- jitter, not security
+            delay = min(delay * 2, _RECORD_WRITE_LOCK_MAX_POLL_SECONDS)
+        except Exception as exc:  # noqa: BLE001 — never write unlocked
+            raise TransientStateSyncError(f"record write lock unavailable: {exc}") from exc
+
+    def assert_held() -> None:
+        try:
+            lease.assert_held()
+        except Exception as exc:  # noqa: BLE001
+            raise TransientStateSyncError(f"record write lock lost: {exc}") from exc
+
+    try:
+        yield assert_held
+    finally:
+        try:
+            lease.release()
+        except Exception as exc:  # noqa: BLE001 — the TTL recovers an unreleased lock
+            log(f"state: WARNING record write lock release failed for {src_key}: {exc}")
+
+
+def snapshot_records(state_dir: Path, source_keys, dest: Path) -> None:
+    """Copy each source's ``episodes.json`` aside, as the baseline for
+    :func:`push_record_changes`. Take it after the pull and before any mutation."""
+    from citypods.records import records_path
+
+    for sk in set(source_keys):
+        source = records_path(Path(state_dir), sk)
+        if source.is_file():
+            _copy_atomic(source, records_path(Path(dest), sk))
+
+
+def _copy_atomic(source: Path, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staged = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+    try:
+        shutil.copyfile(source, staged)
+        os.replace(staged, target)  # a reader sees the old file or the whole new one
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+_ABSENT = object()
+
+
+def _apply_changes(target: dict, before: dict, after: dict) -> None:
+    """Replay what changed between ``before`` and ``after`` onto ``target``, leaf by leaf."""
+    for key in before.keys() | after.keys():
+        old, new = before.get(key, _ABSENT), after.get(key, _ABSENT)
+        if old == new:
+            continue
+        if new is _ABSENT:
+            target.pop(key, None)
+        elif (
+            isinstance(new, dict)
+            and isinstance(target.get(key), dict)
+            and (old is _ABSENT or isinstance(old, dict))
+        ):
+            # Both sides hold the block (a sibling may have created it too): replay leaf edits.
+            _apply_changes(target[key], {} if old is _ABSENT else old, new)
+        elif isinstance(old, dict) and isinstance(new, dict):
+            continue  # a sibling removed the block this edit changed; keep the removal
+        else:
+            target[key] = new
+
+
+def push_record_changes(
+    storage,
+    state_dir: Path,
+    baseline_dir: Path,
+    source_keys,
+    *,
+    normalize: bool = False,
+    log=None,
+) -> int:
+    """Push a maintenance edit without overwriting anything written since the pull.
+
+    For each source, under its write lock, re-reads the remote record and applies only the fields
+    that differ between ``baseline_dir`` and ``state_dir``. Records are never added or removed
+    wholesale by their absence. ``normalize`` is for callers that rewrite whole records through
+    ``Episode``: the same round trip is applied to the baseline so it is not read as an edit.
+    Returns the number of source files pushed; a source that cannot be read or locked is skipped.
+    A pushed source's baseline advances, so calling twice never replays an edit.
+    """
+    from citypods.records import (
+        episode_to_record,
+        load_records,
+        record_to_episode,
+        records_path,
+        save_records,
+    )
+
+    if not _supported(storage) or not hasattr(storage, "put_file"):
+        return 0
+    emit = log or (lambda msg: print(msg, flush=True))
+    state_dir, baseline_dir = Path(state_dir), Path(baseline_dir)
+    pushed = 0
+    for sk in sorted(set(source_keys)):
+        local = load_records(state_dir, sk)
+        before = load_records(baseline_dir, sk)
+        if normalize:
+            before = {u: episode_to_record(record_to_episode(r)) for u, r in before.items()}
+        edits = {u: r for u, r in local.items() if u in before and before[u] != r}
+        if not edits:
+            continue
+        local_path = records_path(state_dir, sk)
+        read_digest = _digest(local_path)
+        try:
+            with (
+                record_write_lock(storage, sk, log=emit) as assert_held,
+                tempfile.TemporaryDirectory() as scratch,
+            ):
+                remote = fetch_remote_records(storage, sk)
+                if remote is None:
+                    raise TransientStateSyncError("remote record unreadable")
+                for uid, record in edits.items():
+                    if uid in remote:
+                        _apply_changes(remote[uid], before[uid], record)
+                # Upload from a scratch copy: a failed upload must leave the workspace and the
+                # baseline as they were, so a retry still sees only this caller's edit.
+                save_records(Path(scratch), sk, remote)
+                staged = records_path(Path(scratch), sk)
+                assert_held()
+                storage.put_file(
+                    f"{STATE_PREFIX}/sources/{sk}/episodes.json", staged, "application/json"
+                )
+                uploaded_digest = _digest(staged)
+                # The baseline is what was uploaded, not whatever the workspace holds by now; and a
+                # workspace edited since it was read is left alone, still an edit to push.
+                _copy_atomic(staged, records_path(baseline_dir, sk))
+                untouched = _digest(local_path) == read_digest
+                if untouched:
+                    _copy_atomic(staged, local_path)
+            pushed += 1  # durable from here on; the rest is bookkeeping
+            if untouched:
+                _mark_source_file_clean(
+                    state_dir,
+                    f"sources/{sk}/episodes.json",
+                    local_path,
+                    uploaded_digest=uploaded_digest,
+                )
+        except Exception as exc:  # noqa: BLE001 — skip this source rather than clobber it
+            emit(f"state: WARNING could not finish pushing record changes for {sk}: {exc}")
+    return pushed
+
+
 def push_records_merged(
     storage,
     state_dir: Path,
@@ -806,7 +1001,8 @@ def push_records_merged(
     §H6). For each owned source this re-reads the CURRENT remote record, preserves
     ``protected_blocks`` from it over the local copy (``records.merge_preserving_foreign``), writes
     the merge back to ``state_dir`` (so the on-disk and pushed copies match), then uploads it.
-    Returns the number of source files pushed.
+    Returns the number of source files made durable. A merge that leaves the remote unchanged
+    counts: the records are already there, and callers use the count as proof of that.
 
     Fail-safe: if a source's remote record exists but cannot be re-read (transient backend error),
     that source is SKIPPED — never push a possibly-stale whole record over a sibling's newer one.
@@ -843,7 +1039,60 @@ def push_records_merged(
     protected = frozenset(protected_blocks)
     emit = log or (lambda msg: print(msg, flush=True))
 
+    def _merge(sk: str, remote: dict, local: dict) -> dict:
+        return merge_preserving_foreign(
+            remote,
+            local,
+            protected,
+            lane=lane,
+            owned_uids=owned_uids.get(sk) if owned_uids is not None else None,
+            agenda_link_baseline=(
+                agenda_link_baseline.get(sk) if agenda_link_baseline is not None else None
+            ),
+        )
+
+    def _already_durable(sk: str) -> bool:
+        """True when merging this lane's records into the current remote changes nothing.
+
+        Most pushes are like this (88% of record uploads in the week before this check were byte-
+        identical to the version already stored), and a write that adds nothing cannot be what
+        preserves anyone's work, so it needs neither the lock nor an upload. Any doubt falls
+        through to the locked path, which reports its own errors.
+        """
+        try:
+            remote = fetch_remote_records(storage, sk)
+            if remote is None:
+                return False
+            merged = _merge(sk, remote, load_records(state_dir, sk))
+            if merged != remote:
+                return False
+        except Exception:  # noqa: BLE001 — let the locked path handle and report it
+            return False
+        del remote
+        # Keep the on-disk copy equal to what is durable, and stop re-queuing this file.
+        save_records(state_dir, sk, merged)
+        record_path = records_path(state_dir, sk)
+        _mark_source_file_clean(
+            state_dir,
+            f"sources/{sk}/episodes.json",
+            record_path,
+            uploaded_digest=_digest(record_path) if record_path.is_file() else None,
+        )
+        return True
+
     def _push_one(sk: str) -> int:
+        if _already_durable(sk):
+            return 1
+        try:
+            with record_write_lock(storage, sk, log=emit) as assert_held:
+                return _merge_and_upload(sk, assert_held)
+        except TransientStateSyncError as exc:
+            if raise_on_transient:
+                raise
+            emit(f"state: WARNING {exc} for source {sk}; skipping push")
+            return 0
+
+    def _merge_and_upload(sk: str, assert_held) -> int:
         try:
             remote = fetch_remote_records(storage, sk)
         except Exception as exc:  # noqa: BLE001 — any backend listing error → fail safe (skip)
@@ -880,16 +1129,7 @@ def push_records_merged(
                     f"[push_records_merged] checkpoint=local-pre-merge source={sk} uid={uid} "
                     f"new_artifact_keys={added}"
                 )
-        merged = merge_preserving_foreign(
-            remote,
-            local,
-            protected,
-            lane=lane,
-            owned_uids=owned_uids.get(sk) if owned_uids is not None else None,
-            agenda_link_baseline=(
-                agenda_link_baseline.get(sk) if agenda_link_baseline is not None else None
-            ),
-        )
+        merged = _merge(sk, remote, local)
         for uid, added in _diag_new_artifact_keys.items():
             merged_links = (merged.get(uid) or {}).get("links") or {}
             actual = {k: merged_links.get(k) for k in added}
@@ -904,6 +1144,9 @@ def push_records_merged(
         del merged
         record_path = records_path(state_dir, sk)
         uploaded_digest = _digest(record_path) if record_path.is_file() else None
+        assert_held()
+        if maintenance_lease is not None:
+            maintenance_lease.assert_held()  # it may have lapsed while this waited for the lock
         storage.put_file(
             f"{STATE_PREFIX}/sources/{sk}/episodes.json",
             record_path,

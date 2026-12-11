@@ -58,6 +58,13 @@ TIF defaults to a city aggregate. Remedy/onboarding remain outside route leagues
 
 ## Recently shipped (summary)
 
+- **Consolidated issue-command workflows:** `stale-commands.yml`, `r12-commands.yml`,
+  `remedy-commands.yml`, `provider-catalog-commands.yml` and `review-issue-resolve.yml` are
+  now one `commands.yml` ("Issue commands") — one run per comment instead of five. A
+  comment used to start five runs, four of them skipped, so 123 comments a week took 615 runs;
+  the consolidation takes about 123 and removes roughly 490 runs a week from the Actions list. See `CONTRIBUTING.md`,
+  "Reading the Actions run list".
+
 - **Karpo Cloud Run batch staging ([#2974](https://github.com/BashfulBits/city-meeting-podcasts/pull/2974)):**
   9B and 12B have default-off, budget-fenced batch routes and paginated result settlement.
   Smoke and 128-job envelope canaries passed the exact-verdict gate, and billing is verified;

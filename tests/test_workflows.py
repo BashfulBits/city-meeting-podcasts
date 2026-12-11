@@ -97,10 +97,10 @@ def test_provider_fetch_workflows_wire_both_worker_fallbacks(workflow, job_name,
 
 
 def test_stale_commands_are_authorized_review_prs_from_fresh_main():
-    wf, job = _job("stale-commands.yml", "lifecycle-pr")
-    assert set(_on(wf)) == {"issue_comment"}
+    wf, job = _job("commands.yml", "stale-lifecycle-pr")
+    assert "issue_comment" in _on(wf)
     assert wf["permissions"] == {}
-    assert wf["concurrency"] == {
+    assert job["concurrency"] == {
         "group": "stale-command-${{ github.event.issue.number }}",
         "cancel-in-progress": False,
     }
@@ -141,7 +141,7 @@ def test_stale_commands_are_authorized_review_prs_from_fresh_main():
 
 
 def test_remedy_workflows_request_static_minimum_permissions():
-    commands, command_job = _job("remedy-commands.yml", "remedy")
+    commands, command_job = _job("commands.yml", "remedy")
     assert commands["permissions"] == {}
     assert command_job["permissions"] == {
         "actions": "write",
@@ -169,8 +169,8 @@ def test_remedy_evidence_collection_is_authenticated_and_read_only():
 
 def test_issue_command_workflows_share_exact_repository_permission_gate():
     for workflow_file, job_name, script in (
-        ("stale-commands.yml", "lifecycle-pr", "scripts/stale_commands.py"),
-        ("r12-commands.yml", "command", "scripts/r12_commands.py"),
+        ("commands.yml", "stale-lifecycle-pr", "scripts/stale_commands.py"),
+        ("commands.yml", "r12", "scripts/r12_commands.py"),
     ):
         _wf, job = _job(workflow_file, job_name)
         command_step = next(step for step in job["steps"] if script in str(step.get("run", "")))
@@ -180,7 +180,7 @@ def test_issue_command_workflows_share_exact_repository_permission_gate():
 
 
 def test_shared_review_resolution_isolates_one_bad_child_and_still_finalizes():
-    _wf, job = _job("review-issue-resolve.yml", "resolve")
+    _wf, job = _job("commands.yml", "review-resolve")
     run = next(
         step["run"] for step in job["steps"] if "resolve_review_issue.py" in step.get("run", "")
     )
@@ -191,6 +191,37 @@ def test_shared_review_resolution_isolates_one_bad_child_and_still_finalizes():
     assert "finalize_review_batches.py" in next(
         step["run"] for step in job["steps"] if "finalize_review_batches.py" in step.get("run", "")
     )
+
+
+def test_shared_review_resolver_can_recover_closed_issues_and_merge_ledger_evidence():
+    """The scheduled sweep only sees open issues, so a decision checked on an issue that was
+    closed (or whose ingest failed) needs explicit targeting — and a mirror-only batch needs its
+    evidence unioned into the CAS ledger before the checked box can be read at all."""
+    wf, job = _job("commands.yml", job_name="review-resolve")
+    inputs = _on(wf)["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"review_issues", "ledger_merge_file"}
+
+    resolve = next(
+        step for step in job["steps"] if step.get("name") == "Resolve managed review children"
+    )
+    run = resolve["run"]
+    assert resolve["env"]["EVENT_ISSUES"] == "${{ inputs.review_issues || '' }}"
+    assert '"$EVENT_ISSUES"' in run
+    # A hard ingest failure gets one marker-deduped comment naming the reason and the recovery run.
+    assert "citypods-review-error" in run
+    assert "review_issues=%s" in run
+    # An already-closed issue still records the stored confirmation instead of reopening.
+    assert 'issue_state" != "OPEN"' in run
+
+    merge_index = _step_index(job, "merge-ledger --from-file")
+    assert merge_index >= 0
+    merge = job["steps"][merge_index]
+    assert merge["name"] == "Merge recovered H15 evidence into the ledger"
+    assert merge["if"] == (
+        "${{ github.event_name == 'workflow_dispatch' && inputs.ledger_merge_file != '' }}"
+    )
+    assert merge["env"]["LEDGER_MERGE_FILE"] == "${{ inputs.ledger_merge_file }}"
+    assert merge_index < job["steps"].index(resolve)
 
 
 # H6b split the combined enrich into two sharded, lane-pinned workflows.
@@ -273,17 +304,18 @@ def test_speaker_calibration_review_gate_matches_packaged_titles():
 
 
 def test_shared_review_resolver_is_event_driven_and_scans_open_managed_children():
-    wf, job = _job("review-issue-resolve.yml", job_name="resolve")
+    wf, job = _job("commands.yml", job_name="review-resolve")
     triggers = _on(wf)
     assert set(triggers) >= {"issues", "issue_comment", "schedule", "workflow_dispatch"}
-    assert wf["permissions"] == {"contents": "read", "issues": "write"}
-    assert job["needs"] == ["debounce"]
+    assert wf["permissions"] == {}
+    assert job["permissions"] == {"contents": "read", "issues": "write"}
+    assert job["needs"] == ["review-debounce"]
     assert job["concurrency"] == {
         "group": "weekly-review-resolution",
         "cancel-in-progress": False,
     }
 
-    _, debounce = _job("review-issue-resolve.yml", job_name="debounce")
+    _, debounce = _job("commands.yml", job_name="review-debounce")
     assert debounce["concurrency"] == {
         "group": "weekly-review-debounce",
         "cancel-in-progress": True,
@@ -460,10 +492,14 @@ def test_heavy_workflow_is_isolated_from_pages(workflow, group):
 
 @pytest.mark.parametrize("workflow,_lane,job_name", HEAVY_WORKFLOWS)
 def test_heavy_workflow_treats_graceful_yield_as_success(workflow, _lane, job_name):
-    """The designed graceful yield is exit 0 (the shard stops starting new work after ``StopSignal``
-    fires, finishes in-flight work, then exits). A 143 (SIGTERM) after the stop signal is the
-    Actions hard cap landing mid-yield — still an expected yield, not a failure — and it never
-    touched the Pages deploy, which is a separate workflow."""
+    """A 143 (SIGTERM) is never a failed item, so neither shape of it goes red.
+
+    The designed yield exits 0 (the shard stops starting new work after ``StopSignal`` fires,
+    finishes in-flight work, then exits). A 143 *with* the stop marker is the Actions hard cap
+    landing mid-yield; a 143 *without* it is the runner being reclaimed. Per-item completion is
+    persisted either way, so both annotate and exit 0 -- a red run for a reclaim buries a real
+    failure, and none of this touches the Pages deploy, which is a separate workflow.
+    """
     _wf, job = _job(workflow, job_name)
     step = next(
         s
@@ -472,9 +508,15 @@ def test_heavy_workflow_treats_graceful_yield_as_success(workflow, _lane, job_na
         or "citypods compute run-internal-worker" in str(s.get("run", ""))
     )
     run = str(step.get("run", ""))
-    assert 'if [ "$code" -eq 143 ] &&' in run
+    assert 'if [ "$code" -eq 143 ]; then' in run
     assert 'grep -q "stop: newer build queued behind this run"' in run
     assert "yielded to newer run" in run
+    # A reclaim is only inferred when the worker logged no application error of its own; a
+    # traceback keeps the step red rather than being filed as infrastructure noise.
+    assert '! grep -q "Traceback (most recent call last)"' in run
+    assert "worker reclaimed" in run
+    # Only the fall-through exit may fail the step.
+    assert run.count('exit "$code"') == 1
 
 
 def test_no_combined_enrich_workflow():
@@ -1251,7 +1293,7 @@ def test_chapter_workflows_wire_graceful_yield(workflow, job_name):
     """Chapter producers also use the bounded StopSignal path, so they need Actions API access
     to yield when a newer run is queued instead of waiting for the full wall-clock window."""
     wf, job = _job(workflow, job_name)
-    assert wf["permissions"] == {"contents": "read", "actions": "read"}
+    assert wf["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
     step = next(s for s in job["steps"] if "enrich --lane" in str(s.get("run", "")))
     assert step["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
 
@@ -1275,7 +1317,7 @@ def test_moments_workflow_is_bounded_and_uses_v2_dispatch():
     # One regular two-hourly fallback slot (review/58 section 12.1), not nine irregular crons.
     assert [item["cron"] for item in _on(wf)["schedule"]] == ["28 1-23/2 * * *"]
     assert _on(wf)["repository_dispatch"] == {"types": ["moments"]}
-    assert wf["permissions"] == {"contents": "read", "actions": "read"}
+    assert wf["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
     assert wf["concurrency"] == {
         "group": "r7-speaker-evaluation-state",
         "cancel-in-progress": False,
@@ -1799,7 +1841,7 @@ def test_workflow_step_level_timeouts_and_ordering(
 
 
 def test_provider_catalog_commands_use_trusted_base_permissions_and_shared_lock():
-    wf, job = _job("provider-catalog-commands.yml", "apply")
+    wf, job = _job("commands.yml", "catalog-apply")
     observe, _ = _job("provider-catalog-reconcile.yml", "reconcile")
     assert _on(wf)["issue_comment"]["types"] == ["created"]
     assert wf["permissions"] == {}
@@ -1833,7 +1875,7 @@ def test_provider_catalog_commands_use_trusted_base_permissions_and_shared_lock(
 
 
 def test_rate_consumer_uses_trusted_main_and_read_only_artifacts_without_provider_secrets():
-    wf, job = _job("provider-catalog-commands.yml", "limits")
+    wf, job = _job("commands.yml", "catalog-limits")
     assert _on(wf)["workflow_run"] == {
         "workflows": ["Provider catalog reconciliation"],
         "types": ["completed"],
@@ -1874,10 +1916,10 @@ def test_manual_dispatch_can_repeat_the_daily_incremental_run():
 
 def test_route_removals_run_only_after_weekly_full_reconcile_under_writer_lock():
     producer, _ = _job("provider-catalog-reconcile.yml", "reconcile")
-    workflow, job = _job("provider-catalog-commands.yml", "retirements")
+    workflow, job = _job("commands.yml", "catalog-retirements")
     assert "weekly-full" in producer["run-name"]
     assert "daily-incremental" in producer["run-name"]
-    assert job["needs"] == "limits"
+    assert job["needs"] == "catalog-limits"
     assert "always()" in job["if"]
     assert "workflow_run.path == '.github/workflows/provider-catalog-reconcile.yml'" in job["if"]
     assert "display_title == 'Provider catalog reconciliation (weekly-full)'" in job["if"]
@@ -2093,7 +2135,7 @@ def test_producer_workflow_accepts_the_worker_dispatch_and_keeps_its_schedule(en
         "group": _PRODUCER_CONCURRENCY[entry["workflow"]],
         "cancel-in-progress": False,
     }
-    assert wf["permissions"] == {"contents": "read", "actions": "read"}
+    assert wf["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
 
 
 @pytest.mark.parametrize("entry", _PRODUCER_TRIGGERS, ids=lambda e: e["workflow"])
@@ -2331,7 +2373,7 @@ def test_constraints_drift_gate_is_bounded_and_never_skips_silently():
 def test_only_real_writers_share_the_provider_catalog_writer_lock():
     # A skipped comment or reconciliation event in the shared group would replace a queued
     # `/apply` (one pending run per group) and cancel it.
-    wf = yaml.safe_load(Path(".github/workflows/provider-catalog-commands.yml").read_text())
+    wf = yaml.safe_load(Path(".github/workflows/commands.yml").read_text())
     group = wf["concurrency"]["group"]
     assert wf["concurrency"]["cancel-in-progress"] is False
     assert "'provider-catalog-writers'" in group
@@ -2349,6 +2391,66 @@ def test_only_real_writers_share_the_provider_catalog_writer_lock():
     assert reconcile["concurrency"]["group"] == "provider-catalog-writers"
 
 
+def test_one_workflow_listens_for_issue_comments_and_the_retired_files_are_gone():
+    """One run per comment. A second `issue_comment` listener recreates the skipped-run noise."""
+    listeners = [
+        path.name
+        for path in sorted(WORKFLOWS.glob("*.yml"))
+        if "issue_comment" in _on(yaml.safe_load(path.read_text()))
+    ]
+    assert listeners == ["commands.yml"]
+    for retired in (
+        "stale-commands.yml",
+        "r12-commands.yml",
+        "remedy-commands.yml",
+        "provider-catalog-commands.yml",
+        "review-issue-resolve.yml",
+    ):
+        assert not (WORKFLOWS / retired).exists(), f"{retired} would add a skipped run per comment"
+
+
+def test_every_issue_command_keeps_its_own_gate_prefix_and_permissions():
+    """Merging files merges the trigger, never the authority: one prefix, one gate, one grant."""
+    wf = yaml.safe_load((WORKFLOWS / "commands.yml").read_text())
+    claimed: dict[str, set[str]] = {}
+    for name, job in wf["jobs"].items():
+        condition = str(job.get("if") or "")
+        if "github.event.comment" not in condition:
+            continue  # workflow_run / issues / schedule jobs gate on their own event payload
+        head = condition.strip().removeprefix("${{").strip()
+        assert head.startswith("github.event_name == 'issue_comment'"), name
+        assert "github.event.comment.author_association" in condition, name
+        assert 'contains(fromJSON(\'["OWNER","MEMBER","COLLABORATOR"]\')' in condition, name
+        assert isinstance(job.get("permissions"), dict) and job["permissions"], name
+        # `/remedy`, `/remedy ` and `/remedy reopen ` are all the `remedy` command family.
+        for literal in re.findall(r"'/([^']*)'", condition):
+            claimed.setdefault(literal.split()[0], set()).add(name)
+    assert claimed == {
+        "stale": {"stale-lifecycle-pr"},
+        "r12": {"r12"},
+        "body-disposition": {"body-disposition"},
+        "remedy": {"remedy", "remedy-reopen"},
+        "apply": {"catalog-apply"},
+    }
+
+
+def test_per_issue_command_order_moved_to_the_job_that_needs_it():
+    wf = yaml.safe_load((WORKFLOWS / "commands.yml").read_text())
+    jobs = wf["jobs"]
+    assert jobs["stale-lifecycle-pr"]["concurrency"] == {
+        "group": "stale-command-${{ github.event.issue.number }}",
+        "cancel-in-progress": False,
+    }
+    for name in ("body-disposition", "remedy"):
+        assert jobs[name]["concurrency"] == {
+            "group": "remedy-command-${{ github.event.issue.number }}",
+            "cancel-in-progress": False,
+        }
+    assert jobs["remedy-reopen"]["concurrency"]["group"] == "remedy-taxonomy-writes"
+    assert jobs["review-debounce"]["concurrency"]["cancel-in-progress"] is True
+    assert jobs["review-resolve"]["concurrency"]["group"] == "weekly-review-resolution"
+
+
 def test_clear_terminal_failures_exposes_safe_tag_reset_on_main_only():
     wf, job = _job("clear-terminal-failures.yml")
     assert _on(wf)["workflow_dispatch"]["inputs"]["reset_tag_exhausted"]["default"] is False
@@ -2356,3 +2458,63 @@ def test_clear_terminal_failures_exposes_safe_tag_reset_on_main_only():
     assert step["env"]["RESET_TAG_EXHAUSTED_INPUT"] == "${{ inputs.reset_tag_exhausted }}"
     assert "--reset-tag-exhausted" in step["run"]
     assert '"$GIT_REF" != "refs/heads/main"' in step["run"]
+
+
+def test_no_workflow_uses_pull_request_target():
+    """GitHub blocks `pull_request_target` by default in public repositories (enforced 2026-12-02).
+
+    A workflow that uses it does not start: the run is a zero-job `startup_failure` with no log.
+    Every merged PR produced one of those for days before anyone connected it to the platform
+    change, and each looked exactly like a real breakage. The fix belongs in the trigger, so there
+    is deliberately no per-file allowance here -- a workflow that genuinely needs this event also
+    needs an explicit repository Actions policy, which is a maintainer decision, not a code one.
+    """
+    offenders = []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        # GitHub accepts a mapping, a scalar (`on: pull_request_target`) and a list
+        # (`on: [pull_request_target]`); all three mean the same trigger.
+        triggers = _on(yaml.safe_load(path.read_text()))
+        if isinstance(triggers, str):
+            triggers = {triggers: None}
+        elif isinstance(triggers, list):
+            triggers = dict.fromkeys(str(name) for name in triggers)
+        if isinstance(triggers, dict) and "pull_request_target" in triggers:
+            offenders.append(path.name)
+    assert not offenders, (
+        "pull_request_target cannot start in a public repository; use pull_request instead:\n"
+        + "\n".join(offenders)
+    )
+
+
+def test_workflow_health_reports_only_executed_failures_on_a_staggered_schedule():
+    wf, job = _job("workflow-health.yml", "health")
+    # Off the hour tick, and a minute no other scheduled workflow claims.
+    assert _on(wf)["schedule"] == [{"cron": "41 6 * * *"}]
+    assert set(_on(wf)) == {"schedule", "workflow_dispatch"}
+    assert job["permissions"] == {"contents": "read", "issues": "write", "actions": "read"}
+    step = next(s for s in job["steps"] if s.get("name") == "Report executed failures")
+    assert step["timeout-minutes"] == 10 and job["timeout-minutes"] == 15
+    # Free-form dispatch inputs are read from the environment, never interpolated into shell text.
+    assert "inputs." not in step["run"]
+    assert step["env"]["DAYS_INPUT"] == "${{ inputs.days }}"
+    assert step["env"]["DRY_RUN_INPUT"] == "${{ inputs.dry_run }}"
+    assert "scripts/workflow_health.py" in step["run"]
+
+
+def test_every_provider_catalog_job_maps_a_designed_deferral_to_a_warning():
+    """Exit 78 means "nothing published, nothing broken"; a caller that misses it stays red."""
+    cases = (
+        ("catalog-apply", "provider_catalog_commands.py", "/apply deferred"),
+        ("catalog-limits", "--automatic-limits", "Rate maintenance deferred"),
+        ("catalog-retirements", "--automatic-retirements", "Route removals deferred"),
+    )
+    for job_name, needle, marker in cases:
+        _wf, job = _job("commands.yml", job_name)
+        run = str(job["steps"][_step_index(job, needle)]["run"])
+        assert 'if [ "$code" -eq 78 ]; then' in run, job_name
+        after = run.split('if [ "$code" -eq 78 ]; then')[1]
+        # 78 becomes a warning and a success ...
+        assert "exit 0" in after[:400], job_name
+        assert marker in run, job_name
+        # ... while anything else still fails the job.
+        assert 'exit "$code"' in after, job_name

@@ -50,7 +50,7 @@ provider_chapter_titles_transcript_fallback_enabled: false
 # stop window) caps uploads per audio pass for the metered backfill.
 # 2026-12-06: production on for the step (e) backfill (review/62 §13.5), serving still off
 # (`reference_chapter_overlays_enabled: false`), so feeds keep the M4A until step (f). Start at
-# 25 MP3 uploads per audio run; raise once the throwaway-feed app check and the sync audit pass.
+# 25 MP3 uploads per audio shard (100 per run with four shards); raise once the throwaway-feed app check and the sync audit pass.
 embedded_chapter_overlays_enabled: true
 embedded_chapters_per_run: 25
 # R5 topic tagging. Rules are always available. Dispatch collects validated LLM candidates in
@@ -375,7 +375,6 @@ llm_lanes:
     telemetry: {producer: remedy, unit: finding, completion: consumed, scope: sample}
     # P3 consensus is daily but remains closed until config/remedy.yml admits each exact route.
     models:
-      - "openai/gpt-6.1-sol"
       - "zai/glm-5.3-flash"
       - "deepseek/deepseek-v4.1-flash"
       # The adjudicator slot (plan role `jev`). BeatAPI withdrew free jev-1.13 on 2026-11-05 and
@@ -435,7 +434,6 @@ llm_families:
   # review/62 chapter-titles lane. Particle's base model is not published, so it is its own family.
   "particle-ai/particle-1": particle
   "openai/gpt-6-astra": unverified-beatapi-gpt
-  "openai/gpt-6.1-sol": unverified-beatapi-gpt
 # Judge stack switches (review/53). Enabled in PR4 (shadow: judgments only, no display change);
 # each task leaves shadow only through its graduation PR (PR8 tags, PR9 moments).
 judging:

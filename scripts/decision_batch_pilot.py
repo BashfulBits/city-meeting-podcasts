@@ -156,7 +156,7 @@ def _karpo_bridge_post(action: str, body: dict, *, session=None) -> dict:
 
     from citypods.security import validate_source_url
 
-    if action not in ("seed-canary", "claim", "status", "settle"):
+    if action not in ("seed-canary", "claim", "status", "settle", "inspect"):
         raise ValueError("invalid decision batch bridge operation")
     base = os.environ.get("LLM_DISPATCH_V2_URL", "")
     token = os.environ.get("DECISION_BATCH_BRIDGE_TOKEN", "")
@@ -1183,11 +1183,18 @@ def main(argv: list[str] | None = None) -> int:
         reconcile.add_argument("--execution", required=True, help="Fully qualified execution name")
     commands.add_parser("status")
     commands.add_parser("karpo-tick")
+    commands.add_parser("karpo-inspect")
     canary = commands.add_parser("karpo-canary")
     canary.add_argument("--model", choices=("karpo-9b-fp8", "karpo-12b-fp8"), required=True)
     canary.add_argument("--stage", choices=("smoke", "envelope"), required=True)
     args = parser.parse_args(argv)
 
+    if args.command == "karpo-inspect":
+        # Read-only Worker diagnosis (review/59 runbook); needs no cloud credentials.
+        for model in ("karpo-9b-fp8", "karpo-12b-fp8"):
+            result = _karpo_bridge_post("inspect", {"schema_version": 1, "model": model})
+            print(json.dumps({"karpo_inspect": result}, sort_keys=True))
+        return 0
     token = _access_token()
     store = GCSObjectStore(os.environ["CITYPODS_BATCH_BUCKET"], lambda: token)
     if args.command in ("karpo-tick", "karpo-canary"):

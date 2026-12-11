@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Record remedy PR and issue feedback, `/remedy reopen`, and reconciliation in the P2 ledger.
 
-Run by `remedy-feedback.yml` (webhook events and a daily reconciliation) and `remedy-commands.yml`
+Run by `remedy-feedback.yml` (webhook events and a daily reconciliation) and `commands.yml`
 (the reopen command), always from `main`, never from a PR head, and with no model provider keys:
 only storage access to append to the remedy ledger under its maintenance lease.
 """

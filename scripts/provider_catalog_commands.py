@@ -74,6 +74,20 @@ from citypods.provider_catalog.reconcile import (  # noqa: E402
 )
 from scripts.reconcile_provider_routes import _control  # noqa: E402
 
+# A command ends in one of three ways, and the Actions run must tell them apart. Before this,
+# every non-published outcome exited 1, so a designed deferral ("main moved, retry /apply", a
+# provider pause, a gate that is not met yet) went red exactly like a crash: three consecutive
+# deferred `/apply` runs on 2026-12-05 read as breakage. 78 is sysexits' EX_CONFIG, reused here as
+# "nothing changed, nothing is broken".
+EXIT_OK = 0
+EXIT_FAILED = 1
+EXIT_DEFERRED = 78
+
+
+class Deferral(ValueError):
+    """A designed, retryable outcome: the command ran correctly and published nothing."""
+
+
 # Every command is bounded: a hung subprocess (a stalled download, a test that never returns) held
 # the whole /apply job until its 120-minute timeout, with nothing logged, because output is captured
 # (2026-11-23). A timeout fails the command like any other error and is reported on the issue.
@@ -243,7 +257,7 @@ def prepare(body, base_commit, proposal_kind=None):
         # removal and method decisions judge a configured route, so they still drain first.
         control = _control(False) if paid else NoDispatchControl()
         if paid and isinstance(control, NoDispatchControl):
-            raise ValueError("route changes require a configured exclusive dispatch pause")
+            raise Deferral("route changes require a configured exclusive dispatch pause")
         discovery_history = ()
         discovery_history_gaps = ()
         discovery_history_calls = {}
@@ -252,7 +266,7 @@ def prepare(body, base_commit, proposal_kind=None):
             now = datetime.now(UTC)
             repository = os.environ.get("GITHUB_REPOSITORY")
             if not repository:
-                raise ValueError("route additions require authenticated discovery provenance")
+                raise Deferral("route additions require authenticated discovery provenance")
             _progress("downloading evidence history")
             references = discover_discovery_references(repository=repository, now=now)
             discovery_history, accepted, discovery_history_gaps = verified_discovery_history(
@@ -314,7 +328,7 @@ def prepare_limits(base_commit, *, selected=(), automatic=False):
         now=now,
     )
     if deferred:
-        raise ValueError("rate history unavailable; no scalar changes prepared")
+        raise Deferral("rate history unavailable; no scalar changes prepared")
     recent = scope_recent_runs(accepted, limits)
     changes, deferred = configured_limit_changes(observations, limits, now=now, recent_runs=recent)
     plan = rate_edit_plan(
@@ -344,7 +358,7 @@ def prepare_context(base_commit, *, selected=()):
         references, limits, repository=repository, now=now
     )
     if deferred:
-        raise ValueError("context history unavailable; no cap changes prepared")
+        raise Deferral("context history unavailable; no cap changes prepared")
     # Review/54 §8.14 re-measure offers come from authenticated discovery history. If that history
     # is incomplete, only those offers are withheld (a ticked one is then reported unavailable).
     discovery_history, _runs, discovery_gaps = verified_discovery_history(
@@ -393,7 +407,7 @@ def prepare_retirements(base_commit):
     config = ApplyConfig(limits, lanes, texts, base_commit, datetime.now(UTC).date())
     control = _control(False)
     if isinstance(control, NoDispatchControl):
-        raise ValueError("removals require a configured exclusive dispatch pause")
+        raise Deferral("removals require a configured exclusive dispatch pause")
     route_ids = {r["route_id"] for r in limits.get("routes") or []}
     # Re-probe only the routes the rolling issue already reports as retired or not served; a
     # daily run then confirms and proposes a removal in minutes instead of re-checking the catalog.
@@ -535,7 +549,7 @@ def publish(plan, *, run_fn=run):
         from citypods.provider_catalog.retire import RETIREMENTS_ENABLED
 
         if not RETIREMENTS_ENABLED:
-            raise ValueError("removal publication awaits reviewed recovery-canary activation")
+            raise Deferral("removal publication awaits reviewed recovery-canary activation")
         branch, marker = removal_branch, removal_marker
         title = "Provider catalog: proven retirements and lane repair"
     elif plan.proposal_kind == "limits":
@@ -577,7 +591,7 @@ def publish(plan, *, run_fn=run):
         or p["isCrossRepository"]
         for p in prs
     ):
-        raise ValueError("automation branch has a human-owned/unmanaged PR")
+        raise Deferral("automation branch has a human-owned/unmanaged PR")
     if plan.proposal_kind == "context" and prs:
         proposed = proposal_body(plan)
         if prs[0]["body"] != proposed:
@@ -597,7 +611,7 @@ def publish(plan, *, run_fn=run):
             email != "41898282+github-actions[bot]@users.noreply.github.com"
             or marker not in message
         ):
-            raise ValueError("refusing to replace a human-owned automation branch")
+            raise Deferral("refusing to replace a human-owned automation branch")
     run_fn(["git", "add", "--", *SOURCE_PATHS, *COMPILED_PATHS])
     if not run_fn(["git", "diff", "--cached", "--name-only"]):
         return "Selections already present on main; no PR needed."
@@ -721,6 +735,8 @@ def main(argv=None):
             parser.error("/apply requires --permission")
         permission = json.loads(Path(args.permission).read_text())
         result = process_event(event, permission)
+    # An event that does not authorize a write is a no-op, not a failure; a later crash is not.
+    deferred = not result["accepted"]
     try:
         if result["accepted"] and os.environ.get("GITHUB_ACTIONS") != "true":
             raise ValueError("publication only runs in an ephemeral GitHub Actions checkout")
@@ -742,7 +758,7 @@ def main(argv=None):
                         result["plan"] = asdict(plan)
                     break
             else:
-                raise ValueError("main changed repeatedly; defer rate maintenance")
+                raise Deferral("main changed repeatedly; defer rate maintenance")
         elif result["accepted"] and args.automatic_retirements:
             for _ in range(3):
                 run(["git", "fetch", "origin", "main"])
@@ -761,7 +777,7 @@ def main(argv=None):
                         result["plan"] = asdict(plan)
                     break
             else:
-                raise ValueError("main changed repeatedly; defer route-removal publication")
+                raise Deferral("main changed repeatedly; defer route-removal publication")
         elif result["accepted"]:
             number = result["issue_number"]
             current = json.loads(
@@ -775,7 +791,7 @@ def main(argv=None):
                 or current.get("state") != "open"
                 or not is_catalog_issue(current.get("body") or "")
             ):
-                raise ValueError("/apply only runs on the current open rolling catalog issue")
+                raise Deferral("/apply only runs on the current open rolling catalog issue")
             body = current["body"]
             snapshot = Report()
             _merge_into_last_full(snapshot, decode_state(body).get("last_full") or {}, set())
@@ -831,7 +847,7 @@ def main(argv=None):
                         )
                     )
                     if current["body"] != body:
-                        raise ValueError("issue changed during verification; retry /apply")
+                        raise Deferral("issue changed during verification; retry /apply")
                     url = publish(plan)
                     if url is not None:
                         comments.append(url)
@@ -840,7 +856,7 @@ def main(argv=None):
                             plans.append(asdict(plan))
                         break
                 else:
-                    raise ValueError("main changed repeatedly; retry /apply")
+                    raise Deferral("main changed repeatedly; retry /apply")
             if matches:
                 comments.append(
                     "AA match accepted for "
@@ -870,26 +886,30 @@ def main(argv=None):
                 result["retry_receipt"] = retry_receipt
             result["comment"] = "\n\n".join(comments) or "No current selections require a PR."
             result["plans"] = plans
+    except Deferral as exc:
+        deferred = True
+        result.update(accepted=False, comment=f"/apply deferred: {exc}")
+    except DispatchPauseError as exc:
+        # A provider pause is a designed, retryable stop, not a broken command.
+        deferred = True
+        result.update(
+            accepted=False, comment=f"/apply deferred: DispatchPauseError: {exc.diagnostic}"
+        )
     except (
         ValueError,
         TypeError,
         KeyError,
         subprocess.CalledProcessError,
         subprocess.TimeoutExpired,
-        DispatchPauseError,
     ) as exc:
         # Never include subprocess stdout/stderr (could contain provider secrets).
         result.update(
             accepted=False,
-            comment=f"/apply deferred: {type(exc).__name__}: "
+            comment=f"/apply failed: {type(exc).__name__}: "
             + (
-                exc.diagnostic
-                if isinstance(exc, DispatchPauseError)
-                else (
-                    describe_failed_command(exc)
-                    if isinstance(exc, subprocess.CalledProcessError | subprocess.TimeoutExpired)
-                    else str(exc)
-                )
+                describe_failed_command(exc)
+                if isinstance(exc, subprocess.CalledProcessError | subprocess.TimeoutExpired)
+                else str(exc)
             ),
         )
     if result.get("accepted") and result.get("retry_receipt") and args.retry_receipt:
@@ -898,7 +918,9 @@ def main(argv=None):
     # The Actions caller only consumes the public comment; do not persist event-derived gates.
     result.pop("accepted", None)
     Path(args.out).write_text(json.dumps(result, indent=2) + "\n")
-    return 0 if accepted else 1
+    if accepted:
+        return EXIT_OK
+    return EXIT_DEFERRED if deferred else EXIT_FAILED
 
 
 def prepare_discovery_retry(decision, *, event, issue_number, now):
@@ -928,7 +950,7 @@ def prepare_discovery_retry(decision, *, event, issue_number, now):
         references, repository=repository, now=now
     )
     if gaps:
-        raise ValueError(
+        raise Deferral(
             "saved request-cap results could not be verified right now (GitHub artifacts "
             "unavailable); comment `/apply` again later"
         )
@@ -949,7 +971,7 @@ def prepare_discovery_retry(decision, *, event, issue_number, now):
                 bracket.observe(item)
         unresolved |= not bracket.converged
     if not unresolved:
-        raise ValueError(
+        raise Deferral(
             "every request-cap axis is already fully measured, so there is nothing to retry; "
             "comment `/apply` again once the issue shows it as ready"
         )

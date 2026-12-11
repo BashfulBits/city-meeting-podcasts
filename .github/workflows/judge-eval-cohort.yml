@@ -1,0 +1,92 @@
+name: Judge evaluation cohort
+
+# #2995: ask every anchor and sibling judge the same frozen questions for scoring against human
+# labels (scripts/judge_eval_cohort.py). Manual only. Never writes durable state or the judging
+# ledger; the cohort and answers live under judge-eval/ in the bucket. Runs here because job
+# payload uploads to Backblaze fail from the maintainer's laptop.
+on:
+  workflow_dispatch:
+    inputs:
+      freeze:
+        description: "Append newly sampled questions before sending"
+        required: false
+        default: false
+        type: boolean
+      since:
+        description: "Sample questions the anchors answered since this date (YYYY-MM-DD)"
+        required: false
+        default: ""
+        type: string
+      tags:
+        required: false
+        default: "160"
+        type: string
+      llm_tags:
+        required: false
+        default: "120"
+        type: string
+      moments:
+        required: false
+        default: "80"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: judge-eval-cohort
+  cancel-in-progress: false
+
+jobs:
+  cohort:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+      B2_BUCKET: ${{ secrets.B2_BUCKET }}
+      B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - name: Install
+        run: pip install -e ".[storage,llm]" -c constraints/prod.txt
+      - name: Freeze questions
+        if: inputs.freeze
+        env:
+          SINCE: ${{ inputs.since }}
+          TAGS: ${{ inputs.tags }}
+          LLM_TAGS: ${{ inputs.llm_tags }}
+          MOMENTS: ${{ inputs.moments }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from citypods.config import load_site_config
+          from citypods.statesync import pull_state
+          from citypods.storage import make_storage
+
+          site = load_site_config("config/site_config.yml")
+          storage = make_storage(site, site.get("base_url", ""), Path("out"))
+          pull_state(storage, Path("eval-state"))
+          PY
+          args=(--state-dir eval-state --tags "$TAGS" --llm-tags "$LLM_TAGS" --moments "$MOMENTS")
+          if [[ -n "$SINCE" ]]; then args+=(--since "$SINCE"); fi
+          python scripts/judge_eval_cohort.py --dir eval --sync freeze "${args[@]}"
+      - name: Send and collect
+        env:
+          LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
+          LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
+        run: python scripts/judge_eval_cohort.py --dir eval --sync run

@@ -1,0 +1,125 @@
+# How to count a prompt's input tokens before submitting it (citypods/compute/token_count.py).
+#
+# A provider's reported prompt tokens are the model's own tokenizer count of the message text plus a
+# near-constant wrapper (`overhead`). Measured 2026-12-09 over 1,015 stored payload/result pairs:
+# Nemotron +16 on 676 calls, Gemini 3.x equals the Gemma 4 tokenizer +2 on 111 calls, Gemma +2..18,
+# GLM about +25, Hy3 +227, DeepSeek +647, Mistral +17. Live calls the same day: Qwen +17,
+# MiniMax +172 (both exact over 6 and 6 calls), Kimi +96 (within 2% over 4). `overhead: 256` marks
+# a model that could not be measured. Only the tokenizer data file is downloaded, at the pinned revision.
+#
+# `models` are the logical model names lanes use. A model not listed here is not counted, and the
+# Worker falls back to its calibrated chars/4 ratio.
+tokenizers:
+  gemma4:
+    # Gemini is closed; its count matched this open tokenizer exactly (off by 2).
+    repo: google/gemma-4-31B-it
+    revision: 842da3794eaa0b77d5f08bae87a17459d91ff475
+    overhead: 18
+    models:
+      - gemini/gemini-3.1-flash-lite
+      - gemini/gemini-3.5-flash-lite
+      - gemini/gemini-3.5-flash
+      - gemini/gemini-3.6-flash
+      - gemini/gemini-3.7-flash
+      - gemini/gemini-3.8-flash
+      - google/gemma-4-31b-it
+  nemotron-super:
+    repo: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16
+    revision: fb0ee0bc6b3f70342afd8d84cb80dbadbaa8a1fe
+    overhead: 16
+    models: ["openrouter/nvidia/nemotron-3.5-super-vl:free"]
+  nemotron-ultra:
+    repo: nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16
+    revision: 77df655d5e9f8362164ed14dd8b48f8bce657498
+    overhead: 16
+    models: ["nvidia/nemotron-3-ultra-550b-a55b:free"]
+  deepseek-v4:
+    repo: deepseek-ai/DeepSeek-V4-Flash
+    revision: 60d8d70770c6776ff598c94bb586a859a38244f1
+    overhead: 647
+    models: [deepseek/deepseek-v4-flash]
+  deepseek-v4.1:
+    repo: deepseek-ai/DeepSeek-V4.1-Flash
+    revision: 314113f8a7dadb388215396ba5fbee2c610a04d6
+    overhead: 647
+    models: [deepseek/deepseek-v4.1-flash]
+  glm:
+    repo: zai-org/GLM-5.3-Flash
+    revision: 46a050bec13002ad29ee795c16e61cf4fa3c4a9c
+    overhead: 25
+    models: [zai/glm-5.3-flash]
+  hy3:
+    repo: tencent/Hy3
+    revision: a960ebc3da325ba167f069f76c41eb62c9280d22
+    overhead: 227
+    models: [tencent/hy3]
+  minimax:
+    repo: MiniMaxAI/MiniMax-M3.1-Flash
+    revision: ce7f4df87d2e05262f5775f373dac4772f134041
+    overhead: 172
+    models: [minimaxai/minimax-m3.1-flash]
+  qwen:
+    repo: Qwen/Qwen3.8-27B
+    revision: 37561816e66b5b9153b1b64c10968c18c1e6f4a0
+    overhead: 17
+    models: [qwen/qwen3.8-27b]
+  kimi:
+    # Ships a tiktoken rank file, not a Hugging Face tokenizer.json. Loaded as data; none of the
+    # repository's code is run.
+    repo: moonshotai/Kimi-K3.1-Pro
+    revision: 80aff651e9b2d2f5b9f70f92a0a7a77054418e16
+    file: tiktoken.model
+    overhead: 96
+    models: [moonshotai/kimi-k3.1-pro]
+  pplx-decider:
+    repo: perplexity-ai/pplx-decider-v1.3
+    revision: 1e8da83870a39a7213293b152d895c69ca8182e1
+    models: []
+  karpo-9b:
+    repo: MachinePulseAI/karpo-decision-9B
+    revision: 0fb729874694e9a4928882eefb2cb1aa49b93735
+    models: []
+  karpo-12b:
+    repo: MachinePulseAI/karpo-decision-12B
+    revision: 664640316919ce368750b3e16cc263e927ac6e2b
+    models: []
+
+# Typed-question (decision) models take `{state, questions}`, not messages:
+#   tokens = state + question_passes x questions + base + per_question x number of questions.
+# `questions: json` counts the questions object as JSON; `text` counts instructions and criteria.
+typed:
+  # Live calls, 2026-12-09: within 0.2% over 6 calls of 1 to 25 questions (noul); 2026-12-10:
+  # choice safe; score 1..25q fit within 0.9% with +7 base and 27/question.
+  gemini/gemini-decision-1:
+    tokenizer: gemma4
+    questions: json
+    question_passes: 1
+    base: 36
+    base_by_type:
+      score: 7
+    per_question: 20
+    per_question_by_type:
+      score: 27
+    # What the Worker sends as `input` when the state is empty (api_shapes.js).
+    empty_state: Answer each question using only the evidence given in that question's instructions.
+  # Live calls, 2026-12-09: never under, at most 1% over, across 6 calls of 1 to 25 questions.
+  perplexity/pplx-decider-v1.3:
+    tokenizer: pplx-decider
+    questions: json
+    question_passes: 1
+    base: 60
+    per_question: 2
+  # review/60 results (over 500 requests each, 1 and 12 questions): exact. The model reads the
+  # question list, the state, then each question again.
+  karpo-9b-fp8:
+    tokenizer: karpo-9b
+    questions: text
+    question_passes: 2
+    base: 80
+    per_question: 26
+  karpo-12b-fp8:
+    tokenizer: karpo-12b
+    questions: text
+    question_passes: 2
+    base: 56
+    per_question: 57
