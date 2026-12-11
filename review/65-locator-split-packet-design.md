@@ -369,10 +369,11 @@ ceiling re-probe) and none has exceeded the 1M context of MiniMax or Nemotron Ul
 default-off and the evidence. To revisit: reopen GH#2651 and rerun with more meetings and a stricter
 output-schema prompt for the part calls.
 
-## 13. Iteration plan (2026-12-11, maintainer-directed)
+## 13. Iteration plan (2026-12-11, maintainer-directed; superseded in part by 13.2)
 
-Model: `deepseek/deepseek-v4.1-flash` (pooled BeatAPI + Orca legs; assumed 1M
-class window like V4 Flash per maintainer, to be verified at runtime from the
+Original model: `deepseek/deepseek-v4.1-flash` (see 13.2 for the 2026-12-11
+redirect to the three production lane models v4, MiniMax, Kimi K3.1 Pro).
+Assumed 1M class window like V4 Flash per maintainer, to be verified at runtime.
 compiled catalog; BeatAPI legs declare 128k and are backup only). Replaces
 MiniMax for this iteration on expected quality grounds; context parity is an
 assumption to verify, not a finding.
@@ -446,3 +447,32 @@ holdout-v1 packet index): at the v4.1 fixed max only 4 of 21 meetings need any r
 on only a few meetings -- hence the per-meeting multi-level sweep to find the recall
 crossover. No live calls made; no transcripts fetched. Live dev run (v4.1 plus v4.0 on
 v2 dev, then v3-dev test) still needs maintainer approval and quota.
+
+### 13.2 Production-lane iteration: v4, MiniMax, Kimi K3.1 Pro (2026-12-11)
+
+Maintainer redirect: do all iteration/development on the three
+production `chapter-locator` lane models, not v4.1:
+
+- `deepseek/deepseek-v4-flash` (pooled max 980,000 via
+  `orcarouter_deepseek_v4_flash_free`; BeatAPI leg also pooled).
+- `minimaxai/minimax-m3.1-flash` (pooled max 650,738 via
+  `nvidia_minimaxai_minimax_m3_1_flash`; overflow trigger).
+- `moonshotai/kimi-k3.1-pro` (pooled max 967,842 via
+  `nvidia_moonshotai_kimi_k3_1_pro`).
+
+v4.1 (`deepseek/deepseek-v4.1-flash`, pooled max 111,616 via BeatAPI
+128k, no Orca leg) stays out of the lane (retired/reusable only) and
+is not the iteration target. Fixed-max sweep on `holdout-v1` at the
+three production caps needs zero removal (cohort max 191,294), so the
+per-meeting 1.0/0.75/0.5 sweep still carries the crossover search.
+Live R dev stays v2 dev then v3-dev test, one arm per production
+model to compare quality, not just admission.
+
+Smoke test (2026-12-11, agent-run, Phase 0 one-token ping x4 routes):
+`python -m citypods.llm_rate_probe` dry-run selected all 4 routes
+(2 v4 legs + MiniMax + Kimi K3.1 Pro); live `--apply` made 0 calls --
+`ORCAROUTER_API_KEY`, `BEATAPI_API_KEY`, `NVIDIA_API_KEY` are all
+missing in the agent session. Agent sessions hold no
+provider credentials (review/65 section 8); a human runs the live
+ping with the dispatch environment and records per-route
+status/classification here before the R dev arms.

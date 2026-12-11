@@ -14,3 +14,11 @@
   (structural / boilerplate / stride levels, fixed-max removal fraction)
   with unit tests; budget script sweeps keep levels 1.0/0.75/0.5 plus
   fixed-max targets per meeting to find the recall crossover.
+- Redirect 2026-12-11: iterate on the three production lane models
+  (v4 pooled max 980,000 via OrcaRouter, MiniMax 650,738 via NVIDIA,
+  Kimi K3.1 Pro 967,842 via NVIDIA); v4.1 stays out (111,616 BeatAPI
+  only, retired/reusable). Production fixed-max sweep on holdout-v1
+  needs zero removal, so the 1.0/0.75/0.5 sweep carries the crossover.
+- Smoke test 2026-12-11: Phase 0 dry-run selected all 4 routes;
+  live `--apply` made 0 calls (no ORCAROUTER/BEATAPI/NVIDIA keys in
+  agent session); human live ping still pending before R dev arms.
