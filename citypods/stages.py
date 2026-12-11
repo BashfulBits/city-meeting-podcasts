@@ -1433,11 +1433,14 @@ class MomentsStage(LLMProducerStage):
             # submitting a job the Worker cannot admit. Backups stay fallback-only.
             # Hierarchical split of the held packet is the follow-up path. A completed
             # deferred result for this recipe bypasses the hold via the normal cached
-            # path below, so only genuinely new work is ever held.
+            # path below, as does a packet the tokenizer-first backend would admit
+            # (the chars/4 estimate overstates dense transcripts), so only genuinely
+            # new, genuinely oversize work is ever held.
             from citypods.moments import (
                 _moment_model_static_cap,
                 _moments_fit_smallest_enabled,
                 moment_main_models,
+                moment_packet_counted_fits,
             )
 
             if _moments_fit_smallest_enabled():
@@ -1453,7 +1456,9 @@ class MomentsStage(LLMProducerStage):
                     from citypods.compute.llm_deferred import look_up_deferred
 
                     existing = look_up_deferred(ctx.storage, moments_recipe)
-                    if not isinstance(existing, JobResult):
+                    if not isinstance(existing, JobResult) and not moment_packet_counted_fits(
+                        messages, moment_main_models()
+                    ):
                         record_oversize(
                             lane="r6-moments",
                             reason="over_input_cap",

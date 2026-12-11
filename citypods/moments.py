@@ -214,21 +214,83 @@ def split_moments_request(
 
 
 def counted_moment_inputs(
-    messages: list[dict[str, Any]], models: tuple[str, ...] | list[str]
+    messages: list[dict[str, Any]],
+    models: tuple[str, ...] | list[str],
+    *,
+    structured_output: Mapping[str, Any] | None = None,
+    tools: Any = None,
 ) -> dict[str, int]:
     """Tokenizer-first input sizes per model, falling back to chars/4 downstream.
 
     Uses each model tokenizer when configured (``token_count.counts_by_model``); models that
     cannot be counted are left out and the caller falls back to the raw estimate times the
-    route ratio. Never raises: counting is advisory and the Worker still applies its own
+    route ratio. ``structured_output``/``tools`` count the complete dispatch payload.
+    Never raises: counting is advisory and the Worker still applies its own
     calibrated ratio.
     """
     try:
         from citypods.compute.token_count import counts_by_model
 
-        return counts_by_model(list(models), messages)
+        return counts_by_model(list(models), messages, structured_output, tools)
     except Exception:  # noqa: BLE001 -- counting must never block a producer
         return {}
+
+
+def _moment_model_counted_cap(model: str, output_budget: int) -> int | None:
+    """Largest tokenizer-counted input that fits ``model`` with ``output_budget``.
+
+    Same ceilings as :func:`_moment_model_static_cap` but in provider tokens, with no
+    estimate ratio: a counted model input compares directly against route ceilings (the
+    tokenizer-first rule ``structural_recovery_context`` applies at admission). ``None``
+    when no route can take the output budget.
+    """
+    from citypods.compute.llm_policy import ROUTE_CANDIDATES, canonical_model
+
+    best: int | None = None
+    for route in ROUTE_CANDIDATES.get(canonical_model(model), ()):
+        if output_budget > route.output_context_limit:
+            continue
+        room = route.input_context_limit - output_budget
+        if room <= 0:
+            continue
+        caps = [room]
+        if route.hard_input_ceiling:
+            caps.append(route.hard_input_ceiling)
+        if route.provider == "gemini" and route.quota.tpm:
+            caps.append(route.quota.tpm)
+        cap = min(caps)
+        best = cap if best is None else max(best, cap)
+    return best
+
+
+def moment_packet_counted_fits(
+    messages: list[dict[str, Any]],
+    models: tuple[str, ...] | list[str],
+    output_budget: int | None = None,
+) -> bool:
+    """Whether an estimate-oversize packet actually fits a main route by tokenizer count.
+
+    The fit-smallest oversize hold compares the chars/4 estimate against ratio-derived
+    static caps; dense transcripts overstate by ~20%, which would hold packets the
+    tokenizer-first backend admits (verified live against the lane's own tokenizers).
+    A counted fit on any main model -- messages plus the extraction contract, mirroring
+    the dispatch payload -- reprieves the packet to normal admission; the Worker still
+    refuses what truly does not fit. ``False`` when nothing is countable, leaving the
+    hold in place.
+    """
+    if output_budget is None:
+        output_budget = MOMENTS_OUTPUT_TOKEN_BUDGET
+    contract = ensure_moment_contract()
+    counted = counted_moment_inputs(
+        messages,
+        tuple(models),
+        structured_output={"name": contract.__name__, "schema": contract.model_json_schema()},
+    )
+    for name, value in counted.items():
+        cap = _moment_model_counted_cap(name, output_budget)
+        if cap is not None and value <= cap:
+            return True
+    return False
 
 
 def moments_pack_tiers(backend: Any, models: tuple[str, ...] | list[str]) -> tuple[Any, ...]:
@@ -271,11 +333,17 @@ def moments_pack_tiers(backend: Any, models: tuple[str, ...] | list[str]) -> tup
 
 
 def moment_recipe_models(input_tokens: int) -> tuple[str, ...]:
-    """Keep the historical large-packet identity when a retired route is removed."""
-    primary, _ = select_moment_models(input_tokens)
-    if input_tokens > MOMENT_SIZE_THRESHOLD_TOKENS:
-        return (*primary, "moonshotai/kimi-k3")
-    return primary
+    """Recipe identity for a moments packet: input-derived, never catalog-derived.
+
+    The static size-threshold selection doubles as the recipe even when fit-smallest
+    dispatch is enabled, keeping the historical large-packet identity when a retired
+    route is removed. Fitted mains are cap-derived, so baking them into the recipe
+    would let a catalog cap decrease strand a completed result behind the oversize
+    hold under a new hash. Dispatch policy still comes from ``select_moment_models``.
+    """
+    if input_tokens <= MOMENT_SIZE_THRESHOLD_TOKENS:
+        return MOMENT_SHORT_PRIMARY_MODELS
+    return (*MOMENT_LARGE_PRIMARY_MODELS, "moonshotai/kimi-k3")
 
 
 # Backward-compatible aliases
@@ -796,6 +864,7 @@ __all__ = [
     "moment_backup_models",
     "split_moments_request",
     "counted_moment_inputs",
+    "moment_packet_counted_fits",
     "moments_pack_tiers",
     "transcript_region",
 ]

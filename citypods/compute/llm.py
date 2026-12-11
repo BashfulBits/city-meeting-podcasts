@@ -4345,19 +4345,34 @@ def _static_input_cap_counted(route: LLMRoute, counted_input: int, output_budget
     return True
 
 
-def _counted_inputs_by_model(messages: Any, models: Sequence[str]) -> dict[str, int]:
+def _counted_inputs_by_model(
+    messages: Any,
+    models: Sequence[str],
+    *,
+    structured_output: Any = None,
+    tools: Any = None,
+) -> dict[str, int]:
     """Tokenizer-first input sizes per model, or ``{}`` when uncountable.
 
     Uses each model's own tokenizer when configured; models without a configured tokenizer
     are left out and callers fall back to the chars/4 estimate times the route ratio.
-    Never raises: counting is advisory.
+    ``structured_output``/``tools`` count the complete dispatch payload: a registered
+    contract name resolves to its payload, anything else counts as supplied. Never raises:
+    counting is advisory.
     """
     if not messages or not models:
         return {}
     try:
+        if isinstance(structured_output, str) and structured_output:
+            try:
+                structured_output = contract_payload(structured_output)
+            except Exception:  # noqa: BLE001 -- unknown contract; count the name itself
+                pass
         counted = counts_by_model(
             list(dict.fromkeys(models)),
             list(messages),  # type: ignore[arg-type]
+            structured_output if isinstance(structured_output, Mapping) else None,
+            tools,
         )
         return {m: c for m, c in counted.items() if isinstance(c, int) and c >= 0}
     except Exception:  # noqa: BLE001 -- counting must never block reporting
@@ -4436,7 +4451,23 @@ def _report_unadmissible_block(
     }
     caps: dict[str | None, int | None] = {}
     fitting: list[str | None] = []
-    counted_inputs = _counted_inputs_by_model(messages, models)
+    context_counted = context.get("counted_inputs")
+    if isinstance(context_counted, Mapping) and context_counted:
+        # The recovery context counted the complete dispatch payload (messages plus the
+        # structured contract and tools) at admission time; reuse it so the static-fit
+        # verdict describes the same request the Worker refused.
+        counted_inputs = {
+            str(model): int(value)
+            for model, value in context_counted.items()
+            if isinstance(value, int) and value >= 0
+        }
+    else:
+        counted_inputs = _counted_inputs_by_model(
+            messages,
+            models,
+            structured_output=job.inputs.get("structured_output"),
+            tools=job.inputs.get("tools"),
+        )
     counted_models = set(counted_inputs)
     for route in routes:
         cap = _static_input_cap(route, output_budget)

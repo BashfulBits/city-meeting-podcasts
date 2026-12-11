@@ -202,3 +202,75 @@ def test_recovery_context_is_tokenizer_first_with_ratio_fallback():
     )
     assert estimated["input_basis"] == "estimated"
     assert estimated["route_generations"] == {}
+
+
+def test_reporter_reuses_recovery_context_counts(tmp_path, monkeypatch):
+    path = tmp_path / "events.jsonl"
+    monkeypatch.setenv("CITYPODS_OVERSIZE_REPORT", str(path))
+    [model] = [next(iter(ROUTE_CANDIDATES))]
+    job = InferenceJob(task="judge", recipe_hash="r-counted", inputs={})
+    _report_unadmissible_block(
+        job,
+        {"terminal_reason": "unadmissible"},
+        {
+            "input_estimate": 10**9,
+            "output_budget": 7,
+            "models": [model],
+            "counted_inputs": {model: 10},
+        },
+    )
+    [event] = [json.loads(line) for line in path.read_text().splitlines()]
+    assert event["counted_input_tokens"] == {model: 10}
+    assert event["input_tokens_basis"] == "counted"
+
+
+def test_reporter_counts_the_complete_dispatch_payload(tmp_path, monkeypatch):
+    from citypods.compute import llm as llm_mod
+
+    path = tmp_path / "events.jsonl"
+    monkeypatch.setenv("CITYPODS_OVERSIZE_REPORT", str(path))
+    [model] = [next(iter(ROUTE_CANDIDATES))]
+    seen = {}
+
+    def fake_counts(models, messages, structured_output=None, tools=None):
+        seen["structured_output"] = structured_output
+        seen["tools"] = tools
+        return {}
+
+    monkeypatch.setattr(llm_mod, "counts_by_model", fake_counts)
+    job = InferenceJob(
+        task="judge",
+        recipe_hash="r-payload",
+        inputs={
+            "messages": [{"role": "user", "content": "x" * 40}],
+            "structured_output": {"name": "m", "schema": {"type": "object"}},
+            "tools": [{"type": "function"}],
+            "llm_policy": LLMRequestPolicy(allowed_models=(model,)),
+        },
+    )
+    _report_unadmissible_block(job, {"terminal_reason": "unadmissible"})
+    assert seen["structured_output"] == {"name": "m", "schema": {"type": "object"}}
+    assert seen["tools"] == [{"type": "function"}]
+    [event] = [json.loads(line) for line in path.read_text().splitlines()]
+    assert event["input_tokens_basis"] == "estimated"
+
+
+def test_reporter_resolves_a_contract_name_when_counting(monkeypatch):
+    from citypods import moments
+    from citypods.compute import llm as llm_mod
+
+    moments.ensure_moment_contract()
+    seen = {}
+
+    def fake_counts(models, messages, structured_output=None, tools=None):
+        seen["structured_output"] = structured_output
+        return {}
+
+    monkeypatch.setattr(llm_mod, "counts_by_model", fake_counts)
+    llm_mod._counted_inputs_by_model(
+        [{"role": "user", "content": "x"}],
+        ["zai/glm-5.3-flash"],
+        structured_output="moment-extraction",
+    )
+    assert seen["structured_output"]["name"] == "Response"
+    assert "summary_points" in seen["structured_output"]["schema"]["properties"]

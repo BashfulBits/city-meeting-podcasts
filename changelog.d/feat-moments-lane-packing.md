@@ -14,3 +14,14 @@
   route is ordinary dispatch, not a failure.
 - **No-reopen oversize trackers.** An open tracker suppresses duplicates, and new
   events after closure file a dated follow-up tracker instead of reopening.
+- **Review findings (CodeRabbit CLI, 2026-12-11).** The oversize report now reuses
+  the recovery context's admission-time tokenizer counts (messages plus the
+  structured contract and tools) instead of recounting messages alone, so
+  `fitting_routes`/`static_fit` describe the request the Worker actually refused.
+  Moments recipe identity is input-derived, never catalog-derived: fit-smallest
+  selection still drives dispatch, but a catalog cap decrease can no longer strand
+  a completed result behind the oversize hold under a new hash. And the
+  fit-smallest hold no longer defers packets the tokenizer-first backend would
+  admit -- a counted fit on any main route (messages plus the extraction
+  contract, mirroring the dispatch payload) reprieves the packet to normal
+  admission; the Worker still refuses what truly does not fit.
