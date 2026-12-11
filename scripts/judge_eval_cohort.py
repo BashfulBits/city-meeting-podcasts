@@ -83,14 +83,24 @@ def without_quote_times(payload: Mapping[str, Any]) -> Mapping[str, Any]:
 
 
 def window_variant(row: Mapping[str, Any], texts: Any) -> dict[str, Any] | None:
-    """``row``'s question on the old chapter-start window (None when it cannot be built)."""
+    """``row``'s question on the old chapter-start window.
+
+    None when it cannot be built, or when ``texts`` no longer rebuilds the cohort's own passage (a
+    changed tag definition, chapter or transcript would then be measured along with the window)."""
     from citypods.judging.tag_task import _evidence
     from citypods.tags import _contains_text
 
     old_row = {**row, "payload": without_quote_times(row["payload"])}
+    current = _evidence(_subject(row), row["tier"], texts)
     evidence = _evidence(_subject(old_row), row["tier"], texts, quoted_start=False)
-    if evidence is None:
+    if evidence is None or current is None or current.text != row["evidence"]:
         return None
+
+    def quoted(text: str) -> bool:
+        # The header names the tag and chapter, which can themselves match a quote.
+        body = text.split("Transcript:\n", 1)[-1]
+        return any(_contains_text(body, q) for q in quotes)
+
     quotes = [
         str(item["quote"])
         for item in row["payload"].get("evidence") or []
@@ -103,8 +113,8 @@ def window_variant(row: Mapping[str, Any], texts: Any) -> dict[str, Any] | None:
         "evidence_digest": evidence.digest,
         # Identical text is not asked again: the answer is the cohort's own.
         "same_text": evidence.text == row["evidence"],
-        "quote_in_window": any(_contains_text(evidence.text, q) for q in quotes),
-        "quote_in_cohort_window": any(_contains_text(row["evidence"], q) for q in quotes),
+        "quote_in_window": quoted(evidence.text),
+        "quote_in_cohort_window": quoted(row["evidence"]),
     }
 
 
