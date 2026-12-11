@@ -8,6 +8,9 @@ source:
   body: Joint Education Task Force
   body_any:
     - "Joint Education Taskforce"
+  body_includes:
+    - provider_guid: "203305"
+      body: "Education Task Force"
 lifecycle:
   status: retired
   reason: latest observed meeting was 2016-11-10 (3681 days ago)

@@ -83,6 +83,18 @@ source:
       body: "Mayor Grow South Meeting"
     - provider_guid: "205496"
       body: "Grow Grow South Townview 2-11-14"
+    - provider_guid: "203306"
+      body: "Mayor's Poverty Task Force"
+    - provider_guid: "201671"
+      body: "Mayor’s Task Force on Poverty"
+    - provider_guid: "205517"
+      body: "Mayor’s Task Force on Poverty"
+    - provider_guid: "230652"
+      body: "Juanita J. Craft Civil Rights House Ribbon Cutting"
+    - provider_guid: "205585"
+      body: "Mayor's Distinguished Awards News Conference"
+    - provider_guid: "205582"
+      body: "Back To School Fair Press Conference"
 lifecycle:
   status: dormant
   reason: "latest observed meeting was 471 days ago; intermittent public informational meetings"
