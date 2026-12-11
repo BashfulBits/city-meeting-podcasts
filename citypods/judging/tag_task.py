@@ -86,11 +86,20 @@ def _window(segments, start: float, end: float, cap: int) -> str:
     return _words(text, cap)
 
 
-def _first_time(candidate: Mapping[str, Any]) -> float | None:
+def _first_time(candidate: Mapping[str, Any], *, quoted_start: bool = True) -> float | None:
+    """When the tag's first timed evidence was said.
+
+    Rule evidence stamps ``t``; LLM evidence stamps the quote's ``start``. ``quoted_start=False``
+    reads ``t`` only, which rebuilds evidence for answers asked before ``start`` was read."""
+    keys = ("t", "start") if quoted_start else ("t",)
     for item in candidate.get("evidence") or []:
-        if isinstance(item, Mapping) and item.get("t") is not None:
+        if not isinstance(item, Mapping):
+            continue
+        for key in keys:
+            if item.get(key) is None:
+                continue
             try:
-                return float(item["t"])
+                return float(item[key])
             except (TypeError, ValueError):
                 continue
     return None
@@ -119,7 +128,7 @@ def _evidence(
             return None
         body = _words(" … ".join(spans), T0_WORD_CAP)
     elif tier == "T1":
-        center = _first_time(candidate)
+        center = _first_time(candidate, quoted_start=not legacy)
         if center is None and chapter:
             center = chapter[2]
         if center is None or not texts.segments:
@@ -137,7 +146,7 @@ def _evidence(
             end = chapter[3] if chapter[3] is not None else float("inf")
             body = _window(texts.segments, chapter[2], end, T2_WORD_CAP)
         elif chapter:
-            center = _first_time(candidate)
+            center = _first_time(candidate, quoted_start=not legacy)
             if center is None:
                 center = chapter[2]
             end = chapter[3] if chapter[3] is not None else float("inf")
@@ -153,7 +162,7 @@ def _evidence(
             context = _window(texts.segments, chapter[2], end, T2_WORD_CAP - len(focus.split()))
             body = f"{focus} {context}".strip()
         else:
-            center = _first_time(candidate)
+            center = _first_time(candidate, quoted_start=not legacy)
             if center is None:
                 return None
             # About 1,800 words around the first evidence time (roughly 12 minutes of speech).

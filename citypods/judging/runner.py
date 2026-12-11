@@ -357,7 +357,7 @@ def _choose_text(spec: TaskSpec, group: Sequence[Subject], options) -> str | Non
 def _tag_evidence_for_quote(subject, item, texts, evidence):
     if (
         subject.task == "tag"
-        and item.tier == "T2"
+        and item.tier in ("T1", "T2")
         and (evidence is None or evidence.digest != item.evidence.digest)
     ):
         from citypods.judging.tag_task import _evidence as tag_evidence
