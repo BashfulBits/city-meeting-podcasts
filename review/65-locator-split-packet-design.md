@@ -480,3 +480,12 @@ probe labels both 200s `request_defect/http-4xx` (it classifies on
 status without the usable-choices check); the direct usable check
 above is the health verdict. Live dev arms proceed on v4 (Orca) +
 MiniMax; Kimi K3.1 Pro joins only after a successful ping.
+Follow-up 2026-12-11: `beatapi_minimax_m3_1_flash_free` also Pinged
+404 model-not-available-to-key (BeatAPI minimax leg dead too). It
+lives in the compiled catalog under model key
+`minimax/minimax-m3.1-flash` (BeatAPI vendor prefix) while the lane
+pools `minimaxai/minimax-m3.1-flash`, so the lane selector never
+matches it even were it alive -- no lane change warranted. NVIDIA
+`GET /v1/models` (33 models) lists exactly one Kimi:
+`moonshotai/kimi-k3.1-pro` (plus `minimaxai/minimax-m3.1-flash` and
+the nemotron-3 family; no DeepSeek, no other Kimi).

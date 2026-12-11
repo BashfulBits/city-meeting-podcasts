@@ -24,3 +24,6 @@
   Orca still serves the pool), MiniMax 200 with choices (healthy),
   Kimi K3.1 Pro ReadTimeout at 30 s and 120 s (recheck needed).
   R dev proceeds on v4 (Orca) + MiniMax; Kimi joins after a good ping.
+- Follow-up: BeatAPI minimax leg also 404s (and keys as
+  `minimax/...`, not the lane's `minimaxai/...`, so the lane never
+  matches it). NVIDIA lists exactly one Kimi (`kimi-k3.1-pro`).
