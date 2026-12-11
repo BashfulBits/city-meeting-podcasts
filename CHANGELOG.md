@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Evaluation of the old LLM-tag window.** `judge_eval_cohort.py freeze` also asks each LLM tag
+  question on the chapter-start passage production sent before, kept apart in `variants.json` and
+  `chapter_start_answers`, so it can be scored against the same human labels (#2995).
+
 - **Chapter titles: whole agenda items (GH#2859, review/62 §14.31).** A chapter's agenda window
   now stops at the next agenda line any chapter of the meeting points at (meetings take items out
   of order), is no longer cut at 12 lines or 1,500 characters (12,000 as a safety bound), and
