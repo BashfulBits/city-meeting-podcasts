@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **LLM dispatch row-efficiency lab.** `evals/llm-dispatch-row-efficiency/` rebuilds the 2026-10-29
+  prototype and its unshipped designs, and runs them on synthetic data.
+
 - **Dallas BIA feed (#3208).** Added distinct
   `dallas-tx-building-inspection-advisory-examining-appeals-board` feed for the
   4 observed Building Inspection Advisory recordings (GUIDs 378667, 281329,
