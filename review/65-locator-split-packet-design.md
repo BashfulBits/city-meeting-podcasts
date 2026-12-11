@@ -1,10 +1,8 @@
 # 65 — Split scheme for chapter-locator packets above the largest route's input capacity
 
-Status: **will not implement for now (2026-11-30).** The design and the default-off code (PRs 1 to 4)
-stay merged as history. The live evaluation ran 2026-11-30 and failed the section 8 pass bar (see
-"Outcome" below); splitting is not enabled and no rollout is planned. No meeting has exceeded the
-1M-token context of MiniMax or Nemotron Ultra, so the capability is not required today. Reopen if a
-packet is held as deferred for being over the route-derived cap. Issue: [GH#2651](https://github.com/BashfulBits/city-meeting-podcasts/issues/2651).
+Status: **reopened for iteration (2026-12-11).** Prior status (2026-11-30, will not
+implement) and the default-off code (PRs 1 to 4) stay as history. New iteration plan is
+section 13; no rollout until its pass bar passes.
 Parent: [review/58](58-llm-pipeline-throughput-balance.md) section 10 decision 2 (WP8/WP8a).
 Evidence base: `evals/chapter-locator/manual-review-v2/README.md`,
 `evals/chapter-locator/results/2026-09-27-chunking-development.json`, and the code read for this
@@ -370,3 +368,81 @@ Decision: do not enable splitting. The over-cap packets are rare (1 to 7 of 716 
 ceiling re-probe) and none has exceeded the 1M context of MiniMax or Nemotron Ultra. Keep the code
 default-off and the evidence. To revisit: reopen GH#2651 and rerun with more meetings and a stricter
 output-schema prompt for the part calls.
+
+## 13. Iteration plan (2026-12-11, maintainer-directed)
+
+Model: `deepseek/deepseek-v4.1-flash` (pooled BeatAPI + Orca legs; assumed 1M
+class window like V4 Flash per maintainer, to be verified at runtime from the
+compiled catalog; BeatAPI legs declare 128k and are backup only). Replaces
+MiniMax for this iteration on expected quality grounds; context parity is an
+assumption to verify, not a finding.
+
+Cohorts: dev on `manual-review-v2` (v2, human gold, 39 meetings / 381 cases;
+12-meeting long slice for sizing stress); test on `dataset-v3` development
+split ready packets (13 with generated agendas, 8 common-input). If the test is
+unsatisfactory, one more iteration may tune on v3-dev and confirm on v3-test
+(16 ready packets); v3-test is not to be used for tuning before that decision.
+Holdout-v1 stays untouched.
+
+Target size: largest rejected job observed is the WP8a 709,545-estimate packet
+(HTTP 400; about 1.0 to 1.13M provider tokens at observed ratios). Doubled
+target is 1,419,090 estimate tokens (about 2,256,353 provider tokens at the
+MiniMax worst ratio 1.59). Largest applicable route window is 1,048,576
+(MiniMax M3.1 / Nemotron Ultra class). Ratio is 1,048,576 / 2,256,353 = 0.465
+(about 46%). Each test meeting's allowable job context for this iteration is
+its estimate times 0.465 (for example 191,294 becomes about 88,900; 124,134
+becomes about 57,700). The factor is arbitrary by design: it forces every test
+meeting under a doubled-worst-case budget. Recompute from the compiled catalog
+at run time; if the verified deepseek-v4.1 window differs, record it here and
+rescale.
+
+Failed-job content audit first: before tuning windows, audit every failed job
+for content composition (share of transcript filler versus agenda-necessary
+units, repeated boilerplate, procedural sections, and any content that hurts
+accuracy). Sources: the WP8a 709,545 rejection, held over-cap packets (largest
+862,960), the 2026-11-30 invalid parts, and overflow-candidate failures
+(HY3 12 input-too-large, Ultra timeouts/empties, Gemini-preview schema
+failures). Finding that large jobs carry much unnecessary or
+accuracy-harming content would favor reduction over faithful splitting.
+
+Arm order: try the reduced-context split (arm R) first, informed by that
+audit (deterministic boilerplate/filler reduction inside each window, then
+time-window split per sections 3 to 5 at the R budget above). Only if R fails
+its bar, fall back to full-fidelity S2/S3 at the same budget. Live calls need
+maintainer approval and quota; offline budget/audit tooling first.
+
+### 13.1 R dry-run: routes verified, audit done, reduction code built (2026-12-11)
+
+Route verification (compiled catalog, `scripts/locator_r_budget.py --pooled-cap`):
+the v4.1 pooled max is **111,616 estimate tokens** via `beatapi_deepseek_v4_1_flash_free`
+(128k window less 16,384 output reserve, ratio default 1.0). The pool has no OrcaRouter
+leg (NVIDIA retired its v4.1 leg, HTTP 410), so the max of the pooled v4.1 routes is
+the BeatAPI 128k, not a 1M window: the 1M assumption in section 13 does not hold for
+v4.1, and the v4.1 R budget targets 111,616. The v4 pooled max is 980,000 via
+`orcarouter_deepseek_v4_flash_free`, but that leg is unvalidated for locator packets
+(v4-flash too-large observed from 81,301; OrcaRouter's unpublished per-request prompt
+cap rejected HY3 12/12), so the v4 arm measures admission as well as quality. MiniMax
+recomputes to 650,738, matching `locator_overflow_max_input_tokens()`.
+
+Content audit (repo-visible evidence; full transcripts need the maintainer state
+tree/CDN): transcript units dominate (~95%+ of packet tokens); `locator_cues`
+duplicates title plus evidence verbatim; ASR unit text carries whitespace noise,
+filler repetition and hesitations; procedural units (pledge, roll call, recess,
+adjourn, minutes approval) never hold substantive starts. Call-to-order and quorum
+language is deliberately not removable (gold includes those chapters), and the first
+600 s of every meeting is always kept.
+
+Reduction code (default-off pure functions in `citypods/chapter_locator_split.py`,
+tested in `tests/test_chapter_locator_split.py`): structural level (compact text, drop
+cues, no content lost), boilerplate level (drop low-signal units outside the opening
+window), stride level (evenly stride survivors to any keep fraction; deterministic,
+global ids kept, so a reduced answer validates against its own reduced unit list).
+Production derives the removal fraction from a fixed max with `removal_for_fixed_max`
+(1 minus max over full, 0 when it fits).
+
+Budget sweep (`--levels 1.0,0.75,0.5 --fixed-max 111616 --fixed-max 650738` on the
+holdout-v1 packet index): at the v4.1 fixed max only 4 of 21 meetings need any removal
+(41.7%, 37.1%, 10.1%, 1.1%), confirming that one fixed target would exercise removal
+on only a few meetings -- hence the per-meeting multi-level sweep to find the recall
+crossover. No live calls made; no transcripts fetched. Live dev run (v4.1 plus v4.0 on
+v2 dev, then v3-dev test) still needs maintainer approval and quota.

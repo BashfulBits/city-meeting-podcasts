@@ -15,12 +15,18 @@ from citypods.chapter_locator_split import (
     SCORED_CEILING,
     SplitWindow,
     agenda_overhead_tokens,
+    build_reduced_messages,
     build_split_part_messages,
+    compact_unit_text,
+    is_low_signal_unit,
     locator_split_enabled,
     merge_part_anchors,
     merged_response_json,
     part_budget,
     plan_split_windows,
+    reduce_locator_agenda,
+    reduce_locator_units,
+    removal_for_fixed_max,
     split_recipe_part,
     unit_token_cost,
 )
@@ -347,3 +353,127 @@ def test_uneven_density_fits_by_actual_window_cost():
     assert len(windows) >= 3
     for w in windows:
         assert sum(costs[w.first : w.last]) <= capacity
+
+
+def test_r_compact_unit_text_collapses_asr_noise():
+    assert compact_unit_text("  HELLO,\n   WORLD.  \n  UM,  AH. ") == "HELLO, WORLD. UM, AH."
+
+
+def test_r_boilerplate_matches_procedure_not_substance():
+    assert is_low_signal_unit("WE PLEDGE ALLEGIANCE TO THE FLAG.")
+    assert is_low_signal_unit("WE WILL NOW TAKE ROLL CALL FOR THE RECORD.")
+    assert is_low_signal_unit("WE ARE IN RECESS FOR TEN MINUTES.")
+    assert is_low_signal_unit("I MOVE TO APPROVE THE MINUTES OF MAY 15.")
+    assert is_low_signal_unit("I MOVE WE ADJOURN THE MEETING.")
+    assert is_low_signal_unit("UM.")
+    assert not is_low_signal_unit("CALL TO ORDER, WE HAVE A QUORUM PRESENT TODAY.")
+    assert not is_low_signal_unit(
+        "THE MOBILITY BOND BRIEFING COVERS THE 2012 TO 2020 PROGRAM STATUS."
+    )
+
+
+def test_r_reduce_agenda_drops_only_cues():
+    items = [
+        LocatorAgendaItem(
+            index=0,
+            title="Call to Order",
+            evidence_text="CALL TO ORDER line",
+            locator_cues=("Call to Order", "CALL TO ORDER line"),
+            display_ref="1.",
+        )
+    ]
+    reduced = reduce_locator_agenda(items)
+    assert reduced[0].locator_cues == ()
+    assert reduced[0].title == "Call to Order"
+    assert reduced[0].evidence_text == "CALL TO ORDER line"
+    assert reduced[0].display_ref == "1."
+
+
+def r_units() -> list[LocatorUnit]:
+    texts = [
+        "CALL TO ORDER, WE HAVE A QUORUM PRESENT TODAY.",
+        "UM.",
+        "WE PLEDGE ALLEGIANCE TO THE FLAG OF OUR CITY.",
+        "THE MOBILITY BOND BRIEFING COVERS THE 2012 TO 2020 PROGRAM STATUS.",
+        "WE ARE IN RECESS FOR TEN MINUTES NOW.",
+        "THE BRIEFING CONTINUES WITH PROJECT TIMELINES AND COST ESTIMATES.",
+    ]
+    # 700 s apart so only the first unit sits inside the 600 s opening window.
+    return [LocatorUnit(f"u{i + 1:05d}", i * 700.0, i * 700.0 + 5, t) for i, t in enumerate(texts)]
+
+
+def test_r_reduce_keeps_opening_drops_low_signal():
+    units = r_units()
+    kept = reduce_locator_units(units, keep_fraction=1.0, keep_opening_s=600.0)
+    assert [u.id for u in kept] == ["u00001", "u00004", "u00006"]
+
+
+def test_r_reduce_opening_wins_when_it_exceeds_budget():
+    units = r_units()
+    kept = reduce_locator_units(units, keep_fraction=0.1, keep_opening_s=600.0)
+    assert [u.id for u in kept] == ["u00001"]
+
+
+def test_r_reduce_stride_is_deterministic_and_ordered():
+    units = make_units(20)
+    first = reduce_locator_units(
+        units, keep_fraction=0.5, drop_low_signal=False, keep_opening_s=0.0
+    )
+    second = reduce_locator_units(
+        units, keep_fraction=0.5, drop_low_signal=False, keep_opening_s=0.0
+    )
+    assert [u.id for u in first] == [u.id for u in second]
+    assert [u.id for u in first] == sorted(u.id for u in first)
+    assert len(first) == 10 and first[0].id == "u00001"
+
+
+def test_r_reduce_rejects_bad_fraction_and_empty():
+    with pytest.raises(ValueError, match="keep_fraction"):
+        reduce_locator_units(make_units(5), keep_fraction=0.0)
+    with pytest.raises(ValueError, match="empty"):
+        reduce_locator_units([], keep_fraction=0.5)
+
+
+def test_r_removal_for_fixed_max():
+    assert removal_for_fixed_max(100_000, 200_000) == 0.0
+    assert removal_for_fixed_max(100_000, 100_000) == 0.0
+    assert removal_for_fixed_max(200_000, 100_000) == pytest.approx(0.5)
+    with pytest.raises(ValueError, match="positive"):
+        removal_for_fixed_max(0, 100_000)
+
+
+def test_r_reduced_messages_validate_against_reduced_units():
+    units = r_units()
+    agenda = [
+        LocatorAgendaItem(
+            index=0,
+            title="Bond briefing",
+            evidence_text="bond program status",
+            locator_cues=("Bond briefing", "bond program status"),
+        )
+    ]
+    system, user = build_reduced_messages(agenda, units, keep_fraction=1.0)
+    payload = json.loads(user["content"])
+    assert payload["agenda_items"][0]["locator_cues"] == []
+    ids = [u["id"] for u in payload["transcript_units"]]
+    assert ids == ["u00001", "u00004", "u00006"]
+    assert "pledge" not in user["content"].lower()
+    assert system["content"]
+    reduced = reduce_locator_units(units, keep_fraction=1.0)
+    body = json.dumps(
+        {
+            "anchors": [
+                {
+                    "agenda_item_index": 0,
+                    "unit_id": reduced[1].id,
+                    "transition_quote": "quote text",
+                    "confidence": 0.9,
+                    "rationale": "r",
+                }
+            ]
+        }
+    )
+    anchors = cl.validate_locator_response_partial(body, agenda_item_count=1, units=reduced)
+    assert [a.unit.id for a in anchors.anchors] == [reduced[1].id]
+    with pytest.raises(ValueError, match="unknown locator unit"):
+        cl.validate_locator_response_partial(body, agenda_item_count=1, units=units[:1])

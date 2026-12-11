@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -444,6 +445,148 @@ def merged_response_json(anchors: Sequence[LocatorAnchor]) -> str:
     return json.dumps({"anchors": rows}, ensure_ascii=False)
 
 
+# ---------------------------------------------------------------------------
+# R: reduced-context arm (review/65 section 13).
+#
+# Where the S arms cut a packet into several full-fidelity windows, the R arm
+# sends ONE request with less context per meeting. Pure functions only, same
+# default-off status as the split code above; no stage reads them yet.
+#
+# Content audit (manual-review-v2 excerpts + packet structure) found the
+# transcript units dominate every failed packet (~95%+ of tokens); the agenda
+# block is small but ``locator_cues`` duplicates the title and evidence text
+# verbatim. ASR unit text carries whitespace noise, filler repetition
+# ("EVERY, EVERY"), and hesitations ("UH, A"). Procedural units (pledge,
+# roll call, recess, adjourn, minutes approval) never hold substantive
+# starts; "call to order" / quorum language is deliberately NOT in that set
+# because gold chapters include them, and the opening window is always kept.
+#
+# Removal levels (tunable per meeting; production derives the fraction from
+# a fixed max context via :func:`removal_for_fixed_max`):
+# R-structural -- compact text, drop ``locator_cues`` (no content lost);
+# R-boilerplate -- also drop low-signal units outside the opening window;
+# R-stride -- evenly stride the survivors to the keep fraction (crossover
+# sweep at several keep fractions per meeting, e.g. 1.0 / 0.75 / 0.5).
+# ---------------------------------------------------------------------------
+
+# Planning assumption for the structural level's saving (cues + whitespace);
+# the live run measures the real figure per packet with ``estimate_tokens``.
+R_STRUCTURAL_SAVING_FRACTION = 0.08
+# The meeting opening is always kept whole: call-to-order and quorum
+# announcements live here and gold chapters include them.
+R_KEEP_OPENING_S = 600.0
+# Compacted units shorter than this are filler ("UM.", "EXACTLY.") and
+# dropped outside the opening window at the boilerplate level and above.
+R_FILLER_MIN_CHARS = 20
+
+_BOILERPLATE_RE = re.compile(
+    r"(?i)\b(pledge\s+allegiance|roll\s*call|recess|adjourn|"
+    r"approv\w+[^.]{0,40}minutes)\b"
+)
+
+
+def compact_unit_text(text: str) -> str:
+    """Collapse ASR whitespace noise (newlines, runs of spaces) to single spaces."""
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def is_low_signal_unit(text: str, *, filler_min_chars: int = R_FILLER_MIN_CHARS) -> bool:
+    """Whether a unit is procedural boilerplate or filler (never a substantive start)."""
+    compacted = compact_unit_text(text)
+    if len(compacted) < filler_min_chars:
+        return True
+    return _BOILERPLATE_RE.search(compacted) is not None
+
+
+def reduce_locator_agenda(
+    agenda_items: Sequence[LocatorAgendaItem],
+) -> list[LocatorAgendaItem]:
+    """Drop ``locator_cues``: they duplicate title/evidence/display_ref verbatim."""
+    return [
+        LocatorAgendaItem(
+            index=item.index,
+            title=item.title,
+            evidence_text=item.evidence_text,
+            display_ref=item.display_ref,
+        )
+        for item in agenda_items
+    ]
+
+
+def reduce_locator_units(
+    units: Sequence[LocatorUnit],
+    *,
+    keep_fraction: float = 1.0,
+    drop_low_signal: bool = True,
+    keep_opening_s: float = R_KEEP_OPENING_S,
+    filler_min_chars: int = R_FILLER_MIN_CHARS,
+) -> list[LocatorUnit]:
+    """Keep the opening window whole, drop low-signal units, stride the rest.
+
+    Unit ids stay global (the same objects, fewer of them), so a reduced
+    answer still validates against the reduced list and merges like a part.
+    Deterministic: same inputs always keep the same units, in order.
+    """
+    if not 0.0 < keep_fraction <= 1.0:
+        raise ValueError("keep_fraction must be in (0, 1]")
+    if not units:
+        raise ValueError("cannot reduce an empty unit list")
+    opening_end = units[0].start + keep_opening_s
+    opening = [u for u in units if u.start < opening_end]
+    rest = [u for u in units if u.start >= opening_end]
+    if drop_low_signal:
+        kept_rest = []
+        for unit in rest:
+            if not is_low_signal_unit(unit.text, filler_min_chars=filler_min_chars):
+                kept_rest.append(unit)
+        rest = kept_rest
+    survivors = opening + rest
+    want = max(1, int(round(len(units) * keep_fraction)))
+    if len(survivors) <= want:
+        return survivors
+    if len(opening) >= want:
+        return opening[:want]
+    need = want - len(opening)
+    picked = [rest[int(i * len(rest) / need)] for i in range(need)]
+    return opening + picked
+
+
+def compact_locator_units(units: Sequence[LocatorUnit]) -> list[LocatorUnit]:
+    """Collapse whitespace noise in unit text, keeping ids and times."""
+    return [LocatorUnit(u.id, u.start, u.end, compact_unit_text(u.text)) for u in units]
+
+
+def removal_for_fixed_max(full_estimate_tokens: int, max_tokens: int) -> float:
+    """Fraction of context to remove so ``full`` fits ``max`` (0 when it fits)."""
+    if full_estimate_tokens <= 0:
+        raise ValueError("full_estimate_tokens must be positive")
+    if full_estimate_tokens <= max_tokens:
+        return 0.0
+    return 1.0 - max_tokens / full_estimate_tokens
+
+
+def build_reduced_messages(
+    agenda_items: Sequence[LocatorAgendaItem],
+    units: Sequence[LocatorUnit],
+    *,
+    keep_fraction: float = 1.0,
+    drop_low_signal: bool = True,
+    keep_opening_s: float = R_KEEP_OPENING_S,
+    unit_annotations: Mapping[str, Mapping[str, Any]] | None = None,
+) -> tuple[dict[str, str], ...]:
+    """Baseline locator messages with R reduction applied (same schema, less context)."""
+    reduced_agenda = reduce_locator_agenda(agenda_items)
+    reduced_units = compact_locator_units(
+        reduce_locator_units(
+            units,
+            keep_fraction=keep_fraction,
+            drop_low_signal=drop_low_signal,
+            keep_opening_s=keep_opening_s,
+        )
+    )
+    return _locator_messages(reduced_agenda, reduced_units, unit_annotations=unit_annotations)
+
+
 __all__ = [
     "LOCATOR_SPLIT_ENV",
     "LOCATOR_SPLIT_SCHEME",
@@ -454,14 +597,21 @@ __all__ = [
     "SplitMergeResult",
     "SplitWindow",
     "agenda_overhead_tokens",
+    "build_reduced_messages",
     "build_split_part_messages",
     "build_split_part_request",
+    "compact_locator_units",
+    "compact_unit_text",
+    "is_low_signal_unit",
     "locator_split_enabled",
     "merge_part_anchors",
     "merged_response_json",
     "part_budget",
     "plan_fixed_windows",
     "plan_split_windows",
+    "reduce_locator_agenda",
+    "reduce_locator_units",
+    "removal_for_fixed_max",
     "split_part_note",
     "split_recipe_part",
     "unit_token_cost",
