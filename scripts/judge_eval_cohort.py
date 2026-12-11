@@ -8,6 +8,11 @@
 ignoring the family-independence rules that route production work, and is safe to repeat. Nothing
 is written to the judging ledger: answers live in ``--dir`` (``results.json``), so calibration,
 display and adjudication never see them.
+
+``freeze`` also keeps ``variants.json``: each LLM tag question again, on the passage production sent
+before it read the quote's ``start`` (centred on the chapter's start). It measures how often that
+window changed the answer. The copies are not part of the cohort, so they are never labelled; their
+answers are ``results.json``'s ``chapter_start_answers``, scored against the same labels.
 """
 
 from __future__ import annotations
@@ -33,7 +38,8 @@ SIBLINGS = ("openrouter/nvidia/nemotron-3.5-super-vl:free", "qwen/qwen3.8-27b")
 QUESTIONS = {"tag": ("supported",), "moment": ("supported", "publishable")}
 PER_EPISODE = 6
 # Bucket copies of the two files, so a CI run can continue where the last one stopped.
-REMOTE = {name: f"judge-eval/{name}" for name in ("cohort.json", "results.json")}
+REMOTE = {name: f"judge-eval/{name}" for name in ("cohort.json", "results.json", "variants.json")}
+OLD_WINDOW = "chapter_start"
 
 
 def _rank(value: str) -> str:
@@ -60,6 +66,50 @@ def select(candidates: Sequence[Mapping[str, Any]], limit: int) -> list[Mapping[
                 break
         queues = [queue for queue in queues if queue]
     return chosen
+
+
+def without_quote_times(payload: Mapping[str, Any]) -> Mapping[str, Any]:
+    """``payload`` as production read it before ``start``: no time on LLM evidence. Early cohort
+    rows carry a ``t`` this script copied from ``start``, so that is dropped too."""
+    return {
+        **payload,
+        "evidence": [
+            {k: v for k, v in item.items() if k != "t"}
+            if isinstance(item, Mapping) and "start" in item
+            else item
+            for item in payload.get("evidence") or []
+        ],
+    }
+
+
+def window_variant(row: Mapping[str, Any], texts: Any) -> dict[str, Any] | None:
+    """``row``'s question on the old chapter-start window (None when it cannot be built)."""
+    from citypods.judging.tag_task import _evidence
+    from citypods.tags import _contains_text
+
+    old_row = {**row, "payload": without_quote_times(row["payload"])}
+    evidence = _evidence(_subject(old_row), row["tier"], texts, quoted_start=False)
+    if evidence is None:
+        return None
+    quotes = [
+        str(item["quote"])
+        for item in row["payload"].get("evidence") or []
+        if isinstance(item, Mapping) and item.get("where") == "transcript" and item.get("quote")
+    ]
+    return {
+        **old_row,
+        "variant": OLD_WINDOW,
+        "evidence": evidence.text,
+        "evidence_digest": evidence.digest,
+        # Identical text is not asked again: the answer is the cohort's own.
+        "same_text": evidence.text == row["evidence"],
+        "quote_in_window": any(_contains_text(evidence.text, q) for q in quotes),
+        "quote_in_cohort_window": any(_contains_text(row["evidence"], q) for q in quotes),
+    }
+
+
+def llm_tag_rows(cohort: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    return [row for row in cohort if row["task"] == "tag" and row["producer_model"]]
 
 
 def sync(directory: Path, *, upload: bool) -> None:
@@ -94,6 +144,7 @@ def freeze(args) -> int:
     cohort = json.loads(cohort_path.read_text()) if cohort_path.exists() else []
     known = {row["key"] for row in cohort}
     episodes: dict[str, Any] = {}
+    judged: dict[str, Any] = {}
     candidates: dict[str, list[dict]] = defaultdict(list)
     for path in sorted((args.state_dir / "sources").glob("*/episodes.json")):
         source = path.parent.name
@@ -103,6 +154,7 @@ def freeze(args) -> int:
             episode = record_to_episode(record)
             if not episode.transcript_key:
                 continue
+            judged[str(episode.uid or episode.guid)] = episode
             # Episodes the anchors worked on in the window: where LLM tags are sampled from.
             active = any(
                 r.get("judge_role") == "anchor" and str(r.get("judged_at")) >= args.since
@@ -140,6 +192,13 @@ def freeze(args) -> int:
     texts: dict[str, Any] = {}
     added: list[dict] = []
     session, metrics = make_session(), Counter()
+
+    def episode_texts(uid: str, episode: Any):
+        if uid not in texts:
+            raw = _read_judge_transcript_bytes(storage, episode.transcript_key, session, metrics)
+            texts[uid] = build_episode_texts(episode, raw, definitions)
+        return texts[uid]
+
     for pool, name, limit in (
         ("tag", "tag", args.tags),
         ("llm_tag", "tag", args.llm_tags),
@@ -152,15 +211,9 @@ def freeze(args) -> int:
             if kept >= limit:
                 break
             uid = row["episode_uid"]
-            if uid not in texts:
-                episode = episodes[uid][0]
-                raw = _read_judge_transcript_bytes(
-                    storage, episode.transcript_key, session, metrics
-                )
-                texts[uid] = build_episode_texts(episode, raw, definitions)
             question = spec.question(row["question_id"])
             subject = _subject(row)
-            evidence = spec.evidence(subject, spec.first_tier, texts[uid])
+            evidence = spec.evidence(subject, spec.first_tier, episode_texts(uid, episodes[uid][0]))
             if evidence is None or row["key"] in known:
                 continue
             known.add(row["key"])
@@ -178,6 +231,27 @@ def freeze(args) -> int:
             )
     args.dir.mkdir(parents=True, exist_ok=True)
     cohort_path.write_text(json.dumps(cohort + added, indent=1, default=str))
+    variants_path = args.dir / "variants.json"
+    variants = json.loads(variants_path.read_text()) if variants_path.exists() else []
+    have = {row["key"] for row in variants}
+    batch = datetime.now(UTC).isoformat(timespec="seconds")
+    skipped = 0
+    for row in llm_tag_rows(cohort + added):
+        if row["key"] in have:
+            continue
+        episode = judged.get(row["episode_uid"])
+        variant = episode and window_variant(row, episode_texts(row["episode_uid"], episode))
+        if not variant:
+            skipped += 1
+            continue
+        variants.append({**variant, "batch": batch})
+    variants_path.write_text(json.dumps(variants, indent=1, default=str))
+    asked = [row for row in variants if not row["same_text"]]
+    print(
+        f"old-window copies: {len(variants)} ({len(asked)} differ, {skipped} could not be built); "
+        f"quote inside the old window {sum(r['quote_in_window'] for r in variants)}, "
+        f"inside the cohort window {sum(r['quote_in_cohort_window'] for r in variants)}"
+    )
     print(f"added {len(added)} questions, cohort now {len(cohort) + len(added)}")
     print(Counter((r["task"], r["source"]) for r in added).most_common())
     return 0
@@ -247,6 +321,8 @@ def run(args) -> int:
     from citypods.storage import make_storage
 
     cohort = json.loads((args.dir / "cohort.json").read_text())
+    variants_path = args.dir / "variants.json"
+    variants = json.loads(variants_path.read_text()) if variants_path.exists() else []
     results_path = args.dir / "results.json"
     results = (
         json.loads(results_path.read_text())
@@ -266,7 +342,12 @@ def run(args) -> int:
     )
     tracker = LLMWorkTracker()
     counts: Counter = Counter()
-    for model, judge, packet in packets(cohort):
+    # Packed apart, so each packet's answers have one destination.
+    sends = [("answers", p) for p in packets(cohort)] + [
+        (f"{OLD_WINDOW}_answers", p)
+        for p in packets([row for row in variants if not row["same_text"]])
+    ]
+    for destination, (model, judge, packet) in sends:
         if packet.recipe_hash in results["done_packets"]:
             counts[(model, "done")] += len(packet.items)
             continue
@@ -283,7 +364,7 @@ def run(args) -> int:
             print(f"{model}: {exc}"[:300])
             continue
         if isinstance(outcome, JobResult):
-            answered = results["answers"].setdefault(model, {})
+            answered = results.setdefault(destination, {}).setdefault(model, {})
             for subject, row in judge.parse(packet, outcome.output):
                 answered[f"{subject.subject_id}|{row['question_id']}"] = row
             results["done_packets"].append(packet.recipe_hash)
