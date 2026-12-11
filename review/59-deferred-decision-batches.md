@@ -11,17 +11,20 @@ The original L2 qualification pilot is preserved below. This is a follow-up to
 It adds a way for GitHub Actions to produce typed decisions for offline GPU inference. Promotion into
 the judge stack and use as a tag prefilter each require separate evidence and a maintainer decision.
 
-## Status and outcome (updated 2026-12-05)
+## Status and outcome (updated 2026-12-10)
 
-**Karpo (current work).** Karpo 9B and 12B FP8 batch routes shipped default-off in
-[#2974](https://github.com/BashfulBits/city-meeting-podcasts/pull/2974) and run as 4-vCPU/16-GiB
-L4 Delayed Jobs in `us-east4`. Both passed the bounded exact-verdict gate on 128-job envelope
-canaries, their `L4_KARPO` profiles are measured, scheduled reconciliation runs unattended, and
-Cloud Monitoring usage at the billed SKU rates reconciles each reservation (verified against the
-2026-12-03..05 billing export). Only the hosting-cost comparison remains before a maintainer
-decision on recurring admission. See [§ Karpo Cloud Run staging and
-failover](#karpo-cloud-run-staging-and-failover-l3-2026-12-03) and its K4 handoff. The rest of
-this header describes the earlier GLiDE pilot.
+**Karpo (current work).** Karpo 9B and 12B FP8 are live as `us-east4` L4 Delayed Jobs
+(`DECISION_BATCH_KARPO_LIVE_ENABLED=true` since 2026-12-06), loading verified FP8 shards through
+Run:ai Model Streamer. Their only traffic is the bounded judge shadow sample; they publish and
+decide nothing. A stall that began on 2026-12-07 is fixed (see
+[§ Shadow canary, incident and test date](#shadow-canary-incident-and-test-date-2026-12-10)).
+
+The first post-fix executions succeeded and settled on 2026-12-10. **Open:** judge Karpo against
+human labels on **2026-12-17**. Promotion into the judge stack, publication
+authority and use as a tag prefilter stay maintainer decisions. See
+[§ Karpo Cloud Run staging and failover](#karpo-cloud-run-staging-and-failover-l3-2026-12-03).
+The GLiDE pilot, probe and review/60 evaluation cloud resources were removed on 2026-12-10; the
+rest of this header and the GLiDE sections are the historical record.
 
 **Goal.** Give Citypods a second, independent *capacity source* for typed decisions (tag and moment
 validation, later chapter tags): GitHub Actions produces the questions, an offline GPU job answers
@@ -1577,6 +1580,59 @@ through the real judge, Worker bridge and hourly `karpo-tick`. Results arrive af
 settles (12-24 h) and are recorded as anchor-role judgments under the Karpo model identity,
 outside `judge:anchor` models. Compare them with the Gemini/Perplexity anchor values before any
 promotion; remove the config entry to stop.
+
+### Shadow canary, incident and test date (2026-12-10)
+
+**What stalled (from 2026-12-07).** Two faults, one causing the other:
+
+1. The Worker's hourly retired-lane-model sweep applied the `judge:anchor` model list to queued
+   Karpo jobs, although admission exempts them. Every queued job failed as
+   `retired_lane_model` within the hour, before the next `karpo-tick` could claim it. The sweep
+   also never lowered the queued count, so `/v2/stats` reported 41 phantom jobs per model
+   ([#3076](https://github.com/BashfulBits/city-meeting-podcasts/pull/3076)).
+2. The judge then refused some shadow packets on their terminal-failure markers. A refused packet
+   still spent the model's per-run slot, so the same packets were retried on every run
+   ([#3080](https://github.com/BashfulBits/city-meeting-podcasts/pull/3080); skips are counted as
+   `shadow_blocked:<model>`).
+
+Neither was visible at first: the judge recorded only an exception class and the Worker logs no
+enqueue rejections. [#3072](https://github.com/BashfulBits/city-meeting-podcasts/pull/3072) and
+[#3075](https://github.com/BashfulBits/city-meeting-podcasts/pull/3075) added
+`errored_submit:<model>:<reason>`, `/v2/decision-batches:inspect` and the `karpo-inspect`
+workflow action. No failure markers were cleared.
+
+**Verified after the fixes.** The 06:33 UTC judge run on 2026-12-10 skipped two blocked packets
+per model and filled both shadow slots; `karpo-tick` submitted one execution per model at
+11:22 UTC. Both succeeded: `klp8x` (9B) started 22:24 and finished 22:28 UTC, `znj4h` (12B)
+started 23:07 and finished 23:11 UTC. A dispatched `karpo-tick` settled both, and `karpo-inspect`
+showed the 4 jobs per model `completed` with none newly failed, and 64 later arrivals per model
+still `queued` (they survived the sweep; one launch per model per UTC day takes them next).
+Collection of these verdicts by a later judge run had not been checked at this point.
+
+**Test date.** The cohort harness (`scripts/judge_eval_cohort.py`, `judge-eval-cohort.yml`,
+[#3083](https://github.com/BashfulBits/city-meeting-podcasts/pull/3083)) asks every anchor and
+sibling judge, Karpo included, the same frozen questions. A Paseo schedule tops the cohort up on
+**2026-12-14 09:00 CT**, and a second runs the human-label evaluation on **2026-12-17 09:00 CT**.
+That evaluation ends the open-ended shadow comparison: it recommends primary and backup anchors,
+and the maintainer decides. Remove `judging.shadow_anchors` to stop the sample. The harness also
+records that production never judges LLM-produced tags (their evidence fields differ from what
+`tag_task` reads); that is a judge-stack issue, not a Karpo one.
+
+### Cloud cleanup (2026-12-10)
+
+Removed: the 13 Cloud Run jobs other than the two Karpo jobs (GLiDE pilot, RTX, launcher,
+transfer, network, slice and Hugging Face probes, review/60 evaluation); Artifact Registry
+packages `glide-worker`, `karpo`, `karpo-base`, `transfer-probe` and the old
+`karpo-review59:onehour` image; the GLiDE attestations, a canary source archive, a Cloud Build
+source and the two superseded Karpo weight manifests; the empty Iowa model bucket, four build and
+log buckets, and the Iowa subnet.
+
+Kept: both `citypods-karpo-*` jobs and the `karpo-review59:runai-v1` image; the `us-east4` model
+bucket (FP8 shards plus config, tokenizer, readout and license files); the batch bucket's
+`dispatch/`, `receipts/`, `manifests/`, `pending/` and `attempts/`; the `us-east4` network. The
+`prepare`, `launch`, `collect` and `settle-failed` actions of `decision-batch.yml` targeted the
+deleted GLiDE job and no longer work; removing that code is a follow-up. Rebuilding the GLiDE or
+review/60 environments means rebuilding images and downloading verified weights again.
 
 **Do not modify for this slice.** Existing Gemini and Perplexity model order or deployment,
 sibling/adjudicator behavior, chapter or moment transport, publication policy, AI Gateway,

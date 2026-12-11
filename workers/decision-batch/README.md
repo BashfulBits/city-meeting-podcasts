@@ -1,5 +1,10 @@
 # Deferred decision worker: offline preparation
 
+> **2026-12-10:** the GLiDE pilot, probe and evaluation jobs, images and weights were deleted. Only
+> the Karpo route is deployed (see "Diagnosing a stuck Karpo queue" below and review/59). The GLiDE
+> setup and canary steps here are a historical record; `prepare`, `launch`, `collect` and
+> `settle-failed` have no job to run against.
+
 This directory supplies the gzip JSONL runner, cloud entrypoint and deployment templates.
 The original eleven approved one-task canaries were used, followed by ten GPU tests, under the
 $4/month gross envelope. Actual charges remain pending reconciliation.

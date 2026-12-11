@@ -65,10 +65,10 @@ TIF defaults to a city aggregate. Remedy/onboarding remain outside route leagues
   the consolidation takes about 123 and removes roughly 490 runs a week from the Actions list. See `CONTRIBUTING.md`,
   "Reading the Actions run list".
 
-- **Karpo Cloud Run batch staging ([#2974](https://github.com/BashfulBits/city-meeting-podcasts/pull/2974)):**
-  9B and 12B have default-off, budget-fenced batch routes and paginated result settlement.
-  Smoke and 128-job envelope canaries passed the exact-verdict gate, and billing is verified;
-  a hosting-cost comparison remains before any recurring admission is enabled.
+- **Karpo Cloud Run batches ([#2974](https://github.com/BashfulBits/city-meeting-podcasts/pull/2974)):**
+  9B and 12B FP8 run live as budget-fenced Delayed Jobs, serving only the judge shadow sample.
+  A human-label evaluation on 2026-12-17 decides whether any judge role changes
+  ([review/59](review/59-deferred-decision-batches.md)).
 
 - **Video slide chapter images (#26, GH#2707):** a new `slides` lane finds static presentation
   slides in meeting video and publishes them as timed Podcasting 2.0 chapter images. On by
