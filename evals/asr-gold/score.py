@@ -40,7 +40,7 @@ def main(runs: list[Path]) -> int:
 
     normalize = EnglishTextNormalizer({})
     gold = {}
-    for line in (HERE / "samples.jsonl").read_text().splitlines():
+    for line in (HERE / "samples.jsonl").read_text(encoding="utf-8").splitlines():
         sample = json.loads(line)
         if sample.get("status") == "gold":
             text = sample["gold"].replace("[?]", f" {WILDCARD} ")
@@ -53,7 +53,7 @@ def main(runs: list[Path]) -> int:
     for run in runs:
         total = deleted = 0
         for sid in scored:
-            text = json.loads((run / f"{sid}.json").read_text())["text"]
+            text = json.loads((run / f"{sid}.json").read_text(encoding="utf-8"))["text"]
             distance, dropped = errors(gold[sid], normalize(text).split())
             total, deleted = total + distance, deleted + dropped
         print(f"{run}: WER {total / words:.2%}, omitted {deleted / words:.2%}, n={len(scored)}")
