@@ -1,4 +1,4 @@
-"""Offline, file-based GLiDE batch runner; no cloud transport or callbacks.
+"""File-based decision batch runner; no cloud transport or callbacks.
 
 Input and output are gzip JSONL. The caller supplies a pinned local model directory;
 model revision verification and durable cloud publication belong to a later handoff.
@@ -6,7 +6,6 @@ model revision verification and durable cloud publication belong to a later hand
 
 from __future__ import annotations
 
-import argparse
 import gzip
 import json
 import os
@@ -148,36 +147,3 @@ def run_batch(
         "host_peak_bytes": host_peak_bytes,
         "gpu_peak_bytes": gpu_peak_bytes,
     }
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--model-dir", type=Path, required=True)
-    parser.add_argument("--token-budget", type=int, default=16384)
-    parser.add_argument("--max-len", type=int, default=4096)
-    args = parser.parse_args()
-    if not args.model_dir.is_dir():
-        parser.error("--model-dir must be an existing local directory")
-    if args.token_budget <= 0 or args.max_len <= 0:
-        parser.error("token limits must be positive")
-
-    def load_model() -> tuple[Any, type[Exception]]:
-        # Import only after the entire input has passed validation.
-        from glide.model import Glide
-        from glide.prompt import RequestError
-
-        model = Glide.from_pretrained(
-            str(args.model_dir.resolve()),
-            vision=False,
-            token_budget=args.token_budget,
-            max_len=args.max_len,
-        )
-        return model, RequestError
-
-    run_batch(args.input, args.output, load_model)
-
-
-if __name__ == "__main__":
-    main()

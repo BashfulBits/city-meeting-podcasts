@@ -5,7 +5,7 @@ request builders here read nothing else, so a model can never be shown a label, 
 production verdict or a suggestion. Truth (``gold.json``) and the production reference are read
 only by the scoring half of this module, which runs on the maintainer's machine.
 
-Every runner (OpenRouter, the cloud Karpo/GLiDE worker, a local screen) produces one *answers*
+Every runner (OpenRouter, the cloud Karpo worker, a local screen) produces one *answers*
 document keyed by request key; ``score`` turns answers plus gold into the metrics in review/60.
 """
 
@@ -64,7 +64,7 @@ def load_reference(path: Path | None = None) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ requests
 
-# A request is Karpo's and GLiDE's native shape: one shared ``state`` and named yes/no questions.
+# A request is the Karpo runtime's native shape: one shared ``state`` and named yes/no questions.
 Request = dict[str, Any]
 
 

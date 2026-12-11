@@ -1,4 +1,4 @@
-"""Generation-fenced Cloud Run entrypoint for a reviewed GLiDE batch attempt."""
+"""Generation-fenced run of one reviewed decision batch attempt on Cloud Run."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ import json
 import os
 import re
 import tempfile
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -20,7 +19,6 @@ from citypods.gpu_launch.profiles import GPU_CLASSES
 from citypods.judging.decision_batch import canonical_json
 from citypods.judging.decision_batch_transport import ObjectStore, PreconditionFailed
 
-MODEL_REVISION = "ab54df5acba0eebf7df45560ffdaacd64e32df3b"
 _cgroup_memory = None
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _ATTEMPT = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
@@ -211,7 +209,7 @@ def run_cloud(
     execution_id: str,
     image_digest: str,
     load_model: Any,
-    model_revision: str = MODEL_REVISION,
+    model_revision: str,
 ) -> dict[str, Any]:
     """Read pinned inputs, claim one attempt and publish its complete gzip result once."""
     task_started_at = datetime.now(UTC).isoformat()
@@ -376,110 +374,3 @@ def run_cloud(
         }
         _immutable(store, completion_key, _encoded(completion))
         return completion
-
-
-def _matches_gpu(gpu_type: str, device_name: str) -> bool:
-    if gpu_type == "L4":
-        return device_name in ("L4", "NVIDIA L4")
-    if gpu_type == "RTX_PRO_6000":
-        return bool(
-            re.fullmatch(
-                r"NVIDIA RTX PRO 6000(?: Blackwell(?: Server| Workstation)? Edition)?", device_name
-            )
-        )
-    raise ValueError("unsupported configured GPU type")
-
-
-def build_load_model() -> Callable[[dict[str, Any]], tuple[Any, type[Exception]]]:
-    """Select the model loader from the environment: streaming, hashed download or local files."""
-    from citypods.judging.decision_batch_cloud import metadata_access_token
-
-    model_dir = Path(os.environ.get("CITYPODS_MODEL_DIR", "/models/glide-9b"))
-    slice_manifest_path = os.environ.get("CITYPODS_MODEL_SLICE_MANIFEST")
-    slice_manifest = None
-    if slice_manifest_path:
-        from citypods.judging.glide_stream import validate_manifest as validate_slice_manifest
-
-        slice_manifest = json.loads(Path(slice_manifest_path).read_text())
-        validate_slice_manifest(slice_manifest)
-    manifest_path = os.environ.get("CITYPODS_MODEL_MANIFEST")
-    model_manifest = None
-    if slice_manifest_path and manifest_path:
-        raise ValueError("choose one model manifest mode")
-    if manifest_path:
-        from scripts.download_glide_weights import validate_destination, validate_manifest
-
-        model_manifest = json.loads(Path(manifest_path).read_text())
-        validate_manifest(model_manifest)
-        if model_manifest["revision"] != MODEL_REVISION:
-            raise ValueError("model download manifest revision mismatch")
-        validate_destination(model_dir)
-    elif slice_manifest is None and not model_dir.is_dir():
-        raise ValueError("model directory must exist locally")
-
-    def load_model(settings: dict[str, Any]) -> tuple[Any, type[Exception]]:
-        import torch
-        from fla.ops.gated_delta_rule import chunk_gated_delta_rule
-        from glide.model import Glide
-        from glide.prompt import RequestError
-
-        gpu_type = os.environ.get("CITYPODS_DECISION_GPU", "L4")
-        device_name = torch.cuda.get_device_name() if torch.cuda.is_available() else ""
-        gpu_matches = _matches_gpu(gpu_type, device_name)
-        if not (
-            torch.cuda.is_available()
-            and torch.cuda.is_bf16_supported()
-            and torch.version.cuda == "13.0"
-            and gpu_matches
-            and callable(chunk_gated_delta_rule)
-        ):
-            raise RuntimeError("unexpected GPU or unsupported BF16 CUDA 13.0 runtime")
-        if slice_manifest is not None:
-            from citypods.judging.glide_stream import load_glide
-
-            worker_count = os.environ.get("CITYPODS_MODEL_STREAM_WORKERS", "8")
-            if not re.fullmatch(r"[0-9]{1,2}", worker_count) or not 1 <= int(worker_count) <= 32:
-                raise ValueError("invalid model stream worker count")
-            return load_glide(
-                slice_manifest, metadata_access_token(), settings, workers=int(worker_count)
-            ), RequestError
-
-        from scripts.download_glide_weights import download
-
-        if model_manifest is not None:
-            print("decision batch model download started", flush=True)
-            timings = download(model_manifest, model_dir, metadata_access_token())
-            print(json.dumps({"model_download": timings}), flush=True)
-        return Glide.from_pretrained(
-            str(model_dir.resolve()),
-            vision=False,
-            token_budget=settings["token_budget"],
-            max_len=settings["max_len"],
-        ), RequestError
-
-    return load_model
-
-
-def main() -> None:
-    from citypods.judging.decision_batch_cloud import GCSObjectStore, metadata_access_token
-
-    manifest_id = os.environ["DECISION_BATCH_MANIFEST_ID"]
-    attempt_id = os.environ["DECISION_BATCH_ATTEMPT_ID"]
-    execution_id = os.environ["CLOUD_RUN_EXECUTION"]
-    image_digest = os.environ["CITYPODS_IMAGE_DIGEST"]
-    os.environ.setdefault("TRITON_CACHE_DIR", DEFAULT_CACHE_DIR)
-    print(json.dumps({"fla_configs": enable_fla_configs(_declared_gpu())}), flush=True)
-    load_model = build_load_model()
-    store = GCSObjectStore(os.environ["CITYPODS_BATCH_BUCKET"], metadata_access_token)
-    run_cloud(store, manifest_id, attempt_id, execution_id, image_digest, load_model)
-
-
-if __name__ == "__main__":
-    from citypods.judging.cgroup_memory import CgroupMemory
-
-    _cgroup_memory = CgroupMemory()
-    _cgroup_memory.start()
-    try:
-        main()
-    finally:
-        print(json.dumps({"cgroup_memory_final": _cgroup_memory.stop()}), flush=True)

@@ -1,5 +1,6 @@
-"""Offline checks of the local GLiDE worker handoff."""
+"""Offline checks of the decision worker handoff."""
 
+import functools
 import gzip
 import hashlib
 import importlib.util
@@ -12,6 +13,7 @@ import pytest
 from citypods.judging.decision_batch import canonical_json
 
 WORKER = Path(__file__).resolve().parents[1] / "workers/decision-batch/run_batch.py"
+REVISION = "0" * 40
 spec = importlib.util.spec_from_file_location("decision_batch_worker", WORKER)
 worker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(worker)
@@ -199,6 +201,7 @@ def _cloud_module(monkeypatch):
     cloud_spec = importlib.util.spec_from_file_location("cloud_batch", path)
     cloud = importlib.util.module_from_spec(cloud_spec)
     cloud_spec.loader.exec_module(cloud)
+    cloud.run_cloud = functools.partial(cloud.run_cloud, model_revision=REVISION)
     return cloud
 
 
@@ -236,7 +239,7 @@ def _cloud_fixture(cloud):
     manifest_id = seal_manifest(
         store,
         [chunk],
-        model_revision=cloud.MODEL_REVISION,
+        model_revision=REVISION,
         image_digest=image,
         settings={"token_budget": 16384, "max_len": 4096, "launch_mode": "regular"},
         max_rows=1000,
@@ -516,44 +519,6 @@ def test_cloud_worker_hands_off_to_collector(monkeypatch):
     assert collect(store, manifest_id, "attempt") == receipt
 
 
-def test_glide_rejects_bad_model_manifest_before_cloud_claim(tmp_path, monkeypatch):
-    cloud = _cloud_module(monkeypatch)
-    manifest_path = tmp_path / "manifest.json"
-    manifest_path.write_text("{}")
-    for key in (
-        "DECISION_BATCH_MANIFEST_ID",
-        "DECISION_BATCH_ATTEMPT_ID",
-        "CLOUD_RUN_EXECUTION",
-        "CITYPODS_IMAGE_DIGEST",
-    ):
-        monkeypatch.setenv(key, "unused")
-    monkeypatch.setenv("CITYPODS_MODEL_BUCKET", "example-model-bucket")
-    monkeypatch.setenv("CITYPODS_MODEL_DIR", str(tmp_path / "model"))
-    monkeypatch.setenv("CITYPODS_MODEL_MANIFEST", str(manifest_path))
-    monkeypatch.setattr(cloud, "run_cloud", lambda *args: pytest.fail("claimed batch"))
-    with pytest.raises(ValueError, match="unexpected bucket"):
-        cloud.main()
-
-
-def test_stream_gpu_type_guard(monkeypatch):
-    cloud = _cloud_module(monkeypatch)
-    assert cloud._matches_gpu("L4", "NVIDIA L4")
-    assert cloud._matches_gpu("RTX_PRO_6000", "NVIDIA RTX PRO 6000 Blackwell Server Edition")
-    assert not cloud._matches_gpu("L4", "NVIDIA RTX PRO 6000 Blackwell Server Edition")
-    assert not cloud._matches_gpu("RTX_PRO_6000", "NVIDIA RTX PRO 6000 fake")
-    with pytest.raises(ValueError, match="unsupported"):
-        cloud._matches_gpu("other", "NVIDIA L4")
-
-
-def test_stream_manifest_revision_matches_batch_revision(monkeypatch):
-    from citypods.judging.glide_stream import REVISION, validate_manifest
-
-    cloud = _cloud_module(monkeypatch)
-    assert cloud.MODEL_REVISION == REVISION
-    with pytest.raises(ValueError, match="revision"):
-        validate_manifest({"bucket": "test-bucket", "revision": "other"})
-
-
 def _sealed_with(cloud, store, row, image, **extra):
     from citypods.judging.decision_batch_transport import put_chunk, seal_manifest
 
@@ -561,7 +526,7 @@ def _sealed_with(cloud, store, row, image, **extra):
     manifest_id = seal_manifest(
         store,
         [chunk],
-        model_revision=cloud.MODEL_REVISION,
+        model_revision=REVISION,
         image_digest=image,
         settings={"token_budget": 16384, "max_len": 4096, "launch_mode": "regular"},
         max_rows=1000,
@@ -587,8 +552,8 @@ def _published_pin(store, tmp_path, image, gpu="L4"):
     key = kernel_cache.cache_key(
         gpu_arch="sm_89" if gpu == "L4" else "sm_120",
         image_digest=image,
-        model_revision="ab54df5acba0eebf7df45560ffdaacd64e32df3b",
-        adapter="glide-9b",
+        model_revision=REVISION,
+        adapter="test-adapter",
         token_budget=16384,
     )
     return kernel_cache.publish(store, key, kernel_cache.build_archive(source), gpu=gpu, entries=1)

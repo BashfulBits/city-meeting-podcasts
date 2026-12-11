@@ -2,8 +2,8 @@ import hashlib
 
 import pytest
 
-from citypods.judging.glide_stream import validate_manifest
-from citypods.judging.karpo_stream import KARPO_PREFIXES
+from citypods.judging.karpo_stream import KARPO_PREFIXES, validate_manifest
+from citypods.judging.weight_manifest import validate_manifest as validate_files
 from scripts.derive_karpo_manifest import (
     _OPENER,
     derive,
@@ -27,6 +27,9 @@ def blobs():
         "README.md": b"skipped",
         "assets/logo.png": b"skipped",
     }
+
+
+GIB = 1024 * MIB
 
 
 def derive_from(files, expected, sizes=(MIB, 2 * MIB), prefix=PREFIX):
@@ -65,7 +68,15 @@ def test_derived_manifest_validates_and_checks_expected_digests():
     names = [o["name"] for o in manifest["objects"]]
     assert all("README" not in n and "assets" not in n for n in names)
     assert sorted(manifest["unreferenced"]) == ["config.json", "decision_config.json"]
-    assert len(validate_manifest(manifest, revision=REVISION, prefix=PREFIX)) == 4
+    paths = validate_files(
+        manifest,
+        revision=REVISION,
+        prefix=PREFIX,
+        max_total=GIB,
+        required=("config.json", "decision_config.json", "readout.safetensors"),
+        is_weight=lambda path: path.endswith(".safetensors"),
+    )
+    assert len(paths) == 4
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         derive_from(files, {**expected, "model-00001-of-00001.safetensors": "0" * 64})
 
@@ -80,9 +91,7 @@ def test_hf_expected_reads_lfs_oids_only():
         hf_expected([{"path": "x", "lfs": {"oid": "short"}}])
 
 
-def test_validate_accepts_a_manifest_larger_than_glide_limit():
-    from citypods.judging.karpo_stream import validate_manifest as validate_karpo
-
+def test_validate_accepts_a_manifest_larger_than_twenty_gib():
     names = ["config.json", "decision_config.json", "readout.safetensors"]
     sizes = {n: 10 for n in names} | {
         "model-00001-of-00002.safetensors": 13 * 1024**3,
@@ -105,9 +114,7 @@ def test_validate_accepts_a_manifest_larger_than_glide_limit():
         "slice_bytes": chunk,
         "objects": objects,
     }
-    assert len(validate_karpo(manifest)) == 5
-    with pytest.raises(ValueError):
-        validate_manifest(manifest, revision=REVISION, prefix=PREFIX)  # GLiDE's 20 GiB cap
+    assert len(validate_manifest(manifest)) == 5
 
 
 def test_slice_sizes_are_validated_before_any_work():
@@ -185,8 +192,6 @@ def test_publisher_digest_must_be_a_real_digest_not_null_or_malformed():
 
 
 def test_a_copy_missing_a_required_file_is_caught_by_the_loader_validation():
-    from citypods.judging.karpo_stream import validate_manifest as validate_karpo
-
     files = blobs()
     del files["config.json"]
     expected = {
@@ -195,7 +200,7 @@ def test_a_copy_missing_a_required_file_is_caught_by_the_loader_validation():
     }
     manifest = derive_from(files, expected)[MIB]
     with pytest.raises(ValueError):  # the derive command validates before printing, so it fails
-        validate_karpo(manifest)
+        validate_manifest(manifest)
 
 
 @pytest.mark.parametrize(

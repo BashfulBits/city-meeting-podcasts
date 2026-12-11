@@ -1630,9 +1630,10 @@ log buckets, and the Iowa subnet.
 Kept: both `citypods-karpo-*` jobs and the `karpo-review59:runai-v1` image; the `us-east4` model
 bucket (FP8 shards plus config, tokenizer, readout and license files); the batch bucket's
 `dispatch/`, `receipts/`, `manifests/`, `pending/` and `attempts/`; the `us-east4` network. The
-`prepare`, `launch`, `collect` and `settle-failed` actions of `decision-batch.yml` targeted the
-deleted GLiDE job and no longer work; removing that code is a follow-up. Rebuilding the GLiDE or
-review/60 environments means rebuilding images and downloading verified weights again.
+GLiDE loaders, evaluation workers, kernel warm-up job and the legacy actions of
+`decision-batch.yml` were then removed from the repository, and the manifest helpers Karpo shares
+moved to `judging/weight_manifest.py`. Rebuilding the GLiDE or review/60 environments means
+restoring that code from git history, rebuilding images and downloading verified weights again.
 
 **Do not modify for this slice.** Existing Gemini and Perplexity model order or deployment,
 sibling/adjudicator behavior, chapter or moment transport, publication policy, AI Gateway,

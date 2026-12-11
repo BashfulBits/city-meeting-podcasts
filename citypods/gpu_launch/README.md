@@ -20,9 +20,9 @@ from citypods.gpu_launch.launch import plan_and_launch
 from citypods.gpu_launch.profiles import load_profiles
 
 plan, manifest_id, execution = plan_and_launch(
-    store, {"L4": l4_job, "RTX_PRO_6000": rtx_job},   # a GPU is eligible only if a job exists
-    chunks=chunks, profile=load_profiles()["glide-9b"], image_digest=digest,
-    attempt_id=attempt, padded_tokens=estimate, windows={"2026-11": 4_000_000},
+    store, {"L4_KARPO": karpo_job},   # a GPU is eligible only if a job exists
+    chunks=chunks, profile=load_profiles()["karpo-9b-fp8"], image_digest=digest,
+    attempt_id=attempt, padded_tokens=estimate, windows={"2026-12": 4_000_000},
 )
 ```
 
@@ -54,19 +54,18 @@ cache modes, measured on GLiDE-9B with 158 decisions (L4 / RTX PRO 6000 inferenc
 
 Steady state with every kernel already compiled is 30.8 / 5.7 s. The default stops at `configs`
 because the archive saves only 4.6 / 1.8 s a launch (about a thousandth of a dollar) and executes
-cached cubins. Regenerate the committed configs with the warm-up job after any fla, Triton, torch or
-GPU change; `workers/decision-batch/warmup.py` runs `warm_shapes` through the real forward path and
-`fla_configs` turns the autotune results into per-kernel JSON.
+cached cubins. The committed configs came from a warm-up grid run on each GPU; the warm-up job was
+removed with the GLiDE pilot, so regenerating them after a fla, Triton, torch or GPU change means
+restoring it from git history.
 
 ## Adding a model or GPU
 
-1. Describe a new family's key space in `warmup.FAMILIES` if it autotunes (`qwen_fla` bounds fla's
-   `NB` and batch-row keys; `generic` covers models with precompiled kernels).
+1. Add the model's descriptor to `config/gpu_profiles.json`.
 2. Run the model-neutral probe (cold and warm forwards per token budget) or a profiled worker run, then
    `python -m scripts.gpu_launch calibrate --model ID --gpu L4 --records result.json --source ... --write`.
    It takes the median over runs and the p90 load time.
 3. Add the GPU to `GPU_CLASSES` with its envelope and list rate, provision one Cloud Run job for it, and
    pass that job in the `launchers` map.
 
-Calibrations measured through the FUSE loader overstate load time against the streaming loader the
-GLiDE adapter uses (about 70 MB/s versus about 190 MB/s on an L4); the profile `source` says which.
+Calibrations measured through the FUSE loader overstate load time against the streaming loader
+(about 70 MB/s versus about 190 MB/s on an L4); the profile `source` says which.
