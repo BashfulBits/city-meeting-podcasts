@@ -58,6 +58,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW_FILE: decision-batch.yml
           WINDOW_MINUTES: "90"
+          # Manual status/inspect runs do no reconciliation, so only Worker ticks count.
+          DISPATCH_ONLY: "true"
         continue-on-error: true
         run: bash scripts/producer_schedule_guard.sh
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7

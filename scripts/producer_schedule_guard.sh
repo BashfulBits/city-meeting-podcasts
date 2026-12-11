@@ -18,7 +18,7 @@
 # its normal work; the workflow step also sets continue-on-error so even an unexpected failure of
 # this script cannot fail or skip the run. Inputs: GH_TOKEN (the job's GITHUB_TOKEN, needs
 # `actions: read`), GITHUB_REPOSITORY, GITHUB_REF_NAME, WORKFLOW_FILE (e.g. tag.yml) and
-# WINDOW_MINUTES.
+# WINDOW_MINUTES; optionally DISPATCH_ONLY (above).
 set -o pipefail
 
 workflow="${WORKFLOW_FILE:-}"
@@ -40,6 +40,10 @@ filter='[.workflow_runs[]
   | max_by(.run_started_at)
   | select(.conclusion == "success")
   | ((now - (.run_started_at | fromdateiso8601)) / 60 | floor)'
+# A workflow with read-only manual actions sets DISPATCH_ONLY=true so a manual run does not count.
+if [[ "${DISPATCH_ONLY:-}" == "true" ]]; then
+  filter=${filter/' or .event == "workflow_dispatch"'/}
+fi
 if ! age=$(gh api -X GET "repos/${repository}/actions/workflows/${workflow}/runs" \
   -f status=completed -f branch="$branch" -f per_page=30 --jq "$filter" 2>"$err"); then
   echo "::warning::schedule guard could not list runs ($(head -c 300 "$err")); running normally"
