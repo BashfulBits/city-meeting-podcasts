@@ -54,9 +54,9 @@ cache modes, measured on GLiDE-9B with 158 decisions (L4 / RTX PRO 6000 inferenc
 
 Steady state with every kernel already compiled is 30.8 / 5.7 s. The default stops at `configs`
 because the archive saves only 4.6 / 1.8 s a launch (about a thousandth of a dollar) and executes
-cached cubins. The committed configs came from a warm-up grid run on each GPU; the warm-up job was removed with
-the GLiDE pilot, so regenerating them after a fla, Triton, torch or GPU change means restoring it
-from git history.
+cached cubins. The committed configs came from a warm-up grid run on each GPU; the warm-up job was
+removed with the GLiDE pilot, so regenerating them after a fla, Triton, torch or GPU change means
+restoring it from git history.
 
 ## Adding a model or GPU
 
