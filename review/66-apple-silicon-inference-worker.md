@@ -17,6 +17,11 @@ inside `generate` (6 h batched failed every time; 1 h sequential failed 5 of 6; 
 passed 4 of 4), with or without language detection. Accuracy is not checked. The current plan and
 settings are in the issue; diarization and the supervisor design still stand.
 
+**Apple-native ports (same day):** the crash is specific to CTranslate2. MLX Whisper ran stably
+(4.0 GB, 24x real time on 1 h with its cache capped) and Argmax's Core ML Whisper and speaker
+separation ran too (about 1.9 GB and 1.6 GB). Their accuracy against `evals/asr-gold/` is
+unchecked. Numbers are in #2649.
+
 ---
 
 ## Summary
