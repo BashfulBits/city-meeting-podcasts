@@ -43,8 +43,8 @@ def test_repeated_requests_file_one_tracker_with_stats(tmp_path, monkeypatch):
     events = load_events([*path.read_text().splitlines(), "not json"])
     gh = FakeGh()
     report(events, "https://run", gh)
-    assert [call[1] for call in gh.calls] == ["list", "create"]
-    title, body = gh.calls[1][3], gh.calls[1][5]
+    assert [call[1] for call in gh.calls] == ["list", "list", "create"]
+    title, body = gh.calls[2][3], gh.calls[2][5]
     assert "tracker" in title and "@u1" not in body and "@u2" not in body
     assert "| Events in this report | 2 |" in body
     assert "| Unique UIDs | 2 |" in body
@@ -67,6 +67,26 @@ def test_an_already_filed_tracker_is_not_filed_again():
     gh = FakeGh([{"number": 1}])
     report(events, "https://run", gh)
     assert [call[1] for call in gh.calls] == ["list"]
+
+
+def test_closed_tracker_is_never_reopened_followup_filed():
+    events = load_events([json.dumps({"lane": "judge", "uid": "u", "reason": "r"})])
+    calls: list[list[str]] = []
+
+    class StatefulGh:
+        def __call__(self, args):
+            calls.append(list(args))
+            if args[1] != "list":
+                return ""
+            state = args[args.index("--state") + 1]
+            return json.dumps([] if state == "open" else [{"number": 7}])
+
+    report(events, "https://run", StatefulGh())
+    kinds = [call[1] for call in calls]
+    assert kinds == ["list", "list", "create"]
+    title = calls[2][calls[2].index("--title") + 1]
+    assert "follow-up" in title
+    assert "reopen" not in " ".join(call[1] for call in calls)
 
 
 def test_a_flood_of_groups_is_capped(capsys):
@@ -153,3 +173,104 @@ def test_the_warning_cannot_carry_a_second_workflow_command(capsys, monkeypatch)
     monkeypatch.delenv("CITYPODS_OVERSIZE_REPORT", raising=False)
     record_oversize(lane="l", reason="r", uid="u\n::error::boom")
     assert capsys.readouterr().out.count("\n") == 1
+
+
+def test_recovery_context_is_tokenizer_first_with_ratio_fallback():
+    from citypods.compute.llm_deferred import structural_recovery_context
+    from citypods.compute.llm_policy import LLMRequestPolicy
+
+    policy = LLMRequestPolicy(
+        allowed_models=("zai/glm-5.3-flash",),
+        backup_models=(),
+        purpose="r6-moments",
+    )
+    counted = structural_recovery_context(
+        policy,
+        input_estimate=10**9,
+        output_budget=1024,
+        input_identity="abc",
+        counted_inputs={"zai/glm-5.3-flash": 1024},
+    )
+    assert counted["input_basis"] == "counted"
+    assert counted["counted_inputs"] == {"zai/glm-5.3-flash": 1024}
+    assert counted["route_generations"]
+    estimated = structural_recovery_context(
+        policy,
+        input_estimate=10**9,
+        output_budget=1024,
+        input_identity="abc",
+    )
+    assert estimated["input_basis"] == "estimated"
+    assert estimated["route_generations"] == {}
+
+
+def test_reporter_reuses_recovery_context_counts(tmp_path, monkeypatch):
+    path = tmp_path / "events.jsonl"
+    monkeypatch.setenv("CITYPODS_OVERSIZE_REPORT", str(path))
+    [model] = [next(iter(ROUTE_CANDIDATES))]
+    job = InferenceJob(task="judge", recipe_hash="r-counted", inputs={})
+    _report_unadmissible_block(
+        job,
+        {"terminal_reason": "unadmissible"},
+        {
+            "input_estimate": 10**9,
+            "output_budget": 7,
+            "models": [model],
+            "counted_inputs": {model: 10},
+        },
+    )
+    [event] = [json.loads(line) for line in path.read_text().splitlines()]
+    assert event["counted_input_tokens"] == {model: 10}
+    assert event["input_tokens_basis"] == "counted"
+
+
+def test_reporter_counts_the_complete_dispatch_payload(tmp_path, monkeypatch):
+    from citypods.compute import llm as llm_mod
+
+    path = tmp_path / "events.jsonl"
+    monkeypatch.setenv("CITYPODS_OVERSIZE_REPORT", str(path))
+    [model] = [next(iter(ROUTE_CANDIDATES))]
+    seen = {}
+
+    def fake_counts(models, messages, structured_output=None, tools=None):
+        seen["structured_output"] = structured_output
+        seen["tools"] = tools
+        return {}
+
+    monkeypatch.setattr(llm_mod, "counts_by_model", fake_counts)
+    job = InferenceJob(
+        task="judge",
+        recipe_hash="r-payload",
+        inputs={
+            "messages": [{"role": "user", "content": "x" * 40}],
+            "structured_output": {"name": "m", "schema": {"type": "object"}},
+            "tools": [{"type": "function"}],
+            "llm_policy": LLMRequestPolicy(allowed_models=(model,)),
+        },
+    )
+    _report_unadmissible_block(job, {"terminal_reason": "unadmissible"})
+    assert seen["structured_output"] == {"name": "m", "schema": {"type": "object"}}
+    assert seen["tools"] == [{"type": "function"}]
+    [event] = [json.loads(line) for line in path.read_text().splitlines()]
+    assert event["input_tokens_basis"] == "estimated"
+
+
+def test_reporter_resolves_a_contract_name_when_counting(monkeypatch):
+    from citypods import moments
+    from citypods.compute import llm as llm_mod
+
+    moments.ensure_moment_contract()
+    seen = {}
+
+    def fake_counts(models, messages, structured_output=None, tools=None):
+        seen["structured_output"] = structured_output
+        return {}
+
+    monkeypatch.setattr(llm_mod, "counts_by_model", fake_counts)
+    llm_mod._counted_inputs_by_model(
+        [{"role": "user", "content": "x"}],
+        ["zai/glm-5.3-flash"],
+        structured_output="moment-extraction",
+    )
+    assert seen["structured_output"]["name"] == "Response"
+    assert "summary_points" in seen["structured_output"]["schema"]["properties"]

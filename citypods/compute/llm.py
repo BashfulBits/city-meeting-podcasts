@@ -1786,11 +1786,32 @@ class LiteLLMBackend(Backend):
         input_estimate = estimate_tokens(payload.get("messages", messages))
         if payload.get("structured_output"):
             input_estimate += structured_output_tokens(payload["structured_output"])
+        # Tokenizer-first recovery: count with each model's own tokenizer where one is
+        # configured (mirroring the enqueue path), falling back to the chars/4 estimate
+        # times the route ratio only where a model cannot be counted. Never raises:
+        # counting is advisory and the estimate path remains the fallback.
+        job_models = [
+            canonical_model(name)
+            for name in (*allowed, *(getattr(policy, "backup_models", ()) or ()))
+        ]
+        try:
+            if isinstance(payload.get("systemone"), Mapping):
+                counted = typed_counts_by_model(job_models, payload["systemone"])
+            else:
+                counted = counts_by_model(
+                    job_models,
+                    payload.get("messages", messages),
+                    payload.get("structured_output"),
+                    payload.get("tools"),
+                )
+        except Exception:  # noqa: BLE001 -- counting must never block recovery context
+            counted = {}
         return structural_recovery_context(
             policy,
             input_estimate=input_estimate,
             output_budget=self._output_token_budget(job),
             input_identity=hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest(),
+            counted_inputs=counted or None,
         )
 
     def run_immediate(self, job: InferenceJob) -> JobResult:
@@ -4305,17 +4326,76 @@ def _static_input_cap(route: LLMRoute, output_budget: int) -> int | None:
     return min(caps)
 
 
+def _static_input_cap_counted(route: LLMRoute, counted_input: int, output_budget: int) -> bool:
+    """Whether a tokenizer-counted input fits ``route`` with ``output_budget``.
+
+    Tokenizer-first comparison in the provider's own token units: no chars/4 ratio is
+    applied. ``False`` when the output budget alone exceeds the route.
+    """
+    if output_budget > route.output_context_limit:
+        return False
+    if counted_input < 0:
+        return False
+    if counted_input + output_budget > route.input_context_limit:
+        return False
+    if route.hard_input_ceiling and counted_input > route.hard_input_ceiling:
+        return False
+    if route.provider == "gemini" and route.quota.tpm and counted_input > route.quota.tpm:
+        return False
+    return True
+
+
+def _counted_inputs_by_model(
+    messages: Any,
+    models: Sequence[str],
+    *,
+    structured_output: Any = None,
+    tools: Any = None,
+) -> dict[str, int]:
+    """Tokenizer-first input sizes per model, or ``{}`` when uncountable.
+
+    Uses each model's own tokenizer when configured; models without a configured tokenizer
+    are left out and callers fall back to the chars/4 estimate times the route ratio.
+    ``structured_output``/``tools`` count the complete dispatch payload: a registered
+    contract name resolves to its payload, anything else counts as supplied. Never raises:
+    counting is advisory.
+    """
+    if not messages or not models:
+        return {}
+    try:
+        if isinstance(structured_output, str) and structured_output:
+            try:
+                structured_output = contract_payload(structured_output)
+            except Exception:  # noqa: BLE001 -- unknown contract; count the name itself
+                pass
+        counted = counts_by_model(
+            list(dict.fromkeys(models)),
+            list(messages),  # type: ignore[arg-type]
+            structured_output if isinstance(structured_output, Mapping) else None,
+            tools,
+        )
+        return {m: c for m, c in counted.items() if isinstance(c, int) and c >= 0}
+    except Exception:  # noqa: BLE001 -- counting must never block reporting
+        return {}
+
+
 def _report_unadmissible_block(
     job: InferenceJob, marker: Mapping[str, Any], recovery_context: Mapping[str, Any] | None = None
 ) -> None:
     """Record a recipe the Worker refused as too large for every route and that is still blocked.
 
+    Only no-fit-everywhere failures are recorded here: this runs after the Worker tried the
+    policy-permitted routes and admitted none of them. A job refused on one route but
+    accepted on another never reaches this path -- that is ordinary dispatch, not a failure.
     The tagger is left out: it re-plans such a recipe smaller and reports only what it cannot.
-    The reported ``limit`` is output-aware: the largest raw input estimate that statically fits
-    any policy-permitted route with this job's output budget. The input estimate prefers the
-    recovery context (which includes the structured-output schema) over bare messages. It still
+    The reported ``limit`` is output-aware: the largest raw input estimate that statically
+    fits any policy-permitted route with this job's output budget. Input fitting is
+    tokenizer-first: counted model tokens compare directly against route ceilings, with the
+    chars/4 estimate times the route ratio only where a model cannot be counted. It still
     excludes the Worker's live learned caps/rejections, so a Worker refusal below that static
-    cap remains possible and expected.
+    cap remains possible and expected -- the report snapshots the live context (learned
+    ceilings, generations, basis) alongside the static caps so that static-fit-no-live-fit
+    pattern is visible in the tracker.
     """
     if marker.get("terminal_reason") != "unadmissible":
         return
@@ -4371,13 +4451,61 @@ def _report_unadmissible_block(
     }
     caps: dict[str | None, int | None] = {}
     fitting: list[str | None] = []
+    context_counted = context.get("counted_inputs")
+    if isinstance(context_counted, Mapping) and context_counted:
+        # The recovery context counted the complete dispatch payload (messages plus the
+        # structured contract and tools) at admission time; reuse it so the static-fit
+        # verdict describes the same request the Worker refused.
+        counted_inputs = {
+            str(model): int(value)
+            for model, value in context_counted.items()
+            if isinstance(value, int) and value >= 0
+        }
+    else:
+        counted_inputs = _counted_inputs_by_model(
+            messages,
+            models,
+            structured_output=job.inputs.get("structured_output"),
+            tools=job.inputs.get("tools"),
+        )
+    counted_models = set(counted_inputs)
     for route in routes:
         cap = _static_input_cap(route, output_budget)
         caps[route.route_id] = cap
-        if input_estimate is not None and cap is not None and input_estimate <= cap:
+        counted = counted_inputs.get(route.model)
+        if counted is None and route.model in counted_models:
+            # Same model counted under an alias spelling: reuse the counted value.
+            counted = next(
+                (
+                    counted_inputs[m]
+                    for m in counted_models
+                    if canonical_model(m) == canonical_model(route.model)
+                ),
+                None,
+            )
+        if counted is not None:
+            if _static_input_cap_counted(route, counted, output_budget):
+                fitting.append(route.route_id)
+        elif input_estimate is not None and cap is not None and input_estimate <= cap:
             fitting.append(route.route_id)
     limit = max((cap for cap in caps.values() if cap is not None), default=None)
     identity = getattr(job.inputs.get("_llm_work"), "identity", None)
+    generations = context.get("route_generations")
+    learned = context.get("dispatch_v2_learned")
+    live_snapshot = {
+        "learned_input_caps": (
+            dict(learned.get("input_caps"))
+            if isinstance(learned, Mapping) and isinstance(learned.get("input_caps"), Mapping)
+            else None
+        ),
+        "route_generations": (
+            dict(generations)
+            if isinstance(generations, Mapping)
+            else list(generations)
+            if isinstance(generations, (list, tuple))
+            else None
+        ),
+    }
     record_oversize(
         lane=purpose,
         reason="refused_by_worker",
@@ -4390,6 +4518,9 @@ def _report_unadmissible_block(
         effective_input_caps=caps,
         fitting_routes=fitting,
         static_fit=None if input_estimate is None else bool(fitting),
+        counted_input_tokens=counted_inputs or None,
+        input_tokens_basis="counted" if counted_inputs else "estimated",
+        live_ceiling_snapshot=live_snapshot,
     )
 
 

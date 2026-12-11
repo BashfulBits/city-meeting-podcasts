@@ -615,3 +615,149 @@ def test_moments_replan_respects_cap_and_refunds_slot_on_unavailable_state(monke
     assert _admit_r6_dispatch(ctx, stats, legacy.recipe_hash, "ep") == "pending"
     assert ctx.moment_dispatches == 0
     assert look_up_deferred(storage, legacy.recipe_hash) == legacy
+
+
+def test_fit_smallest_prefers_smallest_fitting_main_only(monkeypatch):
+    from citypods import moments
+    from citypods.moments import (
+        select_moment_models,
+        select_moment_models_fit_smallest,
+        split_moments_request,
+    )
+
+    mains = ("tiny-main", "huge-main")
+    monkeypatch.setattr(moments, "moment_main_models", lambda: mains)
+    monkeypatch.setattr(moments, "moment_backup_models", lambda: ("backup-only",))
+    monkeypatch.setattr(
+        moments,
+        "_moment_model_static_cap",
+        lambda model, budget: 10_000 if model == "tiny-main" else 100_000,
+    )
+    allowed, backup = select_moment_models_fit_smallest(5_000)
+    assert allowed == ("tiny-main", "huge-main")
+    assert backup == ("backup-only",)
+    allowed_large, _ = select_moment_models_fit_smallest(50_000)
+    assert allowed_large == ("huge-main",)
+    # Exact-cap boundary: a budget equal to the small cap still fits both mains.
+    allowed_exact, _ = select_moment_models_fit_smallest(10_000)
+    assert allowed_exact == ("tiny-main", "huge-main")
+    halves = split_moments_request([{"title": "a"}, {"title": "b"}])
+    assert halves == [[{"title": "a"}], [{"title": "b"}]]
+    assert split_moments_request([{"title": "only"}]) is None
+
+    monkeypatch.setenv("CITYPODS_MOMENTS_FIT_SMALLEST", "1")
+    allowed_env, _ = select_moment_models(50_000)
+    assert allowed_env == ("huge-main",)
+
+
+def test_recipe_identity_ignores_catalog_caps_when_fit_smallest(monkeypatch):
+    from citypods import moments
+
+    monkeypatch.setenv(moments.MOMENTS_FIT_SMALLEST_ENV, "1")
+    # A cap decrease that changes the fitted dispatch selection must not leak into the recipe.
+    monkeypatch.setattr(moments, "_moment_model_static_cap", lambda model, budget: 100)
+    recipe = moments.moment_recipe_models(50_000)
+    assert recipe == (*moments.MOMENT_LARGE_PRIMARY_MODELS, "moonshotai/kimi-k3")
+    assert moments.moment_recipe_models(5_000) == moments.MOMENT_SHORT_PRIMARY_MODELS
+    allowed, _ = moments.select_moment_models(50_000)
+    assert set(allowed) == set(moments.moment_main_models())
+    assert tuple(allowed) != recipe[: len(allowed)]
+    # Same inputs hash identically with fit-smallest off: toggling the rollout reuses results.
+    monkeypatch.delenv(moments.MOMENTS_FIT_SMALLEST_ENV, raising=False)
+    assert moments.moment_recipe_models(50_000) == recipe
+
+
+def test_counted_cap_is_the_unratioed_static_cap():
+    from citypods.moments import (
+        MOMENTS_OUTPUT_TOKEN_BUDGET,
+        _moment_model_counted_cap,
+    )
+
+    assert _moment_model_counted_cap("zai/glm-5.3-flash", MOMENTS_OUTPUT_TOKEN_BUDGET) == (
+        1_000_000 - MOMENTS_OUTPUT_TOKEN_BUDGET
+    )
+    assert _moment_model_counted_cap("no-such-model", MOMENTS_OUTPUT_TOKEN_BUDGET) is None
+
+
+def test_counted_reprieve_admits_a_dense_packet(monkeypatch):
+    from citypods import moments
+
+    monkeypatch.setattr(
+        moments, "counted_moment_inputs", lambda *args, **kwargs: {"tiny-main": 5_000}
+    )
+    monkeypatch.setattr(moments, "_moment_model_counted_cap", lambda model, budget: 10_000)
+    assert moments.moment_packet_counted_fits([{"role": "user", "content": "x"}], ("tiny-main",))
+    monkeypatch.setattr(
+        moments, "counted_moment_inputs", lambda *args, **kwargs: {"tiny-main": 50_000}
+    )
+    assert not moments.moment_packet_counted_fits(
+        [{"role": "user", "content": "x"}], ("tiny-main",)
+    )
+    # Nothing countable: the hold stands.
+    monkeypatch.setattr(moments, "counted_moment_inputs", lambda *args, **kwargs: {})
+    assert not moments.moment_packet_counted_fits(
+        [{"role": "user", "content": "x"}], ("tiny-main",)
+    )
+
+
+def _oversize_moments_episode(storage):
+    storage.put_cas(
+        "transcript.vtt", b"WEBVTT\n\n00:00:01.000 --> 00:00:05.000\nHello.\n", "text/vtt"
+    )
+    return Episode(
+        guid="episode",
+        uid="episode",
+        title="Meeting",
+        published=datetime(2026, 1, 1, tzinfo=UTC),
+        transcript_key="transcript.vtt",
+        video_url="https://example.com/meeting",
+    )
+
+
+def test_fit_smallest_hold_defers_an_uncountable_oversize_packet(monkeypatch):
+    from citypods import moments
+    from citypods.stages import MomentsStage
+    from tests.test_stages import _city
+
+    storage = MemStorage()
+    monkeypatch.setenv(moments.MOMENTS_FIT_SMALLEST_ENV, "1")
+    monkeypatch.setattr("citypods.compute.llm_policy.estimate_tokens", lambda _: 10**9)
+    monkeypatch.setattr(moments, "moment_packet_counted_fits", lambda *args, **kwargs: False)
+
+    class Backend:
+        name = "fake"
+
+        def run_inference(self, job):
+            raise AssertionError("held packets must never dispatch")
+
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=Backend()
+    )
+    stats = MomentsStage().process(None, _city(), [_oversize_moments_episode(storage)], ctx)
+    assert stats.defer_reasons == {"over-input-cap": 1}
+
+
+def test_fit_smallest_reprieve_submits_a_counted_fit_packet(monkeypatch):
+    from citypods import moments
+    from citypods.compute.base import JobHandle
+    from citypods.stages import MomentsStage
+    from tests.test_stages import _city
+
+    storage = MemStorage()
+    monkeypatch.setenv(moments.MOMENTS_FIT_SMALLEST_ENV, "1")
+    monkeypatch.setattr("citypods.compute.llm_policy.estimate_tokens", lambda _: 10**9)
+    monkeypatch.setattr(moments, "moment_packet_counted_fits", lambda *args, **kwargs: True)
+
+    class Backend:
+        name = "fake"
+
+        def run_inference(self, job):
+            return JobHandle(
+                task=job.task, recipe_hash=job.recipe_hash, backend="fake", ref="pending"
+            )
+
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=Backend()
+    )
+    stats = MomentsStage().process(None, _city(), [_oversize_moments_episode(storage)], ctx)
+    assert stats.defer_reasons == {"llm-pending": 1}
