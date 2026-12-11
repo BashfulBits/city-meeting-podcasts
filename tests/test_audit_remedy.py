@@ -32,6 +32,7 @@ from citypods.audit_remedy import (
     RemedyPlan,
     SourceContext,
     _compact_evidence,
+    _compact_feed_entry,
     _new_feed_lifecycle,
     _resolve_decisions,
     append_routing_regressions,
@@ -1710,3 +1711,176 @@ def test_routing_rows_cover_each_action_and_append_idempotently(tmp_path):
     assert append_routing_regressions(rows, path) is True
     assert append_routing_regressions(rows, path) is False
     assert len(path.read_text(encoding="utf-8").splitlines()) == 3
+
+
+def _dated_evidence(repo):
+    """Two dated labels of one family plus an unrelated one-off single."""
+    council = make_city("test-city-council", "City Council")
+    episodes = [
+        make_episode("guid-201", "Planning S1", "Planning Commission on 2026-01-05", 5),
+        make_episode("guid-202", "Planning S2", "Planning Commission on 2026-02-05", 6),
+        make_episode("guid-203", "Promo", "Zoning Promo", 7),
+    ]
+    rows = collect_unexpected_bodies(episodes, {}, related_cities=[council])
+    return gather_unexpected_body_evidence(
+        source_key="test-source",
+        city_slug="test-city-tx",
+        unexpected_rows=rows,
+        related_cities=[council],
+        records={},
+        repo_root=repo,
+    )
+
+
+def test_compact_evidence_exposes_family_counts(repo):
+    compact = _compact_evidence(_dated_evidence(repo))
+    by_label = {f["label"]: f for f in compact["unexpected_findings"]}
+    first = by_label["Planning Commission on 2026-01-05"]
+    second = by_label["Planning Commission on 2026-02-05"]
+    assert first["family_key"] == second["family_key"]
+    assert first["family_episode_count"] == 2
+    assert first["family_label_count"] == 2
+    assert by_label["Zoning Promo"]["family_episode_count"] == 1
+
+
+def test_compact_feed_entry_keeps_catch_all_intent():
+    catch_all = _compact_feed_entry(
+        {
+            "slug": "test-city-all",
+            "podcast_title": "Everything",
+            "podcast_description": "All meetings in one feed.",
+            "body": None,
+            "body_any": [],
+            "body_exact": [],
+            "body_includes": [],
+            "remedy_policy": {},
+        }
+    )
+    assert catch_all["is_catch_all"] is True
+    assert catch_all["selector_count"] == 0
+    assert catch_all["podcast_description"] == "All meetings in one feed."
+    specific = _compact_feed_entry(
+        {
+            "slug": "test-city-council",
+            "podcast_title": "Council",
+            "podcast_description": "Council meetings.",
+            "body": "City Council",
+            "body_any": [],
+            "body_exact": [],
+            "body_includes": [{"provider_guid": "g", "body": "Special"}],
+            "remedy_policy": {},
+        }
+    )
+    assert specific["is_catch_all"] is False
+    assert specific["selector_count"] == 1
+    assert specific["body_includes_count"] == 1
+    assert specific["body_includes_sample"] == ["Special"]
+
+
+def test_gather_and_compact_keep_duration_description_url(repo):
+    council = make_city("test-city-council", "City Council")
+    episode = Episode(
+        guid="guid-301",
+        title="Budget Hearing",
+        published=datetime(2026, 5, 9, 18, 0, tzinfo=UTC),
+        body="Budget Workshop",
+        video_url="https://test.example/guid-301",
+        duration=3600,
+        description="Annual budget hearing covering parks and roads.",
+    )
+    rows = collect_unexpected_bodies([episode], {}, related_cities=[council])
+    full = gather_unexpected_body_evidence(
+        source_key="test-source",
+        city_slug="test-city-tx",
+        unexpected_rows=rows,
+        related_cities=[council],
+        records={},
+        repo_root=repo,
+    )
+    stored = full["unexpected_findings"][0]["episodes"][0]
+    assert stored["duration_seconds"] == 3600
+    assert stored["description"] == "Annual budget hearing covering parks and roads."
+    assert stored["video_url"] == "https://test.example/guid-301"
+    sample = _compact_evidence(full)["unexpected_findings"][0]["episode_samples"][0]
+    assert sample["duration_seconds"] == 3600
+    assert sample["description"] == "Annual budget hearing covering parks and roads."
+    assert sample["has_video_url"] is True
+
+
+def test_compact_evidence_signals_joint_overlap_and_negative_memory(evidence):
+    compact = _compact_evidence(evidence)
+    by_label = {f["label"]: f for f in compact["unexpected_findings"]}
+    finding = by_label["Council Special Meeting"]
+    assert "test-city-council" in finding["token_overlap_slugs"]
+    assert "test-city-library-board" in finding["no_overlap_slugs"]
+    assert "test-city-council" not in finding["no_overlap_slugs"]
+
+
+def test_batches_prioritize_recurring_families_first():
+    def finding(label, count):
+        return {
+            "unexpected_body": label,
+            "count": count,
+            "date_range": {},
+            "episodes": [
+                {"provider_guid": f"{label}-{i}", "published": "", "title": label}
+                for i in range(count)
+            ],
+            "existing_one_off_labels": [],
+        }
+
+    evidence_bundle = {
+        "source_key": "test-source",
+        "city": {},
+        "existing_feeds": [],
+        "unexpected_findings": [
+            finding("Zoning Promo", 1),
+            finding("Planning Commission on 2026-01-05", 1),
+            finding("Planning Commission on 2026-02-05", 1),
+        ],
+    }
+    batches = list(remedy_batches(evidence_bundle))
+    assert len(batches) == 1
+    labels = [f["unexpected_body"] for f in batches[0]["unexpected_findings"]]
+    assert labels[-1] == "Zoning Promo"
+    assert set(labels[:2]) == {
+        "Planning Commission on 2026-01-05",
+        "Planning Commission on 2026-02-05",
+    }
+
+
+def test_format_remedy_markdown_renders_rejected_and_deferred_once(evidence):
+    plan = RemedyPlan(
+        accepted=[proposal()],
+        rejected=[
+            RejectedProposal(proposal=proposal(), reason="union needs a target"),
+            RejectedProposal(
+                proposal=proposal(unexpected_body="Council TIRZ"),
+                reason="deferred: not enough meetings",
+            ),
+        ],
+    )
+    markdown = format_remedy_markdown(plan, evidence)
+    assert markdown.count("<details><summary>Rejected proposals</summary>") == 1
+    assert markdown.count("<details><summary>Deferred proposals</summary>") == 1
+    assert "union needs a target" in markdown
+    assert "deferred: not enough meetings" in markdown
+
+
+def test_proposal_evidence_reports_family_size(evidence):
+    assert "family:" in proposal_evidence(proposal(), evidence)
+
+
+def test_pr_summary_checklist_is_tiered():
+    import importlib.util
+
+    path = "scripts/remedy_unexpected_bodies.py"
+    spec = importlib.util.spec_from_file_location("remedy_unexpected_bodies", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    summary = module._pr_summary("3208", 13, 31, [])
+    tier1 = summary.index("Tier 1")
+    tier2 = summary.index("Tier 2")
+    assert tier1 < tier2
+    assert "row count, date range and GUIDs" in summary[tier1:tier2]
+    assert "sensible slug, title and lifecycle" in summary[tier2:]
