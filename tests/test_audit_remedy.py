@@ -1884,3 +1884,74 @@ def test_pr_summary_checklist_is_tiered():
     assert tier1 < tier2
     assert "row count, date range and GUIDs" in summary[tier1:tier2]
     assert "sensible slug, title and lifecycle" in summary[tier2:]
+
+
+def test_compact_evidence_uses_global_family_metadata_when_present(repo):
+    council = make_city("test-city-council", "City Council")
+    episodes = [
+        make_episode(f"guid-4{i:02d}", f"Planning {i}", "Planning on 2026-01-05", 5)
+        for i in range(3)
+    ]
+    rows = collect_unexpected_bodies(episodes, {}, related_cities=[council])
+    full = gather_unexpected_body_evidence(
+        source_key="test-source",
+        city_slug="test-city-tx",
+        unexpected_rows=rows,
+        related_cities=[council],
+        records={},
+        repo_root=repo,
+    )
+    batches = list(remedy_batches(full))
+    assert len(batches) == 1
+    # The yielded batch carries global metadata; compacting through it reports the full
+    # family size, which is what the token estimate must be sized against.
+    assert batches[0]["_family_episode_counts"]
+    compact = _compact_evidence(batches[0])["unexpected_findings"][0]
+    assert compact["family_episode_count"] == 3
+
+
+def test_compact_feed_entry_ignores_blank_selectors():
+    entry = _compact_feed_entry(
+        {
+            "slug": "test-city-blank",
+            "podcast_title": "Blank",
+            "podcast_description": "",
+            "body": "   ",
+            "body_any": ["", "City Council"],
+            "body_exact": [],
+            "body_includes": [],
+            "remedy_policy": {},
+        }
+    )
+    assert entry["selector_count"] == 1
+    assert entry["is_catch_all"] is False
+    blank = _compact_feed_entry(
+        {
+            "slug": "test-city-empty",
+            "podcast_title": "Empty",
+            "podcast_description": "",
+            "body": "",
+            "body_any": [],
+            "body_exact": [],
+            "body_includes": [],
+            "remedy_policy": {},
+        }
+    )
+    assert blank["selector_count"] == 0
+    assert blank["is_catch_all"] is True
+
+
+def test_compact_feed_entry_inclusion_only_is_not_catch_all():
+    entry = _compact_feed_entry(
+        {
+            "slug": "test-city-pinned",
+            "podcast_title": "Pinned",
+            "podcast_description": "",
+            "body": None,
+            "body_any": [],
+            "body_exact": [],
+            "body_includes": [{"provider_guid": "g", "body": "Special"}],
+            "remedy_policy": {},
+        }
+    )
+    assert entry["is_catch_all"] is False

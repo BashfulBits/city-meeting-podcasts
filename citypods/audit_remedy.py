@@ -716,10 +716,12 @@ def _compact_feed_entry(feed: dict[str, Any]) -> dict[str, Any]:
     selectors: list[str] = []
     for key in ("body", "body_any", "body_exact"):
         value = feed.get(key)
+        # Mirror source_body_filter/_selectors: blank strings are absent, not selectors.
         if isinstance(value, str):
-            selectors.append(value)
+            if value.strip():
+                selectors.append(value)
         elif isinstance(value, list):
-            selectors.extend(s for s in value if isinstance(s, str))
+            selectors.extend(s for s in value if isinstance(s, str) and s.strip())
     includes = feed.get("body_includes")
     include_list = includes if isinstance(includes, list) else []
     include_bodies = [inc.get("body", "") for inc in include_list if isinstance(inc, dict)]
@@ -730,8 +732,10 @@ def _compact_feed_entry(feed: dict[str, Any]) -> dict[str, Any]:
         "body": feed.get("body"),
         "body_any": feed.get("body_any", []),
         "body_exact": feed.get("body_exact", []),
-        # A feed with no body selectors is a deliberate catch-all, not an empty taxonomy.
-        "is_catch_all": not selectors,
+        # A feed with neither body selectors nor pinned inclusions is a deliberate
+        # catch-all, not an empty taxonomy. Inclusion-only feeds match solely their
+        # pinned GUIDs (see record_matches_body), so they are never catch-all.
+        "is_catch_all": not selectors and not include_list,
         "selector_count": len(selectors),
         "body_includes_count": len(include_list),
         "body_includes_sample": [b for b in include_bodies[:3] if b],
@@ -1061,7 +1065,14 @@ def remedy_batches(evidence: dict[str, Any]):
         ),
     )
     for finding in ordered:
-        candidate = {**evidence, "unexpected_findings": [*batch, finding]}
+        # Size the candidate with the same global metadata the yielded batch carries, so
+        # the estimate reflects the family/overlap fields the model will actually receive.
+        candidate = {
+            **evidence,
+            "_selector_candidates": selector_candidates,
+            "_family_episode_counts": family_episode_counts,
+            "unexpected_findings": [*batch, finding],
+        }
         size = estimate_tokens([{"content": json.dumps(_compact_evidence(candidate))}])
         if batch and (len(batch) >= MAX_BATCH_FINDINGS or size > EVIDENCE_TOKEN_BUDGET):
             yield {
