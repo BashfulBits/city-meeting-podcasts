@@ -898,3 +898,21 @@ def test_run_stages_admits_a_current_m4a_for_its_mp3():
     on.embedded_chapter_overlays_enabled = True
     run_stages(None, city, [ep], [stage], on, quiet=True)
     assert stage.seen == [ep.uid]
+
+
+def test_mp3_materialization_leaves_transcript_inputs_unchanged(tmp_path):
+    """The chaptered MP3 must never invalidate ASR: it writes only ``embedded_audio``."""
+    from citypods.records import transcript_media_hash
+    from citypods.stages import _asr_recipe_hash
+
+    ep = _finish(_episode())
+    city = _city()
+    before_media = transcript_media_hash(ep)
+    before_recipe = _asr_recipe_hash(city, ep, None)
+    storage = _storage(tmp_path, ep)
+    runner = _Runner()
+    stats = _materialize(storage, [ep], runner)
+    assert stats.transcoded == 1 and runner.calls == 1
+    assert ep.embedded_audio.get("key", "").endswith(".mp3")
+    assert transcript_media_hash(ep) == before_media
+    assert _asr_recipe_hash(city, ep, None) == before_recipe
