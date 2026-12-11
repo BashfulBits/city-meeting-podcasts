@@ -15,6 +15,95 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **`asr-bench` can score a gold/held-out reference and reports coverage.** `citypods asr-bench`
+  gains `--reference-file PATH` (score against a supplied reference/gold text instead of the
+  episode's stored provider transcript — required for any gold gate, since a city transcript often
+  does not exist) and two new per-row columns: `Cov` (hypothesis words / reference words) and `TS`
+  (share of the audio timeline carrying a timed cue). Both are diagnostic-only: no decoding,
+  artifact, or pipeline-version change. The columns make a batching comparison show what a WER-only
+  table hides — the batched VAD path times more of the meeting while emitting fewer words.
+  `--vtt-dir DIR` additionally writes the VTT each run produced (`<model>-b<batch>.vtt`), so a
+  later, independent judge can score the exact cue text a config emitted instead of re-running
+  the benchmark to recover it.
+
+- **Fresh ASR no longer loops on cross-segment conditioning (`ASR_PIPELINE_VERSION` 3 → 4).**
+  The sequential production path never passed `condition_on_previous_text`, so faster-whisper's
+  `True` default carried the previous segment's text into the next window's prompt. On one H15
+  gold clip (City of Austin Special Joint Sustainability Committee) a single bad segment then
+  repeated the prior sentence, ended early, and silently dropped the following ~30 s: **86.7% WER**
+  inside the affected window versus **5.6%** with conditioning off. Nothing else recovered it —
+  the production prompt and `temperature=0` did not. `asr.transcribe()` now decodes the sequential
+  path with `condition_on_previous_text=False`; the batched pipeline already decoded without
+  cross-chunk conditioning, so both paths now share that property.
+  The trade is measured on audio that does not loop and is small — `d749` 0.0% → 1.1%, `038e`
+  8.1% → 12.2%, i.e. 4.6% → 6.1% pooled over those two clips — against 32.9% → 5.9% pooled over
+  all three gold clips. A silent 30 s omission is not recoverable downstream, so the predictable
+  decode wins.
+  **Backfill:** ASR-only and never ahead of untranscribed episodes; see the refresh entry.
+  Provider-native and provider-aligned transcripts carry their own version strings and are never
+  invalidated.
+
+- **Fresh ASR now gets the meeting's names, and ships with measured decode settings.** The same
+  `ASR_PIPELINE_VERSION` 4 bump also changes `asr.transcribe()` to:
+  - send the latest prior minutes roster and capitalized agenda terms (no title or body) as
+    `hotwords` (at most 200 tokens). `initial_prompt` only reached the first 30 s once
+    conditioning was off. The external GPU worker previously sent no prompt at all;
+  - run VAD with threshold 0.3 and 20 s padding, which removes long dead air, hold music and
+    closed-session hum without cutting speech in testing;
+  - set `hallucination_silence_threshold=2.0`;
+  - detect language per window (`multilingual=True`), so Spanish is not silently translated.
+- **Evidence.** Measured on 109 human-transcribed 30 s windows from 42 sources: WER 4.42% → 4.23%,
+  no
+  unpunctuated windows (was 10), name recall 89.0% → 91.1%. 35 Spanish windows showed no
+  translation. `large-v3`, batched decoding, VAD defaults and longer name lists were rejected.
+- **Limits.** Hotwords are skipped for distil models. Agenda and roster text is not part of the
+  ASR spec hash.
+- **Dependencies.** `faster-whisper` floor raised to 1.2. A public-domain word list
+  (`words_web2.txt.gz`, 0.75 MB)
+  is bundled to tell names from ordinary words.
+
+- **GPU workers (Modal, Beam, GCP) decode batched, without the names list.** About 2.6x faster at
+  equal accuracy on the gold set (4.86% vs 4.75% WER). With names, batched decoding skipped speech,
+  so it gets no prompt. Its captions are
+  re-split from word timings into sentence-length cues. CPU workers stay sequential with hotwords.
+  Set by
+  `compute_backends.<name>.tasks.transcript-asr.batch_size`.
+
+
+- **`gcp-batch` backend for the one-off GCP credit.** Cloud Batch Spot L4, $250 lifetime ledger
+  budget (an
+  estimate-based stop, not a billing cap; watch billing), with
+  `scripts/compute/gcp_batch.py` to set up, build and submit it. Nothing is submitted without
+  `--yes`.
+
+- **Older transcripts are replaced after the backlog.** Pull workers (GitHub, Modal, Beam) re-do
+  fresh-ASR transcripts from an older `ASR_PIPELINE_VERSION`, newest first, only once they have no
+  untranscribed episode of any duration left to claim. `defaults.asr_refresh_stale_transcripts`
+  turns it off.
+- **A one-off credit can be capped for its lifetime.** `budget.campaign` keeps a backend's spend
+  ledger from rolling over monthly, so a $250 cap cannot be spent twice across New Year.
+
+
+- **GitHub worker names.** The internal GitHub worker, production's transcription path, now passes
+  the meeting vocabulary.
+
+- **H15 review challenger now uses production's ASR prompt.** `_generate_asr_challenger_candidate`
+  passes the same `asr_initial_prompt(author, body, title)` as the ASR stage instead of `None`, and
+  the challenger recipe id includes a short prompt hash so samples with different prompts do not
+  share a recipe. Review-only: no `ASR_PIPELINE_VERSION`, artifact, or routing change. Earlier
+  unprompted H15 results remain historical evidence, not a like-for-like comparison.
+
+- **H15 samples one clip window instead of the whole meeting.** Each sample's provider-align and
+  ASR-challenger candidates are now generated from a single ffmpeg-cut `[clip_start, clip_end]`
+  window (widened to whole provider sections) rather than aligning/transcribing the entire episode,
+  and candidate word times are remapped onto the served timeline via `time_offset`. The evaluator
+  only ever *scored* that window, so whole-episode work spent minutes of CPU per sample on audio no
+  metric read and pushed most samples past the 600-second per-sample budget: a 10-sample dispatch
+  produced one reviewable issue. `build_sample_manifest` also round-robins across `source_key`
+  over a
+  recent tail four times the batch width, so one busy feed can no longer fill a whole review batch
+  with its own meetings. Review tooling only — no `ASR_PIPELINE_VERSION` or batching change.
+
 - **ASR gold set** (`evals/asr-gold/`): 109 human-transcribed 30 s meeting windows from 42
   sources, 35 Spanish windows, their audio and agenda text, and scripts to score a decode run.
 
