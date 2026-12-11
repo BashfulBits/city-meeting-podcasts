@@ -15,6 +15,16 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Chapter titles: whole agenda items (GH#2859, review/62 §14.31).** A chapter's agenda window
+  now stops at the next agenda line any chapter of the meeting points at (meetings take items out
+  of order), is no longer cut at 12 lines or 1,500 characters (12,000 as a safety bound), and
+  covers every item of a multi-item chapter ("Items 55 - 60").
+
+
+- **Transcript-title eval (review/62 §14.32).** `scripts/eval_chapter_title_transcript.py` and a
+  42-chapter set: the model chain titled 41. The tier stays off. The title eval gains
+  `--route-max`, which sends the route's output limit as the lane does.
+
 - **Karpo ticks fired by the Worker cron.** `karpo-tick` now runs every two hours from the
   dispatch Worker's cron, with the workflow schedule as a fallback. GitHub ran the old hourly
   schedule about twice a day, so finished jobs waited hours to be reconciled (#2995).
