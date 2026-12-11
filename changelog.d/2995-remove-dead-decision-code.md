@@ -9,3 +9,6 @@
 
 - The manifest helpers the Karpo loader shares moved from `judging/glide_stream.py` to
   `judging/weight_manifest.py`; the decision-batch runbook now describes only the Karpo route.
+- Repository tests refer only to the live Karpo 9B/12B FP8 models: planner tests use a synthetic
+  profile fixture, and tests for other checkpoints are gone. The evaluation plumbing (profiles,
+  pins, loaders) is unchanged (#2995).

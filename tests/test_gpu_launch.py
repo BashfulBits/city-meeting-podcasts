@@ -19,6 +19,7 @@ from citypods.judging.decision_batch_transport import PreconditionFailed
 from scripts.eval_decision_batch import frozen_items
 
 DIGEST = "sha256:" + "a" * 64
+SAMPLE = Path(__file__).parent / "fixtures" / "gpu_profiles_sample.json"
 
 
 def calib(**overrides):
@@ -48,9 +49,9 @@ def profile(**calibrations):
     )
 
 
-def test_shipped_profiles_validate_and_price_the_frozen_batch_on_the_l4():
-    glide = load_profiles()["glide-9b"]
-    plan = plan_launch(glide, 53_360)
+def test_a_profile_prices_the_frozen_batch_on_the_l4():
+    sample = load_profiles(SAMPLE)["sample-model"]
+    plan = plan_launch(sample, 53_360)
     assert plan.chosen.gpu == "L4" and plan.chosen.launches == 1
     assert plan.chosen.total_seconds < 300
     assert plan.chosen.reservation_microdollars >= plan.chosen.cost_microdollars
@@ -81,17 +82,17 @@ def test_karpo_planning_uses_measured_profiles_and_reserves_timeout_overhead():
 
 
 def test_profile_loader_rejects_unknown_gpu_and_fields(tmp_path):
-    document = json.loads(Path("config/gpu_profiles.json").read_text())
+    document = json.loads(SAMPLE.read_text())
     bad = copy.deepcopy(document)
-    bad["models"]["glide-9b"]["calibrations"]["H100"] = bad["models"]["glide-9b"]["calibrations"][
-        "L4"
-    ]
+    bad["models"]["sample-model"]["calibrations"]["H100"] = bad["models"]["sample-model"][
+        "calibrations"
+    ]["L4"]
     path = tmp_path / "bad.json"
     path.write_text(json.dumps(bad))
     with pytest.raises(ValueError, match="unknown GPU"):
         load_profiles(path)
     extra = copy.deepcopy(document)
-    extra["models"]["glide-9b"]["calibrations"]["L4"]["surprise"] = 1
+    extra["models"]["sample-model"]["calibrations"]["L4"]["surprise"] = 1
     path.write_text(json.dumps(extra))
     with pytest.raises(ValueError, match="calibration fields"):
         load_profiles(path)
@@ -334,12 +335,12 @@ def sealed_chunk(store):
 def test_plan_and_launch_pins_cache_budget_gpu_and_timeout(tmp_path):
     store = MemoryStore()
     chunk = sealed_chunk(store)
-    glide = load_profiles()["glide-9b"]
+    sample = load_profiles(SAMPLE)["sample-model"]
     key = kernel_cache.cache_key(
         gpu_arch="sm_89",
         image_digest=DIGEST,
-        model_revision=glide.revision,
-        adapter="glide-9b",
+        model_revision=sample.revision,
+        adapter="sample-model",
         token_budget=16384,
     )
     pin = kernel_cache.publish(
@@ -351,7 +352,7 @@ def test_plan_and_launch_pins_cache_budget_gpu_and_timeout(tmp_path):
         store,
         jobs,
         chunks=[chunk],
-        profile=glide,
+        profile=sample,
         image_digest=DIGEST,
         attempt_id="att1",
         padded_tokens=2_000,
@@ -372,9 +373,9 @@ def test_plan_and_launch_pins_cache_budget_gpu_and_timeout(tmp_path):
 def test_plan_and_launch_requires_a_published_cache_and_only_provisioned_gpus(tmp_path):
     store = MemoryStore()
     chunk = sealed_chunk(store)
-    glide = load_profiles()["glide-9b"]
+    sample = load_profiles(SAMPLE)["sample-model"]
     kwargs = dict(
-        chunks=[chunk], profile=glide, image_digest=DIGEST, attempt_id="a2", windows={"w": 10**7}
+        chunks=[chunk], profile=sample, image_digest=DIGEST, attempt_id="a2", windows={"w": 10**7}
     )
     with pytest.raises(ValueError, match="no kernel cache published"):
         plan_and_launch(store, {"L4": FakeJob()}, padded_tokens=2_000, cache="archive", **kwargs)
@@ -401,7 +402,7 @@ def test_plan_and_launch_returns_split_plans_to_the_producer(tmp_path):
             store,
             {"L4": FakeJob()},
             chunks=[chunk],
-            profile=load_profiles()["glide-9b"],
+            profile=load_profiles(SAMPLE)["sample-model"],
             image_digest=DIGEST,
             attempt_id="a3",
             padded_tokens=5_000_000,
@@ -495,7 +496,7 @@ def test_records_from_both_layouts_and_merge_into_a_profiles_file(tmp_path):
     wrapped = calibrate.records_from_result({"telemetry": telemetry()}, model_id="m", gpu="L4")
     assert wrapped[0]["micro_batches"][0]["padded_tokens"] == 16000
     path = tmp_path / "profiles.json"
-    path.write_text(Path("config/gpu_profiles.json").read_text())
+    path.write_text(SAMPLE.read_text())
     with pytest.raises(ValueError, match="unknown model"):
         calibrate.merge_calibration(path, "gemma", "RTX_PRO_6000", cal)
     descriptor = {
@@ -508,26 +509,34 @@ def test_records_from_both_layouts_and_merge_into_a_profiles_file(tmp_path):
     calibrate.merge_calibration(path, "gemma", "RTX_PRO_6000", cal, new_model=descriptor)
     loaded = load_profiles(path)
     assert loaded["gemma"].calibration("RTX_PRO_6000") == cal
-    assert "glide-9b" in loaded
+    assert "sample-model" in loaded
 
 
 def test_cli_plan_and_calibrate(tmp_path, capsys):
     from scripts import gpu_launch
 
-    assert gpu_launch.main(["plan", "--model", "glide-9b", "--tokens", "53360"]) == 0
+    sample = ["--profiles", str(SAMPLE)]
+    assert gpu_launch.main([*sample, "plan", "--model", "sample-model", "--tokens", "53360"]) == 0
     plan = json.loads(capsys.readouterr().out)
     assert plan["chosen"]["gpu"] == "L4"
-    assert gpu_launch.main(["plan", "--model", "glide-9b", "--chars", "1000,2000"]) == 0
+    assert (
+        gpu_launch.main([*sample, "plan", "--model", "sample-model", "--chars", "1000,2000"]) == 0
+    )
     capsys.readouterr()
-    assert gpu_launch.main(["plan", "--model", "nope", "--tokens", "1"]) == 2
-    assert gpu_launch.main(["plan", "--model", "glide-9b", "--tokens", "1", "--deadline", "1"]) == 1
+    assert gpu_launch.main([*sample, "plan", "--model", "nope", "--tokens", "1"]) == 2
+    assert (
+        gpu_launch.main(
+            [*sample, "plan", "--model", "sample-model", "--tokens", "1", "--deadline", "1"]
+        )
+        == 1
+    )
     result = tmp_path / "result.json"
     result.write_text(json.dumps({"telemetry": telemetry()}))
     profiles = tmp_path / "p.json"
-    profiles.write_text(Path("config/gpu_profiles.json").read_text())
-    argv = ["--profiles", str(profiles), "calibrate", "--model", "glide-9b", "--gpu", "L4"]
+    profiles.write_text(SAMPLE.read_text())
+    argv = ["--profiles", str(profiles), "calibrate", "--model", "sample-model", "--gpu", "L4"]
     assert gpu_launch.main([*argv, "--records", str(result), "--source", "test", "--write"]) == 0
-    assert load_profiles(profiles)["glide-9b"].calibration("L4").source == "test"
+    assert load_profiles(profiles)["sample-model"].calibration("L4").source == "test"
 
 
 def test_load_tail_uses_the_p90_once_there_are_five_samples():

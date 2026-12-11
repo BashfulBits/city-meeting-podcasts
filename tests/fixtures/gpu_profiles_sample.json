@@ -1,0 +1,38 @@
+{
+  "models": {
+    "sample-model": {
+      "calibrations": {
+        "L4": {
+          "cold_overhead_seconds": 58.0,
+          "confidence": "measured",
+          "config_overhead_seconds": 7.0,
+          "load_seconds": 90.4,
+          "load_seconds_p90": 135.0,
+          "peak_gpu_gib": 17.64,
+          "source": "test fixture",
+          "startup_seconds": 24.0,
+          "token_budget": 16384,
+          "tokens_per_second": 1780.0
+        },
+        "RTX_PRO_6000": {
+          "cold_overhead_seconds": 30.0,
+          "confidence": "measured",
+          "config_overhead_seconds": 4.2,
+          "load_seconds": 75.8,
+          "load_seconds_p90": 130.0,
+          "peak_gpu_gib": 17.7,
+          "source": "test fixture",
+          "startup_seconds": 104.0,
+          "token_budget": 16384,
+          "tokens_per_second": 10400.0
+        }
+      },
+      "family": "qwen_fla",
+      "max_len": 4096,
+      "notes": "Synthetic profile for planner tests; not a deployed model.",
+      "revision": "sample-revision",
+      "weight_gib": 14.8
+    }
+  },
+  "schema_version": 1
+}

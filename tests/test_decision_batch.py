@@ -278,7 +278,7 @@ def item(name="one"):
 
 def response(row, **answer):
     return {
-        "model": "glide-9b",
+        "model": "karpo-9b-fp8",
         "answers": {row["item_id"]: {"type": "noul", "noul": 0.775, **answer}},
         "usage": {"input_tokens": 316, "output_tokens": 0},
     }
