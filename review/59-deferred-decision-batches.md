@@ -127,14 +127,15 @@ Karpo separately under the project budget before adding a model or enabling a vo
 [Cloud Run GPUs](https://docs.cloud.google.com/run/docs/configuring/jobs/gpu) ·
 [Cloud Run pricing](https://cloud.google.com/run/pricing)
 
-MachinePulse distributes newly acquired Karpo 31B weights under its Community License as of
-November 12, 2026, including downloads of earlier revisions. The 12B release also uses the
-Community License. Karpo's 90-day language exempts a pilot with no paying customers from its
-production and external commercial use definitions. External commercial use, including a free
-service operated for commercial advantage, requires attribution. Commercial production by entities
-over $10M in annual revenue requires a separate agreement.
-[31B weight license](https://huggingface.co/MachinePulseAI/karpo-decision-31B/blob/main/LICENSE) ·
-[12B weight license](https://huggingface.co/MachinePulseAI/karpo-decision-12B/blob/main/LICENSE)
+**License (corrected 2026-12-05).** An earlier version of this section said the 31B and 12B
+weights were under a MachinePulse Community License with commercial-use thresholds. That is wrong
+for the revisions Citypods uses. The pinned Karpo 9B (`0fb72987…`) and 12B (`66464031…`)
+revisions ship the Apache License 2.0, a NOTICE (MachinePulse copyright; 9B derived from
+Qwen3.5-9B, 12B from Gemma 4 12B-it, both Apache-2.0) and the base model's license under
+`licenses/`. Redistribution, including of modified or quantized weights, requires a copy of the
+license, the retained NOTICE and attribution notices, and change notices on modified files; there
+is no commercial threshold. The model cards ask for attribution but do not require it. The
+inference code is also Apache-2.0. Re-check the license whenever a pin changes.
 
 For a dense Gemma comparison with permissive weight terms, shortlist Copernicus-31B first.
 It merges two Gemma 4 31B IT derivatives and exposes `choice`, `noul`, and `score`. The
@@ -1325,6 +1326,23 @@ regional streaming. Verify licensing, public-content safety, image availability,
 network charges, cold-start time and total GPU/CPU/RAM cost. Cloud Run imports images at
 deployment; do not assume a registry pull per execution. These alternatives are unbenchmarked
 and do not change the current pins.
+
+**Hosting decision (2026-12-05): keep regional GCS streaming.** The maintainer closed the
+comparison on analysis without paid runs. Any change could save at most the two checkpoint
+copies stored then: 37.97 GiB at $0.023/GiB-month in `us-east4`, about $0.87/month.
+- *Hugging Face at runtime.* The jobs use Direct VPC with `all-traffic` egress and Private
+  Google Access, so internet downloads would need Cloud NAT at $0.045/GiB processed: about $1.71
+  per day both models run. `private-ranges-only` egress would give up the network containment.
+- *Weights in a public GHCR image.* Cloud Run reaches GHCR only through an Artifact Registry
+  remote repository, which caches the image at Artifact Registry rates (several times GCS) and
+  rejects layers over 9.9 GB.
+- *App image only on GHCR.* Cloud Run already imports the image at deployment.
+
+**Storage class.** `us-east4` per-GiB-month prices are Standard $0.023, Nearline $0.013,
+Coldline $0.006 and Archive $0.0025, with retrieval fees of $0.01, $0.02 and $0.05 per GiB on the
+colder three. Each launch reads its whole checkpoint, so a fixed colder class costs more at daily
+reads. Autoclass, which charges no retrieval or early-deletion fees, is never worse and was
+enabled on the `us-east4` model bucket on 2026-12-05 with Archive as the terminal class.
 
 **Derived FP8 + Run:ai Model Streamer benchmark (2026-12-05).** Pre-quantizing the pinned BF16
 weights to `float8_e4m3fn` reduces stored sizes from `16.79 GB` / `23.92 GB` to `9.88 GB` (9B) and
