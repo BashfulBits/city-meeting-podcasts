@@ -468,11 +468,15 @@ per-meeting 1.0/0.75/0.5 sweep still carries the crossover search.
 Live R dev stays v2 dev then v3-dev test, one arm per production
 model to compare quality, not just admission.
 
-Smoke test (2026-12-11, agent-run, Phase 0 one-token ping x4 routes):
-`python -m citypods.llm_rate_probe` dry-run selected all 4 routes
-(2 v4 legs + MiniMax + Kimi K3.1 Pro); live `--apply` made 0 calls --
-`ORCAROUTER_API_KEY`, `BEATAPI_API_KEY`, `NVIDIA_API_KEY` are all
-missing in the agent session. Agent sessions hold no
-provider credentials (review/65 section 8); a human runs the live
-ping with the dispatch environment and records per-route
-status/classification here before the R dev arms.
+Smoke test (2026-12-11, live, 1-token Ping direct to provider):
+`orcarouter_deepseek_v4_flash_free` 200 usable (healthy, lane has v4
+capacity); `beatapi_deepseek_v4_flash_free` 404 `not_found` model not
+available to this key (BeatAPI v4 leg dead; v4 pool still serves via
+OrcaRouter); `nvidia_minimaxai_minimax_m3_1_flash` 200 with choices
+(healthy); `nvidia_moonshotai_kimi_k3_1_pro` ReadTimeout at both 30 s
+and 120 s (no first bytes; route slow/down, needs a dispatch-path or
+longer-window recheck before R dev arms trust it). Note: the Phase 0
+probe labels both 200s `request_defect/http-4xx` (it classifies on
+status without the usable-choices check); the direct usable check
+above is the health verdict. Live dev arms proceed on v4 (Orca) +
+MiniMax; Kimi K3.1 Pro joins only after a successful ping.
