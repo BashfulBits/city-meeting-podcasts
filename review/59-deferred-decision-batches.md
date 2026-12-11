@@ -1635,6 +1635,14 @@ GLiDE loaders, evaluation workers, kernel warm-up job and the legacy actions of
 moved to `judging/weight_manifest.py`. Rebuilding the GLiDE or review/60 environments means
 restoring that code from git history, rebuilding images and downloading verified weights again.
 
+After the merge, the `decision-producer` and `decision-builder` service accounts (and their grants)
+and the `DECISION_BATCH_PRODUCER_SA` variable were removed, and `DECISION_BATCH_JOB`, which the
+bridge reads only for the project name, now names the 9B job. `status`, `karpo-tick` and
+`karpo-inspect` succeeded on the merged code; that tick submitted 52 jobs per model, and the 4
+verdicts per model from the first post-fix executions had left the Worker queue, which happens
+only after the judge acknowledges them. The `citypods` image repository, its builds and
+`citypods-asr-worker` in this project belong to other work.
+
 **Do not modify for this slice.** Existing Gemini and Perplexity model order or deployment,
 sibling/adjudicator behavior, chapter or moment transport, publication policy, AI Gateway,
 historical decisions, the GLiDE pilot resource envelope, or existing model profiles for
