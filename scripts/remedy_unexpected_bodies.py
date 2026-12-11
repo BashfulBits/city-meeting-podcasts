@@ -423,7 +423,11 @@ def _revert_edits(repo_root: Path) -> None:
 
 
 def _pr_summary(issue: str | None, applied: int, left: int, impacts: list[str]) -> str:
-    """The reviewer-facing head of the PR body: state of the fix and what to check."""
+    """The reviewer-facing head of the PR body: state of the fix and what to check.
+
+    Checks are tiered so a reviewer knows what must hold before merging (Tier 1) versus
+    what is policy judgement (Tier 2).
+    """
     lines = [
         "### Status",
         "",
@@ -437,8 +441,13 @@ def _pr_summary(issue: str | None, applied: int, left: int, impacts: list[str]) 
         "",
         "### Reviewer checklist",
         "",
+        "Tier 1 — must verify (correctness):",
+        "",
         "- [ ] Each rule's row count, date range and GUIDs (see the table) match expectations",
         "- [ ] Every `union` is a genuine alias: it applies to all future rows with that label",
+        "",
+        "Tier 2 — policy judgement:",
+        "",
         "- [ ] New feeds have a sensible slug, title and lifecycle",
     ]
     if impacts:

@@ -76,7 +76,7 @@ MIN_RECURRING_EPISODES = 3
 STALE_FEED_DORMANT_DAYS = 365
 STALE_FEED_RETIRED_DAYS = 730
 INCONSISTENT_GAP_DAYS = 365
-REMEDY_VERSION = "direct-v6-approved-family-policy"
+REMEDY_VERSION = "direct-v7-evidence-pack"
 DECISION_CONTRACT = "unexpected-body-decisions-v2"
 
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -559,6 +559,15 @@ Actions:
 - new_feed: clearly recurring, distinct body with at least three observed meetings; provide slug,
   title, and description.
 - manual_review: evidence is insufficient or no safe owning feed exists; explain what is missing.
+- family_episode_count and family_label_count cover the whole dated-label family across every
+  finding; judge recurring vs one-off from those, never from one label's count alone.
+- token_overlap_slugs share meaningful words with the label (joint-meeting candidates worth
+  checking); no_overlap_slugs share none (a coarse local screen, not a verdict -- never guess
+  a listed feed without other evidence).
+- is_catch_all feeds intentionally accept anything uncovered; still prefer a specific feed when
+  the taxonomy matches.
+- episode_samples carry duration_seconds, a short description snippet, and has_video_url: use
+  them to tell a full meeting from a clip, promo, or training video.
 Configured remedy_policy is a binding source-scoped subscription policy. Respect approved city
 aggregates for TIF, PID, bond, charter, redistricting, public input and public briefings. Never
 recreate separate district, year, program or project feeds within those families. identity_names
@@ -596,6 +605,20 @@ def feed_paths_by_slug(repo_root: str | Path = ".") -> dict[str, Path]:
         if isinstance(slug, str) and slug:
             paths[slug] = path
     return paths
+
+
+def _episode_duration_seconds(ep: Episode) -> int | None:
+    """Best-available recording length; the source measurement wins over legacy scalars."""
+    for value in (ep.source_duration_seconds, ep.duration):
+        if value is None:
+            continue
+        try:
+            seconds = int(value)
+        except (TypeError, ValueError):
+            continue
+        if seconds >= 0:
+            return seconds
+    return None
 
 
 def gather_unexpected_body_evidence(
@@ -649,13 +672,17 @@ def gather_unexpected_body_evidence(
                     "latest": dates[-1] if dates else "",
                 },
                 # Never truncated: frequency and spacing across the full set is the main evidence
-                # separating a recurring series from a one-off.
+                # separating a recurring series from a one-off. Duration, description and video
+                # URL ride along so later stages can tell a full meeting from a clip or promo.
                 "episodes": [
                     {
                         "provider_guid": ep.guid,
                         "published": ep.published.isoformat() if ep.published else "",
                         "title": ep.title,
                         "body": ep.body,
+                        "duration_seconds": _episode_duration_seconds(ep),
+                        "description": (ep.description or "")[:2000],
+                        "video_url": ep.video_url or "",
                     }
                     for ep in episodes
                 ],
@@ -684,7 +711,65 @@ def gather_unexpected_body_evidence(
     return evidence
 
 
+def _compact_feed_entry(feed: dict[str, Any]) -> dict[str, Any]:
+    """Keep what the model needs to judge ownership: identity, selectors, catch-all intent."""
+    selectors: list[str] = []
+    for key in ("body", "body_any", "body_exact"):
+        value = feed.get(key)
+        # Mirror source_body_filter/_selectors: blank strings are absent, not selectors.
+        if isinstance(value, str):
+            if value.strip():
+                selectors.append(value)
+        elif isinstance(value, list):
+            selectors.extend(s for s in value if isinstance(s, str) and s.strip())
+    includes = feed.get("body_includes")
+    include_list = includes if isinstance(includes, list) else []
+    include_bodies = [inc.get("body", "") for inc in include_list if isinstance(inc, dict)]
+    return {
+        "slug": feed.get("slug"),
+        "podcast_title": feed.get("podcast_title"),
+        "podcast_description": (feed.get("podcast_description") or "")[:500],
+        "body": feed.get("body"),
+        "body_any": feed.get("body_any", []),
+        "body_exact": feed.get("body_exact", []),
+        # A feed with neither body selectors nor pinned inclusions is a deliberate
+        # catch-all, not an empty taxonomy. Inclusion-only feeds match solely their
+        # pinned GUIDs (see record_matches_body), so they are never catch-all.
+        "is_catch_all": not selectors and not include_list,
+        "selector_count": len(selectors),
+        "body_includes_count": len(include_list),
+        "body_includes_sample": [b for b in include_bodies[:3] if b],
+        "remedy_policy": feed.get("remedy_policy", {}),
+    }
+
+
+def _feed_selector_tokens(entry: dict[str, Any]) -> set[str]:
+    """Meaningful tokens across a compact feed entry's body selectors."""
+    tokens: set[str] = set()
+    for key in ("body", "body_any", "body_exact"):
+        value = entry.get(key)
+        items = [value] if isinstance(value, str) else (value or [])
+        for item in items:
+            if isinstance(item, str) and item:
+                tokens |= _meaningful_body_tokens(item)
+    return tokens
+
+
 def _compact_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
+    # Family totals are computed over the FULL evidence set so a dated label split across
+    # batch boundaries still reports its true recurring size to the model.
+    family_counts = evidence.get("_family_episode_counts") or _family_episode_counts(
+        evidence.get("unexpected_findings", [])
+    )
+    candidates = evidence.get("_selector_candidates") or [
+        f.get("unexpected_body", "") for f in evidence.get("unexpected_findings", [])
+    ]
+    family_label_counts: dict[str, int] = {}
+    for label in candidates:
+        key = _body_family_key(label or "")
+        family_label_counts[key] = family_label_counts.get(key, 0) + 1
+    feed_entries = [_compact_feed_entry(feed) for feed in evidence.get("existing_feeds", [])]
+    feed_token_sets = [(entry, _feed_selector_tokens(entry)) for entry in feed_entries]
     findings = []
     for index, finding in enumerate(evidence.get("unexpected_findings", [])):
         episodes = finding.get("episodes", [])
@@ -694,19 +779,45 @@ def _compact_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
             months[month] = months.get(month, 0) + 1
         # Evenly spaced samples include both ends; original IDs still address the full local set.
         indices = sorted({i * (len(episodes) - 1) // 5 for i in range(6)}) if episodes else []
+        label = finding["unexpected_body"]
+        family_key = _body_family_key(label)
+        observed = _meaningful_body_tokens(label)
+        # Joint-meeting signal: configured feeds sharing words with the label. Negative
+        # memory: configured non-catch-all feeds sharing none (a coarse screen, not a
+        # verdict -- the prompt tells the model never to guess from it alone).
+        overlap: dict[str, list[str]] = {}
+        no_overlap: list[str] = []
+        for entry, tokens in feed_token_sets:
+            if entry.get("is_catch_all"):
+                continue
+            shared = sorted(observed & tokens)
+            if shared:
+                overlap[entry["slug"]] = shared[:5]
+            else:
+                no_overlap.append(entry["slug"])
         findings.append(
             {
                 "finding_id": f"f{index}",
-                "label": finding["unexpected_body"],
+                "label": label,
                 "count": finding.get("count", len(episodes)),
                 "date_range": finding.get("date_range", {}),
                 "month_counts": months,
+                "family_key": family_key,
+                "family_episode_count": family_counts.get(
+                    family_key, finding.get("count", len(episodes))
+                ),
+                "family_label_count": family_label_counts.get(family_key, 1),
+                "token_overlap_slugs": overlap,
+                "no_overlap_slugs": sorted(no_overlap),
                 "existing_one_off_labels": finding.get("existing_one_off_labels", []),
                 "episode_samples": [
                     {
                         "episode_id": f"e{i}",
                         "published": episodes[i].get("published", ""),
                         "title": episodes[i].get("title", "")[:300],
+                        "duration_seconds": episodes[i].get("duration_seconds"),
+                        "description": (episodes[i].get("description") or "")[:240],
+                        "has_video_url": bool(episodes[i].get("video_url")),
                     }
                     for i in indices
                 ],
@@ -714,20 +825,7 @@ def _compact_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
         )
     return {
         "city": evidence.get("city", {}),
-        "existing_feeds": [
-            {
-                key: feed.get(key)
-                for key in (
-                    "slug",
-                    "podcast_title",
-                    "body",
-                    "body_any",
-                    "body_exact",
-                    "remedy_policy",
-                )
-            }
-            for feed in evidence.get("existing_feeds", [])
-        ],
+        "existing_feeds": feed_entries,
         "unexpected_findings": findings,
     }
 
@@ -949,14 +1047,32 @@ def remedy_batches(evidence: dict[str, Any]):
 
     A pathological single finding is yielded alone and reported as oversized by classification.
     It is never silently omitted or repeatedly sent to a provider that cannot accept it.
+    Findings are prioritized so recurring families classify first: a one-off that belongs to
+    a large family is then validated against the family's true size instead of looking small
+    in an early batch and large in a later one.
     """
     batch: list[dict[str, Any]] = []
     selector_candidates = [
         finding["unexpected_body"] for finding in evidence.get("unexpected_findings", [])
     ]
     family_episode_counts = _family_episode_counts(evidence.get("unexpected_findings", []))
-    for finding in evidence.get("unexpected_findings", []):
-        candidate = {**evidence, "unexpected_findings": [*batch, finding]}
+    ordered = sorted(
+        evidence.get("unexpected_findings", []),
+        key=lambda f: (
+            -int(family_episode_counts.get(_body_family_key(f.get("unexpected_body", "")), 0)),
+            -int(f.get("count", len(f.get("episodes", [])))),
+            str(f.get("unexpected_body", "")),
+        ),
+    )
+    for finding in ordered:
+        # Size the candidate with the same global metadata the yielded batch carries, so
+        # the estimate reflects the family/overlap fields the model will actually receive.
+        candidate = {
+            **evidence,
+            "_selector_candidates": selector_candidates,
+            "_family_episode_counts": family_episode_counts,
+            "unexpected_findings": [*batch, finding],
+        }
         size = estimate_tokens([{"content": json.dumps(_compact_evidence(candidate))}])
         if batch and (len(batch) >= MAX_BATCH_FINDINGS or size > EVIDENCE_TOKEN_BUDGET):
             yield {
@@ -1557,7 +1673,14 @@ def proposal_evidence(proposal: BodyProposal, evidence: dict[str, Any]) -> str:
             span += f"..{dates['latest'][:10]}"
         guids = [str(e.get("provider_guid", "")) for e in finding.get("episodes", [])]
         shown = ", ".join(guids[:3]) + (f", +{len(guids) - 3} more" if len(guids) > 3 else "")
-        return f"evidence: {finding.get('count', len(guids))} row(s), {span}; GUIDs {shown}"
+        family_counts = evidence.get("_family_episode_counts") or _family_episode_counts(
+            evidence.get("unexpected_findings", [])
+        )
+        family_count = family_counts.get(_body_family_key(proposal.unexpected_body), len(guids))
+        return (
+            f"evidence: {finding.get('count', len(guids))} row(s), {span}; GUIDs {shown}; "
+            f"family: {family_count} meeting(s)"
+        )
     return "evidence: none found for this label"
 
 
@@ -1708,6 +1831,23 @@ def _markdown_table_cell(value: str) -> str:
     )
 
 
+def _render_rejected_table(title: str, items: list[RejectedProposal]) -> list[str]:
+    """One shared renderer for the rejected and deferred proposal tables."""
+    lines = [
+        "",
+        f"<details><summary>{title}</summary>",
+        "",
+        "| Unexpected Body | Action | Reason |",
+        "|---|---|---|",
+    ]
+    for item in items:
+        lines.append(
+            f"| {_markdown_table_cell(item.proposal.unexpected_body)} | "
+            f"{item.proposal.action} | {_markdown_table_cell(item.reason)} |"
+        )
+    return lines + ["", "</details>"]
+
+
 def format_remedy_markdown(plan: RemedyPlan, evidence: dict[str, Any]) -> str:
     """Render one source's plan as the markdown posted to the issue or PR."""
     city = evidence.get("city", {})
@@ -1740,33 +1880,9 @@ def format_remedy_markdown(plan: RemedyPlan, evidence: dict[str, Any]) -> str:
     deferred = [item for item in plan.rejected if item.reason.startswith("deferred:")]
     rejected = [item for item in plan.rejected if not item.reason.startswith("deferred:")]
     if rejected:
-        lines += [
-            "",
-            "<details><summary>Rejected proposals</summary>",
-            "",
-            "| Unexpected Body | Action | Reason |",
-            "|---|---|---|",
-        ]
-        for item in rejected:
-            lines.append(
-                f"| {_markdown_table_cell(item.proposal.unexpected_body)} | "
-                f"{item.proposal.action} | {_markdown_table_cell(item.reason)} |"
-            )
-        lines += ["", "</details>"]
+        lines += _render_rejected_table("Rejected proposals", rejected)
     if deferred:
-        lines += [
-            "",
-            "<details><summary>Deferred proposals</summary>",
-            "",
-            "| Unexpected Body | Action | Reason |",
-            "|---|---|---|",
-        ]
-        for item in deferred:
-            lines.append(
-                f"| {_markdown_table_cell(item.proposal.unexpected_body)} | "
-                f"{item.proposal.action} | {_markdown_table_cell(item.reason)} |"
-            )
-        lines += ["", "</details>"]
+        lines += _render_rejected_table("Deferred proposals", deferred)
     return "\n".join(lines)
 
 
