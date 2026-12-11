@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Dallas BIA feed (#3208).** Added distinct
+  `dallas-tx-building-inspection-advisory-examining-appeals-board` feed for the
+  4 observed Building Inspection Advisory recordings (GUIDs 378667, 281329,
+  345207, 338548). Maintainer override of the not-to-pursue 5-UID threshold to
+  avoid misrouting these rows to the Permit and License Appeal Board feed.
+
 - **Evaluation of the old LLM-tag window.** `judge_eval_cohort.py freeze` also asks each LLM tag
   question on the chapter-start passage production sent before, kept apart in `variants.json` and
   `chapter_start_answers`, so it can be scored against the same human labels (#2995).
