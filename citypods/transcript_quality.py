@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from citypods.asr import AlignmentQualityError
+from citypods.asr_vocab import AsrVocabulary, prior_roster, roster_rows
 from citypods.bodies import canonical_body
 from citypods.config import load_city_configs, load_site_config
 from citypods.known_text import provider_align_ineligible
@@ -1019,10 +1020,18 @@ def build_sample_manifest(
     already_sampled = _known_sample_ids(state_dir, storage)
     for city in cities:
         records = load_records(state_dir, source_key(city))
+        rosters = roster_rows(records.values())
         for rec in records.values():
             ep = record_to_episode(rec)
             sample = _episode_candidate_pair(city, ep, config=quality_config)
             if sample is not None and sample["sample_id"] not in already_sampled:
+                # What production's names list is built from, so the challenger can match it.
+                sample["asr_vocabulary"] = {
+                    "roster": list(
+                        prior_roster(rosters, rec.get("body"), rec.get("published") or "")
+                    ),
+                    "agenda_key": (rec.get("links") or {}).get("agenda_text_artifact_key"),
+                }
                 samples.append(sample)
                 already_sampled.add(sample["sample_id"])
     samples.sort(key=lambda item: (item["published_at"], item["source_key"], item["episode_uid"]))
@@ -1664,6 +1673,18 @@ def _generate_asr_challenger_candidate(
         sample.get("body_name"),
         sample.get("episode_title") or "",
     )
+    hint = sample.get("asr_vocabulary") or {}
+    agenda = b""
+    if hint.get("agenda_key"):
+        try:
+            agenda = _read_ref_bytes(hint["agenda_key"], storage=storage)
+        except Exception as exc:  # noqa: BLE001 - a names hint must not fail the review sample
+            print(f"[h15] agenda unavailable sample={sample['sample_id']}: {exc}", flush=True)
+    vocabulary = None
+    if hint.get("roster") or agenda:
+        vocabulary = AsrVocabulary(
+            tuple(hint.get("roster") or ()), agenda.decode("utf-8", "replace")
+        )
     artifacts = asr_mod.transcribe(
         audio_path,
         model,
@@ -1672,6 +1693,7 @@ def _generate_asr_challenger_candidate(
         beam_size,
         prompt,
         cpu_threads,
+        **({"vocabulary": vocabulary} if vocabulary else {}),
     )
     # Unlike provider-align, a challenger model was never actually deployed under a real
     # ASR_PIPELINE_VERSION — recording a synthetic version string here would let it collide with
@@ -1681,8 +1703,9 @@ def _generate_asr_challenger_candidate(
     # evaluation-only unless an explicit accepted-recipe policy promotes them").
     # The prompt is part of the decode recipe, so samples with different prompts must not share
     # a recipe id (mirrors `asr_recipe_hash`, which folds in `initial_prompt`).
+    priming = prompt if vocabulary is None else f"{prompt}|{vocabulary!r}"
     recipe = (
-        f"challenger:{model_name}:prompt-{hashlib.sha1(prompt.encode('utf-8')).hexdigest()[:8]}"
+        f"challenger:{model_name}:prompt-{hashlib.sha1(priming.encode('utf-8')).hexdigest()[:8]}"
     )
     vtt_path = _write_bytes(work_dir / "asr-challenger.vtt", artifacts.vtt)
     words_path = _write_bytes(work_dir / "asr-challenger.words.json", artifacts.words)
@@ -2085,8 +2108,9 @@ def _evaluate_one_sample(
     # times) when one exists, otherwise the whole episode at the sample's absolute window.
     if clip_path is not None and clip_path.exists() and window is not None:
         l2_audio_path = clip_path
-        l2_clip_start = 0.0
-        l2_clip_end = float(window[1] - window[0])
+        # The cut clip is widened to whole provider sections; judge only the sampled interval.
+        l2_clip_start = float(clip_start - window[0])
+        l2_clip_end = float(clip_end - window[0])
     else:
         l2_audio_path = sample_dir / "audio.m4a"
         l2_clip_start = clip_start

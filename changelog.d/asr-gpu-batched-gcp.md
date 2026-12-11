@@ -9,6 +9,8 @@
 
 ### Added
 
-- **`gcp-batch` backend for the one-off GCP credit.** Cloud Batch Spot L4, lifetime cap $250, with
+- **`gcp-batch` backend for the one-off GCP credit.** Cloud Batch Spot L4, $250 lifetime ledger
+  budget (an
+  estimate-based stop, not a billing cap; watch billing), with
   `scripts/compute/gcp_batch.py` to set up, build and submit it. Nothing is submitted without
   `--yes`.

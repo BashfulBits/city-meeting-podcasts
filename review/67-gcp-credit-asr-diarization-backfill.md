@@ -977,9 +977,8 @@ template is proven.** Do not wait for the quota increase to start.
   Target the 1,501 long + 991 unknown. Expected ~6–7 days on two GPUs (~12 on one), ~$115–125.
 - **Phase 2 (short):** `PREFER_MIN_DURATION_HOURS=0`, `max_claims_per_run=64`. Target the 8,583
   known ≤4 h. Expected ~4–5 days on two GPUs (~9 on one), ~$80–90.
-- **Batching:** keep the campaign sequential unless step 4 passes. If it does, set
-  `CITYPODS_ASR_BATCH_SIZE` on the GCP job only and treat it as a recipe change (new spec hashes);
-  do not change Modal/Beam production schedules in the same step.
+- **Batching:** the campaign decodes batch 8 with no prompt (§5.11), set by
+  `gcp-batch.tasks.transcript-asr.batch_size`. §5.8's verdict is historical.
 - **Daily check:** `asr-worker-report` (add `gcp-batch` to its backend table), the budget ledger,
   Cloud Batch execution status, and the failed/leased counts. Stop if failed leases grow faster
   than completions or if the measured cost per audio-hour drifts past the stop-loss.
@@ -1033,8 +1032,10 @@ gates the next; stop new claims on 2027-01-02.
 5. **Pilot:** `submit --tasks 1 --yes` (at most 32 claims). Check the log shows a CUDA device, the
    transcripts read well, and the ledger and billing agree. This is the first test of GPU access
    inside a Batch container.
-6. **Campaign:** `submit --tasks N --yes`, one worker run after another on one Spot L4. Watch the
-   ledger daily; delete the job to stop. A second region is a second submit with `--region`.
+6. **Campaign:** `submit --tasks N --yes` (at most 100), one worker run after another on one Spot
+   L4. The job is pinned to the image digest. Watch the ledger daily; delete the job to stop. A
+   second region needs the global GPU quota raised first, then `submit --region us-central1`, which
+   reuses the `us-east4` image (`--image-region`).
 
 Rollback is §7.4. A preempted task retries; its unfinished claims free when their 12 h lease ends.
 
@@ -1068,13 +1069,13 @@ never-transcribed backlog and little of the refresh; Modal/Beam and the Mac mini
 | # | Decision | Recommendation | Why it matters |
 |---|---|---|---|
 | D1 | Cloud Batch Spot L4 vs Cloud Run L4 delayed | **Cloud Batch Spot L4** | 2.7× the audio-hours per dollar; the worker is already preemption-safe |
-| D2 | One GPU or two (us-east4 + us-central1) | **Two, if the canary passes; start with one** | 10.5 vs 21 days; both fit the window, two absorbs setup/preemption risk |
+| D2 | One GPU or two | **One.** The project's `GPUS_ALL_REGIONS` quota is 1 (checked 2026-12-10); a second regional job needs that raised to 2 | A single Spot L4 with batched decoding fits the window |
 | D3 | Long-first, then short | **Yes** | The 1,501 long items cannot run on GH; clearing them first is the highest-value use of the first dollars |
 | D4 | Diarization: keep on GH + 2 shards vs offload | **Keep on GH, 2 shards** | Free public runners; ~2,200–4,000 audio-h/day; offload would cost ~$90–165 for no throughput gain |
 | D5 | Expand diarization beyond the Denton pilot | **Yes, artifact-only campaign switch; naming stays fail-closed** | The switch gates `NativeDiarizeStage` only; `SpeakerIdentityStage`/naming keeps the Denton allowlist, so catalog-wide artifacts do not become catalog-wide names |
 | D6 | Failed-lease triage | **Sample first, requeue by source only if transient** | Bulk reopening is an explicit anti-pattern (R2B-02); capacity cannot fix decode failures |
 | D7 | Spend the full $250 or stop early | **Stop when claimable = 0; leave the remainder** | Credits expire, but overspending past the backlog has no product value; the $10 reserve covers reconciliation |
-| D8 | Enable batching for the campaign? | **Hold. Batch-8 is the fastest practical setting, but it is not WER-neutral against either available reference; sequential stays** | GCP Spot L4 measured 1.71× and $0.00495 vs $0.00848/audio-hour, but 9.16% production-normalized WER against sequential (7.18% after fillers, 6.5% fewer words; §5.8). Batch 8/16/32 are identical, so the divergence is the batched pipeline, not the batch number. The independent-reference check (§5.8.3, three Austin meetings vs the city vendor transcript) also fails the gate: pooled WER **11.3% sequential vs 15.2% batched**, word coverage 95.1% vs 91.4%, per-meeting sign unstable (−8.4 to +6.7 points). Batching wins timestamp coverage (89–94% vs 76–85%) and ~2.1× throughput, not word accuracy |
+| D8 | Enable batching for the campaign? | **Yes: batch 8 with no prompt (decided 2026-12-10, §5.11)** | Equal accuracy on the gold set at about 2.6x the speed; §5.8's verdict was measured with a prompt in the batched path |
 | D9 | Chase fractional G4 or T4 Spot? | **No; L4 remains the plan** | Measured T4 batch-8 is 1.37× L4 time, so it is 10.9% more expensive per audio-hour; only `g4-standard-12` could plausibly break even (~1.27× L4), the workload shows poor GPU scaling, and there is no G4 quota |
 | D10 | Re-transcribe the stored v3 transcripts? | **Decided 2026-12-09: yes, after the backlog (§7.6)** | Never delays a first transcript; stays inside the budget caps |
 

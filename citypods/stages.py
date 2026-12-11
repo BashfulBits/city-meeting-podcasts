@@ -6460,8 +6460,11 @@ def source_roster_rows(state_dir: Path | None, src_key: str, episodes: Iterable[
         from citypods.records import records_path
 
         path = records_path(Path(state_dir), src_key)
-        if path.exists():
-            return _stored_roster_rows(path, path.stat().st_mtime_ns)
+        try:
+            if path.exists():
+                return _stored_roster_rows(path, path.stat().st_mtime_ns)
+        except (OSError, ValueError) as exc:  # a names hint must never strand an ASR slot
+            print(f"[enrich] asr vocabulary roster unavailable source={src_key}: {exc}", flush=True)
     return tuple(
         roster_rows(
             {

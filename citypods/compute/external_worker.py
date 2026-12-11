@@ -347,6 +347,7 @@ class ExternalWorkerSummary:
             "unsupported": self.unsupported,
             "skipped": self.skipped,
             "suppressed": self.suppressed,
+            "refreshed": self.refreshed,
             "gpu_seconds": round(self.gpu_seconds, 3),
             "peak_rss_bytes": self.peak_rss_bytes,
             "peak_gpu_vram_used_bytes": self.peak_gpu_vram_used_bytes,
@@ -836,13 +837,16 @@ class ExternalTranscribeWorker:
                 if not items:
                     continue
                 allowance = allowance or self._effective_max_claims(items)
+                # Refused and adopted claims spend scan budget, not the transcription allowance.
+                attempted = claim_summary.completed - claim_summary.adopted + claim_summary.failed
                 later_summary, later_claims = self._run_claim_loop(
                     items,
-                    max_worked=allowance - claim_summary.claimed,
+                    max_worked=allowance - attempted,
                     should_stop=None,
                     budget_policy=policy,
                     budget_cycle=budget_cycle,
                     claim_offset=claim_summary.claimed,
+                    scanned_before=claim_summary.scanned,
                 )
                 drained = later_summary.exhausted and later_summary.budget_declined == 0
                 if name == "refresh":
@@ -1051,6 +1055,7 @@ class ExternalTranscribeWorker:
         budget_policy=None,
         budget_cycle: str | None = None,
         claim_offset: int = 0,
+        scanned_before: int = 0,
     ) -> tuple[ClaimLoopSummary, list[CompletedClaim]]:
         candidates, suppressed = self._without_suppressed(candidates)
         summary = ClaimLoopSummary(suppressed=suppressed)
@@ -1066,7 +1071,7 @@ class ExternalTranscribeWorker:
                 break
             if max_worked is not None and worked >= max_worked:
                 break
-            if summary.scanned >= scan_cap:
+            if scanned_before + summary.scanned >= scan_cap:
                 if skip_cap is None:
                     # External accounting: the budget is spent by attempts, so say attempts.
                     print(

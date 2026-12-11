@@ -9,4 +9,5 @@
 
 ### Fixed
 
-- The internal GitHub worker, production's transcription path, now passes the meeting vocabulary.
+- **GitHub worker names.** The internal GitHub worker, production's transcription path, now passes
+  the meeting vocabulary.

@@ -2329,3 +2329,12 @@ def test_gcp_campaign_config_is_capped_and_batched():
     assert ew.config_from_env("modal", site_config=site_config).batch_size == 8
     assert ew.config_from_env("beam", site_config=site_config).batch_size == 8
     assert policy.dispatch.max_inflight >= policy.dispatch.max_claims_per_run
+
+
+def test_campaign_spend_survives_a_month_rollover_and_reload():
+    budget = Budget(month="2026-12")
+    budget.reserve("a", "gcp-batch", 12.0, cycle="campaign:x")
+    budget.roll_month(datetime(2027, 1, 2, tzinfo=UTC))
+    reloaded = Budget.from_dict(budget.to_dict())
+
+    assert reloaded.current_ledger("gcp-batch", cycle="campaign:x").used_units == 12.0

@@ -23,3 +23,10 @@ def test_steps_print_only_without_yes(monkeypatch, capsys):
     for step in ("setup", "secrets", "build", "submit"):
         assert gcp_batch.main([step]) == 0
     assert "batch jobs submit" in capsys.readouterr().out
+
+
+def test_task_count_is_bounded(capsys):
+    import pytest
+
+    with pytest.raises(SystemExit):
+        gcp_batch.main(["submit", "--tasks", "101"])

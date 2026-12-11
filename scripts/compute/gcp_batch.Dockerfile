@@ -1,7 +1,7 @@
 # GPU image for the gcp-batch pull worker (review/67). Same pinned constraints as the Modal worker;
 # the CUDA libraries ctranslate2 needs come from NVIDIA's pinned wheels. config/ is baked in, so a
 # site_config.yml change needs a rebuild.
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \

@@ -27,6 +27,7 @@ REPOSITORY = "citypods"
 SERVICE_ACCOUNT = "citypods-asr-worker"
 SECRET_PREFIX = "citypods-asr-"
 CAMPAIGN_LABEL = "asr-backfill-2026-12"
+MAX_TASKS = 100
 SECRETS = (
     "B2_KEY_ID",
     "B2_APP_KEY",
@@ -204,8 +205,20 @@ def build(region: str, tag: str, *, yes: bool) -> None:
     run(gcloud("builds", "submit", str(repo_root), f"--config={handle.name}"), yes=yes)
 
 
-def submit(region: str, tag: str, tasks: int, *, yes: bool) -> None:
-    spec = job_spec(region=region, image_ref=image(region, tag), tasks=tasks)
+def pinned(image_ref: str, *, yes: bool) -> str:
+    """The digest form of *image_ref*, so a job runs the image that was tested."""
+    if not yes or "@" in image_ref:
+        return image_ref
+    command = gcloud("artifacts", "docker", "images", "describe", image_ref)
+    command.append("--format=value(image_summary.digest)")
+    digest = subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+    if not digest.startswith("sha256:"):
+        sys.exit(f"could not resolve the digest of {image_ref}")
+    return f"{image_ref.rsplit(':', 1)[0]}@{digest}"
+
+
+def submit(region: str, image_ref: str, tasks: int, *, yes: bool) -> None:
+    spec = job_spec(region=region, image_ref=pinned(image_ref, yes=yes), tasks=tasks)
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
         json.dump(spec, handle, indent=2)
     name = f"citypods-asr-{datetime.now(UTC):%m%d-%H%M}"
@@ -221,8 +234,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--region", default="us-east4")
     parser.add_argument("--tag", default="campaign")
     parser.add_argument("--tasks", type=int, default=1, help="worker runs, one after another")
+    parser.add_argument(
+        "--image-region",
+        default="us-east4",
+        help="region of the image repository; a job in another region reuses it",
+    )
     parser.add_argument("--yes", action="store_true", help="run the commands, not just print them")
     args = parser.parse_args(argv)
+    # Idle runs after the budget is spent are not charged to the ledger; the reserve covers a
+    # bounded number of them.
+    if not 1 <= args.tasks <= MAX_TASKS:
+        parser.error(f"--tasks must be between 1 and {MAX_TASKS}")
     if args.step == "job":
         spec = job_spec(
             region=args.region, image_ref=image(args.region, args.tag), tasks=args.tasks
@@ -235,7 +257,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.step == "build":
         build(args.region, args.tag, yes=args.yes)
     else:
-        submit(args.region, args.tag, args.tasks, yes=args.yes)
+        image_ref = image(args.image_region, args.tag)
+        submit(args.region, image_ref, args.tasks, yes=args.yes)
     return 0
 
 

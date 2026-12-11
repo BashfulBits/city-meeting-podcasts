@@ -9,9 +9,12 @@
     closed-session hum without cutting speech in testing;
   - set `hallucination_silence_threshold=2.0`;
   - detect language per window (`multilingual=True`), so Spanish is not silently translated.
-- Measured on 109 human-transcribed 30 s windows from 42 sources: WER 4.42% → 4.23%, no
+- **Evidence.** Measured on 109 human-transcribed 30 s windows from 42 sources: WER 4.42% → 4.23%,
+  no
   unpunctuated windows (was 10), name recall 89.0% → 91.1%. 35 Spanish windows showed no
   translation. `large-v3`, batched decoding, VAD defaults and longer name lists were rejected.
-- Hotwords are skipped for distil models. Agenda and roster text is not part of the ASR spec hash.
-- `faster-whisper` floor raised to 1.2. A public-domain word list (`words_web2.txt.gz`, 0.75 MB)
+- **Limits.** Hotwords are skipped for distil models. Agenda and roster text is not part of the
+  ASR spec hash.
+- **Dependencies.** `faster-whisper` floor raised to 1.2. A public-domain word list
+  (`words_web2.txt.gz`, 0.75 MB)
   is bundled to tell names from ordinary words.
