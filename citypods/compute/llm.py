@@ -1786,11 +1786,32 @@ class LiteLLMBackend(Backend):
         input_estimate = estimate_tokens(payload.get("messages", messages))
         if payload.get("structured_output"):
             input_estimate += structured_output_tokens(payload["structured_output"])
+        # Tokenizer-first recovery: count with each model's own tokenizer where one is
+        # configured (mirroring the enqueue path), falling back to the chars/4 estimate
+        # times the route ratio only where a model cannot be counted. Never raises:
+        # counting is advisory and the estimate path remains the fallback.
+        job_models = [
+            canonical_model(name)
+            for name in (*allowed, *(getattr(policy, "backup_models", ()) or ()))
+        ]
+        try:
+            if isinstance(payload.get("systemone"), Mapping):
+                counted = typed_counts_by_model(job_models, payload["systemone"])
+            else:
+                counted = counts_by_model(
+                    job_models,
+                    payload.get("messages", messages),
+                    payload.get("structured_output"),
+                    payload.get("tools"),
+                )
+        except Exception:  # noqa: BLE001 -- counting must never block recovery context
+            counted = {}
         return structural_recovery_context(
             policy,
             input_estimate=input_estimate,
             output_budget=self._output_token_budget(job),
             input_identity=hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest(),
+            counted_inputs=counted or None,
         )
 
     def run_immediate(self, job: InferenceJob) -> JobResult:

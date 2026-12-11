@@ -638,10 +638,13 @@ def test_fit_smallest_prefers_smallest_fitting_main_only(monkeypatch):
     assert backup == ("backup-only",)
     allowed_large, _ = select_moment_models_fit_smallest(50_000)
     assert allowed_large == ("huge-main",)
+    # Exact-cap boundary: a budget equal to the small cap still fits both mains.
+    allowed_exact, _ = select_moment_models_fit_smallest(10_000)
+    assert allowed_exact == ("tiny-main", "huge-main")
     halves = split_moments_request([{"title": "a"}, {"title": "b"}])
     assert halves == [[{"title": "a"}], [{"title": "b"}]]
     assert split_moments_request([{"title": "only"}]) is None
 
     monkeypatch.setenv("CITYPODS_MOMENTS_FIT_SMALLEST", "1")
-    allowed_env, _ = select_moment_models(5_000)
-    assert allowed_env == ("tiny-main", "huge-main")
+    allowed_env, _ = select_moment_models(50_000)
+    assert allowed_env == ("huge-main",)

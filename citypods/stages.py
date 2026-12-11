@@ -1411,10 +1411,29 @@ class MomentsStage(LLMProducerStage):
 
             input_tokens = estimate_tokens(messages)
             allowed_models, backup_models = select_moment_models(input_tokens)
+            # The recipe is computed before any hold so the reuse check below runs
+            # first: a packet whose result already exists must be consumed, never
+            # held. Route caps are not part of the recipe, so a cap decrease after
+            # a packet completed must not strand its completed result behind a hold.
+            moments_recipe = recipe_hash(
+                transcript_key=ep.transcript_key,
+                transcript_words_key=ep.transcript_words_key,
+                chapters=chapter_rows,
+                agenda_text_key=agenda_key,
+                route_models=moment_recipe_models(input_tokens),
+                meeting_family=family,
+                evaluation_policy="candidate-generation-v1",
+            )
+            if ep.moments_llm_recipe_hash == moments_recipe:
+                work.consumed(reused=True)
+                stats.reused += 1
+                continue
             # Opt-in fit-smallest hold: when enabled, a packet above every main-route
             # tested cap is held as oversize (tracker reason over_input_cap) instead of
             # submitting a job the Worker cannot admit. Backups stay fallback-only.
-            # Hierarchical split of the held packet is the follow-up path.
+            # Hierarchical split of the held packet is the follow-up path. A completed
+            # deferred result for this recipe bypasses the hold via the normal cached
+            # path below, so only genuinely new work is ever held.
             from citypods.moments import (
                 _moment_model_static_cap,
                 _moments_fit_smallest_enabled,
@@ -1430,32 +1449,23 @@ class MomentsStage(LLMProducerStage):
                 ]
                 max_main_cap = max(main_caps) if main_caps else None
                 if max_main_cap is not None and input_tokens > max_main_cap:
-                    record_oversize(
-                        lane="r6-moments",
-                        reason="over_input_cap",
-                        uid=ep.uid or ep.guid,
-                        input_tokens=input_tokens,
-                        limit=max_main_cap,
-                        output_budget=MOMENTS_OUTPUT_TOKEN_BUDGET,
-                        static_fit=False,
-                    )
-                    work.defer("policy_held")
-                    stats.defer("over-input-cap", sample=ep.uid or ep.guid)
-                    continue
+                    from citypods.compute.base import JobResult
+                    from citypods.compute.llm_deferred import look_up_deferred
 
-            moments_recipe = recipe_hash(
-                transcript_key=ep.transcript_key,
-                transcript_words_key=ep.transcript_words_key,
-                chapters=chapter_rows,
-                agenda_text_key=agenda_key,
-                route_models=moment_recipe_models(input_tokens),
-                meeting_family=family,
-                evaluation_policy="candidate-generation-v1",
-            )
-            if ep.moments_llm_recipe_hash == moments_recipe:
-                work.consumed(reused=True)
-                stats.reused += 1
-                continue
+                    existing = look_up_deferred(ctx.storage, moments_recipe)
+                    if not isinstance(existing, JobResult):
+                        record_oversize(
+                            lane="r6-moments",
+                            reason="over_input_cap",
+                            uid=ep.uid or ep.guid,
+                            input_tokens=input_tokens,
+                            limit=max_main_cap,
+                            output_budget=MOMENTS_OUTPUT_TOKEN_BUDGET,
+                            static_fit=False,
+                        )
+                        work.defer("policy_held")
+                        stats.defer("over-input-cap", sample=ep.uid or ep.guid)
+                        continue
             inputs: dict[str, Any] = {
                 "messages": messages,
                 "structured_output": MOMENTS_CONTRACT,
