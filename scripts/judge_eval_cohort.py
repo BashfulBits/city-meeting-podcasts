@@ -40,20 +40,6 @@ def _rank(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def timed(payload: Mapping[str, Any]) -> Mapping[str, Any]:
-    """LLM tag evidence carries ``start`` and its chapter per item; the judge evidence builder
-    reads ``t`` and a top-level ``chapter_id``, so production never judges those tags. Adapt a
-    copy for this evaluation only."""
-    items = [e for e in payload.get("evidence") or [] if isinstance(e, Mapping)]
-    if not items or "t" in items[0] or items[0].get("start") is None:
-        return payload
-    return {
-        **payload,
-        "chapter_id": payload.get("chapter_id") or items[0].get("chapter_id"),
-        "evidence": [{**items[0], "t": items[0]["start"]}, *items[1:]],
-    }
-
-
 def select(candidates: Sequence[Mapping[str, Any]], limit: int) -> list[Mapping[str, Any]]:
     """Deterministic round-robin over (city, producer) strata, at most PER_EPISODE per episode."""
     strata: dict[tuple[str, str], list[Mapping[str, Any]]] = defaultdict(list)
@@ -117,8 +103,7 @@ def freeze(args) -> int:
             episode = record_to_episode(record)
             if not episode.transcript_key:
                 continue
-            # Episodes the anchors worked on in the window: where LLM tags (never judged, see
-            # ``timed``) are sampled from.
+            # Episodes the anchors worked on in the window: where LLM tags are sampled from.
             active = any(
                 r.get("judge_role") == "anchor" and str(r.get("judged_at")) >= args.since
                 for entry in (record["judging"].get("subjects") or {}).values()
@@ -148,7 +133,7 @@ def freeze(args) -> int:
                                 "episode_uid": subject.episode_uid,
                                 "group": subject.group,
                                 "producer_model": subject.producer_model,
-                                "payload": timed(subject.payload),
+                                "payload": subject.payload,
                             }
                         )
     definitions = tag_definitions()

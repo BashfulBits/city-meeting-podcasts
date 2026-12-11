@@ -357,14 +357,16 @@ def _choose_text(spec: TaskSpec, group: Sequence[Subject], options) -> str | Non
 def _tag_evidence_for_quote(subject, item, texts, evidence):
     if (
         subject.task == "tag"
-        and item.tier == "T2"
+        and item.tier in ("T1", "T2")
         and (evidence is None or evidence.digest != item.evidence.digest)
     ):
         from citypods.judging.tag_task import _evidence as tag_evidence
 
-        old = tag_evidence(subject, item.tier, texts, legacy=True)
-        if old is not None and old.digest == item.evidence.digest:
-            return old
+        # The layout before LLM evidence's ``start`` was read, then the older T2 layout.
+        for older in ({"quoted_start": False}, {"legacy": True}):
+            old = tag_evidence(subject, item.tier, texts, **older)
+            if old is not None and old.digest == item.evidence.digest:
+                return old
     return evidence
 
 
