@@ -19,8 +19,8 @@ Run:ai Model Streamer. Their only traffic is the bounded judge shadow sample; th
 decide nothing. A stall that began on 2026-12-07 is fixed (see
 [§ Shadow canary, incident and test date](#shadow-canary-incident-and-test-date-2026-12-10)).
 
-**Open:** confirm the first post-fix executions settle (submitted 2026-12-10 11:22 UTC), then
-judge Karpo against human labels on **2026-12-17**. Promotion into the judge stack, publication
+The first post-fix executions succeeded and settled on 2026-12-10. **Open:** judge Karpo against
+human labels on **2026-12-17**. Promotion into the judge stack, publication
 authority and use as a tag prefilter stay maintainer decisions. See
 [§ Karpo Cloud Run staging and failover](#karpo-cloud-run-staging-and-failover-l3-2026-12-03).
 The GLiDE pilot, probe and review/60 evaluation cloud resources were removed on 2026-12-10; the
@@ -1603,9 +1603,11 @@ workflow action. No failure markers were cleared.
 
 **Verified after the fixes.** The 06:33 UTC judge run on 2026-12-10 skipped two blocked packets
 per model and filled both shadow slots; `karpo-tick` submitted one execution per model at
-11:22 UTC. Their settlement was still pending (Delayed Jobs wait up to 12 hours) when this was
-written. A queued Karpo job survives the sweep in tests; one launch per model per UTC day means
-later arrivals wait for the next day's launch.
+11:22 UTC. Both succeeded: `klp8x` (9B) started 22:24 and finished 22:28 UTC, `znj4h` (12B)
+started 23:07 and finished 23:11 UTC. A dispatched `karpo-tick` settled both, and `karpo-inspect`
+showed the 4 jobs per model `completed` with none newly failed, and 64 later arrivals per model
+still `queued` (they survived the sweep; one launch per model per UTC day takes them next).
+Collection of these verdicts by a later judge run had not been checked at this point.
 
 **Test date.** The cohort harness (`scripts/judge_eval_cohort.py`, `judge-eval-cohort.yml`,
 [#3083](https://github.com/BashfulBits/city-meeting-podcasts/pull/3083)) asks every anchor and
