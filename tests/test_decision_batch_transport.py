@@ -1214,3 +1214,37 @@ def test_finalize_karpo_reconciles_actual_microdollars_when_provided():
 
     cost, _ = pilot._karpo_monitoring_cost_microdollars(FakeLauncher(), execution)
     assert cost == 54096  # 205.55 GPU-s, 882.2 vCPU-s, 3,288.8 GiB-s at the delayed us-east4 rates
+
+
+def test_admission_skips_a_model_that_already_launched_today_without_claiming(monkeypatch):
+    """Every extra tick on a launched day used to claim and release the whole queue."""
+    from scripts import decision_batch_pilot as pilot
+
+    store = Store()
+    migrate_admission_v2(store)
+    model = "karpo-9b-fp8"
+    state = json.loads(store.get("dispatch/admission.json")[0])
+    today = datetime.now(UTC).date().isoformat()
+    state["last_launch_utc_day"][model] = today
+    store.put(
+        "dispatch/admission.json",
+        json.dumps(state).encode(),
+        store.get("dispatch/admission.json")[1],
+    )
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("must not touch the Worker or the deployment")
+
+    monkeypatch.setattr(pilot, "_karpo_deployment", forbidden)
+    monkeypatch.setattr(pilot, "_karpo_export_claim", forbidden)
+    monkeypatch.setattr(pilot, "_karpo_bridge_post", forbidden)
+    assert pilot._karpo_admit(store, model, "live") == "launched_today"
+    # Another model, or yesterday's launch, is not affected.
+    assert not pilot._launched_today(store, "karpo-12b-fp8")
+    state["last_launch_utc_day"][model] = "2000-01-01"
+    store.put(
+        "dispatch/admission.json",
+        json.dumps(state).encode(),
+        store.get("dispatch/admission.json")[1],
+    )
+    assert not pilot._launched_today(store, model)

@@ -826,8 +826,24 @@ def _karpo_release_bound(store, model: str, claim: dict) -> str:
     return result["status"]
 
 
+def _launched_today(store, model: str) -> bool:
+    """Whether the ledger already records a launch for ``model`` on this UTC day.
+
+    The reservation refuses a second launch that day, but only after the Worker has claimed (and
+    would have to release) every queued job, rewriting their rows. Checking first keeps an extra
+    tick a read-only no-op."""
+    obj = store.get("dispatch/admission.json")
+    if obj is None:
+        return False
+    state = json.loads(obj[0])
+    days = state.get("last_launch_utc_day") if state.get("schema_version") == 2 else None
+    return isinstance(days, dict) and days.get(model) == datetime.now(UTC).date().isoformat()
+
+
 def _karpo_admit(store, model: str, mode: str) -> str:
     """Validate, fence, reserve and submit one claim, never retrying an ambiguous submit."""
+    if _launched_today(store, model):
+        return "launched_today"
     from citypods.gpu_launch.launch import plan_and_launch
     from citypods.gpu_launch.planner import estimate_padded_tokens
     from citypods.gpu_launch.profiles import load_profiles
