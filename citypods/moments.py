@@ -20,6 +20,12 @@ from citypods.compute.structured import (
     response_model,
 )
 
+# Opt-in fit-smallest packing (item 1): when ``CITYPODS_MOMENTS_FIT_SMALLEST=1``, the producer
+# sizes each packet to the smallest main-route tested limit that fits it instead of the static
+# 45k threshold. Backups stay fallback-only and are never packing targets. Default off so
+# existing recipes and rollout behavior are unchanged until the maintainer enables it.
+MOMENTS_FIT_SMALLEST_ENV = "CITYPODS_MOMENTS_FIT_SMALLEST"
+
 MOMENTS_CONTRACT = "moment-extraction"
 # 2 (2026-09-24): pull-quote criteria in the prompt (MOMENTS_SYSTEM_PROMPT); a new version starts a
 # new human-score calibration cell (review/36) and re-runs extraction through the recipe hash.
@@ -76,14 +82,192 @@ def select_moment_models(
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Return (allowed_models, backup_models) based on packet input token size.
 
-    Packets <= 45,000 tokens use the shortest models that fit (Gemini 3.5 Flash Lite)
-    with high-capacity routes in backup.
-    Packets > 45,000 tokens prioritize GLM 5.3 Flash and DeepSeek V4 Flash with the remaining
-    high-context models in backup.
+    Default is the legacy static 45k threshold. With ``CITYPODS_MOMENTS_FIT_SMALLEST=1`` each
+    packet instead uses the smallest main-route tested limit that fits it, so short meetings
+    keep small packets and only large packets spend large-route capacity. Backups stay
+    fallback-only in both modes and are never packing targets.
     """
+    if _moments_fit_smallest_enabled():
+        return select_moment_models_fit_smallest(input_tokens)
     if input_tokens <= MOMENT_SIZE_THRESHOLD_TOKENS:
         return MOMENT_SHORT_PRIMARY_MODELS, MOMENT_SHORT_BACKUP_MODELS
     return MOMENT_LARGE_PRIMARY_MODELS, MOMENT_LARGE_BACKUP_MODELS
+
+
+def _moments_fit_smallest_enabled() -> bool:
+    """Whether the opt-in fit-smallest main-route selection is enabled."""
+    import os
+
+    return os.environ.get(MOMENTS_FIT_SMALLEST_ENV, "").strip().lower() in {
+        "1",
+        "true",
+        "on",
+        "yes",
+    }
+
+
+def moment_main_models() -> tuple[str, ...]:
+    """The lane's main models: packing targets. Backups are never packing targets."""
+    try:
+        from citypods.compute.llm_lanes import lane_for
+
+        return tuple(lane_for("r6-moments").models)
+    except Exception:  # noqa: BLE001 -- tests and offline callers use the constants
+        return MOMENT_LARGE_PRIMARY_MODELS
+
+
+def moment_backup_models() -> tuple[str, ...]:
+    """The lane's fallback-only models. Never used as packing targets."""
+    try:
+        from citypods.compute.llm_lanes import lane_for
+
+        return tuple(lane_for("r6-moments").backup_models)
+    except Exception:  # noqa: BLE001 -- tests and offline callers use the constants
+        return MOMENT_LARGE_BACKUP_MODELS
+
+
+def _moment_model_static_cap(model: str, output_budget: int) -> int | None:
+    """Largest raw input estimate that statically fits ``model`` with ``output_budget``.
+
+    Max over the model's routes of the tested-limit-aware static cap (context room, output
+    limit, hard-input/Gemini per-minute ceilings over the measured input-token ratio). ``None``
+    when no route can take the output budget. Mirrors ``_static_input_cap`` without importing
+    the dispatch backend (no import cycle).
+    """
+    import math
+
+    from citypods.compute.llm_policy import ROUTE_CANDIDATES, canonical_model
+
+    best: int | None = None
+    for route in ROUTE_CANDIDATES.get(canonical_model(model), ()):
+        if output_budget > route.output_context_limit:
+            continue
+        room = route.input_context_limit - output_budget
+        if room <= 0:
+            continue
+        ratio = float(getattr(route, "input_token_ratio", 1.0) or 1.0)
+        if not math.isfinite(ratio) or ratio <= 0:
+            ratio = 1.0
+        caps = [math.floor(room / ratio)]
+        if route.hard_input_ceiling:
+            caps.append(math.floor(route.hard_input_ceiling / ratio))
+        if route.provider == "gemini" and route.quota.tpm:
+            caps.append(math.floor(route.quota.tpm / ratio))
+        cap = min(caps)
+        best = cap if best is None else max(best, cap)
+    return best
+
+
+def select_moment_models_fit_smallest(
+    input_tokens: int,
+    output_budget: int | None = None,
+    main_models: tuple[str, ...] | None = None,
+    backup_models: tuple[str, ...] | None = None,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Fit-smallest selection over main routes only.
+
+    Mains are ordered by their tested static caps (smallest first); the allowed pool is every
+    fitting main, smallest first, so the Worker can use all available fitting routes while the
+    packet targets the smallest fit. When nothing fits, all mains are returned (largest last)
+    and the Worker refusal flows into the hierarchical-split path. Backups are returned
+    unchanged as fallback-only and are never packing targets.
+    """
+    if output_budget is None:
+        output_budget = MOMENTS_OUTPUT_TOKEN_BUDGET
+    mains = tuple(main_models) if main_models is not None else moment_main_models()
+    backups = tuple(backup_models) if backup_models is not None else moment_backup_models()
+    ranked: list[tuple[int, str]] = []
+    for model in mains:
+        cap = _moment_model_static_cap(model, output_budget)
+        if cap is not None:
+            ranked.append((cap, model))
+    ranked.sort(key=lambda item: (item[0], item[1]))
+    fitting = tuple(model for cap, model in ranked if input_tokens <= cap)
+    if fitting:
+        return fitting, backups
+    if ranked:
+        return tuple(model for _, model in ranked), backups
+    return mains, backups
+
+
+def split_moments_request(
+    chapter_rows: list[dict[str, Any]],
+) -> list[list[dict[str, Any]]] | None:
+    """Hierarchically split one oversize moments packet into two smaller halves.
+
+    Several chapters split at the chapter boundary nearest the middle of their title text
+    (titles scale with the agenda evidence the packet carries). A single chapter cannot be
+    split further here and returns ``None``: the transcript-half split lives with the full
+    message builder, not this chapter-row helper.
+    """
+    if len(chapter_rows) < 2:
+        return None
+    sizes = [len(str(row.get("title") or "")) + 1 for row in chapter_rows]
+    total = sum(sizes)
+    running, cut, best = 0, 1, None
+    for index, size in enumerate(sizes[:-1], start=1):
+        running += size
+        distance = abs(running * 2 - total)
+        if best is None or distance < best:
+            best, cut = distance, index
+    return [chapter_rows[:cut], chapter_rows[cut:]]
+
+
+def counted_moment_inputs(
+    messages: list[dict[str, Any]], models: tuple[str, ...] | list[str]
+) -> dict[str, int]:
+    """Tokenizer-first input sizes per model, falling back to chars/4 downstream.
+
+    Uses each model tokenizer when configured (``token_count.counts_by_model``); models that
+    cannot be counted are left out and the caller falls back to the raw estimate times the
+    route ratio. Never raises: counting is advisory and the Worker still applies its own
+    calibrated ratio.
+    """
+    try:
+        from citypods.compute.token_count import counts_by_model
+
+        return counts_by_model(list(models), messages)
+    except Exception:  # noqa: BLE001 -- counting must never block a producer
+        return {}
+
+
+def moments_pack_tiers(backend: Any, models: tuple[str, ...] | list[str]) -> tuple[Any, ...]:
+    """Worker-informed packing tiers for main models only (tokenizer-first).
+
+    Reads the packing preflight (``dispatch_v2_pack_routes``) for the lane's mains and prefers
+    counted ``token_limit`` tiers, falling back to raw ``input_estimate_limit`` tiers when a
+    model cannot be counted. Backup models are never passed in and never become tiers. Empty
+    when the Worker cannot be read; the caller then keeps its static tested-limit caps.
+    """
+    mains = [model for model in dict.fromkeys(models) if model in set(moment_main_models())]
+    if not mains:
+        mains = list(dict.fromkeys(models))
+    try:
+        from citypods.compute.llm import dispatch_v2_pack_routes
+        from citypods.compute.packet_sizing import size_tiers
+    except Exception:  # noqa: BLE001 -- preflight is advisory
+        return ()
+    try:
+        rows = dispatch_v2_pack_routes(mains, "moment-extraction", backend=backend)
+    except Exception:  # noqa: BLE001 -- preflight is advisory
+        return ()
+    if not rows:
+        return ()
+    try:
+        from citypods.compute.token_count import count_input_tokens
+
+        counted = size_tiers(rows, counted=True)
+        probe = [{"content": "x"}]
+        if counted and all(count_input_tokens(tier.model or "", probe) for tier in counted):
+            return counted
+    except Exception:  # noqa: BLE001 -- fall back to raw tiers
+        pass
+    try:
+        from citypods.compute.packet_sizing import size_tiers as _tiers
+
+        return _tiers(rows)
+    except Exception:  # noqa: BLE001 -- preflight is advisory
+        return ()
 
 
 def moment_recipe_models(input_tokens: int) -> tuple[str, ...]:
@@ -607,5 +791,11 @@ __all__ = [
     "response_payload",
     "recipe_hash",
     "select_moment_models",
+    "select_moment_models_fit_smallest",
+    "moment_main_models",
+    "moment_backup_models",
+    "split_moments_request",
+    "counted_moment_inputs",
+    "moments_pack_tiers",
     "transcript_region",
 ]

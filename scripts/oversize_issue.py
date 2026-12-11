@@ -2,8 +2,9 @@
 """File one warning tracker issue per oversize failure type.
 
 Reads the JSON-lines rows ``citypods.compute.oversize_report`` wrote and groups them by
-``(lane, reason)``. A group already covered by an issue (open or closed) files nothing, so a
-held backlog does not repeat every run. Needs ``gh`` with ``issues: write``.
+``(lane, reason)``. An open tracker for the group files nothing, so a held backlog does not
+repeat every run. A closed tracker is never reopened: new events after closure file a dated
+follow-up tracker that links the prior digest. Needs ``gh`` with ``issues: write``.
 """
 
 from __future__ import annotations
@@ -135,6 +136,18 @@ def issue_title(group: dict[str, Any]) -> str:
     return f"Warning: LLM request too large: {lane} ({reason}) tracker [{group['digest']}]"
 
 
+def followup_title(group: dict[str, Any], today: str) -> str:
+    """A dated follow-up tracker for a group whose prior tracker already closed.
+
+    The digest stays in the title so the lineage is searchable; the date keeps each
+    reoccurrence distinct. Closed trackers are never reopened.
+    """
+    lane, reason = _plain(group["lane"]), _plain(group["reason"])
+    return (
+        f"Warning: LLM request too large: {lane} ({reason}) follow-up {today} [{group['digest']}]"
+    )
+
+
 def _fitting_cell(event: dict[str, Any], reason: object) -> str:
     """The sample's fitting routes; worker refusals pair each route with its static cap."""
     fitting = event.get("fitting_routes")
@@ -204,16 +217,52 @@ Suggested action: {action}
 
 
 def report(events: Sequence[dict[str, Any]], run_url: str, gh: Runner = _gh) -> None:
+    from datetime import UTC, datetime
+
     created = 0
     for group in group_events(events).values():
         search = f'in:title "{group["digest"]}"'
-        found = gh(["issue", "list", "--state", "all", "--search", search, "--json", "number"])
-        if json.loads(found or "[]"):
+        open_found = gh(
+            ["issue", "list", "--state", "open", "--search", search, "--json", "number"]
+        )
+        if json.loads(open_found or "[]"):
+            # An open tracker already covers this failure type: log, do not duplicate.
             continue
+        closed_found = gh(
+            ["issue", "list", "--state", "closed", "--search", search, "--json", "number"]
+        )
+        closed = json.loads(closed_found or "[]")
         if created == MAX_NEW_ISSUES:
             print(f"::warning::more than {MAX_NEW_ISSUES} oversize groups; rest are in logs")
             return
-        gh(["issue", "create", "--title", issue_title(group), "--body", issue_body(group, run_url)])
+        if closed:
+            # Never reopen: a reoccurrence after closure files a dated follow-up.
+            today = datetime.now(UTC).date().isoformat()
+            body = issue_body(group, run_url) + (
+                "\nPrior tracker for this failure type already closed; "
+                "this follow-up continues it without reopening.\n"
+            )
+            gh(
+                [
+                    "issue",
+                    "create",
+                    "--title",
+                    followup_title(group, today),
+                    "--body",
+                    body,
+                ]
+            )
+        else:
+            gh(
+                [
+                    "issue",
+                    "create",
+                    "--title",
+                    issue_title(group),
+                    "--body",
+                    issue_body(group, run_url),
+                ]
+            )
         created += 1
 
 

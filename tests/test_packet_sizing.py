@@ -34,3 +34,13 @@ def test_targets_are_deterministic_and_follow_daily_calls():
     picked = Counter(pick_tier(tiers, f"episode:{i}").limit for i in range(4000))
     assert 0.70 < picked[tiers[0].limit] / 4000 < 0.80
     assert pick_tier((), "x") is None
+
+
+def test_smallest_fit_prefers_the_smallest_fitting_tier():
+    from citypods.compute.packet_sizing import smallest_fitting_tier
+
+    tiers = size_tiers([_route("huge", 900_000, 100), _route("snug", 400_000, 300)])
+    small = smallest_fitting_tier(tiers, 10_000)
+    assert small is not None and small.limit == tiers[0].limit
+    assert smallest_fitting_tier(tiers, 500_000).limit == tiers[-1].limit
+    assert smallest_fitting_tier(tiers, 2_000_000) is None

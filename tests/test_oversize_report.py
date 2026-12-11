@@ -43,8 +43,8 @@ def test_repeated_requests_file_one_tracker_with_stats(tmp_path, monkeypatch):
     events = load_events([*path.read_text().splitlines(), "not json"])
     gh = FakeGh()
     report(events, "https://run", gh)
-    assert [call[1] for call in gh.calls] == ["list", "create"]
-    title, body = gh.calls[1][3], gh.calls[1][5]
+    assert [call[1] for call in gh.calls] == ["list", "list", "create"]
+    title, body = gh.calls[2][3], gh.calls[2][5]
     assert "tracker" in title and "@u1" not in body and "@u2" not in body
     assert "| Events in this report | 2 |" in body
     assert "| Unique UIDs | 2 |" in body
@@ -67,6 +67,26 @@ def test_an_already_filed_tracker_is_not_filed_again():
     gh = FakeGh([{"number": 1}])
     report(events, "https://run", gh)
     assert [call[1] for call in gh.calls] == ["list"]
+
+
+def test_closed_tracker_is_never_reopened_followup_filed():
+    events = load_events([json.dumps({"lane": "judge", "uid": "u", "reason": "r"})])
+    calls: list[list[str]] = []
+
+    class StatefulGh:
+        def __call__(self, args):
+            calls.append(list(args))
+            if args[1] != "list":
+                return ""
+            state = args[args.index("--state") + 1]
+            return json.dumps([] if state == "open" else [{"number": 7}])
+
+    report(events, "https://run", StatefulGh())
+    kinds = [call[1] for call in calls]
+    assert kinds == ["list", "list", "create"]
+    title = calls[2][calls[2].index("--title") + 1]
+    assert "follow-up" in title
+    assert "reopen" not in " ".join(call[1] for call in calls)
 
 
 def test_a_flood_of_groups_is_capped(capsys):
@@ -153,3 +173,32 @@ def test_the_warning_cannot_carry_a_second_workflow_command(capsys, monkeypatch)
     monkeypatch.delenv("CITYPODS_OVERSIZE_REPORT", raising=False)
     record_oversize(lane="l", reason="r", uid="u\n::error::boom")
     assert capsys.readouterr().out.count("\n") == 1
+
+
+def test_recovery_context_is_tokenizer_first_with_ratio_fallback():
+    from citypods.compute.llm_deferred import structural_recovery_context
+    from citypods.compute.llm_policy import LLMRequestPolicy
+
+    policy = LLMRequestPolicy(
+        allowed_models=("zai/glm-5.3-flash",),
+        backup_models=(),
+        purpose="r6-moments",
+    )
+    counted = structural_recovery_context(
+        policy,
+        input_estimate=10**9,
+        output_budget=1024,
+        input_identity="abc",
+        counted_inputs={"zai/glm-5.3-flash": 1024},
+    )
+    assert counted["input_basis"] == "counted"
+    assert counted["counted_inputs"] == {"zai/glm-5.3-flash": 1024}
+    assert counted["route_generations"]
+    estimated = structural_recovery_context(
+        policy,
+        input_estimate=10**9,
+        output_budget=1024,
+        input_identity="abc",
+    )
+    assert estimated["input_basis"] == "estimated"
+    assert estimated["route_generations"] == {}

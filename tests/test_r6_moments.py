@@ -615,3 +615,33 @@ def test_moments_replan_respects_cap_and_refunds_slot_on_unavailable_state(monke
     assert _admit_r6_dispatch(ctx, stats, legacy.recipe_hash, "ep") == "pending"
     assert ctx.moment_dispatches == 0
     assert look_up_deferred(storage, legacy.recipe_hash) == legacy
+
+
+def test_fit_smallest_prefers_smallest_fitting_main_only(monkeypatch):
+    from citypods import moments
+    from citypods.moments import (
+        select_moment_models,
+        select_moment_models_fit_smallest,
+        split_moments_request,
+    )
+
+    mains = ("tiny-main", "huge-main")
+    monkeypatch.setattr(moments, "moment_main_models", lambda: mains)
+    monkeypatch.setattr(moments, "moment_backup_models", lambda: ("backup-only",))
+    monkeypatch.setattr(
+        moments,
+        "_moment_model_static_cap",
+        lambda model, budget: 10_000 if model == "tiny-main" else 100_000,
+    )
+    allowed, backup = select_moment_models_fit_smallest(5_000)
+    assert allowed == ("tiny-main", "huge-main")
+    assert backup == ("backup-only",)
+    allowed_large, _ = select_moment_models_fit_smallest(50_000)
+    assert allowed_large == ("huge-main",)
+    halves = split_moments_request([{"title": "a"}, {"title": "b"}])
+    assert halves == [[{"title": "a"}], [{"title": "b"}]]
+    assert split_moments_request([{"title": "only"}]) is None
+
+    monkeypatch.setenv("CITYPODS_MOMENTS_FIT_SMALLEST", "1")
+    allowed_env, _ = select_moment_models(5_000)
+    assert allowed_env == ("tiny-main", "huge-main")

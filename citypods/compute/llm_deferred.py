@@ -299,13 +299,23 @@ def structural_recovery_context(
     input_estimate: int,
     output_budget: int,
     input_identity: str,
+    counted_inputs: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """Capture routing/input identity without copying prompt text into recovery audits.
 
-    Only structurally fitting, policy-permitted route generations can authorize a resubmission.
-    Quota balances and pauses are deliberately absent from this lineage fingerprint.
+    Only structurally fitting, policy-permitted route generations can authorize a
+    resubmission. Quota balances and pauses are deliberately absent from this lineage
+    fingerprint. Fitting is tokenizer-first: a counted model input compares directly
+    against route ceilings, with the chars/4 estimate times the route ratio only where a
+    model cannot be counted.
     """
     models = tuple(dict.fromkeys((policy.allowed_models or ()) + policy.backup_models))
+    counted = {
+        str(model): int(value)
+        for model, value in dict(counted_inputs or {}).items()
+        if isinstance(value, int) and value >= 0
+    }
+    basis = "counted" if counted else "estimated"
     allowed_route_ids = (
         set(policy.allowed_route_ids) if policy.allowed_route_ids is not None else None
     )
@@ -321,7 +331,15 @@ def structural_recovery_context(
                 continue
             if route.experimental and not policy.allow_experimental:
                 continue
-            scaled = math.ceil(max(0, input_estimate) * route.input_token_ratio)
+            scaled = counted.get(model)
+            if scaled is None:
+                # Same model counted under an alias spelling: reuse the counted value.
+                for counted_model, value in counted.items():
+                    if canonical_model(counted_model) == canonical_model(model):
+                        scaled = value
+                        break
+            if scaled is None:
+                scaled = math.ceil(max(0, input_estimate) * route.input_token_ratio)
             if scaled + output_budget > route.input_context_limit:
                 continue
             if output_budget > route.output_context_limit:
@@ -351,6 +369,8 @@ def structural_recovery_context(
         else None,
         "allow_paid": policy.allow_paid,
         "input_estimate": input_estimate,
+        "input_basis": basis,
+        "counted_inputs": counted,
         "output_budget": output_budget,
         "input_identity": input_identity,
         "route_generations": generations,

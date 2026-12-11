@@ -1,11 +1,16 @@
 """Packet sizes for producers that can choose how much to put in one LLM call.
 
 The Worker's packing preflight (``GET /v2/calibration?model=``) states, per route, the largest
-chars/4 input it will admit and the route's daily request allowance. Daily calls are the scarce
-unit, so packets are packed large, but not all to the largest route: that route's calls would run
-out first and its jobs would wait while smaller routes sat idle. Packet sizes are instead mixed in
-proportion to the calls available at each size. A packet sized for one route also fits every
-larger one, and the Worker sends it to the smallest class that fits.
+input it will admit (``token_limit`` in the model's own tokens for a counted tier, else
+``input_estimate_limit`` in chars/4) and the route's daily request allowance. Daily calls are
+the scarce unit, so packets are packed large, but not all to the largest route: that route's
+calls would run out first and its jobs would wait while smaller routes sat idle.
+
+Two packing disciplines share these tiers. Proportional mixing (``pick_tier``) spreads packets
+over tiers by daily calls. Fit-smallest (``smallest_fitting_tier``) sizes each packet to the
+smallest tier that fits it, so short meetings keep small packets on small routes and only large
+packets spend large-route capacity. Fit-smallest targets each tier at its tested max input and
+output limits and never packs down to backup-only capacity: backups stay fallback-only.
 
 Routes whose limit is far below the largest are not packed down to: a tiny packet spends a whole
 call on little work. They still serve whatever small jobs arrive.
@@ -103,3 +108,33 @@ def pick_tier(tiers: tuple[SizeTier, ...], seed: str) -> SizeTier | None:
         if point < 0:
             return tier
     return tiers[-1]
+
+
+def smallest_fitting_tier(
+    tiers: tuple[SizeTier, ...],
+    estimate: int,
+    *,
+    counted: int | None = None,
+) -> SizeTier | None:
+    """The smallest tier that fits a packet, or ``None`` when none fits.
+
+    ``estimate`` is the packet's chars/4 size including its output contract. For a counted tier
+    (``tier.model`` set), ``counted`` is the packet's tokenizer count for that model and the
+    tier fits only when the counted size is within ``tier.limit`` and the raw estimate is
+    within ``tier.raw_cap`` when one is stated. Raw tiers fit on the estimate alone. Tiers are
+    already smallest-first, so the first fit is the smallest fit: short meetings keep small
+    packets instead of spending large-route capacity.
+    """
+    for tier in tiers:
+        if tier.model is None:
+            if estimate <= tier.limit:
+                return tier
+            continue
+        if counted is None:
+            continue
+        if counted > tier.limit:
+            continue
+        if tier.raw_cap is not None and estimate > tier.raw_cap:
+            continue
+        return tier
+    return None

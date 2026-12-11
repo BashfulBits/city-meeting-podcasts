@@ -1411,6 +1411,37 @@ class MomentsStage(LLMProducerStage):
 
             input_tokens = estimate_tokens(messages)
             allowed_models, backup_models = select_moment_models(input_tokens)
+            # Opt-in fit-smallest hold: when enabled, a packet above every main-route
+            # tested cap is held as oversize (tracker reason over_input_cap) instead of
+            # submitting a job the Worker cannot admit. Backups stay fallback-only.
+            # Hierarchical split of the held packet is the follow-up path.
+            from citypods.moments import (
+                _moment_model_static_cap,
+                _moments_fit_smallest_enabled,
+                moment_main_models,
+            )
+
+            if _moments_fit_smallest_enabled():
+                main_caps = [
+                    cap
+                    for model in moment_main_models()
+                    if (cap := _moment_model_static_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET))
+                    is not None
+                ]
+                max_main_cap = max(main_caps) if main_caps else None
+                if max_main_cap is not None and input_tokens > max_main_cap:
+                    record_oversize(
+                        lane="r6-moments",
+                        reason="over_input_cap",
+                        uid=ep.uid or ep.guid,
+                        input_tokens=input_tokens,
+                        limit=max_main_cap,
+                        output_budget=MOMENTS_OUTPUT_TOKEN_BUDGET,
+                        static_fit=False,
+                    )
+                    work.defer("policy_held")
+                    stats.defer("over-input-cap", sample=ep.uid or ep.guid)
+                    continue
 
             moments_recipe = recipe_hash(
                 transcript_key=ep.transcript_key,
