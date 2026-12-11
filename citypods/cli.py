@@ -14,6 +14,17 @@ from citypods.providers import ProviderError, get_provider
 from citypods.run import build, install_signal_handlers, interrupt_requested
 
 
+def _parse_batch_sizes(value: str) -> list[int]:
+    """Parse ``--batch-sizes 0,4,8`` for the ASR batching canary."""
+    try:
+        sizes = [int(part.strip()) for part in value.split(",") if part.strip()]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected comma-separated integers") from exc
+    if not sizes or any(size < 0 for size in sizes):
+        raise argparse.ArgumentTypeError("values must be non-negative (0 = sequential)")
+    return sizes
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="citypods", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -254,6 +265,28 @@ def main(argv: list[str] | None = None) -> int:
         default=5,
         metavar="N",
         help="Whisper beam-search width (default: 5; lower is faster, often less accurate)",
+    )
+    ab.add_argument(
+        "--device",
+        default="cpu",
+        help="faster-whisper device (default: cpu; use cuda for the GPU canary)",
+    )
+    ab.add_argument(
+        "--batch-sizes",
+        type=_parse_batch_sizes,
+        default=[0],
+        metavar="N[,N...]",
+        help="comma-separated batch sizes to compare; 0 is sequential (default: 0)",
+    )
+    ab.add_argument(
+        "--reference-file",
+        metavar="PATH",
+        help="score against this reference/gold text file instead of the stored transcript",
+    )
+    ab.add_argument(
+        "--vtt-dir",
+        metavar="DIR",
+        help="write each config's VTT here so an offline judge can score it (H15 L2 CTC)",
     )
     ab.add_argument("--site-config", default="config/site_config.yml")
     ab.add_argument("--config-dir", default="config")
@@ -618,6 +651,10 @@ def _asr_bench(args) -> int:
         output_dir=args.output_dir,
         cpu_threads=args.cpu_threads,
         beam_size=args.beam_size,
+        device=args.device,
+        batch_sizes=args.batch_sizes,
+        reference_file=args.reference_file,
+        vtt_dir=args.vtt_dir,
     )
 
 

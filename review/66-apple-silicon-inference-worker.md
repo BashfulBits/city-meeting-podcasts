@@ -8,6 +8,20 @@ envisioned in [review/11](11-technical-design-roadmap.md) §5.1 and
 `InferenceJob` interface. Reopen (or file a new issue) when ASR/diarization throughput or cost on
 GitHub Actions becomes the binding constraint. Everything below is the original issue text.
 
+**Update 2026-12-10:** #2649 is reopened to add transcription capacity. CTranslate2 4.9.0 added an
+experimental Apple GPU backend (`device="mps"`), so ASR can use faster-whisper with the same
+settings as the other workers instead of MLX Whisper; the MLX parts below are superseded. A smoke
+test on an M1 Max ran about 7x real time sequential and 15x batched on a short clip. **It is not
+reliable yet:** with ctranslate2 4.9.2, longer files crash intermittently with `IndexError: vector`
+inside `generate` (6 h batched failed every time; 1 h sequential failed 5 of 6; 1 h batched
+passed 4 of 4), with or without language detection. Accuracy is not checked. The current plan and
+settings are in the issue; diarization and the supervisor design still stand.
+
+**Apple-native ports (same day):** the crash is specific to CTranslate2. MLX Whisper ran stably
+(4.0 GB, 24x real time on 1 h with its cache capped) and Argmax's Core ML Whisper and speaker
+separation ran too (about 1.9 GB and 1.6 GB). Their accuracy against `evals/asr-gold/` is
+unchecked. Numbers are in #2649.
+
 ---
 
 ## Summary

@@ -44,6 +44,8 @@ image = (
     )
     .env({**RUNTIME_ENV, "ASR_MODEL_PATH": _MODEL_DIR})
     .add_local_dir("citypods", remote_path="/root/citypods/citypods")
+    # The remote entrypoint imports the shared wrapper helpers from scripts.compute.
+    .add_local_dir("scripts/compute", remote_path="/root/scripts/compute")
     .add_local_dir("config", remote_path="/root/config")
 )
 
@@ -60,12 +62,17 @@ def canary(
     concurrency: int = 2,
     source_keys: tuple[str, ...] = (),
     episode_uids: tuple[str, ...] = (),
+    batch_size: int = 0,
     persist_results: bool = True,
 ) -> dict[str, object]:
     import sys
 
     sys.path.insert(0, "/root/citypods")
     from citypods.compute.external_worker import run_characterization_worker
+
+    if batch_size < 0:
+        raise ValueError("batch_size must be non-negative")
+    os.environ["CITYPODS_ASR_BATCH_SIZE"] = str(batch_size)
 
     summary = run_characterization_worker(
         backend="modal",
@@ -78,6 +85,7 @@ def canary(
         site_config_path="/root/config/site_config.yml",
         config_dir="/root/config",
     )
+    summary["asr_batch_size"] = batch_size
     print(json.dumps(summary, sort_keys=True), flush=True)
     return summary
 
@@ -89,6 +97,7 @@ def main(
     concurrency: int = 2,
     source_keys: str = "",
     episode_uids: str = "",
+    batch_size: int = 0,
     persist_results: bool = True,
 ) -> None:
     canary.remote(
@@ -97,5 +106,6 @@ def main(
         concurrency=concurrency,
         source_keys=tuple(part for part in source_keys.split(",") if part),
         episode_uids=tuple(part for part in episode_uids.split(",") if part),
+        batch_size=batch_size,
         persist_results=persist_results,
     )

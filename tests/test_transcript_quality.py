@@ -232,6 +232,42 @@ def test_build_sample_manifest_skips_already_sampled_episodes(tmp_path, monkeypa
     assert len(manifest["samples"]) == 1
 
 
+def test_build_sample_manifest_round_robins_across_sources(tmp_path, monkeypatch):
+    """A batch must not be filled by the single busiest feed: the newest `limit` samples from
+    one source would all come from that source, which is not a spread a reviewer can
+    generalize from."""
+    import citypods.transcript_quality as tq
+
+    state_dir = tmp_path / "state"
+    fake_city = type("FakeCity", (), {"slug": "t"})()
+    monkeypatch.setattr(tq, "load_site_config", lambda path: {"defaults": {}})
+    monkeypatch.setattr(tq, "load_city_configs", lambda config_dir, defaults: [fake_city])
+    monkeypatch.setattr(tq, "resolve_state_dir", lambda site_config, output_dir: state_dir)
+    monkeypatch.setattr(tq, "source_key", lambda city: "src-busy")
+    monkeypatch.setattr(
+        tq,
+        "load_records",
+        lambda state_dir_arg, key: {f"ep-{idx}": {"uid": f"ep-{idx}"} for idx in range(6)},
+    )
+    monkeypatch.setattr(tq, "record_to_episode", lambda rec: rec)
+
+    def _candidate(city, ep, *, config):
+        # src-busy publishes the three newest episodes; src-quiet the three older ones.
+        idx = int(ep["uid"].split("-")[1])
+        source = "src-busy" if idx >= 3 else "src-quiet"
+        return {
+            "sample_id": f"sample-{ep['uid']}",
+            "source_key": source,
+            "episode_uid": ep["uid"],
+            "published_at": f"2026-07-0{idx + 1}T00:00:00+00:00",
+        }
+
+    monkeypatch.setattr(tq, "_episode_candidate_pair", _candidate)
+
+    manifest = tq.build_sample_manifest("site.yml", "config", "docs", limit=2)
+    assert {s["source_key"] for s in manifest["samples"]} == {"src-busy", "src-quiet"}
+
+
 def test_blind_mapping_stable_and_balanced():
     first = _blind_mapping("sample-1", [{"candidate_id": "c1"}, {"candidate_id": "c2"}])
     second = _blind_mapping("sample-1", [{"candidate_id": "c1"}, {"candidate_id": "c2"}])
@@ -2147,6 +2183,252 @@ def test_provider_align_sections_untimed_text_is_one_full_duration_section(tmp_p
         {"provider_source_ref": txt.as_posix(), "provider_source_format": "txt"},
     )
     assert [(s["start"], s["end"]) for s in sections] == [(0.0, 2561.0)]
+
+
+def test_plan_sample_window_keeps_whole_sections(tmp_path, monkeypatch):
+    """The window is widened to whole provider sections, so no cue is squeezed or dropped at
+    an edge; a window with no overlapping speech falls back to whole-episode generation."""
+    import citypods.transcript_quality as tq
+
+    sections = [
+        {"start": 0.0, "end": 90.0, "text": "before"},
+        {"start": 130.0, "end": 160.0, "text": "inside"},
+        {"start": 300.0, "end": 400.0, "text": "after"},
+    ]
+    monkeypatch.setattr(tq, "_provider_align_sections", lambda *a, **k: sections)
+
+    overlapping, window = tq._plan_sample_window(
+        {"clip_start": 118.0, "clip_end": 148.0, "audio_duration": 500.0}, {}
+    )
+    assert [sec["text"] for sec in overlapping or []] == ["inside"]
+    assert window == (118.0, 160.0)
+
+    none_found, no_window = tq._plan_sample_window(
+        {"clip_start": 200.0, "clip_end": 230.0, "audio_duration": 500.0}, {}
+    )
+    assert (none_found, no_window) == (None, None)
+
+
+def test_candidate_units_shifts_clip_relative_times_onto_served_timeline(tmp_path):
+    from citypods.transcript_quality import _candidate_units
+
+    _vtt, words = _write_candidate(tmp_path, "clip", [("hello", 0.0, 0.5)])
+    units = _candidate_units({"local_words_ref": words, "time_offset": 120.0})
+    assert units == [{"text": "hello", "start": 120.0, "end": 120.5}]
+
+
+def test_generate_provider_align_candidate_aligns_only_the_clip_window(tmp_path, monkeypatch):
+    """Handed a planned window, the aligner sees clip-relative sections and the clip audio --
+    not the whole meeting -- and the returned candidate carries the offset back to served
+    time."""
+    import types
+
+    import citypods.transcript_quality as tq
+    from citypods.asr import TranscriptArtifacts
+
+    captured: dict = {}
+
+    def fake_align(audio_path, sections, *_args, **_kwargs):
+        captured["audio"] = audio_path
+        captured["sections"] = sections
+        return TranscriptArtifacts(
+            vtt=b"WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nhello\n",
+            words=b'{"segments": []}',
+            coverage=0.9,
+            word_logprob_mean=None,
+            word_logprob_p10=None,
+        )
+
+    monkeypatch.setattr("citypods.asr.align_known_text", fake_align)
+    clip = tmp_path / "clip.wav"
+    clip.write_bytes(b"RIFF")
+    city = types.SimpleNamespace(
+        asr_workers=1,
+        asr_alignment_model="align-model",
+        asr_language="en",
+        asr_alignment_interpolate="linear",
+    )
+
+    result = tq._generate_provider_align_candidate(
+        {"sample_id": "s1", "source_key": "src", "episode_uid": "ep"},
+        {"provider_source_format": "txt"},
+        city=city,
+        work_dir=tmp_path,
+        sections=[{"start": 100.0, "end": 130.0, "text": "hello there"}],
+        audio_path=clip,
+        window_start=100.0,
+    )
+
+    assert captured["audio"] == clip
+    assert [(sec["start"], sec["end"]) for sec in captured["sections"]] == [(0.0, 30.0)]
+    assert result["time_offset"] == 100.0
+
+
+def test_asr_challenger_uses_production_prompt(tmp_path, monkeypatch):
+    """The review challenger must decode with the same prompt as production, so its WER is
+    comparable to the served transcript rather than to an unprompted model."""
+    import hashlib
+    import types
+
+    import citypods.transcript_quality as tq
+    from citypods.asr import asr_initial_prompt
+
+    captured: dict = {}
+
+    def fake_load_model(*_args, **_kwargs):
+        return object()
+
+    def fake_transcribe(
+        _audio_path,
+        _model,
+        _language,
+        _compute_type,
+        _beam_size,
+        initial_prompt,
+        _cpu_threads,
+        **_kwargs,
+    ):
+        captured["prompt"] = initial_prompt
+        return types.SimpleNamespace(
+            vtt=b"WEBVTT\n",
+            words=b'{"segments": []}',
+            coverage=0.99,
+            word_logprob_mean=-0.1,
+            word_logprob_p10=-0.2,
+        )
+
+    monkeypatch.setattr("citypods.asr.load_model", fake_load_model)
+    monkeypatch.setattr("citypods.asr.transcribe", fake_transcribe)
+
+    sample = {
+        "sample_id": "s1",
+        "source_key": "src",
+        "episode_uid": "ep",
+        "body_name": "City Council",
+        "episode_title": "City Council \u2013 Dec 02, 2026",
+    }
+    city = types.SimpleNamespace(
+        podcast_author="City of Austin, TX",
+        asr_workers=1,
+        asr_compute_type="int8",
+        asr_beam_size=5,
+        asr_language="en",
+    )
+    clip = tmp_path / "clip.wav"
+    clip.write_bytes(b"RIFF")
+
+    result = tq._generate_asr_challenger_candidate(
+        sample,
+        {"challenger_model": "small.en"},
+        city=city,
+        work_dir=tmp_path,
+        audio_path=clip,
+    )
+
+    expected = asr_initial_prompt(
+        "City of Austin, TX", "City Council", "City Council \u2013 Dec 02, 2026"
+    )
+    assert captured["prompt"] == expected
+    assert result["recipe_hash"] == (
+        f"challenger:small.en:prompt-{hashlib.sha1(expected.encode()).hexdigest()[:8]}"
+    )
+
+
+def test_evaluate_generates_both_candidates_from_one_clip_window(tmp_path, monkeypatch):
+    """One download, one clip cut, shared by provider-align, the ASR challenger and L2 -- so a
+    sample costs seconds of model work instead of a whole-meeting decode."""
+    import types
+
+    import citypods.transcript_quality as tq
+
+    captured: dict = {}
+    monkeypatch.setattr(
+        tq,
+        "_provider_align_sections",
+        lambda *a, **k: [{"start": 100.0, "end": 130.0, "text": "hello"}],
+    )
+    monkeypatch.setattr(tq, "_download_audio_to_path", lambda url, dest: dest.write_bytes(b"audio"))
+
+    def fake_clip(src, dest, *, start, end):
+        captured["clip"] = (start, end)
+        dest.write_bytes(b"clip")
+        return dest
+
+    monkeypatch.setattr(tq, "_clip_audio_window", fake_clip)
+
+    provider_vtt, provider_words = _write_candidate(tmp_path, "p", [("hello", 0.0, 0.5)])
+    challenger_vtt, challenger_words = _write_candidate(tmp_path, "c", [("hello", 0.0, 0.5)])
+
+    def fake_provider(
+        sample,
+        candidate,
+        *,
+        city,
+        work_dir,
+        storage=None,
+        sections=None,
+        audio_path=None,
+        window_start=0.0,
+    ):
+        captured["provider"] = {
+            "audio": audio_path,
+            "window_start": window_start,
+            "sections": sections,
+        }
+        return {
+            **candidate,
+            "local_words_ref": provider_words,
+            "local_transcript_ref": provider_vtt,
+            "time_offset": window_start,
+        }
+
+    def fake_challenger(
+        sample, candidate, *, city, work_dir, storage=None, audio_path=None, time_offset=0.0
+    ):
+        captured["challenger"] = {"audio": audio_path, "time_offset": time_offset}
+        return {
+            **candidate,
+            "local_words_ref": challenger_words,
+            "local_transcript_ref": challenger_vtt,
+            "time_offset": time_offset,
+        }
+
+    monkeypatch.setattr(tq, "_generate_provider_align_candidate", fake_provider)
+    monkeypatch.setattr(tq, "_generate_asr_challenger_candidate", fake_challenger)
+
+    sample = {
+        "sample_id": "sample-1",
+        "source_key": "src",
+        "body_key": "city-council",
+        "body_name": "City Council",
+        "episode_uid": "ep-1",
+        "audio_url": "https://example.invalid/a.m4a",
+        "audio_duration": 600.0,
+        "clip_start": 118.0,
+        "clip_end": 148.0,
+        "candidates": [
+            {"candidate_id": "provider-align", "role": "provider-align"},
+            {"candidate_id": "asr-challenger", "role": "asr-challenger"},
+        ],
+    }
+    city = types.SimpleNamespace(asr_language="en", asr_workers=1)
+    event, _row, l2_used = tq._evaluate_one_sample(
+        sample,
+        out_dir=tmp_path / "artifacts",
+        config=tq.QualityConfig(l2_enabled=False),
+        manifest_sampled_at=None,
+        city=city,
+    )
+
+    # Widened to cover the whole overlapping section (100-130) while still spanning the
+    # scored window (118-148).
+    assert captured["clip"] == (100.0, 148.0)
+    assert captured["provider"]["audio"] == captured["challenger"]["audio"]
+    assert captured["provider"]["window_start"] == 100.0
+    assert captured["challenger"]["time_offset"] == 100.0
+    assert captured["provider"]["sections"] == [{"start": 100.0, "end": 130.0, "text": "hello"}]
+    assert l2_used is False
+    assert event["metrics"]["A"]["text"] == "hello"
 
 
 def test_oversized_provider_section_is_rejected_before_downloading_audio(tmp_path, monkeypatch):

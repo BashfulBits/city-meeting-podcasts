@@ -24,13 +24,13 @@ dependencies = [
 storage = ["boto3>=1.34"]           # Cloudflare R2 / S3-compatible upload
 svg = ["cairosvg>=2.7"]              # seal rendering (PR-B; needs libcairo)
 asr-transcribe = [
-    "faster-whisper>=1.0",          # CTranslate2-optimised fresh transcription (CPU int8)
+    "faster-whisper>=1.2",          # CTranslate2-optimised fresh transcription (CPU int8)
 ]
 asr-align = [
     "whisperx>=3.8",                # CTC known-text alignment; much faster than full ASR
 ]
 asr-bench = [
-    "faster-whisper>=1.0",
+    "faster-whisper>=1.2",
     "whisperx>=3.8",
     "jiwer>=3.0",                   # WER computation for asr-bench diagnostic
 ]
@@ -56,7 +56,7 @@ asr-align2 = [
 diarize = ["sherpa-onnx>=1.13", "numpy>=1.24"]
 # Backward-compatible aggregate for local contributors that want every ASR surface.
 asr = [
-    "faster-whisper>=1.0",
+    "faster-whisper>=1.2",
     "whisperx>=3.8",
     "jiwer>=3.0",
     "sherpa-onnx>=1.13",
@@ -110,6 +110,7 @@ include = ["citypods*"]
 
 [tool.setuptools.package-data]
 "citypods.compute" = ["llm_routes.json"]
+"citypods" = ["assets/words_web2.txt.gz"]
 
 [tool.ruff]
 line-length = 100

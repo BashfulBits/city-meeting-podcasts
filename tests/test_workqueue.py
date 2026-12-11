@@ -30,6 +30,7 @@ from citypods.ops.workqueue import (
 from citypods.records import save_records
 from citypods.records import source_key as record_source_key
 from citypods.transcript_quality import TranscriptQualityRoute
+from citypods.transcript_versions import ASR_PIPELINE_VERSION
 
 NOW = datetime(2026, 6, 11, tzinfo=UTC)
 
@@ -1079,3 +1080,26 @@ def test_order_cities_by_policy_identity_without_policy():
     a, b = _city("a-tx"), _city("b-tx")
     assert order_cities_by_policy([a, b], {}, None) == [a, b]
     assert order_cities_by_policy([a, b], {}, BacklogPolicy()) == [a, b]
+
+
+def test_build_manifest_marks_only_older_version_fresh_asr_for_refresh():
+    def done(uid, *, version, infix="asr"):
+        rec = _rec(1, hosted=True)
+        rec["transcript"] = {
+            "key": f"transcripts/s/{uid}-{infix}-abc.vtt",
+            "pipeline_version": version,
+            "words_key": "w",
+        }
+        return rec
+
+    recs = {
+        "old": done("old", version="3"),
+        "current": done("current", version=ASR_PIPELINE_VERSION),
+        "new": _rec(1, hosted=True),
+    }
+    items = {it.episode_uid: it for it in _tx_items(build_manifest([("s", _city("d"), recs)]))}
+    assert {uid: (it.state, it.refresh) for uid, it in items.items()} == {
+        "old": ("done", True),
+        "current": ("done", False),
+        "new": ("queued", False),
+    }

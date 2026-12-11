@@ -1526,8 +1526,29 @@ capped-deque pattern from PR #324):
   silently erased human review decisions on the next weekly `asr-quality-eval.yml` run that happened to
   resample the same recent episode. `build_sample_manifest` also now excludes `sample_id`s that
   already have rollup evidence at all (reviewed or not), so the sampler reaches new episodes over time
-  instead of re-grinding the same handful of most-recent ones forever — resampling an unchanged
+  instead of re-grinding the same handful of most-recent ones forever —   resampling an unchanged
   combination produces no new information by construction.
+- **A sample evaluates one clip window, not the whole meeting.** `_plan_sample_window` widens the
+  sample's `clip_seconds` window to whole provider sections (so no section is squeezed or dropped at
+  an edge), `_clip_audio_window` cuts that window out of the downloaded audio with a single ffmpeg
+  seek, and both candidate generators run against the cut file instead of the episode:
+  `align_known_text` gets the window's sections shifted to clip-relative time, and the challenger
+  transcribes the same clip. Each candidate records its `time_offset`, so candidate units are mapped
+  back onto the served timeline and the review page, `_clip_units` and the L2 CTC judge all keep
+  speaking in absolute episode seconds. This is what Layer 2 above already assumed ("CPU-only
+  forced-alignment of a ≤30 s clip is cheap enough"): the evaluator only ever *scored* a window, so
+  generating from the whole episode burned minutes of CPU per sample on audio no metric reads, and
+  most samples died on the 600-second per-sample budget instead of being reviewed. A sample whose
+  window overlaps no provider section returns `(None, None)` and falls back to whole-episode
+  generation rather than scoring an empty clip.
+- **A batch is spread across sources, not filled by the newest feed.** `build_sample_manifest` still
+  sorts candidates newest-first and still excludes `sample_id`s that already carry rollup evidence,
+  but it now takes a recent tail `limit × _SAMPLE_SOURCE_WINDOW` (4) wide and round-robins by
+  `source_key` across it. Taking the newest `limit` outright let one busy feed (Austin publishes
+  several boards a day; most cities publish monthly) fill an entire batch with its own meetings,
+  which is not a spread a human reviewer — or the per-source `TranscriptQualityRoute` — can
+  generalize from.
+
 
 **Human-review contract (locked after the original sketch).**
 - Reviews are **blind and randomized** per sample: candidates are shown only as `A` and `B`, with the
@@ -1621,10 +1642,13 @@ against `ep.transcript_pipeline_version` (a catalog-wide value): `ep.transcript_
 `transcript_media_hash(ep)`, which is unique per episode by construction, so an operator-configured
 accepted list keyed on it could never protect more than one episode. `recipe_ranks` (derived from H15
 review evidence, feeding `minimum_quality_rank`) records `ASR_PIPELINE_VERSION` for provider-align
-candidates (the currently-deployed recipe) and `"challenger:<model>"` for challenger candidates — the
-latter is honestly never going to equal a real `transcript_pipeline_version` until an operator promotes
-that model and mints a real version bump, which is the intended gate (Locked choice: "ASR challenger
-runs are evaluation-only unless an explicit accepted-recipe policy promotes them").
+candidates (the currently-deployed recipe) and `"challenger:<model>:prompt-<hash>"` for challenger
+candidates — the latter is honestly never going to equal a real `transcript_pipeline_version` until an
+operator promotes that model and mints a real version bump, which is the intended gate (Locked choice:
+"ASR challenger runs are evaluation-only unless an explicit accepted-recipe policy promotes them").
+The challenger now decodes with production's `asr_initial_prompt(author, body, title)` (and the prompt
+hash is in the recipe id), so its WER is comparable to the served transcript; earlier unprompted H15
+evidence remains valid as history but is not a like-for-like production comparison.
 
 **The correctness trap, revisited.** The per-candidate `auto_score` was originally a timing/density
 heuristic plus a **hardcoded** confidence (0.75 for provider-align, 0.5 default for the challenger) —

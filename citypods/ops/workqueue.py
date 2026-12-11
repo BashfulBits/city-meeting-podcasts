@@ -35,7 +35,7 @@ from citypods.known_text import provider_align_ineligible
 from citypods.models import City, Episode
 from citypods.records import load_records
 from citypods.records import source_key as record_source_key
-from citypods.transcript_versions import PROVIDER_ALIGN_PIPELINE_VERSION
+from citypods.transcript_versions import ASR_PIPELINE_VERSION, PROVIDER_ALIGN_PIPELINE_VERSION
 
 if TYPE_CHECKING:
     from citypods.transcript_quality import TranscriptQualityRoute
@@ -115,6 +115,9 @@ class WorkItem:
     next_retry: datetime | None = None
     lease_owner: str = ""  # groupable: one owner may hold several items of one episode
     lease_expires: datetime | None = None
+    # A finished fresh-ASR transcript made by an older ``ASR_PIPELINE_VERSION``. Workers replace
+    # these only after their backlog of untranscribed episodes is empty (review/67 §7.6).
+    refresh: bool = False
 
 
 def workitem_from_episode(
@@ -519,7 +522,12 @@ def _episode_work_items(
             )
         align_lane_unblocked = route is not None and route.prefers_provider_align
         if transcript_done:
-            items.append(WorkItem(work_class=work_class, state="done", **base))
+            refresh = (
+                work_class == "transcript-asr"
+                and f"{uid}-asr-" in str(transcript.get("key") or "").rsplit("/", 1)[-1]
+                and transcript.get("pipeline_version") != ASR_PIPELINE_VERSION
+            )
+            items.append(WorkItem(work_class=work_class, state="done", refresh=refresh, **base))
         elif (
             work_class == "transcript-align"
             and not city.asr_alignment_enabled
@@ -699,6 +707,7 @@ def _workitem_to_dict(wi: WorkItem) -> dict:
         # making 100% of the feed-visible transcript-asr backlog look length-unknown even though
         # the records carried a real served duration.
         "duration_hours": wi.duration_hours,
+        "refresh": wi.refresh,
         "state": wi.state,
         "stage_version": wi.stage_version,
         "input_hashes": list(wi.input_hashes),
@@ -721,6 +730,7 @@ def _workitem_from_dict(d: dict) -> WorkItem:
         body=d.get("body", ""),
         priority_bucket=d.get("priority_bucket", BUCKET_FEED_VISIBLE),
         duration_hours=float(d.get("duration_hours", 0.0)),
+        refresh=bool(d.get("refresh", False)),
         state=d.get("state", "queued"),
         stage_version=d.get("stage_version", ""),
         input_hashes=tuple(d.get("input_hashes") or ()),

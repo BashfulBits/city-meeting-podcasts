@@ -20,6 +20,7 @@ import html
 import json
 import re
 import signal
+import subprocess
 import tempfile
 import threading
 import time
@@ -32,6 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from citypods.asr import AlignmentQualityError
+from citypods.asr_vocab import AsrVocabulary, prior_roster, roster_rows
 from citypods.bodies import canonical_body
 from citypods.config import load_city_configs, load_site_config
 from citypods.known_text import provider_align_ineligible
@@ -1018,14 +1020,39 @@ def build_sample_manifest(
     already_sampled = _known_sample_ids(state_dir, storage)
     for city in cities:
         records = load_records(state_dir, source_key(city))
+        rosters = roster_rows(records.values())
         for rec in records.values():
             ep = record_to_episode(rec)
             sample = _episode_candidate_pair(city, ep, config=quality_config)
             if sample is not None and sample["sample_id"] not in already_sampled:
+                # What production's names list is built from, so the challenger can match it.
+                sample["asr_vocabulary"] = {
+                    "roster": list(
+                        prior_roster(rosters, rec.get("body"), rec.get("published") or "")
+                    ),
+                    "agenda_key": (rec.get("links") or {}).get("agenda_text_artifact_key"),
+                }
                 samples.append(sample)
                 already_sampled.add(sample["sample_id"])
     samples.sort(key=lambda item: (item["published_at"], item["source_key"], item["episode_uid"]))
-    return {"version": 1, "sampled_at": _utc_now(), "samples": samples[-limit:]}
+    # Walk a recent tail several times wider than the batch, then round-robin by source. Taking
+    # the newest `limit` outright let one busy feed fill a whole batch with its own meetings, so
+    # "the newest N" was not a spread across the catalog a human could generalize from.
+    pool = list(reversed(samples[-limit * _SAMPLE_SOURCE_WINDOW :]))
+    buckets: dict[str, list[dict]] = {}
+    for item in pool:
+        buckets.setdefault(str(item["source_key"]), []).append(item)
+    picked: list[dict] = []
+    while len(picked) < limit and any(buckets.values()):
+        for key in list(buckets):
+            bucket = buckets.get(key) or []
+            if not bucket:
+                del buckets[key]
+                continue
+            picked.append(bucket.pop(0))
+            if len(picked) == limit:
+                break
+    return {"version": 1, "sampled_at": _utc_now(), "samples": picked}
 
 
 def _read_ref_bytes(ref: str | None, *, storage=None) -> bytes:
@@ -1112,14 +1139,30 @@ def _candidate_units(candidate: dict, *, storage=None) -> list[dict]:
             candidate.get("local_words_ref") or candidate.get("words_ref"), storage=storage
         )
     )
-    if words:
-        return words
-    return _parse_vtt_payload(
-        _read_ref_bytes(
-            candidate.get("local_transcript_ref") or candidate.get("transcript_ref"),
-            storage=storage,
+    units = (
+        words
+        if words
+        else _parse_vtt_payload(
+            _read_ref_bytes(
+                candidate.get("local_transcript_ref") or candidate.get("transcript_ref"),
+                storage=storage,
+            )
         )
     )
+    # Candidates generated from a clipped window carry clip-relative times. Everything
+    # downstream (clip trimming, the review page's player sync, stored metrics) works in served
+    # time, so shift them back onto the episode timeline here.
+    offset = float(candidate.get("time_offset") or 0.0)
+    if not offset:
+        return units
+    return [
+        {
+            **unit,
+            "start": float(unit.get("start", 0) or 0) + offset,
+            "end": float(unit.get("end", 0) or 0) + offset,
+        }
+        for unit in units
+    ]
 
 
 def _candidate_plain_text(units: list[dict]) -> str:
@@ -1349,12 +1392,127 @@ def _provider_source_text(candidate: dict, *, storage=None) -> str:
 # One sample must not be able to consume the whole job: a stalled download previously held the
 # weekly run until its 120-minute timeout, so it was reported as cancelled, not failed.
 _AUDIO_DOWNLOAD_DEADLINE_SECONDS = 15 * 60.0
+# One ffmpeg call only has to seek to and decode a single window, so this bound is generous.
+_CLIP_DECODE_TIMEOUT_SECONDS = 180.0
+# The sampler walks a recent tail this many times wider than the batch, then round-robins by
+# source, so one busy feed can't fill a whole batch with its own meetings.
+_SAMPLE_SOURCE_WINDOW = 4
 
 
 def _download_audio_to_path(audio_url: str, dest: Path) -> None:
     from citypods.stages import _download_audio_file
 
     _download_audio_file(audio_url, dest, deadline_seconds=_AUDIO_DOWNLOAD_DEADLINE_SECONDS)
+
+
+def _reject_oversized_alignment_sections(sections: list[dict]) -> None:
+    """Same limit align_known_text enforces, checked before the audio download and model load.
+
+    A transcript with no usable time markers is one full-duration section; production marks
+    that provider candidate align-ineligible and re-transcribes, so the eval reports a skip,
+    not an error.
+    """
+    from citypods import asr as asr_mod
+
+    longest = max(
+        (
+            (float(sec["end"]) - float(sec["start"]))
+            for sec in sections
+            if sec.get("end") is not None
+        ),
+        default=0.0,
+    )
+    if longest > asr_mod._MAX_ALIGN_SECTION_SECONDS:
+        raise asr_mod.AlignmentQualityError(
+            "alignment section is too long for WhisperX's CPU memory envelope: "
+            f"{longest:.1f}s > {asr_mod._MAX_ALIGN_SECTION_SECONDS:.1f}s"
+        )
+
+
+def _clip_audio_window(src: Path, dest: Path, *, start: float, end: float) -> Path:
+    """Cut ``[start, end]`` out of ``src`` as mono 16 kHz PCM.
+
+    Input seeking (``-ss`` before ``-i``) keeps ffmpeg from decoding the hours of meeting that
+    precede the window; WhisperX and faster-whisper both resample to 16 kHz anyway.
+    """
+    duration = max(0.001, float(end) - float(start))
+    cmd = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-nostdin",
+        "-protocol_whitelist",
+        "file,crypto,data",
+        "-ss",
+        f"{max(0.0, float(start)):.3f}",
+        "-t",
+        f"{duration:.3f}",
+        "-i",
+        str(src),
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-acodec",
+        "pcm_s16le",
+        "-y",
+        str(dest),
+    ]
+    try:
+        subprocess.run(  # noqa: S603
+            cmd, capture_output=True, check=True, timeout=_CLIP_DECODE_TIMEOUT_SECONDS
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError(
+            "ffmpeg is required to cut H15 sample clips but was not found on PATH"
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            f"ffmpeg did not finish cutting {src.name!r} within {_CLIP_DECODE_TIMEOUT_SECONDS:.0f}s"
+        ) from exc
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or b"").decode("utf-8", "replace").strip()[:300]
+        raise RuntimeError(f"ffmpeg could not cut a clip from {src.name!r}: {detail}") from exc
+    return dest
+
+
+def _plan_sample_window(
+    sample: dict, provider_candidate: dict, *, storage=None
+) -> tuple[list[dict] | None, tuple[float, float] | None]:
+    """Pick the audio window one sample actually scores, and the provider sections inside it.
+
+    The evaluator only ever compares a ``clip_seconds`` window, but candidate generation used
+    to align/transcribe the whole episode — minutes of CPU for a 30-second judgement, which is
+    what pushed most samples past their 600-second budget. The window is widened to whole
+    provider sections so no section is squeezed or dropped at an edge. ``(None, None)`` means
+    "fall back to whole-episode generation" (no section overlaps the window).
+    """
+    sections = _provider_align_sections(sample, provider_candidate, storage=storage)
+    if not sections:
+        raise ValueError("provider source text produced no spoken sections")
+    _reject_oversized_alignment_sections(sections)
+    clip_start = float(sample.get("clip_start", 0) or 0)
+    clip_end = float(sample.get("clip_end", 0) or 0)
+    overlapping = [
+        sec
+        for sec in sections
+        if sec.get("end") is not None
+        and float(sec["end"]) > clip_start
+        and float(sec.get("start") or 0) < clip_end
+    ]
+    if not overlapping:
+        return None, None
+    window_start = max(
+        0.0, min(clip_start, min(float(sec.get("start") or 0) for sec in overlapping))
+    )
+    window_end = max(clip_end, max(float(sec["end"]) for sec in overlapping))
+    duration = float(sample.get("audio_duration") or 0.0)
+    if duration > 0:
+        window_end = min(window_end, duration)
+    if window_end <= window_start:
+        return None, None
+    return overlapping, (window_start, window_end)
 
 
 def _provider_align_sections(sample: dict, candidate: dict, *, storage=None) -> list[dict]:
@@ -1415,35 +1573,40 @@ def _generate_provider_align_candidate(
     city: City,
     work_dir: Path,
     storage=None,
+    sections: list[dict] | None = None,
+    audio_path: Path | None = None,
+    window_start: float = 0.0,
 ) -> dict:
+    """Regenerate the provider-align candidate, optionally against just a sample's clip window.
+
+    ``sections``/``audio_path``/``window_start`` come from ``_plan_sample_window``: the window
+    already covers those sections whole, so shifting them to clip-relative time loses no words
+    and lets WhisperX run on seconds of audio instead of the whole meeting.
+    """
     from citypods import asr as asr_mod
 
-    sections = _provider_align_sections(sample, candidate, storage=storage)
-    if not sections:
-        raise ValueError("provider source text produced no spoken sections")
-    # Same limit align_known_text enforces, checked before the audio download and model load. A
-    # transcript with no usable time markers is one full-duration section; production marks that
-    # provider candidate align-ineligible and re-transcribes, so the eval reports a skip, not an
-    # error.
-    longest = max(
-        (
-            (float(sec["end"]) - float(sec["start"]))
+    if sections is None:
+        sections = _provider_align_sections(sample, candidate, storage=storage)
+        if not sections:
+            raise ValueError("provider source text produced no spoken sections")
+        _reject_oversized_alignment_sections(sections)
+    if audio_path is None:
+        audio_path = work_dir / "audio.m4a"
+        _download_audio_to_path(sample["audio_url"], audio_path)
+    align_sections = sections
+    if window_start:
+        align_sections = [
+            {
+                **sec,
+                "start": float(sec.get("start") or 0) - window_start,
+                "end": float(sec["end"]) - window_start,
+            }
             for sec in sections
-            if sec.get("end") is not None
-        ),
-        default=0.0,
-    )
-    if longest > asr_mod._MAX_ALIGN_SECTION_SECONDS:
-        raise asr_mod.AlignmentQualityError(
-            "alignment section is too long for WhisperX's CPU memory envelope: "
-            f"{longest:.1f}s > {asr_mod._MAX_ALIGN_SECTION_SECONDS:.1f}s"
-        )
-    audio_path = work_dir / "audio.m4a"
-    _download_audio_to_path(sample["audio_url"], audio_path)
+        ]
     cpu_threads = max(1, city.asr_workers)
     artifacts = asr_mod.align_known_text(
         audio_path,
-        sections,
+        align_sections,
         city.asr_alignment_model,
         city.asr_language or None,
         cpu_threads,
@@ -1460,6 +1623,7 @@ def _generate_provider_align_candidate(
     return {
         **candidate,
         "recipe_hash": recipe,
+        "time_offset": window_start,
         "transcript_ref": _publish_artifact(
             vtt_path,
             key=_artifact_key(sample, "provider-align.vtt"),
@@ -1487,38 +1651,68 @@ def _generate_asr_challenger_candidate(
     city: City,
     work_dir: Path,
     storage=None,
+    audio_path: Path | None = None,
+    time_offset: float = 0.0,
 ) -> dict:
     from citypods import asr as asr_mod
 
-    audio_path = work_dir / "audio.m4a"
-    if not audio_path.exists():
-        _download_audio_to_path(sample["audio_url"], audio_path)
+    if audio_path is None:
+        audio_path = work_dir / "audio.m4a"
+        if not audio_path.exists():
+            _download_audio_to_path(sample["audio_url"], audio_path)
     cpu_threads = max(1, city.asr_workers)
     model_name = str(candidate.get("challenger_model") or "small.en")
     compute_type = str(candidate.get("challenger_compute_type") or city.asr_compute_type)
     beam_size = int(candidate.get("challenger_beam_size") or city.asr_beam_size or 5)
     model = asr_mod.load_model(model_name, compute_type, cpu_threads)
+    # Match production's proper-noun priming: `asr_initial_prompt` is what the ASR stage
+    # passes. Without it the challenger is a different recipe from the served transcript, so
+    # its WER overstates the errors a deployed decode would actually make.
+    prompt = asr_mod.asr_initial_prompt(
+        getattr(city, "podcast_author", ""),
+        sample.get("body_name"),
+        sample.get("episode_title") or "",
+    )
+    hint = sample.get("asr_vocabulary") or {}
+    agenda = b""
+    if hint.get("agenda_key"):
+        try:
+            agenda = _read_ref_bytes(hint["agenda_key"], storage=storage)
+        except Exception as exc:  # noqa: BLE001 - a names hint must not fail the review sample
+            print(f"[h15] agenda unavailable sample={sample['sample_id']}: {exc}", flush=True)
+    vocabulary = None
+    if hint.get("roster") or agenda:
+        vocabulary = AsrVocabulary(
+            tuple(hint.get("roster") or ()), agenda.decode("utf-8", "replace")
+        )
     artifacts = asr_mod.transcribe(
         audio_path,
         model,
         city.asr_language or None,
         compute_type,
         beam_size,
-        None,
+        prompt,
         cpu_threads,
+        **({"vocabulary": vocabulary} if vocabulary else {}),
     )
     # Unlike provider-align, a challenger model was never actually deployed under a real
     # ASR_PIPELINE_VERSION — recording a synthetic version string here would let it collide with
-    # a real (unrelated) pipeline version by coincidence. "challenger:<model>" is honestly never
-    # going to equal ep.transcript_pipeline_version until an operator promotes this model and
-    # mints a real version bump (Locked choice: "ASR challenger runs are evaluation-only unless
-    # an explicit accepted-recipe policy promotes them").
-    recipe = f"challenger:{model_name}"
+    # a real (unrelated) pipeline version by coincidence. "challenger:<model>:prompt-<hash>" is
+    # honestly never going to equal ep.transcript_pipeline_version until an operator promotes
+    # this model and mints a real version bump (Locked choice: "ASR challenger runs are
+    # evaluation-only unless an explicit accepted-recipe policy promotes them").
+    # The prompt is part of the decode recipe, so samples with different prompts must not share
+    # a recipe id (mirrors `asr_recipe_hash`, which folds in `initial_prompt`).
+    priming = prompt if vocabulary is None else f"{prompt}|{vocabulary!r}"
+    recipe = (
+        f"challenger:{model_name}:prompt-{hashlib.sha1(priming.encode('utf-8')).hexdigest()[:8]}"
+    )
     vtt_path = _write_bytes(work_dir / "asr-challenger.vtt", artifacts.vtt)
     words_path = _write_bytes(work_dir / "asr-challenger.words.json", artifacts.words)
     return {
         **candidate,
         "recipe_hash": recipe,
+        "time_offset": time_offset,
         "transcript_ref": _publish_artifact(
             vtt_path,
             key=_artifact_key(sample, "asr-challenger.vtt"),
@@ -1546,6 +1740,9 @@ def _materialize_candidate(
     city: City | None,
     work_dir: Path,
     storage=None,
+    sections: list[dict] | None = None,
+    audio_path: Path | None = None,
+    window_start: float = 0.0,
 ) -> dict:
     if candidate.get("transcript_ref"):
         return dict(candidate)
@@ -1553,11 +1750,24 @@ def _materialize_candidate(
         raise ValueError(f"sample {sample['sample_id']} needs city context to generate candidates")
     if candidate.get("role") == "provider-align":
         return _generate_provider_align_candidate(
-            sample, candidate, city=city, work_dir=work_dir, storage=storage
+            sample,
+            candidate,
+            city=city,
+            work_dir=work_dir,
+            storage=storage,
+            sections=sections,
+            audio_path=audio_path,
+            window_start=window_start,
         )
     if candidate.get("role") == "asr-challenger":
         return _generate_asr_challenger_candidate(
-            sample, candidate, city=city, work_dir=work_dir, storage=storage
+            sample,
+            candidate,
+            city=city,
+            work_dir=work_dir,
+            storage=storage,
+            audio_path=audio_path,
+            time_offset=window_start,
         )
     return dict(candidate)
 
@@ -1799,6 +2009,8 @@ def _l2_fit_for_candidate(
     *,
     audio_clip_path: Path,
     city: City | None,
+    clip_start: float | None = None,
+    clip_end: float | None = None,
 ) -> CtcFitResult:
     """Score one candidate's clipped text against the clipped audio with the independent CTC
     aligner. Raises on any failure (missing asr-align2 extra, non-English source, model/download
@@ -1808,8 +2020,8 @@ def _l2_fit_for_candidate(
     return ctc_fit(
         audio_clip_path,
         _candidate_plain_text(candidate["units"]),
-        clip_start=float(sample.get("clip_start", 0) or 0),
-        clip_end=float(sample.get("clip_end", 0) or 0),
+        clip_start=float(sample.get("clip_start", 0) or 0) if clip_start is None else clip_start,
+        clip_end=float(sample.get("clip_end", 0) or 0) if clip_end is None else clip_end,
         language=city.asr_language if city is not None else None,
     )
 
@@ -1832,8 +2044,42 @@ def _evaluate_one_sample(
     """
     sample_dir = out_dir / sample["source_key"] / _slug(sample["episode_uid"]) / sample["sample_id"]
     sample_dir.mkdir(parents=True, exist_ok=True)
+    clip_start = float(sample.get("clip_start", 0) or 0)
+    clip_end = float(sample.get("clip_end", 0) or 0)
+    provider_candidate = next(
+        (item for item in sample["candidates"] if item.get("role") == "provider-align"), None
+    )
+    sections: list[dict] | None = None
+    window: tuple[float, float] | None = None
+    audio_path: Path | None = None
+    clip_path: Path | None = None
+    if (
+        provider_candidate is not None
+        and sample.get("audio_url")
+        and any(not item.get("transcript_ref") for item in sample["candidates"])
+    ):
+        # Generate both candidates from the window the evaluator actually scores. Aligning or
+        # transcribing a whole meeting for a 30-second judgement is what blew the per-sample
+        # 600-second budget on most samples.
+        sections, window = _plan_sample_window(sample, provider_candidate, storage=storage)
+        if window is not None:
+            downloaded = sample_dir / "audio.m4a"
+            _download_audio_to_path(sample["audio_url"], downloaded)
+            clip_path = _clip_audio_window(
+                downloaded, sample_dir / "clip.wav", start=window[0], end=window[1]
+            )
+            audio_path = clip_path
     materialized = [
-        _materialize_candidate(sample, candidate, city=city, work_dir=sample_dir, storage=storage)
+        _materialize_candidate(
+            sample,
+            candidate,
+            city=city,
+            work_dir=sample_dir,
+            storage=storage,
+            sections=sections if candidate is provider_candidate else None,
+            audio_path=audio_path,
+            window_start=window[0] if window is not None else 0.0,
+        )
         for candidate in sample["candidates"]
     ]
     blinded = _blind_mapping(sample["sample_id"], materialized)
@@ -1858,14 +2104,29 @@ def _evaluate_one_sample(
     # it would be comparing two different scoring formulas, not a fair independent judgment of
     # the same two candidates. If any candidate's ctc_fit fails, every candidate in this sample
     # falls back to L1-only, and l2_used only records True when the whole pair was scored.
-    audio_clip_path = sample_dir / "audio.m4a"
-    l2_available = config.l2_enabled and l2_budget_remaining > 0 and audio_clip_path.exists()
+    # L2 judges the same audio the candidates were generated from: the cut clip (clip-relative
+    # times) when one exists, otherwise the whole episode at the sample's absolute window.
+    if clip_path is not None and clip_path.exists() and window is not None:
+        l2_audio_path = clip_path
+        # The cut clip is widened to whole provider sections; judge only the sampled interval.
+        l2_clip_start = float(clip_start - window[0])
+        l2_clip_end = float(clip_end - window[0])
+    else:
+        l2_audio_path = sample_dir / "audio.m4a"
+        l2_clip_start = clip_start
+        l2_clip_end = clip_end
+    l2_available = config.l2_enabled and l2_budget_remaining > 0 and l2_audio_path.exists()
     ctc_results: dict[str, CtcFitResult] = {}
     if l2_available:
         for candidate in blinded:
             try:
                 ctc_results[candidate["blind_label"]] = _l2_fit_for_candidate(
-                    sample, candidate, audio_clip_path=audio_clip_path, city=city
+                    sample,
+                    candidate,
+                    audio_clip_path=l2_audio_path,
+                    city=city,
+                    clip_start=l2_clip_start,
+                    clip_end=l2_clip_end,
                 )
             except Exception as exc:  # noqa: BLE001 - independent judge is best-effort
                 print(
