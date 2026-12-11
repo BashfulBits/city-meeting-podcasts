@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **LLM tags judged on the right passage.** The tag judge read only the rule tagger's `t`
+  timestamp, so an LLM tag's evidence window was centred on its chapter's start instead of the
+  quoted words (`start`), often leaving the quote out. Answers already stored are not re-asked
+  (#2995).
+
 - **`asr-bench` can score a gold/held-out reference and reports coverage.** `citypods asr-bench`
   gains `--reference-file PATH` (score against a supplied reference/gold text instead of the
   episode's stored provider transcript — required for any gold gate, since a city transcript often
