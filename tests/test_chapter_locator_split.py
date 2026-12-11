@@ -363,9 +363,17 @@ def test_r_boilerplate_matches_procedure_not_substance():
     assert is_low_signal_unit("WE PLEDGE ALLEGIANCE TO THE FLAG.")
     assert is_low_signal_unit("WE WILL NOW TAKE ROLL CALL FOR THE RECORD.")
     assert is_low_signal_unit("WE ARE IN RECESS FOR TEN MINUTES.")
-    assert is_low_signal_unit("I MOVE TO APPROVE THE MINUTES OF MAY 15.")
     assert is_low_signal_unit("I MOVE WE ADJOURN THE MEETING.")
-    assert is_low_signal_unit("UM.")
+    # Minutes approvals are KEPT: gold chapters include them (9d84 u00770,
+    # b025 u00059), so the regex must not match approval-of-minutes units.
+    assert not is_low_signal_unit("I MOVE TO APPROVE THE MINUTES OF MAY 15.")
+    # Short filler and short transitions are KEPT: gold boundaries sit on
+    # units like these (149e18205b342017 lost 7 of 17 gold units to the
+    # retired length rule), so length is never a drop criterion.
+    assert not is_low_signal_unit("UM.")
+    assert not is_low_signal_unit("Thank you.")
+    assert not is_low_signal_unit("Appreciate it.")
+    assert not is_low_signal_unit("3.4, Mr.")
     assert not is_low_signal_unit("CALL TO ORDER, WE HAVE A QUORUM PRESENT TODAY.")
     assert not is_low_signal_unit(
         "THE MOBILITY BOND BRIEFING COVERS THE 2012 TO 2020 PROGRAM STATUS."
@@ -405,7 +413,9 @@ def r_units() -> list[LocatorUnit]:
 def test_r_reduce_keeps_opening_drops_low_signal():
     units = r_units()
     kept = reduce_locator_units(units, keep_fraction=1.0, keep_opening_s=600.0)
-    assert [u.id for u in kept] == ["u00001", "u00004", "u00006"]
+    # u00002 ("UM.") is kept: short units are never dropped, only the
+    # pledge (u00003) and recess (u00005) regex matches go.
+    assert [u.id for u in kept] == ["u00001", "u00002", "u00004", "u00006"]
 
 
 def test_r_reduce_opening_wins_when_it_exceeds_budget():
@@ -456,7 +466,7 @@ def test_r_reduced_messages_validate_against_reduced_units():
     payload = json.loads(user["content"])
     assert payload["agenda_items"][0]["locator_cues"] == []
     ids = [u["id"] for u in payload["transcript_units"]]
-    assert ids == ["u00001", "u00004", "u00006"]
+    assert ids == ["u00001", "u00002", "u00004", "u00006"]
     assert "pledge" not in user["content"].lower()
     assert system["content"]
     reduced = reduce_locator_units(units, keep_fraction=1.0)

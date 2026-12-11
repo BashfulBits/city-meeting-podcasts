@@ -37,3 +37,18 @@
   and Ultra (NVIDIA) all valid first-attempt with 14/14 anchors
   (204 s / 66 s / 126 s). UID has no gold targets, so this proves
   R-path health, not recall; the scored 1.0/0.75/0.5 sweep is next.
+- Sweep 2026-12-11 (12 meetings, FULL/1.0/0.75/0.5, baseline): MiniMax
+  `FULL` 80.5% timing / 84.8% item (11/12 valid) -> `R-0.5` 69.6% /
+  75.5%; Ultra `FULL` 85.3% / 89.8% (12/12 valid) -> `R-1.0` 71.6% /
+  73.1%, `R-0.75` 78.4% / 83.3%, `R-0.5` 67.6% / 67.0%; v4 `FULL`
+  rejected 12/12 by OrcaRouter's ~80k free-tier cap (`max_ok=77,520`,
+  `min_cap_fail=81,301`), `R-0.75` 70.9% / 77.5% (8/12 valid). Diagnosed
+  `R-1.0` recall drop: `R_FILLER_MIN_CHARS=20` + `adjourn` regex in
+  `is_low_signal_unit` stripped ~92% of units on short-unit meetings.
+- Fix 2026-12-11: length rule removed (all 1,703 drops on 149e were
+  length; 7 of 17 gold boundaries sat on dropped short transitions) and
+  minutes-approval removed from the boilerplate regex (2 gold hits in
+  116 groups). Re-test: MiniMax `R-1.0` 79.3% / 83.3% (12/12, -1.2 /
+  -1.5 vs FULL), Ultra `R-1.0` 84.5% / 87.0% (12/12, -0.8 / -2.8 vs
+  FULL); 149e recovered on both (MiniMax invalid->11 anchors, Ultra
+  1->13 anchors). v4 retry of 27 rate-limited runs in progress.

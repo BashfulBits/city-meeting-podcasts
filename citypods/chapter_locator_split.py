@@ -475,14 +475,17 @@ R_STRUCTURAL_SAVING_FRACTION = 0.08
 # The meeting opening is always kept whole: call-to-order and quorum
 # announcements live here and gold chapters include them.
 R_KEEP_OPENING_S = 600.0
-# Compacted units shorter than this are filler ("UM.", "EXACTLY.") and
-# dropped outside the opening window at the boilerplate level and above.
+# Retired 2026-12-11: a compacted-length cutoff ("filler < 20 chars") deleted
+# short transition utterances ("Thank you.", "Appreciate it.") that gold
+# boundaries sit on -- the 149e18205b342017 sweep showed 1,703/1,703 dropped
+# units came from the length rule and 7 of 17 gold boundaries with them, so
+# length is never a drop criterion. Only the procedural regex below drops.
 R_FILLER_MIN_CHARS = 20
 
-_BOILERPLATE_RE = re.compile(
-    r"(?i)\b(pledge\s+allegiance|roll\s*call|recess|adjourn|"
-    r"approv\w+[^.]{0,40}minutes)\b"
-)
+_BOILERPLATE_RE = re.compile(r"(?i)\b(pledge\s+allegiance|roll\s*call|recess|adjourn)\b")
+# NOTE: minutes-approval language is deliberately NOT in the regex above:
+# gold chapters include minutes approvals (9d84baa70ea96075 u00770,
+# b0255efe9b903f4c u00059 -- 2 of 116 sweep groups), so those units stay.
 
 
 def compact_unit_text(text: str) -> str:
@@ -491,11 +494,16 @@ def compact_unit_text(text: str) -> str:
 
 
 def is_low_signal_unit(text: str, *, filler_min_chars: int = R_FILLER_MIN_CHARS) -> bool:
-    """Whether a unit is procedural boilerplate or filler (never a substantive start)."""
-    compacted = compact_unit_text(text)
-    if len(compacted) < filler_min_chars:
-        return True
-    return _BOILERPLATE_RE.search(compacted) is not None
+    """Whether a unit is procedural boilerplate (never a substantive start).
+
+    Only the procedural regex drops: pledge, roll call, recess, adjourn,
+    minutes approval. Short filler ("UM.") and short transitions
+    ("Thank you.", "Appreciate it.") are KEPT -- gold boundaries sit on
+    such units, so length is never a drop criterion. ``filler_min_chars``
+    is retained for signature compatibility and ignored.
+    """
+    _ = filler_min_chars
+    return _BOILERPLATE_RE.search(compact_unit_text(text)) is not None
 
 
 def reduce_locator_agenda(

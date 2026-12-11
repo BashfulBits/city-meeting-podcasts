@@ -523,3 +523,80 @@ across models (1,089 units, 14 agenda items, ~47k est). This UID's only
 gold case carries no target agenda indices, so the pilot proves R-path
 health (reduction -> valid schema answers on all three routes), not
 recall. Next: the per-meeting 1.0/0.75/0.5 sweep on scored meetings.
+
+### 13.4 12-meeting R-budget sweep (2026-12-11)
+
+Sweep cohort: 12 meetings from `manual-review-v2` (116 scored boundary
+groups across 11 scored UIDs plus `64d910657ceb47fa`; baseline prompt,
+`--pause-scope route`, `FULL` vs `--keep-fraction` `1.0`, `0.75`, `0.5`).
+
+| Model (route) | Arm | Valid | Timing recall (valid / full) | Item+timing (valid / full) | Med lat |
+|---|---|---|---|---|---|
+| MiniMax M3.1 Flash (`nvidia`) | FULL | 11/12 | 80.5% / 78.4% | 84.8% / 82.4% | 27.1 s |
+| MiniMax M3.1 Flash (`nvidia`) | R-1.0 | 12/12 | 76.7% / 76.7% | 80.6% / 80.6% | 27.9 s |
+| MiniMax M3.1 Flash (`nvidia`) | R-0.75 | 12/12 | 74.1% / 74.1% | 77.8% / 77.8% | 21.3 s |
+| MiniMax M3.1 Flash (`nvidia`) | R-0.5 | 11/12 | 69.6% / 61.2% | 75.5% / 65.7% | 17.9 s |
+| Nemotron Ultra 550B (`nvidia`) | FULL | 12/12 | 85.3% / 85.3% | 89.8% / 89.8% | 100.5 s |
+| Nemotron Ultra 550B (`nvidia`) | R-1.0 | 12/12 | 71.6% / 71.6% | 73.1% / 73.1% | 70.7 s |
+| Nemotron Ultra 550B (`nvidia`) | R-0.75 | 12/12 | 78.4% / 78.4% | 83.3% / 83.3% | 89.6 s |
+| Nemotron Ultra 550B (`nvidia`) | R-0.5 | 11/12 | 67.6% / 59.5% | 67.0% / 58.3% | 71.0 s |
+| DeepSeek v4 Flash (`orcarouter`) | FULL | 0/12 | n/a / 0.0% | n/a / 0.0% | n/a |
+| DeepSeek v4 Flash (`orcarouter`) | R-1.0 | 7/12 | 68.6% / 41.4% | 75.8% / 43.5% | 140.7 s |
+| DeepSeek v4 Flash (`orcarouter`) | R-0.75 | 8/12 | 70.9% / 48.3% | 77.5% / 50.9% | 150.4 s |
+| DeepSeek v4 Flash (`orcarouter`) | R-0.5 | 6/12 | 63.5% / 34.5% | 68.4% / 36.1% | 141.1 s |
+
+Key findings:
+
+- **OrcaRouter `v4` admission cap & saturation:** Every `FULL` packet
+  (81,301-191,705 est. tokens) was rejected by OrcaRouter's free-tier
+  single-request cap (`max_ok=77,520`, `min_cap_fail=81,301`), confirming
+  why `v4` cannot serve large unreduced packets. Five `R-0.5` calls also
+  hit `RateLimitError` (`Free model capacity is limited right now`).
+- **Why `R-1.0` dropped recall vs `FULL`:** `is_low_signal_unit` in
+  `citypods/chapter_locator_split.py` drops any unit shorter than
+  `R_FILLER_MIN_CHARS = 20` or matching `_BOILERPLATE_RE` (which includes
+  `adjourn`) outside the first 600 s. On short-utterance / word-sourced
+  meetings (`0bd43068860d23ac`: 4,793 -> 400 units; `ab1cfb601c5c94f0`:
+  8,419 -> 619 units), `drop_low_signal=True` stripped ~92% of all units
+  even at `keep_fraction=1.0`, removing real gold transitions (`adjourn`,
+  `future agenda items`, `next meeting`) and collapsing `1.0` and `0.75`
+  to identical survivor sets. On Ultra, `149e18205b342017` also returned
+  only 1 anchor on its initial `R-1.0` run (76.5% -> 5.9% timing),
+  driving the `R-1.0` dip below `R-0.75`.
+- **Full-packet quality:** Without reduction, Nemotron Ultra (`nvidia`)
+  reached 85.3% timing / 89.8% item+timing recall at 12/12 valid, ahead
+  of MiniMax (`80.5% / 84.8%`, 11/12 valid, 3.7x faster at 27.1 s).
+
+Next: fix `R` so `R-1.0` does not strip short word/utterance units or
+ gold-bearing `adjourn` transitions (or separate structural-only from
+ boilerplate-drop), then re-test `R-1.0` before deciding on `R` vs full
+ 1M-window routing.
+
+ ### 13.5 Filler-rule fix and `R-1.0` re-test (2026-12-11)
+
+ Root cause (verified per unit on `149e18205b342017`): all 1,703 dropped
+ units came from the `len < R_FILLER_MIN_CHARS (20)` length rule; the
+ procedural regex had 0 hits there. 7 of 17 gold boundaries sat on
+ dropped short-transition units (`"Thank you."`, `"Appreciate it."`).
+ Fix in `citypods/chapter_locator_split.py`: length is never a drop
+ criterion (`is_low_signal_unit` keeps `"UM."`, `"Thank you."`, etc.),
+ and the minutes-approval alternative was removed from
+ `_BOILERPLATE_RE` -- gold chapters include minutes approvals
+ (`9d84baa70ea96075` u00770, `b0255efe9b903f4c` u00059; 2 of 116
+ groups). Pledge / roll call / recess / adjourn stay (0 gold hits in
+ 116 groups). Post-fix `R-1.0` drops ~0 units on transcript meetings:
+ structural = compact + cue-drop only.
+
+ Re-test (same 12-meeting cohort, `baseline` prompt):
+
+ | Model (route) | Arm | Valid | Timing (valid/full) | Item+timing (valid/full) |
+ |---|---|---|---|---|
+ | MiniMax M3.1 (`nvidia`) | R-1.0 fixed | 12/12 | 79.3% / 79.3% | 83.3% / 83.3% |
+ | Nemotron Ultra 550B (`nvidia`) | R-1.0 fixed | 12/12 | 84.5% / 84.5% | 87.0% / 87.0% |
+
+ `149e18205b342017` recovered on both models (MiniMax: invalid x2 ->
+ valid 11 anchors; Ultra: 1 anchor -> 13 anchors, matching `FULL`).
+ Structural-tier cost vs `FULL`: MiniMax -1.2 / -1.5 pts, Ultra
+ -0.8 / -2.8 pts. Stride tiers unchanged: -6..7 at 0.75, -10..23 at
+ 0.5 -- reduction never helps, only costs. `R-1.0` is now the honest
+ structural baseline; v4 retry (27 Orca rate-limited runs) in progress.
