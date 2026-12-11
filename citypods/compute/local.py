@@ -38,7 +38,7 @@ class LocalBackend:
         Inputs (per task verb), mirroring the old direct ``asr`` calls one-for-one:
 
         * ``transcribe`` — ``audio_path, model, language, compute_type, beam_size,
-          initial_prompt, cpu_threads``
+          initial_prompt, cpu_threads`` and optional ``vocabulary``
         * ``align`` — ``audio_path, sections, model, language, cpu_threads, interpolate_method``
         * ``diarize`` — ``audio_path, model, token, device``
         """
@@ -52,6 +52,7 @@ class LocalBackend:
                 inp["beam_size"],
                 inp["initial_prompt"],
                 inp["cpu_threads"],
+                **({"vocabulary": inp["vocabulary"]} if inp.get("vocabulary") else {}),
             )
         elif job.task == "align":
             output = run_alignment(self._asr, inp)

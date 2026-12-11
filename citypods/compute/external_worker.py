@@ -30,7 +30,7 @@ The canonical worker env vars parsed here are:
 - Execution details/telemetry identity: ``CITYPODS_WORKER_ASR_DEVICE``,
   ``CITYPODS_WORKER_CPU_THREADS``, ``CITYPODS_PROVIDER_RUN_ID``, ``CITYPODS_BEAM_TASK_ID``,
   ``CITYPODS_MODAL_FUNCTION_CALL_ID``, ``CITYPODS_MODAL_INPUT_ID``, ``CITYPODS_WORKER_GPU_TYPE``,
-  ``ASR_MODEL_PATH``.
+  ``CITYPODS_ASR_BATCH_SIZE``, ``ASR_MODEL_PATH``.
 - Back-compat aliases still honored while H14d naming settles:
   ``CITYPODS_WORKER_BUDGET_UNITS_PER_AUDIO_SECOND``,
   ``CITYPODS_WORKER_GPU_SECONDS_PER_AUDIO_SECOND``, ``CITYPODS_WORKER_MIN_BUDGET_UNITS``,
@@ -122,6 +122,8 @@ from citypods.stages import (
     _provider_vtt_words_json,
     _record_asr_timeout,
     _reset_asr_timeout_backoff,
+    asr_vocabulary,
+    source_roster_rows,
 )
 from citypods.state import resolve_state_dir
 from citypods.statesync import TransientStateSyncError, pull_state, push_records_merged
@@ -221,6 +223,9 @@ class ExternalWorkerConfig:
                 "(0 disables lease probes)"
             )
 
+    # faster-whisper batch size for fresh ASR; 0 decodes sequentially.
+    batch_size: int = 0
+
 
 @dataclass(frozen=True)
 class InternalJobTiming:
@@ -296,6 +301,8 @@ class ExternalWorkerSummary:
     unsupported: int = 0
     skipped: int = 0
     suppressed: int = 0
+    # Of ``completed``, the older-version transcripts replaced after the backlog drained.
+    refreshed: int = 0
     gpu_seconds: float = 0.0
     peak_rss_bytes: int | None = None
     peak_gpu_vram_used_bytes: int | None = None
@@ -373,6 +380,22 @@ class ClaimLoopSummary:
     # Discovered items dropped before scanning because their lease already settled `done`/`failed`
     # at this recipe (R2B-02). Not a probe: they never reach the scan budget at all.
     suppressed: int = 0
+    # The pass offered every candidate a claim, with no cap, scan or time limit cutting it short.
+    exhausted: bool = False
+
+    def add(self, other: ClaimLoopSummary) -> None:
+        for name in (
+            "scanned",
+            "claimed",
+            "completed",
+            "adopted",
+            "failed",
+            "deferred",
+            "budget_declined",
+            "skipped",
+            "suppressed",
+        ):
+            setattr(self, name, getattr(self, name) + getattr(other, name))
 
 
 @dataclass
@@ -555,6 +578,7 @@ def config_from_env(backend: str, *, site_config: dict | None = None) -> Externa
             or os.environ.get("CITYPODS_MODAL_FUNCTION_CALL_ID")
         ),
         provider_input_id=os.environ.get("CITYPODS_MODAL_INPUT_ID"),
+        batch_size=_int_env("CITYPODS_ASR_BATCH_SIZE", policy.task.batch_size),
     )
 
 
@@ -603,6 +627,8 @@ class ExternalTranscribeWorker:
 
     def _budget_cycle_key(self, policy=None, *, now: datetime | None = None) -> str:
         policy = policy or self._budget_policy()
+        if policy.budget.campaign:
+            return f"campaign:{policy.budget.campaign}"
         return cycle_key(
             now,
             rollover_day_of_month=policy.budget.rollover_day_of_month,
@@ -792,6 +818,37 @@ class ExternalTranscribeWorker:
                 budget_policy=policy,
                 budget_cycle=budget_cycle,
             )
+            # Older transcripts are replaced only when nothing untranscribed is left for this
+            # worker: the pass above offered every candidate and none was declined for budget.
+            # Then, in order and only while each earlier pass ran out of work: untranscribed
+            # episodes outside the preferred duration, and older-version transcripts.
+            drained = not candidates or (
+                claim_summary.exhausted and claim_summary.budget_declined == 0
+            )
+            allowance = effective_claims
+            for name, later in (
+                ("other-duration", self._other_duration_candidates),
+                ("refresh", self._refresh_candidates),
+            ):
+                if not (drained and self._is_preferred_day()):
+                    break
+                items = later()
+                if not items:
+                    continue
+                allowance = allowance or self._effective_max_claims(items)
+                later_summary, later_claims = self._run_claim_loop(
+                    items,
+                    max_worked=allowance - claim_summary.claimed,
+                    should_stop=None,
+                    budget_policy=policy,
+                    budget_cycle=budget_cycle,
+                    claim_offset=claim_summary.claimed,
+                )
+                drained = later_summary.exhausted and later_summary.budget_declined == 0
+                if name == "refresh":
+                    summary.refreshed = later_summary.completed
+                claim_summary.add(later_summary)
+                claims += later_claims
             summary.scanned = claim_summary.scanned
             summary.claimed = claim_summary.claimed
             summary.completed = claim_summary.completed
@@ -993,6 +1050,7 @@ class ExternalTranscribeWorker:
         should_stop,
         budget_policy=None,
         budget_cycle: str | None = None,
+        claim_offset: int = 0,
     ) -> tuple[ClaimLoopSummary, list[CompletedClaim]]:
         candidates, suppressed = self._without_suppressed(candidates)
         summary = ClaimLoopSummary(suppressed=suppressed)
@@ -1037,7 +1095,7 @@ class ExternalTranscribeWorker:
             if skip_cap is None:
                 # External accounting: the attempt itself spends the probe, refusal or not.
                 summary.scanned += 1
-            claim_owner = f"{self.config.owner}:{summary.claimed}"
+            claim_owner = f"{self.config.owner}:{claim_offset + summary.claimed}"
             held = work_leases.claim(
                 self.storage,
                 item.source_key,
@@ -1232,6 +1290,8 @@ class ExternalTranscribeWorker:
                     f"estimate_s={estimated_runtime_seconds:.1f} actual_s={actual:.1f}",
                     flush=True,
                 )
+        else:
+            summary.exhausted = True
         return summary, settled_claims
 
     def _renew_interval(self) -> float:
@@ -1302,6 +1362,34 @@ class ExternalTranscribeWorker:
             site_config=self.site_config,
             state_dir=self.state_dir,
         )
+
+    def _other_duration_candidates(self) -> list[WorkItem]:
+        """Untranscribed episodes this worker skips only because of its duration preference."""
+        return [
+            wi
+            for wi in self._manifest()
+            if wi.work_class == self.config.work_class
+            and wi.state == "queued"
+            and wi.priority_bucket == BUCKET_FEED_VISIBLE
+            and not self._preferred_duration(wi)
+        ]
+
+    def _refresh_candidates(self) -> list[WorkItem]:
+        """Older-version fresh-ASR transcripts to replace, newest meeting first."""
+        defaults = self.site_config.get("defaults") or {}
+        if self.config.work_class != "transcript-asr" or not defaults.get(
+            "asr_refresh_stale_transcripts"
+        ):
+            return []
+        stale = [
+            wi
+            for wi in self._manifest()
+            if wi.work_class == "transcript-asr"
+            and wi.refresh
+            and wi.priority_bucket == BUCKET_FEED_VISIBLE
+        ]
+        stale.sort(key=lambda wi: -(wi.published.timestamp()) if wi.published else 0)
+        return stale
 
     def _base_candidates(self) -> list[WorkItem]:
         manifest = self._manifest()
@@ -1411,6 +1499,8 @@ class ExternalTranscribeWorker:
         return day_is_even if self.config.preferred_days == "even" else not day_is_even
 
     def _remaining_run_slots(self, now: datetime | None = None) -> int:
+        if self._budget_policy().budget.campaign:
+            return 1  # a one-off credit expires; do not pace it across a month
         now = now or datetime.now(UTC)
         if now.month == 12:
             rollover = datetime(now.year + 1, 1, 1, tzinfo=UTC)
@@ -1549,6 +1639,11 @@ class ExternalTranscribeWorker:
                         tracker.record("after-model-load")
         return self._models[key]
 
+    def _vocabulary(self, item: WorkItem, ep: Episode):
+        return asr_vocabulary(
+            ep, self.storage, source_roster_rows(self.state_dir, item.source_key, [ep])
+        )
+
     def _transcribe_fresh(
         self,
         item: WorkItem,
@@ -1560,6 +1655,7 @@ class ExternalTranscribeWorker:
         model_num_workers: int = 1,
     ):
         model = self._model_with_workers(city, tracker, num_workers=model_num_workers)
+        vocabulary = self._vocabulary(item, ep)
         tracker.record("before-asr")
         artifacts = transcribe(
             audio_path,
@@ -1569,6 +1665,8 @@ class ExternalTranscribeWorker:
             city.asr_beam_size,
             None,
             self.config.cpu_threads,
+            vocabulary=vocabulary,
+            batch_size=self.config.batch_size,
         )
         tracker.record("after-asr")
         return artifacts
@@ -2244,6 +2342,17 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
             items, self.config.owner, offset=(run_index * workers + slot) * self._scan_limit()
         )
 
+    def _other_duration_candidates(self) -> list[WorkItem]:
+        return []  # the internal worker has no duration preference, only a hard ceiling
+
+    def _refresh_candidates(self) -> list[WorkItem]:
+        return [
+            wi
+            for wi in super()._refresh_candidates()
+            if wi.duration_hours > 0
+            and (self.max_duration_hours <= 0 or wi.duration_hours <= self.max_duration_hours)
+        ]
+
     def _base_candidates(self) -> list[WorkItem]:
         candidates = super()._base_candidates()
         eligible = [
@@ -2354,6 +2463,7 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
                     "compute_type": city.asr_compute_type,
                     "beam_size": city.asr_beam_size,
                     "initial_prompt": None,
+                    "vocabulary": self._vocabulary(item, ep),
                     "cpu_threads": self.config.cpu_threads,
                 },
                 recipe_hash=_asr_recipe_hash(city, ep, None),
@@ -2738,8 +2848,10 @@ def _run_characterization(
             wi
             for wi in manifest
             if wi.work_class == worker.config.work_class
-            and wi.state == "queued"
-            and wi.priority_bucket == BUCKET_FEED_VISIBLE
+            # Explicit targets may live in archive buckets, and a benchmark-only run can
+            # re-measure an already-finished episode because it never claims or mutates it.
+            and (wi.state == "queued" or (targeted and benchmark_only))
+            and (targeted or wi.priority_bucket == BUCKET_FEED_VISIBLE)
             and (targeted or worker._preferred_duration(wi))
             and (targeted or worker._preferred_freshness(wi))
         ]

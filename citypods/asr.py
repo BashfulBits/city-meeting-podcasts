@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
+from citypods.asr_vocab import AsrVocabulary, build_hotwords
+
 # ── Pinned Whisper model repos + revisions ───────────────────────────────────
 # Canonical single source of truth for the model bytes, shared by the GitHub-Actions
 # runner (scripts/prepare_whisper.py downloads these) and the external Modal/Beam
@@ -56,6 +58,7 @@ class _LoadedAsrModel:
     compute_type: str
     cpu_threads: int
     transcriber: object
+    device: str = "cpu"
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,28 @@ class _LoadedAlignmentModel:
 def _configured_model_or_path(model: str) -> str:
     """Resolve the configured model through the runtime ASR_MODEL_PATH override."""
     return os.environ.get("ASR_MODEL_PATH") or model
+
+
+_ASR_BATCH_SIZE_ENV = "CITYPODS_ASR_BATCH_SIZE"
+
+
+def _batch_size_from_env() -> int:
+    """Read the opt-in decoding batch size (0 keeps the sequential production path)."""
+    raw = os.environ.get(_ASR_BATCH_SIZE_ENV, "0").strip()
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise ValueError(
+            f"{_ASR_BATCH_SIZE_ENV} must be a non-negative integer, got {raw!r}"
+        ) from exc
+
+
+def _resolve_batch_size(batch_size: int | None) -> int:
+    """Resolve an explicit canary batch size or the environment default."""
+    resolved = _batch_size_from_env() if batch_size is None else batch_size
+    if resolved < 0:
+        raise ValueError(f"batch_size must be non-negative, got {resolved}")
+    return resolved
 
 
 # ── VTT helpers ─────────────────────────────────────────────────────────────
@@ -212,7 +237,7 @@ def _to_words_json(segments, basis: str = "served") -> bytes:
 # ── Public API ───────────────────────────────────────────────────────────────
 
 
-def load_model(model: str, compute_type: str, cpu_threads: int):
+def load_model(model: str, compute_type: str, cpu_threads: int, *, device: str = "cpu"):
     """Load and return a cached ASR model bundle.
 
     The model is loaded at most ONCE per process regardless of how many sources are
@@ -229,6 +254,9 @@ def load_model(model: str, compute_type: str, cpu_threads: int):
 
     Callers (``TranscriptStage.process``) should call this once before the episode
     loop and pass the returned instance to :func:`transcribe` / :func:`align`.
+
+    ``device`` defaults to ``"cpu"`` for the production CPU path; GPU canaries pass
+    ``"cuda"`` explicitly.
     """
     try:
         from faster_whisper import WhisperModel
@@ -242,7 +270,7 @@ def load_model(model: str, compute_type: str, cpu_threads: int):
     # (preferred — no Hub call) or a fallback HF model name (e.g. "distil-large-v3").
     model_or_path = _configured_model_or_path(model)
 
-    cache_key = ("faster-whisper", model_or_path, compute_type, cpu_threads)
+    cache_key = ("faster-whisper", model_or_path, compute_type, cpu_threads, device)
     if cache_key in _model_cache:
         return _model_cache[cache_key]
 
@@ -250,13 +278,14 @@ def load_model(model: str, compute_type: str, cpu_threads: int):
         # Double-checked locking: another thread may have loaded while we waited.
         if cache_key not in _model_cache:
             transcriber = WhisperModel(
-                model_or_path, device="cpu", compute_type=compute_type, cpu_threads=cpu_threads
+                model_or_path, device=device, compute_type=compute_type, cpu_threads=cpu_threads
             )
             _model_cache[cache_key] = _LoadedAsrModel(
                 model_or_path=model_or_path,
                 compute_type=compute_type,
                 cpu_threads=cpu_threads,
                 transcriber=transcriber,
+                device=device,
             )
     return _model_cache[cache_key]
 
@@ -297,6 +326,82 @@ def load_alignment_model(model_name: str, language: str, cpu_threads: int = 1):
     return _model_cache[cache_key]
 
 
+# Deliberately loose: with 20 s of padding only a stretch over 40 s with no window reaching the
+# threshold is removed. Default VAD settings splice speech together and drop words at the joins.
+_VAD_PARAMETERS = {"threshold": 0.3, "speech_pad_ms": 20_000}
+_HALLUCINATION_SILENCE_S = 2.0
+
+
+def _is_distil(model_or_name: object) -> bool:
+    """Whether the weights in use are a distil-whisper model (untested with hotwords)."""
+    if isinstance(model_or_name, _LoadedAsrModel):
+        name = model_or_name.model_or_path
+    elif isinstance(model_or_name, str):
+        name = _configured_model_or_path(model_or_name)
+    else:
+        name = os.environ.get("ASR_MODEL_PATH") or ""
+    return "distil" in str(name).lower()
+
+
+def _token_counter(model: object):
+    """Count tokens with the model's own tokenizer, or estimate high if it exposes none."""
+
+    def count(text: str) -> int:
+        encode = getattr(getattr(model, "hf_tokenizer", None), "encode", None)
+        ids = getattr(encode(text), "ids", None) if encode else None
+        return len(ids) if isinstance(ids, list) else len(text) // 3 + 1
+
+    return count
+
+
+_CUE_MAX_SECONDS = 10.0
+_CUE_MIN_SENTENCE_SECONDS = 2.0
+_CUE_PAUSE_SECONDS = 1.0
+_CUE_LONG_PAUSE_SECONDS = 3.0  # always ends a cue
+_CUE_MIN_PAUSE_CUE_SECONDS = 1.0  # a pause does not strand one short word on screen
+
+
+def _sentence_cues(segments: list) -> list:
+    """Split long batched segments into caption-sized ones using their word timings.
+
+    Batched decoding has no timestamps of its own, so each segment is a whole VAD chunk of up to
+    30 s. A cue ends after a sentence, before a pause, or at :data:`_CUE_MAX_SECONDS`. Words are
+    unchanged. A segment without word timings is kept whole.
+    """
+    cues: list = []
+    for segment in segments:
+        words = list(getattr(segment, "words", None) or [])
+        if not words:
+            cues.append(segment)
+            continue
+        group: list = []
+        for index, word in enumerate(words):
+            group.append(word)
+            following = words[index + 1] if index + 1 < len(words) else None
+            if following is not None:
+                sentence_end = word.word.rstrip().endswith((".", "?", "!"))
+                if not (
+                    (sentence_end and word.end - group[0].start >= _CUE_MIN_SENTENCE_SECONDS)
+                    or following.start - word.end >= _CUE_LONG_PAUSE_SECONDS
+                    or (
+                        following.start - word.end >= _CUE_PAUSE_SECONDS
+                        and word.end - group[0].start >= _CUE_MIN_PAUSE_CUE_SECONDS
+                    )
+                    or following.end - group[0].start > _CUE_MAX_SECONDS
+                ):
+                    continue
+            cues.append(
+                SimpleNamespace(
+                    start=group[0].start,
+                    end=group[-1].end,
+                    text="".join(w.word for w in group).strip(),
+                    words=group,
+                )
+            )
+            group = []
+    return cues
+
+
 def transcribe(
     audio_path: Path,
     model_or_name: object,
@@ -305,6 +410,9 @@ def transcribe(
     beam_size: int,
     initial_prompt: str | None,
     cpu_threads: int,
+    *,
+    batch_size: int | None = None,
+    vocabulary: AsrVocabulary | None = None,
 ) -> TranscriptArtifacts:
     """Run faster-whisper transcription on *audio_path*; return a ``TranscriptArtifacts``
     (segment WebVTT + word-level JSON sidecar).
@@ -312,6 +420,27 @@ def transcribe(
     *model_or_name* may be a pre-loaded ``WhisperModel`` instance (preferred — avoids
     reloading weights on every call) or a model-name string (loads inline, kept for
     backward compatibility with tests that pass a name directly).
+
+    ``batch_size`` > 0 enables faster-whisper's ``BatchedInferencePipeline``, the GPU path;
+    ``None`` reads ``CITYPODS_ASR_BATCH_SIZE`` and 0 is the sequential CPU path. The batched
+    pipeline runs its default VAD, uses ``without_timestamps=True``, and gets no
+    *initial_prompt* or *vocabulary*.
+
+    Both paths decode with ``condition_on_previous_text=False``. faster-whisper defaults it to
+    ``True``, prepending the previous segment's text to the next window's prompt; on a real Austin
+    committee clip that turned one bad segment into a repetition of the previous sentence plus a
+    silent ~30 s omission, so the sequential path opts out explicitly rather than inheriting the
+    default.
+
+    The remaining settings were chosen on a 109-window human-transcribed set (review/67 §5):
+
+    The sequential path:
+
+    * *vocabulary* becomes ``hotwords``, re-sent with every window, and replaces
+      *initial_prompt* (which would only reach the first one). Skipped for distil models.
+    * VAD (:data:`_VAD_PARAMETERS`) removes only long dead air, hold music and closed-session hum.
+    * ``hallucination_silence_threshold`` stops text invented over silence.
+    * ``multilingual`` detects the language per window, so Spanish is not silently translated.
     """
     try:
         from faster_whisper import WhisperModel
@@ -320,6 +449,8 @@ def transcribe(
             "faster-whisper is required for ASR transcription. "
             "Install it with: pip install 'citypods[asr-transcribe]'"
         ) from exc
+
+    resolved_batch_size = _resolve_batch_size(batch_size)
 
     if isinstance(model_or_name, str):
         wm = WhisperModel(
@@ -332,16 +463,53 @@ def transcribe(
         wm = model_or_name.transcriber
     else:
         wm = model_or_name  # pre-loaded instance
-
-    segments, _ = wm.transcribe(
-        str(audio_path),
-        language=language or None,
-        beam_size=beam_size,
-        initial_prompt=initial_prompt or None,
-        word_timestamps=True,
-    )
+    hotwords = None
+    if vocabulary is not None and resolved_batch_size == 0 and not _is_distil(model_or_name):
+        hotwords = build_hotwords(vocabulary, _token_counter(wm)) or None
+    if hotwords:
+        initial_prompt = None
+    if resolved_batch_size > 0:
+        try:
+            from faster_whisper import BatchedInferencePipeline
+        except ImportError as exc:
+            raise ImportError(
+                "batched ASR requires faster-whisper with BatchedInferencePipeline; "
+                "upgrade with: pip install -U 'faster-whisper>=1.1'"
+            ) from exc
+        # No prompt or hotwords: batched decoding sends them with every chunk and has no
+        # timestamps or retry to recover with, so a names list made it skip speech (6.86% WER
+        # against 4.86% without, one 33 s window lost whole). See review/67 §5.11.
+        segments, _ = BatchedInferencePipeline(model=wm).transcribe(
+            str(audio_path),
+            language=language or None,
+            beam_size=beam_size,
+            word_timestamps=True,
+            batch_size=resolved_batch_size,
+            multilingual=True,
+        )
+    else:
+        # faster-whisper defaults ``condition_on_previous_text`` to True, carrying the previous
+        # segment's text into the next window's prompt. On one real Austin committee clip that
+        # repeated the prior sentence and silently dropped the next ~30 s (86.7% WER inside the
+        # affected window); decoding without the prompt recovered it to 5.6%. Keep the predictable
+        # decode: a missing segment is not recoverable downstream.
+        segments, _ = wm.transcribe(
+            str(audio_path),
+            language=language or None,
+            beam_size=beam_size,
+            initial_prompt=initial_prompt or None,
+            word_timestamps=True,
+            condition_on_previous_text=False,
+            hotwords=hotwords,
+            vad_filter=True,
+            vad_parameters=dict(_VAD_PARAMETERS),
+            hallucination_silence_threshold=_HALLUCINATION_SILENCE_S,
+            multilingual=True,
+        )
     # Materialize the generator once: both the segment VTT and the word JSON consume it.
     segs = list(segments)
+    if resolved_batch_size > 0:
+        segs = _sentence_cues(segs)
     fit = _word_fit_stats(segs)
     return TranscriptArtifacts(
         vtt=_to_vtt(segs),
@@ -704,6 +872,9 @@ def asr_spec_hash(
     ``align_text_hash`` is the SHA-1 prefix of the source text used for alignment
     (Path A); ``None`` means fresh transcription (Path B). Fresh-transcription prompt and
     decoding hints are included because they can change Whisper output even for identical audio.
+
+    Batched and sequential decoding share one hash: GPU workers decode batched and CPU workers
+    sequentially, and a per-path hash would make each mark the other's transcripts stale.
     """
     spec = {
         "v": version,

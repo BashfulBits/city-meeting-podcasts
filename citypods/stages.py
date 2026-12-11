@@ -85,6 +85,7 @@ from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from math import nan
 from pathlib import Path
 from types import SimpleNamespace
@@ -93,6 +94,7 @@ from urllib.parse import urljoin
 
 from citypods import asr as asr_mod
 from citypods.asr import asr_initial_prompt
+from citypods.asr_vocab import AsrVocabulary, prior_roster, roster_rows
 from citypods.bodies import canonical_body, rank_by_body
 from citypods.chapters import (
     served_chapters_basis_for_current_plan,
@@ -159,7 +161,7 @@ from citypods.transcript_quality import (
     quality_body_key,
     record_l1_sample,
 )
-from citypods.transcript_versions import PROVIDER_ALIGN_PIPELINE_VERSION
+from citypods.transcript_versions import ASR_PIPELINE_VERSION, PROVIDER_ALIGN_PIPELINE_VERSION
 
 
 def _materialize_set(
@@ -341,6 +343,9 @@ class StageContext:
     # ``LocalBackend`` on the stage's ``asr_mod`` (keeps the default path behavior-preserving).
     llm_work: LLMWorkTracker = field(default_factory=LLMWorkTracker)
     compute_backend: object | None = None
+    # Persisted state root; fresh ASR reads earlier meetings' minutes rosters from it. None (tests,
+    # ad-hoc callers) falls back to the episodes passed to the stage.
+    state_dir: Path | None = None
     # Optional R5 structured tag backend.  It is deliberately separate from the ASR backend so a
     # catalog build can run deterministic tags without installing or configuring the LLM extra.
     tag_backend: object | None = None
@@ -5554,7 +5559,7 @@ PROVIDER_NATIVE_PIPELINE_VERSION = "1"
 # either succeed cleanly or now correctly fail loud, at the cost of also re-diarizing episodes
 # that were already fine.
 DIARIZE_PIPELINE_VERSION = "3"
-ASR_PIPELINE_VERSION = "3"  # H12: segment VTT + word-JSON sidecar; version-aware re-transcribe
+
 # Bumped 1 -> 2: chapter-agenda's model swapped from Mistral Medium to NVIDIA Nemotron 3 Ultra
 # (plus Gemini Flash Lite backups), and finalize_agenda_job now runs the GH#1078 recovery-shadow
 # layer instead of strict-only validation -- a post-processing behavior change independent of
@@ -6287,6 +6292,56 @@ def _read_judge_transcript_bytes(storage, key, session, metrics, *, prefer_cdn=T
     return read(key, session, metrics, prefer_cdn=prefer_cdn, validate=validate)
 
 
+@lru_cache(maxsize=4)
+def _stored_roster_rows(path: Path, _mtime_ns: int) -> tuple:
+    """Minutes rosters of one source's records file, cached until the file changes."""
+    from citypods.records import load_records
+
+    return tuple(roster_rows(load_records(path.parent.parent.parent, path.parent.name).values()))
+
+
+def _published_iso(ep: Episode) -> str:
+    published = getattr(ep, "published", None)
+    return published.isoformat() if published else ""
+
+
+def asr_vocabulary(
+    ep: Episode, storage, rows: Iterable[tuple[str, str, tuple[str, ...]]]
+) -> AsrVocabulary:
+    """Hotword inputs for one fresh ASR run. Missing agenda or minutes just means fewer names."""
+    key = (getattr(ep, "links", None) or {}).get("agenda_text_artifact_key")
+    agenda = b""
+    if key:
+        try:
+            agenda = _read_storage_bytes(storage, key) or b""
+        except Exception as exc:  # noqa: BLE001 - vocabulary is a hint, never a reason to fail ASR
+            print(f"[enrich] asr vocabulary agenda unavailable key={key}: {exc}", flush=True)
+    return AsrVocabulary(
+        roster=prior_roster(rows, getattr(ep, "body", None), _published_iso(ep)),
+        agenda_text=agenda.decode("utf-8", "replace"),
+    )
+
+
+def source_roster_rows(state_dir: Path | None, src_key: str, episodes: Iterable[Episode]) -> tuple:
+    """Roster rows from the persisted source archive, else from the episodes in hand."""
+    if state_dir is not None:
+        from citypods.records import records_path
+
+        path = records_path(Path(state_dir), src_key)
+        if path.exists():
+            return _stored_roster_rows(path, path.stat().st_mtime_ns)
+    return tuple(
+        roster_rows(
+            {
+                "body": getattr(e, "body", None),
+                "published": _published_iso(e),
+                "minutes_roster": {"members": getattr(e, "minutes_roster", None)},
+            }
+            for e in episodes
+        )
+    )
+
+
 def _asr_object_key(src_key: str, uid: str, recipe: str) -> str:
     """ASR keys use an ``asr-`` infix to distinguish them from provider content-hash keys."""
     return f"transcripts/{src_key}/{uid}-asr-{recipe}.vtt"
@@ -6620,7 +6675,7 @@ class TranscriptStage:
            A. WhisperX known-text alignment — when a stored untimed source transcript
               is available.  Preserves official wording; faster than full transcription.
            B. Fresh transcription (faster-whisper) — when no source text exists.
-              Uses episode title/body as ``initial_prompt`` to prime proper nouns.
+              Uses the prior roster and agenda names as ``hotwords``.
 
     Step 1 only fast-paths when ``transcript_synced is True``.  Episodes with an untimed
     stored transcript (``transcript_key`` set, ``synced=False``) fall through to step 3
@@ -8023,6 +8078,10 @@ class TranscriptStage:
             # Bind per-iteration values as default args so the closure captures their
             # current values, not a reference that may change in future loop iterations
             # (ruff B023).  The thread calls _infer() with no positional args.
+            vocabulary = asr_vocabulary(
+                ep, ctx.storage, source_roster_rows(ctx.state_dir, src_key, episodes)
+            )
+
             def _infer(
                 _at=align_sections,
                 _ep_ref=ep_ref,
@@ -8040,6 +8099,7 @@ class TranscriptStage:
                 _backend=backend,
                 _recipe=recipe,
                 _initial_prompt=initial_prompt,
+                _vocabulary=vocabulary,
             ) -> None:
                 try:
 
@@ -8054,6 +8114,7 @@ class TranscriptStage:
                                     "compute_type": city.asr_compute_type,
                                     "beam_size": city.asr_beam_size,
                                     "initial_prompt": _initial_prompt,
+                                    "vocabulary": _vocabulary,
                                     "cpu_threads": cpu_threads,
                                 },
                                 recipe_hash=_recipe,

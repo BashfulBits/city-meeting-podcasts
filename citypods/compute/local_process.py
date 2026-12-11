@@ -50,6 +50,7 @@ def _run_job(asr, job: InferenceJob) -> JobResult:
             inp["beam_size"],
             inp["initial_prompt"],
             inp["cpu_threads"],
+            **({"vocabulary": inp["vocabulary"]} if inp.get("vocabulary") else {}),
         )
     elif job.task == "align":
         output = run_alignment(asr, inp)

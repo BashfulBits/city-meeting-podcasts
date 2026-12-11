@@ -20,10 +20,13 @@ from citypods.compute.external_worker import (
     config_from_env,
 )
 from citypods.compute.local_process import LocalInferenceWorkerError, ProcessLocalBackend
+from citypods.compute.policy import backend_policy
+from citypods.config import load_site_config
 from citypods.ops.workqueue import (
     BUCKET_DEEP_ARCHIVE,
     BUCKET_FEED_VISIBLE,
     WorkItem,
+    load_manifest,
     save_manifest,
 )
 
@@ -1672,6 +1675,48 @@ def test_characterization_filters_to_requested_uids(tmp_path, monkeypatch):
     assert sorted(claimed) == [("b", False, False), ("c", False, False)]
 
 
+def test_characterization_targets_archive_and_finished_for_benchmark(tmp_path, monkeypatch):
+    worker = _loop_worker(tmp_path, [], max_claims=2)
+    save_manifest(
+        tmp_path,
+        [replace(_queued("a"), priority_bucket=BUCKET_DEEP_ARCHIVE, state="done")],
+    )
+    claimed: list[str] = []
+    monkeypatch.setattr(
+        ew.work_leases,
+        "claim",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("benchmark path must not claim")),
+    )
+    monkeypatch.setattr(worker, "_telemetry_metadata", lambda item: {})
+    monkeypatch.setattr(worker, "_append_telemetry_sample", lambda **k: None)
+    monkeypatch.setattr(worker, "_city_for", lambda item: SimpleNamespace())
+    monkeypatch.setattr(
+        worker,
+        "_model_with_workers",
+        lambda city, tracker=None, *, num_workers=1: object(),
+    )
+
+    def _fake_run(item, tracker, *, model_num_workers=1, persist_results=True, allow_adopt=True):
+        claimed.append(item.episode_uid)
+        return False
+
+    monkeypatch.setattr(worker, "_run_transcribe_item", _fake_run)
+
+    summary = ew._run_characterization(
+        worker,
+        mode="sequential",
+        claim_count=2,
+        concurrency=1,
+        source_keys=(),
+        episode_uids=("a",),
+        persist_results=False,
+    )
+
+    assert summary["scanned"] == 1
+    assert summary["claimed"] == 1
+    assert claimed == ["a"]
+
+
 def test_characterization_no_persist_skips_claims_even_without_targeting(tmp_path, monkeypatch):
     worker = _loop_worker(tmp_path, ["a", "b"], max_claims=2)
     worker.config = ExternalWorkerConfig(
@@ -2195,3 +2240,92 @@ def test_failed_record_flush_leaves_the_lease_for_the_reaper(tmp_path, monkeypat
     # expire, so the reaper hands the item back and a later run retries the push.
     assert wl.read_lease(storage, "src", "a")[0].state == "leased"
     assert ("src", "a") in worker._claim_owner_by_uid
+
+
+def _refresh_worker(tmp_path, monkeypatch, *, queued, stale, max_claims=2, enabled=True):
+    worker = _loop_worker(tmp_path, queued, max_claims=max_claims)
+    save_manifest(
+        tmp_path,
+        [_queued(u) for u in queued]
+        + [replace(_queued(u), state="done", refresh=True) for u in stale],
+    )
+    worker.site_config["defaults"]["asr_refresh_stale_transcripts"] = enabled
+    monkeypatch.setattr(worker, "_manifest", lambda: load_manifest(tmp_path))
+    monkeypatch.setattr(worker, "_effective_max_claims", lambda *a, **k: max_claims)
+    monkeypatch.setattr(worker, "_is_preferred_day", lambda *a, **k: True)
+    _patch_loop(monkeypatch, worker, adopted_uids=set())
+    ran: list[str] = []
+    monkeypatch.setattr(
+        worker, "_run_with_retry", lambda item, tracker, *, owner: ran.append(item.episode_uid)
+    )
+    return worker, ran
+
+
+def test_untranscribed_episodes_are_taken_before_older_transcripts(tmp_path, monkeypatch):
+    worker, ran = _refresh_worker(tmp_path, monkeypatch, queued=["new"], stale=["old1", "old2"])
+
+    summary = worker.run()
+
+    assert ran[0] == "new" and len(ran) == 2 and ran[1].startswith("old")
+    assert summary.refreshed == 1
+
+
+def test_older_transcripts_wait_while_the_backlog_exceeds_the_claim_cap(tmp_path, monkeypatch):
+    worker, ran = _refresh_worker(
+        tmp_path, monkeypatch, queued=["a", "b", "c"], stale=["old"], max_claims=2
+    )
+
+    worker.run()
+
+    assert ran == ["a", "b"]
+
+
+def test_older_transcripts_are_kept_when_refresh_is_off(tmp_path, monkeypatch):
+    worker, ran = _refresh_worker(tmp_path, monkeypatch, queued=[], stale=["old"], enabled=False)
+
+    worker.run()
+
+    assert ran == []
+
+
+def test_campaign_budget_never_rolls_over(tmp_path):
+    worker = _loop_worker(tmp_path, ["a"])
+    worker.site_config["defaults"]["compute_backends"]["modal"] = {
+        "budget": {"monthly_dollars": 250.0, "campaign": "gcp-2026-12"}
+    }
+    december = datetime(2026, 12, 15, tzinfo=UTC)
+    january = datetime(2027, 1, 2, tzinfo=UTC)
+
+    assert worker._budget_cycle_key(now=december) == worker._budget_cycle_key(now=january)
+    assert worker._remaining_run_slots(december) == 1
+
+
+def test_other_durations_are_taken_before_older_transcripts(tmp_path, monkeypatch):
+    worker, ran = _refresh_worker(tmp_path, monkeypatch, queued=["short"], stale=["old"])
+    worker.config = replace(worker.config, prefer_min_duration_hours=4.0)
+    save_manifest(
+        tmp_path,
+        [
+            replace(_queued("long"), duration_hours=6.0),
+            replace(_queued("short"), duration_hours=1.0),
+            replace(_queued("old"), state="done", refresh=True, duration_hours=6.0),
+        ],
+    )
+    worker.config = replace(worker.config, max_claims=3)
+    monkeypatch.setattr(worker, "_effective_max_claims", lambda *a, **k: 3)
+
+    worker.run()
+
+    assert ran == ["long", "short", "old"]
+
+
+def test_gcp_campaign_config_is_capped_and_batched():
+    site_config = load_site_config("config/site_config.yml")
+    gcp = ew.config_from_env("gcp-batch", site_config=site_config)
+    policy = backend_policy(site_config, "gcp-batch")
+
+    assert policy.budget.monthly_dollars == 250.0 and policy.budget.campaign
+    assert gcp.batch_size == 8
+    assert ew.config_from_env("modal", site_config=site_config).batch_size == 8
+    assert ew.config_from_env("beam", site_config=site_config).batch_size == 8
+    assert policy.dispatch.max_inflight >= policy.dispatch.max_claims_per_run

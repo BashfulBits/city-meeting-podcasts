@@ -3692,6 +3692,7 @@ def _build_impl(
             else None
         ),
         compute_backend=compute_backend,
+        state_dir=state_dir,
         tag_backend=tag_backend,
         moment_backend=moment_backend,
         judge_backend=judge_backend,

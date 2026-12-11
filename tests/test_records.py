@@ -923,7 +923,7 @@ def test_transcribe_shard_work_separates_local_duration_from_blocked_work(tmp_pa
     stale_asr.audio_duration_served = 2400.0
     stale_asr.transcript_key = "transcripts/src/u-stale-asr-asr-recipe.vtt"
     stale_asr.transcript_synced = True
-    stale_asr.transcript_pipeline_version = "2"  # superseded by ASR_PIPELINE_VERSION="3"
+    stale_asr.transcript_pipeline_version = "2"  # superseded by ASR_PIPELINE_VERSION="4"
 
     never_transcribed = _ep("g-pending")
     never_transcribed.uid = "u-pending"

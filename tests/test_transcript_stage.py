@@ -1183,11 +1183,22 @@ class _FakeAsr:
         return self._FAKE_MODEL
 
     def transcribe(
-        self, audio_path, model_or_name, language, compute_type, beam_size, prompt, cpu_threads
+        self,
+        audio_path,
+        model_or_name,
+        language,
+        compute_type,
+        beam_size,
+        prompt,
+        cpu_threads,
+        *,
+        vocabulary=None,
     ):
         if self.fail:
             raise RuntimeError("transcribe failed")
-        self.transcribe_calls.append({"model": model_or_name, "prompt": prompt})
+        self.transcribe_calls.append(
+            {"model": model_or_name, "prompt": prompt, "vocabulary": vocabulary}
+        )
         return TranscriptArtifacts(vtt=self.vtt, words=self.words)
 
     def align(
@@ -1862,6 +1873,7 @@ class TestTranscriptStageASR:
         prompt = fake_asr.transcribe_calls[0]["prompt"]
         assert _city().podcast_author in prompt
         assert "Meeting" in prompt  # ep.title
+        assert fake_asr.transcribe_calls[0]["vocabulary"].roster == ()
 
     def test_asr_log_reports_unknown_duration_without_rounding_to_zero(self, tmp_path, capsys):
         ep = _ep_with_audio()
@@ -2662,6 +2674,7 @@ class TestTranscriptStageASR:
                 beam_size,
                 prompt,
                 cpu_threads,
+                **_kwargs,
             ):
                 self.transcribe_calls.append({"model": model_or_name, "prompt": prompt})
                 started.set()
@@ -2708,6 +2721,7 @@ class TestTranscriptStageASR:
                 beam_size,
                 prompt,
                 cpu_threads,
+                **_kwargs,
             ):
                 self.transcribe_calls.append({"model": model_or_name, "prompt": prompt})
                 started.set()

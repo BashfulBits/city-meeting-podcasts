@@ -16,6 +16,9 @@ class BackendBudgetPolicy:
     monthly_dollars: float = 0.0
     reserve_dollars: float = 0.0
     rollover_day_of_month: int = 1
+    # Set for a one-off credit (review/67): ``monthly_dollars`` is then the lifetime cap of the
+    # named campaign and the ledger never resets.
+    campaign: str = ""
     estimated_dollars_per_runtime_second: float = 0.0
     unit_label: str = "dollar"
 
@@ -74,6 +77,9 @@ class TaskPolicy:
     @property
     def fixed_budget_units_per_claim(self) -> float:
         return self.fixed_runtime_seconds_per_claim
+
+    # faster-whisper batch size; 0 decodes sequentially.
+    batch_size: int = 0
 
 
 @dataclass(frozen=True)
@@ -155,6 +161,7 @@ def backend_policy(
         preferred_days = "all"
 
     task = TaskPolicy(
+        batch_size=max(0, _as_int(task_raw.get("batch_size"), 0)),
         prefer_min_duration_hours=max(
             0.0,
             _as_float(task_raw.get("prefer_min_duration_hours"), 0.0),
@@ -213,6 +220,7 @@ def backend_policy(
             monthly_dollars=max(0.0, monthly_dollars),
             reserve_dollars=max(0.0, reserve_dollars),
             rollover_day_of_month=rollover_day_of_month,
+            campaign=str(budget_raw.get("campaign") or ""),
             estimated_dollars_per_runtime_second=estimated_dollars_per_runtime_second,
             unit_label=unit_label,
         ),

@@ -266,8 +266,13 @@ class TestAsrSpecHash:
         h = asr_spec_hash("x", "m", None, "v")
         assert all(c in "0123456789abcdef" for c in h)
 
+    def test_batch_size_does_not_change_the_recipe_hash(self, monkeypatch):
+        from citypods.asr import asr_spec_hash
 
-# ── transcribe() — mocked ────────────────────────────────────────────────────
+        monkeypatch.delenv("CITYPODS_ASR_BATCH_SIZE", raising=False)
+        base = asr_spec_hash("abc", "small.en", None, "1")
+        monkeypatch.setenv("CITYPODS_ASR_BATCH_SIZE", "8")
+        assert asr_spec_hash("abc", "small.en", None, "1") == base
 
 
 class TestTranscribeMocked:
@@ -283,6 +288,155 @@ class TestTranscribeMocked:
         model = MagicMock()
         model.transcribe.return_value = (iter(segments), MagicMock())
         return model
+
+    def _mock_pipeline(self, segments):
+        pipeline = MagicMock()
+        pipeline.transcribe.return_value = (iter(segments), MagicMock())
+        return pipeline
+
+    def test_default_remains_sequential(self, tmp_path, monkeypatch):
+        from citypods.asr import transcribe
+
+        monkeypatch.delenv("CITYPODS_ASR_BATCH_SIZE", raising=False)
+        audio = tmp_path / "a.m4a"
+        audio.write_bytes(b"fake")
+
+        model = self._mock_model([self._seg(0.0, 1.5, "Hello world")])
+        mod = _inject_fw(model)
+        mod.BatchedInferencePipeline = MagicMock()
+        sys.modules["faster_whisper"] = mod
+
+        transcribe(audio, "base.en", "en", "int8", 5, None, 4)
+
+        model.transcribe.assert_called_once()
+        mod.BatchedInferencePipeline.assert_not_called()
+
+    def test_sequential_disables_cross_segment_conditioning(self, tmp_path, monkeypatch):
+        # faster-whisper defaults condition_on_previous_text=True, which is what let one bad
+        # segment repeat the previous sentence and drop the next ~30 s of a real meeting.
+        from citypods.asr import transcribe
+
+        monkeypatch.delenv("CITYPODS_ASR_BATCH_SIZE", raising=False)
+        audio = tmp_path / "a.m4a"
+        audio.write_bytes(b"fake")
+
+        model = self._mock_model([self._seg(0.0, 1.5, "Hello world")])
+        _inject_fw(model)
+
+        transcribe(audio, model, "en", "int8", 5, "Austin. Council.", 4)
+
+        kwargs = model.transcribe.call_args.kwargs
+        assert kwargs["condition_on_previous_text"] is False
+        assert kwargs["initial_prompt"] == "Austin. Council."
+        assert kwargs["hotwords"] is None
+        assert kwargs["vad_filter"] is True
+        assert kwargs["vad_parameters"] == {"threshold": 0.3, "speech_pad_ms": 20_000}
+        assert kwargs["hallucination_silence_threshold"] == 2.0
+        assert kwargs["multilingual"] is True
+
+    def test_vocabulary_becomes_hotwords_and_replaces_the_initial_prompt(self, tmp_path):
+        from citypods.asr import transcribe
+        from citypods.asr_vocab import AsrVocabulary
+
+        audio = tmp_path / "a.m4a"
+        audio.write_bytes(b"fake")
+        model = self._mock_model([self._seg(0.0, 1.5, "Hello world")])
+        model.hf_tokenizer = None
+        _inject_fw(model)
+
+        vocabulary = AsrVocabulary(roster=("Ann Kitchen",))
+        transcribe(audio, model, "en", "int8", 5, "ignored", 4, vocabulary=vocabulary)
+
+        kwargs = model.transcribe.call_args.kwargs
+        assert kwargs["hotwords"] == "Ann Kitchen."
+        assert kwargs["initial_prompt"] is None
+
+    def test_distil_models_get_no_hotwords(self, tmp_path):
+        from citypods.asr import _LoadedAsrModel, transcribe
+        from citypods.asr_vocab import AsrVocabulary
+
+        audio = tmp_path / "a.m4a"
+        audio.write_bytes(b"fake")
+        model = self._mock_model([self._seg(0.0, 1.5, "Hello world")])
+        _inject_fw(model)
+        loaded = _LoadedAsrModel("distil-whisper/distil-large-v3", "int8", 4, model)
+
+        transcribe(
+            audio, loaded, "en", "int8", 5, "Prompt.", 4, vocabulary=AsrVocabulary(roster=("A B",))
+        )
+
+        kwargs = model.transcribe.call_args.kwargs
+        assert kwargs["hotwords"] is None
+        assert kwargs["initial_prompt"] == "Prompt."
+
+    def test_batch_size_uses_batched_pipeline(self, tmp_path):
+        from citypods.asr import transcribe
+
+        audio = tmp_path / "a.m4a"
+        audio.write_bytes(b"fake")
+
+        model = self._mock_model([self._seg(0.0, 1.5, "Hello world")])
+        pipeline = self._mock_pipeline([self._seg(0.0, 1.5, "Hello world")])
+        mod = _inject_fw(model)
+        mod.BatchedInferencePipeline = MagicMock(return_value=pipeline)
+        sys.modules["faster_whisper"] = mod
+
+        result = transcribe(audio, model, "en", "int8", 5, None, 4, batch_size=8)
+
+        assert b"Hello world" in result.vtt
+        pipeline.transcribe.assert_called_once()
+        assert pipeline.transcribe.call_args.kwargs["batch_size"] == 8
+        assert pipeline.transcribe.call_args.kwargs["multilingual"] is True
+        assert "hotwords" not in pipeline.transcribe.call_args.kwargs
+        assert "initial_prompt" not in pipeline.transcribe.call_args.kwargs
+        model.transcribe.assert_not_called()
+
+    def test_batch_size_env_enables_batched_pipeline(self, tmp_path, monkeypatch):
+        from citypods.asr import transcribe
+
+        monkeypatch.setenv("CITYPODS_ASR_BATCH_SIZE", "4")
+        audio = tmp_path / "a.m4a"
+        audio.write_bytes(b"fake")
+
+        model = self._mock_model([self._seg(0.0, 1.5, "Hello world")])
+        pipeline = self._mock_pipeline([self._seg(0.0, 1.5, "Hello world")])
+        mod = _inject_fw(model)
+        mod.BatchedInferencePipeline = MagicMock(return_value=pipeline)
+        sys.modules["faster_whisper"] = mod
+
+        transcribe(audio, model, "en", "int8", 5, None, 4)
+
+        assert pipeline.transcribe.call_args.kwargs["batch_size"] == 4
+        model.transcribe.assert_not_called()
+
+    def test_invalid_batch_size_env_raises(self, tmp_path, monkeypatch):
+        from citypods.asr import transcribe
+
+        monkeypatch.setenv("CITYPODS_ASR_BATCH_SIZE", "many")
+        audio = tmp_path / "a.m4a"
+        audio.write_bytes(b"fake")
+        model = self._mock_model([self._seg(0.0, 1.5, "Hello world")])
+        _inject_fw(model)
+
+        with pytest.raises(ValueError, match="CITYPODS_ASR_BATCH_SIZE"):
+            transcribe(audio, model, "en", "int8", 5, None, 4)
+
+    def test_load_model_passes_device(self, tmp_path, monkeypatch):
+        import citypods.asr as asr
+
+        monkeypatch.delenv("ASR_MODEL_PATH", raising=False)
+        model = MagicMock()
+        mod = _inject_fw(model)
+        sys.modules["faster_whisper"] = mod
+        asr._model_cache.clear()
+
+        loaded = asr.load_model("base.en", "int8", 4, device="cuda")
+
+        assert loaded.transcriber is model
+        mod.WhisperModel.assert_called_once_with(
+            "base.en", device="cuda", compute_type="int8", cpu_threads=4
+        )
+        asr._model_cache.clear()
 
     def test_returns_vtt_bytes(self, tmp_path):
         from citypods.asr import transcribe
@@ -615,3 +769,20 @@ class TestTextExtraction:
         assert "Hello world" in text
         assert "Foo bar" in text
         assert "-->" not in text
+
+
+def test_sentence_cues_split_long_batched_segments_without_losing_words():
+    from types import SimpleNamespace
+
+    from citypods.asr import _sentence_cues
+
+    def word(text, start):
+        return SimpleNamespace(word=f" {text}", start=start, end=start + 0.5, probability=0.9)
+
+    words = [word("Aye.", 0.0), word("Motion", 0.6), word("carries.", 1.6), word("Next", 2.2)]
+    words += [word(f"w{i}", 6.0 + i * 0.6) for i in range(30)]  # pause, then no punctuation
+    cues = _sentence_cues([SimpleNamespace(start=0.0, end=28.0, text="x", words=words)])
+
+    assert [c.text for c in cues[:2]] == ["Aye. Motion carries.", "Next"]
+    assert [w for c in cues for w in c.words] == words
+    assert max(c.end - c.start for c in cues) <= 10.0
