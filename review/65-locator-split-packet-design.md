@@ -513,3 +513,13 @@ Pilot status: the first v4 R-1.0 pilot invocation was interrupted
 before completion, so no pilot results exist yet; its telemetry would
 have landed outside the repo in any case. Next: one-meeting R-1.0 pilot
 on v4, MiniMax, Ultra, then the per-meeting 1.0/0.75/0.5 sweep.
+
+Pilot result 2026-12-11 (1 meeting `bfcdafa242d6f4aa`, baseline prompt,
+`--keep-fraction 1.0`, route pause scope): all three models returned
+valid first-attempt responses with 14/14 anchors -- v4 via OrcaRouter
+(204 s, 56k prompt / 17k completion tokens), MiniMax via NVIDIA (66 s,
+54k / 1k), Ultra via NVIDIA leg (126 s, 70k / 4k). Reduced packet same
+across models (1,089 units, 14 agenda items, ~47k est). This UID's only
+gold case carries no target agenda indices, so the pilot proves R-path
+health (reduction -> valid schema answers on all three routes), not
+recall. Next: the per-meeting 1.0/0.75/0.5 sweep on scored meetings.

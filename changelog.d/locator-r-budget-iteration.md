@@ -33,3 +33,7 @@
   the 191,294 cohort max). Kimi stays deprioritized. `run_model_arm.py`
   takes `--keep-fraction` for R arms; v4 R-1.0 pilot interrupted, no
   results yet.
+- Pilot 2026-12-11 (1 meeting, R-1.0, baseline): v4 (Orca), MiniMax
+  and Ultra (NVIDIA) all valid first-attempt with 14/14 anchors
+  (204 s / 66 s / 126 s). UID has no gold targets, so this proves
+  R-path health, not recall; the scored 1.0/0.75/0.5 sweep is next.
