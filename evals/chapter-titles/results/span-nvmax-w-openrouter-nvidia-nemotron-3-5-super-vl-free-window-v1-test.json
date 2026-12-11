@@ -1,0 +1,257 @@
+{
+ "variant": "w",
+ "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
+ "split": "test",
+ "prompt_version": "window-v1",
+ "run_at": "2026-12-10T06:08:46+00:00",
+ "route_override": {
+  "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+  "request_params": {}
+ },
+ "calls": [
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"c6dd69c07bf84f79:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"c6dd69c07bf84f79:1\", \"short_title\": \"Employee retiree compensation comments\", \"standard_title\": \"County employee and retiree compensation and benefits comments\"}, {\"id\": \"c6dd69c07bf84f79:2\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 780,
+   "completion_tokens": 2210,
+   "route_errors": [],
+   "seconds": 29.2,
+   "ids": [
+    "c6dd69c07bf84f79:0",
+    "c6dd69c07bf84f79:1",
+    "c6dd69c07bf84f79:2"
+   ],
+   "prompt_chars": 3035
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"e358d47bdd4bb4ad:1\", \"short_title\": \"Public Communication\", \"standard_title\": \"Public Communication\"}, {\"id\": \"e358d47bdd4bb4ad:2\", \"short_title\": \"Consent Motion\", \"standard_title\": \"Consent Motion\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 674,
+   "completion_tokens": 466,
+   "route_errors": [],
+   "seconds": 5.5,
+   "ids": [
+    "e358d47bdd4bb4ad:1",
+    "e358d47bdd4bb4ad:2"
+   ],
+   "prompt_chars": 2639
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"eb3b5ff1a12f6d52:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"eb3b5ff1a12f6d52:1\", \"short_title\": \"Fort Worth Hurricane Ike mutual aid\", \"standard_title\": \"City of Fort Worth Hurricane Ike mutual aid resolution\"}, {\"id\": \"eb3b5ff1a12f6d52:2\", \"short_title\": \"Adjournment\", \"standard_title\": \"Adjournment\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 882,
+   "completion_tokens": 1757,
+   "route_errors": [],
+   "seconds": 90.5,
+   "ids": [
+    "eb3b5ff1a12f6d52:0",
+    "eb3b5ff1a12f6d52:1",
+    "eb3b5ff1a12f6d52:2"
+   ],
+   "prompt_chars": 3561
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"e2d1da386eef35cc:0\", \"short_title\": \"Housing and Economic Development update\", \"standard_title\": \"Housing and Economic Development Department update\"}, {\"id\": \"e2d1da386eef35cc:1\", \"short_title\": \"Annual Incentive Agreement Audit\", \"standard_title\": \"Annual Audit of Incentive Agreements\"}, {\"id\": \"e2d1da386eef35cc:2\", \"short_title\": \"Doing Business with Fort Worth Forum\", \"standard_title\": \"Doing Business with the City of Fort Worth Forum\"}, {\"id\": \"e2d1da386eef35cc:3\", \"short_title\": \"Downtown and Trinity Bluff districts\", \"standard_title\": \"Downtown and Trinity Bluff public improvement districts\"}, {\"id\": \"e2d1da386eef35cc:4\", \"short_title\": \"Written Reports\", \"standard_title\": \"Written Reports\"}, {\"id\": \"e2d1da386eef35cc:5\", \"short_title\": \"Mid-year budget revisions for districts\", \"standard_title\": \"Mid-year budget revisions for Public Improvement Districts\"}, {\"id\": \"e2d1da386eef35cc:6\", \"short_title\": \"Minority and Woman-owned business study\", \"standard_title\": \"Minority and Woman-owned Business disparity study and committee\"}, {\"id\": \"e2d1da386eef35cc:8\", \"short_title\": \"Next Regular Meeting\", \"standard_title\": \"Next Regular Meeting August 4 2009\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1644,
+   "completion_tokens": 10685,
+   "route_errors": [],
+   "seconds": 177.3,
+   "ids": [
+    "e2d1da386eef35cc:0",
+    "e2d1da386eef35cc:1",
+    "e2d1da386eef35cc:2",
+    "e2d1da386eef35cc:3",
+    "e2d1da386eef35cc:4",
+    "e2d1da386eef35cc:5",
+    "e2d1da386eef35cc:6",
+    "e2d1da386eef35cc:8"
+   ],
+   "prompt_chars": 6896
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"c10c607c8ba4ef3f:1\", \"short_title\": \"Work Session\", \"standard_title\": \"Work Session\"}, {\"id\": \"c10c607c8ba4ef3f:2\", \"short_title\": \"Phase 1 Gas Well Report\", \"standard_title\": \"Phase 1 Gas Well Report discussion\"}, {\"id\": \"c10c607c8ba4ef3f:3\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 964,
+   "completion_tokens": 2579,
+   "route_errors": [],
+   "seconds": 28.3,
+   "ids": [
+    "c10c607c8ba4ef3f:1",
+    "c10c607c8ba4ef3f:2",
+    "c10c607c8ba4ef3f:3"
+   ],
+   "prompt_chars": 3538
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"6288faafe99115e5:0\", \"short_title\": \"Public Hearing\", \"standard_title\": \"Public Hearing 10:00 AM Council Chamber\"}, {\"id\": \"6288faafe99115e5:1\", \"short_title\": \"July 13 Meeting Minutes\", \"standard_title\": \"July 13, 2011 Meeting Minutes\"}, {\"id\": \"6288faafe99115e5:2\", \"short_title\": \"2942 S Riverside Drive\", \"standard_title\": \"Vertex Asset Partners LP 2942 S Riverside Dr 8.87 ac\"}, {\"id\": \"6288faafe99115e5:3\", \"short_title\": \"Mason Heights 3670 Wichita St\", \"standard_title\": \"F.W. Mason Heights LP 3670 Wichita St 94.4 ac\"}, {\"id\": \"6288faafe99115e5:4\", \"short_title\": \"1301 Forum Way South\", \"standard_title\": \"Cobalt Industrial REIT II 1301 Forum Way South 13.38 ac\"}, {\"id\": \"6288faafe99115e5:5\", \"short_title\": \"Thomas Blanton Keystone Equity Partners\", \"standard_title\": \"Thomas Blanton Keystone Equity Partners LLC 405.13 ac\"}, {\"id\": \"6288faafe99115e5:6\", \"short_title\": \"Mason Heights Renaissance Square\", \"standard_title\": \"FW Mason Heights LP Renaissance Square 2600 3100 blocks E Berry\"}, {\"id\": \"6288faafe99115e5:7\", \"short_title\": \"6051 W Bailey Boswell Road\", \"standard_title\": \"Triple T Farms 6051 W Bailey Boswell Road 16.16 ac\"}, {\"id\": \"6288faafe99115e5:9\", \"short_title\": \"13600 Oak Grove Rd South\", \"standard_title\": \"Dalton And Eulinda Whatley 13600 Oak Grove Rd South 1.14 ac\"}, {\"id\": \"6288faafe99115e5:10\", \"short_title\": \"4532 N Tarrant Pkwy\", \"standard_title\": \"Lincoln Beach Tarrant Ltd 4532 N Tarrant Pkwy 0.64 ac\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 2856,
+   "completion_tokens": 12052,
+   "route_errors": [],
+   "seconds": 129.9,
+   "ids": [
+    "6288faafe99115e5:0",
+    "6288faafe99115e5:1",
+    "6288faafe99115e5:2",
+    "6288faafe99115e5:3",
+    "6288faafe99115e5:4",
+    "6288faafe99115e5:5",
+    "6288faafe99115e5:6",
+    "6288faafe99115e5:7",
+    "6288faafe99115e5:9",
+    "6288faafe99115e5:10"
+   ],
+   "prompt_chars": 7167
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"d85d96336314fbe9:3\", \"short_title\": \"Hickory Creek Denton Facility\", \"standard_title\": \"Hickory Creek Denton Facility wet weather pump station\"}, {\"id\": \"d85d96336314fbe9:5\", \"short_title\": \"Regular Meeting\", \"standard_title\": \"Regular Meeting\"}, {\"id\": \"d85d96336314fbe9:6\", \"short_title\": \"Pledge of Allegiance\", \"standard_title\": \"Pledge of Allegiance\"}, {\"id\": \"d85d96336314fbe9:9\", \"short_title\": \"Drinking Water Week\", \"standard_title\": \"Drinking Water Week in Denton\"}, {\"id\": \"d85d96336314fbe9:10\", \"short_title\": \"Shelter Thy Neighbor Week\", \"standard_title\": \"Shelter Thy Neighbor Week\"}, {\"id\": \"d85d96336314fbe9:11\", \"short_title\": \"Exercise is Medicine Month\", \"standard_title\": \"Exercise is Medicine Month\"}, {\"id\": \"d85d96336314fbe9:17\", \"short_title\": \"Center for Visual Arts naming\", \"standard_title\": \"Center for the Visual Arts named for Patterson and Appleton\"}, {\"id\": \"d85d96336314fbe9:21\", \"short_title\": \"1807 N. Bell Avenue appeal\", \"standard_title\": \"1807 N. Bell Avenue Certificate of Appropriateness appeal\"}, {\"id\": \"d85d96336314fbe9:23\", \"short_title\": \"Industrial Center floor area ratio\", \"standard_title\": \"Industrial Center floor area ratio raised to 2.0\"}, {\"id\": \"d85d96336314fbe9:25\", \"short_title\": \"University Drive Loop 288 plan\", \"standard_title\": \"E. University Drive Loop 288 environmentally sensitive area plan\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 3804,
+   "completion_tokens": 7385,
+   "route_errors": [],
+   "seconds": 88.8,
+   "ids": [
+    "d85d96336314fbe9:3",
+    "d85d96336314fbe9:5",
+    "d85d96336314fbe9:6",
+    "d85d96336314fbe9:9",
+    "d85d96336314fbe9:10",
+    "d85d96336314fbe9:11",
+    "d85d96336314fbe9:17",
+    "d85d96336314fbe9:21",
+    "d85d96336314fbe9:23",
+    "d85d96336314fbe9:25"
+   ],
+   "prompt_chars": 15493
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"d8d0a782d7ac8304:0\", \"short_title\": \"Citizen Communications\", \"standard_title\": \"Citizen Communications\"}, {\"id\": \"d8d0a782d7ac8304:1\", \"short_title\": \"Social Services Contracts results\", \"standard_title\": \"Social Services Contracts results and recommendations\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 744,
+   "completion_tokens": 3580,
+   "route_errors": [],
+   "seconds": 34.7,
+   "ids": [
+    "d8d0a782d7ac8304:0",
+    "d8d0a782d7ac8304:1"
+   ],
+   "prompt_chars": 2922
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"0fbe452f3144541a:0\", \"short_title\": \"education support neighborhood issues\", \"standard_title\": \"education support issues relating to neighborhoods\"}, {\"id\": \"0fbe452f3144541a:1\", \"short_title\": \"education support neighborhood issues\", \"standard_title\": \"education support issues relating to neighborhoods\"}, {\"id\": \"0fbe452f3144541a:2\", \"short_title\": \"council meeting procedures\", \"standard_title\": \"council meeting procedures\"}, {\"id\": \"0fbe452f3144541a:3\", \"short_title\": \"council meeting procedures\", \"standard_title\": \"council meeting procedures\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 889,
+   "completion_tokens": 3432,
+   "route_errors": [],
+   "seconds": 46.8,
+   "ids": [
+    "0fbe452f3144541a:0",
+    "0fbe452f3144541a:1",
+    "0fbe452f3144541a:2",
+    "0fbe452f3144541a:3"
+   ],
+   "prompt_chars": 3235
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"0543a8f4e9d81d69:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"0543a8f4e9d81d69:1\", \"short_title\": \"Citizen Communication\", \"standard_title\": \"Citizen Communication: General\"}, {\"id\": \"0543a8f4e9d81d69:2\", \"short_title\": \"November 14, 2018 meeting minutes\", \"standard_title\": \"November 14, 2018 meeting minutes\"}, {\"id\": \"0543a8f4e9d81d69:3\", \"short_title\": \"October 10, 2018 meeting minutes\", \"standard_title\": \"October 10, 2018 meeting minutes\"}, {\"id\": \"0543a8f4e9d81d69:4\", \"short_title\": \"Affordability Study Recommendations\", \"standard_title\": \"Affordability Study Recommendations: November 14, 2018\"}, {\"id\": \"0543a8f4e9d81d69:5\", \"short_title\": \"URO Committee members\", \"standard_title\": \"URO Committee members vote\"}, {\"id\": \"0543a8f4e9d81d69:6\", \"short_title\": \"Slow Down To Get Around\", \"standard_title\": \"Slow Down To Get Around: Director's Report, China Report\"}, {\"id\": \"0543a8f4e9d81d69:7\", \"short_title\": \"Curbside Composting Program Analysis\", \"standard_title\": \"Curbside Composting Program Analysis\"}, {\"id\": \"0543a8f4e9d81d69:8\", \"short_title\": \"URO Educational Outreach Efforts\", \"standard_title\": \"URO Educational Outreach Efforts\"}, {\"id\": \"0543a8f4e9d81d69:9\", \"short_title\": \"Officer Elections, Recycling Contract\", \"standard_title\": \"Officer Elections, Recycling Contract Comparison\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1466,
+   "completion_tokens": 12759,
+   "route_errors": [],
+   "seconds": 145.9,
+   "ids": [
+    "0543a8f4e9d81d69:0",
+    "0543a8f4e9d81d69:1",
+    "0543a8f4e9d81d69:2",
+    "0543a8f4e9d81d69:3",
+    "0543a8f4e9d81d69:4",
+    "0543a8f4e9d81d69:5",
+    "0543a8f4e9d81d69:6",
+    "0543a8f4e9d81d69:7",
+    "0543a8f4e9d81d69:8",
+    "0543a8f4e9d81d69:9"
+   ],
+   "prompt_chars": 4554
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"b603957a1dc188bb:3\", \"short_title\": \"Denton COVID-19 response update\", \"standard_title\": \"City of Denton COVID-19 response update\"}, {\"id\": \"b603957a1dc188bb:5\", \"short_title\": \"Police Department Information Session\", \"standard_title\": \"Police Department Information Session\"}, {\"id\": \"b603957a1dc188bb:7\", \"short_title\": \"Closed Meeting\", \"standard_title\": \"Closed Meeting: litigation and City Auditor\"}, {\"id\": \"b603957a1dc188bb:10\", \"short_title\": \"Consent Agenda\", \"standard_title\": \"Consent Agenda\"}, {\"id\": \"b603957a1dc188bb:11\", \"short_title\": \"Denton County ambulance agreement\", \"standard_title\": \"Denton County ambulance interlocal agreement FY 2020\"}, {\"id\": \"b603957a1dc188bb:12\", \"short_title\": \"Denton County fire agreement\", \"standard_title\": \"Denton County fire protection interlocal agreement\"}, {\"id\": \"b603957a1dc188bb:14\", \"short_title\": \"TMPA 2020 budget\", \"standard_title\": \"TMPA Joint Operating Agreement budget fiscal year 2020\"}, {\"id\": \"b603957a1dc188bb:17\", \"short_title\": \"Rizikon safety training contract\", \"standard_title\": \"Rizikon municipal safety and training services contract\"}, {\"id\": \"b603957a1dc188bb:19\", \"short_title\": \"Stripe-A-Zone pavement marking contract\", \"standard_title\": \"Stripe-A-Zone pavement marking services contract\"}, {\"id\": \"b603957a1dc188bb:25\", \"short_title\": \"Vintage Boulevard annexation\", \"standard_title\": \"Voluntary annexation Vintage Boulevard Fort Worth Drive\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 5269,
+   "completion_tokens": 8937,
+   "route_errors": [],
+   "seconds": 80.4,
+   "ids": [
+    "b603957a1dc188bb:3",
+    "b603957a1dc188bb:5",
+    "b603957a1dc188bb:7",
+    "b603957a1dc188bb:10",
+    "b603957a1dc188bb:11",
+    "b603957a1dc188bb:12",
+    "b603957a1dc188bb:14",
+    "b603957a1dc188bb:17",
+    "b603957a1dc188bb:19",
+    "b603957a1dc188bb:25"
+   ],
+   "prompt_chars": 20325
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"fad976fd21e98901:8\", \"short_title\": \"FY2027 TIDC Formula Grant Program\", \"standard_title\": \"FY2027 Texas Indigent Defense Commission Formula Grant Program\"}, {\"id\": \"fad976fd21e98901:11\", \"short_title\": \"CUP Switchgear Controls Upgrade\", \"standard_title\": \"Engineering Services for CUP Switchgear Controls Upgrade\"}, {\"id\": \"fad976fd21e98901:12\", \"short_title\": \"Laserfiche Scanning Order\", \"standard_title\": \"Laserfiche Scanning Order with MCCi LLC\"}, {\"id\": \"fad976fd21e98901:15\", \"short_title\": \"Dorman Road Project transfer\", \"standard_title\": \"Dorman Road Project funds to Discretionary Funds\"}, {\"id\": \"fad976fd21e98901:20\", \"short_title\": \"Justin Fire Department agreement\", \"standard_title\": \"2026-2027 Justin Fire Department dispatch services agreement\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 2375,
+   "completion_tokens": 7708,
+   "route_errors": [],
+   "seconds": 62.7,
+   "ids": [
+    "fad976fd21e98901:8",
+    "fad976fd21e98901:11",
+    "fad976fd21e98901:12",
+    "fad976fd21e98901:15",
+    "fad976fd21e98901:20"
+   ],
+   "prompt_chars": 8753
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"23c818a2659653f0:6\", \"short_title\": \"National 4-H Week 2026\", \"standard_title\": \"National 4-H Week October 4-10, 2026\"}, {\"id\": \"23c818a2659653f0:9\", \"short_title\": \"Domestic Violence Awareness Month\", \"standard_title\": \"Domestic Violence Awareness Month and Survivors Day October 19\"}, {\"id\": \"23c818a2659653f0:10\", \"short_title\": \"2026 County Best Practices Award\", \"standard_title\": \"2026 County Best Practices Award to Denton County\"}, {\"id\": \"23c818a2659653f0:11\", \"short_title\": \"The Lakes Traffic Regulation Agreement\", \"standard_title\": \"The Lakes Traffic Regulation Interlocal Agreement Precinct 1\"}, {\"id\": \"23c818a2659653f0:17\", \"short_title\": \"FY2026 Financial Monthly Reports\", \"standard_title\": \"FY2026 Financial Monthly Reports Through August 2026\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1976,
+   "completion_tokens": 7476,
+   "route_errors": [],
+   "seconds": 70.6,
+   "ids": [
+    "23c818a2659653f0:6",
+    "23c818a2659653f0:9",
+    "23c818a2659653f0:10",
+    "23c818a2659653f0:11",
+    "23c818a2659653f0:17"
+   ],
+   "prompt_chars": 7748
+  }
+ ]
+}

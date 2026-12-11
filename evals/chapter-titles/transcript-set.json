@@ -1,0 +1,3123 @@
+{
+ "seed": 3036,
+ "pool": 1690,
+ "pool_by_cause": {
+  "thin-window": 482,
+  "no-line": 1024,
+  "short-agenda": 184
+ },
+ "cases": [
+  {
+   "id": "f830899a94fbb566:5",
+   "uid": "f830899a94fbb566",
+   "source": "76869ed1994f",
+   "body": "City Council Briefing",
+   "published": "2015-10-07",
+   "chapter_index": 5,
+   "cause": "thin-window",
+   "state_kind": "fallback",
+   "transcript_key": "transcripts/76869ed1994f/f830899a94fbb566-asr-bed7c10f74b4.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 191.84326530612245
+    },
+    {
+     "title": "Special Presentations",
+     "start": 191.84326530612245,
+     "end": 803.8980498866214
+    },
+    {
+     "title": "Open Microphone Speakers",
+     "start": 803.8980498866214,
+     "end": 1990.8556462585034
+    },
+    {
+     "title": "Item 1",
+     "start": 1990.8556462585034,
+     "end": 2012.380544217687
+    },
+    {
+     "title": "Item 2",
+     "start": 2012.380544217687,
+     "end": 2560.046394557823
+    },
+    {
+     "title": "Item A",
+     "start": 2560.046394557823,
+     "end": 2830.349886621315
+    },
+    {
+     "title": "Item B (Part 1 of 2)",
+     "start": 2830.349886621315,
+     "end": 9581.78387755102
+    },
+    {
+     "title": "Executive Session",
+     "start": 9581.78387755102,
+     "end": 9727.744467120181
+    },
+    {
+     "title": "Item B (Part 2 of 2)",
+     "start": 9727.744467120181,
+     "end": 11735.45784580499
+    },
+    {
+     "title": "Item 3",
+     "start": 11735.45784580499,
+     "end": 12702.034897959184
+    },
+    {
+     "title": "Item C",
+     "start": 12702.034897959184,
+     "end": 15141.10537414966
+    },
+    {
+     "title": "Item D",
+     "start": 15141.10537414966,
+     "end": 20336.61666666667
+    }
+   ],
+   "excerpt_chars": 3726,
+   "excerpt_sha": "63fd6e8d63b616fd"
+  },
+  {
+   "id": "0c563b5ed1b88f4b:12",
+   "uid": "0c563b5ed1b88f4b",
+   "source": "76869ed1994f",
+   "body": "Council Briefing",
+   "published": "2019-09-18",
+   "chapter_index": 12,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/76869ed1994f/0c563b5ed1b88f4b-asr-9fa3629b759e.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 280.44680272108843
+    },
+    {
+     "title": "Special Presentations",
+     "start": 280.44680272108843,
+     "end": 518.2175963718821
+    },
+    {
+     "title": "Open Microphone Speakers",
+     "start": 518.2175963718821,
+     "end": 1874.1721995464852
+    },
+    {
+     "title": "Item 1",
+     "start": 1874.1721995464852,
+     "end": 1888.386394557823
+    },
+    {
+     "title": "Item 2",
+     "start": 1888.386394557823,
+     "end": 2225.7566893424037
+    },
+    {
+     "title": "Item 3",
+     "start": 2225.7566893424037,
+     "end": 4314.44328798186
+    },
+    {
+     "title": "Item 4",
+     "start": 4314.44328798186,
+     "end": 4457.986689342404
+    },
+    {
+     "title": "Item 5",
+     "start": 4457.986689342404,
+     "end": 4535.564195011339
+    },
+    {
+     "title": "Item 6",
+     "start": 4535.564195011339,
+     "end": 4694.255986394559
+    },
+    {
+     "title": "Item 7",
+     "start": 4694.255986394559,
+     "end": 4757.352290249434
+    },
+    {
+     "title": "Item 8",
+     "start": 4757.352290249434,
+     "end": 4850.578684807258
+    },
+    {
+     "title": "Item 9",
+     "start": 4850.578684807258,
+     "end": 4897.358684807257
+    },
+    {
+     "title": "Item 10",
+     "start": 4897.358684807257,
+     "end": 4951.479387755103
+    },
+    {
+     "title": "Item A",
+     "start": 4951.479387755103,
+     "end": 7106.532290249434
+    }
+   ],
+   "excerpt_chars": 635,
+   "excerpt_sha": "8a144d4821bc4072"
+  },
+  {
+   "id": "600a737c017b1622:3",
+   "uid": "600a737c017b1622",
+   "source": "99eda05904c4",
+   "body": "Animal Advisory Commission",
+   "published": "2017-12-11",
+   "chapter_index": 3,
+   "cause": "short-agenda",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/99eda05904c4/600a737c017b1622-asr-2acd39a9cdbd.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item 1",
+     "start": 0.0,
+     "end": 37.97120181405896
+    },
+    {
+     "title": "Item 2",
+     "start": 37.97120181405896,
+     "end": 293.2262131519274
+    },
+    {
+     "title": "Item 3",
+     "start": 293.2262131519274,
+     "end": 746.879410430839
+    },
+    {
+     "title": "Item 4A",
+     "start": 746.879410430839,
+     "end": 1172.371111111111
+    },
+    {
+     "title": "Item 4B",
+     "start": 1172.371111111111,
+     "end": 1775.373514739229
+    },
+    {
+     "title": "Item 4C",
+     "start": 1775.373514739229,
+     "end": 3713.5097052154197
+    },
+    {
+     "title": "Items 7 \\u0026 8",
+     "start": 3713.5097052154197,
+     "end": 3775.9721088435376
+    },
+    {
+     "title": "Call to Order",
+     "start": 3775.9721088435376,
+     "end": 3790.5199092970524
+    }
+   ],
+   "excerpt_chars": 6227,
+   "excerpt_sha": "9449669d66655162"
+  },
+  {
+   "id": "52528f3a942dcd33:5",
+   "uid": "52528f3a942dcd33",
+   "source": "fe4d235eef5a",
+   "body": "City Council Meetings",
+   "published": "2015-03-26",
+   "chapter_index": 5,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/f9afe970563e/52528f3a942dcd33-asr-416c93908c6a.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Invocation",
+     "start": 0.0,
+     "end": 62.368798185941046
+    },
+    {
+     "title": "Citizen Communications",
+     "start": 62.368798185941046,
+     "end": 2617.469387755102
+    },
+    {
+     "title": "Consent Agenda",
+     "start": 2617.469387755102,
+     "end": 2803.228979591837
+    },
+    {
+     "title": "Item 8",
+     "start": 2803.228979591837,
+     "end": 3223.858458049887
+    },
+    {
+     "title": "Item 9",
+     "start": 3223.858458049887,
+     "end": 3430.516054421769
+    },
+    {
+     "title": "Items 11 \\u0026 12",
+     "start": 3430.516054421769,
+     "end": 7292.551746031746
+    },
+    {
+     "title": "Item 7",
+     "start": 7292.551746031746,
+     "end": 9334.444897959183
+    },
+    {
+     "title": "Item 10",
+     "start": 9334.444897959183,
+     "end": 11599.319274376418
+    },
+    {
+     "title": "Item 13",
+     "start": 11599.319274376418,
+     "end": 12631.539138321996
+    },
+    {
+     "title": "Item 14",
+     "start": 12631.539138321996,
+     "end": 12831.044988662132
+    },
+    {
+     "title": "Item 15",
+     "start": 12831.044988662132,
+     "end": 13039.908480725624
+    },
+    {
+     "title": "Item 18",
+     "start": 13039.908480725624,
+     "end": 13562.171678004535
+    },
+    {
+     "title": "Item 22",
+     "start": 13562.171678004535,
+     "end": 13815.338843537415
+    },
+    {
+     "title": "Items 26 \\u0026 27",
+     "start": 13815.338843537415,
+     "end": 15168.597800453514
+    },
+    {
+     "title": "Item 34",
+     "start": 15168.597800453514,
+     "end": 15592.756689342403
+    },
+    {
+     "title": "Item 39",
+     "start": 15592.756689342403,
+     "end": 15893.710498866212
+    },
+    {
+     "title": "Item 40",
+     "start": 15893.710498866212,
+     "end": 16029.616893424036
+    },
+    {
+     "title": "Item 41",
+     "start": 16029.616893424036,
+     "end": 16624.697891156462
+    },
+    {
+     "title": "Item 42",
+     "start": 16624.697891156462,
+     "end": 17186.41179138322
+    },
+    {
+     "title": "Items 46 - 51",
+     "start": 17186.41179138322,
+     "end": 17496.39818594104
+    },
+    {
+     "title": "Items 49 \\u0026 50",
+     "start": 17496.39818594104,
+     "end": 17913.103492063492
+    },
+    {
+     "title": "Live Music",
+     "start": 17913.103492063492,
+     "end": 18379.290498866212
+    },
+    {
+     "title": "Proclamation 1",
+     "start": 18379.290498866212,
+     "end": 18630.182108843535
+    },
+    {
+     "title": "Proclamation 2",
+     "start": 18630.182108843535,
+     "end": 19281.617913832197
+    },
+    {
+     "title": "Proclamation 3",
+     "start": 19281.617913832197,
+     "end": 19478.128390022674
+    },
+    {
+     "title": "Proclamation 4",
+     "start": 19478.128390022674,
+     "end": 19675.4283446712
+    },
+    {
+     "title": "Proclamation 5",
+     "start": 19675.4283446712,
+     "end": 19866.923310657596
+    },
+    {
+     "title": "Proclamation 6",
+     "start": 19866.923310657596,
+     "end": 20129.424897959183
+    },
+    {
+     "title": "Proclamation 7",
+     "start": 20129.424897959183,
+     "end": 20664.76095238095
+    }
+   ],
+   "excerpt_chars": 55920,
+   "excerpt_sha": "ff33b5db94e36fa5"
+  },
+  {
+   "id": "59cb346a75a7adc5:12",
+   "uid": "59cb346a75a7adc5",
+   "source": "f9afe970563e",
+   "body": "City Council Meetings",
+   "published": "2016-12-08",
+   "chapter_index": 12,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/f9afe970563e/59cb346a75a7adc5-asr-7a98aba5c8a5.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 21.855102040816327
+    },
+    {
+     "title": "Consent Agenda",
+     "start": 21.855102040816327,
+     "end": 838.9380045351473
+    },
+    {
+     "title": "Zoning Consent Agenda",
+     "start": 838.9380045351473,
+     "end": 1557.922902494331
+    },
+    {
+     "title": "Item 3",
+     "start": 1557.922902494331,
+     "end": 2244.275192743764
+    },
+    {
+     "title": "Item 8",
+     "start": 2244.275192743764,
+     "end": 2869.3996825396825
+    },
+    {
+     "title": "Item 9",
+     "start": 2869.3996825396825,
+     "end": 5630.024172335601
+    },
+    {
+     "title": "Item 12",
+     "start": 5630.024172335601,
+     "end": 6523.983877551021
+    },
+    {
+     "title": "Citizens Communication",
+     "start": 6523.983877551021,
+     "end": 7647.939977324263
+    },
+    {
+     "title": "Executive Session",
+     "start": 7647.939977324263,
+     "end": 7775.000181405896
+    },
+    {
+     "title": "Item 16 (Part 1 of 2)",
+     "start": 7775.000181405896,
+     "end": 10135.958775510204
+    },
+    {
+     "title": "Item 16 (Part 2 of 2)",
+     "start": 10135.958775510204,
+     "end": 12662.949886621314
+    },
+    {
+     "title": "Item 11",
+     "start": 12662.949886621314,
+     "end": 16617.96759637188
+    },
+    {
+     "title": "Item 58",
+     "start": 16617.96759637188,
+     "end": 18654.33519274376
+    },
+    {
+     "title": "Item 54",
+     "start": 18654.33519274376,
+     "end": 18763.8446031746
+    },
+    {
+     "title": "Item 57",
+     "start": 18763.8446031746,
+     "end": 19013.961111111108
+    },
+    {
+     "title": "Item 55",
+     "start": 19013.961111111108,
+     "end": 23756.165215419496
+    }
+   ],
+   "excerpt_chars": 27319,
+   "excerpt_sha": "86053dc085fd6c6b"
+  },
+  {
+   "id": "519639da1339366f:4",
+   "uid": "519639da1339366f",
+   "source": "f9afe970563e",
+   "body": "City Council Work Session",
+   "published": "2015-09-15",
+   "chapter_index": 4,
+   "cause": "thin-window",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/f9afe970563e/519639da1339366f-asr-07a38fccc9d1.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item B1 (Part 1 of 2)",
+     "start": 0.0,
+     "end": 3832.2677551020406
+    },
+    {
+     "title": "Item B1 (Part 2 of 2)",
+     "start": 3832.2677551020406,
+     "end": 5721.141405895692
+    },
+    {
+     "title": "Item B2",
+     "start": 5721.141405895692,
+     "end": 6818.446802721089
+    },
+    {
+     "title": "Item A (Part 2 of 2)",
+     "start": 6818.446802721089,
+     "end": 9322.3241723356
+    },
+    {
+     "title": "Item A (Part 1 of 2)",
+     "start": 9322.3241723356,
+     "end": 9869.246961451247
+    }
+   ],
+   "excerpt_chars": 8641,
+   "excerpt_sha": "b053d2dbaaa9e06c"
+  },
+  {
+   "id": "e9433122652f4d61:4",
+   "uid": "e9433122652f4d61",
+   "source": "aaec584a06da",
+   "body": "Arts Commission",
+   "published": "2014-03-17",
+   "chapter_index": 4,
+   "cause": "thin-window",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/aaec584a06da/e9433122652f4d61-asr-fe8283f66866.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Items A \\u0026 B",
+     "start": 0.0,
+     "end": 44.928
+    },
+    {
+     "title": "Item C",
+     "start": 44.928,
+     "end": 596.512
+    },
+    {
+     "title": "Item D",
+     "start": 596.512,
+     "end": 857.824
+    },
+    {
+     "title": "Item E",
+     "start": 857.824,
+     "end": 2303.072
+    },
+    {
+     "title": "Item F",
+     "start": 2303.072,
+     "end": 3439.9040000000005
+    },
+    {
+     "title": "Item G",
+     "start": 3439.9040000000005,
+     "end": 4089.9840000000004
+    },
+    {
+     "title": "Items H \\u0026 I",
+     "start": 4089.9840000000004,
+     "end": 4479.936000000001
+    }
+   ],
+   "excerpt_chars": 17332,
+   "excerpt_sha": "5bc3b63668a410da"
+  },
+  {
+   "id": "5b1971142ce0a215:3",
+   "uid": "5b1971142ce0a215",
+   "source": "422e3f43767f",
+   "body": "Zoning and Platting Commission",
+   "published": "2014-06-03",
+   "chapter_index": 3,
+   "cause": "thin-window",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/422e3f43767f/5b1971142ce0a215-asr-8ffc040ae449.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Reading of Agenda/Approval of Consent Agenda",
+     "start": 0.0,
+     "end": 892.6678911564626
+    },
+    {
+     "title": "Item C10 (Part 1 of 2)",
+     "start": 892.6678911564626,
+     "end": 3444.5873469387757
+    },
+    {
+     "title": "Item C10 (Part 2 of 2)",
+     "start": 3444.5873469387757,
+     "end": 7091.768843537415
+    },
+    {
+     "title": "Items D \\u0026 E",
+     "start": 7091.768843537415,
+     "end": 7219.408934240362
+    }
+   ],
+   "excerpt_chars": 1749,
+   "excerpt_sha": "fda1b239447d4bb5"
+  },
+  {
+   "id": "e3725c3d1f32d8c5:10",
+   "uid": "e3725c3d1f32d8c5",
+   "source": "abbf5e25e078",
+   "body": "Combined Meeting",
+   "published": "2015-03-10",
+   "chapter_index": 10,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/abbf5e25e078/e3725c3d1f32d8c5-asr-49b8f65f2c88.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 120.3025850340136
+    },
+    {
+     "title": "Consent Agenda.",
+     "start": 120.3025850340136,
+     "end": 154.15727891156462
+    },
+    {
+     "title": "Item R3",
+     "start": 154.15727891156462,
+     "end": 335.2728798185941
+    },
+    {
+     "title": "Item R4",
+     "start": 335.2728798185941,
+     "end": 2253.241133786848
+    },
+    {
+     "title": "Item R5",
+     "start": 2253.241133786848,
+     "end": 2319.882403628118
+    },
+    {
+     "title": "Item R6",
+     "start": 2319.882403628118,
+     "end": 3385.3996825396825
+    },
+    {
+     "title": "Item R7",
+     "start": 3385.3996825396825,
+     "end": 3444.4944671201815
+    },
+    {
+     "title": "Item R8",
+     "start": 3444.4944671201815,
+     "end": 3959.025442176871
+    },
+    {
+     "title": "Item R9",
+     "start": 3959.025442176871,
+     "end": 4127.370113378685
+    },
+    {
+     "title": "Item R10",
+     "start": 4127.370113378685,
+     "end": 4554.570816326531
+    },
+    {
+     "title": "Item R11",
+     "start": 4554.570816326531,
+     "end": 5368.755306122449
+    },
+    {
+     "title": "Executive Session",
+     "start": 5368.755306122449,
+     "end": 5478.933990929705
+    }
+   ],
+   "excerpt_chars": 12343,
+   "excerpt_sha": "59e4100a54cb810a"
+  },
+  {
+   "id": "6026766fadfcf82d:5",
+   "uid": "6026766fadfcf82d",
+   "source": "fe4d235eef5a",
+   "body": "City Council Meetings",
+   "published": "2020-04-09",
+   "chapter_index": 5,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/f9afe970563e/6026766fadfcf82d-asr-610ae1a1a851.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Consent Agenda",
+     "start": 0.0,
+     "end": 6639.733106575964
+    },
+    {
+     "title": "Item 34",
+     "start": 6639.733106575964,
+     "end": 6721.9485034013605
+    },
+    {
+     "title": "Item 35",
+     "start": 6721.9485034013605,
+     "end": 6819.679410430839
+    },
+    {
+     "title": "Item 39",
+     "start": 6819.679410430839,
+     "end": 6877.603900226758
+    },
+    {
+     "title": "Item 40",
+     "start": 6877.603900226758,
+     "end": 7924.382902494332
+    },
+    {
+     "title": "Item 83",
+     "start": 7924.382902494332,
+     "end": 8665.75680272109
+    },
+    {
+     "title": "Item 30",
+     "start": 8665.75680272109,
+     "end": 10092.782403628118
+    },
+    {
+     "title": "Item 56",
+     "start": 10092.782403628118,
+     "end": 10483.806303854875
+    },
+    {
+     "title": "Zoning Consent Agenda",
+     "start": 10483.806303854875,
+     "end": 10968.457097505669
+    },
+    {
+     "title": "Item 33",
+     "start": 10968.457097505669,
+     "end": 11168.623696145125
+    },
+    {
+     "title": "Item 64",
+     "start": 11168.623696145125,
+     "end": 12152.873605442177
+    },
+    {
+     "title": "Item 79",
+     "start": 12152.873605442177,
+     "end": 12710.397210884354
+    },
+    {
+     "title": "Items 81 \\u0026 87",
+     "start": 12710.397210884354,
+     "end": 14193.478820861677
+    },
+    {
+     "title": "Item 86",
+     "start": 14193.478820861677,
+     "end": 18171.185827664398
+    },
+    {
+     "title": "Item 36",
+     "start": 18171.185827664398,
+     "end": 18493.50782312925
+    },
+    {
+     "title": "Call to Order",
+     "start": 18493.50782312925,
+     "end": 18795.67632653061
+    }
+   ],
+   "excerpt_chars": 10126,
+   "excerpt_sha": "68fc0a3b0b5bd2a4"
+  },
+  {
+   "id": "d267eefab4c4df88:3",
+   "uid": "d267eefab4c4df88",
+   "source": "fe4d235eef5a",
+   "body": "City Council Meetings",
+   "published": "2020-02-06",
+   "chapter_index": 3,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/fe4d235eef5a/d267eefab4c4df88-asr-b11a9c970e16.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 170.93739229024942
+    },
+    {
+     "title": "Consent Agenda",
+     "start": 170.93739229024942,
+     "end": 904.9373015873016
+    },
+    {
+     "title": "Items 27 \\u0026 28",
+     "start": 904.9373015873016,
+     "end": 1411.5767120181406
+    },
+    {
+     "title": "Item 12",
+     "start": 1411.5767120181406,
+     "end": 2298.529410430839
+    },
+    {
+     "title": "Item 35",
+     "start": 2298.529410430839,
+     "end": 5949.5434013605445
+    },
+    {
+     "title": "Item 50",
+     "start": 5949.5434013605445,
+     "end": 7517.1094104308395
+    },
+    {
+     "title": "Item 22",
+     "start": 7517.1094104308395,
+     "end": 7842.601201814059
+    },
+    {
+     "title": "Citizen Communications: General",
+     "start": 7842.601201814059,
+     "end": 9159.116394557823
+    },
+    {
+     "title": "Executive Session",
+     "start": 9159.116394557823,
+     "end": 9213.203696145125
+    },
+    {
+     "title": "Item 46",
+     "start": 9213.203696145125,
+     "end": 9509.766598639457
+    },
+    {
+     "title": "Zoning Consent Agenda",
+     "start": 9509.766598639457,
+     "end": 9889.078798185941
+    },
+    {
+     "title": "Item 58",
+     "start": 9889.078798185941,
+     "end": 9931.421088435374
+    },
+    {
+     "title": "Tax Increment Financing Reinvestment Zone #15",
+     "start": 9931.421088435374,
+     "end": 10016.839682539683
+    },
+    {
+     "title": "Tax Increment Financing Reinvestment Zone #18",
+     "start": 10016.839682539683,
+     "end": 10082.0047845805
+    },
+    {
+     "title": "Item 62",
+     "start": 10082.0047845805,
+     "end": 11500.321678004537
+    },
+    {
+     "title": "Items 66 \\u0026 67",
+     "start": 11500.321678004537,
+     "end": 12745.031768707484
+    },
+    {
+     "title": "Item 79",
+     "start": 12745.031768707484,
+     "end": 14445.296961451248
+    },
+    {
+     "title": "Live Music",
+     "start": 14445.296961451248,
+     "end": 15007.992358276644
+    },
+    {
+     "title": "Proclamation #1",
+     "start": 15007.992358276644,
+     "end": 15186.837664399092
+    },
+    {
+     "title": "Proclamation #2",
+     "start": 15186.837664399092,
+     "end": 15500.050566893424
+    },
+    {
+     "title": "Proclamation #4",
+     "start": 15500.050566893424,
+     "end": 15789.84006802721
+    },
+    {
+     "title": "Proclamation #3",
+     "start": 15789.84006802721,
+     "end": 16390.339977324264
+    },
+    {
+     "title": "Additional Item 1",
+     "start": 16390.339977324264,
+     "end": 17154.870385487528
+    },
+    {
+     "title": "Additional Item 2",
+     "start": 17154.870385487528,
+     "end": 17446.928775510205
+    }
+   ],
+   "excerpt_chars": 12829,
+   "excerpt_sha": "d12962e00987e485"
+  },
+  {
+   "id": "436ff2d8be76478b:1",
+   "uid": "436ff2d8be76478b",
+   "source": "abbf5e25e078",
+   "body": "Work Session",
+   "published": "2014-01-28",
+   "chapter_index": 1,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/abbf5e25e078/436ff2d8be76478b-asr-45e96545f56e.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item WS1",
+     "start": 0.0,
+     "end": 221.792
+    },
+    {
+     "title": "Item WS2",
+     "start": 221.792,
+     "end": 2103.104
+    },
+    {
+     "title": "Item WS3",
+     "start": 2103.104,
+     "end": 4158.048
+    }
+   ],
+   "excerpt_chars": 30425,
+   "excerpt_sha": "5463df691d2b1349"
+  },
+  {
+   "id": "8666f43a19bbb1fe:2",
+   "uid": "8666f43a19bbb1fe",
+   "source": "fe4d235eef5a",
+   "body": "City Council Work Session",
+   "published": "2019-10-29",
+   "chapter_index": 2,
+   "cause": "thin-window",
+   "state_kind": "fallback",
+   "transcript_key": "transcripts/fe4d235eef5a/8666f43a19bbb1fe-asr-c5cdc4a5460d.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item B1",
+     "start": 0.0,
+     "end": 3341.638299319728
+    },
+    {
+     "title": "Item B2",
+     "start": 3341.638299319728,
+     "end": 13830.650090702948
+    },
+    {
+     "title": "Item A",
+     "start": 13830.650090702948,
+     "end": 14745.797596371882
+    },
+    {
+     "title": "Executive Session",
+     "start": 14745.797596371882,
+     "end": 14837.822789115646
+    }
+   ],
+   "excerpt_chars": 14016,
+   "excerpt_sha": "3186ba95383870a8"
+  },
+  {
+   "id": "8f29e019125c71c2:9",
+   "uid": "8f29e019125c71c2",
+   "source": "1e4cde904833",
+   "body": "Water and Wastewater Commission",
+   "published": "2018-07-11",
+   "chapter_index": 9,
+   "cause": "thin-window",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/1e4cde904833/8f29e019125c71c2-asr-80d4ccbac692.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item A",
+     "start": 0.0,
+     "end": 21.15439909297052
+    },
+    {
+     "title": "Item C",
+     "start": 21.15439909297052,
+     "end": 56.92340136054422
+    },
+    {
+     "title": "Consent Agenda",
+     "start": 56.92340136054422,
+     "end": 159.9595918367347
+    },
+    {
+     "title": "Item D8",
+     "start": 159.9595918367347,
+     "end": 191.79138321995464
+    },
+    {
+     "title": "Item D9",
+     "start": 191.79138321995464,
+     "end": 219.25208616780046
+    },
+    {
+     "title": "Item D10",
+     "start": 219.25208616780046,
+     "end": 488.0872789115647
+    },
+    {
+     "title": "Item D12",
+     "start": 488.0872789115647,
+     "end": 654.1864852607711
+    },
+    {
+     "title": "Item E",
+     "start": 654.1864852607711,
+     "end": 804.7701814058958
+    },
+    {
+     "title": "Item F",
+     "start": 804.7701814058958,
+     "end": 2694.891678004535
+    },
+    {
+     "title": "Items I \\u0026 J",
+     "start": 2694.891678004535,
+     "end": 2833.430068027211
+    }
+   ],
+   "excerpt_chars": 1342,
+   "excerpt_sha": "6a2df0ce4f03d289"
+  },
+  {
+   "id": "651b88b78629f8ba:6",
+   "uid": "651b88b78629f8ba",
+   "source": "f9afe970563e",
+   "body": "City Council Work Session",
+   "published": "2020-02-04",
+   "chapter_index": 6,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/f9afe970563e/651b88b78629f8ba-asr-4de4b410ed05.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item B1",
+     "start": 0.0,
+     "end": 776.8092970521542
+    },
+    {
+     "title": "Item A (Part 1 of 2)",
+     "start": 776.8092970521542,
+     "end": 786.6858049886621
+    },
+    {
+     "title": "Item B2",
+     "start": 786.6858049886621,
+     "end": 4760.455600907029
+    },
+    {
+     "title": "Item D2",
+     "start": 4760.455600907029,
+     "end": 5014.909795918367
+    },
+    {
+     "title": "Item B3",
+     "start": 5014.909795918367,
+     "end": 7504.730385487528
+    },
+    {
+     "title": "Executive Session",
+     "start": 7504.730385487528,
+     "end": 7624.550090702947
+    },
+    {
+     "title": "Item B4",
+     "start": 7624.550090702947,
+     "end": 17558.974580498863
+    },
+    {
+     "title": "Item A (Part 2 of 2)",
+     "start": 17558.974580498863,
+     "end": 17620.5693877551
+    }
+   ],
+   "excerpt_chars": 59995,
+   "excerpt_sha": "5a317bb997c1e206"
+  },
+  {
+   "id": "9cf9e167eb1a5532:8",
+   "uid": "9cf9e167eb1a5532",
+   "source": "abbf5e25e078",
+   "body": "Regular City Council",
+   "published": "2014-05-13",
+   "chapter_index": 8,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/abbf5e25e078/9cf9e167eb1a5532-asr-e2b607b66287.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item R1",
+     "start": 0.0,
+     "end": 367.328
+    },
+    {
+     "title": "Consent Agenda",
+     "start": 367.328,
+     "end": 385.53599999999994
+    },
+    {
+     "title": "Item R3",
+     "start": 385.53599999999994,
+     "end": 1716.096
+    },
+    {
+     "title": "Item R4",
+     "start": 1716.096,
+     "end": 1844.288
+    },
+    {
+     "title": "Item R5",
+     "start": 1844.288,
+     "end": 2097.664
+    },
+    {
+     "title": "Item R6",
+     "start": 2097.664,
+     "end": 2647.5840000000003
+    },
+    {
+     "title": "Item R7",
+     "start": 2647.5840000000003,
+     "end": 3433.5040000000004
+    },
+    {
+     "title": "Item R8",
+     "start": 3433.5040000000004,
+     "end": 4276.0
+    },
+    {
+     "title": "Item R9",
+     "start": 4276.0,
+     "end": 4837.12
+    },
+    {
+     "title": "Item R10",
+     "start": 4837.12,
+     "end": 7501.152
+    },
+    {
+     "title": "Item R11",
+     "start": 7501.152,
+     "end": 8020.64
+    },
+    {
+     "title": "Item R12",
+     "start": 8020.64,
+     "end": 9155.68
+    },
+    {
+     "title": "Item R13",
+     "start": 9155.68,
+     "end": 9267.784031250001
+    },
+    {
+     "title": "Item R14",
+     "start": 9267.784031250001,
+     "end": 9353.25603125
+    },
+    {
+     "title": "Item R15",
+     "start": 9353.25603125,
+     "end": 9477.704031250001
+    },
+    {
+     "title": "Item R16",
+     "start": 9477.704031250001,
+     "end": 11525.064031250002
+    },
+    {
+     "title": "Executive Session",
+     "start": 11525.064031250002,
+     "end": 11579.016031250001
+    },
+    {
+     "title": "Item R17",
+     "start": 11579.016031250001,
+     "end": 11629.164062500002
+    }
+   ],
+   "excerpt_chars": 8608,
+   "excerpt_sha": "fa2e7092dbbd70ac"
+  },
+  {
+   "id": "e6f11882a5a2c7b8:2",
+   "uid": "e6f11882a5a2c7b8",
+   "source": "fe4d235eef5a",
+   "body": "City Council Work Session",
+   "published": "2013-10-15",
+   "chapter_index": 2,
+   "cause": "thin-window",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/f9afe970563e/e6f11882a5a2c7b8-asr-b44814fda61d.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item A (Part 1 of 4)",
+     "start": 0.0,
+     "end": 3535.84
+    },
+    {
+     "title": "Item A (Part 2 of 4)",
+     "start": 3535.84,
+     "end": 5437.792
+    },
+    {
+     "title": "Item A (Part 3 of 4)",
+     "start": 5437.792,
+     "end": 7295.200000000001
+    },
+    {
+     "title": "Item C",
+     "start": 7295.200000000001,
+     "end": 7599.424000000001
+    },
+    {
+     "title": "Item A (Part 4 of 4)",
+     "start": 7599.424000000001,
+     "end": 7626.112000000001
+    },
+    {
+     "title": "Item D",
+     "start": 7626.112000000001,
+     "end": 10574.592
+    }
+   ],
+   "excerpt_chars": 29783,
+   "excerpt_sha": "d9608102e9d1c636"
+  },
+  {
+   "id": "f9fd072c36f36069:2",
+   "uid": "f9fd072c36f36069",
+   "source": "ac8d461ff3a3",
+   "body": "Public Safety Commission",
+   "published": "2013-07-01",
+   "chapter_index": 2,
+   "cause": "short-agenda",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/ac8d461ff3a3/f9fd072c36f36069-asr-7bae4f376dd5.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item 1",
+     "start": 0.0,
+     "end": 23.712
+    },
+    {
+     "title": "Item 2",
+     "start": 23.712,
+     "end": 301.376
+    },
+    {
+     "title": "Items 3 - 5",
+     "start": 301.376,
+     "end": 3764.2879999999996
+    }
+   ],
+   "excerpt_chars": 54743,
+   "excerpt_sha": "139482881cc75af4"
+  },
+  {
+   "id": "f4446cb8083f238d:19",
+   "uid": "f4446cb8083f238d",
+   "source": "76869ed1994f",
+   "body": "City Council Agenda Meetings",
+   "published": "2019-04-24",
+   "chapter_index": 19,
+   "cause": "thin-window",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/76869ed1994f/f4446cb8083f238d-asr-f023eb3a279e.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 151.65149659863945
+    },
+    {
+     "title": "Open Microphone Speakers",
+     "start": 151.65149659863945,
+     "end": 1385.3171882086167
+    },
+    {
+     "title": "Item 1",
+     "start": 1385.3171882086167,
+     "end": 1419.4512925170068
+    },
+    {
+     "title": "Consent Agenda",
+     "start": 1419.4512925170068,
+     "end": 1553.4183900226758
+    },
+    {
+     "title": "Item 43",
+     "start": 1553.4183900226758,
+     "end": 1587.0519954648526
+    },
+    {
+     "title": "Item 44",
+     "start": 1587.0519954648526,
+     "end": 1675.5403854875283
+    },
+    {
+     "title": "Addendum Item 1",
+     "start": 1675.5403854875283,
+     "end": 1708.5065759637187
+    },
+    {
+     "title": "Addendum Item 2",
+     "start": 1708.5065759637187,
+     "end": 1865.2631746031743
+    },
+    {
+     "title": "Item 46",
+     "start": 1865.2631746031743,
+     "end": 8385.343378684807
+    },
+    {
+     "title": "Addendum Item 3",
+     "start": 8385.343378684807,
+     "end": 12221.642471655328
+    },
+    {
+     "title": "Executive Session",
+     "start": 12221.642471655328,
+     "end": 12263.284081632653
+    },
+    {
+     "title": "Item 52",
+     "start": 12263.284081632653,
+     "end": 12289.076485260772
+    },
+    {
+     "title": "Item 54",
+     "start": 12289.076485260772,
+     "end": 12315.335986394559
+    },
+    {
+     "title": "Item 48",
+     "start": 12315.335986394559,
+     "end": 12338.225487528345
+    },
+    {
+     "title": "Item 58",
+     "start": 12338.225487528345,
+     "end": 12356.04328798186
+    },
+    {
+     "title": "Item 59",
+     "start": 12356.04328798186,
+     "end": 12382.43628117914
+    },
+    {
+     "title": "Item 62",
+     "start": 12382.43628117914,
+     "end": 12399.01947845805
+    },
+    {
+     "title": "Zoning Consent Agenda",
+     "start": 12399.01947845805,
+     "end": 12599.152675736963
+    },
+    {
+     "title": "Item 47",
+     "start": 12599.152675736963,
+     "end": 13017.87097505669
+    },
+    {
+     "title": "Item 49",
+     "start": 13017.87097505669,
+     "end": 13145.965578231293
+    },
+    {
+     "title": "Item 53",
+     "start": 13145.965578231293,
+     "end": 13233.119274376417
+    },
+    {
+     "title": "Item 57",
+     "start": 13233.119274376417,
+     "end": 13544.063174603174
+    },
+    {
+     "title": "Item 60 (Part 1 of 2)",
+     "start": 13544.063174603174,
+     "end": 13603.78947845805
+    },
+    {
+     "title": "Item 61",
+     "start": 13603.78947845805,
+     "end": 14413.765283446712
+    },
+    {
+     "title": "Item 63",
+     "start": 14413.765283446712,
+     "end": 15497.080793650794
+    },
+    {
+     "title": "Item 45",
+     "start": 15497.080793650794,
+     "end": 15536.153083900226
+    },
+    {
+     "title": "Item 60 (Part 2 of 2)",
+     "start": 15536.153083900226,
+     "end": 15725.675691609977
+    },
+    {
+     "title": "Open Microphone Speakers",
+     "start": 15725.675691609977,
+     "end": 16280.596689342403
+    }
+   ],
+   "excerpt_chars": 1962,
+   "excerpt_sha": "4f0c8412124a725d"
+  },
+  {
+   "id": "8770ab4fd48f4a56:4",
+   "uid": "8770ab4fd48f4a56",
+   "source": "aac08b807995",
+   "body": "Design",
+   "published": "2014-11-24",
+   "chapter_index": 4,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/aac08b807995/8770ab4fd48f4a56-asr-89ef1197726e.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Items 1 \\u0026 2",
+     "start": 0.0,
+     "end": 130.9837641723356
+    },
+    {
+     "title": "Item 3",
+     "start": 130.9837641723356,
+     "end": 299.5374149659864
+    },
+    {
+     "title": "Item 4",
+     "start": 299.5374149659864,
+     "end": 1474.5832199546485
+    },
+    {
+     "title": "Item 5",
+     "start": 1474.5832199546485,
+     "end": 1563.3066213151926
+    },
+    {
+     "title": "Item 6",
+     "start": 1563.3066213151926,
+     "end": 2813.3760997732425
+    },
+    {
+     "title": "Items 7 \\u0026 8",
+     "start": 2813.3760997732425,
+     "end": 2878.9260090702946
+    }
+   ],
+   "excerpt_chars": 18361,
+   "excerpt_sha": "8191aafdf52aa76c"
+  },
+  {
+   "id": "8179fbff4ea8d591:11",
+   "uid": "8179fbff4ea8d591",
+   "source": "76869ed1994f",
+   "body": "City Council Briefings",
+   "published": "2014-08-06",
+   "chapter_index": 11,
+   "cause": "thin-window",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/76869ed1994f/8179fbff4ea8d591-asr-f3fdd059d287.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 142.6634013605442
+    },
+    {
+     "title": "Open Microphone Speakers",
+     "start": 142.6634013605442,
+     "end": 845.2063038548753
+    },
+    {
+     "title": "Item 1",
+     "start": 845.2063038548753,
+     "end": 863.8983673469388
+    },
+    {
+     "title": "Item 2",
+     "start": 863.8983673469388,
+     "end": 1092.498820861678
+    },
+    {
+     "title": "Item 3",
+     "start": 1092.498820861678,
+     "end": 2270.6560997732427
+    },
+    {
+     "title": "Item 4",
+     "start": 2270.6560997732427,
+     "end": 2559.326575963719
+    },
+    {
+     "title": "Additional Item",
+     "start": 2559.326575963719,
+     "end": 2902.772879818594
+    },
+    {
+     "title": "Item A (Part 1 of 3)",
+     "start": 2902.772879818594,
+     "end": 6322.607777777777
+    },
+    {
+     "title": "Item A (Part 2 of 3)",
+     "start": 6322.607777777777,
+     "end": 10583.771269841269
+    },
+    {
+     "title": "Item A (Part 3 of 3)",
+     "start": 10583.771269841269,
+     "end": 12541.097346938775
+    },
+    {
+     "title": "Item C",
+     "start": 12541.097346938775,
+     "end": 15691.720113378684
+    },
+    {
+     "title": "Item B",
+     "start": 15691.720113378684,
+     "end": 18464.275578231292
+    },
+    {
+     "title": "Item D",
+     "start": 18464.275578231292,
+     "end": 19730.413265306124
+    },
+    {
+     "title": "Open Microphone Speakers",
+     "start": 19730.413265306124,
+     "end": 22321.319024943314
+    }
+   ],
+   "excerpt_chars": 40552,
+   "excerpt_sha": "02185ec857c5583b"
+  },
+  {
+   "id": "0585e221f8ba4c54:7",
+   "uid": "0585e221f8ba4c54",
+   "source": "fe4d235eef5a",
+   "body": "City Council Work Session",
+   "published": "2016-02-23",
+   "chapter_index": 7,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/fe4d235eef5a/0585e221f8ba4c54-asr-d633a25e6426.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 265.09809523809525
+    },
+    {
+     "title": "Item C2",
+     "start": 265.09809523809525,
+     "end": 3732.929092970521
+    },
+    {
+     "title": "Item C1",
+     "start": 3732.929092970521,
+     "end": 5068.263083900227
+    },
+    {
+     "title": "Item C3",
+     "start": 5068.263083900227,
+     "end": 8599.624195011338
+    },
+    {
+     "title": "Item A (Part 1 of 3)",
+     "start": 8599.624195011338,
+     "end": 14027.246394557824
+    },
+    {
+     "title": "Item A (Part 2 of 3)",
+     "start": 14027.246394557824,
+     "end": 17415.230997732426
+    },
+    {
+     "title": "Executive Session",
+     "start": 17415.230997732426,
+     "end": 17493.809501133786
+    },
+    {
+     "title": "Item A (Part 3 of 3)",
+     "start": 17493.809501133786,
+     "end": 19069.61700680272
+    },
+    {
+     "title": "Item B",
+     "start": 19069.61700680272,
+     "end": 24151.42700680272
+    }
+   ],
+   "excerpt_chars": 19766,
+   "excerpt_sha": "e0b903239843a63b"
+  },
+  {
+   "id": "821dd7626e8dbbf2:20",
+   "uid": "821dd7626e8dbbf2",
+   "source": "76869ed1994f",
+   "body": "City Council Agenda Meetings",
+   "published": "2019-02-27",
+   "chapter_index": 20,
+   "cause": "thin-window",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/76869ed1994f/821dd7626e8dbbf2-asr-86e1c5144f11.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 119.88639455782312
+    },
+    {
+     "title": "Open Microphone Speakers",
+     "start": 119.88639455782312,
+     "end": 1133.4656009070295
+    },
+    {
+     "title": "Item 1",
+     "start": 1133.4656009070295,
+     "end": 1148.5473015873017
+    },
+    {
+     "title": "Consent Agenda",
+     "start": 1148.5473015873017,
+     "end": 1478.0097052154197
+    },
+    {
+     "title": "Item 5",
+     "start": 1478.0097052154197,
+     "end": 1569.8347165532882
+    },
+    {
+     "title": "Item 19",
+     "start": 1569.8347165532882,
+     "end": 2216.5474149659867
+    },
+    {
+     "title": "Item 21",
+     "start": 2216.5474149659867,
+     "end": 3934.9974149659865
+    },
+    {
+     "title": "Addendum Items 1 - 5",
+     "start": 3934.9974149659865,
+     "end": 4973.3680045351475
+    },
+    {
+     "title": "Item 36",
+     "start": 4973.3680045351475,
+     "end": 5190.718412698413
+    },
+    {
+     "title": "Item 37",
+     "start": 5190.718412698413,
+     "end": 5222.85052154195
+    },
+    {
+     "title": "Item 38",
+     "start": 5222.85052154195,
+     "end": 8340.231428571427
+    },
+    {
+     "title": "Executive Session",
+     "start": 8340.231428571427,
+     "end": 8444.93603174603
+    },
+    {
+     "title": "Addendum Item 26",
+     "start": 8444.93603174603,
+     "end": 8541.699342403626
+    },
+    {
+     "title": "Addendum Item 27",
+     "start": 8541.699342403626,
+     "end": 8614.338548752832
+    },
+    {
+     "title": "Additional Item",
+     "start": 8614.338548752832,
+     "end": 8838.362358276641
+    },
+    {
+     "title": "Addendum Item 28",
+     "start": 8838.362358276641,
+     "end": 13701.954353741494
+    },
+    {
+     "title": "Item 41",
+     "start": 13701.954353741494,
+     "end": 13725.74476190476
+    },
+    {
+     "title": "Item 44",
+     "start": 13725.74476190476,
+     "end": 13741.994263038547
+    },
+    {
+     "title": "Item 47",
+     "start": 13741.994263038547,
+     "end": 13763.448956916098
+    },
+    {
+     "title": "Zoning Consent Agenda",
+     "start": 13763.448956916098,
+     "end": 13833.75244897959
+    },
+    {
+     "title": "Item 42",
+     "start": 13833.75244897959,
+     "end": 13950.168752834466
+    },
+    {
+     "title": "Item 43",
+     "start": 13950.168752834466,
+     "end": 14298.883764172335
+    },
+    {
+     "title": "Item 45",
+     "start": 14298.883764172335,
+     "end": 14370.788866213152
+    },
+    {
+     "title": "Item 46",
+     "start": 14370.788866213152,
+     "end": 14429.414058956916
+    },
+    {
+     "title": "Item 48",
+     "start": 14429.414058956916,
+     "end": 14525.91045351474
+    },
+    {
+     "title": "Item 49",
+     "start": 14525.91045351474,
+     "end": 14570.922063492064
+    },
+    {
+     "title": "Item 50",
+     "start": 14570.922063492064,
+     "end": 15154.671859410431
+    },
+    {
+     "title": "Addendum Item 29",
+     "start": 15154.671859410431,
+     "end": 15253.67074829932
+    },
+    {
+     "title": "Addendum Item 30",
+     "start": 15253.67074829932,
+     "end": 15355.939546485262
+    },
+    {
+     "title": "Addendum Item 31",
+     "start": 15355.939546485262,
+     "end": 15499.783242630387
+    },
+    {
+     "title": "Addendum Item 32",
+     "start": 15499.783242630387,
+     "end": 15560.143537414968
+    },
+    {
+     "title": "Addendum Item 33",
+     "start": 15560.143537414968,
+     "end": 15766.783242630387
+    },
+    {
+     "title": "Open Microphone Speakers",
+     "start": 15766.783242630387,
+     "end": 17624.839433106576
+    },
+    {
+     "title": "Additional Item",
+     "start": 17624.839433106576,
+     "end": 18146.16022675737
+    }
+   ],
+   "excerpt_chars": 1729,
+   "excerpt_sha": "1fe3b43751f52e30"
+  },
+  {
+   "id": "6d11d338cdf18ca0:3",
+   "uid": "6d11d338cdf18ca0",
+   "source": "76869ed1994f",
+   "body": "Council Briefing",
+   "published": "2022-06-15",
+   "chapter_index": 3,
+   "cause": "thin-window",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/76869ed1994f/6d11d338cdf18ca0-asr-3e9b133a0882.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 219.75278911564627
+    },
+    {
+     "title": "Special Presentations",
+     "start": 219.75278911564627,
+     "end": 667.7002947845805
+    },
+    {
+     "title": "Open Microphone Speakers",
+     "start": 667.7002947845805,
+     "end": 3661.7580045351474
+    },
+    {
+     "title": "Item 1",
+     "start": 3661.7580045351474,
+     "end": 3683.646507936508
+    },
+    {
+     "title": "Item 2",
+     "start": 3683.646507936508,
+     "end": 3885.981904761905
+    },
+    {
+     "title": "Item A",
+     "start": 3885.981904761905,
+     "end": 8249.1073015873
+    },
+    {
+     "title": "Item B",
+     "start": 8249.1073015873,
+     "end": 12519.373310657596
+    },
+    {
+     "title": "Item C",
+     "start": 12519.373310657596,
+     "end": 23707.01641723356
+    },
+    {
+     "title": "Item D",
+     "start": 23707.01641723356,
+     "end": 25579.153310657595
+    },
+    {
+     "title": "Item E",
+     "start": 25579.153310657595,
+     "end": 26788.761700680272
+    }
+   ],
+   "excerpt_chars": 401,
+   "excerpt_sha": "1025b26c4547b9ee"
+  },
+  {
+   "id": "a3c0e0a3ecb90bb6:0",
+   "uid": "a3c0e0a3ecb90bb6",
+   "source": "2679459e0734",
+   "body": "Music",
+   "published": "2015-08-03",
+   "chapter_index": 0,
+   "cause": "short-agenda",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/2679459e0734/a3c0e0a3ecb90bb6-asr-1047ad1a8bc0.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Items A \\u0026 B",
+     "start": 0.0,
+     "end": 74.95399092970521
+    },
+    {
+     "title": "Item C",
+     "start": 74.95399092970521,
+     "end": 1585.8067800453514
+    },
+    {
+     "title": "Item D1",
+     "start": 1585.8067800453514,
+     "end": 2072.798888888889
+    },
+    {
+     "title": "Item D2",
+     "start": 2072.798888888889,
+     "end": 2181.4914965986395
+    },
+    {
+     "title": "Item D3",
+     "start": 2181.4914965986395,
+     "end": 2219.3168027210886
+    },
+    {
+     "title": "Item D4",
+     "start": 2219.3168027210886,
+     "end": 2271.8867800453518
+    },
+    {
+     "title": "Item D5",
+     "start": 2271.8867800453518,
+     "end": 3741.7563492063496
+    },
+    {
+     "title": "Item E",
+     "start": 3741.7563492063496,
+     "end": 3784.01664399093
+    },
+    {
+     "title": "Items F - I",
+     "start": 3784.01664399093,
+     "end": 4264.251746031746
+    }
+   ],
+   "excerpt_chars": 871,
+   "excerpt_sha": "21c9ee7984f0bc08"
+  },
+  {
+   "id": "e4b3abb8733adff7:2",
+   "uid": "e4b3abb8733adff7",
+   "source": "2679459e0734",
+   "body": "Music",
+   "published": "2016-08-01",
+   "chapter_index": 2,
+   "cause": "short-agenda",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/2679459e0734/e4b3abb8733adff7-asr-cf6095253670.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Items A \\u0026 B",
+     "start": 0.0,
+     "end": 58.02460317460317
+    },
+    {
+     "title": "Item C",
+     "start": 58.02460317460317,
+     "end": 1118.3504988662132
+    },
+    {
+     "title": "Item D",
+     "start": 1118.3504988662132,
+     "end": 1289.58820861678
+    },
+    {
+     "title": "Item E1",
+     "start": 1289.58820861678,
+     "end": 1920.3182993197279
+    },
+    {
+     "title": "Item E2",
+     "start": 1920.3182993197279,
+     "end": 3362.492290249433
+    },
+    {
+     "title": "Item E3",
+     "start": 3362.492290249433,
+     "end": 3647.109886621315
+    },
+    {
+     "title": "Item E4",
+     "start": 3647.109886621315,
+     "end": 4197.226077097505
+    },
+    {
+     "title": "Item F",
+     "start": 4197.226077097505,
+     "end": 4485.6141723356
+    },
+    {
+     "title": "Item G",
+     "start": 4485.6141723356,
+     "end": 4691.386371882086
+    },
+    {
+     "title": "Items H - J",
+     "start": 4691.386371882086,
+     "end": 5026.154081632652
+    }
+   ],
+   "excerpt_chars": 2236,
+   "excerpt_sha": "3282019f16c5565a"
+  },
+  {
+   "id": "b12be5bde156932a:3",
+   "uid": "b12be5bde156932a",
+   "source": "f9afe970563e",
+   "body": "City Council Work Session",
+   "published": "2015-03-10",
+   "chapter_index": 3,
+   "cause": "thin-window",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/f9afe970563e/b12be5bde156932a-asr-c4685b918be3.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item A (Part 1 of 3)",
+     "start": 0.0,
+     "end": 2543.328072562358
+    },
+    {
+     "title": "Item A (Part 2 of 3)",
+     "start": 2543.328072562358,
+     "end": 2934.2359637188206
+    },
+    {
+     "title": "Item A (Part 3 of 3)",
+     "start": 2934.2359637188206,
+     "end": 4294.948526077097
+    },
+    {
+     "title": "Item C",
+     "start": 4294.948526077097,
+     "end": 4796.128027210884
+    }
+   ],
+   "excerpt_chars": 7864,
+   "excerpt_sha": "14c79f5fd93a01ae"
+  },
+  {
+   "id": "651b88b78629f8ba:4",
+   "uid": "651b88b78629f8ba",
+   "source": "f9afe970563e",
+   "body": "City Council Work Session",
+   "published": "2020-02-04",
+   "chapter_index": 4,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/f9afe970563e/651b88b78629f8ba-asr-4de4b410ed05.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item B1",
+     "start": 0.0,
+     "end": 776.8092970521542
+    },
+    {
+     "title": "Item A (Part 1 of 2)",
+     "start": 776.8092970521542,
+     "end": 786.6858049886621
+    },
+    {
+     "title": "Item B2",
+     "start": 786.6858049886621,
+     "end": 4760.455600907029
+    },
+    {
+     "title": "Item D2",
+     "start": 4760.455600907029,
+     "end": 5014.909795918367
+    },
+    {
+     "title": "Item B3",
+     "start": 5014.909795918367,
+     "end": 7504.730385487528
+    },
+    {
+     "title": "Executive Session",
+     "start": 7504.730385487528,
+     "end": 7624.550090702947
+    },
+    {
+     "title": "Item B4",
+     "start": 7624.550090702947,
+     "end": 17558.974580498863
+    },
+    {
+     "title": "Item A (Part 2 of 2)",
+     "start": 17558.974580498863,
+     "end": 17620.5693877551
+    }
+   ],
+   "excerpt_chars": 38311,
+   "excerpt_sha": "95618a0fdd591c33"
+  },
+  {
+   "id": "5bf8063e61369364:5",
+   "uid": "5bf8063e61369364",
+   "source": "ac8d461ff3a3",
+   "body": "Public Safety Commission",
+   "published": "2012-01-13",
+   "chapter_index": 5,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/ac8d461ff3a3/5bf8063e61369364-asr-e0d65c1f95e8.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item 1",
+     "start": 0.0,
+     "end": 135.68
+    },
+    {
+     "title": "Item 2",
+     "start": 135.68,
+     "end": 1397.376
+    },
+    {
+     "title": "Item 3A",
+     "start": 1397.376,
+     "end": 1458.9759999999999
+    },
+    {
+     "title": "Item 3B (Part 1 of 2)",
+     "start": 1458.9759999999999,
+     "end": 4744.192
+    },
+    {
+     "title": "Item 3B (Part 2 of 2)",
+     "start": 4744.192,
+     "end": 6678.528
+    },
+    {
+     "title": "Item 4B",
+     "start": 6678.528,
+     "end": 7095.200000000001
+    },
+    {
+     "title": "Items 5 \\u0026 6",
+     "start": 7095.200000000001,
+     "end": 7318.112000000001
+    }
+   ],
+   "excerpt_chars": 4378,
+   "excerpt_sha": "f0d2917014d7940d"
+  },
+  {
+   "id": "5bf8063e61369364:3",
+   "uid": "5bf8063e61369364",
+   "source": "ac8d461ff3a3",
+   "body": "Public Safety Commission",
+   "published": "2012-01-13",
+   "chapter_index": 3,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/ac8d461ff3a3/5bf8063e61369364-asr-e0d65c1f95e8.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item 1",
+     "start": 0.0,
+     "end": 135.68
+    },
+    {
+     "title": "Item 2",
+     "start": 135.68,
+     "end": 1397.376
+    },
+    {
+     "title": "Item 3A",
+     "start": 1397.376,
+     "end": 1458.9759999999999
+    },
+    {
+     "title": "Item 3B (Part 1 of 2)",
+     "start": 1458.9759999999999,
+     "end": 4744.192
+    },
+    {
+     "title": "Item 3B (Part 2 of 2)",
+     "start": 4744.192,
+     "end": 6678.528
+    },
+    {
+     "title": "Item 4B",
+     "start": 6678.528,
+     "end": 7095.200000000001
+    },
+    {
+     "title": "Items 5 \\u0026 6",
+     "start": 7095.200000000001,
+     "end": 7318.112000000001
+    }
+   ],
+   "excerpt_chars": 56659,
+   "excerpt_sha": "028fa7f86f988ff4"
+  },
+  {
+   "id": "dda4caf76880a10d:7",
+   "uid": "dda4caf76880a10d",
+   "source": "99eda05904c4",
+   "body": "Animal Advisory Commission",
+   "published": "2020-02-10",
+   "chapter_index": 7,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/99eda05904c4/dda4caf76880a10d-asr-5a0259ef8bca.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 15.648888888888889
+    },
+    {
+     "title": "Item 1",
+     "start": 15.648888888888889,
+     "end": 40.87408163265306
+    },
+    {
+     "title": "Item 2A",
+     "start": 40.87408163265306,
+     "end": 401.1339909297052
+    },
+    {
+     "title": "Item 3A",
+     "start": 401.1339909297052,
+     "end": 590.9902947845804
+    },
+    {
+     "title": "Item 3D",
+     "start": 590.9902947845804,
+     "end": 1387.9197052154195
+    },
+    {
+     "title": "Item 3E",
+     "start": 1387.9197052154195,
+     "end": 1831.0957142857144
+    },
+    {
+     "title": "Item 4A",
+     "start": 1831.0957142857144,
+     "end": 2126.5909070294783
+    },
+    {
+     "title": "Items 5 \\u0026 6",
+     "start": 2126.5909070294783,
+     "end": 2264.3285034013606
+    }
+   ],
+   "excerpt_chars": 1230,
+   "excerpt_sha": "99849cb4f322c8d7"
+  },
+  {
+   "id": "7685ae3b51ed4c37:3",
+   "uid": "7685ae3b51ed4c37",
+   "source": "ac8d461ff3a3",
+   "body": "Public Safety Commission",
+   "published": "2013-11-04",
+   "chapter_index": 3,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/ac8d461ff3a3/7685ae3b51ed4c37-asr-440c0ba450c2.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item 1",
+     "start": 0.0,
+     "end": 20.096
+    },
+    {
+     "title": "Item 2",
+     "start": 20.096,
+     "end": 319.744
+    },
+    {
+     "title": "Item 3B",
+     "start": 319.744,
+     "end": 399.872
+    },
+    {
+     "title": "Item 3A",
+     "start": 399.872,
+     "end": 596.96
+    },
+    {
+     "title": "Item 3D",
+     "start": 596.96,
+     "end": 707.1920625
+    },
+    {
+     "title": "Item 3C",
+     "start": 707.1920625,
+     "end": 819.6400625
+    },
+    {
+     "title": "Item 3E",
+     "start": 819.6400625,
+     "end": 4541.2720625
+    },
+    {
+     "title": "Item 3G",
+     "start": 4541.2720625,
+     "end": 5067.0960625
+    },
+    {
+     "title": "Items 4 \\u0026 5",
+     "start": 5067.0960625,
+     "end": 5903.9920624999995
+    }
+   ],
+   "excerpt_chars": 2354,
+   "excerpt_sha": "00ee098e1e10206e"
+  },
+  {
+   "id": "e6c7774b891d1428:3",
+   "uid": "e6c7774b891d1428",
+   "source": "99eda05904c4",
+   "body": "Animal Advisory Commission",
+   "published": "2018-03-19",
+   "chapter_index": 3,
+   "cause": "short-agenda",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/99eda05904c4/e6c7774b891d1428-asr-7efa58c0a912.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 20.487097505668935
+    },
+    {
+     "title": "Item 1",
+     "start": 20.487097505668935,
+     "end": 49.18240362811791
+    },
+    {
+     "title": "Item 3",
+     "start": 49.18240362811791,
+     "end": 577.6102947845804
+    },
+    {
+     "title": "Item 4A",
+     "start": 577.6102947845804,
+     "end": 643.0756916099773
+    },
+    {
+     "title": "Item 4B",
+     "start": 643.0756916099773,
+     "end": 814.880589569161
+    },
+    {
+     "title": "Item 4C",
+     "start": 814.880589569161,
+     "end": 3274.103990929705
+    },
+    {
+     "title": "Items 7 \\u0026 8",
+     "start": 3274.103990929705,
+     "end": 3454.517482993197
+    }
+   ],
+   "excerpt_chars": 793,
+   "excerpt_sha": "0306e7c3868a6522"
+  },
+  {
+   "id": "55886d75f1f3aba6:22",
+   "uid": "55886d75f1f3aba6",
+   "source": "f9afe970563e",
+   "body": "City Council Meetings",
+   "published": "2012-03-01",
+   "chapter_index": 22,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/f9afe970563e/55886d75f1f3aba6-asr-d4b0a013a520.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Invocation",
+     "start": 0.0,
+     "end": 105.152
+    },
+    {
+     "title": "Changes to Agenda",
+     "start": 105.152,
+     "end": 191.392
+    },
+    {
+     "title": "Consent Agenda",
+     "start": 191.392,
+     "end": 776.672
+    },
+    {
+     "title": "Items 30 \\u0026 31",
+     "start": 776.672,
+     "end": 843.552
+    },
+    {
+     "title": "Item 4",
+     "start": 843.552,
+     "end": 1037.152
+    },
+    {
+     "title": "Item 23",
+     "start": 1037.152,
+     "end": 1227.0720000000001
+    },
+    {
+     "title": "Item 26",
+     "start": 1227.0720000000001,
+     "end": 3170.9440000000004
+    },
+    {
+     "title": "Item 28",
+     "start": 3170.9440000000004,
+     "end": 3260.2240000000006
+    },
+    {
+     "title": "Item 7",
+     "start": 3260.2240000000006,
+     "end": 3634.272000000001
+    },
+    {
+     "title": "Item 57 (Part 1 of 2)",
+     "start": 3634.272000000001,
+     "end": 5777.632000000001
+    },
+    {
+     "title": "Item 57 (Part 2 of 2)",
+     "start": 5777.632000000001,
+     "end": 6986.304000000002
+    },
+    {
+     "title": "Citizen Communications: General",
+     "start": 6986.304000000002,
+     "end": 8900.960000000003
+    },
+    {
+     "title": "Executive Session 1",
+     "start": 8900.960000000003,
+     "end": 9007.040000000003
+    },
+    {
+     "title": "Item 60",
+     "start": 9007.040000000003,
+     "end": 9151.136000000002
+    },
+    {
+     "title": "Executive Session 2",
+     "start": 9151.136000000002,
+     "end": 9200.224000000002
+    },
+    {
+     "title": "Postponed Items",
+     "start": 9200.224000000002,
+     "end": 9453.408000000001
+    },
+    {
+     "title": "Item 56",
+     "start": 9453.408000000001,
+     "end": 12578.784000000001
+    },
+    {
+     "title": "Item 32",
+     "start": 12578.784000000001,
+     "end": 14153.888
+    },
+    {
+     "title": "Live Music",
+     "start": 14153.888,
+     "end": 14593.344000000001
+    },
+    {
+     "title": "Proclamations",
+     "start": 14593.344000000001,
+     "end": 15836.480000000001
+    },
+    {
+     "title": "Item 34",
+     "start": 15836.480000000001,
+     "end": 16538.4
+    },
+    {
+     "title": "Item 41",
+     "start": 16538.4,
+     "end": 16723.648
+    },
+    {
+     "title": "Items 2 \\u0026 46 (Part 1 of 3)",
+     "start": 16723.648,
+     "end": 19115.744000000002
+    },
+    {
+     "title": "Items 2 \\u0026 46 (Part 2 of 3)",
+     "start": 19115.744000000002,
+     "end": 22198.432
+    },
+    {
+     "title": "Items 2 \\u0026 46 (Part 3 of 3)",
+     "start": 22198.432,
+     "end": 25069.024
+    },
+    {
+     "title": "Item 47",
+     "start": 25069.024,
+     "end": 25666.56
+    },
+    {
+     "title": "Item 48",
+     "start": 25666.56,
+     "end": 27588.896
+    },
+    {
+     "title": "Item 50",
+     "start": 27588.896,
+     "end": 29211.872
+    },
+    {
+     "title": "Item 51",
+     "start": 29211.872,
+     "end": 29926.752
+    },
+    {
+     "title": "Zoning Consent",
+     "start": 29926.752,
+     "end": 30096.48
+    },
+    {
+     "title": "Item 66",
+     "start": 30096.48,
+     "end": 30520.16
+    },
+    {
+     "title": "Items 61 - 63",
+     "start": 30520.16,
+     "end": 33463.456
+    },
+    {
+     "title": "Item 78 (Part 1 of 3)",
+     "start": 33463.456,
+     "end": 36348.511999999995
+    },
+    {
+     "title": "Item 78 (Part 2 of 3)",
+     "start": 36348.511999999995,
+     "end": 39689.759999999995
+    },
+    {
+     "title": "Item 78 (Part 3 of 3)",
+     "start": 39689.759999999995,
+     "end": 41616.543999999994
+    }
+   ],
+   "excerpt_chars": 28391,
+   "excerpt_sha": "801399d37fd68d5b"
+  },
+  {
+   "id": "a18a8a2b5a680119:5",
+   "uid": "a18a8a2b5a680119",
+   "source": "99eda05904c4",
+   "body": "Animal Advisory Commission",
+   "published": "2017-06-12",
+   "chapter_index": 5,
+   "cause": "short-agenda",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/99eda05904c4/a18a8a2b5a680119-asr-25e210a37b74.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 234.16721088435375
+    },
+    {
+     "title": "Items 1 \\u0026 2",
+     "start": 234.16721088435375,
+     "end": 266.0657142857143
+    },
+    {
+     "title": "Item 4B",
+     "start": 266.0657142857143,
+     "end": 1141.206621315193
+    },
+    {
+     "title": "Item 3",
+     "start": 1141.206621315193,
+     "end": 1793.291315192744
+    },
+    {
+     "title": "Item 4A",
+     "start": 1793.291315192744,
+     "end": 1978.0759183673472
+    },
+    {
+     "title": "Items 5 \\u0026 6",
+     "start": 1978.0759183673472,
+     "end": 2001.2323129251704
+    },
+    {
+     "title": "Items 7 \\u0026 8",
+     "start": 2001.2323129251704,
+     "end": 2129.994217687075
+    }
+   ],
+   "excerpt_chars": 392,
+   "excerpt_sha": "3c2fc2097f496d4d"
+  },
+  {
+   "id": "45d69f94cc2eb043:1",
+   "uid": "45d69f94cc2eb043",
+   "source": "9f866f8efbf2",
+   "body": "Special Environmental Commission",
+   "published": "2022-03-30",
+   "chapter_index": 1,
+   "cause": "no-line",
+   "state_kind": "fallback",
+   "transcript_key": "transcripts/9f866f8efbf2/45d69f94cc2eb043-asr-a891f2d73331.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "CALL TO ORDER",
+     "start": 0.0,
+     "end": 74.0
+    },
+    {
+     "title": "1a. Watershed Protection Department’s Fiscal Year 2022-2023 Forecast and Capital Improvement Program Plan—Anupa Gharpurey, Financial Manager, Erin Wood, Planner, and Annie Van Zandt, Capital Program Consultant, Watershed Protection Department (1 hour)",
+     "start": 74.0,
+     "end": 4970.800520999999
+    },
+    {
+     "title": "1b. Development Services Department’s Fiscal Year 2023-2027 Financial Forecast— Denise Lucas, Director; Angela Means, Assistant Director; Eric Ugalde, Financial Manager; David Hillers, Financial Manager; and Amy Hunter, Financial Manager, Development Services Department (1 hour)",
+     "start": 4970.800520999999,
+     "end": null
+    }
+   ],
+   "excerpt_chars": 59995,
+   "excerpt_sha": "44c53941a261d03e"
+  },
+  {
+   "id": "9fc2a35b5de6e2d8:2",
+   "uid": "9fc2a35b5de6e2d8",
+   "source": "abbf5e25e078",
+   "body": "Regular City Council",
+   "published": "2013-03-12",
+   "chapter_index": 2,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/abbf5e25e078/9fc2a35b5de6e2d8-asr-d039981c30c6.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Item R1",
+     "start": 0.0,
+     "end": 20.704
+    },
+    {
+     "title": "Item R2",
+     "start": 20.704,
+     "end": 118.368
+    },
+    {
+     "title": "Item 2B",
+     "start": 118.368,
+     "end": 200.224
+    },
+    {
+     "title": "Item R9",
+     "start": 200.224,
+     "end": 474.752
+    },
+    {
+     "title": "Item R3",
+     "start": 474.752,
+     "end": 900.4480000000001
+    },
+    {
+     "title": "Item R4",
+     "start": 900.4480000000001,
+     "end": 1523.968
+    },
+    {
+     "title": "Item R5",
+     "start": 1523.968,
+     "end": 2083.232
+    },
+    {
+     "title": "Item R6",
+     "start": 2083.232,
+     "end": 3467.776
+    },
+    {
+     "title": "Item R7",
+     "start": 3467.776,
+     "end": 3972.864
+    },
+    {
+     "title": "Item R8",
+     "start": 3972.864,
+     "end": 5738.976000000001
+    },
+    {
+     "title": "Item R10",
+     "start": 5738.976000000001,
+     "end": 5917.568
+    },
+    {
+     "title": "Item ES1",
+     "start": 5917.568,
+     "end": 5946.464
+    }
+   ],
+   "excerpt_chars": 1335,
+   "excerpt_sha": "5c7d882d081b16eb"
+  },
+  {
+   "id": "d5294393ec65b4c2:11",
+   "uid": "d5294393ec65b4c2",
+   "source": "1e4cde904833",
+   "body": "Water and Wastewater Commission",
+   "published": "2021-11-03",
+   "chapter_index": 11,
+   "cause": "no-line",
+   "state_kind": "fallback",
+   "transcript_key": "transcripts/1e4cde904833/d5294393ec65b4c2-asr-7ee52381edb1.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "CALL TO ORDER",
+     "start": 0.0,
+     "end": 23.556917
+    },
+    {
+     "title": "C1. Approval of 2022 Water and Wastewater Commission Meeting Schedule",
+     "start": 23.556917,
+     "end": 121.556917
+    },
+    {
+     "title": "C2. Appointment to Joint Sustainability Committee",
+     "start": 121.556917,
+     "end": 157.556917
+    },
+    {
+     "title": "A. APPROVAL OF MINUTES",
+     "start": 157.556917,
+     "end": 198.556917
+    },
+    {
+     "title": "B. ITEMS FOR COMMISSION’S REVIEW AND RECOMMENDATION FOR APPROVAL TO CITY COUNCIL",
+     "start": 198.556917,
+     "end": 327.556917
+    },
+    {
+     "title": "B1. Recommend approval to award two contracts with Earthco Landscape Construction, LLC (MBE) and Unity Contractor Services, Inc. (MBE), to provide boundary vegetation treatment for wildfire mitigation, each for a term of five years for total contract amounts not to exceed $3,902,000, divided between the contractors.",
+     "start": 327.556917,
+     "end": 459.556917
+    },
+    {
+     "title": "B2. Recommend approval to negotiate and execute a multi-term contract with Xylem Water Solutions USA, Inc., to provide replacement pumps, parts, and service of Flygt pumps, for up to five years for a total contract amount not to exceed $1,614,700.",
+     "start": 459.556917,
+     "end": 829.556917
+    },
+    {
+     "title": "B5. Recommend approval to award and execute a construction contract with Facilities Rehabilitation, Inc., for the Fort Upper Basin Water and Wastewater Pipeline Renewal project in the amount of $2,484,870 plus a $248,487 contingency, for a total contract amount not to exceed $2,733,357.",
+     "start": 829.556917,
+     "end": 929.556917
+    },
+    {
+     "title": "B6. Recommend approval to award and execute a construction contract with Austin Underground, Inc., for South Austin Regional WWTP Sludge Transfer Line and Reclaimed Water Line project in the amount of $5,751,536 plus a $575,153.60 contingency, for a total contract amount not to exceed $6,326,689.60.",
+     "start": 929.556917,
+     "end": 1022.556917
+    },
+    {
+     "title": "B7. Recommend approval to negotiate and execute an amendment to the professional services agreement with Harutunian Engineering, Inc. for the Walnut Creek Wastewater Treatment Plant Controls and Network Upgrades project in an amount not to exceed $4,520,127.95.",
+     "start": 1022.556917,
+     "end": 1099.556917
+    },
+    {
+     "title": "B8. Recommend approval to award and execute a construction contract with Control Panels USA Inc., for the Walnut Creek Wastewater Treatment Plant Controls and Network project in the amount of $5,987,000 plus a $598,700 contingency, for a total contract amount not to exceed $6,585,700.",
+     "start": 1099.556917,
+     "end": 1167.556917
+    },
+    {
+     "title": "B11. Recommend approval to negotiate and execute an amendment to an interlocal agreement with the Lower Colorado River Authority concerning laboratory testing services, to increase funding under the initial contract term in an amount not to exceed $500,000 and to increase funding for an option period in an amount not to exceed $500,000. The total increase in funding will not exceed $1,000,000, and the revised total contract expenditure will not exceed $2,700,000.",
+     "start": 1167.556917,
+     "end": 1441.556917
+    },
+    {
+     "title": "D1. Update from Austin Integrated Water Resource Planning Community Task Force",
+     "start": 1441.556917,
+     "end": 1764.556917
+    },
+    {
+     "title": "D2. Update from Winter Storm Working Group",
+     "start": 1764.556917,
+     "end": 2212.556917
+    },
+    {
+     "title": "E1. Fiscal Year 2020-2021 Financial Report",
+     "start": 2212.556917,
+     "end": 3736.556917
+    },
+    {
+     "title": "E2. Water Supply Outlook",
+     "start": 3736.556917,
+     "end": 5124.556917
+    },
+    {
+     "title": "F. OTHER BUSINESS",
+     "start": 5124.556917,
+     "end": 5206.556917
+    },
+    {
+     "title": "G. FUTURE AGENDA ITEMS",
+     "start": 5206.556917,
+     "end": null
+    }
+   ],
+   "excerpt_chars": 3561,
+   "excerpt_sha": "5a7f80e351c11237"
+  },
+  {
+   "id": "7ad21387e33907b9:6",
+   "uid": "7ad21387e33907b9",
+   "source": "9bf21e6e48e4",
+   "body": "Historic Landmark",
+   "published": "2020-04-27",
+   "chapter_index": 6,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/9bf21e6e48e4/7ad21387e33907b9-asr-3f5f5dc30b0d.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Reading of the Agenda",
+     "start": 0.0,
+     "end": 250.61700680272108
+    },
+    {
+     "title": "Consent Agenda",
+     "start": 250.61700680272108,
+     "end": 572.004716553288
+    },
+    {
+     "title": "Item 1",
+     "start": 572.004716553288,
+     "end": 627.3600226757369
+    },
+    {
+     "title": "Item 3 A1 (Part 1 of 2)",
+     "start": 627.3600226757369,
+     "end": 2005.5701133786847
+    },
+    {
+     "title": "Item 3 B9",
+     "start": 2005.5701133786847,
+     "end": 2352.6501133786846
+    },
+    {
+     "title": "Item 3 C1",
+     "start": 2352.6501133786846,
+     "end": 2551.815714285714
+    },
+    {
+     "title": "Item 3 C8",
+     "start": 2551.815714285714,
+     "end": 2746.6436054421765
+    },
+    {
+     "title": "Item 3 D5",
+     "start": 2746.6436054421765,
+     "end": 2938.068095238095
+    },
+    {
+     "title": "Item 3 A1 (Part 2 of 2)",
+     "start": 2938.068095238095,
+     "end": 3813.77619047619
+    },
+    {
+     "title": "Item 3B 1",
+     "start": 3813.77619047619,
+     "end": 4264.926893424036
+    },
+    {
+     "title": "Item 3B 8",
+     "start": 4264.926893424036,
+     "end": 4828.556598639456
+    },
+    {
+     "title": "Item 3B 9",
+     "start": 4828.556598639456,
+     "end": 5018.913401360544
+    },
+    {
+     "title": "Item 3C 1",
+     "start": 5018.913401360544,
+     "end": 5602.863401360544
+    },
+    {
+     "title": "Item 3C 8",
+     "start": 5602.863401360544,
+     "end": 6095.722403628118
+    },
+    {
+     "title": "Item 3D 5",
+     "start": 6095.722403628118,
+     "end": 6652.445192743764
+    },
+    {
+     "title": "Item 3F",
+     "start": 6652.445192743764,
+     "end": 7078.504081632653
+    },
+    {
+     "title": "Item 4",
+     "start": 7078.504081632653,
+     "end": 7637.462471655328
+    }
+   ],
+   "excerpt_chars": 1780,
+   "excerpt_sha": "c99bc4274549dd84"
+  },
+  {
+   "id": "9cabf11f0dab1ad5:4",
+   "uid": "9cabf11f0dab1ad5",
+   "source": "abbf5e25e078",
+   "body": "Combined Meeting",
+   "published": "2015-01-27",
+   "chapter_index": 4,
+   "cause": "no-line",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/abbf5e25e078/9cabf11f0dab1ad5-asr-cc11f4a6f8c4.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Consent Agenda",
+     "start": 0.0,
+     "end": 123.762358276644
+    },
+    {
+     "title": "Item R7",
+     "start": 123.762358276644,
+     "end": 1222.4609523809522
+    },
+    {
+     "title": "Item R3",
+     "start": 1222.4609523809522,
+     "end": 1401.8583219954646
+    },
+    {
+     "title": "Item R4",
+     "start": 1401.8583219954646,
+     "end": 1762.9750113378682
+    },
+    {
+     "title": "Item R5",
+     "start": 1762.9750113378682,
+     "end": 1955.2362131519271
+    },
+    {
+     "title": "Item R6",
+     "start": 1955.2362131519271,
+     "end": 2397.7853061224487
+    },
+    {
+     "title": "Item R8",
+     "start": 2397.7853061224487,
+     "end": 2741.6496145124715
+    },
+    {
+     "title": "Item R9",
+     "start": 2741.6496145124715,
+     "end": 3405.5545124716555
+    },
+    {
+     "title": "Item R10",
+     "start": 3405.5545124716555,
+     "end": 3782.2518140589573
+    },
+    {
+     "title": "Item R11",
+     "start": 3782.2518140589573,
+     "end": 5592.8277777777785
+    },
+    {
+     "title": "Item R12",
+     "start": 5592.8277777777785,
+     "end": 6273.009886621316
+    },
+    {
+     "title": "Item R13",
+     "start": 6273.009886621316,
+     "end": 6748.159795918368
+    },
+    {
+     "title": "Call to Order",
+     "start": 6748.159795918368,
+     "end": 6845.265646258505
+    },
+    {
+     "title": "Items ES1 - R14",
+     "start": 6845.265646258505,
+     "end": 6960.436621315194
+    }
+   ],
+   "excerpt_chars": 2837,
+   "excerpt_sha": "80627bd6e414f6a0"
+  },
+  {
+   "id": "6ff2ccde6f8667b2:2",
+   "uid": "6ff2ccde6f8667b2",
+   "source": "99eda05904c4",
+   "body": "Animal Advisory Commission",
+   "published": "2017-07-10",
+   "chapter_index": 2,
+   "cause": "short-agenda",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/99eda05904c4/6ff2ccde6f8667b2-asr-67c1e5016eb8.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Call to Order",
+     "start": 0.0,
+     "end": 14.114104308390022
+    },
+    {
+     "title": "Item 1",
+     "start": 14.114104308390022,
+     "end": 41.60820861678005
+    },
+    {
+     "title": "Item 2",
+     "start": 41.60820861678005,
+     "end": 45.34521541950114
+    },
+    {
+     "title": "Item 3",
+     "start": 45.34521541950114,
+     "end": 931.8975056689343
+    },
+    {
+     "title": "Item 4",
+     "start": 931.8975056689343,
+     "end": 1225.0236054421769
+    },
+    {
+     "title": "Items 5 \\u0026 6",
+     "start": 1225.0236054421769,
+     "end": 1544.0089115646258
+    },
+    {
+     "title": "Items 7 \\u0026 8",
+     "start": 1544.0089115646258,
+     "end": 1673.5383219954647
+    }
+   ],
+   "excerpt_chars": 94,
+   "excerpt_sha": "21c264ec4ce80658"
+  },
+  {
+   "id": "f9788df649f2dc12:0",
+   "uid": "f9788df649f2dc12",
+   "source": "2679459e0734",
+   "body": "Music",
+   "published": "2012-04-02",
+   "chapter_index": 0,
+   "cause": "short-agenda",
+   "state_kind": "position-only",
+   "transcript_key": "transcripts/2679459e0734/f9788df649f2dc12-asr-e64806ae9980.vtt",
+   "transcript_format": "vtt",
+   "chapters": [
+    {
+     "title": "Items A \\u0026 B",
+     "start": 0.0,
+     "end": 98.368
+    },
+    {
+     "title": "Item C",
+     "start": 98.368,
+     "end": 313.728
+    },
+    {
+     "title": "Item D2",
+     "start": 313.728,
+     "end": 2845.984
+    },
+    {
+     "title": "Item D3",
+     "start": 2845.984,
+     "end": 4726.432
+    },
+    {
+     "title": "Item E",
+     "start": 4726.432,
+     "end": 4816.32
+    },
+    {
+     "title": "Items F - H",
+     "start": 4816.32,
+     "end": 5044.864
+    }
+   ],
+   "excerpt_chars": 804,
+   "excerpt_sha": "d57b528f3c82fc37"
+  }
+ ]
+}

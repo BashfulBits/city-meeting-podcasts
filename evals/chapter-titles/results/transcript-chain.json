@@ -1,0 +1,1110 @@
+{
+ "stages": [
+  {
+   "model": "zai/glm-5.3-flash",
+   "route": "orcarouter_zai_glm_5_3_flash_free",
+   "calls": [
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"f830899a94fbb566:5\",\"short_title\":\"2016 city calendar briefing\",\"standard_title\":\"2016 city calendar: council, committee and budget dates\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 1457,
+     "completion_tokens": 47,
+     "route_errors": [],
+     "seconds": 2.8,
+     "ids": [
+      "f830899a94fbb566:5"
+     ],
+     "prompt_chars": 5819,
+     "cases": {
+      "f830899a94fbb566:5": {
+       "short": "2016 city calendar briefing",
+       "standard": "2016 city calendar: council, committee and budget dates"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"0c563b5ed1b88f4b:12\", \"short_title\": \"FY 2019-2020 salary schedules\", \"standard_title\": \"Position changes and civilian salary schedules for FY 2019-2020\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 780,
+     "completion_tokens": 62,
+     "route_errors": [],
+     "seconds": 1.0,
+     "ids": [
+      "0c563b5ed1b88f4b:12"
+     ],
+     "prompt_chars": 2711,
+     "cases": {
+      "0c563b5ed1b88f4b:12": {
+       "short": "FY 2019-2020 salary schedules",
+       "standard": "Position changes and civilian salary schedules for FY 2019-2020"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"600a737c017b1622:3\",\"short_title\":\"Declawing cats ordinance approach\",\"standard_title\":\"Declawing cats: plan for stakeholder input and public hearing\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 2045,
+     "completion_tokens": 49,
+     "route_errors": [],
+     "seconds": 1.3,
+     "ids": [
+      "600a737c017b1622:3"
+     ],
+     "prompt_chars": 8313,
+     "cases": {
+      "600a737c017b1622:3": {
+       "short": "Declawing cats ordinance approach",
+       "standard": "Declawing cats: plan for stakeholder input and public hearing"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"52528f3a942dcd33:5\",\"short_title\":\"PSW right-of-way vacations\",\"standard_title\":\"PSW right-of-way vacations on Bouldin Creek streets sent to committee\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 12728,
+     "completion_tokens": 72,
+     "route_errors": [],
+     "seconds": 1.5,
+     "ids": [
+      "52528f3a942dcd33:5"
+     ],
+     "prompt_chars": 58006,
+     "cases": {
+      "52528f3a942dcd33:5": {
+       "fail": [
+        "ungrounded"
+       ],
+       "answer": {
+        "short": "PSW right-of-way vacations",
+        "standard": "PSW right-of-way vacations on Bouldin Creek streets sent to committee",
+        "terms": [
+         "Bouldin"
+        ],
+        "window": "agenda",
+        "source_excerpt": "Our next items... Our next items are 11 and 12, and, Council, I am recusing myself from these items. I've filed the appropriate affidavit with the city clerk, and so I will be turning over the chair to Council Member Garza for this period. So, 11? Yeah, 11. And I believe we have some speakers signed"
+       }
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"59cb346a75a7adc5:12\", \"short_title\": \"Housing lending advisory group report\", \"standard_title\": \"Housing lending advisory group report for 80–120% MFI homebuyers\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 6138,
+     "completion_tokens": 109,
+     "route_errors": [],
+     "seconds": 1.6,
+     "ids": [
+      "59cb346a75a7adc5:12"
+     ],
+     "prompt_chars": 29402,
+     "cases": {
+      "59cb346a75a7adc5:12": {
+       "short": "Housing lending advisory group report",
+       "standard": "Housing lending advisory group report for 80–120% MFI homebuyers"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"519639da1339366f:4\", \"short_title\": \"State and federal lobby contracts\", \"standard_title\": \"State and federal lobbying contracts with Holland and Knight and Capital Ledge\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 2398,
+     "completion_tokens": 54,
+     "route_errors": [],
+     "seconds": 1.0,
+     "ids": [
+      "519639da1339366f:4"
+     ],
+     "prompt_chars": 10766,
+     "cases": {
+      "519639da1339366f:4": {
+       "short": "State and federal lobby contracts",
+       "standard": "State and federal lobby contracts"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"e9433122652f4d61:4\",\"short_title\":\"2nd St Bridge bollards, new business\",\"standard_title\":\"New business: Judd Graham bollards, Soldalitas Brazos Streetscape, Hawkeye Glenn Barton Springs artwork\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 4327,
+     "completion_tokens": 146,
+     "route_errors": [],
+     "seconds": 2.2,
+     "ids": [
+      "e9433122652f4d61:4"
+     ],
+     "prompt_chars": 19405,
+     "cases": {
+      "e9433122652f4d61:4": {
+       "fail": [
+        "ungrounded"
+       ],
+       "answer": {
+        "short": "2nd St Bridge bollards, new business",
+        "standard": "New business: Judd Graham bollards, Soldalitas Brazos Streetscape, Hawkeye Glenn Barton Springs artwork",
+        "terms": [
+         "Brazos"
+        ],
+        "window": "agenda",
+        "source_excerpt": "All righty. No, the comments will move on to item number F, new business. Number one, discussion and action items to approve the final design by Judd Graham for the 2nd Street Bridge and Extension Art Bollard Sleeves Art in Public Places Project. Thank you. Megan Wells, Art in Public Places Administ"
+       }
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"5b1971142ce0a215:3\", \"short_title\": \"Commissioner's farewell and adjournment\", \"standard_title\": \"Commissioner steps down to run for council; meeting adjourned\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 1036,
+     "completion_tokens": 57,
+     "route_errors": [],
+     "seconds": 1.0,
+     "ids": [
+      "5b1971142ce0a215:3"
+     ],
+     "prompt_chars": 3872,
+     "cases": {
+      "5b1971142ce0a215:3": {
+       "short": "Commissioner's farewell and adjournment",
+       "standard": "Commissioner steps down to run for council; meeting adjourned"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"e3725c3d1f32d8c5:10\",\"short_title\":\"Whistleblower Program update\",\"standard_title\":\"Whistleblower Program update: Lighthouse fraud reporting service\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 3395,
+     "completion_tokens": 52,
+     "route_errors": [],
+     "seconds": 1.0,
+     "ids": [
+      "e3725c3d1f32d8c5:10"
+     ],
+     "prompt_chars": 14433,
+     "cases": {
+      "e3725c3d1f32d8c5:10": {
+       "short": "Whistleblower Program update",
+       "standard": "Whistleblower Program update: Lighthouse fraud reporting service"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"6026766fadfcf82d:5\",\"short_title\":\"Utility rate relief ordinance\",\"standard_title\":\"Pandemic utility rates: Flanagan amendment, energy charge end date\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 2651,
+     "completion_tokens": 48,
+     "route_errors": [],
+     "seconds": 1.1,
+     "ids": [
+      "6026766fadfcf82d:5"
+     ],
+     "prompt_chars": 12208,
+     "cases": {
+      "6026766fadfcf82d:5": {
+       "short": "Utility rate relief ordinance",
+       "standard": "Pandemic utility rates: Flanagan amendment, energy charge end date"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"d267eefab4c4df88:3\", \"short_title\": \"Lake Austin no-wake zones\", \"standard_title\": \"Public hearing on Lake Austin no-wake zones for safety\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 3481,
+     "completion_tokens": 62,
+     "route_errors": [],
+     "seconds": 1.8,
+     "ids": [
+      "d267eefab4c4df88:3"
+     ],
+     "prompt_chars": 14917,
+     "cases": {
+      "d267eefab4c4df88:3": {
+       "short": "Lake Austin no-wake zones",
+       "standard": "Public hearing on Lake Austin no-wake zones for safety"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"436ff2d8be76478b:1\", \"short_title\": \"Addison Airport access control study\", \"standard_title\": \"Addison Airport security study by Faith Group on incursions and access control\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 7328,
+     "completion_tokens": 70,
+     "route_errors": [],
+     "seconds": 2.2,
+     "ids": [
+      "436ff2d8be76478b:1"
+     ],
+     "prompt_chars": 32501,
+     "cases": {
+      "436ff2d8be76478b:1": {
+       "short": "Addison Airport access control study",
+       "standard": "Addison Airport access control study"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"8666f43a19bbb1fe:2\", \"short_title\": \"Austin Energy rebate approval changes\", \"standard_title\": \"Austin Energy multi-family weatherization rebate timelines and oversight\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 3482,
+     "completion_tokens": 51,
+     "route_errors": [],
+     "seconds": 1.1,
+     "ids": [
+      "8666f43a19bbb1fe:2"
+     ],
+     "prompt_chars": 16111,
+     "cases": {
+      "8666f43a19bbb1fe:2": {
+       "short": "Austin Energy rebate approval changes",
+       "standard": "Austin Energy multi-family weatherization rebate timelines and oversight"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"8f29e019125c71c2:9\",\"short_title\":\"Future items and adjournment\",\"standard_title\":\"Future agenda items: budget committee schedule, sustainability alternate; adjourned at 6:49\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 959,
+     "completion_tokens": 56,
+     "route_errors": [],
+     "seconds": 3.0,
+     "ids": [
+      "8f29e019125c71c2:9"
+     ],
+     "prompt_chars": 3450,
+     "cases": {
+      "8f29e019125c71c2:9": {
+       "fail": [
+        "ungrounded"
+       ],
+       "answer": {
+        "short": "Future items and adjournment",
+        "standard": "Future agenda items: budget committee schedule, sustainability alternate; adjourned at 6:49",
+        "terms": [
+         "49",
+         "6"
+        ],
+        "window": "agenda",
+        "source_excerpt": "Commissioner, have you got any future items you want to put on the agenda? I have a quick question. I wasn't sure if I'll ask you or Commissioner Fishbeck. For the budget committee that I'm part of, is that still meeting? The meetings are still going on? Yes, based on the last meeting, the whole com"
+       }
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"651b88b78629f8ba:6\", \"short_title\": \"Land Development Code second reading\", \"standard_title\": \"LDC second reading draft: missing middle mapping and housing bonus work session\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 13488,
+     "completion_tokens": 116,
+     "route_errors": [],
+     "seconds": 2.1,
+     "ids": [
+      "651b88b78629f8ba:6"
+     ],
+     "prompt_chars": 62104,
+     "cases": {
+      "651b88b78629f8ba:6": {
+       "short": "Land Development Code second reading",
+       "standard": "Land Development Code second reading"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"651b88b78629f8ba:4\",\"short_title\":\"2020 homeless PIT count briefing\",\"standard_title\":\"ECHO briefing on 2020 homeless PIT count, city updates\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 9537,
+     "completion_tokens": 260,
+     "route_errors": [],
+     "seconds": 4.4,
+     "ids": [
+      "651b88b78629f8ba:4"
+     ],
+     "prompt_chars": 40407,
+     "cases": {
+      "651b88b78629f8ba:4": {
+       "short": "2020 homeless PIT count briefing",
+       "standard": "ECHO briefing on 2020 homeless PIT count, city updates"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"9cf9e167eb1a5532:8\", \"short_title\": \"City manager staffing update\", \"standard_title\": \"Staffing update: assistant director hire, Lisa Piles interim role\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 2515,
+     "completion_tokens": 143,
+     "route_errors": [],
+     "seconds": 5.0,
+     "ids": [
+      "9cf9e167eb1a5532:8"
+     ],
+     "prompt_chars": 10690,
+     "cases": {
+      "9cf9e167eb1a5532:8": {
+       "short": "City manager staffing update",
+       "standard": "Staffing update: assistant director hire, Lisa Piles interim role"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"e6f11882a5a2c7b8:2\", \"short_title\": \"Cemetery grave ornamentation rules\", \"standard_title\": \"Resolutions 41 & 42: pause enforcement of grave ornamentation rules in city cemeteries\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 6897,
+     "completion_tokens": 77,
+     "route_errors": [],
+     "seconds": 1.2,
+     "ids": [
+      "e6f11882a5a2c7b8:2"
+     ],
+     "prompt_chars": 31894,
+     "cases": {
+      "e6f11882a5a2c7b8:2": {
+       "short": "Cemetery grave ornamentation rules",
+       "standard": "Cemetery grave ornamentation rules"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"f9fd072c36f36069:2\", \"short_title\": \"EMS budget forecast\", \"standard_title\": \"EMS budget forecast, Travis County ambulances, wildfire update\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 12534,
+     "completion_tokens": 117,
+     "route_errors": [],
+     "seconds": 1.9,
+     "ids": [
+      "f9fd072c36f36069:2"
+     ],
+     "prompt_chars": 56844,
+     "cases": {
+      "f9fd072c36f36069:2": {
+       "short": "EMS budget forecast",
+       "standard": "EMS budget forecast, Travis County ambulances, wildfire update"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"f4446cb8083f238d:19\",\"short_title\":\"Gem Miller Rd liquor store SUP renewal\",\"standard_title\":\"SUP 2215 renewal for alcohol sales at N Gem Miller Rd and E R L Thornton Fwy\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 1004,
+     "completion_tokens": 60,
+     "route_errors": [],
+     "seconds": 1.1,
+     "ids": [
+      "f4446cb8083f238d:19"
+     ],
+     "prompt_chars": 4052,
+     "cases": {
+      "f4446cb8083f238d:19": {
+       "fail": [
+        "ungrounded"
+       ],
+       "answer": {
+        "short": "Gem Miller Rd liquor store SUP renewal",
+        "standard": "SUP 2215 renewal for alcohol sales at N Gem Miller Rd and E R L Thornton Fwy",
+        "terms": [
+         "2215"
+        ],
+        "window": "agenda",
+        "source_excerpt": "next item agenda item 49 is a public hearing and an ordinance granting the renewal of specific use permit number two two one five for the sale of alcoholic beverages in conjunction with a general merchandise or a food store 3 500 square feet or less on property on the on the southwest corner of nort"
+       }
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"8770ab4fd48f4a56:4\", \"short_title\": \"Project review guidelines update\", \"standard_title\": \"Revamping project review guidelines and applicant expectations\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 4573,
+     "completion_tokens": 49,
+     "route_errors": [],
+     "seconds": 1.2,
+     "ids": [
+      "8770ab4fd48f4a56:4"
+     ],
+     "prompt_chars": 20430,
+     "cases": {
+      "8770ab4fd48f4a56:4": {
+       "short": "Project review guidelines update",
+       "standard": "Revamping project review guidelines and applicant expectations"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"8179fbff4ea8d591:11\",\"short_title\":\"Ethics Advisory Commission complaint amendments\",\"standard_title\":\"Ethics Advisory Commission proposals on frivolous complaints and EAC role\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 9619,
+     "completion_tokens": 65,
+     "route_errors": [],
+     "seconds": 1.3,
+     "ids": [
+      "8179fbff4ea8d591:11"
+     ],
+     "prompt_chars": 42633,
+     "cases": {
+      "8179fbff4ea8d591:11": {
+       "fail": [
+        "short_overlong"
+       ],
+       "answer": {
+        "short": "Ethics Advisory Commission complaint amendments",
+        "standard": "Ethics Advisory Commission proposals on frivolous complaints and EAC role",
+        "terms": [],
+        "window": "agenda",
+        "source_excerpt": "And let me give a little background on that. This, um, first of all, uh, I'd like to introduce Mr. Randy Skinner. Randy is our chair of the ethics commission has been this in for a few years, right? Mr. Skinner. So thank you for, uh, your, um, effort there. Uh, we also have, uh, in the room, uh, two"
+       }
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"0585e221f8ba4c54:7\",\"short_title\":\"Short-term rental ordinance amendments\",\"standard_title\":\"STR ordinance: Kassar occupancy limit amendment and public hearing waiver debate\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 5189,
+     "completion_tokens": 57,
+     "route_errors": [],
+     "seconds": 1.2,
+     "ids": [
+      "0585e221f8ba4c54:7"
+     ],
+     "prompt_chars": 21874,
+     "cases": {
+      "0585e221f8ba4c54:7": {
+       "short": "Short-term rental ordinance amendments",
+       "standard": "Short-term rental ordinance amendments"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"821dd7626e8dbbf2:20\",\"short_title\":\"Abrams & Skillman CR district\",\"standard_title\":\"Public hearing: CR retail district on Abrams Road, remanded to CPC\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 1030,
+     "completion_tokens": 52,
+     "route_errors": [],
+     "seconds": 1.0,
+     "ids": [
+      "821dd7626e8dbbf2:20"
+     ],
+     "prompt_chars": 3833,
+     "cases": {
+      "821dd7626e8dbbf2:20": {
+       "short": "Abrams & Skillman CR district",
+       "standard": "Public hearing: CR retail district on Abrams Road, remanded to CPC"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"6d11d338cdf18ca0:3\", \"short_title\": \"June 1 minutes and appointments\", \"standard_title\": \"Approval of June 1, 2022 minutes and board appointments\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 724,
+     "completion_tokens": 60,
+     "route_errors": [],
+     "seconds": 1.0,
+     "ids": [
+      "6d11d338cdf18ca0:3"
+     ],
+     "prompt_chars": 2493,
+     "cases": {
+      "6d11d338cdf18ca0:3": {
+       "short": "June 1 minutes and appointments",
+       "standard": "Approval of June 1, 2022 minutes and board appointments"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"a3c0e0a3ecb90bb6:0\", \"short_title\": \"Call to Order and Minutes\", \"standard_title\": \"Austin Music Commission Call to Order and Minutes Approval\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 844,
+     "completion_tokens": 53,
+     "route_errors": [],
+     "seconds": 1.1,
+     "ids": [
+      "a3c0e0a3ecb90bb6:0"
+     ],
+     "prompt_chars": 2954,
+     "cases": {
+      "a3c0e0a3ecb90bb6:0": {
+       "short": "Call to Order and Minutes",
+       "standard": "Austin Music Commission Call to Order and Minutes Approval"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"e4b3abb8733adff7:2\",\"short_title\":\"Chair report and 6th Street\",\"standard_title\":\"Chair report: GoFundMe for George Reiff, annual review, 6th Street task force idea\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 1112,
+     "completion_tokens": 59,
+     "route_errors": [],
+     "seconds": 1.0,
+     "ids": [
+      "e4b3abb8733adff7:2"
+     ],
+     "prompt_chars": 4300,
+     "cases": {
+      "e4b3abb8733adff7:2": {
+       "fail": [
+        "ungrounded"
+       ],
+       "answer": {
+        "short": "Chair report and 6th Street",
+        "standard": "Chair report: GoFundMe for George Reiff, annual review, 6th Street task force idea",
+        "terms": [
+         "Reiff"
+        ],
+        "window": "agenda",
+        "source_excerpt": "Next, we'll move on to the chair report. And following up on what Jennifer just brought up, at this point, I'd like, on behalf of the Music Commission and the AMP Board and the music community, I'd like to call for a moment of silence before we continue for those affected by Sunday morning's events "
+       }
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"b12be5bde156932a:3\", \"short_title\": \"Community engagement task force appointments\", \"standard_title\": \"Council announcements: task force appointments, Austin Energy and mobility committees\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 2297,
+     "completion_tokens": 53,
+     "route_errors": [],
+     "seconds": 1.0,
+     "ids": [
+      "b12be5bde156932a:3"
+     ],
+     "prompt_chars": 9975,
+     "cases": {
+      "b12be5bde156932a:3": {
+       "short": "Community engagement task force appointments",
+       "standard": "Community engagement task force appointments"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"5bf8063e61369364:5\",\"short_title\":\"Occupy Austin update\",\"standard_title\":\"Occupy Austin update: 118 arrests, ~$700,000 in overtime\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 1517,
+     "completion_tokens": 51,
+     "route_errors": [],
+     "seconds": 1.0,
+     "ids": [
+      "5bf8063e61369364:5"
+     ],
+     "prompt_chars": 6481,
+     "cases": {
+      "5bf8063e61369364:5": {
+       "short": "Occupy Austin update",
+       "standard": "Occupy Austin update: 118 arrests, ~$700,000 in overtime"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"5bf8063e61369364:3\", \"short_title\": \"Councilman Spelman on police work\", \"standard_title\": \"Councilman Spelman presents on police effectiveness and crime prevention\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 12755,
+     "completion_tokens": 98,
+     "route_errors": [],
+     "seconds": 4.3,
+     "ids": [
+      "5bf8063e61369364:3"
+     ],
+     "prompt_chars": 58772,
+     "cases": {
+      "5bf8063e61369364:3": {
+       "short": "Councilman Spelman on police work",
+       "standard": "Councilman Spelman presents on police effectiveness and crime prevention"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"dda4caf76880a10d:7\",\"short_title\":\"Agenda planning and adjournment\",\"standard_title\":\"Agenda items carried over; officer elections in April, no March meeting\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 928,
+     "completion_tokens": 50,
+     "route_errors": [],
+     "seconds": 1.2,
+     "ids": [
+      "dda4caf76880a10d:7"
+     ],
+     "prompt_chars": 3334,
+     "cases": {
+      "dda4caf76880a10d:7": {
+       "short": "Agenda planning and adjournment",
+       "standard": "Agenda items carried over; officer elections in April, no March meeting"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"7685ae3b51ed4c37:3\",\"short_title\":\"2014 meeting dates\",\"standard_title\":\"2014 commission meeting dates; September 1 conflict, January proposed canceled\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 1165,
+     "completion_tokens": 49,
+     "route_errors": [],
+     "seconds": 0.9,
+     "ids": [
+      "7685ae3b51ed4c37:3"
+     ],
+     "prompt_chars": 4439,
+     "cases": {
+      "7685ae3b51ed4c37:3": {
+       "short": "2014 meeting dates",
+       "standard": "2014 meeting dates"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"e6c7774b891d1428:3\",\"short_title\":\"Cat declawing stakeholder update\",\"standard_title\":\"Declawing of cats: stakeholders group awaiting TVMA contact\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 812,
+     "completion_tokens": 51,
+     "route_errors": [],
+     "seconds": 0.9,
+     "ids": [
+      "e6c7774b891d1428:3"
+     ],
+     "prompt_chars": 2879,
+     "cases": {
+      "e6c7774b891d1428:3": {
+       "short": "Cat declawing stakeholder update",
+       "standard": "Declawing of cats: stakeholders group awaiting TVMA contact"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"55886d75f1f3aba6:22\", \"short_title\": \"Austin Energy rate increase speakers\", \"standard_title\": \"Public comment on Austin Energy rate increase, items 2 & 46\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 6301,
+     "completion_tokens": 70,
+     "route_errors": [],
+     "seconds": 1.2,
+     "ids": [
+      "55886d75f1f3aba6:22"
+     ],
+     "prompt_chars": 30512,
+     "cases": {
+      "55886d75f1f3aba6:22": {
+       "short": "Austin Energy rate increase speakers",
+       "standard": "Public comment on Austin Energy rate increase, items 2 & 46"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"a18a8a2b5a680119:5\", \"short_title\": \"Future agenda items\", \"standard_title\": \"Future agenda items and no public hearings\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 731,
+     "completion_tokens": 48,
+     "route_errors": [],
+     "seconds": 0.9,
+     "ids": [
+      "a18a8a2b5a680119:5"
+     ],
+     "prompt_chars": 2487,
+     "cases": {
+      "a18a8a2b5a680119:5": {
+       "short": "Future agenda items",
+       "standard": "Future agenda items and no public hearings"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"45d69f94cc2eb043:1\", \"short_title\": \"Watershed Protection FY23 forecast\", \"standard_title\": \"Watershed Protection FY 2023-2027 budget forecast and capital improvement plan\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 13264,
+     "completion_tokens": 63,
+     "route_errors": [],
+     "seconds": 1.2,
+     "ids": [
+      "45d69f94cc2eb043:1"
+     ],
+     "prompt_chars": 62610,
+     "cases": {
+      "45d69f94cc2eb043:1": {
+       "short": "Watershed Protection FY23 forecast",
+       "standard": "Watershed Protection FY23 forecast"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"9fc2a35b5de6e2d8:2\",\"short_title\":\"Unopposed candidates for May 11 election\",\"standard_title\":\"Ordinance declaring unopposed candidates for May 11, 2013 election\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 932,
+     "completion_tokens": 58,
+     "route_errors": [],
+     "seconds": 32.5,
+     "ids": [
+      "9fc2a35b5de6e2d8:2"
+     ],
+     "prompt_chars": 3416,
+     "cases": {
+      "9fc2a35b5de6e2d8:2": {
+       "short": "Unopposed candidates for May 11 election",
+       "standard": "Ordinance declaring unopposed candidates for May 11, 2013 election"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"d5294393ec65b4c2:11\", \"short_title\": \"LCRA lab testing agreement\", \"standard_title\": \"LCRA lab testing funding increase, up to $1 million total\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 1559,
+     "completion_tokens": 56,
+     "route_errors": [],
+     "seconds": 9.4,
+     "ids": [
+      "d5294393ec65b4c2:11"
+     ],
+     "prompt_chars": 6463,
+     "cases": {
+      "d5294393ec65b4c2:11": {
+       "short": "LCRA lab testing agreement",
+       "standard": "LCRA lab testing funding increase, up to $1 million total"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"7ad21387e33907b9:6\",\"short_title\":\"612 East 6th Street blade sign\",\"standard_title\":\"612 East 6th Street blade sign permit request for walk-in traffic\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 1035,
+     "completion_tokens": 54,
+     "route_errors": [],
+     "seconds": 1.0,
+     "ids": [
+      "7ad21387e33907b9:6"
+     ],
+     "prompt_chars": 3864,
+     "cases": {
+      "7ad21387e33907b9:6": {
+       "short": "612 East 6th Street blade sign",
+       "standard": "612 East 6th Street blade sign permit request for walk-in traffic"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"9cabf11f0dab1ad5:4\",\"short_title\":\"Skip Robbins to Planning and Zoning\",\"standard_title\":\"Skip Robbins nominated to Planning and Zoning Commission, replacing Ralph Doherty\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 1262,
+     "completion_tokens": 53,
+     "route_errors": [],
+     "seconds": 1.1,
+     "ids": [
+      "9cabf11f0dab1ad5:4"
+     ],
+     "prompt_chars": 4914,
+     "cases": {
+      "9cabf11f0dab1ad5:4": {
+       "short": "Skip Robbins to Planning and Zoning",
+       "standard": "Skip Robbins to Planning and Zoning"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"6ff2ccde6f8667b2:2\", \"short_title\": \"Staff Briefings\", \"standard_title\": \"Staff Briefings from Animal Services\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 649,
+     "completion_tokens": 47,
+     "route_errors": [],
+     "seconds": 0.9,
+     "ids": [
+      "6ff2ccde6f8667b2:2"
+     ],
+     "prompt_chars": 2178,
+     "cases": {
+      "6ff2ccde6f8667b2:2": {
+       "short": "Staff Briefings",
+       "standard": "Staff Briefings from Animal Services"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"f9788df649f2dc12:0\", \"short_title\": \"March 5th meeting minutes\", \"standard_title\": \"Austin Music Commission approves March 5th meeting minutes\"}]}",
+     "route_id": "orcarouter_zai_glm_5_3_flash_free",
+     "upstream_model": "z-ai/glm-5.3-flash-free",
+     "prompt_tokens": 818,
+     "completion_tokens": 52,
+     "route_errors": [],
+     "seconds": 0.9,
+     "ids": [
+      "f9788df649f2dc12:0"
+     ],
+     "prompt_chars": 2887,
+     "cases": {
+      "f9788df649f2dc12:0": {
+       "fail": [
+        "invented_outcome"
+       ],
+       "answer": {
+        "short": "March 5th meeting minutes",
+        "standard": "Austin Music Commission approves March 5th meeting minutes",
+        "terms": [],
+        "window": "agenda",
+        "source_excerpt": "This is the Austin Music Commission, and I'll first, on behalf of Commissioner and Chair, Brad Spies, apologize for his absence. As you know, he works for this festival that takes place during the spring festival season that we just had, and I'm sure he's one of those people that is badly in need of"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "route": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "calls": [
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"52528f3a942dcd33:5\", \"short_title\": \"PSW Bolden Creek right-of-way vacations\", \"standard_title\": \"PSW Bolden Creek right-of-way vacations of .48 acres\"}]}",
+     "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+     "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     "prompt_tokens": 12792,
+     "completion_tokens": 7886,
+     "route_errors": [],
+     "seconds": 92.7,
+     "ids": [
+      "52528f3a942dcd33:5"
+     ],
+     "prompt_chars": 58006,
+     "cases": {
+      "52528f3a942dcd33:5": {
+       "short": "PSW Bolden Creek right-of-way vacations",
+       "standard": "PSW Bolden Creek right-of-way vacations of .48 acres"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"e9433122652f4d61:4\", \"short_title\": \"2nd Street, Braza, Barton Springs art\", \"standard_title\": \"2nd Street, Braza Street, Barton Springs art and funding\"}]}",
+     "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+     "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     "prompt_tokens": 4274,
+     "completion_tokens": 6813,
+     "route_errors": [],
+     "seconds": 84.4,
+     "ids": [
+      "e9433122652f4d61:4"
+     ],
+     "prompt_chars": 19405,
+     "cases": {
+      "e9433122652f4d61:4": {
+       "short": "2nd Street, Braza, Barton Springs art",
+       "standard": "2nd Street, Braza Street, Barton Springs art and funding"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"8f29e019125c71c2:9\", \"short_title\": \"Budget Committee and Sustainability\", \"standard_title\": \"Budget Committee Schedule and Sustainability Alternate\"}]}",
+     "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+     "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     "prompt_tokens": 860,
+     "completion_tokens": 2989,
+     "route_errors": [],
+     "seconds": 38.8,
+     "ids": [
+      "8f29e019125c71c2:9"
+     ],
+     "prompt_chars": 3450,
+     "cases": {
+      "8f29e019125c71c2:9": {
+       "short": "Budget Committee and Sustainability",
+       "standard": "Budget Committee Schedule and Sustainability Alternate"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"f4446cb8083f238d:19\", \"short_title\": \"Gem Miller alcohol permit renewal\", \"standard_title\": \"Specific use permit 2215 renewal for alcohol sales at Gem Miller\"}]}",
+     "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+     "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     "prompt_tokens": 929,
+     "completion_tokens": 3352,
+     "route_errors": [],
+     "seconds": 44.2,
+     "ids": [
+      "f4446cb8083f238d:19"
+     ],
+     "prompt_chars": 4052,
+     "cases": {
+      "f4446cb8083f238d:19": {
+       "fail": [
+        "ungrounded"
+       ],
+       "answer": {
+        "short": "Gem Miller alcohol permit renewal",
+        "standard": "Specific use permit 2215 renewal for alcohol sales at Gem Miller",
+        "terms": [
+         "2215"
+        ],
+        "window": "agenda",
+        "source_excerpt": "next item agenda item 49 is a public hearing and an ordinance granting the renewal of specific use permit number two two one five for the sale of alcoholic beverages in conjunction with a general merchandise or a food store 3 500 square feet or less on property on the on the southwest corner of nort"
+       }
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"8179fbff4ea8d591:11\", \"short_title\": \"Ethics commission code amendments\", \"standard_title\": \"Ethics code changes on frivolous complaints\"}]}",
+     "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+     "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     "prompt_tokens": 9657,
+     "completion_tokens": 2412,
+     "route_errors": [],
+     "seconds": 31.7,
+     "ids": [
+      "8179fbff4ea8d591:11"
+     ],
+     "prompt_chars": 42633,
+     "cases": {
+      "8179fbff4ea8d591:11": {
+       "short": "Ethics commission code amendments",
+       "standard": "Ethics code changes on frivolous complaints"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"e4b3abb8733adff7:2\", \"short_title\": \"George Reif and 6th Street\", \"standard_title\": \"George Reif GoFundMe campaign and 6th Street task force\"}]}",
+     "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+     "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     "prompt_tokens": 1013,
+     "completion_tokens": 3242,
+     "route_errors": [],
+     "seconds": 51.3,
+     "ids": [
+      "e4b3abb8733adff7:2"
+     ],
+     "prompt_chars": 4300,
+     "cases": {
+      "e4b3abb8733adff7:2": {
+       "short": "George Reif and 6th Street",
+       "standard": "George Reif GoFundMe campaign and 6th Street task force"
+      }
+     }
+    },
+    {
+     "answered": true,
+     "content": "{\"chapters\": [{\"id\": \"f9788df649f2dc12:0\", \"short_title\": \"March 5th meeting minutes\", \"standard_title\": \"March 5th meeting minutes review\"}]}",
+     "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+     "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     "prompt_tokens": 717,
+     "completion_tokens": 1066,
+     "route_errors": [],
+     "seconds": 18.7,
+     "ids": [
+      "f9788df649f2dc12:0"
+     ],
+     "prompt_chars": 2887,
+     "cases": {
+      "f9788df649f2dc12:0": {
+       "short": "March 5th meeting minutes",
+       "standard": "March 5th meeting minutes review"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "model": "minimaxai/minimax-m3.1-flash",
+   "route": null,
+   "calls": [
+    {
+     "answered": true,
+     "content": "{\"chapters\":[{\"id\":\"f4446cb8083f238d:19\",\"short_title\":\"Racetrack Corporation alcohol permit renewal\",\"standard_title\":\"Specific Use Permit 2215 renewal for alcohol sales at 3500 or fewer square feet\"}]}",
+     "route_id": "nvidia_minimaxai_minimax_m3_1_flash",
+     "upstream_model": "minimaxai/minimax-m3.1-flash",
+     "prompt_tokens": 1025,
+     "completion_tokens": 54,
+     "route_errors": [],
+     "seconds": 108.1,
+     "ids": [
+      "f4446cb8083f238d:19"
+     ],
+     "prompt_chars": 4052,
+     "cases": {
+      "f4446cb8083f238d:19": {
+       "fail": [
+        "ungrounded"
+       ],
+       "answer": {
+        "short": "Racetrack Corporation alcohol permit renewal",
+        "standard": "Specific Use Permit 2215 renewal for alcohol sales at 3500 or fewer square feet",
+        "terms": [
+         "2215",
+         "3500"
+        ],
+        "window": "agenda",
+        "source_excerpt": "next item agenda item 49 is a public hearing and an ordinance granting the renewal of specific use permit number two two one five for the sale of alcoholic beverages in conjunction with a general merchandise or a food store 3 500 square feet or less on property on the on the southwest corner of nort"
+       }
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

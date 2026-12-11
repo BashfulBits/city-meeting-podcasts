@@ -657,7 +657,11 @@ def reuse_candidates(results_path: Path, model_label: str) -> dict[str, dict]:
 
 
 def _call(
-    backend: Any, messages: list[dict], max_tokens: int, contract: str = TITLE_CONTRACT
+    backend: Any,
+    messages: list[dict],
+    max_tokens: int,
+    contract: str = TITLE_CONTRACT,
+    route_max: bool = False,
 ) -> dict:
     """One direct call. Provider/transport errors are retried, then recorded as route failures;
     an unparseable answer is the model's output (recorded, scored as invalid)."""
@@ -680,6 +684,9 @@ def _call(
             "messages": messages,
             "structured_output": contract,
             "max_tokens": max_tokens,
+            # What the lane sends (``max_tokens_mode: route_max``): the route's whole output
+            # limit, so a model that reasons first is not cut off before its answer.
+            **({"max_tokens_mode": "route_max"} if route_max else {}),
             "timeout": 300.0,
         },
     )
@@ -768,6 +775,7 @@ def run_variant(
     tag: str = "",
     prompt_version: str = PROMPT_VERSION,
     bundle_chapters: int = 0,
+    route_max: bool = False,
 ) -> dict:
     """Variants b/c/d/e for one model over one split (dev until the design is fixed).
 
@@ -874,9 +882,9 @@ def run_variant(
         # Never ask for more output than the direct route can return (Step 5: 4,080); a budget
         # over the limit is refused locally and would be miscounted as a route failure.
         budget = min(budget, output_cap)
-        call = _call(
-            backend, messages, budget, WINDOW_CONTRACT if variant == "w" else TITLE_CONTRACT
-        )
+        contract = WINDOW_CONTRACT if variant == "w" else TITLE_CONTRACT
+        extra = {"route_max": True} if route_max else {}
+        call = _call(backend, messages, budget, contract, **extra)
         call["ids"] = [r["id"] for r in unit]
         call["prompt_chars"] = sum(len(m["content"]) for m in messages)
         return call
@@ -1954,6 +1962,9 @@ def main(argv: list[str] | None = None) -> int:
     ru.add_argument("--split", choices=("dev", "test"), default="dev")
     ru.add_argument("--workers", type=int, default=2)
     ru.add_argument("--limit", type=int, default=None, help="first N calls only (smoke test)")
+    ru.add_argument(
+        "--route-max", action="store_true", help="send the route's output limit, as the lane does"
+    )
     ru.add_argument("--route", default=None, help="route_id to call instead of the primary route")
     ru.add_argument(
         "--request-param",
@@ -2076,6 +2087,7 @@ def main(argv: list[str] | None = None) -> int:
                 tag=args.tag,
                 prompt_version=prompt,
                 bundle_chapters=args.bundle_chapters,
+                route_max=args.route_max,
             )
             stem = args.tag + run_stem(
                 args.variant, model, args.split, prompt, args.bundle_chapters

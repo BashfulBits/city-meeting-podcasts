@@ -2259,8 +2259,85 @@ Center briefing, minutes approval, PUC docket 49125).
 - **Off.** No transcript is read and nothing reopens; a pending transcript job is cancelled and
   dropped (like a job for a model that left the chain), so the meeting settles.
 
-**Before enabling:** the item 5 eval (about 30–50 chapters with transcripts from the 2,460-chapter
+**Before enabling** (done 2026-12-10, §14.32): the item 5 eval (about 30–50 chapters with transcripts from the 2,460-chapter
 pool: grounding against ASR errors, title quality, calls and tokens per chapter), recorded here.
 Enabling is its own config change; turning it on reopens the eligible finished meetings once.
 
+### 14.31 The agenda span: up to the next claimed item, multi-item chapters whole (2026-12-10)
+
+**Question (maintainer).** A chapter covers everything until the next chapter starts, so should
+its window run from its item line to the next chapter's item line?
+
+**Measured: not literally.** Over finished episodes, of about 29,900 located chapters followed by
+another, 3,500 (12%) have a next chapter that sits *earlier* in the agenda and 927 share a line:
+meetings take items out of order. Of 22,387 in-order spans, 62% contain other agenda items and
+1,833 contain 20 or more (skipped, consent or later items), which would invite the composite
+titles the pilot showed.
+
+**Changed (maintainer-approved).**
+- A window stops at the next agenda line **any** chapter of the meeting points at, in agenda
+  order, not meeting order.
+- The 12-line and 1,500-character limits are gone. The item still ends at a blank line or its next
+  sibling marker. `ITEM_MAX_CHARS` is 12,000, a safety bound only (3 of 7,496 production windows
+  reach 11,000).
+- A multi-item chapter ("Items 55 - 60", "Items 3, 5 & 8") gets one part per named item, joined
+  with "[...]"; `start`/`end` are the outer bounds and `parts` lists the spans.
+
+`LOCATOR_VERSION` stays "2": no accepted or failed chapter is reopened (see the production result
+below). New and pending jobs use the new windows.
+
+**Eval (frozen set, 223 chapters; 11 windows changed, no gold anchor lost, one more covered).**
+App-title rubric, GLM then Nemotron, window-v1:
+
+| Split | Windows | App mean | Full marks | Wrong item |
+|---|---|---|---|---|
+| dev (148) | old | 4.750 | 0.811 | 0 |
+| dev (148) | new | 4.764 | 0.824 | 0 |
+| test (75) | old | 4.680 | 0.733 | 1 |
+| test (75) | new | 4.693 | 0.747 | 1 |
+
+The differences are within run-to-run noise: of the chapters whose window did not change, 40%
+still got a different GLM title. Runs: `span-*` in `evals/chapter-titles/results/` (GLM dev on
+the NVIDIA route, test on OrcaRouter; Nemotron on NVIDIA with the lane's output limit).
+
+**Production sample.** 40 chapters whose window grew by more than 30%, titled by GLM from the old
+and the new window: real titles 31 → 30, position-only 3 → 3, rejected 6 → 7. The gain is
+completeness, not acceptance: multi-item titles now cover their later items ("Berkman Terraces and
+Nuckols Crossing", where the old window held only the first). On all 12,761 chapters of §14.28 the
+count with a useful window is flat (position-only 4,724 → 4,704, fallbacks 1,282 → 1,281): this
+change does not move the fallback share.
+
+**Harness finding.** The eval capped output at 400 tokens per chapter; Nemotron now reasons
+through that and returns nothing (`finish_reason: length`, 210 of 223 unparseable). The lane
+sends the route's whole output limit (`max_tokens_mode: route_max`), so production is not
+affected. `--route-max` makes the harness do the same.
+
+### 14.32 Transcript-window eval (§14.30 item 5, 2026-12-10)
+
+`scripts/eval_chapter_title_transcript.py` runs the built tier's own excerpt, prompt, job packing
+and validators. `evals/chapter-titles/transcript-set.json`: 42 chapters sampled (seed 3036) from
+1,690 production chapters that are fallbacks or position-only, have no useful agenda window and
+have a transcript: 22 no-line, 12 thin-window, 8 short-agenda. Excerpts are read from storage
+(`freeze --refill`), 94 to 59,995 characters, median 7,864.
+
+| Stage (lane order) | Asked | Accepted | Tokens | Rejections |
+|---|---|---|---|---|
+| GLM 5.3 flash (OrcaRouter, `low`) | 42 | 35 | 170,252 | 5 ungrounded, 1 overlong, 1 invented outcome |
+| Nemotron 3.5 super (NVIDIA) | 7 | 6 | 58,002 | 1 ungrounded |
+| MiniMax M3.1 flash | 1 | 0 | 1,079 | 1 ungrounded |
+| **Chain** | **42** | **41 (98%)** | | |
+
+By cause: no-line 22/22, short-agenda 8/8, thin-window 11/12. About 5,500 tokens per chapter
+(one call per chapter in this sample, which spreads meetings; the lane packs a meeting's chapters
+up to 60,000 transcript characters).
+
+**Quality.** Acceptance is mechanical (names and numbers must appear in the transcript). The agent
+read 14 accepted GLM titles against their excerpts: all on the subject discussed, two general
+("Land Development Code second reading", "Project review guidelines update"). This is an agent's
+read, not a blind human ranking. Examples: "FY 2019-2020 salary schedules" (was "Item 10"),
+"Lake Austin no-wake zones" ("Item 12"), "612 East 6th Street blade sign" ("Item 3 C8").
+
+**Result.** The tier is ready to enable (`provider_chapter_titles_transcript_fallback_enabled`,
+still false). It only reaches chapters whose episode has a transcript: 2,460 of the 6,923 without
+a useful agenda window on 2026-12-05.
 

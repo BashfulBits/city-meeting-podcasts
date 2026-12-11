@@ -1,0 +1,447 @@
+{
+ "variant": "w",
+ "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
+ "split": "dev",
+ "prompt_version": "window-v1",
+ "run_at": "2026-12-10T06:38:14+00:00",
+ "route_override": {
+  "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+  "request_params": {}
+ },
+ "calls": [
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"1c15d85a1dc9184d:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"1c15d85a1dc9184d:1\", \"short_title\": \"Outdoor burning in Travis County\", \"standard_title\": \"Outdoor burning in unincorporated Travis County\"}, {\"id\": \"1c15d85a1dc9184d:2\", \"short_title\": \"County disaster response\", \"standard_title\": \"County response to natural disaster or other emergencies\"}, {\"id\": \"1c15d85a1dc9184d:3\", \"short_title\": \"County Treasurer claims payment\", \"standard_title\": \"County Treasurer payment of claims\"}, {\"id\": \"1c15d85a1dc9184d:4\", \"short_title\": \"Precinct 1 office move\", \"standard_title\": \"Precinct 1 Commissioner moves from Suite 2.200 to Suite 1510\"}, {\"id\": \"1c15d85a1dc9184d:8\", \"short_title\": \"Longevity Pay changes for FY 2027\", \"standard_title\": \"Longevity Pay changes for Fiscal Year 2027\"}, {\"id\": \"1c15d85a1dc9184d:9\", \"short_title\": \"Travis County Foreign Trade Zone Policy\", \"standard_title\": \"Travis County Foreign Trade Zone Policy and Guidelines\"}, {\"id\": \"1c15d85a1dc9184d:10\", \"short_title\": \"County Executive Recruitment\", \"standard_title\": \"County Executive Recruitment in executive session\"}, {\"id\": \"1c15d85a1dc9184d:11\", \"short_title\": \"Commissioner Margaret Gómez proclamation\", \"standard_title\": \"Commissioner Margaret Gómez proclamation honoring service\"}, {\"id\": \"1c15d85a1dc9184d:12\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 2114,
+   "completion_tokens": 10581,
+   "route_errors": [],
+   "seconds": 99.9,
+   "ids": [
+    "1c15d85a1dc9184d:0",
+    "1c15d85a1dc9184d:1",
+    "1c15d85a1dc9184d:2",
+    "1c15d85a1dc9184d:3",
+    "1c15d85a1dc9184d:4",
+    "1c15d85a1dc9184d:8",
+    "1c15d85a1dc9184d:9",
+    "1c15d85a1dc9184d:10",
+    "1c15d85a1dc9184d:11",
+    "1c15d85a1dc9184d:12"
+   ],
+   "prompt_chars": 8581
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"0132e9a42f50488d:1\", \"short_title\": \"Public Communication\", \"standard_title\": \"Public Communication\"}, {\"id\": \"0132e9a42f50488d:2\", \"short_title\": \"Outdoor burning Travis County\", \"standard_title\": \"Outdoor burning in unincorporated Travis County\"}, {\"id\": \"0132e9a42f50488d:3\", \"short_title\": \"County Announcements\", \"standard_title\": \"County Announcements\"}, {\"id\": \"0132e9a42f50488d:4\", \"short_title\": \"Payment of claims County Treasurer\", \"standard_title\": \"Payment of claims County Treasurer\"}, {\"id\": \"0132e9a42f50488d:5\", \"short_title\": \"Summer Learning Week\", \"standard_title\": \"Summer Learning Week Travis County 2026\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1045,
+   "completion_tokens": 7322,
+   "route_errors": [],
+   "seconds": 151.5,
+   "ids": [
+    "0132e9a42f50488d:1",
+    "0132e9a42f50488d:2",
+    "0132e9a42f50488d:3",
+    "0132e9a42f50488d:4",
+    "0132e9a42f50488d:5"
+   ],
+   "prompt_chars": 3842
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bc168d331040c7a7:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"bc168d331040c7a7:2\", \"short_title\": \"Outdoor burning in Travis County\", \"standard_title\": \"Outdoor burning in the unincorporated areas of Travis County\"}, {\"id\": \"bc168d331040c7a7:3\", \"short_title\": \"Cathy McHorse Day\", \"standard_title\": \"Cathy McHorse Day proclamation September 24, 2026\"}, {\"id\": \"bc168d331040c7a7:4\", \"short_title\": \"Supportive Housing Initiative consents\", \"standard_title\": \"Supportive Housing Initiative lien consents for City of Austin\"}, {\"id\": \"bc168d331040c7a7:5\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1700,
+   "completion_tokens": 8082,
+   "route_errors": [],
+   "seconds": 79.2,
+   "ids": [
+    "bc168d331040c7a7:0",
+    "bc168d331040c7a7:2",
+    "bc168d331040c7a7:3",
+    "bc168d331040c7a7:4",
+    "bc168d331040c7a7:5"
+   ],
+   "prompt_chars": 6498
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"1e33fee06ae9d526:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"1e33fee06ae9d526:1\", \"short_title\": \"Arlington FY 2009 Tax Rate\", \"standard_title\": \"First Public Hearing on Arlington FY 2009 Tax Rate\"}, {\"id\": \"1e33fee06ae9d526:2\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1011,
+   "completion_tokens": 1973,
+   "route_errors": [],
+   "seconds": 27.0,
+   "ids": [
+    "1e33fee06ae9d526:0",
+    "1e33fee06ae9d526:1",
+    "1e33fee06ae9d526:2"
+   ],
+   "prompt_chars": 3686
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a7cafa96abee9fd4:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"a7cafa96abee9fd4:1\", \"short_title\": \"City Council Vision\", \"standard_title\": \"City Council Vision\"}, {\"id\": \"a7cafa96abee9fd4:2\", \"short_title\": \"Adjourn\", \"standard_title\": \"Adjourn\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 936,
+   "completion_tokens": 1061,
+   "route_errors": [],
+   "seconds": 10.6,
+   "ids": [
+    "a7cafa96abee9fd4:0",
+    "a7cafa96abee9fd4:1",
+    "a7cafa96abee9fd4:2"
+   ],
+   "prompt_chars": 3446
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"f27a5129e538201d:0\", \"short_title\": \"Gas Lease Financial Report\", \"standard_title\": \"Gas Lease Financial Report and Policies\"}, {\"id\": \"f27a5129e538201d:1\", \"short_title\": \"Gas Well Revenues for Aviation\", \"standard_title\": \"Gas Well Revenues and Capital Improvement Projects for Aviation\"}, {\"id\": \"f27a5129e538201d:2\", \"short_title\": \"Future Agenda Items\", \"standard_title\": \"City Council Future Agenda Items and Reports\"}, {\"id\": \"f27a5129e538201d:3\", \"short_title\": \"Executive Session\", \"standard_title\": \"Executive Session\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1170,
+   "completion_tokens": 4788,
+   "route_errors": [],
+   "seconds": 54.8,
+   "ids": [
+    "f27a5129e538201d:0",
+    "f27a5129e538201d:1",
+    "f27a5129e538201d:2",
+    "f27a5129e538201d:3"
+   ],
+   "prompt_chars": 4723
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a3f4ee581555ebda:0\", \"short_title\": \"City Manager report\", \"standard_title\": \"Report of the City Manager\"}, {\"id\": \"a3f4ee581555ebda:1\", \"short_title\": \"Agenda changes\", \"standard_title\": \"Changes to the City Council Agenda\"}, {\"id\": \"a3f4ee581555ebda:2\", \"short_title\": \"Upcoming and recent events\", \"standard_title\": \"Upcoming and Recent Events\"}, {\"id\": \"a3f4ee581555ebda:3\", \"short_title\": \"Employee recognition and updates\", \"standard_title\": \"Organizational Updates and Employee Recognition(s)\"}, {\"id\": \"a3f4ee581555ebda:4\", \"short_title\": \"Informal Reports\", \"standard_title\": \"Informal reports: counseling grant, sales tax\"}, {\"id\": \"a3f4ee581555ebda:5\", \"short_title\": \"Council agenda questions\", \"standard_title\": \"Questions Concerning Current Agenda Items - City Council Members\"}, {\"id\": \"a3f4ee581555ebda:7\", \"short_title\": \"Lake Como water quality\", \"standard_title\": \"Progress Report on Water Quality at Lake Como\"}, {\"id\": \"a3f4ee581555ebda:8\", \"short_title\": \"Red Light Camera update\", \"standard_title\": \"Red Light Camera update - Transportation and Public Works\"}, {\"id\": \"a3f4ee581555ebda:9\", \"short_title\": \"Future agenda requests\", \"standard_title\": \"City Council Requests for Future Agenda Items and/or Reports\"}, {\"id\": \"a3f4ee581555ebda:10\", \"short_title\": \"Executive Session\", \"standard_title\": \"Executive Session\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1640,
+   "completion_tokens": 10431,
+   "route_errors": [],
+   "seconds": 141.4,
+   "ids": [
+    "a3f4ee581555ebda:0",
+    "a3f4ee581555ebda:1",
+    "a3f4ee581555ebda:2",
+    "a3f4ee581555ebda:3",
+    "a3f4ee581555ebda:4",
+    "a3f4ee581555ebda:5",
+    "a3f4ee581555ebda:7",
+    "a3f4ee581555ebda:8",
+    "a3f4ee581555ebda:9",
+    "a3f4ee581555ebda:10"
+   ],
+   "prompt_chars": 6408
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"fc9aeb11830c73f9:0\", \"short_title\": \"Announcements\", \"standard_title\": \"Announcements\"}, {\"id\": \"fc9aeb11830c73f9:1\", \"short_title\": \"Meeting Minutes\", \"standard_title\": \"Meeting minutes December 14 2009\"}, {\"id\": \"fc9aeb11830c73f9:2\", \"short_title\": \"2339 W Rosedale South\", \"standard_title\": \"2339 W Rosedale South Mistletoe Heights\"}, {\"id\": \"fc9aeb11830c73f9:6\", \"short_title\": \"2204 5th Avenue\", \"standard_title\": \"2204 5th Avenue Fairmount\"}, {\"id\": \"fc9aeb11830c73f9:8\", \"short_title\": \"2104 Tremont Avenue\", \"standard_title\": \"2104 Tremont Avenue Historic Hillcrest\"}, {\"id\": \"fc9aeb11830c73f9:10\", \"short_title\": \"1523 Alston Avenue\", \"standard_title\": \"1523 Alston Avenue Fairmount\"}, {\"id\": \"fc9aeb11830c73f9:12\", \"short_title\": \"1204 Buck Avenue\", \"standard_title\": \"1204 Buck Avenue Mistletoe Heights\"}, {\"id\": \"fc9aeb11830c73f9:13\", \"short_title\": \"1700 5th Avenue\", \"standard_title\": \"1700 5th Avenue Fairmount\"}, {\"id\": \"fc9aeb11830c73f9:16\", \"short_title\": \"1225 W Arlington Avenue\", \"standard_title\": \"1225 W Arlington Avenue Fairmount\"}, {\"id\": \"fc9aeb11830c73f9:17\", \"short_title\": \"Adjournment\", \"standard_title\": \"Adjournment\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 2647,
+   "completion_tokens": 4889,
+   "route_errors": [],
+   "seconds": 51.3,
+   "ids": [
+    "fc9aeb11830c73f9:0",
+    "fc9aeb11830c73f9:1",
+    "fc9aeb11830c73f9:2",
+    "fc9aeb11830c73f9:6",
+    "fc9aeb11830c73f9:8",
+    "fc9aeb11830c73f9:10",
+    "fc9aeb11830c73f9:12",
+    "fc9aeb11830c73f9:13",
+    "fc9aeb11830c73f9:16",
+    "fc9aeb11830c73f9:17"
+   ],
+   "prompt_chars": 8256
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"bb3b621d230b9812:0\", \"short_title\": \"Announcements\", \"standard_title\": \"Announcements\"}, {\"id\": \"bb3b621d230b9812:2\", \"short_title\": \"Case for Reconsideration\", \"standard_title\": \"Case for Reconsideration\"}, {\"id\": \"bb3b621d230b9812:3\", \"short_title\": \"1960 Alston Avenue\", \"standard_title\": \"1960 Alston Avenue; Zoned B / HC\"}, {\"id\": \"bb3b621d230b9812:5\", \"short_title\": \"1314 Alston Avenue\", \"standard_title\": \"1314 Alston Avenue; NS-T4 / HC\"}, {\"id\": \"bb3b621d230b9812:7\", \"short_title\": \"924 E Dashwood Street\", \"standard_title\": \"924 E Dashwood Street; Zoned B / HC\"}, {\"id\": \"bb3b621d230b9812:10\", \"short_title\": \"1615 6th Avenue\", \"standard_title\": \"1615 6th Avenue; Zoned A-5 / HC\"}, {\"id\": \"bb3b621d230b9812:12\", \"short_title\": \"1314 Alston Avenue\", \"standard_title\": \"1314 Alston Avenue; NS-T4 / HC\"}, {\"id\": \"bb3b621d230b9812:13\", \"short_title\": \"1820 Washington Avenue\", \"standard_title\": \"1820 Washington Avenue; Zoned B / HC\"}, {\"id\": \"bb3b621d230b9812:15\", \"short_title\": \"1937 Fairmount Avenue\", \"standard_title\": \"1937 Fairmount Avenue; B / HC\"}, {\"id\": \"bb3b621d230b9812:18\", \"short_title\": \"1623 Alston Avenue\", \"standard_title\": \"1623 Alston Avenue; C / HC\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 2415,
+   "completion_tokens": 7205,
+   "route_errors": [],
+   "seconds": 75.2,
+   "ids": [
+    "bb3b621d230b9812:0",
+    "bb3b621d230b9812:2",
+    "bb3b621d230b9812:3",
+    "bb3b621d230b9812:5",
+    "bb3b621d230b9812:7",
+    "bb3b621d230b9812:10",
+    "bb3b621d230b9812:12",
+    "bb3b621d230b9812:13",
+    "bb3b621d230b9812:15",
+    "bb3b621d230b9812:18"
+   ],
+   "prompt_chars": 7050
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"cde6cca8adf956cf:1\", \"short_title\": \"Announcements\", \"standard_title\": \"Announcements\"}, {\"id\": \"cde6cca8adf956cf:2\", \"short_title\": \"FY 2013 Citizen Budget Meeting\", \"standard_title\": \"FY 2013 Citizen Budget Input Meeting March 8 2012\"}, {\"id\": \"cde6cca8adf956cf:4\", \"short_title\": \"Heliport\", \"standard_title\": \"Heliport Update\"}, {\"id\": \"cde6cca8adf956cf:5\", \"short_title\": \"1st Quarter Program FY 2012\", \"standard_title\": \"1st Quarter Program Report FY 2012\"}, {\"id\": \"cde6cca8adf956cf:6\", \"short_title\": \"FY 2013 Community Based Program\", \"standard_title\": \"Fiscal Year 2013 Community Based Program Overview\"}, {\"id\": \"cde6cca8adf956cf:7\", \"short_title\": \"Northside Weed and Seed\", \"standard_title\": \"Northside Weed and Seed Staff Action Report\"}, {\"id\": \"cde6cca8adf956cf:8\", \"short_title\": \"Action Items\", \"standard_title\": \"Action Items\"}, {\"id\": \"cde6cca8adf956cf:9\", \"short_title\": \"FY 2012 Zero Tolerance Budget Adjustment\", \"standard_title\": \"FY 2012 Budget Adjustment Zero Tolerance and Patrol Programs\"}, {\"id\": \"cde6cca8adf956cf:10\", \"short_title\": \"FY 2012 Officer Recruitment Adjustment\", \"standard_title\": \"FY 2012 Budget Adjustment Officer Recruitment Program\"}, {\"id\": \"cde6cca8adf956cf:11\", \"short_title\": \"FY 2013 Community Based Waiver\", \"standard_title\": \"FY 2013 Community Based Program External Funding Waiver\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1671,
+   "completion_tokens": 9722,
+   "route_errors": [],
+   "seconds": 106.5,
+   "ids": [
+    "cde6cca8adf956cf:1",
+    "cde6cca8adf956cf:2",
+    "cde6cca8adf956cf:4",
+    "cde6cca8adf956cf:5",
+    "cde6cca8adf956cf:6",
+    "cde6cca8adf956cf:7",
+    "cde6cca8adf956cf:8",
+    "cde6cca8adf956cf:9",
+    "cde6cca8adf956cf:10",
+    "cde6cca8adf956cf:11"
+   ],
+   "prompt_chars": 6211
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"fddc80c2f5479eb8:0\", \"short_title\": \"Kathleen Hicks outgoing remarks\", \"standard_title\": \"Outgoing remarks of Council Member Kathleen Hicks\"}, {\"id\": \"fddc80c2f5479eb8:1\", \"short_title\": \"Presentation to Kathleen Hicks\", \"standard_title\": \"Presentation from City Council to Kathleen Hicks\"}, {\"id\": \"fddc80c2f5479eb8:7\", \"short_title\": \"Special presentations introductions etc\", \"standard_title\": \"Special presentations introductions etc\"}, {\"id\": \"fddc80c2f5479eb8:9\", \"short_title\": \"Announcements by council members staff\", \"standard_title\": \"Announcements by city council members and staff\"}, {\"id\": \"fddc80c2f5479eb8:12\", \"short_title\": \"Changes in membership boards commissions\", \"standard_title\": \"Changes in membership on boards and commissions\"}, {\"id\": \"fddc80c2f5479eb8:15\", \"short_title\": \"Fort Worth retirement board appointment\", \"standard_title\": \"Appointing resident to Fort Worth retirement fund board\"}, {\"id\": \"fddc80c2f5479eb8:26\", \"short_title\": \"4215 Chickasaw Avenue lumber yard\", \"standard_title\": \"4215 Chickasaw Avenue lumber yard planned development\"}, {\"id\": \"fddc80c2f5479eb8:29\", \"short_title\": \"Crown Valley Timberland Boulevard\", \"standard_title\": \"Crown Valley Aquisitions Timberland Boulevard to A-5 One-Family\"}, {\"id\": \"fddc80c2f5479eb8:47\", \"short_title\": \"Council Action\", \"standard_title\": \"Council Action\"}, {\"id\": \"fddc80c2f5479eb8:48\", \"short_title\": \"Handley Park natural gas drilling\", \"standard_title\": \"Subsurface natural gas drilling under Handley Park\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 2495,
+   "completion_tokens": 12075,
+   "route_errors": [],
+   "seconds": 128.5,
+   "ids": [
+    "fddc80c2f5479eb8:0",
+    "fddc80c2f5479eb8:1",
+    "fddc80c2f5479eb8:7",
+    "fddc80c2f5479eb8:9",
+    "fddc80c2f5479eb8:12",
+    "fddc80c2f5479eb8:15",
+    "fddc80c2f5479eb8:26",
+    "fddc80c2f5479eb8:29",
+    "fddc80c2f5479eb8:47",
+    "fddc80c2f5479eb8:48"
+   ],
+   "prompt_chars": 8419
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"997bce026fa0627f:0\", \"short_title\": \"Citizen Communication\", \"standard_title\": \"Citizen Communication on items not posted\"}, {\"id\": \"997bce026fa0627f:2\", \"short_title\": \"Election of Officers\", \"standard_title\": \"Election of Officers\"}, {\"id\": \"997bce026fa0627f:3\", \"short_title\": \"Dirty MRF Resolution\", \"standard_title\": \"Dirty MRF Resolution\"}, {\"id\": \"997bce026fa0627f:4\", \"short_title\": \"Residential Waste Disposal Resolution\", \"standard_title\": \"Residential Waste Disposal Resolution\"}, {\"id\": \"997bce026fa0627f:5\", \"short_title\": \"Toter Incorporated carts\", \"standard_title\": \"Toter Incorporated carts\"}, {\"id\": \"997bce026fa0627f:7\", \"short_title\": \"Truck purchase\", \"standard_title\": \"Truck purchase\"}, {\"id\": \"997bce026fa0627f:9\", \"short_title\": \"URO outreach contract\", \"standard_title\": \"URO outreach contract\"}, {\"id\": \"997bce026fa0627f:11\", \"short_title\": \"URO Quick Service\", \"standard_title\": \"URO Quick Service\"}, {\"id\": \"997bce026fa0627f:12\", \"short_title\": \"Single use bag rules\", \"standard_title\": \"Single use bag rules\"}, {\"id\": \"997bce026fa0627f:13\", \"short_title\": \"Staff briefings and future items\", \"standard_title\": \"Staff briefings and future agenda items\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1425,
+   "completion_tokens": 5754,
+   "route_errors": [],
+   "seconds": 63.3,
+   "ids": [
+    "997bce026fa0627f:0",
+    "997bce026fa0627f:2",
+    "997bce026fa0627f:3",
+    "997bce026fa0627f:4",
+    "997bce026fa0627f:5",
+    "997bce026fa0627f:7",
+    "997bce026fa0627f:9",
+    "997bce026fa0627f:11",
+    "997bce026fa0627f:12",
+    "997bce026fa0627f:13"
+   ],
+   "prompt_chars": 4442
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"252c2597998bb230:3\", \"short_title\": \"Items for Deferral\", \"standard_title\": \"Items for Deferral\"}, {\"id\": \"252c2597998bb230:4\", \"short_title\": \"Addendum Item 16\", \"standard_title\": \"Addendum Item 16\"}, {\"id\": \"252c2597998bb230:9\", \"short_title\": \"DLA Piper pension advice\", \"standard_title\": \"DLA Piper expert advice Dallas police fire pension\"}, {\"id\": \"252c2597998bb230:20\", \"short_title\": \"Kimley-Horn traffic signal design\", \"standard_title\": \"Kimley-Horn design 18 traffic signals\"}, {\"id\": \"252c2597998bb230:22\", \"short_title\": \"Zoning Consent Agenda\", \"standard_title\": \"Zoning Consent Agenda\"}, {\"id\": \"252c2597998bb230:40\", \"short_title\": \"Roadway Solutions traffic signals\", \"standard_title\": \"Roadway Solutions traffic signal construction\"}, {\"id\": \"252c2597998bb230:42\", \"short_title\": \"Addendum Items\", \"standard_title\": \"Addendum Items\"}, {\"id\": \"252c2597998bb230:43\", \"short_title\": \"Addendum Item 4\", \"standard_title\": \"Addendum Item 4\"}, {\"id\": \"252c2597998bb230:51\", \"short_title\": \"Zenia Drive subsurface easement\", \"standard_title\": \"Zenia Drive subsurface easement Mill Creek tunnel project\"}, {\"id\": \"252c2597998bb230:54\", \"short_title\": \"Open Microphone Speakers\", \"standard_title\": \"Open Microphone Speakers\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1577,
+   "completion_tokens": 8728,
+   "route_errors": [],
+   "seconds": 99.4,
+   "ids": [
+    "252c2597998bb230:3",
+    "252c2597998bb230:4",
+    "252c2597998bb230:9",
+    "252c2597998bb230:20",
+    "252c2597998bb230:22",
+    "252c2597998bb230:40",
+    "252c2597998bb230:42",
+    "252c2597998bb230:43",
+    "252c2597998bb230:51",
+    "252c2597998bb230:54"
+   ],
+   "prompt_chars": 5457
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"fab77c1ac37c4f14:0\", \"short_title\": \"Work Session\", \"standard_title\": \"Work Session\"}, {\"id\": \"fab77c1ac37c4f14:1\", \"short_title\": \"Gas Well Drilling Code amendments\", \"standard_title\": \"Gas Well Drilling Code amendments after House Bill 40\"}, {\"id\": \"fab77c1ac37c4f14:2\", \"short_title\": \"Agenda Item Clarification\", \"standard_title\": \"Regular Session agenda item clarification\"}, {\"id\": \"fab77c1ac37c4f14:3\", \"short_title\": \"Travel Demand Model roadway updates\", \"standard_title\": \"Denton Travel Demand Model and Mobility Plan updates\"}, {\"id\": \"fab77c1ac37c4f14:4\", \"short_title\": \"Pledge of Allegiance\", \"standard_title\": \"Pledge of Allegiance U.S. and Texas flags\"}, {\"id\": \"fab77c1ac37c4f14:6\", \"short_title\": \"June 17 2015\", \"standard_title\": \"June 17 and July 8 2015\"}, {\"id\": \"fab77c1ac37c4f14:7\", \"short_title\": \"Public Hearings\", \"standard_title\": \"Public Hearings\"}, {\"id\": \"fab77c1ac37c4f14:8\", \"short_title\": \"Winston Drive PD-12 plan amendment\", \"standard_title\": \"Winston Drive single family PD-12 Detailed Plan amendment\"}, {\"id\": \"fab77c1ac37c4f14:9\", \"short_title\": \"Winston Addition Final Replat\", \"standard_title\": \"Winston Addition 5.89-acre residential replat on Winston Drive\"}, {\"id\": \"fab77c1ac37c4f14:12\", \"short_title\": \"Development Review fee amendment\", \"standard_title\": \"Development Review Fee Schedule amendment\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 3418,
+   "completion_tokens": 12810,
+   "route_errors": [],
+   "seconds": 157.8,
+   "ids": [
+    "fab77c1ac37c4f14:0",
+    "fab77c1ac37c4f14:1",
+    "fab77c1ac37c4f14:2",
+    "fab77c1ac37c4f14:3",
+    "fab77c1ac37c4f14:4",
+    "fab77c1ac37c4f14:6",
+    "fab77c1ac37c4f14:7",
+    "fab77c1ac37c4f14:8",
+    "fab77c1ac37c4f14:9",
+    "fab77c1ac37c4f14:12"
+   ],
+   "prompt_chars": 12879
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"6a7d36c378b3a842:1\", \"short_title\": \"Reading of the Agenda\", \"standard_title\": \"Reading of the Agenda\"}, {\"id\": \"6a7d36c378b3a842:2\", \"short_title\": \"Approval of the Consent Agenda\", \"standard_title\": \"Approval of the Consent Agenda\"}, {\"id\": \"6a7d36c378b3a842:3\", \"short_title\": \"McCoy Oaks final plat\", \"standard_title\": \"McCoy Oaks final plat at 7016 Circle S Road\"}, {\"id\": \"6a7d36c378b3a842:4\", \"short_title\": \"Grove at Shoal Creek PUD\", \"standard_title\": \"The Grove at Shoal Creek unzoned to PUD at 4205 Bull Creek Road\"}, {\"id\": \"6a7d36c378b3a842:5\", \"short_title\": \"Grove at Shoal Creek PUD\", \"standard_title\": \"The Grove at Shoal Creek unzoned to PUD at 4205 Bull Creek Road\"}, {\"id\": \"6a7d36c378b3a842:6\", \"short_title\": \"Grove at Shoal Creek PUD\", \"standard_title\": \"The Grove at Shoal Creek unzoned to PUD at 4205 Bull Creek Road\"}, {\"id\": \"6a7d36c378b3a842:7\", \"short_title\": \"Grove at Shoal Creek PUD\", \"standard_title\": \"The Grove at Shoal Creek unzoned to PUD at 4205 Bull Creek Road\"}, {\"id\": \"6a7d36c378b3a842:8\", \"short_title\": \"Grove at Shoal Creek PUD\", \"standard_title\": \"The Grove at Shoal Creek unzoned to PUD at 4205 Bull Creek Road\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1864,
+   "completion_tokens": 4383,
+   "route_errors": [],
+   "seconds": 42.0,
+   "ids": [
+    "6a7d36c378b3a842:1",
+    "6a7d36c378b3a842:2",
+    "6a7d36c378b3a842:3",
+    "6a7d36c378b3a842:4",
+    "6a7d36c378b3a842:5",
+    "6a7d36c378b3a842:6",
+    "6a7d36c378b3a842:7",
+    "6a7d36c378b3a842:8"
+   ],
+   "prompt_chars": 5775
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"94affd38019298a5:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"94affd38019298a5:1\", \"short_title\": \"New City Manager appointment\", \"standard_title\": \"Appointment of new and interim City Manager\"}, {\"id\": \"94affd38019298a5:2\", \"short_title\": \"Interim City Manager appointment\", \"standard_title\": \"Executive Session: Interim City Manager appointment and duties\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 784,
+   "completion_tokens": 2444,
+   "route_errors": [],
+   "seconds": 29.4,
+   "ids": [
+    "94affd38019298a5:0",
+    "94affd38019298a5:1",
+    "94affd38019298a5:2"
+   ],
+   "prompt_chars": 3002
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a8d98c6d0c589a25:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"a8d98c6d0c589a25:1\", \"short_title\": \"Waste solicitation details\", \"standard_title\": \"Waste solicitation details on landfills and contracts\"}, {\"id\": \"a8d98c6d0c589a25:2\", \"short_title\": \"Introductions, Purpose, and Schedule\", \"standard_title\": \"Introductions, Purpose, and Schedule\"}, {\"id\": \"a8d98c6d0c589a25:3\", \"short_title\": \"Staff Briefing\", \"standard_title\": \"Staff Briefing\"}, {\"id\": \"a8d98c6d0c589a25:4\", \"short_title\": \"Special event services\", \"standard_title\": \"Austin Resource Recovery special event services\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 937,
+   "completion_tokens": 3751,
+   "route_errors": [],
+   "seconds": 33.7,
+   "ids": [
+    "a8d98c6d0c589a25:0",
+    "a8d98c6d0c589a25:1",
+    "a8d98c6d0c589a25:2",
+    "a8d98c6d0c589a25:3",
+    "a8d98c6d0c589a25:4"
+   ],
+   "prompt_chars": 3486
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"56e9ec0d67030444:0\", \"short_title\": \"Call to Order\", \"standard_title\": \"Call to Order\"}, {\"id\": \"56e9ec0d67030444:1\", \"short_title\": \"Addison Economic Development Plan\", \"standard_title\": \"Addison Draft Economic Development Strategic Plan\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 758,
+   "completion_tokens": 3125,
+   "route_errors": [],
+   "seconds": 31.1,
+   "ids": [
+    "56e9ec0d67030444:0",
+    "56e9ec0d67030444:1"
+   ],
+   "prompt_chars": 3028
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"de9ee374c48d8d82:4\", \"short_title\": \"Ruth Clark retirement resolution\", \"standard_title\": \"Ruth Clark retirement resolution Human Resources\"}, {\"id\": \"de9ee374c48d8d82:11\", \"short_title\": \"District Attorney Equitable Sharing\", \"standard_title\": \"District Attorney Equitable Sharing Agreement FY2026 report\"}, {\"id\": \"de9ee374c48d8d82:12\", \"short_title\": \"Courthouse elevator upgrade change order\", \"standard_title\": \"Courthouse-on-the-Square elevator upgrade Change Order KONE\"}, {\"id\": \"de9ee374c48d8d82:25\", \"short_title\": \"Westover Ranch Replat public hearing\", \"standard_title\": \"Westover Ranch Replat hearing December 15 2026 Precinct 4\"}, {\"id\": \"de9ee374c48d8d82:26\", \"short_title\": \"Sheriff asset forfeiture report FY2026\", \"standard_title\": \"Sheriff's Office asset forfeiture report FY2026 Chapter 59\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1932,
+   "completion_tokens": 7053,
+   "route_errors": [],
+   "seconds": 66.7,
+   "ids": [
+    "de9ee374c48d8d82:4",
+    "de9ee374c48d8d82:11",
+    "de9ee374c48d8d82:12",
+    "de9ee374c48d8d82:25",
+    "de9ee374c48d8d82:26"
+   ],
+   "prompt_chars": 7519
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"108daa44c7343cd7:6\", \"short_title\": \"National Native American Heritage Month\", \"standard_title\": \"National Native American Heritage Month proclamation in November\"}, {\"id\": \"108daa44c7343cd7:7\", \"short_title\": \"Local Provider Participation Fund rate\", \"standard_title\": \"Local Provider Participation Fund amended rate Fiscal Year 2027\"}, {\"id\": \"108daa44c7343cd7:17\", \"short_title\": \"Public Health Infrastructure Grant amendment\", \"standard_title\": \"Public Health Infrastructure Grant amendment redistributes funds\"}, {\"id\": \"108daa44c7343cd7:18\", \"short_title\": \"Women Infants Children award FY2027\", \"standard_title\": \"Women Infants and Children revised notice of award FY2027\"}, {\"id\": \"108daa44c7343cd7:19\", \"short_title\": \"D&J Asset Group Addition Final Plat\", \"standard_title\": \"D&J Asset Group Addition Final Plat in Commissioner Precinct 4\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1978,
+   "completion_tokens": 14224,
+   "route_errors": [],
+   "seconds": 147.4,
+   "ids": [
+    "108daa44c7343cd7:6",
+    "108daa44c7343cd7:7",
+    "108daa44c7343cd7:17",
+    "108daa44c7343cd7:18",
+    "108daa44c7343cd7:19"
+   ],
+   "prompt_chars": 8107
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"a9430cb8fe723c02:4\", \"short_title\": \"Sharon Aldenderfer retirement resolution\", \"standard_title\": \"Sharon Aldenderfer retirement resolution from Human Resources\"}, {\"id\": \"a9430cb8fe723c02:10\", \"short_title\": \"Denton County Tax Notes 2026\", \"standard_title\": \"Denton County Tax Notes 2026 issuance and sale\"}, {\"id\": \"a9430cb8fe723c02:11\", \"short_title\": \"Courthouse-on-the-Square preservation\", \"standard_title\": \"Courthouse-on-the-Square preservation and restoration\"}, {\"id\": \"a9430cb8fe723c02:13\", \"short_title\": \"FY2027 computer hardware refresh\", \"standard_title\": \"FY2027 computer hardware refresh project for Denton County\"}, {\"id\": \"a9430cb8fe723c02:15\", \"short_title\": \"Laserfiche subscription expansion\", \"standard_title\": \"Laserfiche Subscription Expansion Orders Addendums 17 18 19\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 2375,
+   "completion_tokens": 7415,
+   "route_errors": [],
+   "seconds": 79.4,
+   "ids": [
+    "a9430cb8fe723c02:4",
+    "a9430cb8fe723c02:10",
+    "a9430cb8fe723c02:11",
+    "a9430cb8fe723c02:13",
+    "a9430cb8fe723c02:15"
+   ],
+   "prompt_chars": 9220
+  },
+  {
+   "answered": true,
+   "content": "{\"chapters\": [{\"id\": \"251d59dbae31de0e:4\", \"short_title\": \"World Polio Day proclamation\", \"standard_title\": \"World Polio Day proclamation October 24 2026\"}, {\"id\": \"251d59dbae31de0e:5\", \"short_title\": \"Drug Treatment Court ten-year anniversary\", \"standard_title\": \"Denton County Drug Treatment Court ten-year anniversary\"}, {\"id\": \"251d59dbae31de0e:6\", \"short_title\": \"Adult Drug Treatment Court second docket\", \"standard_title\": \"Adult Drug Treatment Court second docket in 211th District Court\"}, {\"id\": \"251d59dbae31de0e:13\", \"short_title\": \"Oak Point Reinvestment Zone Number One\", \"standard_title\": \"Oak Point Tax Increment Reinvestment Zone Number One participation\"}, {\"id\": \"251d59dbae31de0e:16\", \"short_title\": \"Housing Finance Corporation volume cap\", \"standard_title\": \"Housing Finance Corporation 2026 bond volume cap assignment\"}]}",
+   "route_id": "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
+   "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "prompt_tokens": 1792,
+   "completion_tokens": 8585,
+   "route_errors": [],
+   "seconds": 79.3,
+   "ids": [
+    "251d59dbae31de0e:4",
+    "251d59dbae31de0e:5",
+    "251d59dbae31de0e:6",
+    "251d59dbae31de0e:13",
+    "251d59dbae31de0e:16"
+   ],
+   "prompt_chars": 7007
+  }
+ ]
+}
