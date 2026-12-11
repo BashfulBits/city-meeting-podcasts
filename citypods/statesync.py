@@ -770,6 +770,77 @@ def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None,
     return len(changed) if journal_driven else len(candidates)
 
 
+def publish_manifest_entries(
+    storage,
+    state_dir: Path,
+    rel_paths,
+    *,
+    log=None,
+) -> bool:
+    """Update ``catalog/manifest.json`` for files already uploaded under ``record_write_lock``.
+
+    Returns True when the remote manifest was updated (or no CAS backend is present).
+    """
+    if not _supported(storage):
+        return False
+    emit = log or (lambda msg: print(msg, flush=True))
+    state_dir = Path(state_dir)
+    delta_objects = {
+        rel: _manifest_object(rel, state_dir / rel)
+        for rel in sorted(set(rel_paths))
+        if (state_dir / rel).is_file()
+    }
+    if not delta_objects:
+        return True
+
+    def _merge(base: dict) -> dict:
+        objects = dict(base.get("objects", {}))
+        objects.update(delta_objects)
+        tombstones = set(base.get("tombstones", [])) - set(delta_objects)
+        return {
+            "version": MANIFEST_VERSION,
+            "generation": int(base.get("generation", 0)) + 1,
+            "updated_at": datetime.now(UTC).isoformat(),
+            "objects": objects,
+            "tombstones": sorted(tombstones),
+        }
+
+    if (
+        getattr(storage, "cas_capable", False)
+        and hasattr(storage, "get_bytes")
+        and hasattr(storage, "put_cas")
+    ):
+        for attempt in range(_MANIFEST_CAS_ATTEMPTS):
+            try:
+                current = storage.get_bytes(MANIFEST_KEY)
+                if current is None:
+                    base = {
+                        "version": MANIFEST_VERSION,
+                        "generation": 0,
+                        "objects": {},
+                        "tombstones": [],
+                    }
+                    etag_kwargs = {"if_none_match": "*"}
+                else:
+                    base = _validate_manifest(json.loads(current[0]))
+                    if base is None:
+                        emit("state: WARNING incompatible CAS manifest; skipping manifest update")
+                        return False
+                    etag_kwargs = {"if_match": current[1]}
+                new_manifest = _merge(base)
+                payload = json.dumps(new_manifest, indent=2, sort_keys=True).encode()
+                storage.put_cas(MANIFEST_KEY, payload, "application/json", **etag_kwargs)
+                _write_local_manifest(state_dir, new_manifest)
+                return True
+            except Exception as exc:  # noqa: BLE001 — retry on CAS conflict
+                if attempt + 1 < _MANIFEST_CAS_ATTEMPTS:
+                    emit(f"state: manifest CAS retry {attempt + 1}: {exc}")
+                else:
+                    emit(f"state: WARNING manifest CAS failed ({exc})")
+                    return False
+    return False
+
+
 def fetch_remote_records(storage, src_key: str) -> dict | None:
     """Fetch + parse the CURRENT remote ``sources/<src_key>/episodes.json`` episodes dict — the
     freshest durable copy, which a sibling lane may have written since this run's ``pull_state``.
