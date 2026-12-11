@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **MP3 chapter-audio regression guard.** Adds a test proving chaptered MP3
+  materialization writes only `embedded_audio` and leaves transcript inputs
+  (`transcript_media_hash`, ASR recipe) unchanged, so chapter art never
+  triggers re-transcription.
+
 - **No wasted Karpo claims on a day already launched.** The one-launch-per-model-per-UTC-day rule
   was checked only after the Worker had claimed every queued job, so each extra `karpo-tick`
   claimed, bound and released them (rewriting their rows) and ended in an admission error. The
