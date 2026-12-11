@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fixed misleading oversize LLM request warnings.** Worker-refused recipes now record an
+  output-aware static fit (input plus output budget against each allowed route) instead of a
+  bare maximum input window, and oversize reports file one tracker per lane/reason with counts
+  and samples instead of one issue per request.
+
 - **MP3 chapter-audio regression guard.** Adds a test proving chaptered MP3
   materialization writes only `embedded_audio` and leaves transcript inputs
   (`transcript_media_hash`, ASR recipe) unchanged, so chapter art never
