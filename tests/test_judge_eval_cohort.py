@@ -57,7 +57,7 @@ def test_window_variant_rebuilds_the_chapter_start_passage_and_flags_the_quote()
     assert far["variant"] == "chapter_start" and not far["same_text"]
     assert not far["quote_in_window"] and far["quote_in_cohort_window"]
     assert "line 60 discussion" not in far["evidence"] and "line 0 discussion" in far["evidence"]
-    near = window_variant(_row(10.0), _texts())
+    near = window_variant(_row(0.0), _texts())
     # Identical text is recorded as such, so it is not asked twice.
     assert near["quote_in_window"] and near["same_text"]
 
