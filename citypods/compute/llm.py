@@ -67,6 +67,7 @@ from citypods.compute.llm_policy import (
     QuotaPolicy,
     canonical_model,
     estimate_tokens,
+    explicit_batch_route,
     route_output_tokens,
     route_reasoning_controls,
     route_request_params,
@@ -1750,13 +1751,14 @@ class LiteLLMBackend(Backend):
         if existing is not None:
             return existing
         marker: dict[str, Any] = {}
+        recovery_context = self._structural_recovery_context(job)
         if not terminal_failure_retry_allowed(
             self.storage,
             job.recipe_hash,
-            recovery_context=self._structural_recovery_context(job),
+            recovery_context=recovery_context,
             marker_snapshot=marker,
         ):
-            _report_unadmissible_block(job, marker)
+            _report_unadmissible_block(job, marker, recovery_context)
             raise LLMRetryBlockedError(
                 "LLM terminal retry limit or structural recovery gate blocks this recipe; "
                 "change the input/recipe, clear its failure marker after investigating, "
@@ -2378,7 +2380,7 @@ class LiteLLMBackend(Backend):
                     recovery_context=context,
                     marker_snapshot=marker,
                 ):
-                    _report_unadmissible_block(job, marker)
+                    _report_unadmissible_block(job, marker, context)
                     out[i] = LLMBackendError(
                         "LLM recipe awaits structural recovery or retry review"
                     )
@@ -4279,32 +4281,115 @@ def dispatch_v2_pack_ceilings(
     return ceilings
 
 
-def _report_unadmissible_block(job: InferenceJob, marker: Mapping[str, Any]) -> None:
+def _static_input_cap(route: LLMRoute, output_budget: int) -> int | None:
+    """Largest raw input estimate that statically fits ``route`` with ``output_budget``.
+
+    Mirrors the structural fit in ``structural_recovery_context`` (input plus output inside the
+    context window, output inside its own limit, and hard-input/Gemini per-minute ceilings),
+    but not the Worker's live learned caps or rejections. ``None`` means the output budget
+    alone already exceeds the route, so no input estimate can statically fit it.
+    """
+    if output_budget > route.output_context_limit:
+        return None
+    room = route.input_context_limit - output_budget
+    if room <= 0:
+        return None
+    ratio = float(getattr(route, "input_token_ratio", 1.0) or 1.0)
+    if not math.isfinite(ratio) or ratio <= 0:
+        ratio = 1.0
+    caps = [math.floor(room / ratio)]
+    if route.hard_input_ceiling:
+        caps.append(math.floor(route.hard_input_ceiling / ratio))
+    if route.provider == "gemini" and route.quota.tpm:
+        caps.append(math.floor(route.quota.tpm / ratio))
+    return min(caps)
+
+
+def _report_unadmissible_block(
+    job: InferenceJob, marker: Mapping[str, Any], recovery_context: Mapping[str, Any] | None = None
+) -> None:
     """Record a recipe the Worker refused as too large for every route and that is still blocked.
 
-    The tagger is left out: it re-plans such a recipe smaller and reports only what it cannot."""
+    The tagger is left out: it re-plans such a recipe smaller and reports only what it cannot.
+    The reported ``limit`` is output-aware: the largest raw input estimate that statically fits
+    any policy-permitted route with this job's output budget. The input estimate prefers the
+    recovery context (which includes the structured-output schema) over bare messages. It still
+    excludes the Worker's live learned caps/rejections, so a Worker refusal below that static
+    cap remains possible and expected.
+    """
     if marker.get("terminal_reason") != "unadmissible":
         return
     policy = job.inputs.get("llm_policy")
-    purpose = str(getattr(policy, "purpose", "") or job.task)
+    if not isinstance(policy, LLMRequestPolicy):
+        policy = None
+    purpose = str(getattr(job.inputs.get("llm_policy"), "purpose", "") or job.task)
     if purpose.startswith("topic-tags"):
         return
-    models = tuple(getattr(policy, "allowed_models", ()) or ())
-    limits = {
-        route.route_id: route.hard_input_ceiling or route.input_context_limit
-        for model in models
-        for route in ROUTE_CANDIDATES.get(canonical_model(model), ())
-    }
+    context = recovery_context if isinstance(recovery_context, Mapping) else {}
+    context_estimate = context.get("input_estimate")
+    context_budget = context.get("output_budget")
     messages = job.inputs.get("messages")
+    if type(context_estimate) is int and context_estimate >= 0:
+        input_estimate: int | None = context_estimate
+    else:
+        input_estimate = estimate_tokens(messages) if messages else None
+    if type(context_budget) is int and context_budget > 0:
+        output_budget = context_budget
+    else:
+        max_tokens = job.inputs.get("max_tokens", DEFAULT_OUTPUT_TOKEN_MARGIN)
+        output_budget = (
+            max(1, int(max_tokens)) if isinstance(max_tokens, int) else DEFAULT_OUTPUT_TOKEN_MARGIN
+        )
+    allowed_models = tuple(getattr(policy, "allowed_models", ()) or ())
+    backup_models = tuple(getattr(policy, "backup_models", ()) or ())
+    explicit_models = tuple(dict.fromkeys((*allowed_models, *backup_models)))
+    context_models = context.get("models")
+    if explicit_models:
+        models = explicit_models
+    elif isinstance(context_models, (list, tuple)):
+        models = tuple(model for model in dict.fromkeys(context_models) if isinstance(model, str))
+    else:
+        models = ()
+    allowed_route_ids = (
+        set(policy.allowed_route_ids) if policy and policy.allowed_route_ids is not None else None
+    )
+    routes = []
+    for model in models:
+        for route in ROUTE_CANDIDATES.get(canonical_model(model), ()):
+            if allowed_route_ids is not None and route.route_id not in allowed_route_ids:
+                continue
+            batch_allowed = bool(policy) and explicit_batch_route(route, policy)
+            if route.dispatch_mode == "cloud_run_batch" and not batch_allowed:
+                continue
+            if policy and not policy.allow_paid and not route.free and not batch_allowed:
+                continue
+            if policy and route.experimental and not policy.allow_experimental:
+                continue
+            routes.append(route)
+    limits = {
+        route.route_id: route.hard_input_ceiling or route.input_context_limit for route in routes
+    }
+    caps: dict[str | None, int | None] = {}
+    fitting: list[str | None] = []
+    for route in routes:
+        cap = _static_input_cap(route, output_budget)
+        caps[route.route_id] = cap
+        if input_estimate is not None and cap is not None and input_estimate <= cap:
+            fitting.append(route.route_id)
+    limit = max((cap for cap in caps.values() if cap is not None), default=None)
     identity = getattr(job.inputs.get("_llm_work"), "identity", None)
     record_oversize(
         lane=purpose,
         reason="refused_by_worker",
         uid=None if identity is None else str(identity),
-        input_tokens=estimate_tokens(messages) if messages else None,
-        limit=max(limits.values(), default=None),
+        input_tokens=input_estimate,
+        limit=limit,
         recipe_hash=job.recipe_hash,
         route_limits=limits,
+        output_budget=output_budget,
+        effective_input_caps=caps,
+        fitting_routes=fitting,
+        static_fit=None if input_estimate is None else bool(fitting),
     )
 
 
