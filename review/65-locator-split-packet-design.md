@@ -489,3 +489,27 @@ matches it even were it alive -- no lane change warranted. NVIDIA
 `GET /v1/models` (33 models) lists exactly one Kimi:
 `moonshotai/kimi-k3.1-pro` (plus `minimaxai/minimax-m3.1-flash` and
 the nemotron-3 family; no DeepSeek, no other Kimi).
+
+### 13.3 Five-model eval set: Super VL dropped, runner ready (2026-12-11)
+
+Maintainer named five evaluation models: v4 flash (OrcaRouter), MiniMax
+3.1 flash (NVIDIA), `moonshotai/kimi-k3.1-pro` (deprioritized while its
+lane stays problematic), `nvidia/nemotron-3-ultra-550b-a55b:free`, and
+`openrouter/nvidia/nemotron-3.5-super-vl:free`.
+
+Ultra verifies as a 1M-class route: 3 legs (kilo, OpenRouter, NVIDIA),
+ctx 1,000,000 / hard 934,464 / out 65,536, pooled est cap 533,979 on
+all three legs; the NVIDIA leg Pinged 200 usable. Super VL does not:
+3 legs on a 262,144 window with a 131k-262k output reserve, pooled est
+cap about 115,306 (per-leg math 62k-119k) -- below the dev cohort max
+191,294 and nowhere near the 500k assumed. Per maintainer direction
+Super VL is OUT of this evaluation; it is a small-context route. Final
+eval set: v4, MiniMax, Ultra (+ Kimi only if its route recovers).
+
+Runner: `run_model_arm.py` takes `--keep-fraction` (structural R at 1.0
+-- compact text, no cues, no low-signal units -- plus deterministic
+stride below 1.0; recorded in metadata, recipe hash, and answer).
+Pilot status: the first v4 R-1.0 pilot invocation was interrupted
+before completion, so no pilot results exist yet; its telemetry would
+have landed outside the repo in any case. Next: one-meeting R-1.0 pilot
+on v4, MiniMax, Ultra, then the per-meeting 1.0/0.75/0.5 sweep.

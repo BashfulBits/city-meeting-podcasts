@@ -27,3 +27,9 @@
 - Follow-up: BeatAPI minimax leg also 404s (and keys as
   `minimax/...`, not the lane's `minimaxai/...`, so the lane never
   matches it). NVIDIA lists exactly one Kimi (`kimi-k3.1-pro`).
+- Eval set 2026-12-11: v4 (Orca), MiniMax + Nemotron Ultra (1M class,
+  pooled est 533,979 x3 legs, NVIDIA leg Pinged 200 usable) stay in;
+  Nemotron 3.5 Super VL is OUT (262k window, pooled est ~115k, below
+  the 191,294 cohort max). Kimi stays deprioritized. `run_model_arm.py`
+  takes `--keep-fraction` for R arms; v4 R-1.0 pilot interrupted, no
+  results yet.

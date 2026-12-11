@@ -138,7 +138,17 @@ def main() -> int:
         help="Pause the whole provider (default) or only the evaluated route.",
     )
     parser.add_argument("--min-gap-seconds", type=float)
+    parser.add_argument(
+        "--keep-fraction",
+        type=float,
+        default=None,
+        help="R reduction (review/65 section 13): compact unit text, drop "
+        "locator_cues and low-signal units, stride survivors to this "
+        "fraction of the full unit count. Omit for the full packet.",
+    )
     args = parser.parse_args()
+    if args.keep_fraction is not None and not 0.0 < args.keep_fraction <= 1.0:
+        raise ValueError("--keep-fraction must be in (0, 1]")
 
     model = args.model
     routes = ROUTE_CANDIDATES[canonical_model(model)]
@@ -164,7 +174,11 @@ def main() -> int:
     )
     response_model = ensure_locator_contract()
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out_dir = TELEMETRY / f"locator-manual-v2-{model.replace('/', '-')}-{args.prompt}-{stamp}"
+    out_dir = TELEMETRY / (
+        f"locator-manual-v2-{model.replace('/', '-')}-{args.prompt}"
+        f"{f'-r{args.keep_fraction:g}' if args.keep_fraction is not None else ''}"
+        f"-{stamp}"
+    )
     attempts_dir = out_dir / "attempts"
     out_dir.mkdir(parents=True, exist_ok=False)
     metadata = {
@@ -183,6 +197,7 @@ def main() -> int:
         "minimum_seconds_between_attempts": gap,
         "provider_labels_in_requests": False,
         "raw_responses_may_include_reasoning": True,
+        "keep_fraction": args.keep_fraction,
     }
     write_json(out_dir / "run-metadata.json", metadata)
     results: list[dict[str, Any]] = []
@@ -216,6 +231,17 @@ def main() -> int:
             agenda_items = _agenda_items(row, agenda_model)
             words, vtt, source, _ = _artifact_bytes(session, row, cache_dir=CACHE)
             units, unit_source = build_locator_units(words_data=words, vtt_data=vtt)
+            if args.keep_fraction is not None:
+                from citypods.chapter_locator_split import (
+                    compact_locator_units,
+                    reduce_locator_agenda,
+                    reduce_locator_units,
+                )
+
+                agenda_items = reduce_locator_agenda(agenda_items)
+                units = compact_locator_units(
+                    reduce_locator_units(units, keep_fraction=args.keep_fraction)
+                )
             request = build_locator_request(agenda_items, units)
             messages = add_prompt([dict(message) for message in request.messages], args.prompt)
             schema = response_model.model_json_schema()
@@ -236,6 +262,7 @@ def main() -> int:
                         "uid": uid,
                         "model": model,
                         "prompt": args.prompt,
+                        "keep_fraction": args.keep_fraction,
                         "messages": shaped_messages,
                     },
                     sort_keys=True,
@@ -250,6 +277,7 @@ def main() -> int:
                 "unit_source": unit_source or source,
                 "unit_count": len(units),
                 "agenda_item_count": len(agenda_items),
+                "keep_fraction": args.keep_fraction,
                 "attempts": [],
             }
             working_messages = shaped_messages
