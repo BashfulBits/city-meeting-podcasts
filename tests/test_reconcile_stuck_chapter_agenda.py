@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -249,7 +250,7 @@ def test_apply_logs_discard_progress_to_stderr(capsys):
     assert "discard progress 5/5 (100.0%)" in stderr
 
 
-def test_apply_stops_early_on_should_stop_and_reports_it():
+def test_apply_stops_early_on_should_stop_and_reports_it(monkeypatch):
     """A stopped run must not silently drop work: candidates not yet discarded when the stop
     fires must still exist in the registry afterward (safe for a later run to pick up), and the
     report must say plainly that it stopped early rather than implying a clean, complete pass."""
@@ -284,6 +285,16 @@ def test_apply_stops_early_on_should_stop_and_reports_it():
     # and per the fix this regression-tests, that in-flight discard's real, already-executed
     # mutation must still be picked up and counted, not silently dropped. So the only guarantee is
     # discarded_count in {3, 4}, not an exact value.
+    # A real discard does storage I/O. An instant in-memory one lets the worker run several ahead
+    # of the main thread's stop check, which made the "3 or 4" bound below fail at random.
+    discard = _apply.__globals__["discard_deferred"]
+
+    def slow_discard(*args, **kwargs):
+        time.sleep(0.05)
+        return discard(*args, **kwargs)
+
+    monkeypatch.setitem(_apply.__globals__, "discard_deferred", slow_discard)
+
     result = _apply(storage, Backend(), candidates, discard_workers=1, should_stop=should_stop)
 
     assert result["deadline_reached"] is True

@@ -114,7 +114,8 @@ request. Measure the real readout cost, peak memory and token cost per added bra
 grouped branches match single-question answers. Confirm whether `--fp8` stores FP8 weights; if it
 keeps BF16 weights on the GPU, the 12B needs quantize-while-loading, which Phase 1 would build.
 Review the code of every `trust_remote_code` model, pin revisions, and read the licenses (Karpo
-Community License, LFM Open License v1.0). Gate: if the 12B 8-bit path cannot fit 22 GiB, report
+Community License, LFM Open License v1.0; the pinned Karpo revisions were later found to be
+Apache-2.0, see review/59). Gate: if the 12B 8-bit path cannot fit 22 GiB, report
 before building more for it.
 
 **Phase 1 — generic streaming loader (own PR, 2–3 days, $3–5).** Make the GLiDE streaming sink
