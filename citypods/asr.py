@@ -329,6 +329,15 @@ def load_alignment_model(model_name: str, language: str, cpu_threads: int = 1):
 # Deliberately loose: with 20 s of padding only a stretch over 40 s with no window reaching the
 # threshold is removed. Default VAD settings splice speech together and drop words at the joins.
 _VAD_PARAMETERS = {"threshold": 0.3, "speech_pad_ms": 20_000}
+# The batched path needs a different setting. Its default VAD (threshold 0.5) dropped whole
+# stretches of clear speech in production: a 26 s comment at Planning Commission 2019-11-12 2:58:19,
+# 42 s of public testimony at Parks Board 2014-09-23 3:35:35, and a muffled room-video section at
+# Planning Commission 2015-10-27 1:29:30. Threshold 0.3 recovers them. Do not reuse
+# ``_VAD_PARAMETERS`` here: its 20 s padding scored worse on the gold set once batched (6.65% WER
+# against 4.86% with the default). Measured 2026-12-12 on an L4, 109 windows plus 10 dead-air
+# clips; see review/67 §5.12. Passing a dict also moves the batched pipeline's
+# ``min_silence_duration_ms`` from 160 to 2000, which belongs to this setting.
+_BATCHED_VAD_PARAMETERS = {"threshold": 0.3}
 _HALLUCINATION_SILENCE_S = 2.0
 
 
@@ -423,8 +432,8 @@ def transcribe(
 
     ``batch_size`` > 0 enables faster-whisper's ``BatchedInferencePipeline``, the GPU path;
     ``None`` reads ``CITYPODS_ASR_BATCH_SIZE`` and 0 is the sequential CPU path. The batched
-    pipeline runs its default VAD, uses ``without_timestamps=True``, and gets no
-    *initial_prompt* or *vocabulary*.
+    pipeline runs VAD at :data:`_BATCHED_VAD_PARAMETERS`, uses ``without_timestamps=True``, and
+    gets no *initial_prompt* or *vocabulary*.
 
     Both paths decode with ``condition_on_previous_text=False``. faster-whisper defaults it to
     ``True``, prepending the previous segment's text to the next window's prompt; on a real Austin
@@ -486,6 +495,7 @@ def transcribe(
             word_timestamps=True,
             batch_size=resolved_batch_size,
             multilingual=True,
+            vad_parameters=dict(_BATCHED_VAD_PARAMETERS),
         )
     else:
         # faster-whisper defaults ``condition_on_previous_text`` to True, carrying the previous
