@@ -389,6 +389,9 @@ class TestTranscribeMocked:
         assert pipeline.transcribe.call_args.kwargs["multilingual"] is True
         assert "hotwords" not in pipeline.transcribe.call_args.kwargs
         assert "initial_prompt" not in pipeline.transcribe.call_args.kwargs
+        # Threshold 0.3 only. The sequential path's 20 s padding scored worse once batched, and the
+        # library default dropped clear speech (review/67 §5.12).
+        assert pipeline.transcribe.call_args.kwargs["vad_parameters"] == {"threshold": 0.3}
         model.transcribe.assert_not_called()
 
     def test_batch_size_env_enables_batched_pipeline(self, tmp_path, monkeypatch):

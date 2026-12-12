@@ -866,6 +866,43 @@ finished transcript (OpenAI cookbook; phonetic retrieval plus LLM with a "keep" 
 built. Its ceiling here is small: of 14 missed name tokens only 4 had the correct spelling in any
 document we hold. It needs no ASR version bump.
 
+### 5.12 Batched VAD: threshold 0.3 (2026-12-12, `ASR_PIPELINE_VERSION` 5)
+
+First read of the production Modal transcripts (8 meetings, 4-6 h each, Austin Parks Board and
+Planning Commission) found stretches of clear speech missing: 26 s at Planning Commission
+2019-11-12 2:58:19, 42 s of a public testimony at Parks Board 2014-09-23 3:35:35, and a muffled
+room-video section (~2 min 50 s) at Planning Commission 2015-10-27 1:29:30. Re-decoding 20-minute
+windows around each on an L4 with the production `asr.transcribe(batch_size=8)` reproduced all
+three; the cause is the batched pipeline's default VAD. Missing-speech checks used key phrases in
+the missing stretch, not a reference transcript.
+
+Six VAD settings on the §5.10 set (109 windows, 245 s context, no names list, `int8`, L4):
+
+| Setting | WER | omitted | windows ≥20% WER | dead-air words (10 clips) |
+|---|---:|---:|---:|---:|
+| default (shipped until v4) | 4.86% | 3.01% | 0 | 4303 |
+| threshold 0.3, pad 20 s (the sequential path's) | 6.65% | 4.83% | 6 | 4276 |
+| **threshold 0.3** | **4.36%** | **2.70%** | 1 | 4305 |
+| threshold 0.2 | 4.83% | 3.01% | 0 | 4330 |
+| threshold 0.15, pad 2 s | 5.54% | 3.51% | 4 | 4326 |
+| threshold 0.1 | 5.02% | 3.12% | 2 | 4314 |
+
+The default row reproduces §5.11 (4.86% / 3.01%). Paired bootstrap against default (percentage
+points of WER, 95%): threshold 0.3 −1.18 to +0.19, so not provably better, only not worse; the
+sequential path's padding +0.30 to +3.72, clearly worse. At threshold 0.3 the Planning 2019 and
+Parks 2014 passages return (3 of 4 and 4 of 4 key phrases, from 0 and 1), the video section
+partly (51 words from 0), and the 1:47-1:50 Parks 2022 dead-air stretch stays empty. None of the
+35 Spanish windows was translated or empty under any setting.
+
+Decision: batched path uses `vad_parameters={"threshold": 0.3}` (`_BATCHED_VAD_PARAMETERS`). A dict
+also moves `min_silence_duration_ms` from the batched default 160 to 2000. The sequential path is
+unchanged. Bumping `ASR_PIPELINE_VERSION` to 5 re-queues finished v3 and v4 transcripts as
+`refresh`, behind the untranscribed backlog, newest first (§7.6); it does not delay a first
+transcript. The recipe hash includes the version, so the CPU path's unchanged output also receives
+new keys when refreshed; the 20 v4 transcripts CPU workers made so far are among those.
+Limits: one window in 30 differs between identical runs; Cloud Build images of `gcp-batch` must be
+rebuilt to carry the change (Modal and Beam redeploy on merge).
+
 ---
 
 ## 6. How much of the backlog can ~$250 clear?
