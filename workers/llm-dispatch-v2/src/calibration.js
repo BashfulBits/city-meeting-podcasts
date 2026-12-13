@@ -72,11 +72,22 @@ export function routeInputTokenRatio(route) {
  * dispatch may try a near miss on a ceiling authored with slack rather than strand it.
  * Infinity when the route has no ceiling.
  */
-export function hardInputCeilingLimit(route, { tolerant = false } = {}) {
+export function hardInputCeilingLimit(
+  route,
+  { tolerant = false, reasoningLevel = null } = {}
+) {
   const tpm = Number(route?.tpm);
   const quotaCeiling = route?.provider === "gemini" && tpm > 0
     ? tpm : Number.POSITIVE_INFINITY;
-  const ceiling = Number(route?.hard_input_ceiling);
+  const level = reasoningLevel || "on";
+  const reasoningRaw = Number(route?.reasoning_input_ceilings?.[level]);
+  const baseRaw = Number(route?.hard_input_ceiling);
+  const ceiling =
+    Number.isFinite(baseRaw) && baseRaw > 0 && Number.isFinite(reasoningRaw) && reasoningRaw > 0
+      ? Math.min(baseRaw, reasoningRaw)
+      : Number.isFinite(reasoningRaw) && reasoningRaw > 0
+        ? reasoningRaw
+        : baseRaw;
   if (!Number.isFinite(ceiling) || ceiling <= 0) return quotaCeiling;
   if (!tolerant) return Math.min(ceiling, quotaCeiling);
   const tolerance = Number(route?.hard_input_ceiling_tolerance);
@@ -146,7 +157,7 @@ export function effectivePromptCap(route, now = Date.now(), ttlMs = LEARNED_CEIL
 export function inputSizeRefusal(
   route,
   rawEstimate,
-  { inputRatio, admitRatio, now = Date.now(), tolerant = false } = {}
+  { inputRatio, admitRatio, now = Date.now(), tolerant = false, reasoningLevel = null } = {}
 ) {
   const conservative = Number.isFinite(inputRatio) ? inputRatio : routeInputTokenRatio(route);
   const admit = Number.isFinite(admitRatio) ? Math.min(admitRatio, conservative) : conservative;
@@ -155,7 +166,8 @@ export function inputSizeRefusal(
   if (!tolerant && learned.rejectedMin > 0 && admitEstimate >= learned.rejectedMin) {
     return "learned_rejected_size";
   }
-  if (admitEstimate > Math.max(hardInputCeilingLimit(route, { tolerant }), learned.acceptedMax)) {
+  const ceiling = hardInputCeilingLimit(route, { tolerant, reasoningLevel });
+  if (admitEstimate > Math.max(ceiling, learned.acceptedMax)) {
     return "over_input_ceiling";
   }
   return null;

@@ -2150,10 +2150,22 @@ export class LLMSchedulerDO extends DurableObjectBase {
   /** Live size-gate inputs for routesEligibleFor (routeFitsContext): the calibrated ratios and the
    * route merged with its ledger, so the claim's eligibility filter applies the same learned
    * admission as the pacing check (review/55) instead of the catalog's prior ratio. */
+  _laneReasoningLevel(purpose, route) {
+    const reservations = this._ingressPurposeReservations();
+    const lane = purpose ? reservations?.[purpose] : null;
+    return lane?.reasoning?.[route?.model] || null;
+  }
+
   _sizingResolver(now, mergeRoute, calibrationCache) {
     return (route, job) => {
       const { inputRatio, admitRatio } = this._jobCalibration(route, job, calibrationCache);
-      return { inputRatio, admitRatio, route: mergeRoute(route), now };
+      return {
+        inputRatio,
+        admitRatio,
+        route: mergeRoute(route),
+        now,
+        reasoningLevel: this._laneReasoningLevel(job.purpose, route),
+      };
     };
   }
 
@@ -2187,7 +2199,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // The size admission uses: a route that has actually served an input larger than its
       // configured ceiling is not one the job structurally exceeds (see pacing.js).
       const limit = Math.max(
-        hardInputCeilingLimit(route, { tolerant: true }),
+        hardInputCeilingLimit(route, {
+          tolerant: true,
+          reasoningLevel: this._laneReasoningLevel(job.purpose, route),
+        }),
         learnedCeilings(route, now).acceptedMax
       );
       if (!Number.isFinite(limit)) return false;

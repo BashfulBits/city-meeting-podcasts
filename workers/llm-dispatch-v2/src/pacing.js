@@ -381,6 +381,7 @@ export function earliestSafeStart(route, job, earliestCandidateTime, now, option
       admitRatio: options?.admitRatio,
       now,
       tolerant,
+      reasoningLevel: options?.reasoningLevel ?? null,
     });
     if (refusal) return refuse(refusal);
   }

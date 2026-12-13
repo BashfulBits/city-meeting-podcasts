@@ -1,6 +1,10 @@
 name: LLM endpoint rate-limit probe
 
 on:
+  schedule:
+    # Daily Phase 0 health check (06:15 UTC); weekly Phase 2 per-reasoning ceiling probe on Sundays (07:15 UTC).
+    - cron: "15 6 * * *"
+    - cron: "15 7 * * 0"
   workflow_dispatch:
     inputs:
       provider:
@@ -28,6 +32,11 @@ on:
         required: false
         default: false
         type: boolean
+      probe_reasoning_ceilings:
+        description: "In Phase 2, probe per-reasoning-level input ceilings"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -52,6 +61,7 @@ jobs:
       - name: Run LLM rate probe
         env:
           INPUT_APPLY: ${{ inputs.apply }}
+          INPUT_PROBE_REASONING: ${{ inputs.probe_reasoning_ceilings }}
           INPUT_PROVIDER: ${{ inputs.provider }}
           INPUT_ROUTE: ${{ inputs.route }}
           INPUT_MAX_SEARCH_TOKENS: ${{ inputs.max_search_tokens }}
@@ -75,8 +85,19 @@ jobs:
           # One array element per value: a dispatch input must never be able to add arguments
           # (for example "1000000 --apply" turning a dry run live).
           ARGS=()
-          if [ "$INPUT_APPLY" = "true" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ]; then
             ARGS+=(--apply)
+            if [ "${{ github.event.schedule }}" = "15 7 * * 0" ]; then
+              INPUT_PHASES="0,2"
+              INPUT_PROBE_REASONING="true"
+            else
+              INPUT_PHASES="0"
+            fi
+          elif [ "$INPUT_APPLY" = "true" ]; then
+            ARGS+=(--apply)
+          fi
+          if [ "$INPUT_PROBE_REASONING" = "true" ]; then
+            ARGS+=(--probe-reasoning-ceilings)
           fi
           if [ -n "$INPUT_PROVIDER" ]; then
             ARGS+=(--provider "$INPUT_PROVIDER")

@@ -11,6 +11,7 @@ import {
   LEARNED_CEILING_TTL_MS,
   PACK_HEADROOM,
   hardInputCeilingLimit,
+  inputSizeRefusal,
   learnedCeilings,
   outputReserveFor,
   packingInputLimit,
@@ -195,4 +196,18 @@ test("packingInputLimit is the tightest known size limit over the packing ratio"
   // A context window bounds a route with no configured ceiling; no limits at all -> null.
   assert.equal(packingInputLimit({ input_context_limit: 100000 }, 1.25, now), 80000);
   assert.equal(packingInputLimit({}, 1.2, now), null);
+});
+
+test("hardInputCeilingLimit and inputSizeRefusal honor per-reasoning input ceilings", () => {
+  const route = {
+    hard_input_ceiling: 934464,
+    input_token_ratio: 1.75,
+    reasoning_input_ceilings: { on: 350000 },
+  };
+  assert.equal(hardInputCeilingLimit(route), 350000);
+  assert.equal(hardInputCeilingLimit(route, { reasoningLevel: "on" }), 350000);
+  assert.equal(hardInputCeilingLimit(route, { reasoningLevel: "off" }), 934464);
+  assert.equal(inputSizeRefusal(route, 200000, { reasoningLevel: "on" }), null);
+  assert.equal(inputSizeRefusal(route, 200001, { reasoningLevel: "on" }), "over_input_ceiling");
+  assert.equal(inputSizeRefusal(route, 300000, { reasoningLevel: "off" }), null);
 });
