@@ -82,7 +82,8 @@
   because a stream copy keeps the 100 kbit/s source bitrate, and a phone on a weak cellular link
   then plays the first buffered second and waits. Verified through the tunnel: Chrome with an
   iPhone profile at 10 KB/s and WebKit with an iPhone 13 profile both played a 60 s clip without
-  a stop. The page shows the player state, so a stall is visible. The hand verdicts turn into a score with the new offline
+  a stop. The page shows the player state, so a stall is visible. The hand verdicts turn into a
+  score with the new offline
   `evals/chapter-locator/manual-review-v2/score_oversize_verdicts.py`: per arm true/false/unsure
   counts, correct and wrong shares over judged anchors, false anchors split into right time
   (within 60 s of a published chapter) and wrong time, and the items both arms anchor.
@@ -129,8 +130,8 @@
   191 s later (u03142), and nothing on the 11.7 h meeting, which has no single call.
 - The hand scorer now reports coverage beside precision. The old summary only counted the anchors an
   arm emitted, so an arm that starts 11 of 42 items looked close to one that starts 27. It now takes
-  the hand-true anchors as the confirmed item starts and prints, per meeting and per arm, how many of
-  those items the arm anchors within 60 s: on the 14.3 h meeting the single call covers 26 of 27
+  the hand-true anchors as the confirmed item starts and prints, per meeting and per arm, how many
+  of those items the arm anchors within 60 s: on the 14.3 h meeting the single call covers 26 of 27
   (96.3 %) and the split 10 of 27 (37.0 %); on the 11.7 h meeting the split covers 11 of 11. It also
   lists any item a reviewer marked true at two times more than 120 s apart (item 26 here), which the
   60 s rule cannot allow twice. `tests/test_oversize_coverage.py` covers the counting

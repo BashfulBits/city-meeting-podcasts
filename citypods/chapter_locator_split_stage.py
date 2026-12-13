@@ -326,7 +326,7 @@ def resolve_empty_split_parts(
             if verified.get(key) != "no-alternate-model":
                 verified[key] = "no-alternate-model"
             continue
-        if verified.get(key) == verify_job.recipe_hash:
+        if verified.get(key) in {verify_job.recipe_hash, f"invalid:{verify_job.recipe_hash}"}:
             continue
         cached = look_up_deferred(ctx.storage, verify_job.recipe_hash)
         if isinstance(cached, JobResult):
@@ -337,7 +337,7 @@ def resolve_empty_split_parts(
                     units=plan.windows[index].units(units),
                 )
             except ValueError:
-                verified[key] = verify_job.recipe_hash
+                verified[key] = f"invalid:{verify_job.recipe_hash}"
                 continue
             if validation.anchors:
                 updated[index] = cached
@@ -372,7 +372,7 @@ def resolve_empty_split_parts(
                         units=plan.windows[index].units(units),
                     )
                 except ValueError:
-                    verified[str(index)] = job.recipe_hash
+                    verified[str(index)] = f"invalid:{job.recipe_hash}"
                     continue
                 if validation.anchors:
                     updated[index] = result
