@@ -254,7 +254,14 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_3_5_flash_lite_secondary": {
@@ -311,7 +318,14 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_3_1_flash_lite_primary": {
@@ -368,7 +382,17 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_3_1_flash_lite_secondary": {
@@ -425,7 +449,17 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemma_4_26b_primary": {
@@ -482,7 +516,14 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "minimal"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemma_4_26b_secondary": {
@@ -539,7 +580,14 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "minimal"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemma_4_31b_primary": {
@@ -596,7 +644,14 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "minimal"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemma_4_31b_secondary": {
@@ -653,7 +708,14 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "minimal"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_3_flash_preview_primary": {
@@ -710,7 +772,17 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_3_flash_preview_secondary": {
@@ -767,7 +839,17 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_3_8_flash_primary": {
@@ -825,12 +907,14 @@
       ],
       "request_params": null,
       "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
         "high": {
-          "generationConfig": {
-            "thinkingConfig": {
-              "thinkingLevel": "HIGH"
-            }
-          }
+          "reasoning_effort": "high"
         }
       },
       "reasoning_input_ceilings": null
@@ -890,12 +974,14 @@
       ],
       "request_params": null,
       "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
         "high": {
-          "generationConfig": {
-            "thinkingConfig": {
-              "thinkingLevel": "HIGH"
-            }
-          }
+          "reasoning_effort": "high"
         }
       },
       "reasoning_input_ceilings": null
@@ -955,12 +1041,14 @@
       ],
       "request_params": null,
       "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
         "high": {
-          "generationConfig": {
-            "thinkingConfig": {
-              "thinkingLevel": "HIGH"
-            }
-          }
+          "reasoning_effort": "high"
         }
       },
       "reasoning_input_ceilings": null
@@ -1020,12 +1108,14 @@
       ],
       "request_params": null,
       "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
         "high": {
-          "generationConfig": {
-            "thinkingConfig": {
-              "thinkingLevel": "HIGH"
-            }
-          }
+          "reasoning_effort": "high"
         }
       },
       "reasoning_input_ceilings": null
@@ -1084,7 +1174,17 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_3_6_flash_secondary": {
@@ -1141,7 +1241,17 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_3_5_flash_primary": {
@@ -1198,7 +1308,17 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_3_5_flash_secondary": {
@@ -1255,7 +1375,17 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_decision_1_primary": {
@@ -1469,7 +1599,14 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "groq_qwen_3_8_27b_primary": {
@@ -1519,7 +1656,17 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "zai_glm_4_7_flash_primary": {
@@ -1569,7 +1716,14 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "openrouter_google_gemma_4_31b_it_free": {
@@ -1772,6 +1926,15 @@
       "reasoning_controls": {
         "off": {
           "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        },
+        "max": {
+          "reasoning_effort": "xhigh"
         }
       },
       "reasoning_input_ceilings": {
@@ -1828,6 +1991,15 @@
       "reasoning_controls": {
         "off": {
           "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        },
+        "max": {
+          "reasoning_effort": "xhigh"
         }
       },
       "reasoning_input_ceilings": null
@@ -1882,6 +2054,15 @@
       "reasoning_controls": {
         "off": {
           "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        },
+        "max": {
+          "reasoning_effort": "xhigh"
         }
       },
       "reasoning_input_ceilings": {
@@ -1938,6 +2119,15 @@
       "reasoning_controls": {
         "off": {
           "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        },
+        "max": {
+          "reasoning_effort": "xhigh"
         }
       },
       "reasoning_input_ceilings": null
@@ -1994,6 +2184,15 @@
           "chat_template_kwargs": {
             "enable_thinking": false
           }
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        },
+        "max": {
+          "reasoning_effort": "xhigh"
         }
       },
       "reasoning_input_ceilings": {
@@ -2052,6 +2251,15 @@
           "chat_template_kwargs": {
             "enable_thinking": false
           }
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        },
+        "max": {
+          "reasoning_effort": "xhigh"
         }
       },
       "reasoning_input_ceilings": null
@@ -2206,6 +2414,9 @@
       "reasoning_controls": {
         "low": {
           "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
         }
       },
       "reasoning_input_ceilings": null
@@ -2560,6 +2771,9 @@
       "reasoning_controls": {
         "low": {
           "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
         }
       },
       "reasoning_input_ceilings": null
@@ -2664,6 +2878,9 @@
       "reasoning_controls": {
         "low": {
           "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
         }
       },
       "reasoning_input_ceilings": null
@@ -2765,7 +2982,20 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        },
+        "max": {
+          "reasoning_effort": "xhigh"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "nvidia_mistralai_mistral_large_4_1t_a52b": {
@@ -2815,7 +3045,14 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "openrouter_baidu_ernie_5_5_flash_preview_free": {
@@ -3168,6 +3405,9 @@
       "reasoning_controls": {
         "low": {
           "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
         }
       },
       "reasoning_input_ceilings": null
@@ -3219,7 +3459,17 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        },
+        "max": {
+          "reasoning_effort": "xhigh"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_gemini_flash_lite_latest": {
@@ -3269,7 +3519,14 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "gemini_gemini_4_hydrogen": {
@@ -3319,7 +3576,17 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        }
+      },
       "reasoning_input_ceilings": null
     },
     "beatapi_secondary_hy4_flash_free": {
@@ -3519,7 +3786,20 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null,
+      "reasoning_controls": {
+        "off": {
+          "reasoning_effort": "none"
+        },
+        "low": {
+          "reasoning_effort": "low"
+        },
+        "high": {
+          "reasoning_effort": "high"
+        },
+        "max": {
+          "reasoning_effort": "xhigh"
+        }
+      },
       "reasoning_input_ceilings": null
     }
   },

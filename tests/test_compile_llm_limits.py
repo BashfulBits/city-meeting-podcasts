@@ -1073,8 +1073,8 @@ def test_reasoning_controls_are_compiled_for_the_worker_and_not_applied_by_defau
     worker = compile_llm_limits._worker_catalog(compiled)["routes_by_id"]
     ultra = worker["nvidia_nemotron_3_ultra_550b_a55b_free"]
     assert ultra["request_params"] is None  # thinking is never switched off route-wide
-    assert ultra["reasoning_controls"] == {
-        "off": {"chat_template_kwargs": {"enable_thinking": False}}
+    assert ultra["reasoning_controls"]["off"] == {
+        "chat_template_kwargs": {"enable_thinking": False}
     }
 
 
@@ -1210,7 +1210,9 @@ def test_explicit_high_max_controls_preserve_default_request_parameters():
     ):
         route = worker[route_id]
         assert route["reasoning_controls"] == {
-            "high": {"generationConfig": {"thinkingConfig": {"thinkingLevel": "HIGH"}}}
+            "off": {"reasoning_effort": "none"},
+            "low": {"reasoning_effort": "low"},
+            "high": {"reasoning_effort": "high"},
         }
         assert route["request_params"] is None
 

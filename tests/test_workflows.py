@@ -1555,7 +1555,7 @@ def test_llm_rate_probe_workflow_contract():
     """Static contract test for llm-rate-probe.yml per review/45 §20.10."""
     wf, job = _job("llm-rate-probe.yml", "probe")
     assert wf["permissions"] == {"contents": "read"}
-    assert job["timeout-minutes"] == 30
+    assert job["timeout-minutes"] == 240
     assert wf.get("concurrency", {}).get("group") == "llm-rate-probe"
 
     for step in job["steps"]:

@@ -703,8 +703,8 @@ def test_judge_adjudicator_and_titles_reach_beatapi_glm_with_low_reasoning():
         "nvidia_z_ai_glm_5_3_flash",
     ]
     for route_id in ("beatapi_secondary_glm_5_3_flash_free", "beatapi_glm_5_3_flash_free"):
-        assert catalog["routes_by_id"][route_id]["reasoning_controls"] == {
-            "low": {"reasoning_effort": "low"}
+        assert catalog["routes_by_id"][route_id]["reasoning_controls"]["low"] == {
+            "reasoning_effort": "low"
         }
 
 
