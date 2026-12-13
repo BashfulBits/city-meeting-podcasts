@@ -1,0 +1,205 @@
+{
+  "model": "openai/minimaxai/minimax-m3.1-flash",
+  "input_estimate_tokens": 510589,
+  "elapsed_seconds": 34.378,
+  "usage": {
+    "completion_tokens": 1433,
+    "prompt_tokens": 714036,
+    "total_tokens": 715469,
+    "prompt_tokens_details": {
+      "cached_tokens": 709888
+    }
+  },
+  "error": null,
+  "anchors": [
+    {
+      "agenda_item_index": 0,
+      "start_seconds": 10.48,
+      "unit_id": "u00002",
+      "title": "Invocation by Reverend Joshua Edmond",
+      "transition_quote": "Before we start, we have invocation this morning by Reverend Joshua Edmond,"
+    },
+    {
+      "agenda_item_index": 1,
+      "start_seconds": 558.84,
+      "unit_id": "u00084",
+      "title": "City Council Convenes at 10:00 AM",
+      "transition_quote": "That said, we'll go ahead and begin the meeting."
+    },
+    {
+      "agenda_item_index": 11,
+      "start_seconds": 5350.9,
+      "unit_id": "u01898",
+      "title": "Citizen Communications: General",
+      "transition_quote": "Let's go to Citizens Communication."
+    },
+    {
+      "agenda_item_index": 27,
+      "start_seconds": 6838.32,
+      "unit_id": "u02848",
+      "title": "Consent Agenda composite including approval of minutes and items 1-71",
+      "transition_quote": "Do you want to do the consent agenda on zoning planning?"
+    },
+    {
+      "agenda_item_index": 33,
+      "start_seconds": 6927.26,
+      "unit_id": "u02892",
+      "title": "Conduct public hearing and approve ordinance amending East Riverside plan (NPA-2017-0021.01)",
+      "transition_quote": "Item number 91,"
+    },
+    {
+      "agenda_item_index": 34,
+      "start_seconds": 6939.82,
+      "unit_id": "u02898",
+      "title": "Conduct public hearing and approve ordinance amending Govalle plan for 3232 & 3306 E Cesar Chavez (NPA-2017-0016.03)",
+      "transition_quote": "Item number 92,"
+    },
+    {
+      "agenda_item_index": 35,
+      "start_seconds": 6952.54,
+      "unit_id": "u02903",
+      "title": "Conduct public hearing and approve ordinance amending Montopolis plan (NPA-2016-0005.04)",
+      "transition_quote": "Item number 93,"
+    },
+    {
+      "agenda_item_index": 36,
+      "start_seconds": 6967.36,
+      "unit_id": "u02909",
+      "title": "Conduct public hearing and approve rezoning 500 Montopolis (C14H-2017-0055)",
+      "transition_quote": "Item number 94 is case C14-H 2017,"
+    },
+    {
+      "agenda_item_index": 16,
+      "start_seconds": 6977.8,
+      "unit_id": "u02914",
+      "title": "Conduct public hearing and approve ordinance amending Southeast plan for 4500 Nuckols Crossing (NPA-2016-0014.01)",
+      "transition_quote": "Item number 95,"
+    },
+    {
+      "agenda_item_index": 37,
+      "start_seconds": 6990.62,
+      "unit_id": "u02919",
+      "title": "Conduct public hearing and approve rezoning 4500 Nuckols Crossing (C14-2017-0010)",
+      "transition_quote": "Item number 96,"
+    },
+    {
+      "agenda_item_index": 17,
+      "start_seconds": 7003.1,
+      "unit_id": "u02924",
+      "title": "Conduct public hearing and approve rezoning 3232 and 3306 East Cesar Chavez (C14-2017-0138)",
+      "transition_quote": "Item number 97,"
+    },
+    {
+      "agenda_item_index": 18,
+      "start_seconds": 7014.32,
+      "unit_id": "u02929",
+      "title": "Conduct public hearing and approve Met Center PDA Amendment (C14-2015-0062.01)",
+      "transition_quote": "Item number 98,"
+    },
+    {
+      "agenda_item_index": 19,
+      "start_seconds": 7079.74,
+      "unit_id": "u02968",
+      "title": "Conduct public hearing and approve Eightfold rezoning (C14-2017-0148)",
+      "transition_quote": "Item number 101,"
+    },
+    {
+      "agenda_item_index": 41,
+      "start_seconds": 7099.66,
+      "unit_id": "u02978",
+      "title": "Conduct public hearing and approve Chalmers Courts East rezoning (C14-2017-0050.SH)",
+      "transition_quote": "Item number 103,"
+    },
+    {
+      "agenda_item_index": 20,
+      "start_seconds": 7112.14,
+      "unit_id": "u02983",
+      "title": "Conduct public hearing and approve Chalmers Courts West rezoning (C14-2017-0051.SH)",
+      "transition_quote": "Item number 104,"
+    },
+    {
+      "agenda_item_index": 22,
+      "start_seconds": 7140.68,
+      "unit_id": "u02994",
+      "title": "Conduct public hearing and approve ERS Zoning (C14-2018-0029)",
+      "transition_quote": "Item number 106,"
+    },
+    {
+      "agenda_item_index": 23,
+      "start_seconds": 7148.16,
+      "unit_id": "u02999",
+      "title": "Conduct public hearing and approve First Citizens Bank rezoning (C14-2018-0044)",
+      "transition_quote": "Item number 107,"
+    },
+    {
+      "agenda_item_index": 24,
+      "start_seconds": 7158.8,
+      "unit_id": "u03003",
+      "title": "Conduct public hearing and approve Pure Yoga rezoning (C14-2018-0030)",
+      "transition_quote": "Item number 108,"
+    },
+    {
+      "agenda_item_index": 25,
+      "start_seconds": 7167.38,
+      "unit_id": "u03007",
+      "title": "Conduct public hearing and approve Metric at Howard rezoning (C14-2018-0035)",
+      "transition_quote": "Item number 109,"
+    },
+    {
+      "agenda_item_index": 26,
+      "start_seconds": 7177.72,
+      "unit_id": "u03012",
+      "title": "Conduct public hearing and approve Smoot/Terrace Park Historic District rezoning (C14H-2018-0013)",
+      "transition_quote": "Item number 110,"
+    },
+    {
+      "agenda_item_index": 9,
+      "start_seconds": 8226.92,
+      "unit_id": "u03975",
+      "title": "Approve resolution relating to program connecting low-income households with income restricted units",
+      "transition_quote": "80 is"
+    },
+    {
+      "agenda_item_index": 38,
+      "start_seconds": 8522.86,
+      "unit_id": "u04229",
+      "title": "Conduct public hearing and approve Genesis Autos rezoning (C14-2017-0130)",
+      "transition_quote": "Item number 99"
+    },
+    {
+      "agenda_item_index": 40,
+      "start_seconds": 12739.68,
+      "unit_id": "u06203",
+      "title": "Conduct public hearing and approve Chalmers Court East plan amendment (NPA-2018-0002.01)",
+      "transition_quote": "I've called item number 115."
+    },
+    {
+      "agenda_item_index": 32,
+      "start_seconds": 32394.4,
+      "unit_id": "u13987",
+      "title": "Approve second and third readings rezoning 5521 Springdale Road (C14-2017-0149)",
+      "transition_quote": "Item 90 is KC 14, 2017-0149 for the property at 5521 Springdale Road."
+    },
+    {
+      "agenda_item_index": 21,
+      "start_seconds": 32713.56,
+      "unit_id": "u14069",
+      "title": "Conduct public hearing and approve Lantana Block P rezoning (C14-2018-0005)",
+      "transition_quote": "105 is zoning case C14, 2018-005, Lantana block P, lot 3."
+    },
+    {
+      "agenda_item_index": 10,
+      "start_seconds": 34483.22,
+      "unit_id": "u14451",
+      "title": "Approve eminent domain resolution for 500 Montopolis Drive",
+      "transition_quote": "Let's do 81."
+    },
+    {
+      "agenda_item_index": 30,
+      "start_seconds": 50732.2,
+      "unit_id": "u18070",
+      "title": "Approve second and third readings rezoning Broadmoor (C14-2016-0136)",
+      "transition_quote": "Mayor, maybe a quick one would be the Ferguson crossing."
+    }
+  ]
+}

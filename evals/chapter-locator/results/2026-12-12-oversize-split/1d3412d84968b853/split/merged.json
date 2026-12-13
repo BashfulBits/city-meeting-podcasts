@@ -1,0 +1,93 @@
+{
+  "anchors": [
+    {
+      "agenda_item_index": 0,
+      "start_seconds": 10.48,
+      "unit_id": "u00002",
+      "title": "Invocation by Reverend Joshua Edmond",
+      "transition_quote": "Before we start, we have invocation this morning by Reverend Joshua Edmond,",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 1,
+      "start_seconds": 558.84,
+      "unit_id": "u00084",
+      "title": "City Council Convenes at 10:00 AM",
+      "transition_quote": "That said, we'll go ahead and begin the meeting.",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 11,
+      "start_seconds": 5280.0,
+      "unit_id": "u01852",
+      "title": "Citizen Communications: General",
+      "transition_quote": "Let's go on into citizens' communication.",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 27,
+      "start_seconds": 6844.52,
+      "unit_id": "u02850",
+      "title": "Consent Agenda composite including approval of minutes and items 1-71",
+      "transition_quote": "Do you want to do the consent agenda on zoning planning?",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 26,
+      "start_seconds": 7368.62,
+      "unit_id": "u03142",
+      "title": "Conduct public hearing and approve Smoot/Terrace Park Historic District rezoning (C14H-2018-0013)",
+      "transition_quote": "That is item number 110.",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 38,
+      "start_seconds": 8522.86,
+      "unit_id": "u04229",
+      "title": "Conduct public hearing and approve Genesis Autos rezoning (C14-2017-0130)",
+      "transition_quote": "Item number 99 is KC14 2017 0130 for the property located at 4410 East William Cannon Drive.",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 40,
+      "start_seconds": 12779.6,
+      "unit_id": "u06216",
+      "title": "Conduct public hearing and approve Chalmers Court East plan amendment (NPA-2018-0002.01)",
+      "transition_quote": "Item number 129.",
+      "confidence": 0.98
+    },
+    {
+      "agenda_item_index": 32,
+      "start_seconds": 32394.4,
+      "unit_id": "u13987",
+      "title": "Approve second and third readings rezoning 5521 Springdale Road (C14-2017-0149)",
+      "transition_quote": "Item 90 is KC 14, 2017-0149 for the property at 5521 Springdale Road.",
+      "confidence": 0.98
+    },
+    {
+      "agenda_item_index": 21,
+      "start_seconds": 32713.56,
+      "unit_id": "u14069",
+      "title": "Conduct public hearing and approve Lantana Block P rezoning (C14-2018-0005)",
+      "transition_quote": "105 is zoning case C14, 2018-005, Lantana block P, lot 3.",
+      "confidence": 0.98
+    },
+    {
+      "agenda_item_index": 10,
+      "start_seconds": 34491.02,
+      "unit_id": "u14455",
+      "title": "Approve eminent domain resolution for 500 Montopolis Drive",
+      "transition_quote": "This is Montopolis.",
+      "confidence": 0.95
+    },
+    {
+      "agenda_item_index": 39,
+      "start_seconds": 51106.02,
+      "unit_id": "u18212",
+      "title": "Conduct public hearing and approve Ferguson Crossing zoning (C14-2017-0139)",
+      "transition_quote": "Ferguson?",
+      "confidence": 0.97
+    }
+  ],
+  "conflicts": []
+}

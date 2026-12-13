@@ -915,7 +915,10 @@ def test_v4_flash_band_job_is_unchanged_by_wp8():
     units, _ = build_locator_units(words_data=None, vtt_data=SAMPLE_VTT)
     job = build_locator_job(episode_uid=ep.uid, agenda=agenda, transcript_hash="t", units=units)
     assert LOCATOR_ROUTING_VERSION == "size-split-v1"
-    assert job.inputs["llm_policy"].allowed_models == ("deepseek/deepseek-v4-flash",)
+    assert job.inputs["llm_policy"].allowed_models == (
+        "deepseek/deepseek-v4-flash",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+    )
     assert job.inputs["max_tokens"] == 6_144
 
 
@@ -931,7 +934,7 @@ def _pending_handle(ref: str = "r") -> JobHandle:
 
 
 def test_locator_stage_sends_overflow_band_to_minimax(tmp_path, monkeypatch):
-    from citypods.chapter_locator import MINIMAX_LOCATOR_MODEL
+    from citypods.chapter_locator import MINIMAX_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL
 
     _shrink_bands(monkeypatch, v4_max=10, cap=1_000_000)
     storage = LocalStorage(root=tmp_path / "s", url_prefix="https://cdn")
@@ -944,7 +947,10 @@ def test_locator_stage_sends_overflow_band_to_minimax(tmp_path, monkeypatch):
     ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx)
 
     (job,) = backend.submitted_jobs
-    assert job.inputs["llm_policy"].allowed_models == (MINIMAX_LOCATOR_MODEL,)
+    assert job.inputs["llm_policy"].allowed_models == (
+        MINIMAX_LOCATOR_MODEL,
+        NEMOTRON_LOCATOR_MODEL,
+    )
     assert job.inputs["max_tokens"] == 6_144
     assert job.inputs["llm_policy"].backup_models == ("moonshotai/kimi-k3.1-pro",)
     assert job.inputs["max_tokens_mode"] == "route_max"

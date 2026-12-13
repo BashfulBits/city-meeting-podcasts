@@ -112,7 +112,7 @@ test("putJson aborts a write that outlives its timeout, and sends no signal with
 test("Nemotron 3 Ultra's declared reasoning switch is sent only when a lane asks for it", () => {
   const payload = { messages: [{ role: "user", content: "x" }], max_tokens: 100 };
   const ultra = LIMITS.routes_by_id.nvidia_nemotron_3_ultra_550b_a55b_free;
-  assert.deepEqual(ultra.reasoning_controls, { off: { chat_template_kwargs: { enable_thinking: false } } });
+  assert.deepEqual(ultra.reasoning_controls.off, { chat_template_kwargs: { enable_thinking: false } });
   // Only chapter-agenda asks, for reasoning off (golden eval 2026-11-15, review/58 §12.5, #2689).
   for (const [purpose, lane] of Object.entries(RESERVATIONS.reservations)) {
     assert.equal(lane.reasoning?.[ultra.model], purpose === "chapter-agenda" ? "off" : undefined, purpose);
@@ -127,7 +127,7 @@ test("Nemotron 3 Ultra's declared reasoning switch is sent only when a lane asks
 test("GLM low effort is requested by judge:adjudicator; chapter-agenda turns every Ultra leg off", () => {
   const payload = { messages: [{ role: "user", content: "x" }], max_tokens: 100 };
   const glm = LIMITS.routes_by_id.orcarouter_zai_glm_5_3_flash_free;
-  assert.deepEqual(glm.reasoning_controls, { low: { reasoning_effort: "low" } });
+  assert.deepEqual(glm.reasoning_controls.low, { reasoning_effort: "low" });
   // Only the adjudicator lane asks, and only for GLM (review/58 §12.5, #2689).
   assert.deepEqual(RESERVATIONS.reservations["judge:adjudicator"].reasoning, { "zai/glm-5.3-flash": "low" });
   assert.equal(upstreamRequestForRoute(payload, glm).reasoning_effort, undefined);
@@ -137,7 +137,7 @@ test("GLM low effort is requested by judge:adjudicator; chapter-agenda turns eve
   const agenda = RESERVATIONS.reservations["chapter-agenda"].reasoning;
   for (const routeId of SLOW_ROUTES.filter((id) => /^(kilo|openrouter)_/.test(id))) {
     const route = LIMITS.routes_by_id[routeId];
-    assert.deepEqual(route.reasoning_controls, { off: { reasoning_effort: "none" } }, routeId);
+    assert.deepEqual(route.reasoning_controls.off, { reasoning_effort: "none" }, routeId);
     assert.equal(route.model, LIMITS.routes_by_id.nvidia_nemotron_3_ultra_550b_a55b_free.model, routeId);
     assert.equal(agenda[route.model], "off", routeId);
     assert.equal(upstreamRequestForRoute(payload, route).reasoning_effort, undefined, routeId);

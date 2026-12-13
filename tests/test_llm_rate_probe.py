@@ -735,3 +735,33 @@ def test_non_chat_routes_are_never_selected(tmp_path):
     probed = {route["route_id"] for route in json.loads(out_file.read_text())["routes"]}
     assert "beatapi_jev_1_13_free" not in probed
     assert probed  # the BeatAPI chat routes are still probed
+
+
+def test_run_phase_2_by_reasoning_respects_latency_ceiling():
+    from citypods.llm_rate_probe import run_phase_2_by_reasoning
+
+    class _LatencyRunner:
+        def send_request(self, route, prompt, *, max_tokens=1, extra_body=None):
+            tokens = len(prompt) // 4
+            # With reasoning ON (no extra_body), responses > 100k tokens exceed 60s (0.6 * 100s).
+            slow = extra_body is None and tokens > 100_000
+            return {
+                "status": 200,
+                "headers": {},
+                "body": {"choices": [{"message": {"content": "ok"}}]},
+                "elapsed_seconds": 80.0 if slow else 5.0,
+            }
+
+    route = {
+        "route_id": "test_reasoning_route",
+        "provider": "nvidia",
+        "input_context_limit": 200_000,
+        "response_timeout_seconds": 100,
+        "reasoning_controls": {"off": {"chat_template_kwargs": {"enable_thinking": False}}},
+    }
+    res = run_phase_2_by_reasoning(
+        _LatencyRunner(), route, max_search_tokens=200_000, confirm_wait_seconds=0.0
+    )
+    ceilings = res["observed_reasoning_ceilings"]
+    assert ceilings["on"] <= 100_000
+    assert ceilings["off"] > ceilings["on"]

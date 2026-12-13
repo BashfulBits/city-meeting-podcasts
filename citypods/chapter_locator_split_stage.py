@@ -238,12 +238,156 @@ def merge_recipe_hash(plan: SplitPlan) -> str:
 @dataclass(frozen=True)
 class SplitMerge:
     """``merged`` is an ordinary locator ``JobResult``; otherwise ``invalid_parts`` (0-based) say
-    which completed parts failed validation, or ``merge_error`` the final gate's complaint."""
+    which completed parts failed validation, or ``merge_error`` the final gate's complaint.
+    ``empty_parts`` lists 0-based parts that validated with zero anchors.
+    """
 
     merged: JobResult | None = None
     invalid_parts: tuple[int, ...] = ()
     merge_error: str | None = None
     conflicts: tuple[dict[str, Any], ...] = ()
+    empty_parts: tuple[int, ...] = ()
+
+
+def verify_empty_split_part_job(
+    plan: SplitPlan,
+    index: int,
+    *,
+    excluded_model: str | None,
+) -> InferenceJob | None:
+    """Build a one-shot verification job on an alternate model for an empty split part."""
+    from dataclasses import replace
+
+    base = plan.jobs[index]
+    policy = base.inputs["llm_policy"]
+    alternates = tuple(
+        dict.fromkeys(
+            model
+            for model in (*policy.allowed_models, *policy.backup_models)
+            if model != excluded_model
+        )
+    )
+    if not alternates:
+        return None
+    verify_recipe = recipe_hash(
+        task="agenda-chapter-locate-empty-verify",
+        base_recipe=base.recipe_hash,
+        excluded_model=excluded_model or "",
+    )
+    return replace(
+        base,
+        recipe_hash=verify_recipe,
+        inputs={
+            **base.inputs,
+            "llm_policy": replace(policy, allowed_models=alternates, backup_models=()),
+        },
+    )
+
+
+@dataclass(frozen=True)
+class EmptyPartResolution:
+    """Result of cross-model verification for 0-anchor split parts."""
+
+    results: tuple[JobResult, ...]
+    verified_empty: dict[str, Any]
+    changed: bool = False
+    pending: bool = False
+    capped: bool = False
+    errors: tuple[Exception, ...] = ()
+
+
+def resolve_empty_split_parts(
+    ctx,
+    plan: SplitPlan,
+    results: Sequence[JobResult],
+    empty_parts: Sequence[int],
+    *,
+    work,
+    backend,
+    units: Sequence[LocatorUnit],
+    agenda_item_count: int,
+    verified_empty: dict[str, Any] | None = None,
+    dispatch: Callable[..., list] | None = None,
+) -> EmptyPartResolution:
+    """Verify 0-anchor split parts once on an alternate model before accepting empty."""
+    from citypods.compute.llm import dispatch_job_batch
+    from citypods.compute.llm_deferred import look_up_deferred
+
+    updated = list(results)
+    verified = dict(verified_empty or {})
+    changed = False
+    send: list[tuple[int, InferenceJob, bool]] = []
+    capped = False
+
+    for index in empty_parts:
+        key = str(index)
+        verify_job = verify_empty_split_part_job(plan, index, excluded_model=updated[index].model)
+        if verify_job is None:
+            if verified.get(key) != "no-alternate-model":
+                verified[key] = "no-alternate-model"
+            continue
+        if verified.get(key) in {verify_job.recipe_hash, f"invalid:{verify_job.recipe_hash}"}:
+            continue
+        cached = look_up_deferred(ctx.storage, verify_job.recipe_hash)
+        if isinstance(cached, JobResult):
+            try:
+                validation = validate_locator_response_partial(
+                    _response_content(cached.output),
+                    agenda_item_count=agenda_item_count,
+                    units=plan.windows[index].units(units),
+                )
+            except ValueError:
+                verified[key] = f"invalid:{verify_job.recipe_hash}"
+                continue
+            if validation.anchors:
+                updated[index] = cached
+                changed = True
+            else:
+                verified[key] = verify_job.recipe_hash
+            continue
+        is_new = not (isinstance(cached, JobHandle) and cached.deferred_request is None)
+        stop = getattr(ctx, "stop", None)
+        if is_new and ((callable(stop) and stop()) or not ctx.reserve_chapter_locator_dispatch()):
+            capped = True
+            break
+        send.append((index, work.bind(verify_job), is_new))
+
+    errors: list[Exception] = []
+    pending = False
+    if send:
+        batch_results = (dispatch or dispatch_job_batch)(backend, [job for _, job, _ in send])
+        for (index, job, is_new), result in zip(send, batch_results, strict=True):
+            if is_new:
+                ctx.settle_chapter_locator_dispatch(dispatched=not isinstance(result, Exception))
+            work.result(job, result)
+            if isinstance(result, Exception):
+                errors.append(result)
+            elif isinstance(result, JobHandle):
+                pending = True
+            elif isinstance(result, JobResult):
+                try:
+                    validation = validate_locator_response_partial(
+                        _response_content(result.output),
+                        agenda_item_count=agenda_item_count,
+                        units=plan.windows[index].units(units),
+                    )
+                except ValueError:
+                    verified[str(index)] = f"invalid:{job.recipe_hash}"
+                    continue
+                if validation.anchors:
+                    updated[index] = result
+                    changed = True
+                else:
+                    verified[str(index)] = job.recipe_hash
+
+    return EmptyPartResolution(
+        results=tuple(updated),
+        verified_empty=verified,
+        changed=changed,
+        pending=pending,
+        capped=capped,
+        errors=tuple(errors),
+    )
 
 
 def merge_split_parts(
@@ -259,6 +403,7 @@ def merge_split_parts(
     """
     validated = []
     invalid: list[int] = []
+    empty: list[int] = []
     for index, (window, result) in enumerate(zip(plan.windows, results, strict=True)):
         try:
             validation = validate_locator_response_partial(
@@ -269,13 +414,15 @@ def merge_split_parts(
         except ValueError:
             invalid.append(index)
             continue
+        if not validation.anchors:
+            empty.append(index)
         validated.append((window, validation.anchors))
     if invalid:
-        return SplitMerge(invalid_parts=tuple(invalid))
+        return SplitMerge(invalid_parts=tuple(invalid), empty_parts=tuple(empty))
     try:
         merged = merge_part_anchors(validated, agenda_item_count=agenda_item_count, units=units)
     except ValueError as exc:
-        return SplitMerge(merge_error=str(exc)[:300])
+        return SplitMerge(merge_error=str(exc)[:300], empty_parts=tuple(empty))
     conflicts = tuple(
         {
             "item": c.agenda_item_index,
@@ -297,6 +444,7 @@ def merge_split_parts(
             upstream_model=first.upstream_model,
         ),
         conflicts=conflicts,
+        empty_parts=tuple(empty),
     )
 
 

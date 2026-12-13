@@ -7,8 +7,10 @@ everything after it, all pure and unit-tested on synthetic data:
 
 * ``arm_requests`` -- the request messages for arm U (unsplit), S2, S3 and S2-600 for one meeting,
   built with the production split functions (the calls the live run would send).
-* ``merge_arm_responses`` -- raw per-part response text to a merged result, or an invalid result
-  when any part fails validation (a missing or invalid part never means "no anchors").
+*     ``merge_arm_responses`` -- raw per-part response text to a merged result, or an invalid
+    result when a part is missing or strictly invalid. Out-of-window unit ids are dropped
+    from their part (tolerant parse) and an empty part is valid: no anchors never means a
+    missing part.
 * ``score`` / ``render_report`` -- joint recall at 60 s tolerance (one-to-one, item plus time),
   the seam subset, false anchors, validity, the paired meeting-cluster bootstrap against arm U,
   and the section 8 pass bar.
@@ -33,12 +35,14 @@ from citypods.chapter_locator import (
     LocatorAgendaItem,
     LocatorUnit,
     _locator_messages,
-    validate_locator_response_partial,
 )
 from citypods.chapter_locator_split import (
     SplitWindow,
+    build_double_coverage_part_messages,
     build_split_part_messages,
     merge_part_anchors,
+    parse_part_anchors_tolerant,
+    plan_double_coverage_windows,
     plan_fixed_windows,
 )
 
@@ -49,7 +53,11 @@ ARMS: dict[str, tuple[int, float]] = {  # arm -> (parts, overlap_s)
     "S2": (2, 300.0),
     "S3": (3, 300.0),
     "S2-600": (2, 600.0),
+    "S4": (4, 300.0),
+    "S4-600": (4, 600.0),
+    "D4": (4, 0.0),
 }
+DOUBLE_COVERAGE_ARMS = {"D4"}
 # Pass bar (review/65 section 8).
 MAX_POINT_DROP = 3.0
 MAX_LOWER_DROP = 10.0
@@ -60,6 +68,8 @@ MAX_FALSE_ANCHOR_EXCESS = 5.0
 
 def arm_windows(units: Sequence[LocatorUnit], arm: str) -> list[SplitWindow]:
     parts, overlap = ARMS[arm]
+    if arm in DOUBLE_COVERAGE_ARMS:
+        return plan_double_coverage_windows(units, parts)
     return plan_fixed_windows(units, parts, overlap_s=overlap)
 
 
@@ -70,6 +80,8 @@ def arm_requests(
     windows = arm_windows(units, arm)
     if len(windows) == 1:  # arm U: the plain baseline request, no part note
         return [(windows[0], _locator_messages(agenda, units))]
+    if arm in DOUBLE_COVERAGE_ARMS:
+        return [(w, build_double_coverage_part_messages(agenda, units, w)) for w in windows]
     return [(w, build_split_part_messages(agenda, units, w)) for w in windows]
 
 
@@ -87,7 +99,13 @@ def merge_arm_responses(
     windows: Sequence[SplitWindow],
     responses: Sequence[str | None],
 ) -> ArmMeeting:
-    """Validate each part against its own units, then merge. Any bad or missing part => invalid."""
+    """Validate each part against its own units (tolerantly), then merge.
+
+    A part anchor that names a unit outside its window is dropped and the
+    rest of the part stands; a part with no surviving anchors is valid and
+    empty (a long chapter can fill a whole section, so no anchors is not a
+    failure). Only a missing response or a strict error (bad schema,
+    duplicate item, non-increasing times) makes the meeting invalid."""
     if len(responses) != len(windows):
         raise ValueError("one response (or None) per window")
     cuts = tuple(w.cut_after for w in windows if w.cut_after is not None)
@@ -97,7 +115,7 @@ def merge_arm_responses(
         if text is None:
             return ArmMeeting(False, {}, tuple(part_rows), cuts)
         try:
-            result = validate_locator_response_partial(
+            result, dropped = parse_part_anchors_tolerant(
                 text, agenda_item_count=agenda_count, units=window.units(units)
             )
         except ValueError:
@@ -109,6 +127,7 @@ def merge_arm_responses(
                 "start": window.start,
                 "end": window.end,
                 "anchors": {a.agenda_item_index: a.unit.start for a in result.anchors},
+                "dropped": [d["unit_id"] for d in dropped],
             }
         )
     if len(windows) == 1:

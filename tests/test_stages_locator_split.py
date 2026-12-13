@@ -34,9 +34,9 @@ def _long_vtt(cues: int = 200) -> bytes:
 def _setup(tmp_path, monkeypatch, *, cap=2500, enabled=True, max_dispatches=None):
     _shrink_bands(monkeypatch, v4_max=10, cap=cap)
     if enabled:
-        monkeypatch.setenv(LOCATOR_SPLIT_ENV, "1")
-    else:
         monkeypatch.delenv(LOCATOR_SPLIT_ENV, raising=False)
+    else:
+        monkeypatch.setenv(LOCATOR_SPLIT_ENV, "0")
     storage = LocalStorage(root=tmp_path / "s", url_prefix="https://cdn")
     ep = _make_episode("ep-split")
     _put_storage_bytes(storage, ep.transcript_key, _long_vtt())
@@ -50,7 +50,7 @@ def _handle(i):
     return JobHandle(task="agenda-chapter-locate", ref=f"r{i}", recipe_hash=f"h{i}", backend="fake")
 
 
-def test_default_off_still_holds_over_cap(tmp_path, monkeypatch):
+def test_disabled_still_holds_over_cap(tmp_path, monkeypatch):
     storage, ep, ctx = _setup(tmp_path, monkeypatch, enabled=False)
     backend = FakeBackend(_handle(0))
     ctx.chapter_llm_backend = backend
@@ -150,12 +150,26 @@ def _anchor_json(item, unit_id):
     )
 
 
+def _verified_map(recipes, start_index, *, excluded_model="m"):
+    from citypods.chapter_artifacts import recipe_hash
+
+    return {
+        str(i): recipe_hash(
+            task="agenda-chapter-locate-empty-verify",
+            base_recipe=recipes[i],
+            excluded_model=excluded_model,
+        )
+        for i in range(start_index, len(recipes))
+    }
+
+
 def test_completed_parts_merge_and_finalize_through_the_normal_path(tmp_path, monkeypatch):
     storage, ep, ctx = _setup(tmp_path, monkeypatch)
     # item 0 anchors in part 1 (u00003); the accepted agenda has one accepted item (index 0)
     recipes, ctx2, backend = _complete_all_parts(
         storage, ep, ctx, answers={0: _anchor_json(0, "u00003")}
     )
+    ep.generated_agenda_candidates["locator_split_verified_empty"] = _verified_map(recipes, 1)
     stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx2)
     assert not stats.errors, stats.errors
     raw = ep.generated_agenda_candidates
@@ -190,6 +204,7 @@ def test_merged_result_storage_failure_is_an_episode_error_not_a_crash(tmp_path,
     recipes, ctx2, backend = _complete_all_parts(
         storage, ep, ctx, answers={0: _anchor_json(0, "u00003")}
     )
+    ep.generated_agenda_candidates["locator_split_verified_empty"] = _verified_map(recipes, 1)
 
     def boom(*args, **kwargs):
         raise OSError("upload failed")
@@ -404,3 +419,95 @@ def test_plan_split_does_not_skip_usable_budget_below_overhead_floor(tmp_path, m
             "minimaxai/minimax-m3.1-flash", job.inputs["messages"], contract
         )
         assert counted is not None and counted <= 15_000
+
+
+def test_empty_split_part_retries_on_alternate_model_and_adopts_anchors(tmp_path, monkeypatch):
+    from citypods.chapter_locator import MINIMAX_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL
+    from citypods.compute.base import JobResult
+    from citypods.compute.llm_deferred import look_up_deferred, write_deferred
+
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    # All parts initially return empty ({}).
+    recipes, ctx2, _ = _complete_all_parts(storage, ep, ctx, answers={})
+    # Mark part 1 as produced by MiniMax and parts 0, 2..N as already verified empty.
+    write_deferred(
+        storage,
+        recipes[1],
+        JobResult(
+            task="agenda-chapter-locate",
+            recipe_hash=recipes[1],
+            output='{"anchors": []}',
+            model=MINIMAX_LOCATOR_MODEL,
+        ),
+    )
+    verified = _verified_map(recipes, 0)
+    del verified["1"]
+    ep.generated_agenda_candidates["locator_split_verified_empty"] = verified
+    submitted = []
+    verify_backend = FakeBackend()
+    verify_backend.enqueue_batch = lambda jobs: [
+        look_up_deferred(storage, j.recipe_hash)
+        or (
+            submitted.append(j)
+            or JobResult(
+                task="agenda-chapter-locate",
+                recipe_hash=j.recipe_hash,
+                output={"choices": [{"message": {"content": _anchor_json(0, "u00025")}}]},
+                model=NEMOTRON_LOCATOR_MODEL,
+            )
+        )
+        for j in jobs
+    ]
+    ctx2.chapter_llm_backend = verify_backend
+    stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx2)
+    assert not stats.errors, stats.errors
+    assert len(submitted) == 1
+    assert submitted[0].inputs["llm_policy"].allowed_models == (
+        NEMOTRON_LOCATOR_MODEL,
+        "moonshotai/kimi-k3.1-pro",
+    )
+    assert MINIMAX_LOCATOR_MODEL not in submitted[0].inputs["llm_policy"].allowed_models
+    assert ep.generated_agenda_candidates["locator_status"] == "completed"
+    assert [c["agenda_item_index"] for c in ep.generated_chapters] == [0]
+
+
+def test_empty_split_part_verified_empty_twice_accepts_and_completes(tmp_path, monkeypatch):
+    from citypods.chapter_locator import MINIMAX_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL
+    from citypods.compute.base import JobResult
+    from citypods.compute.llm_deferred import look_up_deferred, write_deferred
+
+    storage, ep, ctx = _setup(tmp_path, monkeypatch)
+    recipes, ctx2, _ = _complete_all_parts(storage, ep, ctx, answers={0: _anchor_json(0, "u00003")})
+    write_deferred(
+        storage,
+        recipes[1],
+        JobResult(
+            task="agenda-chapter-locate",
+            recipe_hash=recipes[1],
+            output='{"anchors": []}',
+            model=MINIMAX_LOCATOR_MODEL,
+        ),
+    )
+    ep.generated_agenda_candidates["locator_split_verified_empty"] = _verified_map(recipes, 2)
+    submitted = []
+    verify_backend = FakeBackend()
+    verify_backend.enqueue_batch = lambda jobs: [
+        look_up_deferred(storage, j.recipe_hash)
+        or (
+            submitted.append(j)
+            or JobResult(
+                task="agenda-chapter-locate",
+                recipe_hash=j.recipe_hash,
+                output={"choices": [{"message": {"content": '{"anchors": []}'}}]},
+                model=NEMOTRON_LOCATOR_MODEL,
+            )
+        )
+        for j in jobs
+    ]
+    ctx2.chapter_llm_backend = verify_backend
+    stats = ChapterBoundaryLocatorStage().process(None, _make_city(), [ep], ctx2)
+    assert not stats.errors, stats.errors
+    assert len(submitted) == 1
+    assert "1" in ep.generated_agenda_candidates["locator_split_verified_empty"]
+    assert ep.generated_agenda_candidates["locator_status"] == "completed"
+    assert [c["start"] for c in ep.generated_chapters] == [60.0]

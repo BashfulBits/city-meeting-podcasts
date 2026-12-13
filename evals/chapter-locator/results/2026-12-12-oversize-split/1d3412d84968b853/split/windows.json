@@ -1,0 +1,47 @@
+[
+  {
+    "scheme": "time-window-v1",
+    "part": 1,
+    "parts": 3,
+    "start": 0.0,
+    "end": 14660.4,
+    "overlap_s": 300.0,
+    "part_budget": 191294,
+    "units": [
+      0,
+      6621
+    ],
+    "cut_before": null,
+    "cut_after": 14508.94
+  },
+  {
+    "scheme": "time-window-v1",
+    "part": 2,
+    "parts": 3,
+    "start": 14362.74,
+    "end": 28820.72,
+    "overlap_s": 300.0,
+    "part_budget": 191294,
+    "units": [
+      6572,
+      13314
+    ],
+    "cut_before": 14508.94,
+    "cut_after": 28667.82
+  },
+  {
+    "scheme": "time-window-v1",
+    "part": 3,
+    "parts": 3,
+    "start": 28520.92,
+    "end": 51649.22,
+    "overlap_s": 300.0,
+    "part_budget": 191294,
+    "units": [
+      13260,
+      18335
+    ],
+    "cut_before": 28667.82,
+    "cut_after": null
+  }
+]

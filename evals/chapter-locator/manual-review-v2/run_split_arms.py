@@ -49,6 +49,7 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT))
 
 from citypods.chapter_locator import LocatorUnit, validate_locator_response_partial  # noqa: E402
+from citypods.chapter_locator_split import parse_part_anchors_tolerant  # noqa: E402
 from scripts import eval_locator_split as ev  # noqa: E402
 
 MODEL = "minimaxai/minimax-m3.1-flash"
@@ -57,7 +58,12 @@ COHORT_FILE = (
     "candidates.json"
 )
 DEFAULT_ARMS = ("U", "S2", "S3")
-BASE_CALLS_PER_MEETING = {"U": 1, "S2": 2, "S3": 3, "S2-600": 2}
+BASE_CALLS_PER_MEETING = {"U": 1, "S2": 2, "S3": 3, "S2-600": 2, "S4": 4, "S4-600": 4, "D4": 4}
+JUDGE_MODEL = "perplexity/pplx-decider-v1.3:free"
+JUDGE_URL = "https://openrouter.ai/api/alpha/decisions"
+JUDGE_CHAT_MODEL = "z-ai/glm-5.3-flash"
+JUDGE_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
+JUDGE_PACE_SECONDS = 3.2
 DEFAULT_MAX_CALLS = 84
 MIN_GAP_SECONDS = 65.0
 REPAIR = (
@@ -75,8 +81,20 @@ class TooManyErrors(RuntimeError):
     pass
 
 
-def base_call_count(uids: Sequence[str], arms: Sequence[str]) -> int:
-    return len(uids) * sum(BASE_CALLS_PER_MEETING[arm] for arm in arms)
+def base_call_count(
+    uids: Sequence[str],
+    arms: Sequence[str],
+    *,
+    with_judge: bool = False,
+    with_veto: bool = False,
+    with_agree: bool = False,
+) -> int:
+    base = len(uids) * sum(BASE_CALLS_PER_MEETING[arm] for arm in arms)
+    judges = int(with_judge) + int(with_veto) + int(with_agree)
+    if judges:
+        split_arms = sum(1 for arm in arms if BASE_CALLS_PER_MEETING[arm] > 1)
+        base += len(uids) * split_arms * judges  # one decision call per meeting, worst case
+    return base
 
 
 def build_gold(packet: Mapping[str, Any], scores: Mapping[str, Any]) -> dict[str, dict[int, float]]:
@@ -158,6 +176,18 @@ def obtain_part(
     saved = store.load(arm, uid, part)
     if saved and saved.get("valid"):
         return saved["content"]
+    # Reuse a part saved as invalid before the tolerant parse existed, when its
+    # content still parses tolerantly (e.g. one out-of-window anchor). This makes
+    # a judge-only rerun spend no part calls.
+    if saved and not saved.get("valid") and saved.get("content"):
+        try:
+            parse_part_anchors_tolerant(
+                saved["content"], agenda_item_count=agenda_count, units=part_units
+            )
+        except ValueError:
+            pass
+        else:
+            return saved["content"]
     request_sha = hashlib.sha256(json.dumps(list(messages), sort_keys=True).encode()).hexdigest()
     working = list(messages)
     row: dict[str, Any] = {"arm": arm, "uid": uid, "part": part, "request_sha256": request_sha}
@@ -190,6 +220,27 @@ def obtain_part(
                 content, agenda_item_count=agenda_count, units=part_units
             )
         except ValueError as exc:
+            # One out-of-window anchor must not kill the part: drop it tolerantly and keep
+            # the rest (an empty survivor list is a valid empty part). Strict errors still
+            # go through the one repair, as before.
+            message = str(exc)
+            if "unknown locator unit" in message or "unknown alternative" in message:
+                try:
+                    _, dropped = parse_part_anchors_tolerant(
+                        content, agenda_item_count=agenda_count, units=part_units
+                    )
+                except ValueError:
+                    dropped = None
+                if dropped is not None:
+                    row.update(
+                        valid=True,
+                        content=content,
+                        error=None,
+                        attempts=attempt,
+                        dropped_out_of_window=[d["unit_id"] for d in dropped],
+                    )
+                    store.save(arm, uid, part, row)
+                    return content
             row.update(
                 valid=False, content=content, error=f"ValueError: {exc}"[:300], attempts=attempt
             )
@@ -207,7 +258,7 @@ def obtain_part(
     return None
 
 
-def run_meeting_arm(*, store, budget, call, arm, uid, agenda, units) -> ev.ArmMeeting:
+def run_meeting_arm_with_texts(*, store, budget, call, arm, uid, agenda, units):
     requests = ev.arm_requests(agenda, units, arm)
     responses: list[str | None] = []
     for window, messages in requests:
@@ -224,7 +275,263 @@ def run_meeting_arm(*, store, budget, call, arm, uid, agenda, units) -> ev.ArmMe
                 part_units=window.units(units),
             )
         )
-    return ev.merge_arm_responses(len(agenda), units, [w for w, _ in requests], responses)
+    merged = ev.merge_arm_responses(len(agenda), units, [w for w, _ in requests], responses)
+    return merged, [w for w, _ in requests], responses
+
+
+def run_meeting_arm(*, store, budget, call, arm, uid, agenda, units) -> ev.ArmMeeting:
+    merged, _, _ = run_meeting_arm_with_texts(
+        store=store, budget=budget, call=call, arm=arm, uid=uid, agenda=agenda, units=units
+    )
+    return merged
+
+
+def post_json(
+    url: str,
+    payload: Mapping[str, Any],
+    api_key: str,
+    *,
+    timeout: float,
+    attempts: int = 3,
+    backoff_s: float = 25.0,
+) -> Any:
+    """POST a JSON body to an OpenAI-shaped endpoint, retrying rate limits.
+
+    A free endpoint answers 429 when the per-minute window is full; retrying
+    after a wait is right there, but a real error (bad model, bad key) must
+    not loop, so only 429/5xx are retried.
+    """
+    import urllib.error
+    import urllib.request
+
+    last: Exception | None = None
+    for attempt in range(attempts):
+        req = urllib.request.Request(
+            url,
+            json.dumps(payload).encode(),
+            {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+                return json.loads(resp.read().decode())
+        except urllib.error.HTTPError as exc:
+            last = exc
+            if exc.code not in (429, 500, 502, 503, 504):
+                break
+            time.sleep(backoff_s * (attempt + 1))
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+            break
+    raise RuntimeError(f"{type(last).__name__}: {last}")
+
+
+def judge_call_fn(*, api_key: str, model: str = JUDGE_MODEL, pace: float = JUDGE_PACE_SECONDS):
+    """Direct OpenRouter decisions call, same shape as evals/decision-tagger."""
+    last = {"t": 0.0}
+
+    def call(body: Mapping[str, Any]):
+        wait = pace - (time.monotonic() - last["t"]) if last["t"] else 0
+        if wait > 0:
+            time.sleep(wait)
+        last["t"] = time.monotonic()
+        try:
+            raw = post_json(JUDGE_URL, {"model": model, **dict(body)}, api_key, timeout=120)
+        except Exception as exc:  # noqa: BLE001
+            raise RuntimeError(f"judge call failed: {exc}") from exc
+        answers = raw.get("answers") if isinstance(raw, dict) else None
+        if not isinstance(answers, dict):
+            raise ValueError(f"judge reply has no answers map: {str(raw)[:300]}")
+        return answers, raw.get("usage")
+
+    return call
+
+
+def judge_chat_call_fn(
+    *, api_key: str, model: str = JUDGE_CHAT_MODEL, pace: float = JUDGE_PACE_SECONDS
+):
+    """Chat-model judge: same veto questions as prose, reply parsed to letter answers.
+
+    A chat model has no typed probabilities, so the reply is one JSON object of
+    question id to option letter, read by ``parse_chat_letters`` into the same
+    answers shape the decisions endpoint returns. Low temperature and no retry:
+    a bad reply is logged and the items fall back to the code rule.
+    """
+    from citypods.chapter_locator_split import build_veto_chat_messages, parse_chat_letters
+
+    last = {"t": 0.0}
+
+    def call(body: Mapping[str, Any]):
+        wait = pace - (time.monotonic() - last["t"]) if last["t"] else 0
+        if wait > 0:
+            time.sleep(wait)
+        payload = {
+            "model": model,
+            "messages": build_veto_chat_messages(body),
+            "temperature": 0,
+            # Reasoning models spend reply tokens before the JSON, and a tight
+            # cap returns empty content (GLM 5.3 flash: empty at 50 tokens,
+            # empty on the largest bundles at 8000). Low effort keeps the
+            # reasoning short; the cap leaves room for the answer object.
+            "reasoning": {"effort": "low"},
+            "max_tokens": 16000,
+        }
+        last["t"] = time.monotonic()
+        try:
+            raw = post_json(JUDGE_CHAT_URL, payload, api_key, timeout=180)
+        except Exception as exc:  # noqa: BLE001
+            raise RuntimeError(f"chat judge call failed: {exc}") from exc
+        content = ((raw.get("choices") or [{}])[0].get("message") or {}).get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("chat judge reply has no content")
+        answers = parse_chat_letters(content)
+        if not answers:
+            raise ValueError(f"chat judge reply has no letters: {content[:300]}")
+        return answers, raw.get("usage")
+
+    return call
+
+
+def obtain_bundled_judge(*, store, budget, judge_call, arm, uid, agenda, units, windows, responses):
+    """One bundled decision call per meeting; returns winners map (empty when none)."""
+    from citypods.chapter_locator_split import (
+        apply_judge_winners,
+        build_bundled_judge_decision,
+        collect_judge_conflicts,
+        parse_judge_reply,
+    )
+
+    validated = []
+    for window, text in zip(windows, responses, strict=True):
+        if text is None:
+            return {}, None
+        try:
+            result, _ = parse_part_anchors_tolerant(
+                text, agenda_item_count=len(agenda), units=window.units(units)
+            )
+        except ValueError:
+            return {}, None
+        validated.append((window, result.anchors))
+    conflicts = collect_judge_conflicts(validated)
+    if not conflicts:
+        return {}, None
+    body, lookup = build_bundled_judge_decision(agenda, units, conflicts)
+    key = f"{arm}+J"
+    path = store.dir / "parts" / key / uid / "judge-bundled.json"
+    saved = json.loads(path.read_text()) if path.exists() else None
+    if saved and saved.get("valid") and isinstance(saved.get("answers"), dict):
+        return parse_judge_reply(saved["answers"], lookup), saved
+    request_sha = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+    row: dict[str, Any] = {"arm": key, "uid": uid, "request_sha256": request_sha}
+    budget.check()
+    started = time.monotonic()
+    try:
+        answers, usage = judge_call(body)
+    except (BudgetExhausted, TooManyErrors):
+        raise
+    except Exception as exc:  # noqa: BLE001
+        budget.errors += 1
+        store.log_call({**row, "error": f"{type(exc).__name__}: {exc}"[:500]})
+        row.update(valid=False, error=str(exc)[:300])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(row, indent=1, sort_keys=True) + "\n")
+        return {}, None
+    budget.errors = 0
+    store.log_call({**row, "elapsed_s": round(time.monotonic() - started, 1), "usage": usage})
+    winners = parse_judge_reply(answers, lookup)
+    row.update(valid=True, answers=answers, winners=winners, error=None)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(row, indent=1, sort_keys=True) + "\n")
+    _ = apply_judge_winners  # re-exported for _execute which applies it to ArmMeeting
+    return winners, row
+
+
+def obtain_veto_judge(
+    *,
+    store,
+    budget,
+    judge_call,
+    arm,
+    uid,
+    agenda,
+    units,
+    windows,
+    responses,
+    include_singletons: bool = False,
+    suffix: str = "+V",
+):
+    """One veto decision call (NONE escape) per meeting; returns winners map.
+
+    With ``include_singletons=False`` the call judges only far-apart groups
+    (singletons trusted). ``True`` sends singletons as A-vs-NONE questions too,
+    which is the agreement-trust variant. ``suffix`` names the results bucket
+    and the on-disk judge file, so several judges can run on one meeting.
+    """
+    from citypods.chapter_locator_split import (
+        apply_veto_winners,
+        build_veto_decision,
+        collect_veto_candidates,
+        parse_judge_reply,
+    )
+
+    validated = []
+    for window, text in zip(windows, responses, strict=True):
+        if text is None:
+            return {}, None
+        try:
+            result, _ = parse_part_anchors_tolerant(
+                text, agenda_item_count=len(agenda), units=window.units(units)
+            )
+        except ValueError:
+            return {}, None
+        validated.append((window, result.anchors))
+    conflicts = collect_veto_candidates(validated, include_singletons=include_singletons)
+    if not conflicts:
+        return {}, None
+    body, lookup = build_veto_decision(agenda, units, conflicts)
+    key = f"{arm}{suffix}"
+    path = store.dir / "parts" / key / uid / "judge-veto.json"
+    saved = json.loads(path.read_text()) if path.exists() else None
+    if saved and saved.get("valid") and isinstance(saved.get("answers"), dict):
+        return parse_judge_reply(saved["answers"], lookup), saved
+    request_sha = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+    row: dict[str, Any] = {"arm": key, "uid": uid, "request_sha256": request_sha}
+    budget.check()
+    started = time.monotonic()
+    try:
+        answers, usage = judge_call(body)
+    except (BudgetExhausted, TooManyErrors):
+        raise
+    except Exception as exc:  # noqa: BLE001
+        budget.errors += 1
+        store.log_call({**row, "error": f"{type(exc).__name__}: {exc}"[:500]})
+        row.update(valid=False, error=str(exc)[:300])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(row, indent=1, sort_keys=True) + "\n")
+        return {}, None
+    budget.errors = 0
+    store.log_call({**row, "elapsed_s": round(time.monotonic() - started, 1), "usage": usage})
+    winners = parse_judge_reply(answers, lookup)
+    row.update(valid=True, answers=answers, winners=winners, error=None)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(row, indent=1, sort_keys=True) + "\n")
+    _ = apply_veto_winners  # applied in _execute
+    return winners, row
+
+
+def judge_jobs(args) -> list[tuple[str, bool]]:
+    """(suffix, include_singletons) for each requested judge pass.
+
+    ``+V`` judges only far-apart groups; ``+A`` also judges singletons (the
+    agreement-trust variant). A chat-transport run takes a ``c`` tail so its
+    buckets and judge files never overwrite a decisions-transport run.
+    """
+    tail = "" if args.judge_transport == "decisions" else "c"
+    jobs: list[tuple[str, bool]] = []
+    if args.with_veto:
+        jobs.append((f"+V{tail}", False))
+    if args.with_agree:
+        jobs.append((f"+A{tail}", True))
+    return jobs
 
 
 def frozen_payload(gold, arms: Mapping[str, Mapping[str, ev.ArmMeeting]]) -> dict[str, Any]:
@@ -246,6 +553,34 @@ def frozen_payload(gold, arms: Mapping[str, Mapping[str, ev.ArmMeeting]]) -> dic
             for arm, meetings in arms.items()
         },
     }
+
+
+def prior_results(out_dir: Path) -> dict[str, dict[str, ev.ArmMeeting]]:
+    """Arms already frozen in ``out_dir``, so a judge-only rerun keeps them in the report.
+
+    A second run that adds one judge bucket would otherwise rewrite
+    ``frozen-results.json`` with only its own buckets and drop the earlier
+    comparison. Arms this run computes overwrite these values.
+    """
+    path = out_dir / "frozen-results.json"
+    if not path.exists():
+        return {}
+    try:
+        frozen = json.loads(path.read_text())
+    except ValueError:
+        return {}
+    out: dict[str, dict[str, ev.ArmMeeting]] = {}
+    for arm, meetings in (frozen.get("arms") or {}).items():
+        out[arm] = {
+            uid: ev.ArmMeeting(
+                bool(row.get("valid")),
+                {int(i): float(s) for i, s in (row.get("anchors") or {}).items()},
+                tuple(row.get("parts") or ()),
+                tuple(row.get("cuts") or ()),
+            )
+            for uid, row in meetings.items()
+        }
+    return out
 
 
 def write_report(out_dir: Path, gold, arms) -> str:
@@ -321,22 +656,61 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs cred
     parser.add_argument("--max-consecutive-errors", type=int, default=3)
     parser.add_argument("--route-id")
     parser.add_argument("--out-dir", type=Path)
+    parser.add_argument(
+        "--with-judge",
+        action="store_true",
+        help="after each split arm, send one bundled decision call per meeting",
+    )
+    parser.add_argument(
+        "--with-veto",
+        action="store_true",
+        help="after each split arm, send one veto (NONE escape) decision call per meeting",
+    )
+    parser.add_argument(
+        "--with-agree",
+        action="store_true",
+        help="also judge singletons (A-vs-NONE) per meeting: the agreement-trust variant",
+    )
+    parser.add_argument(
+        "--judge-transport",
+        choices=("decisions", "chat"),
+        default="decisions",
+        help="decisions endpoint (typed letters) or a chat model (JSON letters)",
+    )
+    parser.add_argument("--judge-model", default=None)
     args = parser.parse_args(argv)
+    if args.judge_model is None:
+        args.judge_model = JUDGE_CHAT_MODEL if args.judge_transport == "chat" else JUDGE_MODEL
 
     arms = [a for a in args.arms.split(",") if a]
     if "U" not in arms or any(a not in ev.ARMS for a in arms):
-        parser.error("arms must be from U,S2,S3,S2-600 and include U")
+        parser.error(f"arms must be from {','.join(ev.ARMS)} and include U")
     cohort = json.loads(COHORT_FILE.read_text())["cohort"]["meeting_uids"]
     uids = sorted(args.uid or cohort)
     out_dir = args.out_dir or (
         ROOT / "evals/chapter-locator/results" / f"{datetime.now(UTC):%Y-%m-%d}-locator-split-eval"
     )
-    base = base_call_count(uids, arms)
+    base = base_call_count(
+        uids,
+        arms,
+        with_judge=args.with_judge,
+        with_veto=args.with_veto,
+        with_agree=args.with_agree,
+    )
     print(
         json.dumps(
             {
                 "meetings": len(uids),
                 "arms": arms,
+                "with_judge": args.with_judge,
+                "with_veto": args.with_veto,
+                "with_agree": args.with_agree,
+                "judge_transport": args.judge_transport,
+                "judge_model": (
+                    args.judge_model
+                    if (args.with_judge or args.with_veto or args.with_agree)
+                    else None
+                ),
                 "base_calls": base,
                 "max_calls": args.max_calls,
                 "out_dir": str(out_dir),
@@ -376,7 +750,18 @@ def _execute(args, arms, uids, out_dir) -> int:  # pragma: no cover - needs cred
     session = make_session()
     store = PartStore(out_dir)
     budget = Budget(store, args.max_calls, args.max_consecutive_errors)
-    results: dict[str, dict[str, ev.ArmMeeting]] = {arm: {} for arm in arms}
+    judge_arms = (
+        [f"{a}+J" for a in arms if BASE_CALLS_PER_MEETING[a] > 1] if args.with_judge else []
+    )
+    jobs = judge_jobs(args)
+    job_arms = [f"{a}{suffix}" for a in arms if BASE_CALLS_PER_MEETING[a] > 1 for suffix, _ in jobs]
+    results: dict[str, dict[str, ev.ArmMeeting]] = {
+        arm: {} for arm in [*arms, *judge_arms, *job_arms]
+    }
+    for arm, meetings in prior_results(out_dir).items():
+        bucket = results.setdefault(arm, {})
+        for uid, meeting in meetings.items():
+            bucket.setdefault(uid, meeting)
     pause_client = DispatchPauseClient()
     try:
         with paused(
@@ -390,6 +775,15 @@ def _execute(args, arms, uids, out_dir) -> int:  # pragma: no cover - needs cred
             if not pause.drained:
                 raise RuntimeError("route did not drain; refusing model calls")
             call = live_call(route, MODEL, pause, pause_client)
+            judge_call = None
+            if args.with_judge or jobs:
+                import os
+
+                key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+                if not key:
+                    raise ValueError("OPENROUTER_API_KEY is not set (judge needs it)")
+                factory = judge_chat_call_fn if args.judge_transport == "chat" else judge_call_fn
+                judge_call = factory(api_key=key, model=args.judge_model)
             for uid in uids:
                 row = rows[uid]
                 from citypods.chapter_locator import build_locator_units
@@ -402,7 +796,7 @@ def _execute(args, arms, uids, out_dir) -> int:  # pragma: no cover - needs cred
                 words, vtt, _, _ = _artifact_bytes(session, row, cache_dir=module.CACHE)
                 units, _ = build_locator_units(words_data=words, vtt_data=vtt)
                 for arm in arms:
-                    results[arm][uid] = run_meeting_arm(
+                    merged, windows, texts = run_meeting_arm_with_texts(
                         store=store,
                         budget=budget,
                         call=call,
@@ -411,6 +805,98 @@ def _execute(args, arms, uids, out_dir) -> int:  # pragma: no cover - needs cred
                         agenda=agenda,
                         units=units,
                     )
+                    results[arm][uid] = merged
+                    if (
+                        args.with_judge
+                        and judge_call is not None
+                        and BASE_CALLS_PER_MEETING[arm] > 1
+                    ):
+                        from citypods.chapter_locator_split import apply_judge_winners
+
+                        winners, _row = obtain_bundled_judge(
+                            store=store,
+                            budget=budget,
+                            judge_call=judge_call,
+                            arm=arm,
+                            uid=uid,
+                            agenda=agenda,
+                            units=units,
+                            windows=windows,
+                            responses=texts,
+                        )
+                        if winners:
+                            validated = []
+                            for window, text in zip(windows, texts, strict=True):
+                                if text is None:
+                                    validated = []
+                                    break
+                                parsed, _ = parse_part_anchors_tolerant(
+                                    text, agenda_item_count=len(agenda), units=window.units(units)
+                                )
+                                validated.append((window, parsed.anchors))
+                            if validated:
+                                judged = apply_judge_winners(
+                                    validated,
+                                    winners,
+                                    agenda_item_count=len(agenda),
+                                    units=units,
+                                )
+                                results[f"{arm}+J"][uid] = ev.ArmMeeting(
+                                    True,
+                                    {a.agenda_item_index: a.unit.start for a in judged.anchors},
+                                    merged.parts,
+                                    merged.cuts,
+                                )
+                            else:
+                                results[f"{arm}+J"][uid] = merged
+                        else:
+                            results[f"{arm}+J"][uid] = merged
+                    for suffix, include_singletons in jobs:
+                        bucket = f"{arm}{suffix}"
+                        if judge_call is None or BASE_CALLS_PER_MEETING[arm] <= 1:
+                            continue
+                        from citypods.chapter_locator_split import apply_veto_winners
+
+                        winners, _row = obtain_veto_judge(
+                            store=store,
+                            budget=budget,
+                            judge_call=judge_call,
+                            arm=arm,
+                            uid=uid,
+                            agenda=agenda,
+                            units=units,
+                            windows=windows,
+                            responses=texts,
+                            include_singletons=include_singletons,
+                            suffix=suffix,
+                        )
+                        if winners:
+                            validated = []
+                            for window, text in zip(windows, texts, strict=True):
+                                if text is None:
+                                    validated = []
+                                    break
+                                parsed, _ = parse_part_anchors_tolerant(
+                                    text, agenda_item_count=len(agenda), units=window.units(units)
+                                )
+                                validated.append((window, parsed.anchors))
+                            if validated:
+                                judged = apply_veto_winners(
+                                    validated,
+                                    winners,
+                                    agenda_item_count=len(agenda),
+                                    units=units,
+                                )
+                                results[bucket][uid] = ev.ArmMeeting(
+                                    True,
+                                    {a.agenda_item_index: a.unit.start for a in judged.anchors},
+                                    merged.parts,
+                                    merged.cuts,
+                                )
+                            else:
+                                results[bucket][uid] = merged
+                        else:
+                            results[bucket][uid] = merged
     except (BudgetExhausted, TooManyErrors) as stop:
         print(f"STOPPED: {stop}. Partial results are saved; rerun the same command to resume.")
         return 2

@@ -434,6 +434,11 @@ routes:
     observed_on: "2026-09-12"
     observed_burst: 10
     observed_input_ceiling: 218875
+    reasoning_controls:
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
 
   - route_id: gemini_3_5_flash_lite_secondary
     model: gemini/gemini-3.5-flash-lite
@@ -455,6 +460,11 @@ routes:
     observed_on: "2026-09-12"
     observed_burst: 10
     observed_input_ceiling: 218875
+    reasoning_controls:
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
 
   - route_id: gemini_3_1_flash_lite_primary
     model: gemini/gemini-3.1-flash-lite
@@ -476,6 +486,13 @@ routes:
     observed_on: "2026-09-12"
     observed_burst: 1
     observed_input_ceiling: 218875
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
 
   - route_id: gemini_3_1_flash_lite_secondary
     model: gemini/gemini-3.1-flash-lite
@@ -512,6 +529,13 @@ routes:
   # one per route per claim. The calibrated size is itself an estimate (learned p95 x headroom);
   # refusing near misses outright left them queued with no route once SambaNova's 20/day was spent
   # (2026-09-25).
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
   - route_id: gemma_4_26b_primary
     model: google/gemma-4-26b-a4b-it
     provider: gemini
@@ -531,6 +555,11 @@ routes:
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
     observed_burst: 31
+    reasoning_controls:
+      low:
+        reasoning_effort: "minimal"
+      high:
+        reasoning_effort: "high"
 
   - route_id: gemma_4_26b_secondary
     model: google/gemma-4-26b-a4b-it
@@ -551,6 +580,11 @@ routes:
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
     observed_burst: 31
+    reasoning_controls:
+      low:
+        reasoning_effort: "minimal"
+      high:
+        reasoning_effort: "high"
 
   - route_id: gemma_4_31b_primary
     model: google/gemma-4-31b-it
@@ -577,6 +611,11 @@ routes:
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
     observed_burst: 2
+    reasoning_controls:
+      low:
+        reasoning_effort: "minimal"
+      high:
+        reasoning_effort: "high"
 
   - route_id: gemma_4_31b_secondary
     model: google/gemma-4-31b-it
@@ -605,6 +644,11 @@ routes:
     observed_burst: 2
 
   # Additional Free Flash Burst Pools (20 RPD / 5-10 RPM each)
+    reasoning_controls:
+      low:
+        reasoning_effort: "minimal"
+      high:
+        reasoning_effort: "high"
   - route_id: gemini_3_flash_preview_primary
     model: gemini/gemini-3-flash-preview
     provider: gemini
@@ -621,6 +665,13 @@ routes:
     observed_on: "2026-09-12"
     observed_burst: 6
     observed_input_ceiling: 234437
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
 
   - route_id: gemini_3_flash_preview_secondary
     model: gemini/gemini-3-flash-preview
@@ -638,6 +689,13 @@ routes:
     observed_on: "2026-09-12"
     observed_burst: 6
     observed_input_ceiling: 234437
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
 
   - route_id: gemini_3_8_flash_primary
     model: gemini/gemini-3.8-flash
@@ -654,10 +712,12 @@ routes:
     free: true
     # Explicit evaluation requests only; production lane defaults are unchanged.
     reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
       high:
-        generationConfig:
-          thinkingConfig:
-            thinkingLevel: HIGH
+        reasoning_effort: "high"
     observed_on: "2026-09-12"
     observed_burst: 0
     observed_input_ceiling: 218875
@@ -678,10 +738,12 @@ routes:
     free: true
     # Explicit evaluation requests only; production lane defaults are unchanged.
     reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
       high:
-        generationConfig:
-          thinkingConfig:
-            thinkingLevel: HIGH
+        reasoning_effort: "high"
     observed_on: "2026-09-12"
     observed_burst: 0
     observed_input_ceiling: 218875
@@ -702,10 +764,12 @@ routes:
     free: true
     # Explicit evaluation requests only; production lane defaults are unchanged.
     reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
       high:
-        generationConfig:
-          thinkingConfig:
-            thinkingLevel: HIGH
+        reasoning_effort: "high"
     observed_on: "2026-09-12"
     observed_burst: 7
     observed_input_ceiling: 234437
@@ -725,10 +789,12 @@ routes:
     free: true
     # Explicit evaluation requests only; production lane defaults are unchanged.
     reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
       high:
-        generationConfig:
-          thinkingConfig:
-            thinkingLevel: HIGH
+        reasoning_effort: "high"
     observed_on: "2026-09-12"
     observed_burst: 7
     observed_input_ceiling: 234437
@@ -750,6 +816,13 @@ routes:
     observed_burst: 0
     observed_input_ceiling: 218875
     upstream_429_default: upstream_capacity
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
 
   - route_id: gemini_3_6_flash_secondary
     model: gemini/gemini-3.6-flash
@@ -768,6 +841,13 @@ routes:
     observed_burst: 0
     observed_input_ceiling: 218875
     upstream_429_default: upstream_capacity
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
 
   - route_id: gemini_3_5_flash_primary
     model: gemini/gemini-3.5-flash
@@ -785,6 +865,13 @@ routes:
     observed_on: "2026-09-12"
     observed_burst: 1
     observed_input_ceiling: 234437
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
 
   - route_id: gemini_3_5_flash_secondary
     model: gemini/gemini-3.5-flash
@@ -814,6 +901,13 @@ routes:
   # binds (about one request a minute per key). hard_input_ceiling is the TPM budget the compiler
   # admits (tpm x token_estimate_buffer 0.9), not the 262,144 context: a larger packet could never
   # fit one minute's budget.
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
   - route_id: gemini_decision_1_primary
     model: gemini/gemini-decision-1
     provider: gemini
@@ -895,6 +989,11 @@ routes:
     observed_on: "2026-09-12"
     observed_burst: 30
     observed_input_ceiling: 7125
+    reasoning_controls:
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
 
   - route_id: groq_qwen_3_8_27b_primary
     model: qwen/qwen3.8-27b
@@ -924,6 +1023,13 @@ routes:
   # Z.AI ROUTES (Zhipu AI Global GLM Series)
   # ==========================================
   # Free Tier Routes
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
   - route_id: zai_glm_4_7_flash_primary
     model: zai/glm-4.7-flash
     provider: zai
@@ -941,6 +1047,11 @@ routes:
     observed_input_ceiling: 199222
     input_per_token: 0.0
     output_per_token: 0.0
+    reasoning_controls:
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
 
   - route_id: openrouter_google_gemma_4_31b_it_free
     model: google/gemma-4-31b-it
@@ -1022,8 +1133,14 @@ routes:
     # reasoning tokens on 2 of 2 test requests (the default reasons 2k to 34k tokens). Declared,
     # not used: no lane sets it, so requests are unchanged.
     reasoning_controls:
-      "off":  # quoted: bare `off` is YAML's boolean false
+      "off":
         reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
+      max:
+        reasoning_effort: "xhigh"
     input_context_limit: 1000000
     output_context_limit: 65536
     # Nemotron tokenizer vs chars/4: p50 1.10 / p95 1.73 / max 3.29 over 412 paired jobs (2026-09-23).
@@ -1033,6 +1150,8 @@ routes:
     rpm: 20
     rpd: 200
     hard_input_ceiling: 934464
+    reasoning_input_ceilings:
+      "on": 350000
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 234437
@@ -1066,8 +1185,14 @@ routes:
     # model reasons and returns an empty or late answer, which fails validation and goes to the
     # next model; nothing unvalidated is served.
     reasoning_controls:
-      "off":  # quoted: bare `off` is YAML's boolean false
+      "off":
         reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
+      max:
+        reasoning_effort: "xhigh"
     input_per_token: 0.0
     output_per_token: 0.0
     observed_on: "2026-10-31"
@@ -1085,14 +1210,22 @@ routes:
     # reasoning tokens on 2 of 2 test requests (the default reasons 2k to 34k tokens). Declared,
     # not used: no lane sets it, so requests are unchanged.
     reasoning_controls:
-      "off":  # quoted: bare `off` is YAML's boolean false
+      "off":
         reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
+      max:
+        reasoning_effort: "xhigh"
     input_context_limit: 1000000
     output_context_limit: 65536
     # Nemotron tokenizer vs chars/4: p50 1.10 / p95 1.73 / max 3.29 over 412 paired jobs (2026-09-23).
     input_token_ratio: 1.75
     account_id: primary
     hard_input_ceiling: 934464
+    reasoning_input_ceilings:
+      "on": 350000
     rpm: 10
     concurrency: 1
     free: true
@@ -1125,8 +1258,14 @@ routes:
     # 1,200-token budget reasoning and returned nothing. `chat_template_kwargs` is ignored here.
     # Only the chapter-titles lane sets "off"; other lanes are unchanged.
     reasoning_controls:
-      "off":  # quoted: bare `off` is YAML's boolean false
+      "off":
         reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
+      max:
+        reasoning_effort: "xhigh"
     input_per_token: 0.0
     output_per_token: 0.0
 
@@ -1189,9 +1328,15 @@ routes:
     # requests, so chapter-agenda keeps the default. Turning it on is a one-line `llm_lanes`
     # change (#2689).
     reasoning_controls:
-      "off":  # quoted: bare `off` is YAML's boolean false
+      "off":
         chat_template_kwargs:
           enable_thinking: false
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
+      max:
+        reasoning_effort: "xhigh"
     input_context_limit: 1000000
     output_context_limit: 65536
     # Nemotron tokenizer vs chars/4: p50 1.10 / p95 1.73 / max 3.29 over 412 paired jobs (2026-09-23).
@@ -1206,6 +1351,8 @@ routes:
     # the 40000 that sat here was an unverified inherited placeholder (removed 2026-11-19; see the
     # provider block). hard_input_ceiling below is the only size-admission check.
     hard_input_ceiling: 934464
+    reasoning_input_ceilings:
+      "on": 350000
     # NVIDIA rejects an overlapping request with a fast ~8.3s 429 rather than
     # queueing it. Successful calls on these models run 41s median / 77s p90 /
     # 399s max (measured 2026-08-29), so without a ceiling v1 (BATCH_CONCURRENCY=2)
@@ -1241,9 +1388,15 @@ routes:
     # no reasoning; `reasoning_effort: "low"` still filled the budget. Only the chapter-titles
     # lane sets "off"; other lanes are unchanged.
     reasoning_controls:
-      "off":  # quoted: bare `off` is YAML's boolean false
+      "off":
         chat_template_kwargs:
           enable_thinking: false
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
+      max:
+        reasoning_effort: "xhigh"
     input_per_token: 0.0
     output_per_token: 0.0
     observed_on: "2026-10-17"
@@ -1319,7 +1472,9 @@ routes:
     # `judge:adjudicator` requests it in `llm_lanes`.
     reasoning_controls:
       low:
-        reasoning_effort: low
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
     input_context_limit: 1000000
     output_context_limit: 131072
     account_id: primary
@@ -1509,7 +1664,9 @@ routes:
     # with low). Previously stood down 2026-11-11 (review/58 WP3a) for 721 x HTTP 524 timeouts.
     reasoning_controls:
       low:
-        reasoning_effort: low
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
     concurrency: 1
     free: true
     input_per_token: 0.0
@@ -1565,7 +1722,9 @@ routes:
     # with low). Previously stood down 2026-11-11 (review/58 WP3a) for 721 x HTTP 524 timeouts.
     reasoning_controls:
       low:
-        reasoning_effort: low
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
     concurrency: 1
     free: true
     input_per_token: 0.0
@@ -1647,6 +1806,15 @@ routes:
   # observed input plus generated output.
   # Output context: configured value 4895 is sourced from a measured output search (a verified
   # lower bound, not a proven maximum).
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
+      max:
+        reasoning_effort: "xhigh"
   - route_id: nvidia_mistralai_mistral_large_4_1t_a52b
     model: mistralai/mistral-large-4-1t-a52b
     provider: nvidia
@@ -1670,6 +1838,11 @@ routes:
   # observed input plus generated output.
   # Output context: configured value 102400 is sourced from a measured output search (a verified
   # lower bound, not a proven maximum).
+    reasoning_controls:
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
   - route_id: openrouter_baidu_ernie_5_5_flash_preview_free
     model: baidu/ernie-5.5-flash-preview
     provider: openrouter
@@ -1836,6 +2009,8 @@ routes:
     reasoning_controls:
       low:
         reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
     response_timeout_seconds: 720
     output_context_limit: 4096
   # Added on the stored test result from 2026-11-18: today's re-check was rate-limited (HTTP 429
@@ -1881,6 +2056,13 @@ routes:
   # empirically observed input plus generated output.
   # Output context: configured value 65536 is sourced from the provider catalog and is subject
   # to this PR's review.
+    reasoning_controls:
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
+      max:
+        reasoning_effort: "xhigh"
   - route_id: gemini_gemini_flash_lite_latest
     model: gemini/gemini-flash-lite-latest
     provider: gemini
@@ -1904,6 +2086,11 @@ routes:
   # empirically observed input plus generated output.
   # Output context: configured value 65536 is sourced from the provider catalog and is subject
   # to this PR's review.
+    reasoning_controls:
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
   - route_id: gemini_gemini_4_hydrogen
     model: gemini/gemini-4-hydrogen
     provider: gemini
@@ -1927,6 +2114,13 @@ routes:
   # input plus generated output.
   # Output context: configured value 16384 is sourced from a measured output search (a verified
   # lower bound, not a proven maximum).
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
   - route_id: beatapi_secondary_hy4_flash_free
     model: hy4-flash
     provider: beatapi_secondary
@@ -1988,3 +2182,12 @@ routes:
     free: true
     response_timeout_seconds: 720
     output_context_limit: 3072
+    reasoning_controls:
+      "off":
+        reasoning_effort: "none"
+      low:
+        reasoning_effort: "low"
+      high:
+        reasoning_effort: "high"
+      max:
+        reasoning_effort: "xhigh"

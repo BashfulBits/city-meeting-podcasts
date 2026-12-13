@@ -13,8 +13,10 @@ from citypods.chapter_artifacts import (
     recipe_hash,
 )
 from citypods.chapter_locator import (
+    LOCATOR_NEMOTRON_MAX_INPUT_TOKENS,
     LOCATOR_RETIRED_REUSABLE_MODELS,
     LOCATOR_ROUTING_VERSION,
+    NEMOTRON_LOCATOR_MODEL,
     PRODUCTION_LOCATOR_MODEL,
     PRODUCTION_LOCATOR_MODELS,
     DuplicateLocatorUnitError,
@@ -374,12 +376,18 @@ def build_locator_job(
             "max_tokens_mode": "route_max",
             "llm_policy": LLMRequestPolicy(
                 allowed_models=request.models,
-                # DeepSeek is the primary only within its empirically safe input band; do not
-                # send larger MiniMax-band packets back to it as a backup.
+                # DeepSeek is the primary only within its empirically safe input band, and Nemotron
+                # Ultra with reasoning ON is bounded by LOCATOR_NEMOTRON_MAX_INPUT_TOKENS; do not
+                # send over-cap packets to either as a backup.
                 backup_models=tuple(
                     model
                     for model in LOCATOR_MODELS
-                    if model not in request.models and model != PRODUCTION_LOCATOR_MODEL
+                    if model not in request.models
+                    and model != PRODUCTION_LOCATOR_MODEL
+                    and (
+                        model != NEMOTRON_LOCATOR_MODEL
+                        or request.input_tokens <= LOCATOR_NEMOTRON_MAX_INPUT_TOKENS
+                    )
                 ),
                 backup_after_attempts=lane_for("chapter-locator").backup_after_attempts,
                 purpose="chapter-locator",

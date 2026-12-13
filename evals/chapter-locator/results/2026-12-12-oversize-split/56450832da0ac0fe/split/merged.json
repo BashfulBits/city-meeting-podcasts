@@ -1,0 +1,115 @@
+{
+  "anchors": [
+    {
+      "agenda_item_index": 0,
+      "start_seconds": 0.0,
+      "unit_id": "u00001",
+      "title": "Invocation",
+      "transition_quote": "We'll begin with the invocation by the Reverend",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 1,
+      "start_seconds": 93.88,
+      "unit_id": "u00013",
+      "title": "City Council Convenes",
+      "transition_quote": "A quorum is present, so I'll call this regular meeting of the Austin City Council to order",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 13,
+      "start_seconds": 202.94,
+      "unit_id": "u00028",
+      "title": "Consent Agenda (Items 1-73)",
+      "transition_quote": "The consent agenda today is items 1 through 73, with several exceptions, which I'll read into the record.",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 5,
+      "start_seconds": 1393.5,
+      "unit_id": "u00268",
+      "title": "Morning Briefing: Strategic Facilities Assessment",
+      "transition_quote": "First briefing will be on a strategic facilities assessment.",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 7,
+      "start_seconds": 7712.96,
+      "unit_id": "u08660",
+      "title": "Citizen Communications: General",
+      "transition_quote": "we'll go to our citizens communications first speaker is Brian Leonard",
+      "confidence": 0.98
+    },
+    {
+      "agenda_item_index": 8,
+      "start_seconds": 9521.18,
+      "unit_id": "u10015",
+      "title": "Executive Session: Discuss legal issues related to Open Government matters",
+      "transition_quote": "Item 79, legal issues related to open government matters.",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 9,
+      "start_seconds": 9524.3,
+      "unit_id": "u10016",
+      "title": "Executive Session: Discuss legal issues related to property and personal injury claim from Jasmin Ramirez",
+      "transition_quote": "Item 80, legal issues related to a property and personal injury claim",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 10,
+      "start_seconds": 9632.28,
+      "unit_id": "u10046",
+      "title": "Zoning Ordinance: C14-2012-0095 – Anderson Mill @ Pond Springs Road – Approve second/third readings",
+      "transition_quote": "Item number 81 is the first time I can offer for consent.",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 11,
+      "start_seconds": 9653.78,
+      "unit_id": "u10050",
+      "title": "Public Hearing and Ordinance: NPA-2012-0028.01 – Villeda Family – Neighborhood Plan Amendment",
+      "transition_quote": "Item number 82, case MPA 2012-0028.01.",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 12,
+      "start_seconds": 9681.34,
+      "unit_id": "u10055",
+      "title": "Public Hearing and Ordinance: C14-2012-0064 – Villeda Family – Rezoning",
+      "transition_quote": "Item number 83 is case C14, 2012-0064 for that same property at 10652 Dessau Road to rezone the property to multifamily residents",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 6,
+      "start_seconds": 12992.64,
+      "unit_id": "u10845",
+      "title": "Morning Briefing: Formula 1 Briefing",
+      "transition_quote": "I'd like to call up item number, not item number, but the briefing on Formula One, which was scheduled for this morning.",
+      "confidence": 0.99
+    }
+  ],
+  "conflicts": [
+    {
+      "agenda_item_index": 5,
+      "unit_id": "u25510",
+      "part": 5,
+      "confidence": 0.9,
+      "reason": "different-location"
+    },
+    {
+      "agenda_item_index": 6,
+      "unit_id": "u26947",
+      "part": 5,
+      "confidence": 0.98,
+      "reason": "different-location"
+    },
+    {
+      "agenda_item_index": 13,
+      "unit_id": "u12288",
+      "part": 3,
+      "confidence": 0.18,
+      "reason": "different-location"
+    }
+  ]
+}

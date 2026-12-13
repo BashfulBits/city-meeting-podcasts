@@ -1,0 +1,20 @@
+{
+  "part": 2,
+  "parts": 3,
+  "start": 14362.74,
+  "end": 28820.72,
+  "model": "openai/minimaxai/minimax-m3.1-flash",
+  "input_estimate_tokens": 181878,
+  "elapsed_seconds": 12.608,
+  "usage": {
+    "completion_tokens": 6,
+    "prompt_tokens": 257512,
+    "total_tokens": 257518,
+    "prompt_tokens_details": {
+      "cached_tokens": 128
+    }
+  },
+  "error": null,
+  "dropped": [],
+  "anchors": []
+}

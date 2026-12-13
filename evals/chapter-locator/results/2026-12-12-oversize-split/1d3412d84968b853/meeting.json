@@ -1,0 +1,385 @@
+{
+  "uid": "1d3412d84968b853",
+  "title": "City Council Meetings – Jun 28, 2018",
+  "served_duration_seconds": 51649.59,
+  "agenda_item_count": 42,
+  "unit_count": 18335,
+  "unit_source": "words",
+  "input_estimate_tokens": 510589,
+  "route_cap": 650738,
+  "part_budget": 191294,
+  "provider_chapters": [
+    {
+      "start": 0.0,
+      "title": "Call to Order"
+    },
+    {
+      "start": 575.5,
+      "title": "Items 23 - 25"
+    },
+    {
+      "start": 1456.6,
+      "title": "Item 33"
+    },
+    {
+      "start": 1558.3,
+      "title": "Item 31"
+    },
+    {
+      "start": 5350.9,
+      "title": "Citizen Communications: General"
+    },
+    {
+      "start": 6844.9,
+      "title": "Zoning Consent Agenda"
+    },
+    {
+      "start": 7362.2,
+      "title": "Item 110"
+    },
+    {
+      "start": 7738.6,
+      "title": "Item 54 (Part 2 of 2)"
+    },
+    {
+      "start": 8020.8,
+      "title": "Item 66"
+    },
+    {
+      "start": 8134.7,
+      "title": "Item 70 (Part 1 of 2)"
+    },
+    {
+      "start": 8204.3,
+      "title": "Item 80"
+    },
+    {
+      "start": 8496.9,
+      "title": "Item 99"
+    },
+    {
+      "start": 9134.7,
+      "title": "Item 70 (Part 2 of 2)"
+    },
+    {
+      "start": 12695.8,
+      "title": "Item 115"
+    },
+    {
+      "start": 12774.5,
+      "title": "Item 129"
+    },
+    {
+      "start": 13509.2,
+      "title": "Live Music"
+    },
+    {
+      "start": 13985.9,
+      "title": "Proclamation 2"
+    },
+    {
+      "start": 14463.2,
+      "title": "Item 27 (Part 1 of 4)"
+    },
+    {
+      "start": 16539.6,
+      "title": "Additional Item"
+    },
+    {
+      "start": 17169.3,
+      "title": "Item 27 (Part 2 of 4)"
+    },
+    {
+      "start": 22694.8,
+      "title": "Item 27 (Part 3 of 4)"
+    },
+    {
+      "start": 26272.2,
+      "title": "Item 27 (Part 4 of 4)"
+    },
+    {
+      "start": 29635.0,
+      "title": "Item 125"
+    },
+    {
+      "start": 32232.2,
+      "title": "Item 129"
+    },
+    {
+      "start": 32381.1,
+      "title": "Item 90"
+    },
+    {
+      "start": 32706.8,
+      "title": "Item 105"
+    },
+    {
+      "start": 32870.2,
+      "title": "Item 114"
+    },
+    {
+      "start": 34483.4,
+      "title": "Item 81"
+    },
+    {
+      "start": 35224.2,
+      "title": "Item 113"
+    },
+    {
+      "start": 37037.5,
+      "title": "Items 60, 117 \\u0026 130 (Part 1 of 2)"
+    },
+    {
+      "start": 41526.8,
+      "title": "Items 60, 117 \\u0026 130 (Part 2 of 2)"
+    },
+    {
+      "start": 46151.9,
+      "title": "Consent Agenda"
+    },
+    {
+      "start": 48051.6,
+      "title": "Item 38"
+    },
+    {
+      "start": 48211.0,
+      "title": "Executive Session"
+    },
+    {
+      "start": 48240.8,
+      "title": "Additional Item"
+    },
+    {
+      "start": 48426.7,
+      "title": "Item 54 (Part 1 of 2)"
+    },
+    {
+      "start": 50375.6,
+      "title": "Item 63"
+    },
+    {
+      "start": 50732.7,
+      "title": "Item 100 (Part 1 of 2)"
+    },
+    {
+      "start": 50951.2,
+      "title": "Item 58"
+    },
+    {
+      "start": 51098.2,
+      "title": "Item 100 (Part 2 of 2)"
+    }
+  ],
+  "agenda": [
+    {
+      "index": 0,
+      "title": "Invocation by Reverend Joshua Edmond",
+      "display_ref": null
+    },
+    {
+      "index": 1,
+      "title": "City Council Convenes at 10:00 AM",
+      "display_ref": null
+    },
+    {
+      "index": 2,
+      "title": "Set public hearing for Whisper Valley Public Improvement District assessments",
+      "display_ref": "Items"
+    },
+    {
+      "index": 3,
+      "title": "Set public hearing for Estancia Hill Country Public Improvement District assessments",
+      "display_ref": "73."
+    },
+    {
+      "index": 4,
+      "title": "Set public hearing for Indian Hills Public Improvement District assessments",
+      "display_ref": "74."
+    },
+    {
+      "index": 5,
+      "title": "Set public hearing for East Sixth Street Public Improvement District 2019 assessments",
+      "display_ref": "75."
+    },
+    {
+      "index": 6,
+      "title": "Set public hearing for Austin Downtown Public Improvement District 2019 assessments",
+      "display_ref": "Item # 18-2116."
+    },
+    {
+      "index": 7,
+      "title": "Set public hearing for South Congress Preservation and Improvement District 2019 assessments",
+      "display_ref": "Item #21."
+    },
+    {
+      "index": 8,
+      "title": "Set public hearing for update of City of Austin Water and Wastewater Impact Fee Land Use Assumptions",
+      "display_ref": null
+    },
+    {
+      "index": 9,
+      "title": "Approve resolution relating to program connecting low-income households with income restricted units",
+      "display_ref": null
+    },
+    {
+      "index": 10,
+      "title": "Approve eminent domain resolution for 500 Montopolis Drive",
+      "display_ref": "78741."
+    },
+    {
+      "index": 11,
+      "title": "Citizen Communications: General",
+      "display_ref": null
+    },
+    {
+      "index": 12,
+      "title": "Executive session discuss open government matters",
+      "display_ref": null
+    },
+    {
+      "index": 13,
+      "title": "Executive session discuss November 2018 election legal issues",
+      "display_ref": "82."
+    },
+    {
+      "index": 14,
+      "title": "Executive session discuss Waller Creek Tunnel Construction Project",
+      "display_ref": "83."
+    },
+    {
+      "index": 15,
+      "title": "Executive session discuss Austin Energy generation resource planning",
+      "display_ref": "84."
+    },
+    {
+      "index": 16,
+      "title": "Conduct public hearing and approve ordinance amending Southeast plan for 4500 Nuckols Crossing (NPA-2016-0014.01)",
+      "display_ref": "95"
+    },
+    {
+      "index": 17,
+      "title": "Conduct public hearing and approve rezoning 3232 and 3306 East Cesar Chavez (C14-2017-0138)",
+      "display_ref": "97"
+    },
+    {
+      "index": 18,
+      "title": "Conduct public hearing and approve Met Center PDA Amendment (C14-2015-0062.01)",
+      "display_ref": "98"
+    },
+    {
+      "index": 19,
+      "title": "Conduct public hearing and approve Eightfold rezoning (C14-2017-0148)",
+      "display_ref": "101"
+    },
+    {
+      "index": 20,
+      "title": "Conduct public hearing and approve Chalmers Courts West rezoning (C14-2017-0051.SH)",
+      "display_ref": "104"
+    },
+    {
+      "index": 21,
+      "title": "Conduct public hearing and approve Lantana Block P rezoning (C14-2018-0005)",
+      "display_ref": "105"
+    },
+    {
+      "index": 22,
+      "title": "Conduct public hearing and approve ERS Zoning (C14-2018-0029)",
+      "display_ref": "106"
+    },
+    {
+      "index": 23,
+      "title": "Conduct public hearing and approve First Citizens Bank rezoning (C14-2018-0044)",
+      "display_ref": "107"
+    },
+    {
+      "index": 24,
+      "title": "Conduct public hearing and approve Pure Yoga rezoning (C14-2018-0030)",
+      "display_ref": "108"
+    },
+    {
+      "index": 25,
+      "title": "Conduct public hearing and approve Metric at Howard rezoning (C14-2018-0035)",
+      "display_ref": "109"
+    },
+    {
+      "index": 26,
+      "title": "Conduct public hearing and approve Smoot/Terrace Park Historic District rezoning (C14H-2018-0013)",
+      "display_ref": "110"
+    },
+    {
+      "index": 27,
+      "title": "Consent Agenda composite including approval of minutes and items 1-71",
+      "display_ref": null
+    },
+    {
+      "index": 28,
+      "title": "Approve second and third readings amending Govalle/Johnston Terrace plan (NPA-2016-0016.01)",
+      "display_ref": "No. 20030327-12"
+    },
+    {
+      "index": 29,
+      "title": "Approve second and third readings rezoning 3212 E Cesar Chavez (C14-2016-0079)",
+      "display_ref": "C14-2016-0079"
+    },
+    {
+      "index": 30,
+      "title": "Approve second and third readings rezoning Broadmoor (C14-2016-0136)",
+      "display_ref": "88"
+    },
+    {
+      "index": 31,
+      "title": "Approve second and third readings zoning South Austin Regional WWTP (C14-2017-0012)",
+      "display_ref": "No. 1"
+    },
+    {
+      "index": 32,
+      "title": "Approve second and third readings rezoning 5521 Springdale Road (C14-2017-0149)",
+      "display_ref": "C14-2017-0149"
+    },
+    {
+      "index": 33,
+      "title": "Conduct public hearing and approve ordinance amending East Riverside plan (NPA-2017-0021.01)",
+      "display_ref": "No. 20061116-055"
+    },
+    {
+      "index": 34,
+      "title": "Conduct public hearing and approve ordinance amending Govalle plan for 3232 & 3306 E Cesar Chavez (NPA-2017-0016.03)",
+      "display_ref": "92"
+    },
+    {
+      "index": 35,
+      "title": "Conduct public hearing and approve ordinance amending Montopolis plan (NPA-2016-0005.04)",
+      "display_ref": "No. 20010927-05"
+    },
+    {
+      "index": 36,
+      "title": "Conduct public hearing and approve rezoning 500 Montopolis (C14H-2017-0055)",
+      "display_ref": null
+    },
+    {
+      "index": 37,
+      "title": "Conduct public hearing and approve rezoning 4500 Nuckols Crossing (C14-2017-0010)",
+      "display_ref": "96"
+    },
+    {
+      "index": 38,
+      "title": "Conduct public hearing and approve Genesis Autos rezoning (C14-2017-0130)",
+      "display_ref": "99"
+    },
+    {
+      "index": 39,
+      "title": "Conduct public hearing and approve Ferguson Crossing zoning (C14-2017-0139)",
+      "display_ref": "NO-CO"
+    },
+    {
+      "index": 40,
+      "title": "Conduct public hearing and approve Chalmers Court East plan amendment (NPA-2018-0002.01)",
+      "display_ref": "No. 19990513-70"
+    },
+    {
+      "index": 41,
+      "title": "Conduct public hearing and approve Chalmers Courts East rezoning (C14-2017-0050.SH)",
+      "display_ref": "103"
+    }
+  ]
+}

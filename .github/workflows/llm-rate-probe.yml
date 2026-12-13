@@ -1,6 +1,10 @@
 name: LLM endpoint rate-limit probe
 
 on:
+  schedule:
+    # Daily Phase 0 health check (06:15 UTC); weekly Phase 2 per-reasoning ceiling probe on Sundays (07:15 UTC).
+    - cron: "15 6 * * *"
+    - cron: "15 7 * * 0"
   workflow_dispatch:
     inputs:
       provider:
@@ -28,6 +32,11 @@ on:
         required: false
         default: false
         type: boolean
+      probe_reasoning_ceilings:
+        description: "In Phase 2, probe per-reasoning-level input ceilings"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -39,7 +48,7 @@ concurrency:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -52,6 +61,7 @@ jobs:
       - name: Run LLM rate probe
         env:
           INPUT_APPLY: ${{ inputs.apply }}
+          INPUT_PROBE_REASONING: ${{ inputs.probe_reasoning_ceilings }}
           INPUT_PROVIDER: ${{ inputs.provider }}
           INPUT_ROUTE: ${{ inputs.route }}
           INPUT_MAX_SEARCH_TOKENS: ${{ inputs.max_search_tokens }}
@@ -75,8 +85,26 @@ jobs:
           # One array element per value: a dispatch input must never be able to add arguments
           # (for example "1000000 --apply" turning a dry run live).
           ARGS=()
-          if [ "$INPUT_APPLY" = "true" ]; then
+          WALL_SECONDS=3600
+          MAX_REQ_ROUTE=120
+          MAX_REQ_TOTAL=1000
+          if [ "${{ github.event_name }}" = "schedule" ]; then
             ARGS+=(--apply)
+            if [ "${{ github.event.schedule }}" = "15 7 * * 0" ]; then
+              INPUT_PHASES="0,2"
+              INPUT_PROBE_REASONING="true"
+              WALL_SECONDS=12600
+              MAX_REQ_TOTAL=4000
+            else
+              INPUT_PHASES="0"
+            fi
+          elif [ "$INPUT_APPLY" = "true" ]; then
+            ARGS+=(--apply)
+            WALL_SECONDS=12600
+            MAX_REQ_TOTAL=4000
+          fi
+          if [ "$INPUT_PROBE_REASONING" = "true" ]; then
+            ARGS+=(--probe-reasoning-ceilings)
           fi
           if [ -n "$INPUT_PROVIDER" ]; then
             ARGS+=(--provider "$INPUT_PROVIDER")
@@ -98,9 +126,13 @@ jobs:
               ARGS+=(--phase "$p_trimmed")
             fi
           done
-          # 25 minutes of probing inside the job's 30-minute timeout; the 900s default cannot cover
-          # several routes' large-size ceiling searches.
-          python -m citypods.llm_rate_probe "${ARGS[@]}" --max-wall-seconds 1500 \
+          # Daily Phase 0 runs use 3600s / 1000 reqs; weekly Phase 0+2 per-reasoning runs use
+          # 12600s (3.5h) / 4000 reqs (120/route) inside the 240m timeout so all routes & levels
+          # finish within a two-week update cycle.
+          python -m citypods.llm_rate_probe "${ARGS[@]}" \
+            --max-wall-seconds "$WALL_SECONDS" \
+            --max-requests-per-route "$MAX_REQ_ROUTE" \
+            --max-requests-total "$MAX_REQ_TOTAL" \
             --out llm_route_characterization.json
       - name: Upload probe report
         if: always()

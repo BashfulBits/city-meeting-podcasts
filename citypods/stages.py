@@ -11919,6 +11919,7 @@ def _drive_locator_split(
         merged_result_job,
         plan_split,
         raw_part_cap,
+        resolve_empty_split_parts,
         worker_part_tier,
     )
     from citypods.compute.llm_deferred import discard_completed_result, structurally_unadmissible
@@ -11986,6 +11987,42 @@ def _drive_locator_split(
         agenda_item_count=len(agenda.items),
         units=units,
     )
+    if merge.empty_parts and not merge.invalid_parts:
+        verified_empty = raw_agenda.get("locator_split_verified_empty")
+        resolution = resolve_empty_split_parts(
+            ctx,
+            plan,
+            list(outcome.results),
+            merge.empty_parts,
+            work=work,
+            backend=_chapter_llm_backend(ctx),
+            units=units,
+            agenda_item_count=len(agenda.items),
+            verified_empty=verified_empty if isinstance(verified_empty, dict) else {},
+        )
+        if resolution.verified_empty:
+            raw_agenda = {**raw_agenda, "locator_split_verified_empty": resolution.verified_empty}
+            ep.generated_agenda_candidates = raw_agenda
+        for error in resolution.errors:
+            stats.errors.append(f"{uid}: chapter locator split empty-verify: {error}")
+        if resolution.errors:
+            work.defer("errored")
+            return None
+        if resolution.capped:
+            work.defer("ingress_limited")
+            stats.defer("producer-cap")
+            return None
+        if resolution.pending:
+            work.defer("queued")
+            stats.defer("llm-pending")
+            return None
+        if resolution.changed:
+            merge = merge_split_parts(
+                plan,
+                list(resolution.results),
+                agenda_item_count=len(agenda.items),
+                units=units,
+            )
     if merge.merged is None:
         # A bad part is never "no anchors": discard its stored result so it is re-sent, once. A
         # second failure (or a merge-gate failure) blocks the episode, as an unsplit locator does.
@@ -12209,6 +12246,7 @@ def _current_prompt_policy_fingerprints() -> frozenset[str]:
         _locator_policy_fingerprint(list(models))
         for models in (
             tuple(LOCATOR_MODELS),
+            (DEEPSEEK_FREE_LOCATOR_MODEL, MINIMAX_LOCATOR_MODEL, KIMI_LOCATOR_MODEL),
             (DEEPSEEK_FREE_LOCATOR_MODEL, KIMI_LOCATOR_MODEL),
             (DEEPSEEK_FREE_LOCATOR_MODEL, DEEPSEEK_V41_LOCATOR_MODEL),
             (DEEPSEEK_FREE_LOCATOR_MODEL, MINIMAX_LOCATOR_MODEL),

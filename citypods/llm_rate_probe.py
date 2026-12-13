@@ -101,6 +101,7 @@ class RateProbeRunner:
         prompt: str,
         *,
         max_tokens: int = 1,
+        extra_body: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Send a single live request to a route, enforcing safety budgets."""
         route_id = route.get("route_id", "unknown")
@@ -136,20 +137,24 @@ class RateProbeRunner:
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}",
         }
-        payload = {
+        payload: dict[str, Any] = {
             "model": route.get("upstream_model"),
             "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens,
             "stream": False,
         }
+        if extra_body:
+            payload.update(extra_body)
 
         self.total_requests += 1
         self.route_request_counts[route_id] = self.route_request_counts.get(route_id, 0) + 1
 
+        started = time.monotonic()
         try:
             resp = self.session.post(
                 url, headers=headers, json=payload, timeout=self.request_timeout_seconds
             )
+            elapsed = round(time.monotonic() - started, 2)
             status = resp.status_code
             captured_headers = {
                 k.lower(): v for k, v in resp.headers.items() if HEADER_REGEX.search(k)
@@ -162,6 +167,7 @@ class RateProbeRunner:
                 "status": status,
                 "headers": captured_headers,
                 "body": body,
+                "elapsed_seconds": elapsed,
             }
         except requests.RequestException as exc:
             return {
@@ -170,6 +176,7 @@ class RateProbeRunner:
                 "status": None,
                 "headers": {},
                 "body": None,
+                "elapsed_seconds": round(time.monotonic() - started, 2),
             }
 
 
@@ -450,6 +457,9 @@ def run_phase_2(
     confirm_rounds: int = 2,
     confirm_wait_seconds: float = 25.0,
     max_search_tokens: int = PHASE2_MAX_SEARCH_TOKENS,
+    extra_body: dict[str, Any] | None = None,
+    max_tokens: int = 1,
+    latency_ceiling_seconds: float | None = None,
 ) -> dict[str, Any]:
     """Phase 2: enforced input ceiling by binary search.
 
@@ -486,6 +496,17 @@ def run_phase_2(
     filler_sentence = "The quick brown fox jumps over the lazy dog. "
     chars_per_token = 4
 
+    def _over_latency(resp: dict[str, Any]) -> bool:
+        elapsed = resp.get("elapsed_seconds")
+        return (
+            latency_ceiling_seconds is not None
+            and isinstance(elapsed, (int, float))
+            and elapsed > latency_ceiling_seconds
+        )
+
+    def _accepted(resp: dict[str, Any]) -> bool:
+        return is_usable_completion(resp) and not _over_latency(resp)
+
     def _probe(size: int) -> dict[str, Any]:
         char_count = size * chars_per_token
         multiplier = max(1, char_count // len(filler_sentence))
@@ -497,7 +518,10 @@ def run_phase_2(
                 base_timeout, size / 1000 * PHASE2_SECONDS_PER_1K_TOKENS
             )
         try:
-            return runner.send_request(route, prompt, max_tokens=1)
+            kwargs: dict[str, Any] = {"max_tokens": max_tokens}
+            if extra_body is not None:
+                kwargs["extra_body"] = extra_body
+            return runner.send_request(route, prompt, **kwargs)
         finally:
             if base_timeout is not None:
                 runner.request_timeout_seconds = base_timeout
@@ -541,9 +565,12 @@ def run_phase_2(
             attempts_left -= 1
             cls = _throttle_class(route, resp)
 
-        if is_usable_completion(resp):
+        if _accepted(resp):
             observed_ceiling = mid
             low = mid
+        elif is_usable_completion(resp) and _over_latency(resp):
+            largest_rejected = mid if largest_rejected is None else min(largest_rejected, mid)
+            high = mid
         elif cls in _NON_SIZE_CLASSES:
             inconclusive_reason = f"throttled ({cls}) and never cleared at size {mid}"
             break
@@ -586,7 +613,7 @@ def run_phase_2(
         if resp.get("dry_run"):
             break
         probes += 1
-        if is_usable_completion(resp):
+        if _accepted(resp):
             # The "ceiling" moved once contention cleared -- it was never a ceiling.
             contention_detected = True
             observed_ceiling = largest_rejected
@@ -601,9 +628,14 @@ def run_phase_2(
                 if resp.get("dry_run"):
                     break
                 probes += 1
-                if is_usable_completion(resp):
+                if _accepted(resp):
                     observed_ceiling = mid
                     low = mid
+                elif is_usable_completion(resp) and _over_latency(resp):
+                    largest_rejected = (
+                        mid if largest_rejected is None else min(largest_rejected, mid)
+                    )
+                    high = mid
                 elif _throttle_class(route, resp) in _NON_SIZE_CLASSES:
                     break
                 elif resp.get("status") in (400, 413):
@@ -635,6 +667,60 @@ def run_phase_2(
         "configured_tpm": route.get("tpm"),
         "search_upper_bound": high,
     }
+
+
+def run_phase_2_by_reasoning(
+    runner: RateProbeRunner,
+    route: dict[str, Any],
+    *,
+    max_search_tokens: int = PHASE2_MAX_SEARCH_TOKENS,
+    latency_budget_fraction: float = 0.6,
+    confirm_wait_seconds: float = 25.0,
+) -> dict[str, Any]:
+    """Probe Phase 2 input ceilings per reasoning setting (``on`` plus ``reasoning_controls``).
+
+    When ``response_timeout_seconds`` is set on the route, ``latency_ceiling_seconds`` bounds
+    the search to ``latency_budget_fraction * response_timeout_seconds`` so slow reasoning
+    routes surface their timeout-safe ceiling rather than only HTTP 400/413 context limits.
+    """
+    controls = route.get("reasoning_controls") or {}
+    timeout_s = route.get("response_timeout_seconds")
+    latency_cap = (
+        float(timeout_s) * latency_budget_fraction
+        if isinstance(timeout_s, (int, float)) and timeout_s > 0
+        else None
+    )
+    by_level: dict[str, Any] = {}
+    levels: list[tuple[str, dict[str, Any] | None, int]] = [("on", None, 256)]
+    for level, params in sorted(controls.items()):
+        if isinstance(params, dict) and params:
+            levels.append((str(level), dict(params), 1))
+    budget_interrupted: str | None = None
+    for level, extra_body, max_tok in levels:
+        try:
+            by_level[level] = run_phase_2(
+                runner,
+                route,
+                max_search_tokens=max_search_tokens,
+                confirm_wait_seconds=confirm_wait_seconds,
+                extra_body=extra_body,
+                max_tokens=max_tok,
+                latency_ceiling_seconds=latency_cap,
+            )
+        except (RouteBudgetExceeded, ProbeBudgetExceeded) as exc:
+            by_level[level] = {"phase": "2", "skipped": f"budget exceeded: {exc}"}
+            if isinstance(exc, ProbeBudgetExceeded):
+                budget_interrupted = str(exc)
+            break
+    observed = {
+        level: res["observed_input_ceiling"]
+        for level, res in by_level.items()
+        if isinstance(res, dict) and res.get("observed_input_ceiling") is not None
+    }
+    result: dict[str, Any] = {"by_level": by_level, "observed_reasoning_ceilings": observed}
+    if budget_interrupted is not None:
+        result["budget_interrupted"] = budget_interrupted
+    return result
 
 
 def run_phase_3(
@@ -898,6 +984,7 @@ def run_probes(
     runner: RateProbeRunner,
     *,
     max_search_tokens: int = PHASE2_MAX_SEARCH_TOKENS,
+    probe_reasoning_ceilings: bool = False,
 ) -> dict[str, Any]:
     """Run specified phases across target routes and collect report data."""
     results: list[dict[str, Any]] = []
@@ -942,9 +1029,20 @@ def run_probes(
                 route_record["observations"]["phase_1b"] = run_phase_1b(runner, route)
 
             if "2" in phases:
-                route_record["observations"]["phase_2"] = run_phase_2(
-                    runner, route, max_search_tokens=max_search_tokens
-                )
+                if probe_reasoning_ceilings:
+                    p2r = run_phase_2_by_reasoning(
+                        runner, route, max_search_tokens=max_search_tokens
+                    )
+                    route_record["observations"]["phase_2_by_reasoning"] = p2r
+                    route_record["observations"]["phase_2"] = p2r["by_level"].get("on", {})
+                    if p2r.get("budget_interrupted"):
+                        route_record["budget_interrupted"] = p2r["budget_interrupted"]
+                        results.append(route_record)
+                        break
+                else:
+                    route_record["observations"]["phase_2"] = run_phase_2(
+                        runner, route, max_search_tokens=max_search_tokens
+                    )
 
             if "3" in phases:
                 route_record["observations"]["phase_3"] = run_phase_3(
@@ -1103,6 +1201,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Execute live HTTP calls (without this, dry-run only)",
     )
     parser.add_argument(
+        "--probe-reasoning-ceilings",
+        action="store_true",
+        default=False,
+        help="In Phase 2, probe each route's default ('on') and declared reasoning_controls levels",
+    )
+    parser.add_argument(
         "--endurance",
         action="store_true",
         default=False,
@@ -1168,7 +1272,13 @@ def main(argv: list[str] | None = None) -> int:
             max_requests_total=args.max_requests_total,
             max_wall_seconds=args.max_wall_seconds,
         )
-        report = run_probes(selected, phases, runner, max_search_tokens=args.max_search_tokens)
+        report = run_probes(
+            selected,
+            phases,
+            runner,
+            max_search_tokens=args.max_search_tokens,
+            probe_reasoning_ceilings=args.probe_reasoning_ceilings,
+        )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

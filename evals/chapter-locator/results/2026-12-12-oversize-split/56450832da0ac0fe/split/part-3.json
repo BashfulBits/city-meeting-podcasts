@@ -1,0 +1,29 @@
+{
+  "part": 3,
+  "parts": 5,
+  "start": 20165.91,
+  "end": 31843.0,
+  "model": "openai/minimaxai/minimax-m3.1-flash",
+  "input_estimate_tokens": 149152,
+  "elapsed_seconds": 31.802,
+  "usage": {
+    "completion_tokens": 298,
+    "prompt_tokens": 218391,
+    "total_tokens": 218689,
+    "prompt_tokens_details": {
+      "cached_tokens": 128
+    }
+  },
+  "error": null,
+  "dropped": [],
+  "anchors": [
+    {
+      "agenda_item_index": 13,
+      "start_seconds": 20165.91,
+      "unit_id": "u12288",
+      "title": "Consent Agenda (Items 1-73)",
+      "transition_quote": "Um, well, on the amount of square footage, we can make rough estimates just based upon the, you know, allowable FAR and stuff like that.",
+      "confidence": 0.18
+    }
+  ]
+}

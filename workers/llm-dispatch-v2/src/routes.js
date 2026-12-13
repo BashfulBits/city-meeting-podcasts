@@ -110,6 +110,7 @@ export function routeFitsContext(route, inputTokens, outputTokens, sizing = null
       admitRatio: sizing?.admitRatio,
       now: sizing?.now,
       tolerant: true,
+      reasoningLevel: sizing?.reasoningLevel ?? null,
     })
   ) {
     return false;

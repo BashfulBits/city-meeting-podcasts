@@ -1,0 +1,53 @@
+{
+  "part": 1,
+  "parts": 5,
+  "start": 0.0,
+  "end": 7057.5,
+  "model": "openai/minimaxai/minimax-m3.1-flash",
+  "input_estimate_tokens": 154379,
+  "elapsed_seconds": 15.823,
+  "usage": {
+    "completion_tokens": 239,
+    "prompt_tokens": 238966,
+    "total_tokens": 239205,
+    "prompt_tokens_details": {
+      "cached_tokens": 128
+    }
+  },
+  "error": null,
+  "dropped": [],
+  "anchors": [
+    {
+      "agenda_item_index": 0,
+      "start_seconds": 0.0,
+      "unit_id": "u00001",
+      "title": "Invocation",
+      "transition_quote": "We'll begin with the invocation by the Reverend",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 1,
+      "start_seconds": 93.88,
+      "unit_id": "u00013",
+      "title": "City Council Convenes",
+      "transition_quote": "A quorum is present, so I'll call this regular meeting of the Austin City Council to order",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 13,
+      "start_seconds": 202.94,
+      "unit_id": "u00028",
+      "title": "Consent Agenda (Items 1-73)",
+      "transition_quote": "The consent agenda today is items 1 through 73, with several exceptions, which I'll read into the record.",
+      "confidence": 0.99
+    },
+    {
+      "agenda_item_index": 5,
+      "start_seconds": 1393.5,
+      "unit_id": "u00268",
+      "title": "Morning Briefing: Strategic Facilities Assessment",
+      "transition_quote": "First briefing will be on a strategic facilities assessment.",
+      "confidence": 0.99
+    }
+  ]
+}

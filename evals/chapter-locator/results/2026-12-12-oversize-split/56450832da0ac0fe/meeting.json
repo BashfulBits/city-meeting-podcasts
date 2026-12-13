@@ -1,0 +1,273 @@
+{
+  "uid": "56450832da0ac0fe",
+  "title": "City Council Meetings – Oct 18, 2012",
+  "served_duration_seconds": 42282.624,
+  "agenda_item_count": 14,
+  "unit_count": 32922,
+  "unit_source": "words",
+  "input_estimate_tokens": 709545,
+  "route_cap": 650738,
+  "part_budget": 191294,
+  "provider_chapters": [
+    {
+      "start": 0.0,
+      "title": "Call to Order"
+    },
+    {
+      "start": 112.9,
+      "title": "Changes and Corrections"
+    },
+    {
+      "start": 203.2,
+      "title": "Consent Agenda"
+    },
+    {
+      "start": 1173.2,
+      "title": "Item 68"
+    },
+    {
+      "start": 1374.3,
+      "title": "Item 77"
+    },
+    {
+      "start": 4407.9,
+      "title": "Items 28 \\u0026 69"
+    },
+    {
+      "start": 7711.6,
+      "title": "Citizens Communication"
+    },
+    {
+      "start": 9506.4,
+      "title": "Executive Session"
+    },
+    {
+      "start": 9546.9,
+      "title": "Item 37"
+    },
+    {
+      "start": 9586.0,
+      "title": "Item 64"
+    },
+    {
+      "start": 9607.9,
+      "title": "Zoning Consent and Postponement"
+    },
+    {
+      "start": 10100.5,
+      "title": "Items 74,75 \\u0026 76"
+    },
+    {
+      "start": 10172.5,
+      "title": "Items 3 - 6"
+    },
+    {
+      "start": 12530.6,
+      "title": "Item 7"
+    },
+    {
+      "start": 12987.4,
+      "title": "Item 78"
+    },
+    {
+      "start": 15875.8,
+      "title": "Item 17"
+    },
+    {
+      "start": 16149.8,
+      "title": "Item 25"
+    },
+    {
+      "start": 17192.5,
+      "title": "Item 26"
+    },
+    {
+      "start": 17219.8,
+      "title": "Item 91 (Part 1 of 2)"
+    },
+    {
+      "start": 19607.8,
+      "title": "Item 91 (Part 2 of 2)"
+    },
+    {
+      "start": 21128.4,
+      "title": "Items 85 \\u0026 86 (Part 1 of 3)"
+    },
+    {
+      "start": 21941.4,
+      "title": "Live Music"
+    },
+    {
+      "start": 22371.0,
+      "title": "Proclamation 1"
+    },
+    {
+      "start": 23399.2,
+      "title": "Proclamation 2"
+    },
+    {
+      "start": 23960.4,
+      "title": "Proclamation 3"
+    },
+    {
+      "start": 24387.2,
+      "title": "Proclamation 4"
+    },
+    {
+      "start": 24583.9,
+      "title": "Proclamation 5"
+    },
+    {
+      "start": 24791.9,
+      "title": "Proclamation 6"
+    },
+    {
+      "start": 25228.1,
+      "title": "Proclamation 7"
+    },
+    {
+      "start": 25463.5,
+      "title": "Items 85 \\u0026 86 (Part 2 of 3)"
+    },
+    {
+      "start": 28618.8,
+      "title": "Items 85 \\u0026 86 (Part 3 of 3)"
+    },
+    {
+      "start": 31868.3,
+      "title": "Item 18"
+    },
+    {
+      "start": 33150.7,
+      "title": "Item 33"
+    },
+    {
+      "start": 34661.9,
+      "title": "Item 47"
+    },
+    {
+      "start": 35401.1,
+      "title": "Item 49"
+    },
+    {
+      "start": 36843.4,
+      "title": "Item 93"
+    },
+    {
+      "start": 37242.9,
+      "title": "Item 94"
+    },
+    {
+      "start": 37294.9,
+      "title": "Item 95"
+    },
+    {
+      "start": 37350.8,
+      "title": "Item 96"
+    },
+    {
+      "start": 39432.3,
+      "title": "Item 97"
+    },
+    {
+      "start": 40623.3,
+      "title": "Item 98"
+    },
+    {
+      "start": 41627.6,
+      "title": "Item 99"
+    },
+    {
+      "start": 41679.1,
+      "title": "Item 100"
+    },
+    {
+      "start": 41760.7,
+      "title": "Item 101"
+    },
+    {
+      "start": 41810.7,
+      "title": "Item 102"
+    },
+    {
+      "start": 42100.1,
+      "title": "Item 103"
+    },
+    {
+      "start": 42178.1,
+      "title": "Item 104"
+    }
+  ],
+  "agenda": [
+    {
+      "index": 0,
+      "title": "Invocation",
+      "display_ref": "Invocation"
+    },
+    {
+      "index": 1,
+      "title": "City Council Convenes",
+      "display_ref": "Convene"
+    },
+    {
+      "index": 2,
+      "title": "Approve resolution authorizing eminent domain proceedings for South IH-35 Water and Wastewater Infrastructure Improvements",
+      "display_ref": "74"
+    },
+    {
+      "index": 3,
+      "title": "Approve resolution authorizing eminent domain proceedings for Austin Clean Water Program: Govalle 4 – Webberville/San Bernard/4th Street Wastewater Improvement Project",
+      "display_ref": "75"
+    },
+    {
+      "index": 4,
+      "title": "Approve resolution authorizing eminent domain proceedings for Fort Branch Watershed Management Area Reach 6 & 7 Channel Rehabilitation",
+      "display_ref": "76"
+    },
+    {
+      "index": 5,
+      "title": "Morning Briefing: Strategic Facilities Assessment",
+      "display_ref": "77"
+    },
+    {
+      "index": 6,
+      "title": "Morning Briefing: Formula 1 Briefing",
+      "display_ref": "78"
+    },
+    {
+      "index": 7,
+      "title": "Citizen Communications: General",
+      "display_ref": "Citizen Communications"
+    },
+    {
+      "index": 8,
+      "title": "Executive Session: Discuss legal issues related to Open Government matters",
+      "display_ref": "79"
+    },
+    {
+      "index": 9,
+      "title": "Executive Session: Discuss legal issues related to property and personal injury claim from Jasmin Ramirez",
+      "display_ref": "80"
+    },
+    {
+      "index": 10,
+      "title": "Zoning Ordinance: C14-2012-0095 – Anderson Mill @ Pond Springs Road – Approve second/third readings",
+      "display_ref": "81"
+    },
+    {
+      "index": 11,
+      "title": "Public Hearing and Ordinance: NPA-2012-0028.01 – Villeda Family – Neighborhood Plan Amendment",
+      "display_ref": "82"
+    },
+    {
+      "index": 12,
+      "title": "Public Hearing and Ordinance: C14-2012-0064 – Villeda Family – Rezoning",
+      "display_ref": "83"
+    },
+    {
+      "index": 13,
+      "title": "Consent Agenda (Items 1-73)",
+      "display_ref": null
+    }
+  ]
+}

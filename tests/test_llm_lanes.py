@@ -446,6 +446,7 @@ class TestRecipeAffectingModelPins:
             "deepseek/deepseek-v4-flash",
             "minimaxai/minimax-m3.1-flash",
             "moonshotai/kimi-k3.1-pro",
+            "nvidia/nemotron-3-ultra-550b-a55b:free",
         )
         assert LOCATOR_MODELS == locator
         assert MINIMAX_LOCATOR_MODEL in locator
@@ -702,8 +703,8 @@ def test_judge_adjudicator_and_titles_reach_beatapi_glm_with_low_reasoning():
         "nvidia_z_ai_glm_5_3_flash",
     ]
     for route_id in ("beatapi_secondary_glm_5_3_flash_free", "beatapi_glm_5_3_flash_free"):
-        assert catalog["routes_by_id"][route_id]["reasoning_controls"] == {
-            "low": {"reasoning_effort": "low"}
+        assert catalog["routes_by_id"][route_id]["reasoning_controls"]["low"] == {
+            "reasoning_effort": "low"
         }
 
 
