@@ -80,11 +80,11 @@ def plan(units, budget=None):
     )
 
 
-def test_default_off(monkeypatch):
+def test_default_on_and_opt_out(monkeypatch):
     monkeypatch.delenv("CITYPODS_LOCATOR_SPLIT", raising=False)
-    assert locator_split_enabled() is False
-    monkeypatch.setenv("CITYPODS_LOCATOR_SPLIT", "1")
     assert locator_split_enabled() is True
+    monkeypatch.setenv("CITYPODS_LOCATOR_SPLIT", "0")
+    assert locator_split_enabled() is False
 
 
 def test_part_budget_is_scored_ceiling_bounded():

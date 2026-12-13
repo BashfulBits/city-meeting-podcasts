@@ -34,9 +34,9 @@ def _long_vtt(cues: int = 200) -> bytes:
 def _setup(tmp_path, monkeypatch, *, cap=2500, enabled=True, max_dispatches=None):
     _shrink_bands(monkeypatch, v4_max=10, cap=cap)
     if enabled:
-        monkeypatch.setenv(LOCATOR_SPLIT_ENV, "1")
-    else:
         monkeypatch.delenv(LOCATOR_SPLIT_ENV, raising=False)
+    else:
+        monkeypatch.setenv(LOCATOR_SPLIT_ENV, "0")
     storage = LocalStorage(root=tmp_path / "s", url_prefix="https://cdn")
     ep = _make_episode("ep-split")
     _put_storage_bytes(storage, ep.transcript_key, _long_vtt())
@@ -50,7 +50,7 @@ def _handle(i):
     return JobHandle(task="agenda-chapter-locate", ref=f"r{i}", recipe_hash=f"h{i}", backend="fake")
 
 
-def test_default_off_still_holds_over_cap(tmp_path, monkeypatch):
+def test_disabled_still_holds_over_cap(tmp_path, monkeypatch):
     storage, ep, ctx = _setup(tmp_path, monkeypatch, enabled=False)
     backend = FakeBackend(_handle(0))
     ctx.chapter_llm_backend = backend

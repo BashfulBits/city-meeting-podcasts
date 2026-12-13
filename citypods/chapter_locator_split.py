@@ -55,8 +55,9 @@ _MAX_PARTS = 64
 
 
 def locator_split_enabled() -> bool:
-    """Default OFF. Truthy ``CITYPODS_LOCATOR_SPLIT`` opts in; no production stage reads it yet."""
-    return os.environ.get(LOCATOR_SPLIT_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+    """Default ON. Set ``CITYPODS_LOCATOR_SPLIT`` to ``0``/``false``/``no``/``off`` to disable."""
+    raw = os.environ.get(LOCATOR_SPLIT_ENV, "").strip().lower()
+    return raw not in {"0", "false", "no", "off"}
 
 
 def part_budget(route_cap: int) -> int:
