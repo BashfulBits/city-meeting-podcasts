@@ -1,0 +1,10 @@
+{
+ "arm": "D4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":7,\"unit_id\":\"u01035\",\"transition_quote\":\"This is a public hearing and we will now, oh, we don't need to make any other statements beforehand, do we?\",\"confidence\":0.98,\"rationale\":\"The chair explicitly announces the opening of the public hearing on the gas-well DDC amendments, matching the agenda item's public-hearing subject.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "f5071155fa34e989ad7575d13b2e88852f5f222c9318d5805424d8e298c69724",
+ "uid": "9d84baa70ea96075",
+ "valid": true
+}

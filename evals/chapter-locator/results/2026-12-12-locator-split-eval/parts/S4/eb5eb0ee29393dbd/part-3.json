@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":7,\"unit_id\":\"u01129\",\"transition_quote\":\"We continue to face incredible challenges in the fire service, from increasing calls to\",\"confidence\":0.98,\"rationale\":\"The transcript begins mid-discussion of the Arlington Fire Department's FY2024 annual report, covering staffing, training, technology, EMS, partnerships, and special events. The report closes at u01337 with \u201cAnd with that, I'll take any questions.\u201d\"},{\"agenda_item_index\":8,\"unit_id\":\"u01610\",\"transition_quote\":\"We're going to go ahead and take a 10-minute break to order, move on down 3.5.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly moves to item 3.5, after which Housing Executive Director Mindy Cochran introduces the housing annual report at u01614.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "c1e63812f487ed1b360ac5134355d7c67fede58d87294d78f7b7194f06301e63",
+ "uid": "eb5eb0ee29393dbd",
+ "valid": true
+}

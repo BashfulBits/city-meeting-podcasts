@@ -1,0 +1,38 @@
+{
+  "started_utc": "2026-12-12T18:06:18.496325+00:00",
+  "meetings": [
+    {
+      "uid": "1d3412d84968b853",
+      "input_estimate_tokens": 510589,
+      "arms": {
+        "single": {
+          "anchors": 27,
+          "error": null
+        },
+        "split": {
+          "parts": 3,
+          "valid_parts": 3,
+          "anchors": 11,
+          "conflicts": 0,
+          "recovered_from_merged_json": true
+        }
+      }
+    },
+    {
+      "uid": "56450832da0ac0fe",
+      "input_estimate_tokens": 709545,
+      "arms": {
+        "split": {
+          "parts": 5,
+          "valid_parts": 5,
+          "anchors": 11,
+          "conflicts": 3
+        },
+        "single": {
+          "skipped": "packet is over the route cap"
+        }
+      }
+    }
+  ],
+  "finished_utc": "2026-12-12T18:14:16.785232+00:00"
+}

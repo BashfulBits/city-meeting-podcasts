@@ -1,0 +1,10 @@
+{
+ "arm": "D4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":6,\"unit_id\":\"u00521\",\"transition_quote\":\"Well, good evening to everybody.\",\"confidence\":0.98,\"rationale\":\"This part opens in the middle of the applicant presentation for zoning case PD20-5, also repeatedly called Park 20 or Parc 20. The speakers describe the Park 20 site plan, landscaping, traffic, noise, lighting, drainage, letters of support, economic impact, and later the case is identified as PD20-5.\"},{\"agenda_item_index\":7,\"unit_id\":\"u01535\",\"transition_quote\":\"We're going to move on to our next zoning case.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly moves to the next zoning case, and the following unit announces PD20-14, the River Park Hotel and Golf Center at 1301 Northeast Green Oaks Boulevard.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "79c7cea77ea03464375be696684764ced3da0d92d7afb6b1b05345cbd94ea2db",
+ "uid": "bb56b844c811808e",
+ "valid": true
+}

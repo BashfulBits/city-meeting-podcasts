@@ -1,0 +1,20 @@
+{
+ "answers": {
+  "item-7": {
+   "choice": "A"
+  }
+ },
+ "arm": "D4+Vc",
+ "error": null,
+ "request_sha256": "efc3584b831d1fb138fb3eed01f9e91b13508b3d52a6ce32d077a742e4b3ebda",
+ "uid": "eb5eb0ee29393dbd",
+ "valid": true,
+ "winners": {
+  "7": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u01101"
+  }
+ }
+}

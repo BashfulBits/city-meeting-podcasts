@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":1,\"unit_id\":\"u00026\",\"transition_quote\":\"mr chair the first order of business is roll call the zoning commission requires a quorum of six members to be\",\"confidence\":0.99,\"rationale\":\"The chair explicitly begins the first order of business as roll call and proceeds to identify the members present and confirm quorum.\"},{\"agenda_item_index\":2,\"unit_id\":\"u00031\",\"transition_quote\":\"we do have a quorum the next item on the agenda is the approval of the previous month state a motion to\",\"confidence\":0.99,\"rationale\":\"The chair explicitly transitions from quorum to the approval of the previous month's minutes and opens the motion and vote on that item.\"},{\"agenda_item_index\":3,\"unit_id\":\"u00038\",\"transition_quote\":\"wereman aye and commissioner castro aye with a vote of 10-0 motion carries next item on the agenda is\",\"confidence\":0.99,\"rationale\":\"After the minutes vote, the chair announces the next agenda item, and the following unit explicitly identifies ZC-26-064 and gives its address and request.\"},{\"agenda_item_index\":4,\"unit_id\":\"u00214\",\"transition_quote\":\"With a vote of 10-0, Zoning Commission recommends denial of ZC-26-064.\",\"confidence\":0.99,\"rationale\":\"The conclusion of ZC-26-064 leads directly into the announcement of the next case, ZC-26-071, at u00215.\"},{\"agenda_item_index\":5,\"unit_id\":\"u00316\",\"transition_quote\":\"With a vote of 10-0, motion carries.\",\"confidence\":0.99,\"rationale\":\"After the vote on ZC-26-071, the chair announces at u00317 that the next case is ZC-26-084, followed by its address and request.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "28f89f7ca164b4bd1223fe6db4aa9e31b74d38847c212f2ffbe4563b33706f67",
+ "uid": "cbdae79171ad8b75",
+ "valid": true
+}

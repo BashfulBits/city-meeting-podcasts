@@ -143,8 +143,10 @@ def main() -> int:
         type=float,
         default=None,
         help="R reduction (review/65 section 13): compact unit text, drop "
-        "locator_cues and low-signal units, stride survivors to this "
-        "fraction of the full unit count. Omit for the full packet.",
+        "locator_cues, stride survivors to this token fraction of the full "
+        "packet. 1.0 is structural only (every unit kept); below 1.0 also "
+        "drops pledge/roll-call units outside the opening window. "
+        "Omit for the full packet.",
     )
     args = parser.parse_args()
     if args.keep_fraction is not None and not 0.0 < args.keep_fraction <= 1.0:

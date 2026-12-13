@@ -1,0 +1,47 @@
+{
+ "answers": {
+  "item-7": {
+   "choice": "A",
+   "confidence": 0.9962418363814312,
+   "probabilities": {
+    "A": 0.9981209181907156,
+    "B": 0.0018790818092843194
+   },
+   "type": "choice"
+  },
+  "item-8": {
+   "choice": "A",
+   "confidence": 0.9965586567921052,
+   "probabilities": {
+    "A": 0.9982793283960526,
+    "B": 0.0017206716039474938
+   },
+   "type": "choice"
+  }
+ },
+ "arm": "S4+J",
+ "error": null,
+ "request_sha256": "0092ab4614094b5caae2d96ef9c24f75cbd874e218e7612cb1125dfba03249b8",
+ "uid": "eb5eb0ee29393dbd",
+ "valid": true,
+ "winners": {
+  "7": {
+   "choice": "A",
+   "confidence": 0.9962418363814312,
+   "probabilities": {
+    "A": 0.9981209181907156,
+    "B": 0.0018790818092843194
+   },
+   "unit_id": "u01101"
+  },
+  "8": {
+   "choice": "A",
+   "confidence": 0.9965586567921052,
+   "probabilities": {
+    "A": 0.9982793283960526,
+    "B": 0.0017206716039474938
+   },
+   "unit_id": "u01610"
+  }
+ }
+}

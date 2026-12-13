@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00045\",\"transition_quote\":\"Mr. Chair, first order of business is the adoption of the previous month's minutes.\" ,\"confidence\":1.0,\"rationale\":\"The transcript explicitly begins approval of the previous month's minutes and identifies July 9, matching the July 9, 2025 meeting-minutes agenda item.\"},{\"agenda_item_index\":3,\"unit_id\":\"u00072\",\"transition_quote\":\"ZC25053.\",\"confidence\":1.0,\"rationale\":\"The first case is called as ZC25053, the spoken form of ZC-25-053, and its staff presentation follows.\"},{\"agenda_item_index\":4,\"unit_id\":\"u01065\",\"transition_quote\":\"8661 and 8689 John T. White Road.\",\"confidence\":0.98,\"rationale\":\"This begins the next case's staff presentation; the case is later explicitly identified in the same proceeding as ZC-25-057 (u01102: 'For this case, for 057.').\"},{\"agenda_item_index\":5,\"unit_id\":\"u01252\",\"transition_quote\":\"case cc 25093 the location is 2000 west seminary drive north of west seminary drive west of 8th avenue and south of bolt street the applicant is southwest baptist theological seminary land and geary the request is from pd 885 pdcf plan development for all uses in cf community facilities for the maximum height of 75 feet site plan waived to see medium density multi-family\",\"confidence\":0.99,\"rationale\":\"The staff announcement gives the spoken case identifier 25093 and describes the request, corresponding to ZC-25-093.\"},{\"agenda_item_index\":6,\"unit_id\":\"u01277\",\"transition_quote\":\"next case zc 25 108 84 20 block parkwood hill boulevard the applicant is punjab investments\",\"confidence\":1.0,\"rationale\":\"The transcript explicitly announces the next case as ZC 25 108, which corresponds to ZC-25-108.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "1c6a38604b20d77f65c0c12db27a1b6fda73e05ec5efae3293edf158aa3b548a",
+ "uid": "3fd0769f51ca1f05",
+ "valid": true
+}

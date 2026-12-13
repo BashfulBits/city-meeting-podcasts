@@ -1,0 +1,10 @@
+{
+ "arm": "D4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":9,\"unit_id\":\"u01100\",\"transition_quote\":\"Madam Chair, on agenda item 6A, the Watershed Protection Department's fiscal year 2016 budget, I'd like to, uh, recommend, uh,\",\"confidence\":0.99,\"rationale\":\"The speaker explicitly identifies agenda item 6A as the Watershed Protection Department FY16 budget and immediately moves to a motion recommending approval.\"},{\"agenda_item_index\":10,\"unit_id\":\"u01114\",\"transition_quote\":\"Item 6B, briefing on the city's proposed cemetery master plan.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly announces Item 6B, and Kim McKnight is introduced as project coordinator before her presentation.\"},{\"agenda_item_index\":1,\"unit_id\":\"u01597\",\"transition_quote\":\"So, we'll move on to, thank you, we'll move on to citizens' communication.\",\"confidence\":0.98,\"rationale\":\"This spoken transition moves the meeting into citizens' communication, followed by the first citizen speaker.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "1f09731b2d70f46ab9de4a3428629d43e0e30a699fb8e23bccc81fde63ea89c7",
+ "uid": "b0255efe9b903f4c",
+ "valid": true
+}

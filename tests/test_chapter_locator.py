@@ -375,10 +375,10 @@ def _production_request(unit_count: int):
     return build_production_locator_request(*_production_inputs(unit_count))
 
 
-def test_production_locator_pins_small_packets_to_v4_flash_alone():
+def test_production_locator_pins_small_packets_to_v4_flash_primary():
     request = _production_request(50)
 
-    assert request.models == (PRODUCTION_LOCATOR_MODEL,)
+    assert request.models == (PRODUCTION_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL)
     assert request.model == PRODUCTION_LOCATOR_MODEL
     assert request.max_output_tokens == chapter_locator.LOCATOR_DISPATCH_OUTPUT_RESERVATION
 
@@ -422,14 +422,19 @@ def test_overflow_cap_moves_with_the_route_and_is_zero_without_one(monkeypatch):
 @pytest.mark.parametrize(
     ("input_tokens", "expected"),
     [
-        (0, PRODUCTION_LOCATOR_MODEL),
-        (DEEPSEEK_V4_FLASH_SAFE_INPUT_TOKENS, PRODUCTION_LOCATOR_MODEL),
-        (DEEPSEEK_V4_FLASH_SAFE_INPUT_TOKENS + 1, MINIMAX_LOCATOR_MODEL),
-        (LOCATOR_OVERFLOW_MAX_INPUT_TOKENS, MINIMAX_LOCATOR_MODEL),
+        (0, (PRODUCTION_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL)),
+        (DEEPSEEK_V4_FLASH_SAFE_INPUT_TOKENS, (PRODUCTION_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL)),
+        (DEEPSEEK_V4_FLASH_SAFE_INPUT_TOKENS + 1, (MINIMAX_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL)),
+        (
+            chapter_locator.NEMOTRON_TIMEOUT_SAFE_INPUT_TOKENS,
+            (MINIMAX_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL),
+        ),
+        (chapter_locator.NEMOTRON_TIMEOUT_SAFE_INPUT_TOKENS + 1, (MINIMAX_LOCATOR_MODEL,)),
+        (LOCATOR_OVERFLOW_MAX_INPUT_TOKENS, (MINIMAX_LOCATOR_MODEL,)),
     ],
 )
 def test_production_routing_boundaries(input_tokens, expected):
-    assert select_production_locator_models(input_tokens) == (expected,)
+    assert select_production_locator_models(input_tokens) == expected
 
 
 def test_production_routing_holds_packets_above_the_cap():
@@ -455,7 +460,7 @@ def test_production_locator_sends_large_packets_to_minimax():
     assert request.input_tokens > DEEPSEEK_V4_FLASH_SAFE_INPUT_TOKENS
     # The same estimate_tokens measure build_locator_request reports.
     assert request.input_tokens == build_locator_request(*_production_inputs(1200)).input_tokens
-    assert request.models == (MINIMAX_LOCATOR_MODEL,)
+    assert request.models == (MINIMAX_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL)
     assert request.model == MINIMAX_LOCATOR_MODEL
     assert set(request.models) <= set(lane_for("chapter-locator").models)
     assert DEEPSEEK_V41_LOCATOR_MODEL not in lane_for("chapter-locator").models

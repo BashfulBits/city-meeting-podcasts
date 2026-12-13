@@ -1,0 +1,10 @@
+{
+ "arm": "D4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":1,\"unit_id\":\"u06577\",\"transition_quote\":\"from the public so item number two for the public hearing present discuss the annual budget for the fiscal year commencing October 1st 2019 and ending September 30 2020\",\"confidence\":0.98,\"rationale\":\"The chair explicitly moves to 'item number two' and announces the public hearing, presentation, and discussion of the annual budget for fiscal year 2020, matching agenda item 1 (display reference 2). The item's discussion begins here in this part.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "9fe8f853c49c1ac9d7355d352514ae400a0e321aa93455b235ae411be80206ad",
+ "uid": "ab1cfb601c5c94f0",
+ "valid": true
+}

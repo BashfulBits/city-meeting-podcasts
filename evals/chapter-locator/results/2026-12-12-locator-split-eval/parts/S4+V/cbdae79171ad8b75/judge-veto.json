@@ -1,0 +1,31 @@
+{
+ "answers": {
+  "item-13": {
+   "choice": "A",
+   "confidence": 0.9946429563529037,
+   "probabilities": {
+    "A": 0.9964286375686026,
+    "B": 0.0030798463067575593,
+    "C": 0.0004915161246398099
+   },
+   "type": "choice"
+  }
+ },
+ "arm": "S4+V",
+ "error": null,
+ "request_sha256": "ea5a64bd5520c6093574ecc031b6916db7299c62e6d8bc17ebf31ab6421157c6",
+ "uid": "cbdae79171ad8b75",
+ "valid": true,
+ "winners": {
+  "13": {
+   "choice": "A",
+   "confidence": 0.9946429563529037,
+   "probabilities": {
+    "A": 0.9964286375686026,
+    "B": 0.0030798463067575593,
+    "C": 0.0004915161246398099
+   },
+   "unit_id": "u01567"
+  }
+ }
+}

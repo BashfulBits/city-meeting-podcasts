@@ -204,17 +204,21 @@ llm_lanes:
     # larger packets are held as deferred and not submitted (GH#2651). DeepSeek V4.1 Flash left
     # this lane in WP8 (about 5% of its NVIDIA calls succeeded); judge:adjudicator still uses it.
     # GLM 5.3 Flash is documented as optional small-context capacity and is not wired in.
-    # A job starts on its size-selected primary. Size-eligible backups activate after repeated
-    # failures or immediately if every primary route is structurally excluded (including a
-    # content-filter refusal). Pooled accounting conservatively budgets all three model indexes.
+    # A job starts on its size-selected primary (with Nemotron Ultra pooled after the primary
+    # up to NEMOTRON_TIMEOUT_SAFE_INPUT_TOKENS = 200,000, preserving recipe hashes). Size-eligible
+    # backups activate after repeated failures or immediately if every primary route is
+    # structurally excluded (including a content-filter refusal). Pooled accounting conservatively
+    # budgets all four model indexes.
     models:
       - deepseek/deepseek-v4-flash
       - minimaxai/minimax-m3.1-flash
       - moonshotai/kimi-k3.1-pro
+      - nvidia/nemotron-3-ultra-550b-a55b:free
     backup_models:
       - deepseek/deepseek-v4-flash
       - minimaxai/minimax-m3.1-flash
       - moonshotai/kimi-k3.1-pro
+      - nvidia/nemotron-3-ultra-550b-a55b:free
     backup_after_attempts: 12
     # Reservation ratio (review/58 section 12.11) = the jobs/day reserved and tested in #2677.
     # One job per meeting with a completed agenda (7.6% of meetings); second feeder.
@@ -248,14 +252,14 @@ llm_lanes:
     # a meeting takes ceil(chapters / 10) jobs, 2.23 on the eval's 35 provider-chapter meetings,
     # plus about one more round for the chapters a first model fails (agent estimate).
     reservation_ratio: 25
-    # 2026-12-03: one run may plan at most a day of this lane's reserved jobs (701 = its 2,804
+    # 2026-12-03: one run may plan at most a day of this lane's reserved jobs (698 = its 2,792
     # reserved write units / 4 per job). A manual catalogue-wide run on 2026-12-02 planned 6,280
     # jobs (42 sources, 10,753 candidate episodes) in 37 minutes; the queue took 1,415 and the
     # other 4,865 became purpose_queue_full refusals that stayed in the deferred registry. This is
     # a deliberate, lane-scoped exception to review/58 §12.1 (no client-side per-pass counter):
     # sized to the lane's own reservation, not unbounded, and only the title lane needs it because
     # its per-meeting recipe is cheap enough to plan the whole catalogue at once.
-    max_dispatches_per_run: 701
+    max_dispatches_per_run: 698
   topic-tags:tagger:
     telemetry: {producer: tags, unit: episode, completion: consumed, scope: retained_catalog}
     # Primary recipe route is Gemini 3.5 Flash Lite (AA 11.7, 1000/day, unshared quota).

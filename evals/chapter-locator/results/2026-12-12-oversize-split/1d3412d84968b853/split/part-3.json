@@ -1,0 +1,53 @@
+{
+  "part": 3,
+  "parts": 3,
+  "start": 28520.92,
+  "end": 51649.22,
+  "model": "openai/minimaxai/minimax-m3.1-flash",
+  "input_estimate_tokens": 181617,
+  "elapsed_seconds": 34.491,
+  "usage": {
+    "completion_tokens": 351,
+    "prompt_tokens": 236276,
+    "total_tokens": 236627,
+    "prompt_tokens_details": {
+      "cached_tokens": 128
+    }
+  },
+  "error": null,
+  "dropped": [],
+  "anchors": [
+    {
+      "agenda_item_index": 32,
+      "start_seconds": 32394.4,
+      "unit_id": "u13987",
+      "title": "Approve second and third readings rezoning 5521 Springdale Road (C14-2017-0149)",
+      "transition_quote": "Item 90 is KC 14, 2017-0149 for the property at 5521 Springdale Road.",
+      "confidence": 0.98
+    },
+    {
+      "agenda_item_index": 21,
+      "start_seconds": 32713.56,
+      "unit_id": "u14069",
+      "title": "Conduct public hearing and approve Lantana Block P rezoning (C14-2018-0005)",
+      "transition_quote": "105 is zoning case C14, 2018-005, Lantana block P, lot 3.",
+      "confidence": 0.98
+    },
+    {
+      "agenda_item_index": 10,
+      "start_seconds": 34491.02,
+      "unit_id": "u14455",
+      "title": "Approve eminent domain resolution for 500 Montopolis Drive",
+      "transition_quote": "This is Montopolis.",
+      "confidence": 0.95
+    },
+    {
+      "agenda_item_index": 39,
+      "start_seconds": 51106.02,
+      "unit_id": "u18212",
+      "title": "Conduct public hearing and approve Ferguson Crossing zoning (C14-2017-0139)",
+      "transition_quote": "Ferguson?",
+      "confidence": 0.97
+    }
+  ]
+}

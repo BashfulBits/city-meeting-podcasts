@@ -1,0 +1,28 @@
+{
+  "id": "chatcmpl-171a961a-5ebd-4edf-a410-179db841e56a",
+  "created": 1797098822,
+  "model": "minimaxai/minimax-m3.1-flash",
+  "object": "chat.completion",
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "{\"anchors\":[{\"agenda_item_index\":7,\"unit_id\":\"u08660\",\"transition_quote\":\"we'll go to our citizens communications first speaker is Brian Leonard\",\"confidence\":0.98,\"rationale\":\"The council explicitly transitions into Citizens Communications and names the first speaker, Brian Leonard, matching the agenda item's speaker list.\"},{\"agenda_item_index\":8,\"unit_id\":\"u10015\",\"transition_quote\":\"Item 79, legal issues related to open government matters.\",\"confidence\":0.99,\"rationale\":\"The chair announces the start of executive session and explicitly identifies item 79 as legal issues related to open government matters.\"},{\"agenda_item_index\":9,\"unit_id\":\"u10016\",\"transition_quote\":\"Item 80, legal issues related to a property and personal injury claim\",\"confidence\":0.99,\"rationale\":\"The chair explicitly announces item 80, a property and personal injury claim, matching the agenda item.\"},{\"agenda_item_index\":10,\"unit_id\":\"u10046\",\"transition_quote\":\"Item number 81 is the first time I can offer for consent.\",\"confidence\":0.99,\"rationale\":\"Planning staff explicitly introduce item 81 and describe the case number C14-2012-0095 and property at 13427 Pond Springs Road.\"},{\"agenda_item_index\":11,\"unit_id\":\"u10050\",\"transition_quote\":\"Item number 82, case MPA 2012-0028.01.\",\"confidence\":0.99,\"rationale\":\"Planning staff explicitly introduce item 82, case NPA-2012-0028.01 for 10652 Dessau Road.\"},{\"agenda_item_index\":12,\"unit_id\":\"u10055\",\"transition_quote\":\"Item number 83 is case C14, 2012-0064 for that same property at 10652 Dessau Road to rezone the property to multifamily residents\",\"confidence\":0.99,\"rationale\":\"Planning staff explicitly introduce item 83, case C14-2012-0064 for 10652 Dessau Road.\"},{\"agenda_item_index\":6,\"unit_id\":\"u10845\",\"transition_quote\":\"I'd like to call up item number, not item number, but the briefing on Formula One, which was scheduled for this morning.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly calls up the Formula One briefing, which is agenda item 78.\"}]}",
+        "role": "assistant",
+        "provider_specific_fields": {
+          "refusal": null
+        }
+      },
+      "provider_specific_fields": {}
+    }
+  ],
+  "usage": {
+    "completion_tokens": 506,
+    "prompt_tokens": 208988,
+    "total_tokens": 209494,
+    "prompt_tokens_details": {
+      "cached_tokens": 128
+    }
+  }
+}

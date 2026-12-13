@@ -1,0 +1,10 @@
+{
+ "arm": "D4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":9,\"unit_id\":\"u01778\",\"transition_quote\":\"Located At 406 Grand Avenue Owned By Javier And Donette Morales And Presented By Cooper Conger\",\"confidence\":0.98,\"rationale\":\"The transcript announces the 406 Grand Avenue case, including its owner and representative, and describes the requested lot-width and lot-area variances.\"},{\"agenda_item_index\":8,\"unit_id\":\"u01901\",\"transition_quote\":\"We're Starting With BR 24005 1300 Illinois Avenue\",\"confidence\":0.99,\"rationale\":\"The transcript explicitly introduces case BAR-24-005 at 1300 Illinois Avenue before the applicant's presentation.\"},{\"agenda_item_index\":4,\"unit_id\":\"u02885\",\"transition_quote\":\"the next item on our agenda is our continued case um bar 23-074 located at 3208\",\"confidence\":0.99,\"rationale\":\"The transcript explicitly announces the continued BAR-23-074 case at 3208 Avondale Avenue and identifies its owners and requested special exception.\"},{\"agenda_item_index\":5,\"unit_id\":\"u02981\",\"transition_quote\":\"The next item on our agenda is BAR 24-002 located at 1925 Dartmoor Court owned by Guadalupe and Aiella de la Fuente by Brandon Scuderi\",\"confidence\":0.99,\"rationale\":\"The transcript explicitly announces BAR-24-002 at 1925 Dartmoor Court and states the requested side-yard setback variance.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "157cdfd55787867a1e7e4487d5ce7eb94982be0382d3800ed5b602eefb098038",
+ "uid": "21451e2edf0b5d9c",
+ "valid": true
+}

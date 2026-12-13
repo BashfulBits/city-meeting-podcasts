@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":8,\"unit_id\":\"u01901\",\"transition_quote\":\"BR 24005 1300 Illinois Avenue\",\"confidence\":0.98,\"rationale\":\"The agenda number BAR-24-005 and the address 1300 Illinois Avenue are spoken at the start of the case presentation, followed by an invitation to explain the requested variances.\"},{\"agenda_item_index\":9,\"unit_id\":\"u02137\",\"transition_quote\":\"On 406 Grand Avenue\",\"confidence\":0.96,\"rationale\":\"Discussion explicitly turns to the case at 406 Grand Avenue, which is BAR-24-009 in the agenda evidence.\"},{\"agenda_item_index\":4,\"unit_id\":\"u02885\",\"transition_quote\":\"that one the next item on our agenda is our continued case um bar 23-074 located at 3208\",\"confidence\":0.99,\"rationale\":\"The chair announces the continued case BAR-23-074 at 3208 Avondale Avenue, and the discussion proceeds with the applicant\u2019s testimony.\"},{\"agenda_item_index\":5,\"unit_id\":\"u02981\",\"transition_quote\":\"Beth, please go ahead and call the next case. The next item on our agenda is BAR 24-002 located at 1925 Dartmoor Court owned by\",\"confidence\":0.99,\"rationale\":\"The next case is announced as BAR-24-002 at 1925 Dartmoor Court, matching the agenda item\u2019s address and variance request.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "fb7008f564182f8705b4b9f358dd7a35fd75c425aea134146b37d2cba0c048e8",
+ "uid": "21451e2edf0b5d9c",
+ "valid": true
+}

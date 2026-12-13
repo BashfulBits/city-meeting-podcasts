@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":6,\"unit_id\":\"u03438\",\"transition_quote\":\"The next item on the agenda is BAR 24-003, located at 2215 Warner Road\",\"confidence\":0.99,\"rationale\":\"The agenda item is explicitly announced by case number and address, followed by the applicant's presentation, questions, motion to approve BAR-24-003, and unanimous vote.\"},{\"agenda_item_index\":7,\"unit_id\":\"u03581\",\"transition_quote\":\"Chair, the next item on the agenda is BAR 24-004.\",\"confidence\":0.99,\"rationale\":\"The agenda item is explicitly announced by case number, and the board discusses the requested variances and votes to continue the case.\"},{\"agenda_item_index\":1,\"unit_id\":\"u03606\",\"transition_quote\":\"i believe that we have the actual hard copies or wet signatures from everybody who is here in person for the letter to move forward to city council\",\"confidence\":0.95,\"rationale\":\"The board discusses obtaining members' signatures on the letter to City Council, including follow-up with members who were absent or virtual.\"}]}",
+ "error": null,
+ "part": 4,
+ "request_sha256": "1ba3ec952b2d446ae340012293666e4b04b6e019c4cf66d5d4fd6fa35619e136",
+ "uid": "21451e2edf0b5d9c",
+ "valid": true
+}

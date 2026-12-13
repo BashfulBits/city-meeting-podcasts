@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00907\",\"transition_quote\":\"tests,\",\"confidence\":0.98,\"rationale\":\"The transcript begins mid-discussion of an audit finding involving additional testing and inspection measurements, followed by discussion of TPW construction overpayments and water department findings. This is source-grounded discussion of the Internal Audit Activities Update; the agenda title itself is not spoken.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "423d3ec281293a8867f2cda2a6c7f1505c76e19d08d6cdf8300ca037ef909ff9",
+ "uid": "0bd43068860d23ac",
+ "valid": true
+}

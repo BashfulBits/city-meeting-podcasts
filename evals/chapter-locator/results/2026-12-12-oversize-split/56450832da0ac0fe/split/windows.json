@@ -1,0 +1,77 @@
+[
+  {
+    "scheme": "time-window-v1",
+    "part": 1,
+    "parts": 5,
+    "start": 0.0,
+    "end": 7057.5,
+    "overlap_s": 300.0,
+    "part_budget": 191294,
+    "units": [
+      0,
+      7434
+    ],
+    "cut_before": null,
+    "cut_after": 6907.34
+  },
+  {
+    "scheme": "time-window-v1",
+    "part": 2,
+    "parts": 5,
+    "start": 6758.48,
+    "end": 20470.85,
+    "overlap_s": 300.0,
+    "part_budget": 191294,
+    "units": [
+      6835,
+      12360
+    ],
+    "cut_before": 6907.34,
+    "cut_after": 20315.31
+  },
+  {
+    "scheme": "time-window-v1",
+    "part": 3,
+    "parts": 5,
+    "start": 20165.91,
+    "end": 31843.0,
+    "overlap_s": 300.0,
+    "part_budget": 191294,
+    "units": [
+      12287,
+      18527
+    ],
+    "cut_before": 20315.31,
+    "cut_after": 31692.88
+  },
+  {
+    "scheme": "time-window-v1",
+    "part": 4,
+    "parts": 5,
+    "start": 31544.32,
+    "end": 38474.33,
+    "overlap_s": 300.0,
+    "part_budget": 191294,
+    "units": [
+      18415,
+      25483
+    ],
+    "cut_before": 31692.88,
+    "cut_after": 38327.63
+  },
+  {
+    "scheme": "time-window-v1",
+    "part": 5,
+    "parts": 5,
+    "start": 38177.63,
+    "end": 42281.41,
+    "overlap_s": 300.0,
+    "part_budget": 191294,
+    "units": [
+      24977,
+      32922
+    ],
+    "cut_before": 38327.63,
+    "cut_after": null
+  }
+]

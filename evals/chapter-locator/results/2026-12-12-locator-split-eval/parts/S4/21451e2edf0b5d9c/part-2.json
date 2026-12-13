@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\n  \"anchors\": [\n    {\n      \"agenda_item_index\": 3,\n      \"unit_id\": \"u01429\",\n      \"transition_quote\": \"I Make A Motion To Approve As Written B A R 23 Dash 075\",\n      \"confidence\": 0.98\n   ,\n      \"rationale\": \"The motion explicitly names BAR-23-075, matching the variance case at 4325 Lisbon Street, and the preceding discussion concerns a carport and side-yard setback.\"\n    },\n    {\n      \"agenda_item_index\": 8,\n      \"unit_id\": \"u01898\",\n      \"transition_quote\": \"We're Starting With BR 24005 1300 Illinois Avenue\",\n      \"confidence\": 0.99\n    ,\n      \"rationale\": \"The spoken case ID (BR-24-005) and address (1300 Illinois Avenue) directly identify the variances at 1300 Illinois Avenue; the following discussion concerns lot-width and lot-area variances.\"\n    },\n    {\n      \"agenda_item_index\": 9,\n      \"unit_id\": \"u01778\",\n      \"transition_quote\": \"Located At 406 Grand Avenue Owned By Javier And Donette Morales And Presented By Cooper Conger\",\n      \"confidence\": 0.96\n    ,\n      \"rationale\": \"The address and owners match the variances at 406 Grand Avenue (BAR-24-009), and the presentation continues with the requested lot-width and lot-area variances.\"\n    }\n  ]\n}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "f84d5400cade9f48a403b208f6b6a97966a55a8e7042e5297b6d9ea3c9ca09f4",
+ "uid": "21451e2edf0b5d9c",
+ "valid": true
+}

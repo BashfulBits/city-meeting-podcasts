@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chapter anchors — scoring</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a2f3a;
+    --text: #e6e8ee; --dim: #98a0b0; --accent: #5b9dff; --ok: #3ecf8e; --bad: #ff6b6b; --warn: #f5b942;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel);
+    position: sticky; top: 0; z-index: 5; }
+  h1 { font-size: 16px; margin: 0 0 8px; font-weight: 600; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    padding: 7px 12px; border-radius: 8px; cursor: pointer; font: inherit; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: #22324d; border-color: var(--accent); }
+  button.ok { background: #17392b; border-color: var(--ok); color: #b8f5d6; }
+  button.bad { background: #3b1c1c; border-color: var(--bad); color: #ffd0d0; }
+  button.warn { background: #3a2f16; border-color: var(--warn); color: #ffe6ad; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  main { max-width: 1080px; margin: 0 auto; padding: 18px 20px 80px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px; margin-bottom: 14px; }
+  .meta { color: var(--dim); font-size: 13px; }
+  .title { font-size: 19px; font-weight: 600; margin: 4px 0 6px; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px;
+    border: 1px solid var(--line); color: var(--dim); margin-right: 6px; }
+  .pill.good { color: #b8f5d6; border-color: #2d6b52; }
+  .pill.badpill { color: #ffc9c9; border-color: #6b2d2d; }
+  .clock { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, monospace; }
+  .clock.big { font-size: 26px; font-weight: 600; color: #fff; margin-left: 8px; }
+  .marker { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px;
+    background: #1b2436; border: 1px solid var(--accent); display: flex; gap: 8px;
+    align-items: baseline; flex-wrap: wrap; }
+  .chapterline { margin: 4px 0; }
+  .transcript p { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--panel2); }
+  .transcript .anchor { outline: 2px solid var(--accent); background: #1b2436; }
+  .dim { color: var(--dim); }
+  .quote { border-left: 3px solid var(--accent); padding-left: 10px; color: #cfd6e4; }
+  audio { width: 100%; margin-top: 10px; }
+  .nav { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
+  .progress { color: var(--dim); font-size: 13px; }
+  .kbd { color: var(--dim); font-size: 12px; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 800px) { .split { grid-template-columns: 1fr; } }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Chapter anchors — hand scoring <span class="meta" id="build">clip build</span></h1>
+  <div class="row" style="margin-bottom:8px">
+    <div class="tabs" id="meetings"></div>
+  </div>
+  <div class="row">
+    <div class="tabs" id="arms"></div>
+    <label class="kbd"><input type="checkbox" id="unscored" /> only unscored</label>
+    <label class="kbd">agenda row <input id="jumpItem" inputmode="numeric" size="4"
+      placeholder="28" /></label>
+    <button id="jumpGo">Go</button>
+    <span class="progress" id="progress"></span>
+    <button id="download">Download verdicts</button>
+  </div>
+  <div class="kbd" style="margin-top:6px">
+    Score the blue <strong>marker</strong> time: where the model says this item starts. A
+    <strong>row</strong> counts through the parsed agenda list, 1 to the item count; the printed
+    agenda starts a new number series in each section, so its own numbers repeat. The
+    <em>published chapter</em> lines are the provider's own chapters, with their own times, and are
+    reference only. The player counts seconds from the start of the clip; the second clock under it
+    counts the meeting's own time.
+  </div>
+</header>
+
+<main>
+  <div id="meetingMeta" class="meta"></div>
+
+  <div class="card" id="audioCard">
+    <div class="row">
+      <button id="play">▶ Play</button>
+      <span class="kbd">clip</span>
+      <div class="tabs" id="clipLens"></div>
+      <span class="kbd clock" id="seekNote"></span>
+      <span class="meta" id="audioStatus"></span>
+    </div>
+    <audio id="player" controls preload="auto"></audio>
+    <div class="meta" id="mediaState">player idle</div>
+    <div class="meta" id="clipNote"></div>
+  </div>
+
+  <div id="card"></div>
+  <div class="nav">
+    <button id="prev">← Previous</button>
+    <span class="kbd">t = true · f = false · u = unsure · space = play · ← → = move</span>
+    <button id="next">Next →</button>
+  </div>
+</main>
+
+<script>
+const BUILD = "clips-v11";
+const CLIP_LENGTHS = [60, 180, 600];
+const LEAD_IN = 20;
+const state = {
+  data: null, meeting: 0, arm: "split", anchors: [], index: 0,
+  onlyUnscored: false, audioReady: {}, audioState: {}, clipLength: 60, clipStart: NaN,
+};
+const $ = (id) => document.getElementById(id);
+const player = $("player");
+
+function keyFor(a) { return a.key; }
+function verdictOf(a) { return state.data.verdicts[keyFor(a)] || null; }
+function current() { return state.anchors[state.index]; }
+function meeting() { return state.data.meetings[state.meeting]; }
+
+async function boot() {
+  state.data = await (await fetch("/api/data")).json();
+  const opening = location.hash; // read before the first render rewrites it
+  renderTabs();
+  selectArm();
+  applyHash(opening);
+  pollAudio();
+}
+
+// A link like #<uid>/<arm>/<row> opens that anchor, so a row can be sent to a phone as a link.
+// The row is the agenda list position plus one, because the printed agenda numbering restarts.
+function meetingIndex(uid) {
+  return state.data.meetings.findIndex((m) => m.uid === uid);
+}
+
+function applyHash(hash) {
+  const parts = ((hash === undefined ? location.hash : hash) || "").replace(/^#/, "").split("/");
+  if (parts.length < 3) return;
+  const at = meetingIndex(parts[0]);
+  if (at < 0) return;
+  if (state.meeting !== at || state.arm !== parts[1]) {
+    state.meeting = at;
+    if (meeting().arms[parts[1]]) state.arm = parts[1];
+    renderTabs();
+    selectArm();
+  }
+  jumpTo(parts[2]);
+}
+
+function jumpTo(row) {
+  const at = state.anchors.findIndex((a) => String(a.item + 1) === String(row));
+  if (at < 0) return false;
+  state.index = at;
+  render();
+  return true;
+}
+
+function jumpFromBox() {
+  const want = $("jumpItem").value.trim();
+  if (!want) return;
+  if (!jumpTo(want)) {
+    $("audioStatus").textContent =
+      `no ${state.arm} anchor on agenda row ${want} in this meeting — try the other arm`;
+    return;
+  }
+  $("jumpItem").blur();
+}
+
+function renderTabs() {
+  const meetings = state.data.meetings;
+  $("meetings").innerHTML = "";
+  meetings.forEach((m, i) => {
+    const b = document.createElement("button");
+    b.textContent = `${m.title} (${m.hours} h)`;
+    b.className = i === state.meeting ? "on" : "";
+    b.onclick = () => { state.meeting = i; state.index = 0; renderTabs(); selectArm(); };
+    $("meetings").appendChild(b);
+  });
+}
+
+function renderArms() {
+  const m = meeting();
+  const arms = Object.keys(m.arms);
+  if (!arms.includes(state.arm)) state.arm = arms[0];
+  $("arms").innerHTML = "";
+  arms.forEach((arm) => {
+    const b = document.createElement("button");
+    const scored = m.arms[arm].filter((a) => verdictOf(a)).length;
+    b.textContent = `${arm} (${scored}/${m.arms[arm].length} scored)`;
+    b.className = arm === state.arm ? "on" : "";
+    b.onclick = () => { state.arm = arm; state.index = 0; renderTabs(); selectArm(); };
+    $("arms").appendChild(b);
+  });
+}
+
+function selectArm() {
+  const m = meeting();
+  renderArms();
+  $("meetingMeta").innerHTML =
+    `<strong>${m.title}</strong> · ${m.hours} h · ${m.items} agenda items · `
+    + `${m.tokens.toLocaleString()} estimated tokens · ${m.chapters.length} published chapters`;
+  state.anchors = m.arms[state.arm];
+  if (!state.anchors.length) state.arm = Object.keys(m.arms)[0], state.anchors = m.arms[state.arm];
+  state.index = Math.min(state.index, Math.max(0, state.anchors.length - 1));
+  renderClipLens();
+  render();
+}
+
+function clockText(seconds) {
+  const total = Math.round(seconds);
+  const hh = String(Math.floor(total / 3600)).padStart(2, "0");
+  const mm = String(Math.floor((total % 3600) / 60)).padStart(2, "0");
+  const ss = String(total % 60).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
+}
+
+// The published chapters around a marker: which one is nearest, and which one holds the marker.
+function chapterInfo(m, t) {
+  const list = (m.chapters || []).slice().sort((x, y) => x.start - y.start);
+  if (!list.length) return null;
+  let nearest = list[0];
+  for (const chapter of list) {
+    if (Math.abs(chapter.start - t) < Math.abs(nearest.start - t)) nearest = chapter;
+  }
+  let inside = null;
+  for (let i = 0; i < list.length; i += 1) {
+    const end = i + 1 < list.length ? list[i + 1].start : null;
+    if (t >= list[i].start && (end === null || t < end)) { inside = { ...list[i], end }; break; }
+  }
+  return { nearest, inside, gap: Math.round(t - nearest.start), first: list[0] };
+}
+
+function chapterLines(a, info) {
+  if (!info) {
+    return `<div class="meta chapterline">published chapters: none for this meeting</div>`;
+  }
+  const gap = info.gap;
+  const rel = gap === 0
+    ? "same time as the marker"
+    : gap > 0 ? `${gap} s before the marker` : `${-gap} s after the marker`;
+  const lines = [
+    `<div class="meta chapterline">nearest published chapter `
+    + `<span class="clock">${clockText(info.nearest.start)}</span>`
+    + ` “${escapeHtml(info.nearest.title)}” — ${rel}</div>`,
+  ];
+  if (!info.inside) {
+    lines.push(`<div class="meta chapterline">the marker is before the first published chapter `
+      + `(<span class="clock">${clockText(info.first.start)}</span>)</div>`);
+  } else if (info.inside.start !== info.nearest.start) {
+    const end = info.inside.end === null ? "end of meeting" : clockText(info.inside.end);
+    lines.push(`<div class="meta chapterline">the marker sits inside chapter `
+      + `<span class="clock">${clockText(info.inside.start)}</span>`
+      + ` “${escapeHtml(info.inside.title)}” (${clockText(info.inside.start)} to ${end})</div>`);
+  }
+  return lines.join("");
+}
+
+function renderClipLens() {
+  $("clipLens").innerHTML = "";
+  CLIP_LENGTHS.forEach((seconds) => {
+    const b = document.createElement("button");
+    b.textContent = seconds < 60 ? `${seconds} s` : `${seconds / 60} min`;
+    b.className = seconds === state.clipLength ? "on" : "";
+    b.onclick = () => { state.clipLength = seconds; renderClipLens(); setClip(true); };
+    $("clipLens").appendChild(b);
+  });
+}
+
+// A short clip plays everywhere. Streaming the 600 MB file stalls after about one second.
+function setClip(force) {
+  const a = current();
+  const m = meeting();
+  if (!a || !m.audio_url) return;
+  const start = Math.max(0, Math.round(a.start - LEAD_IN));
+  const key = `${m.uid}:${start}:${state.clipLength}`;
+  state.clipStart = start;
+  $("clipNote").innerHTML =
+    `clip ${clockText(start)} to ${clockText(start + state.clipLength)} of the meeting — `
+    + `the marker is ${Math.round(a.start - start)} s into this clip, and the transcript lines `
+    + `carry their own meeting times`;
+  describeMedia();
+  if (!force && player.dataset.key === key) return;
+  player.dataset.key = key;
+  player.pause();
+  player.src = `/api/clip/${encodeURIComponent(m.uid)}?start=${start}&length=${state.clipLength}`;
+  player.load();
+}
+
+function renderAudioStatus() {
+  const uid = meeting().uid;
+  const info = state.audioState[uid] || {};
+  const status = info.state || "unknown";
+  const note = $("audioStatus");
+  if (!meeting().audio_url) { note.textContent = "no audio for this meeting"; return; }
+  if (status === "ready") { note.textContent = ""; return; }
+  if (status === "downloading" || status === "pending") {
+    const done = info.bytes || 0, total = info.total || 0;
+    const pct = total ? ` ${Math.floor((100 * done) / total)}%` : "";
+    note.textContent = `preparing audio${pct} — copy the meeting once, then clips play`;
+  } else if (status === "error") {
+    note.textContent = `audio copy failed: ${info.error || "unknown error"}`;
+  } else if (status === "none") {
+    note.textContent = "no audio for this meeting";
+  } else {
+    note.textContent = "checking audio…";
+  }
+}
+
+async function pollAudio() {
+  try {
+    const data = await (await fetch("/api/audio-status")).json();
+    state.audioState = data;
+    const before = state.audioReady;
+    state.audioReady = {};
+    Object.entries(data).forEach(([uid, info]) => { state.audioReady[uid] = info.state === "ready"; });
+    renderAudioStatus();
+    // A clip that failed while the copy was still running is retried; nothing else is reloaded,
+    // because reloading a clip under a playing listener stops the sound.
+    if (meeting() && player.error && state.audioReady[meeting().uid]) setClip(true);
+  } catch (error) { /* keep the last state */ }
+  setTimeout(pollAudio, 3000);
+}
+
+let stallSince = 0;
+
+function describeMedia() {
+  const p = player;
+  const err = p.error ? `error ${p.error.code}${p.error.message ? ' ' + p.error.message : ''}` : '';
+  // Named apart from the page state object, which carries the clip start.
+  const playState = err || (p.paused ? 'paused' : 'playing');
+  const dur = Number.isFinite(p.duration) ? `${p.duration.toFixed(0)} s` : '? s';
+  const ready = p.readyState >= 1 ? '' : ' (metadata not loaded yet)';
+  const buffered = p.buffered.length ? `, ${p.buffered.end(0).toFixed(0)} s buffered` : '';
+  const a = current();
+  let meetingClock = "";
+  if (Number.isFinite(state.clipStart) && Number.isFinite(p.currentTime) && a) {
+    const at = state.clipStart + p.currentTime;
+    const left = Math.round(a.start - at);
+    const where = left > 0 ? `marker in ${left} s` : `${-left} s past the marker`;
+    meetingClock = ` · meeting ${clockText(at)} (${where})`;
+  }
+  $("mediaState").textContent =
+    `player: ${playState}, ${p.currentTime.toFixed(1)} s of ${dur}${buffered}${ready}`
+    + meetingClock;
+  if (!p.paused && p.readyState < 3) {
+    if (!stallSince) stallSince = Date.now();
+    if (Date.now() - stallSince > 4000) {
+      $("audioStatus").textContent =
+        "the player waits for more audio — the link is slow, pick a shorter clip";
+    }
+  } else {
+    stallSince = 0;
+  }
+}
+
+function playClip() {
+  if (!meeting().audio_url) { renderAudioStatus(); return; }
+  if (!player.src) { setClip(true); }
+  const go = () => {
+    const attempt = player.play();
+    if (attempt && attempt.catch) {
+      attempt.catch((error) => {
+        $("audioStatus").textContent = `the browser blocked playback: ${error.name}`;
+      });
+    }
+  };
+  if (player.readyState >= 1) go();
+  else player.addEventListener("loadedmetadata", go, { once: true });
+}
+
+// What the other arm says for the same agenda item, so a shared item can be judged on one screen.
+function compareLine(a) {
+  const m = meeting();
+  for (const arm of Object.keys(m.arms)) {
+    if (arm === state.arm) continue;
+    const other = m.arms[arm].find((x) => String(x.item) === String(a.item));
+    if (!other) continue;
+    const gap = Math.round(other.start - a.start);
+    const when = gap === 0 ? "the same time"
+      : `${Math.abs(gap)} s ${gap > 0 ? "later" : "earlier"} than this marker`;
+    return `<div class="meta" style="margin-top:8px">other arm · <strong>${escapeHtml(arm)}`
+      + `</strong> · marker <span class="clock">${other.clock}</span> (${when}, ${other.unit_id}) · `
+      + `marked ${verdictOf(other) || "unscored"}</div>`;
+  }
+  return "";
+}
+
+function render() {
+  const m = meeting();
+  const total = state.anchors.length;
+  const scored = state.anchors.filter((a) => verdictOf(a)).length;
+  $("progress").textContent = `${scored}/${total} scored · anchor ${total ? state.index + 1 : 0} of ${total}`;
+  if (!total) { $("card").innerHTML = `<div class="card">No anchors in this arm.</div>`; return; }
+  const a = state.anchors[state.index];
+  const v = verdictOf(a);
+  const info = chapterInfo(m, a.start);
+  const hash = `#${m.uid}/${state.arm}/${a.item + 1}`;
+  if (location.hash !== hash) history.replaceState(null, "", hash);
+  $("seekNote").textContent = `marker at ${a.clock}`;
+  $("card").innerHTML = `
+    <div class="card">
+      <div class="meta">agenda row ${a.item + 1} of ${m.items}
+        ${a.ref ? " · printed ref " + a.ref : ""}</div>
+      <div class="title">${escapeHtml(a.title)}</div>
+      <div class="marker">
+        <span class="kbd">marker to score — the model says this item starts at</span>
+        <span class="clock big">${a.clock}</span>
+      </div>
+      ${chapterLines(a, info)}
+      ${compareLine(a)}
+      <div class="meta" style="margin-top:6px">
+        ${a.confidence !== null && a.confidence !== undefined ? `<span class="pill">model confidence ${a.confidence.toFixed(2)}</span>` : ""}
+        <span class="pill ${v === "true" ? "good" : v === "false" ? "badpill" : ""}">${v ? v : "unscored"}</span>
+      </div>
+      <div class="split" style="margin-top:14px">
+        <div>
+          <div class="meta">Transcript at the anchor, with meeting times</div>
+          <div class="transcript">
+            ${transcriptLine(a.before, a.before_start, "dim")}
+            ${transcriptLine(a.text, a.text_start, "anchor")}
+            ${transcriptLine(a.after, a.after_start, "dim")}
+          </div>
+          <div class="meta" style="margin-top:10px">
+            model's transition quote
+            ${a.text_start !== null && a.text_start !== undefined
+              ? `— the model put it at <span class="clock">${clockText(a.text_start)}</span>` : ""}
+          </div>
+          <div class="quote">${escapeHtml(a.quote)}</div>
+        </div>
+        <div>
+          <div class="meta">Agenda evidence for agenda row ${a.item + 1}</div>
+          <div class="transcript"><p>${escapeHtml(a.evidence)}</p></div>
+          ${a.cues && a.cues.length ? `<div class="meta">cues: ${a.cues.map(escapeHtml).join(" · ")}</div>` : ""}
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="ok" id="vt">✔ True — the item starts here (t)</button>
+        <button class="bad" id="vf">✘ False — wrong time or wrong item (f)</button>
+        <button class="warn" id="vu">? Unsure (u)</button>
+        <button id="vx">Clear</button>
+      </div>
+    </div>`;
+  $("vt").onclick = () => mark("true");
+  $("vf").onclick = () => mark("false");
+  $("vu").onclick = () => mark("unsure");
+  $("vx").onclick = () => mark(null);
+  setClip(false);
+}
+
+async function mark(verdict) {
+  const a = current();
+  if (!a) return;
+  await fetch("/api/verdict", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key: keyFor(a), verdict }),
+  });
+  if (verdict === null) delete state.data.verdicts[keyFor(a)];
+  else state.data.verdicts[keyFor(a)] = verdict;
+  renderTabs();
+  renderArms();
+  const keep = state.index;
+  const scored = state.anchors.filter((x) => verdictOf(x)).length;
+  $("progress").textContent = `${scored}/${state.anchors.length} scored · anchor ${keep + 1} of ${state.anchors.length}`;
+  render();
+  if (verdict !== null) move(1);
+}
+
+function move(step) {
+  const total = state.anchors.length;
+  if (!total) return;
+  if (state.onlyUnscored) {
+    for (let i = 1; i <= total; i++) {
+      const next = (state.index + step * i + total * 4) % total;
+      if (!verdictOf(state.anchors[next])) { state.index = next; render(); return; }
+    }
+    return;
+  }
+  state.index = (state.index + step + total) % total;
+  render();
+}
+
+// A transcript line keeps its own meeting time, so a quote can be checked against the clock.
+function transcriptLine(text, start, cls) {
+  if (!text) return "";
+  const stamp = start === null || start === undefined
+    ? `<span class="clock dim">--:--:--</span>`
+    : `<span class="clock">${clockText(start)}</span>`;
+  return `<p class="${cls}">${stamp} ${escapeHtml(text)}</p>`;
+}
+
+function escapeHtml(value) {
+  return String(value === null || value === undefined ? "" : value)
+    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+["timeupdate", "play", "playing", "pause", "waiting", "stalled", "ended", "error",
+ "loadedmetadata", "suspend", "abort"].forEach((name) => {
+  player.addEventListener(name, () => { describeMedia(); if (name === "error") playFailure(); });
+});
+
+function playFailure() {
+  const p = player;
+  if (!p.error) return;
+  $("audioStatus").textContent =
+    `playback failed: code ${p.error.code}`
+    + ` — try another clip length or reload the page (${BUILD})`;
+}
+
+$("build").textContent = BUILD;
+$("play").onclick = () => playClip();
+$("prev").onclick = () => move(-1);
+$("next").onclick = () => move(1);
+$("unscored").onchange = (event) => { state.onlyUnscored = event.target.checked; move(1); };
+$("jumpGo").onclick = () => jumpFromBox();
+$("jumpItem").addEventListener("keydown", (event) => { if (event.key === "Enter") jumpFromBox(); });
+window.addEventListener("hashchange", () => applyHash());
+$("download").onclick = () => {
+  const blob = new Blob([JSON.stringify(state.data.verdicts, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url; link.download = "verdicts.json"; link.click();
+  URL.revokeObjectURL(url);
+};
+document.addEventListener("keydown", (event) => {
+  if (event.target.tagName === "INPUT") return;
+  const key = event.key.toLowerCase();
+  if (key === "t") mark("true");
+  else if (key === "f") mark("false");
+  else if (key === "u") mark("unsure");
+  else if (key === "arrowright") move(1);
+  else if (key === "arrowleft") move(-1);
+  else if (event.key === " ") {
+    event.preventDefault();
+    player.paused ? playClip() : player.pause();
+  }
+});
+describeMedia();
+boot();
+</script>
+</body>
+</html>

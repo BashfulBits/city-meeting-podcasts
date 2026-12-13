@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 2,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00021\",\"transition_quote\":\"SO I JUST WANNA PREFACE THIS BY SAYING WE'VE DISCUSSED TWO DIFFERENT VARIATIONS ON COMMUNITY ENGAGEMENT.\",\"confidence\":0.98,\"rationale\":\"This unit begins the substantive strategic-plan discussion, including whether to roll Community Engagement into the Vibrant, Active Community key focus area.\"}]}",
+ "error": "ValueError: unknown locator unit: u00021",
+ "part": 2,
+ "request_sha256": "eb2d8907162463d9e1db8649727faa1a4185f4a77e06f45a636d977952749bea",
+ "uid": "64d910657ceb47fa",
+ "valid": false
+}

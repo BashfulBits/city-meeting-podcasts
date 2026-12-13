@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00001\",\"transition_quote\":\"AND SO THAT'S JUST A LITTLE BIT OF THAT REFRESHER RIGHT HERE.\",\"confidence\":0.98,\"rationale\":\"The transcript begins with an active, substantive strategic-plan discussion, including discussion of strategic-plan initiatives, key focus areas, objectives, survey results, and revisions. This is the only supplied agenda item whose discussion is underway within this transcript part; no call-to-order or adjournment discussion appears here.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "a59da9eab813cdb0a8c9cf7df86b8abae7525ac854addb87b1548d90a0bd5c01",
+ "uid": "64d910657ceb47fa",
+ "valid": true
+}

@@ -1,0 +1,28 @@
+{
+  "id": "chatcmpl-d8f8d909-f703-486b-a89e-e4becca4c751",
+  "created": 1797098912,
+  "model": "minimaxai/minimax-m3.1-flash",
+  "object": "chat.completion",
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "{\"anchors\":[]}",
+        "role": "assistant",
+        "provider_specific_fields": {
+          "refusal": null
+        }
+      },
+      "provider_specific_fields": {}
+    }
+  ],
+  "usage": {
+    "completion_tokens": 6,
+    "prompt_tokens": 229570,
+    "total_tokens": 229576,
+    "prompt_tokens_details": {
+      "cached_tokens": 128
+    }
+  }
+}

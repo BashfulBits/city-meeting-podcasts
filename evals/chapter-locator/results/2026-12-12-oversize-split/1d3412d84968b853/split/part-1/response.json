@@ -1,0 +1,28 @@
+{
+  "id": "chatcmpl-e1e13044-7ebc-4058-9c00-f21a8bd596af",
+  "created": 1797098968,
+  "model": "minimaxai/minimax-m3.1-flash",
+  "object": "chat.completion",
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "{\"anchors\":[{\"agenda_item_index\":0,\"unit_id\":\"u00002\",\"transition_quote\":\"Before we start, we have invocation this morning by Reverend Joshua Edmond,\",\"confidence\":0.99,\"rationale\":\"The invocation is announced by name, and the reverend's prayer follows immediately.\"},{\"agenda_item_index\":1,\"unit_id\":\"u00084\",\"transition_quote\":\"That said, we'll go ahead and begin the meeting.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly begins the council meeting after the invocation and opening remarks.\"},{\"agenda_item_index\":11,\"unit_id\":\"u01852\",\"transition_quote\":\"Let's go on into citizens' communication.\",\"confidence\":0.99,\"rationale\":\"The chair announces the start of citizen communications, followed by the first speaker, Carlos Leon.\"},{\"agenda_item_index\":26,\"unit_id\":\"u03142\",\"transition_quote\":\"That is item number 110.\",\"confidence\":0.99,\"rationale\":\"Item 110, matching C14H-2018-0013 Smoot/Terrace Park Historic District, is called for discussion and postponed.\"},{\"agenda_item_index\":27,\"unit_id\":\"u02850\",\"transition_quote\":\"Do you want to do the consent agenda on zoning planning?\",\"confidence\":0.99,\"rationale\":\"Staff begins the zoning consent-agenda block, enumerating items 86 through 112 before the motion and vote.\"},{\"agenda_item_index\":38,\"unit_id\":\"u04229\",\"transition_quote\":\"Item number 99 is KC14 2017 0130 for the property located at 4410 East William Cannon Drive.\",\"confidence\":0.99,\"rationale\":\"Item 99 is explicitly called by number and case number, matching the Genesis Autos rezoning.\"},{\"agenda_item_index\":40,\"unit_id\":\"u06216\",\"transition_quote\":\"Item number 129.\",\"confidence\":0.98,\"rationale\":\"The chair calls item 129 and describes it as the amendment for development of the Broadmoor property at 11501 Brent Road.\"}]}",
+        "role": "assistant",
+        "provider_specific_fields": {
+          "refusal": null
+        }
+      },
+      "provider_specific_fields": {}
+    }
+  ],
+  "usage": {
+    "completion_tokens": 440,
+    "prompt_tokens": 254450,
+    "total_tokens": 254890,
+    "prompt_tokens_details": {
+      "cached_tokens": 128
+    }
+  }
+}

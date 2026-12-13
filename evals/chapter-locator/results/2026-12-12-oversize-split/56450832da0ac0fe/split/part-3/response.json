@@ -1,0 +1,28 @@
+{
+  "id": "chatcmpl-1b5fc033-e1ea-48ea-97d6-0daac5658af0",
+  "created": 1797098861,
+  "model": "minimaxai/minimax-m3.1-flash",
+  "object": "chat.completion",
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "{\"anchors\":[{\"agenda_item_index\":13,\"unit_id\":\"u12288\",\"transition_quote\":\"Um, well, on the amount of square footage, we can make rough estimates just based upon the, you know, allowable FAR and stuff like that.\",\"confidence\":0.18,\"rationale\":\"This is the earliest supplied unit and appears to continue deliberation on a rezoning matter, but no agenda item number, case identifier, or spoken title identifies it as the Consent Agenda (Items 1-73). The transcript only announces items 85 and 86, which are not listed agenda items.\"},{\"agenda_item_index\":5,\"unit_id\":\"u13534\",\"transition_quote\":\"council member Kathy Tobo and it's my pleasure tonight to introduce our performer Waldo Wittenmeyer\",\"confidence\":0.35,\"rationale\":\"This begins an in-council presentation immediately after the recess, but the transcript never speaks 'Strategic Facilities Assessment' or item 77; the performer introduction and surrounding proclamations do not establish the agenda item.\"},{\"agenda_item_index\":6,\"unit_id\":\"u13534\",\"transition_quote\":\"council member Kathy Tobo and it's my pleasure tonight to introduce our performer Waldo Wittenmeyer\",\"confidence\":0.35,\"rationale\":\"This is a clear discussion start within the part, but no spoken item number, identifier, or title ties it to 'Formula 1 Briefing' or item 78.\"}]}",
+        "role": "assistant",
+        "provider_specific_fields": {
+          "refusal": null
+        }
+      },
+      "provider_specific_fields": {}
+    }
+  ],
+  "usage": {
+    "completion_tokens": 298,
+    "prompt_tokens": 218391,
+    "total_tokens": 218689,
+    "prompt_tokens_details": {
+      "cached_tokens": 128
+    }
+  }
+}

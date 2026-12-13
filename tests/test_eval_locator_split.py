@@ -70,8 +70,10 @@ def test_merge_arm_responses_valid_and_invalid_parts():
     ok = ev.merge_arm_responses(4, us, ws, [p1, p2])
     assert ok.valid and ok.anchors == {0: us[10].start, 1: us[250].start}
     assert ok.cuts == (ws[0].cut_after,)
-    out_of_window = resp((0, us[290]))  # not in part 1's units
-    assert not ev.merge_arm_responses(4, us, ws, [out_of_window, p2]).valid
+    out_of_window = resp((0, us[290]))  # not in part 1's units: dropped, part stays valid
+    tolerated = ev.merge_arm_responses(4, us, ws, [out_of_window, p2])
+    assert tolerated.valid and tolerated.anchors == {1: us[250].start}
+    assert tolerated.parts[0]["dropped"] == [us[290].id]
     assert not ev.merge_arm_responses(4, us, ws, [p1, None]).valid
     with pytest.raises(ValueError):
         ev.merge_arm_responses(4, us, ws, [p1])

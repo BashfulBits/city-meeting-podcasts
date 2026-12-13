@@ -1,0 +1,83 @@
+{
+ "answers": {
+  "item-10": {
+   "choice": "A"
+  },
+  "item-11": {
+   "choice": "A"
+  },
+  "item-12": {
+   "choice": "A"
+  },
+  "item-13": {
+   "choice": "A"
+  },
+  "item-14": {
+   "choice": "A"
+  },
+  "item-15": {
+   "choice": "A"
+  },
+  "item-16": {
+   "choice": "A"
+  },
+  "item-17": {
+   "choice": "A"
+  },
+  "item-18": {
+   "choice": "A"
+  },
+  "item-19": {
+   "choice": "A"
+  },
+  "item-2": {
+   "choice": "A"
+  },
+  "item-20": {
+   "choice": "A"
+  },
+  "item-25": {
+   "choice": "A"
+  },
+  "item-3": {
+   "choice": "A"
+  },
+  "item-6": {
+   "choice": "A"
+  },
+  "item-7": {
+   "choice": "A"
+  },
+  "item-8": {
+   "choice": "A"
+  },
+  "item-9": {
+   "choice": "A"
+  }
+ },
+ "arm": "D4",
+ "uid": "3fd0769f51ca1f05",
+ "usage": {
+  "completion_tokens": 146,
+  "completion_tokens_details": {
+   "audio_tokens": 0,
+   "image_tokens": 0,
+   "reasoning_tokens": 0
+  },
+  "cost": 0.0001745656,
+  "cost_details": {
+   "upstream_inference_completions_cost": 1.14464e-05,
+   "upstream_inference_cost": 0.0001745656,
+   "upstream_inference_prompt_cost": 0.0001631192
+  },
+  "is_byok": false,
+  "prompt_tokens": 4582,
+  "prompt_tokens_details": {
+   "audio_tokens": 0,
+   "cache_write_tokens": 0,
+   "cached_tokens": 0,
+   "video_tokens": 0
+  },
+  "total_tokens": 4728
+ }
+}

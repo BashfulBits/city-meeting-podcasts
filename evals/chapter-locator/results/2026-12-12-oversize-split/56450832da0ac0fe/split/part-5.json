@@ -1,0 +1,37 @@
+{
+  "part": 5,
+  "parts": 5,
+  "start": 38177.63,
+  "end": 42281.41,
+  "model": "openai/minimaxai/minimax-m3.1-flash",
+  "input_estimate_tokens": 153416,
+  "elapsed_seconds": 21.41,
+  "usage": {
+    "completion_tokens": 157,
+    "prompt_tokens": 245254,
+    "total_tokens": 245411,
+    "prompt_tokens_details": {
+      "cached_tokens": 128
+    }
+  },
+  "error": null,
+  "dropped": [],
+  "anchors": [
+    {
+      "agenda_item_index": 5,
+      "start_seconds": 38491.05,
+      "unit_id": "u25510",
+      "title": "Morning Briefing: Strategic Facilities Assessment",
+      "transition_quote": "fully support the proposal that Chief Bailey has brought forth to you",
+      "confidence": 0.9
+    },
+    {
+      "agenda_item_index": 6,
+      "start_seconds": 39221.51,
+      "unit_id": "u26947",
+      "title": "Morning Briefing: Formula 1 Briefing",
+      "transition_quote": "annexation of formula one",
+      "confidence": 0.98
+    }
+  ]
+}

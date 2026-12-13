@@ -1,0 +1,38 @@
+{
+ "answers": {
+  "item-13": {
+   "choice": "B"
+  },
+  "item-5": {
+   "choice": "A"
+  },
+  "item-6": {
+   "choice": "A"
+  }
+ },
+ "arm": "D4+Vc",
+ "error": null,
+ "request_sha256": "8c2c2aa72e33fced60875b2b0c16ec8f33d29e55ace6790eb358128b16aa4b2f",
+ "uid": "cbdae79171ad8b75",
+ "valid": true,
+ "winners": {
+  "5": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00317"
+  },
+  "6": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00768"
+  },
+  "13": {
+   "choice": "B",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u01567"
+  }
+ }
+}

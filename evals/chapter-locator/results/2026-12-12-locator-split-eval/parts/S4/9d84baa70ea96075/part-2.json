@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 2,
+ "content": "{\"anchors\":[{\"agenda_item_index\":7,\"unit_id\":\"u01193\",\"transition_quote\":\"And basically what that says is if your regulation imposes a permanent and total taking on somebody's property right,\",\"confidence\":0.98,\"rationale\":\"The transcript begins with public testimony on the gas-well ordinance amendments, addressing setbacks, the Zoning Board of Adjustment, health risks, fines, and fees\u2014the subject of the public-hearing agenda item. The discussion is already underway at 02:02:02.990 within the overlap from the prior part.\"},{\"agenda_item_index\":1,\"unit_id\":\"u01130\",\"transition_quote\":\"Although I'm pleased to see the gas oil ordinance phase one coming before the P and Z for a vote,\",\"confidence\":0.94,\"rationale\":\"The speakers discuss the proposed gas-well ordinance amendments and their effects on ZBA authority, setbacks, platting, and fee schedules, supporting the work-session agenda item covering proposed DDC amendments and gas well fee schedules. This discussion begins inside the supplied part.\"}]}",
+ "error": "ValueError: unknown locator unit: u01130",
+ "part": 2,
+ "request_sha256": "aa5ed04c7b6b5b294fa62c640257b2f5e815a7872cf552eb986ca60949755fcf",
+ "uid": "9d84baa70ea96075",
+ "valid": false
+}

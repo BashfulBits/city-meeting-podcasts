@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00727\",\"transition_quote\":\"WE'LL GET INTO SOME OF THESE DISCUSSIONS AS WELL.\",\"confidence\":0.98,\"rationale\":\"The transcript begins with an explicit transition into discussion, and the following units discuss strategic-plan themes such as DART, economic development, strategic objectives, and the Addison Way. This is the only supplied agenda item whose discussion is underway within this part; no call-to-order or adjournment discussion appears here.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "4f7c0c7b19d0c376e3d9000c15363c506abb03a7a1ddde7ceb872173db74a4b6",
+ "uid": "64d910657ceb47fa",
+ "valid": true
+}

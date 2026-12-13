@@ -1,0 +1,10 @@
+{
+ "arm": "D4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":3,\"unit_id\":\"u01434\",\"transition_quote\":\"Approve As Written B A R 23 Dash 075\",\"confidence\":0.98,\"rationale\":\"The spoken motion identifies BAR-23-075, matching the variance application at 4325 Lisbon Street.\"},{\"agenda_item_index\":8,\"unit_id\":\"u01901\",\"transition_quote\":\"BR 24005\",\"confidence\":0.99,\"rationale\":\"The chair announces BAR-24-005, 1300 Illinois Avenue, exactly matching the listed public-hearing item.\"},{\"agenda_item_index\":9,\"unit_id\":\"u01778\",\"transition_quote\":\"Located At 406 Grand Avenue\",\"confidence\":0.99,\"rationale\":\"The spoken case description identifies 406 Grand Avenue with the listed owners and lot-width/lot-area variances for BAR-24-009.\"}]}",
+ "error": null,
+ "part": 2,
+ "request_sha256": "75c57fd6ddde8e2563bd49437cef79bb1242c14710ce4283bb4c7030599d3a8c",
+ "uid": "21451e2edf0b5d9c",
+ "valid": true
+}

@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":18,\"unit_id\":\"u03763\",\"transition_quote\":\"ZC-25-128.\",\"confidence\":0.98,\"rationale\":\"The spoken case identifier ZC-25-128 matches the agenda item for Zoning Case ZC-25-128. Although this portion begins during public hearing for that case, the case's substantive discussion and vote conclude here.\"},{\"agenda_item_index\":19,\"unit_id\":\"u03789\",\"transition_quote\":\"Next case, ZC-25-130.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly announces ZC-25-130, matching the agenda item for Zoning Case ZC-25-130, followed by the applicant's presentation, public hearing, motion, and vote.\"},{\"agenda_item_index\":20,\"unit_id\":\"u03982\",\"transition_quote\":\"ACC 25131.\",\"confidence\":0.93,\"rationale\":\"The transcript announces the next case as 'ACC 25131,' an apparent transcription rendering of ZC-25-131. The ensuing presentation describes adding property to PD 1435 for data-center use, and opposition comments explicitly reference ZC 25-131.\"},{\"agenda_item_index\":25,\"unit_id\":\"u04139\",\"transition_quote\":\"We'll now adjourn this meeting at 5.08 p.m.\",\"confidence\":1.0,\"rationale\":\"The chair explicitly announces adjournment, matching the Adjournment agenda item.\"}]}",
+ "error": null,
+ "part": 4,
+ "request_sha256": "db2f7a68904adfb21922ce20548c51799922c6223b563404f3a3a877b4d2a39b",
+ "uid": "3fd0769f51ca1f05",
+ "valid": true
+}

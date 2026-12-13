@@ -1,0 +1,10 @@
+{
+ "arm": "D4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":10,\"unit_id\":\"u01215\",\"transition_quote\":\"Next case, ZC-26-105.\",\"confidence\":0.99,\"rationale\":\"The transcript explicitly begins ZC-26-105, and the following unit gives its address as 9201 Northwest U.S. Highway 287, matching agenda item 10.\"},{\"agenda_item_index\":11,\"unit_id\":\"u01261\",\"transition_quote\":\"Next item on the agenda, ZC-26-106.\",\"confidence\":0.99,\"rationale\":\"ZC-26-106 is explicitly introduced as the next agenda item, followed by the address 7911 Meadowbrook Drive, matching agenda item 11.\"},{\"agenda_item_index\":12,\"unit_id\":\"u01406\",\"transition_quote\":\"Next case on the agenda, ZC-26-107.\",\"confidence\":0.99,\"rationale\":\"The transcript explicitly begins ZC-26-107, followed by the address 1125 East Broadway Avenue, matching agenda item 12.\"},{\"agenda_item_index\":13,\"unit_id\":\"u01567\",\"transition_quote\":\"Next case, ZC-26-110. Address is 2300 Merrick Street, 5201 and 5209 Collinwood Avenue.\",\"confidence\":0.99,\"rationale\":\"The transcript explicitly begins ZC-26-110 and states the address matching agenda item 13.\"},{\"agenda_item_index\":14,\"unit_id\":\"u02272\",\"transition_quote\":\"ZC-26-112.\",\"confidence\":0.99,\"rationale\":\"ZC-26-112 is explicitly introduced after the preceding case, followed by the address 3608 and 3612 Dexter Avenue, matching agenda item 14.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "8ea69b8ce7c5fc8a1a69151f3558b64b2dfa531aaff3e28efde2df86b3f512d6",
+ "uid": "cbdae79171ad8b75",
+ "valid": true
+}

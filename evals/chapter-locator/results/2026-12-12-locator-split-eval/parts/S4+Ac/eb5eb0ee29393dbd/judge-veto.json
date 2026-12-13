@@ -1,0 +1,137 @@
+{
+ "answers": {
+  "item-0": {
+   "choice": "A"
+  },
+  "item-10": {
+   "choice": "A"
+  },
+  "item-11": {
+   "choice": "A"
+  },
+  "item-14": {
+   "choice": "A"
+  },
+  "item-15": {
+   "choice": "A"
+  },
+  "item-16": {
+   "choice": "A"
+  },
+  "item-17": {
+   "choice": "A"
+  },
+  "item-18": {
+   "choice": "A"
+  },
+  "item-4": {
+   "choice": "A"
+  },
+  "item-5": {
+   "choice": "A"
+  },
+  "item-6": {
+   "choice": "A"
+  },
+  "item-7": {
+   "choice": "A"
+  },
+  "item-8": {
+   "choice": "A"
+  },
+  "item-9": {
+   "choice": "A"
+  }
+ },
+ "arm": "S4+Ac",
+ "error": null,
+ "request_sha256": "96564a41b10c9eb4b6364af08550bd7acfad1eaf5ceb9fa09eae96a913d6eb46",
+ "uid": "eb5eb0ee29393dbd",
+ "valid": true,
+ "winners": {
+  "0": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00001"
+  },
+  "4": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00003"
+  },
+  "5": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00802"
+  },
+  "6": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00935"
+  },
+  "7": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u01101"
+  },
+  "8": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u01610"
+  },
+  "9": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02065"
+  },
+  "10": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02155"
+  },
+  "11": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02166"
+  },
+  "14": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02186"
+  },
+  "15": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02247"
+  },
+  "16": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02283"
+  },
+  "17": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02286"
+  },
+  "18": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02287"
+  }
+ }
+}

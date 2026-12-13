@@ -1,0 +1,128 @@
+{
+ "answers": {
+  "item-1": {
+   "choice": "A"
+  },
+  "item-13": {
+   "choice": "A"
+  },
+  "item-15": {
+   "choice": "A"
+  },
+  "item-16": {
+   "choice": "A"
+  },
+  "item-17": {
+   "choice": "A"
+  },
+  "item-18": {
+   "choice": "A"
+  },
+  "item-19": {
+   "choice": "A"
+  },
+  "item-2": {
+   "choice": "A"
+  },
+  "item-3": {
+   "choice": "A"
+  },
+  "item-4": {
+   "choice": "A"
+  },
+  "item-5": {
+   "choice": "A"
+  },
+  "item-6": {
+   "choice": "A"
+  },
+  "item-7": {
+   "choice": "B"
+  }
+ },
+ "arm": "D4+Ac",
+ "error": null,
+ "request_sha256": "03e0da8f2be0143d2e02489c6e3dc745fbfb945fa76134c20bf8b01e0496f110",
+ "uid": "cbdae79171ad8b75",
+ "valid": true,
+ "winners": {
+  "1": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00026"
+  },
+  "2": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00031"
+  },
+  "3": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00038"
+  },
+  "4": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00215"
+  },
+  "5": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00317"
+  },
+  "6": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00768"
+  },
+  "7": {
+   "choice": "B",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": null
+  },
+  "13": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u01567"
+  },
+  "15": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02557"
+  },
+  "16": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02604"
+  },
+  "17": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02751"
+  },
+  "18": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02852"
+  },
+  "19": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02958"
+  }
+ }
+}

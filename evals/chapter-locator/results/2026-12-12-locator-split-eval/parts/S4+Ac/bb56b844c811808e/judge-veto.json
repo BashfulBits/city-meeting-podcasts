@@ -1,0 +1,83 @@
+{
+ "answers": {
+  "item-0": {
+   "choice": "A"
+  },
+  "item-1": {
+   "choice": "A"
+  },
+  "item-3": {
+   "choice": "A"
+  },
+  "item-4": {
+   "choice": "A"
+  },
+  "item-5": {
+   "choice": "A"
+  },
+  "item-6": {
+   "choice": "A"
+  },
+  "item-7": {
+   "choice": "A"
+  },
+  "item-8": {
+   "choice": "A"
+  }
+ },
+ "arm": "S4+Ac",
+ "error": null,
+ "request_sha256": "1b04561cc2bdcc63dc89b3796bad10f14076801cfcbcd3e98608fe0a9b2033bc",
+ "uid": "bb56b844c811808e",
+ "valid": true,
+ "winners": {
+  "0": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00003"
+  },
+  "1": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00005"
+  },
+  "3": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00040"
+  },
+  "4": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00046"
+  },
+  "5": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00047"
+  },
+  "6": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00392"
+  },
+  "7": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u01536"
+  },
+  "8": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u02372"
+  }
+ }
+}

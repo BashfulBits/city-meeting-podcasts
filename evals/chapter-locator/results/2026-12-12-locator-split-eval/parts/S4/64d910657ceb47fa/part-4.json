@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u02331\",\"transition_quote\":\"SO, I, I THINK, I THINK THAT'S, THAT TON CIRCLE AREA IS VERY DENSE AND THAT PARK BECOMES THE BACKYARD TO A LOT OF PEOPLE THAT LIVE THERE.\" ,\"confidence\":0.98,\"rationale\":\"The transcript explicitly identifies the strategic-planning discussion in this item, including the statement 'THIS IS, WE'RE WE'RE STRATEGIC PLANNING, RIGHT?' and subsequent detailed review and revision of 2026 strategic-plan objectives and initiatives. No unit in this part begins the 'Call Meeting to Order' or 'Adjourn Meeting' items.\"}]}",
+ "error": null,
+ "part": 4,
+ "request_sha256": "dbe08c4b3a0d74b52c434605259c8eb6f73ff8475a657d27a2fe13c61f298461",
+ "uid": "64d910657ceb47fa",
+ "valid": true
+}

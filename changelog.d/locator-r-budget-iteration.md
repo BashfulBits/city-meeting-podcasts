@@ -52,3 +52,18 @@
   -1.5 vs FULL), Ultra `R-1.0` 84.5% / 87.0% (12/12, -0.8 / -2.8 vs
   FULL); 149e recovered on both (MiniMax invalid->11 anchors, Ultra
   1->13 anchors). v4 retry of 27 rate-limited runs in progress.
+- Fix 2026-12-12: narrowed the boilerplate regex to pledge + roll
+  call only (recess/adjourn kept: bb56 gold sits on an adjourn unit),
+  made `R-1.0` structural-only (`drop_low_signal` defaults to
+  `keep_fraction < 1.0`), and made stride token-proportioned. Offline
+  check on the 12-meeting cohort: `R-1.0` keeps 100% units/tokens on
+  all 12; `0.75`/`0.5` hit 0.75/0.50 token share exactly. New MiniMax
+  + Ultra `R`  sweep launched under the fixed code; v4 skipped (Orca
+ free-tier cap + rate limits need a separate retry).
+- Fixed-R sweep result 2026-12-12 (72 calls, MiniMax + Ultra):
+  `R-1.0` ties/beats `FULL` (MiniMax 96/116 timing, 94/108 item,
+  12/12 valid; Ultra 99/116, 97/108, ties `FULL` exactly);
+  stride only costs (MiniMax -8.7 item pts at 0.75, -20.3 at 0.5;
+  Ultra 0.75 collapses with 2 invalid, 0.5 at 64/116). Lenient
+  agenda cover: MiniMax `R-1.0` 102/108, Ultra `R-1.0` 104/108.
+  Reduction never helps recall; `R-1.0` is the compact format.

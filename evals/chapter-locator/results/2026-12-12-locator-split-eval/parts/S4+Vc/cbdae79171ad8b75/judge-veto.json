@@ -1,0 +1,20 @@
+{
+ "answers": {
+  "item-13": {
+   "choice": "A"
+  }
+ },
+ "arm": "S4+Vc",
+ "error": null,
+ "request_sha256": "ea5a64bd5520c6093574ecc031b6916db7299c62e6d8bc17ebf31ab6421157c6",
+ "uid": "cbdae79171ad8b75",
+ "valid": true,
+ "winners": {
+  "13": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u01567"
+  }
+ }
+}

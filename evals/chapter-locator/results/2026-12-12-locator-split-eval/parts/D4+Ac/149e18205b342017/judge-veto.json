@@ -1,0 +1,119 @@
+{
+ "answers": {
+  "item-0": {
+   "choice": "A"
+  },
+  "item-10": {
+   "choice": "A"
+  },
+  "item-11": {
+   "choice": "A"
+  },
+  "item-12": {
+   "choice": "A"
+  },
+  "item-13": {
+   "choice": "A"
+  },
+  "item-14": {
+   "choice": "A"
+  },
+  "item-15": {
+   "choice": "A"
+  },
+  "item-16": {
+   "choice": "A"
+  },
+  "item-5": {
+   "choice": "A"
+  },
+  "item-6": {
+   "choice": "B"
+  },
+  "item-7": {
+   "choice": "A"
+  },
+  "item-8": {
+   "choice": "A"
+  }
+ },
+ "arm": "D4+Ac",
+ "error": null,
+ "request_sha256": "70ff39ea64eef83986a31025e222b2a56ae8242a5da20f9bfad89fe290107e9c",
+ "uid": "149e18205b342017",
+ "valid": true,
+ "winners": {
+  "0": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00001"
+  },
+  "5": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00002"
+  },
+  "6": {
+   "choice": "B",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u00910"
+  },
+  "7": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u03258"
+  },
+  "8": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u03366"
+  },
+  "10": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u03545"
+  },
+  "11": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u03612"
+  },
+  "12": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u03620"
+  },
+  "13": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u03749"
+  },
+  "14": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u03784"
+  },
+  "15": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u03787"
+  },
+  "16": {
+   "choice": "A",
+   "confidence": null,
+   "probabilities": null,
+   "unit_id": "u03789"
+  }
+ }
+}

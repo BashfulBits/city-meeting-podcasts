@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":3,\"unit_id\":\"u01300\",\"transition_quote\":\"PROBABLY A BIG HILL TO CLIMB.\",\"confidence\":0.98,\"rationale\":\"This part continues the council discussion of the ordinance ordering a May 2, 2026 election to dissolve Addison's participation in DART, and concludes with the ordinance motion and vote at u02294-u02322.\"},{\"agenda_item_index\":4,\"unit_id\":\"u02336\",\"transition_quote\":\"WE ADJOURNED.\",\"confidence\":0.99,\"rationale\":\"The transcript explicitly states that the meeting adjourned at the end of this part.\"}]}",
+ "error": null,
+ "part": 4,
+ "request_sha256": "c0484fff9b1e123d323dcaf9977bdd8856d46f3f34c3e02e081d08f6c2acca9c",
+ "uid": "b713de3cac686c35",
+ "valid": true
+}

@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":8,\"unit_id\":\"u02372\",\"transition_quote\":\"We're going to move on to our final case tonight.\",\"confidence\":0.98,\"rationale\":\"The chair explicitly moves to the final case and announces SUP 20-1, whose discussion begins with the staff presentation in u02375. The spoken case identifier and auto-service-center proposal match agenda item 8.\"}]}",
+ "error": null,
+ "part": 4,
+ "request_sha256": "b31a1883e8a929e96f23eb3efe6bc422e850d276dd4cffc550d8e7b77f1c8727",
+ "uid": "bb56b844c811808e",
+ "valid": true
+}

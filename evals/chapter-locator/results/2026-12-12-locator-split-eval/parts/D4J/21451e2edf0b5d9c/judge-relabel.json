@@ -1,0 +1,56 @@
+{
+ "answers": {
+  "item-1": {
+   "choice": "A"
+  },
+  "item-2": {
+   "choice": "A"
+  },
+  "item-3": {
+   "choice": "A"
+  },
+  "item-4": {
+   "choice": "A"
+  },
+  "item-5": {
+   "choice": "A"
+  },
+  "item-6": {
+   "choice": "A"
+  },
+  "item-7": {
+   "choice": "A"
+  },
+  "item-8": {
+   "choice": "A"
+  },
+  "item-9": {
+   "choice": "A"
+  }
+ },
+ "arm": "D4",
+ "uid": "21451e2edf0b5d9c",
+ "usage": {
+  "completion_tokens": 214,
+  "completion_tokens_details": {
+   "audio_tokens": 0,
+   "image_tokens": 0,
+   "reasoning_tokens": 142
+  },
+  "cost": 9.29972e-05,
+  "cost_details": {
+   "upstream_inference_completions_cost": 1.67776e-05,
+   "upstream_inference_cost": 9.29972e-05,
+   "upstream_inference_prompt_cost": 7.62196e-05
+  },
+  "is_byok": false,
+  "prompt_tokens": 2141,
+  "prompt_tokens_details": {
+   "audio_tokens": 0,
+   "cache_write_tokens": 0,
+   "cached_tokens": 0,
+   "video_tokens": 0
+  },
+  "total_tokens": 2355
+ }
+}

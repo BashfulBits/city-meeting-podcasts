@@ -1,0 +1,10 @@
+{
+ "arm": "D4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":7,\"unit_id\":\"u01101\",\"transition_quote\":\"We're going to move on down to 3.4.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly moves to item 3.4, followed by Chief Stedham's introduction and presentation of the fire department's 2024 annual report.\"},{\"agenda_item_index\":8,\"unit_id\":\"u01610\",\"transition_quote\":\"We're going to go ahead and take a 10-minute break to order, move on down 3.5.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly moves to item 3.5, followed by Housing Executive Director Mindy Cochran's introduction and housing annual report.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "04ebb1aa639e0a57e77a8bb1392d91f8a74212a643fd11bd4c18507c5a29133e",
+ "uid": "eb5eb0ee29393dbd",
+ "valid": true
+}

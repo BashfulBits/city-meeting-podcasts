@@ -1,0 +1,10 @@
+{
+ "arm": "D4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00012\",\"transition_quote\":\"Our first briefing is Patrice Randall with Internal Audit Activities Update.\",\"confidence\":0.99,\"rationale\":\"The agenda item is explicitly introduced by its source-grounded title, and the corresponding audit briefing begins immediately afterward.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "fb7925ec36a77a61a6bc61d5cf9bb3f80fd0786fc26cc96b904e74aabbcd0e59",
+ "uid": "0bd43068860d23ac",
+ "valid": true
+}

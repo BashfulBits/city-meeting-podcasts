@@ -1,0 +1,13 @@
+{
+ "arm": "D4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00021\",\"transition_quote\":\"SO IN TERMS OF THE STRUCTURE FOR TODAY, MY INTENT IS TO PROVIDE A LOT OF INFORMATION UPFRONT AS STAGE SETTING.\",\"confidence\":0.98,\"rationale\":\"The agenda item is a discussion of the Town's 2026 strategic plan. The transcript explicitly moves into discussing the current strategic plan, survey and one-on-one results, alignment, and key focus areas. This is the start of the substantive strategic-plan discussion within this part.\"}]}",
+ "dropped_out_of_window": [
+  "u00021"
+ ],
+ "error": null,
+ "part": 2,
+ "request_sha256": "1b9018c8cad31c117506ab7d6d1a3f5495bbe1457e9c5e90524be45f3fdf36a1",
+ "uid": "64d910657ceb47fa",
+ "valid": true
+}

@@ -1,0 +1,10 @@
+{
+ "arm": "D4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":2,\"unit_id\":\"u00107\",\"transition_quote\":\"AND NEXT UP WE HAVE RANDALL BRYANT MAYOR, COUNCIL MEMBERS, MISS CITY MANAGER.\",\"confidence\":0.98,\"rationale\":\"The chair begins calling public commenters by name, indicating the public-comment discussion is underway. This portion then continues with numerous public commenters addressing the DART withdrawal proposal.\"},{\"agenda_item_index\":3,\"unit_id\":\"u01030\",\"transition_quote\":\"UH, WE'LL GO INTO ITEM NUMBER FOUR IN JUST A MOMENT.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly announces the move into item number four; the following unit identifies item four as the ordinance to hold an election dissolving DART.\"}]}",
+ "error": null,
+ "part": 3,
+ "request_sha256": "255428a1b0a17a8fada1971bf9e04e40bf43b7ea381307e5ae6c2bc70254568c",
+ "uid": "b713de3cac686c35",
+ "valid": true
+}

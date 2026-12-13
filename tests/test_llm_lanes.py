@@ -446,6 +446,7 @@ class TestRecipeAffectingModelPins:
             "deepseek/deepseek-v4-flash",
             "minimaxai/minimax-m3.1-flash",
             "moonshotai/kimi-k3.1-pro",
+            "nvidia/nemotron-3-ultra-550b-a55b:free",
         )
         assert LOCATOR_MODELS == locator
         assert MINIMAX_LOCATOR_MODEL in locator

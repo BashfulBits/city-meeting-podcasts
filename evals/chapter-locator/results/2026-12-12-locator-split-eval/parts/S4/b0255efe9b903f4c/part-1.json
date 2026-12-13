@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\"anchors\":[{\"agenda_item_index\":0,\"unit_id\":\"u00005\",\"transition_quote\":\"the environmental board is now in session on June 17, 2015\",\"confidence\":0.98,\"rationale\":\"The chair explicitly brings the Environmental Board into session, marking the start of the meeting and the call to order.\"},{\"agenda_item_index\":1,\"unit_id\":\"u00013\",\"transition_quote\":\"So are there any citizens? General, Ms. Coronavo?\",\"confidence\":0.97,\"rationale\":\"The chair opens general citizen communication and invites a citizen to speak; the citizen's presentation follows.\"},{\"agenda_item_index\":5,\"unit_id\":\"u00059\",\"transition_quote\":\"Item 4A, approve the minutes of the Environmental Board regular meeting of June 3rd, 2015.\",\"confidence\":0.99,\"rationale\":\"Item 4A is explicitly announced with the agenda item's stated agenda-item number and content.\"},{\"agenda_item_index\":6,\"unit_id\":\"u00093\",\"transition_quote\":\"4B, Environmental Officers Report and Hot Topics. Chuck Lesniak, Environmental Officer. We're going to have an appreciation for departing board members.\",\"confidence\":0.99,\"rationale\":\"Item 4B is explicitly announced, including the Environmental Officer's report and the appreciation for departing board members.\"},{\"agenda_item_index\":7,\"unit_id\":\"u00199\",\"transition_quote\":\"Item five, A is Caswell Estates, C8-2014-0134.0A.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly introduces the Caswell Estates item and spoken case ID.\"},{\"agenda_item_index\":8,\"unit_id\":\"u00549\",\"transition_quote\":\"Item 5B.\",\"confidence\":0.99,\"rationale\":\"The chair explicitly announces Item 5B, followed by the Block 188 waiver request and spoken case ID.\"}]}",
+ "error": null,
+ "part": 1,
+ "request_sha256": "9b98726f5b80a1bf291e6910b4aab5dc3dc4e4514b313448ed1b870985dd040b",
+ "uid": "b0255efe9b903f4c",
+ "valid": true
+}

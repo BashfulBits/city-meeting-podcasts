@@ -1,0 +1,10 @@
+{
+ "arm": "S4",
+ "attempts": 1,
+ "content": "{\n  \"anchors\": [\n    {\n      \"agenda_item_index\": 7,\n      \"unit_id\": \"u05544\",\n      \"transition_quote\": \"welcome back our recession has concluded and we have closed our public hearing\",\n      \"confidence\": 0.92,\n      \"rationale\": \"The public hearing on the gas-well DDC amendments and fees is explicitly closed and followed by commission discussion in this part, with later references to item 4a and motions to deny the amendments.\"\n    }\n  ]\n}",
+ "error": null,
+ "part": 4,
+ "request_sha256": "2d52831ea7996ffa3aa9d8b8125b0bef9a28241078c1a34ae6789431aa7d9ffb",
+ "uid": "9d84baa70ea96075",
+ "valid": true
+}
