@@ -254,7 +254,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_3_5_flash_lite_secondary": {
       "route_id": "gemini_3_5_flash_lite_secondary",
@@ -310,7 +311,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_3_1_flash_lite_primary": {
       "route_id": "gemini_3_1_flash_lite_primary",
@@ -366,7 +368,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_3_1_flash_lite_secondary": {
       "route_id": "gemini_3_1_flash_lite_secondary",
@@ -422,7 +425,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemma_4_26b_primary": {
       "route_id": "gemma_4_26b_primary",
@@ -478,7 +482,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemma_4_26b_secondary": {
       "route_id": "gemma_4_26b_secondary",
@@ -534,7 +539,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemma_4_31b_primary": {
       "route_id": "gemma_4_31b_primary",
@@ -590,7 +596,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemma_4_31b_secondary": {
       "route_id": "gemma_4_31b_secondary",
@@ -646,7 +653,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_3_flash_preview_primary": {
       "route_id": "gemini_3_flash_preview_primary",
@@ -702,7 +710,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_3_flash_preview_secondary": {
       "route_id": "gemini_3_flash_preview_secondary",
@@ -758,7 +767,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_3_8_flash_primary": {
       "route_id": "gemini_3_8_flash_primary",
@@ -822,7 +832,8 @@
             }
           }
         }
-      }
+      },
+      "reasoning_input_ceilings": null
     },
     "gemini_3_8_flash_secondary": {
       "route_id": "gemini_3_8_flash_secondary",
@@ -886,7 +897,8 @@
             }
           }
         }
-      }
+      },
+      "reasoning_input_ceilings": null
     },
     "gemini_3_7_flash_primary": {
       "route_id": "gemini_3_7_flash_primary",
@@ -950,7 +962,8 @@
             }
           }
         }
-      }
+      },
+      "reasoning_input_ceilings": null
     },
     "gemini_3_7_flash_secondary": {
       "route_id": "gemini_3_7_flash_secondary",
@@ -1014,7 +1027,8 @@
             }
           }
         }
-      }
+      },
+      "reasoning_input_ceilings": null
     },
     "gemini_3_6_flash_primary": {
       "route_id": "gemini_3_6_flash_primary",
@@ -1070,7 +1084,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_3_6_flash_secondary": {
       "route_id": "gemini_3_6_flash_secondary",
@@ -1126,7 +1141,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_3_5_flash_primary": {
       "route_id": "gemini_3_5_flash_primary",
@@ -1182,7 +1198,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_3_5_flash_secondary": {
       "route_id": "gemini_3_5_flash_secondary",
@@ -1238,7 +1255,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_decision_1_primary": {
       "route_id": "gemini_decision_1_primary",
@@ -1294,7 +1312,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_decision_1_secondary": {
       "route_id": "gemini_decision_1_secondary",
@@ -1350,7 +1369,8 @@
         "maxItems"
       ],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "sambanova_gemma_4_31b_it_primary": {
       "route_id": "sambanova_gemma_4_31b_it_primary",
@@ -1399,7 +1419,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "groq_gpt_oss_120b_primary": {
       "route_id": "groq_gpt_oss_120b_primary",
@@ -1448,7 +1469,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "groq_qwen_3_8_27b_primary": {
       "route_id": "groq_qwen_3_8_27b_primary",
@@ -1497,7 +1519,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "zai_glm_4_7_flash_primary": {
       "route_id": "zai_glm_4_7_flash_primary",
@@ -1546,7 +1569,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "openrouter_google_gemma_4_31b_it_free": {
       "route_id": "openrouter_google_gemma_4_31b_it_free",
@@ -1595,7 +1619,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "openrouter_google_gemma_4_26b_a4b_it_free": {
       "route_id": "openrouter_google_gemma_4_26b_a4b_it_free",
@@ -1644,7 +1669,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "openrouter_pplx_decider_v1_3_free": {
       "route_id": "openrouter_pplx_decider_v1_3_free",
@@ -1693,7 +1719,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "kilo_nvidia_nemotron_3_ultra_550b_a55b_free": {
       "route_id": "kilo_nvidia_nemotron_3_ultra_550b_a55b_free",
@@ -1746,6 +1773,9 @@
         "off": {
           "reasoning_effort": "none"
         }
+      },
+      "reasoning_input_ceilings": {
+        "on": 350000
       }
     },
     "kilo_nemotron_3_5_super_vl_free": {
@@ -1799,7 +1829,8 @@
         "off": {
           "reasoning_effort": "none"
         }
-      }
+      },
+      "reasoning_input_ceilings": null
     },
     "openrouter_nvidia_nemotron_3_ultra_550b_a55b_free": {
       "route_id": "openrouter_nvidia_nemotron_3_ultra_550b_a55b_free",
@@ -1852,6 +1883,9 @@
         "off": {
           "reasoning_effort": "none"
         }
+      },
+      "reasoning_input_ceilings": {
+        "on": 350000
       }
     },
     "openrouter_nvidia_nemotron_3_5_super_vl_free": {
@@ -1905,7 +1939,8 @@
         "off": {
           "reasoning_effort": "none"
         }
-      }
+      },
+      "reasoning_input_ceilings": null
     },
     "nvidia_nemotron_3_ultra_550b_a55b_free": {
       "route_id": "nvidia_nemotron_3_ultra_550b_a55b_free",
@@ -1960,6 +1995,9 @@
             "enable_thinking": false
           }
         }
+      },
+      "reasoning_input_ceilings": {
+        "on": 350000
       }
     },
     "nvidia_nemotron_3_5_super_vl_120b_a12b_free": {
@@ -2015,7 +2053,8 @@
             "enable_thinking": false
           }
         }
-      }
+      },
+      "reasoning_input_ceilings": null
     },
     "orcarouter_deepseek_v4_flash_free": {
       "route_id": "orcarouter_deepseek_v4_flash_free",
@@ -2064,7 +2103,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "orcarouter_tencent_hy3_free": {
       "route_id": "orcarouter_tencent_hy3_free",
@@ -2113,7 +2153,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "orcarouter_zai_glm_5_3_flash_free": {
       "route_id": "orcarouter_zai_glm_5_3_flash_free",
@@ -2166,7 +2207,8 @@
         "low": {
           "reasoning_effort": "low"
         }
-      }
+      },
+      "reasoning_input_ceilings": null
     },
     "beatapi_gemini_3_8_flash_free": {
       "route_id": "beatapi_gemini_3_8_flash_free",
@@ -2215,7 +2257,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "beatapi_deepseek_v4_flash_free": {
       "route_id": "beatapi_deepseek_v4_flash_free",
@@ -2264,7 +2307,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "beatapi_deepseek_v4_1_flash_free": {
       "route_id": "beatapi_deepseek_v4_1_flash_free",
@@ -2313,7 +2357,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "beatapi_deepseek_v4_pro_free": {
       "route_id": "beatapi_deepseek_v4_pro_free",
@@ -2362,7 +2407,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "beatapi_gpt_6_astra_free": {
       "route_id": "beatapi_gpt_6_astra_free",
@@ -2411,7 +2457,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "beatapi_secondary_deepseek_v4_1_flash_free": {
       "route_id": "beatapi_secondary_deepseek_v4_1_flash_free",
@@ -2460,7 +2507,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "beatapi_secondary_glm_5_3_flash_free": {
       "route_id": "beatapi_secondary_glm_5_3_flash_free",
@@ -2513,7 +2561,8 @@
         "low": {
           "reasoning_effort": "low"
         }
-      }
+      },
+      "reasoning_input_ceilings": null
     },
     "beatapi_jev_1_13_free": {
       "route_id": "beatapi_jev_1_13_free",
@@ -2562,7 +2611,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "beatapi_glm_5_3_flash_free": {
       "route_id": "beatapi_glm_5_3_flash_free",
@@ -2615,7 +2665,8 @@
         "low": {
           "reasoning_effort": "low"
         }
-      }
+      },
+      "reasoning_input_ceilings": null
     },
     "beatapi_minimax_m3_1_flash_free": {
       "route_id": "beatapi_minimax_m3_1_flash_free",
@@ -2664,7 +2715,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "nvidia_minimaxai_minimax_m3_1_flash": {
       "route_id": "nvidia_minimaxai_minimax_m3_1_flash",
@@ -2713,7 +2765,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "nvidia_mistralai_mistral_large_4_1t_a52b": {
       "route_id": "nvidia_mistralai_mistral_large_4_1t_a52b",
@@ -2762,7 +2815,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "openrouter_baidu_ernie_5_5_flash_preview_free": {
       "route_id": "openrouter_baidu_ernie_5_5_flash_preview_free",
@@ -2811,7 +2865,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "openrouter_particle_ai_particle_1_free": {
       "route_id": "openrouter_particle_ai_particle_1_free",
@@ -2860,7 +2915,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "beatapi_hy4_flash_free": {
       "route_id": "beatapi_hy4_flash_free",
@@ -2909,7 +2965,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "nvidia_moonshotai_kimi_k3_1_pro": {
       "route_id": "nvidia_moonshotai_kimi_k3_1_pro",
@@ -2958,7 +3015,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "kilo_particle_ai_particle_1_free": {
       "route_id": "kilo_particle_ai_particle_1_free",
@@ -3007,7 +3065,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "openrouter_inclusionai_ling_3_2_flash_free": {
       "route_id": "openrouter_inclusionai_ling_3_2_flash_free",
@@ -3056,7 +3115,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "nvidia_z_ai_glm_5_3_flash": {
       "route_id": "nvidia_z_ai_glm_5_3_flash",
@@ -3109,7 +3169,8 @@
         "low": {
           "reasoning_effort": "low"
         }
-      }
+      },
+      "reasoning_input_ceilings": null
     },
     "nvidia_stepfun_ai_step_5_preview": {
       "route_id": "nvidia_stepfun_ai_step_5_preview",
@@ -3158,7 +3219,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_gemini_flash_lite_latest": {
       "route_id": "gemini_gemini_flash_lite_latest",
@@ -3207,7 +3269,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "gemini_gemini_4_hydrogen": {
       "route_id": "gemini_gemini_4_hydrogen",
@@ -3256,7 +3319,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "beatapi_secondary_hy4_flash_free": {
       "route_id": "beatapi_secondary_hy4_flash_free",
@@ -3305,7 +3369,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "cloud_run_karpo_9b_fp8": {
       "route_id": "cloud_run_karpo_9b_fp8",
@@ -3354,7 +3419,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "cloud_run_karpo_12b_fp8": {
       "route_id": "cloud_run_karpo_12b_fp8",
@@ -3403,7 +3469,8 @@
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     },
     "nvidia_thinkingmachines_inkling_2_small": {
       "route_id": "nvidia_thinkingmachines_inkling_2_small",
@@ -3452,7 +3519,8 @@
       "structured_output_include_schema_in_prompt": false,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
-      "reasoning_controls": null
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     }
   },
   "model_routes_map": {

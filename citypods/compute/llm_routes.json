@@ -1170,6 +1170,9 @@
       "rpm": 20,
       "rpd": 200,
       "hard_input_ceiling": 934464,
+      "reasoning_input_ceilings": {
+        "on": 350000
+      },
       "free": true,
       "observed_on": "2026-09-12",
       "observed_input_ceiling": 234437,
@@ -1249,6 +1252,9 @@
       "input_token_ratio": 1.75,
       "account_id": "primary",
       "hard_input_ceiling": 934464,
+      "reasoning_input_ceilings": {
+        "on": 350000
+      },
       "rpm": 10,
       "concurrency": 1,
       "free": true,
@@ -1334,6 +1340,9 @@
       "account_id": "primary",
       "rpm": 4,
       "hard_input_ceiling": 934464,
+      "reasoning_input_ceilings": {
+        "on": 350000
+      },
       "concurrency": 4,
       "free": true,
       "input_per_token": 0.0,

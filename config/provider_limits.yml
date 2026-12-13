@@ -1033,6 +1033,8 @@ routes:
     rpm: 20
     rpd: 200
     hard_input_ceiling: 934464
+    reasoning_input_ceilings:
+      "on": 350000
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 234437
@@ -1093,6 +1095,8 @@ routes:
     input_token_ratio: 1.75
     account_id: primary
     hard_input_ceiling: 934464
+    reasoning_input_ceilings:
+      "on": 350000
     rpm: 10
     concurrency: 1
     free: true
@@ -1206,6 +1210,8 @@ routes:
     # the 40000 that sat here was an unverified inherited placeholder (removed 2026-11-19; see the
     # provider block). hard_input_ceiling below is the only size-admission check.
     hard_input_ceiling: 934464
+    reasoning_input_ceilings:
+      "on": 350000
     # NVIDIA rejects an overlapping request with a fast ~8.3s 429 rather than
     # queueing it. Successful calls on these models run 41s median / 77s p90 /
     # 399s max (measured 2026-08-29), so without a ceiling v1 (BATCH_CONCURRENCY=2)

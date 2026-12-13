@@ -419,6 +419,11 @@ def test_overflow_cap_moves_with_the_route_and_is_zero_without_one(monkeypatch):
     assert chapter_locator.locator_overflow_max_input_tokens() == 0
 
 
+def test_nemotron_cap_queries_reasoning_on_ceiling():
+    assert chapter_locator.LOCATOR_NEMOTRON_MAX_INPUT_TOKENS == 200_000
+    assert chapter_locator.locator_nemotron_max_input_tokens() == 200_000
+
+
 @pytest.mark.parametrize(
     ("input_tokens", "expected"),
     [
@@ -426,10 +431,10 @@ def test_overflow_cap_moves_with_the_route_and_is_zero_without_one(monkeypatch):
         (DEEPSEEK_V4_FLASH_SAFE_INPUT_TOKENS, (PRODUCTION_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL)),
         (DEEPSEEK_V4_FLASH_SAFE_INPUT_TOKENS + 1, (MINIMAX_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL)),
         (
-            chapter_locator.NEMOTRON_TIMEOUT_SAFE_INPUT_TOKENS,
+            chapter_locator.LOCATOR_NEMOTRON_MAX_INPUT_TOKENS,
             (MINIMAX_LOCATOR_MODEL, NEMOTRON_LOCATOR_MODEL),
         ),
-        (chapter_locator.NEMOTRON_TIMEOUT_SAFE_INPUT_TOKENS + 1, (MINIMAX_LOCATOR_MODEL,)),
+        (chapter_locator.LOCATOR_NEMOTRON_MAX_INPUT_TOKENS + 1, (MINIMAX_LOCATOR_MODEL,)),
         (LOCATOR_OVERFLOW_MAX_INPUT_TOKENS, (MINIMAX_LOCATOR_MODEL,)),
     ],
 )

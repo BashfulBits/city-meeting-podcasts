@@ -536,9 +536,9 @@ def select_production_locator_models(input_tokens: int) -> tuple[str, ...]:
     """
     if input_tokens < 0:
         raise ValueError("input_tokens must be non-negative")
-    nemotron_cap = min(NEMOTRON_TIMEOUT_SAFE_INPUT_TOKENS, LOCATOR_NEMOTRON_MAX_INPUT_TOKENS)
     nemotron_ok = (
-        NEMOTRON_LOCATOR_MODEL in PRODUCTION_LOCATOR_MODELS and input_tokens <= nemotron_cap
+        NEMOTRON_LOCATOR_MODEL in PRODUCTION_LOCATOR_MODELS
+        and input_tokens <= LOCATOR_NEMOTRON_MAX_INPUT_TOKENS
     )
     if input_tokens <= DEEPSEEK_V4_FLASH_SAFE_INPUT_TOKENS:
         if nemotron_ok:
@@ -572,9 +572,13 @@ def locator_max_output_tokens(model: str) -> int:
     return min(LOCATOR_OUTPUT_TOKEN_RESERVE, max(limits))
 
 
-def _model_max_input_tokens(model: str) -> int:
+def _model_max_input_tokens(model: str, *, reasoning_level: str | None = None) -> int:
     """Largest packet (``estimate_tokens`` units) accepted by ``model``'s compiled routes."""
-    from citypods.compute.llm_policy import ROUTE_CANDIDATES, canonical_model
+    from citypods.compute.llm_policy import (
+        ROUTE_CANDIDATES,
+        canonical_model,
+        route_reasoning_input_ceiling,
+    )
 
     output = locator_max_output_tokens(model)
     caps = []
@@ -582,6 +586,9 @@ def _model_max_input_tokens(model: str) -> int:
         room = route.input_context_limit - output
         if route.hard_input_ceiling is not None:
             room = min(room, route.hard_input_ceiling)
+        reasoning_ceiling = route_reasoning_input_ceiling(route, reasoning_level)
+        if reasoning_ceiling is not None:
+            room = min(room, reasoning_ceiling)
         ratio = route.input_token_ratio if route.input_token_ratio > 0 else 1.0
         caps.append(max(0, int(room / ratio)))
     return max(caps, default=0)
@@ -606,16 +613,16 @@ def locator_overflow_max_input_tokens() -> int:
 
 
 def locator_nemotron_max_input_tokens() -> int:
-    """Largest packet (``estimate_tokens`` units) pooled to NEMOTRON_LOCATOR_MODEL."""
-    return _model_max_input_tokens(NEMOTRON_LOCATOR_MODEL)
+    """Largest packet (``estimate_tokens`` units) pooled to NEMOTRON_LOCATOR_MODEL (reasoning on).
+
+    Queries ``reasoning_input_ceilings["on"]`` from the compiled route catalog.
+    """
+    return _model_max_input_tokens(NEMOTRON_LOCATOR_MODEL, reasoning_level="on")
 
 
 # Read once at import from the compiled catalog (tests monkeypatch these names).
 LOCATOR_OVERFLOW_MAX_INPUT_TOKENS = locator_overflow_max_input_tokens()
 LOCATOR_NEMOTRON_MAX_INPUT_TOKENS = locator_nemotron_max_input_tokens()
-# Practical latency ceiling for Nemotron Ultra with reasoning ON: at ~354k prompt tokens
-# (~191k est.) calls take up to 368s (and stalled >600s on retry) against the 780s Worker ceiling.
-NEMOTRON_TIMEOUT_SAFE_INPUT_TOKENS = 200_000
 
 
 def build_locator_request(
@@ -786,7 +793,6 @@ __all__ = [
     "MISTRAL_LOCATOR_MODEL",
     "NEMOTRON_CONTEXT_TOKENS",
     "NEMOTRON_LOCATOR_MODEL",
-    "NEMOTRON_TIMEOUT_SAFE_INPUT_TOKENS",
     "PRODUCTION_LOCATOR_MODEL",
     "PRODUCTION_LOCATOR_MODELS",
     "build_locator_request",

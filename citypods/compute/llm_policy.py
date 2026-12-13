@@ -211,6 +211,8 @@ class LLMRoute:
     request_params_json: str = ""
     # How this route expresses each reasoning level a lane may ask for (JSON, like request_params).
     reasoning_controls_json: str = ""
+    # Optional per-reasoning-level input token ceiling (JSON, e.g. {"on": 350000}).
+    reasoning_input_ceilings_json: str = ""
     # Conservative defaults for hand-authored/test routes. Generated route catalogs materialize
     # provider- or route-specific values for every physical route.
     input_context_limit: int = 32768
@@ -383,6 +385,11 @@ def _load_generated_catalog() -> tuple[list[LLMRoute], dict[str, str], dict[str,
                 reasoning_controls_json=(
                     json.dumps(item["reasoning_controls"], sort_keys=True)
                     if item.get("reasoning_controls")
+                    else ""
+                ),
+                reasoning_input_ceilings_json=(
+                    json.dumps(item["reasoning_input_ceilings"], sort_keys=True)
+                    if item.get("reasoning_input_ceilings")
                     else ""
                 ),
                 hard_input_ceiling=(
@@ -621,6 +628,15 @@ def route_reasoning_controls(route: object, level: str | None) -> dict[str, Any]
     if not level or not raw:
         return {}
     return dict(json.loads(raw).get(level) or {})
+
+
+def route_reasoning_input_ceiling(route: object, level: str | None) -> int | None:
+    """Optional per-reasoning-level input token ceiling for ``level`` on ``route``."""
+    raw = getattr(route, "reasoning_input_ceilings_json", "") or ""
+    if not level or not raw:
+        return None
+    val = json.loads(raw).get(level)
+    return int(val) if val is not None else None
 
 
 # The most output a "route_max" job is ever sent, whatever the route allows (a runaway reasoning

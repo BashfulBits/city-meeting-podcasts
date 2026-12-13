@@ -303,6 +303,34 @@ _ALLOWED_REQUEST_PARAMS = frozenset(
 # Reasoning levels a lane may request (llm_lanes[...].reasoning); a route maps each level it
 # supports to provider-specific request parameters in `reasoning_controls`.
 _REASONING_LEVELS = frozenset({"off", "low", "high", "max"})
+_REASONING_CEILING_LEVELS = frozenset({"on", "off", "low", "high", "max"})
+
+
+def _validate_reasoning_input_ceilings(route: dict[str, Any]) -> None:
+    ceilings = route.get("reasoning_input_ceilings")
+    if ceilings is None:
+        return
+    if not isinstance(ceilings, dict) or not ceilings:
+        raise ValueError(
+            f"route {route['route_id']!r} reasoning_input_ceilings must be a non-empty mapping"
+        )
+    limit = route["input_context_limit"]
+    for level, ceiling in ceilings.items():
+        if level not in _REASONING_CEILING_LEVELS:
+            raise ValueError(
+                f"route {route['route_id']!r} reasoning_input_ceilings has unknown level "
+                f"{level!r}; allowed: {sorted(_REASONING_CEILING_LEVELS)}"
+            )
+        if isinstance(ceiling, bool) or not isinstance(ceiling, int) or ceiling < 1:
+            raise ValueError(
+                f"route {route['route_id']!r} reasoning_input_ceilings[{level!r}] must be a "
+                f"positive int, got {ceiling!r}"
+            )
+        if ceiling > limit:
+            raise ValueError(
+                f"route {route['route_id']!r} reasoning_input_ceilings[{level!r}] ({ceiling}) "
+                f"exceeds input_context_limit ({limit})"
+            )
 
 
 def _validate_reasoning_controls(route: dict[str, Any]) -> None:
@@ -563,6 +591,8 @@ _WORKER_ROUTE_FIELDS = (
     "request_params",
     # How this route expresses a reasoning level a lane asks for (gateway.js applies it).
     "reasoning_controls",
+    # Optional per-reasoning-level input token ceiling (e.g. {"on": 350000}).
+    "reasoning_input_ceilings",
 )
 
 _WORKER_PROVIDER_FIELDS = (
@@ -1398,6 +1428,7 @@ def compile_limits(*, discover: list[str] | None = None) -> dict[str, Any]:
             route["observed_on"] = str(obs_on)
         _validate_request_params(route)
         _validate_reasoning_controls(route)
+        _validate_reasoning_input_ceilings(route)
         method_name, method_source, verified_on = resolved_methods[route["route_id"]]
         method = structured_output_methods[method_name]
         route.update(
