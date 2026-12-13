@@ -538,7 +538,8 @@ def build_judge_messages(
     picked = [units[i] for i in sorted(keep)]
     messages = _locator_messages(list(agenda_items), picked)
     system, user = messages
-    item = agenda_items[conflict.agenda_item_index]
+    by_agenda_idx = {item.index: item for item in agenda_items}
+    item = by_agenda_idx[conflict.agenda_item_index]
     rows = []
     for cand in conflict.candidates:
         quote = cand.anchor.transition_quote[:160].replace(chr(10), " ")
@@ -606,11 +607,12 @@ def build_bundled_judge_decision(
     state = "Transcript excerpts near the candidates:\n" + "\n".join(lines)
     questions: dict[str, Any] = {}
     lookup: dict[str, dict[str, Any]] = {}
+    by_agenda_idx = {item.index: item for item in agenda_items}
     for conflict in conflicts:
         cands = list(conflict.candidates)
         if len(cands) < 2 or len(cands) > len(JUDGE_CHOICE_LETTERS):
             raise ValueError("each judged item needs 2 to 26 candidates")
-        item = agenda_items[conflict.agenda_item_index]
+        item = by_agenda_idx[conflict.agenda_item_index]
         letters: dict[str, str] = {}
         rows = []
         for pos, cand in enumerate(cands):
@@ -1000,11 +1002,12 @@ def build_veto_decision(
     state = "Transcript excerpts near the candidates:\n" + "\n".join(lines)
     questions: dict[str, Any] = {}
     lookup: dict[str, dict[str, Any]] = {}
+    by_agenda_idx = {item.index: item for item in agenda_items}
     for conflict in conflicts:
         cands = list(conflict.candidates)
         if len(cands) < 1 or len(cands) > len(JUDGE_CHOICE_LETTERS) - 1:
             raise ValueError("each veto item needs 1 to 25 candidates")
-        item = agenda_items[conflict.agenda_item_index]
+        item = by_agenda_idx[conflict.agenda_item_index]
         letters: dict[str, Any] = {}
         rows = []
         for pos, cand in enumerate(cands):
