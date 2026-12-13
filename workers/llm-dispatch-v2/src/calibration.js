@@ -72,6 +72,17 @@ export function routeInputTokenRatio(route) {
  * dispatch may try a near miss on a ceiling authored with slack rather than strand it.
  * Infinity when the route has no ceiling.
  */
+function _resolvedReasoningCeiling(route, reasoningLevel = null) {
+  const level = reasoningLevel || "on";
+  const directRaw = Number(route?.reasoning_input_ceilings?.[level]);
+  if (Number.isFinite(directRaw) && directRaw > 0) return directRaw;
+  if (level !== "off") {
+    const onRaw = Number(route?.reasoning_input_ceilings?.on);
+    if (Number.isFinite(onRaw) && onRaw > 0) return onRaw;
+  }
+  return Number.NaN;
+}
+
 export function hardInputCeilingLimit(
   route,
   { tolerant = false, reasoningLevel = null } = {}
@@ -79,8 +90,7 @@ export function hardInputCeilingLimit(
   const tpm = Number(route?.tpm);
   const quotaCeiling = route?.provider === "gemini" && tpm > 0
     ? tpm : Number.POSITIVE_INFINITY;
-  const level = reasoningLevel || "on";
-  const reasoningRaw = Number(route?.reasoning_input_ceilings?.[level]);
+  const reasoningRaw = _resolvedReasoningCeiling(route, reasoningLevel);
   const baseRaw = Number(route?.hard_input_ceiling);
   const ceiling =
     Number.isFinite(baseRaw) && baseRaw > 0 && Number.isFinite(reasoningRaw) && reasoningRaw > 0
@@ -167,7 +177,11 @@ export function inputSizeRefusal(
     return "learned_rejected_size";
   }
   const ceiling = hardInputCeilingLimit(route, { tolerant, reasoningLevel });
-  if (admitEstimate > Math.max(ceiling, learned.acceptedMax)) {
+  const hasReasoningCeiling = Number.isFinite(_resolvedReasoningCeiling(route, reasoningLevel));
+  const effectiveAcceptedMax = hasReasoningCeiling
+    ? Math.min(learned.acceptedMax, ceiling)
+    : learned.acceptedMax;
+  if (admitEstimate > Math.max(ceiling, effectiveAcceptedMax)) {
     return "over_input_ceiling";
   }
   return null;

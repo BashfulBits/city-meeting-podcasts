@@ -7626,6 +7626,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
           providerDaily: route.provider
             ? this._providerDailyPool(route.provider, now, dispatchLimits, getMergedRoute)
             : null,
+          reasoningLevel: this._laneReasoningLevel(job.purpose, route),
         };
       };
 
@@ -8179,6 +8180,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
               ? this._providerDailyPool(route.provider, now, dispatchLimits, getMergedRoute)
               : null,
             ceilingTolerance: drainedJobIds.has(job.id),
+            reasoningLevel: this._laneReasoningLevel(job.purpose, route),
           });
           if (waitResult === null) {
             diagnostics.rejections.dispatch_window_capacity += 1;

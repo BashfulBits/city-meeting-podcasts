@@ -11941,7 +11941,7 @@ def _drive_locator_split(
         agenda_item_count=len(agenda.items),
         units=units,
     )
-    if merge.merged is not None and merge.empty_parts:
+    if merge.empty_parts and not merge.invalid_parts:
         verified_empty = raw_agenda.get("locator_split_verified_empty")
         resolution = resolve_empty_split_parts(
             ctx,

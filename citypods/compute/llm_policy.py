@@ -633,10 +633,14 @@ def route_reasoning_controls(route: object, level: str | None) -> dict[str, Any]
 def route_reasoning_input_ceiling(route: object, level: str | None) -> int | None:
     """Optional per-reasoning-level input token ceiling for ``level`` on ``route``."""
     raw = getattr(route, "reasoning_input_ceilings_json", "") or ""
-    if not level or not raw:
+    if not raw:
         return None
-    val = json.loads(raw).get(level)
-    return int(val) if val is not None else None
+    ceilings = json.loads(raw)
+    if level and ceilings.get(level) is not None:
+        return int(ceilings[level])
+    if level != "off" and ceilings.get("on") is not None:
+        return int(ceilings["on"])
+    return None
 
 
 # The most output a "route_max" job is ever sent, whatever the route allows (a runaway reasoning

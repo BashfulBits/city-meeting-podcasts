@@ -695,22 +695,32 @@ def run_phase_2_by_reasoning(
     for level, params in sorted(controls.items()):
         if isinstance(params, dict) and params:
             levels.append((str(level), dict(params), 1))
+    budget_interrupted: str | None = None
     for level, extra_body, max_tok in levels:
-        by_level[level] = run_phase_2(
-            runner,
-            route,
-            max_search_tokens=max_search_tokens,
-            confirm_wait_seconds=confirm_wait_seconds,
-            extra_body=extra_body,
-            max_tokens=max_tok,
-            latency_ceiling_seconds=latency_cap,
-        )
+        try:
+            by_level[level] = run_phase_2(
+                runner,
+                route,
+                max_search_tokens=max_search_tokens,
+                confirm_wait_seconds=confirm_wait_seconds,
+                extra_body=extra_body,
+                max_tokens=max_tok,
+                latency_ceiling_seconds=latency_cap,
+            )
+        except (RouteBudgetExceeded, ProbeBudgetExceeded) as exc:
+            by_level[level] = {"phase": "2", "skipped": f"budget exceeded: {exc}"}
+            if isinstance(exc, ProbeBudgetExceeded):
+                budget_interrupted = str(exc)
+            break
     observed = {
         level: res["observed_input_ceiling"]
         for level, res in by_level.items()
         if isinstance(res, dict) and res.get("observed_input_ceiling") is not None
     }
-    return {"by_level": by_level, "observed_reasoning_ceilings": observed}
+    result: dict[str, Any] = {"by_level": by_level, "observed_reasoning_ceilings": observed}
+    if budget_interrupted is not None:
+        result["budget_interrupted"] = budget_interrupted
+    return result
 
 
 def run_phase_3(
@@ -1025,6 +1035,10 @@ def run_probes(
                     )
                     route_record["observations"]["phase_2_by_reasoning"] = p2r
                     route_record["observations"]["phase_2"] = p2r["by_level"].get("on", {})
+                    if p2r.get("budget_interrupted"):
+                        route_record["budget_interrupted"] = p2r["budget_interrupted"]
+                        results.append(route_record)
+                        break
                 else:
                     route_record["observations"]["phase_2"] = run_phase_2(
                         runner, route, max_search_tokens=max_search_tokens
