@@ -116,3 +116,16 @@ def test_old_window_copies_of_a_repeated_row_are_asked_once():
     for model, _, packet in packets([variant, dict(variant)]):
         qids = [item.qid for item in packet.items]
         assert len(qids) == len(set(qids)), model
+
+
+def test_two_questions_about_one_moment_keep_distinct_ids():
+    from citypods.judging.backends import Item
+    from citypods.judging.tasks import Evidence, task
+
+    subject = _subject({**_row(600.0), "task": "moment"})
+    evidence = Evidence("T1", "text", "d" * 64)
+    qids = {
+        Item(task("moment").question(name), "T1", evidence, (subject,), "routine").qid
+        for name in ("supported", "publishable")
+    }
+    assert len(qids) == 2
