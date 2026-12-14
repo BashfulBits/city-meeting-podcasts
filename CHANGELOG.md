@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Tests no longer file production "LLM request too large" issues (#3210).** The remedy workflow
+  runs the full pytest suite on a runner whose `RUNNER_TEMP` holds the real oversize report, so a
+  test that tripped an oversize path (fixture source `test-source`) filed a warning issue. An
+  autouse fixture now points `CITYPODS_OVERSIZE_REPORT` at a per-test temp file.
+
 - **A stale feed now points at the provider rows that probably replaced it (#2982 follow-up).**
   When a feed is stale, or past 60% of its stale threshold, the audit looks for provider rows
   published after its newest episode that match no feed's body filter and share meaningful words
