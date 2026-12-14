@@ -988,14 +988,19 @@ def load_calendar_records(state_dir: Path, src_key: str) -> dict[str, AgendaReco
     return records
 
 
+def serialize_calendar_records(records: Mapping[str, AgendaRecord]) -> bytes:
+    """Serialize body-retained calendar rows in the canonical on-disk JSON format."""
+    serialized = {uid: calendar_record_to_dict(record) for uid, record in records.items()}
+    envelope = {"schema_version": CALENDAR_SCHEMA_VERSION, "records": serialized}
+    return (json.dumps(envelope, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
 def save_calendar_records(
     state_dir: Path, src_key: str, records: Mapping[str, AgendaRecord]
 ) -> None:
     """Persist the caller's body-retained calendar rows."""
     path = calendar_records_path(state_dir, src_key)
-    serialized = {uid: calendar_record_to_dict(record) for uid, record in records.items()}
-    envelope = {"schema_version": CALENDAR_SCHEMA_VERSION, "records": serialized}
-    payload = json.dumps(envelope, indent=2, sort_keys=True) + "\n"
+    payload = serialize_calendar_records(records).decode("utf-8")
     _write_json_record_file(path, Path(state_dir), payload)
 
 

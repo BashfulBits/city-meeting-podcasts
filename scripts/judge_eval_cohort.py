@@ -21,7 +21,7 @@ import argparse
 import hashlib
 import json
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -255,6 +255,7 @@ def freeze(args) -> int:
             skipped += 1
             continue
         variants.append({**variant, "batch": batch})
+        have.add(row["key"])
     variants_path.write_text(json.dumps(variants, indent=1, default=str))
     asked = [row for row in variants if not row["same_text"]]
     print(
@@ -263,6 +264,8 @@ def freeze(args) -> int:
         f"inside the cohort window {sum(r['quote_in_cohort_window'] for r in variants)}"
     )
     print(f"added {len(added)} questions, cohort now {len(cohort) + len(added)}")
+    if repeated := duplicate_keys(cohort + added):
+        print(f"warning: {len(repeated)} cohort questions are repeated")
     print(Counter((r["task"], r["source"]) for r in added).most_common())
     return 0
 
@@ -280,8 +283,21 @@ def _subject(row: Mapping[str, Any]):
     )
 
 
-def packets(cohort: Sequence[Mapping[str, Any]]):
-    """(model, backend, packet) per judge, deterministic for a given cohort batch."""
+def duplicate_keys(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Keys that appear on more than one row: the same question frozen twice."""
+    counts = Counter(row["key"] for row in rows)
+    return sorted(key for key, n in counts.items() if n > 1)
+
+
+def packets(cohort: Sequence[Mapping[str, Any]], done: Collection[str] = ()):
+    """(model, backend, packet) per judge, deterministic for a given cohort batch.
+
+    A packet never repeats a question: every judge's response model rejects a repeated answer id
+    (Karpo rejects the repeated question outright), and the repeat never carries new information.
+    Cohorts frozen before #2995 hold a few repeated rows, so repeats are dropped here, inside the
+    packet only. A packet already answered under its original recipe (``done``) keeps that recipe
+    so it is not sent again; packets without a repeat are untouched.
+    """
     from dataclasses import replace
 
     from citypods.judging.backends import Item, anchor_backend_class
@@ -313,10 +329,8 @@ def packets(cohort: Sequence[Mapping[str, Any]]):
             ]
             result = pack(usable, backend, purpose=f"judge:{role}", role=role, judge_model=model)
             for packet in result.packets:
-                # Karpo rejects a repeated question. Drop repeats inside the packet only, so
-                # packets without any keep the recipe they were first submitted under.
                 unique = tuple({item.qid: item for item in packet.items}.values())
-                if model.startswith("karpo-") and len(unique) < len(packet.items):
+                if len(unique) < len(packet.items) and packet.recipe_hash not in done:
                     packet = replace(packet, items=unique)
                 yield model, backend, packet
 
@@ -339,6 +353,9 @@ def run(args) -> int:
         if results_path.exists()
         else {"answers": {}, "done_packets": []}
     )
+    repeated = duplicate_keys(cohort)
+    if repeated:
+        print(f"warning: {len(repeated)} cohort questions are repeated; packets send each once")
     site = load_site_config("config/site_config.yml")
     storage = make_storage(site, site.get("base_url", ""), args.dir / "out")
     backend = LiteLLMBackend(
@@ -353,9 +370,10 @@ def run(args) -> int:
     tracker = LLMWorkTracker()
     counts: Counter = Counter()
     # Packed apart, so each packet's answers have one destination.
-    sends = [("answers", p) for p in packets(cohort)] + [
+    finished = set(results["done_packets"])
+    sends = [("answers", p) for p in packets(cohort, finished)] + [
         (f"{OLD_WINDOW}_answers", p)
-        for p in packets([row for row in variants if not row["same_text"]])
+        for p in packets([row for row in variants if not row["same_text"]], finished)
     ]
     for destination, (model, judge, packet) in sends:
         if packet.recipe_hash in results["done_packets"]:

@@ -49,6 +49,7 @@ import {
 } from "./write_budget.js";
 import {
   countedInputRatio,
+  countedInputTokens,
   withoutTokenCounts,
   canonicalModelName,
   jobPolicy,
@@ -87,6 +88,7 @@ import {
   CALIBRATION_WINDOW,
   calibrationFor,
   effectivePromptCap,
+  effectiveTokenPromptCap,
   hardInputCeilingLimit,
   LEARNED_CEILING_TTL_MS,
   learnedCeilings,
@@ -344,6 +346,9 @@ const ROUTE_QUOTA_COLUMNS = {
   tpd_used: "INTEGER NOT NULL DEFAULT 0",
   prompt_cap_estimate: "INTEGER NOT NULL DEFAULT 0",
   prompt_cap_at: "INTEGER NOT NULL DEFAULT 0",
+  // Provider-token prompt cap (review/69); inert until a counted refusal writes it.
+  prompt_cap_tokens: "INTEGER NOT NULL DEFAULT 0",
+  prompt_cap_tokens_at: "INTEGER NOT NULL DEFAULT 0",
   input_window_json: "TEXT NOT NULL DEFAULT '[]'",
   // Learned input sizes (review/55 piece 3), in the provider's tokens.
   input_accepted_max: "INTEGER NOT NULL DEFAULT 0",
@@ -1806,6 +1811,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
       ["tpd_updated_at", "INTEGER NOT NULL DEFAULT 0"],
       ["tpd_used", "INTEGER NOT NULL DEFAULT 0"],
       ["prompt_cap_estimate", "INTEGER NOT NULL DEFAULT 0"],
+      ["prompt_cap_tokens", "INTEGER NOT NULL DEFAULT 0"],
+      ["prompt_cap_tokens_at", "INTEGER NOT NULL DEFAULT 0"],
       ["prompt_cap_at", "INTEGER NOT NULL DEFAULT 0"],
       ["input_accepted_max", "INTEGER NOT NULL DEFAULT 0"],
       ["input_accepted_at", "INTEGER NOT NULL DEFAULT 0"],
@@ -2103,6 +2110,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
     return Number.isFinite(configured) && configured >= 0 ? configured : fallback;
   }
 
+  /** Review/69 rollout gate: counted jobs use provider-token admission only when on. */
+  _tokenCountAdmissionEnabled() {
+    return this._envInt("COUNTED_ADMISSION", 0) > 0;
+  }
+
   /** The dispatch window `capacity` in stats() is scored against, matching what the Worker passes
    * to claimDispatchWindow so the reported number is the one the scheduler actually ranks on. */
   _dispatchWindowSecondsForStats() {
@@ -2158,10 +2170,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
 
   _sizingResolver(now, mergeRoute, calibrationCache) {
     return (route, job) => {
-      const { inputRatio, admitRatio } = this._jobCalibration(route, job, calibrationCache);
+      const cal = this._jobCalibration(route, job, calibrationCache);
       return {
-        inputRatio,
-        admitRatio,
+        inputRatio: cal.inputRatio,
+        admitRatio: cal.admitRatio,
+        countedTokens: cal.countedTokens ?? null,
+        tokenCountAdmission: Boolean(cal.tokenCountAdmission),
         route: mergeRoute(route),
         now,
         reasoningLevel: this._laneReasoningLevel(job.purpose, route),
@@ -2186,11 +2200,19 @@ export class LLMSchedulerDO extends DurableObjectBase {
   _exceedsEveryLiveCeiling(job, eligibleRoutes, calibrationCache, now = Date.now()) {
     if (!eligibleRoutes || eligibleRoutes.length === 0) return false;
     for (const route of eligibleRoutes) {
-      const promptCap = effectivePromptCap(route, now);
-      if (promptCap > 0 &&
-          Number(job.input_token_estimate) > promptCap) continue;
-      const { admitRatio } = this._jobCalibration(route, job, calibrationCache);
-      const admitted = scaledInputTokens(job.input_token_estimate, admitRatio);
+      const cal = this._jobCalibration(route, job, calibrationCache);
+      const counted = cal.tokenCountAdmission && cal.countedTokens != null
+        ? cal.countedTokens : null;
+      if (counted != null) {
+        const tokenCap = effectiveTokenPromptCap(route, now);
+        if (tokenCap > 0 && counted > tokenCap) continue;
+      } else {
+        const promptCap = effectivePromptCap(route, now);
+        if (promptCap > 0 &&
+            Number(job.input_token_estimate) > promptCap) continue;
+      }
+      const admitted = counted != null
+        ? counted : scaledInputTokens(job.input_token_estimate, cal.admitRatio);
       // pacing.js refuses a Gemini job above the per-minute input quota (`input_over_minute_quota`)
       // unless the route has served an input that large, with or without a configured ceiling. The
       // structural check applies the same limit so the two cannot disagree: a job one refuses
@@ -4919,7 +4941,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       `SELECT route_id, blocked_until, throttle_streak, payment_required_streak,
               last_provider_status, rpd_count, rpd_day_key, buffer_seconds, buffer_updated_at,
               provisional_reservation, settled_usage, tpd_used, tpd_updated_at,
-              prompt_cap_estimate, prompt_cap_at,
+              prompt_cap_estimate, prompt_cap_at, prompt_cap_tokens, prompt_cap_tokens_at,
               input_accepted_max, input_accepted_at, input_rejected_min, input_rejected_at,
               rpm_count, tpm_reserved, full_token_budget,
               token_budget_updated_at, tpm_window_start, rpm_window_start, rpd_window_start
@@ -4985,6 +5007,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         tpd_limit: catalogRoute?.tpd ?? null,
         tpd_used: catalogRoute ? dailyTokenDebt(merged, now) : row.tpd_used,
         prompt_cap_estimate: effectivePromptCap(row, now),
+        prompt_cap_tokens: effectiveTokenPromptCap(row, now),
         // Learned input sizes in the provider's tokens (review/55 piece 3); 0 = none/expired.
         input_accepted_max: learnedCeilings(row, now).acceptedMax,
         input_rejected_min: learnedCeilings(row, now).rejectedMin,
@@ -6957,6 +6980,15 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * sent them, replace both learned input ratios (they are estimates of that same number). */
   _jobCalibration(route, job, cache = null) {
     const calibration = this._calibration(route, job.prompt_family, cache);
+    if (this._tokenCountAdmissionEnabled()) {
+      const countedTokens = countedInputTokens(job, route, this._dispatchLimits());
+      // Gate on: a counted size replaces the ratio entirely (review/69 section 3.2).
+      // Uncounted jobs keep the calibrated ratio path unchanged.
+      if (countedTokens != null) {
+        return { ...calibration, countedTokens, tokenCountAdmission: true };
+      }
+      return { ...calibration, countedTokens: null, tokenCountAdmission: false };
+    }
     const ratio = countedInputRatio(job, route, this._dispatchLimits());
     return ratio == null ? calibration : { ...calibration, inputRatio: ratio, admitRatio: ratio };
   }
@@ -7036,7 +7068,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
         input_estimate_limit: limit,
         // The same limit in the provider's tokens, for a producer that counts with the model's
         // tokenizer. `raw_estimate_cap` is a learned cap on the chars/4 estimate, if any.
-        token_limit: packingInputLimit(route, 1, now),
+        token_limit: packingInputLimit(route, 1, now,
+          this._tokenCountAdmissionEnabled()
+            ? effectiveTokenPromptCap(route, now) || null : null),
+        token_cap: this._tokenCountAdmissionEnabled()
+          ? (effectiveTokenPromptCap(route, now) || null) : null,
         raw_estimate_cap: rawCap > 0 ? rawCap : null,
         // The route's daily request allowance (null = none stated), so a producer can mix packet
         // sizes in proportion to the calls available at each size.
@@ -7061,6 +7097,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       input_accepted_max: full.input_accepted_max, input_accepted_at: full.input_accepted_at,
       input_rejected_min: full.input_rejected_min, input_rejected_at: full.input_rejected_at,
       prompt_cap_estimate: full.prompt_cap_estimate, prompt_cap_at: full.prompt_cap_at,
+      prompt_cap_tokens: full.prompt_cap_tokens, prompt_cap_tokens_at: full.prompt_cap_tokens_at,
     };
     const route = { ...stored, ...row, route_id: routeId, model };
     const calibration = this._calibration(route, family);
@@ -7610,15 +7647,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const providerLedger = route.provider
           ? getMergedProvider(route.provider, providerCfg)
           : null;
-        const { inputRatio, admitRatio, outputForecast } = this._jobCalibration(
-          route,
-          job,
-          calibrationCache
-        );
+        const cal = this._jobCalibration(route, job, calibrationCache);
+        const { inputRatio, admitRatio, outputForecast } = cal;
         return {
           estimateFloor,
           inputRatio,
           admitRatio,
+          countedTokens: cal.countedTokens ?? null,
+          tokenCountAdmission: Boolean(cal.tokenCountAdmission),
           outputForecast,
           callDurationCeilingMs,
           providerConfig: providerCfg,
@@ -8161,11 +8197,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         let workingRoute = getMergedRoute(route);
         const providerCfg = dispatchLimits.providers?.[route.provider];
         for (const job of routeJobs) {
-          const { inputRatio, admitRatio, outputForecast } = this._jobCalibration(
-            route,
-            job,
-            calibrationCache
-          );
+          const cal = this._jobCalibration(route, job, calibrationCache);
+          const { inputRatio, admitRatio, outputForecast } = cal;
           const providerLedger = route.provider
             ? getMergedProvider(route.provider, providerCfg)
             : null;
@@ -8173,6 +8206,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
             estimateFloor,
             inputRatio,
             admitRatio,
+            countedTokens: cal.countedTokens ?? null,
+            tokenCountAdmission: Boolean(cal.tokenCountAdmission),
             outputForecast,
             providerConfig: providerCfg,
             providerLedger,
@@ -8259,8 +8294,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
             purpose: this._purposeForJob(job),
             prompt_family: job.prompt_family,
             attempt_ordinal: Number(job.attempts || 0) + 1,
-            admitted_input_estimate: scaledInputTokens(job.input_token_estimate, admitRatio),
-            reserved_input_estimate: scaledInputTokens(job.input_token_estimate, inputRatio),
+            // Review/69: for a counted job these executor-facing sizes ARE the count,
+            // so TPM-window math downstream cannot inflate them by a ratio again.
+            admitted_input_estimate: cal.tokenCountAdmission && cal.countedTokens != null
+              ? cal.countedTokens
+              : scaledInputTokens(job.input_token_estimate, admitRatio),
+            reserved_input_estimate: cal.tokenCountAdmission && cal.countedTokens != null
+              ? cal.countedTokens
+              : scaledInputTokens(job.input_token_estimate, inputRatio),
             input_token_estimate: Number(job.input_token_estimate || 0),
             reserved_output_tokens: outputReserveFor(job, outputForecast),
             token_reservation: waitResult.reservation,
@@ -9449,6 +9490,41 @@ export class LLMSchedulerDO extends DurableObjectBase {
           } else if (isPromptCap) {
             // A rejected size is an upper bound, not an exact published limit. Keep short
             // traffic alive and stop admitting this size or larger on the affected route.
+            // Review/69: with the gate on, a counted refusal writes the provider-token cap;
+            // uncounted (and gate-off) refusals keep the legacy raw-estimate cap.
+            const leaseRoute = this._dispatchLimits()?.routes_by_id?.[job.lease_route_id];
+            const countedCap = this._tokenCountAdmissionEnabled() && leaseRoute
+              ? countedInputTokens(job, { ...leaseRoute, route_id: job.lease_route_id },
+                                  this._dispatchLimits()) : null;
+            if (countedCap != null) {
+              const tokenCapValue = Math.max(1, countedCap - 1);
+              this._mutateRoute(job.lease_route_id, row => {
+                const keep = row.prompt_cap_tokens > 0 &&
+                  now - row.prompt_cap_tokens_at <= LEARNED_CEILING_TTL_MS &&
+                  row.prompt_cap_tokens <= tokenCapValue;
+                if (!keep) {
+                  row.prompt_cap_tokens = tokenCapValue;
+                  row.prompt_cap_tokens_at = now;
+                }
+                row.last_provider_status = result.provider_status_code;
+                row.last_failure_class = result.failure_class;
+              }, () => sql.exec(
+                `UPDATE routes SET
+                   prompt_cap_tokens_at = CASE
+                     WHEN prompt_cap_tokens > 0 AND ? - prompt_cap_tokens_at <= ?
+                       AND prompt_cap_tokens <= ?
+                     THEN prompt_cap_tokens_at ELSE ? END,
+                   prompt_cap_tokens = CASE
+                     WHEN prompt_cap_tokens > 0 AND ? - prompt_cap_tokens_at <= ?
+                       AND prompt_cap_tokens <= ?
+                     THEN prompt_cap_tokens ELSE ? END,
+                   last_provider_status = ?, last_failure_class = ? WHERE route_id = ?`,
+                now, LEARNED_CEILING_TTL_MS, tokenCapValue, now,
+                now, LEARNED_CEILING_TTL_MS, tokenCapValue,
+                tokenCapValue, result.provider_status_code,
+                result.failure_class, job.lease_route_id
+              ));
+            } else {
             const cap = Math.max(1, Number(job.input_token_estimate) - 1);
             this._mutateRoute(job.lease_route_id, row => {
               const keepExisting = row.prompt_cap_estimate > 0 &&
@@ -9474,20 +9550,24 @@ export class LLMSchedulerDO extends DurableObjectBase {
               now, LEARNED_CEILING_TTL_MS, cap, cap,
               result.provider_status_code, result.failure_class, job.lease_route_id
             ));
+            }
           } else if (isRouteInputLimit) {
             // The route stays selectable for every other job: this job carries its own exclusion
             // (jobs.size_excluded_routes), so a rejection of one large packet no longer stands the
             // route down for the small ones behind it.
             const rejectedRoute = this._dispatchLimits()?.routes_by_id?.[job.lease_route_id];
-            const rejectedInput = rejectedRoute
-              ? scaledInputTokens(
-                  job.input_token_estimate,
-                  this._jobCalibration(
-                    { ...rejectedRoute, route_id: job.lease_route_id },
-                    job
-                  ).inputRatio
-                )
-              : Number(job.input_token_estimate) || 0;
+            const rejectedCal = rejectedRoute
+              ? this._jobCalibration(
+                  { ...rejectedRoute, route_id: job.lease_route_id }, job)
+              : null;
+            // Review/69: a counted refusal records the count itself (provider tokens);
+            // the scaled estimate is the uncounted/gate-off fallback.
+            const rejectedInput = rejectedCal?.tokenCountAdmission
+              && rejectedCal.countedTokens != null
+              ? rejectedCal.countedTokens
+              : rejectedRoute
+                ? scaledInputTokens(job.input_token_estimate, rejectedCal.inputRatio)
+                : Number(job.input_token_estimate) || 0;
             this._mutateRoute(job.lease_route_id, row => {
               row.last_provider_status = result.provider_status_code ?? null;
               row.last_failure_class = result.failure_class;
