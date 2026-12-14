@@ -4,6 +4,10 @@
 PR, merge, then Worker deploy (option 1C). This doc is the coordination shape that
 the unmerged moments-split work (`feat/3223-moments-split`, #3223) must conform to.
 
+**Implemented in PR #3243** (merged 2026-12-14, merge commit `636f7f0c`); Worker
+deployed the same day (gate `COUNTED_ADMISSION` compiled 0; flip is the §5
+follow-up). Frozen as a point-in-time record: later changes go in new docs.
+
 ## 1. Why
 
 On 2026-12-14, 66 `r6-moments` jobs were refused `unadmissible` at chars/4 estimates
