@@ -5,6 +5,7 @@ source:
   feed_urls: ['https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=5&mode=vpodcast', 'https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=9&mode=vpodcast', 'https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=10&mode=vpodcast', 'https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=11&mode=vpodcast', 'https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=12&mode=vpodcast']
   body: "Legislative and Intergovernmental Affairs Committee"
   body_any:
+    - "Legislative and Intergovernmental Affairs"
     - "Legislative Affairs Committee Legislative Affairs Committee"
     - "Legislative Affairs Committee Special Called Meeting Legislative Affairs Committee Special Called Meeting"
     - "Legislative Committee Legislative Committee"
