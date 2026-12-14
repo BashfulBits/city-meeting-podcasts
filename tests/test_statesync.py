@@ -1656,6 +1656,34 @@ def test_push_calendar_records_merged_skips_unchanged_sources(tmp_path):
     assert remote_records["u1"].title == "Revision C"
 
 
+def test_push_calendar_records_merged_skips_upload_when_remote_matches(tmp_path):
+    """Even when calendar.json is absent from the manifest, an identical merge skips upload."""
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    state_dir = tmp_path / "state"
+    when = datetime(2020, 5, 1, tzinfo=UTC)
+    row = {"u1": AgendaRecord(body="Council", title="Meeting", published=when, uid="u1")}
+
+    save_calendar_records(state_dir, "src1", row)
+    assert push_calendar_records_merged(bucket, state_dir, ["src1"]) == 1
+
+    # Simulate a fresh runner whose manifest omitted calendar.json, while enrich re-saves it.
+    (state_dir / statesync.MANIFEST_REL_PATH).unlink()
+    (state_dir / statesync.DIRTY_JOURNAL_NAME).unlink(missing_ok=True)
+
+    puts = []
+
+    class _CountingPutStorage(LocalStorage):
+        def put_file(self, key, local_path, content_type="application/octet-stream"):
+            puts.append(key)
+            return super().put_file(key, local_path, content_type)
+
+    counting_bucket = _CountingPutStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    assert push_calendar_records_merged(counting_bucket, state_dir, ["src1"]) == 0
+    assert puts == []
+    # Cleaned in local manifest so the next push within the same run skips remote reads too.
+    assert push_calendar_records_merged(counting_bucket, state_dir, ["src1"]) == 0
+
+
 class _RecordRaceBucket(_CASLocal):
     """CAS-capable bucket that can run a sibling writer in the middle of the next record upload."""
 
