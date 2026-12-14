@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Judge-eval cohort: a repeated question never reaches a judge twice.** Cohort rows frozen
+  before #2995 repeat 11 questions, which made every sibling packet holding one fail the
+  duplicate-answer-id check and exhaust its retry marker. Packets now drop repeats for every
+  judge (not only Karpo), keep the original recipe for packets already answered, and `freeze`
+  and `run` warn when the cohort holds repeated keys.
+
 - **Tests no longer file production "LLM request too large" issues (#3210).** The remedy workflow
   runs the full pytest suite on a runner whose `RUNNER_TEMP` holds the real oversize report, so a
   test that tripped an oversize path (fixture source `test-source`) filed a warning issue. An
