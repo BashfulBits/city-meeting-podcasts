@@ -271,52 +271,126 @@ normalization/timing rules, and any lane route config. The split
 prompt note (section 4) and the two merge prompts are added only
 inside split recipes.
 
-## 8. Evaluation plan and pass bar
+## 8. Evaluation plan, iteration loop, and pass bar
 
 `r6-moments` has no generator eval set today (review/11 coverage
 inventory: decision gold exists, no generator inputs/gold/scorer).
 The split cannot be validated by guesswork — review/48 section 8.5
 is the standing warning. Required before enablement
 (maintainer decision, 2026-12-14: offline gold set from production
-data first, then ship and monitor):
+data first, then ship and monitor).
 
-1. **Corpus:** an offline gold set built from production data —
-   episodes that fit unsplit (so both arms can run), spanning
-   short/medium/long meetings, with stored unsplit moments output
-   as the reference gold. Plus the refused tracker-66 population
-   for the live arm. Split each corpus episode at several budgets
-   and overlaps.
-2. **Arms:** unsplit (current producer) vs split at budget `B`,
-   overlap swept (none / 30 s / 60 s / 300 s). Same models, same
-   prompt except the section 4 note in split parts and the two
-   merge prompts. Pick the smallest overlap that passes the bar.
-3. **Measures:** (a) summary chapter coverage after merge;
-   (b) quote validity — every kept quote still exact-matches the
-   full transcript; false-quote rate must not rise;
-   (c) seam losses — quotes/decisions present unsplit but missing
-   split, located by transcript region; (d) ranking check — the
-   merge ranking call is part of the split arm; compare its top 10
-   against the unsplit top 10 (human or judge spot-check for
-   quality/ordering regressions); (e) dedupe correctness
-   — no duplicate regions in merged output; (f) final summary
-   check — the merge summary call covers all chapters' topics
-   against the unsplit summary.
-4. **Pass bar (all required):** merged coverage equals unsplit
-   coverage on chapters; zero invalid quotes introduced; seam-loss
-   rate at or below the maintainer-set threshold (proposed: 2% of
-   unsplit quotes, none of them decision quotes); ranking and
-   summary spot-checks show no systematic regression; dedupe exact.
-5. **Live-call budget:** the eval spends real lane quota (split arms
-   multiply calls per episode, plus two merge calls). Corpus size
-   and arm count need explicit maintainer approval before any live
-   run, as in review/65 section 8. Offline-only steps (window
-   builder, code merge, dedupe) are unit-tested on synthetic data
-   and need no approval.
-6. **After pass:** ship to the refused population first. Monitor
-   tracker #3223, refusal rates, and output quality for the first
-   few days to a week (maintainer decision, 2026-12-14). Stop and
-   roll back the flag if quality regresses; widen the trigger only
-   after that monitoring window passes.
+### 8.1 Test data: three disjoint sets from production
+
+Build one offline gold set from production data, then split it
+into three disjoint sets by whole episode. One meeting never
+appears in two sets. Stratify by length band (short / medium /
+long) so each set spans the range. Proposed shares: dev 50%,
+validation 25%, held-out test 25%. Confirm sizes at L3 from the
+section 2 recount and the approved live-call budget.
+
+- **Dev set (tune here):** episodes that fit unsplit, with stored
+  unsplit moments output as the reference gold. Tune overlap,
+  part budget `B`, and the two merge prompts on this set only.
+- **Validation set (confirm here):** episodes not in dev. Run the
+  chosen setting once per round. Make no tuning change between
+  the dev pick and the validation run.
+- **Held-out test set (final gate, run once):** episodes in
+  neither dev nor validation. Run it only after the setting is
+  frozen. Do not tune on a test result. If the test fails, the
+  set is spent for tuning: return to dev/validation, and replace
+  or expand the test set before the next final run.
+- **Live arm:** the refused tracker-66 population (#3223) has no
+  unsplit reference. Use it only after the test gate passes, to
+  confirm parts are admitted and output validates (section 8.6).
+
+Freeze each set as an episode list with a content hash under
+`evals/moments-split/` (same pattern as `evals/remedy/`). Record
+the set hashes in every run log. A run without a set hash did not
+happen.
+
+### 8.2 Scorer: mechanical checks plus a fixed judge
+
+Two scorer layers, both pinned before round 1:
+
+- **Mechanical scorer (code, no model calls):** (a) summary
+  chapter coverage after merge; (b) quote validity — every kept
+  quote exact-matches the full transcript, false-quote rate must
+  not rise; (c) seam losses — unsplit quotes/decisions missing
+  after split, by transcript region; (e) dedupe correctness —
+  no duplicate regions in merged output. These run on every
+  episode in the set and are hard gates.
+- **Judge checks (one fixed judge):** (d) ranking — compare the
+  split top 10 against the unsplit top 10; (f) final summary —
+  check the merge summary covers all chapter topics against the
+  unsplit summary. Pin judge model, prompt, and rubric (0-5 like
+  review/62 section 14) in the eval dir. Hide arm labels and
+  randomize left/right order. Use the same judge for both arms.
+  Write per-episode scores to a `scores.json` per run. Human
+  spot-check a sample of judge verdicts (proposed: at least 10
+  episodes per set, or 20% if larger) before trusting a round.
+
+### 8.3 Iteration loop (max 3 tuning rounds)
+
+One round is one pass through this loop. Stop after 3 rounds
+with no pass and re-plan at L2; do not keep tuning by quota drift.
+
+1. **Tune on dev.** Change one knob family per round, in this
+   order: overlap (none / 30 s / 60 s / 300 s), then part budget
+   `B`, then merge prompts. Score with section 8.2. Keep the
+   setting only if dev improves on the prior round or holds the
+   bar at lower cost (smallest passing overlap wins).
+2. **Confirm on validation.** Run the dev pick unchanged.
+   Validation must meet the full pass bar (section 8.4). A dev
+   gain that validation rejects is overfitting: revert to the
+   prior setting and change the knob, do not tune on validation.
+3. **Log the round.** Config (overlap, `B`, prompt versions,
+   models), set hashes, mechanical scores, judge scores, call
+   counts and estimated tokens, and the keep/revert decision.
+   No log line, no round.
+4. **Freeze, then test once.** When a setting passes validation,
+   freeze it (config hash recorded). Run the held-out test set
+   once. Test pass moves to section 8.6. Test fail returns to
+   step 1 with a fresh or expanded test set (section 8.1); the
+   failed setting is not patched on test data.
+
+Stop rules: pass validation -> freeze and test. No dev
+improvement in a round -> revert and stop tuning that knob.
+Any invalid quote introduced -> hard fail, fix the cause, do not
+tune around it. Quota cap hit -> pause for a new budget approval.
+
+### 8.4 Pass bar
+
+Dev uses the bar for direction (improve or hold at lower cost).
+Validation and held-out test must meet all of it:
+
+- Merged chapter coverage equals unsplit coverage.
+- Zero invalid quotes introduced; false-quote rate does not rise.
+- Seam-loss rate at or below the maintainer-set threshold
+  (proposed: 2% of unsplit quotes, none of them decision quotes).
+- Ranking and summary judge checks show no systematic regression
+  against unsplit (proposed: mean judge delta >= -0.2 on the
+  0-5 rubric, and no episode class below -1.0).
+- Dedupe exact: no duplicate transcript regions in merged output.
+
+### 8.5 Live-call budget per round
+
+Split arms multiply calls: per episode, N part calls + 2 merge
+calls, times the overlap arms in dev rounds. Estimate calls and
+input tokens per round from the recount before running. Corpus
+sizes, arm counts, and the 3-round cap need explicit maintainer
+approval before any live run, as in review/65 section 8.
+Offline-only steps (window builder, code merge, dedupe, mechanical
+scorer) run on stored data with no calls and need no approval.
+Record actual calls/tokens per round in the round log.
+
+### 8.6 After pass: monitored ship
+
+Ship to the refused population first. Monitor tracker #3223,
+refusal rates, and output quality for the first few days to a
+week (maintainer decision, 2026-12-14). Stop and roll back the
+flag if quality regresses; widen the trigger only after that
+monitoring window passes.
 
 ## 9. Re-split on refusal (tags pattern)
 
@@ -383,6 +457,9 @@ Still open:
    would have used, or fit-smallest per part?
 4. Seam-loss threshold in the pass bar (proposed: 2% of unsplit
    quotes, none of them decision quotes) — maintainer to confirm.
+5. Gold-set sizes per split (proposed 50/25/25), judge sample
+   size, the -0.2 mean judge-delta bar, and the 3-round cap —
+   confirm at L3 with the recount and the approved budget.
 
 ## 13. Implementation sequence (when L3 is approved)
 
@@ -394,9 +471,11 @@ Still open:
    leaves to "the full message builder" actually lives. The two
    merge prompts (final summary, pull-quote ranking) are defined
    here too, for split recipes only.
-3. Section 8 evaluation on the offline production gold set (live
-   arms only with approved budget). Pass bar must pass, including
-   the overlap sweep (smallest passing overlap wins).
+3. Section 8 evaluation loop on the offline production gold set:
+   build and freeze the dev / validation / held-out test sets,
+   tune on dev (max 3 rounds), confirm on validation, then run
+   the held-out test once on the frozen setting. Live arms only
+   with approved budget per round. Pass bar must pass.
 4. Producer wiring in `MomentsStage`: fit test, per-part recipes,
    code merge, the two merge calls, merged bookkeeping, re-split
    on `unadmissible` (section 9), behind a default-off env flag
@@ -414,16 +493,16 @@ Still open:
 - **Ranking regression:** per-window quote pools are not globally
   comparable, and per-part scores must not be compared across calls.
   Mitigated by one ranking call over all candidates (section 5) and
-  section 8(d); residual risk remains until live spot-checks pass.
+  section 8.2; residual risk remains until live spot-checks pass.
 - **Merge-call failure:** either merge call can fail or return an
   invalid ranking. Mitigated by strict validation and fail (not
   silent fallback) per section 5; merged bookkeeping keeps the
   merge recipes so a retry re-runs only the failed merge call.
 - **Final summary drift:** the summary call can miss a chapter
-  topic. Mitigated by section 8(f) check against the unsplit
+  topic. Mitigated by section 8.2(f) check against the unsplit
   summary.
 - **Seam losses:** decisions/quotes straddling cuts. Mitigated by
-  overlap + dedupe; measured in section 8(c).
+  overlap + dedupe; measured in section 8.2(c).
 - **Quota multiplication:** parts multiply lane ingress (section
   10). Mitigated by per-part budget accounting and the recount
   gate.
