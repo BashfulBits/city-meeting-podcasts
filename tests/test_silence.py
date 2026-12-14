@@ -712,6 +712,19 @@ class TestProbeStreamSampleDuration:
         assert ep.materialize_error == "timeline-cache"
         mock_detect.assert_not_called()
 
+    def test_no_source_cache_defers_without_recording_failure(self):
+        planner = SilencePlanner()
+        ctx = _make_ctx()
+        ctx.source_cache = None
+        provider = MagicMock()
+        provider.resolve_media_url.return_value = "http://x.com/video.mp4"
+        ep = _make_episode(duration=3600)
+        with patch("citypods.silence.shutil.which", return_value="ffmpeg"):
+            assert planner.plan(provider, _make_city(), ep, ctx, None) is None
+        assert ep.timeline_defer_reason == "deferred_cache_unavailable"
+        assert ep.materialize_attempts == 0
+        assert ep.materialize_error is None
+
     def test_detect_silences_called_with_native_work_gate_threads(self):
         """The detect_silences call is pinned to CommandFfmpeg's configured thread count, the same
         budget AudioStage's encodes respect, so a planner pass can't oversubscribe the CPU."""

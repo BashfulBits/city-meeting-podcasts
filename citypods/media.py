@@ -240,9 +240,26 @@ class FfmpegMemoryLimitExceeded(OSError):
 class TruncatedAudioError(ProviderError):
     """Encoded audio is implausibly short vs. the feed-declared duration (a throttled/truncated
     source fetch, issue #39). A ``ProviderError`` so the encode loop's existing handler records the
-    failed attempt and backs the episode off (#120) instead of hosting the stub."""
+    failed attempt and backs the episode off (#120) instead of hosting the stub.
+
+    Carries the probed output length, the declared source length, and the output size so the
+    failure record can persist the evidence (issue #3037): a short fetch and a too-large
+    declared length both trip this guard, and only the numbers tell them apart."""
 
     code = "truncated"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        probed_seconds: float | None = None,
+        declared_seconds: float | None = None,
+        size_bytes: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.probed_seconds = probed_seconds
+        self.declared_seconds = declared_seconds
+        self.size_bytes = size_bytes
 
 
 class UnusableAudioError(ProviderError):
@@ -289,6 +306,8 @@ def record_materialize_failure(
     *,
     now: datetime | None = None,
     spec_hash: str | None = None,
+    probed_seconds: float | None = None,
+    declared_seconds: float | None = None,
 ) -> None:
     """Persist one direct materialization failure on an episode.
 
@@ -300,6 +319,8 @@ def record_materialize_failure(
     ep.materialize_last_attempt = (now or datetime.now(UTC)).isoformat()
     ep.materialize_error = code
     ep.materialize_error_spec_hash = spec_hash
+    ep.materialize_error_probed_seconds = probed_seconds
+    ep.materialize_error_declared_seconds = declared_seconds
 
 
 def _rate_limited_status(stderr: bytes | str | None) -> str | None:
@@ -408,7 +429,10 @@ def _guard_against_truncated_audio(
     if size_bytes is not None and size_bytes < _MIN_PLAUSIBLE_AUDIO_BYTES:
         raise TruncatedAudioError(
             f"encoded audio is {size_bytes}B (empty/near-empty) — source fetch likely "
-            f"throttled/truncated; backing off"
+            f"throttled/truncated; backing off",
+            probed_seconds=probed,
+            declared_seconds=episode_source_duration_seconds(ep),
+            size_bytes=size_bytes,
         )
     expected = episode_source_duration_seconds(ep)
     if not expected or expected <= 0 or probed is None:
@@ -416,7 +440,10 @@ def _guard_against_truncated_audio(
     if probed < _TRUNCATION_MIN_RATIO * expected:
         raise TruncatedAudioError(
             f"encoded audio {probed:.0f}s is under {_TRUNCATION_MIN_RATIO:.0%} of the declared "
-            f"{expected}s — source fetch likely throttled/truncated; backing off"
+            f"{expected}s — source fetch likely throttled/truncated; backing off",
+            probed_seconds=probed,
+            declared_seconds=expected,
+            size_bytes=size_bytes,
         )
 
 
@@ -3390,6 +3417,8 @@ def materialize_audio(
         ep.materialize_last_attempt = None
         ep.materialize_error = None
         ep.materialize_error_spec_hash = None
+        ep.materialize_error_probed_seconds = None
+        ep.materialize_error_declared_seconds = None
         _backfill_served_duration(ep)
 
     for ep in episodes:
@@ -3405,6 +3434,8 @@ def materialize_audio(
             ep.materialize_last_attempt = None
             ep.materialize_error = None
             ep.materialize_error_spec_hash = None
+            ep.materialize_error_probed_seconds = None
+            ep.materialize_error_declared_seconds = None
 
         spec = audio_spec_hash(
             ep,
@@ -3502,6 +3533,8 @@ def materialize_audio(
             ep.materialize_attempts = 0
             ep.materialize_last_attempt = None
             ep.materialize_error = None
+            ep.materialize_error_probed_seconds = None
+            ep.materialize_error_declared_seconds = None
             if cache is not None:
                 cache.complete(cache_key, _artifact(ep))
             stats.hosted += 1
@@ -3699,7 +3732,51 @@ def materialize_audio(
                 # Don't host audio that's empty or implausibly shorter than the meeting (#39): a
                 # throttled fetch yields a truncated stub that "encodes" fine (e.g. a 258-byte
                 # Swagit container). Raise → #120 backoff + retry (now with the per-host cap).
-                _guard_against_truncated_audio(ep, probed, size_bytes=size)
+                try:
+                    _guard_against_truncated_audio(ep, probed, size_bytes=size)
+                except TruncatedAudioError:
+                    # One in-run retry through the verified download path before recording a
+                    # failure (#3037): drop the cached copy and refetch with the declared
+                    # length, so a short-but-200 fetch falls back to the byte-verified Worker
+                    # download instead of parking the episode in backoff. Single-source only;
+                    # a second guard failure propagates and is recorded with its numbers.
+                    if (
+                        multi_source
+                        or source_cache is None
+                        or not ep.uid
+                        or (stop is not None and stop())
+                    ):
+                        raise
+                    _phase_log(
+                        "truncated-retry",
+                        "start",
+                        probed=probed if probed is not None else "unknown",
+                        declared=episode_source_duration_seconds(ep),
+                    )
+                    source_cache.release(ep.uid)
+                    local = source_cache.get_or_fetch(
+                        ep.uid,
+                        source_url,
+                        expected_duration=episode_source_duration_seconds(ep),
+                    )
+                    if local is None:
+                        raise
+                    by_id = _sources_by_id(ep, str(local))
+                    ffmpeg.extract_audio(
+                        render_timeline,
+                        by_id,
+                        dest,
+                        episode_served_chapters(ep) or None,
+                        sources=render_sources,
+                        **render_options,
+                    )
+                    probed = _probe_served_duration_secs(dest, ffmpeg_binary)
+                    try:
+                        size = dest.stat().st_size
+                    except OSError:
+                        size = 0
+                    _guard_against_truncated_audio(ep, probed, size_bytes=size)
+                    _phase_log("truncated-retry", "done", duration=probed)
                 upload_started = time.perf_counter()
                 _phase_log("upload", "start", bytes=size, key=key)
                 url = storage.put_file(key, dest, CONTENT_TYPE)
@@ -3723,6 +3800,8 @@ def materialize_audio(
             ep.materialize_last_attempt = None
             ep.materialize_error = None
             ep.materialize_error_spec_hash = None
+            ep.materialize_error_probed_seconds = None
+            ep.materialize_error_declared_seconds = None
             if audio_artifact_cache is not None and cache_key is not None:
                 audio_artifact_cache.complete(cache_key, _artifact(ep))
                 cache_completed = True
@@ -3772,6 +3851,8 @@ def materialize_audio(
                 else getattr(exc, "code", None) or "error",
                 now=now,
                 spec_hash=spec,
+                probed_seconds=getattr(exc, "probed_seconds", None),
+                declared_seconds=getattr(exc, "declared_seconds", None),
             )
             with stats_lock:
                 stats.errors.append(f"{ep.uid or ep.guid}: {exc}")

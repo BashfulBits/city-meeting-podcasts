@@ -544,13 +544,14 @@ def aggregate_view_cap_findings(
 def count_audio_failures(records: dict) -> tuple[int, int]:
     """Count records currently failing materialization, as ``(deferred, dead)`` (issue #120).
 
-    ``deferred`` = recoverable (MEDIA_DEFERRED; episode is in backoff and will re-attempt);
-    ``dead`` = no usable media exists (MEDIA_DEAD). Reads the persisted record store, so it
-    reflects every parked episode regardless of whether it's in this run's fetch window."""
+    ``deferred`` = recoverable and in backoff (``MEDIA_DEFERRED`` plus the transient fetch
+    codes ``truncated`` / ``rate_limited`` / ``timeout``, issue #3037); ``dead`` = no usable
+    media exists (``MEDIA_DEAD``). Reads the persisted record store, so it reflects every
+    parked episode regardless of whether it's in this run's fetch window."""
     deferred = dead = 0
     for rec in records.values():
         code = (rec.get("audio") or {}).get("error")
-        if code == MEDIA_DEFERRED:
+        if code == MEDIA_DEFERRED or code in TRANSIENT_AUDIO_CODES:
             deferred += 1
         elif code == MEDIA_DEAD:
             dead += 1
@@ -638,6 +639,12 @@ DEFERRED_AUDIO_ALERT_THRESHOLD = 5
 DEFERRED_AUDIO_STUCK_ATTEMPTS = 8
 
 
+# Transient fetch codes are recoverable like MEDIA_DEFERRED: the episode sits in backoff and
+# retries. Counting them here keeps a stuck truncated backlog visible to feed health instead
+# of invisible (issue #3037). Must stay in sync with records.TRANSIENT_MATERIALIZE_CODES.
+TRANSIENT_AUDIO_CODES = frozenset({"truncated", "rate_limited", "timeout"})
+
+
 def count_stuck_deferred(records: dict, *, attempts: int = DEFERRED_AUDIO_STUCK_ATTEMPTS) -> int:
     """Deferred records whose retry count reached *attempts* without recovering (#2781).
 
@@ -648,7 +655,7 @@ def count_stuck_deferred(records: dict, *, attempts: int = DEFERRED_AUDIO_STUCK_
     return sum(
         1
         for rec in records.values()
-        if (rec.get("audio") or {}).get("error") == MEDIA_DEFERRED
+        if (rec.get("audio") or {}).get("error") in TRANSIENT_AUDIO_CODES | {MEDIA_DEFERRED}
         and int((rec.get("audio") or {}).get("attempts") or 0) >= attempts
     )
 
@@ -674,7 +681,7 @@ def check_deferred_audio_aggregate(
         return None
     msg = (
         f"{deferred_total} episode(s) across all feeds are in materialization backoff "
-        f"(MEDIA_DEFERRED; will retry automatically)."
+        f"(MEDIA_DEFERRED plus transient truncated/rate_limited/timeout; will retry)."
     )
     if examples:
         top = sorted(examples, key=lambda kv: kv[1], reverse=True)[:3]
@@ -1293,6 +1300,17 @@ def check_enclosures(
         except Exception as exc:  # noqa: BLE001 - network errors are themselves a finding
             is_dead = True
             exc_msg = str(exc)
+            status = 0
+        # One immediate re-probe for failures that look transient (network error, 429, 5xx): a
+        # blip on the first HEAD must not reach re-resolve or an issue. 4xx other than 429 is a
+        # real "gone/forbidden" answer and is not retried.
+        if is_dead and (status == 0 or status == 429 or status >= 500):
+            try:
+                status = head(url)
+                is_dead = status >= 400
+                exc_msg = None
+            except Exception as exc:  # noqa: BLE001
+                exc_msg = str(exc)
 
         if is_dead:
             if resolve is not None:

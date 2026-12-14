@@ -4491,7 +4491,16 @@ class TimelineStage:
             ):
                 with lock:
                     reason = f"{ep.materialize_error}-backoff"
-                    stats.defer(reason, sample=f"{ep.uid or ep.guid}:{reason}")
+                    detail = ""
+                    if (
+                        ep.materialize_error_probed_seconds is not None
+                        or ep.materialize_error_declared_seconds is not None
+                    ):
+                        detail = (
+                            f":probed={ep.materialize_error_probed_seconds}"
+                            f":declared={ep.materialize_error_declared_seconds}"
+                        )
+                    stats.defer(reason, sample=f"{ep.uid or ep.guid}:{reason}{detail}")
                 return
 
             # Planning may be an expensive, restartable ffmpeg pass, so gate it on the shared

@@ -421,6 +421,26 @@ def test_count_audio_failures_splits_by_category():
     assert count_audio_failures(records) == (1, 2)
 
 
+def test_count_audio_failures_counts_transient_fetch_codes_as_deferred():
+    """Issue #3037: truncated/rate_limited/timeout episodes are recoverable backoff, so feed
+    health must count them with the deferred backlog instead of missing them."""
+    records = {
+        "a": _rec("truncated"),
+        "b": _rec("rate_limited"),
+        "c": _rec("timeout"),
+        "d": _rec("deferred"),
+        "e": _rec("dead"),
+    }
+    assert count_audio_failures(records) == (4, 1)
+
+
+def test_transient_codes_stay_in_sync_with_records_backoff_codes():
+    from citypods.audit import TRANSIENT_AUDIO_CODES
+    from citypods.records import TRANSIENT_MATERIALIZE_CODES
+
+    assert TRANSIENT_AUDIO_CODES == TRANSIENT_MATERIALIZE_CODES
+
+
 def test_dead_audio_aggregate_fires_above_threshold():
     f = check_dead_audio_aggregate(deferred_total=4, dead_total=12, threshold=10)
     assert f is not None
@@ -475,6 +495,18 @@ def test_count_stuck_deferred_counts_only_retry_exhausted_deferrals():
         "ok": {},
     }
     assert count_stuck_deferred(records) == 1
+
+
+def test_count_stuck_deferred_counts_stuck_transient_fetches():
+    """Issue #3037: a truncated episode that keeps failing is stuck, not ordinary backoff."""
+    from citypods.audit import count_stuck_deferred
+
+    records = {
+        "stuck-truncated": {"audio": {"error": "truncated", "attempts": 9}},
+        "retrying-timeout": {"audio": {"error": "timeout", "attempts": 2}},
+        "stuck-rate-limited": {"audio": {"error": "rate_limited", "attempts": 12}},
+    }
+    assert count_stuck_deferred(records) == 2
 
 
 def _agenda_quality_record(reason, attempts, *, terminal=False, uid="u"):
@@ -551,6 +583,28 @@ def test_check_enclosures_uses_injected_head():
     eps = [_ep(1, "g1", url="https://x/a.mp4"), _ep(8, "g2", url="https://x/b.mp4")]
     findings = check_enclosures("s", eps, lambda u: statuses[u])
     assert [f.message for f in findings] == ["g2: HTTP 403"]
+
+
+def test_check_enclosures_retries_transient_failure_once():
+    calls = {"n": 0}
+
+    def head(url):
+        calls["n"] += 1
+        return 503 if calls["n"] == 1 else 200
+
+    assert check_enclosures("s", [_ep(1, "g1", url="https://x/a.mp4")], head) == []
+    assert calls["n"] == 2
+
+
+def test_check_enclosures_does_not_retry_permanent_4xx():
+    calls = {"n": 0}
+
+    def head(url):
+        calls["n"] += 1
+        return 404
+
+    assert check_enclosures("s", [_ep(1, "g1", url="https://x/a.mp4")], head)
+    assert calls["n"] == 1
 
 
 def test_check_enclosures_suppresses_when_resolve_heals():

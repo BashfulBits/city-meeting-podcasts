@@ -69,6 +69,15 @@ jobs:
       - name: Install
         run: pip install -e ".[storage]" -c constraints/prod.txt
 
+      # Confirm-before-open (citypods/audit_confirm.py): remembers which transient-prone findings
+      # were already bad on an earlier run. A miss just delays an issue by one run.
+      - name: Restore pending-findings state
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: audit-pending.json
+          key: audit-pending-${{ github.run_id }}
+          restore-keys: audit-pending-
+
       - name: Run audit
         env:
           GRANICUS_PROXY_BASE_URL: ${{ secrets.GRANICUS_PROXY_BASE_URL }}
@@ -106,6 +115,7 @@ jobs:
         run: |
           args=(
             --meetings-urls
+            --pending-file audit-pending.json
             --timeline-finding-min-delta "${TIMELINE_FINDING_MIN_DELTA:-1.0}"
           )
           timeline_diagnostics_requested=false
