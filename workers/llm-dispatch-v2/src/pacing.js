@@ -37,6 +37,7 @@
 
 import {
   effectivePromptCap,
+  effectiveTokenPromptCap,
   inputSizeRefusal,
   minuteQuotaInputLimit,
   outputReserveFor,
@@ -316,9 +317,12 @@ export function effectiveBufferSeconds(route, now) {
  * `inputRatio` / `outputForecast` come from calibration.js's calibrationFor (a DB read the caller
  * does); omitted, they fall back to the route's static prior and the full max_tokens.
  */
-export function reservationFor(job, { estimateFloor = 0, inputRatio, outputForecast = null, route } = {}) {
+export function reservationFor(job, { estimateFloor = 0, inputRatio, outputForecast = null,
+                                     route, countedTokens = null } = {}) {
   const ratio = Number.isFinite(inputRatio) ? inputRatio : routeInputTokenRatio(route);
-  const input = scaledInputTokens(job.input_token_estimate, ratio);
+  // Review/69: a counted job's input part IS its count (provider tokens).
+  const input = Number.isFinite(countedTokens) && countedTokens > 0
+    ? countedTokens : scaledInputTokens(job.input_token_estimate, ratio);
   return Math.max(
     input + (route?.provider === "gemini" ? 0 : outputReserveFor(job, outputForecast)),
     estimateFloor
@@ -361,14 +365,19 @@ export function earliestSafeStart(route, job, earliestCandidateTime, now, option
   // however long, once admitted.
   // Compared in the provider's units: the ceiling was measured against real provider token
   // counts, while the job carries a tokenizer-agnostic chars/4 estimate (see calibration.js).
-  const inputEstimate = scaledInputTokens(job?.input_token_estimate, inputRatio);
+  const countedTokens = options?.tokenCountAdmission
+    && Number.isFinite(options?.countedTokens) && options.countedTokens > 0
+    ? options.countedTokens : null;
+  const inputEstimate = countedTokens != null
+    ? countedTokens : scaledInputTokens(job?.input_token_estimate, inputRatio);
   // The size gates (configured ceiling, learned bounds, the per-minute input quota) use the lower
   // ADMISSION ratio; the reservation, the rolling input window and TPM accounting keep the
   // conservative one (review/55 piece 2). Never above the conservative estimate.
   const admitRatio = Number.isFinite(options?.admitRatio)
     ? Math.min(options.admitRatio, inputRatio)
     : inputRatio;
-  const admitEstimate = scaledInputTokens(job?.input_token_estimate, admitRatio);
+  const admitEstimate = countedTokens != null
+    ? countedTokens : scaledInputTokens(job?.input_token_estimate, admitRatio);
   const tolerant = Boolean(options?.ceilingTolerance);
   // Observed provider behavior (review/55 piece 3). At or above the smallest size this route has
   // refused, skip it -- except in the claim's drain pass (`ceilingTolerance`, only when nothing
@@ -376,9 +385,10 @@ export function earliestSafeStart(route, job, earliestCandidateTime, now, option
   // TTL. At or below the largest size it has accepted, a conservative configured ceiling is not
   // allowed to reject the job.
   if (!options.contextProbe) {
-    const refusal = inputSizeRefusal(route, job?.input_token_estimate, {
-      inputRatio,
-      admitRatio: options?.admitRatio,
+    const refusal = inputSizeRefusal(route,
+      countedTokens != null ? countedTokens : job?.input_token_estimate, {
+      inputRatio: countedTokens != null ? 1 : inputRatio,
+      admitRatio: countedTokens != null ? 1 : options?.admitRatio,
       now,
       tolerant,
       reasoningLevel: options?.reasoningLevel ?? null,
@@ -386,10 +396,14 @@ export function earliestSafeStart(route, job, earliestCandidateTime, now, option
     if (refusal) return refuse(refusal);
   }
 
-  const promptCap = effectivePromptCap(route, now);
-  if (!options.contextProbe && promptCap > 0 &&
-      Number(job?.input_token_estimate) > promptCap) {
-    return refuse("over_prompt_cap");
+  if (!options.contextProbe && countedTokens != null) {
+    const tokenCap = effectiveTokenPromptCap(route, now);
+    if (tokenCap > 0 && countedTokens > tokenCap) return refuse("over_prompt_cap");
+  } else if (!options.contextProbe) {
+    const promptCap = effectivePromptCap(route, now);
+    if (promptCap > 0 && Number(job?.input_token_estimate) > promptCap) {
+      return refuse("over_prompt_cap");
+    }
   }
   const tpd = Number(route?.tpd);
   if (tpd > 0 && reservation > tpd) return refuse("reservation_over_daily_tokens");

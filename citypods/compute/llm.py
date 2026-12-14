@@ -2593,6 +2593,9 @@ class LiteLLMBackend(Backend):
             )
             if counted:
                 policy_json_payload["input_tokens_by_model"] = counted
+                # Review/69: marks the counts as tokenizer-v1 (provider tokens) so the
+                # Worker can tell a counted job from a legacy one during rollout.
+                policy_json_payload["input_token_count_source"] = "tokenizer-v1"
 
             prepared_jobs.append(
                 {

@@ -11,7 +11,10 @@
  * build-time dependency on v1's directory continuing to exist past its Phase 3 retirement.
  */
 
-import { effectivePromptCap, inputSizeRefusal, routeInputTokenRatio, scaledInputTokens } from "./calibration.js";
+import {
+  effectivePromptCap, effectiveTokenPromptCap, inputSizeRefusal,
+  routeInputTokenRatio, scaledInputTokens,
+} from "./calibration.js";
 
 /** Follow model_aliases until a non-aliased (canonical) model name is reached. */
 export function canonicalModelName(model, dispatchLimits) {
@@ -93,21 +96,28 @@ export function routeFitsContext(route, inputTokens, outputTokens, sizing = null
     ? Math.min(sizing.admitRatio, inputRatio)
     : inputRatio;
   const rawEstimate = inputTokens;
-  inputTokens = scaledInputTokens(inputTokens, admit);
+  // Review/69: with the gate on and a counted size, the count IS the input size
+  // in provider tokens. No ratio is formed; the raw prompt cap does not apply.
+  const counted = sizing?.tokenCountAdmission && Number.isFinite(sizing?.countedTokens)
+    && sizing.countedTokens > 0 ? sizing.countedTokens : null;
+  inputTokens = counted != null ? counted : scaledInputTokens(inputTokens, admit);
   const contextLimit = route.input_context_limit || 32768;
   const outputLimit = route.output_context_limit || 1024;
   const effectiveRoute = sizing?.route || route;
-  const promptCap = effectivePromptCap(effectiveRoute, sizing?.now);
-  if (!sizing?.skipSizeGate && promptCap > 0 && rawEstimate > promptCap) {
-    return false;
+  if (!sizing?.skipSizeGate && counted != null) {
+    const tokenCap = effectiveTokenPromptCap(effectiveRoute, sizing?.now);
+    if (tokenCap > 0 && counted > tokenCap) return false;
+  } else if (!sizing?.skipSizeGate) {
+    const promptCap = effectivePromptCap(effectiveRoute, sizing?.now);
+    if (promptCap > 0 && rawEstimate > promptCap) return false;
   }
   // Tolerant here: this coarse filter only decides which routes a claim may consider. Whether
   // a near miss is actually tried is the claim's drain-pass decision (earliestSafeStart).
   if (
     !sizing?.skipSizeGate &&
-    inputSizeRefusal(sizing?.route || route, rawEstimate, {
-      inputRatio,
-      admitRatio: sizing?.admitRatio,
+    inputSizeRefusal(sizing?.route || route, counted != null ? counted : rawEstimate, {
+      inputRatio: counted != null ? 1 : inputRatio,
+      admitRatio: counted != null ? 1 : sizing?.admitRatio,
       now: sizing?.now,
       tolerant: true,
       reasoningLevel: sizing?.reasoningLevel ?? null,
@@ -137,7 +147,7 @@ export function jobPolicy(job) {
  * null when it sent none. With it the size gates and token accounting use the count itself
  * instead of the learned ratio. Producer data, so an implausible ratio is ignored.
  */
-export function countedInputRatio(job, route, dispatchLimits) {
+function countedPair(job, route, dispatchLimits) {
   const counts = jobPolicy(job).input_tokens_by_model;
   if (!counts || typeof counts !== "object") return null;
   // The physical route's primary model names the tokenizer, whichever pool the job came through.
@@ -147,7 +157,21 @@ export function countedInputRatio(job, route, dispatchLimits) {
   const estimate = Number(job?.input_token_estimate);
   if (!(count > 0 && estimate > 0)) return null;
   const ratio = count / estimate;
-  return ratio >= 0.25 && ratio <= 8 ? ratio : null;
+  return ratio >= 0.25 && ratio <= 8 ? { count, estimate } : null;
+}
+
+export function countedInputRatio(job, route, dispatchLimits) {
+  const pair = countedPair(job, route, dispatchLimits);
+  return pair == null ? null : pair.count / pair.estimate;
+}
+
+/**
+ * The producer's real token count for this job on this route's model, in provider tokens,
+ * or null when it sent none (review/69). Same plausibility guard as the ratio form.
+ */
+export function countedInputTokens(job, route, dispatchLimits) {
+  const pair = countedPair(job, route, dispatchLimits);
+  return pair == null ? null : pair.count;
 }
 
 /** `policy_json` without the producer's token counts, for a job whose payload has changed. */
