@@ -739,6 +739,11 @@ _AGENDA_FEED_MIN_AFFECTED = 3
 _AGENDA_FEED_MIN_ASSESSED = 5
 _AGENDA_FEED_RATIO = 0.20
 _AGENDA_AUDIT_RECENT_DAYS = 90
+# A rejected agenda for a meeting older than this is archive history, not actionable work: the
+# chapters/agenda text feed new episodes, and a 2009 agenda that is a viewer shell cannot be fixed
+# by tuning today's extractor (GH#2989). The record keeps its diagnostic; it is counted as
+# assessed and mentioned in the finding note instead of holding the issue open.
+_AGENDA_AUDIT_MEETING_MAX_AGE_DAYS = 730
 
 
 def _active_encode_runs(run_history: list[dict], *, limit: int = _STALL_LOOK_BACK) -> int:
@@ -834,6 +839,7 @@ def check_agenda_quality(
     inclusions: Iterable[BodyInclusion] = (),
     ambiguity_attempts: int = _AGENDA_AMBIGUITY_ATTEMPTS,
     recent_days: int = _AGENDA_AUDIT_RECENT_DAYS,
+    meeting_max_age_days: int = _AGENDA_AUDIT_MEETING_MAX_AGE_DAYS,
     now: datetime | None = None,
 ) -> Finding | None:
     """Warn when agenda quality rejection persists for an episode or across a feed.
@@ -847,8 +853,10 @@ def check_agenda_quality(
     inclusions = tuple(inclusions)
     cutoff = now.timestamp() - recent_days * 86400
     affected: list[tuple[str, dict, dict]] = []
+    meeting_cutoff = now.timestamp() - meeting_max_age_days * 86400
     assessed = 0
     terminal = 0
+    archival = 0
     for uid, record in records.items():
         if (body or inclusions) and not record_matches_body(record, body, inclusions):
             continue
@@ -869,6 +877,11 @@ def check_agenda_quality(
             # only keeps this issue open without a human decision (#2779). The record keeps the
             # diagnostic; it is counted as assessed, not as work pending a fix.
             terminal += 1
+            assessed += 1
+            continue
+        published = _published_timestamp(record)
+        if float("-inf") < published < meeting_cutoff and assessment.get("status") == "rejected":
+            archival += 1
             assessed += 1
             continue
         last_seen = assessment.get("last_seen")
@@ -925,6 +938,11 @@ def check_agenda_quality(
         if terminal
         else ""
     )
+    if archival:
+        terminal_note += (
+            f" Excluded: {archival} rejected agenda(s) for meetings older than "
+            f"{meeting_max_age_days}d (archive history, not actionable)."
+        )
     return Finding(
         slug,
         "agenda-quality",

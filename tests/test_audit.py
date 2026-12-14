@@ -1578,3 +1578,27 @@ def test_roster_quality_counts_an_absentee_only_roster_as_empty_not_disjoint():
     assert finding is not None
     assert finding.message.startswith("0 roster(s)")
     assert "4 of" in finding.message
+
+
+def test_check_agenda_quality_skips_archival_meetings_but_keeps_recent_ones():
+    now = datetime(2026, 12, 13, tzinfo=UTC)
+
+    def rec(published):
+        return {
+            "body": "City Council",
+            "published": published,
+            "agenda_text": {
+                "quality": {
+                    "status": "rejected",
+                    "reason": "placeholder-or-low-quality-html",
+                    "assessment_attempts": 4,
+                }
+            },
+        }
+
+    old_only = {"a": rec("2012-04-09T00:00:00+00:00"), "b": rec("2009-05-26T00:00:00+00:00")}
+    assert check_agenda_quality("c", old_only, body="City Council", now=now) is None
+    mixed = {**old_only, "c": rec("2026-11-12T00:00:00+00:00")}
+    finding = check_agenda_quality("c", mixed, body="City Council", now=now)
+    assert finding is not None and "1 of 3" in finding.message
+    assert "2 rejected agenda(s) for meetings older than 730d" in finding.message
