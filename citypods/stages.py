@@ -1471,6 +1471,25 @@ class MomentsStage(LLMProducerStage):
                         work.defer("policy_held")
                         stats.defer("over-input-cap", sample=ep.uid or ep.guid)
                         continue
+            # review/68 split path (default off): a packet that does not fit unsplit is
+            # cut at chapter boundaries and merged in code, plus the two merge calls.
+            # Unsplit recipes and hashes are untouched; this branch only runs when
+            # CITYPODS_MOMENTS_SPLIT is on and the packet fails the counted fit test.
+            if self._moments_split_path(
+                ep=ep,
+                work=work,
+                stats=stats,
+                ctx=ctx,
+                family=family,
+                chapters=chapter_rows,
+                segments=segments,
+                words=words,
+                agenda_key=agenda_key,
+                agenda_text=agenda_text,
+                messages=messages,
+                input_tokens=input_tokens,
+            ):
+                continue
             inputs: dict[str, Any] = {
                 "messages": messages,
                 "structured_output": MOMENTS_CONTRACT,
@@ -1596,6 +1615,507 @@ class MomentsStage(LLMProducerStage):
             work.consumed()
             stats.ran += 1
         return stats
+
+    # --- review/68 moments split (default off) -------------------------------
+    # Mirrors the locator split wiring: the split path only runs when the flag is on
+    # and the unsplit packet fails the counted fit test. Each part is an ordinary
+    # r6-moments job; the merge is code for the deterministic fields and two model
+    # calls for the judgement fields (final summary, global quote ranking).
+
+    def _moments_split_path(
+        self,
+        *,
+        ep,
+        work,
+        stats,
+        ctx,
+        family,
+        chapters,
+        segments,
+        words,
+        agenda_key,
+        agenda_text,
+        messages,
+        input_tokens,
+    ) -> bool:
+        """Run the split path for one oversize episode. True = handled (skip unsplit)."""
+        from citypods.compute.llm_policy import estimate_tokens
+        from citypods.moments import (
+            MOMENTS_OUTPUT_TOKEN_BUDGET,
+            _moment_model_static_cap,
+            moment_main_models,
+            moment_packet_counted_fits,
+        )
+        from citypods.moments_split import (
+            DEFAULT_OVERLAP_S,
+            moments_split_enabled,
+            part_budget_tokens,
+            plan_moment_windows,
+        )
+
+        if not moments_split_enabled():
+            return False
+        mains = moment_main_models()
+        budget = part_budget_tokens(mains)
+        if budget is None:
+            return False
+        # Fit test (section 6): unsplit only if the packet fits a main route by count.
+        # A counted fit falls through to the ordinary unsplit path untouched.
+        if moment_packet_counted_fits(messages, mains):
+            return False
+        caps = [
+            cap
+            for model in mains
+            if (cap := _moment_model_static_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET)) is not None
+        ]
+        if not caps or input_tokens <= max(caps):
+            return False
+        overhead = estimate_tokens(messages[:1]) + estimate_tokens(
+            [{"content": agenda_text}]
+        )
+        try:
+            windows = plan_moment_windows(
+                chapters,
+                segments,
+                budget=budget,
+                overhead_tokens=overhead,
+                overlap_s=DEFAULT_OVERLAP_S,
+            )
+        except ValueError as exc:
+            record_oversize(
+                lane="r6-moments",
+                reason="over_input_cap",
+                uid=ep.uid or ep.guid,
+                input_tokens=input_tokens,
+                limit=max(caps),
+                output_budget=MOMENTS_OUTPUT_TOKEN_BUDGET,
+                static_fit=False,
+                detail=str(exc),
+            )
+            work.defer("policy_held")
+            stats.defer("over-input-cap", sample=ep.uid or ep.guid)
+            return True
+        if len(windows) < 2:
+            return False
+        return self._moments_split_run(
+            ep=ep,
+            work=work,
+            stats=stats,
+            ctx=ctx,
+            family=family,
+            chapters=chapters,
+            segments=segments,
+            words=words,
+            agenda_key=agenda_key,
+            agenda_text=agenda_text,
+            windows=windows,
+            budget=budget,
+        )
+
+    def _moments_split_run(
+        self,
+        *,
+        ep,
+        work,
+        stats,
+        ctx,
+        family,
+        chapters,
+        segments,
+        words,
+        agenda_key,
+        agenda_text,
+        windows,
+        budget,
+    ) -> bool:
+        from citypods.compute.base import InferenceJob, JobHandle, JobResult
+        from citypods.compute.llm_policy import LLMRequestPolicy, estimate_tokens
+        from citypods.moments import (
+            MOMENTS_CONTRACT,
+            MOMENTS_OUTPUT_TOKEN_BUDGET,
+            MOMENTS_PROMPT_VERSION,
+            candidate_matrix_key,
+            moment_recipe_models,
+            normalize_decision_candidate,
+            normalize_quote_candidate,
+            response_payload,
+            select_moment_models,
+        )
+        from citypods.moments_split import (
+            MOMENTS_SPLIT_VERSION,
+            RANKING_CONTRACT,
+            RANKING_MERGE_OUTPUT_BUDGET,
+            RANKING_PROMPT_VERSION,
+            SUMMARY_MERGE_CONTRACT,
+            SUMMARY_MERGE_OUTPUT_BUDGET,
+            SUMMARY_MERGE_PROMPT_VERSION,
+            PartAnswer,
+            apply_ranking,
+            build_ranking_messages,
+            build_split_part_messages,
+            build_summary_merge_messages,
+            chapter_segment_bounds,
+            dedupe_pull_quotes,
+            ensure_merge_contracts,
+            merge_decisions,
+            merge_recipe_hash,
+            merge_summary_points,
+            resplit_window,
+            split_part_recipe_hash,
+        )
+
+        ensure_merge_contracts()
+        uid = ep.uid or ep.guid
+        answers: list[PartAnswer] = []
+        part_hashes: list[str] = []
+        pending = list(windows)
+        while pending:
+            window = pending.pop(0)
+            part_segments = segments[window.seg_first : window.seg_last]
+            transcript_text = " ".join(str(row.get("text") or "") for row in part_segments)
+            part_messages = build_split_part_messages(
+                window,
+                chapter_rows=chapters,
+                transcript_text=transcript_text,
+                agenda_text=agenda_text,
+            )
+            input_tokens = estimate_tokens(part_messages)
+            allowed_models, backup_models = select_moment_models(input_tokens)
+            base_payload = {
+                "pipeline": "2",
+                "prompt": MOMENTS_PROMPT_VERSION,
+                "transcript": ep.transcript_key,
+                "words": ep.transcript_words_key,
+                "chapters": [dict(row) for row in chapters[window.first : window.last]],
+                "agenda": agenda_key,
+                "models": moment_recipe_models(input_tokens),
+                "meeting_family": family,
+                "evaluation_policy": "candidate-generation-v1",
+            }
+            part_recipe = split_part_recipe_hash(
+                base_payload=base_payload,
+                window=window,
+                part_budget_tokens=budget,
+            )
+            part_hashes.append(part_recipe)
+            if ep.moments_llm_recipe_hash == part_recipe and answers:
+                continue
+            admission = _admit_r6_dispatch(ctx, stats, part_recipe, uid)
+            if admission in {"pending", "cap", "exhausted"}:
+                work.defer("queued" if admission == "pending" else "policy_held")
+                return True
+            inputs: dict[str, Any] = {
+                "messages": part_messages,
+                "structured_output": MOMENTS_CONTRACT,
+                "max_tokens": MOMENTS_OUTPUT_TOKEN_BUDGET,
+                "max_tokens_mode": "route_max",
+                "llm_policy": LLMRequestPolicy(
+                    allowed_models=allowed_models,
+                    backup_models=backup_models,
+                    backup_after_attempts=2,
+                    allow_paid=False,
+                    purpose="r6-moments",
+                    queue_only=True,
+                    timeout_class="long",
+                ),
+            }
+            try:
+                outcome = work.backend(ctx.moment_backend).run_inference(
+                    InferenceJob(
+                        task="moment-extraction",
+                        inputs=inputs,
+                        recipe_hash=part_recipe,
+                    )
+                )
+                if isinstance(outcome, JobHandle):
+                    stats.defer("llm-pending", sample=uid)
+                    return True
+                if not isinstance(outcome, JobResult):
+                    raise ValueError("moment backend returned an invalid result")
+                if not isinstance(outcome.output, dict):
+                    raise ValueError("moment result is not an object")
+                payload = response_payload(outcome.output)
+                model = str(outcome.model or allowed_models[0])
+            except Exception as exc:  # noqa: BLE001 - one bad part cannot stop a feed.
+                # Section 9: a part refused as unadmissible is halved, down to the floor.
+                from citypods.compute.llm_deferred import structurally_unadmissible
+
+                refused = False
+                try:
+                    refused = bool(ctx.storage) and structurally_unadmissible(
+                        ctx.storage, part_recipe
+                    )
+                except Exception:  # noqa: BLE001 - unreadable marker keeps original error
+                    refused = False
+                halves = resplit_window(window, segments) if refused else None
+                if halves is not None:
+                    pending[:0] = list(halves)
+                    stats.quality("moments-split-resplit")
+                    continue
+                work.defer("errored")
+                stats.errors.append(f"{uid}: moment extraction deferred ({exc})")
+                stats.defer("llm-error", sample=uid)
+                return True
+            required = {
+                str(row.get("chapter_id")) for row in chapters[window.first : window.last]
+            }
+            summary_by_chapter = {
+                str(row.get("chapter_id")): row
+                for row in payload.get("summary_points", [])
+                if isinstance(row, dict)
+            }
+            owned_ids = {str(row.get("chapter_id")) for row in chapters}
+            if required and not required <= set(summary_by_chapter):
+                ep.moments_llm_call_attempts.append(
+                    {
+                        "purpose": "r6-moments",
+                        "status": "rejected",
+                        "reason": "summary-chapter-coverage",
+                        "provider_model": model,
+                        "recipe_hash": part_recipe,
+                        "split": MOMENTS_SPLIT_VERSION,
+                    }
+                )
+                work.defer("errored")
+                stats.quality("summary-chapter-coverage")
+                return True
+            points = tuple(
+                {
+                    "chapter_id": row["chapter_id"],
+                    "text": row["text"],
+                    "confidence": row.get("confidence", 0.0),
+                }
+                for row in summary_by_chapter.values()
+                if row.get("chapter_id") in owned_ids
+            )
+            quotes: list[dict[str, Any]] = []
+            for raw_candidate in payload.get("pull_quotes", []):
+                if not isinstance(raw_candidate, dict):
+                    continue
+                candidate = normalize_quote_candidate(
+                    raw_candidate,
+                    episode_uid=uid,
+                    provider_model=model,
+                    recipe=part_recipe,
+                    meeting_family=family,
+                    transcript_segments=segments,
+                    transcript_words=words,
+                )
+                if candidate:
+                    quotes.append(candidate)
+            decisions = tuple(
+                normalized
+                for row in payload.get("decisions", [])
+                if isinstance(row, dict)
+                if (
+                    normalized := normalize_decision_candidate(
+                        row,
+                        provider_model=model,
+                        transcript_segments=segments,
+                        transcript_words=words,
+                    )
+                )
+                is not None
+            )
+            answers.append(
+                PartAnswer(
+                    window=window,
+                    payload=payload,
+                    summary_points=points,
+                    pull_quotes=tuple(quotes),
+                    decisions=decisions,
+                    recipe_hash=part_recipe,
+                    model=model,
+                )
+            )
+        if len(answers) != len(windows):
+            work.defer("errored")
+            stats.defer("llm-error", sample=uid)
+            return True
+        chapter_order = [str(row.get("chapter_id")) for row in chapters]
+        summary_points = merge_summary_points(
+            answers,
+            chapter_order=chapter_order,
+            chapter_segment_bounds=chapter_segment_bounds(chapters, segments),
+        )
+        if {row["chapter_id"] for row in summary_points} != set(chapter_order):
+            merged_recipe = merge_recipe_hash(
+                part_hashes=part_hashes,
+                kind="merged",
+                prompt_version=MOMENTS_PROMPT_VERSION,
+            )
+            ep.moments_llm_recipe_hash = merged_recipe
+            ep.moments_llm_call_attempts.append(
+                {
+                    "purpose": "r6-moments",
+                    "status": "rejected",
+                    "reason": "summary-chapter-coverage",
+                    "recipe_hash": merged_recipe,
+                    "split": MOMENTS_SPLIT_VERSION,
+                }
+            )
+            work.defer("errored")
+            stats.quality("summary-chapter-coverage")
+            return True
+        deduped = dedupe_pull_quotes(
+            [quote for answer in answers for quote in answer.pull_quotes], segments
+        )
+        decisions = merge_decisions(answers, segments)
+        # Merge call 1: final episode summary over the per-part summaries.
+        summary_model, summary_text = self._moments_merge_call(
+            work=work,
+            ctx=ctx,
+            stats=stats,
+            uid=uid,
+            recipe=merge_recipe_hash(
+                part_hashes=part_hashes,
+                kind="summary-merge",
+                prompt_version=SUMMARY_MERGE_PROMPT_VERSION,
+            ),
+            messages=build_summary_merge_messages(
+                part_summaries=summary_points, agenda_text=agenda_text
+            ),
+            contract=SUMMARY_MERGE_CONTRACT,
+            output_budget=SUMMARY_MERGE_OUTPUT_BUDGET,
+        )
+        if summary_text is None:
+            return True
+        # Merge call 2: global ranking over all deduplicated candidates.
+        ranking_model, ranked_ids = self._moments_merge_call(
+            work=work,
+            ctx=ctx,
+            stats=stats,
+            uid=uid,
+            recipe=merge_recipe_hash(
+                part_hashes=part_hashes,
+                kind="quote-ranking",
+                prompt_version=RANKING_PROMPT_VERSION,
+            ),
+            messages=build_ranking_messages(deduped),
+            contract=RANKING_CONTRACT,
+            output_budget=RANKING_MERGE_OUTPUT_BUDGET,
+            field="ranked_quote_ids",
+        )
+        if ranked_ids is None:
+            return True
+        try:
+            final_quotes = apply_ranking(ranked_ids, deduped)
+        except ValueError as exc:
+            work.defer("errored")
+            stats.errors.append(f"{uid}: moment ranking merge deferred ({exc})")
+            stats.defer("llm-error", sample=uid)
+            stats.quality("moments-split-ranking-invalid")
+            return True
+        merged_recipe = merge_recipe_hash(
+            part_hashes=part_hashes,
+            kind="merged",
+            prompt_version=MOMENTS_PROMPT_VERSION,
+        )
+        ep.moment_summary_candidates = [
+            {
+                **row,
+                "source_kind": "llm",
+                "provider_model": summary_model,
+                "prompt_version": MOMENTS_PROMPT_VERSION,
+            }
+            for row in summary_points
+        ]
+        ep.moment_pullquote_candidates = final_quotes
+        ep.moment_decision_candidates = decisions
+        ep.moments_llm_recipe_hash = merged_recipe
+        ep.moments_llm_call_attempts.append(
+            {
+                "purpose": "r6-moments",
+                "status": "completed",
+                "provider_model": summary_model,
+                "recipe_hash": merged_recipe,
+                "split": MOMENTS_SPLIT_VERSION,
+                "part_recipes": part_hashes,
+                "summary_recipe": merge_recipe_hash(
+                    part_hashes=part_hashes,
+                    kind="summary-merge",
+                    prompt_version=SUMMARY_MERGE_PROMPT_VERSION,
+                ),
+                "ranking_recipe": merge_recipe_hash(
+                    part_hashes=part_hashes,
+                    kind="quote-ranking",
+                    prompt_version=RANKING_PROMPT_VERSION,
+                ),
+                "episode_summary": summary_text,
+                "candidate_count": len(final_quotes),
+                "calibration_cells": [candidate_matrix_key(row) for row in final_quotes],
+            }
+        )
+        work.consumed()
+        stats.ran += 1
+        return True
+
+    def _moments_merge_call(
+        self,
+        *,
+        work,
+        ctx,
+        stats,
+        uid,
+        recipe,
+        messages,
+        contract,
+        output_budget,
+        field="summary_text",
+    ):
+        """Submit one merge call. Returns (model, value) or (None, None) on failure."""
+        from citypods.compute.base import InferenceJob, JobHandle, JobResult
+        from citypods.compute.llm_policy import LLMRequestPolicy, estimate_tokens
+        from citypods.moments import select_moment_models
+        from citypods.moments_split import merge_call_payload
+
+        input_tokens = estimate_tokens(messages)
+        allowed_models, backup_models = select_moment_models(input_tokens)
+        admission = _admit_r6_dispatch(ctx, stats, recipe, uid)
+        if admission in {"pending", "cap", "exhausted"}:
+            work.defer("queued" if admission == "pending" else "policy_held")
+            return None, None
+        inputs: dict[str, Any] = {
+            "messages": messages,
+            "structured_output": contract,
+            "max_tokens": output_budget,
+            "max_tokens_mode": "route_max",
+            "llm_policy": LLMRequestPolicy(
+                allowed_models=allowed_models,
+                backup_models=backup_models,
+                backup_after_attempts=2,
+                allow_paid=False,
+                purpose="r6-moments",
+                queue_only=True,
+                timeout_class="long",
+            ),
+        }
+        try:
+            outcome = work.backend(ctx.moment_backend).run_inference(
+                InferenceJob(
+                    task="moment-extraction",
+                    inputs=inputs,
+                    recipe_hash=recipe,
+                )
+            )
+            if isinstance(outcome, JobHandle):
+                stats.defer("llm-pending", sample=uid)
+                return None, None
+            if not isinstance(outcome, JobResult):
+                raise ValueError("moment backend returned an invalid result")
+            payload = merge_call_payload(outcome.output, contract)
+            model = str(outcome.model or allowed_models[0])
+            value = payload.get(field)
+            if field == "summary_text" and not str(value or "").strip():
+                raise ValueError("summary merge returned empty text")
+            if field == "ranked_quote_ids" and not isinstance(value, list):
+                raise ValueError("ranking merge returned no id list")
+            return model, value
+        except Exception as exc:  # noqa: BLE001 - a failed merge fails the episode work.
+            work.defer("errored")
+            stats.errors.append(f"{uid}: moment merge deferred ({exc})")
+            stats.defer("llm-error", sample=uid)
+            return None, None
 
 
 def _ffprobe_binary(ctx: StageContext) -> str:

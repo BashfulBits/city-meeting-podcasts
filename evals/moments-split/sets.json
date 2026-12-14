@@ -1,0 +1,7 @@
+{
+  "version": "v1",
+  "note": "Empty until the production gold set is built offline (review/68 section 8.1). Build from stored production moments output + transcripts, split by whole episode 50/25/25, freeze with content hashes. A run without a set hash did not happen.",
+  "dev": [],
+  "validation": [],
+  "test": []
+}

@@ -1,0 +1,52 @@
+{
+  "config": {
+    "budget": null,
+    "live_calls": 0,
+    "note": "offline mechanical scoring only; judge checks need the live arms",
+    "overlap_s": 60.0
+  },
+  "episodes": [
+    {
+      "coverage_ok": true,
+      "decision_losses": 0,
+      "dedupe_ok": true,
+      "duplicate_decisions": 0,
+      "duplicate_regions": 0,
+      "episode_uid": "demo-1",
+      "false_quotes_split": 0,
+      "false_quotes_unsplit": 0,
+      "pass": true,
+      "quotes_split": 3,
+      "quotes_unsplit": 3,
+      "seam_loss_pct": 0.0,
+      "seam_losses": 0,
+      "split_summary_chapters": [
+        "c0",
+        "c1",
+        "c2"
+      ],
+      "unsplit_summary_chapters": [
+        "c0",
+        "c1",
+        "c2"
+      ],
+      "validity_ok": true
+    }
+  ],
+  "set_hash": "cba9bd4f9d4bd61992191863",
+  "totals": {
+    "coverage_failures": 0,
+    "decision_loss_episodes": 0,
+    "dedupe_failures": 0,
+    "episodes": 1,
+    "false_quotes_split": 0,
+    "false_quotes_unsplit": 0,
+    "pass": true,
+    "passed": 1,
+    "quotes_split": 3,
+    "quotes_unsplit": 3,
+    "seam_loss_pct": 0.0,
+    "seam_losses": 0,
+    "validity_failures": 0
+  }
+}
