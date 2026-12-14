@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 import statistics
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from typing import Any
 
@@ -119,6 +119,7 @@ def collect_stale_hints(
     *,
     related_cities: Iterable[City],
     now: datetime,
+    exclude_target: Callable[[City], bool] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Unmatched provider rows that resemble a stale or soon-to-be-stale feed on this source.
 
@@ -155,6 +156,8 @@ def collect_stale_hints(
             continue
         if not city.lifecycle.checks_staleness(now.date()):
             continue
+        if exclude_target is not None and exclude_target(city):
+            continue
         matched = sorted(filter_by_body(episodes, body, inclusions), key=lambda e: e.published)
         matched = matched[::-1][: city.max_episodes]
         archive_dates: list[datetime] = []
@@ -182,7 +185,8 @@ def collect_stale_hints(
                 body_key(e.body),
                 {"body": e.body, "one_offs": [], "episodes": [], "stale_hint": {"feeds": []}},
             )
-            row["episodes"].append(e)
+            if all(known.guid != e.guid for known in row["episodes"]):
+                row["episodes"].append(e)
             feeds = row["stale_hint"]["feeds"]
             if len(feeds) < MAX_HINT_FEEDS and all(f["slug"] != city.slug for f in feeds):
                 feeds.append(

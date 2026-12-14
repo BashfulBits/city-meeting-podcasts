@@ -2128,7 +2128,11 @@ def audit_city(
         # are surfaced even when their label is already archived, annotated with that feed, so
         # the finding, the remedy evidence and the stale issue all point at the likely rename.
         hint_rows = collect_stale_hints(
-            episodes, records or {}, related_cities=related_cities, now=now
+            episodes,
+            records or {},
+            related_cities=related_cities,
+            now=now,
+            exclude_target=lambda c: _legacy_lifecycle_status(c) in {"inactive", "superseded"},
         )
         for hint_key, hint_row in hint_rows.items():
             if hint_key in rows:

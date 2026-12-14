@@ -116,3 +116,24 @@ def test_hint_reaches_remedy_evidence_and_compact_prompt_payload(tmp_path):
         "unexpected_findings": [{k: v for k, v in finding.items() if k != "stale_hint"}],
     }
     assert "stale_hint" not in _compact_evidence(plain)["unexpected_findings"][0]
+
+
+def test_rows_are_not_duplicated_and_excluded_targets_are_skipped():
+    a = _city("a", OLD)
+    panel = "Intergovernmental Legislative Affairs Panel"
+    b = _city("b", panel)
+    stale = [_ep(f"o{i}", 131 + 24 * i, OLD) for i in range(6)]
+    stale_b = [_ep(f"p{i}", 131 + 24 * i, panel) for i in range(6)]
+    renamed = [_ep("n1", 2, NEW)]
+    rows = collect_stale_hints(stale + stale_b + renamed, {}, related_cities=[a, b], now=NOW)
+    (row,) = rows.values()
+    assert [e.guid for e in row["episodes"]] == ["n1"]
+    assert {f["slug"] for f in row["stale_hint"]["feeds"]} == {"a", "b"}
+    rows = collect_stale_hints(
+        stale + stale_b + renamed,
+        {},
+        related_cities=[a, b],
+        now=NOW,
+        exclude_target=lambda c: c.slug == "a",
+    )
+    assert {f["slug"] for f in next(iter(rows.values()))["stale_hint"]["feeds"]} == {"b"}
