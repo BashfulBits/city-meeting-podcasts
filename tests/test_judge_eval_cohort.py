@@ -3,6 +3,7 @@ from citypods.judging.tasks import EpisodeTexts
 from scripts.judge_eval_cohort import (
     PER_EPISODE,
     _subject,
+    duplicate_keys,
     llm_tag_rows,
     packets,
     select,
@@ -78,3 +79,40 @@ def test_only_llm_tags_get_variants_and_their_packets_differ_from_the_cohort():
     cohort = {p.recipe_hash for _, _, p in packets([row])}
     old = {p.recipe_hash for _, _, p in packets([window_variant(row, _texts())])}
     assert cohort and old and not cohort & old
+
+
+def test_a_repeated_cohort_row_is_asked_once_per_packet_by_every_judge():
+    first, other = _row(600.0), _row(900.0)
+    cohort = [first, other, dict(first)]
+    assert duplicate_keys(cohort) == [first["key"]]
+    sent = list(packets(cohort))
+    assert {model for model, _, _ in sent} >= {"karpo-9b-fp8", "qwen/qwen3.8-27b"}
+    for model, _, packet in sent:
+        qids = [item.qid for item in packet.items]
+        assert len(qids) == len(set(qids)), model
+
+
+def test_a_packet_answered_before_the_repeat_was_dropped_is_not_sent_again():
+    class Everything:
+        def __contains__(self, _):
+            return True
+
+    first = _row(600.0)
+    cohort = [first, dict(first)]
+    renamed = {(m, p.recipe_hash) for m, _, p in packets(cohort)}
+    legacy = {(m, p.recipe_hash) for m, _, p in packets(cohort, Everything())}
+    assert renamed and legacy and not renamed & legacy
+    answered = {h for _, h in legacy}
+    assert {(m, p.recipe_hash) for m, _, p in packets(cohort, answered)} == legacy
+    # A packet without a repeat keeps its name either way.
+    clean = {(m, p.recipe_hash) for m, _, p in packets([first])}
+    assert clean == {(m, p.recipe_hash) for m, _, p in packets([first], answered)}
+
+
+def test_old_window_copies_of_a_repeated_row_are_asked_once():
+    first = _row(600.0)
+    variant = window_variant(first, _texts())
+    assert variant
+    for model, _, packet in packets([variant, dict(variant)]):
+        qids = [item.qid for item in packet.items]
+        assert len(qids) == len(set(qids)), model
