@@ -155,6 +155,20 @@ export function effectivePromptCap(route, now = Date.now(), ttlMs = LEARNED_CEIL
 }
 
 /**
+ * Provider-token prompt cap (review/69 section 3.4): `prompt_cap_tokens`, written on a
+ * counted job's prompt-cap refusal as `counted - 1`. Same 7-day TTL and minimum rule as
+ * the raw cap, but never compared against a chars/4 estimate (or vice versa).
+ */
+export function effectiveTokenPromptCap(route, now = Date.now(),
+                                        ttlMs = LEARNED_CEILING_TTL_MS) {
+  const cap = Number(route?.prompt_cap_tokens) || 0;
+  if (cap <= 0) return 0;
+  const at = Number(route?.prompt_cap_tokens_at) || 0;
+  if (now - at > ttlMs) return 0;
+  return cap;
+}
+
+/**
  * The ONE input-size gate (review/55): why this route will not take an input of `rawEstimate`
  * (chars/4), or null when it will. The claim's eligibility filter (routes.js) and the pacing check
  * (pacing.js) both call it, so they cannot drift apart. It compares the size at the ADMISSION ratio
@@ -193,7 +207,7 @@ export function inputSizeRefusal(
  * per-minute input quota, the context window) divided by the PACKING ratio. Null when the route
  * states no such limit.
  */
-export function packingInputLimit(route, packRatio, now = Date.now()) {
+export function packingInputLimit(route, packRatio, now = Date.now(), tokenPromptCap = null) {
   const limits = [];
   const { acceptedMax, rejectedMin } = learnedCeilings(route, now);
   // The same size admission applies (pacing.js): a route that has served more than its configured
@@ -203,6 +217,9 @@ export function packingInputLimit(route, packRatio, now = Date.now()) {
   if (rejectedMin > 0) limits.push(rejectedMin - 1);
   const context = Number(route?.input_context_limit);
   if (Number.isFinite(context) && context > 0) limits.push(context);
+  if (tokenPromptCap != null && Number(tokenPromptCap) > 0) {
+    limits.push(Number(tokenPromptCap));
+  }
   if (limits.length === 0) return null;
   const ratio = Number.isFinite(packRatio) && packRatio > 0 ? packRatio : routeInputTokenRatio(route);
   return Math.floor(Math.min(...limits) / ratio);

@@ -5331,3 +5331,127 @@ test("schemaRetry charges writeUnits using sanitized clonePolicy without source 
   const cloneModels = [...sql.exec("SELECT model FROM job_models WHERE job_id = ?", res.id)].length;
   assert.equal(charged, 3 + cloneModels);
 });
+
+test("COUNTED_ADMISSION on: counted job above raw prompt cap but below provider ceilings is admitted (review/69)", async () => {
+  const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "1" });
+  const now = Date.now();
+  // Seed the legacy raw cap (chars/4 units) that refused the 66 moments jobs.
+  sql.exec("INSERT INTO routes (route_id, prompt_cap_estimate, prompt_cap_at, prompt_cap_tokens, prompt_cap_tokens_at) VALUES ('route-a', 1000, ?, 20000, ?)", now, now);
+  sql.exec("INSERT INTO routes (route_id, prompt_cap_estimate, prompt_cap_at, prompt_cap_tokens, prompt_cap_tokens_at) VALUES ('route-b', 1000, ?, 20000, ?)", now, now);
+  await coordinator.enqueueBatch([makeJob("counted-big", {
+    input_token_estimate: 5000,
+    policy_json: JSON.stringify({
+      allowed_models: ["gemini/gemini-flash-lite"],
+      allow_paid: false,
+      input_tokens_by_model: { "gemini/gemini-flash-lite": 9000 },
+      input_token_count_source: "tokenizer-v1",
+    }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  assert.equal(plan.jobs.length, 1, "counted job must not be refused by the raw cap");
+  assert.equal(plan.jobs[0].id, "counted-big");
+});
+
+test("COUNTED_ADMISSION on: counted job above prompt_cap_tokens is refused; uncounted still uses raw cap (review/69)", async () => {
+  const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "1" });
+  const now = Date.now();
+  sql.exec("INSERT INTO routes (route_id, prompt_cap_tokens, prompt_cap_tokens_at, prompt_cap_estimate, prompt_cap_at) VALUES ('route-a', 8000, ?, 100000, ?)", now, now);
+  sql.exec("INSERT INTO routes (route_id, prompt_cap_tokens, prompt_cap_tokens_at, prompt_cap_estimate, prompt_cap_at) VALUES ('route-b', 8000, ?, 100000, ?)", now, now);
+  await coordinator.enqueueBatch([makeJob("counted-over", {
+    input_token_estimate: 5000,
+    policy_json: JSON.stringify({
+      allowed_models: ["gemini/gemini-flash-lite"],
+      allow_paid: false,
+      input_tokens_by_model: { "gemini/gemini-flash-lite": 9000 },
+      input_token_count_source: "tokenizer-v1",
+    }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  assert.equal(plan.jobs.length, 0, "counted job above the token cap must not claim");
+});
+
+test("COUNTED_ADMISSION on: free_prompt_cap on a counted job writes prompt_cap_tokens (review/69)", async () => {
+  const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "1" });
+  const now = Date.now();
+  await coordinator.enqueueBatch([makeJob("cap-counted", {
+    input_token_estimate: 5000,
+    policy_json: JSON.stringify({
+      allowed_models: ["gemini/gemini-flash-lite"],
+      allow_paid: false,
+      input_tokens_by_model: { "gemini/gemini-flash-lite": 9000 },
+      input_token_count_source: "tokenizer-v1",
+    }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  assert.equal(plan.jobs.length, 1);
+  const job = plan.jobs[0];
+  await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [{
+    job_id: job.id,
+    lease_token: job.lease_token,
+    attempt_id: "cap-counted-a1",
+    planned_at: job.not_before_at,
+    actual_start_at: now,
+    actual_end_at: now + 10,
+    outcome: "terminal_error",
+    failure_class: "free_prompt_cap",
+    provider_status_code: 413,
+    retryable: false,
+  }]);
+  const rows = [...sql.exec("SELECT prompt_cap_tokens, prompt_cap_estimate FROM routes WHERE route_id = ?", job.route_id)];
+  assert.equal(rows[0].prompt_cap_tokens, 8999);
+  assert.equal(rows[0].prompt_cap_estimate || 0, 0, "raw cap must not be written for a counted refusal");
+});
+
+test("COUNTED_ADMISSION off: counted job still uses the raw prompt cap (review/69 gate-off parity)", async () => {
+  const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "0" });
+  const now = Date.now();
+  sql.exec("INSERT INTO routes (route_id, prompt_cap_estimate, prompt_cap_at) VALUES ('route-a', 1000, ?)", now);
+  sql.exec("INSERT INTO routes (route_id, prompt_cap_estimate, prompt_cap_at) VALUES ('route-b', 1000, ?)", now);
+  await coordinator.enqueueBatch([makeJob("counted-gateoff", {
+    input_token_estimate: 5000,
+    policy_json: JSON.stringify({
+      allowed_models: ["gemini/gemini-flash-lite"],
+      allow_paid: false,
+      input_tokens_by_model: { "gemini/gemini-flash-lite": 9000 },
+      input_token_count_source: "tokenizer-v1",
+    }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  assert.equal(plan.jobs.length, 0);
+});
+
+test("COUNTED_ADMISSION on: route_input_limit refusal learns the count itself (review/69)", async () => {
+  const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "1" });
+  const now = Date.now();
+  await coordinator.enqueueBatch([makeJob("rej-counted", {
+    input_token_estimate: 100000,
+    policy_json: JSON.stringify({
+      allowed_models: ["gemini/gemini-flash-lite"],
+      allow_paid: false,
+      input_tokens_by_model: { "gemini/gemini-flash-lite": 150000 },
+      input_token_count_source: "tokenizer-v1",
+    }),
+  })]);
+  // Force-claim around the size gates by seeding a route whose ceilings admit it:
+  // the TEST_CATALOG has no per-request ceiling on route-a/b, so use context via raw enqueue+claim.
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  assert.equal(plan.jobs.length, 1, "counted job within context must claim");
+  assert.equal(plan.jobs[0].reserved_input_estimate, 150000,
+    "executor-facing reserved size must be the count, not estimate x ratio");
+  const job = plan.jobs[0];
+  await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [{
+    job_id: job.id,
+    lease_token: job.lease_token,
+    attempt_id: "rej-a1",
+    planned_at: job.not_before_at,
+    actual_start_at: now,
+    actual_end_at: now + 10,
+    outcome: "terminal_error",
+    failure_class: "route_input_limit",
+    provider_status_code: 413,
+    retryable: false,
+  }]);
+  const rows = [...sql.exec("SELECT input_rejected_min FROM routes WHERE route_id = ?", job.route_id)];
+  assert.equal(rows[0].input_rejected_min, 150000,
+    "refusal learning must record the counted size in provider tokens");
+});

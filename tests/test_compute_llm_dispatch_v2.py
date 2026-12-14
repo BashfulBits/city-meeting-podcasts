@@ -3026,3 +3026,46 @@ def test_reset_generation_survives_failure_and_does_not_reuse_old_job_key():
     storage.delete(deferred_key(job.recipe_hash))
     assert isinstance(backend.enqueue_batch([job])[0], LLMBackendError)
     session.post.assert_not_called()
+
+
+def test_enqueue_batch_marks_tokenizer_counts_source_when_counted(monkeypatch):
+    """Review/69: counted jobs carry input_token_count_source=tokenizer-v1 next to
+    input_tokens_by_model; uncounted jobs carry neither."""
+    from citypods.compute import llm as llm_module
+
+    submitted: dict = {}
+
+    def _capture(url, json=None, headers=None, timeout=None):
+        submitted.update(json or {})
+        return _accept_all(url, json=json, headers=headers, timeout=timeout)
+
+    storage = MockStorage()
+    mock_session = MagicMock()
+    mock_session.post.side_effect = _capture
+    config = LLMBackendConfig(
+        model="gemini/gemini-3-flash-preview",
+        dispatch_v2_url="https://dispatch-v2.example.com",
+        dispatch_v2_auth_token="secret-v2",
+    )
+    backend = LiteLLMBackend(config, http_session=mock_session, storage=storage)
+    job = InferenceJob(
+        task="tag",
+        inputs={"messages": [{"role": "user", "content": "hello"}]},
+        recipe_hash="recipe-counted",
+    )
+    monkeypatch.setattr(
+        llm_module,
+        "counts_by_model",
+        lambda *a, **k: {"gemini/gemini-3-flash-preview": 42},
+    )
+    backend.enqueue_batch([job])
+    policy = json.loads(submitted["jobs"][0]["policy_json"])
+    assert policy["input_tokens_by_model"] == {"gemini/gemini-3-flash-preview": 42}
+    assert policy["input_token_count_source"] == "tokenizer-v1"
+
+    submitted.clear()
+    monkeypatch.setattr(llm_module, "counts_by_model", lambda *a, **k: {})
+    backend.enqueue_batch([job])
+    policy = json.loads(submitted["jobs"][0]["policy_json"])
+    assert "input_tokens_by_model" not in policy
+    assert "input_token_count_source" not in policy
