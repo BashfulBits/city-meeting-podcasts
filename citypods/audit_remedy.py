@@ -53,6 +53,7 @@ from citypods.remedy_policy import (
     resolve_owner,
     validate_declaration,
 )
+from citypods.stale_hints import GENERIC_BODY_TOKENS
 
 REMEDY_CONTRACT = "unexpected-body-remedy"
 
@@ -566,6 +567,13 @@ Actions:
   a listed feed without other evidence).
 - is_catch_all feeds intentionally accept anything uncovered; still prefer a specific feed when
   the taxonomy matches.
+- stale_hint (present only for some findings) says this label resembles a feed that has stopped
+  receiving episodes (status stale or approaching-stale, newest_matched date, age vs cadence,
+  shared_tokens). It is strong evidence of a RENAMED body: when the label is the same series as
+  that feed (same words, a continuing cadence after newest_matched, no competing feed that owns
+  it), propose union to that feed even though the label is new. It is a coarse local screen, not
+  a verdict: a similar-sounding but different body (a sibling committee, a joint meeting) still
+  needs its own feed or manual_review.
 - episode_samples carry duration_seconds, a short description snippet, and has_video_url: use
   them to tell a full meeting from a clip, promo, or training video.
 Configured remedy_policy is a binding source-scoped subscription policy. Respect approved city
@@ -687,6 +695,8 @@ def gather_unexpected_body_evidence(
                     for ep in episodes
                 ],
                 "existing_one_off_labels": [inc.body for inc in row.get("one_offs", [])],
+                # Present only when this label resembles a stale / soon-stale feed (GH#2982).
+                **({"stale_hint": row["stale_hint"]} if row.get("stale_hint") else {}),
             }
         )
 
@@ -810,6 +820,7 @@ def _compact_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
                 "token_overlap_slugs": overlap,
                 "no_overlap_slugs": sorted(no_overlap),
                 "existing_one_off_labels": finding.get("existing_one_off_labels", []),
+                **({"stale_hint": finding["stale_hint"]} if finding.get("stale_hint") else {}),
                 "episode_samples": [
                     {
                         "episode_id": f"e{i}",
@@ -832,43 +843,7 @@ def _compact_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
 
 _DATED_BODY_RE = re.compile(r"^(?P<prefix>.+?)\s+on\s+\d{4}-\d{2}-\d{2}\b.*$", re.IGNORECASE)
 
-_GENERIC_BODY_TOKENS = frozenset(
-    {
-        "and",
-        "of",
-        "the",
-        "on",
-        "for",
-        "no",
-        "number",
-        "special",
-        "called",
-        "regular",
-        "session",
-        "sessions",
-        "meeting",
-        "meetings",
-        "board",
-        "boards",
-        "director",
-        "directors",
-        "committee",
-        "committees",
-        "commission",
-        "commissions",
-        "district",
-        "districts",
-        "zone",
-        "zones",
-        "reinvestment",
-        "tax",
-        "increment",
-        "financing",
-        "tif",
-        "city",
-        "county",
-    }
-)
+_GENERIC_BODY_TOKENS = GENERIC_BODY_TOKENS
 
 
 def _body_family_key(label: str) -> str:
