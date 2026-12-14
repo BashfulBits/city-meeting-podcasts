@@ -139,6 +139,18 @@ def sample_episodes() -> list[Episode]:
 
 
 @pytest.fixture(autouse=True)
+def _isolate_oversize_report(monkeypatch, tmp_path):
+    """Keep test-made oversize events out of the runner's real report file.
+
+    The remedy workflow runs this whole suite on a runner with ``RUNNER_TEMP`` set, then runs
+    ``scripts/oversize_issue.py`` over ``$RUNNER_TEMP/llm-oversize-events.jsonl``. Without this, a
+    test that trips an oversize path (fixture source ``test-source``) filed a production
+    "LLM request too large" issue (GH#3210). Tests that assert on the report set their own path.
+    """
+    monkeypatch.setenv("CITYPODS_OVERSIZE_REPORT", str(tmp_path / "oversize-events.jsonl"))
+
+
+@pytest.fixture(autouse=True)
 def _no_tokenizer_downloads(monkeypatch):
     """Token counting downloads tokenizer files; tests opt back in with their own encoder."""
     monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "0")
