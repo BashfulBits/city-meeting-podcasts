@@ -41,9 +41,8 @@ Counts and the inferred cause appear in every filed finding's message.
 from __future__ import annotations
 
 import re
-import statistics
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -87,6 +86,12 @@ from citypods.media import AudioDurationProbe
 from citypods.models import City, Episode
 from citypods.providers.base import MEDIA_DEAD, MEDIA_DEFERRED, ProviderError
 from citypods.security import MediaSourceTooLargeError, redact_subprocess_text
+from citypods.stale_hints import (
+    collect_stale_hints,
+    describe_hint,
+    stale_feed_notes,
+    staleness_metrics,
+)
 from citypods.timeline import edl_duration, timeline_digest
 
 ERROR = "error"
@@ -257,23 +262,21 @@ def check_staleness(
     fetched list — otherwise a window shift falsely signals staleness. Cadence is still derived
     from the fetched episodes (stable, represents the current publishing pattern).
     """
-    if len(episodes) < min_samples:
-        return None  # too few meetings to establish a cadence
-    dates = sorted((e.published for e in episodes), reverse=True)
-    gaps = [(dates[i] - dates[i + 1]).total_seconds() for i in range(len(dates) - 1)]
-    median = statistics.median(gaps)
-    if median <= 0:
-        return None
-    # Use the most-recent date across fetched + archive to avoid false positives on window shifts.
-    newest = max(archive_newest, dates[0]) if archive_newest else dates[0]
-    age = (now - newest).total_seconds()
-    if age > max(factor * median, floor_days * 86400):
-        days, cadence = age / 86400, median / 86400
+    metrics = staleness_metrics(
+        episodes,
+        now,
+        archive_newest=archive_newest,
+        factor=factor,
+        min_samples=min_samples,
+        floor_days=floor_days,
+    )
+    if metrics is not None and metrics["stale"]:
         return Finding(
             slug,
             "stale",
             WARN,
-            f"newest episode is {days:.0f}d old; typical cadence ~{cadence:.0f}d",
+            f"newest episode is {metrics['age_days']:.0f}d old; "
+            f"typical cadence ~{metrics['cadence_days']:.0f}d",
         )
     return None
 
@@ -490,6 +493,9 @@ def _unexpected_body_finding(slug: str, rows: dict[str, dict[str, object]]) -> F
             )
         else:
             context = "new label not present in the append-only archive"
+        hint = row.get("stale_hint")
+        if hint:
+            context += "; " + describe_hint(hint)
         details.append(f"body={row['body']!r}: {len(row_episodes)} row(s); {context}; {examples}")
     return Finding(
         slug,
@@ -2071,6 +2077,7 @@ def audit_city(
     body_coverage_evidence: list[dict] | None = None,
     body_coverage_only: bool = False,
     embedded_storage: object | None = None,
+    stale_notes: dict[str, str] | None = None,
 ) -> list[Finding]:
     """Fetch a city once and run every applicable check, returning all findings.
 
@@ -2117,6 +2124,23 @@ def audit_city(
     if related_cities is not None:
         related_cities = list(related_cities)
         rows = collect_unexpected_bodies(episodes, records or {}, related_cities=related_cities)
+        # Stale-feed hints (GH#2982): unmatched rows resembling a stale/soon-stale sibling feed
+        # are surfaced even when their label is already archived, annotated with that feed, so
+        # the finding, the remedy evidence and the stale issue all point at the likely rename.
+        hint_rows = collect_stale_hints(
+            episodes,
+            records or {},
+            related_cities=related_cities,
+            now=now,
+            exclude_target=lambda c: _legacy_lifecycle_status(c) in {"inactive", "superseded"},
+        )
+        for hint_key, hint_row in hint_rows.items():
+            if hint_key in rows:
+                rows[hint_key]["stale_hint"] = hint_row["stale_hint"]
+            else:
+                rows[hint_key] = hint_row
+        if stale_notes is not None:
+            stale_notes.update(stale_feed_notes(hint_rows))
         unexpected = _unexpected_body_finding(city.slug, rows)
         if rows and unexpected_evidence is not None:
             # Same fetch, same rows the finding reports. Automated remediation consumes this
@@ -2664,6 +2688,7 @@ def audit_all(
     for city in cities:
         cities_by_source.setdefault(source_key(city), []).append(city)
     unexpected_checked_sources: set[str] = set()
+    stale_notes: dict[str, str] = {}
     for city in cities:
         src_key = source_key(city)
         if (
@@ -2760,6 +2785,7 @@ def audit_all(
                 body_coverage_evidence if src_key not in unexpected_checked_sources else None
             ),
             embedded_storage=embedded_storage,
+            stale_notes=stale_notes,
         )
         findings.extend(city_findings)
         if unexpected_evidence_only or body_coverage_evidence is not None:
@@ -2778,6 +2804,13 @@ def audit_all(
         # sibling's self-heal by the time we get here.
         records_by_source[src_key] = records
 
+    if stale_notes:
+        findings = [
+            replace(f, message=f.message + stale_notes[f.slug])
+            if f.check == "stale" and f.slug in stale_notes
+            else f
+            for f in findings
+        ]
     if unexpected_evidence_only or body_coverage_only:
         return findings
 
