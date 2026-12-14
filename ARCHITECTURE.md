@@ -1265,11 +1265,13 @@ never count (a skipped run also ends green), and any API error runs the job norm
 Queued v2 jobs carry real token counts. For every model a job may run on (primary, additional and
 backup), `citypods/compute/token_count.py` counts the messages and output contract with that
 model's own tokenizer (`config/tokenizers.yml`: pinned public files, the Gemma 4 tokenizer for
-Gemini) plus a measured per-model wrapper, and sends
-`policy.input_tokens_by_model`. The Worker uses the count in place of its learned chars/4 ratio at
-every size gate and in token accounting. A model without a count, or a tokenizer that cannot load,
-falls back to the ratio. The preflight also states each route's `token_limit`, which the tagger
-packs against.
+Gemini) plus a measured per-model wrapper, and sends `policy.input_tokens_by_model` (marked
+`policy.input_token_count_source: "tokenizer-v1"`). Since review/69 (PR #3243), once the Worker
+gate `COUNTED_ADMISSION` is on (compiled 0 at ship), a counted job's size at every gate is that
+count itself, compared in provider tokens; the learned prompt cap for counted jobs is the
+provider-token `prompt_cap_tokens`, while the raw chars/4 `prompt_cap_estimate` and the calibrated
+ratio remain only the uncounted fallback. The preflight also states each route's `token_limit`
+(and, gate on, `token_cap`), which the tagger packs against.
 
 Variable-size producers read the same preflight (`GET /v2/calibration?model=`, per route: input
 limit and daily request allowance). The chapter tagger mixes batch sizes across size tiers in
@@ -1311,11 +1313,14 @@ deficit: exactly 323.136 seconds at 200,000/day, matching the provider's error. 
 the provider's reported remaining allowance and honors Retry-After without exhausting RPD or
 blocking until midnight. Unknown usage stays charged. Python's direct ledger enforces the same
 refill axis and permits sibling routing after a TPD response.
-OrcaRouter's unpublished free prompt cap is learned as a raw-estimate upper bound from an explicit
-`err_free_prompt_cap` response. It prevents that size or larger from being retried on the same
-route, requeues on the bounded route-input retry budget, and leaves short work eligible. The
-bound is not an exact tokenizer limit; progressively smaller requests can still discover a
-lower bound. It persists until an operator clears `prompt_cap_estimate` after a tier change. A job
+OrcaRouter's unpublished free prompt cap is learned from an explicit `err_free_prompt_cap`
+response: as a raw-estimate upper bound (`prompt_cap_estimate`) for uncounted jobs, and — for a
+counted job under review/69 — as `prompt_cap_tokens = counted - 1` in provider tokens. Either
+bound prevents that size or larger from being retried on the same route, requeues on the bounded
+route-input retry budget, and leaves short work eligible. The bound is not an exact tokenizer
+limit; progressively smaller requests can still discover a lower bound. The raw bound persists
+until an operator clears `prompt_cap_estimate` after a tier change; the token bound expires
+after 7 days like the other learned ceilings. A job
 whose model has zero
 configured routes at all is instead indexed under that model's own (unconfigured) name, so a later
 catalog addition makes it searchable with no sweep needed (`scripts/reconcile_stuck_chapter_agenda.py
