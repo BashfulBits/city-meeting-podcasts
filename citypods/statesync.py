@@ -1335,6 +1335,7 @@ def push_calendar_records_merged(storage, state_dir: Path, source_keys, *, log=N
         load_calendar_records,
         merge_calendar_records,
         save_calendar_records,
+        serialize_calendar_records,
     )
     from citypods.storage.s3 import is_transient_storage_error
 
@@ -1345,11 +1346,11 @@ def push_calendar_records_merged(storage, state_dir: Path, source_keys, *, log=N
     dirty_source_keys = _select_dirty_source_keys(state_dir, source_keys, "calendar.json")
     if not dirty_source_keys:
         return 0
-    pushed = 0
-    for sk in dirty_source_keys:
+
+    def _push_one(sk: str) -> int:
         local_path = calendar_records_path(state_dir, sk)
-        if not local_path.exists():
-            continue
+        if not local_path.is_file():
+            return 0
         key = f"{STATE_PREFIX}/sources/{sk}/calendar.json"
         try:
             prefix = f"{STATE_PREFIX}/sources/{sk}/"
@@ -1358,7 +1359,7 @@ def push_calendar_records_merged(storage, state_dir: Path, source_keys, *, log=N
             emit(
                 f"state: WARNING remote calendar read failed for source {sk}: {exc}; skipping push"
             )
-            continue
+            return 0
         remote = {}
         if present:
             with tempfile.TemporaryDirectory() as td:
@@ -1372,21 +1373,21 @@ def push_calendar_records_merged(storage, state_dir: Path, source_keys, *, log=N
                         f"state: WARNING transient calendar read failed for source {sk}: "
                         f"{exc}; skipping push"
                     )
-                    continue
+                    return 0
                 if not downloaded:
                     emit(
                         f"state: WARNING remote calendar for source {sk} unreadable; skipping push"
                     )
-                    continue
+                    return 0
                 try:
                     data = json.loads(dest.read_text())
                 except (OSError, ValueError):
                     emit(f"state: WARNING remote calendar for source {sk} invalid; skipping push")
-                    continue
+                    return 0
                 raw = data.get("records", {}) if isinstance(data, dict) else {}
                 if not isinstance(raw, dict):
                     emit(f"state: WARNING remote calendar for source {sk} invalid; skipping push")
-                    continue
+                    return 0
                 # Reuse the record-store parser by writing the validated envelope
                 # to a tiny temporary state tree; it is the single compatibility
                 # reader for calendar schema evolution.
@@ -1397,7 +1398,16 @@ def push_calendar_records_merged(storage, state_dir: Path, source_keys, *, log=N
                 remote = load_calendar_records(remote_dir, sk)
         local = load_calendar_records(state_dir, sk)
         merged = merge_calendar_records(remote, local.values())
+        merged_digest = hashlib.sha256(serialize_calendar_records(merged)).hexdigest()
         save_calendar_records(state_dir, sk, merged)
+        if present and merged == remote:
+            _mark_source_file_clean(
+                state_dir,
+                f"sources/{sk}/calendar.json",
+                local_path,
+                uploaded_digest=merged_digest,
+            )
+            return 0
         uploaded_digest = _digest(local_path) if local_path.is_file() else None
         storage.put_file(key, local_path, "application/json")
         _mark_source_file_clean(
@@ -1406,8 +1416,13 @@ def push_calendar_records_merged(storage, state_dir: Path, source_keys, *, log=N
             local_path,
             uploaded_digest=uploaded_digest,
         )
-        pushed += 1
-    return pushed
+        return 1
+
+    workers = min(_MERGE_PUSH_MAX_WORKERS, len(dirty_source_keys))
+    if workers > 1:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return sum(pool.map(_push_one, dirty_source_keys))
+    return _push_one(dirty_source_keys[0])
 
 
 def _fetch_remote_json(storage, rel: str) -> dict | None:
