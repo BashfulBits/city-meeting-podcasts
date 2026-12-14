@@ -96,8 +96,9 @@ source:
     - provider_guid: "205582"
       body: "Back To School Fair Press Conference"
 lifecycle:
-  status: dormant
-  reason: "latest observed meeting was 471 days ago; intermittent public informational meetings"
+  status: paused
+  recheck_after: 2032-12-13
+  reason: "Catch-all feed for intermittent press conferences and town halls; a single recent event is not a resumption"
 podcast_title: 'Dallas: Public Info Meetings'
 podcast_author: City of Dallas, TX
 podcast_email: ''
