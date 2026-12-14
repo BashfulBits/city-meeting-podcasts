@@ -39,7 +39,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1952,6 +1952,7 @@ def reconcile(
     on_new_rows: Callable[[str, int], None] | None = None,
     close_allowed: bool = True,
     pending_path: Path | None = None,
+    skipped_checks: Collection[str] = (),
 ) -> int:
     """Reconcile the current findings against open GitHub issues.
 
@@ -1978,11 +1979,16 @@ def reconcile(
     if pending_path is not None:
         open_checks = {k.split("::")[-1] for k in existing}
         findings, new_pending, held = apply_confirmation(
-            findings, load_pending(pending_path), now=now, checks_with_open_issue=open_checks
+            findings,
+            load_pending(pending_path),
+            now=now,
+            checks_with_open_issue=open_checks,
+            audited_slugs=audited_slugs,
+            skipped_checks=skipped_checks,
         )
         for f in held:
             print(f"  HOLD  {f.slug} [{f.check}] awaiting a second bad run before opening")
-        if not dry_run and (audited_slugs is None):
+        if not dry_run:
             save_pending(pending_path, new_pending)
 
     c0, u0, cl0 = _reconcile_stale_incidents(
@@ -2354,6 +2360,8 @@ def main(argv: list[str] | None = None) -> int:
     reconcile(
         findings,
         pending_path=Path(args.pending_file) if args.pending_file else None,
+        # dead-enclosure is only evaluated with --enclosures; other runs must not forget it.
+        skipped_checks=() if args.enclosures else ("dead-enclosure",),
         dry_run=args.dry_run,
         audited_slugs=audited_slugs,
         city_of=city_of,

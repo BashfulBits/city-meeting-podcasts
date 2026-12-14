@@ -3753,6 +3753,10 @@ def materialize_audio(
                         probed=probed if probed is not None else "unknown",
                         declared=episode_source_duration_seconds(ep),
                     )
+                    # Limit: ``render_timeline`` was planned from the (possibly truncated) cached
+                    # copy, so if the plan itself ends early this retry reproduces the short output
+                    # and the guard below re-raises -- it can waste one render but can never
+                    # publish a truncated encode. Re-planning is the timeline stage's job.
                     source_cache.release(ep.uid)
                     local = source_cache.get_or_fetch(
                         ep.uid,

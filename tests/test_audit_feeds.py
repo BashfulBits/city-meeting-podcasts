@@ -2017,3 +2017,22 @@ def test_confirmation_gate_forgets_cleared_and_respects_open_issue():
     assert cleared == {}
     passed, _, held = apply_confirmation([f], {}, now=now, checks_with_open_issue={"drift"})
     assert passed == [f] and not held
+
+
+def test_confirmation_gate_preserves_unobserved_entries_and_fixes_bad_stamps():
+    from citypods.audit_confirm import apply_confirmation
+
+    now = datetime(2026, 12, 13, tzinfo=UTC)
+    prior = {
+        "dead-enclosure|a": "2026-12-01T00:00:00+00:00",
+        "drift|b": "2026-12-01T00:00:00+00:00",
+        "drift|c": "garbage",
+    }
+    f = Finding("c", "drift", WARN, "x")
+    # enclosures not run this time; only feed "c" audited.
+    passed, new, held = apply_confirmation(
+        [f], prior, now=now, audited_slugs={"c"}, skipped_checks={"dead-enclosure"}
+    )
+    assert new["dead-enclosure|a"] == prior["dead-enclosure|a"]
+    assert new["drift|b"] == prior["drift|b"]
+    assert new["drift|c"] == now.isoformat() and held == [f]

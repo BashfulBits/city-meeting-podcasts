@@ -54,16 +54,14 @@ def save_pending(path: Path, pending: dict[str, str]) -> None:
     path.write_text(json.dumps(dict(sorted(pending.items())), indent=0) + "\n")
 
 
-def _age_ok(first_seen: str | None, now: datetime) -> bool:
+def _parse(first_seen: str | None, now: datetime) -> datetime | None:
     if not first_seen:
-        return False
+        return None
     try:
         seen = datetime.fromisoformat(first_seen)
     except ValueError:
-        return False
-    if seen.tzinfo is None:
-        seen = seen.replace(tzinfo=now.tzinfo)
-    return now - seen >= timedelta(hours=MIN_AGE_HOURS)
+        return None
+    return seen if seen.tzinfo else seen.replace(tzinfo=now.tzinfo)
 
 
 def apply_confirmation(
@@ -72,22 +70,36 @@ def apply_confirmation(
     *,
     now: datetime,
     checks_with_open_issue: Collection[str] = (),
+    audited_slugs: Collection[str] | None = None,
+    skipped_checks: Collection[str] = (),
 ) -> tuple[list[Finding], dict[str, str], list[Finding]]:
     """Return ``(findings_to_file, new_pending, held)``.
 
     ``new_pending`` records every currently-bad gated ``(check, feed)`` (keeping its original
-    first-seen time) and forgets the ones that cleared, so a recurring blip restarts its clock."""
+    first-seen time) and forgets the ones that cleared, so a recurring blip restarts its clock.
+
+    Entries this run could not have observed are carried over untouched: checks in
+    ``skipped_checks`` (e.g. ``dead-enclosure`` on a run without ``--enclosures``) and feeds
+    outside ``audited_slugs`` (a ``--city`` scoped run). An unparseable stored timestamp is
+    replaced with ``now`` rather than kept forever."""
     passed: list[Finding] = []
     held: list[Finding] = []
+    skipped = set(skipped_checks)
     new_pending: dict[str, str] = {}
+    for key, value in pending.items():
+        check, _, slug = key.partition("|")
+        if check in skipped or (audited_slugs is not None and slug not in audited_slugs):
+            new_pending[key] = value
     for f in findings:
         if f.check not in CONFIRM_CHECKS:
             passed.append(f)
             continue
         key = _key(f.check, f.slug)
-        first = pending.get(key)
-        new_pending[key] = first or now.isoformat()
-        if f.check in checks_with_open_issue or _age_ok(first, now):
+        seen = _parse(pending.get(key), now)
+        new_pending[key] = seen.isoformat() if seen else now.isoformat()
+        if f.check in checks_with_open_issue or (
+            seen is not None and now - seen >= timedelta(hours=MIN_AGE_HOURS)
+        ):
             passed.append(f)
         else:
             held.append(f)
