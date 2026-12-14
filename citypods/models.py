@@ -291,6 +291,12 @@ class Episode:
     # Audio spec hash that was attempted when ``materialize_error`` was recorded. This lets targeted
     # repair specs get one fresh attempt without disabling backoff for the same broken recipe.
     materialize_error_spec_hash: str | None = None
+    # Evidence for a truncated fetch (issue #3037): the probed output length and the declared
+    # source length, in seconds, at the moment the truncation guard fired. Persisted so the
+    # stuck-episode triage can tell a short fetch from a too-large declared length. ``None``
+    # for every other failure code and for records written before this field existed.
+    materialize_error_probed_seconds: float | None = None
+    materialize_error_declared_seconds: float | None = None
     # Byte size of the hosted audio object, captured at put_file time (issue #124). Drives
     # exact per-feed and per-city GB totals in the status dashboard without a storage round-trip.
     # Older records carry ``None`` until re-hosted; the dashboard shows "~estimated" in that case.

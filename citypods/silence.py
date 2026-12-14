@@ -588,7 +588,10 @@ class SilencePlanner:
         # not stamp a weak EDL.
         uid = str(ep.uid or ep.guid or "")
         if ctx.source_cache is None or not uid:
-            _defer_timeline_plan(ep, DEFER_CACHE_UNAVAILABLE, failure_code="timeline-cache")
+            # No cache configured (dry run, or a context built without one) says nothing about the
+            # source: defer WITHOUT recording a materialize failure, or every such run would burn
+            # an attempt and push a healthy episode into backoff / a stuck-episode issue.
+            _defer_timeline_plan(ep, DEFER_CACHE_UNAVAILABLE)
             return None
         try:
             local = ctx.source_cache.get_or_fetch(

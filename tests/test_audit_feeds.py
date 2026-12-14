@@ -1987,3 +1987,52 @@ def test_render_grouped_body_stays_under_github_body_limit_with_many_long_rows()
     assert len(body) <= 65536
     state = _mod._parse_state(body)
     assert state["first_seen"]  # the displayed feeds keep their first-seen stamps
+
+
+def test_confirmation_gate_holds_first_bad_run_then_passes():
+    from datetime import timedelta
+
+    from citypods.audit_confirm import apply_confirmation
+
+    now = datetime(2026, 12, 13, tzinfo=UTC)
+    f = Finding("a", "dead-enclosure", ERROR, "x")
+    other = Finding("a", "stale", ERROR, "y")
+    passed, pending, held = apply_confirmation([f, other], {}, now=now)
+    assert passed == [other] and held == [f]
+    # Same-day rerun does not count as a second run.
+    passed, pending2, held = apply_confirmation([f], pending, now=now + timedelta(hours=1))
+    assert held == [f] and pending2 == pending
+    # A day later it opens.
+    passed, _, held = apply_confirmation([f], pending, now=now + timedelta(days=1))
+    assert passed == [f] and not held
+
+
+def test_confirmation_gate_forgets_cleared_and_respects_open_issue():
+    from citypods.audit_confirm import apply_confirmation
+
+    now = datetime(2026, 12, 13, tzinfo=UTC)
+    f = Finding("a", "drift", WARN, "x")
+    _, pending, _ = apply_confirmation([f], {}, now=now)
+    _, cleared, _ = apply_confirmation([], pending, now=now)
+    assert cleared == {}
+    passed, _, held = apply_confirmation([f], {}, now=now, checks_with_open_issue={"drift"})
+    assert passed == [f] and not held
+
+
+def test_confirmation_gate_preserves_unobserved_entries_and_fixes_bad_stamps():
+    from citypods.audit_confirm import apply_confirmation
+
+    now = datetime(2026, 12, 13, tzinfo=UTC)
+    prior = {
+        "dead-enclosure|a": "2026-12-01T00:00:00+00:00",
+        "drift|b": "2026-12-01T00:00:00+00:00",
+        "drift|c": "garbage",
+    }
+    f = Finding("c", "drift", WARN, "x")
+    # enclosures not run this time; only feed "c" audited.
+    passed, new, held = apply_confirmation(
+        [f], prior, now=now, audited_slugs={"c"}, skipped_checks={"dead-enclosure"}
+    )
+    assert new["dead-enclosure|a"] == prior["dead-enclosure|a"]
+    assert new["drift|b"] == prior["drift|b"]
+    assert new["drift|c"] == now.isoformat() and held == [f]

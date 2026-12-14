@@ -39,12 +39,13 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from citypods.audit import AGENDA_SETTLED_CHECK, ERROR, WARN, Finding, audit_all
+from citypods.audit_confirm import apply_confirmation, load_pending, save_pending
 from citypods.bodies import source_body_filter, source_body_inclusions
 from citypods.config import load_city_configs, load_site_config
 from citypods.records import source_key
@@ -1950,8 +1951,13 @@ def reconcile(
     on_issue_created: Callable[[str, int], None] | None = None,
     on_new_rows: Callable[[str, int], None] | None = None,
     close_allowed: bool = True,
+    pending_path: Path | None = None,
+    skipped_checks: Collection[str] = (),
 ) -> int:
     """Reconcile the current findings against open GitHub issues.
+
+    ``pending_path`` enables the confirm-before-open gate (:mod:`citypods.audit_confirm`):
+    transient-prone checks must be bad on two runs ~a day apart before a *new* issue opens.
 
     ``city_of`` maps feed slug -> owning city/entity slug (for the consolidated model's
     per-city count and display column); feeds absent from the mapping display under their own
@@ -1970,6 +1976,20 @@ def reconcile(
     # preview useless for telling a stamping-everything-new run from a real reconcile.
     existing = _open_issues()
     stale_catalog = _open_stale_catalog()
+    if pending_path is not None:
+        open_checks = {k.split("::")[-1] for k in existing}
+        findings, new_pending, held = apply_confirmation(
+            findings,
+            load_pending(pending_path),
+            now=now,
+            checks_with_open_issue=open_checks,
+            audited_slugs=audited_slugs,
+            skipped_checks=skipped_checks,
+        )
+        for f in held:
+            print(f"  HOLD  {f.slug} [{f.check}] awaiting a second bad run before opening")
+        if not dry_run:
+            save_pending(pending_path, new_pending)
 
     c0, u0, cl0 = _reconcile_stale_incidents(
         findings,
@@ -2018,6 +2038,10 @@ def main(argv: list[str] | None = None) -> int:
         help="HEAD-probe each city's meetings_url (one probe per unique URL)",
     )
     ap.add_argument("--city", help="audit only this slug")
+    ap.add_argument(
+        "--pending-file",
+        help="JSON file of first-bad-run times; enables confirm-before-open for transient checks",
+    )
     ap.add_argument(
         "--timeline-diagnostics",
         help="write timeline/audio duration diagnostics as JSONL for review/PR6 gating",
@@ -2335,6 +2359,9 @@ def main(argv: list[str] | None = None) -> int:
     newly_affected: dict[str, int] = {}
     reconcile(
         findings,
+        pending_path=Path(args.pending_file) if args.pending_file else None,
+        # dead-enclosure is only evaluated with --enclosures; other runs must not forget it.
+        skipped_checks=() if args.enclosures else ("dead-enclosure",),
         dry_run=args.dry_run,
         audited_slugs=audited_slugs,
         city_of=city_of,

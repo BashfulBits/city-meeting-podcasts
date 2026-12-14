@@ -70,6 +70,17 @@ AUDIO_PIPELINE_VERSION = "1"
 # ``BACKOFF_MAX``, before re-attempting. A successful host resets the counter.
 BACKOFF_BASE = timedelta(days=1)
 BACKOFF_MAX = timedelta(days=30)
+# Transient fetch failures may be a short throttle, so they self-heal sooner: after a
+# ``truncated`` / ``rate_limited`` / ``timeout`` failure the wait caps at 7 days instead of
+# 30 (issue #3037). Permanent and unknown failures keep the 30-day cap above. This only
+# shortens waits; no stored record is invalidated or rewritten.
+TRANSIENT_BACKOFF_MAX = timedelta(days=7)
+TRANSIENT_MATERIALIZE_CODES = frozenset({"truncated", "rate_limited", "timeout"})
+# After this many consecutive transient failures the backoff curve restarts from the base delay
+# (1 day, doubling again), so a long-stuck episode gets a prompt fresh try once the provider has
+# had time to recover, without anyone running the reset script. Stateless (derived from the
+# stored attempt count) and bounded: it can never retry faster than daily.
+TRANSIENT_BACKOFF_CYCLE = 8
 TRANSCRIPT_TIMEOUT_BACKOFF_BASE = timedelta(days=1)
 TRANSCRIPT_TIMEOUT_BACKOFF_MAX = timedelta(days=30)
 TRANSCRIPT_INVALID_WORDS_BACKOFF_BASE = timedelta(days=1)
@@ -164,7 +175,15 @@ def _in_backoff(ep: Episode, now: datetime) -> bool:
     last = _parse_iso_utc(ep.materialize_last_attempt)
     if last is None:
         return False
-    delay = _capped_exponential_backoff(BACKOFF_BASE, BACKOFF_MAX, ep.materialize_attempts)
+    cap = (
+        TRANSIENT_BACKOFF_MAX
+        if ep.materialize_error in TRANSIENT_MATERIALIZE_CODES
+        else BACKOFF_MAX
+    )
+    attempts = ep.materialize_attempts
+    if ep.materialize_error in TRANSIENT_MATERIALIZE_CODES:
+        attempts = (attempts - 1) % TRANSIENT_BACKOFF_CYCLE + 1
+    delay = _capped_exponential_backoff(BACKOFF_BASE, cap, attempts)
     return now < last + delay
 
 
@@ -1628,6 +1647,17 @@ def episode_to_record(ep: Episode) -> dict:
             "last_attempt": ep.materialize_last_attempt,
             "error": ep.materialize_error,
             "error_spec_hash": ep.materialize_error_spec_hash,
+            # Truncation evidence (#3037): omitted while None so healthy records stay unchanged.
+            **(
+                {"error_probed_seconds": ep.materialize_error_probed_seconds}
+                if ep.materialize_error_probed_seconds is not None
+                else {}
+            ),
+            **(
+                {"error_declared_seconds": ep.materialize_error_declared_seconds}
+                if ep.materialize_error_declared_seconds is not None
+                else {}
+            ),
         },
         # Durable media-availability verdict (H16 PR3): omitted when never classified so the
         # record stays clean for direct enclosures we don't re-host and for pre-PR3 records.
@@ -1825,6 +1855,8 @@ def record_to_episode(rec: dict) -> Episode:
         materialize_last_attempt=audio.get("last_attempt"),
         materialize_error=audio.get("error"),
         materialize_error_spec_hash=audio.get("error_spec_hash"),
+        materialize_error_probed_seconds=audio.get("error_probed_seconds"),
+        materialize_error_declared_seconds=audio.get("error_declared_seconds"),
         audio_bytes=audio.get("bytes"),
         embedded_audio=(audio.get("embedded") if isinstance(audio.get("embedded"), dict) else {}),
         links=rec.get("links") or {},
@@ -2598,6 +2630,8 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
         ep.materialize_last_attempt = audio.get("last_attempt")
         ep.materialize_error = audio.get("error")
         ep.materialize_error_spec_hash = audio.get("error_spec_hash")
+        ep.materialize_error_probed_seconds = audio.get("error_probed_seconds")
+        ep.materialize_error_declared_seconds = audio.get("error_declared_seconds")
         ep.audio_bytes = audio.get("bytes")
         ep.audio_encode_time = audio.get("encode_time")
         ep.audio_rebuild = audio.get("rebuild") or ""

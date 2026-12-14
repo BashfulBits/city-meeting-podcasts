@@ -11,6 +11,7 @@ from citypods.models import AgendaRecord, City, Episode
 from citypods.records import (
     ARTIFACT_BLOCKS,
     _capped_exponential_backoff,
+    _in_backoff,
     assign_uids,
     attach_auxiliary_agenda_links,
     audio_object_key,
@@ -93,6 +94,48 @@ def test_generated_chapter_blocks_round_trip_without_replacing_provider_chapters
     assert restored.generated_agenda_candidates == ep.generated_agenda_candidates
     assert restored.generated_chapters == ep.generated_chapters
     assert restored.generated_chapters_spec_hash == "locator-recipe"
+
+
+def test_truncation_evidence_round_trips_through_records():
+    """#3037: probed/declared seconds persist so stuck-episode triage can tell a short fetch
+    from a too-large declared length."""
+    ep = _ep("truncated")
+    ep.uid = "uid-truncated"
+    ep.materialize_error = "truncated"
+    ep.materialize_error_probed_seconds = 5.0
+    ep.materialize_error_declared_seconds = 7200.0
+
+    rec = episode_to_record(ep)
+    assert rec["audio"]["error_probed_seconds"] == 5.0
+    assert rec["audio"]["error_declared_seconds"] == 7200.0
+
+    restored = record_to_episode(rec)
+    assert restored.materialize_error_probed_seconds == 5.0
+    assert restored.materialize_error_declared_seconds == 7200.0
+
+    # Old records without the fields load as None; healthy records omit them entirely.
+    ep2 = _ep("healthy")
+    rec2 = episode_to_record(ep2)
+    assert "error_probed_seconds" not in rec2["audio"]
+    assert record_to_episode(rec2).materialize_error_probed_seconds is None
+
+
+def test_transient_fetch_failures_use_shorter_backoff_cap():
+    """#3037: truncated/rate_limited/timeout episodes retry after at most 7 days, while other
+    codes keep the 30-day cap. At 10 attempts the exponential delay hits the cap."""
+    last = datetime(2026, 1, 1, tzinfo=UTC)
+    due = last + timedelta(days=8)
+    for code in ("truncated", "rate_limited", "timeout"):
+        ep = _ep(f"t-{code}")
+        ep.materialize_attempts = 10
+        ep.materialize_last_attempt = last.isoformat()
+        ep.materialize_error = code
+        assert _in_backoff(ep, due) is False, code
+    ep = _ep("t-dead")
+    ep.materialize_attempts = 10
+    ep.materialize_last_attempt = last.isoformat()
+    ep.materialize_error = "dead"
+    assert _in_backoff(ep, due) is True
 
 
 def test_source_id_keeps_record_namespace_stable_across_provider_migration():
@@ -3093,3 +3136,21 @@ def test_stale_legacy_record_cannot_write_over_a_repair_that_became_a_concatenat
     )
 
     assert merged["u1"] == remote
+
+
+def test_transient_backoff_restarts_after_cycle():
+    from datetime import UTC, datetime, timedelta
+
+    from citypods import records
+    from citypods.models import Episode
+
+    now = datetime(2026, 12, 13, tzinfo=UTC)
+    ep = Episode.__new__(Episode)
+    ep.materialize_error = "truncated"
+    ep.materialize_last_attempt = (now - timedelta(days=2)).isoformat()
+    ep.materialize_attempts = 8  # capped 7d delay -> still waiting
+    assert records._in_backoff(ep, now) is True
+    ep.materialize_attempts = 9  # cycle restarts at 1 day -> 2 days ago is due
+    assert records._in_backoff(ep, now) is False
+    ep.materialize_error = "decode_error"  # non-transient keeps the long curve
+    assert records._in_backoff(ep, now) is True

@@ -2802,8 +2802,10 @@ def test_truncation_guard_raises_when_encode_far_shorter_than_declared():
     import citypods.media as media
 
     ep = _ep_with_duration(7200)  # a 2h meeting
-    with pytest.raises(media.TruncatedAudioError):
+    with pytest.raises(media.TruncatedAudioError) as excinfo:
         media._guard_against_truncated_audio(ep, probed=5.0)  # the ~5s throttled-fetch stub
+    assert excinfo.value.probed_seconds == 5.0
+    assert excinfo.value.declared_seconds == 7200
 
 
 def test_truncation_guard_passes_full_length_and_silence_trimmed_output():
@@ -2864,7 +2866,53 @@ def test_materialize_backs_off_a_truncated_encode_instead_of_hosting_it(tmp_path
     assert ep.hosted_audio_url is None
     assert ep.materialize_attempts == 1  # backed off (will retry next run)
     assert ep.materialize_error == "truncated"
+    assert ep.materialize_error_probed_seconds == 5.0  # #3037 evidence persisted
+    assert ep.materialize_error_declared_seconds == 7200
     assert len(stats.errors) == 1
+
+
+def test_materialize_retries_truncated_encode_once_via_source_cache(tmp_path, monkeypatch):
+    """#3037: a short first encode drops the cached copy, refetches with the declared length,
+    re-renders, and hosts — no failure is recorded when the retry passes the guard."""
+    probes = iter([5.0, 7200.0])
+    monkeypatch.setattr("citypods.media._probe_served_duration_secs", lambda *a, **k: next(probes))
+    cached = tmp_path / "cached.mka"
+    cached.write_bytes(b"source" * 1024)
+
+    class _Cache:
+        def __init__(self):
+            self.released: list[str] = []
+            self.fetches: list = []
+
+        def release(self, uid):
+            self.released.append(uid)
+
+        def get_or_fetch(self, uid, url, *, expected_duration=None):
+            self.fetches.append((uid, url, expected_duration))
+            return cached
+
+    cache = _Cache()
+    ep = _ep("g1")
+    ep.uid = "uid-g1"
+    ep.duration = 7200
+    stats = materialize_audio(
+        _city(),
+        [ep],
+        storage=_store(tmp_path),
+        ffmpeg=FakeFfmpeg(),
+        max_kbps=MAX_KBPS,
+        resolve_media_url=lambda e: e.video_url,
+        source_cache=cache,
+    )
+    assert stats.hosted == 1
+    assert ep.hosted_audio_url is not None
+    assert ep.materialize_attempts == 0
+    assert ep.materialize_error is None
+    assert ep.materialize_error_probed_seconds is None
+    assert ep.materialize_error_declared_seconds is None
+    assert cache.released == ["uid-g1"]
+    assert len(cache.fetches) == 2  # initial fetch + one in-run retry
+    assert cache.fetches[-1][2] == 7200  # retry asks the cache for the declared length
 
 
 # --------------------------------------------------------------------------------------------------
