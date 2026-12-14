@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Calendar state push:** Skip redundant `put_file` uploads and parallelize remote checks in
+  `push_calendar_records_merged` when the merged `calendar.json` already matches durable storage
+  (even if omitted from the sync manifest).
+
 - **Tokenizer-count admission (review/69).** The llm-dispatch-v2 Worker now admits
   counted jobs on their real tokenizer counts against provider-token limits instead
   of converting the count back into a ratio of the chars/4 estimate. A new
