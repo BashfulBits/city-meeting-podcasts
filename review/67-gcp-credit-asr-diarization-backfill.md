@@ -903,6 +903,103 @@ new keys when refreshed; the 20 v4 transcripts CPU workers made so far are among
 Limits: one window in 30 differs between identical runs; Cloud Build images of `gcp-batch` must be
 rebuilt to carry the change (Modal and Beam redeploy on merge).
 
+### 5.13 Batched-decode loops and the stored-transcript audit (2026-12-17)
+
+The first `gcp-batch` pilot (32 Fort Worth episodes, 65.9 audio hours, 78 GPU minutes) produced one
+real failure. In the Zoning Commission meeting of 2022-05-11, five roll-call votes and the vote
+result (about 14 s, 1:06:44 to 1:06:58) came back as "NEW SPEAKER 1." repeated 56 times. The words
+were not in any prompt: the batched path sends none (§5.11) and the phrase appears nowhere in the
+repository. Decoding that audio again with the production model, on CPU, in both modes:
+
+| Decode of 3999-4019 s | Result |
+|---|---|
+| batched, as the GPU path | a different loop: "Mayor Redekop, aye." about 12 times |
+| sequential, as the CPU path | correct: every "how do you vote?", every "Aye.", "The vote of 7-0..." |
+
+So the model loops on dense roll calls (very short answers from many voices) when batched, and the
+sequential decoder, which has timestamps and silence-aware retries, does not. The other two
+spots the pilot raised were not decoder bugs: a 541 s gap was music, and "Doe jouw tijd." was an
+accented English phrase over crowd noise and music (word confidence 0.47), which the maintainer
+accepts losing.
+
+**Decision.** Repair stored transcripts, not just future ones, because Modal, Beam, Cloud Batch and
+a later Mac worker all produce them and old images keep running. `citypods/asr_repair.py` holds the
+rules; `citypods/ops/asr_audit.py` and the manual `asr-audit.yml` workflow apply them.
+
+* **Loop:** a phrase of 1-4 words repeated 4 or more times in a row (8 or more for a phrase under
+  4 characters). The window (the loop plus 20 s each side) is re-decoded sequentially and only the
+  looped segments are replaced, so the surrounding text keeps its original punctuation. The test is
+  deliberately lenient because a re-decode of speech that really repeats ("boom, boom, boom" x9,
+  City Council public comment 2022-06-21 at 07:26) comes back identical and is left untouched
+  ("confirmed"). A re-decode that is empty or loops again is also left untouched ("unrepaired",
+  reported).
+* **Fragment:** a segment of 5 words or fewer with mean word confidence under 0.6, next to 60 s or
+  more with no text. Dropped without a re-decode ("Music." at 0:00, "Doe jouw tijd.").
+* **Give up** when one transcript has more than 12 suspects: something else is wrong, report it.
+
+Rules tried and rejected on the 39,851 segments of the 32 transcripts: a plain low-confidence
+filter (23 hits, mostly real words such as "Aye. Perfect."); a compression-ratio test alone (it
+would also drop the real "boom" x9). The planner flags the roll call, "Music.", "Doe jouw tijd."
+and four runs that read as real speech ("here" x5, "boom" x9, "blah" x5, "ditto" x5). Those four
+were not re-decoded in this work: the audit re-decodes each (about 30 s per window on a laptop
+CPU), keeps the original if the sequential reading matches, and otherwise adopts the sequential
+reading, so a false positive costs one short re-decode. The thresholds come from this one source
+(32 episodes), so treat them as a starting point.
+
+**Verification.** All 32 stored transcripts regenerate byte for byte from their word sidecar (the
+repair rebuilds both files with the decoder's own writers, so an untouched transcript is
+identical). A real repair of the roll call restored all seven votes and the result, left no "NEW
+SPEAKER", and turned the six looped segments into eight (2,414 to 2,416 segments); the text
+around them kept its original punctuation, and only the words inside the looped interval are taken
+from the re-decode, so nothing is repeated at the edges. Two runs worded the result line a little
+differently ("The vote of 7-0..." / "Vote of 7-0."); sequential decoding is not bit-stable across
+window starts. Unit tests cover detection,
+splicing, false positives, the audit's append-only writes, ledger skipping and a worker-replaced
+transcript.
+
+**Races with workers.** `push_records_merged` takes the local record for a uid it owns, so a
+repair published over a worker's newer transcript would silently undo it. Workers claim the
+episode's work lease before they transcribe and settle it only after their record push, so the
+audit claims the same lease for the duration of a repair: a worker that holds it makes the audit
+stand down (retried next run), and a held audit lease keeps a worker from starting. The audit also
+re-reads the canonical record before uploading and again before the write, and a lease read or
+claim error fails closed. Storage without a lease ledger has no workers to coordinate with.
+
+**Storage and backfill story.** Append-only and content-addressed: a repair uploads
+`{uid}-asr-{recipe}-fix{digest}.vtt` and `.words.json` and points the record at them; the original
+objects stay until storage reclaim collects them. The name keeps the `{uid}-asr-` prefix the
+pipeline uses to recognise an ASR transcript. `ASR_PIPELINE_VERSION` and the spec hash are
+unchanged, so **nothing is re-queued**; only an episode actually repaired sees its transcript key
+change, and its transcript-derived stages (chapters, tags) treat that as a new input, which is
+ordinary gradual work. When storage reclaim later collects the original pair it reopens that
+episode's `done` work lease, as it does after any replacement; this is harmless because the record,
+not the lease, decides whether work is pending, and the record holds a current transcript. A later refresh to a newer pipeline version replaces the repaired
+transcript with a fresh decode, which the audit then checks again. The audit's ledger is a state
+file (`asr_audit_ledger.json`), keyed by episode and transcript key and by `REPAIR_VERSION`; a
+dry run never writes it.
+
+**Rollout.** `asr-audit.yml` runs every six hours and writes (write only from `main`, one run at a
+time, failures reach the daily workflow-health issue). A manual dispatch is a dry run unless asked.
+Each transcript audited, clean or repaired, is marked in the ledger under its episode, transcript
+key and `REPAIR_VERSION`, so a run only reads transcripts that are new, replaced by a refresh or
+not yet audited at the current version, newest first, 400 per scheduled run. The first runs
+therefore work through the existing catalog (about 1,800 ASR transcripts in the Fort Worth source
+alone) and later runs see only new episodes; a log line reports "N of M ASR transcripts audited"
+so convergence is visible. Bumping `REPAIR_VERSION` re-audits everything the same way. Ledger
+entries for replaced transcripts or removed episodes are pruned on each full run. Each repair also
+records the original keys, in the ledger (`previous_key`) and in the new sidecar's `repairs` block,
+so a bad repair can be undone by pointing the record back at the original, which storage reclaim
+keeps through its quarantine window. A transcript whose sidecar is unreadable or not in served time
+is marked `needs-review` with the reason (a retry would not change it); a missing object or a
+storage error is a retryable `error`, listed last in the queue so it cannot starve new episodes,
+and fails the run so the daily workflow-health issue reports it. The ledger is pushed every 25
+transcripts and again when a run dies, so a long run keeps its progress.
+
+**Not done.** (1) The same repair inline in the worker, so a loop never reaches storage; the
+audit makes it unnecessary for correctness. (2) A milder failure that drops votes without leaving
+a repeat to detect would not be found. A later check could re-decode every roll-call span
+sequentially and compare. (3) The batched path still cannot use `hallucination_silence_threshold`.
+
 ---
 
 ## 6. How much of the backlog can ~$250 clear?

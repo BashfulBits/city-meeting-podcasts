@@ -411,6 +411,83 @@ def _sentence_cues(segments: list) -> list:
     return cues
 
 
+def transcribe_window(
+    audio_path: Path,
+    start: float,
+    end: float,
+    model_or_name: object,
+    compute_type: str,
+    cpu_threads: int,
+    *,
+    language: str | None = None,
+    beam_size: int = 5,
+) -> list:
+    """Re-decode seconds ``start``..``end`` of *audio_path* with the sequential decoder.
+
+    Used to repair a span the batched (GPU) decoder looped on (:mod:`citypods.asr_repair`):
+    sequential decoding has timestamps and silence-aware retries that batched decoding lacks.
+    Settings match the sequential path of :func:`transcribe`, minus the names list (it only
+    biases spelling). Returns segments (``start``/``end``/``text``/``words``) in the original
+    audio's time, ready for :func:`_to_vtt` and :func:`_to_words_json`.
+    """
+    import subprocess
+    import tempfile
+
+    if not end > start >= 0:
+        raise ValueError(f"invalid window {start}..{end}")
+    if isinstance(model_or_name, str):
+        from faster_whisper import WhisperModel
+
+        wm = WhisperModel(
+            _configured_model_or_path(model_or_name),
+            device="cpu",
+            compute_type=compute_type,
+            cpu_threads=cpu_threads,
+        )
+    elif isinstance(model_or_name, _LoadedAsrModel):
+        wm = model_or_name.transcriber
+    else:
+        wm = model_or_name
+    with tempfile.TemporaryDirectory() as tmp:
+        clip = Path(tmp) / "window.wav"
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{start:.3f}",
+             "-t", f"{end - start:.3f}", "-i", str(audio_path), "-ac", "1", "-ar", "16000",
+             str(clip)],
+            check=True,
+            capture_output=True,
+        )  # fmt: skip
+        segments, _ = wm.transcribe(
+            str(clip),
+            language=language or None,
+            beam_size=beam_size,
+            word_timestamps=True,
+            condition_on_previous_text=False,
+            vad_filter=True,
+            vad_parameters=dict(_VAD_PARAMETERS),
+            hallucination_silence_threshold=_HALLUCINATION_SILENCE_S,
+            multilingual=True,
+        )
+        decoded = list(segments)
+    shifted = []
+    for seg in decoded:
+        words = [
+            SimpleNamespace(
+                word=w.word,
+                start=w.start + start,
+                end=w.end + start,
+                probability=getattr(w, "probability", None),
+            )
+            for w in (getattr(seg, "words", None) or [])
+        ]
+        shifted.append(
+            SimpleNamespace(
+                start=seg.start + start, end=seg.end + start, text=seg.text, words=words
+            )
+        )
+    return shifted
+
+
 def transcribe(
     audio_path: Path,
     model_or_name: object,

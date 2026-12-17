@@ -1,0 +1,153 @@
+name: ASR audit
+
+# Audit of STORED ASR transcripts (review/67 §5.13). The batched GPU decoder can loop on a dense
+# roll call and invent text over music, and transcripts arrive from several kinds of worker (Modal,
+# Beam, Cloud Batch, a Mac), so the check runs over what is stored rather than in each worker: it
+# re-decodes only the looped span with the sequential decoder and writes a NEW transcript object
+# (never an overwrite), then points the record at it.
+#
+# Scheduled runs WRITE. Each transcript audited clean (or repaired) is marked in a ledger in state
+# keyed by episode, transcript key and repair version, so a run only looks at transcripts that are
+# new, replaced by a refresh, or not yet audited at the current REPAIR_VERSION. Newest first and
+# bounded per run, so the first runs work through the existing catalog and later runs only see new
+# episodes. Bumping REPAIR_VERSION in citypods/asr_repair.py re-audits everything the same way.
+#
+# A manual dispatch is a dry run unless `write` is checked, and any write is refused off main
+# (MR-GH-01). Failures reach the daily workflow-health issue.
+
+on:
+  schedule:
+    # Every six hours, off the hour tick: a new transcript is audited within about six hours.
+    - cron: "17 1,7,13,19 * * *"
+  workflow_dispatch:
+    inputs:
+      max_episodes:
+        description: "Transcripts to scan this run (newest first; scheduled runs use 400)"
+        required: false
+        default: "150"
+      source_key:
+        description: "Audit one source only (blank = every source)"
+        required: false
+      episode_uid:
+        description: "Audit one episode only (blank = all)"
+        required: false
+      force:
+        description: "Re-audit transcripts already audited at this version"
+        required: false
+        type: boolean
+        default: false
+      write:
+        description: "Upload repairs and update records (unchecked = dry run)"
+        required: false
+        type: boolean
+        default: false
+
+# One writer at a time: the audit ledger is a plain state file, not a compare-and-swap object.
+concurrency:
+  group: asr-audit
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          # Same lane as the ASR workers, so the sequential decoder is the one constraints/asr.txt
+          # pins.
+          python-version-file: .github/python/asr/.python-version
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[asr-transcribe,storage]" -c constraints/asr.txt
+
+      - name: Cache large-v3-turbo transcription model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/faster-whisper-large-v3-turbo
+          key: whisper-large-v3-turbo-v2
+          restore-keys: whisper-large-v3-turbo-
+
+      # Production credentials go only to the two steps that use them, not to pip or the cache.
+      - name: Prepare Whisper model
+        env:
+          # huggingface_hub < 0.18 reads HUGGINGFACE_HUB_TOKEN; >= 0.18 prefers HF_TOKEN.
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HUGGINGFACE_HUB_TOKEN: ${{ secrets.HF_TOKEN }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+        run: python scripts/prepare_whisper.py
+
+      - name: Check ffmpeg
+        run: ffmpeg -version | head -1
+
+      - name: Audit stored transcripts
+        env:
+          AUDIO_STORAGE_BACKEND: routing
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          EVENT_NAME: ${{ github.event_name }}
+          MAX_EPISODES: ${{ github.event.inputs.max_episodes }}
+          SOURCE_KEY: ${{ github.event.inputs.source_key }}
+          EPISODE_UID: ${{ github.event.inputs.episode_uid }}
+          FORCE: ${{ github.event.inputs.force }}
+          WRITE: ${{ github.event.inputs.write }}
+          GIT_REF: ${{ github.ref }}
+        run: |
+          # `| tee` below would otherwise hide a failing audit behind tee's own exit status.
+          set -o pipefail
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            WRITE=true
+            MAX_EPISODES=400
+          fi
+          case "$MAX_EPISODES" in
+            ''|*[!0-9]*) echo "::error::max_episodes must be a whole number"; exit 1 ;;
+          esac
+          args=(--max-episodes "$MAX_EPISODES" --report asr-audit-report.json)
+          if [ -n "$SOURCE_KEY" ]; then args+=(--source-key "$SOURCE_KEY"); fi
+          if [ -n "$EPISODE_UID" ]; then args+=(--episode-uid "$EPISODE_UID"); fi
+          if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          if [ "$WRITE" = "true" ]; then
+            # A mutating dispatch may only change production records from main (MR-GH-01).
+            if [ "$GIT_REF" != "refs/heads/main" ]; then
+              echo "::error::write can only change records from main"
+              exit 1
+            fi
+            args+=(--write)
+          fi
+          python -m citypods.cli compute asr-audit "${args[@]}" | tee asr-audit.log
+
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            echo "### ASR audit"
+            echo '```'
+            tail -n 40 asr-audit.log 2>/dev/null || echo "no log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: asr-audit-report
+          path: asr-audit-report.json
+          if-no-files-found: ignore

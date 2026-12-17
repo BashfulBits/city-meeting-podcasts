@@ -359,6 +359,21 @@ def main(argv: list[str] | None = None) -> int:
     crt.add_argument("--config-dir", default="config")
     crt.add_argument("--output-dir", default="docs")
     crt.add_argument("--base-url", help="base URL (for resolving cloud storage)")
+    caud = cp_sub.add_parser(
+        "asr-audit",
+        help="scan stored ASR transcripts for batched-decode loops and invented fragments and "
+        "repair them by sequential re-decode (review/67 §5.13); dry-run unless --write",
+    )
+    caud.add_argument("--source-key", help="audit one source only")
+    caud.add_argument("--episode-uid", help="audit one episode only")
+    caud.add_argument("--max-episodes", type=int, default=150, help="transcripts per run")
+    caud.add_argument("--force", action="store_true", help="re-audit already-audited transcripts")
+    caud.add_argument("--write", action="store_true", help="upload repairs and update records")
+    caud.add_argument("--report", metavar="PATH", help="write the findings as JSON")
+    caud.add_argument("--site-config", default="config/site_config.yml")
+    caud.add_argument("--config-dir", default="config")
+    caud.add_argument("--output-dir", default="docs")
+    caud.add_argument("--base-url", help="base URL (for resolving cloud storage)")
     rwl = cp_sub.add_parser(
         "requeue-failed-work-leases",
         help="reopen terminal failed leases for one transcript work class; dry-run unless --write",
@@ -483,6 +498,8 @@ def main(argv: list[str] | None = None) -> int:
             return _compute_plan_shards(args)
         if args.compute_command == "reclaim-transcript":
             return _compute_reclaim_transcript(args)
+        if args.compute_command == "asr-audit":
+            return _compute_asr_audit(args)
         if args.compute_command == "requeue-failed-work-leases":
             return _compute_requeue_failed_work_leases(args)
         if args.compute_command == "run-internal-worker":
@@ -1267,6 +1284,77 @@ def _compute_reclaim_transcript(args) -> int:
         return 1
     print(f"reclaimed transcript for {args.source_key}/{args.episode_uid}")
     return 0
+
+
+def _compute_asr_audit(args) -> int:
+    """Audit stored ASR transcripts for batched-decode failures (review/67 §5.13)."""
+    import contextlib
+    import tempfile
+    from pathlib import Path
+
+    from citypods.state import resolve_state_dir
+    from citypods.storage import make_storage
+
+    if args.max_episodes < 1:
+        raise SystemExit("--max-episodes must be >= 1")
+    site_config = load_site_config(args.site_config)
+    cities = load_city_configs(args.config_dir, site_config.get("defaults", {}))
+    output_dir = Path(args.output_dir)
+    base_url = getattr(args, "base_url", None) or site_config.get("base_url", "")
+    storage = make_storage(site_config, base_url, output_dir)
+    if storage is None:
+        print("error: storage is not configured")
+        return 1
+    with contextlib.ExitStack() as stack:
+        # A dry run must leave nothing behind, including the pulled state.
+        if args.write:
+            state_dir = resolve_state_dir(site_config, output_dir)
+        else:
+            state_dir = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        return _run_asr_audit(args, storage, state_dir, cities)
+
+
+def _run_asr_audit(args, storage, state_dir, cities) -> int:
+    from pathlib import Path
+
+    from citypods import asr_repair
+    from citypods.ops import asr_audit
+    from citypods.statesync import pull_state, push_state
+
+    pull_state(storage, state_dir)
+
+    def publish_ledger() -> None:
+        if args.write:
+            push_state(storage, state_dir, only_paths=[asr_audit.LEDGER_NAME])
+
+    try:
+        summary = asr_audit.run_audit(
+            storage,
+            state_dir,
+            cities,
+            write=args.write,
+            max_episodes=args.max_episodes,
+            source_key=args.source_key,
+            episode_uid=args.episode_uid,
+            force=args.force,
+            progress=publish_ledger,
+        )
+    finally:
+        # Also when the run dies: repairs are already in the records, and the marks are what keep
+        # the next run from reading those transcripts again.
+        publish_ledger()
+    report = summary.as_dict()
+    counts = {k: v for k, v in report.items() if k != "episodes"}
+    print(f"asr-audit ({'write' if args.write else 'dry run'}): {json.dumps(counts)}")
+    print(
+        f"asr-audit coverage: {summary.audited} of {summary.eligible} ASR transcripts audited at "
+        f"repair v{asr_repair.REPAIR_VERSION} ({summary.eligible - summary.audited} remaining)"
+    )
+    if args.report:
+        Path(args.report).write_text(json.dumps(report, indent=1) + "\n")
+    # After the ledger and report are written, so an error never loses the rest of the run's work;
+    # a nonzero exit is what reaches the daily workflow-health issue.
+    return 1 if summary.errors else 0
 
 
 def _compute_plan_shards(args) -> int:
