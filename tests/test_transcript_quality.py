@@ -14,6 +14,7 @@ from citypods.transcript_quality import (
     _blind_mapping,
     _candidate_metrics,
     _gold_fields,
+    _normalize_blind_case,
     _normalize_rollups,
     _read_ref_bytes,
     _render_review_page,
@@ -282,6 +283,23 @@ def test_blind_mapping_stable_and_balanced():
     assert counts["c2_as_a"] > 20
 
 
+def test_normalize_blind_case_lowers_every_transcript_consistently():
+    units = [
+        {"text": "THIS", "start": 0.0, "end": 0.5},
+        {"text": "IS", "start": 0.5, "end": 1.0},
+        {"text": "Provider", "start": 1.0, "end": 1.5},
+        {"text": "Text", "start": 1.5, "end": 2.0},
+    ]
+    assert [unit["text"] for unit in _normalize_blind_case(units)] == [
+        "this",
+        "is",
+        "provider",
+        "text",
+    ]
+    short = [{"text": "OK", "start": 0.0, "end": 0.5}]
+    assert [unit["text"] for unit in _normalize_blind_case(short)] == ["ok"]
+
+
 def test_evaluate_generates_review_page_and_rollup(tmp_path):
     state_dir = tmp_path / "state"
     out_dir = tmp_path / "artifacts"
@@ -306,6 +324,53 @@ def test_evaluate_generates_review_page_and_rollup(tmp_path):
     assert "metrics" in evidence
     assert evidence["auto_outcome"] in {"a_better", "b_better", "tie"}
     assert evidence["l2_used"] is False  # no audio.m4a on disk in this fixture
+
+
+def test_evaluate_hides_all_caps_provider_case_from_blind_review(tmp_path):
+    provider_vtt, provider_words = _write_candidate(
+        tmp_path,
+        "provider-caps",
+        [
+            ("THIS", 0.0, 0.5),
+            ("IS", 0.5, 1.0),
+            ("A", 1.0, 1.5),
+            ("PROVIDER", 1.5, 2.0),
+            ("TRANSCRIPT", 2.0, 2.5),
+        ],
+    )
+    challenger_vtt, challenger_words = _write_candidate(
+        tmp_path,
+        "challenger-mixed",
+        [
+            ("This", 0.0, 0.5),
+            ("is", 0.5, 1.0),
+            ("a", 1.0, 1.5),
+            ("Provider", 1.5, 2.0),
+            ("Transcript", 2.0, 2.5),
+        ],
+    )
+    manifest = _manifest(tmp_path)
+    sample = manifest["samples"][0]
+    sample["candidates"][0].update({"transcript_ref": provider_vtt, "words_ref": provider_words})
+    sample["candidates"][1].update(
+        {"transcript_ref": challenger_vtt, "words_ref": challenger_words}
+    )
+    result = evaluate_samples(
+        manifest,
+        out_dir=tmp_path / "artifacts",
+        state_dir=tmp_path / "state",
+        config=QualityConfig(auto_margin_threshold=0.05),
+    )
+    event = result["evaluated"][0]
+    by_role = {
+        item["role"]: event["metrics"][label] for label, item in event["blind_mapping"].items()
+    }
+    assert by_role["provider-align"]["text"] == "this is a provider transcript"
+    assert by_role["asr-challenger"]["text"] == "this is a provider transcript"
+    page_text = Path(event["review_page"]).read_text()
+    assert "PROVIDER TRANSCRIPT" not in page_text
+    assert "Provider Transcript" not in page_text
+    assert "THIS IS A PROVIDER TRANSCRIPT" not in json.dumps(event["metrics"])
 
 
 def test_evaluate_marks_an_entire_failed_batch_visible(tmp_path, monkeypatch):
