@@ -1,20 +1,28 @@
 name: ASR audit
 
-# Manual-only audit of STORED ASR transcripts (review/67 §5.13). The batched GPU decoder can loop
-# on a dense roll call and invent text over music, and transcripts arrive from several kinds of
-# worker (Modal, Beam, Cloud Batch, a Mac), so the fix runs over what is stored rather than in
-# each worker: it re-decodes only the looped span with the sequential decoder and writes a NEW
-# transcript object (never an overwrite), then points the record at it.
+# Audit of STORED ASR transcripts (review/67 §5.13). The batched GPU decoder can loop on a dense
+# roll call and invent text over music, and transcripts arrive from several kinds of worker (Modal,
+# Beam, Cloud Batch, a Mac), so the check runs over what is stored rather than in each worker: it
+# re-decodes only the looped span with the sequential decoder and writes a NEW transcript object
+# (never an overwrite), then points the record at it.
 #
-# Dry run unless `write` is checked, and a write is refused off main (MR-GH-01). Start with a dry
-# run of a few episodes, read asr-audit-report.json, then write. Already-audited transcripts are
-# skipped via a ledger in state, so repeated dispatches work through the catalog.
+# Scheduled runs WRITE. Each transcript audited clean (or repaired) is marked in a ledger in state
+# keyed by episode, transcript key and repair version, so a run only looks at transcripts that are
+# new, replaced by a refresh, or not yet audited at the current REPAIR_VERSION. Newest first and
+# bounded per run, so the first runs work through the existing catalog and later runs only see new
+# episodes. Bumping REPAIR_VERSION in citypods/asr_repair.py re-audits everything the same way.
+#
+# A manual dispatch is a dry run unless `write` is checked, and any write is refused off main
+# (MR-GH-01). Failures reach the daily workflow-health issue.
 
 on:
+  schedule:
+    # Every six hours, off the hour tick: a new transcript is audited within about six hours.
+    - cron: "17 1,7,13,19 * * *"
   workflow_dispatch:
     inputs:
       max_episodes:
-        description: "Transcripts to scan this run (newest first)"
+        description: "Transcripts to scan this run (newest first; scheduled runs use 400)"
         required: false
         default: "150"
       source_key:
@@ -91,6 +99,7 @@ jobs:
 
       - name: Audit stored transcripts
         env:
+          EVENT_NAME: ${{ github.event_name }}
           MAX_EPISODES: ${{ github.event.inputs.max_episodes }}
           SOURCE_KEY: ${{ github.event.inputs.source_key }}
           EPISODE_UID: ${{ github.event.inputs.episode_uid }}
@@ -98,6 +107,10 @@ jobs:
           WRITE: ${{ github.event.inputs.write }}
           GIT_REF: ${{ github.ref }}
         run: |
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            WRITE=true
+            MAX_EPISODES=400
+          fi
           case "$MAX_EPISODES" in
             ''|*[!0-9]*) echo "::error::max_episodes must be a whole number"; exit 1 ;;
           esac

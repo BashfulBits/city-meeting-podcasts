@@ -51,6 +51,10 @@ class AuditSummary:
     needs_review: int = 0
     superseded: int = 0
     errors: int = 0
+    recorded: int = 0  # ledger entries written this run
+    eligible: int = 0  # ASR transcripts in the sources examined
+    audited: int = 0  # of those, audited at the current version (after this run)
+    pruned: int = 0  # stale ledger entries dropped
     episodes: list[dict] = field(default_factory=list)
 
     def as_dict(self) -> dict:
@@ -186,7 +190,12 @@ def _write_repair(
     from citypods.statesync import push_records_merged
 
     tr = rec["transcript"]
-    vtt, words = asr_repair.build_artifacts(result.segments, basis=basis, notes=result.notes)
+    vtt, words = asr_repair.build_artifacts(
+        result.segments,
+        basis=basis,
+        notes=result.notes,
+        original={"key": tr["key"], "words_key": tr["words_key"]},
+    )
     if not has_valid_timed_words(words):
         raise ValueError("repaired sidecar has no valid timed words")
     new_vtt, new_words = asr_repair.repaired_keys(tr["key"], tr["words_key"], vtt, words)
@@ -343,14 +352,27 @@ def run_audit(
     # Newest first across every source, so a bounded run covers the most recent transcripts
     # (where the batched decoder was used) rather than whichever source sorts first.
     queue: list[tuple[str, str, str, dict]] = []
+    current: dict[str, str] = {}
     for sk in sorted(cities_by_source):
         if source_key and sk != source_key:
             continue
         for uid, rec in _candidates(load_records(state_dir, sk), episode_uid):
+            summary.eligible += 1
+            current[f"{sk}/{uid}"] = rec["transcript"]["key"]
             if not force and _audited(ledger, sk, uid, rec["transcript"]["key"]):
                 summary.skipped_audited += 1
             else:
                 queue.append((str(rec.get("published") or ""), sk, uid, rec))
+    if write and not source_key and not episode_uid:
+        # An entry for a transcript that was replaced (a refresh, a re-decode) or whose episode is
+        # gone no longer vouches for anything; drop it so the ledger tracks the catalog, not its
+        # history. Only on a full-catalog run, which has seen every current key.
+        stale = [k for k, e in ledger["entries"].items() if current.get(k) != e.get("key")]
+        for k in stale:
+            del ledger["entries"][k]
+        summary.pruned = len(stale)
+        if stale:
+            save_ledger(state_dir, ledger)
     queue.sort(key=lambda item: item[0], reverse=True)
     for _, sk, uid, rec in queue[:max_episodes]:
         city = cities_by_source[sk]
@@ -382,11 +404,17 @@ def run_audit(
                 "at": _utc_now(),
                 "outcome": name,
             }
+            if name == "repaired":
+                # Originals stay in storage until reclaim collects them, so a bad repair can be
+                # undone by pointing the record back at this key.
+                entry["previous_key"] = key
             if name in ("needs-review", "unrepaired", "error"):
                 # Skipped on later runs, so keep what a person needs to find it again.
                 entry["detail"] = {
                     k: outcome[k] for k in ("loops", "fragments", "reason") if k in outcome
                 }
             ledger["entries"][f"{sk}/{uid}"] = entry
+            summary.recorded += 1
             save_ledger(state_dir, ledger)
+    summary.audited = summary.skipped_audited + summary.recorded
     return summary

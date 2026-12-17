@@ -323,12 +323,16 @@ def apply_repair(
 
 
 def build_artifacts(
-    segments: Sequence[dict], *, basis: str = "served", notes: Sequence[dict] = ()
+    segments: Sequence[dict],
+    *,
+    basis: str = "served",
+    notes: Sequence[dict] = (),
+    original: dict | None = None,
 ) -> tuple[bytes, bytes]:
     """VTT and word-sidecar bytes for *segments*, built by the same functions the decoder uses.
 
-    A ``repairs`` block records what was changed (a reader that ignores it sees an ordinary
-    sidecar)."""
+    A ``repairs`` block records what was changed and, in *original*, the keys of the transcript it
+    replaced (a reader that ignores the block sees an ordinary sidecar)."""
     from citypods import asr
 
     objs = [
@@ -347,6 +351,8 @@ def build_artifacts(
     words = json.loads(asr._to_words_json(objs, basis))
     if notes:
         words["repairs"] = {"version": REPAIR_VERSION, "spans": list(notes)}
+        if original:
+            words["repairs"]["original"] = dict(original)
     body = json.dumps(words, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     return vtt, body
 

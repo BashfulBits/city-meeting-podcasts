@@ -1317,6 +1317,7 @@ def _compute_asr_audit(args) -> int:
 def _run_asr_audit(args, storage, state_dir, cities) -> int:
     from pathlib import Path
 
+    from citypods import asr_repair
     from citypods.ops import asr_audit
     from citypods.statesync import pull_state, push_state
 
@@ -1336,6 +1337,10 @@ def _run_asr_audit(args, storage, state_dir, cities) -> int:
     report = summary.as_dict()
     counts = {k: v for k, v in report.items() if k != "episodes"}
     print(f"asr-audit ({'write' if args.write else 'dry run'}): {json.dumps(counts)}")
+    print(
+        f"asr-audit coverage: {summary.audited} of {summary.eligible} ASR transcripts audited at "
+        f"repair v{asr_repair.REPAIR_VERSION} ({summary.eligible - summary.audited} remaining)"
+    )
     if args.report:
         Path(args.report).write_text(json.dumps(report, indent=1) + "\n")
     return 0

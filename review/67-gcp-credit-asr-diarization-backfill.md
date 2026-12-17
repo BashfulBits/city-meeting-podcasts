@@ -978,10 +978,18 @@ transcript with a fresh decode, which the audit then checks again. The audit's l
 file (`asr_audit_ledger.json`), keyed by episode and transcript key and by `REPAIR_VERSION`; a
 dry run never writes it.
 
-**Rollout.** Manual dispatch only, dry run by default, write refused off `main`, one writer at a
-time (concurrency group). First a dry run on source `6540eef2dc2e`, then a write, then wider
-scopes in batches of 150. A weekly schedule is a one-line follow-up once a supervised run looks
-right.
+**Rollout.** `asr-audit.yml` runs every six hours and writes (write only from `main`, one run at a
+time, failures reach the daily workflow-health issue). A manual dispatch is a dry run unless asked.
+Each transcript audited, clean or repaired, is marked in the ledger under its episode, transcript
+key and `REPAIR_VERSION`, so a run only reads transcripts that are new, replaced by a refresh or
+not yet audited at the current version, newest first, 400 per scheduled run. The first runs
+therefore work through the existing catalog (about 1,800 ASR transcripts in the Fort Worth source
+alone) and later runs see only new episodes; a log line reports "N of M ASR transcripts audited"
+so convergence is visible. Bumping `REPAIR_VERSION` re-audits everything the same way. Ledger
+entries for replaced transcripts or removed episodes are pruned on each full run. Each repair also
+records the original keys, in the ledger (`previous_key`) and in the new sidecar's `repairs` block,
+so a bad repair can be undone by pointing the record back at the original, which storage reclaim
+keeps through its quarantine window.
 
 **Not done.** (1) The same repair inline in the worker, so a loop never reaches storage; the
 audit makes it unnecessary for correctness. (2) A milder failure that drops votes without leaving

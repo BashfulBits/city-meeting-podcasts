@@ -379,3 +379,66 @@ def test_a_bounded_run_takes_the_newest_transcripts_across_all_sources(tmp_path,
     assert summary.scanned == 1
     ledger = asr_audit.load_ledger(state_dir)["entries"]
     assert list(ledger) == [f"{sk_b}/new"]
+
+
+def test_a_repair_records_the_original_keys_and_counts_toward_coverage(tmp_path, city):
+    storage, sk, state_dir, asr_key, words_key = seed(tmp_path, city, looped_segments())
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.eligible, summary.audited, summary.recorded) == (1, 1, 1)
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert entry["previous_key"] == asr_key and "-fix" in entry["key"]
+    transcript = fetch_remote_records(storage, sk)["u1"]["transcript"]
+    dest = tmp_path / "fixed.words.json"
+    assert storage.get_file(transcript["words_key"], dest)
+    assert json.loads(dest.read_text())["repairs"]["original"] == {
+        "key": asr_key,
+        "words_key": words_key,
+    }
+
+
+def test_later_runs_only_look_at_new_replaced_or_unaudited_transcripts(tmp_path, city, monkeypatch):
+    storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, clean_segments(), uid="u1")
+    first = audit(storage, state_dir, city, write=True)
+    assert (first.scanned, first.eligible, first.audited) == (1, 1, 1)
+
+    steady = audit(storage, state_dir, city, write=True)  # nothing new: nothing to read
+    assert (steady.scanned, steady.skipped_audited, steady.eligible, steady.audited) == (0, 1, 1, 1)
+
+    # A new episode arrives: only it is audited.
+    seed(tmp_path, city, clean_segments(), uid="u2", published=datetime(2026, 7, 1, tzinfo=UTC))
+    records = load_records(state_dir, sk)
+    assert set(records) == {"u1", "u2"}
+    after_new = audit(storage, state_dir, city, write=True)
+    assert (after_new.scanned, after_new.skipped_audited, after_new.audited) == (1, 1, 2)
+
+    # A refresh replaces u1's transcript: the old mark no longer applies to the new key.
+    records["u1"]["transcript"]["key"] = records["u1"]["transcript"]["key"].replace(
+        "-asr-", "-asr-x"
+    )
+    save_records(state_dir, sk, records)
+    replaced = audit(storage, state_dir, city, write=False)
+    assert (replaced.scanned, replaced.skipped_audited) == (1, 1)
+
+    # A version bump re-audits everything.
+    monkeypatch.setattr(asr_repair, "REPAIR_VERSION", "2")
+    bumped = audit(storage, state_dir, city, write=False)
+    assert (bumped.scanned, bumped.skipped_audited, bumped.audited) == (2, 0, 0)
+
+
+def test_stale_ledger_entries_are_pruned_on_a_full_run(tmp_path, city):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, clean_segments(), uid="u1")
+    seed(tmp_path, city, clean_segments(), uid="u2", published=datetime(2026, 7, 1, tzinfo=UTC))
+    audit(storage, state_dir, city, write=True)
+    ledger = asr_audit.load_ledger(state_dir)
+    ledger["entries"][f"{sk}/gone"] = {"key": "k", "v": "1", "outcome": "clean"}
+    asr_audit.save_ledger(state_dir, ledger)
+    records = load_records(state_dir, sk)
+    del records["u2"]
+    save_records(state_dir, sk, records)
+
+    summary = audit(storage, state_dir, city, write=True)
+    assert summary.pruned == 2
+    assert list(asr_audit.load_ledger(state_dir)["entries"]) == [f"{sk}/u1"]
+
+    scoped = audit(storage, state_dir, city, write=True, episode_uid="u1", force=True)
+    assert scoped.pruned == 0  # a scoped run has not seen every key, so it prunes nothing
