@@ -190,6 +190,11 @@ def _write_repair(
     if not has_valid_timed_words(words):
         raise ValueError("repaired sidecar has no valid timed words")
     new_vtt, new_words = asr_repair.repaired_keys(tr["key"], tr["words_key"], vtt, words)
+    # Checked before uploading, so a transcript a worker has already replaced leaves no orphan
+    # objects, and again right before the record write, which is the narrowest window we can
+    # leave: push_records_merged cannot make the write conditional on the remote key.
+    if _remote_transcript_key(storage, sk, uid) != tr["key"]:
+        raise _Superseded
     with tempfile.TemporaryDirectory() as tmp:
         vtt_path, words_path = Path(tmp) / "t.vtt", Path(tmp) / "t.words.json"
         vtt_path.write_bytes(vtt)
@@ -197,7 +202,7 @@ def _write_repair(
         storage.put_file(new_vtt, vtt_path, TRANSCRIPT_MIME["vtt"])
         storage.put_file(new_words, words_path, "application/json")
     if _remote_transcript_key(storage, sk, uid) != tr["key"]:
-        # A worker replaced this transcript while we repaired it; the new objects are orphans for
+        # A worker replaced this transcript while we uploaded; the new objects are orphans for
         # storage reclaim, and the record is left alone.
         raise _Superseded
     records = load_records(state_dir, sk)
@@ -225,6 +230,21 @@ class _Superseded(Exception):
     pass
 
 
+def _worker_holds_lease(storage, sk: str, uid: str) -> bool:
+    """A live work lease means a worker is transcribing (or refreshing) this episode right now and
+    will replace the record when it finishes. Unreadable ledger counts as free: the record check
+    in :func:`_write_repair` is the backstop."""
+    from citypods.ops import work_leases
+
+    try:
+        lease, _ = work_leases.read_lease(storage, sk, uid)
+    except Exception:  # noqa: BLE001 - no CAS backend, or a transient read error
+        return False
+    return (
+        lease is not None and lease.state == "leased" and not lease.is_claimable(datetime.now(UTC))
+    )
+
+
 def audit_episode(
     storage,
     state_dir: Path,
@@ -247,6 +267,10 @@ def audit_episode(
         segs = doc["segments"]
     except (ValueError, KeyError, TypeError):
         return {"outcome": "error", "reason": "word sidecar unreadable"}
+    if doc.get("basis") != "served" or tr.get("basis", "served") != "served":
+        # The audio we would re-decode is the served rendition; a sidecar timed against a source
+        # asset would be cut at the wrong places.
+        return {"outcome": "error", "reason": f"sidecar basis {doc.get('basis')!r} is not served"}
     plan = asr_repair.plan_repair(segs)
     if plan.empty:
         return {"outcome": "clean"}
@@ -255,6 +279,8 @@ def audit_episode(
         return {"outcome": "needs-review", **detail}
     if not write:
         return {"outcome": "would-repair", **detail}
+    if write and _worker_holds_lease(storage, sk, uid):
+        return {"outcome": "superseded", "reason": "a worker holds this episode's lease", **detail}
     audio = rec.get("audio")
     url = audio.get("url") if isinstance(audio, dict) else None
     if not url:
@@ -266,7 +292,7 @@ def audit_episode(
         result = asr_repair.apply_repair(segs, plan, redecode)
     if not result.changed:
         actions = {n["action"] for n in result.notes}
-        name = "unrepaired" if "unrepaired" in actions else "confirmed"
+        name = "unrepaired" if actions & {"unrepaired", "skipped"} else "confirmed"
         return {"outcome": name, **detail, "notes": result.notes}
     try:
         new_vtt, _ = _write_repair(
@@ -314,49 +340,53 @@ def run_audit(
     cities_by_source: dict[str, object] = {}
     for city in cities:
         cities_by_source.setdefault(city_source_key(city), city)
+    # Newest first across every source, so a bounded run covers the most recent transcripts
+    # (where the batched decoder was used) rather than whichever source sorts first.
+    queue: list[tuple[str, str, str, dict]] = []
     for sk in sorted(cities_by_source):
         if source_key and sk != source_key:
             continue
-        city = cities_by_source[sk]
         for uid, rec in _candidates(load_records(state_dir, sk), episode_uid):
-            if summary.scanned >= max_episodes:
-                break
-            key = rec["transcript"]["key"]
-            if not force and _audited(ledger, sk, uid, key):
+            if not force and _audited(ledger, sk, uid, rec["transcript"]["key"]):
                 summary.skipped_audited += 1
-                continue
-            summary.scanned += 1
-            try:
-                outcome = audit_episode(
-                    storage,
-                    state_dir,
-                    city,
-                    sk,
-                    uid,
-                    rec,
-                    write=write,
-                    redecode_factory=redecode_factory,
-                    download_audio=download_audio,
-                )
-            except Exception as exc:  # noqa: BLE001 - one bad episode must not stop the audit
-                outcome = {"outcome": "error", "reason": f"{type(exc).__name__}: {exc}"[:300]}
-            name = outcome["outcome"]
-            setattr(summary, _OUTCOME_FIELD[name], getattr(summary, _OUTCOME_FIELD[name]) + 1)
-            if name != "clean":
-                summary.episodes.append({"source_key": sk, "uid": uid, **outcome})
-                log(f"asr-audit: {sk}/{uid} {name}")
-            if write and name not in ("would-repair", "superseded"):
-                entry = {
-                    "key": outcome.get("new_key", key),
-                    "v": asr_repair.REPAIR_VERSION,
-                    "at": _utc_now(),
-                    "outcome": name,
+            else:
+                queue.append((str(rec.get("published") or ""), sk, uid, rec))
+    queue.sort(key=lambda item: item[0], reverse=True)
+    for _, sk, uid, rec in queue[:max_episodes]:
+        city = cities_by_source[sk]
+        key = rec["transcript"]["key"]
+        summary.scanned += 1
+        try:
+            outcome = audit_episode(
+                storage,
+                state_dir,
+                city,
+                sk,
+                uid,
+                rec,
+                write=write,
+                redecode_factory=redecode_factory,
+                download_audio=download_audio,
+            )
+        except Exception as exc:  # noqa: BLE001 - one bad episode must not stop the audit
+            outcome = {"outcome": "error", "reason": f"{type(exc).__name__}: {exc}"[:300]}
+        name = outcome["outcome"]
+        setattr(summary, _OUTCOME_FIELD[name], getattr(summary, _OUTCOME_FIELD[name]) + 1)
+        if name != "clean":
+            summary.episodes.append({"source_key": sk, "uid": uid, **outcome})
+            log(f"asr-audit: {sk}/{uid} {name}")
+        if write and name not in ("would-repair", "superseded"):
+            entry = {
+                "key": outcome.get("new_key", key),
+                "v": asr_repair.REPAIR_VERSION,
+                "at": _utc_now(),
+                "outcome": name,
+            }
+            if name in ("needs-review", "unrepaired", "error"):
+                # Skipped on later runs, so keep what a person needs to find it again.
+                entry["detail"] = {
+                    k: outcome[k] for k in ("loops", "fragments", "reason") if k in outcome
                 }
-                if name in ("needs-review", "unrepaired", "error"):
-                    # Skipped on later runs, so keep what a person needs to find it again.
-                    entry["detail"] = {
-                        k: outcome[k] for k in ("loops", "fragments", "reason") if k in outcome
-                    }
-                ledger["entries"][f"{sk}/{uid}"] = entry
-                save_ledger(state_dir, ledger)
+            ledger["entries"][f"{sk}/{uid}"] = entry
+            save_ledger(state_dir, ledger)
     return summary

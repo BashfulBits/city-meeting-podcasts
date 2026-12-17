@@ -171,29 +171,61 @@ def plan_repair(segments: Sequence[dict]) -> RepairPlan:
     return plan
 
 
-def _windows(
-    segments: Sequence[dict], loops: Sequence[Loop]
-) -> list[tuple[int, int, int, int, Loop]]:
-    """``(decode_lo, decode_hi, replace_lo, replace_hi, loop)`` segment index ranges.
+@dataclass
+class _Window:
+    """One decode of ``start``..``end`` seconds, serving one or more loops.
 
-    The decode range is each loop plus :data:`WINDOW_PAD_S` either side, so the decoder has
-    context and a clean start, snapped outward to whole segments. Only the loop's own segments
-    (the replace range) are swapped out; the padding keeps its original, better-punctuated text.
-    Overlapping windows are merged."""
-    ranges: list[list] = []
+    Each loop keeps its own replacement interval (``(first, last, loop)``): when two windows
+    overlap they share a single decode, but the ordinary speech between the loops is never
+    replaced."""
+
+    start: float
+    end: float
+    intervals: list[tuple[int, int, Loop]]
+
+
+def _windows(loops: Sequence[Loop]) -> list[_Window]:
+    """Decode windows: each loop plus :data:`WINDOW_PAD_S` either side, so the decoder has context
+    and a clean start. The padding is audio time, not segments, so it counts even where the
+    transcript has no text. Overlapping windows are merged; the start is clamped at zero (ffmpeg
+    stops at the end of the file)."""
+    windows: list[_Window] = []
     for loop in loops:
-        lo, hi = loop.first, loop.last
-        while lo > 0 and segments[lo - 1]["start"] >= loop.start - WINDOW_PAD_S:
-            lo -= 1
-        while hi + 1 < len(segments) and segments[hi + 1]["end"] <= loop.end + WINDOW_PAD_S:
-            hi += 1
-        if ranges and lo <= ranges[-1][1] + 1:
-            last = ranges[-1]
-            last[1] = max(last[1], hi)
-            last[3] = max(last[3], loop.last)
+        start = max(0.0, loop.start - WINDOW_PAD_S)
+        end = loop.end + WINDOW_PAD_S
+        if windows and start <= windows[-1].end:
+            windows[-1].end = max(windows[-1].end, end)
+            windows[-1].intervals.append((loop.first, loop.last, loop))
         else:
-            ranges.append([lo, hi, loop.first, loop.last, loop])
-    return [tuple(r) for r in ranges]  # type: ignore[misc]
+            windows.append(_Window(start, end, [(loop.first, loop.last, loop)]))
+    return windows
+
+
+def _clip(segments: Sequence[dict], lo: float, hi: float) -> list[dict]:
+    """The part of freshly decoded *segments* that lies inside ``lo``..``hi``, by word midpoint.
+
+    A decoded segment can straddle the edge of the interval being replaced; keeping all of it would
+    repeat words the original transcript still has next to it."""
+    out = []
+    for seg in segments:
+        words = seg.get("words") or []
+        if not words:
+            if lo <= (seg["start"] + seg["end"]) / 2 <= hi:
+                out.append(seg)
+            continue
+        kept = [w for w in words if lo <= (w["s"] + w["e"]) / 2 <= hi]
+        if len(kept) == len(words):
+            out.append(seg)
+        elif kept:
+            out.append(
+                {
+                    "start": kept[0]["s"],
+                    "end": kept[-1]["e"],
+                    "text": " ".join(w["w"] for w in kept),
+                    "words": kept,
+                }
+            )
+    return out
 
 
 def segment_dict(seg) -> dict:
@@ -231,43 +263,41 @@ def apply_repair(
     notes: list[dict] = []
     replacements: dict[int, list[dict]] = {}
     removed: set[int] = set()
-    for lo, hi, first, last, loop in _windows(segments, plan.loops):
-        w0, w1 = segments[lo]["start"], segments[hi]["end"]
-        base = {
-            "kind": "loop",
-            "start": segments[first]["start"],
-            "end": segments[last]["end"],
-            "phrase": loop.phrase,
-            "repeats": loop.repeats,
-        }
-        if w1 - w0 > MAX_WINDOW_S:
-            notes.append({**base, "action": "skipped", "reason": "window-too-long"})
-            continue
-        span_lo, span_hi = segments[first]["start"], segments[last]["end"]
-        fresh = [segment_dict(s) for s in redecode(w0, w1)]
-        fresh = [
-            s
-            for s in fresh
-            if (s["text"] or s["words"]) and span_lo <= (s["start"] + s["end"]) / 2 <= span_hi
-        ]
-        original = list(segments[first : last + 1])
-        if fresh and _text_tokens(fresh) == _text_tokens(original):
-            # Speech that really repeats ("boom, boom, boom"): the decoders agree.
-            notes.append({**base, "action": "confirmed"})
-        elif not fresh or find_loops(fresh):
-            reason = "still-looping" if fresh else "empty-redecode"
-            notes.append({**base, "action": "unrepaired", "reason": reason})
-        else:
-            removed.update(range(first, last + 1))
-            replacements[first] = fresh
-            notes.append(
-                {
-                    **base,
-                    "action": "redecoded",
-                    "words_before": len(_text_tokens(original)),
-                    "words_after": len(_text_tokens(fresh)),
-                }
-            )
+    for window in _windows(plan.loops):
+        fresh_all: list[dict] | None = None
+        for first, last, loop in window.intervals:
+            span_lo, span_hi = segments[first]["start"], segments[last]["end"]
+            base = {
+                "kind": "loop",
+                "start": span_lo,
+                "end": span_hi,
+                "phrase": loop.phrase,
+                "repeats": loop.repeats,
+            }
+            if window.end - window.start > MAX_WINDOW_S:
+                notes.append({**base, "action": "skipped", "reason": "window-too-long"})
+                continue
+            if fresh_all is None:
+                fresh_all = [segment_dict(s) for s in redecode(window.start, window.end)]
+            fresh = _clip([s for s in fresh_all if s["text"] or s["words"]], span_lo, span_hi)
+            original = list(segments[first : last + 1])
+            if fresh and _text_tokens(fresh) == _text_tokens(original):
+                # Speech that really repeats ("boom, boom, boom"): the decoders agree.
+                notes.append({**base, "action": "confirmed"})
+            elif not fresh or find_loops(fresh):
+                reason = "still-looping" if fresh else "empty-redecode"
+                notes.append({**base, "action": "unrepaired", "reason": reason})
+            else:
+                removed.update(range(first, last + 1))
+                replacements[first] = fresh
+                notes.append(
+                    {
+                        **base,
+                        "action": "redecoded",
+                        "words_before": len(_text_tokens(original)),
+                        "words_after": len(_text_tokens(fresh)),
+                    }
+                )
     for i in plan.fragments:
         if i in removed:
             continue

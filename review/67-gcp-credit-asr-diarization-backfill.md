@@ -949,12 +949,21 @@ reading, so a false positive costs one short re-decode. The thresholds come from
 **Verification.** All 32 stored transcripts regenerate byte for byte from their word sidecar (the
 repair rebuilds both files with the decoder's own writers, so an untouched transcript is
 identical). A real repair of the roll call restored all seven votes and the result, left no "NEW
-SPEAKER", and turned the six looped segments into twelve (2,414 to 2,420 segments); the text
-around them kept its original punctuation. The re-decoded result line loses its leading "The"
-and its punctuation ("vote of 7-0 the zoning commission ..."), a small cost of decoding a window
-edge. Unit tests cover detection,
+SPEAKER", and turned the six looped segments into eight (2,414 to 2,416 segments); the text
+around them kept its original punctuation, and only the words inside the looped interval are taken
+from the re-decode, so nothing is repeated at the edges. Two runs worded the result line a little
+differently ("The vote of 7-0..." / "Vote of 7-0."); sequential decoding is not bit-stable across
+window starts. Unit tests cover detection,
 splicing, false positives, the audit's append-only writes, ledger skipping and a worker-replaced
 transcript.
+
+**Races with workers.** A repair is skipped while a worker holds the episode's work lease. Before
+uploading, and again just before the record write, the audit re-reads the canonical record and
+stands down if the transcript key is no longer the one it audited, so a worker's newer transcript
+is never overwritten and no orphan objects are uploaded. The record push itself cannot be made
+conditional on the remote key (`push_records_merged` merges owned blocks), so a worker would have to
+claim, transcribe and flush an episode inside the few seconds between that last check and the push
+to be lost; the next audit would then re-check the newer transcript.
 
 **Storage and backfill story.** Append-only and content-addressed: a repair uploads
 `{uid}-asr-{recipe}-fix{digest}.vtt` and `.words.json` and points the record at them; the original

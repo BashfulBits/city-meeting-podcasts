@@ -174,14 +174,84 @@ def test_fragments_are_dropped_without_a_redecode():
 
 def test_a_very_long_window_is_skipped_not_decoded():
     segs = [seg(i * 5.0, i * 5.0 + 4.0, f"Plain speech {i}.") for i in range(3)]
-    segs += [seg(15.0, 16.0, "again " * 6)]
-    segs += [seg(1000.0, 1004.0, "Far later speech.")]
-    plan = asr_repair.plan_repair(segs)
-    plan.loops = [asr_repair.Loop(3, 3, 15.0, 16.0, "again", 6)]
-    segs[3]["end"] = 15.0 + asr_repair.MAX_WINDOW_S + 100
-    segs.append(seg(segs[3]["end"] + 1, segs[3]["end"] + 5, "tail"))
-    result = asr_repair.apply_repair(segs, plan, lambda a, b: [])
+    segs.append(seg(15.0, 15.0 + asr_repair.MAX_WINDOW_S + 100, "again " * 6))
+    plan = asr_repair.RepairPlan(
+        loops=[asr_repair.Loop(3, 3, 15.0, 15.0 + asr_repair.MAX_WINDOW_S + 100, "again", 6)]
+    )
+
+    def forbidden(start, end):
+        raise AssertionError("an over-long window must not be decoded")
+
+    result = asr_repair.apply_repair(segs, plan, forbidden)
     assert [n["reason"] for n in result.notes] == ["window-too-long"]
+
+
+def test_nearby_loops_share_one_decode_but_not_the_speech_between_them():
+    segs = [seg(0.0, 4.0, "Opening remarks.")]
+    segs.append(seg(10.0, 16.0, "alpha beta alpha beta alpha beta alpha beta"))
+    segs.append(seg(20.0, 28.0, "A perfectly ordinary sentence between the two."))
+    segs.append(seg(32.0, 38.0, "gamma delta gamma delta gamma delta gamma delta"))
+    segs.append(seg(45.0, 49.0, "Closing remarks."))
+    plan = asr_repair.plan_repair(segs)
+    assert len(plan.loops) == 2
+    calls = []
+
+    def redecode(start, end):
+        calls.append((start, end))
+        return [
+            SimpleNamespace(
+                start=11.0, end=15.0, text="Alpha says yes.",
+                words=[SimpleNamespace(word=w, start=11.0 + i, end=11.9 + i, probability=0.9)
+                       for i, w in enumerate("Alpha says yes.".split())],
+            ),
+            SimpleNamespace(
+                start=33.0, end=37.0, text="Gamma says no.",
+                words=[SimpleNamespace(word=w, start=33.0 + i, end=33.9 + i, probability=0.9)
+                       for i, w in enumerate("Gamma says no.".split())],
+            ),
+        ]  # fmt: skip
+
+    result = asr_repair.apply_repair(segs, plan, redecode)
+    assert len(calls) == 1  # one decode serves both loops
+    texts = [s["text"] for s in result.segments]
+    assert "A perfectly ordinary sentence between the two." in texts  # not replaced
+    assert "Alpha says yes." in texts and "Gamma says no." in texts
+    assert not any("alpha beta" in t for t in texts)
+
+
+def test_replacement_is_trimmed_to_the_looped_interval():
+    """A decoded segment that straddles the edge must not repeat words the original keeps."""
+    segs = [seg(0.0, 9.0, "Before the vote."), seg(10.0, 16.0, "no no no no no no no no")]
+    segs.append(seg(16.0, 20.0, "After the vote."))
+    plan = asr_repair.plan_repair(segs)
+
+    def straddling(start, end):
+        timed = [("the", 8.0), ("vote", 9.0), ("Aye", 11.0), ("Aye", 12.5), ("Aye", 14.0),
+                 ("After", 16.5), ("the", 17.5)]  # fmt: skip
+        return [
+            SimpleNamespace(
+                start=8.0,
+                end=18.4,
+                text=" ".join(w for w, _ in timed),
+                words=[
+                    SimpleNamespace(word=w, start=t0, end=t0 + 0.8, probability=0.9)
+                    for w, t0 in timed
+                ],
+            )
+        ]
+
+    result = asr_repair.apply_repair(segs, plan, straddling)
+    middle = [s for s in result.segments if 10.0 <= s["start"] < 16.0]
+    assert [w["w"] for s in middle for w in s["words"]] == ["Aye", "Aye", "Aye"]
+    assert middle[0]["text"] == "Aye Aye Aye"
+
+
+def test_the_decode_window_includes_padding_where_the_transcript_has_no_text():
+    segs = [seg(100.0, 104.0, "x x x x x x x x x x")]
+    window = asr_repair._windows(asr_repair.find_loops(segs))[0]
+    assert window.start == 80.0 and window.end >= 124.0
+    early = asr_repair._windows([asr_repair.Loop(0, 0, 3.0, 8.0, "x", 8)])[0]
+    assert early.start == 0.0
 
 
 def test_artifacts_regenerate_a_decoders_own_output_byte_for_byte():

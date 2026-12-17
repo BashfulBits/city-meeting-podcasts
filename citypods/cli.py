@@ -1288,11 +1288,11 @@ def _compute_reclaim_transcript(args) -> int:
 
 def _compute_asr_audit(args) -> int:
     """Audit stored ASR transcripts for batched-decode failures (review/67 §5.13)."""
+    import contextlib
+    import tempfile
     from pathlib import Path
 
-    from citypods.ops import asr_audit
     from citypods.state import resolve_state_dir
-    from citypods.statesync import pull_state, push_state
     from citypods.storage import make_storage
 
     if args.max_episodes < 1:
@@ -1305,7 +1305,21 @@ def _compute_asr_audit(args) -> int:
     if storage is None:
         print("error: storage is not configured")
         return 1
-    state_dir = resolve_state_dir(site_config, output_dir)
+    with contextlib.ExitStack() as stack:
+        # A dry run must leave nothing behind, including the pulled state.
+        if args.write:
+            state_dir = resolve_state_dir(site_config, output_dir)
+        else:
+            state_dir = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        return _run_asr_audit(args, storage, state_dir, cities)
+
+
+def _run_asr_audit(args, storage, state_dir, cities) -> int:
+    from pathlib import Path
+
+    from citypods.ops import asr_audit
+    from citypods.statesync import pull_state, push_state
+
     pull_state(storage, state_dir)
     summary = asr_audit.run_audit(
         storage,

@@ -87,13 +87,20 @@ def city():
     )
 
 
-def seed(tmp_path: Path, city: City, segs: list[dict], uid: str = "u1"):
+def seed(
+    tmp_path: Path,
+    city: City,
+    segs: list[dict],
+    uid: str = "u1",
+    published: datetime | None = None,
+    basis: str = "served",
+):
     sk = city_source_key(city)
     ep = Episode(
         guid="g1",
         uid=uid,
         title="Meeting",
-        published=datetime(2026, 5, 20, tzinfo=UTC),
+        published=published or datetime(2026, 5, 20, tzinfo=UTC),
         video_url="https://src/vid.mp4",
         media_kind="direct",
         duration=3600,
@@ -103,14 +110,16 @@ def seed(tmp_path: Path, city: City, segs: list[dict], uid: str = "u1"):
     asr_key = _asr_object_key(sk, uid, recipe)
     words_key = _asr_words_object_key(sk, uid, recipe)
     storage = LocalStorage(root=tmp_path / "docs" / "audio", url_prefix="https://cdn/audio")
-    vtt, words = asr_repair.build_artifacts(segs)
+    vtt, words = asr_repair.build_artifacts(segs, basis=basis)
     (tmp_path / "seed.vtt").write_bytes(vtt)
     (tmp_path / "seed.words.json").write_bytes(words)
     storage.put_file(asr_key, tmp_path / "seed.vtt", "text/vtt")
     storage.put_file(words_key, tmp_path / "seed.words.json", "application/json")
     _adopt_asr_keys(ep, storage, asr_key, words_key, recipe)
     state_dir = tmp_path / "state"
-    save_records(state_dir, sk, {uid: episode_to_record(ep)})
+    records = load_records(state_dir, sk)
+    records[uid] = episode_to_record(ep)
+    save_records(state_dir, sk, records)
     push_state(storage, state_dir)
     return storage, sk, state_dir, asr_key, words_key
 
@@ -185,8 +194,9 @@ def test_a_transcript_a_worker_replaced_meanwhile_is_left_alone(tmp_path, city, 
     storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, looped_segments())
     monkeypatch.setattr(asr_audit, "_remote_transcript_key", lambda *a: "transcripts/other.vtt")
     summary = audit(storage, state_dir, city, write=True)
-    assert (summary.superseded, summary.repaired) == (1, 0)
+    assert (summary.superseded, summary.repaired, summary.would_repair) == (1, 0, 0)
     assert fetch_remote_records(storage, sk)["u1"]["transcript"]["key"] == asr_key
+    assert not any("-fix" in key for key, _ in storage.list_objects("transcripts/"))
     assert f"{sk}/u1" not in asr_audit.load_ledger(state_dir)["entries"]
 
 
@@ -232,26 +242,140 @@ def test_max_episodes_bounds_the_run(tmp_path, city):
     assert summary.scanned == 1
 
 
-def test_cli_dry_run_prints_counts_and_writes_a_report(tmp_path, city, monkeypatch, capsys):
-    storage, sk, state_dir, *_ = seed(tmp_path, city, looped_segments())
-    monkeypatch.setattr(cli, "load_site_config", lambda path: {})
-    monkeypatch.setattr(cli, "load_city_configs", lambda config_dir, defaults: [city])
-    monkeypatch.setattr("citypods.storage.make_storage", lambda *a, **k: storage)
-    monkeypatch.setattr("citypods.state.resolve_state_dir", lambda *a, **k: state_dir)
-    monkeypatch.setattr("citypods.statesync.pull_state", lambda *a, **k: 0)
-    report = tmp_path / "report.json"
-    args = argparse.Namespace(
+def _cli_args(tmp_path: Path, *, write: bool, report: Path | None = None):
+    return argparse.Namespace(
         source_key=None,
         episode_uid=None,
         max_episodes=10,
         force=False,
-        write=False,
-        report=str(report),
+        write=write,
+        report=str(report) if report else None,
         site_config="x",
         config_dir="x",
         output_dir=str(tmp_path / "docs"),
         base_url="",
     )
-    assert cli._compute_asr_audit(args) == 0
+
+
+def _cli_env(monkeypatch, city, storage, state_dir):
+    monkeypatch.setattr(cli, "load_site_config", lambda path: {})
+    monkeypatch.setattr(cli, "load_city_configs", lambda config_dir, defaults: [city])
+    monkeypatch.setattr("citypods.storage.make_storage", lambda *a, **k: storage)
+    monkeypatch.setattr("citypods.state.resolve_state_dir", lambda *a, **k: state_dir)
+    monkeypatch.setattr(asr_audit, "default_redecode_factory", lambda cache: fixed_redecode)
+    monkeypatch.setattr("citypods.stages._download_audio_file", fake_download)
+
+
+def test_cli_dry_run_uses_a_temporary_state_dir_and_writes_a_report(
+    tmp_path, city, monkeypatch, capsys
+):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, looped_segments())
+    real_state = tmp_path / "real-state"
+    _cli_env(monkeypatch, city, storage, real_state)
+    report = tmp_path / "report.json"
+    assert cli._compute_asr_audit(_cli_args(tmp_path, write=False, report=report)) == 0
     assert '"would_repair": 1' in capsys.readouterr().out
     assert json.loads(report.read_text())["episodes"][0]["outcome"] == "would-repair"
+    assert not real_state.exists()  # nothing was pulled into the real state dir
+
+
+def test_cli_write_repairs_and_publishes_the_ledger_for_the_next_run(
+    tmp_path, city, monkeypatch, capsys
+):
+    from citypods.statesync import pull_state
+
+    storage, sk, state_dir, *_ = seed(tmp_path, city, looped_segments())
+    working = tmp_path / "working-state"
+    _cli_env(monkeypatch, city, storage, working)
+    assert cli._compute_asr_audit(_cli_args(tmp_path, write=True)) == 0
+    assert '"repaired": 1' in capsys.readouterr().out
+    # A later run starts from an empty directory and must see what this one recorded.
+    fresh = tmp_path / "fresh-state"
+    pull_state(storage, fresh)
+    assert f"{sk}/u1" in asr_audit.load_ledger(fresh)["entries"]
+    again = audit(storage, fresh, city, write=False)
+    assert (again.scanned, again.skipped_audited) == (0, 1)
+
+
+def test_a_skipped_window_is_reported_as_unrepaired_never_confirmed(tmp_path, city, monkeypatch):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, looped_segments())
+    monkeypatch.setattr(asr_repair, "MAX_WINDOW_S", 10.0)
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.unrepaired, summary.confirmed) == (1, 0)
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert entry["outcome"] == "unrepaired"
+
+
+def test_a_sidecar_that_is_not_in_served_time_is_not_re_decoded(tmp_path, city):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, looped_segments(), basis="source:s0")
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.errors, summary.repaired) == (1, 0)
+    assert "not served" in summary.episodes[0]["reason"]
+
+
+def test_a_live_worker_lease_defers_the_repair(tmp_path, city, monkeypatch):
+    storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, looped_segments())
+    monkeypatch.setattr(asr_audit, "_worker_holds_lease", lambda *a: True)
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.superseded, summary.repaired) == (1, 0)
+    assert fetch_remote_records(storage, sk)["u1"]["transcript"]["key"] == asr_key
+
+
+def test_only_an_unexpired_leased_lease_counts_as_a_live_worker(monkeypatch):
+    from citypods.ops import work_leases
+
+    now = datetime.now(UTC)
+
+    def lease(state, expiry):
+        return SimpleNamespace(state=state, is_claimable=lambda at: expiry is None or expiry <= at)
+
+    from datetime import timedelta
+
+    cases = [
+        (lease("leased", now + timedelta(hours=1)), True),
+        (lease("leased", now - timedelta(hours=1)), False),
+        (lease("done", None), False),
+        (lease("queued", None), False),
+        (None, False),
+    ]
+    for value, expected in cases:
+        monkeypatch.setattr(work_leases, "read_lease", lambda *a, value=value: (value, "etag"))
+        assert asr_audit._worker_holds_lease(object(), "s", "u") is expected
+
+    def broken(*a):
+        raise RuntimeError("no CAS backend")
+
+    monkeypatch.setattr(work_leases, "read_lease", broken)
+    assert asr_audit._worker_holds_lease(object(), "s", "u") is False
+
+
+def test_a_bounded_run_takes_the_newest_transcripts_across_all_sources(tmp_path, city):
+    other = City(
+        slug="z-tx",
+        provider="swagit",
+        source={"feed_url": "y"},
+        podcast_title="Z",
+        podcast_author="City of Z",
+        podcast_email="",
+        podcast_description="d",
+    )
+    storage, sk_a, state_dir, *_ = seed(
+        tmp_path, city, clean_segments(), uid="old", published=datetime(2020, 1, 1, tzinfo=UTC)
+    )
+    _, sk_b, _, *_ = seed(
+        tmp_path, other, clean_segments(), uid="new", published=datetime(2026, 6, 1, tzinfo=UTC)
+    )
+    push_state(storage, state_dir)
+    summary = asr_audit.run_audit(
+        storage,
+        state_dir,
+        [city, other],
+        write=True,
+        max_episodes=1,
+        redecode_factory=fixed_redecode,
+        download_audio=fake_download,
+        log=lambda msg: None,
+    )
+    assert summary.scanned == 1
+    ledger = asr_audit.load_ledger(state_dir)["entries"]
+    assert list(ledger) == [f"{sk_b}/new"]
