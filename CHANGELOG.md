@@ -15,6 +15,16 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **CI: FFmpeg runtime libraries now ship inside the pinned B2 archive.** The self-built archive
+  bundles its shared-library closure under `lib/` with `$ORIGIN` RPATH plus license notices, so
+  host jobs no longer apt-install FFmpeg runtime libraries, and new codec dependencies are carried
+  automatically by `scripts/build_ffmpeg_static.sh`. `constraints/ffmpeg.env` is the single
+  version/SHA pin (loaded by `scripts/ci/ffmpeg_pin.sh`), and every apt package used by FFmpeg
+  builds, the Audio runner image, and OCR steps is pinned in `constraints/ubuntu-noble-apt.txt`
+  and enforced by `scripts/ci/apt_pinned.sh`. Renovate tracks the FFmpeg version and apt pins.
+  OCR installs keep the shared hardened `scripts/ci/install_ffmpeg_libs.sh`. No pipeline version
+  changes.
+
 Karpo live launches may now carry up to 8 MiB of packets (was 2.5 MiB, about 16 jobs). The pinned
 image's 1,000-question limit now binds first, at about 31 jobs per launch; going beyond that needs
 an image rebuild. December 2026 gets a one-time $10 gross Karpo cap (recurring $8 unchanged) so a
