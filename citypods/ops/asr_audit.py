@@ -20,6 +20,7 @@ Invariants:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import tempfile
@@ -34,6 +35,7 @@ from citypods.diarize import has_valid_timed_words
 LEDGER_NAME = "asr_audit_ledger.json"
 LEDGER_SCHEMA = 1
 DEFAULT_MAX_EPISODES = 150
+LEASE_TTL_SECONDS = 3600.0  # outlasts a download, a few re-decodes and the record push
 
 RedecodeFactory = Callable[[object, Path], Callable[[float, float], list]]
 AudioDownloader = Callable[[str, Path], None]
@@ -239,19 +241,49 @@ class _Superseded(Exception):
     pass
 
 
-def _worker_holds_lease(storage, sk: str, uid: str) -> bool:
-    """A live work lease means a worker is transcribing (or refreshing) this episode right now and
-    will replace the record when it finishes. Unreadable ledger counts as free: the record check
-    in :func:`_write_repair` is the backstop."""
+def _no_decode(start: float, end: float) -> list:
+    raise AssertionError("a fragment-only repair must not decode audio")
+
+
+@contextlib.contextmanager
+def _episode_lease(storage, sk: str, uid: str, pipeline_version: str):
+    """Hold the episode's work lease while it is repaired; yields whether it is held.
+
+    Workers claim this lease before they transcribe and settle it only after their record push, so
+    holding it keeps a worker from replacing the transcript between our last check and our record
+    write, and a worker that already holds it makes us stand down. Storage with no lease ledger
+    (no CAS backend) has no workers to coordinate with, so it is treated as held. A read or claim
+    error fails closed: the episode is skipped and retried on the next run."""
     from citypods.ops import work_leases
 
+    if not getattr(storage, "cas_capable", False):
+        yield True
+        return
+    owner = f"asr-audit-{os.environ.get('GITHUB_RUN_ID') or os.getpid()}"
     try:
-        lease, _ = work_leases.read_lease(storage, sk, uid)
-    except Exception:  # noqa: BLE001 - no CAS backend, or a transient read error
-        return False
-    return (
-        lease is not None and lease.state == "leased" and not lease.is_claimable(datetime.now(UTC))
-    )
+        existing, _ = work_leases.read_lease(storage, sk, uid)
+        lease = work_leases.claim(
+            storage,
+            sk,
+            uid,
+            owner=owner,
+            ttl_seconds=LEASE_TTL_SECONDS,
+            pipeline_version=existing.pipeline_version if existing else pipeline_version,
+            adopt_terminal=True,
+        )
+    except Exception:  # noqa: BLE001 - fail closed
+        yield False
+        return
+    if lease is None:
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        try:
+            work_leases.release(storage, sk, uid, owner=owner, state="done")
+        except Exception as exc:  # noqa: BLE001 - an expired lease is settled by the reaper
+            print(f"asr-audit: could not release the lease for {sk}/{uid}: {exc}", flush=True)
 
 
 def audit_episode(
@@ -288,27 +320,32 @@ def audit_episode(
         return {"outcome": "needs-review", **detail}
     if not write:
         return {"outcome": "would-repair", **detail}
-    if write and _worker_holds_lease(storage, sk, uid):
-        return {"outcome": "superseded", "reason": "a worker holds this episode's lease", **detail}
-    audio = rec.get("audio")
-    url = audio.get("url") if isinstance(audio, dict) else None
-    if not url:
-        return {"outcome": "error", "reason": "no hosted audio", **detail}
-    with tempfile.TemporaryDirectory() as tmp:
-        audio_path = Path(tmp) / "audio.m4a"
-        download_audio(url, audio_path)
-        redecode = redecode_factory(city, audio_path)
-        result = asr_repair.apply_repair(segs, plan, redecode)
-    if not result.changed:
-        actions = {n["action"] for n in result.notes}
-        name = "unrepaired" if actions & {"unrepaired", "skipped"} else "confirmed"
-        return {"outcome": name, **detail, "notes": result.notes}
-    try:
-        new_vtt, _ = _write_repair(
-            storage, state_dir, sk, uid, rec, result, str(doc.get("basis") or "served")
-        )
-    except _Superseded:
-        return {"outcome": "superseded", **detail}
+    with _episode_lease(storage, sk, uid, str(tr.get("pipeline_version") or "")) as held:
+        if not held:
+            return {"outcome": "superseded", "reason": "a worker holds this episode", **detail}
+        if plan.loops:
+            audio = rec.get("audio")
+            url = audio.get("url") if isinstance(audio, dict) else None
+            if not url:
+                return {"outcome": "error", "reason": "no hosted audio", **detail}
+            with tempfile.TemporaryDirectory() as tmp:
+                audio_path = Path(tmp) / "audio.m4a"
+                download_audio(url, audio_path)
+                redecode = redecode_factory(city, audio_path)
+                result = asr_repair.apply_repair(segs, plan, redecode)
+        else:
+            # Fragments are dropped, never re-decoded: no audio and no model needed.
+            result = asr_repair.apply_repair(segs, plan, _no_decode)
+        if not result.changed:
+            actions = {n["action"] for n in result.notes}
+            name = "unrepaired" if actions & {"unrepaired", "skipped"} else "confirmed"
+            return {"outcome": name, **detail, "notes": result.notes}
+        try:
+            new_vtt, _ = _write_repair(
+                storage, state_dir, sk, uid, rec, result, str(doc.get("basis") or "served")
+            )
+        except _Superseded:
+            return {"outcome": "superseded", **detail}
     return {"outcome": "repaired", "new_key": new_vtt, **detail, "notes": result.notes}
 
 
@@ -373,7 +410,11 @@ def run_audit(
         summary.pruned = len(stale)
         if stale:
             save_ledger(state_dir, ledger)
+    # Newest first, but a transcript that errored last time goes behind everything not yet
+    # attempted, so a few persistent errors cannot use up the whole per-run bound.
+    errored = {k for k, e in ledger["entries"].items() if e.get("outcome") == "error"}
     queue.sort(key=lambda item: item[0], reverse=True)
+    queue.sort(key=lambda item: f"{item[1]}/{item[2]}" in errored)
     for _, sk, uid, rec in queue[:max_episodes]:
         city = cities_by_source[sk]
         key = rec["transcript"]["key"]
@@ -414,7 +455,8 @@ def run_audit(
                     k: outcome[k] for k in ("loops", "fragments", "reason") if k in outcome
                 }
             ledger["entries"][f"{sk}/{uid}"] = entry
-            summary.recorded += 1
+            if name != "error":  # an error is retried, so it does not count as audited
+                summary.recorded += 1
             save_ledger(state_dir, ledger)
     summary.audited = summary.skipped_audited + summary.recorded
     return summary

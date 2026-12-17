@@ -248,10 +248,20 @@ def test_replacement_is_trimmed_to_the_looped_interval():
 
 def test_the_decode_window_includes_padding_where_the_transcript_has_no_text():
     segs = [seg(100.0, 104.0, "x x x x x x x x x x")]
-    window = asr_repair._windows(asr_repair.find_loops(segs))[0]
+    window = asr_repair._windows(segs, asr_repair.find_loops(segs))[0]
     assert window.start == 80.0 and window.end >= 124.0
-    early = asr_repair._windows([asr_repair.Loop(0, 0, 3.0, 8.0, "x", 8)])[0]
+    early_segs = [seg(0.0, 9.0, "x x x x x x x x x x")]
+    early = asr_repair._windows(early_segs, [asr_repair.Loop(0, 0, 3.0, 8.0, "x", 8)])[0]
     assert early.start == 0.0
+
+
+def test_the_decode_window_covers_whole_replacement_segments_before_padding():
+    """A loop can start mid-segment; the segment is replaced whole, so its audio must be decoded."""
+    segs = [seg(50.0, 90.0, "Aye. " + "no " * 8)]
+    loop = asr_repair.Loop(0, 0, 80.0, 89.0, "no", 8)
+    window = asr_repair._windows(segs, [loop])[0]
+    assert window.start == 50.0 - asr_repair.WINDOW_PAD_S
+    assert window.end == 90.0 + asr_repair.WINDOW_PAD_S
 
 
 def test_artifacts_regenerate_a_decoders_own_output_byte_for_byte():

@@ -1343,7 +1343,9 @@ def _run_asr_audit(args, storage, state_dir, cities) -> int:
     )
     if args.report:
         Path(args.report).write_text(json.dumps(report, indent=1) + "\n")
-    return 0
+    # After the ledger and report are written, so an error never loses the rest of the run's work;
+    # a nonzero exit is what reaches the daily workflow-health issue.
+    return 1 if summary.errors else 0
 
 
 def _compute_plan_shards(args) -> int:

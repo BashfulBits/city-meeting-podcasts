@@ -957,13 +957,13 @@ window starts. Unit tests cover detection,
 splicing, false positives, the audit's append-only writes, ledger skipping and a worker-replaced
 transcript.
 
-**Races with workers.** A repair is skipped while a worker holds the episode's work lease. Before
-uploading, and again just before the record write, the audit re-reads the canonical record and
-stands down if the transcript key is no longer the one it audited, so a worker's newer transcript
-is never overwritten and no orphan objects are uploaded. The record push itself cannot be made
-conditional on the remote key (`push_records_merged` merges owned blocks), so a worker would have to
-claim, transcribe and flush an episode inside the few seconds between that last check and the push
-to be lost; the next audit would then re-check the newer transcript.
+**Races with workers.** `push_records_merged` takes the local record for a uid it owns, so a
+repair published over a worker's newer transcript would silently undo it. Workers claim the
+episode's work lease before they transcribe and settle it only after their record push, so the
+audit claims the same lease for the duration of a repair: a worker that holds it makes the audit
+stand down (retried next run), and a held audit lease keeps a worker from starting. The audit also
+re-reads the canonical record before uploading and again before the write, and a lease read or
+claim error fails closed. Storage without a lease ledger has no workers to coordinate with.
 
 **Storage and backfill story.** Append-only and content-addressed: a repair uploads
 `{uid}-asr-{recipe}-fix{digest}.vtt` and `.words.json` and points the record at them; the original

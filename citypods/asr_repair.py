@@ -184,15 +184,16 @@ class _Window:
     intervals: list[tuple[int, int, Loop]]
 
 
-def _windows(loops: Sequence[Loop]) -> list[_Window]:
+def _windows(segments: Sequence[dict], loops: Sequence[Loop]) -> list[_Window]:
     """Decode windows: each loop plus :data:`WINDOW_PAD_S` either side, so the decoder has context
     and a clean start. The padding is audio time, not segments, so it counts even where the
     transcript has no text. Overlapping windows are merged; the start is clamped at zero (ffmpeg
     stops at the end of the file)."""
     windows: list[_Window] = []
     for loop in loops:
-        start = max(0.0, loop.start - WINDOW_PAD_S)
-        end = loop.end + WINDOW_PAD_S
+        # The replacement is whole segments, which can reach past the looped words themselves.
+        start = max(0.0, min(loop.start, segments[loop.first]["start"]) - WINDOW_PAD_S)
+        end = max(loop.end, segments[loop.last]["end"]) + WINDOW_PAD_S
         if windows and start <= windows[-1].end:
             windows[-1].end = max(windows[-1].end, end)
             windows[-1].intervals.append((loop.first, loop.last, loop))
@@ -263,7 +264,7 @@ def apply_repair(
     notes: list[dict] = []
     replacements: dict[int, list[dict]] = {}
     removed: set[int] = set()
-    for window in _windows(plan.loops):
+    for window in _windows(segments, plan.loops):
         fresh_all: list[dict] | None = None
         for first, last, loop in window.intervals:
             span_lo, span_hi = segments[first]["start"], segments[last]["end"]

@@ -23,6 +23,7 @@ from citypods.stages import (
 )
 from citypods.statesync import fetch_remote_records, push_state
 from citypods.storage.local import LocalStorage
+from tests._cas_fake import MemCAS
 
 
 def seg(start, end, text, p=0.98):
@@ -313,40 +314,133 @@ def test_a_sidecar_that_is_not_in_served_time_is_not_re_decoded(tmp_path, city):
     assert "not served" in summary.episodes[0]["reason"]
 
 
-def test_a_live_worker_lease_defers_the_repair(tmp_path, city, monkeypatch):
-    storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, looped_segments())
-    monkeypatch.setattr(asr_audit, "_worker_holds_lease", lambda *a: True)
-    summary = audit(storage, state_dir, city, write=True)
-    assert (summary.superseded, summary.repaired) == (1, 0)
-    assert fetch_remote_records(storage, sk)["u1"]["transcript"]["key"] == asr_key
+class CasLocalStorage(LocalStorage):
+    """A LocalStorage that also has the R2-style CAS surface the work-lease ledger needs."""
+
+    cas_capable = True
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.cas = MemCAS()
+
+    def get_bytes(self, key):
+        return self.cas.get_bytes(key)
+
+    def put_cas(self, key, data, content_type, **kwargs):
+        return self.cas.put_cas(key, data, content_type, **kwargs)
 
 
-def test_only_an_unexpired_leased_lease_counts_as_a_live_worker(monkeypatch):
+def seed_cas(tmp_path: Path, city: City, segs: list[dict]):
+    storage, sk, state_dir, asr_key, words_key = seed(tmp_path, city, segs)
+    cas = CasLocalStorage(root=tmp_path / "docs" / "audio", url_prefix="https://cdn/audio")
+    return cas, sk, state_dir, asr_key, words_key
+
+
+def lease_state(storage, sk, uid="u1"):
     from citypods.ops import work_leases
 
-    now = datetime.now(UTC)
+    lease, _ = work_leases.read_lease(storage, sk, uid)
+    return lease.state if lease else None
 
-    def lease(state, expiry):
-        return SimpleNamespace(state=state, is_claimable=lambda at: expiry is None or expiry <= at)
 
-    from datetime import timedelta
+def test_the_audit_holds_the_episode_lease_while_it_repairs_and_settles_it_after(tmp_path, city):
+    storage, sk, state_dir, *_ = seed_cas(tmp_path, city, looped_segments())
+    seen = {}
 
-    cases = [
-        (lease("leased", now + timedelta(hours=1)), True),
-        (lease("leased", now - timedelta(hours=1)), False),
-        (lease("done", None), False),
-        (lease("queued", None), False),
-        (None, False),
-    ]
-    for value, expected in cases:
-        monkeypatch.setattr(work_leases, "read_lease", lambda *a, value=value: (value, "etag"))
-        assert asr_audit._worker_holds_lease(object(), "s", "u") is expected
+    def factory(c, audio_path):
+        seen["during"] = lease_state(storage, sk)
+        return fixed_redecode(c, audio_path)
 
-    def broken(*a):
-        raise RuntimeError("no CAS backend")
+    summary = asr_audit.run_audit(
+        storage,
+        state_dir,
+        [city],
+        write=True,
+        redecode_factory=factory,
+        download_audio=fake_download,
+        log=lambda msg: None,
+    )
+    assert summary.repaired == 1
+    assert seen["during"] == "leased"
+    assert lease_state(storage, sk) == "done"
+
+
+def test_a_worker_that_holds_the_lease_makes_the_audit_stand_down(tmp_path, city):
+    from citypods.ops import work_leases
+
+    storage, sk, state_dir, asr_key, _ = seed_cas(tmp_path, city, looped_segments())
+    assert work_leases.claim(storage, sk, "u1", owner="worker-1", ttl_seconds=3600)
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.superseded, summary.repaired) == (1, 0)
+    assert "worker holds" in summary.episodes[0]["reason"]
+    assert lease_state(storage, sk) == "leased"  # the worker's lease is untouched
+    assert f"{sk}/u1" not in asr_audit.load_ledger(state_dir)["entries"]  # retried next run
+
+
+def test_an_unreadable_lease_ledger_fails_closed(tmp_path, city, monkeypatch):
+    from citypods.ops import work_leases
+
+    storage, sk, state_dir, *_ = seed_cas(tmp_path, city, looped_segments())
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("R2 unavailable")
 
     monkeypatch.setattr(work_leases, "read_lease", broken)
-    assert asr_audit._worker_holds_lease(object(), "s", "u") is False
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.superseded, summary.repaired) == (1, 0)
+
+
+def test_fragment_only_repairs_need_no_audio_and_no_model(tmp_path, city):
+    segs = clean_segments()
+    segs.append(seg(400.0, 403.0, "Doe jouw tijd.", p=0.4))
+    segs.append(seg(700.0, 705.0, "Back to normal speech here."))
+    storage, sk, state_dir, *_ = seed(tmp_path, city, segs)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("no audio or model is needed to drop a fragment")
+
+    summary = asr_audit.run_audit(
+        storage,
+        state_dir,
+        [city],
+        write=True,
+        redecode_factory=forbidden,
+        download_audio=forbidden,
+        log=lambda msg: None,
+    )
+    assert summary.repaired == 1
+    transcript = fetch_remote_records(storage, sk)["u1"]["transcript"]
+    dest = tmp_path / "f.vtt"
+    assert storage.get_file(transcript["key"], dest)
+    assert "Doe jouw tijd" not in dest.read_text()
+
+
+def test_errors_are_retried_last_and_do_not_count_as_audited(tmp_path, city):
+    storage, sk, state_dir, _, words_key = seed(tmp_path, city, clean_segments(), uid="u1")
+    seed(tmp_path, city, clean_segments(), uid="u2", published=datetime(2026, 1, 1, tzinfo=UTC))
+    (tmp_path / "bad.json").write_text("{not json")
+    storage.put_file(words_key, tmp_path / "bad.json", "application/json")  # u1 (newer) is broken
+    first = audit(storage, state_dir, city, write=True)
+    assert (first.errors, first.clean, first.audited) == (1, 1, 1)
+
+    second = audit(storage, state_dir, city, write=True, max_episodes=1)
+    # Both are due again, but u1 errored last time, so it waits behind anything else; here that
+    # leaves u1 as the only candidate and it is retried.
+    assert second.scanned == 1 and second.errors == 1 and second.audited == 1
+
+
+def test_cli_exits_nonzero_after_writing_everything_when_an_episode_errors(
+    tmp_path, city, monkeypatch, capsys
+):
+    storage, sk, state_dir, _, words_key = seed(tmp_path, city, clean_segments())
+    (tmp_path / "bad.json").write_text("{not json")
+    storage.put_file(words_key, tmp_path / "bad.json", "application/json")
+    _cli_env(monkeypatch, city, storage, tmp_path / "working-state")
+    report = tmp_path / "r.json"
+    assert cli._compute_asr_audit(_cli_args(tmp_path, write=True, report=report)) == 1
+    out = capsys.readouterr().out
+    assert "audited" in out and "remaining" in out
+    assert json.loads(report.read_text())["errors"] == 1
 
 
 def test_a_bounded_run_takes_the_newest_transcripts_across_all_sources(tmp_path, city):
