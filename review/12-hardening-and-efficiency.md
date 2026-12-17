@@ -1552,7 +1552,9 @@ capped-deque pattern from PR #324):
 
 **Human-review contract (locked after the original sketch).**
 - Reviews are **blind and randomized** per sample: candidates are shown only as `A` and `B`, with the
-  visible order determined from `sample_id` and never exposing recipe/provider labels in the issue text.
+  visible order determined from `sample_id` and never exposing recipe/provider labels in the issue
+  text. Both candidate transcripts are lower-cased before display and metrics, so a provider's
+  ALL-CAPS convention cannot reveal which candidate it is.
 - GitHub issue bodies stay **mobile-friendly** and use only markdown task boxes for the final decision.
   The synchronized timing UI lives on a linked static review page because GitHub issue markdown cannot
   safely host arbitrary playback JavaScript.

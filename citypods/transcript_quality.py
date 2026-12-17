@@ -1171,6 +1171,18 @@ def _candidate_plain_text(units: list[dict]) -> str:
     ).strip()
 
 
+# Provider transcripts are often ALL CAPS (a source convention) while our ASR output has mixed
+# case. Shown next to each other, that casing difference alone reveals which candidate is the
+# provider and breaks the blind review. Both candidates get the same lower-case policy for
+# display and stored metrics; WER and the L2 CTC aligner already compare lower-cased tokens, so
+# scores are unchanged.
+
+
+def _normalize_blind_case(units: list[dict]) -> list[dict]:
+    """Lower-case candidate units so casing cannot reveal which source produced them."""
+    return [{**unit, "text": str(unit.get("text") or "").lower()} for unit in units]
+
+
 def _word_count(text: str) -> int:
     return len([token for token in re.split(r"\s+", text) if token])
 
@@ -2092,7 +2104,7 @@ def _evaluate_one_sample(
             sample.get("clip_end", max((u.get("end", 0) for u in units), default=0)) or 0
         )
         clip_units = _clip_units(units, float(sample.get("clip_start", 0) or 0), clip_end)
-        candidate["units"] = clip_units or units
+        candidate["units"] = _normalize_blind_case(clip_units or units)
 
     # L2 (independent CTC judge): best-effort, bounded per evaluate() run (l2_budget_remaining),
     # and only possible when the episode audio is already on disk from candidate materialization
