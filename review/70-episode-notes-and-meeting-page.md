@@ -73,11 +73,30 @@ What the four outputs showed:
 
 Out of scope here: resource links (GH#2250, review/64), which feed the same notes block later.
 
-## 6. Open questions
+## 6. Summary-merge test (2026-12-17)
 
-- Whether `reasoning: low` removes the GLM merge failures (test pending; result appended to the
-  PR). The adjudicator lane already sets GLM to `low` for the same cost reason (review/58 12.5).
-- Whether DeepSeek V4.1 on BeatAPI (thinking off, 16,384-token output cap) can run the merge or
-  notes call. Measured earlier: merge calls took 3 to 8 s with thinking off and 18 to 26 s at
-  default, and its summaries ran over 1,200 characters in every shape tested.
+Five stored meetings' chapter points through the review/68 summary-merge prompt (v2, 2,000-character
+cap), one direct call each, GLM 5.3 Flash through OrcaRouter and DeepSeek V4.1 through BeatAPI:
+
+| Arm | Calls ok | Median time (ok) | Failures | Reasoning tokens |
+|---|---|---|---|---|
+| GLM 5.3, default reasoning (3 meetings) | 2 of 3 | 108 s (27 s and 189 s) | 1 after 396 s, no valid JSON | 722 and 28,378 |
+| GLM 5.3, `reasoning: low` (10 calls) | 5 of 10 | 22 s | 5, all over-length (`string_too_long`), in 8 to 30 s | 0 to 7 |
+| DeepSeek V4.1 (BeatAPI), thinking off (5 meetings) | 3 of 5 | 78 s | 2, both over-length | 0 |
+
+- **Reasoning low removes the stall.** The default can run tens of thousands of reasoning tokens on a
+  tiny input and then return nothing usable; `low` does not. The adjudicator lane already sets GLM to
+  `low` for the same reason (review/58 12.5).
+- **It does not fix length.** All seven failures in the `low` and DeepSeek arms were summaries over
+  the 2,000-character cap. The prompt asks for about 900 to 1,800 characters; GLM and DeepSeek exceed
+  it about half the time.
+- **DeepSeek V4.1 works as a merge path but is no better** than GLM `low` here, and slower.
+- Not measured: the production single retry's recovery rate, and anything beyond five meetings.
+
+Recommended follow-ups (not in this PR): set `reasoning: low` for the moments merge on GLM; trim an
+over-long but valid summary at a sentence boundary instead of failing the call.
+
+## 7. Open questions
+
 - Whether the single-call summary is worth persisting as a fallback when no sections exist.
+- Whether a trim step or a larger cap is the better answer to over-long merge replies.
