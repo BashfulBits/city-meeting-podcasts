@@ -671,15 +671,36 @@ export async function handleRequest(request, env) {
       if (!b2) return errorResponse(503, "storage_unavailable", "Batch payload storage unavailable");
       const total = result.claim.packets.length;
       if (body.offset >= total) return errorResponse(400, "invalid_request", "Invalid claim page");
-      const packets = [];
-      for (const packet of result.claim.packets.slice(body.offset, body.offset + 16)) {
-        const payload = await b2.getJson(packet.payload_key);
-        if (payload === null) throw new Error("missing batch payload");
-        packets.push({ job_id: packet.job_id, request_digest: packet.request_digest, payload });
-      }
+      // One flaky Backblaze read must not fail the whole claim page (the bridge retries nothing and
+      // the claim then sits unlaunched), so each payload gets a few attempts. A 404 is not
+      // retried: it is a real missing payload and is reported with its job id and key.
+      const readPayload = async (packet) => {
+        let last;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            const payload = await b2.getJson(packet.payload_key);
+            if (payload === null) {
+              throw new Error(`missing batch payload job=${packet.job_id} key=${packet.payload_key}`);
+            }
+            return payload;
+          } catch (err) {
+            last = err;
+            if (String(err?.message).startsWith("missing batch payload")) break;
+            await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+          }
+        }
+        throw last;
+      };
+      const page = result.claim.packets.slice(body.offset, body.offset + 16);
+      const payloads = await Promise.all(page.map(readPayload));
+      const packets = page.map((packet, i) => ({
+        job_id: packet.job_id, request_digest: packet.request_digest, payload: payloads[i],
+      }));
       return jsonResponse({ status: "claimed", claim: { ...result.claim, packets }, offset: body.offset, total });
-    } catch {
-      return errorResponse(503, "retryable_error", "Unable to export decision batch");
+    } catch (err) {
+      const detail = describeError(err);
+      console.error(`decision batch ${path.split(":").pop()} failed: ${detail}`);
+      return errorResponse(503, "retryable_error", `Unable to export decision batch: ${detail.split("\n")[0]}`);
     }
   }
 
