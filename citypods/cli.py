@@ -1322,18 +1322,27 @@ def _run_asr_audit(args, storage, state_dir, cities) -> int:
     from citypods.statesync import pull_state, push_state
 
     pull_state(storage, state_dir)
-    summary = asr_audit.run_audit(
-        storage,
-        state_dir,
-        cities,
-        write=args.write,
-        max_episodes=args.max_episodes,
-        source_key=args.source_key,
-        episode_uid=args.episode_uid,
-        force=args.force,
-    )
-    if args.write:
-        push_state(storage, state_dir, only_paths=[asr_audit.LEDGER_NAME])
+
+    def publish_ledger() -> None:
+        if args.write:
+            push_state(storage, state_dir, only_paths=[asr_audit.LEDGER_NAME])
+
+    try:
+        summary = asr_audit.run_audit(
+            storage,
+            state_dir,
+            cities,
+            write=args.write,
+            max_episodes=args.max_episodes,
+            source_key=args.source_key,
+            episode_uid=args.episode_uid,
+            force=args.force,
+            progress=publish_ledger,
+        )
+    finally:
+        # Also when the run dies: repairs are already in the records, and the marks are what keep
+        # the next run from reading those transcripts again.
+        publish_ledger()
     report = summary.as_dict()
     counts = {k: v for k, v in report.items() if k != "episodes"}
     print(f"asr-audit ({'write' if args.write else 'dry run'}): {json.dumps(counts)}")

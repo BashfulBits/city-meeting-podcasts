@@ -219,14 +219,23 @@ def test_a_redecode_that_cannot_fix_it_leaves_the_transcript_and_says_so(tmp_pat
     assert entry["detail"]["loops"][0]["phrase"] == "new speaker 1"
 
 
-def test_an_unreadable_sidecar_is_an_error_not_a_crash(tmp_path, city):
+def test_an_unreadable_sidecar_is_terminal_needs_review_not_a_retried_error(tmp_path, city):
     storage, sk, state_dir, _, words_key = seed(tmp_path, city, clean_segments())
     (tmp_path / "bad.json").write_text("{not json")
     storage.put_file(words_key, tmp_path / "bad.json", "application/json")
     summary = audit(storage, state_dir, city, write=True)
-    assert summary.errors == 1
+    assert (summary.needs_review, summary.errors) == (1, 0)
     entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
-    assert entry["outcome"] == "error"
+    assert entry["outcome"] == "needs-review"
+    assert entry["detail"]["reason"] == "word sidecar unreadable"
+    assert audit(storage, state_dir, city, write=True).scanned == 0  # not retried every run
+
+
+def test_a_missing_sidecar_is_a_retryable_error(tmp_path, city):
+    storage, sk, state_dir, _, words_key = seed(tmp_path, city, clean_segments())
+    (storage.root / words_key).unlink()
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.errors, summary.needs_review, summary.audited) == (1, 0, 0)
     assert audit(storage, state_dir, city, write=True).scanned == 1  # errors are retried
 
 
@@ -310,7 +319,7 @@ def test_a_skipped_window_is_reported_as_unrepaired_never_confirmed(tmp_path, ci
 def test_a_sidecar_that_is_not_in_served_time_is_not_re_decoded(tmp_path, city):
     storage, sk, state_dir, *_ = seed(tmp_path, city, looped_segments(), basis="source:s0")
     summary = audit(storage, state_dir, city, write=True)
-    assert (summary.errors, summary.repaired) == (1, 0)
+    assert (summary.needs_review, summary.repaired) == (1, 0)
     assert "not served" in summary.episodes[0]["reason"]
 
 
@@ -418,23 +427,24 @@ def test_fragment_only_repairs_need_no_audio_and_no_model(tmp_path, city):
 def test_errors_are_retried_last_and_do_not_count_as_audited(tmp_path, city):
     storage, sk, state_dir, _, words_key = seed(tmp_path, city, clean_segments(), uid="u1")
     seed(tmp_path, city, clean_segments(), uid="u2", published=datetime(2026, 1, 1, tzinfo=UTC))
-    (tmp_path / "bad.json").write_text("{not json")
-    storage.put_file(words_key, tmp_path / "bad.json", "application/json")  # u1 (newer) is broken
+    (storage.root / words_key).unlink()  # u1 (the newest) cannot be read
     first = audit(storage, state_dir, city, write=True)
     assert (first.errors, first.clean, first.audited) == (1, 1, 1)
 
+    # An older transcript no one has looked at yet arrives in the queue.
+    seed(tmp_path, city, clean_segments(), uid="u3", published=datetime(2025, 1, 1, tzinfo=UTC))
     second = audit(storage, state_dir, city, write=True, max_episodes=1)
-    # Both are due again, but u1 errored last time, so it waits behind anything else; here that
-    # leaves u1 as the only candidate and it is retried.
-    assert second.scanned == 1 and second.errors == 1 and second.audited == 1
+    assert (second.scanned, second.clean, second.errors) == (1, 1, 0)  # u3 went ahead of u1
+    assert f"{sk}/u3" in asr_audit.load_ledger(state_dir)["entries"]
+    third = audit(storage, state_dir, city, write=True, max_episodes=1)
+    assert (third.scanned, third.errors) == (1, 1)  # u1 is still retried once nothing else waits
 
 
 def test_cli_exits_nonzero_after_writing_everything_when_an_episode_errors(
     tmp_path, city, monkeypatch, capsys
 ):
     storage, sk, state_dir, _, words_key = seed(tmp_path, city, clean_segments())
-    (tmp_path / "bad.json").write_text("{not json")
-    storage.put_file(words_key, tmp_path / "bad.json", "application/json")
+    (storage.root / words_key).unlink()
     _cli_env(monkeypatch, city, storage, tmp_path / "working-state")
     report = tmp_path / "r.json"
     assert cli._compute_asr_audit(_cli_args(tmp_path, write=True, report=report)) == 1
@@ -536,3 +546,46 @@ def test_stale_ledger_entries_are_pruned_on_a_full_run(tmp_path, city):
 
     scoped = audit(storage, state_dir, city, write=True, episode_uid="u1", force=True)
     assert scoped.pruned == 0  # a scoped run has not seen every key, so it prunes nothing
+
+
+def test_a_repaired_transcript_is_still_current_for_the_work_queue(tmp_path, city):
+    """Currency is the record's pipeline version and spec hash, not key equality, so a ``-fix`` key
+    must not queue a re-transcription (or a refresh) of the episode it just repaired."""
+    from citypods.ops import workqueue
+    from citypods.stages import ASR_PIPELINE_VERSION
+
+    storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, looped_segments())
+    before = [
+        i
+        for i in workqueue.build_manifest([(sk, city, load_records(state_dir, sk))], policy=None)
+        if i.work_class == "transcript-asr"
+    ]
+    assert before and before[0].state == "done"
+    audit(storage, state_dir, city, write=True)
+    records = load_records(state_dir, sk)
+    assert "-fix" in records["u1"]["transcript"]["key"]
+    assert records["u1"]["transcript"]["pipeline_version"] == ASR_PIPELINE_VERSION
+    after = [
+        i
+        for i in workqueue.build_manifest([(sk, city, records)], policy=None)
+        if i.work_class == "transcript-asr"
+    ]
+    assert [(i.state, i.refresh) for i in after] == [("done", False)]
+
+
+def test_progress_is_published_during_the_run_and_marks_survive_a_crash(tmp_path, city):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, clean_segments(), uid="u1")
+    seed(tmp_path, city, clean_segments(), uid="u2", published=datetime(2026, 7, 1, tzinfo=UTC))
+    calls = []
+    asr_audit.run_audit(
+        storage,
+        state_dir,
+        [city],
+        write=True,
+        redecode_factory=fixed_redecode,
+        download_audio=fake_download,
+        log=lambda msg: None,
+        progress=lambda: calls.append(len(asr_audit.load_ledger(state_dir)["entries"])),
+        progress_every=1,
+    )
+    assert calls == [1, 2]

@@ -303,15 +303,21 @@ def audit_episode(
     raw = _read_bytes(storage, tr["words_key"])
     if raw is None:
         return {"outcome": "error", "reason": "word sidecar missing"}
+    # Deterministic problems with the stored transcript will not fix themselves on a retry, so they
+    # are terminal "needs-review" (kept, with the reason, in the ledger); a missing object or a
+    # storage error above stays a retryable "error".
     try:
         doc = json.loads(raw)
         segs = doc["segments"]
     except (ValueError, KeyError, TypeError):
-        return {"outcome": "error", "reason": "word sidecar unreadable"}
+        return {"outcome": "needs-review", "reason": "word sidecar unreadable"}
     if doc.get("basis") != "served" or tr.get("basis", "served") != "served":
         # The audio we would re-decode is the served rendition; a sidecar timed against a source
         # asset would be cut at the wrong places.
-        return {"outcome": "error", "reason": f"sidecar basis {doc.get('basis')!r} is not served"}
+        return {
+            "outcome": "needs-review",
+            "reason": f"sidecar basis {doc.get('basis')!r} is not served",
+        }
     plan = asr_repair.plan_repair(segs)
     if plan.empty:
         return {"outcome": "clean"}
@@ -374,6 +380,8 @@ def run_audit(
     redecode_factory: RedecodeFactory | None = None,
     download_audio: AudioDownloader | None = None,
     log: Callable[[str], None] = lambda msg: print(msg, flush=True),
+    progress: Callable[[], None] | None = None,
+    progress_every: int = 25,
 ) -> AuditSummary:
     from citypods.records import load_records
     from citypods.records import source_key as city_source_key
@@ -458,5 +466,7 @@ def run_audit(
             if name != "error":  # an error is retried, so it does not count as audited
                 summary.recorded += 1
             save_ledger(state_dir, ledger)
+            if progress and summary.scanned % progress_every == 0:
+                progress()  # persist the marks so a long run that dies keeps its progress
     summary.audited = summary.skipped_audited + summary.recorded
     return summary

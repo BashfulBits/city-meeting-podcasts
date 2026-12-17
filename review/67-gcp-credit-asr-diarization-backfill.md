@@ -989,7 +989,11 @@ so convergence is visible. Bumping `REPAIR_VERSION` re-audits everything the sam
 entries for replaced transcripts or removed episodes are pruned on each full run. Each repair also
 records the original keys, in the ledger (`previous_key`) and in the new sidecar's `repairs` block,
 so a bad repair can be undone by pointing the record back at the original, which storage reclaim
-keeps through its quarantine window.
+keeps through its quarantine window. A transcript whose sidecar is unreadable or not in served time
+is marked `needs-review` with the reason (a retry would not change it); a missing object or a
+storage error is a retryable `error`, listed last in the queue so it cannot starve new episodes,
+and fails the run so the daily workflow-health issue reports it. The ledger is pushed every 25
+transcripts and again when a run dies, so a long run keeps its progress.
 
 **Not done.** (1) The same repair inline in the worker, so a loop never reaches storage; the
 audit makes it unnecessary for correctness. (2) A milder failure that drops votes without leaving

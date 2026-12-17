@@ -54,17 +54,6 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 240
-    env:
-      AUDIO_STORAGE_BACKEND: routing
-      B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
-      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
-      B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
-      B2_BUCKET: ${{ secrets.B2_BUCKET }}
-      B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -87,11 +76,16 @@ jobs:
           key: whisper-large-v3-turbo-v2
           restore-keys: whisper-large-v3-turbo-
 
+      # Production credentials go only to the two steps that use them, not to pip or the cache.
       - name: Prepare Whisper model
         env:
           # huggingface_hub < 0.18 reads HUGGINGFACE_HUB_TOKEN; >= 0.18 prefers HF_TOKEN.
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HUGGINGFACE_HUB_TOKEN: ${{ secrets.HF_TOKEN }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
         run: python scripts/prepare_whisper.py
 
       - name: Check ffmpeg
@@ -99,6 +93,16 @@ jobs:
 
       - name: Audit stored transcripts
         env:
+          AUDIO_STORAGE_BACKEND: routing
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
           EVENT_NAME: ${{ github.event_name }}
           MAX_EPISODES: ${{ github.event.inputs.max_episodes }}
           SOURCE_KEY: ${{ github.event.inputs.source_key }}
@@ -107,6 +111,8 @@ jobs:
           WRITE: ${{ github.event.inputs.write }}
           GIT_REF: ${{ github.ref }}
         run: |
+          # `| tee` below would otherwise hide a failing audit behind tee's own exit status.
+          set -o pipefail
           if [ "$EVENT_NAME" = "schedule" ]; then
             WRITE=true
             MAX_EPISODES=400
