@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+Fix: the decision-batch claim export now retries a failed Backblaze payload read (3 tries) and
+reads each page's payloads in parallel, so one flaky read no longer leaves a whole Karpo claim
+stuck unlaunched. The Worker now logs the real export error and returns it in the 503 message,
+and the bridge's `admission_error` tick state carries that message instead of only the class name.
+
 - **Calendar state push:** Skip redundant `put_file` uploads and parallelize remote checks in
   `push_calendar_records_merged` when the merged `calendar.json` already matches durable storage
   (even if omitted from the sync manifest).
