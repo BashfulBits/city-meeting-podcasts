@@ -15,6 +15,28 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Re-parse archived minutes rosters left on an older parser version (GH#2782).**
+  `MinutesTextStage` now treats an `minutes_roster_status` with an explicit older
+  `@<version>` as dirty and re-parses archived episodes outside `_materialize_set` from the
+  stored `minutes-text` artifact (only when its `source_url` matches the current minutes URL),
+  with no provider fetch or OCR, after the materialized set and within the same wall-clock
+  budget. Rows whose stored extraction is missing or not reusable have their stale member/vote
+  lists cleared, are marked `unverified@<current>` and counted as
+  `minutes-archive-text-unavailable` instead of retrying forever. `check_roster_quality`
+  ignores statuses with an explicit older parser version and `unverified` statuses; legacy
+  statuses without `@` are still checked. The Fort Worth 2009-07-14 record
+  (`uid=39d6ddbdee5a3f77`, `parsed@4`) now parses its eight present members with parser v8
+  instead of reporting a disjoint roster.
+
+- **Enable serving for chaptered MP3s and provider chapter title overlays (GH#2859).** Sets
+  `reference_chapter_overlays_enabled: true` after the throwaway-feed app check was clean, the
+  daily `embedded-chapter-sync` audit had no findings, and `/admin/status` showed 17,957
+  gate-finished episodes, 0 awaiting titles, 0.87% provider-title fallback chapters and 1,484
+  chaptered MP3s. Feeds and meeting pages now serve chaptered MP3s where present, their JSON
+  sidecars and notes TOC, and validated agenda-grounded chapter titles. Episodes without an MP3
+  keep their M4A while the backfill continues at 25 uploads per audio shard per run. No
+  re-encoding or pipeline change; turning the flag off returns feeds to the M4A immediately.
+
 - **H15 blind review: normalize transcript case.** The H15 evaluation now lower-cases both
   candidate transcripts before display and stored metrics. Provider transcripts are often ALL
   CAPS while our ASR output has mixed case, which let reviewers tell them apart and broke the
