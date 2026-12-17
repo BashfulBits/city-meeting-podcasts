@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import csv
 import io
+import posixpath
 import re
 import shutil
 import subprocess
 import tempfile
 import time
+import xml.etree.ElementTree as ET
+import xml.parsers.expat as expat
+import zipfile
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -549,7 +553,9 @@ def assess_agenda_document(
     ocr_runner=None,
 ) -> tuple[AgendaTextAssessment, list[DocumentLink]]:
     """Assess one fetched agenda candidate and optionally recover suspicious PDFs with OCR."""
-    is_pdf = _is_pdf(content_type, source_url, content)
+    ooxml_kind = _ooxml_kind(content)
+    is_pdf = ooxml_kind is None and _is_pdf(content_type, source_url, content)
+    source_type = "pdf" if is_pdf else (ooxml_kind or "html")
     if not content.strip():
         # A 200 with an empty body is the publisher's stored document, not a transient failure:
         # the same URL returns the same zero bytes and OCR can only fail on them again, so the
@@ -558,7 +564,7 @@ def assess_agenda_document(
             AgendaTextAssessment(
                 "",
                 source_url,
-                "pdf" if is_pdf else "html",
+                source_type,
                 "none",
                 "rejected",
                 "unknown",
@@ -585,7 +591,7 @@ def assess_agenda_document(
             AgendaTextAssessment(
                 native,
                 source_url,
-                "pdf" if is_pdf else "html",
+                source_type,
                 "native",
                 "accepted",
                 "notice",
@@ -601,7 +607,7 @@ def assess_agenda_document(
             AgendaTextAssessment(
                 native,
                 source_url,
-                "html",
+                source_type,
                 "native",
                 "accepted",
                 "agenda",
@@ -616,7 +622,7 @@ def assess_agenda_document(
             AgendaTextAssessment(
                 native,
                 source_url,
-                "pdf",
+                source_type,
                 "native",
                 "accepted",
                 "agenda",
@@ -632,7 +638,7 @@ def assess_agenda_document(
             AgendaTextAssessment(
                 "",
                 source_url,
-                "html",
+                source_type,
                 "none",
                 "rejected",
                 "unknown",
@@ -1266,11 +1272,205 @@ def extract_backup_item(url: str, session) -> tuple[str | None, bool]:
         return None, False
 
 
+_OOXML_ZIP_MAGIC = b"PK\x03\x04"
+_OOXML_MAX_PART_BYTES = 32_000_000
+_OOXML_MAX_TOTAL_BYTES = 64_000_000
+
+
+def _ooxml_kind(content: bytes) -> str | None:
+    """Return ``docx`` or ``pptx`` for a bounded OOXML ZIP, else ``None``.
+
+    Portals sometimes serve PowerPoint or Word documents from HTML-viewer URLs with an HTML
+    content type. Detection is by ZIP magic and the OOXML package parts, never the response
+    header or URL suffix (#2989).
+    """
+    if not content.startswith(_OOXML_ZIP_MAGIC):
+        return None
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            names = set(archive.namelist())
+    except Exception:  # noqa: BLE001 - malformed archives fall back to HTML handling
+        return None
+    if "[Content_Types].xml" not in names:
+        return None
+    if "word/document.xml" in names:
+        return "docx"
+    if "ppt/presentation.xml" in names:
+        return "pptx"
+    return None
+
+
+def _read_ooxml_part(archive: zipfile.ZipFile, name: str, budget: list[int]) -> bytes | None:
+    try:
+        info = archive.getinfo(name)
+    except KeyError:
+        return None
+    if info.file_size > _OOXML_MAX_PART_BYTES or info.file_size > budget[0]:
+        return None
+    # Reserve the allowance before decompression: a member whose CRC check fails can consume
+    # the whole read and then raise, and must still count against the package total.
+    budget[0] -= info.file_size
+    try:
+        with archive.open(info) as handle:
+            data = handle.read(info.file_size + 1)
+    except Exception:  # noqa: BLE001 - encrypted/corrupt members fail closed
+        return None
+    if len(data) > info.file_size:
+        return None
+    return data
+
+
+def _reject_xml_declaration(*_args) -> None:
+    raise ValueError("XML declarations are not allowed")
+
+
+def _parse_ooxml_part(archive: zipfile.ZipFile, name: str, budget: list[int]) -> ET.Element | None:
+    data = _read_ooxml_part(archive, name, budget)
+    if data is None:
+        return None
+    try:
+        # Expat sees declarations regardless of the XML byte encoding (for example UTF-16
+        # with a BOM), before ElementTree parses the same member.
+        scanner = expat.ParserCreate()
+        scanner.StartDoctypeDeclHandler = _reject_xml_declaration
+        scanner.EntityDeclHandler = _reject_xml_declaration
+        scanner.Parse(data, True)
+        return ET.fromstring(data)
+    except (expat.ExpatError, ET.ParseError, LookupError, ValueError):
+        return None
+
+
+def _xml_local_name(tag: object) -> str:
+    if not isinstance(tag, str):
+        return ""
+    return tag.rsplit("}", 1)[-1]
+
+
+def _ooxml_paragraph_text(element: ET.Element) -> str:
+    parts: list[str] = []
+    for node in element.iter():
+        name = _xml_local_name(node.tag)
+        if name == "t":
+            parts.append(node.text or "")
+        elif name == "tab":
+            parts.append("\t")
+        elif name in {"br", "cr"}:
+            parts.append("\n")
+    return "".join(parts).strip()
+
+
+def _extract_docx_text(archive: zipfile.ZipFile, budget: list[int]) -> str | None:
+    root = _parse_ooxml_part(archive, "word/document.xml", budget)
+    if root is None:
+        return None
+    paragraphs: list[str] = []
+    for node in root.iter():
+        if _xml_local_name(node.tag) != "p":
+            continue
+        text = _ooxml_paragraph_text(node)
+        if text:
+            paragraphs.append(text)
+    return "\n".join(paragraphs)
+
+
+def _pptx_slide_order(
+    archive: zipfile.ZipFile, names: set[str], budget: list[int]
+) -> list[str] | None:
+    presentation = _parse_ooxml_part(archive, "ppt/presentation.xml", budget)
+    if presentation is None:
+        return None
+    slide_ids: list[str] = []
+    for node in presentation.iter():
+        if _xml_local_name(node.tag) != "sldId":
+            continue
+        for key, relation_id in node.attrib.items():
+            if key.endswith("}id") or key == "r:id":
+                slide_ids.append(relation_id)
+    if not slide_ids:
+        # No presentation ordering is declared: fall back to numeric slide filenames.
+        return sorted(
+            (name for name in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)),
+            key=lambda name: int(name.rsplit("slide", 1)[1].removesuffix(".xml")),
+        )
+    rels_root = _parse_ooxml_part(archive, "ppt/_rels/presentation.xml.rels", budget)
+    if rels_root is None:
+        return None
+    targets: dict[str, str] = {}
+    for rel in rels_root.iter():
+        if _xml_local_name(rel.tag) != "Relationship":
+            continue
+        rel_id = rel.get("Id")
+        target = rel.get("Target")
+        if not rel_id or not target:
+            continue
+        candidate = (
+            target.lstrip("/")
+            if target.startswith("/")
+            else posixpath.normpath(posixpath.join("ppt", target))
+        )
+        if candidate in names:
+            targets[rel_id] = candidate
+    ordered: list[str] = []
+    for relation_id in slide_ids:
+        target = targets.get(relation_id)
+        if not target:
+            return None
+        if target not in ordered:
+            ordered.append(target)
+    return ordered
+
+
+def _extract_pptx_text(archive: zipfile.ZipFile, names: set[str], budget: list[int]) -> str | None:
+    ordered = _pptx_slide_order(archive, names, budget)
+    if ordered is None:
+        return None
+    slides: list[str] = []
+    total = 0
+    for slide_name in ordered:
+        root = _parse_ooxml_part(archive, slide_name, budget)
+        if root is None:
+            return None
+        lines: list[str] = []
+        for node in root.iter():
+            if _xml_local_name(node.tag) != "p":
+                continue
+            line = _ooxml_paragraph_text(node)
+            if line:
+                lines.append(line)
+        if lines:
+            slide_text = "\n".join(lines)
+            slides.append(slide_text)
+            total += len(slide_text) + 1
+            if total >= MAX_TEXT_CHARS:
+                break
+    return "\n".join(slides)
+
+
+def _extract_ooxml(content: bytes, kind: str) -> tuple[str, list[DocumentLink]]:
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            names = set(archive.namelist())
+            budget = [_OOXML_MAX_TOTAL_BYTES]
+            if kind == "docx":
+                extracted = _extract_docx_text(archive, budget)
+            elif kind == "pptx":
+                extracted = _extract_pptx_text(archive, names, budget)
+            else:
+                extracted = None
+    except Exception:  # noqa: BLE001 - malformed OOXML must fall back, never leak raw bytes
+        return "", []
+    if extracted is None:
+        return "", []
+    return extracted[:MAX_TEXT_CHARS], []
+
+
 def extract_document(
     content: bytes, *, content_type: str = "", source_url: str | None = None
 ) -> tuple[str, list[DocumentLink]]:
-    is_pdf = _is_pdf(content_type, source_url, content)
-    if is_pdf:
+    ooxml_kind = _ooxml_kind(content)
+    if ooxml_kind is not None:
+        return _extract_ooxml(content, ooxml_kind)
+    if _is_pdf(content_type, source_url, content):
         return _extract_pdf(content, source_url=source_url)
     return extract_html(content, source_url)
 
