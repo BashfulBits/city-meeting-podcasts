@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **FFmpeg `7.1.6` bundle pin.** Bumped `constraints/ffmpeg.env` from FFmpeg `7.1.5` to `7.1.6`
+  with the SHA256 of the newly vendored bundled archive
+  (`deps/ffmpeg/7.1.6/ffmpeg-7.1.6-linux64-static-bundled.tar.xz`). The archive bundles its shared
+  runtime libraries under `lib/` with an `$ORIGIN` RPATH; the installer verifies the new digest
+  before extracting `bin/`, `lib/`, and license notices. This is an output-affecting patch bump
+  with no pipeline-version change and no stored-artifact invalidation or backfill.
+
 - **GCP Batch GPU passthrough.** The `gcp-batch` container now gets the NVIDIA devices and driver
   libraries, so the worker sees the L4. The first pilot found no CUDA device and stopped.
 
