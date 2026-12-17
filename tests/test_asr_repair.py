@@ -1,0 +1,228 @@
+"""Detection and repair of batched-decode failures in a finished transcript (review/67 §5.13)."""
+
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+
+from citypods import asr, asr_repair
+
+
+def seg(start, end, text, p=0.98):
+    words = text.split()
+    step = (end - start) / max(1, len(words))
+    return {
+        "start": start,
+        "end": end,
+        "text": text,
+        "words": [
+            {"w": w, "s": round(start + i * step, 3), "e": round(start + (i + 1) * step, 3), "p": p}
+            for i, w in enumerate(words)
+        ],
+    }
+
+
+def transcript_with_loop():
+    """A roll call whose answers were replaced by one looped phrase, between normal speech."""
+    segs = [
+        seg(i * 5.0, i * 5.0 + 4.0, f"Sentence number {i} is ordinary speech.") for i in range(6)
+    ]
+    segs.append(seg(30.0, 36.0, "NEW SPEAKER 1. " * 6))
+    segs.append(seg(36.0, 40.0, "NEW SPEAKER 1. " * 5))
+    segs += [
+        seg(40.0 + i * 5.0, 44.0 + i * 5.0, f"After the vote item {i} continues.") for i in range(6)
+    ]
+    return segs
+
+
+def good_redecode(start, end):
+    """What the sequential decoder returns for the window: absolute times, inside the loop."""
+    words = "Commissioner Hall how do you vote Aye Commissioner Miller how do you vote Aye".split()
+    return [
+        SimpleNamespace(
+            start=31.0,
+            end=39.0,
+            text=" ".join(words),
+            words=[
+                SimpleNamespace(word=w, start=31.0 + i * 0.5, end=31.4 + i * 0.5, probability=0.97)
+                for i, w in enumerate(words)
+            ],
+        )
+    ]
+
+
+def test_loop_is_found_across_cues_with_its_phrase_and_repeat_count():
+    segs = transcript_with_loop()
+    [loop] = asr_repair.find_loops(segs)
+    assert loop.phrase == "new speaker 1"
+    assert loop.repeats == 11
+    assert (loop.first, loop.last) == (6, 7)
+    assert loop.start == 30.0 and loop.end <= 40.0
+
+
+def test_ordinary_speech_and_short_repeats_are_not_loops():
+    segs = [seg(0, 5, "no no no that is wrong"), seg(5, 10, "yes yes yes we agree")]
+    assert asr_repair.find_loops(segs) == []
+    # Below the threshold even for a long phrase.
+    assert asr_repair.find_loops([seg(0, 9, "thank you very much " * 3)]) == []
+
+
+def test_a_phrase_of_only_filler_characters_is_not_a_loop():
+    assert asr_repair.find_loops([seg(0, 5, "a a a a a a")]) == []  # too short to mean anything
+    assert asr_repair.find_loops([seg(0, 5, "- - - - - -")]) == []  # no word characters
+    assert asr_repair.find_loops([seg(0, 5, "ha ha ha ha")]) == []  # a short phrase needs a run
+    assert asr_repair.find_loops([seg(0, 9, "you " * 9)]) != []
+
+
+def test_fragment_needs_low_confidence_few_words_and_a_long_silence_beside_it():
+    quiet = [
+        seg(0.0, 3.0, "Doe jouw tijd.", p=0.47),
+        seg(300.0, 305.0, "Back to normal speech here."),
+    ]
+    assert asr_repair.find_fragments(quiet) == [0]
+    confident = [seg(0.0, 3.0, "Aye.", p=0.95), seg(300.0, 305.0, "Back to normal speech here.")]
+    assert asr_repair.find_fragments(confident) == []
+    no_gap = [seg(0.0, 3.0, "Aye perfect.", p=0.3), seg(3.5, 8.0, "Moving on with the agenda.")]
+    assert asr_repair.find_fragments(no_gap) == []
+    many_words = [seg(0.0, 9.0, "one two three four five six", p=0.3), seg(400.0, 405.0, "ok then")]
+    assert asr_repair.find_fragments(many_words) == []
+
+
+def test_plan_gives_up_when_there_are_too_many_suspects():
+    segs = []
+    for i in range(asr_repair.MAX_SPANS + 1):
+        base = i * 200.0
+        segs.append(seg(base, base + 3.0, f"Hmm {i}.", p=0.2))
+    plan = asr_repair.plan_repair(segs)
+    assert plan.too_many
+
+
+def test_repair_replaces_only_the_looped_segments_and_keeps_the_padding():
+    segs = transcript_with_loop()
+    plan = asr_repair.plan_repair(segs)
+    result = asr_repair.apply_repair(segs, plan, good_redecode)
+    texts = [s["text"] for s in result.segments]
+    assert not any("NEW SPEAKER" in t for t in texts)
+    assert "Sentence number 0 is ordinary speech." in texts
+    assert "After the vote item 5 continues." in texts
+    assert any(t.startswith("Commissioner Hall how do you vote") for t in texts)
+    [note] = result.notes
+    assert note["action"] == "redecoded" and note["phrase"] == "new speaker 1"
+    assert result.changed
+    starts = [s["start"] for s in result.segments]
+    assert starts == sorted(starts)
+
+
+def test_a_redecode_that_matches_the_original_changes_nothing():
+    segs = [seg(0, 4, "Intro."), seg(4, 12, "boom boom boom boom boom"), seg(12, 16, "Outro.")]
+    plan = asr_repair.plan_repair(segs)
+    assert plan.loops
+
+    def same(start, end):
+        return [
+            SimpleNamespace(
+                start=4.0,
+                end=12.0,
+                text="boom boom boom boom boom",
+                words=[
+                    SimpleNamespace(word="boom", start=4 + i, end=5 + i, probability=0.9)
+                    for i in range(5)
+                ],
+            )  # fmt: skip
+        ]
+
+    result = asr_repair.apply_repair(segs, plan, same)
+    assert [n["action"] for n in result.notes] == ["confirmed"]
+    assert not result.changed
+    assert result.segments == segs
+
+
+def test_a_redecode_that_loops_again_or_is_empty_is_left_alone():
+    segs = transcript_with_loop()
+    plan = asr_repair.plan_repair(segs)
+    result = asr_repair.apply_repair(segs, plan, lambda a, b: [])
+    assert [n["reason"] for n in result.notes] == ["empty-redecode"]
+    assert result.segments == segs
+
+    def loops(start, end):
+        looped = " ".join(["Mayor Redekop aye"] * 5)
+        words = [
+            SimpleNamespace(word=w, start=31 + i * 0.3, end=31.2 + i * 0.3, probability=0.9)
+            for i, w in enumerate(looped.split())
+        ]
+        return [SimpleNamespace(start=31, end=39, text=looped, words=words)]
+
+    result = asr_repair.apply_repair(segs, plan, loops)
+    assert [n["reason"] for n in result.notes] == ["still-looping"]
+    assert result.segments == segs
+
+
+def test_fragments_are_dropped_without_a_redecode():
+    segs = [
+        seg(0.0, 3.0, "Music.", p=0.14),
+        seg(207.0, 212.0, "Council will please come to order."),
+    ]
+    plan = asr_repair.plan_repair(segs)
+
+    def forbidden(start, end):
+        raise AssertionError("fragments must not trigger a re-decode")
+
+    result = asr_repair.apply_repair(segs, plan, forbidden)
+    assert [s["text"] for s in result.segments] == ["Council will please come to order."]
+    assert result.notes[0]["action"] == "dropped"
+
+
+def test_a_very_long_window_is_skipped_not_decoded():
+    segs = [seg(i * 5.0, i * 5.0 + 4.0, f"Plain speech {i}.") for i in range(3)]
+    segs += [seg(15.0, 16.0, "again " * 6)]
+    segs += [seg(1000.0, 1004.0, "Far later speech.")]
+    plan = asr_repair.plan_repair(segs)
+    plan.loops = [asr_repair.Loop(3, 3, 15.0, 16.0, "again", 6)]
+    segs[3]["end"] = 15.0 + asr_repair.MAX_WINDOW_S + 100
+    segs.append(seg(segs[3]["end"] + 1, segs[3]["end"] + 5, "tail"))
+    result = asr_repair.apply_repair(segs, plan, lambda a, b: [])
+    assert [n["reason"] for n in result.notes] == ["window-too-long"]
+
+
+def test_artifacts_regenerate_a_decoders_own_output_byte_for_byte():
+    """The repair rebuilds both files from the sidecar, so an untouched transcript must come
+    back identical or every repaired transcript would carry unrelated diffs."""
+    decoded = [
+        SimpleNamespace(
+            start=1.0,
+            end=3.5,
+            text=" Hello there.",
+            words=[
+                SimpleNamespace(word=" Hello", start=1.0, end=1.4, probability=0.9876),
+                SimpleNamespace(word=" there.", start=1.5, end=3.5, probability=0.5),
+            ],
+        )
+    ]
+    vtt, words = asr._to_vtt(decoded), asr._to_words_json(decoded)
+    doc = json.loads(words)
+    assert asr_repair.build_artifacts(doc["segments"], basis=doc["basis"]) == (vtt, words)
+
+
+def test_artifacts_record_what_was_repaired():
+    segs = transcript_with_loop()
+    result = asr_repair.apply_repair(segs, asr_repair.plan_repair(segs), good_redecode)
+    vtt, words = asr_repair.build_artifacts(result.segments, notes=result.notes)
+    doc = json.loads(words)
+    assert doc["repairs"]["version"] == asr_repair.REPAIR_VERSION
+    assert doc["repairs"]["spans"][0]["action"] == "redecoded"
+    assert b"NEW SPEAKER" not in vtt
+
+
+def test_repaired_keys_are_new_content_addressed_and_keep_the_asr_prefix():
+    vtt, words = b"WEBVTT\n", b"{}"
+    a, b = asr_repair.repaired_keys(
+        "transcripts/s/uid-asr-abc123.vtt", "transcripts/s/uid-asr-abc123.words.json", vtt, words
+    )
+    assert a.startswith("transcripts/s/uid-asr-abc123-fix") and a.endswith(".vtt")
+    assert b.startswith("transcripts/s/uid-asr-abc123-fix") and b.endswith(".words.json")
+    again, _ = asr_repair.repaired_keys(a, b, vtt, words)
+    assert again == a  # re-auditing replaces the suffix instead of stacking another
+    other, _ = asr_repair.repaired_keys(
+        "transcripts/s/uid-asr-abc123.vtt", "transcripts/s/uid-asr-abc123.words.json", vtt, b"{ }"
+    )
+    assert other != a

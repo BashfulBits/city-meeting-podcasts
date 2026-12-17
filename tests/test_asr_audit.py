@@ -1,0 +1,257 @@
+"""The stored-transcript audit: scan, repair append-only, record the outcome (review/67 §5.13)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from citypods import asr_repair, cli
+from citypods.models import City, Episode
+from citypods.ops import asr_audit
+from citypods.records import episode_to_record, load_records, record_to_episode, save_records
+from citypods.records import source_key as city_source_key
+from citypods.stages import (
+    _adopt_asr_keys,
+    _asr_object_key,
+    _asr_recipe_hash,
+    _asr_words_object_key,
+)
+from citypods.statesync import fetch_remote_records, push_state
+from citypods.storage.local import LocalStorage
+
+
+def seg(start, end, text, p=0.98):
+    words = text.split()
+    step = (end - start) / max(1, len(words))
+    return {
+        "start": start,
+        "end": end,
+        "text": text,
+        "words": [
+            {"w": w, "s": round(start + i * step, 3), "e": round(start + (i + 1) * step, 3), "p": p}
+            for i, w in enumerate(words)
+        ],
+    }
+
+
+def looped_segments():
+    segs = [seg(i * 5.0, i * 5.0 + 4.0, f"Ordinary sentence {i} here.") for i in range(6)]
+    segs.append(seg(30.0, 38.0, "NEW SPEAKER 1. " * 8))
+    segs += [
+        seg(40.0 + i * 5.0, 44.0 + i * 5.0, f"Afterwards item {i} continues.") for i in range(4)
+    ]
+    return segs
+
+
+def clean_segments():
+    return [seg(i * 5.0, i * 5.0 + 4.0, f"Ordinary sentence {i} here.") for i in range(8)]
+
+
+def fixed_redecode(city, audio_path):
+    def redecode(start, end):
+        words = "Commissioner Hall how do you vote Aye".split()
+        return [
+            SimpleNamespace(
+                start=31.0,
+                end=37.0,
+                text=" ".join(words),
+                words=[
+                    SimpleNamespace(word=w, start=31.0 + i, end=31.8 + i, probability=0.97)
+                    for i, w in enumerate(words)
+                ],
+            )
+        ]
+
+    return redecode
+
+
+def fake_download(url: str, dest: Path) -> None:
+    dest.write_bytes(b"audio")
+
+
+@pytest.fixture
+def city():
+    return City(
+        slug="t-tx",
+        provider="swagit",
+        source={"feed_url": "x"},
+        podcast_title="T",
+        podcast_author="City of T",
+        podcast_email="",
+        podcast_description="d",
+    )
+
+
+def seed(tmp_path: Path, city: City, segs: list[dict], uid: str = "u1"):
+    sk = city_source_key(city)
+    ep = Episode(
+        guid="g1",
+        uid=uid,
+        title="Meeting",
+        published=datetime(2026, 5, 20, tzinfo=UTC),
+        video_url="https://src/vid.mp4",
+        media_kind="direct",
+        duration=3600,
+        hosted_audio_url="https://cdn/audio/a.m4a",
+    )
+    recipe = _asr_recipe_hash(city, ep, None)
+    asr_key = _asr_object_key(sk, uid, recipe)
+    words_key = _asr_words_object_key(sk, uid, recipe)
+    storage = LocalStorage(root=tmp_path / "docs" / "audio", url_prefix="https://cdn/audio")
+    vtt, words = asr_repair.build_artifacts(segs)
+    (tmp_path / "seed.vtt").write_bytes(vtt)
+    (tmp_path / "seed.words.json").write_bytes(words)
+    storage.put_file(asr_key, tmp_path / "seed.vtt", "text/vtt")
+    storage.put_file(words_key, tmp_path / "seed.words.json", "application/json")
+    _adopt_asr_keys(ep, storage, asr_key, words_key, recipe)
+    state_dir = tmp_path / "state"
+    save_records(state_dir, sk, {uid: episode_to_record(ep)})
+    push_state(storage, state_dir)
+    return storage, sk, state_dir, asr_key, words_key
+
+
+def audit(storage, state_dir, city, **kwargs):
+    return asr_audit.run_audit(
+        storage,
+        state_dir,
+        [city],
+        redecode_factory=fixed_redecode,
+        download_audio=fake_download,
+        log=lambda msg: None,
+        **kwargs,
+    )
+
+
+def test_dry_run_reports_the_repair_and_changes_nothing(tmp_path, city):
+    storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, looped_segments())
+    summary = audit(storage, state_dir, city, write=False)
+    assert (summary.scanned, summary.would_repair, summary.repaired) == (1, 1, 0)
+    assert summary.episodes[0]["loops"][0]["phrase"] == "new speaker 1"
+    assert fetch_remote_records(storage, sk)["u1"]["transcript"]["key"] == asr_key
+    assert not (state_dir / asr_audit.LEDGER_NAME).exists()
+
+
+def test_write_repairs_append_only_and_points_the_record_at_the_new_objects(tmp_path, city):
+    storage, sk, state_dir, asr_key, words_key = seed(tmp_path, city, looped_segments())
+    summary = audit(storage, state_dir, city, write=True)
+    assert summary.repaired == 1 and summary.errors == 0
+
+    transcript = fetch_remote_records(storage, sk)["u1"]["transcript"]
+    new_key, new_words = transcript["key"], transcript["words_key"]
+    assert new_key != asr_key and "-fix" in new_key
+    assert new_key.rsplit("/", 1)[-1].startswith("u1-asr-")
+    assert (
+        transcript["spec_hash"]
+        == record_to_episode(load_records(state_dir, sk)["u1"]).transcript_spec_hash
+    )
+    assert storage.exists(asr_key) and storage.exists(words_key)  # originals are never touched
+
+    dest = tmp_path / "fixed.words.json"
+    assert storage.get_file(new_words, dest)
+    doc = json.loads(dest.read_text())
+    assert "NEW SPEAKER" not in dest.read_text()
+    assert doc["repairs"]["spans"][0]["action"] == "redecoded"
+    vtt = tmp_path / "fixed.vtt"
+    assert storage.get_file(new_key, vtt) and "Commissioner Hall" in vtt.read_text()
+
+
+def test_audited_transcripts_are_skipped_until_forced_or_the_version_changes(
+    tmp_path, city, monkeypatch
+):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, looped_segments())
+    audit(storage, state_dir, city, write=True)
+    again = audit(storage, state_dir, city, write=True)
+    assert (again.scanned, again.skipped_audited) == (0, 1)
+    assert audit(storage, state_dir, city, write=True, force=True).scanned == 1
+    monkeypatch.setattr(asr_repair, "REPAIR_VERSION", "2")
+    assert audit(storage, state_dir, city, write=True).scanned == 1
+
+
+def test_a_clean_transcript_is_recorded_without_any_write(tmp_path, city):
+    storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, clean_segments())
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.clean, summary.repaired) == (1, 0)
+    assert fetch_remote_records(storage, sk)["u1"]["transcript"]["key"] == asr_key
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert entry["outcome"] == "clean" and entry["key"] == asr_key
+
+
+def test_a_transcript_a_worker_replaced_meanwhile_is_left_alone(tmp_path, city, monkeypatch):
+    storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, looped_segments())
+    monkeypatch.setattr(asr_audit, "_remote_transcript_key", lambda *a: "transcripts/other.vtt")
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.superseded, summary.repaired) == (1, 0)
+    assert fetch_remote_records(storage, sk)["u1"]["transcript"]["key"] == asr_key
+    assert f"{sk}/u1" not in asr_audit.load_ledger(state_dir)["entries"]
+
+
+def test_a_redecode_that_cannot_fix_it_leaves_the_transcript_and_says_so(tmp_path, city):
+    storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, looped_segments())
+    summary = asr_audit.run_audit(
+        storage,
+        state_dir,
+        [city],
+        write=True,
+        redecode_factory=lambda c, p: lambda a, b: [],
+        download_audio=fake_download,
+        log=lambda msg: None,
+    )
+    assert (summary.unrepaired, summary.repaired) == (1, 0)
+    assert fetch_remote_records(storage, sk)["u1"]["transcript"]["key"] == asr_key
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert entry["outcome"] == "unrepaired"
+    assert entry["detail"]["loops"][0]["phrase"] == "new speaker 1"
+
+
+def test_an_unreadable_sidecar_is_an_error_not_a_crash(tmp_path, city):
+    storage, sk, state_dir, _, words_key = seed(tmp_path, city, clean_segments())
+    (tmp_path / "bad.json").write_text("{not json")
+    storage.put_file(words_key, tmp_path / "bad.json", "application/json")
+    summary = audit(storage, state_dir, city, write=True)
+    assert summary.errors == 1
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert entry["outcome"] == "error"
+    assert audit(storage, state_dir, city, write=True).scanned == 1  # errors are retried
+
+
+def test_max_episodes_bounds_the_run(tmp_path, city):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, clean_segments(), uid="u1")
+    records = load_records(state_dir, sk)
+    records["u2"] = {**records["u1"], "uid": "u2"}
+    records["u2"]["transcript"] = {
+        **records["u1"]["transcript"],
+        "key": records["u1"]["transcript"]["key"].replace("u1-asr", "u2-asr"),
+    }
+    save_records(state_dir, sk, records)
+    summary = audit(storage, state_dir, city, write=False, max_episodes=1)
+    assert summary.scanned == 1
+
+
+def test_cli_dry_run_prints_counts_and_writes_a_report(tmp_path, city, monkeypatch, capsys):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, looped_segments())
+    monkeypatch.setattr(cli, "load_site_config", lambda path: {})
+    monkeypatch.setattr(cli, "load_city_configs", lambda config_dir, defaults: [city])
+    monkeypatch.setattr("citypods.storage.make_storage", lambda *a, **k: storage)
+    monkeypatch.setattr("citypods.state.resolve_state_dir", lambda *a, **k: state_dir)
+    monkeypatch.setattr("citypods.statesync.pull_state", lambda *a, **k: 0)
+    report = tmp_path / "report.json"
+    args = argparse.Namespace(
+        source_key=None,
+        episode_uid=None,
+        max_episodes=10,
+        force=False,
+        write=False,
+        report=str(report),
+        site_config="x",
+        config_dir="x",
+        output_dir=str(tmp_path / "docs"),
+        base_url="",
+    )
+    assert cli._compute_asr_audit(args) == 0
+    assert '"would_repair": 1' in capsys.readouterr().out
+    assert json.loads(report.read_text())["episodes"][0]["outcome"] == "would-repair"

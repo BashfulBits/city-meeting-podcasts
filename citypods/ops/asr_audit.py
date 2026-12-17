@@ -1,0 +1,362 @@
+"""Audit stored ASR transcripts for batched-decode failures and repair them (review/67 §5.13).
+
+Transcripts arrive from several kinds of worker (Modal, Beam, Cloud Batch, soon a Mac), and the
+batched GPU decoder can loop on a dense roll call (:mod:`citypods.asr_repair`). Fixing every
+worker is not enough, since old images keep running and new ones will appear, so this audit runs
+over what is *stored*: it reads each transcript's word sidecar, re-decodes any looped span with
+the sequential decoder, and swaps in a repaired transcript.
+
+Invariants:
+
+* **Append-only, content-addressed.** A repair never overwrites an object. It writes a new pair of
+  objects named ``{uid}-asr-{recipe}-fix{digest}.*`` (still recognised as ASR by the pipeline),
+  then points the record at them. The original stays until storage reclaim collects it.
+* **No version bump.** ``ASR_PIPELINE_VERSION`` and the spec hash are unchanged, so nothing is
+  queued for re-transcription. Only a repaired episode's transcript-derived stages notice the new
+  key.
+* **A dry run changes nothing**, including the ledger.
+* **Single writer.** The workflow holds a concurrency group; the ledger is a plain state file.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+from citypods import asr, asr_repair
+from citypods.diarize import has_valid_timed_words
+
+LEDGER_NAME = "asr_audit_ledger.json"
+LEDGER_SCHEMA = 1
+DEFAULT_MAX_EPISODES = 150
+
+RedecodeFactory = Callable[[object, Path], Callable[[float, float], list]]
+AudioDownloader = Callable[[str, Path], None]
+
+
+@dataclass
+class AuditSummary:
+    scanned: int = 0
+    skipped_audited: int = 0
+    clean: int = 0
+    would_repair: int = 0
+    repaired: int = 0
+    confirmed: int = 0
+    unrepaired: int = 0
+    needs_review: int = 0
+    superseded: int = 0
+    errors: int = 0
+    episodes: list[dict] = field(default_factory=list)
+
+    def as_dict(self) -> dict:
+        data = dict(self.__dict__)
+        return data
+
+
+def _utc_now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def load_ledger(state_dir: Path) -> dict:
+    path = Path(state_dir) / LEDGER_NAME
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict) or not isinstance(data.get("entries"), dict):
+        data = {"schema": LEDGER_SCHEMA, "entries": {}}
+    return data
+
+
+def save_ledger(state_dir: Path, ledger: dict) -> None:
+    path = Path(state_dir) / LEDGER_NAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(ledger, sort_keys=True, indent=1) + "\n")
+
+
+def _audited(ledger: dict, sk: str, uid: str, key: str) -> bool:
+    entry = ledger["entries"].get(f"{sk}/{uid}")
+    return (
+        isinstance(entry, dict)
+        and entry.get("key") == key
+        and entry.get("v") == asr_repair.REPAIR_VERSION
+        and entry.get("outcome") != "error"
+    )
+
+
+def _candidates(records: dict, uid_filter: str | None) -> list[tuple[str, dict]]:
+    """ASR transcripts with a word sidecar, newest first."""
+    out = []
+    for uid, rec in records.items():
+        if uid_filter and uid != uid_filter:
+            continue
+        tr = rec.get("transcript") if isinstance(rec, dict) else None
+        if not isinstance(tr, dict) or tr.get("text_source") != "asr":
+            continue
+        key, words_key = tr.get("key"), tr.get("words_key")
+        if not key or not words_key or not str(key).rsplit("/", 1)[-1].startswith(f"{uid}-asr-"):
+            continue
+        out.append((uid, rec))
+    out.sort(key=lambda item: str(item[1].get("published") or ""), reverse=True)
+    return out
+
+
+def _read_bytes(storage, key: str) -> bytes | None:
+    with tempfile.TemporaryDirectory() as tmp:
+        dest = Path(tmp) / "object"
+        if not storage.exists(key) or not storage.get_file(key, dest):
+            return None
+        return dest.read_bytes()
+
+
+def default_redecode_factory(model_cache: dict) -> RedecodeFactory:
+    """A factory that loads the city's Whisper model once and re-decodes windows with it."""
+
+    def factory(city, audio_path: Path) -> Callable[[float, float], list]:
+        threads = os.cpu_count() or 2
+        cache_key = (city.asr_model, city.asr_compute_type)
+        if cache_key not in model_cache:
+            model_cache[cache_key] = asr.load_model(city.asr_model, city.asr_compute_type, threads)
+        model = model_cache[cache_key]
+        return lambda start, end: asr.transcribe_window(
+            audio_path,
+            start,
+            end,
+            model,
+            city.asr_compute_type,
+            threads,
+            language=city.asr_language or None,
+            beam_size=city.asr_beam_size,
+        )
+
+    return factory
+
+
+def _plan_note(plan: asr_repair.RepairPlan, segs: list[dict]) -> dict:
+    return {
+        "loops": [
+            {"phrase": loop.phrase, "repeats": loop.repeats, "start": round(loop.start)}
+            for loop in plan.loops
+        ],
+        "fragments": [
+            {"text": segs[i]["text"], "start": round(segs[i]["start"])} for i in plan.fragments
+        ],
+    }
+
+
+def _remote_transcript_key(storage, sk: str, uid: str) -> str | None:
+    """The transcript key the canonical record holds right now (not the one pulled at start)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        dest = Path(tmp) / "episodes.json"
+        if not storage.get_file(f"state/sources/{sk}/episodes.json", dest):
+            return None
+        try:
+            data = json.loads(dest.read_text())
+        except (OSError, ValueError):
+            return None
+    rec = (data.get("episodes") or {}).get(uid) if isinstance(data, dict) else None
+    tr = rec.get("transcript") if isinstance(rec, dict) else None
+    return tr.get("key") if isinstance(tr, dict) else None
+
+
+def _write_repair(
+    storage,
+    state_dir: Path,
+    sk: str,
+    uid: str,
+    rec: dict,
+    result: asr_repair.RepairResult,
+    basis: str,
+) -> tuple[str, str]:
+    """Upload the repaired pair, then point the record at it. Objects first, so the record can
+    never name one that is missing."""
+    from citypods.records import (
+        episode_to_record,
+        load_records,
+        protected_blocks_for_lane,
+        record_to_episode,
+        save_records,
+    )
+    from citypods.stages import TRANSCRIPT_MIME
+    from citypods.statesync import push_records_merged
+
+    tr = rec["transcript"]
+    vtt, words = asr_repair.build_artifacts(result.segments, basis=basis, notes=result.notes)
+    if not has_valid_timed_words(words):
+        raise ValueError("repaired sidecar has no valid timed words")
+    new_vtt, new_words = asr_repair.repaired_keys(tr["key"], tr["words_key"], vtt, words)
+    with tempfile.TemporaryDirectory() as tmp:
+        vtt_path, words_path = Path(tmp) / "t.vtt", Path(tmp) / "t.words.json"
+        vtt_path.write_bytes(vtt)
+        words_path.write_bytes(words)
+        storage.put_file(new_vtt, vtt_path, TRANSCRIPT_MIME["vtt"])
+        storage.put_file(new_words, words_path, "application/json")
+    if _remote_transcript_key(storage, sk, uid) != tr["key"]:
+        # A worker replaced this transcript while we repaired it; the new objects are orphans for
+        # storage reclaim, and the record is left alone.
+        raise _Superseded
+    records = load_records(state_dir, sk)
+    ep = record_to_episode(records[uid])
+    ep.transcript_key = new_vtt
+    ep.transcript_hosted_url = storage.public_url(new_vtt)
+    ep.transcript_words_key = new_words
+    ep.transcript_words_url = storage.public_url(new_words)
+    records[uid] = episode_to_record(ep)
+    save_records(state_dir, sk, records)
+    pushed = push_records_merged(
+        storage,
+        state_dir,
+        [sk],
+        protected_blocks=protected_blocks_for_lane("transcribe"),
+        lane="transcribe",
+        owned_uids={sk: frozenset({uid})},
+    )
+    if pushed != 1:
+        raise RuntimeError(f"failed to push the repaired record for {sk}/{uid}")
+    return new_vtt, new_words
+
+
+class _Superseded(Exception):
+    pass
+
+
+def audit_episode(
+    storage,
+    state_dir: Path,
+    city,
+    sk: str,
+    uid: str,
+    rec: dict,
+    *,
+    write: bool,
+    redecode_factory: RedecodeFactory,
+    download_audio: AudioDownloader,
+) -> dict:
+    """Audit one episode; returns ``{"outcome": ..., ...}``. Never raises for data problems."""
+    tr = rec["transcript"]
+    raw = _read_bytes(storage, tr["words_key"])
+    if raw is None:
+        return {"outcome": "error", "reason": "word sidecar missing"}
+    try:
+        doc = json.loads(raw)
+        segs = doc["segments"]
+    except (ValueError, KeyError, TypeError):
+        return {"outcome": "error", "reason": "word sidecar unreadable"}
+    plan = asr_repair.plan_repair(segs)
+    if plan.empty:
+        return {"outcome": "clean"}
+    detail = _plan_note(plan, segs)
+    if plan.too_many:
+        return {"outcome": "needs-review", **detail}
+    if not write:
+        return {"outcome": "would-repair", **detail}
+    audio = rec.get("audio")
+    url = audio.get("url") if isinstance(audio, dict) else None
+    if not url:
+        return {"outcome": "error", "reason": "no hosted audio", **detail}
+    with tempfile.TemporaryDirectory() as tmp:
+        audio_path = Path(tmp) / "audio.m4a"
+        download_audio(url, audio_path)
+        redecode = redecode_factory(city, audio_path)
+        result = asr_repair.apply_repair(segs, plan, redecode)
+    if not result.changed:
+        actions = {n["action"] for n in result.notes}
+        name = "unrepaired" if "unrepaired" in actions else "confirmed"
+        return {"outcome": name, **detail, "notes": result.notes}
+    try:
+        new_vtt, _ = _write_repair(
+            storage, state_dir, sk, uid, rec, result, str(doc.get("basis") or "served")
+        )
+    except _Superseded:
+        return {"outcome": "superseded", **detail}
+    return {"outcome": "repaired", "new_key": new_vtt, **detail, "notes": result.notes}
+
+
+_OUTCOME_FIELD = {
+    "clean": "clean",
+    "would-repair": "would_repair",
+    "repaired": "repaired",
+    "confirmed": "confirmed",
+    "unrepaired": "unrepaired",
+    "needs-review": "needs_review",
+    "superseded": "superseded",
+    "error": "errors",
+}
+
+
+def run_audit(
+    storage,
+    state_dir: Path,
+    cities: list,
+    *,
+    write: bool,
+    max_episodes: int = DEFAULT_MAX_EPISODES,
+    source_key: str | None = None,
+    episode_uid: str | None = None,
+    force: bool = False,
+    redecode_factory: RedecodeFactory | None = None,
+    download_audio: AudioDownloader | None = None,
+    log: Callable[[str], None] = lambda msg: print(msg, flush=True),
+) -> AuditSummary:
+    from citypods.records import load_records
+    from citypods.records import source_key as city_source_key
+    from citypods.stages import _download_audio_file
+
+    redecode_factory = redecode_factory or default_redecode_factory({})
+    download_audio = download_audio or _download_audio_file
+    ledger = load_ledger(state_dir)
+    summary = AuditSummary()
+    cities_by_source: dict[str, object] = {}
+    for city in cities:
+        cities_by_source.setdefault(city_source_key(city), city)
+    for sk in sorted(cities_by_source):
+        if source_key and sk != source_key:
+            continue
+        city = cities_by_source[sk]
+        for uid, rec in _candidates(load_records(state_dir, sk), episode_uid):
+            if summary.scanned >= max_episodes:
+                break
+            key = rec["transcript"]["key"]
+            if not force and _audited(ledger, sk, uid, key):
+                summary.skipped_audited += 1
+                continue
+            summary.scanned += 1
+            try:
+                outcome = audit_episode(
+                    storage,
+                    state_dir,
+                    city,
+                    sk,
+                    uid,
+                    rec,
+                    write=write,
+                    redecode_factory=redecode_factory,
+                    download_audio=download_audio,
+                )
+            except Exception as exc:  # noqa: BLE001 - one bad episode must not stop the audit
+                outcome = {"outcome": "error", "reason": f"{type(exc).__name__}: {exc}"[:300]}
+            name = outcome["outcome"]
+            setattr(summary, _OUTCOME_FIELD[name], getattr(summary, _OUTCOME_FIELD[name]) + 1)
+            if name != "clean":
+                summary.episodes.append({"source_key": sk, "uid": uid, **outcome})
+                log(f"asr-audit: {sk}/{uid} {name}")
+            if write and name not in ("would-repair", "superseded"):
+                entry = {
+                    "key": outcome.get("new_key", key),
+                    "v": asr_repair.REPAIR_VERSION,
+                    "at": _utc_now(),
+                    "outcome": name,
+                }
+                if name in ("needs-review", "unrepaired", "error"):
+                    # Skipped on later runs, so keep what a person needs to find it again.
+                    entry["detail"] = {
+                        k: outcome[k] for k in ("loops", "fragments", "reason") if k in outcome
+                    }
+                ledger["entries"][f"{sk}/{uid}"] = entry
+                save_ledger(state_dir, ledger)
+    return summary

@@ -2678,3 +2678,21 @@ def test_every_provider_catalog_job_maps_a_designed_deferral_to_a_warning():
         assert marker in run, job_name
         # ... while anything else still fails the job.
         assert 'exit "$code"' in after, job_name
+
+def test_asr_audit_workflow_is_manual_dry_run_by_default_and_writes_only_from_main():
+    wf, job = _job("asr-audit.yml")
+    assert set(_on(wf)) == {"workflow_dispatch"}
+    inputs = _on(wf)["workflow_dispatch"]["inputs"]
+    assert inputs["write"]["type"] == "boolean" and inputs["write"]["default"] is False
+    assert inputs["force"]["default"] is False
+    assert wf["concurrency"] == {"group": "asr-audit", "cancel-in-progress": False}
+    assert wf["permissions"] == {"contents": "read"}
+    assert job["env"]["AUDIO_STORAGE_BACKEND"] == "routing"
+    step = next(s for s in job["steps"] if s.get("name") == "Audit stored transcripts")
+    assert step["env"]["GIT_REF"] == "${{ github.ref }}"
+    assert '"$GIT_REF" != "refs/heads/main"' in step["run"]
+    assert "args+=(--write)" in step["run"]
+    assert "python -m citypods.cli compute asr-audit" in step["run"]
+    assert "constraints/asr.txt" in next(
+        s["run"] for s in job["steps"] if s.get("name") == "Install"
+    )
