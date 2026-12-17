@@ -125,6 +125,10 @@ ignored:
     model: ~recursive/flint-latest:free
     reason: Maintainer /apply selection
     decided_on: '2026-12-05'
+  - provider: kilo
+    model: ~recursive/flint-latest:free
+    reason: Maintainer /apply selection
+    decided_on: '2026-12-17'
 acknowledged:
   - provider: beatapi_secondary
     model_glob: "*"

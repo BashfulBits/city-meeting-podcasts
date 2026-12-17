@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 61,
+    "routes_count": 62,
     "providers_count": 14,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
@@ -3751,6 +3751,56 @@
         }
       },
       "reasoning_input_ceilings": null
+    },
+    "nvidia_thinkingmachines_inkling_2_mini": {
+      "route_id": "nvidia_thinkingmachines_inkling_2_mini",
+      "stream_response": null,
+      "ai_gateway_max_attempts": null,
+      "model": "thinkingmachines/inkling-2-mini",
+      "provider": "nvidia",
+      "upstream_model": "thinkingmachines/inkling-2-mini",
+      "input_context_limit": 1000500,
+      "output_context_limit": 7052,
+      "hard_input_ceiling": 1000009,
+      "hard_input_ceiling_tolerance": null,
+      "response_timeout_seconds": 720,
+      "input_token_ratio": null,
+      "account_id": "primary",
+      "rpm": 1,
+      "rpd": null,
+      "tpd": null,
+      "tpm": null,
+      "concurrency": 1,
+      "request_start_margin_seconds": null,
+      "tpm_window_margin_seconds": null,
+      "free": true,
+      "input_per_token": null,
+      "output_per_token": null,
+      "pricing": null,
+      "reset_timezone": null,
+      "observed_on": null,
+      "observed_rpm": null,
+      "observed_burst": null,
+      "observed_input_ceiling": null,
+      "observed_recovery_seconds": null,
+      "retry_after_trustworthy": null,
+      "upstream_429_default": null,
+      "tier": null,
+      "api_shape": null,
+      "dispatch_mode": null,
+      "request_path": null,
+      "api_base": null,
+      "ai_gateway_slug": null,
+      "ai_gateway_chat_path": null,
+      "chat_path": null,
+      "yields_to": null,
+      "structured_output_method": "json_schema",
+      "structured_output_response_format": "json_schema",
+      "structured_output_include_schema_in_prompt": false,
+      "structured_output_schema_strip_keys": [],
+      "request_params": null,
+      "reasoning_controls": null,
+      "reasoning_input_ceilings": null
     }
   },
   "model_routes_map": {
@@ -3890,6 +3940,9 @@
     ],
     "thinkingmachines/inkling-2-small": [
       "nvidia_thinkingmachines_inkling_2_small"
+    ],
+    "thinkingmachines/inkling-2-mini": [
+      "nvidia_thinkingmachines_inkling_2_mini"
     ]
   },
   "model_aliases": {
@@ -4004,7 +4057,9 @@
     "karpo-12b-fp8": "karpo-12b-fp8",
     "cloud_run/karpo-12b-fp8": "karpo-12b-fp8",
     "thinkingmachines/inkling-2-small": "thinkingmachines/inkling-2-small",
-    "nvidia/thinkingmachines/inkling-2-small": "thinkingmachines/inkling-2-small"
+    "nvidia/thinkingmachines/inkling-2-small": "thinkingmachines/inkling-2-small",
+    "thinkingmachines/inkling-2-mini": "thinkingmachines/inkling-2-mini",
+    "nvidia/thinkingmachines/inkling-2-mini": "thinkingmachines/inkling-2-mini"
   },
   "model_routing": {
     "gemini/gemini-3.7-flash": [
