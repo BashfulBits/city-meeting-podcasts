@@ -397,6 +397,8 @@ def pull_state(
 
     ``only_paths`` (optional): when given, restrict the pull to the listed relative paths (e.g.
     ``["r7_speaker_registry.json"]``). Must be valid relative paths confined to ``state_dir``.
+    A requested path absent from a present manifest (and not tombstoned) is still checked
+    directly, so a stale or degraded index cannot silently empty a scoped restore.
 
     ``only_prefixes`` (optional): when given, restrict the pull to relative paths starting with
     any of the listed prefixes (e.g. ``["sources/denton-tx/"]``). Mutually exclusive with
@@ -446,6 +448,17 @@ def pull_state(
         objects = manifest["objects"]
         tombstones = set(manifest.get("tombstones", []))
         keys = [f"{STATE_PREFIX}/{rel}" for rel in objects if rel not in tombstones]
+        if requested_paths is not None:
+            # An exact-path caller names the object it needs. A stale manifest (for example one
+            # read from the primary backend when the R2 coordination client was not configured)
+            # may omit a live object; absence from the index is not a tombstone, so try it.
+            unlisted = sorted(requested_paths - set(objects) - tombstones)
+            if unlisted:
+                emit(
+                    "state: requested path(s) absent from remote manifest; checking directly: "
+                    + ", ".join(unlisted)
+                )
+            keys.extend(f"{STATE_PREFIX}/{rel}" for rel in unlisted)
         # A valid manifest is authoritative for remote state. Do not remove local files here:
         # unpushed local writes may be present after an interrupted run. Tombstones are applied
         # only to files that are not locally dirty, and respect requested scope.

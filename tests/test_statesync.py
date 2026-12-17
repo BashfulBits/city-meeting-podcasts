@@ -1132,6 +1132,34 @@ def test_pull_state_only_paths_avoids_full_listing_without_a_manifest(tmp_path):
     assert (tmp_path / "state" / "sources" / "wanted" / "episodes.json").exists()
 
 
+def test_pull_state_only_paths_restores_object_missing_from_manifest(tmp_path):
+    """A stale or degraded manifest must not silently empty a scoped restore (#3133)."""
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    manifest_dir = tmp_path / "bucket" / "state" / "catalog"
+    manifest_dir.mkdir(parents=True)
+    manifest = {
+        "version": 1,
+        "generation": 1,
+        "objects": {},
+        "tombstones": ["r7_speaker_registry.json"],
+    }
+    (manifest_dir / "manifest.json").write_text(json.dumps(manifest))
+    wanted = tmp_path / "bucket" / "state" / "r7_speaker_evaluation.json"
+    wanted.write_text('{"reference_candidates": {"a": {}}}')
+    deleted = tmp_path / "bucket" / "state" / "r7_speaker_registry.json"
+    deleted.write_text('{"people": {}}')
+
+    restored = pull_state(
+        bucket,
+        tmp_path / "state",
+        only_paths=["r7_speaker_evaluation.json", "r7_speaker_registry.json"],
+    )
+
+    assert restored == 1
+    assert (tmp_path / "state" / "r7_speaker_evaluation.json").exists()
+    assert not (tmp_path / "state" / "r7_speaker_registry.json").exists()
+
+
 def test_reconcile_state_skips_cas_managed_budget(tmp_path):
     bucket = _CASLocal(root=tmp_path / "bucket", url_prefix="https://x")
     state_dir = tmp_path / "state"
