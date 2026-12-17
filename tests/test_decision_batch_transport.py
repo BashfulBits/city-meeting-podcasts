@@ -193,25 +193,25 @@ def test_karpo_budget_headroom_includes_unresolved_cross_month_reservations():
         "active": {
             "mode": "live",
             "ancillary_microdollars": 3_000_000,
-            "allocations": {"2026-11": 500_000},
+            "allocations": {"2027-11": 500_000},
             "carry_allocations": {},
         }
     }
     store.put("dispatch/admission.json", canonical_json(state).encode(), generation)
-    now = datetime(2026, 12, 15, tzinfo=UTC)
+    now = datetime(2027, 12, 15, tzinfo=UTC)
     headroom, allowances = _karpo_budget_headroom(store, "live", now, 2_000_000)
     assert headroom == 4_500_000
-    assert allowances == {"2026-12": 5_000_000}
+    assert allowances == {"2027-12": 5_000_000}
     headroom, allowances = _karpo_budget_headroom(store, "canary", now, 2_000_000)
     assert headroom == 2_000_000
-    assert allowances == {"2026-12": 5_000_000, "karpo-canary": 2_000_000}
+    assert allowances == {"2027-12": 5_000_000, "karpo-canary": 2_000_000}
     raw, generation = store.get("dispatch/admission.json")
     state = json.loads(raw)
     state["spent"]["karpo-canary"] = 100_000
     state["reservations_by_attempt"]["old-canary"] = {
         "mode": "canary",
         "ancillary_microdollars": 3_500_000,
-        "allocations": {"2026-11": 100_000, "karpo-canary": 100_000},
+        "allocations": {"2027-11": 100_000, "karpo-canary": 100_000},
         "carry_allocations": {},
     }
     store.put("dispatch/admission.json", canonical_json(state).encode(), generation)
@@ -272,6 +272,13 @@ def karpo_setup():
         window: 2_000_000 if window == "karpo-canary" else 6_000_000 for window in windows
     }
     return store, manifest, karpo, reservations, allowances
+
+
+def test_karpo_december_2026_has_a_one_time_ten_dollar_cap():
+    from citypods.judging.decision_batch_transport import monthly_cap_microdollars
+
+    assert monthly_cap_microdollars("2026-12") == 10_000_000
+    assert monthly_cap_microdollars("2027-01") == 8_000_000
 
 
 def test_unreserved_bound_attempt_fence_prevents_later_reservation():
