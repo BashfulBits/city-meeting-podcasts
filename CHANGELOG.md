@@ -15,6 +15,15 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **R7 speaker calibration review publishes again (#3133).** The weekly review job now carries
+  `CLOUDFLARE_ACCOUNT_ID`, so routing storage reads the authoritative R2 state manifest instead of
+  a stale primary manifest. An exact-path state restore also checks durable storage directly when
+  a requested path is absent from a present manifest (unless tombstoned), so a stale or degraded
+  index cannot silently empty a scoped restore. `speaker-review package` now reports the true
+  reason when private evaluation state is missing or has no candidates instead of blaming the pilot
+  body. No pipeline-version bump, backfill, or stored-record invalidation: existing candidates and
+  stored reviews are reused as-is.
+
 - **FFmpeg `7.1.6` bundle pin.** Bumped `constraints/ffmpeg.env` from FFmpeg `7.1.5` to `7.1.6`
   with the SHA256 of the newly vendored bundled archive
   (`deps/ffmpeg/7.1.6/ffmpeg-7.1.6-linux64-static-bundled.tar.xz`). The archive bundles its shared
