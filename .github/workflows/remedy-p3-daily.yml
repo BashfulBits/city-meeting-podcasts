@@ -96,7 +96,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      FFMPEG_SHA256: 30d8f18138393081d7fdf95f7006fa132e7b063fd87c0e955652c64a4bc0d52d
       FFMPEG_DIR: /home/runner/.cache/citypods/ffmpeg-static-v1
     permissions:
       contents: write
@@ -118,29 +117,24 @@ jobs:
           pip install -e ".[dev,wer,llm,storage]" -c constraints/dev.txt
           pip install "scikit-learn>=1.5" -c constraints/chapter-research.txt
 
-      - name: Install FFmpeg runtime libraries
-        timeout-minutes: 5
+      - name: Install OCR runtime
+        timeout-minutes: 8
         run: |
-          bash scripts/ci/install_ffmpeg_libs.sh
+          bash scripts/ci/install_ffmpeg_libs.sh poppler-utils tesseract-ocr
+          pdftocairo -v
+          tesseract --version
 
       - name: Install pinned ffmpeg
         timeout-minutes: 10
         env:
-          FFMPEG_URL: >-
-            ${{ secrets.B2_PUBLIC_BASE_URL }}/deps/ffmpeg/7.1.5/ffmpeg-7.1.5-linux64-static.tar.xz
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
         run: |
+          . scripts/ci/ffmpeg_pin.sh
           python scripts/install_static_ffmpeg.py \
             --url "${FFMPEG_URL}" \
             --sha256 "${FFMPEG_SHA256}" \
             --install-dir "${FFMPEG_DIR}"
           echo "${FFMPEG_DIR}/bin" >> "$GITHUB_PATH"
-
-      - name: Install OCR runtime
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends poppler-utils tesseract-ocr
-          pdftocairo -v
-          tesseract --version
 
       - name: Download current-run publication inputs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

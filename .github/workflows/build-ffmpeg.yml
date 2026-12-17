@@ -1,17 +1,22 @@
 name: Build ffmpeg from source
 
-# The ffmpeg "dependency change prep" workflow: builds a static ffmpeg/ffprobe from the official
-# upstream source (github.com/FFmpeg/FFmpeg -- the same project Renovate's custom manager in
-# .github/renovate.json5 already tracks by tag) and vendors the result into our own B2 bucket, via
-# scripts/build_ffmpeg_static.sh + scripts/vendor_pinned_binary.py --local-file. Dispatch this only
-# when bumping the ffmpeg version; every other workflow just reads the resulting
-# B2_PUBLIC_BASE_URL/deps/ffmpeg/<version>/... URL (review/22) -- no workflow fetches from an
+# The ffmpeg "dependency change prep" workflow: builds ffmpeg/ffprobe from the official upstream
+# source (github.com/FFmpeg/FFmpeg) with the runtime shared-library closure bundled under lib/,
+# and vendors the result into our own B2 bucket via scripts/build_ffmpeg_static.sh +
+# scripts/vendor_pinned_binary.py --local-file. Dispatch this only when bumping the ffmpeg
+# version (constraints/ffmpeg.env, Renovate-tracked); every other workflow reads the single
+# checksum-pinned bundle identity through scripts/ci/ffmpeg_pin.sh -- no workflow fetches from an
 # upstream/mirror host on every run, and no third-party redistributor (BtbN, johnvansickle) is a
 # runtime dependency at all.
 #
 # Dispatch from the Actions tab -> "Build ffmpeg from source" -> Run workflow, giving it the
-# version to build (e.g. 7.1.5 -> git tag n7.1.5). Read the resulting URL/SHA256 back from the job
-# summary and put them in the FFMPEG_URL/FFMPEG_SHA256 env of the 7 workflows that pin ffmpeg.
+# version to build (e.g. 7.1.5 -> git tag n7.1.5). Read the reported URL/SHA256 back from the job
+# summary and update FFMPEG_VERSION/FFMPEG_SHA256 in constraints/ffmpeg.env.
+#
+# Apt build packages and the Dockerfile/host OCR tools are pinned in
+# constraints/ubuntu-noble-apt.txt (Renovate-tracked), and the build script derives the bundled
+# shared-library closure from ldd, so adding an external library automatically bundles its
+# runtime libraries (review/22).
 
 on:
   workflow_dispatch:
@@ -26,7 +31,7 @@ permissions:
 
 jobs:
   build:
-    # Match the pinned FFmpeg bundle's Ubuntu noble codec/TLS ABI.
+    # Match the pinned FFmpeg bundle's Ubuntu noble glibc ABI.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -46,7 +51,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          OUT="/tmp/ffmpeg-build/ffmpeg-${VERSION}-linux64-static.tar.xz"
+          OUT="/tmp/ffmpeg-build/ffmpeg-${VERSION}-linux64-static-bundled.tar.xz"
           scripts/build_ffmpeg_static.sh "$VERSION" "$OUT"
           echo "BUILT_ARCHIVE=$OUT" >> "$GITHUB_ENV"
 
@@ -63,5 +68,5 @@ jobs:
         run: |
           PYTHONPATH=. python scripts/vendor_pinned_binary.py \
             --name ffmpeg --version "$VERSION" \
-            --filename "ffmpeg-${VERSION}-linux64-static.tar.xz" \
+            --filename "ffmpeg-${VERSION}-linux64-static-bundled.tar.xz" \
             --local-file "$BUILT_ARCHIVE"

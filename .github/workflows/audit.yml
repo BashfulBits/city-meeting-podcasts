@@ -52,7 +52,8 @@ concurrency:
 
 jobs:
   audit:
-    runs-on: ubuntu-latest
+    # Match the pinned FFmpeg bundle's Ubuntu noble glibc ABI.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -63,8 +64,18 @@ jobs:
           python-version-file: .python-version
           cache: pip
 
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install pinned static ffmpeg
+        timeout-minutes: 10
+        env:
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+        run: |
+          . scripts/ci/ffmpeg_pin.sh
+          timeout 300 python scripts/install_static_ffmpeg.py \
+            --url "${FFMPEG_URL}" \
+            --sha256 "${FFMPEG_SHA256}" \
+            --install-dir "${RUNNER_TEMP}/ffmpeg-static"
+          "${RUNNER_TEMP}/ffmpeg-static/bin/ffmpeg" -version
+          echo "${RUNNER_TEMP}/ffmpeg-static/bin" >> "$GITHUB_PATH"
 
       - name: Install
         run: pip install -e ".[storage]" -c constraints/prod.txt

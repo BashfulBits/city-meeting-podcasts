@@ -17,8 +17,8 @@ Two mutually exclusive input modes:
 
 Usage:
     PYTHONPATH=. python scripts/vendor_pinned_binary.py \\
-        --name ffmpeg --version 7.1.5 --filename ffmpeg-7.1.5-linux64-static.tar.xz \\
-        --local-file /tmp/ffmpeg-7.1.5-linux64-static.tar.xz
+        --name ffmpeg --version 7.1.5 --filename ffmpeg-7.1.5-linux64-static-bundled.tar.xz \\
+        --local-file /tmp/ffmpeg-7.1.5-linux64-static-bundled.tar.xz
 
     PYTHONPATH=. python scripts/vendor_pinned_binary.py \\
         --name thing --version 1.0 --filename thing-1.0.tar.xz \\

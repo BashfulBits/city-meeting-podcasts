@@ -75,6 +75,19 @@
       enabled: false,
     },
     {
+      // Ubuntu 24.04 (noble) apt pins (constraints/ubuntu-noble-apt.txt via custom.regex)
+      // resolved through Renovate's deb datasource. The datasource needs the exact
+      // suite/components/arch to query; include updates and security so package bumps from
+      // those pockets are proposed too. Routed through the output-affecting approval lane
+      // below (static ffmpeg build deps affect encoded bytes).
+      matchDatasources: ["deb"],
+      registryUrls: [
+        "https://archive.ubuntu.com/ubuntu?suite=noble&components=main,universe&binaryArch=amd64",
+        "https://archive.ubuntu.com/ubuntu?suite=noble-updates&components=main,universe&binaryArch=amd64",
+        "https://security.ubuntu.com/ubuntu?suite=noble-security&components=main,universe&binaryArch=amd64",
+      ],
+    },
+    {
       matchManagers: ["renovate-config"],
       matchDepNames: ["python"],
       matchUpdateTypes: ["patch"],
@@ -226,10 +239,10 @@
       schedule: ["at any time"], // approval is the gate, not a cadence
     },
     {
-      // The custom-regex + Dockerfile output-affecting pins: base image digest and the
-      // HF model revisions (static ffmpeg is no longer Renovate-tracked — see the
-      // customManagers comment below). Separate rule so these actually reach the
-      // approval lane (matchers of different types are AND-ed together).
+      // The custom-regex + Dockerfile output-affecting pins: base image digest, HF model
+      // revisions, the FFmpeg version, and Ubuntu apt pins (see the customManagers comment
+      // below). Separate rule so these actually reach the approval lane (matchers of
+      // different types are AND-ed together).
       matchManagers: ["custom.regex", "dockerfile"],
       // Workflow tools have their own hygiene rule above; they do not rebuild audio/ASR artifacts.
       matchPackageNames: ["!wrangler", "!renovate"],
@@ -240,16 +253,34 @@
       schedule: ["at any time"],
     },
   ],
-  // Static ffmpeg (FFMPEG_SHA256 in the 7 workflows that pin it, plus the version embedded in the
-  // deps/ffmpeg/<version>/... B2 key) is no longer Renovate-tracked here. It's self-built from
-  // github.com/FFmpeg/FFmpeg source and vendored into our own B2 bucket
-  // (scripts/build_ffmpeg_static.sh, .github/workflows/build-ffmpeg.yml) rather than fetched from
-  // an upstream/mirror release URL on every run — a regex bump against a URL pattern doesn't apply
-  // anymore, and Renovate can't run the build+vendor step itself. Bumping the version is manual:
-  // dispatch build-ffmpeg.yml with the new version, then update the 7 workflows' FFMPEG_SHA256 and
-  // the "7.1.5" path segment in their FFMPEG_URL to match (still output-affecting, still
-  // smoke-gated — review/22).
+  // Self-built static ffmpeg: the single pin lives in constraints/ffmpeg.env (FFMPEG_VERSION +
+  // FFMPEG_SHA256), with the archive built and vendored in GitHub by build-ffmpeg.yml. Renovate
+  // tracks FFMPEG_VERSION via github-tags below; it deliberately does not touch FFMPEG_SHA256, so
+  // a version-bump PR fails CI on checksum mismatch until a maintainer dispatches build-ffmpeg.yml
+  // with the new version and pins the reported digest (same trust boundary as constraints/gh-cli.txt;
+  // still output-affecting, still smoke-gated — review/22).
   customManagers: [
+    {
+      // FFmpeg source version (github tag n<version>, e.g. n7.1.5 or n8.0). The matching loader
+      // in scripts/ci/ffmpeg_pin.sh derives the B2 URL/filename from FFMPEG_VERSION.
+      // semver-coerced accepts FFmpeg's two-component releases (e.g. n8.0) as well as n7.1.5.
+      customType: "regex",
+      managerFilePatterns: ["/^constraints/ffmpeg\\.env$/"],
+      matchStrings: ["FFMPEG_VERSION=(?<currentValue>[0-9]+\\.[0-9]+(?:\\.[0-9]+)?)"],
+      datasourceTemplate: "github-tags",
+      depNameTemplate: "FFmpeg/FFmpeg",
+      extractVersionTemplate: "^n?(?<version>.*)$",
+      versioningTemplate: "semver-coerced",
+    },
+    {
+      // Ubuntu noble apt package pins (build toolchain, runner image, OCR tools). One
+      // `package=version` per line; the deb registryUrls come from the packageRule above.
+      customType: "regex",
+      managerFilePatterns: ["/^constraints/ubuntu-noble-apt\\.txt$/"],
+      matchStrings: ["(?:^|\\n)(?<depName>[a-z0-9][a-z0-9+.-]*)=(?<currentValue>[^\\s#]+)"],
+      datasourceTemplate: "deb",
+      versioningTemplate: "deb",
+    },
     {
       // CI's validator must install under setup-node 24; review upgrades before merging.
       customType: "regex",

@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """Install a checksum-pinned static ffmpeg/ffprobe bundle.
 
-Used both while building the audio-runner image and by the GitHub Actions host fallback.  The
-archive is treated as untrusted input: only the two expected executables are copied out, and the
+Used both while building the audio-runner image and by the GitHub Actions host jobs. The archive
+is treated as untrusted input: only the two expected executables, the bundled ``lib/`` shared
+libraries, the FFmpeg license file, and optional ``licenses/`` notices are copied out, and the
 SHA-256 must match before the archive is opened.
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import stat
 import sys
 import tarfile
 import tempfile
-import urllib.error
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -23,38 +24,8 @@ if str(_REPO_ROOT) not in sys.path:
 
 from scripts._pinned_fetch import download as _download  # noqa: E402
 
-
-def _fallback_urls(url: str) -> list[str]:
-    """johnvansickle.com moves each release archive from ``releases/`` to ``old-releases/`` under
-    the same filename the moment a newer version supersedes it (undocumented but consistently
-    observed behavior -- see review/22): a URL pinned to whichever path holds it *today* 404s once
-    that happens, which could land between this pin's scheduled monthly review cycles. Try the
-    other path before giving up, so which side of that move we're on doesn't matter. A no-op for
-    any other host."""
-    if "johnvansickle.com/ffmpeg/releases/" in url:
-        return [url, url.replace("/ffmpeg/releases/", "/ffmpeg/old-releases/")]
-    if "johnvansickle.com/ffmpeg/old-releases/" in url:
-        return [url, url.replace("/ffmpeg/old-releases/", "/ffmpeg/releases/")]
-    return [url]
-
-
-def _download_with_fallback(
-    url: str, destination: Path, *, timeout_seconds: float
-) -> tuple[str, str]:
-    """``_download`` across ``_fallback_urls(url)`` in order, returning ``(digest, actual_url)``
-    for the candidate that supplied the archive. Only a connectivity/HTTP failure (``URLError``,
-    which ``HTTPError`` subclasses) advances to the next candidate -- a successful download that
-    fails its checksum is a real integrity problem, not an availability one, and must surface as
-    that mismatch rather than silently retrying a different URL."""
-    candidates = _fallback_urls(url)
-    last_error: urllib.error.URLError | None = None
-    for candidate in candidates:
-        try:
-            return _download(candidate, destination, timeout_seconds=timeout_seconds), candidate
-        except urllib.error.URLError as exc:
-            last_error = exc
-    assert last_error is not None  # candidates is never empty
-    raise last_error
+_LIB_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*\.so(?:\.[0-9]+)*$")
+_LICENSE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*\.txt$")
 
 
 def install(
@@ -67,6 +38,7 @@ def install(
     expected = sha256.removeprefix("sha256:").lower()
     install_dir = install_dir.resolve()
     bin_dir = install_dir / "bin"
+    lib_dir = install_dir / "lib"
     marker = install_dir / ".sha256"
     if marker.exists() and marker.read_text(encoding="utf-8").strip() == expected:
         required = [
@@ -75,33 +47,43 @@ def install(
             install_dir / "LICENSE.ffmpeg.txt",
             install_dir / "SOURCE.txt",
         ]
-        if all(path.is_file() for path in required):
+        libs_present = lib_dir.is_dir() and any(lib_dir.iterdir())
+        if all(path.is_file() for path in required) and libs_present:
             return
 
     with tempfile.TemporaryDirectory(prefix="citypods_ffmpeg_") as tmp:
         archive_path = Path(tmp) / "ffmpeg.tar.xz"
-        actual, actual_url = _download_with_fallback(
-            url, archive_path, timeout_seconds=timeout_seconds
-        )
+        actual = _download(url, archive_path, timeout_seconds=timeout_seconds)
         if actual != expected:
             raise RuntimeError(
                 f"ffmpeg archive checksum mismatch: expected {expected}, downloaded {actual}"
             )
 
         found: dict[str, tarfile.TarInfo] = {}
+        found_libs: dict[str, tarfile.TarInfo] = {}
+        found_licenses: dict[str, tarfile.TarInfo] = {}
         license_member: tarfile.TarInfo | None = None
         with tarfile.open(archive_path, mode="r:xz") as archive:
             for member in archive.getmembers():
-                name = Path(member.name).name
-                if member.isfile() and name in {"ffmpeg", "ffprobe"}:
+                if not member.isfile():
+                    continue
+                parts = Path(member.name).parts
+                name = parts[-1] if parts else ""
+                if name in {"ffmpeg", "ffprobe"}:
                     found.setdefault(name, member)
-                elif member.isfile() and name == "LICENSE.txt":
+                elif name == "LICENSE.txt":
                     license_member = member
+                elif len(parts) >= 2 and parts[-2] == "lib" and _LIB_NAME_RE.match(name):
+                    found_libs.setdefault(name, member)
+                elif len(parts) >= 2 and parts[-2] == "licenses" and _LICENSE_NAME_RE.match(name):
+                    found_licenses.setdefault(name, member)
             missing = {"ffmpeg", "ffprobe"} - found.keys()
             if missing:
                 raise RuntimeError(f"ffmpeg archive missing executable(s): {sorted(missing)}")
             if license_member is None:
                 raise RuntimeError("ffmpeg archive missing LICENSE.txt")
+            if not found_libs:
+                raise RuntimeError("ffmpeg archive missing bundled runtime libraries (lib/)")
 
             staged = Path(tmp) / "bin"
             staged.mkdir()
@@ -113,6 +95,24 @@ def install(
                 with source, target.open("wb") as output:
                     shutil.copyfileobj(source, output)
                 target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            staged_libs = Path(tmp) / "lib"
+            staged_libs.mkdir()
+            for name, member in found_libs.items():
+                source = archive.extractfile(member)
+                if source is None:
+                    raise RuntimeError(f"could not read lib/{name} from ffmpeg archive")
+                target = staged_libs / name
+                with source, target.open("wb") as output:
+                    shutil.copyfileobj(source, output)
+                target.chmod(0o644)
+            staged_licenses = Path(tmp) / "licenses"
+            for name, member in found_licenses.items():
+                staged_licenses.mkdir(exist_ok=True)
+                source = archive.extractfile(member)
+                if source is None:
+                    raise RuntimeError(f"could not read licenses/{name} from ffmpeg archive")
+                with source, (staged_licenses / name).open("wb") as output:
+                    shutil.copyfileobj(source, output)
             license_source = archive.extractfile(license_member)
             if license_source is None:
                 raise RuntimeError("could not read LICENSE.txt from ffmpeg archive")
@@ -123,9 +123,12 @@ def install(
             shutil.rmtree(install_dir)
         install_dir.mkdir(parents=True)
         shutil.move(str(staged), str(bin_dir))
+        shutil.move(str(staged_libs), str(lib_dir))
+        if staged_licenses.is_dir():
+            shutil.move(str(staged_licenses), str(install_dir / "licenses"))
         shutil.move(str(Path(tmp) / "LICENSE.ffmpeg.txt"), install_dir / "LICENSE.ffmpeg.txt")
         (install_dir / "SOURCE.txt").write_text(
-            f"{actual_url}\nsha256:{expected}\n",
+            f"{url}\nsha256:{expected}\n",
             encoding="utf-8",
         )
         marker.write_text(expected + "\n", encoding="utf-8")
