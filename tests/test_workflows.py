@@ -2468,6 +2468,7 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
         "nasm",
         "pkg-config",
         "git",
+        "git-man",
         "zlib1g-dev",
         "libgnutls28-dev",
         "libopus-dev",
@@ -2484,7 +2485,7 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
     ):
         assert pkg in pins, pkg
         assert pins[pkg], pkg
-    assert len(pins) == 18
+    assert len(pins) == 19
 
     build_wf = (WORKFLOWS / "build-ffmpeg.yml").read_text()
     assert "ffmpeg-${VERSION}-linux64-static-bundled.tar.xz" in build_wf
