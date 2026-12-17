@@ -24,7 +24,7 @@ by how rich the stored data is, not by prompt wording.
   summarization lane (review/64 section 2.1).
 - Per-chapter points render on the meeting page once admitted.
 - A single over-length `episode_summary` fails the whole extraction response even though the
-  field is unused (the cap was 1,200 characters; the GH#3223 branch raises it to 2,000).
+  field is unused (the cap was 1,200 characters; the GH#3223 work raises it to 3,000, which the maintainer judged reasonable for long meetings).
 
 ## 3. Findings (GLM 5.3 Flash via OrcaRouter, four stored meetings)
 
@@ -93,10 +93,17 @@ cap), one direct call each, GLM 5.3 Flash through OrcaRouter and DeepSeek V4.1 t
 - **DeepSeek V4.1 works as a merge path but is no better** than GLM `low` here, and slower.
 - Not measured: the production single retry's recovery rate, and anything beyond five meetings.
 
-Recommended follow-ups (not in this PR): set `reasoning: low` for the moments merge on GLM; trim an
-over-long but valid summary at a sentence boundary instead of failing the call.
+GLM split-run follow-up (16 dev meetings, `reasoning: low` on the merge calls only): the merge call
+took a median 4 s (7 of 11 succeeded, the rest over the 2,000-character cap in force when that
+rerun started) against a median 19 s and a 417 s maximum at default reasoning (27 calls, 15 ok).
+No low-reasoning merge stalled. Large extraction parts used 30,000 to 35,000 completion tokens each,
+so a 16,384-token output cap (BeatAPI) cannot carry them.
+
+Decisions after this test (maintainer, in the GH#3223 work, not this PR): accept summaries up to
+3,000 characters as written (no trimming); store the whole-meeting summary on the episode
+(`Episode.moment_episode_summary`); bump `MOMENTS_PIPELINE_VERSION` so existing episodes regenerate
+it. Still open: setting `reasoning: low` for the moments merge on GLM in the lane config.
 
 ## 7. Open questions
 
 - Whether the single-call summary is worth persisting as a fallback when no sections exist.
-- Whether a trim step or a larger cap is the better answer to over-long merge replies.
