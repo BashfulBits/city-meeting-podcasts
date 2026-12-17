@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **ASR audit repairs batched-decode loops.** A scheduled `asr-audit` workflow checks every stored
+  ASR transcript once per repair version, newest first, and re-decodes any looped span
+  sequentially. Repairs are new `-fix` objects, with no version bump and nothing re-queued.
+
 - Design note [review/70](review/70-episode-notes-and-meeting-page.md) and a throwaway prototype
   (`scripts/prototype_episode_notes.py`) for sectioned episode notes built from stored moments
   data (GH#3272). It sets the sequence: design the meeting page with every stored data layer
