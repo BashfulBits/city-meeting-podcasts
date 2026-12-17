@@ -132,7 +132,9 @@ class Episode:
     # like an empty `minutes_roster` downstream: minutes not published yet (None), parsed cleanly
     # ("parsed"), minutes present but nothing name-shaped found ("empty"), and parsed names that
     # share nobody with this body's own prior meetings ("disjoint" -- a parse that succeeded on
-    # the wrong text). Only the last two are defects. See review/31 §B.3b.
+    # the wrong text). Only the last two are defects. An archived old-version roster that could
+    # not be re-parsed from stored minutes text is recorded as "unverified@<version>" and
+    # skipped by the audit. See review/31 §B.3b.
     minutes_roster_status: str | None = None
     # Source-time provider chapter markers retained durably so a later timeline change can
     # reproject them onto a new served clock. Empty for synthetic served-only planners like concat.
