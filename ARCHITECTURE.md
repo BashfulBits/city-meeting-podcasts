@@ -355,9 +355,11 @@ providers re-measure at once, each in its own second dispatch pause after the pr
 slice of up to six sessions on providers it already visits, capped at 10% of each route's and
 provider pool's daily request limit), ending
 15 minutes before the 360-minute job timeout. One session with verified admissions above the cap
-offers a raise. A reduction needs two consistent refusals below the cap from different runs on
-different UTC days within 28 days; a served size at the cap resets it. Timeouts, 429s, outages and
-slow successes never count. Offers use the context choice syntax and win over a duplicate from the
+offers a raise, but never above a documented quota guard (Gemma AI Studio's 14,400 under its
+16,000 TPM free-tier budget, even after a reduction): context evidence measures one request,
+not the aggregate quota. A reduction needs two consistent refusals below the cap from different
+runs on different UTC days within 28 days; a served size at the cap resets it. Timeouts, 429s,
+outages and slow successes never count. Offers use the context choice syntax and win over a duplicate from the
 older configured-route calibration, which now also needs two days to reduce. `/apply` unions both
 paths, writes the session evidence into the PR, and files one producer packet-size review issue per
 reduced route. The scheduled Worker context session is no longer opened; the manual one remains.

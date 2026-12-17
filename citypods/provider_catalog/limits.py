@@ -757,6 +757,43 @@ def context_choice(change):
     return f"{rid}: set {field} from {before} to {new} (context {stamp})"
 
 
+def _quota_guarded_ceiling(route, config):
+    """Return the compiled token budget when the route has a documented quota guard.
+
+    Some routes set ``hard_input_ceiling`` to the compiled per-minute token budget
+    (``tpm`` x ``token_estimate_buffer`` x ``split_cap_multiplier``) to keep headroom under a
+    free-tier input-token quota: Gemma AI Studio's 16,000 TPM becomes 14,400. Context evidence
+    measures one request, not aggregate quota, so it must not raise that guard (review/48
+    Slice 5). The guard stays tied to the route model, not the mutable ceiling, so a measured
+    reduction does not erase it. Routes whose ceiling is a measured per-request limit are
+    unaffected.
+    """
+    tpm = route.get("tpm")
+    if (
+        isinstance(tpm, bool)
+        or not isinstance(tpm, (int, float))
+        or not math.isfinite(tpm)
+        or tpm <= 0
+    ):
+        return None
+    model = str(route.get("upstream_model") or route.get("model") or "")
+    if route.get("provider") != "gemini" or not model.startswith(("gemma-4-", "gemini-decision-1")):
+        return None
+    multiplier = 1.0
+    for key in ("token_estimate_buffer", "split_cap_multiplier"):
+        value = config.get(key, 1.0)
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or not 0 < value <= 1
+        ):
+            return None
+        multiplier *= value
+    scaled = tpm * multiplier
+    return int(math.floor(scaled)) if scaled >= 1 else scaled
+
+
 def context_cap_changes(history, config, *, now):
     """Explicit reviewed cap offers from two compatible successful weekly runs, without a buffer."""
     from dataclasses import asdict
@@ -859,6 +896,12 @@ def context_cap_changes(history, config, *, now):
             continue
         if old == value:
             continue
+        if (
+            field == "hard_input_ceiling"
+            and (guard := _quota_guarded_ceiling(route, config)) is not None
+            and value > guard
+        ):
+            continue
         planned = next_context_probe(
             state,
             {
@@ -903,7 +946,11 @@ def context_edit_plan(changes, config, *, selected=(), deferred=(), history=(), 
 
     chosen = tuple(c for c in changes if context_choice(c) in set(selected))
     missing = sorted(set(selected) - {context_choice(c) for c in chosen})
+    routes_by_id = {
+        r.get("route_id"): r for r in config.limits.get("routes", []) if isinstance(r, Mapping)
+    }
     blocked = set()
+    quota_blocked = {}
     for route in config.limits.get("routes", []):
         fields = {c[1]: c[3] for c in chosen if c[0] == route["route_id"]}
         if (
@@ -912,7 +959,15 @@ def context_edit_plan(changes, config, *, selected=(), deferred=(), history=(), 
             > route["input_context_limit"]
         ):
             blocked.add(route["route_id"])
-    chosen = tuple(c for c in chosen if c[0] not in blocked)
+    kept = []
+    for change in chosen:
+        route = routes_by_id.get(change[0]) or {}
+        guard = _quota_guarded_ceiling(route, config.limits)
+        if change[1] == "hard_input_ceiling" and guard is not None and change[3] > guard:
+            quota_blocked[change[0]] = guard
+            continue
+        kept.append(change)
+    chosen = tuple(c for c in kept if c[0] not in blocked)
     notes = []
     if history and now is not None:
         states = context_history_states(history, now=now)
@@ -962,6 +1017,11 @@ def context_edit_plan(changes, config, *, selected=(), deferred=(), history=(), 
             *(
                 f"{rid}: selected input/output caps exceed retained context window"
                 for rid in blocked
+            ),
+            *(
+                f"{rid}: input cap raise blocked by its {guard}-token quota guard"
+                for rid, guard in quota_blocked.items()
+                if rid not in blocked
             ),
             *(f"{c}: current verified context offer unavailable" for c in missing),
         ),
@@ -1343,6 +1403,13 @@ def remeasure_review(history, config, *, now):
             if value is None or value <= 0 or value == old:
                 continue
             if kind == "raise" and old is not None and value <= old:
+                continue
+            if (
+                field == "hard_input_ceiling"
+                and kind == "raise"
+                and (guard := _quota_guarded_ceiling(route, config)) is not None
+                and value > guard
+            ):
                 continue
             # With no hard ceiling the effective input cap is window minus output; a cut below it
             # creates the ceiling and is still a reduction.

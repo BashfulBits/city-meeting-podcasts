@@ -95,7 +95,10 @@ A single output raise could otherwise push input plus output past the window. A
 combined-reserved basis subtracts production output. A raise
 never needs a second day, because the admitted size was actually served. An admitted value
 counts as a raise only when it clears the current cap by more than the bracket width. Smaller
-differences are noise, and no offer is made.
+differences are noise, and no offer is made. A raise is never offered above a documented quota
+guard: Gemma AI Studio's 14,400 ceiling (compiled from its 16,000 TPM quota, `tpm` x
+`token_estimate_buffer` x `split_cap_multiplier`) cannot rise on context evidence, even after a
+measured reduction (review/48 Slice 5).
 
 ### 8.14.C Lowering a cap: two probes on different days
 
