@@ -1104,6 +1104,8 @@ def check_roster_quality(
     a parse that succeeded on the *wrong* text, and because a roster acts as a correction
     constraint it then suppresses correct speaker attribution for that meeting.
     """
+    from citypods.stages import MINUTES_ROSTER_PARSER_VERSION
+
     empty: list[tuple[str, dict]] = []
     disjoint: list[tuple[str, dict]] = []
     considered = 0
@@ -1116,9 +1118,17 @@ def check_roster_quality(
         raw_status = (roster or {}).get("status") if isinstance(roster, dict) else None
         if not raw_status:
             continue  # minutes never fetched: not a roster problem
-        # Statuses carry the parser version that produced them ("empty@2"), so a parser bump can
-        # re-extract cached minutes. The outcome is the part before it.
-        status = str(raw_status).split("@", 1)[0]
+        # Statuses carry the parser version that produced them ("empty@8"), so a parser bump can
+        # re-extract cached minutes. The outcome is the part before it. An explicit older version
+        # is parser debt the stage passes to the archive re-parse, not a current defect (#2782);
+        # legacy statuses without "@" stay checked as before.
+        raw = str(raw_status)
+        status, sep, version = raw.partition("@")
+        if sep and version != MINUTES_ROSTER_PARSER_VERSION:
+            continue
+        if status == "unverified":
+            # Archived stored text could not be re-parsed here; there is no current roster to judge.
+            continue
         if status == "empty":
             if _published_timestamp(record) >= cutoff:
                 considered += 1

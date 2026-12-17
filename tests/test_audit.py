@@ -1248,10 +1248,38 @@ def test_roster_quality_does_not_flag_a_bodys_first_roster():
 def test_roster_quality_reads_the_versioned_status_prefix():
     """Statuses carry the parser version that produced them, so a bump can re-extract cached
     minutes; the outcome is the part before it."""
-    records = {f"u{i}": _roster_record("empty@2") for i in range(4)}
-    records["ok"] = _roster_record("parsed@2", members=["Jane Doe"])
+    from citypods.stages import MINUTES_ROSTER_PARSER_VERSION
+
+    current = MINUTES_ROSTER_PARSER_VERSION
+    records = {f"u{i}": _roster_record(f"empty@{current}") for i in range(4)}
+    records["ok"] = _roster_record(f"parsed@{current}", members=["Jane Doe"])
     finding = check_roster_quality("council", records, body="City Council")
     assert finding is not None and "4 of 5" in finding.message
+
+
+def test_roster_quality_ignores_old_parser_versions_and_unverified_rosters():
+    """Old-version rows are parser debt archived for re-parse, not live roster defects (#2782)."""
+    from citypods.stages import MINUTES_ROSTER_PARSER_VERSION
+
+    old = str(int(MINUTES_ROSTER_PARSER_VERSION) - 1)
+    records = {
+        "baseline": _roster_record(f"parsed@{old}", uid_date="2026-01-01", members=_COUNCIL),
+        "wrong": _roster_record(f"parsed@{old}", uid_date="2026-02-01", members=_WRONG),
+        "unverified": _roster_record(
+            f"unverified@{MINUTES_ROSTER_PARSER_VERSION}",
+            uid_date="2026-03-01",
+            members=_WRONG,
+        ),
+        "ok": _roster_record(
+            f"parsed@{MINUTES_ROSTER_PARSER_VERSION}",
+            uid_date="2026-04-01",
+            members=_COUNCIL,
+        ),
+    }
+    assert check_roster_quality("council", records, body="City Council") is None
+    empty = {f"e{i}": _roster_record(f"empty@{old}") for i in range(4)}
+    empty["ok"] = _roster_record(f"parsed@{MINUTES_ROSTER_PARSER_VERSION}", members=["Jane Doe"])
+    assert check_roster_quality("council", empty, body="City Council") is None
 
 
 def test_roster_quality_is_silent_when_minutes_were_never_fetched():
@@ -1263,16 +1291,21 @@ def test_roster_quality_is_silent_when_minutes_were_never_fetched():
 def test_roster_quality_counts_only_the_body_it_was_asked_about():
     """One source's record store holds every body, so an unscoped count would report another
     body's parser gap against this feed."""
+    from citypods.stages import MINUTES_ROSTER_PARSER_VERSION
+
+    current = MINUTES_ROSTER_PARSER_VERSION
     records = {
-        f"c{i}": _roster_record("empty@2", body="City Council", uid_date="2026-09-01")
+        f"c{i}": _roster_record(f"empty@{current}", body="City Council", uid_date="2026-09-01")
         for i in range(4)
     }
     records["ok"] = _roster_record(
-        "parsed@2", body="City Council", uid_date="2026-09-02", members=["Jane Doe"]
+        f"parsed@{current}", body="City Council", uid_date="2026-09-02", members=["Jane Doe"]
     )
     records.update(
         {
-            f"e{i}": _roster_record("empty@2", body="Board of Ethics", uid_date="2026-09-01")
+            f"e{i}": _roster_record(
+                f"empty@{current}", body="Board of Ethics", uid_date="2026-09-01"
+            )
             for i in range(9)
         }
     )
@@ -1286,12 +1319,17 @@ def test_roster_quality_bounds_the_empty_ratio_by_recency():
     """An append-only archive would otherwise dilute the ratio permanently: hundreds of historical
     rosters swamp a genuine regression in the last few meetings, and records left by a parser gap
     that has since been fixed keep the finding alive until every uid is re-run."""
+    from citypods.stages import MINUTES_ROSTER_PARSER_VERSION
+
+    current = MINUTES_ROSTER_PARSER_VERSION
     now = datetime(2026, 9, 6, tzinfo=UTC)
-    archive = {f"o{i}": _roster_record("empty@1", uid_date="2020-01-01") for i in range(50)}
+    archive = {
+        f"o{i}": _roster_record(f"empty@{current}", uid_date="2020-01-01") for i in range(50)
+    }
     assert check_roster_quality("council", archive, body="City Council", now=now) is None
 
-    recent = {f"r{i}": _roster_record("empty@2", uid_date="2026-09-01") for i in range(4)}
-    recent["ok"] = _roster_record("parsed@2", uid_date="2026-09-02", members=["Jane Doe"])
+    recent = {f"r{i}": _roster_record(f"empty@{current}", uid_date="2026-09-01") for i in range(4)}
+    recent["ok"] = _roster_record(f"parsed@{current}", uid_date="2026-09-02", members=["Jane Doe"])
     finding = check_roster_quality("council", {**archive, **recent}, body="City Council", now=now)
     assert finding is not None and "4 of 5" in finding.message
 

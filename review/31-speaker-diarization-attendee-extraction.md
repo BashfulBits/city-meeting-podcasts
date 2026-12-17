@@ -928,6 +928,16 @@ reads one-titled-member-per-line blocks under a "members present, to-wit:" or ba
 "Board Members:" headings with no status word, and "Mayor Pro Tempore"/"Pro-Tem" titles, and drops
 layout junk ("I)", "|") from names.
 
+Parser-version and archive handling (#2782): statuses carry `@<parser version>`. `MinutesTextStage`
+treats an explicit older version as dirty even outside `_materialize_set` and always re-parses
+those rows from the stored `minutes-text` artifact only (no provider fetch or OCR), after the
+materialized set and within the run's stop budget; the stored payload's `source_url` must match
+the current minutes URL. When that stored text is missing, stale or for another URL, it clears
+the old member/vote lists so they cannot constrain speaker attribution, records
+`unverified@<current>` and the `minutes-archive-text-unavailable` quality counter, and stops
+retrying the artifact every run. `check_roster_quality` skips explicit older versions and
+`unverified` rows, while legacy statuses without `@` stay checked.
+
 Both reach the build log. `StageStats.quality_counts` previously reached `run_summary.json` and nothing
 else — no build-log line, and no template renders it, so `/admin/status` never showed it either. A stage
 could emit a silent-failure signal every run with nobody positioned to notice it. The run summary now
