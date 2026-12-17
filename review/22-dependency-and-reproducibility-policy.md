@@ -155,7 +155,7 @@ Scope when it is picked up:
 - Verify clean install, `ffmpeg`/`ffprobe` loading, the container and host fallback, ASR decoding
   and the relevant workflow checks on 26.04.
 
-Required evidence: compare 24.04 + FFmpeg 7.1.5 against 26.04 + the candidate build with identical
+Required evidence: compare 24.04 + FFmpeg 7.1.6 against 26.04 + the candidate build with identical
 inputs and production settings, freezing both build checksums. Use retained short fixtures from every
 provider family (Granicus, Swagit, CivicPlus, CivicClerk); a missing fixture or failed comparison is
 incomplete evidence, never "unchanged". Exercise the real materialization path (extraction,

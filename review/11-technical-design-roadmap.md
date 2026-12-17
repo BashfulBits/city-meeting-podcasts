@@ -1478,7 +1478,7 @@ preserved in [review/66](66-apple-silicon-inference-worker.md); no work is sched
 
 **Ubuntu 26.04 and FFmpeg upgrade — L0, backlog (#2522, closed 2026-11-30).** FFmpeg host consumers
 and the source-build job are pinned to Ubuntu 24.04 (PR #2521). A deliberate upgrade needs a
-supported FFmpeg release and a per-provider output-equivalence report against the pinned 7.1.5
+supported FFmpeg release and a per-provider output-equivalence report against the pinned 7.1.6
 baseline; scope and acceptance are in [review/22](22-dependency-and-reproducibility-policy.md)
 ("Planned upgrade: Ubuntu 26.04 and FFmpeg"). Not scheduled.
 
