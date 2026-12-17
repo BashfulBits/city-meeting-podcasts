@@ -178,6 +178,7 @@ def _write_repair(
     rec: dict,
     result: asr_repair.RepairResult,
     basis: str,
+    still_held: Callable[[], bool],
 ) -> tuple[str, str]:
     """Upload the repaired pair, then point the record at it. Objects first, so the record can
     never name one that is missing."""
@@ -212,9 +213,9 @@ def _write_repair(
         words_path.write_bytes(words)
         storage.put_file(new_vtt, vtt_path, TRANSCRIPT_MIME["vtt"])
         storage.put_file(new_words, words_path, "application/json")
-    if _remote_transcript_key(storage, sk, uid) != tr["key"]:
-        # A worker replaced this transcript while we uploaded; the new objects are orphans for
-        # storage reclaim, and the record is left alone.
+    if not still_held() or _remote_transcript_key(storage, sk, uid) != tr["key"]:
+        # The lease lapsed (a very long repair) or a worker replaced this transcript while we
+        # uploaded; the new objects are orphans for storage reclaim, and the record is left alone.
         raise _Superseded
     records = load_records(state_dir, sk)
     ep = record_to_episode(records[uid])
@@ -247,7 +248,8 @@ def _no_decode(start: float, end: float) -> list:
 
 @contextlib.contextmanager
 def _episode_lease(storage, sk: str, uid: str, pipeline_version: str):
-    """Hold the episode's work lease while it is repaired; yields whether it is held.
+    """Hold the episode's work lease while it is repaired; yields a ``still_held()`` check, or
+    ``None`` when the lease could not be taken.
 
     Workers claim this lease before they transcribe and settle it only after their record push, so
     holding it keeps a worker from replacing the transcript between our last check and our record
@@ -257,7 +259,7 @@ def _episode_lease(storage, sk: str, uid: str, pipeline_version: str):
     from citypods.ops import work_leases
 
     if not getattr(storage, "cas_capable", False):
-        yield True
+        yield lambda: True
         return
     owner = f"asr-audit-{os.environ.get('GITHUB_RUN_ID') or os.getpid()}"
     try:
@@ -272,13 +274,27 @@ def _episode_lease(storage, sk: str, uid: str, pipeline_version: str):
             adopt_terminal=True,
         )
     except Exception:  # noqa: BLE001 - fail closed
-        yield False
+        yield None
         return
     if lease is None:
-        yield False
+        yield None
         return
+
+    def still_held() -> bool:
+        """Re-read the lease: ours and unexpired, i.e. no worker can have taken the episode."""
+        try:
+            current, _ = work_leases.read_lease(storage, sk, uid)
+        except Exception:  # noqa: BLE001 - fail closed
+            return False
+        return (
+            current is not None
+            and current.state == "leased"
+            and current.owner == owner
+            and not current.is_expired(datetime.now(UTC))
+        )
+
     try:
-        yield True
+        yield still_held
     finally:
         try:
             work_leases.release(storage, sk, uid, owner=owner, state="done")
@@ -311,6 +327,9 @@ def audit_episode(
         segs = doc["segments"]
     except (ValueError, KeyError, TypeError):
         return {"outcome": "needs-review", "reason": "word sidecar unreadable"}
+    problem = asr_repair.validate_segments(segs)
+    if problem:
+        return {"outcome": "needs-review", "reason": f"word sidecar malformed: {problem}"}
     if doc.get("basis") != "served" or tr.get("basis", "served") != "served":
         # The audio we would re-decode is the served rendition; a sidecar timed against a source
         # asset would be cut at the wrong places.
@@ -326,8 +345,8 @@ def audit_episode(
         return {"outcome": "needs-review", **detail}
     if not write:
         return {"outcome": "would-repair", **detail}
-    with _episode_lease(storage, sk, uid, str(tr.get("pipeline_version") or "")) as held:
-        if not held:
+    with _episode_lease(storage, sk, uid, str(tr.get("pipeline_version") or "")) as still_held:
+        if still_held is None:
             return {"outcome": "superseded", "reason": "a worker holds this episode", **detail}
         if plan.loops:
             audio = rec.get("audio")
@@ -348,7 +367,14 @@ def audit_episode(
             return {"outcome": name, **detail, "notes": result.notes}
         try:
             new_vtt, _ = _write_repair(
-                storage, state_dir, sk, uid, rec, result, str(doc.get("basis") or "served")
+                storage,
+                state_dir,
+                sk,
+                uid,
+                rec,
+                result,
+                str(doc.get("basis") or "served"),
+                still_held,
             )
         except _Superseded:
             return {"outcome": "superseded", **detail}

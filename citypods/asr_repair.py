@@ -101,6 +101,34 @@ def _tokens(segments: Sequence[dict]) -> list[tuple[str, int, float, float]]:
     return out
 
 
+def validate_segments(segments: object) -> str | None:
+    """Why *segments* cannot be repaired, or ``None`` when it has the shape every function here
+    relies on: a list of segments with a numeric ``start``/``end``, a string ``text`` and timed
+    ``words``."""
+    if not isinstance(segments, list):
+        return "segments is not a list"
+
+    def number(value) -> bool:
+        return isinstance(value, int | float) and not isinstance(value, bool)
+
+    for i, seg in enumerate(segments):
+        if not isinstance(seg, dict) or not (number(seg.get("start")) and number(seg.get("end"))):
+            return f"segment {i} has no numeric start/end"
+        if not isinstance(seg.get("text", ""), str):
+            return f"segment {i} text is not a string"
+        words = seg.get("words", [])
+        if not isinstance(words, list):
+            return f"segment {i} words is not a list"
+        for w in words:
+            if not (isinstance(w, dict) and isinstance(w.get("w"), str)):
+                return f"segment {i} has a malformed word"
+            if not (number(w.get("s")) and number(w.get("e"))):
+                return f"segment {i} has a word without numeric times"
+            if "p" in w and not number(w["p"]):
+                return f"segment {i} has a non-numeric word probability"
+    return None
+
+
 def find_loops(segments: Sequence[dict]) -> list[Loop]:
     """Every phrase repeated :data:`MIN_REPEATS` or more times in a row, merged by overlap."""
     toks = _tokens(segments)

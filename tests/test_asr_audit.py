@@ -589,3 +589,50 @@ def test_progress_is_published_during_the_run_and_marks_survive_a_crash(tmp_path
         progress_every=1,
     )
     assert calls == [1, 2]
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda doc: doc.update(segments=None),
+        lambda doc: doc["segments"].__setitem__(0, "not a segment"),
+        lambda doc: doc["segments"][0].update(start="soon"),
+        lambda doc: doc["segments"][0]["words"][0].pop("s"),
+        lambda doc: doc["segments"][0]["words"].append("loose"),
+    ],
+)
+def test_a_structurally_invalid_sidecar_is_terminal_needs_review(tmp_path, city, mutate):
+    storage, sk, state_dir, _, words_key = seed(tmp_path, city, clean_segments())
+    dest = tmp_path / "sidecar.json"
+    assert storage.get_file(words_key, dest)
+    doc = json.loads(dest.read_text())
+    mutate(doc)
+    dest.write_text(json.dumps(doc))
+    storage.put_file(words_key, dest, "application/json")
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.needs_review, summary.errors, summary.repaired) == (1, 0, 0)
+    assert (
+        "malformed" in summary.episodes[0]["reason"]
+        or "unreadable" in (summary.episodes[0]["reason"])
+    )
+
+
+def test_a_lease_that_lapsed_during_the_repair_stops_the_record_write(tmp_path, city, monkeypatch):
+    storage, sk, state_dir, asr_key, _ = seed_cas(tmp_path, city, looped_segments())
+    monkeypatch.setattr(asr_audit, "LEASE_TTL_SECONDS", -10.0)  # expires as soon as it is taken
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.superseded, summary.repaired) == (1, 0)
+    assert fetch_remote_records(storage, sk)["u1"]["transcript"]["key"] == asr_key
+    assert f"{sk}/u1" not in asr_audit.load_ledger(state_dir)["entries"]
+
+
+def test_a_scoped_ledger_push_never_invents_a_catalog_manifest(tmp_path, city, monkeypatch, capsys):
+    from citypods.statesync import MANIFEST_REL_PATH, STATE_PREFIX
+
+    storage, sk, state_dir, *_ = seed(tmp_path, city, clean_segments())
+    manifest = storage.root / f"{STATE_PREFIX}/{MANIFEST_REL_PATH}"
+    manifest.unlink(missing_ok=True)  # the remote catalog manifest is absent
+    _cli_env(monkeypatch, city, storage, tmp_path / "working-state")
+    assert cli._compute_asr_audit(_cli_args(tmp_path, write=True)) == 0
+    assert not manifest.exists()  # a ledger-only manifest would hide the rest of the state
+    assert "retaining B2-list fallback" in capsys.readouterr().out
