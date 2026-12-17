@@ -978,8 +978,8 @@ encode gate above; (d) the slide-art pipeline; (e) MP3 backfill of gated episode
 with orphan GC and the sync audit; (f) enable serving.
 
 **Step (e) started 2026-12-06.** `embedded_chapter_overlays_enabled: true` with
-`embedded_chapters_per_run: 25`; serving stays off (`reference_chapter_overlays_enabled` unset),
-so feeds keep the M4A. Before raising the cap or starting step (f): check the first MP3s in a
+`embedded_chapters_per_run: 25`; serving stayed off until step (f) on 2026-12-17 below, so feeds
+kept the M4A. Before raising the cap or starting step (f): check the first MP3s in a
 throwaway feed in Overcast, Apple Podcasts and Pocket Casts (C4 chapters, `sq3` art), confirm the
 sync audit is clean, and watch `/admin/status` (`on_mp3`, `chapter_titles` shares).
 First run (2026-12-06, audio run 47671972526): 1 MP3, because `run_stages` re-checked audio
@@ -991,6 +991,17 @@ each, no errors). The sync audit (GH#3057) reported slide-art `APIC` mismatches 
 is identified by recipe and source slide, not by a byte hash; it now requires a JPEG, and the same
 bytes for the same art id, for those entries, and compares bytes only for content-hash ids. It
 cannot detect a wrong but valid picture on a slide entry.
+
+**Step (f) enabled 2026-12-17.** `reference_chapter_overlays_enabled: true`, so feeds and meeting
+pages serve chaptered MP3s, their JSON sidecars and notes TOC, and agenda-grounded provider
+chapter titles. The gates: the maintainer's throwaway-feed app check was clean; the daily feed
+health audit run 50120320569 (2026-12-17) had no `embedded-chapter-sync` findings; and the
+`/admin/status` snapshot at 17:45 UTC showed 17,957 gate-finished episodes, 1,993 `no_agenda`, 0
+`mp3_awaiting_titles`, 1,484 `on_mp3`, and 205,677 chapter titles split 97.3% LLM, 0.87%
+provider fallback and 1.89% position-only. The MP3 backfill continues at 25 uploads per audio
+shard per run; episodes without an MP3 keep the M4A until their MP3 is made. The transcript-window
+tier stays off (`provider_chapter_titles_transcript_fallback_enabled: false`); enabling it is a
+separate decision.
 
 **Slide fill (amends §13.3 item 6).** The square canvas is filled from the slide's own edges, not a
 fixed background: sample the top and bottom rows separately, and when each is close to one colour,

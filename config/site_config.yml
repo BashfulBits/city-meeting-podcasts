@@ -25,10 +25,10 @@ city_discovery:
 generated_chapters_enabled: true
 # review/62 (GH#2859): agenda-grounded titles for PROVIDER chapters. This switch only lets the
 # chapter-titles lane queue title jobs (`llm_lanes["chapter-titles"]`); serving them is the
-# separate #1855 flag `reference_chapter_overlays_enabled` (unset = false), which feeds the chapters
-# JSON and meeting pages, never audio. Gate before serving: the conflicting embedded-vs-JSON
-# chapter title check in podcast apps (review/62 §9). On since 2026-12-02 (review/62 §13.5 step
-# (b)): titles are generated and stored, served nowhere until those flags are on.
+# separate #1855 flag `reference_chapter_overlays_enabled`, which feeds the chapters JSON, meeting
+# pages and chaptered MP3s. Gate before serving: the conflicting embedded-vs-JSON chapter title
+# check in podcast apps (review/62 §9). On since 2026-12-02 (review/62 §13.5 step (b)); served
+# since 2026-12-17.
 provider_chapter_titles_enabled: true
 # review/62 §14.21: pack several meetings' new title jobs into one request (about 4x fewer jobs on
 # the eval set) instead of one job per meeting. On since 2026-12-03: the lane's queue refills from
@@ -37,7 +37,8 @@ provider_chapter_titles_enabled: true
 provider_chapter_titles_bundle_meetings: true
 # review/62 §14.30 (GH#2859): a transcript-window tier for chapters the agenda chain left as provider
 # fallbacks or position-only titles, from the chapter's full [start, next start) transcript section.
-# Off until the §14.30 item 5 eval passes. Turning it on reopens every finished meeting with a
+# Off until the §14.30 item 5 eval passes; that eval passed 2026-12-10 (review/62 §14.32) and
+# enabling it is a separate decision. Turning it on reopens every finished meeting with a
 # transcript and such a chapter once (one extra title job per ~60k transcript characters); turning
 # it off retires its pending jobs, so no meeting waits on it.
 provider_chapter_titles_transcript_fallback_enabled: false
@@ -48,11 +49,17 @@ provider_chapter_titles_transcript_fallback_enabled: false
 # Serving the MP3, its chapters JSON and the notes TOC also needs
 # `reference_chapter_overlays_enabled`. `embedded_chapters_per_run` (unset = bounded by the run's
 # stop window) caps uploads per audio pass for the metered backfill.
-# 2026-12-06: production on for the step (e) backfill (review/62 §13.5), serving still off
-# (`reference_chapter_overlays_enabled: false`), so feeds keep the M4A until step (f). Start at
-# 25 MP3 uploads per audio shard (100 per run with four shards); raise once the throwaway-feed app check and the sync audit pass.
+# 2026-12-06: production on for the step (e) backfill (review/62 §13.5). Serving turned on
+# 2026-12-17 (step (f)): the throwaway-feed app check was clean, the daily sync audit had no
+# embedded-chapter-sync findings, and /admin/status showed 17,957 gate-finished episodes with 0
+# awaiting titles and 0.87% provider-title fallback chapters. Episodes without an MP3 keep the
+# M4A while the backfill continues at 25 uploads per audio shard (100 per run with four shards).
 embedded_chapter_overlays_enabled: true
 embedded_chapters_per_run: 25
+# GH#2859 step (f): serve chaptered MP3s (enclosure, chapters JSON, notes TOC) and validated
+# provider-chapter title overlays in feeds and meeting pages. Enabled 2026-12-17 after the checks
+# above. Turning it off returns feeds to the M4A with no re-encoding.
+reference_chapter_overlays_enabled: true
 # R5 topic tagging. Rules are always available. Dispatch collects validated LLM candidates in
 # shadow storage; the generic calibration matrix controls visibility. The initial 1.0 fallback is
 # intentionally conservative and can be lowered only after the weekly human-review process has
