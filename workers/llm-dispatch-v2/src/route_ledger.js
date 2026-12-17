@@ -1,5 +1,5 @@
 /** Current SQLite route-ledger operations used by admission and claim settlement. */
-import { FULL_TOKEN_BUDGET_WINDOWS } from "./pacing.js";
+import { burstTokenLimit } from "./pacing.js";
 
 export function readRouteLedgers(sql) {
   return new Map([...sql.exec("SELECT * FROM routes")].map(row => [row.route_id, row]));
@@ -8,7 +8,7 @@ export function readRouteLedgers(sql) {
 export function getOrCreateRouteLedger(sql, routeId, now, catalogRoute) {
   const rows = [...sql.exec("SELECT * FROM routes WHERE route_id = ?", routeId)];
   if (rows.length > 0) return rows[0];
-  const seedBudget = (Number(catalogRoute?.tpm) || 0) * FULL_TOKEN_BUDGET_WINDOWS;
+  const seedBudget = burstTokenLimit(catalogRoute);
   sql.exec(
     `INSERT INTO routes (
       route_id, rpm_window_start, rpm_count, rpd_window_start, rpd_count, rpd_day_key,

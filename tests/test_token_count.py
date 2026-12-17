@@ -14,6 +14,7 @@ def counting(monkeypatch):
     monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
     monkeypatch.setattr(token_count, "_ENCODERS", {})
     monkeypatch.setattr(token_count, "_COUNTS", {})
+    monkeypatch.setattr(token_count, "_LEARNED_OFFSETS", {})
     monkeypatch.setattr(token_count, "_load", lambda _spec: len)
 
 
@@ -22,6 +23,29 @@ def test_each_countable_model_gets_its_text_count_plus_its_overhead(counting):
         ["tencent/hy3", "zai/glm-5.3-flash", "unknown/model", "tencent/hy3"], MESSAGES
     )
     assert counts == {"tencent/hy3": 5 + 227, "zai/glm-5.3-flash": 5 + 25}
+
+
+def test_learned_offsets_add_once_to_local_counts_and_clear_on_zero(counting):
+    model = "tencent/hy3"
+    raw = token_count.count_input_tokens(model, MESSAGES)
+    assert raw == 5 + 227
+    token_count.set_learned_offsets({model: 37})
+    assert token_count.learned_offset(model) == 37
+    assert token_count.count_input_tokens(model, MESSAGES) == raw
+    assert token_count.count_input_tokens(model, MESSAGES, include_offset=True) == raw + 37
+    assert token_count.counts_by_model([model], MESSAGES, include_offset=True) == {model: raw + 37}
+    request = {
+        "state": {},
+        "questions": {"q1": {"type": "noul", "instructions": "ten chars!"}},
+    }
+    typed = token_count.count_typed_tokens("karpo-9b-fp8", request)
+    token_count.set_learned_offsets({"karpo-9b-fp8": 11})
+    assert (
+        token_count.count_typed_tokens("karpo-9b-fp8", request, include_offset=True) == typed + 11
+    )
+    token_count.set_learned_offsets({model: 0, "karpo-9b-fp8": 0})
+    assert token_count.learned_offset(model) == 0
+    assert token_count.count_typed_tokens("karpo-9b-fp8", request, include_offset=True) == typed
 
 
 def test_a_tokenizer_that_cannot_load_or_is_off_leaves_the_model_out(counting, monkeypatch):

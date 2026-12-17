@@ -232,7 +232,7 @@ def test_reporter_counts_the_complete_dispatch_payload(tmp_path, monkeypatch):
     [model] = [next(iter(ROUTE_CANDIDATES))]
     seen = {}
 
-    def fake_counts(models, messages, structured_output=None, tools=None):
+    def fake_counts(models, messages, structured_output=None, tools=None, **kwargs):
         seen["structured_output"] = structured_output
         seen["tools"] = tools
         return {}
@@ -262,7 +262,7 @@ def test_reporter_resolves_a_contract_name_when_counting(monkeypatch):
     moments.ensure_moment_contract()
     seen = {}
 
-    def fake_counts(models, messages, structured_output=None, tools=None):
+    def fake_counts(models, messages, structured_output=None, tools=None, **kwargs):
         seen["structured_output"] = structured_output
         return {}
 

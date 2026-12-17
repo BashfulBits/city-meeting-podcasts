@@ -346,8 +346,6 @@ def structural_recovery_context(
                 continue
             if route.hard_input_ceiling and scaled > route.hard_input_ceiling:
                 continue
-            if route.provider == "gemini" and route.quota.tpm and scaled > route.quota.tpm:
-                continue
             identity = {
                 "route_id": route.route_id,
                 "model": route.model,

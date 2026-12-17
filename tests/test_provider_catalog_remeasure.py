@@ -106,7 +106,7 @@ def test_a_raise_is_offered_from_one_session():
     assert not is_reduction(change)
 
 
-def test_a_raise_above_a_documented_quota_guard_is_not_offered():
+def test_a_raise_above_tpm_is_offered_without_a_quota_guard():
     route = {
         **ROUTE,
         "provider": "gemini",
@@ -114,16 +114,18 @@ def test_a_raise_above_a_documented_quota_guard_is_not_offered():
         "tpm": 16000,
         "hard_input_ceiling": 14400,
     }
-    config = {**CONFIG, "token_estimate_buffer": 0.9, "routes": [route]}
+    provider = {**CONFIG["providers"]["groq"], "accounts": [{"id": "primary"}]}
+    config = {
+        **CONFIG,
+        "token_estimate_buffer": 0.9,
+        "providers": {"gemini": provider},
+        "routes": [route],
+    }
     history = [obs("s1", 2, "admitted", size) for size in (14000, 15000, 20349)]
-    assert not remeasure_review(history, config, now=NOW).changes
-    # A reduced ceiling keeps the guard, so a later raise above it is still refused.
+    assert remeasure_cap_changes(history, config, now=NOW)[0][3] == 20349
+    # A reduced ceiling still offers the measured raise above tpm.
     reduced = {**config, "routes": [{**route, "hard_input_ceiling": 13000}]}
-    assert not remeasure_review(history, reduced, now=NOW).changes
-    # A ceiling that is not the compiled tpm guard is still a normal measured cap.
-    unguarded_route = {**route, "provider": "groq", "upstream_model": "m"}
-    unguarded = {**config, "token_estimate_buffer": 1.0, "routes": [unguarded_route]}
-    assert remeasure_cap_changes(history, unguarded, now=NOW)[0][3] == 20349
+    assert remeasure_cap_changes(history, reduced, now=NOW)[0][3] == 20349
 
 
 def test_a_raise_within_the_bracket_width_is_noise():

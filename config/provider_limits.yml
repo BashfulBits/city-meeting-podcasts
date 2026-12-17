@@ -415,6 +415,7 @@ routes:
   # ==========================================
   # High-Capacity Workhorses (500 RPD / 15 RPM each)
   - route_id: gemini_3_5_flash_lite_primary
+    quota_accounting: rolling
     model: gemini/gemini-3.5-flash-lite
     provider: gemini
     upstream_model: gemini-3.5-flash-lite
@@ -441,6 +442,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_5_flash_lite_secondary
+    quota_accounting: rolling
     model: gemini/gemini-3.5-flash-lite
     provider: gemini
     upstream_model: gemini-3.5-flash-lite
@@ -467,6 +469,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_1_flash_lite_primary
+    quota_accounting: rolling
     model: gemini/gemini-3.1-flash-lite
     provider: gemini
     upstream_model: gemini-3.1-flash-lite
@@ -495,6 +498,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_1_flash_lite_secondary
+    quota_accounting: rolling
     model: gemini/gemini-3.1-flash-lite
     provider: gemini
     upstream_model: gemini-3.1-flash-lite
@@ -519,16 +523,12 @@ routes:
   #
   # Google quota probe (2026-09-12, secondary key): provider_reported_tpm 16000, with no observed
   # contention. This is an aggregate per-model input-token/minute quota, not a per-request size
-  # boundary. Keep 10% headroom by setting hard_input_ceiling to 14400; the scheduler's rolling
-  # TPM reservation accounts for aggregate input plus output use. This replaces the earlier
-  # 10000 stopgap, which unnecessarily sent otherwise admissible jobs to fallback routes.
+  # boundary. The reviewed hard_input_ceiling is 16000 with burst_tokens 16000 (no separate
+  # 14,400 quota guard); the unified provider-token ledger reserves full input plus output.
   # observed_input_ceiling below remains the historical probe observation; it is not promoted to
   # the new hard ceiling because this quota probe did not measure a per-request maximum.
-  # hard_input_ceiling_tolerance 0.1: when a claim finds nothing else to dispatch, the Worker still
-  # tries a job whose calibrated size is up to 10% over 14400 (15840, still under the 16000 quota),
-  # one per route per claim. The calibrated size is itself an estimate (learned p95 x headroom);
-  # refusing near misses outright left them queued with no route once SambaNova's 20/day was spent
-  # (2026-09-25).
+  # Near misses can be tried through the drain pass when nothing else is dispatchable; the
+  # learned tokenizer offset is added once so counted requests stay within the reviewed ceiling.
     reasoning_controls:
       "off":
         reasoning_effort: "none"
@@ -537,6 +537,8 @@ routes:
       high:
         reasoning_effort: "high"
   - route_id: gemma_4_26b_primary
+    burst_tokens: 16000
+    quota_accounting: rolling
     model: google/gemma-4-26b-a4b-it
     provider: gemini
     upstream_model: gemma-4-26b-a4b-it
@@ -550,7 +552,7 @@ routes:
     rpm: 30
     rpd: 14400
     tpm: 16000
-    hard_input_ceiling: 14400
+    hard_input_ceiling: 16000
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
@@ -562,6 +564,8 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemma_4_26b_secondary
+    burst_tokens: 16000
+    quota_accounting: rolling
     model: google/gemma-4-26b-a4b-it
     provider: gemini
     upstream_model: gemma-4-26b-a4b-it
@@ -575,7 +579,7 @@ routes:
     rpm: 30
     rpd: 14400
     tpm: 16000
-    hard_input_ceiling: 14400
+    hard_input_ceiling: 16000
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
@@ -587,6 +591,8 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemma_4_31b_primary
+    burst_tokens: 16000
+    quota_accounting: rolling
     model: google/gemma-4-31b-it
     provider: gemini
     upstream_model: gemma-4-31b-it
@@ -605,8 +611,8 @@ routes:
     rpd: 14400
     tpm: 16000
     # Free-tier rate limit is 16,000 input tokens per minute (anchored to arrival time).
-    # Ceiling is 14,400 (10% safety cushion); no artificial window margin needed.
-    hard_input_ceiling: 14400
+    # Reviewed ceiling and burst credit are 16,000; no artificial window margin needed.
+    hard_input_ceiling: 16000
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
@@ -618,6 +624,8 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemma_4_31b_secondary
+    burst_tokens: 16000
+    quota_accounting: rolling
     model: google/gemma-4-31b-it
     provider: gemini
     upstream_model: gemma-4-31b-it
@@ -636,8 +644,8 @@ routes:
     rpd: 14400
     tpm: 16000
     # Free-tier rate limit is 16,000 input tokens per minute (anchored to arrival time).
-    # Ceiling is 14,400 (10% safety cushion); no artificial window margin needed.
-    hard_input_ceiling: 14400
+    # Reviewed ceiling and burst credit are 16,000; no artificial window margin needed.
+    hard_input_ceiling: 16000
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
@@ -650,6 +658,8 @@ routes:
       high:
         reasoning_effort: "high"
   - route_id: gemini_3_flash_preview_primary
+    quota_accounting: rolling
+    burst_tokens: 234437
     model: gemini/gemini-3-flash-preview
     provider: gemini
     upstream_model: gemini-3-flash-preview
@@ -674,6 +684,8 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_flash_preview_secondary
+    quota_accounting: rolling
+    burst_tokens: 234437
     model: gemini/gemini-3-flash-preview
     provider: gemini
     upstream_model: gemini-3-flash-preview
@@ -698,6 +710,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_8_flash_primary
+    quota_accounting: rolling
     model: gemini/gemini-3.8-flash
     provider: gemini
     upstream_model: gemini-3.8-flash
@@ -724,6 +737,7 @@ routes:
     upstream_429_default: upstream_capacity
 
   - route_id: gemini_3_8_flash_secondary
+    quota_accounting: rolling
     model: gemini/gemini-3.8-flash
     provider: gemini
     upstream_model: gemini-3.8-flash
@@ -750,6 +764,8 @@ routes:
     upstream_429_default: upstream_capacity
 
   - route_id: gemini_3_7_flash_primary
+    quota_accounting: rolling
+    burst_tokens: 234437
     model: gemini/gemini-3.7-flash
     provider: gemini
     upstream_model: gemini-3.7-flash
@@ -775,6 +791,8 @@ routes:
     observed_input_ceiling: 234437
 
   - route_id: gemini_3_7_flash_secondary
+    quota_accounting: rolling
+    burst_tokens: 234437
     model: gemini/gemini-3.7-flash
     provider: gemini
     upstream_model: gemini-3.7-flash
@@ -800,6 +818,7 @@ routes:
     observed_input_ceiling: 234437
 
   - route_id: gemini_3_6_flash_primary
+    quota_accounting: rolling
     model: gemini/gemini-3.6-flash
     provider: gemini
     upstream_model: gemini-3.6-flash
@@ -825,6 +844,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_6_flash_secondary
+    quota_accounting: rolling
     model: gemini/gemini-3.6-flash
     provider: gemini
     upstream_model: gemini-3.6-flash
@@ -850,6 +870,8 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_5_flash_primary
+    quota_accounting: rolling
+    burst_tokens: 234437
     model: gemini/gemini-3.5-flash
     provider: gemini
     upstream_model: gemini-3.5-flash
@@ -874,6 +896,8 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_5_flash_secondary
+    quota_accounting: rolling
+    burst_tokens: 317565
     model: gemini/gemini-3.5-flash
     provider: gemini
     upstream_model: gemini-3.5-flash
@@ -909,6 +933,7 @@ routes:
       high:
         reasoning_effort: "high"
   - route_id: gemini_decision_1_primary
+    quota_accounting: rolling
     model: gemini/gemini-decision-1
     provider: gemini
     upstream_model: gemini-decision-1
@@ -927,6 +952,7 @@ routes:
     observed_on: "2026-11-12"
 
   - route_id: gemini_decision_1_secondary
+    quota_accounting: rolling
     model: gemini/gemini-decision-1
     provider: gemini
     upstream_model: gemini-decision-1
@@ -951,6 +977,7 @@ routes:
   # same conservative shared-key pacing envelope as the other SambaNova free routes until a
   # model-specific quota measurement is available.
   - route_id: sambanova_gemma_4_31b_it_primary
+    burst_tokens: 131072
     model: google/gemma-4-31b-it
     provider: sambanova
     upstream_model: gemma-4-31B-it
@@ -996,6 +1023,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: groq_qwen_3_8_27b_primary
+    burst_tokens: 7000
     model: qwen/qwen3.8-27b
     provider: groq
     upstream_model: qwen/qwen3.8-27b
@@ -2050,6 +2078,7 @@ routes:
       max:
         reasoning_effort: "xhigh"
   - route_id: gemini_gemini_flash_lite_latest
+    quota_accounting: rolling
     model: gemini/gemini-flash-lite-latest
     provider: gemini
     upstream_model: gemini-flash-lite-latest
@@ -2078,6 +2107,7 @@ routes:
       high:
         reasoning_effort: "high"
   - route_id: gemini_gemini_4_hydrogen
+    quota_accounting: rolling
     model: gemini/gemini-4-hydrogen
     provider: gemini
     upstream_model: gemini-4-hydrogen

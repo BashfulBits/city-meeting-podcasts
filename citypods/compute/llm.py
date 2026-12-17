@@ -1796,13 +1796,16 @@ class LiteLLMBackend(Backend):
         ]
         try:
             if isinstance(payload.get("systemone"), Mapping):
-                counted = typed_counts_by_model(job_models, payload["systemone"])
+                counted = typed_counts_by_model(
+                    job_models, payload["systemone"], include_offset=True
+                )
             else:
                 counted = counts_by_model(
                     job_models,
                     payload.get("messages", messages),
                     payload.get("structured_output"),
                     payload.get("tools"),
+                    include_offset=True,
                 )
         except Exception:  # noqa: BLE001 -- counting must never block recovery context
             counted = {}
@@ -4274,6 +4277,21 @@ def dispatch_v2_ingress_open(
     return bool(status.get("open")), status
 
 
+def _remember_tokenizer_offsets(data: Mapping[str, Any]) -> None:
+    """Cache the Worker's learned tokenizer offset for local producer sizing."""
+    model = data.get("model")
+    offset = data.get("tokenizer_offset")
+    if (
+        isinstance(model, str)
+        and model
+        and isinstance(offset, (int, float))
+        and not isinstance(offset, bool)
+    ):
+        from citypods.compute import token_count
+
+        token_count.set_learned_offsets({model: offset})
+
+
 def dispatch_v2_pack_ceilings(
     models: Sequence[str], prompt_family: str, *, backend: Any = None
 ) -> dict[str, int]:
@@ -4299,6 +4317,7 @@ def dispatch_v2_pack_ceilings(
                 flush=True,
             )
             continue
+        _remember_tokenizer_offsets(data)
         value = data.get("pack_ceiling_input_estimate")
         if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
             ceilings[model] = int(value)
@@ -4324,8 +4343,6 @@ def _static_input_cap(route: LLMRoute, output_budget: int) -> int | None:
     caps = [math.floor(room / ratio)]
     if route.hard_input_ceiling:
         caps.append(math.floor(route.hard_input_ceiling / ratio))
-    if route.provider == "gemini" and route.quota.tpm:
-        caps.append(math.floor(route.quota.tpm / ratio))
     return min(caps)
 
 
@@ -4343,8 +4360,6 @@ def _static_input_cap_counted(route: LLMRoute, counted_input: int, output_budget
         return False
     if route.hard_input_ceiling and counted_input > route.hard_input_ceiling:
         return False
-    if route.provider == "gemini" and route.quota.tpm and counted_input > route.quota.tpm:
-        return False
     return True
 
 
@@ -4354,6 +4369,7 @@ def _counted_inputs_by_model(
     *,
     structured_output: Any = None,
     tools: Any = None,
+    include_offset: bool = True,
 ) -> dict[str, int]:
     """Tokenizer-first input sizes per model, or ``{}`` when uncountable.
 
@@ -4376,6 +4392,7 @@ def _counted_inputs_by_model(
             list(messages),  # type: ignore[arg-type]
             structured_output if isinstance(structured_output, Mapping) else None,
             tools,
+            include_offset=include_offset,
         )
         return {m: c for m, c in counted.items() if isinstance(c, int) and c >= 0}
     except Exception:  # noqa: BLE001 -- counting must never block reporting
@@ -4567,9 +4584,15 @@ def dispatch_v2_pack_routes(
                 flush=True,
             )
             continue
+        _remember_tokenizer_offsets(data)
         routes = data.get("routes")
         if isinstance(routes, list):
-            rows.extend(route for route in routes if isinstance(route, Mapping))
+            routes = [route for route in routes if isinstance(route, Mapping)]
+            offset = data.get("tokenizer_offset")
+            for route in routes:
+                if "tokenizer_offset" not in route and isinstance(offset, (int, float)):
+                    route = {**route, "tokenizer_offset": offset}
+                rows.append(route)
     return rows
 
 

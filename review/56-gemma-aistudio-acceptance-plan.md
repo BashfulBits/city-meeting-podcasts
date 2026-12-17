@@ -269,6 +269,15 @@ not supersede the already shipped lease accounting, cooldown, and explicit-size 
 Recurring synthetic provider probing in [review/54](54-provider-limit-characterization.md) remains
 separate; the first step here uses real-work observations rather than promoting that deferred scope.
 
+## Update 2026-12-17: unified burst and 16,000 ceiling
+
+Direct AI Studio Gemma routes now use the reviewed 16,000-token `hard_input_ceiling` and
+`burst_tokens: 16000` with `quota_accounting: rolling`; the temporary 14,400 quota guard is
+removed. The Worker's single provider-token ledger reserves full input plus output and settles
+provider usage, and a per-model learned tokenizer offset (returned by `GET /v2/calibration`) is
+added once by the Worker and cached by producers for local packet sizing/splitting. This does
+not change provider quotas or activate any probe.
+
 ## Follow-up: quota interpretation and downward feedback (2026-10-19 Central)
 
 The maintainer supplied the message `Quota exceeded for metric: ...input_token_count, limit:

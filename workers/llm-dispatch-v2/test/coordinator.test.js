@@ -3831,8 +3831,8 @@ test("a length-truncated reply settles the token bucket to its measured usage", 
     },
   ]);
   const route = sql.exec("SELECT full_token_budget FROM routes WHERE route_id = ?", routeId)[0];
-  // Google TPM counts only input; output usage stays in the attempt telemetry.
-  assert.equal(route.full_token_budget, 100000 + 17384 - 1000);
+  // Unified provider-token accounting settles input plus output usage.
+  assert.equal(route.full_token_budget, 100000 + 17384 - 66536);
   // usage_today keeps the lane and reservation, folded at completion.
   const cell = sql.exec("SELECT purpose, reserved_sum, over_reservation_calls FROM attempt_usage")[0];
   assert.deepEqual(
@@ -4454,6 +4454,7 @@ async function contextFixture(t, { provider = "groq", ids = ["probe"], tpm = 100
     route_id: id, provider, account_id: "primary", upstream_model: id, model: id,
     free: true, rpm: 10000, rpd: 10000, tpm, input_context_limit: 10,
     output_context_limit: 1, hard_input_ceiling: 5,
+    quota_accounting: provider === "gemini" ? "rolling" : "refill",
   }]));
   const catalog = { providers: { [provider]: { accounts: [{ id: "primary", api_key_env: "KEY" }] } },
     routes_by_id: routes, model_routes_map: {}, model_aliases: {} };
@@ -4506,14 +4507,15 @@ test("context starts once, admits once, and retains charges across lost response
   assert.equal((await recreated.reserveRouteRequests(start, now + 3600000)).error, "session_expired");
 });
 
-test("context uses full generation allowance and Google input-only trailing quota", async t => {
-  const { coordinator: c, sql, now, start, admit } = await contextFixture(t, { provider: "gemini", tpm: 1500 });
+test("context reserves full input plus output in the rolling route ledger", async t => {
+  const { coordinator: c, sql, now, start, admit } =
+    await contextFixture(t, { provider: "gemini", tpm: 34000 });
   await c.reserveRouteRequests(start, now);
   assert.equal((await c.reserveRouteRequests({ ...admit, dimension: "output", input_tokens: 1000,
     output_tokens: 32768 }, now)).ok, true);
   const route = [...sql.exec("SELECT * FROM routes WHERE route_id='probe'")][0];
-  assert.equal(route.tpm_reserved, 1000);
-  assert.equal(JSON.parse(route.input_window_json)[0].tokens, 1000);
+  assert.equal(route.tpm_reserved, 33768);
+  assert.equal(JSON.parse(route.input_window_json)[0].tokens, 33768);
   const retry = { ...admit, attempt_id: "c".repeat(64) };
   assert.equal((await c.reserveRouteRequests(retry, now + 1)).error, "quota_wait");
   assert.equal((await c.reserveRouteRequests(retry, now + 61000)).ok, true);
@@ -4960,7 +4962,8 @@ async function googleQuotaFixture(t, count = 2, input = 11000) {
   t.mock.method(Date, "now", () => now);
   const routeId = "google-project";
   const route = { route_id: routeId, model: "gemma", provider: "gemini", free: true,
-    rpm: 30, rpd: 14400, tpm: 14400, hard_input_ceiling: 14400, input_token_ratio: 1,
+    rpm: 30, rpd: 14400, tpm: 14400, burst_tokens: 16000, quota_accounting: "rolling",
+    hard_input_ceiling: 14400, input_token_ratio: 1,
     input_context_limit: 262144, output_context_limit: 32768, tpm_window_margin_seconds: 15 };
   const catalog = { routes_by_id: { [routeId]: route }, model_routes_map: { gemma: [routeId] },
     providers: { gemini: {} }, model_aliases: {} };
@@ -4987,13 +4990,13 @@ async function googleQuotaFixture(t, count = 2, input = 11000) {
     provider_status_code: 200, observed_input_tokens: input, observed_output_tokens: 500,
     result_key: `results/${job.id}.json`, ...overrides,
   });
-  return { ...fixture, plan, routeId, ledger, result,
+  return { ...fixture, plan, routeId, ledger, result, input,
     clock: (at) => { now = at; }, start: now };
 }
 
 test("Google holds pending input past 75s, settles at arrival/start and resumes", async t => {
   const fixture = await googleQuotaFixture(t);
-  const { coordinator, sql, storage, plan, ledger, result, start, clock } = fixture;
+  const { coordinator, sql, storage, plan, ledger, result, input, start, clock } = fixture;
   assert.equal(plan.jobs.length, 1);
   const pending = JSON.parse(ledger().input_window_json)[0];
   assert.equal(pending.at, start);
@@ -5002,7 +5005,8 @@ test("Google holds pending input past 75s, settles at arrival/start and resumes"
   clock(start + 40_000);
   assert.equal((await coordinator.claimDispatchWindow(Date.now(), 30)).jobs.length, 0);
   await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [result()]);
-  assert.deepEqual(JSON.parse(ledger().input_window_json), [{ at: start + 30_000, tokens: 11000 }]);
+  assert.deepEqual(JSON.parse(ledger().input_window_json),
+    [{ at: start + 30_000, tokens: input + 500 }]);
   // Persisted window survives eviction/recreation, with no extra per-call RPC.
   const recreated = new LLMSchedulerDO({ storage }, coordinator.env);
   clock(start + 50_000);
@@ -5015,7 +5019,7 @@ test("Google holds pending input past 75s, settles at arrival/start and resumes"
 test("Google failed and unstarted calls release only their own lease-tagged input", async t => {
   for (const failure of ["route_input_limit", "server_error", "deferred_late", "unknown_429"]) {
     await t.test(failure, async t => {
-      const { coordinator, plan, ledger, result, start, clock } = await googleQuotaFixture(t);
+      const { coordinator, plan, ledger, result, input, start, clock } = await googleQuotaFixture(t);
       const foreign = { at: start + 200_000, tokens: 1000, lease_token: "another-lease" };
       coordinator._getSql().exec("UPDATE routes SET input_window_json=? WHERE route_id=?",
         JSON.stringify([...JSON.parse(ledger().input_window_json), foreign]), "google-project");
@@ -5032,7 +5036,7 @@ test("Google failed and unstarted calls release only their own lease-tagged inpu
       assert.equal(entries.some(e => e.lease_token === plan.jobs[0].lease_token), false);
       assert.equal(entries.length, failure === "unknown_429" ? 2 : 1);
       if (failure === "unknown_429") {
-        assert.ok(entries.some(e => e.at === start + 80_000 && e.tokens === 11000));
+        assert.ok(entries.some(e => e.at === start + 80_000 && e.tokens === input + 1000));
       }
       const saved = ledger().input_window_json;
       await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [outcome]);
@@ -5048,13 +5052,13 @@ test("Google measured errors settle input usage", async t => {
     outcome: "retryable_error", failure_class: "output_budget_exhausted",
     observed_input_tokens: 12000, observed_output_tokens: 2000,
   })]);
-  assert.deepEqual(JSON.parse(ledger().input_window_json), [{ at: start + 70_000, tokens: 12000 }]);
+  assert.deepEqual(JSON.parse(ledger().input_window_json), [{ at: start + 70_000, tokens: 14000 }]);
 });
 
 test("Google 500/503 server errors retain arrival input tokens in sliding window", async t => {
   for (const statusCode of [500, 503]) {
     await t.test(`HTTP ${statusCode}`, async t => {
-      const { coordinator, plan, ledger, result, start, clock } = await googleQuotaFixture(t);
+      const { coordinator, plan, ledger, result, input, start, clock } = await googleQuotaFixture(t);
       clock(start + 15_000);
       const outcome = result(undefined, {
         outcome: "retryable_error",
@@ -5067,7 +5071,7 @@ test("Google 500/503 server errors retain arrival input tokens in sliding window
       });
       await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [outcome]);
       const entries = JSON.parse(ledger().input_window_json);
-      assert.deepEqual(entries, [{ at: start + 5_000, tokens: 11000 }]);
+      assert.deepEqual(entries, [{ at: start + 5_000, tokens: input + 1000 }]);
 
       // Clear route-level 5xx cooldown to isolate input_window_json pacing
       coordinator._getSql().exec(
@@ -5159,7 +5163,7 @@ test("Google completion refunds input so fitting jobs share the window", async t
   await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [result(undefined, {
     observed_input_tokens: 2000,
   })]);
-  assert.deepEqual(JSON.parse(ledger().input_window_json), [{ at: start + 10_000, tokens: 2000 }]);
+  assert.deepEqual(JSON.parse(ledger().input_window_json), [{ at: start + 10_000, tokens: 2500 }]);
   assert.equal((await coordinator.claimDispatchWindow(Date.now(), 30)).jobs.length, 1,
     "actual 2k plus the next 11k fits the input window without an unnecessary full-window wait");
 });

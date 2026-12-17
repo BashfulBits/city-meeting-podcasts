@@ -70,15 +70,13 @@ test("minInterRequestGapMs adds a request-start safety margin without using resp
   assert.equal(earliestSafeStart(exhausted, job(), NOW, NOW).notBeforeAt, NOW + 62_000);
 });
 
-test("availableTokenBudget refills linearly with no upper cap (2026-09-13 redesign)", () => {
-  // Size admissibility is answered once, separately, by hard_input_ceiling -- this bucket no
-  // longer caps itself at a hardcoded multiplier of tpm. A very long idle period accrues a very
-  // large budget, matching the Python direct-transport scheduler's own uncapped linear model.
+test("availableTokenBudget refills linearly and caps at burst_tokens", () => {
   const route = freshRoute({ full_token_budget: 0, token_budget_updated_at: NOW, tpm: 6000 });
   assert.equal(availableTokenBudget(route, NOW), 0);
   assert.equal(availableTokenBudget(route, NOW + 30_000), 3000); // half a minute -> half of tpm
-  const farBeyondTheOldFiveWindowCap = 6000 * FULL_TOKEN_BUDGET_WINDOWS * 10;
-  assert.ok(availableTokenBudget(route, NOW + 999_000_000) > farBeyondTheOldFiveWindowCap);
+  assert.equal(availableTokenBudget(route, NOW + 999_000_000), 6000, "default burst is tpm");
+  const bursty = { ...route, burst_tokens: 24000 };
+  assert.equal(availableTokenBudget(bursty, NOW + 999_000_000), 24000);
 });
 
 test("reservationFor scales input by the route ratio and reserves the output forecast", () => {
@@ -108,13 +106,16 @@ test("earliestSafeStart allows the ceiling tolerance only when the caller asks f
   const now = Date.now();
   const route = {
     rpm: 30,
-    tpm: 14400,
+    tpm: 20000,
+    burst_tokens: 16000,
     hard_input_ceiling: 14400,
     hard_input_ceiling_tolerance: 0.1,
     input_token_ratio: 1.4,
   };
-  const at = (raw, extra = {}) =>
-    earliestSafeStart(route, { input_token_estimate: raw }, now, now, { inputRatio: 1.56, ...extra });
+  const at = (raw, extra = {}) => earliestSafeStart(route,
+    { input_token_estimate: raw, max_output_token_estimate: 0 }, now, now,
+    { inputRatio: 1.56, ...(raw >= 10000 ? { tokenCountAdmission: true,
+      countedTokens: Math.ceil(raw * 1.56) } : {}), ...extra });
   // At a learned 1.56, 10,000 raw is 15,600 provider tokens: over 14,400 but inside 15,840.
   assert.equal(at(10_000), null);
   assert.notEqual(at(10_000, { ceilingTolerance: true }), null);
@@ -189,13 +190,13 @@ test("earliestSafeStart waits for token budget to refill for an oversized job", 
   assert.equal(result.notBeforeAt, NOW + expectedWaitMs);
 });
 
-test("earliestSafeStart waits (does not reject) an oversized reservation with no hard_input_ceiling set", () => {
-  // 2026-09-13 redesign: there is no second, tpm-derived admissibility gate any more. A route
-  // with no measured hard_input_ceiling gets no extra size restriction here at all -- the job
-  // simply waits, however long the bucket needs, exactly like the Python scheduler always has.
+test("earliestSafeStart rejects a reservation over burst_tokens and waits when burst admits it", () => {
   const route = freshRoute({ tpm: 1000, full_token_budget: 0, token_budget_updated_at: NOW });
   const hugeJob = job({ input_token_estimate: 4000, max_output_token_estimate: 2000 }); // 6000
-  const result = earliestSafeStart(route, hugeJob, NOW, NOW);
+  assert.equal(earliestSafeStart(route, hugeJob, NOW, NOW), null);
+  const bursty = { ...route, burst_tokens: 6000 };
+  const opts = { tokenCountAdmission: true, countedTokens: 4000 };
+  const result = earliestSafeStart(bursty, hugeJob, NOW, NOW, opts);
   assert.notEqual(result, null);
   assert.ok(result.notBeforeAt > NOW);
 });
@@ -231,14 +232,13 @@ test("earliestSafeStart checks hard_input_ceiling against the input estimate alo
   assert.ok(result !== null);
 });
 
-test("earliestSafeStart ignores hard_input_ceiling for a route that never set it (NVIDIA-shaped)", () => {
-  // NVIDIA-shaped route: tpm=40000 configured, but confirmed live to accept a real request nearly
-  // 3x that outright. No hard_input_ceiling set here, so the ordinary bucket math alone governs --
-  // this is the regression test for NOT over-restricting a provider we haven't verified.
-  const route = freshRoute({ tpm: 40_000, full_token_budget: 40_000 * FULL_TOKEN_BUDGET_WINDOWS });
+test("earliestSafeStart caps uncounted input at tpm and admits reviewed burst with a count", () => {
+  const route = freshRoute({ tpm: 40_000, burst_tokens: 116_000, full_token_budget: 116_000 });
   const largeJob = job({ input_token_estimate: 115_000, max_output_token_estimate: 500 });
-  const result = earliestSafeStart(route, largeJob, NOW, NOW);
-  assert.ok(result !== null);
+  assert.equal(earliestSafeStart(route, largeJob, NOW, NOW), null, "uncounted cannot use burst");
+  const counted = earliestSafeStart(route, largeJob, NOW, NOW,
+    { tokenCountAdmission: true, countedTokens: 115_000 });
+  assert.notEqual(counted, null);
 });
 
 test("earliestSafeStart honors an additive route buffer from repeated 429s", () => {
@@ -311,10 +311,12 @@ test("computeRouteLaneWait returns wait_ms relative to now, plus the inter-reque
   assert.equal(result.reservation, 700);
 });
 
-test("computeRouteLaneWait returns a (long) wait for an oversized reservation with no hard_input_ceiling, null when one is set", () => {
-  const route = freshRoute({ tpm: 100, full_token_budget: 0, token_budget_updated_at: NOW });
+test("computeRouteLaneWait waits inside a reviewed burst and rejects a ceiling miss", () => {
+  const route = freshRoute({ tpm: 100, burst_tokens: 25000,
+    full_token_budget: 0, token_budget_updated_at: NOW });
   const hugeJob = job({ input_token_estimate: 10_000, max_output_token_estimate: 10_000 });
-  const result = computeRouteLaneWait(route, hugeJob, NOW, NOW);
+  const result = computeRouteLaneWait(route, hugeJob, NOW, NOW,
+    { tokenCountAdmission: true, countedTokens: 12000 });
   assert.notEqual(result, null);
   assert.ok(result.wait_ms > 0);
 
@@ -399,20 +401,22 @@ test("learned free prompt cap preserves small requests and rejects larger ones",
     { input_token_estimate: 1001, max_output_token_estimate: 0 }, NOW, NOW), null);
 });
 
-test("Google uses input-only quota and trailing-minute starts despite idle credit", () => {
-  const route = freshRoute({ provider: "gemini", tpm: 10000,
+test("rolling quota reserves input plus output and waits for trailing-window credit", () => {
+  const route = freshRoute({ provider: "gemini", quota_accounting: "rolling", tpm: 10000,
+    burst_tokens: 18000,
     input_window_json: JSON.stringify([{ at: NOW - 1000, tokens: 9000 }]),
     full_token_budget: 1000000 });
   const request = { input_token_estimate: 2000, max_output_token_estimate: 8192 };
-  assert.equal(reservationFor(request, { route }), 2000);
+  assert.equal(reservationFor(request, { route }), 10192);
   assert.equal(earliestSafeStart(route, request, NOW, NOW).notBeforeAt, NOW + 59000);
   assert.equal(earliestSafeStart(route,
-    { input_token_estimate: 1000, max_output_token_estimate: 8192 }, NOW, NOW).notBeforeAt, NOW);
+    { input_token_estimate: 1000, max_output_token_estimate: 100 }, NOW, NOW).notBeforeAt, NOW);
 });
 
 
-test("Google releases trailing-window credit chronologically across overlapping claims", () => {
-  const route = freshRoute({ provider: "gemini", tpm: 10000, full_token_budget: 1000000,
+test("rolling quota releases trailing-window credit chronologically across overlapping claims", () => {
+  const route = freshRoute({ quota_accounting: "rolling", tpm: 10000, burst_tokens: 21000,
+    full_token_budget: 1000000,
     input_window_json: JSON.stringify([
       { at: NOW - 10000, tokens: 8000 }, { at: NOW - 50000, tokens: 4000 },
     ]) });
@@ -448,71 +452,75 @@ test("a learned refusal skips the route, the drain pass re-tests it, and a learn
 
 test("the size gates use the admission ratio while the reservation keeps the conservative one", () => {
   const now = Date.now();
-  const route = { provider: "gemini", rpm: 30, tpm: 14400, hard_input_ceiling: 14400, input_token_ratio: 1.4 };
+  const route = { provider: "gemini", rpm: 30, tpm: 14400, burst_tokens: 16000,
+    hard_input_ceiling: 14400, input_token_ratio: 1.4 };
   const job = { input_token_estimate: 11_000, max_output_token_estimate: 500 };
   // Conservatively 11,000 x 1.4 = 15,400 > 14,400: refused by the ceiling.
   assert.equal(earliestSafeStart(route, job, now, now, { inputRatio: 1.4 }), null);
   // At the admission ratio 1.15 it is 12,650: admitted, but still reserved at the conservative ratio.
   const start = earliestSafeStart(route, job, now, now, { inputRatio: 1.4, admitRatio: 1.15 });
   assert.notEqual(start, null);
-  assert.equal(start.reservation, 15_400);
+  assert.equal(start.reservation, 15_900);
   // The admission ratio can never exceed the conservative one.
   assert.equal(earliestSafeStart(route, job, now, now, { inputRatio: 1.4, admitRatio: 2.0 }), null);
 });
 
 test("a gate object says which limit refused the job or set its start, and changes nothing else", () => {
   const request = { input_token_estimate: 2000, max_output_token_estimate: 8192 };
-  // Held by the trailing-minute input window.
-  const busy = freshRoute({ provider: "gemini", tpm: 10000,
+  // Held by the rolling trailing-minute input window.
+  const busy = freshRoute({ provider: "gemini", quota_accounting: "rolling", tpm: 10000,
+    burst_tokens: 15000,
     input_window_json: JSON.stringify([{ at: NOW - 1000, tokens: 9000 }]),
     full_token_budget: 1000000 });
   const gate = {};
   const withGate = earliestSafeStart(busy, request, NOW, NOW, { gate });
-  assert.equal(gate.binding, "input_minute_window");
+  assert.equal(gate.binding, "input_window");
   assert.deepEqual(withGate, earliestSafeStart(busy, request, NOW, NOW));
   const window = {};
   assert.equal(routeHasCapacityFor(busy, request, NOW, 30, { gate: window }), false);
   assert.equal(window.wait_ms, 59000);
   // Refused outright: over the configured input ceiling.
-  const small = freshRoute({ hard_input_ceiling: 1000, input_token_ratio: 1 });
+  const small = freshRoute({ hard_input_ceiling: 1000, input_token_ratio: 1, burst_tokens: 20000 });
   const refused = {};
   assert.equal(earliestSafeStart(small, request, NOW, NOW, { gate: refused }), null);
   assert.equal(refused.reason, "over_input_ceiling");
 });
 
-test("tpm_window_margin_seconds releases a saturated Google minute later, and only then", () => {
+test("tpm_window_margin_seconds releases a saturated rolling minute later, and only then", () => {
   // One ~11k packet fills a 14.4k minute: the next may start 60s after the last SCHEDULED start.
   // The margin keeps it off the provider's minute boundary, where arrival jitter would put the
   // two packets <60s apart (the 2026-10-19 own_tpm storm on gemma_4_31b_*).
   const big = { input_token_estimate: 9000, max_output_token_estimate: 800 };
   const make = (extra = {}) => freshRoute({
-    provider: "gemini", tpm: 14400, input_token_ratio: 1.2, full_token_budget: 1e9,
+    provider: "gemini", quota_accounting: "rolling", tpm: 14400, burst_tokens: 14400,
+    input_token_ratio: 1.2, full_token_budget: 1e9,
     input_window_json: JSON.stringify([{ at: NOW - 20_000, tokens: 10800 }]),
-    tpm_window_start: NOW - 20_000, tpm_reserved: 10800, ...extra,
+    ...extra,
   });
   const plain = earliestSafeStart(make(), big, NOW, NOW);
   assert.equal(plain.notBeforeAt, NOW + 40_000);
   const gate = {};
   const padded = earliestSafeStart(make({ tpm_window_margin_seconds: 15 }), big, NOW, NOW, { gate });
   assert.equal(padded.notBeforeAt, NOW + 55_000);
-  assert.ok(["input_minute_window", "tpm_window"].includes(gate.binding));
+  assert.equal(gate.binding, "input_window");
   // A small packet that fits beside the recorded one is not delayed at all.
   const small = { input_token_estimate: 1000, max_output_token_estimate: 800 };
   assert.equal(earliestSafeStart(make({ tpm_window_margin_seconds: 15 }), small, NOW, NOW).notBeforeAt, NOW);
 });
 
-test("the margin also stretches the cooldown that own_tpm leaves in the fixed window", () => {
-  // authorizeRetry(own_tpm) sets tpm_reserved = tpm and tpm_window_start = failure time.
+test("a rolling own_tpm refusal fills the window for the route's margin span", () => {
   const failedAt = NOW - 61_000;
-  const route = (extra = {}) => freshRoute({
-    provider: "gemini", tpm: 14400, full_token_budget: 1e9,
-    tpm_window_start: failedAt, tpm_reserved: 14400, ...extra,
+  const make = (extra = {}) => freshRoute({
+    provider: "gemini", quota_accounting: "rolling", tpm: 14400, burst_tokens: 14400,
+    full_token_budget: 1e9,
+    input_window_json: JSON.stringify([{ at: failedAt, tokens: 14400 }]),
+    ...extra,
   });
-  const request = { input_token_estimate: 9000, max_output_token_estimate: 800 };
-  // 61s after the failure the unpadded window is already stale: the retry goes straight out.
-  assert.equal(earliestSafeStart(route(), request, NOW, NOW).notBeforeAt, NOW);
+  const request = { input_token_estimate: 1000, max_output_token_estimate: 800 };
+  // The default 60s window has elapsed at 61s; a 15s margin keeps it until 75s.
+  assert.equal(earliestSafeStart(make(), request, NOW, NOW).notBeforeAt, NOW);
   assert.equal(
-    earliestSafeStart(route({ tpm_window_margin_seconds: 15 }), request, NOW, NOW).notBeforeAt,
+    earliestSafeStart(make({ tpm_window_margin_seconds: 15 }), request, NOW, NOW).notBeforeAt,
     failedAt + 75_000
   );
 });
@@ -528,30 +536,27 @@ test("tpmWindowMarginMs ignores absent, zero, negative and non-numeric margins",
   assert.equal(minInterRequestGapMs({ rpm: 30, tpm_window_margin_seconds: 15 }), 2000);
 });
 
-test("a Gemini input over tpm is admitted only once the route has served one that large", () => {
-  const over = job({ input_token_estimate: 12000 });
-  const fresh = freshRoute({ provider: "gemini", tpm: 10000, input_token_ratio: 1 });
-  assert.equal(earliestSafeStart(fresh, over, NOW, NOW), null);
-  // Served evidence already lifted the ceiling gate; the explicit quota gate used to refuse it.
-  const ceilinged = { ...fresh, hard_input_ceiling: 50000, input_accepted_max: 15000, input_accepted_at: NOW };
-  assert.notEqual(earliestSafeStart(ceilinged, over, NOW, NOW), null);
-  const served = { ...fresh, input_accepted_max: 15000, input_accepted_at: NOW };
-  assert.notEqual(earliestSafeStart(served, over, NOW, NOW), null);
-  // Above even what it has served, the quota still refuses.
-  assert.equal(earliestSafeStart(served, job({ input_token_estimate: 16000 }), NOW, NOW), null);
-  // An expired served size no longer lifts the quota.
-  const stale = { ...fresh, input_accepted_max: 15000, input_accepted_at: NOW - 8 * 24 * 3600 * 1000 };
-  assert.equal(earliestSafeStart(stale, over, NOW, NOW), null);
+test("burst above tpm requires a tokenizer count; uncounted jobs cap at tpm", () => {
+  const fresh = freshRoute({ provider: "gemini", tpm: 10000, burst_tokens: 16000,
+    hard_input_ceiling: 11000, input_token_ratio: 1 });
+  const over = job({ input_token_estimate: 10500, max_output_token_estimate: 0 });
+  assert.equal(earliestSafeStart(fresh, over, NOW, NOW), null, "uncounted caps at tpm");
+  assert.notEqual(earliestSafeStart(fresh, over, NOW, NOW,
+    { tokenCountAdmission: true, countedTokens: 10500 }), null, "counted uses reviewed burst");
+  // Above the hard ceiling even with a count.
+  assert.equal(earliestSafeStart(fresh, job({ input_token_estimate: 12000,
+    max_output_token_estimate: 0 }), NOW, NOW,
+    { tokenCountAdmission: true, countedTokens: 12000 }), null);
 });
 
-test("pending Google input survives slow starts until lease plus window", () => {
-  const route = freshRoute({ provider: "gemini", tpm: 14400, input_token_ratio: 1,
-    tpm_window_margin_seconds: 15,
+test("pending rolling input survives slow starts until lease plus window", () => {
+  const route = freshRoute({ provider: "gemini", quota_accounting: "rolling", tpm: 14400,
+    burst_tokens: 14400, input_token_ratio: 1, tpm_window_margin_seconds: 15,
     input_window_json: JSON.stringify([
       { at: NOW + 300_000, tokens: 11000, lease_token: "pending" },
     ]),
   });
-  const next = job({ input_token_estimate: 11000 });
+  const next = job({ input_token_estimate: 11000, max_output_token_estimate: 0 });
   assert.equal(earliestSafeStart(route, next, NOW + 90_000, NOW + 90_000).notBeforeAt,
     NOW + 375_000);
   assert.equal(earliestSafeStart(route, next, NOW + 375_000, NOW + 375_000).notBeforeAt,

@@ -546,6 +546,8 @@ _WORKER_ROUTE_FIELDS = (
     "rpd",
     "tpd",
     "tpm",
+    "burst_tokens",
+    "quota_accounting",
     "concurrency",
     "request_start_margin_seconds",
     "tpm_window_margin_seconds",
@@ -1256,6 +1258,48 @@ def compile_limits(*, discover: list[str] | None = None) -> dict[str, Any]:
                     "hard_input_ceiling_tolerance without a hard_input_ceiling"
                 )
             route["hard_input_ceiling_tolerance"] = float(tolerance)
+        # Unified provider-token quota ledger (review/69): `burst_tokens` is the most credit a
+        # route can hold after idle time (defaults to its compiled `tpm`); `quota_accounting`
+        # selects how credit is derived from provider evidence (rolling window or refill bucket).
+        # Neither is scaled by token_estimate_buffer: both are reviewed facts/enforcement values.
+        quota_accounting = route.get("quota_accounting")
+        if quota_accounting is None:
+            route["quota_accounting"] = "refill"
+        elif quota_accounting not in {"rolling", "refill"}:
+            raise ValueError(
+                f"route {route.get('route_id', route.get('model'))!r} has an invalid "
+                f"quota_accounting: {quota_accounting!r} (expected 'rolling' or 'refill')"
+            )
+        burst_tokens = route.get("burst_tokens")
+        tpm_value = route.get("tpm")
+        has_tpm = (
+            isinstance(tpm_value, (int, float))
+            and not isinstance(tpm_value, bool)
+            and tpm_value > 0
+        )
+        if burst_tokens is None:
+            route["burst_tokens"] = math.ceil(tpm_value) if has_tpm else None
+        else:
+            if (
+                isinstance(burst_tokens, bool)
+                or not isinstance(burst_tokens, int)
+                or burst_tokens < 1
+            ):
+                raise ValueError(
+                    f"route {route.get('route_id', route.get('model'))!r} has an invalid "
+                    f"burst_tokens: {burst_tokens!r}"
+                )
+            if not has_tpm:
+                raise ValueError(
+                    f"route {route.get('route_id', route.get('model'))!r} sets burst_tokens "
+                    "without a tpm; the token quota gate is skipped on such routes"
+                )
+            route["burst_tokens"] = int(burst_tokens)
+            if route["burst_tokens"] < tpm_value:
+                raise ValueError(
+                    f"route {route.get('route_id', route.get('model'))!r} has burst_tokens "
+                    f"({route['burst_tokens']}) below its compiled tpm ({tpm_value})"
+                )
         # Provider tokens per estimate unit (`estimate_tokens`' chars/4). Our estimate is one
         # tokenizer-agnostic heuristic; each model family's real tokenizer diverges from it by a
         # measured, model-specific ratio (2026-09-23, 1,727 paired B2 payload/result samples:

@@ -808,8 +808,8 @@ test("claim reserves input in the route's tokenizer units via its input_token_ra
   await coordinator.enqueueBatch([gemmaJob("g1", 5000)]);
   const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
   assert.equal(plan.jobs.length, 1);
-  // Google counts ceil(5000 * 1.2) input only, independently of max_tokens.
-  assert.equal(plan.jobs[0].token_reservation, 6000);
+  // ceil(5000 * 1.2) input plus the full 1000 max_tokens output reserve.
+  assert.equal(plan.jobs[0].token_reservation, 7000);
 });
 
 test("calibration follows recent output sizes instead of ratcheting on one large job", async () => {
@@ -826,9 +826,9 @@ test("calibration follows recent output sizes instead of ratcheting on one large
   await coordinator.enqueueBatch([gemmaJob("g1", 5000)]);
   const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
   // With a full window the learned tail stands alone (the prior is a seed, not a floor): the
-  // learned ratio is 1.0 x the 1.2 gemma headroom = 1.2, so 5000 * 1.2 input only; the output
-  // forecast and the old 15000 margin do not apply.
-  assert.equal(plan.jobs[0].token_reservation, 6000);
+  // learned ratio is 1.0 x the 1.2 gemma headroom = 1.2, so 5000 * 1.2 input plus the learned
+  // 250 output reserve; the old 15000 margin does not apply.
+  assert.equal(plan.jobs[0].token_reservation, 6250);
 
   await succeed(coordinator, plan, plan.jobs[0], 5100, 180, "a1");
   const row = [...sql.exec("SELECT margin_tokens, recent_observed_summary FROM estimates WHERE key = ?", key)][0];
@@ -850,25 +850,26 @@ test("a successful completion settles the token bucket to actual usage", async (
   const before = read();
   await succeed(coordinator, plan, plan.jobs[0], 4000, 300, "a1");
   const after = read();
-  const refund = reservation - 4000;
+  const refund = reservation - 4300;
   assert.ok(refund > 0);
   assert.equal(after.full_token_budget, before.full_token_budget + refund);
   assert.equal(after.tpm_reserved, Math.max(0, before.tpm_reserved - refund));
 });
 
-test("settlement leaves the per-minute window alone for a reservation larger than tpm", async () => {
-  // A provider with combined input/output TPM can still admit a large output reservation.
+test("a refill route admits up to reviewed burst_tokens and settles to total usage", async () => {
   const catalog = structuredClone(CEILING_CATALOG);
-  catalog.routes_by_id["gemma-ai-studio"].provider = "nvidia";
+  Object.assign(catalog.routes_by_id["gemma-ai-studio"], {
+    provider: "nvidia",
+    burst_tokens: 20000,
+  });
   const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
-  // 8,000 raw x 1.2 = 9,600 input + 8,000 max_tokens = 17,600 > 14,400 tpm: bucket-gated only.
+  // 8,000 raw x 1.2 = 9,600 input + 8,000 max_tokens = 17,600 <= 20,000 burst.
   await coordinator.enqueueBatch([
     gemmaJob("big-reservation", 8000, { max_output_token_estimate: 8000 }),
   ]);
   const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
   const job = plan.jobs[0];
   assert.ok(job.token_reservation > 14400);
-  // Another job's tokens already sit in the current window.
   sql.exec("UPDATE routes SET tpm_reserved = 5000 WHERE route_id = 'gemma-ai-studio'");
   const before = [...sql.exec(
     "SELECT full_token_budget FROM routes WHERE route_id = 'gemma-ai-studio'"
@@ -877,7 +878,6 @@ test("settlement leaves the per-minute window alone for a reservation larger tha
   const after = [...sql.exec(
     "SELECT full_token_budget, tpm_reserved FROM routes WHERE route_id = 'gemma-ai-studio'"
   )][0];
-  assert.equal(after.tpm_reserved, 5000, "the window holds none of this reservation");
   assert.equal(after.full_token_budget, before.full_token_budget + (job.token_reservation - 9300));
 });
 
@@ -978,6 +978,7 @@ test("near misses over the calibrated ceiling drain only when nothing else is di
             hard_input_ceiling_tolerance: tolerance,
             // Synthetic quota leaves room above this ceiling; production Gemma does not.
             tpm: 16000,
+            burst_tokens: 20000,
             input_token_ratio: 1.4,
           },
         },
@@ -3978,7 +3979,8 @@ test("an empty claim records which limit refused each route on capacity", async 
   const catalog = {
     model_routes_map: { "acme/m": ["g"] },
     routes_by_id: { g: { route_id: "g", provider: "gemini", upstream_model: "m", free: true,
-      rpm: 30, rpd: 1000, tpm: 10000, hard_input_ceiling: 10000, input_token_ratio: 1,
+      rpm: 30, rpd: 1000, tpm: 10000, burst_tokens: 10000, quota_accounting: "rolling",
+      hard_input_ceiling: 10000, input_token_ratio: 1,
       input_context_limit: 100000, output_context_limit: 2000 } },
   };
   const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
@@ -3994,7 +3996,7 @@ test("an empty claim records which limit refused each route on capacity", async 
   assert.equal(plan.claim_result, "empty");
   const stats = await coordinator.stats(now);
   const entry = stats.claim.last_empty_diagnostics.routes.route_capacity.g;
-  assert.deepEqual(entry.gates, { "wait:input_minute_window": 1 });
+  assert.deepEqual(entry.gates, { "wait:input_window": 1 });
   assert.ok(entry.max_wait_ms >= 58000 && entry.max_wait_ms <= 59000);
 });
 
@@ -5400,6 +5402,91 @@ test("COUNTED_ADMISSION on: free_prompt_cap on a counted job writes prompt_cap_t
   const rows = [...sql.exec("SELECT prompt_cap_tokens, prompt_cap_estimate FROM routes WHERE route_id = ?", job.route_id)];
   assert.equal(rows[0].prompt_cap_tokens, 8999);
   assert.equal(rows[0].prompt_cap_estimate || 0, 0, "raw cap must not be written for a counted refusal");
+});
+
+test("COUNTED_ADMISSION on: learned tokenizer offset is applied once and exposed in calibration", async () => {
+  const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "1", MAX_BUNDLE_JOBS: "1" });
+  const now = Date.now();
+  const model = "gemini/gemini-flash-lite";
+  sql.exec(
+    `INSERT INTO estimates (key, margin_tokens, sample_count, recent_observed_summary, updated_at)
+     VALUES (?, 0, 1, ?, ?)`,
+    `tokenizer-offset:${model}`,
+    JSON.stringify({ samples: [[150, now]] }),
+    now
+  );
+  const countedPolicy = JSON.stringify({
+    allowed_models: [model],
+    allow_paid: false,
+    input_tokens_by_model: { [model]: 9000 },
+    input_token_count_source: "tokenizer-v1",
+  });
+  await coordinator.enqueueBatch([
+    makeJob("offset-1", { input_token_estimate: 5000, policy_json: countedPolicy }),
+    makeJob("offset-2", { input_token_estimate: 5000, policy_json: countedPolicy }),
+  ]);
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  assert.equal(plan.jobs.length, 1);
+  const job = plan.jobs[0];
+  assert.equal(job.reserved_input_estimate, 9150, "raw count plus the learned offset once");
+  assert.equal(job.token_reservation, 9150 + 200, "input plus output reserve");
+  const status = await coordinator.calibrationStatus(job.route_id, "tags");
+  assert.equal(status.tokenizer_offset, 150);
+  const packing = await coordinator.packingCeiling(model, "tags");
+  assert.equal(packing.tokenizer_offset, 150);
+  await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [{
+    job_id: job.id,
+    lease_token: job.lease_token,
+    attempt_id: "att-offset-1",
+    planned_at: job.not_before_at,
+    actual_start_at: now,
+    actual_end_at: now + 10,
+    outcome: "success",
+    provider_status_code: 200,
+    observed_input_tokens: 9300,
+    observed_output_tokens: 100,
+    result_key: "results/offset-1.json",
+  }]);
+  assert.equal((await coordinator.calibrationStatus(job.route_id, "tags")).tokenizer_offset,
+    300, "success learns the positive excess over the raw count");
+  const second = await coordinator.claimDispatchWindow(now + 10_000, 25);
+  assert.equal(second.jobs.length, 1);
+  assert.equal(second.jobs[0].reserved_input_estimate, 9300);
+});
+
+test("COUNTED_ADMISSION on: limit-only refusal learns a verified offset lower bound", async () => {
+  const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "1" });
+  const now = Date.now();
+  const model = "gemini/gemini-flash-lite";
+  await coordinator.enqueueBatch([makeJob("offset-limit", {
+    input_token_estimate: 5000,
+    policy_json: JSON.stringify({
+      allowed_models: [model],
+      allow_paid: false,
+      input_tokens_by_model: { [model]: 9000 },
+      input_token_count_source: "tokenizer-v1",
+    }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  const job = plan.jobs[0];
+  await coordinator.completeBatch(plan.bundle_id, plan.execution_token, [{
+    job_id: job.id,
+    lease_token: job.lease_token,
+    attempt_id: "att-offset-limit",
+    planned_at: job.not_before_at,
+    actual_start_at: now,
+    actual_end_at: now + 10,
+    outcome: "terminal_error",
+    failure_class: "route_input_limit",
+    provider_status_code: 413,
+    limit_input_tokens: 9200,
+    retryable: false,
+  }]);
+  const row = [...sql.exec(
+    "SELECT recent_observed_summary FROM estimates WHERE key = ?",
+    `tokenizer-offset:${model}`
+  )][0];
+  assert.deepEqual(JSON.parse(row.recent_observed_summary).samples[0][0], 201);
 });
 
 test("COUNTED_ADMISSION off: counted job still uses the raw prompt cap (review/69 gate-off parity)", async () => {

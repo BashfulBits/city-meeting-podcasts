@@ -29,6 +29,7 @@ import {
   gatewayNetworkFacts, networkProbeAllowed, observeBundleNetwork,
 } from "./network_diagnostics.js";
 import { classifyProviderFailure, GOOGLE_LOCATION_RULE_ID, googleQuotaDiagnostics } from "./classify.js";
+import { parseProviderInputFacts } from "./calibration.js";
 import { runProducerTriggers } from "./producer_trigger.js";
 import {
   DO_ROWS_ACCOUNT_RESERVE as DO_ROWS_ACCOUNT_RESERVE_DEFAULT,
@@ -1388,6 +1389,9 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       route,
       inputTokens: job.input_token_estimate,
     });
+    const facts = parseProviderInputFacts(
+      typeof response.body === "string" ? response.body : JSON.stringify(response.body ?? "")
+    );
     return {
       retry429: true,
       actualStartAt,
@@ -1397,6 +1401,7 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       failureClass: cls.failure_class,
       ruleId: cls.rule_id,
       tokenQuota: cls.token_quota ?? null,
+      ...facts,
     };
   }
 
@@ -1519,6 +1524,9 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
     route,
     inputTokens: job.input_token_estimate,
   });
+  const providerInputFacts = parseProviderInputFacts(
+    typeof response.body === "string" ? response.body : JSON.stringify(response.body ?? "")
+  );
 
   return {
     result: {
@@ -1560,6 +1568,7 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       retry_after_seconds: cls.retry_after_seconds ?? null,
       rule_id: cls.rule_id,
       scope: cls.scope,
+      ...providerInputFacts,
     },
   };
 }
@@ -1689,6 +1698,8 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
         gateway_correlation_id: outcome.correlationId,
         failure_class: outcome.failureClass,
         rule_id: outcome.ruleId,
+        requested_input_tokens: outcome.requested_input_tokens ?? null,
+        limit_input_tokens: outcome.limit_input_tokens ?? null,
       };
     }
     if (jobWithPayload.attempt_ordinal != null) jobWithPayload.attempt_ordinal += 1;

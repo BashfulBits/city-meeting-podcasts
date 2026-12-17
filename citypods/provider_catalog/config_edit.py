@@ -175,6 +175,39 @@ def _set_route_scalar(text, route_id, field, value):
     return text[: node.start_mark.index] + f"{quote}{value}{quote}" + text[node.end_mark.index :]
 
 
+def _ensure_route_burst_tokens(text, route_id, required):
+    """Set or raise one block route's burst_tokens to admit its hard input ceiling."""
+    routes = _node(text, ("routes",))
+    if not isinstance(routes, SequenceNode) or routes.flow_style:
+        raise ValueError("burst_tokens edits require a block route sequence")
+    matches = [
+        n
+        for n in routes.value
+        if isinstance(n, MappingNode)
+        and any(k.value == "route_id" and v.value == route_id for k, v in n.value)
+    ]
+    if len(matches) != 1 or matches[0].flow_style:
+        raise ValueError("burst_tokens route missing or unsupported")
+    parent = matches[0]
+    node = next((v for k, v in parent.value if k.value == "burst_tokens"), None)
+    if node is None:
+        anchor = next(k for k, _ in parent.value if k.value == "route_id")
+        end = text.find("\n", anchor.start_mark.index)
+        if end < 0:
+            raise ValueError("burst_tokens insertion needs a block line")
+        indent = " " * anchor.start_mark.column
+        return text[: end + 1] + indent + f"burst_tokens: {required}\n" + text[end + 1 :]
+    if (
+        not isinstance(node, ScalarNode)
+        or node.tag != "tag:yaml.org,2002:int"
+        or int(node.value) >= required
+    ):
+        if isinstance(node, ScalarNode) and node.tag == "tag:yaml.org,2002:int":
+            return text
+        raise ValueError("burst_tokens requires an integer scalar")
+    return text[: node.start_mark.index] + str(required) + text[node.end_mark.index :]
+
+
 def _remove_routes(text, route_ids):
     """Remove exact block items, retaining comments and text outside those items."""
     if not route_ids:
@@ -362,6 +395,17 @@ def apply_config_edits(texts, plan: EditPlan):
                 text = text[: node.start_mark.index] + str(new) + text[node.end_mark.index :]
             output[SOURCE_PATHS[0]] = text
             matching[0][field] = new
+            if field == "hard_input_ceiling":
+                from citypods.provider_catalog.limits import compiled_tpm
+
+                tpm = compiled_tpm(matching[0], limits)
+                if tpm is not None and new > tpm:
+                    output[SOURCE_PATHS[0]] = _ensure_route_burst_tokens(
+                        output[SOURCE_PATHS[0]], rid, new
+                    )
+                    matching[0]["burst_tokens"] = max(
+                        int(matching[0].get("burst_tokens") or 0), new
+                    )
         for rid in {c[0] for c in plan.context_changes}:
             fields = {c[1] for c in plan.context_changes if c[0] == rid}
             route = next(r for r in limits["routes"] if r["route_id"] == rid)

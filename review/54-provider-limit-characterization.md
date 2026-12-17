@@ -671,8 +671,9 @@ throughput bottleneck from the judge/remedy stack, or a provider announcing new 
 4. **Tier 2 manual-dispatch probe, one route** (e.g. a Groq route). Explicit activation approval and
    the bounds above; report only.
 5. **Weekly rotation and `/apply` for rate fields.** Separate approval after step 4's result.
-6. **Dispatcher consumption of burst/refill and Python/v2 parity** — its own design; not part of
-   this issue's maintenance.
+6. **Dispatcher consumption of burst/refill and Python/v2 parity** — implemented 2026-12-17 as
+   the unified provider-token ledger (`burst_tokens`, `quota_accounting`, tokenizer offset);
+   active probing and further characterization remain separate approvals.
 
 ### 8.16.E Maintainer decisions needed
 
@@ -708,13 +709,13 @@ allowlist, weekly budget, output authority or quota scope.
    context-size rejection parser, a rejection upper bound. The Worker may adjust its effective
    request ceiling from those bounds without rewriting YAML or compiled catalogs.
 
-The current Worker already refills route and shared-provider token budgets at configured TPM and
-can wait for a reservation larger than one TPM interval when the bucket has accumulated enough
-tokens. It separately applies `hard_input_ceiling`, and bounds the shared provider bucket to five
-TPM windows. Therefore a route may top off to a request above TPM only when its effective hard
-ceiling permits that size, the route and provider buckets have enough balance, and existing
-shared-scope and rolling gates pass. This does not establish that every provider permits such a
-burst; `context_limit > tpm` alone must never infer it.
+**Update 2026-12-17:** the Worker now has one provider-token quota ledger configured by route
+`tpm`, reviewed `burst_tokens` (maximum credit after idle, default `tpm`) and `quota_accounting`
+(`rolling` or `refill`; provider identity does not select the mode). It reserves full
+input-plus-output, admits only when the reservation fits available credit, settles provider usage
+and refunds unused or failed reservations. A route may top off above TPM only when its effective
+`hard_input_ceiling` permits the size and reviewed burst credit is available; burst above `tpm`
+requires a tokenizer count and is never inferred from `context_limit > tpm` alone.
 
 **Use observed provider counts and typed outcomes.** For every experiment, retain the exact
 reserved amount and provider-reported input/output/total counts when available. The parser must

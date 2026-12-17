@@ -458,7 +458,7 @@ test("structural backup activation retains paid permission and every primary alt
 test("paused or quota-exhausted primary never triggers structural backup activation", () => {
   const { catalog, policy, job } = structuralFixture();
   job.input_token_estimate = 100;
-  Object.assign(catalog.routes_by_id.p, { rpd: 0, tpm: 1, blocked_until: Date.now() + 100000 });
+  Object.assign(catalog.routes_by_id.p, { rpd: 0, tpm: 10000, blocked_until: Date.now() + 100000 });
   assert.deepEqual(modelsForJob(job, policy, catalog), ["alias"]);
   const pausedAdmission = { ...catalog, model_routes_map: { backup: ["b"] } };
   assert.deepEqual(routesEligibleFor(job, pausedAdmission, catalog), []);

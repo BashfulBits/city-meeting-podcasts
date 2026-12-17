@@ -1233,7 +1233,7 @@ def test_context_caps_need_two_weekly_runs_and_expired_proof_is_not_carried():
     assert not context_cap_changes(history, limits, now=now)
 
 
-def test_older_context_path_does_not_raise_a_quota_guarded_ceiling(monkeypatch):
+def test_older_context_path_offers_ceiling_raise_above_tpm_with_burst(monkeypatch):
     from datetime import UTC, datetime, timedelta
 
     from citypods.provider_catalog import rules as rules_module
@@ -1283,16 +1283,14 @@ def test_older_context_path_does_not_raise_a_quota_guarded_ceiling(monkeypatch):
         "routes": [route],
         "providers": {"gemini": PROVIDER},
     }
-    assert not context_cap_changes(history, config, now=now)
-    del config["token_estimate_buffer"]
     assert context_cap_changes(history, config, now=now)[0][3] == 9500
 
 
-def test_context_editor_blocks_a_raise_above_a_quota_guard():
+def test_context_editor_raises_burst_tokens_when_ceiling_exceeds_tpm():
     from datetime import UTC, datetime
 
     from citypods.provider_catalog.apply import SOURCE_PATHS, ApplyConfig
-    from citypods.provider_catalog.config_edit import load_config
+    from citypods.provider_catalog.config_edit import apply_config_edits, load_config
     from citypods.provider_catalog.limits import context_choice, context_edit_plan
 
     texts = {
@@ -1310,22 +1308,19 @@ def test_context_editor_blocks_a_raise_above_a_quota_guard():
     )
     change = ("r", "hard_input_ceiling", 14400, 20349, "a" * 64)
     plan = context_edit_plan([change], cfg, selected=[context_choice(change)])
-    assert not plan.context_changes
-    assert any("quota guard" in item for item in plan.deferred)
-    # A measured reduction lowers the ceiling but does not erase the quota guard.
-    reduced = {
-        **texts,
-        SOURCE_PATHS[0]: texts[SOURCE_PATHS[0]].replace(
-            "hard_input_ceiling: 14400", "hard_input_ceiling: 13000"
-        ),
-    }
-    reduced_cfg = ApplyConfig(
-        load_config(reduced[SOURCE_PATHS[0]]), {}, reduced, "base", datetime.now(UTC).date()
+    assert plan.context_changes == (change,)
+    assert any("burst_tokens" in item for item in plan.applied)
+    updated = apply_config_edits(texts, plan)
+    assert "burst_tokens: 20349" in updated[SOURCE_PATHS[0]]
+    assert "hard_input_ceiling: 20349" in updated[SOURCE_PATHS[0]]
+    cfg2 = ApplyConfig(
+        load_config(updated[SOURCE_PATHS[0]]), {}, updated, "base", datetime.now(UTC).date()
     )
-    change = ("r", "hard_input_ceiling", 13000, 20349, "a" * 64)
-    plan = context_edit_plan([change], reduced_cfg, selected=[context_choice(change)])
-    assert not plan.context_changes
-    assert any("quota guard" in item for item in plan.deferred)
+    raise_again = ("r", "hard_input_ceiling", 20349, 25000, "b" * 64)
+    plan2 = context_edit_plan([raise_again], cfg2, selected=[context_choice(raise_again)])
+    raised = apply_config_edits(updated, plan2)
+    assert "burst_tokens: 25000" in raised[SOURCE_PATHS[0]]
+    assert "hard_input_ceiling: 25000" in raised[SOURCE_PATHS[0]]
 
 
 def test_explicit_context_editor_changes_only_one_scalar_and_preserves_comments():
