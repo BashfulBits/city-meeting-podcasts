@@ -161,7 +161,8 @@ def _karpo_bridge_post(action: str, body: dict, *, session=None) -> dict:
         allow_redirects=False,
     )
     if not 200 <= response.status_code < 300:
-        raise RuntimeError(f"decision batch bridge returned HTTP {response.status_code}")
+        detail = " ".join(response.text.split())[:240]
+        raise RuntimeError(f"decision batch bridge returned HTTP {response.status_code}: {detail}")
     result = response.json()
     if not isinstance(result, dict):
         raise ValueError("invalid decision batch bridge response")
@@ -1225,7 +1226,7 @@ def main(argv: list[str] | None = None) -> int:
                     if states[model] == "day_changed":
                         states[model] = _karpo_admit(store, model, "live")
                 except Exception as error:
-                    states[model] = f"admission_error:{type(error).__name__}"
+                    states[model] = f"admission_error:{type(error).__name__}:{str(error)[:300]}"
         print(json.dumps({"decision_batches": states}, sort_keys=True))
     elif args.command == "status":
         state = store.get("dispatch/admission.json")
