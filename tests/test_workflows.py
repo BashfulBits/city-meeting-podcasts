@@ -313,6 +313,27 @@ def test_speaker_calibration_review_gate_matches_packaged_titles():
     assert "scripts/publish_review_batch.py" in publish["run"]
     assert '--child-title "R7 speaker review {candidate_id}"' in publish["run"]
     assert "set -euo pipefail" in publish["run"]
+    package_step = next(
+        step
+        for step in package["steps"]
+        if step.get("name") == "Package bounded R7 speaker review issues"
+    )
+    env = package_step["env"]
+    # The routing backend must have its R2 coordination client or it reads a stale B2 manifest
+    # and restores none of the R7 state files (#3133).
+    for name in (
+        "B2_ENDPOINT",
+        "B2_KEY_ID",
+        "B2_APP_KEY",
+        "B2_BUCKET",
+        "B2_PUBLIC_BASE_URL",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "R2_ACCESS_KEY_ID",
+        "R2_SECRET_ACCESS_KEY",
+        "R2_BUCKET",
+        "R2_PUBLIC_BASE_URL",
+    ):
+        assert env.get(name) == f"${{{{ secrets.{name} }}}}"
 
 
 def test_shared_review_resolver_is_event_driven_and_scans_open_managed_children():

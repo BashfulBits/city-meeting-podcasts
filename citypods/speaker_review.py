@@ -491,7 +491,8 @@ def package(args: argparse.Namespace) -> int:
     state_dir = resolve_state_dir(site, Path(args.output_dir))
     storage = make_storage(site, site.get("base_url", ""), Path(args.output_dir))
     state_path, registry_path, evidence_path, relative_paths = _speaker_state_paths(site, state_dir)
-    pull_state(storage, state_dir, only_paths=relative_paths)
+    restored = int(pull_state(storage, state_dir, only_paths=relative_paths) or 0)
+    print(f"speaker-review: restored {restored} private state file(s)", flush=True)
     state = (
         json.loads(state_path.read_text())
         if state_path.exists()
@@ -522,6 +523,11 @@ def package(args: argparse.Namespace) -> int:
     if limit is None:
         limit = int((site.get("speakers") or {}).get("weekly_review_limit", 8))
     selected = _select_batch(candidates, max(0, limit))
+    print(
+        f"speaker-review: {len(candidate_pool)} candidate(s) in private state, "
+        f"{len(reviewed)} already reviewed, {len(selected)} selected",
+        flush=True,
+    )
     for candidate in selected:
         candidate_id = str(candidate["candidate_id"])
         body_file = f"{candidate_id}.md"
@@ -555,9 +561,20 @@ def package(args: argparse.Namespace) -> int:
         pilot_selected(site.get("speakers") or {}, str(row.get("city_slug") or ""), row.get("body"))
         for row in candidate_pool
     )
+    reasons: list[str] = []
+    if not candidate_pool:
+        # An empty pool means the private state was not restored or has no candidates; never
+        # blame the pilot selection for a state-restore failure (#3133).
+        reasons.append(
+            "private evaluation state missing"
+            if not state_path.exists()
+            else "private evaluation state has no review candidates"
+        )
+    elif pilot_configured and not saw_pilot:
+        reasons.append("configured pilot body not processed")
     manifest: dict[str, object] = {"version": 1, "children": children}
-    if pilot_configured and not saw_pilot:
-        manifest["reasons"] = ["configured pilot body not processed"]
+    if reasons:
+        manifest["reasons"] = reasons
     (out_dir / "review-batch.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
