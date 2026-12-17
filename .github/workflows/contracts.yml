@@ -43,7 +43,7 @@ jobs:
       - name: Install
         run: pip install -e ".[dev]" -c constraints/dev.txt
       # The media-fetch contract check truncated-downloads each provider's newest clip via ffmpeg
-      # (catches a CDN that 403s our User-Agent). Use the same self-built, checksum-pinned 7.1.5
+      # (catches a CDN that 403s our User-Agent). Use the same self-built, checksum-pinned 7.1.6
       # binary as the Audio workflow: Ubuntu's distro build failed to remux a valid Granicus
       # Worker response that the production runtime handles. Without ffmpeg this sub-check
       # self-skips, so require this install to succeed.
