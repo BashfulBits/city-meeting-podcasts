@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+Karpo live launches may now carry up to 8 MiB of packets (was 2.5 MiB, about 16 jobs). The pinned
+image's 1,000-question limit now binds first, at about 31 jobs per launch; going beyond that needs
+an image rebuild. December 2026 gets a one-time $10 gross Karpo cap (recurring $8 unchanged) so a
+larger bundle's reservation fits. Already-queued work is unaffected; no pipeline-version bump.
+
 Fix: the decision-batch claim export now retries a failed Backblaze payload read (3 tries) and
 reads each page's payloads in parallel, so one flaky read no longer leaves a whole Karpo claim
 stuck unlaunched. The Worker now logs the real export error and returns it in the 503 message,
