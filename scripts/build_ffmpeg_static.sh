@@ -79,7 +79,7 @@ done <<< "${BUILD_SPEC_OUTPUT}"
   exit 1
 }
 $SUDO apt-get update -qq
-$SUDO apt-get install -y -qq "${BUILD_SPECS[@]}"
+$SUDO apt-get install -y --no-install-recommends "${BUILD_SPECS[@]}"
 
 echo "== Cloning FFmpeg ${GIT_TAG} =="
 git clone --branch "$GIT_TAG" --depth 1 https://github.com/FFmpeg/FFmpeg.git "$WORK_DIR/ffmpeg-src"

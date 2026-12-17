@@ -174,16 +174,17 @@ def test_pins_archive_hosts_via_public_resolver_when_runner_cannot_resolve(env):
 
 def test_disables_broken_microsoft_source(env):
     microsoft = env["sources"] / "microsoft-prod.list"
-    microsoft.write_text(
+    microsoft_source = (
         "deb [arch=amd64] https://packages.microsoft.com/ubuntu/24.04/prod noble main\n"
     )
+    microsoft.write_text(microsoft_source)
     ubuntu = env["sources"] / "ubuntu.sources"
     ubuntu.write_text("URIs: http://archive.ubuntu.com/ubuntu/\n")
     result = _run(env, "poppler-utils")
     assert result.returncode == 0, result.stderr
     assert not microsoft.exists()
     disabled = env["sources"] / "microsoft-prod.list.disabled"
-    assert disabled.exists() and "packages.microsoft.com" in disabled.read_text()
+    assert disabled.exists() and disabled.read_text() == microsoft_source
     assert ubuntu.exists()
     assert "disabling apt source microsoft-prod.list" in result.stderr
     calls = env["log"].read_text().splitlines()
