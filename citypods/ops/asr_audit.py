@@ -9,7 +9,7 @@ the sequential decoder, and swaps in a repaired transcript.
 Invariants:
 
 * **Append-only, content-addressed.** A repair never overwrites an object. It writes a new pair of
-  objects named ``{uid}-asr-{recipe}-fix{digest}.*`` (still recognised as ASR by the pipeline),
+  objects named ``{episode}-asr-{recipe}-fix{digest}.*`` (still recognised as ASR by the pipeline),
   then points the record at them. The original stays until storage reclaim collects it.
 * **No version bump.** ``ASR_PIPELINE_VERSION`` and the spec hash are unchanged, so nothing is
   queued for re-transcription. Only a repaired episode's transcript-derived stages notice the new
@@ -85,8 +85,8 @@ def save_ledger(state_dir: Path, ledger: dict) -> None:
     path.write_text(json.dumps(ledger, sort_keys=True, indent=1) + "\n")
 
 
-def _audited(ledger: dict, sk: str, uid: str, key: str) -> bool:
-    entry = ledger["entries"].get(f"{sk}/{uid}")
+def _audited(ledger: dict, sk: str, episode: str, key: str) -> bool:
+    entry = ledger["entries"].get(f"{sk}/{episode}")
     return (
         isinstance(entry, dict)
         and entry.get("key") == key
@@ -98,16 +98,20 @@ def _audited(ledger: dict, sk: str, uid: str, key: str) -> bool:
 def _candidates(records: dict, uid_filter: str | None) -> list[tuple[str, dict]]:
     """ASR transcripts with a word sidecar, newest first."""
     out = []
-    for uid, rec in records.items():
-        if uid_filter and uid != uid_filter:
+    for episode, rec in records.items():
+        if uid_filter and episode != uid_filter:
             continue
         tr = rec.get("transcript") if isinstance(rec, dict) else None
         if not isinstance(tr, dict) or tr.get("text_source") != "asr":
             continue
         key, words_key = tr.get("key"), tr.get("words_key")
-        if not key or not words_key or not str(key).rsplit("/", 1)[-1].startswith(f"{uid}-asr-"):
+        if (
+            not key
+            or not words_key
+            or not str(key).rsplit("/", 1)[-1].startswith(f"{episode}-asr-")
+        ):
             continue
-        out.append((uid, rec))
+        out.append((episode, rec))
     out.sort(key=lambda item: str(item[1].get("published") or ""), reverse=True)
     return out
 
@@ -155,7 +159,7 @@ def _plan_note(plan: asr_repair.RepairPlan, segs: list[dict]) -> dict:
     }
 
 
-def _remote_transcript_key(storage, sk: str, uid: str) -> str | None:
+def _remote_transcript_key(storage, sk: str, episode: str) -> str | None:
     """The transcript key the canonical record holds right now (not the one pulled at start)."""
     with tempfile.TemporaryDirectory() as tmp:
         dest = Path(tmp) / "episodes.json"
@@ -165,7 +169,7 @@ def _remote_transcript_key(storage, sk: str, uid: str) -> str | None:
             data = json.loads(dest.read_text())
         except (OSError, ValueError):
             return None
-    rec = (data.get("episodes") or {}).get(uid) if isinstance(data, dict) else None
+    rec = (data.get("episodes") or {}).get(episode) if isinstance(data, dict) else None
     tr = rec.get("transcript") if isinstance(rec, dict) else None
     return tr.get("key") if isinstance(tr, dict) else None
 
@@ -174,7 +178,7 @@ def _write_repair(
     storage,
     state_dir: Path,
     sk: str,
-    uid: str,
+    episode: str,
     rec: dict,
     result: asr_repair.RepairResult,
     basis: str,
@@ -205,7 +209,7 @@ def _write_repair(
     # Checked before uploading, so a transcript a worker has already replaced leaves no orphan
     # objects, and again right before the record write, which is the narrowest window we can
     # leave: push_records_merged cannot make the write conditional on the remote key.
-    if _remote_transcript_key(storage, sk, uid) != tr["key"]:
+    if _remote_transcript_key(storage, sk, episode) != tr["key"]:
         raise _Superseded
     with tempfile.TemporaryDirectory() as tmp:
         vtt_path, words_path = Path(tmp) / "t.vtt", Path(tmp) / "t.words.json"
@@ -213,17 +217,17 @@ def _write_repair(
         words_path.write_bytes(words)
         storage.put_file(new_vtt, vtt_path, TRANSCRIPT_MIME["vtt"])
         storage.put_file(new_words, words_path, "application/json")
-    if not still_held() or _remote_transcript_key(storage, sk, uid) != tr["key"]:
+    if not still_held() or _remote_transcript_key(storage, sk, episode) != tr["key"]:
         # The lease lapsed (a very long repair) or a worker replaced this transcript while we
         # uploaded; the new objects are orphans for storage reclaim, and the record is left alone.
         raise _Superseded
     records = load_records(state_dir, sk)
-    ep = record_to_episode(records[uid])
+    ep = record_to_episode(records[episode])
     ep.transcript_key = new_vtt
     ep.transcript_hosted_url = storage.public_url(new_vtt)
     ep.transcript_words_key = new_words
     ep.transcript_words_url = storage.public_url(new_words)
-    records[uid] = episode_to_record(ep)
+    records[episode] = episode_to_record(ep)
     save_records(state_dir, sk, records)
     pushed = push_records_merged(
         storage,
@@ -231,10 +235,10 @@ def _write_repair(
         [sk],
         protected_blocks=protected_blocks_for_lane("transcribe"),
         lane="transcribe",
-        owned_uids={sk: frozenset({uid})},
+        owned_uids={sk: frozenset({episode})},
     )
     if pushed != 1:
-        raise RuntimeError(f"failed to push the repaired record for {sk}/{uid}")
+        raise RuntimeError(f"failed to push the repaired record for {sk}/{episode}")
     return new_vtt, new_words
 
 
@@ -247,7 +251,7 @@ def _no_decode(start: float, end: float) -> list:
 
 
 @contextlib.contextmanager
-def _episode_lease(storage, sk: str, uid: str, pipeline_version: str):
+def _episode_lease(storage, sk: str, episode: str, pipeline_version: str):
     """Hold the episode's work lease while it is repaired; yields a ``still_held()`` check, or
     ``None`` when the lease could not be taken.
 
@@ -263,11 +267,11 @@ def _episode_lease(storage, sk: str, uid: str, pipeline_version: str):
         return
     owner = f"asr-audit-{os.environ.get('GITHUB_RUN_ID') or os.getpid()}"
     try:
-        existing, _ = work_leases.read_lease(storage, sk, uid)
+        existing, _ = work_leases.read_lease(storage, sk, episode)
         lease = work_leases.claim(
             storage,
             sk,
-            uid,
+            episode,
             owner=owner,
             ttl_seconds=LEASE_TTL_SECONDS,
             pipeline_version=existing.pipeline_version if existing else pipeline_version,
@@ -283,7 +287,7 @@ def _episode_lease(storage, sk: str, uid: str, pipeline_version: str):
     def still_held() -> bool:
         """Re-read the lease: ours and unexpired, i.e. no worker can have taken the episode."""
         try:
-            current, _ = work_leases.read_lease(storage, sk, uid)
+            current, _ = work_leases.read_lease(storage, sk, episode)
         except Exception:  # noqa: BLE001 - fail closed
             return False
         return (
@@ -297,9 +301,9 @@ def _episode_lease(storage, sk: str, uid: str, pipeline_version: str):
         yield still_held
     finally:
         try:
-            work_leases.release(storage, sk, uid, owner=owner, state="done")
+            work_leases.release(storage, sk, episode, owner=owner, state="done")
         except Exception as exc:  # noqa: BLE001 - an expired lease is settled by the reaper
-            print(f"asr-audit: could not release the lease for {sk}/{uid}: {exc}", flush=True)
+            print(f"asr-audit: could not release the lease for {sk}/{episode}: {exc}", flush=True)
 
 
 def audit_episode(
@@ -307,7 +311,7 @@ def audit_episode(
     state_dir: Path,
     city,
     sk: str,
-    uid: str,
+    episode: str,
     rec: dict,
     *,
     write: bool,
@@ -345,7 +349,7 @@ def audit_episode(
         return {"outcome": "needs-review", **detail}
     if not write:
         return {"outcome": "would-repair", **detail}
-    with _episode_lease(storage, sk, uid, str(tr.get("pipeline_version") or "")) as still_held:
+    with _episode_lease(storage, sk, episode, str(tr.get("pipeline_version") or "")) as still_held:
         if still_held is None:
             return {"outcome": "superseded", "reason": "a worker holds this episode", **detail}
         if plan.loops:
@@ -370,7 +374,7 @@ def audit_episode(
                 storage,
                 state_dir,
                 sk,
-                uid,
+                episode,
                 rec,
                 result,
                 str(doc.get("basis") or "served"),
@@ -427,13 +431,13 @@ def run_audit(
     for sk in sorted(cities_by_source):
         if source_key and sk != source_key:
             continue
-        for uid, rec in _candidates(load_records(state_dir, sk), episode_uid):
+        for episode, rec in _candidates(load_records(state_dir, sk), episode_uid):
             summary.eligible += 1
-            current[f"{sk}/{uid}"] = rec["transcript"]["key"]
-            if not force and _audited(ledger, sk, uid, rec["transcript"]["key"]):
+            current[f"{sk}/{episode}"] = rec["transcript"]["key"]
+            if not force and _audited(ledger, sk, episode, rec["transcript"]["key"]):
                 summary.skipped_audited += 1
             else:
-                queue.append((str(rec.get("published") or ""), sk, uid, rec))
+                queue.append((str(rec.get("published") or ""), sk, episode, rec))
     if write and not source_key and not episode_uid:
         # An entry for a transcript that was replaced (a refresh, a re-decode) or whose episode is
         # gone no longer vouches for anything; drop it so the ledger tracks the catalog, not its
@@ -449,7 +453,7 @@ def run_audit(
     errored = {k for k, e in ledger["entries"].items() if e.get("outcome") == "error"}
     queue.sort(key=lambda item: item[0], reverse=True)
     queue.sort(key=lambda item: f"{item[1]}/{item[2]}" in errored)
-    for _, sk, uid, rec in queue[:max_episodes]:
+    for _, sk, episode, rec in queue[:max_episodes]:
         city = cities_by_source[sk]
         key = rec["transcript"]["key"]
         summary.scanned += 1
@@ -459,7 +463,7 @@ def run_audit(
                 state_dir,
                 city,
                 sk,
-                uid,
+                episode,
                 rec,
                 write=write,
                 redecode_factory=redecode_factory,
@@ -470,8 +474,8 @@ def run_audit(
         name = outcome["outcome"]
         setattr(summary, _OUTCOME_FIELD[name], getattr(summary, _OUTCOME_FIELD[name]) + 1)
         if name != "clean":
-            summary.episodes.append({"source_key": sk, "uid": uid, **outcome})
-            log(f"asr-audit: {sk}/{uid} {name}")
+            summary.episodes.append({"source_key": sk, "uid": episode, **outcome})
+            log(f"asr-audit: {sk}/{episode} {name}")
         if write and name not in ("would-repair", "superseded"):
             entry = {
                 "key": outcome.get("new_key", key),
@@ -488,7 +492,7 @@ def run_audit(
                 entry["detail"] = {
                     k: outcome[k] for k in ("loops", "fragments", "reason") if k in outcome
                 }
-            ledger["entries"][f"{sk}/{uid}"] = entry
+            ledger["entries"][f"{sk}/{episode}"] = entry
             if name != "error":  # an error is retried, so it does not count as audited
                 summary.recorded += 1
             save_ledger(state_dir, ledger)
