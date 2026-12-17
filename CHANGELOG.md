@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- Design note [review/70](review/70-episode-notes-and-meeting-page.md) and a throwaway prototype
+  (`scripts/prototype_episode_notes.py`) for sectioned episode notes built from stored moments
+  data (GH#3272). It sets the sequence: design the meeting page with every stored data layer
+  first, find the extraction gaps it exposes, then build the notes. No pipeline, config or
+  production behavior changes.
+
 - **Extract DOCX and PPTX agenda packages served as HTML (GH#2989).** Fort Worth's Bid
   Opening `AgendaViewer.php` URLs return PowerPoint OOXML packages with `text/html`, which
   were decoded as ZIP noise and rejected as `placeholder-or-low-quality-html`.
