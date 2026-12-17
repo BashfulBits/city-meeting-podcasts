@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **H15 blind review: normalize transcript case.** The H15 evaluation now lower-cases both
+  candidate transcripts before display and stored metrics. Provider transcripts are often ALL
+  CAPS while our ASR output has mixed case, which let reviewers tell them apart and broke the
+  blind A/B test. WER and the L2 CTC aligner already compare lower-cased text, so scores are
+  unchanged. Existing reviewed samples are not re-rendered; future evaluation runs show the
+  normalized text in the review page, stored metrics, gold text and correction draft.
+
 - **R7 speaker calibration review publishes again (#3133).** The weekly review job now carries
   `CLOUDFLARE_ACCOUNT_ID`, so routing storage reads the authoritative R2 state manifest instead of
   a stale primary manifest. An exact-path state restore also checks durable storage directly when
