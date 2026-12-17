@@ -1,0 +1,29 @@
+# Pinned Ubuntu 24.04 (noble), amd64 apt package versions for FFmpeg builds, the Audio runner
+# image, and OCR tools. Format: one `package=version` per line.
+#
+# Renovate tracks every line via the `deb` datasource (custom regex manager in
+# .github/renovate.json5) against the noble, noble-updates, and noble-security indexes, so pins
+# move forward through reviewed output-affecting PRs instead of drifting silently. Scripts and
+# the Dockerfile refuse to install an apt package that is not pinned here.
+#
+# ---- FFmpeg build toolchain and codec/TLS development headers (scripts/build_ffmpeg_static.sh)
+build-essential=12.10ubuntu1
+yasm=1.3.0-4
+nasm=2.16.01-1build1
+pkg-config=1.8.1-2build1
+git=1:2.43.0-1ubuntu7.5
+git-man=1:2.43.0-1ubuntu7.5
+zlib1g-dev=1:1.3.dfsg-3.1ubuntu2.3
+libgnutls28-dev=3.8.3-1.1ubuntu3.6
+libopus-dev=1.4-1build1
+libvpx-dev=1.14.0-1ubuntu2.3
+libdav1d-dev=1.4.1-1build1
+libmp3lame-dev=3.100-6build1
+patchelf=0.18.0-1.1build1
+# ---- Audio runner image + OCR host tools
+python3.12=3.12.3-1ubuntu0.19
+python3-pip=24.0+dfsg-1ubuntu1.3
+python-is-python3=3.11.4-1
+ca-certificates=20261130ubuntu0.24.04.1
+poppler-utils=24.02.0-1ubuntu9.11
+tesseract-ocr=5.3.4-1build5

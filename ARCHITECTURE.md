@@ -131,20 +131,30 @@ closing inference, including after scan exhaustion. External workers retain owne
 and the `max_claims + 50` default probe allowance.
 
 The Audio lane runs its CLI inside the version-pinned
-`ghcr.io/bashfulbits/citypods-audio-runner:py312-ffmpeg71-v1` image. That image is built weekly and on
+`ghcr.io/bashfulbits/citypods-audio-runner:py312-ffmpeg71-v2` image. That image is built weekly and on
 runtime-definition changes from a digest-pinned Python base plus a checksum-pinned static
 ffmpeg/ffprobe bundle. The image is pulled at step time rather than configured as a job-level
 container: if GHCR is unavailable, the job can continue on the host with the same verified static
 bundle restored through `actions/cache`; no `apt-get` or Ubuntu mirror is on the Audio critical path.
 Jobs that install the vendored FFmpeg bundle on the host, and the source-build job, explicitly
-use `ubuntu-24.04`. Its dynamically linked codec/TLS libraries require the noble ABI, including
-`libvpx9` and `libdav1d7`, matching the audio-runner container. The moving `ubuntu-latest` label
-can select Ubuntu 26.04, where those runtime package names are unavailable. Runner upgrades for
-these jobs must be coordinated with the FFmpeg bundle and container rather than applied implicitly.
+use `ubuntu-24.04`. The archive bundles its runtime shared-library closure under `lib/` with an
+`$ORIGIN`-relative RPATH, but glibc stays host-provided, so the bundle still targets the noble
+ABI and matches the audio-runner container. The moving `ubuntu-latest` label can select Ubuntu
+26.04, whose glibc may not match the build host. Runner upgrades for these jobs must be
+coordinated with the FFmpeg bundle and container rather than applied implicitly.
 
 The ASR lane reuses that checksum-pinned static ffmpeg/ffprobe cache directly on the host, while its
 multi-gigabyte Whisper weights remain outside the runtime image in the existing Actions-cache →
-Hugging Face/B2 fallback cascade. This avoids large repeated container pulls and keeps model selection
+Hugging Face/B2 fallback cascade. The bundle includes its third-party runtime libraries and
+notices, so installing it needs no apt FFmpeg packages. Its single pin lives in
+`constraints/ffmpeg.env` (`scripts/ci/ffmpeg_pin.sh`); Renovate tracks the FFmpeg version and the
+Ubuntu noble apt pins in `constraints/ubuntu-noble-apt.txt`, and `build-ffmpeg.yml` builds and
+vendors the archive in GitHub (review/22). OCR packages (`poppler-utils`, `tesseract-ocr`) remain
+host subprocesses, so CI, remedy, and Audio fallback workflows install them through the hardened
+`scripts/ci/install_ffmpeg_libs.sh`: it resolves pinned versions from the manifest, skips work when
+already present, disables unrelated broken apt sources (`packages.microsoft.com` returned HTTP 403
+on 2026-12-16), falls back from an unresolvable Azure mirror, pins archive hosts through a public
+resolver when needed, and bounds apt with retries and timeouts. This keeps model selection
 independent from native-tool provisioning. Local faster-whisper/stable-ts inference runs in one
 persistent spawned worker process, not an unkillable daemon thread in the orchestrator. The worker
 retains its model cache across episodes but can be terminated and restarted on an item timeout;

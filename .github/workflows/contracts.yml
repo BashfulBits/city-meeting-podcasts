@@ -29,11 +29,9 @@ jobs:
   contracts:
     # Match the pinned FFmpeg bundle's Ubuntu noble codec/TLS ABI.
     runs-on: ubuntu-24.04
-    env:
-      # Match the checksum-pinned FFmpeg runtime used by Audio.  The media-fetch contract must
-      # exercise the same remux path as production rather than Ubuntu's independently-versioned
-      # distro package.
-      FFMPEG_SHA256: 30d8f18138393081d7fdf95f7006fa132e7b063fd87c0e955652c64a4bc0d52d
+    # Match the checksum-pinned FFmpeg runtime used by Audio. The media-fetch contract must
+    # exercise the same remux path as production rather than Ubuntu's independently-versioned
+    # distro package.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -51,12 +49,12 @@ jobs:
       # self-skips, so require this install to succeed.
       - name: Install pinned static ffmpeg
         timeout-minutes: 10
-        # Built by scripts/build_ffmpeg_static.sh and vendored in our B2 bucket. Keep this URL
-        # secret-derived to match the other workflows that pin it (review/22).
+        # Built by scripts/build_ffmpeg_static.sh and vendored in our B2 bucket; the single pin
+        # lives in constraints/ffmpeg.env (review/22).
         env:
-          FFMPEG_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}/deps/ffmpeg/7.1.5/ffmpeg-7.1.5-linux64-static.tar.xz
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
         run: |
-          bash scripts/ci/install_ffmpeg_libs.sh
+          . scripts/ci/ffmpeg_pin.sh
           timeout 300 python scripts/install_static_ffmpeg.py \
             --url "${FFMPEG_URL}" \
             --sha256 "${FFMPEG_SHA256}" \

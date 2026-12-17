@@ -132,7 +132,6 @@ jobs:
         shard: ${{ fromJSON(needs.plan.outputs.matrix).shard }}
     env:
       AUDIO_RUNNER_IMAGE: ghcr.io/bashfulbits/citypods-audio-runner:py312-ffmpeg71-v2
-      FFMPEG_SHA256: 30d8f18138393081d7fdf95f7006fa132e7b063fd87c0e955652c64a4bc0d52d
       FFMPEG_FALLBACK_DIR: /home/runner/.cache/citypods/ffmpeg-static-v1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -159,22 +158,23 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.FFMPEG_FALLBACK_DIR }}
-          key: ffmpeg-static-linux64-7.1.5-v2
+          key: ffmpeg-static-linux64-${{ hashFiles('constraints/ffmpeg.env') }}
 
       - name: Select audio runtime
         timeout-minutes: 20
         id: runtime
         # Self-built (scripts/build_ffmpeg_static.sh), vendored to our own B2 bucket -- not an
-        # upstream/mirror host. FFMPEG_URL built from the B2 secret rather than hardcoded so it's
-        # not duplicated across the 7 workflows that pin ffmpeg (review/22).
+        # upstream/mirror host. The single pin lives in constraints/ffmpeg.env (review/22).
         env:
           GHCR_TOKEN: ${{ github.token }}
-          FFMPEG_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}/deps/ffmpeg/7.1.5/ffmpeg-7.1.5-linux64-static.tar.xz
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
         run: |
+          . scripts/ci/ffmpeg_pin.sh
           timeout 30 docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin <<<"${GHCR_TOKEN}" || true
           if timeout 300 docker pull "${AUDIO_RUNNER_IMAGE}" \
-            && docker run --rm --entrypoint sh "${AUDIO_RUNNER_IMAGE}" -c \
-              'ffmpeg -version >/dev/null && ffmpeg -hide_banner -encoders | grep -q libmp3lame && ffprobe -version >/dev/null && pdftocairo -v >/dev/null && tesseract --version >/dev/null && python -c "import boto3, citypods"'; then
+            && docker run --rm -e "EXPECTED_FFMPEG_SHA256=${FFMPEG_SHA256}" \
+              --entrypoint sh "${AUDIO_RUNNER_IMAGE}" -c \
+              'ffmpeg -version >/dev/null && ffmpeg -hide_banner -encoders | grep -q libmp3lame && ffprobe -version >/dev/null && [ "$(cat /opt/citypods-ffmpeg/.sha256)" = "$EXPECTED_FFMPEG_SHA256" ] && pdftocairo -v >/dev/null && tesseract --version >/dev/null && python -c "import boto3, citypods"'; then
             echo "mode=container" >> "$GITHUB_OUTPUT"
             echo "Using prebuilt audio runtime ${AUDIO_RUNNER_IMAGE}"
           else

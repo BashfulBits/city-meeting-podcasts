@@ -24,16 +24,17 @@
 # citypods' own encode usage (media.py) is exactly `-c:a aac` and `-c:a flac` -- both native to
 # FFmpeg, no external library at all. Adding a new *encode* codec to citypods means adding a line
 # to ENABLED_EXTERNAL_LIBS below, which is a normal, reviewable diff in this file -- that's the
-# "register the dependency" contract for this build.
+# "register the dependency" contract for this build:
+#   * the matching `-dev` apt package goes into constraints/ubuntu-noble-apt.txt (pinned and
+#     Renovate-tracked);
+#   * the runtime shared-library closure is derived automatically from ldd below, so adding an
+#     external library never needs a separate hand-maintained runtime package list.
 #
-# NOT fully static: FFmpeg's own libraries (libavcodec etc.) are statically linked into
-# ffmpeg/ffprobe (--enable-static --disable-shared), but the external libraries above link
-# dynamically. A first attempt at fully static linking (--pkg-config-flags="--static") failed
-# configure on gnutls specifically -- `pkg-config --exists gnutls` succeeds, but
-# `pkg-config --static --exists gnutls` doesn't, because gnutls's static dependency chain
-# (nettle/hogweed/gmp/p11-kit/tasn1/idn2/unistring) isn't fully resolvable via Ubuntu's apt
-# packages. Wherever this binary is installed needs the matching runtime packages present:
-#   apt-get install libgnutls30 libopus0 libvpx9 libdav1d7 libmp3lame0
+# Runtime libraries are bundled in the archive under lib/ with an $ORIGIN-relative RPATH
+# (`$ORIGIN/../lib` on bin/ffmpeg and bin/ffprobe, `$ORIGIN` on each bundled library), so consumers
+# need no apt FFmpeg runtime packages at all. glibc/loader libraries stay host-provided (the
+# noble ABI contract in review/22). Third-party copyright notices for bundled libraries are
+# included under licenses/.
 #
 # Usage:
 #   scripts/build_ffmpeg_static.sh <version e.g. 7.1.5> <output tar.xz path>
@@ -46,21 +47,39 @@ VERSION="${1:?usage: build_ffmpeg_static.sh <version> <output-path>}"
 OUTPUT_PATH="${2:?usage: build_ffmpeg_static.sh <version> <output-path>}"
 GIT_TAG="n${VERSION}"
 
-# The dependency declaration referenced above: edit this list (and re-run) to change what's built
-# in. Every entry here must be permissively licensed (not GPL) -- see the header comment.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+APT_PIN_HELPER="${REPO_ROOT}/scripts/ci/apt_pinned.sh"
+
+# The dependency declaration referenced above: edit this list (and add the matching pinned apt
+# packages) to change what's built in. Every entry here must be permissively licensed (not GPL).
 ENABLED_EXTERNAL_LIBS=(libopus libvpx libdav1d libmp3lame)
+BUILD_PACKAGES=(
+  build-essential yasm nasm pkg-config git git-man zlib1g-dev libgnutls28-dev
+  libopus-dev libvpx-dev libdav1d-dev libmp3lame-dev patchelf
+)
+
+# glibc and the dynamic loader stay host-provided; everything else resolved by ldd is bundled.
+SYSTEM_LIB_RE='^(linux-vdso\.so\.[0-9]+|ld-linux-x86-64\.so\.[0-9]+|libc\.so\.[0-9]+|libm\.so\.[0-9]+|libpthread\.so\.[0-9]+|libdl\.so\.[0-9]+|librt\.so\.[0-9]+|libresolv\.so\.[0-9]+|libutil\.so\.[0-9]+|libanl\.so\.[0-9]+)$'
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
-echo "== Installing build dependencies =="
+echo "== Installing build dependencies (pinned) =="
 export DEBIAN_FRONTEND=noninteractive
 SUDO=""
 [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+BUILD_SPEC_OUTPUT="$(bash "${APT_PIN_HELPER}" "${BUILD_PACKAGES[@]}")"
+BUILD_SPECS=()
+while IFS= read -r spec; do
+  [[ -n "${spec}" ]] && BUILD_SPECS+=("$spec")
+done <<< "${BUILD_SPEC_OUTPUT}"
+[[ ${#BUILD_SPECS[@]} -eq ${#BUILD_PACKAGES[@]} ]] || {
+  echo "::error::apt pin resolution returned an unexpected package count" >&2
+  exit 1
+}
 $SUDO apt-get update -qq
-$SUDO apt-get install -y -qq \
-  build-essential yasm nasm pkg-config git zlib1g-dev libgnutls28-dev \
-  libopus-dev libvpx-dev libdav1d-dev libmp3lame-dev
+$SUDO apt-get install -y --allow-downgrades --no-install-recommends "${BUILD_SPECS[@]}"
 
 echo "== Cloning FFmpeg ${GIT_TAG} =="
 git clone --branch "$GIT_TAG" --depth 1 https://github.com/FFmpeg/FFmpeg.git "$WORK_DIR/ffmpeg-src"
@@ -100,16 +119,75 @@ echo "== Configuring (LGPL only -- no --enable-gpl) =="
 echo "== Building (this is the slow part) =="
 make -j"$(nproc)"
 
-echo "== Packaging =="
-PACKAGE_DIR="$WORK_DIR/ffmpeg-${VERSION}-linux64-static"
-mkdir -p "$PACKAGE_DIR"
-cp ffmpeg "$PACKAGE_DIR/ffmpeg"
-cp ffprobe "$PACKAGE_DIR/ffprobe"
+echo "== Bundling runtime shared libraries =="
+PACKAGE_NAME="ffmpeg-${VERSION}-linux64-static"
+PACKAGE_DIR="$WORK_DIR/${PACKAGE_NAME}"
+mkdir -p "$PACKAGE_DIR/bin" "$PACKAGE_DIR/lib" "$PACKAGE_DIR/licenses"
+cp ffmpeg "$PACKAGE_DIR/bin/ffmpeg"
+cp ffprobe "$PACKAGE_DIR/bin/ffprobe"
 # install_static_ffmpeg.py matches this by basename ("LICENSE.txt"), not path.
 cp COPYING.LGPLv2.1 "$PACKAGE_DIR/LICENSE.txt"
-"$PACKAGE_DIR/ffmpeg" -version
-"$PACKAGE_DIR/ffprobe" -version
 
+for binary in ffmpeg ffprobe; do
+  while IFS= read -r resolved; do
+    [[ -n "${resolved}" ]] || continue
+    base="$(basename "${resolved}")"
+    if [[ "${base}" =~ ${SYSTEM_LIB_RE} ]]; then
+      continue
+    fi
+    if [[ ! -f "${PACKAGE_DIR}/lib/${base}" ]]; then
+      cp -L "${resolved}" "${PACKAGE_DIR}/lib/${base}"
+      chmod 0644 "${PACKAGE_DIR}/lib/${base}"
+    fi
+    owner="$(dpkg-query -S "$(readlink -f "${resolved}")" 2>/dev/null | head -1 | cut -d: -f1 || true)"
+    if [[ -n "${owner}" && -f "/usr/share/doc/${owner}/copyright" ]]; then
+      license_target="${PACKAGE_DIR}/licenses/${owner}.txt"
+      if [[ ! -f "${license_target}" ]]; then
+        cp "/usr/share/doc/${owner}/copyright" "${license_target}"
+      fi
+    fi
+  done < <(ldd "${binary}" | awk '$2 == "=>" && $3 ~ /^\// {print $3}' | sort -u)
+done
+
+echo '== Patching $ORIGIN-relative RPATHs =='
+patchelf --force-rpath --set-rpath '$ORIGIN/../lib' \
+  "${PACKAGE_DIR}/bin/ffmpeg" "${PACKAGE_DIR}/bin/ffprobe"
+for lib in "${PACKAGE_DIR}"/lib/*.so*; do
+  [[ -e "${lib}" ]] || continue
+  patchelf --force-rpath --set-rpath '$ORIGIN' "${lib}"
+done
+
+echo "== Verifying bundled runtime closure =="
+PACKAGE_REAL="$(cd "${PACKAGE_DIR}" && pwd)"
+for binary in "${PACKAGE_DIR}/bin/ffmpeg" "${PACKAGE_DIR}/bin/ffprobe"; do
+  if ldd "${binary}" | grep -q 'not found'; then
+    echo "::error::${binary##*/} has unresolved shared libraries" >&2
+    ldd "${binary}" >&2
+    exit 1
+  fi
+  while IFS= read -r resolved; do
+    [[ -n "${resolved}" ]] || continue
+    base="$(basename "${resolved}")"
+    if [[ "${base}" =~ ${SYSTEM_LIB_RE} ]]; then
+      continue
+    fi
+    resolved_real="$(readlink -f "${resolved}")"
+    case "${resolved_real}" in
+      "${PACKAGE_REAL}/lib/"*) ;;
+      *)
+        echo "::error::${binary##*/} loads ${base} outside bundled lib/: ${resolved}" >&2
+        exit 1
+        ;;
+    esac
+  done < <(ldd "${binary}" | awk '$2 == "=>" && $3 ~ /^\// {print $3}')
+done
+
+echo "== Smoke-testing packaged binaries =="
+env -u LD_LIBRARY_PATH "${PACKAGE_DIR}/bin/ffmpeg" -version
+env -u LD_LIBRARY_PATH "${PACKAGE_DIR}/bin/ffmpeg" -hide_banner -encoders | grep -q libmp3lame
+env -u LD_LIBRARY_PATH "${PACKAGE_DIR}/bin/ffprobe" -version
+
+echo "== Packaging =="
 mkdir -p "$(dirname "$OUTPUT_PATH")"
-tar -C "$WORK_DIR" -cJf "$OUTPUT_PATH" "$(basename "$PACKAGE_DIR")"
+tar -C "$WORK_DIR" -cJf "$OUTPUT_PATH" "${PACKAGE_NAME}"
 echo "== Wrote $OUTPUT_PATH =="

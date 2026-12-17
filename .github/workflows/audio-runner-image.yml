@@ -11,6 +11,10 @@ on:
       - ".github/audio-runner/**"
       - ".github/workflows/audio-runner-image.yml"
       - "scripts/install_static_ffmpeg.py"
+      - "scripts/ci/apt_pinned.sh"
+      - "scripts/ci/ffmpeg_pin.sh"
+      - "constraints/ffmpeg.env"
+      - "constraints/ubuntu-noble-apt.txt"
       - "pyproject.toml"
 
 concurrency:
@@ -23,7 +27,6 @@ permissions:
 
 env:
   IMAGE: ghcr.io/bashfulbits/citypods-audio-runner:py312-ffmpeg71-v2
-  FFMPEG_SHA256: 30d8f18138393081d7fdf95f7006fa132e7b063fd87c0e955652c64a4bc0d52d
 
 jobs:
   build:
@@ -33,6 +36,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - name: Resolve pinned FFmpeg bundle
+        id: ffmpeg
+        env:
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+        run: |
+          . scripts/ci/ffmpeg_pin.sh
+          echo "url=${FFMPEG_URL}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${FFMPEG_SHA256}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
@@ -55,8 +67,8 @@ jobs:
           load: ${{ github.ref != 'refs/heads/main' }}
           tags: ${{ env.IMAGE }}
           build-args: |
-            FFMPEG_URL=${{ secrets.B2_PUBLIC_BASE_URL }}/deps/ffmpeg/7.1.5/ffmpeg-7.1.5-linux64-static.tar.xz
-            FFMPEG_SHA256=${{ env.FFMPEG_SHA256 }}
+            FFMPEG_URL=${{ steps.ffmpeg.outputs.url }}
+            FFMPEG_SHA256=${{ steps.ffmpeg.outputs.sha256 }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           labels: |
