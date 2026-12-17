@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **GCP Batch GPU passthrough.** The `gcp-batch` container now gets the NVIDIA devices and driver
+  libraries, so the worker sees the L4. The first pilot found no CUDA device and stopped.
+
 - **CI: FFmpeg runtime libraries now ship inside the pinned B2 archive.** The self-built archive
   bundles its shared-library closure under `lib/` with `$ORIGIN` RPATH plus license notices, so
   host jobs no longer apt-install FFmpeg runtime libraries, and new codec dependencies are carried
