@@ -2628,7 +2628,8 @@ Worker idempotency key. Deploy both the producer and dispatcher before applying 
 Reference-only provider chapter candidates are generated offline by
 `citypods/reference_chapters.py` using agenda outline markers. A separately persisted mapping keyed
 by provider chapter identity can be projected by `episode_public_chapters` only with its explicit
-`reference_chapter_overlays_enabled` site setting; it defaults off. Provider chapter data remains
+`reference_chapter_overlays_enabled` site setting; it defaults off and is enabled in production
+since 2026-12-17 (GH#2859). Provider chapter data remains
 canonical. When enabled, newly extracted accepted agenda text builds candidates in the audio lane;
 reused artifacts are not reprocessed. Candidate uniqueness is not
 precision; independent review is required before activation. No pipeline backfill is triggered.
@@ -2656,11 +2657,12 @@ grounding rule measured in shadow (§14.20, GH#2966) was not adopted and its mon
 request (`build_bundle_job`, at most 30 chapters and 40,000 prompt characters, a meeting once per
 bundle); chapter ids are namespaced `uid|chapter_id`, each member's entry carries the shared recipe
 with `bundle: true`, and a stored bundle answer is applied without a rebuild. Serving is behind the
-same `reference_chapter_overlays_enabled` flag, and a validated standard title takes precedence
-over the reference overlay. The M4A embeds provider titles only.
+same `reference_chapter_overlays_enabled` flag (enabled 2026-12-17), and a validated standard title
+takes precedence over the reference overlay. The M4A embeds provider titles only.
 
 The one chapter renderer (review/62 §13.3–13.5, `citypods/embedded_chapters.py`) runs in the audio
-lane after `materialize_audio`, behind `embedded_chapter_overlays_enabled` (default off). Its
+lane after `materialize_audio`, behind `embedded_chapter_overlays_enabled` (on since 2026-12-06;
+serving on since 2026-12-17). Its
 **encode gate** passes an episode with provider chapters only when the `chapter-titles` state is
 current (agenda artifact, `chapters_hash`, prompt and pipeline version) and completed. Each
 chapter uses its LLM short title (at most 45 characters); a chapter every model failed or declined
@@ -2687,5 +2689,5 @@ nest outside it; `APIC` where art exists (`citypods/id3_chapters.py`, ID3v2.3). 
 the current MP3 keeps serving, and once they finish again over the same audio it gets one tag
 rewrite. Serving (MP3 enclosure as `audio/mpeg`, the sidecar rendered from the stored plan with
 titled chapters only, and the agenda TOC appended to `<description>` and `content:encoded`) also
-needs `reference_chapter_overlays_enabled`. Hosted enclosures advertise `audio_bytes` as their
-`length`.
+needs `reference_chapter_overlays_enabled` (on since 2026-12-17). Hosted enclosures advertise
+`audio_bytes` as their `length`.
