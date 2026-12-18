@@ -150,7 +150,11 @@ SUMMARY_TASK = register(
         candidate_attrs=("moment_summary_candidates",),
         claims=(
             ("supported", "Everything this summary states is supported by the transcript."),
-            ("neutral", "The summary states what happened without opinion or attributed motive."),
+            (
+                "neutral",
+                "The summary editorializes (adds opinion, praises or criticizes, or attributes "
+                "an unstated motive).",
+            ),
         ),
     )
 )

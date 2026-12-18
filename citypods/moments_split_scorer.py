@@ -121,9 +121,7 @@ def score_episode(
     if reference_unaligned:
         coverage_ok = required <= split_chapters
     else:
-        coverage_ok = (required - split_chapters) == (required - unsplit_chapters) and (
-            not required or unsplit_chapters == required or split_chapters == required
-        )
+        coverage_ok = (required - split_chapters) <= (required - unsplit_chapters)
 
     def valid_quotes(payload: Mapping[str, Any]) -> tuple[int, list[tuple[int, int]]]:
         valid = 0

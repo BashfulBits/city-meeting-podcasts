@@ -435,21 +435,27 @@ def _segment_chunk_windows(
     total = cumulative[-1]
     parts = max(2, math.ceil(total / capacity))
     while parts <= _MAX_PARTS:
-        cuts: list[int] = []
-        for k in range(1, parts):
-            target = total * k / parts
-            ideal = min(range(1, len(costs)), key=lambda i, t=target: abs(cumulative[i] - t))
-            cuts.append(_snap_segment_cut(spans, ideal, snap_s))
-        if len(set(cuts)) == len(cuts) and cuts == sorted(cuts):
-            edges = [0, *cuts, len(costs)]
-            if all(sum(costs[a:b]) <= capacity for a, b in zip(edges, edges[1:], strict=False)):
-                owned: list[tuple[int, int, int, int]] = []
-                for a, b in zip(edges, edges[1:], strict=False):
-                    overlapping = [idx for idx, (bf, bl) in enumerate(bounds) if bf < b and bl > a]
-                    cf = overlapping[0] if overlapping else 0
-                    cl = (overlapping[-1] + 1) if overlapping else len(chapters)
-                    owned.append((cf, cl, a, b))
-                return _finalize(owned, spans, overlap_s)
+        ideal_cuts = [
+            min(
+                range(1, len(costs)),
+                key=lambda i, t=total * k / parts: abs(cumulative[i] - t),
+            )
+            for k in range(1, parts)
+        ]
+        snapped_cuts = [_snap_segment_cut(spans, ideal, snap_s) for ideal in ideal_cuts]
+        for cuts in (snapped_cuts, ideal_cuts):
+            if len(set(cuts)) == len(cuts) and cuts == sorted(cuts):
+                edges = [0, *cuts, len(costs)]
+                if all(sum(costs[a:b]) <= capacity for a, b in zip(edges, edges[1:], strict=False)):
+                    owned: list[tuple[int, int, int, int]] = []
+                    for a, b in zip(edges, edges[1:], strict=False):
+                        overlapping = [
+                            idx for idx, (bf, bl) in enumerate(bounds) if bf < b and bl > a
+                        ]
+                        cf = overlapping[0] if overlapping else 0
+                        cl = (overlapping[-1] + 1) if overlapping else len(chapters)
+                        owned.append((cf, cl, a, b))
+                    return _finalize(owned, spans, overlap_s)
         parts += 1
     raise ValueError("no part count fits the part budget")
 
