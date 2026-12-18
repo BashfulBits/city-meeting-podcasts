@@ -2826,6 +2826,8 @@
       "free": true,
       "response_timeout_seconds": 720,
       "output_context_limit": 7052,
+      "quota_accounting": "refill",
+      "burst_tokens": null,
       "structured_output_method_source": "route",
       "structured_output_response_format": "json_schema",
       "structured_output_include_schema_in_prompt": false,
