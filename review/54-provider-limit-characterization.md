@@ -148,7 +148,8 @@ run.
 ### 8.14.D Offers, `/apply` and the producer-review issue
 
 - **Offers.** Raises and confirmed reductions use the existing context choice syntax and path:
-  `"<rid>: set (hard_input_ceiling|output_context_limit) from <old> to <new> (context <digest>)"`.
+  `` "`<rid>`: set `(hard_input_ceiling|output_context_limit)` from <old> to <new <!-- context <digest> -->" ``
+  (the earlier visible `(context <digest>)` wording is still parsed and migrated).
   The digest covers the identity, the contributing session IDs and observations, the clipping
   inputs and the value. A new `remeasure_cap_changes(discovery_history, config, now=...)` in
   `limits.py` returns the same tuple shape as `context_cap_changes`. `reconcile` and
