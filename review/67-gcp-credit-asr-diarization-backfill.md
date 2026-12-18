@@ -1181,6 +1181,20 @@ gates the next; stop new claims on 2027-01-02.
 
 Rollback is §7.4. A preempted task retries; its unfinished claims free when their 12 h lease ends.
 
+**Storage safeguards (2026-12-18, from the pilot).** The first pilot attempts showed that a worker
+which cannot save its output marks every episode it transcribes terminally failed (a read-only B2
+key made 20 episodes fail with an SSL-looking error; a stray newline in a secret made a run do
+nothing). Three guards now sit in `external_worker`, shared by Modal, Beam and Cloud Batch:
+
+* `run_worker` writes and reads back `worker-preflight/<backend>.txt` before it claims anything,
+  and stops with a clear error if it cannot (the task fails in seconds instead of transcribing).
+* A storage failure (botocore error, or a 403/408/429/5xx) while processing an episode returns it
+  to the queue (`ClaimDeferred("storage-infrastructure")`) instead of settling it `failed`.
+* After 3 such failures in a row the run stops claiming (`aborted` in the summary) and the Cloud
+  Batch task exits 2, so the failure is visible and the campaign does not grind through the queue.
+
+A 404 or an ordinary decode error still fails the episode: those are about the episode.
+
 ### 7.6 Existing transcripts: backlog first, then refresh (decided 2026-12-09)
 
 Maintainer decision: transcribe everything that has no transcript first, including new episodes as

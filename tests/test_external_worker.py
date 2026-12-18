@@ -2338,3 +2338,188 @@ def test_campaign_spend_survives_a_month_rollover_and_reload():
     reloaded = Budget.from_dict(budget.to_dict())
 
     assert reloaded.current_ledger("gcp-batch", cycle="campaign:x").used_units == 12.0
+
+
+# --- storage failures: defer, stop after a run of them, and prove writes work first ---------------
+
+
+def _client_error(status: int, code: str = "InternalError"):
+    from botocore.exceptions import ClientError
+
+    return ClientError(
+        {"Error": {"Code": code}, "ResponseMetadata": {"HTTPStatusCode": status}}, "PutObject"
+    )
+
+
+def test_storage_infrastructure_errors_are_told_apart_from_episode_problems():
+    from botocore.exceptions import ConnectionClosedError, EndpointConnectionError
+
+    infra = [
+        ConnectionClosedError(endpoint_url="https://s3.example/x"),
+        EndpointConnectionError(endpoint_url="https://s3.example/x"),
+        _client_error(403, "AccessDenied"),
+        _client_error(503, "ServiceUnavailable"),
+        _client_error(429, "SlowDown"),
+    ]
+    for exc in infra:
+        assert ew._is_storage_infrastructure_error(exc), exc
+    for exc in (_client_error(404, "NoSuchKey"), ValueError("bad audio"), RuntimeError("x")):
+        assert not ew._is_storage_infrastructure_error(exc), exc
+    try:
+        raise RuntimeError("upload failed") from _client_error(403, "AccessDenied")
+    except RuntimeError as wrapped:
+        assert ew._is_storage_infrastructure_error(wrapped)  # found through the cause chain
+
+
+def _storage_failure_worker(tmp_path, monkeypatch, uids, behaviour):
+    worker = _loop_worker(tmp_path, uids, max_claims=10)
+    abandoned, released = [], []
+    monkeypatch.setattr(ew.work_leases, "claim", lambda *a, **k: object())
+    monkeypatch.setattr(
+        ew.work_leases, "abandon", lambda storage, sk, uid, **k: abandoned.append(uid)
+    )
+    monkeypatch.setattr(
+        ew.work_leases, "release", lambda storage, sk, uid, **k: released.append((uid, k["state"]))
+    )
+    monkeypatch.setattr(worker, "_ordered", lambda items: list(items))
+    monkeypatch.setattr(worker, "_telemetry_metadata", lambda item: {})
+    monkeypatch.setattr(worker, "_estimate_runtime_seconds", lambda *a, **k: 60.0)
+    monkeypatch.setattr(worker, "_append_telemetry_sample", lambda **k: None)
+
+    def run(item, tracker, *, owner):
+        outcome = behaviour[item.episode_uid]
+        if outcome == "storage":
+            raise ew.ClaimDeferred("storage-infrastructure")
+        if outcome == "bad":
+            raise ValueError("this episode is broken")
+        return False
+
+    monkeypatch.setattr(worker, "_run_with_retry", run)
+    return worker, abandoned, released
+
+
+def test_storage_failures_return_the_episode_to_the_queue_instead_of_failing_it(
+    tmp_path, monkeypatch
+):
+    worker, abandoned, released = _storage_failure_worker(
+        tmp_path, monkeypatch, ["a", "b"], {"a": "storage", "b": "ok"}
+    )
+    summary, _ = worker._run_claim_loop(
+        [_queued("a"), _queued("b")], max_worked=10, should_stop=None
+    )
+    assert (summary.deferred, summary.failed, summary.completed) == (1, 0, 1)
+    assert abandoned == ["a"] and ("a", "failed") not in released
+    assert summary.aborted == ""
+
+
+def test_a_run_of_storage_failures_stops_the_run_with_the_rest_untouched(
+    tmp_path, monkeypatch, capsys
+):
+    uids = ["a", "b", "c", "d", "e"]
+    worker, abandoned, released = _storage_failure_worker(
+        tmp_path, monkeypatch, uids, dict.fromkeys(uids, "storage")
+    )
+    summary, _ = worker._run_claim_loop([_queued(u) for u in uids], max_worked=10, should_stop=None)
+    assert summary.claimed == ew.MAX_CONSECUTIVE_STORAGE_FAILURES == 3
+    assert summary.aborted == "3 consecutive storage failures"
+    assert abandoned == ["a", "b", "c"] and released == []  # nothing marked failed, d and e unread
+    assert not summary.exhausted
+    assert "returned to the queue, not marked failed" in capsys.readouterr().out
+
+
+def test_a_success_resets_the_storage_failure_count(tmp_path, monkeypatch):
+    behaviour = {"a": "storage", "b": "storage", "c": "ok", "d": "storage", "e": "storage"}
+    worker, abandoned, _ = _storage_failure_worker(
+        tmp_path, monkeypatch, list(behaviour), behaviour
+    )
+    summary, _ = worker._run_claim_loop(
+        [_queued(u) for u in behaviour], max_worked=10, should_stop=None
+    )
+    assert summary.aborted == "" and summary.claimed == 5 and summary.completed == 1
+
+
+def test_an_episode_that_is_itself_broken_still_fails_and_does_not_trip_the_stop(
+    tmp_path, monkeypatch
+):
+    uids = ["a", "b", "c", "d"]
+    worker, _, released = _storage_failure_worker(
+        tmp_path, monkeypatch, uids, dict.fromkeys(uids, "bad")
+    )
+    summary, _ = worker._run_claim_loop([_queued(u) for u in uids], max_worked=10, should_stop=None)
+    assert (summary.failed, summary.aborted) == (4, "")
+    assert [state for _, state in released] == ["failed"] * 4
+
+
+def test_the_abort_reason_survives_merging_passes():
+    first = ew.ClaimLoopSummary()
+    first.add(ew.ClaimLoopSummary(aborted="3 consecutive storage failures"))
+    assert first.aborted == "3 consecutive storage failures"
+
+
+def test_preflight_writes_and_confirms_a_small_object(tmp_path):
+    from citypods.storage.local import LocalStorage
+
+    storage = LocalStorage(root=tmp_path, url_prefix="https://cdn")
+    ew.preflight_storage_write(storage, "gcp-batch")
+    assert storage.exists("worker-preflight/gcp-batch.txt")
+
+
+def test_preflight_fails_the_run_before_any_claim_when_the_write_is_refused(tmp_path):
+    class ReadOnly:
+        def put_file(self, key, path, content_type):
+            raise _client_error(403, "AccessDenied")
+
+        def exists(self, key):
+            return False
+
+    with pytest.raises(RuntimeError, match="storage write preflight failed for gcp-batch"):
+        ew.preflight_storage_write(ReadOnly(), "gcp-batch")
+
+
+def test_preflight_fails_when_the_object_just_written_is_not_there(tmp_path):
+    class Vanishing:
+        def put_file(self, key, path, content_type):
+            return "url"
+
+        def exists(self, key):
+            return False
+
+    with pytest.raises(RuntimeError, match="not readable"):
+        ew.preflight_storage_write(Vanishing(), "modal")
+
+
+def test_run_worker_checks_storage_writes_before_building_the_worker(tmp_path, monkeypatch):
+    class ReadOnly:
+        cas_capable = True
+
+        def put_file(self, key, path, content_type):
+            raise _client_error(403, "AccessDenied")
+
+        def exists(self, key):
+            return False
+
+    monkeypatch.setattr(ew, "load_site_config", lambda path: {})
+    monkeypatch.setattr(ew, "make_storage", lambda *a, **k: ReadOnly())
+
+    def fail(*args, **kwargs):
+        raise AssertionError("the worker must not be configured when the preflight fails")
+
+    monkeypatch.setattr(ew, "config_from_env", fail)
+    with pytest.raises(RuntimeError, match="storage write preflight failed"):
+        ew.run_worker(backend="gcp-batch", output_dir=str(tmp_path))
+
+
+def test_gcp_task_exits_nonzero_when_the_run_stopped_on_storage_failures(monkeypatch):
+    import sys
+
+    from scripts.compute import gcp_batch_app
+
+    monkeypatch.setitem(
+        sys.modules, "ctranslate2", SimpleNamespace(get_cuda_device_count=lambda: 1)
+    )
+    monkeypatch.setattr(
+        ew, "run_worker", lambda **kw: {"completed": 1, "aborted": "3 consecutive storage failures"}
+    )
+    assert gcp_batch_app.main() == 2
+    monkeypatch.setattr(ew, "run_worker", lambda **kw: {"completed": 4, "aborted": ""})
+    assert gcp_batch_app.main() == 0
