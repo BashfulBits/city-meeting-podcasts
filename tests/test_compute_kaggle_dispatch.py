@@ -171,12 +171,12 @@ def test_dispatch_claims_reserves_writes_manifest_and_pushes(tmp_path):
         lease, _ = work_leases.read_lease(store, "austin", uid)
         assert lease.state == "leased" and lease.owner == run.owner
 
-    # Reservation is the planned wall seconds, in the weekly cycle (Saturday 2026-12-19).
+    # The reservation is the kernel's wall budget (the most it may burn), in the weekly cycle
+    # (Saturday 2026-12-19); the harvester settles it down to the real wall time.
     budget, _ = load_budget_cas(store)
     ledger = budget.current_ledger("kaggle", cycle="2026-12-19")
-    assert ledger.inflight_count == 1 and ledger.used_units == pytest.approx(
-        result.planned_wall_seconds
-    )
+    assert ledger.inflight_count == 1 and ledger.used_units == pytest.approx(21600.0)
+    assert result.planned_wall_seconds < 21600.0
 
     # Manifest carries no secret; the kernel's embedded copy does.
     staged = json.loads(store.objs[kg.manifest_key(result.run_id)])
@@ -196,7 +196,8 @@ def test_dispatch_claims_reserves_writes_manifest_and_pushes(tmp_path):
         == "NvidiaTeslaT4"
     )
     timeout = int(push[push.index("-t") + 1])
-    assert timeout == int(result.planned_wall_seconds + kd.DEFAULT_STOP_MARGIN_SECONDS)
+    assert run.wall_budget_s == 21600.0  # the kernel's budget, not the packed estimate
+    assert timeout == int(21600 + kd.DEFAULT_STOP_MARGIN_SECONDS)
 
 
 def test_a_second_dispatch_waits_for_the_active_run(tmp_path):
@@ -282,11 +283,8 @@ def test_push_failure_rolls_everything_back(tmp_path):
 
     result = _run_dispatch(worker, cli, tmp_path)
 
-    assert (
-        result.status == "push-failed"
-        and "kernels push" in result.reason
-        or "push" in result.reason
-    )
+    assert result.status == "push-failed"
+    assert "KaggleCliError" in result.reason and "kernels" in result.reason
     run = kg.load_runs(store)[result.run_id]
     assert run.status == "error" and not run.active
     for uid in ("a", "b"):
@@ -330,3 +328,47 @@ def test_uids_the_ingest_worker_would_refuse_are_not_dispatched(tmp_path):
     worker = _Worker(store, {"good": 2.0, "bad/uid": 2.0, "_run": 2.0, "..": 2.0})
     result = _run_dispatch(worker, _cli()[0], tmp_path)
     assert result.selected == ["austin/good"]
+
+
+def test_a_failing_claim_hands_back_the_leases_already_taken(tmp_path, monkeypatch):
+    store = MemCAS()
+    worker = _Worker(store, {"a": 2.0, "b": 2.0, "c": 2.0})
+    real = work_leases.claim
+    calls = {"n": 0}
+
+    def flaky(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise OSError("r2 blip")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(kd.work_leases, "claim", flaky)
+    with pytest.raises(OSError):
+        _run_dispatch(worker, _cli()[0], tmp_path)
+    for uid in ("a", "b"):
+        lease, _ = work_leases.read_lease(store, "austin", uid)
+        assert lease.state == "queued" and lease.owner == ""
+    assert kg.load_runs(store) == {}
+
+
+def test_a_failing_reservation_hands_back_the_leases_too(tmp_path, monkeypatch):
+    store = MemCAS()
+    worker = _Worker(store, {"a": 2.0})
+
+    def boom(*args, **kwargs):
+        raise OSError("ledger unavailable")
+
+    monkeypatch.setattr(kd, "reserve_if_available", boom)
+    with pytest.raises(OSError):
+        _run_dispatch(worker, _cli()[0], tmp_path)
+    lease, _ = work_leases.read_lease(store, "austin", "a")
+    assert lease.state == "queued" and lease.owner == ""
+
+
+def test_cities_with_a_non_default_model_are_not_dispatched(tmp_path):
+    store = MemCAS()
+    worker = _Worker(store, {"a": 2.0})
+    worker.site_config = {"defaults": {**SITE["defaults"], "asr_model": "something-else"}}
+    assert _run_dispatch(worker, _cli()[0], tmp_path).status == "no-work"
+    worker.site_config = {"defaults": {**SITE["defaults"], "asr_model": "m"}}
+    assert _run_dispatch(worker, _cli()[0], tmp_path).status == "pushed"

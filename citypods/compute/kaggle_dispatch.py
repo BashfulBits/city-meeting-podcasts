@@ -185,90 +185,115 @@ def dispatch(
     chosen: list[kg.KaggleRunItem] = []
     claimed: list[kg.KaggleRunItem] = []
 
-    for work_item in worker._ordered(candidates):
-        if len(chosen) >= settings.max_items:
-            break
-        try:
-            city, ep, _records = worker._episode_for(work_item)
-        except Exception as exc:  # noqa: BLE001 - one bad episode must not stop the run
-            print(
-                f"[kaggle-dispatch] skipped {work_item.source_key}/{work_item.episode_uid}: {exc}"
-            )
-            continue
-        if not ep.hosted_audio_url:
-            continue
-        metadata = worker._telemetry_metadata(work_item)
-        estimate = worker._estimate_runtime_seconds(
-            work_item, planned_claim_count=1, metadata=metadata
-        )
-        if planned_wall + estimate > wall_budget:
-            continue  # a shorter item further down may still fit
-        admitted, reason = worker._admit_claim(
-            work_item, metadata=metadata, estimated_runtime_seconds=estimate
-        )
-        if not admitted:
-            ref = f"{work_item.source_key}/{work_item.episode_uid}"
-            print(f"[kaggle-dispatch] skipped {ref}: {reason}")
-            continue
-        uid = ep.uid or ep.guid
-        if uid == kg.RUN_UID or not kg.INGEST_UID.fullmatch(uid) or uid in (".", ".."):
-            print(f"[kaggle-dispatch] skipped {work_item.source_key}/{uid!r}: uid not ingestable")
-            continue
-        recipe = _asr_recipe_hash(city, ep, None)
-        entry = kg.KaggleRunItem(
-            source_key=work_item.source_key,
-            uid=uid,
-            audio_url=ep.hosted_audio_url,
-            duration_s=worker._audio_seconds(work_item, metadata),
-            recipe=recipe,
-            key_vtt=_asr_object_key(work_item.source_key, uid, recipe),
-            key_words=_asr_words_object_key(work_item.source_key, uid, recipe),
-            language=city.asr_language or "",
-            compute_type=city.asr_compute_type,
-            beam_size=city.asr_beam_size,
-        )
-        if not dry_run:
-            held = work_leases.claim(
-                storage,
-                work_item.source_key,
-                work_item.episode_uid,
-                owner=owner,
-                ttl_seconds=settings.lease_ttl_seconds,
-                pipeline_version=_lease_pipeline_version(work_item.work_class),
-                update_index=True,
-                suppress_refusals=True,
-                adopt_terminal=True,
-            )
-            if held is None:
+    reserved = False
+    try:
+        for work_item in worker._ordered(candidates):
+            if len(chosen) >= settings.max_items:
+                break
+            try:
+                city, ep, _records = worker._episode_for(work_item)
+            except Exception as exc:  # noqa: BLE001 - one bad episode must not stop the run
+                ref = f"{work_item.source_key}/{work_item.episode_uid}"
+                print(f"[kaggle-dispatch] skipped {ref}: {exc}")
                 continue
-            claimed.append(entry)
-        chosen.append(entry)
-        planned_wall += estimate
-        audio_seconds += entry.duration_s
+            if not ep.hosted_audio_url:
+                continue
+            metadata = worker._telemetry_metadata(work_item)
+            estimate = worker._estimate_runtime_seconds(
+                work_item, planned_claim_count=1, metadata=metadata
+            )
+            if planned_wall + estimate > wall_budget:
+                continue  # a shorter item further down may still fit
+            admitted, reason = worker._admit_claim(
+                work_item, metadata=metadata, estimated_runtime_seconds=estimate
+            )
+            if not admitted:
+                ref = f"{work_item.source_key}/{work_item.episode_uid}"
+                print(f"[kaggle-dispatch] skipped {ref}: {reason}")
+                continue
+            default_model = (worker.site_config.get("defaults") or {}).get("asr_model")
+            if default_model and city.asr_model != default_model:
+                # The kernel runs the one pinned model; the recipe hash names the city's model.
+                print(
+                    f"[kaggle-dispatch] skipped {work_item.source_key}/{work_item.episode_uid}: "
+                    f"city model {city.asr_model!r} is not the default {default_model!r}"
+                )
+                continue
+            uid = ep.uid or ep.guid
+            if uid == kg.RUN_UID or not kg.INGEST_UID.fullmatch(uid) or uid in (".", ".."):
+                print(
+                    f"[kaggle-dispatch] skipped {work_item.source_key}/{uid!r}: uid not ingestable"
+                )
+                continue
+            recipe = _asr_recipe_hash(city, ep, None)
+            entry = kg.KaggleRunItem(
+                source_key=work_item.source_key,
+                uid=uid,
+                audio_url=ep.hosted_audio_url,
+                duration_s=worker._audio_seconds(work_item, metadata),
+                recipe=recipe,
+                key_vtt=_asr_object_key(work_item.source_key, uid, recipe),
+                key_words=_asr_words_object_key(work_item.source_key, uid, recipe),
+                language=city.asr_language or "",
+                compute_type=city.asr_compute_type,
+                beam_size=city.asr_beam_size,
+            )
+            if not dry_run:
+                held = work_leases.claim(
+                    storage,
+                    work_item.source_key,
+                    work_item.episode_uid,
+                    owner=owner,
+                    ttl_seconds=settings.lease_ttl_seconds,
+                    pipeline_version=_lease_pipeline_version(work_item.work_class),
+                    update_index=True,
+                    suppress_refusals=True,
+                    adopt_terminal=True,
+                )
+                if held is None:
+                    continue
+                claimed.append(entry)
+            chosen.append(entry)
+            planned_wall += estimate
+            audio_seconds += entry.duration_s
 
-    if not chosen:
-        return DispatchResult("no-work", spendable_seconds=spendable, reason="no admissible items")
-    result = DispatchResult(
-        "dry-run" if dry_run else "pushed",
-        run_id=run_id,
-        items=len(chosen),
-        planned_wall_seconds=planned_wall,
-        planned_audio_seconds=audio_seconds,
-        spendable_seconds=spendable,
-        selected=[f"{i.source_key}/{i.uid}" for i in chosen],
-    )
-    if dry_run:
-        return result
+        if not chosen:
+            return DispatchResult(
+                "no-work", spendable_seconds=spendable, reason="no admissible items"
+            )
+        result = DispatchResult(
+            "dry-run" if dry_run else "pushed",
+            run_id=run_id,
+            items=len(chosen),
+            planned_wall_seconds=planned_wall,
+            planned_audio_seconds=audio_seconds,
+            spendable_seconds=spendable,
+            selected=[f"{i.source_key}/{i.uid}" for i in chosen],
+        )
+        if dry_run:
+            return result
 
-    reserved = reserve_if_available(
-        storage,
-        owner,
-        BACKEND,
-        est=planned_wall * worker._estimated_dollars_per_runtime_second(policy),
-        cap=policy.budget.spendable_units,
-        max_inflight=policy.dispatch.max_inflight,
-        cycle=cycle,
-    )
+        reserved = reserve_if_available(
+            storage,
+            owner,
+            BACKEND,
+            # Reserve the most the kernel may burn (its wall budget), not the estimate: the
+            # harvester settles down to the real wall time.
+            est=wall_budget * worker._estimated_dollars_per_runtime_second(policy),
+            cap=policy.budget.spendable_units,
+            max_inflight=policy.dispatch.max_inflight,
+            cycle=cycle,
+        )
+    except Exception:
+        # A claim or the reservation raised (R2 error): hand every lease already taken back instead
+        # of holding them for the TTL, and return a reservation if one was made.
+        _abandon_all(worker, owner, claimed)
+        if reserved:
+            try:
+                release_reservation(storage, owner, BACKEND, cycle=cycle)
+            except Exception as exc:  # noqa: BLE001 - the reaper returns an orphaned reservation
+                print(f"[kaggle-dispatch] release failed for {owner}: {exc}")
+        raise
     if not reserved:
         _abandon_all(worker, owner, claimed)
         return DispatchResult(
@@ -285,7 +310,7 @@ def dispatch(
         stop_new_items_at=kg.now_iso(
             now + timedelta(seconds=settings.token_ttl_seconds - DEFAULT_STOP_MARGIN_SECONDS)
         ),
-        wall_budget_s=planned_wall,
+        wall_budget_s=wall_budget,
         token_expires_at=expires,
         kernel_ref=kernel_id,
         items=chosen,
@@ -333,8 +358,9 @@ def dispatch(
         kg.write_kernel_dir(
             folder, kernel_id=kernel_id, title=kernel_id.split("/")[-1], script_source=script
         )
-        # Hard backstop on quota burn: boot + planned work + the stop margin.
-        cli.push(folder, timeout_seconds=int(planned_wall + DEFAULT_STOP_MARGIN_SECONDS))
+        # Hard backstop on quota burn: the kernel stops starting items one margin before its wall
+        # budget, so the session ends within wall budget + one margin at the latest.
+        cli.push(folder, timeout_seconds=int(wall_budget + DEFAULT_STOP_MARGIN_SECONDS))
     except Exception as exc:  # noqa: BLE001 - any failure here must roll the claims back
         from citypods.security import redact_subprocess_text
 
