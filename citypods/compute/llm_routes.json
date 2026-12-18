@@ -687,7 +687,7 @@
     {
       "route_id": "gemini_3_7_flash_primary",
       "quota_accounting": "rolling",
-      "burst_tokens": 234437,
+      "burst_tokens": 317565,
       "model": "gemini/gemini-3.7-flash",
       "provider": "gemini",
       "upstream_model": "gemini-3.7-flash",
@@ -698,7 +698,7 @@
       "rpm": 5,
       "rpd": 20,
       "tpm": 225000,
-      "hard_input_ceiling": 234437,
+      "hard_input_ceiling": 317565,
       "free": true,
       "reasoning_controls": {
         "off": {
@@ -794,6 +794,7 @@
     },
     {
       "route_id": "gemini_3_6_flash_primary",
+      "burst_tokens": 338415,
       "quota_accounting": "rolling",
       "model": "gemini/gemini-3.6-flash",
       "provider": "gemini",
@@ -805,7 +806,7 @@
       "rpm": 5,
       "rpd": 20,
       "tpm": 225000,
-      "hard_input_ceiling": 218875,
+      "hard_input_ceiling": 338415,
       "free": true,
       "observed_on": "2026-09-12",
       "observed_burst": 0,
@@ -822,7 +823,6 @@
           "reasoning_effort": "high"
         }
       },
-      "burst_tokens": 225000,
       "structured_output_method": "json_schema_relaxed",
       "structured_output_method_source": "provider",
       "structured_output_verified_on": null,
@@ -2156,6 +2156,7 @@
     },
     {
       "route_id": "beatapi_glm_5_3_flash_free",
+      "hard_input_ceiling": 111616,
       "model": "zai/glm-5.3-flash",
       "provider": "beatapi",
       "tier": "backup",
@@ -2253,7 +2254,7 @@
       "rpm": 1,
       "concurrency": 1,
       "free": true,
-      "output_context_limit": 12800,
+      "output_context_limit": 13901,
       "upstream_429_default": "upstream_capacity",
       "reasoning_controls": {
         "off": {
@@ -2826,6 +2827,8 @@
       "free": true,
       "response_timeout_seconds": 720,
       "output_context_limit": 7052,
+      "quota_accounting": "refill",
+      "burst_tokens": null,
       "structured_output_method_source": "route",
       "structured_output_response_format": "json_schema",
       "structured_output_include_schema_in_prompt": false,
