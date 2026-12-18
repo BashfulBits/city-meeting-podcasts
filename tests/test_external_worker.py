@@ -2300,6 +2300,29 @@ def test_campaign_budget_never_rolls_over(tmp_path):
     assert worker._remaining_run_slots(december) == 1
 
 
+def test_weekly_budget_rolls_over_on_the_weekly_boundary(tmp_path):
+    worker = _loop_worker(tmp_path, ["a"])
+    worker.site_config["defaults"]["compute_backends"]["modal"] = {
+        "budget": {"cycle": "weekly", "weekly_units": 108000, "rollover_weekday": 5}
+    }
+    friday = datetime(2026, 12, 18, 23, 59, tzinfo=UTC)
+    saturday = datetime(2026, 12, 19, 0, 0, tzinfo=UTC)
+    next_friday = datetime(2026, 12, 25, 23, 59, tzinfo=UTC)
+
+    assert worker._budget_cycle_key(now=friday) == "2026-12-12"
+    assert worker._budget_cycle_key(now=saturday) == "2026-12-19"
+    assert worker._budget_cycle_key(now=next_friday) == "2026-12-19"
+
+
+def test_campaign_wins_over_a_weekly_cycle(tmp_path):
+    worker = _loop_worker(tmp_path, ["a"])
+    worker.site_config["defaults"]["compute_backends"]["modal"] = {
+        "budget": {"cycle": "weekly", "monthly_dollars": 10.0, "campaign": "c1"}
+    }
+
+    assert worker._budget_cycle_key(now=datetime(2026, 12, 18, tzinfo=UTC)) == "campaign:c1"
+
+
 def test_other_durations_are_taken_before_older_transcripts(tmp_path, monkeypatch):
     worker, ran = _refresh_worker(tmp_path, monkeypatch, queued=["short"], stale=["old"])
     worker.config = replace(worker.config, prefer_min_duration_hours=4.0)

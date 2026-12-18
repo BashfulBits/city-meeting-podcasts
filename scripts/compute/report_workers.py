@@ -15,6 +15,7 @@ from citypods.compute.budget import (
     load_budget,
     load_budget_cas,
     storage_supports_cas,
+    weekly_cycle_key,
 )
 from citypods.compute.policy import BackendPolicy, backend_policy
 from citypods.compute.worker_telemetry import load_worker_telemetry, telemetry_report
@@ -241,10 +242,11 @@ def _refresh_backend_cycles(
     for name, policy in policies.items():
         if name not in budget.backends:
             continue
-        budget.current_ledger(
-            name,
-            cycle=cycle_key(now, rollover_day_of_month=policy.budget.rollover_day_of_month),
-        )
+        if policy.budget.cycle == "weekly":
+            cycle = weekly_cycle_key(now, rollover_weekday=policy.budget.rollover_weekday)
+        else:
+            cycle = cycle_key(now, rollover_day_of_month=policy.budget.rollover_day_of_month)
+        budget.current_ledger(name, cycle=cycle)
 
 
 def build_report(

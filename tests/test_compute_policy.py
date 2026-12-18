@@ -141,3 +141,36 @@ def test_backend_policy_invalid_estimated_dollars_rate_falls_back_conservatively
     )
 
     assert policy.budget.estimated_dollars_per_runtime_second == 1.0
+
+
+def test_backend_policy_weekly_cycle_defaults_and_parse():
+    cfg = {
+        "defaults": {
+            "compute_backends": {
+                "kaggle": {
+                    "budget": {
+                        "cycle": "weekly",
+                        "weekly_units": 108000,
+                        "reserve_units": 7200,
+                        "rollover_weekday": 5,
+                        "unit_label": "quota_second",
+                    }
+                },
+                "modal": {"budget": {"monthly_dollars": 24.0}},
+                "odd": {"budget": {"cycle": "fortnightly", "rollover_weekday": 99}},
+            }
+        }
+    }
+
+    kaggle = backend_policy(cfg, "kaggle")
+    assert kaggle.budget.cycle == "weekly"
+    assert kaggle.budget.rollover_weekday == 5
+    assert kaggle.budget.monthly_dollars == 108000
+    assert kaggle.budget.spendable_units == 108000 - 7200
+
+    modal = backend_policy(cfg, "modal")
+    assert modal.budget.cycle == "monthly"  # existing backends are untouched
+
+    odd = backend_policy(cfg, "odd")
+    assert odd.budget.cycle == "monthly"  # unknown value falls back
+    assert odd.budget.rollover_weekday == 6  # clamped

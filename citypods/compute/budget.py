@@ -25,7 +25,7 @@ import json
 import random
 import time
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 BUDGET_NAME = "compute_budget.json"
@@ -65,6 +65,26 @@ def cycle_key(now: datetime | None = None, *, rollover_day_of_month: int = 1) ->
     if now.month == 1:
         return _anchor(now.year - 1, 12).strftime("%Y-%m-%d")
     return _anchor(now.year, now.month - 1).strftime("%Y-%m-%d")
+
+
+def weekly_cycle_key(
+    now: datetime | None = None, *, rollover_weekday: int = 5, rollover_hour_utc: int = 0
+) -> str:
+    """Return the weekly provider-cycle key: the UTC date of the most recent rollover.
+
+    For a backend whose quota restores weekly (Kaggle's GPU quota resets Saturday 00:00 UTC,
+    review/73). ``rollover_weekday`` follows ``datetime.weekday()`` (0 = Monday ... 5 = Saturday).
+    The key is the ``YYYY-MM-DD`` of the rollover instant at or before *now*, so every instant in
+    one weekly window maps to one key and the ledger resets exactly when the window rolls.
+    """
+    now = (now or datetime.now(UTC)).astimezone(UTC)
+    weekday = max(0, min(6, int(rollover_weekday)))
+    hour = max(0, min(23, int(rollover_hour_utc)))
+    anchor = now.replace(hour=hour, minute=0, second=0, microsecond=0)
+    anchor -= timedelta(days=(anchor.weekday() - weekday) % 7)
+    if anchor > now:
+        anchor -= timedelta(days=7)
+    return anchor.strftime("%Y-%m-%d")
 
 
 @dataclass

@@ -62,6 +62,7 @@ from citypods.compute.budget import (
     observe_runtime_estimate,
     reserve_if_available,
     settle_reservation,
+    weekly_cycle_key,
 )
 from citypods.compute.local_process import (
     InferenceProcessTerminated,
@@ -689,6 +690,8 @@ class ExternalTranscribeWorker:
         policy = policy or self._budget_policy()
         if policy.budget.campaign:
             return f"campaign:{policy.budget.campaign}"
+        if policy.budget.cycle == "weekly":
+            return weekly_cycle_key(now, rollover_weekday=policy.budget.rollover_weekday)
         return cycle_key(
             now,
             rollover_day_of_month=policy.budget.rollover_day_of_month,
