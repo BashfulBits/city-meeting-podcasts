@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Audio truncation guard compares against planned served duration.** When an episode has a
+  timeline, the encode guard now measures the probed output against the timeline's planned served
+  length instead of the raw source duration. Silence-trimmed meetings with long gaps no longer
+  look like truncated fetches and are no longer parked in backoff (fixes #3037).
+
 - **Corrected review/59 on LLM-produced tag judging (#3247).** The test-date note said production
   never judges LLM-produced tags. `tag_task._evidence` now reads the quote's `start`, so the
   evidence window is centred on the quoted words (#2995). The note now says so, and that stored
