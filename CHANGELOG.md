@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Kaggle control-plane primitives (review/73 PR 3a).** New `citypods.compute.kaggle`: the ingest
+  token (same HMAC format and literal test vector as the Worker), run/manifest models, a CAS-backed
+  run ledger (`state/kaggle_runs.json`), a `kaggle` CLI wrapper (quota, push, status, output) with
+  quota arithmetic, and the kernel-directory writer. `state/kaggle_runs.json` and `kaggle-runs/`
+  are routed to R2 and declared ephemeral. Nothing dispatches yet; no recipe, artifact or
+  pipeline-version change.
+
 - **Kaggle ingest Worker (review/73 PR 2).** New `workers/kaggle-ingest` Cloudflare Worker with its
   deploy workflow and CI test step. A Kaggle kernel will PUT each finished transcript to it; the
   Worker checks a run-scoped HMAC token and the run manifest, derives the R2 staging key itself,
