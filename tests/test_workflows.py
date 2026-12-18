@@ -2717,13 +2717,27 @@ def test_asr_audit_workflow_is_scheduled_and_writes_only_from_main():
     assert wf["concurrency"] == {"group": "asr-audit", "cancel-in-progress": False}
     assert wf["permissions"] == {"contents": "read"}
     # Production credentials reach only the steps that use them, never install or cache steps.
-    assert "env" not in job
+    assert not any(k.startswith(("B2_", "R2_", "CLOUDFLARE_")) for k in (job.get("env") or {}))
     step = next(s for s in job["steps"] if s.get("name") == "Audit stored transcripts")
     for name in ("B2_KEY_ID", "B2_APP_KEY", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
         assert name in step["env"]
     assert step["env"]["AUDIO_STORAGE_BACKEND"] == "routing"
     holders = [s["name"] for s in job["steps"] if "B2_APP_KEY" in (s.get("env") or {})]
     assert holders == ["Prepare Whisper model", "Audit stored transcripts"]
+    # The repair re-decodes through ffmpeg on PATH; ubuntu-latest no longer ships it, so the job
+    # installs the same checksum-pinned static bundle as asr.yml (and fails fast if it is absent).
+    assert job["runs-on"] == "ubuntu-24.04"
+    install_ffmpeg = next(
+        s for s in job["steps"] if s.get("name") == "Install verified static ffmpeg"
+    )
+    assert install_ffmpeg["env"]["B2_PUBLIC_BASE_URL"] == "${{ secrets.B2_PUBLIC_BASE_URL }}"
+    ffmpeg_run = install_ffmpeg["run"]
+    assert _FFMPEG_PIN_HELPER in ffmpeg_run
+    assert "install_static_ffmpeg.py" in ffmpeg_run
+    assert 'echo "${FFMPEG_DIR}/bin" >> "$GITHUB_PATH"' in ffmpeg_run
+    check_ffmpeg = next(s for s in job["steps"] if s.get("name") == "Check ffmpeg")
+    assert "command -v ffmpeg" in check_ffmpeg["run"]
+    assert "set -o pipefail" in check_ffmpeg["run"]
     run = step["run"]
     assert "set -o pipefail" in run  # `| tee` must not hide a failing audit
     assert step["env"]["GIT_REF"] == "${{ github.ref }}"
