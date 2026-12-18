@@ -60,7 +60,7 @@ def mmss(seconds: float) -> str:
 def load_decisions(moments: Path) -> dict[str, list[dict[str, Any]]]:
     """Episode uid -> decisions from an eval run's rows (split output first)."""
     found: dict[str, list[dict[str, Any]]] = {}
-    for line in moments.read_text().splitlines():
+    for line in moments.read_text(encoding="utf-8").splitlines():
         data = json.loads(line)
         row = data["row"]
         uid = row["episode_uid"]
@@ -82,7 +82,7 @@ def pick(
     per_meeting: Counter[str] = Counter()
     per_type: Counter[str] = Counter()
     while len(chosen) < n and any(pools.values()):
-        candidates = [(uid, row) for uid, rows in pools.items() for row in rows if rows is not None]
+        candidates = [(uid, row) for uid, rows in pools.items() for row in rows if rows]
         # Rarest recorded type first, then the meeting with the fewest picks, then stable order.
         uid, row = min(
             candidates,
@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--n", type=int, default=50)
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args(argv)
-    episodes = {e["episode_uid"]: e for e in json.loads(args.episodes.read_text())}
+    episodes = {e["episode_uid"]: e for e in json.loads(args.episodes.read_text(encoding="utf-8"))}
     decisions = {uid: rows for uid, rows in load_decisions(args.moments).items() if uid in episodes}
     rows, evidence = build(episodes, decisions, args.n, args.seed)
     args.out_dir.mkdir(parents=True, exist_ok=True)

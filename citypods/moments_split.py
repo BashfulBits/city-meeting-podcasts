@@ -29,7 +29,7 @@ import hashlib
 import json
 import math
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -42,6 +42,7 @@ from citypods.compute.token_count import count_text
 from citypods.moments import (
     MOMENTS_DECISIONS_MAX,
     MOMENTS_OUTPUT_TOKEN_BUDGET,
+    MOMENTS_PROMPT_VERSION,
     MOMENTS_SYSTEM_PROMPT,
     _moment_model_counted_cap,
     _norm,
@@ -566,6 +567,37 @@ class PartAnswer:
     model: str = ""
 
 
+def part_summary_points(
+    payload: Mapping[str, Any],
+    *,
+    owned_ids: Collection[str],
+    model: str,
+) -> tuple[dict[str, Any], ...]:
+    """Summary points from one part payload, stamped with that part's producing model.
+
+    Each part can land on a different route, so ``provider_model`` records the model that
+    actually wrote the point (and ``prompt_version`` the extraction prompt). The merge step
+    preserves these fields instead of overwriting them with the summary-merge model.
+    """
+    by_chapter = {
+        str(row.get("chapter_id")): row
+        for row in payload.get("summary_points", [])
+        if isinstance(row, dict)
+    }
+    return tuple(
+        {
+            "chapter_id": row["chapter_id"],
+            "text": row["text"],
+            "confidence": row.get("confidence", 0.0),
+            "source_kind": "llm",
+            "provider_model": model,
+            "prompt_version": MOMENTS_PROMPT_VERSION,
+        }
+        for row in by_chapter.values()
+        if str(row.get("chapter_id")) in owned_ids
+    )
+
+
 def merge_summary_points(
     parts: Sequence[PartAnswer],
     *,
@@ -816,7 +848,14 @@ def build_summary_merge_messages(
             "content": json.dumps(
                 {
                     "scope": "moments-summary-merge",
-                    "part_summaries": [dict(row) for row in part_summaries],
+                    "part_summaries": [
+                        {
+                            "chapter_id": row.get("chapter_id"),
+                            "text": row.get("text"),
+                            "confidence": row.get("confidence"),
+                        }
+                        for row in part_summaries
+                    ],
                     "agenda_text": agenda_text[:80_000],
                 },
                 ensure_ascii=False,

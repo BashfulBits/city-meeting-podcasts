@@ -1889,6 +1889,7 @@ class MomentsStage(LLMProducerStage):
             merge_decisions,
             merge_recipe_hash,
             merge_summary_points,
+            part_summary_points,
             resplit_window,
             split_part_recipe_hash,
         )
@@ -2009,15 +2010,7 @@ class MomentsStage(LLMProducerStage):
                 work.defer("errored")
                 stats.quality("summary-chapter-coverage")
                 return True
-            points = tuple(
-                {
-                    "chapter_id": row["chapter_id"],
-                    "text": row["text"],
-                    "confidence": row.get("confidence", 0.0),
-                }
-                for row in summary_by_chapter.values()
-                if row.get("chapter_id") in owned_ids
-            )
+            points = part_summary_points(payload, owned_ids=owned_ids, model=model)
             quotes: list[dict[str, Any]] = []
             for raw_candidate in payload.get("pull_quotes", []):
                 if not isinstance(raw_candidate, dict):
@@ -2141,15 +2134,7 @@ class MomentsStage(LLMProducerStage):
             kind="merged",
             prompt_version=MOMENTS_PROMPT_VERSION,
         )
-        ep.moment_summary_candidates = [
-            {
-                **row,
-                "source_kind": "llm",
-                "provider_model": summary_model,
-                "prompt_version": MOMENTS_PROMPT_VERSION,
-            }
-            for row in summary_points
-        ]
+        ep.moment_summary_candidates = [dict(row) for row in summary_points]
         ep.moment_episode_summary = _episode_summary_record(
             summary_text, model=summary_model, recipe=merged_recipe, source="split-merge"
         )

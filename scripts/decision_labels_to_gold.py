@@ -62,15 +62,17 @@ def summarize(rows: list[dict[str, str]]) -> dict[str, Any]:
     """Share of labelled decisions whose outcome is wrong, and of votes that are procedural."""
     out: dict[str, Any] = {}
     for column in QUESTIONS:
-        answers = [(r.get(column) or "").strip().lower() for r in rows]
-        yes, no = answers.count("yes"), answers.count("no")
+        answers = [VERDICTS.get((r.get(column) or "").strip().lower()) for r in rows]
+        yes, no = answers.count(True), answers.count(False)
         out[column] = {
             "yes": yes,
             "no": no,
             "no_rate": round(no / (yes + no), 3) if yes + no else None,
         }
     wrong = Counter(
-        r["recorded_type"] for r in rows if (r.get("outcome_correct") or "").strip().lower() == "no"
+        r["recorded_type"]
+        for r in rows
+        if VERDICTS.get((r.get("outcome_correct") or "").strip().lower()) is False
     )
     out["wrong_by_recorded_type"] = dict(wrong)
     return out

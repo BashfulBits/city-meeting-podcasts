@@ -9,7 +9,7 @@ import pytest
 
 from citypods.compute.base import JobResult
 from citypods.models import Episode
-from citypods.moments import normalize_quote_candidate
+from citypods.moments import MOMENTS_PROMPT_VERSION, normalize_quote_candidate
 from citypods.moments_split import (
     DEFAULT_OVERLAP_S,
     MomentWindow,
@@ -404,9 +404,18 @@ class _SplitBackend:
 
     name = "fake"
 
-    def __init__(self, invalid_ranking: bool = False, long_summaries: int = 0) -> None:
+    def __init__(
+        self,
+        invalid_ranking: bool = False,
+        long_summaries: int = 0,
+        part_models: dict[int, str] | None = None,
+    ) -> None:
         self.calls: list[str] = []
         self.summary_messages: list[str] = []
+        self.summary_user_messages: list[str] = []
+        self.chapter_models: dict[str, set[str]] = {}
+        self.part_calls = 0
+        self.part_models = dict(part_models or {})
         self.invalid_ranking = invalid_ranking
         self.long_summaries = long_summaries
         self._quote_ids: list[str] = []
@@ -416,6 +425,7 @@ class _SplitBackend:
         contract = str(job.inputs.get("structured_output") or "")
         if contract == "moment-summary-merge":
             self.summary_messages.append(str(job.inputs["messages"][0]["content"]))
+            self.summary_user_messages.append(str(job.inputs["messages"][1]["content"]))
             if self.long_summaries > 0:
                 self.long_summaries -= 1
                 long_text = json.dumps({"summary_text": "x" * 3100})
@@ -448,6 +458,10 @@ class _SplitBackend:
             )
         body = json.loads(job.inputs["messages"][1]["content"])
         chapter_ids = [str(row["chapter_id"]) for row in body["chapters"]]
+        part_model = self.part_models.get(self.part_calls, "fake-model")
+        self.part_calls += 1
+        for chapter_id in chapter_ids:
+            self.chapter_models.setdefault(chapter_id, set()).add(part_model)
         summary_points = [
             {"chapter_id": cid, "text": f"Summary for {cid}.", "confidence": 0.9}
             for cid in chapter_ids
@@ -488,7 +502,7 @@ class _SplitBackend:
         return JobResult(
             task=job.task,
             recipe_hash=job.recipe_hash,
-            model="fake-model",
+            model=part_model,
             output={"choices": [{"message": {"content": json.dumps(payload)}}]},
         )
 
@@ -533,6 +547,35 @@ def test_stage_split_merges_parts_and_merge_calls(monkeypatch, tmp_path):
     assert stored["text"] == "Merged summary."
     assert stored["source"] == "split-merge"
     assert stored["pipeline_version"] == "3"
+
+
+def test_stage_split_summary_points_keep_each_parts_model_and_hide_metadata_from_merge(
+    monkeypatch, tmp_path
+):
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    backend = _SplitBackend(part_models={index: f"part-{index}-model" for index in range(16)})
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 1
+    candidates = ep.moment_summary_candidates
+    assert {row["chapter_id"] for row in candidates} == {"0", "1", "2"}
+    # Each point records the model of the part that wrote it, not the merge model.
+    for row in candidates:
+        chapter_id = row["chapter_id"]
+        assert row["provider_model"] in backend.chapter_models[chapter_id]
+        assert row["provider_model"] != "fake-model"
+        assert row["source_kind"] == "llm"
+        assert row["prompt_version"] == MOMENTS_PROMPT_VERSION
+    assert len({row["provider_model"] for row in candidates}) >= 2
+    assert len(backend.summary_user_messages) == 1
+    body = json.loads(backend.summary_user_messages[0])
+    assert body["part_summaries"]
+    assert all(set(row) == {"chapter_id", "text", "confidence"} for row in body["part_summaries"])
 
 
 def test_stage_split_summary_merge_retries_once_when_too_long(monkeypatch, tmp_path):

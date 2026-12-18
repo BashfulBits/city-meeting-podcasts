@@ -35,6 +35,7 @@ from citypods.moments_split import (
     dedupe_pull_quotes,
     merge_decisions,
     merge_summary_points,
+    part_summary_points,
     plan_moment_windows,
 )
 from citypods.moments_split_scorer import score_episode
@@ -92,14 +93,7 @@ def run_split_offline(
         }
         if required and not required <= set(summary_by_chapter):
             return {"error": "summary-chapter-coverage", "window": window.part}
-        points = tuple(
-            {
-                "chapter_id": row["chapter_id"],
-                "text": row["text"],
-                "confidence": row.get("confidence", 0.0),
-            }
-            for row in summary_by_chapter.values()
-        )
+        points = part_summary_points(payload, owned_ids=required, model=provider_model)
         quotes: list[dict[str, Any]] = []
         for raw in payload.get("pull_quotes", []):
             if not isinstance(raw, dict):

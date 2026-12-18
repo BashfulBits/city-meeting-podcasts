@@ -61,6 +61,7 @@ from citypods.moments_split import (
     merge_decisions,
     merge_summary_points,
     part_budget_tokens,
+    part_summary_points,
     plan_moment_windows,
     validate_ranking,
 )
@@ -349,14 +350,7 @@ def run_split(call: Caller, ep: dict, budget: int, overlap_s: float, fixed_parts
         }
         if required and not required <= set(by_ch):
             return {"error": "summary-chapter-coverage", "window": window.part}
-        points = tuple(
-            {
-                "chapter_id": r["chapter_id"],
-                "text": r["text"],
-                "confidence": r.get("confidence", 0.0),
-            }
-            for r in by_ch.values()
-        )
+        points = part_summary_points(payload, owned_ids=required, model=call.model)
         quotes, decisions = _normalize_payload(payload, segments, uid, call.model)
         answers.append(
             PartAnswer(

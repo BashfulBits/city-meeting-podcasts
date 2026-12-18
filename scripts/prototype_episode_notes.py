@@ -11,7 +11,14 @@ Takes one unsplit-eval run (``--run-dir``) whose episodes carry ``summary_points
 * one model call writes only the lede, the section headings/summary/bullets and the grouped
   bullets, from per-chapter points (never the transcript).
 
-Prototype only: it does not touch records, feeds or the site, and uses the eval runner's ``Caller``.
+Inputs (both built outside this repo's tracked files by the moments-split eval tooling, GH#3223):
+
+* ``--episodes``: JSON list of ``{episode_uid, title, chapters, segments}``;
+* ``--moments``: JSONL, one row per episode, ``{"row": {"episode_uid", "unsplit_output":
+  {"summary_points", "pull_quotes", "decisions"}}}``.
+
+Prototype only (GH#3272): it does not touch records, feeds or the site, and runs one direct model
+call per meeting. See review/70.
 """
 
 from __future__ import annotations
@@ -20,20 +27,23 @@ import argparse
 import json
 import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import run_moments_split_live as runner  # noqa: E402
 from pydantic import BaseModel, ConfigDict, Field  # noqa: E402
 
-from citypods.compute.structured import register_response_model  # noqa: E402
-from citypods.moments_split import merge_call_payload  # noqa: E402
+from citypods.compute.base import InferenceJob  # noqa: E402
+from citypods.compute.llm import LiteLLMBackend, LLMBackendConfig  # noqa: E402
+from citypods.compute.structured import (  # noqa: E402
+    parse_structured_json,
+    register_response_model,
+    response_model,
+)
 
 CONTRACT = "episode-notes-prototype"
-GOLDEN = Path("evals/moments-split/golden/episodes.json")
 
 SYSTEM = (
     "You write scannable episode notes for a civic meeting from per-chapter summary points. "
@@ -184,33 +194,82 @@ def render(title, notes, spans, major, plan_rows, quotes, decisions) -> str:
     return "\n".join(out)
 
 
+class Caller:
+    """One direct model call at a time, spaced, with a call log."""
+
+    def __init__(self, model: str, log_path: Path, min_interval: float, reasoning: str | None):
+        import time
+
+        self._time = time
+        self.model = model
+        self.min_interval = min_interval
+        self.reasoning = reasoning
+        self.last_end = 0.0
+        self.log = log_path.open("a", encoding="utf-8")
+        self.backend = LiteLLMBackend(
+            replace(LLMBackendConfig.from_env(), model=model, mode="direct")
+        )
+
+    def __call__(self, messages: list[dict[str, Any]], max_tokens: int, tag: str) -> dict[str, Any]:
+        wait = self.last_end + self.min_interval - self._time.monotonic()
+        if self.last_end and wait > 0:
+            self._time.sleep(wait)
+        started = self._time.time()
+        row: dict[str, Any] = {"tag": tag, "model": self.model}
+        inputs: dict[str, Any] = {
+            "messages": messages,
+            "structured_output": CONTRACT,
+            "max_tokens": max_tokens,
+        }
+        if self.reasoning:
+            inputs["reasoning_level"] = self.reasoning
+        try:
+            result = self.backend.run_inference(
+                InferenceJob(task="moment-extraction", inputs=inputs, recipe_hash=f"proto-{tag}")
+            )
+            row["ok"] = True
+            return result.output
+        except Exception as exc:  # noqa: BLE001 - logged, surfaced to the caller
+            row["ok"] = False
+            row["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+            raise
+        finally:
+            self.last_end = self._time.monotonic()
+            row["seconds"] = round(self._time.time() - started, 1)
+            self.log.write(json.dumps(row) + "\n")
+            self.log.flush()
+
+
+def parse_notes(output: dict[str, Any]) -> dict[str, Any]:
+    choices = output.get("choices") if isinstance(output, dict) else None
+    content = choices[0]["message"]["content"] if choices else None
+    if not isinstance(content, str):
+        raise ValueError("model reply had no JSON content")
+    return response_model(CONTRACT).model_validate(parse_structured_json(content)).model_dump()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--run-dir", type=Path, required=True)
+    ap.add_argument("--episodes", type=Path, required=True)
+    ap.add_argument("--moments", type=Path, required=True)
     ap.add_argument("--uids", required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--model", default="zai/glm-5.3-flash")
+    ap.add_argument("--reasoning", default=None, help="reasoning_level for the call, e.g. low")
     ap.add_argument("--major-share", type=float, default=0.12)
     ap.add_argument("--major-min", type=float, default=6.0)
     ap.add_argument("--min-interval", type=float, default=12.0)
     args = ap.parse_args()
 
     register_response_model(CONTRACT, _models())
-    golden = {e["episode_uid"]: e for e in json.loads(GOLDEN.read_text())}
+    golden = {e["episode_uid"]: e for e in json.loads(args.episodes.read_text())}
     data = {}
-    for line in (args.run_dir / "episodes.jsonl").read_text().splitlines():
+    for line in args.moments.read_text().splitlines():
         row = json.loads(line)["row"]
         if row.get("unsplit_output"):
             data[row["episode_uid"]] = row["unsplit_output"]
     args.out.mkdir(parents=True, exist_ok=True)
-    call = runner.Caller(
-        args.model,
-        30,
-        args.out / "calls.jsonl",
-        mode="direct",
-        min_interval=args.min_interval,
-        merge_max_tokens=32768,
-    )
+    call = Caller(args.model, args.out / "calls.jsonl", args.min_interval, args.reasoning)
     for uid in args.uids.split(","):
         ep, u = golden[uid], data[uid]
         total_s = float(ep["segments"][-1]["end"])
@@ -222,15 +281,14 @@ def main() -> int:
         notes = None
         for attempt in range(3):
             try:
-                out = call(messages, CONTRACT, 4096, f"{uid}-MS{attempt}")
-                notes = merge_call_payload(out, CONTRACT)
+                notes = parse_notes(call(messages, 32768, f"{uid}-{attempt}"))
                 break
             except Exception as exc:  # noqa: BLE001 - recorded, retried
                 print(uid, "attempt", attempt, type(exc).__name__, str(exc)[:80], flush=True)
         if notes is None:
             print(uid, "FAILED", flush=True)
             continue
-        seen = [c for s in notes["sections"] for c in [s["chapter_id"]]] + [
+        seen = [s["chapter_id"] for s in notes["sections"]] + [
             c for b in notes["also_covered"] for c in b["chapter_ids"]
         ]
         missing = sorted(set(spans) - set(seen))
