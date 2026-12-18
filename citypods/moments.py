@@ -151,8 +151,16 @@ def _moment_model_static_cap(model: str, output_budget: int) -> int | None:
         caps = [math.floor(room / ratio)]
         if route.hard_input_ceiling:
             caps.append(math.floor(route.hard_input_ceiling / ratio))
-        if route.provider == "gemini" and route.quota.tpm:
-            caps.append(math.floor(route.quota.tpm / ratio))
+        # Uncounted jobs cannot spend burst credit above tpm, and the full reservation must
+        # still fit in the route's reviewed burst capacity.
+        tpm = getattr(getattr(route, "quota", None), "tpm", None)
+        if tpm:
+            caps.append(math.floor(tpm / ratio))
+            burst = getattr(route, "burst_tokens", None) or tpm
+            room = burst - output_budget
+            if room <= 0:
+                continue
+            caps.append(math.floor(room / ratio))
         cap = min(caps)
         best = cap if best is None else max(best, cap)
     return best
@@ -231,7 +239,9 @@ def counted_moment_inputs(
     try:
         from citypods.compute.token_count import counts_by_model
 
-        return counts_by_model(list(models), messages, structured_output, tools)
+        return counts_by_model(
+            list(models), messages, structured_output, tools, include_offset=True
+        )
     except Exception:  # noqa: BLE001 -- counting must never block a producer
         return {}
 
@@ -256,8 +266,13 @@ def _moment_model_counted_cap(model: str, output_budget: int) -> int | None:
         caps = [room]
         if route.hard_input_ceiling:
             caps.append(route.hard_input_ceiling)
-        if route.provider == "gemini" and route.quota.tpm:
-            caps.append(route.quota.tpm)
+        tpm = getattr(getattr(route, "quota", None), "tpm", None)
+        if tpm:
+            burst = getattr(route, "burst_tokens", None) or tpm
+            burst_room = burst - output_budget
+            if burst_room <= 0:
+                continue
+            caps.append(burst_room)
         cap = min(caps)
         best = cap if best is None else max(best, cap)
     return best

@@ -355,9 +355,11 @@ providers re-measure at once, each in its own second dispatch pause after the pr
 slice of up to six sessions on providers it already visits, capped at 10% of each route's and
 provider pool's daily request limit), ending
 15 minutes before the 360-minute job timeout. One session with verified admissions above the cap
-offers a raise. A reduction needs two consistent refusals below the cap from different runs on
-different UTC days within 28 days; a served size at the cap resets it. Timeouts, 429s, outages and
-slow successes never count. Offers use the context choice syntax and win over a duplicate from the
+offers a raise, but never above a documented quota guard (Gemma AI Studio's 14,400 under its
+16,000 TPM free-tier budget, even after a reduction): context evidence measures one request,
+not the aggregate quota. A reduction needs two consistent refusals below the cap from different
+runs on different UTC days within 28 days; a served size at the cap resets it. Timeouts, 429s,
+outages and slow successes never count. Offers use the context choice syntax and win over a duplicate from the
 older configured-route calibration, which now also needs two days to reduce. `/apply` unions both
 paths, writes the session evidence into the PR, and files one producer packet-size review issue per
 reduced route. The scheduled Worker context session is no longer opened; the manual one remains.
@@ -1138,37 +1140,32 @@ direct handler, schema relaxation, and prompt-schema behavior; runtime code cons
 materialized capabilities rather than inferring them from model or route names. Input/output
 context ceilings are mandatory on each physical route, because model families and gateways can
 differ (for example, OpenRouter's free Gemma route has a lower effective input ceiling than the
-native model). A route may also declare an optional, tighter `hard_input_ceiling`, separate from
-its context window: some providers' `tpm` is enforced as a hard per-request cap with no burst room
-above it regardless of how idle the account is (confirmed live against Gemini's free tier — the
-real usable ceiling can sit well below both `tpm` and the model's advertised context window), while
-others genuinely tolerate a request several times their configured `tpm` (confirmed live against
-NVIDIA's free tier, which has no token-rate limit at all: since 2026-11-19 the `nvidia` provider and
-its routes declare no `tpm` and are paced by RPM alone, after a single 1,034,675-token MiniMax
-request was admitted and the old `tpm: 100000` x 5 reservation gate was the only thing refusing
-the large locator jobs). This field is therefore never derived from `tpm` automatically; it is set
-only where a provider's hard-reject behavior has actually been verified (today, every direct Google
-AI Studio Gemini/Gemma route, capped at 14,400 tokens for Gemma 26B/31B — the same Gemma models fronted by
-OpenRouter's or NVIDIA's free gateways remain `null` pending their own verification), and is enforced
-both in `select_route` (`citypods/compute/llm_scheduler.py`) and in the Cloudflare dispatch Worker's
-admission filtering (`routeFitsContext` in `workers/llm-dispatch-v2/src/routes.js` and
-`workers/llm-dispatch-v2/src/pacing.js`). Ceilings, context windows, and `tpm` are in the provider's
-own tokenizer units, while every job carries one tokenizer-agnostic `chars/4` estimate
-(`estimate_tokens`); a route's optional `input_token_ratio` (measured from paired B2 payload/result
-samples — Gemma 1.4, Nemotron 3 Ultra 1.75, Gemini 3.1/3.5 Flash Lite 1.6/2.15) scales that estimate
-before every such comparison (`route_input_tokens` in Python, `workers/llm-dispatch-v2/src/calibration.js`
-in the Worker). The v2 Worker additionally learns, per route × model × prompt family, the p95 input
-ratio and p95 output size of the last 32 completions (after 16 samples) and reserves
-`scaled input + min(max_tokens, 1.25 × p95 output)` rather than the full `max_tokens`; each successful
-completion then settles the route's token bucket to the provider's reported usage. The Worker checks
-`hard_input_ceiling` at that learned ratio. Google reservations count only input, with a persisted
-input-minute ledger, so idle credit and fixed-window boundaries cannot buy excess TPM.
-Google claims tag each pending input reservation with its lease token and hold it through the lease
-expiry. Completion replaces only that lease's entry with measured input at response end, a
-conservative upper bound on provider arrival, then ages it out after 60 seconds plus the configured
-margin (15 seconds on Gemma 31B). Unknown usage retains the reservation; non-consuming or unstarted
-calls release it. Lost executors age out after lease expiry plus that window. This deliberately
-trades throughput on slow Google responses for safe pacing without a per-request start RPC.
+native model). A route also declares a reviewed `hard_input_ceiling` where a per-request ceiling
+has been verified; it may exceed `tpm`, and when unset the effective limit is
+`input_context_limit` minus the request's output reserve. Direct Google AI Studio Gemma routes now
+use the reviewed 16,000-token ceiling with no separate 14,400 quota guard; the old automatic
+derivation from `tpm` is removed. `burst_tokens` is the maximum provider-token credit a route can
+hold after idle (set only from reviewed evidence, default `tpm`), and `quota_accounting` selects
+`rolling` or `refill` per route; provider identity does not select the mode. The Worker has one
+provider-token quota ledger: admission reserves the full input-plus-output request, admits only
+when the reservation fits available credit (including pending reservations), waits when short,
+refuses or repacks above the reviewed ceiling or context, settles provider usage on every
+provider, refunds unused or failed reservations, and skips the token gate when no `tpm` is set.
+Burst credit above `tpm` requires a tokenizer count; uncounted jobs cap at `tpm`.
+Ceilings, context windows, and `tpm` are in the provider's own tokenizer units, while every job
+carries one tokenizer-agnostic `chars/4` estimate (`estimate_tokens`); a route's optional
+`input_token_ratio` (measured from paired B2 payload/result samples) scales that estimate before
+uncounted comparisons, and counted jobs use their provider-tokenizer count directly. The Worker
+learns a bounded high-water tokenizer offset per canonical model from verified provider prompt
+tokens above the tokenizer count (7-day TTL), adds it once to every size gate, packing, reservation
+and refusal, and keeps the raw producer count unchanged. `GET /v2/calibration` returns that
+`tokenizer_offset`; producers add the cached offset only for local packet sizing and splitting.
+The v2 Worker also learns, per route × model × prompt family, the p95 input ratio and p95 output
+size of the last 32 completions (after 16 samples) and uses the calibrated output forecast for the
+reservation's output part; completion settles the route ledger to provider-reported usage. The
+unified rolling ledger keeps pending reservations lease-tagged through the lease and window margin
+(60 seconds plus the configured route margin), replaces only that lease's entry on settlement, and
+ages entries out without a per-request start RPC.
 An explicit requested token count above the whole quota is a job-local size rejection on HTTP 429
 as well as 400/413; a quota message without a requested count remains rate exhaustion. `own_tpm`
 honors the larger of the local token window and Google's retry delay plus one second, including

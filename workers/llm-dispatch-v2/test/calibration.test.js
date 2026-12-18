@@ -16,7 +16,11 @@ import {
   outputReserveFor,
   packingInputLimit,
   parseCalibrationSummary,
+  parseProviderInputFacts,
+  parseTokenizerOffsetSummary,
   recordCalibrationSample,
+  recordTokenizerOffsetSample,
+  tokenizerOffsetFor,
   routeInputTokenRatio,
   scaledInputTokens,
 } from "../src/calibration.js";
@@ -38,7 +42,50 @@ test("hardInputCeilingLimit is strict by default and adds a bounded tolerance on
   assert.equal(hardInputCeilingLimit(gemma, tolerant), 15840);
   assert.equal(hardInputCeilingLimit({ ...gemma, hard_input_ceiling_tolerance: 2 }, tolerant), 14400);
   assert.equal(hardInputCeilingLimit({ ...gemma, hard_input_ceiling_tolerance: null }, tolerant), 14400);
+  assert.equal(
+    hardInputCeilingLimit({ input_context_limit: 10000 }, { outputReserve: 2500 }),
+    7500,
+    "an unset ceiling falls back to the context window minus the output reserve"
+  );
   assert.equal(hardInputCeilingLimit({}, tolerant), Number.POSITIVE_INFINITY);
+});
+
+test("tokenizer offset is a bounded positive high-water sample with a 7-day TTL", () => {
+  const now = 1_000_000_000;
+  let raw = recordTokenizerOffsetSample(null, 50, now - 8 * 24 * 60 * 60 * 1000);
+  raw = recordTokenizerOffsetSample(raw, 120, now - 60_000);
+  raw = recordTokenizerOffsetSample(raw, 80, now - 30_000);
+  assert.equal(tokenizerOffsetFor(raw, now), 120);
+  assert.equal(tokenizerOffsetFor(raw, now + 8 * 24 * 60 * 60 * 1000), 0);
+  for (let i = 0; i < 100; i += 1) raw = recordTokenizerOffsetSample(raw, i + 1, now);
+  assert.equal(parseTokenizerOffsetSummary(raw).length, 64);
+  assert.equal(tokenizerOffsetFor(recordTokenizerOffsetSample(null, -5, now), now), 0);
+});
+
+test("provider input facts parse reported/limit counts and never guess", () => {
+  assert.deepEqual(
+    parseProviderInputFacts("Requested token count 9,500 exceeds the limit of 8,000 tokens"),
+    { requested_input_tokens: 9500, limit_input_tokens: 8000 }
+  );
+  assert.deepEqual(parseProviderInputFacts("prompt not specified"), {
+    requested_input_tokens: null,
+    limit_input_tokens: null,
+  });
+  const route = { tpm: 1000, burst_tokens: 2000, hard_input_ceiling: 2000 };
+  const job = { input_token_estimate: 100 };
+  assert.equal(
+    inputSizeRefusal(route, 1500, { inputRatio: 1, admitRatio: 1 }),
+    "over_input_ceiling",
+    "uncounted jobs cannot use the ceiling above tpm"
+  );
+  assert.equal(
+    inputSizeRefusal(route, 1500, {
+      inputRatio: 1, admitRatio: 1, counted: true,
+    }),
+    null,
+    "counted jobs can use the reviewed burst up to the ceiling"
+  );
+  assert.equal(job.input_token_estimate, 100);
 });
 
 test("a legacy high-water summary (bare array of totals) starts an empty window", () => {

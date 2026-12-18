@@ -873,10 +873,10 @@ def test_tag_route_fits_scales_by_the_measured_ratio_and_ceiling():
     from citypods.tags import _tag_route_capacity, _tag_route_fits
 
     lite = ROUTES["gemini/gemini-3.5-flash-lite"]
-    # Google bills input TPM separately from output; the hard input ceiling binds here.
-    assert _tag_route_fits(lite, 100_000) is True
-    assert _tag_route_fits(lite, 102_000) is False
-    assert 101_000 <= _tag_route_capacity(lite) <= 102_000
+    # Full input-plus-output reservation fits the reviewed burst credit (225,000).
+    assert _tag_route_fits(lite, 98_000) is True
+    assert _tag_route_fits(lite, 99_000) is False
+    assert _tag_route_capacity(lite) == 98_935
 
 
 def test_tag_batch_target_is_a_fraction_of_the_primary_routes_measured_capacity():
@@ -889,7 +889,7 @@ def test_tag_batch_target_is_a_fraction_of_the_primary_routes_measured_capacity(
     target = tag_batch_target(primary)
     capacity = min(_tag_route_capacity(route) for route in primary)
     assert target == int(capacity * TAG_BATCH_CAPACITY_FRACTION)
-    assert 94_000 <= target <= 95_000  # ~101.8k capacity x 0.93
+    assert 91_000 <= target <= 93_000  # ~98.9k capacity x 0.93
     # No measured primary route: no target, so the splitter falls back to the provable routes.
     deepseek = ROUTE_CANDIDATES["deepseek/deepseek-v4-flash"]  # KeyError if the route is renamed
     assert deepseek and all(route.hard_input_ceiling is None for route in deepseek)

@@ -1599,8 +1599,12 @@ allows subtracting the current full configured production output reservation. Un
 withhold the choice. If the resulting ceiling exceeds the retained total context window, cap it at
 that window minus production output reservation; report the limiting guard. Output offers require
 actual generation evidence and cannot exceed the retained total window. Respect current stricter
-documented quota/input guards; do not erase a 14,400-token Google ceiling on context evidence alone.
-No blanket percentage reduction is added. Existing producer/calibration safeguards remain intact.
+documented quota/input guards. **Update 2026-12-17:** the special 14,400-token Google Gemma quota
+guard is removed; a context decision that sets or raises `hard_input_ceiling` above `tpm` now
+sets/raises `burst_tokens` to that ceiling. The ledger reserves the full input-plus-output
+request, so the request output reservation reduces the maximum admissible input below that
+credit. No blanket percentage reduction is added. Existing producer/calibration safeguards
+remain intact.
 
 Extend exact issue choices with
 `<route_id>: set <field> from <old-or-null> to <new> (context <evidence-digest>)`. `/apply` rebuilds

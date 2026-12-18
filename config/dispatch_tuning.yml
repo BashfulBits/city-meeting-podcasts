@@ -275,5 +275,6 @@ ESTIMATED_CALL_DURATION_CEILING_SECONDS: 2
 # Review/69 rollout gate (2026-12-14): 1 = counted jobs use provider-token admission
 # (counted size vs token prompt cap / provider ceilings); 0 = legacy ratio + raw prompt
 # cap for every job. Rollback without a deploy: set the Cloudflare var (or secret)
-# COUNTED_ADMISSION=0; the compiled value is the default only.
+# COUNTED_ADMISSION=0; the compiled value is the default only. Flip to 1 after the unified
+# provider-token ledger and tokenizer-offset Worker/producer deploy.
 COUNTED_ADMISSION: 0

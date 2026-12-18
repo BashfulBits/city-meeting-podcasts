@@ -64,8 +64,10 @@ import {
   timeoutExcludedRoutes,
 } from "./routes.js";
 import {
-  availableTokenBudget,
+  availableTokenCredit,
+  burstTokenLimit,
   earliestSafeStart,
+  quotaAccountingMode,
   dailyTokenDebt,
   inputWindow,
   settleInputWindow,
@@ -90,15 +92,18 @@ import {
   effectivePromptCap,
   effectiveTokenPromptCap,
   hardInputCeilingLimit,
+  inputSizeRefusal,
   LEARNED_CEILING_TTL_MS,
   learnedCeilings,
-  minuteQuotaInputLimit,
   outputReserveFor,
   packingInputLimit,
   parseCalibrationSummary,
+  parseTokenizerOffsetSummary,
   recordCalibrationSample,
+  recordTokenizerOffsetSample,
   routeInputTokenRatio,
   scaledInputTokens,
+  tokenizerOffsetFor,
 } from "./calibration.js";
 
 /** Persist calibration for 1 in this many completions once a key's window is full. */
@@ -2151,9 +2156,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
     for (const [routeId, score] of modelPlan.routeScores || []) {
       if (!(score > 0)) continue;
       const catalogRoute = dispatchLimits?.routes_by_id?.[routeId];
-      if (catalogRoute?.provider === "orcarouter" || catalogRoute?.provider === "gemini") { live += 1; continue; }
       const ceiling = Number(catalogRoute?.hard_input_ceiling);
-      if (!(Number.isFinite(ceiling) && ceiling > 0)) return false;
+      const learnedCap = Number(this._routeRow(routeId)?.prompt_cap_estimate) || 0;
+      if (!(Number.isFinite(ceiling) && ceiling > 0) && !(learnedCap > 0)) return false;
       live += 1;
     }
     return live > 0;
@@ -2211,26 +2216,21 @@ export class LLMSchedulerDO extends DurableObjectBase {
         if (promptCap > 0 &&
             Number(job.input_token_estimate) > promptCap) continue;
       }
-      const admitted = counted != null
-        ? counted : scaledInputTokens(job.input_token_estimate, cal.admitRatio);
-      // pacing.js refuses a Gemini job above the per-minute input quota (`input_over_minute_quota`)
-      // unless the route has served an input that large, with or without a configured ceiling. The
-      // structural check applies the same limit so the two cannot disagree: a job one refuses
-      // forever must fail here (and be re-planned smaller), not sit queued.
-      if (admitted > minuteQuotaInputLimit(route, now)) continue;
-      // The size admission uses: a route that has actually served an input larger than its
-      // configured ceiling is not one the job structurally exceeds (see pacing.js).
-      const limit = Math.max(
-        hardInputCeilingLimit(route, {
+      // Use the same size gate as the claim and pacing checks, including the uncounted tpm cap.
+      const refusal = inputSizeRefusal(
+        route,
+        counted != null ? counted : job.input_token_estimate,
+        {
+          inputRatio: counted != null ? 1 : cal.admitRatio,
+          admitRatio: counted != null ? 1 : cal.admitRatio,
+          now,
           tolerant: true,
           reasoningLevel: this._laneReasoningLevel(job.purpose, route),
-        }),
-        learnedCeilings(route, now).acceptedMax
+          counted: counted != null,
+          outputReserve: outputReserveFor(job, cal.outputForecast),
+        }
       );
-      if (!Number.isFinite(limit)) return false;
-      // The ADMISSION ratio, like the claim's size gates (pacing.js): the structural check must
-      // never fail a job those gates would let through.
-      if (admitted <= limit) return false;
+      if (!refusal) return false;
     }
     return true;
   }
@@ -2969,7 +2969,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     }
     // No seeded ledger writes until every read-only admission check has passed.
     const prior = this._routeRow(body.route_id);
-    const merged = { ...route, ...(prior || { full_token_budget: Number(route.tpm) * FULL_TOKEN_BUDGET_WINDOWS,
+    const merged = { ...route, ...(prior || { full_token_budget: burstTokenLimit(route),
       token_budget_updated_at: now }), reset_timezone: catalog.providers[route.provider].reset_timezone || "UTC" };
     const job = { input_token_estimate: body.input_tokens, max_output_token_estimate: body.output_tokens };
     const safeAt = earliestSafeStart(merged, job, now, now,
@@ -2981,7 +2981,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     if (!this._contextRowBudget(manual ? 12 : 10)) return { ok: false, error: "daily_row_budget" };
     return this._transactionSync(() => {
       const ledger = this._getOrCreateRouteLedger(body.route_id, now, route);
-      const reservation = body.input_tokens + (route.provider === "gemini" ? 0 : body.output_tokens);
+      const reservation = body.input_tokens + body.output_tokens;
       const charged = this._applyProvisionalReservation({ ...merged, ...ledger }, reservation, now);
       charged.provisional_reservation = Number(ledger.provisional_reservation) || 0;
       this._writeRouteLedger(charged);
@@ -6567,7 +6567,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
   }
 
   _freshRouteLedger(catalogRoute, now) {
-    const tpm = Number(catalogRoute?.tpm) || 0;
+    const burst = burstTokenLimit(catalogRoute);
     return {
       rpm_window_start: 0,
       rpm_count: 0,
@@ -6578,7 +6578,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       input_window_json: "[]",
       tpm_window_start: 0,
       tpm_reserved: 0,
-      full_token_budget: tpm * FULL_TOKEN_BUDGET_WINDOWS,
+      full_token_budget: burst,
       token_budget_updated_at: now,
       blocked_until: null,
       buffer_seconds: 0,
@@ -6683,12 +6683,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
         Math.min(1, (rpdLimit - Math.max(0, route.rpd_count || 0)) / rpdLimit)
       );
     const tpm = Number(route.tpm);
+    const burst = burstTokenLimit(route);
     const tokenFraction =
-      Number.isFinite(tpm) && tpm > 0
-        ? Math.max(
-            0,
-            Math.min(1, availableTokenBudget(route, now) / (tpm * FULL_TOKEN_BUDGET_WINDOWS))
-          )
+      Number.isFinite(tpm) && tpm > 0 && burst > 0
+        ? Math.max(0, Math.min(1, availableTokenCredit(route, now) / burst))
         : 1;
     const tpd = Number(route.tpd);
     const tpdFraction = tpd > 0 ? Math.max(0, (tpd - dailyTokenDebt(route, now)) / tpd) : 1;
@@ -6848,8 +6846,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
       rpdCount += 1;
     }
 
-    // Only a reservation that fits within one window's tpm allowance participates in the rolling
-    // per-window check -- an oversized reservation is gated by the token bucket alone (below).
+    const mode = quotaAccountingMode(mergedRoute);
+    // Legacy inert counters retained for stats compatibility; admission uses the unified ledger.
     let tpmWindowStart = mergedRoute.tpm_window_start;
     let tpmReserved = mergedRoute.tpm_reserved;
     if (tpm > 0 && reservation <= tpm) {
@@ -6864,17 +6862,19 @@ export class LLMSchedulerDO extends DurableObjectBase {
     let fullTokenBudget = mergedRoute.full_token_budget;
     let tokenBudgetUpdatedAt = mergedRoute.token_budget_updated_at;
     if (tpm > 0) {
-      // Uncapped refill (2026-09-13 redesign, see pacing.js) -- this used to duplicate
-      // availableTokenBudget()'s math inline with an extra `Math.min(tpm * FULL_TOKEN_BUDGET_WINDOWS,
-      // ...)`, which silently re-imposed the retired route-level burst cap on every write even
-      // after the pure function itself stopped capping. Route-level size admissibility is
-      // `hard_input_ceiling`'s job alone now; this bucket just refills.
-      const refilled = availableTokenBudget(mergedRoute, notBeforeAt);
-      fullTokenBudget = Math.max(0, refilled - reservation);
+      const availableAt = availableTokenCredit(mergedRoute, notBeforeAt);
+      fullTokenBudget = Math.max(0, availableAt - reservation);
       tokenBudgetUpdatedAt = notBeforeAt;
     }
 
     const provisionalReservation = (mergedRoute.provisional_reservation || 0) + reservation;
+    const inputWindowJson = mode === "rolling"
+      ? JSON.stringify([
+          ...inputWindow(mergedRoute).filter((e) => e.at > notBeforeAt - tpmWindowSpanMs(mergedRoute)),
+          { at: notBeforeAt, tokens: reservation,
+            ...(lease ? { lease_token: lease.token, scheduled_at: notBeforeAt } : {}) },
+        ])
+      : "[]";
 
     return {
       ...mergedRoute,
@@ -6886,13 +6886,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       tpd_used: Number(mergedRoute.tpd) > 0
         ? dailyTokenDebt(mergedRoute, notBeforeAt) + reservation : 0,
       tpd_updated_at: notBeforeAt,
-      input_window_json: mergedRoute.provider === "gemini"
-        ? JSON.stringify([...inputWindow(mergedRoute).filter((e) => e.at > notBeforeAt - tpmWindowSpanMs(mergedRoute)),
-            // Google rate limits by arrival time; pending reservations anchor to scheduled start
-            // and clear after the minute window, not holding until lease expiry.
-            { at: notBeforeAt, tokens: reservation,
-              ...(lease ? { lease_token: lease.token, scheduled_at: notBeforeAt } : {}) }])
-        : "[]",
+      input_window_json: inputWindowJson,
       tpm_window_start: tpmWindowStart,
       tpm_reserved: tpmReserved,
       full_token_budget: fullTokenBudget,
@@ -6980,17 +6974,101 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * sent them, replace both learned input ratios (they are estimates of that same number). */
   _jobCalibration(route, job, cache = null) {
     const calibration = this._calibration(route, job.prompt_family, cache);
+    const limits = this._dispatchLimits();
     if (this._tokenCountAdmissionEnabled()) {
-      const countedTokens = countedInputTokens(job, route, this._dispatchLimits());
-      // Gate on: a counted size replaces the ratio entirely (review/69 section 3.2).
-      // Uncounted jobs keep the calibrated ratio path unchanged.
-      if (countedTokens != null) {
-        return { ...calibration, countedTokens, tokenCountAdmission: true };
+      const rawCountedTokens = countedInputTokens(job, route, limits);
+      // Gate on: a counted size replaces the ratio entirely (review/69 section 3.2). The learned
+      // tokenizer offset is added ONCE here for every size gate, reservation and refusal; the raw
+      // producer count stays unchanged.
+      if (rawCountedTokens != null) {
+        const model = canonicalModelName(this._modelForRoute(route.route_id), limits);
+        const offsetKey = `offset:${model}`;
+        let tokenizerOffset = cache?.get(offsetKey);
+        if (tokenizerOffset === undefined) {
+          tokenizerOffset = this._tokenizerOffsetForModel(model);
+          cache?.set(offsetKey, tokenizerOffset);
+        }
+        return {
+          ...calibration,
+          rawCountedTokens,
+          countedTokens: rawCountedTokens + tokenizerOffset,
+          tokenizerOffset,
+          tokenCountAdmission: true,
+        };
       }
-      return { ...calibration, countedTokens: null, tokenCountAdmission: false };
+      return { ...calibration, rawCountedTokens: null, countedTokens: null,
+        tokenizerOffset: 0, tokenCountAdmission: false };
     }
-    const ratio = countedInputRatio(job, route, this._dispatchLimits());
+    const ratio = countedInputRatio(job, route, limits);
     return ratio == null ? calibration : { ...calibration, inputRatio: ratio, admitRatio: ratio };
+  }
+
+  _tokenizerOffsetKey(model) {
+    return `tokenizer-offset:${model}`;
+  }
+
+  /** Learned high-water positive tokenizer under-count for one canonical model, in provider tokens. */
+  _tokenizerOffsetForModel(model, now = Date.now()) {
+    if (!model) return 0;
+    const row = this._estimateRow(this._tokenizerOffsetKey(model));
+    return tokenizerOffsetFor(row?.recent_observed_summary, now);
+  }
+
+  /** Record a verified provider prompt-token excess over the raw tokenizer count. */
+  _recordTokenizerOffset(model, delta, now = Date.now()) {
+    if (!model) return;
+    const key = this._tokenizerOffsetKey(model);
+    const existing = this._estimateRow(key);
+    if (!existing) {
+      const summary = recordTokenizerOffsetSample(null, delta, now);
+      this._insertEstimate(key, 0, parseTokenizerOffsetSummary(summary).length, summary, now);
+      return;
+    }
+    const current = tokenizerOffsetFor(existing.recent_observed_summary, now);
+    if (delta <= current && parseTokenizerOffsetSummary(existing.recent_observed_summary).length) {
+      return;
+    }
+    const summary = recordTokenizerOffsetSample(existing.recent_observed_summary, delta, now);
+    const samples = parseTokenizerOffsetSummary(summary).length;
+    this._updateEstimate(key, { sampleCount: samples, summary, now });
+  }
+
+  /**
+   * Learn a positive tokenizer offset from verified provider evidence only. Success uses
+   * `usage.prompt_tokens`; a size failure uses the provider-reported input/requested count, or
+   * the lower bound `limit + 1 - counted` when only the limit is reported. Never guesses.
+   */
+  _learnTokenizerOffset(job, result, catalogRoute, now) {
+    if (!catalogRoute || !job?.lease_route_id) return;
+    const limits = this._dispatchLimits();
+    const route = { ...catalogRoute, route_id: job.lease_route_id };
+    const rawCount = countedInputTokens(job, route, limits);
+    if (!(rawCount > 0)) return;
+    const model = canonicalModelName(this._modelForRoute(job.lease_route_id), limits);
+    if (!model) return;
+    let reported = null;
+    if (result.outcome === "success") {
+      const observed = Number(result.observed_input_tokens);
+      if (result.observed_input_tokens != null && Number.isFinite(observed) && observed > 0) {
+        reported = Math.round(observed);
+      }
+    } else {
+      const requested =
+        result.provider_reported_input_tokens ?? result.requested_input_tokens ??
+        result.reported_input_tokens;
+      if (requested != null && Number.isFinite(Number(requested)) && Number(requested) > 0) {
+        reported = Math.round(Number(requested));
+      } else {
+        const limit =
+          result.limit_input_tokens ?? result.limit_tokens ?? result.provider_limit_tokens;
+        if (limit != null && Number.isFinite(Number(limit)) && Number(limit) > 0) {
+          reported = Math.round(Number(limit)) + 1;
+        }
+      }
+    }
+    if (reported == null) return;
+    const delta = reported - rawCount;
+    if (delta > 0) this._recordTokenizerOffset(model, delta, now);
   }
 
   /** Calibrated input ratio and output forecast for one route/model/prompt family (see
@@ -7085,6 +7163,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       model: canonical,
       prompt_family: family,
       pack_ceiling_input_estimate: ceiling,
+      tokenizer_offset: this._tokenizerOffsetForModel(canonical, now),
       ...(feedback ? { size_feedback: feedback } : {}),
       routes,
     };
@@ -7123,6 +7202,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
       input_ratio_effective: effective.inputRatio,
       input_ratio_admit: effective.admitRatio,
       input_ratio_pack: effective.packRatio,
+      tokenizer_offset: this._tokenizerOffsetForModel(
+        canonicalModelName(model, this._dispatchLimits())
+      ),
       hard_input_ceiling: Number(route.hard_input_ceiling) || null,
       hard_input_ceiling_tolerance: Number(route.hard_input_ceiling_tolerance) || 0,
     };
@@ -8506,10 +8588,15 @@ export class LLMSchedulerDO extends DurableObjectBase {
           const blockedUntil = providerDelay > 0
             ? now + providerDelay
             : now + tpmWindowSpanMs(route);
-          this._updateRoute(routeId, {
+          const burst = burstTokenLimit(route);
+          const update = {
             full_token_budget: 0, token_budget_updated_at: now, tpm_reserved: tpm, tpm_window_start: now,
             last_provider_status: 429, last_failure_class: failureClass, maxBlockedUntil: blockedUntil,
-          });
+          };
+          if (quotaAccountingMode(route) === "rolling") {
+            update.input_window_json = JSON.stringify([{ at: now, tokens: Math.max(burst, tpm) }]);
+          }
+          this._updateRoute(routeId, update);
           // Token budget exhausted: do not retry in-window.
           return { authorized: false, retry_not_before: null };
         }
@@ -8737,11 +8824,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
           );
         }
         const packedRoutes = this._packed();
+        const rolling = quotaAccountingMode(catalogRoute) === "rolling";
         if (packedRoutes) {
           const row = packedRoutes.routes[routeId];
           if (row) {
-            const gemini = catalogRoute?.provider === "gemini";
-            const keepOwnTpm = gemini && row.last_failure_class === "own_tpm" &&
+            const keepOwnTpm = rolling && row.last_failure_class === "own_tpm" &&
               row.blocked_until != null && row.blocked_until > now;
             const raiseAccepted = pending.maxObservedInput > 0 &&
               (pending.maxObservedInput > row.input_accepted_max ||
@@ -8757,7 +8844,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
               last_failure_class: keepOwnTpm ? row.last_failure_class : "",
               blocked_until: keepOwnTpm ? row.blocked_until : null,
               last_provider_status: pending.lastStatus,
-              input_window_json: gemini ? inputWindowJson : row.input_window_json,
+              input_window_json: rolling ? inputWindowJson : row.input_window_json,
               input_accepted_at: raiseAccepted ? now : row.input_accepted_at,
               input_accepted_max: raiseAccepted ? pending.maxObservedInput : row.input_accepted_max,
             });
@@ -8792,10 +8879,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
           dayDelta,
           windowDelta,
           pending.budgetDelta,
-          catalogRoute?.provider === "gemini" ? 1 : 0, now,
-          catalogRoute?.provider === "gemini" ? 1 : 0, now,
+          rolling ? 1 : 0, now,
+          rolling ? 1 : 0, now,
           pending.lastStatus,
-          catalogRoute?.provider === "gemini" ? 1 : 0, inputWindowJson,
+          rolling ? 1 : 0, inputWindowJson,
           // Raise-only high-water mark of accepted input (provider tokens); re-seeded from the
           // current observation once the stored one is older than half the TTL, so a route that
           // stops seeing large inputs does not keep an old maximum alive forever.
@@ -9283,9 +9370,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
           // cannot show it was not ours, so we stay conservative and keep the charge).
           // A 2xx content filter reports a served response and can consume input tokens, unlike
           // an explicit policy 4xx. Settle observed usage (or the reservation if unknown).
-          const nonConsuming = !isResponseTimeout &&
-            !(isContentPolicyViolation && status >= 200 && status < 300) &&
-            (isPromptCap || NON_CONSUMING_FAILURE_CLASSES.has(result.failure_class || ""));
+          const nonConsuming = result.outcome === "deferred_late" ||
+            (!isResponseTimeout &&
+              !(isContentPolicyViolation && status >= 200 && status < 300) &&
+              (isPromptCap || NON_CONSUMING_FAILURE_CLASSES.has(result.failure_class || "")));
           const settledUsage = nonConsuming ? 0 : (observedTotal ?? reservation);
           // A success folds release, settle-to-actual and the backoff reset into ONE routes
           // UPDATE per route per batch (flushSuccess; each statement on the same row is a
@@ -9300,10 +9388,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
             const servedRoute = this._dispatchLimits()?.routes_by_id?.[job.lease_route_id];
             const servedDelta =
               !nonConsuming && observedTotal != null && Number(servedRoute?.tpm) > 0
-                ? reservation - (servedRoute.provider === "gemini"
-                    ? result.observed_input_tokens : observedTotal)
+                ? reservation - observedTotal
                 : 0;
-            const servedRow = servedRoute?.provider === "gemini" ? this._routeRow(job.lease_route_id) : null;
+            const rollingRoute = quotaAccountingMode(servedRoute) === "rolling";
+            const servedRow = rollingRoute ? this._routeRow(job.lease_route_id) : null;
             const inputLedger = servedRow ? { input_window_json: servedRow.input_window_json } : null;
             const inputWindowJson = inputLedger
               ? settleInputWindow(
@@ -9312,8 +9400,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
               : "[]";
             const tpdRelease = nonConsuming ? reservation : observedTotal != null ? reservation - observedTotal : 0;
             const filterWindowDelta = isContentPolicyViolation && !nonConsuming &&
-              Number(servedRoute?.tpm) > 0 && reservation <= Number(servedRoute.tpm)
-              ? servedDelta : 0;
+              Number(servedRoute?.tpm) > 0 ? servedDelta : 0;
             this._mutateRoute(job.lease_route_id, row => {
               row.provisional_reservation = Math.max(0, row.provisional_reservation - reservation);
               row.settled_usage += settledUsage;
@@ -9410,9 +9497,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
             const catalogRoute = this._dispatchLimits()?.routes_by_id?.[job.lease_route_id];
             const routeTpm = Number(catalogRoute?.tpm);
             const delta =
-              routeTpm > 0 && observedTotal != null
-                ? reservation - (catalogRoute.provider === "gemini"
-                    ? result.observed_input_tokens : observedTotal) : 0;
+              routeTpm > 0 && observedTotal != null ? reservation - observedTotal : 0;
+            this._learnTokenizerOffset(job, result, catalogRoute, now);
             let pending = pendingSuccess.get(job.lease_route_id);
             if (!pending) {
               pending = { reservation: 0, settledUsage: 0, budgetDelta: 0,
@@ -9420,7 +9506,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
                 inputSettlements: [] };
               pendingSuccess.set(job.lease_route_id, pending);
             }
-            if (catalogRoute?.provider === "gemini") pending.inputSettlements.push({ job, result });
+            if (quotaAccountingMode(catalogRoute) === "rolling") {
+              pending.inputSettlements.push({ job, result });
+            }
             pending.reservation += reservation;
             pending.settledUsage += settledUsage;
             pending.budgetDelta += delta;
@@ -9430,7 +9518,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
               pending.maxObservedInput,
               Number(result.observed_input_tokens) || 0
             );
-            if (routeTpm > 0 && reservation <= routeTpm && delta !== 0) {
+            if (routeTpm > 0 && delta !== 0) {
               const w = job.reservation_tpm_window_start;
               pending.windowDeltas.set(w, (pending.windowDeltas.get(w) ?? 0) + delta);
             }
@@ -9493,9 +9581,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
             // Review/69: with the gate on, a counted refusal writes the provider-token cap;
             // uncounted (and gate-off) refusals keep the legacy raw-estimate cap.
             const leaseRoute = this._dispatchLimits()?.routes_by_id?.[job.lease_route_id];
+            this._learnTokenizerOffset(job, result, leaseRoute, now);
             const countedCap = this._tokenCountAdmissionEnabled() && leaseRoute
-              ? countedInputTokens(job, { ...leaseRoute, route_id: job.lease_route_id },
-                                  this._dispatchLimits()) : null;
+              ? this._jobCalibration({ ...leaseRoute, route_id: job.lease_route_id }, job)
+                  .countedTokens : null;
             if (countedCap != null) {
               const tokenCapValue = Math.max(1, countedCap - 1);
               this._mutateRoute(job.lease_route_id, row => {
@@ -9556,6 +9645,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             // (jobs.size_excluded_routes), so a rejection of one large packet no longer stands the
             // route down for the small ones behind it.
             const rejectedRoute = this._dispatchLimits()?.routes_by_id?.[job.lease_route_id];
+            this._learnTokenizerOffset(job, result, rejectedRoute, now);
             const rejectedCal = rejectedRoute
               ? this._jobCalibration(
                   { ...rejectedRoute, route_id: job.lease_route_id }, job)

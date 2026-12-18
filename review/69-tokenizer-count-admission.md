@@ -8,6 +8,16 @@ the unmerged moments-split work (`feat/3223-moments-split`, #3223) must conform 
 deployed the same day (gate `COUNTED_ADMISSION` compiled 0; flip is the §5
 follow-up). Frozen as a point-in-time record: later changes go in new docs.
 
+**2026-12-17 addendum — unified burst capacity and tokenizer offsets.** The legacy
+Gemini per-minute input-only window and provider-specific burst paths are replaced by
+one route ledger (`tpm`, reviewed `burst_tokens`, `quota_accounting`), reserving full
+input plus output and settling provider usage/refunding failures. The Worker learns a
+bounded 7-day high-water tokenizer offset per canonical model from verified provider
+prompt tokens above the raw count and adds it once for counted jobs; `GET /v2/calibration`
+returns `tokenizer_offset`, and producers cache it for local sizing/splitting without
+changing the raw counts sent. `COUNTED_ADMISSION` stays compiled 0 until the ledger and
+offset deploy; flip it to 1 as the next rollout step.
+
 ## 1. Why
 
 On 2026-12-14, 66 `r6-moments` jobs were refused `unadmissible` at chars/4 estimates

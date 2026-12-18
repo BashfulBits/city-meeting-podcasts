@@ -896,6 +896,32 @@ def context_cap_changes(history, config, *, now):
     return tuple(sorted(changes))
 
 
+def compiled_tpm(route, config):
+    """The route's effective compiled tpm after review/69 rate-buffer scaling."""
+    tpm = route.get("tpm")
+    if (
+        isinstance(tpm, bool)
+        or not isinstance(tpm, (int, float))
+        or not math.isfinite(tpm)
+        or tpm <= 0
+    ):
+        return None
+    multiplier = 1.0
+    for key in ("token_estimate_buffer", "split_cap_multiplier"):
+        value = config.get(key, 1.0) if isinstance(config, Mapping) else 1.0
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or not 0 < value <= 1
+        ):
+            multiplier = 1.0
+            break
+        multiplier *= value
+    scaled = tpm * multiplier
+    return int(math.floor(scaled)) if scaled >= 1 else scaled
+
+
 def context_edit_plan(changes, config, *, selected=(), deferred=(), history=(), now=None):
     """Every context edit requires its exact freshly reconstructed maintainer selection."""
     from citypods.provider_catalog.apply import SOURCE_PATHS, EditPlan
@@ -903,6 +929,9 @@ def context_edit_plan(changes, config, *, selected=(), deferred=(), history=(), 
 
     chosen = tuple(c for c in changes if context_choice(c) in set(selected))
     missing = sorted(set(selected) - {context_choice(c) for c in chosen})
+    routes_by_id = {
+        r.get("route_id"): r for r in config.limits.get("routes", []) if isinstance(r, Mapping)
+    }
     blocked = set()
     for route in config.limits.get("routes", []):
         fields = {c[1]: c[3] for c in chosen if c[0] == route["route_id"]}
@@ -914,6 +943,15 @@ def context_edit_plan(changes, config, *, selected=(), deferred=(), history=(), 
             blocked.add(route["route_id"])
     chosen = tuple(c for c in chosen if c[0] not in blocked)
     notes = []
+    for rid, field, _old, new, _stamp in chosen:
+        route = routes_by_id.get(rid) or {}
+        tpm = compiled_tpm(route, config.limits)
+        if field == "hard_input_ceiling" and tpm is not None and new > tpm:
+            notes.append(
+                f"Set/raise `{rid}` `burst_tokens` to {new} for hard_input_ceiling above "
+                f"tpm {tpm}; the ledger reserves input plus output, so the request output "
+                "reservation reduces the maximum admissible input below that credit."
+            )
     if history and now is not None:
         states = context_history_states(history, now=now)
         for rid, field, _old, _new, _stamp in chosen:

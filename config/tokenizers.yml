@@ -12,6 +12,7 @@
 tokenizers:
   gemma4:
     # Gemini is closed; its count matched this open tokenizer exactly (off by 2).
+    # google/gemma-4-26B-A4B-it has the same tokenizer.json as 31B (verified 2026-12-17).
     repo: google/gemma-4-31B-it
     revision: 842da3794eaa0b77d5f08bae87a17459d91ff475
     overhead: 18
@@ -22,7 +23,11 @@ tokenizers:
       - gemini/gemini-3.6-flash
       - gemini/gemini-3.7-flash
       - gemini/gemini-3.8-flash
+      - gemini/gemini-3.8-flash-free
+      - gemini/gemini-3-flash-preview
+      - gemini/gemini-flash-lite-latest
       - google/gemma-4-31b-it
+      - google/gemma-4-26b-a4b-it
   nemotron-super:
     repo: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16
     revision: fb0ee0bc6b3f70342afd8d84cb80dbadbaa8a1fe
@@ -34,20 +39,22 @@ tokenizers:
     overhead: 16
     models: ["nvidia/nemotron-3-ultra-550b-a55b:free"]
   deepseek-v4:
+    # DeepSeek-V4-Pro has the same tokenizer.json as V4-Flash (verified 2026-12-17).
     repo: deepseek-ai/DeepSeek-V4-Flash
     revision: 60d8d70770c6776ff598c94bb586a859a38244f1
     overhead: 647
-    models: [deepseek/deepseek-v4-flash]
+    models: [deepseek/deepseek-v4-flash, deepseek/deepseek-v4-pro]
   deepseek-v4.1:
     repo: deepseek-ai/DeepSeek-V4.1-Flash
     revision: 314113f8a7dadb388215396ba5fbee2c610a04d6
     overhead: 647
     models: [deepseek/deepseek-v4.1-flash]
   glm:
+    # GLM-4.7-Flash has the same tokenizer.json as GLM-5.3-Flash (verified 2026-12-17).
     repo: zai-org/GLM-5.3-Flash
     revision: 46a050bec13002ad29ee795c16e61cf4fa3c4a9c
     overhead: 25
-    models: [zai/glm-5.3-flash]
+    models: [zai/glm-5.3-flash, zai/glm-4.7-flash]
   hy3:
     repo: tencent/Hy3
     revision: a960ebc3da325ba167f069f76c41eb62c9280d22
@@ -57,7 +64,7 @@ tokenizers:
     repo: MiniMaxAI/MiniMax-M3.1-Flash
     revision: ce7f4df87d2e05262f5775f373dac4772f134041
     overhead: 172
-    models: [minimaxai/minimax-m3.1-flash]
+    models: [minimaxai/minimax-m3.1-flash, minimax/minimax-m3.1-flash]
   qwen:
     repo: Qwen/Qwen3.8-27B
     revision: 37561816e66b5b9153b1b64c10968c18c1e6f4a0
@@ -71,6 +78,40 @@ tokenizers:
     file: tiktoken.model
     overhead: 96
     models: [moonshotai/kimi-k3.1-pro]
+  gpt-oss:
+    tiktoken_encoding: o200k_harmony
+    overhead: 256
+    models: [openai/gpt-oss-120b]
+  hy4:
+    repo: tencent/Hy4-flash
+    revision: 1e3e4005da28b6ef7f53c1298b09c8e00bfc659e
+    overhead: 256
+    models: [hy4-flash]
+  ling-3.2:
+    repo: inclusionAI/Ling-3.2-flash
+    revision: e3042e5f03c61d012b1574a0956bb03b16f464fc
+    overhead: 256
+    models: [inclusionai/ling-3.2-flash]
+  step-5:
+    repo: stepfun-ai/Step-5-Preview
+    revision: 364b3b03fed2477aa0953fe855a2c4c8c48ee3cc
+    overhead: 256
+    models: [stepfun-ai/step-5-preview]
+  inkling-2:
+    repo: thinkingmachines/Inkling-2-Small
+    revision: 885d78bfca61a7e9a498e33cfa7ad35850533b8c
+    overhead: 256
+    models: [thinkingmachines/inkling-2-small]
+  ernie-5.5:
+    repo: baidu/ERNIE-5.5-Flash-Preview
+    revision: 32b76b6af10728554292bfc0f53e5dbb827109b4
+    overhead: 256
+    models: [baidu/ernie-5.5-flash-preview]
+  mistral-large-4:
+    repo: mistralai/Mistral-Large-4-1T-A52B
+    revision: 6c0166e17ab8a3d504ff1553804abec9fb0993dc
+    overhead: 256
+    models: [mistralai/mistral-large-4-1t-a52b]
   pplx-decider:
     repo: perplexity-ai/pplx-decider-v1.3
     revision: 1e8da83870a39a7213293b152d895c69ca8182e1

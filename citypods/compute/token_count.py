@@ -28,6 +28,31 @@ _LOCK = threading.Lock()
 _ENCODERS: dict[str, Callable[[str], int] | None] = {}
 _COUNTS: dict[tuple[str, bytes], int] = {}
 _MAX_CACHED_COUNTS = 4096
+# Learned positive under-count per canonical model from Worker calibration preflight; used only
+# for local packet sizing/splitting, never added to the raw counts sent with jobs (the Worker adds
+# it once on receipt).
+_LEARNED_OFFSETS: dict[str, int] = {}
+
+
+def set_learned_offsets(offsets: Mapping[str, Any]) -> None:
+    """Update cached Worker-learned tokenizer offsets for the given models.
+
+    A zero or invalid value clears that model's cached offset so an expired Worker
+    offset cannot leave a stale producer-side addition behind.
+    """
+    with _LOCK:
+        for model, delta in offsets.items():
+            key = str(model)
+            if isinstance(delta, (int, float)) and not isinstance(delta, bool) and delta > 0:
+                _LEARNED_OFFSETS[key] = int(delta)
+            else:
+                _LEARNED_OFFSETS.pop(key, None)
+
+
+def learned_offset(model: str) -> int:
+    """Learned tokenizer under-count for ``model`` in provider tokens (0 when none)."""
+    with _LOCK:
+        return _LEARNED_OFFSETS.get(model, 0)
 
 
 def enabled() -> bool:
@@ -133,6 +158,8 @@ def count_input_tokens(
     messages: Sequence[Mapping[str, Any]],
     structured_output: Mapping[str, Any] | None = None,
     tools: Sequence[Mapping[str, Any]] | None = None,
+    *,
+    include_offset: bool = False,
 ) -> int | None:
     """The provider's prompt tokens expected for one request on ``model``, or None.
 
@@ -152,7 +179,7 @@ def count_input_tokens(
         if count is None:
             return None
         total += count
-    return total
+    return total + (learned_offset(model) if include_offset else 0)
 
 
 def counts_by_model(
@@ -160,18 +187,24 @@ def counts_by_model(
     messages: Sequence[Mapping[str, Any]],
     structured_output: Mapping[str, Any] | None = None,
     tools: Sequence[Mapping[str, Any]] | None = None,
+    *,
+    include_offset: bool = False,
 ) -> dict[str, int]:
     """``count_input_tokens`` for every model a job may run on; uncountable models are left out."""
     if not messages:
         return {}
     counted = {
-        model: count_input_tokens(model, messages, structured_output, tools)
+        model: count_input_tokens(
+            model, messages, structured_output, tools, include_offset=include_offset
+        )
         for model in dict.fromkeys(models)
     }
     return {model: count for model, count in counted.items() if count is not None}
 
 
-def count_typed_tokens(model: str, request: Mapping[str, Any]) -> int | None:
+def count_typed_tokens(
+    model: str, request: Mapping[str, Any], *, include_offset: bool = False
+) -> int | None:
     """The input tokens expected for a typed-question request ``{state, questions}``, or None."""
     rule = (_config().get("typed") or {}).get(model)
     questions = request.get("questions")
@@ -214,20 +247,28 @@ def count_typed_tokens(model: str, request: Mapping[str, Any]) -> int | None:
         + int(rule["base"])
         + type_base
         + question_overhead
-    )
+    ) + (learned_offset(model) if include_offset else 0)
 
 
-def typed_counts_by_model(models: Sequence[str], request: Mapping[str, Any]) -> dict[str, int]:
+def typed_counts_by_model(
+    models: Sequence[str], request: Mapping[str, Any], *, include_offset: bool = False
+) -> dict[str, int]:
     """``count_typed_tokens`` for every model a typed job may run on."""
-    counted = {model: count_typed_tokens(model, request) for model in dict.fromkeys(models)}
+    counted = {
+        model: count_typed_tokens(model, request, include_offset=include_offset)
+        for model in dict.fromkeys(models)
+    }
     return {model: count for model, count in counted.items() if count is not None}
 
 
-def typed_fixed_tokens(model: str) -> int | None:
+def typed_fixed_tokens(model: str, *, include_offset: bool = False) -> int | None:
     """What a typed request costs on ``model`` before its first question (state left empty)."""
     rule = (_config().get("typed") or {}).get(model)
     if not rule:
         return None
     spec = (_config().get("tokenizers") or {}).get(rule["tokenizer"])
     state = _count(rule["tokenizer"], spec, rule.get("empty_state", "")) if spec else None
-    return None if state is None else state + int(rule["base"])
+    if state is None:
+        return None
+    total = state + int(rule["base"])
+    return total + (learned_offset(model) if include_offset else 0)

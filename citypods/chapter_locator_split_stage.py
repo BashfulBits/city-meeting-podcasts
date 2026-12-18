@@ -120,7 +120,9 @@ def plan_split(
         floor = overhead + PART_PROMPT_RESERVE_TOKENS
         while True:
             counts = [
-                count_input_tokens(part_token_tier.model, job.inputs["messages"], contract)
+                count_input_tokens(
+                    part_token_tier.model, job.inputs["messages"], contract, include_offset=True
+                )
                 for job in jobs
             ]
             worst = max((c for c in counts if c is not None), default=0)

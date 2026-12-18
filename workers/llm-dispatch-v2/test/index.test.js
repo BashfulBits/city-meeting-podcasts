@@ -452,8 +452,9 @@ test("GET /v2/calibration reports the ratio the claim applies to a route and pro
   // A full window hands over from the 1.4 prior to the learned tail: Gemma's 1.2x headroom on the
   // learned p95 of 1.3 is 1.56.
   assert.ok(Math.abs(body.input_ratio_effective - 1.56) < 1e-9);
-  assert.equal(body.hard_input_ceiling, 14400);
+  assert.equal(body.hard_input_ceiling, 16000);
   assert.equal(body.hard_input_ceiling_tolerance, 0);
+  assert.equal(body.tokenizer_offset, 0);
 });
 
 test("GET /v2/stats makes historical diagnostics explicit and clamps their limit", async () => {
