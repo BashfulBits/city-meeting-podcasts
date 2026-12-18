@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Recompiled LLM dispatch limits.** `dispatch_limits.json` and `llm_routes.json` now include the
+  `burst_tokens` and `quota_accounting` fields for the affected route, so the Deploy LLM dispatch v2
+  Worker drift check passes on `main`.
+
 - **Audio truncation guard compares against planned served duration.** When an episode has a
   timeline, the encode guard now measures the probed output against the timeline's planned served
   length instead of the raw source duration. Silence-trimmed meetings with long gaps no longer
