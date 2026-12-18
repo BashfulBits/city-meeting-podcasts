@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **ASR audit flags only real loops.** The audit now treats a phrase repeated 10 or more times as a
+  batched-decode loop (it flagged real speech at 4), drops a loop the sequential decoder finds no
+  speech in, decodes windows straight from the hosted audio, and stops at a time budget.
+
 - **Provider catalog context cap raises respect quota guards.** Context and re-measurement offers,
   and `/apply`, no longer raise Gemma AI Studio's `hard_input_ceiling` above its 14,400-token
   quota guard (compiled from the 16,000 TPM free-tier quota), even after a measured reduction.
