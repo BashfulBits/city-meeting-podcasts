@@ -436,6 +436,14 @@ def main(argv: list[str] | None = None) -> int:
     kd.add_argument(
         "--dry-run", action="store_true", help="plan the run; claim, reserve and push nothing"
     )
+    kh = cp_sub.add_parser(
+        "kaggle-harvest",
+        help="verify, promote and adopt staged Kaggle results; settle leases and quota",
+    )
+    kh.add_argument("--site-config", default="config/site_config.yml")
+    kh.add_argument("--config-dir", default="config")
+    kh.add_argument("--output-dir", default="docs")
+    kh.add_argument("--base-url", help="base URL (for resolving cloud storage)")
     cp_sub.add_parser("kaggle-quota", help="print this week's Kaggle GPU quota (review/73)")
 
     tq = sub.add_parser(
@@ -527,6 +535,8 @@ def main(argv: list[str] | None = None) -> int:
             return _compute_run_internal_worker(args)
         if args.compute_command == "kaggle-dispatch":
             return _compute_kaggle_dispatch(args)
+        if args.compute_command == "kaggle-harvest":
+            return _compute_kaggle_harvest(args)
         if args.compute_command == "kaggle-quota":
             return _compute_kaggle_quota()
     if args.command == "transcript-quality":
@@ -1209,6 +1219,20 @@ def _compute_kaggle_dispatch(args) -> int:
     )
     print(json.dumps(summary, indent=2))
     return 1 if summary.get("status") == "push-failed" else 0
+
+
+def _compute_kaggle_harvest(args) -> int:
+    from citypods.compute.kaggle_harvest import run_kaggle_harvest
+
+    summary = run_kaggle_harvest(
+        site_config_path=args.site_config,
+        config_dir=args.config_dir,
+        output_dir=args.output_dir,
+        base_url=args.base_url,
+    )
+    print(json.dumps(summary, indent=2))
+    # Untrusted results and unexpected errors fail the run so workflow-health reports them.
+    return 1 if summary.get("rejected") or summary.get("errors") else 0
 
 
 def _compute_kaggle_quota() -> int:
