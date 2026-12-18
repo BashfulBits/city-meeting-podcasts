@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Kaggle dispatcher (review/73 PR 3b).** `citypods compute kaggle-dispatch` selects the next
+  long-first items with the pull worker's own ordering and admission, claims them under one
+  `kaggle:<run_id>` owner, reserves the planned wall seconds in the weekly quota ledger (also capped
+  by `kaggle quota`), writes the run manifest to R2 and pushes a private T4 x2 kernel. Any failure
+  after a claim abandons the leases, releases the reservation and marks the run `error`.
+  `citypods compute kaggle-quota` prints this week's GPU quota. A `kaggle` backend block is added to
+  `site_config.yml`; nothing schedules it yet, and no recipe, artifact or pipeline version changes.
+
 - **Provider catalog context choices use readable ticket text.** Generated issue checkboxes and PR
   bullets now backtick the route ID and field and hide the evidence digest in an HTML comment, so
   `/apply` tickets no longer show raw hashes. Older `(context <digest>)` ticks still parse and are
