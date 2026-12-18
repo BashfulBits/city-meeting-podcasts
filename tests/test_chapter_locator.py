@@ -477,7 +477,7 @@ def test_minimax_request_output_fits_its_route():
     request = _production_request(1200)
     (route,) = ROUTE_CANDIDATES[MINIMAX_LOCATOR_MODEL]
     assert route.route_id == "nvidia_minimaxai_minimax_m3_1_flash"
-    assert route.output_context_limit == 12_800
+    assert route.output_context_limit == 13_901
     assert request.max_output_tokens == chapter_locator.LOCATOR_DISPATCH_OUTPUT_RESERVATION
     assert request.max_output_tokens <= route.output_context_limit
 
