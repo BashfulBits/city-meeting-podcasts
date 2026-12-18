@@ -1287,26 +1287,13 @@ class ExternalTranscribeWorker:
                     storage_failures = 0  # the streak is of consecutive storage failures
                 if str(exc) == "invalid-word-sidecar":
                     self._record_invalid_words_backoff(item)
-                try:
-                    work_leases.abandon(
-                        self.storage,
-                        item.source_key,
-                        item.episode_uid,
-                        owner=claim_owner,
-                        update_index=True,
-                    )
-                except Exception as abandon_exc:  # noqa: BLE001
-                    if str(exc) != "storage-infrastructure":
-                        raise
-                    # The lease store is failing too, so the claim cannot be handed back now. It
-                    # frees when its lease expires; stop here rather than keep claiming.
-                    print(
-                        f"[{self.config.backend}-worker] could not release the lease for "
-                        f"{item.source_key}/{item.episode_uid}: "
-                        f"{type(abandon_exc).__name__}: {redact_subprocess_text(str(abandon_exc))}",
-                        flush=True,
-                    )
-                    storage_failures = MAX_CONSECUTIVE_STORAGE_FAILURES
+                work_leases.abandon(
+                    self.storage,
+                    item.source_key,
+                    item.episode_uid,
+                    owner=claim_owner,
+                    update_index=True,
+                )
                 summary.deferred += 1
                 # Not a real (successful or failed) transcription attempt — a timeout, a stop
                 # request, or a backstop miss all hand the item straight back to the queue/backoff
