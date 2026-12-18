@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Provider catalog context choices use readable ticket text.** Generated issue checkboxes and PR
+  bullets now backtick the route ID and field and hide the evidence digest in an HTML comment, so
+  `/apply` tickets no longer show raw hashes. Older `(context <digest>)` ticks still parse and are
+  migrated automatically.
+
 - **Beam Cloud decommissioned.** Beam discontinued its free tier, so the active Beam ASR pull
   worker deployment was stopped and its scheduled execution is inactive. The path-scoped
   `beam-deploy.yml` workflow and the `compute_backends.beam` configuration block were removed.
