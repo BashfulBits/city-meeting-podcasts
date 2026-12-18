@@ -312,6 +312,8 @@ class ExternalWorkerSummary:
     budget_cycle_key: str | None = None
     budget_unit_label: str | None = None
     spend_source: str | None = None
+    # Set when the run stopped claiming because storage kept failing (see ClaimLoopSummary).
+    aborted: str = ""
 
     def update_resource_peaks(self, tracker: ResourceTracker) -> None:
         if tracker.peak_rss_bytes is not None:
@@ -343,6 +345,7 @@ class ExternalWorkerSummary:
             "adopted": self.adopted,
             "failed": self.failed,
             "deferred": self.deferred,
+            "aborted": self.aborted,
             "budget_declined": self.budget_declined,
             "unsupported": self.unsupported,
             "skipped": self.skipped,
@@ -383,6 +386,8 @@ class ClaimLoopSummary:
     suppressed: int = 0
     # The pass offered every candidate a claim, with no cap, scan or time limit cutting it short.
     exhausted: bool = False
+    # Why the pass stopped early on a systemic failure (empty when it did not).
+    aborted: str = ""
 
     def add(self, other: ClaimLoopSummary) -> None:
         for name in (
@@ -397,6 +402,7 @@ class ClaimLoopSummary:
             "suppressed",
         ):
             setattr(self, name, getattr(self, name) + getattr(other, name))
+        self.aborted = self.aborted or other.aborted
 
 
 @dataclass
@@ -415,6 +421,59 @@ class CompletedClaim:
 
 class ClaimDeferred(RuntimeError):
     """A claimed item should return to the queue/backoff path, not settle terminally failed."""
+
+
+# A run that meets this many storage failures in a row has a broken credential, endpoint or
+# network, not a run of bad episodes: stop claiming instead of working through the queue.
+MAX_CONSECUTIVE_STORAGE_FAILURES = 3
+# One small object per backend, overwritten each run: outside every garbage-collected prefix.
+PREFLIGHT_PREFIX = "worker-preflight"
+
+
+def _is_storage_infrastructure_error(exc: BaseException) -> bool:
+    """True when *exc* (or anything it was raised from) is a storage service, credential or
+    network failure rather than something wrong with the episode.
+
+    An upload that fails because the key cannot write, or the connection drops, says nothing
+    about the recording, so it must not settle the episode terminally failed (and keep it out of
+    every later run). A missing object (404) is not one: that is about the episode."""
+    try:
+        from botocore.exceptions import BotoCoreError, ClientError
+    except ImportError:  # pragma: no cover - storage extras absent
+        return False
+    seen: set[int] = set()
+    err: BaseException | None = exc
+    while err is not None and id(err) not in seen:
+        seen.add(id(err))
+        if isinstance(err, BotoCoreError):
+            return True
+        if isinstance(err, ClientError):
+            status = (err.response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
+            if isinstance(status, int) and (status in (403, 408, 429) or status >= 500):
+                return True
+        err = err.__cause__ or err.__context__
+    return False
+
+
+def preflight_storage_write(storage, backend: str) -> None:
+    """Prove this worker can write to transcript storage before it claims anything.
+
+    A worker that cannot write would otherwise transcribe an episode, fail to save it, and repeat
+    for every claim, which the first Cloud Batch pilot did with a read-only key. Raises
+    ``RuntimeError`` so the run stops with nothing claimed."""
+    key = f"{PREFLIGHT_PREFIX}/{backend}.txt"
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "preflight.txt"
+            path.write_text(f"{backend} {datetime.now(UTC).isoformat()}\n")
+            storage.put_file(key, path, "text/plain")
+        if not storage.exists(key):
+            raise RuntimeError("the object just written is not readable")
+    except Exception as exc:  # noqa: BLE001 - any failure means the worker cannot save work
+        raise RuntimeError(
+            f"storage write preflight failed for {backend}: {type(exc).__name__}: "
+            f"{redact_subprocess_text(str(exc))}"
+        ) from exc
 
 
 def _valid_storage_word_sidecar(storage, key: str | None) -> bool:
@@ -859,6 +918,7 @@ class ExternalTranscribeWorker:
             summary.adopted = claim_summary.adopted
             summary.failed = claim_summary.failed
             summary.deferred = claim_summary.deferred
+            summary.aborted = claim_summary.aborted
             summary.budget_declined = claim_summary.budget_declined
             summary.skipped = claim_summary.skipped
             summary.suppressed = claim_summary.suppressed
@@ -960,6 +1020,14 @@ class ExternalTranscribeWorker:
                 )
                 raise ClaimDeferred("transient-state-sync") from exc
             except Exception as exc:
+                if _is_storage_infrastructure_error(exc):
+                    print(
+                        f"[{self.config.backend}-worker] deferred "
+                        f"{item.source_key}/{item.episode_uid}: storage failure: "
+                        f"{type(exc).__name__}: {redact_subprocess_text(str(exc))}",
+                        flush=True,
+                    )
+                    raise ClaimDeferred("storage-infrastructure") from exc
                 if _is_rate_limited_error(exc):
                     raise ClaimDeferred("rate-limited") from exc
                 if _is_deterministic_media_decode_error(exc):
@@ -1062,6 +1130,7 @@ class ExternalTranscribeWorker:
         settled_claims: list[CompletedClaim] = []
         ordered = self._ordered(candidates)
         worked = 0
+        storage_failures = 0  # consecutive claims that ended in a storage failure
         if max_worked is not None and max_worked <= 0:
             return summary, settled_claims
         scan_cap = self._scan_limit()
@@ -1212,6 +1281,10 @@ class ExternalTranscribeWorker:
             except ClaimDeferred as exc:
                 actual = max(0.0, time.monotonic() - started)
                 self._claim_owner_by_uid.pop((item.source_key, item.episode_uid), None)
+                if str(exc) == "storage-infrastructure":
+                    storage_failures += 1
+                else:
+                    storage_failures = 0  # the streak is of consecutive storage failures
                 if str(exc) == "invalid-word-sidecar":
                     self._record_invalid_words_backoff(item)
                 work_leases.abandon(
@@ -1230,6 +1303,7 @@ class ExternalTranscribeWorker:
             except Exception as exc:
                 actual = max(0.0, time.monotonic() - started)
                 self._claim_owner_by_uid.pop((item.source_key, item.episode_uid), None)
+                storage_failures = 0
                 work_leases.release(
                     self.storage,
                     item.source_key,
@@ -1253,6 +1327,7 @@ class ExternalTranscribeWorker:
                 )
             else:
                 actual = max(0.0, time.monotonic() - started)
+                storage_failures = 0
                 summary.completed += 1
                 if adopted:
                     summary.adopted += 1
@@ -1295,6 +1370,14 @@ class ExternalTranscribeWorker:
                     f"estimate_s={estimated_runtime_seconds:.1f} actual_s={actual:.1f}",
                     flush=True,
                 )
+            if storage_failures >= MAX_CONSECUTIVE_STORAGE_FAILURES:
+                summary.aborted = f"{storage_failures} consecutive storage failures"
+                print(
+                    f"[{self.config.backend}-worker] stopping: {summary.aborted}; the episodes "
+                    "were returned to the queue, not marked failed",
+                    flush=True,
+                )
+                break
         else:
             summary.exhausted = True
         return summary, settled_claims
@@ -2609,6 +2692,7 @@ def run_worker(
     if not getattr(storage, "cas_capable", False):
         raise RuntimeError("external worker requires CAS-capable routing storage for work leases")
 
+    preflight_storage_write(storage, backend)
     cfg = worker_config or config_from_env(backend, site_config=site_config)
     cities = load_city_configs(config_dir, site_config.get("defaults", {}))
     state_dir = resolve_state_dir(site_config, output)
