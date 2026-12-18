@@ -2450,6 +2450,36 @@ def test_an_episode_that_is_itself_broken_still_fails_and_does_not_trip_the_stop
     assert [state for _, state in released] == ["failed"] * 4
 
 
+def test_other_outcomes_break_a_streak_of_storage_failures(tmp_path, monkeypatch):
+    behaviour = {"a": "storage", "b": "storage", "c": "bad", "d": "storage", "e": "storage"}
+    worker, _, _ = _storage_failure_worker(tmp_path, monkeypatch, list(behaviour), behaviour)
+    summary, _ = worker._run_claim_loop(
+        [_queued(u) for u in behaviour], max_worked=10, should_stop=None
+    )
+    assert (summary.aborted, summary.claimed, summary.failed) == ("", 5, 1)
+
+
+def test_a_lease_store_that_fails_too_stops_the_run_instead_of_crashing_it(tmp_path, monkeypatch):
+    uids = ["a", "b", "c"]
+    worker, _, _ = _storage_failure_worker(
+        tmp_path, monkeypatch, uids, dict.fromkeys(uids, "storage")
+    )
+
+    def abandon(*args, **kwargs):
+        raise _client_error(403, "AccessDenied")
+
+    monkeypatch.setattr(ew.work_leases, "abandon", abandon)
+    summary, _ = worker._run_claim_loop([_queued(u) for u in uids], max_worked=10, should_stop=None)
+    assert (summary.claimed, summary.aborted) == (1, "3 consecutive storage failures")
+
+
+def test_the_real_summary_serializer_carries_the_abort_reason():
+    summary = ew.ExternalWorkerSummary(backend="gcp-batch", owner="o")
+    assert summary.to_dict()["aborted"] == ""
+    summary.aborted = "3 consecutive storage failures"
+    assert summary.to_dict()["aborted"] == "3 consecutive storage failures"
+
+
 def test_the_abort_reason_survives_merging_passes():
     first = ew.ClaimLoopSummary()
     first.add(ew.ClaimLoopSummary(aborted="3 consecutive storage failures"))
