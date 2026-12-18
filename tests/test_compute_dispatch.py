@@ -321,6 +321,18 @@ class TestBudget:
         assert led.used_units == 0
         assert led.inflight == {}
 
+    def test_policy_cycle_key_is_the_one_mapping_from_policy_to_ledger_key(self):
+        from citypods.compute.budget import policy_cycle_key
+        from citypods.compute.policy import BackendBudgetPolicy
+
+        now = datetime(2026, 12, 18, 12, tzinfo=UTC)
+        assert policy_cycle_key(BackendBudgetPolicy(rollover_day_of_month=15), now) == "2026-12-15"
+        assert policy_cycle_key(BackendBudgetPolicy(cycle="weekly"), now) == "2026-12-12"
+        assert (
+            policy_cycle_key(BackendBudgetPolicy(cycle="weekly", campaign="c1"), now)
+            == "campaign:c1"
+        )
+
     def test_current_ledger_resets_stale_cycle_without_reserving(self):
         # Diagnostics (the ASR worker report) load a Budget straight off storage and never call
         # available/reserve/settle, so a rarely-touched backend's stale total would otherwise be

@@ -87,6 +87,19 @@ def weekly_cycle_key(
     return anchor.strftime("%Y-%m-%d")
 
 
+def policy_cycle_key(budget_policy, now: datetime | None = None) -> str:
+    """The ledger cycle key for a backend's ``BackendBudgetPolicy``.
+
+    The single place that maps a budget policy to its cycle (campaign, then weekly, then monthly),
+    so the worker, the worker report and any dispatcher address one ledger under one key.
+    """
+    if budget_policy.campaign:
+        return f"campaign:{budget_policy.campaign}"
+    if budget_policy.cycle == "weekly":
+        return weekly_cycle_key(now, rollover_weekday=budget_policy.rollover_weekday)
+    return cycle_key(now, rollover_day_of_month=budget_policy.rollover_day_of_month)
+
+
 @dataclass
 class RuntimeEstimate:
     """Learned runtime model for one `(backend, task, hardware, model, compute)` profile."""
