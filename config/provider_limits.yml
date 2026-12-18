@@ -765,7 +765,7 @@ routes:
 
   - route_id: gemini_3_7_flash_primary
     quota_accounting: rolling
-    burst_tokens: 234437
+    burst_tokens: 317565
     model: gemini/gemini-3.7-flash
     provider: gemini
     upstream_model: gemini-3.7-flash
@@ -776,7 +776,7 @@ routes:
     rpm: 5
     rpd: 20
     tpm: 250000
-    hard_input_ceiling: 234437
+    hard_input_ceiling: 317565
     free: true
     # Explicit evaluation requests only; production lane defaults are unchanged.
     reasoning_controls:
@@ -818,6 +818,7 @@ routes:
     observed_input_ceiling: 234437
 
   - route_id: gemini_3_6_flash_primary
+    burst_tokens: 338415
     quota_accounting: rolling
     model: gemini/gemini-3.6-flash
     provider: gemini
@@ -829,7 +830,7 @@ routes:
     rpm: 5
     rpd: 20
     tpm: 250000
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 338415
     free: true
     observed_on: "2026-09-12"
     observed_burst: 0
@@ -1733,6 +1734,7 @@ routes:
     upstream_429_default: own_rpm
     retry_after_trustworthy: true
   - route_id: beatapi_glm_5_3_flash_free
+    hard_input_ceiling: 111616
     model: beatapi/glm-5.3-flash
     model_key: zai/glm-5.3-flash
     provider: beatapi
@@ -1812,7 +1814,7 @@ routes:
     rpm: 1
     concurrency: 1
     free: true
-    output_context_limit: 12800
+    output_context_limit: 13901
     # A bare 429 from NVIDIA is pool capacity (as on every other NVIDIA route), retried without
     # limit by the Worker; without this it classed as unknown_429 and failed after one retry.
     upstream_429_default: upstream_capacity
