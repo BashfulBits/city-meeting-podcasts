@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Corrected review/59 on LLM-produced tag judging (#3247).** The test-date note said production
+  never judges LLM-produced tags. `tag_task._evidence` now reads the quote's `start`, so the
+  evidence window is centred on the quoted words (#2995). The note now says so, and that stored
+  answers are not re-asked yet (#3247).
+
 - Moments packet split for oversize `r6-moments` episodes (GH#3223,
   review/68): a chapter-boundary window planner, per-part split recipes,
   a code merge of summary points and decisions, deduplication of pull
