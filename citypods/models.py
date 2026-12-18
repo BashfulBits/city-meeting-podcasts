@@ -155,6 +155,10 @@ class Episode:
     summary: str = ""
     # R6 moment candidates are additive and remain separate from the provider/legacy summary.
     moment_summary_candidates: list[dict] = field(default_factory=list)
+    # GH#3272: the whole-meeting summary the moments call already writes. {text, provider_model,
+    # prompt_version, pipeline_version, source: "single-call" | "split-merge", recipe_hash}. Stored
+    # as-is (no trimming); empty if none was returned. Not wired to ``summary`` (RSS, search).
+    moment_episode_summary: dict = field(default_factory=dict)
     moment_pullquote_candidates: list[dict] = field(default_factory=list)
     moment_decision_candidates: list[dict] = field(default_factory=list)
     # review/64 (GH#2250): verified AI-extracted resource links, ≤8 render-ready rows, plus the

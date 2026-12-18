@@ -209,5 +209,7 @@ TAG_TASK = register(
         escalation=("T2", 0.3, 0.7),
         consensus_policy="validate-anchor-and-sibling",
         selection_policy="all_admitted",
+        candidate_attrs=("llm_tag_candidates",),
+        claims=(("supported", "The proposed tag is correct for this part of the meeting."),),
     )
 )

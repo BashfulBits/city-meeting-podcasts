@@ -1524,6 +1524,7 @@ def episode_to_record(ep: Episode) -> dict:
         "summary": ep.summary,
         "moments": {
             "summary_candidates": ep.moment_summary_candidates or None,
+            "episode_summary": ep.moment_episode_summary or None,
             "pullquote_candidates": ep.moment_pullquote_candidates or None,
             "decision_candidates": ep.moment_decision_candidates or None,
             "recipe_hash": ep.moments_llm_recipe_hash,
@@ -1532,6 +1533,7 @@ def episode_to_record(ep: Episode) -> dict:
         }
         if (
             ep.moment_summary_candidates
+            or ep.moment_episode_summary
             or ep.moment_pullquote_candidates
             or ep.moment_decision_candidates
             or ep.moments_llm_recipe_hash
@@ -1753,8 +1755,10 @@ def _moments_fields_from_rec(rec: dict) -> dict:
         return value if isinstance(value, list) else []
 
     clip = moments.get("video_clip")
+    episode_summary = moments.get("episode_summary")
     return {
         "moment_summary_candidates": list_field("summary_candidates"),
+        "moment_episode_summary": episode_summary if isinstance(episode_summary, dict) else {},
         "moment_pullquote_candidates": list_field("pullquote_candidates"),
         "moment_decision_candidates": list_field("decision_candidates"),
         "moments_llm_recipe_hash": moments.get("recipe_hash"),

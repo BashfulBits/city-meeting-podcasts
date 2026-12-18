@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from citypods.compute.structured import (
@@ -30,7 +30,14 @@ MOMENTS_CONTRACT = "moment-extraction"
 # 2 (2026-09-24): pull-quote criteria in the prompt (MOMENTS_SYSTEM_PROMPT); a new version starts a
 # new human-score calibration cell (review/36) and re-runs extraction through the recipe hash.
 MOMENTS_PROMPT_VERSION = "2"
-MOMENTS_PIPELINE_VERSION = "2"
+MOMENTS_PIPELINE_VERSION = "3"
+# Hard validation limit for one per-chapter summary point; the model-facing schema stays at 400.
+SUMMARY_POINT_MAX_CHARS = 1200
+# A backstop against a runaway reply, not a target: a meeting can have many recorded outcomes.
+MOMENTS_DECISIONS_MAX = 500
+# The summary length the model is shown (schema); validation allows up to 3,000 (GH#3272).
+EPISODE_SUMMARY_ASK_CHARS = 1200
+EPISODE_SUMMARY_MAX_CHARS = 3000
 # Council feeds run on full-meeting transcripts, which can exceed the Gemini free tier's real
 # per-request ceiling well before its 1M-token context window (confirmed live -- see
 # `hard_input_ceiling` in config/provider_limits.yml). `deepseek/deepseek-v4-flash` (OrcaRouter,
@@ -441,7 +448,12 @@ def ensure_moment_contract():
     class SummaryPoint(BaseModel):
         model_config = ConfigDict(extra="forbid")
         chapter_id: str = Field(min_length=1, max_length=160)
-        text: str = Field(min_length=1, max_length=400)
+        # GH#3272: the hard limit is 1,200; the schema the model is shown (and every request
+        # payload, digest and token count) still says 400, so a point over 400 is tolerated, not
+        # requested. A reply over 1,200 fails validation and the call is retried.
+        text: str = Field(
+            min_length=1, max_length=SUMMARY_POINT_MAX_CHARS, json_schema_extra={"maxLength": 400}
+        )
         confidence: float = Field(default=0.0, ge=0.0, le=1.0)
 
     class PullQuote(BaseModel):
@@ -462,10 +474,20 @@ def ensure_moment_contract():
 
     class Response(BaseModel):
         model_config = ConfigDict(extra="forbid")
-        episode_summary: str = Field(default="", max_length=1200)
+        # The extraction prompt never mentions this field, so the schema carries the instruction
+        # (a description is shown wherever the schema is) instead of a prompt-version change.
+        episode_summary: str = Field(
+            default="",
+            max_length=EPISODE_SUMMARY_MAX_CHARS,
+            description=(
+                "One neutral paragraph on what the meeting did and decided. State only what was "
+                "said; do not name members of the public."
+            ),
+            json_schema_extra={"maxLength": EPISODE_SUMMARY_ASK_CHARS},
+        )
         summary_points: list[SummaryPoint] = Field(default_factory=list)
         pull_quotes: list[PullQuote] = Field(default_factory=list, max_length=10)
-        decisions: list[Decision] = Field(default_factory=list, max_length=20)
+        decisions: list[Decision] = Field(default_factory=list, max_length=MOMENTS_DECISIONS_MAX)
 
     model = register_response_model(MOMENTS_CONTRACT, Response)
     ensure_moment_contract.model = model
@@ -657,7 +679,7 @@ def candidate_id(candidate: Mapping[str, Any]) -> str:
         "quote": candidate.get("quote"),
         "recipe_hash": candidate.get("recipe_hash"),
     }
-    digest = hashlib.sha1(
+    digest = hashlib.sha256(
         json.dumps(identity, sort_keys=True, separators=(",", ":"), default=str).encode()
     ).hexdigest()[:20]
     return f"r6-{digest}"
@@ -758,6 +780,33 @@ def normalize_decision_candidate(
         "prompt_version": MOMENTS_PROMPT_VERSION,
         "label": "AI interpretation; not official minutes or vote evidence.",
     }
+
+
+def carry_manual_controls(
+    old: Sequence[Mapping[str, Any]] | None, new: Sequence[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Copy a maintainer's manual controls from replaced pull quotes onto their regenerated twins.
+
+    A re-extraction (any recipe or pipeline-version change) replaces ``moment_pullquote_candidates``
+    wholesale, and the new candidates carry fresh ids, so a stored ``manual_status`` (the only way
+    a quote is admitted, see ``apply_admission``) would silently vanish. A regenerated quote that
+    says exactly what a controlled one said keeps its controls; nothing else is carried and the
+    quote text is never changed. Returns the new list (the same dicts).
+    """
+    controls: dict[str, dict[str, Any]] = {}
+    for row in old or ():
+        if not isinstance(row, Mapping):
+            continue
+        manual = {k: v for k, v in row.items() if k.startswith("manual_") and v not in (None, "")}
+        if manual:
+            controls[_norm(str(row.get("quote") or ""))] = manual
+    if not controls:
+        return list(new)
+    for row in new:
+        manual = controls.get(_norm(str(row.get("quote") or "")))
+        if manual:
+            row.update(manual)
+    return list(new)
 
 
 def apply_admission(candidate: Mapping[str, Any], *, technical_gate: bool) -> dict[str, Any]:
@@ -864,6 +913,7 @@ __all__ = [
     "MOMENTS_PIPELINE_VERSION",
     "MOMENTS_PROMPT_VERSION",
     "candidate_id",
+    "carry_manual_controls",
     "candidate_matrix_key",
     "duration_bucket",
     "ensure_moment_contract",

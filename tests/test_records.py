@@ -3154,3 +3154,21 @@ def test_transient_backoff_restarts_after_cycle():
     assert records._in_backoff(ep, now) is False
     ep.materialize_error = "decode_error"  # non-transient keeps the long curve
     assert records._in_backoff(ep, now) is True
+
+
+def test_moment_episode_summary_round_trips_and_older_records_load_empty():
+    ep = _ep("moments-summary")
+    ep.uid = "uid-moments-summary"
+    ep.moment_episode_summary = {
+        "text": "The council met.",
+        "provider_model": "zai/glm-5.3-flash",
+        "source": "single-call",
+        "pipeline_version": "3",
+        "recipe_hash": "abc",
+    }
+    rec = episode_to_record(ep)
+    assert rec["moments"]["episode_summary"]["text"] == "The council met."
+    assert record_to_episode(rec).moment_episode_summary == ep.moment_episode_summary
+    # Records written before GH#3272 have no such key and load as an empty dict.
+    rec["moments"].pop("episode_summary")
+    assert record_to_episode(rec).moment_episode_summary == {}

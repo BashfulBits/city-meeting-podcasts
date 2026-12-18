@@ -101,3 +101,5 @@ scratch/
 /evals/remedy/results/accepted-pairs-2026-10-24/adoption/readiness.py
 /evals/remedy/results/accepted-pairs-2026-10-24/adoption/route-replay-2026-10-25/REPORT.md
 !/evals/remedy/results/accepted-pairs-2026-10-24/judging-inputs.json
+/evals/moments-split/golden/
+/evals/moments-split/runs/

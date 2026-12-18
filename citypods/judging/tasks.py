@@ -97,9 +97,21 @@ class TaskSpec:
     top_k: int | None = None
     # Tiers this task's evidence builder can produce; the all-tier sample asks only these.
     tiers: tuple[ContextTier, ...] = ("T0", "T1", "T2")
+    # Episode attributes that hold this task's stored candidates (the report counts them as the
+    # work still to judge). A task declares them here, so no report names a task.
+    candidate_attrs: tuple[str, ...] = ()
+    # (question id, claim) pairs: the one-sentence claim an audit ticket asks a human to try to
+    # disprove. A question without one falls back to its instruction.
+    claims: tuple[tuple[str, str], ...] = ()
 
     def question(self, question_id: str) -> QuestionSpec:
         return next(q for q in self.questions if q.id == question_id)
+
+    def claim(self, question_id: str) -> str:
+        for qid, text in self.claims:
+            if qid == question_id:
+                return text
+        return self.question(question_id).instruction
 
 
 _LOCK = threading.Lock()
@@ -140,6 +152,33 @@ def registered() -> tuple[str, ...]:
     return tuple(sorted(_REGISTRY))
 
 
+def candidate_attrs_by_task() -> dict[str, tuple[str, ...]]:
+    """Task name to the episode attributes holding its stored candidates."""
+    _ensure_builtin()
+    return {name: spec.candidate_attrs for name, spec in sorted(_REGISTRY.items())}
+
+
+def claim_for(task_name: str, question: QuestionSpec) -> str:
+    """The claim an audit ticket asks a human to disprove for one question of one task."""
+    _ensure_builtin()
+    spec = _REGISTRY.get(task_name)
+    return spec.claim(question.id) if spec is not None else question.instruction
+
+
+# Every module that registers a judged task. Adding a task is: write its module (subjects, evidence
+# and questions, see ``decision_task`` for the smallest example), add it here, and list it under
+# ``judging.tasks`` in the site config (shadow first). Nothing else needs to learn its name.
+BUILTIN_TASK_MODULES = (
+    "citypods.judging.moment_task",
+    "citypods.judging.tag_task",
+    "citypods.judging.summary_task",
+    "citypods.judging.decision_task",
+)
+
+
 def _ensure_builtin() -> None:
     # Importing registers; kept lazy so the registry module has no heavy imports.
-    from citypods.judging import moment_task, tag_task  # noqa: F401
+    import importlib
+
+    for module in BUILTIN_TASK_MODULES:
+        importlib.import_module(module)

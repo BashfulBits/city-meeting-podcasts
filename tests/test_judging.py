@@ -32,7 +32,12 @@ from citypods.judging.families import (
     sibling_for,
 )
 from citypods.judging.packing import pack
-from citypods.judging.subjects import tag_subject_id
+from citypods.judging.subjects import (
+    decision_subject_id,
+    episode_summary_subject_id,
+    summary_subject_id,
+    tag_subject_id,
+)
 from citypods.judging.tasks import (
     EpisodeTexts,
     QuestionSpec,
@@ -267,8 +272,8 @@ TEXTS = EpisodeTexts(
 # ---- registry ------------------------------------------------------------------------------
 
 
-def test_both_tasks_register():
-    assert registered() == ("moment", "tag")
+def test_every_builtin_task_registers():
+    assert registered() == ("decision", "moment", "summary", "tag")
     assert [q.kind for q in task("moment").questions] == ["validate", "gate", "grade", "choose"]
     assert task("tag").escalation == ("T2", 0.3, 0.7)
 
@@ -3417,3 +3422,186 @@ def test_shadow_anchor_is_off_by_default_and_capped_per_run():
     result = runner.run([_episode()], _ctx(capped, shadow_anchors={"karpo-9b-fp8": 0}))
     assert not any(p.judge_model.startswith("karpo-") for p, _ in capped.submitted.values())
     assert result.counts["errored"] == 0
+
+
+# ---- summary and decision tasks (review/71) -------------------------------------------------
+
+
+def _summary_point(chapter="ch-1", text="Council discussed rezoning the corridor.", **extra):
+    return {
+        "chapter_id": chapter,
+        "text": text,
+        "confidence": 0.8,
+        "source_kind": "llm",
+        "provider_model": "zai/glm-5.3-flash",
+        "prompt_version": "2",
+        **extra,
+    }
+
+
+def _episode_summary(text="The council met and discussed rezoning.", **extra):
+    return {
+        "text": text,
+        "provider_model": "zai/glm-5.3-flash",
+        "prompt_version": "2",
+        "pipeline_version": "3",
+        "source": "single-call",
+        "recipe_hash": "abc",
+        **extra,
+    }
+
+
+def _decision(start=620.0, **extra):
+    return {
+        "chapter_id": "ch-1",
+        "decision_type": "approved",
+        "quote": "motion carries six to nothing",
+        "start": start,
+        "end": start + 6,
+        "confidence": 0.9,
+        "explanation": "The council approved the rezoning.",
+        "provider_model": "zai/glm-5.3-flash",
+        "prompt_version": "2",
+        **extra,
+    }
+
+
+def _judged_episode(points=None, summary=None, decisions=None):
+    ep = _episode(tags=[], llm=[])
+    ep.moment_summary_candidates = points if points is not None else [_summary_point()]
+    ep.moment_episode_summary = summary if summary is not None else _episode_summary()
+    ep.moment_decision_candidates = decisions if decisions is not None else [_decision()]
+    return ep
+
+
+def test_summary_and_decision_subjects_cover_every_stored_candidate():
+    ep = _judged_episode(points=[_summary_point(), _summary_point("ch-2", "Budget was adopted.")])
+    summary_subjects = task("summary").subjects(ep)
+    assert [s.payload["scope"] for s in summary_subjects] == ["chapter", "chapter", "episode"]
+    assert len({s.subject_id for s in summary_subjects}) == 3
+    [decision] = task("decision").subjects(ep)
+    assert decision.producer_model == "zai/glm-5.3-flash" and decision.group == "ep-1"
+    # Empty or missing candidates make no subjects, and the episode summary may be absent.
+    bare = _judged_episode(points=[], summary={}, decisions=[])
+    assert task("summary").subjects(bare) == [] and task("decision").subjects(bare) == []
+
+
+def test_summary_and_decision_ids_track_the_claim_not_the_prompt_version():
+    point = _summary_point()
+    assert summary_subject_id("ep-1", point) == summary_subject_id(
+        "ep-1", {**point, "prompt_version": "9", "confidence": 0.1}
+    )
+    assert summary_subject_id("ep-1", point) != summary_subject_id(
+        "ep-1", _summary_point(text="Something else happened.")
+    )
+    record = _episode_summary()
+    assert episode_summary_subject_id("ep-1", record) == episode_summary_subject_id(
+        "ep-1", {**record, "recipe_hash": "other", "prompt_version": "9"}
+    )
+    decision = _decision()
+    assert decision_subject_id("ep-1", decision) == decision_subject_id(
+        "ep-1", {**decision, "confidence": 0.2, "prompt_version": "9"}
+    )
+    for change in ({"decision_type": "denied"}, {"explanation": "Different."}, {"start": 700.0}):
+        assert decision_subject_id("ep-1", decision) != decision_subject_id(
+            "ep-1", {**decision, **change}
+        )
+
+
+def test_summary_evidence_is_the_chapter_span_or_a_spread_sample_of_the_meeting():
+    spec = task("summary")
+    ep = _judged_episode(points=[_summary_point("ch-2", "Budget was adopted.")])
+    chapter, whole = spec.subjects(ep)
+    one = spec.evidence(chapter, "T1", TEXTS)
+    # ch-2 starts at 1200 s: the chapter evidence names it and holds only its own lines.
+    assert one is not None and "Agenda item: Budget" in one.text
+    assert "budget line 120" in one.text and "budget line 5 " not in one.text
+    assert "Summary to check: Budget was adopted." in one.text
+    meeting = spec.evidence(whole, "T1", TEXTS)
+    assert meeting is not None and "Agenda items: Rezoning; Budget" in meeting.text
+    assert "Transcript of the meeting:" in meeting.text
+    # A chapter the transcript does not know is unbuildable, not an error; T0 is never built.
+    [orphan] = spec.subjects(
+        _judged_episode(points=[_summary_point("ch-9")], summary={}, decisions=[])
+    )
+    assert spec.evidence(orphan, "T1", TEXTS) is None
+    assert spec.evidence(chapter, "T0", TEXTS) is None
+    assert spec.evidence(chapter, "T1", EpisodeTexts()) is None
+
+
+def test_long_chapters_are_sampled_with_visible_elisions_and_t2_reads_more():
+    spec = task("summary")
+    big = EpisodeTexts(
+        segments=_segments(4000, seconds=1.0),
+        chapters=(("ch-1", "Rezoning", 0.0, 4000.0),),
+    )
+    [subject] = spec.subjects(_judged_episode(summary={}, decisions=[]))
+    t1 = spec.evidence(subject, "T1", big)
+    t2 = spec.evidence(subject, "T2", big)
+    assert t1 is not None and t2 is not None
+    assert t1.text.count("[...]") == 2 and len(t2.text.split()) > len(t1.text.split())
+    assert "budget line 0" in t1.text and "budget line 3999" in t1.text  # head and tail kept
+
+
+def test_decision_evidence_windows_the_vote_and_t2_adds_the_agenda_item():
+    spec = task("decision")
+    [subject] = spec.subjects(_judged_episode())
+    t1 = spec.evidence(subject, "T1", TEXTS)
+    t2 = spec.evidence(subject, "T2", TEXTS)
+    assert t1 is not None and t2 is not None
+    assert "Recorded outcome: approved" in t1.text
+    assert "Explanation: The council approved the rezoning." in t1.text
+    assert "budget line 62" in t1.text and "budget line 20 " not in t1.text
+    assert t2.text.startswith("Agenda item: Rezoning") and "Agenda item" not in t1.text
+    assert len(t2.text.split()) > len(t1.text.split())
+
+
+def test_audit_claims_and_report_candidates_come_from_the_task_specs():
+    from citypods.judging.audit import claim_for
+    from citypods.judging.tasks import candidate_attrs_by_task
+
+    assert candidate_attrs_by_task() == {
+        "decision": ("moment_decision_candidates",),
+        "moment": ("moment_pullquote_candidates",),
+        "summary": ("moment_summary_candidates",),
+        "tag": ("llm_tag_candidates",),
+    }
+    final = task("decision").question("final")
+    assert claim_for("decision", final).startswith("This vote finally decides")
+    # A question with no declared claim falls back to its instruction.
+    usefulness = task("moment").question("usefulness")
+    assert claim_for("moment", usefulness) == usefulness.instruction
+    assert claim_for("tag", task("tag").question("supported")).startswith("The proposed tag")
+
+
+def test_summaries_and_decisions_are_judged_and_their_answers_collected():
+    dispatch = FakeDispatch()
+    ep = _judged_episode()
+    before = copy.deepcopy(ep)
+    names = ("summary", "decision")
+    first = runner.run([ep], _ctx(dispatch, tasks=names))
+    assert first.counts["items_submitted"] > 0
+    submitted = [p for p, _ in dispatch.submitted.values()]
+    question_ids = {item.question_id for p in submitted for item in p.items}
+    assert {"supported", "neutral", "final"} <= question_ids
+    for name in names:
+        assert _all_pending(ep, name)
+    dispatch.answer(anchor_p=0.9)
+    second = runner.run([ep], _ctx(dispatch, tasks=names))
+    assert second.counts["judgments_appended"] > 0
+    for name in names:
+        subjects = _subjects(ep, name)
+        assert subjects and all(ledger.judgments(s) for s in subjects)
+    # Every question of each task was asked of its subject, and answered by an anchor.
+    [decision] = _subjects(ep, "decision")
+    asked = {row["question_id"] for row in ledger.judgments(decision)}
+    assert asked == {"supported", "final"}
+    roles = {row["judge_role"] for row in ledger.judgments(decision)}
+    assert "anchor" in roles
+    # Shadow: the candidates are byte-for-byte unchanged; judgments live in ep.judging only.
+    assert ep.moment_summary_candidates == before.moment_summary_candidates
+    assert ep.moment_episode_summary == before.moment_episode_summary
+    assert ep.moment_decision_candidates == before.moment_decision_candidates
+    assert set(ep.judging) == {"subjects"}
+    # A third pass has nothing left to ask.
+    assert runner.run([ep], _ctx(dispatch, tasks=names)).counts["items_submitted"] == 0
