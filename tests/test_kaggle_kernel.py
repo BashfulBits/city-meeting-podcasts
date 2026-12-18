@@ -245,3 +245,48 @@ def test_receipts_pass_the_harvesters_verification():
         vtt=b"v",
     )
     assert kh.verify_receipt(drift, run_model, "ep-1", versions) == "version-mismatch:ctranslate2"
+
+
+def test_partial_spool_upload_keeps_all_files_for_spool_pack(tmp_path):
+    for kind in run.KINDS:
+        run.spool_write("ep3", kind, kind.encode(), tmp_path)
+
+    class FailOnVtt:
+        def put(self, run_id, uid, kind, data):
+            if kind == "vtt":
+                raise RuntimeError("transient 503")
+            return "created"
+
+    assert run.spool_send(FailOnVtt(), "r", "ep3", tmp_path) is False
+    assert sorted(p.name for p in tmp_path.glob("ep3.*")) == [
+        "ep3.receipt.json",
+        "ep3.vtt",
+        "ep3.words.json",
+    ]
+    out = tmp_path / "out" / "spool.tar"
+    assert run.spool_pack(tmp_path, out) == ["ep3"]
+
+
+def test_handle_done_ignores_stale_timed_out_worker():
+    import queue as q
+
+    in_flight = {0: ("ep-new", 100.0, 900.0)}
+    free: set[int] = set()
+    ready: q.Queue = q.Queue()
+
+    assert run._handle_done(in_flight, free, ready, 0, "ep-old") is False
+    assert in_flight == {0: ("ep-new", 100.0, 900.0)}
+    assert free == set()
+    assert ready.empty()
+
+    assert run._handle_done(in_flight, free, ready, 0, "ep-new") is True
+    assert in_flight == {}
+    assert free == {0}
+    assert ready.get_nowait() == "ep-new"
+
+
+def test_run_kaggle_dispatch_rejects_nonpositive_max_items():
+    from citypods.compute.kaggle_dispatch import run_kaggle_dispatch
+
+    with pytest.raises(ValueError, match="max_items"):
+        run_kaggle_dispatch(max_items=0)

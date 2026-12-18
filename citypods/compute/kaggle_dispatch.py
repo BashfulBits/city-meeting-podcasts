@@ -418,6 +418,8 @@ def run_kaggle_dispatch(
     max_items: int | None = None,
     cli: kg.KaggleCli | None = None,
 ) -> dict[str, Any]:
+    if max_items is not None and max_items < 1:
+        raise ValueError(f"max_items must be >= 1, got {max_items}")
     site_config = load_site_config(site_config_path)
     base_url = base_url or site_config.get("base_url", "")
     output = Path(output_dir)
@@ -454,7 +456,7 @@ def run_kaggle_dispatch(
         ingest_secret=secret,
         settings=(
             replace(KaggleSettings.from_site_config(site_config), max_items=max_items)
-            if max_items
+            if max_items is not None
             else None
         ),
         dry_run=dry_run,

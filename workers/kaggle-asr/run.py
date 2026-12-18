@@ -31,6 +31,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 MANIFEST_B64 = "__CITYPODS_MANIFEST_B64__"
@@ -372,6 +373,23 @@ def sender_loop(ingest: Ingest, run_id: str, ready: queue.Queue, unsent: set[str
             unsent.add(uid)
 
 
+def _handle_done(
+    in_flight: dict[int, tuple[str, float, float]],
+    free: set[int],
+    ready: queue.Queue,
+    gpu: int,
+    uid: str,
+) -> bool:
+    """Release ``gpu`` only when ``uid`` still owns that slot (ignore stale timed-out workers)."""
+    current = in_flight.get(gpu)
+    if current is None or current[0] != uid:
+        return False
+    in_flight.pop(gpu)
+    free.add(gpu)
+    ready.put(uid)
+    return True
+
+
 def main() -> int:
     started = time.time()
     manifest = load_manifest()
@@ -450,10 +468,7 @@ def main() -> int:
                     procs[gpu].start()
                     free.add(gpu)
             continue
-        if kind == "done":
-            in_flight.pop(gpu, None)
-            free.add(gpu)
-            ready.put(uid)
+        if kind == "done" and _handle_done(in_flight, free, ready, gpu, uid):
             done += 1
 
     for q in queues:
@@ -461,12 +476,20 @@ def main() -> int:
     for proc in procs:
         proc.join(timeout=120)
     ready.put(None)
-    sender.join()
+    hard_deadline = min(
+        started + float(manifest["wall_budget_s"]),
+        datetime.fromisoformat(manifest["deadline_at"]).timestamp(),
+    )
+    drain_deadline = hard_deadline - 300.0
+    sender.join(timeout=max(0.0, drain_deadline - time.time()))
 
-    # One more attempt at anything still unsent, then the single-file fallback.
-    for uid in sorted(unsent):
-        if spool_send(ingest, run_id, uid):
-            unsent.discard(uid)
+    # One more attempt at anything still unsent (if time remains), then the single-file fallback.
+    if not sender.is_alive():
+        for uid in sorted(unsent):
+            if time.time() >= drain_deadline:
+                break
+            if spool_send(ingest, run_id, uid):
+                unsent.discard(uid)
     left = spool_pack()
     summary = {
         "run_id": run_id,
