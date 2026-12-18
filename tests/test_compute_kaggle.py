@@ -237,7 +237,7 @@ def test_kernel_dir_is_a_private_gpu_script_with_the_t4x2_accelerator(tmp_path):
         model_repo="org/model",
         model_revision="rev1",
         constraints_sha256="c0ffee",
-        audio_base="https://audio.example/",
+        audio_origins=["https://audio.example", "https://audio.example"],
         asr={"batch_size": 8, "compute_type": "int8"},
     )
     assert "token" not in json.dumps(manifest)  # the R2 copy carries no secret
@@ -248,6 +248,8 @@ def test_kernel_dir_is_a_private_gpu_script_with_the_t4x2_accelerator(tmp_path):
     payload = json.loads(base64.b64decode(script.split("'")[1]))
     assert payload["ingest"] == {"url": "https://ingest.example", "token": "v1.1.aa"}
     assert payload["items"][0]["uid"] == "ep-1" and "key_vtt" not in payload["items"][0]
+    assert payload["audio_origins"] == ["https://audio.example"]
+    assert payload["items"][0]["compute_type"] == "int8" and payload["wall_budget_s"] == 21600.0
 
     meta_path = kg.write_kernel_dir(
         tmp_path / "k", kernel_id="user/citypods-asr", title="citypods asr", script_source=script

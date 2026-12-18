@@ -849,6 +849,35 @@ defaults:
           min_runtime_seconds: 60
           fixed_runtime_seconds_per_run: 0
           fixed_runtime_seconds_per_claim: 0
+    kaggle:                             # Kaggle GPU T4 x2 weekly free quota (review/73)
+      hardware:
+        gpu_type: T4x2
+      budget:
+        cycle: weekly                   # `kaggle quota` is the second, authoritative cap
+        rollover_weekday: 5             # Saturday, UTC
+        weekly_units: 108000            # 30 h of quota seconds (the allowance is dynamic upward)
+        reserve_units: 7200             # keep 2 h unplanned
+        estimated_dollars_per_runtime_second: 1.0   # one unit per wall second
+        unit_label: quota_second
+      dispatch:
+        max_inflight: 1                 # one kernel at a time
+        min_claims_per_run: 1
+        max_claims_per_run: 400
+        max_wall_hours_per_run: 6
+        max_items_per_run: 400
+        lease_ttl_seconds: 10800
+        preferred_days: all
+      ingest:
+        url: ""                         # set to the deployed kaggle-ingest Worker URL
+        token_ttl_hours: 24
+      tasks:
+        transcript-asr:
+          prefer_min_duration_hours: 4
+          batch_size: 8                 # batched GPU decode, no names list (review/67 §5.11)
+          estimated_runtime_seconds_per_audio_second: 0.017   # ~60x aggregate seed; learned later
+          min_runtime_seconds: 180
+          fixed_runtime_seconds_per_run: 0
+          fixed_runtime_seconds_per_claim: 0
     gcp-batch:                          # one-off GCP credit, Cloud Batch Spot L4 (review/67)
       hardware:
         gpu_type: L4
