@@ -30,14 +30,16 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from citypods.judging.decision_task import DECISION_TASK  # noqa: E402
 from citypods.judging.probes import parse_probes  # noqa: E402
-from citypods.judging.tasks import task  # noqa: E402
+from citypods.judging.tasks import EpisodeTexts, Subject, task  # noqa: E402
 from scripts.build_decision_labeling_sheet import COLUMNS  # noqa: E402
 from scripts.decision_labels_to_gold import build_gold, summarize  # noqa: E402
 
 DEFAULT_SHEET = Path("evals/judge/decision/labeling/decision-labeling-sheet.csv")
 DEFAULT_EVIDENCE = Path("evals/judge/decision/labeling/decision-labeling-sheet.evidence.json")
 DEFAULT_GOLD = Path("evals/judge/decision/gold.json")
+DEFAULT_EPISODES = Path("evals/moments-split/golden/episodes.json")
 _LOCK = threading.Lock()
 
 PAGE_HEAD = """<!doctype html>
@@ -125,17 +127,82 @@ def _done_count(rows: list[dict[str, str]]) -> int:
     )
 
 
-def render_page(rows: list[dict[str, str]]) -> str:
+def _load_t2_map(rows: list[dict[str, str]], episodes_path: Path | None) -> dict[str, str]:
+    if not episodes_path or not episodes_path.exists():
+        return {}
+    episodes = json.loads(episodes_path.read_text(encoding="utf-8"))
+    by_prefix = {e["episode_uid"][:8]: e for e in episodes}
+    out: dict[str, str] = {}
+    for row in rows:
+        prefix = row["meeting"].rsplit("(", 1)[-1].rstrip(")")
+        ep = by_prefix.get(prefix)
+        if not ep:
+            continue
+        m, s = map(int, row["time"].split(":"))
+        start = float(m * 60 + s)
+        texts = EpisodeTexts(
+            segments=ep["segments"],
+            chapters=tuple(
+                (str(c["chapter_id"]), str(c.get("title") or ""), c["start"], c.get("end"))
+                for c in ep["chapters"]
+            ),
+        )
+        ch = next(
+            (
+                str(c["chapter_id"])
+                for c in ep["chapters"]
+                if str(c.get("title") or "")[:140] == row["agenda_item"]
+            ),
+            None,
+        )
+        subj = Subject(
+            task="decision",
+            subject_id="subj-tmp",
+            episode_uid=ep["episode_uid"],
+            group=ep["episode_uid"],
+            producer_model=None,
+            payload={
+                "chapter_id": ch,
+                "decision_type": row["recorded_type"],
+                "explanation": row["recorded_explanation"],
+                "quote": row["vote_quote"],
+                "start": start,
+                "end": start,
+            },
+        )
+        t2 = DECISION_TASK.evidence(subj, "T2", texts)
+        if t2:
+            out[row["id"]] = t2.text
+    return out
+
+
+def render_page(
+    rows: list[dict[str, str]],
+    *,
+    only_unsure: bool = False,
+    t2_map: dict[str, str] | None = None,
+) -> str:
     done = _done_count(rows)
+    shown = (
+        [
+            r
+            for r in rows
+            if (r.get("outcome_correct") or "").strip().lower() == "unsure"
+            or (r.get("final_vote") or "").strip().lower() == "unsure"
+        ]
+        if only_unsure
+        else rows
+    )
     bar = (
         '<div class="bar">'
         f'<strong id="progress">{done} / {len(rows)} labeled</strong>'
-        '<button class="primary" onclick="buildGold()">Build gold.json &amp; error rate</button>'
-        "</div>"
-        '<pre id="gold-out"></pre>'
+        + (f"<span>(showing {len(shown)} unsure)</span>" if only_unsure else "")
+        + '<button class="primary" onclick="buildGold()">Build gold.json &amp; error rate</button>'
+        + "</div>"
+        + '<pre id="gold-out"></pre>'
     )
     cards: list[str] = []
-    for row in rows:
+    for row in shown:
         rid = html.escape(row["id"])
         is_done = bool(
             (row.get("outcome_correct") or "").strip() and (row.get("final_vote") or "").strip()
@@ -155,12 +222,20 @@ def render_page(rows: list[dict[str, str]]) -> str:
 
         ctype = html.escape(row.get("correct_type") or "")
         notes = html.escape(row.get("notes") or "")
+        t2_text = (t2_map or {}).get(row["id"])
+        t2_block = (
+            "<details open><summary><strong>T2 wider transcript (240s / 1,200 words)</strong>"
+            f'</summary><div class="ev">{html.escape(t2_text)}</div></details>'
+            if t2_text
+            else ""
+        )
         cards.append(
             f'<div class="{cls}" id="card-{rid}">'
             f'<div class="meta">{html.escape(row["meeting"])} · {html.escape(row["time"])} · '
             f"<strong>{html.escape(row['recorded_type'])}</strong></div>"
             f"<div><strong>Agenda:</strong> {html.escape(row['agenda_item'])}</div>"
             f'<div class="ev">{html.escape(row["evidence"])}</div>'
+            f"{t2_block}"
             '<div class="controls">'
             f'<div class="grp"><span>outcome_correct:</span>'
             f"{_btns('outcome_correct', row.get('outcome_correct') or '')}</div>"
@@ -215,10 +290,19 @@ def build_gold_from_sheet(sheet_path: Path, evidence_path: Path, gold_path: Path
         return {"total": len(built), **summarize(rows)}
 
 
-def make_handler(sheet_path: Path, evidence_path: Path, gold_path: Path):
+def make_handler(
+    sheet_path: Path,
+    evidence_path: Path,
+    gold_path: Path,
+    *,
+    only_unsure: bool = False,
+    t2_map: dict[str, str] | None = None,
+):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
-            body = render_page(_read_rows(sheet_path)).encode("utf-8")
+            body = render_page(
+                _read_rows(sheet_path), only_unsure=only_unsure, t2_map=t2_map
+            ).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -262,12 +346,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sheet", type=Path, default=DEFAULT_SHEET)
     ap.add_argument("--evidence", type=Path, default=DEFAULT_EVIDENCE)
     ap.add_argument("--gold", type=Path, default=DEFAULT_GOLD)
+    ap.add_argument("--episodes", type=Path, default=DEFAULT_EPISODES)
+    ap.add_argument("--only-unsure", action="store_true")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8792)
     args = ap.parse_args(argv)
+    t2_map = _load_t2_map(_read_rows(args.sheet), args.episodes) if args.only_unsure else {}
     server = ThreadingHTTPServer(
         (args.host, args.port),
-        make_handler(args.sheet, args.evidence, args.gold),
+        make_handler(
+            args.sheet,
+            args.evidence,
+            args.gold,
+            only_unsure=args.only_unsure,
+            t2_map=t2_map,
+        ),
     )
     print(f"Serving decision labeling scorer on http://{args.host}:{args.port}", flush=True)
     try:
