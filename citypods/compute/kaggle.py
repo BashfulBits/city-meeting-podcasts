@@ -239,6 +239,7 @@ class QuotaSnapshot:
 Runner = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
 
 _HOURS = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*h\s*$", re.IGNORECASE)
+_STATUS_VALUE = re.compile(r'has status "([^"]+)"')
 _STATUS_WORDS = (
     ("cancel", "cancelled"),
     ("error", "error"),
@@ -280,7 +281,10 @@ def parse_quota(text: str) -> QuotaSnapshot | None:
 
 def parse_status(text: str) -> str:
     """Normalise ``kaggle kernels status`` output to queued/running/complete/error/cancelled."""
-    lowered = text.lower()
+    # Read only the quoted value of `<ref> has status "<value>"`: the kernel reference and the
+    # failure message can contain words like "complete" or "error" of their own.
+    match = _STATUS_VALUE.search(text)
+    lowered = (match.group(1) if match else text).lower()
     for word, status in _STATUS_WORDS:
         if word in lowered:
             return status
@@ -313,7 +317,10 @@ class KaggleCli:
         self._exe = executable
 
     def _call(self, *args: str) -> str:
-        done = self._run([self._exe, *args])
+        try:
+            done = self._run([self._exe, *args])
+        except subprocess.TimeoutExpired as exc:
+            raise KaggleCliError(f"kaggle {args[0]} timed out after {exc.timeout:.0f}s") from exc
         if done.returncode != 0:
             tail = (done.stderr or done.stdout or "").strip()[-400:]
             raise KaggleCliError(f"kaggle {args[0]} failed (exit {done.returncode}): {tail}")

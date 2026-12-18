@@ -177,6 +177,13 @@ def test_spendable_is_the_tighter_of_ledger_and_kaggle_quota():
         ('u/k has status "KernelWorkerStatus.ERROR"\nFailure message: "x"', "error"),
         ('u/k has status "KernelWorkerStatus.QUEUED"', "queued"),
         ('u/k has status "KernelWorkerStatus.CANCEL_ACKNOWLEDGED"', "cancelled"),
+        # The kernel slug and the failure text may contain status words of their own.
+        ('u/complete-archive has status "KernelWorkerStatus.RUNNING"', "running"),
+        ('u/error-probe has status "KernelWorkerStatus.QUEUED"', "queued"),
+        (
+            'u/k has status "KernelWorkerStatus.RUNNING"\nFailure message: "complete error"',
+            "running",
+        ),
         ("???", "unknown"),
     ],
 )
@@ -253,3 +260,15 @@ def test_kernel_dir_is_a_private_gpu_script_with_the_t4x2_accelerator(tmp_path):
 
     with pytest.raises(ValueError):
         kg.embed_manifest("no placeholder", manifest, ingest_url="u", token="t")
+
+
+def test_cli_timeout_is_a_cli_error_and_quota_still_degrades():
+    def hang(args):
+        raise subprocess.TimeoutExpired(args, 300)
+
+    cli = kg.KaggleCli(hang)
+    assert cli.quota() is None
+    with pytest.raises(kg.KaggleCliError, match="timed out"):
+        cli.push(Path("."), timeout_seconds=60)
+    with pytest.raises(kg.KaggleCliError, match="timed out"):
+        cli.status("u/k")
