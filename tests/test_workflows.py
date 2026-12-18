@@ -957,6 +957,7 @@ def test_ci_runs_granicus_worker_unit_tests():
         "Test Swagit List Proxy Worker": "workers/swagit-list-proxy",
         "Test LLM Dispatch v2 Worker": "workers/llm-dispatch-v2",
         "Test City Request Intake Worker": "workers/city-request-intake",
+        "Test Kaggle Ingest Worker": "workers/kaggle-ingest",
     }
     for step_name, work_dir in expected_workers.items():
         step = next(step for step in job["steps"] if step.get("name") == step_name)
@@ -1025,6 +1026,28 @@ def test_granicus_worker_deploy_is_path_scoped_and_uses_cloudflare_secrets():
     assert deploy["with"]["apiToken"] == "${{ secrets.CLOUDFLARE_API_TOKEN }}"
     assert deploy["with"]["accountId"] == "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}"
     assert "secrets" not in deploy["with"], "PROXY_TOKEN must stay Cloudflare-managed"
+
+
+def test_kaggle_ingest_worker_deploy_is_path_scoped_and_keeps_secrets_cloudflare_side():
+    wf, job = _job("kaggle-ingest-deploy.yml", job_name="deploy")
+    triggers = _on(wf)
+    assert triggers["push"]["branches"] == ["main"]
+    assert "workers/kaggle-ingest/src/**" in triggers["push"]["paths"]
+    assert "workers/kaggle-ingest/README.md" not in triggers["push"]["paths"]
+    assert "workflow_dispatch" in triggers
+    assert wf["permissions"] == {"contents": "read"}
+
+    steps = {step.get("name"): step for step in job["steps"]}
+    assert steps["Test Worker"]["working-directory"] == "workers/kaggle-ingest"
+    # The R2 bucket name stays out of the public repo: substituted from a secret at deploy time.
+    assert "R2_BUCKET" in steps["Bind the staging bucket"]["env"]["R2_BUCKET"]
+    deploy = steps["Deploy Worker"]
+    assert deploy["uses"] == "cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0"
+    assert deploy["with"]["workingDirectory"] == "workers/kaggle-ingest"
+    assert "secrets" not in deploy["with"], "INGEST_SECRET must stay Cloudflare-managed"
+    names = list(steps)
+    assert names.index("Test Worker") < names.index("Bind the staging bucket")
+    assert names.index("Bind the staging bucket") < names.index("Deploy Worker")
 
 
 def test_deploy_is_render_only():
