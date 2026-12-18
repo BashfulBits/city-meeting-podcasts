@@ -20,6 +20,7 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     environment: beam-production
     env:
       BEAM_TOKEN: ${{ secrets.BEAM_TOKEN }}
@@ -47,17 +48,21 @@ jobs:
 
       - name: Deploy Beam pull worker
         # The remote build container installs curl/git/build-essential from Ubuntu's mirrors. Two
-        # runs on 2026-11-24/25 died on a mirror hiccup ("Unable to locate package curl"), not on
-        # our code, so retry the build before failing the deploy. A deterministic build error still
+        # runs on 2026-11-24/25 died on a mirror hiccup ("Unable to locate package curl"), and on
+        # 2026-12-18 all 3 attempts failed inside 6 minutes while mirrors.edge.kernel.org was
+        # unreachable. Retry four times with growing backoff (30s, 120s, 300s) so a mirror outage
+        # of several minutes can pass before the deploy fails. A deterministic build error still
         # fails after the last attempt and is reported each time.
         run: |
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4; do
             if beam deploy scripts/compute/beam_app.py:run_scheduled; then
               exit 0
             fi
-            echo "::warning::Beam deploy attempt ${attempt}/3 failed"
-            if [ "${attempt}" -lt 3 ]; then
-              sleep $((attempt * 30))
-            fi
+            echo "::warning::Beam deploy attempt ${attempt}/4 failed"
+            case "${attempt}" in
+              1) sleep 30 ;;
+              2) sleep 120 ;;
+              3) sleep 300 ;;
+            esac
           done
           exit 1
