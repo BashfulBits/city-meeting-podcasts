@@ -22,6 +22,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -37,6 +38,7 @@ from scripts.decision_labels_to_gold import build_gold, summarize  # noqa: E402
 DEFAULT_SHEET = Path("evals/judge/decision/labeling/decision-labeling-sheet.csv")
 DEFAULT_EVIDENCE = Path("evals/judge/decision/labeling/decision-labeling-sheet.evidence.json")
 DEFAULT_GOLD = Path("evals/judge/decision/gold.json")
+_LOCK = threading.Lock()
 
 PAGE_HEAD = """<!doctype html>
 <meta charset="utf-8"><title>Decision labeling scorer</title>
@@ -175,40 +177,42 @@ def render_page(rows: list[dict[str, str]]) -> str:
 
 def update_row(sheet_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     rid = str(payload.get("id") or "")
-    rows = _read_rows(sheet_path)
-    target = next((r for r in rows if r["id"] == rid), None)
-    if target is None:
-        raise KeyError(rid)
-    for field in ("outcome_correct", "final_vote", "correct_type", "notes"):
-        if field in payload:
-            val = str(payload[field] or "").strip()
-            if field in ("outcome_correct", "final_vote") and val not in (
-                "",
-                "yes",
-                "no",
-                "unsure",
-            ):
-                raise ValueError(f"invalid {field}: {val}")
-            target[field] = val
-    _write_rows_atomic(sheet_path, rows)
-    return {"ok": True, "row": target, "done": _done_count(rows), "total": len(rows)}
+    with _LOCK:
+        rows = _read_rows(sheet_path)
+        target = next((r for r in rows if r["id"] == rid), None)
+        if target is None:
+            raise KeyError(rid)
+        for field in ("outcome_correct", "final_vote", "correct_type", "notes"):
+            if field in payload:
+                val = str(payload[field] or "").strip()
+                if field in ("outcome_correct", "final_vote") and val not in (
+                    "",
+                    "yes",
+                    "no",
+                    "unsure",
+                ):
+                    raise ValueError(f"invalid {field}: {val}")
+                target[field] = val
+        _write_rows_atomic(sheet_path, rows)
+        return {"ok": True, "row": target, "done": _done_count(rows), "total": len(rows)}
 
 
 def build_gold_from_sheet(sheet_path: Path, evidence_path: Path, gold_path: Path) -> dict[str, Any]:
-    rows = _read_rows(sheet_path)
-    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
-    built = build_gold(rows, evidence, "decision-labeling-sheet", date.today().isoformat())
-    parse_probes(task("decision"), built)
-    gold_path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".gold-", suffix=".json", dir=str(gold_path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(built, indent=1) + "\n")
-        os.replace(tmp_name, gold_path)
-    except BaseException:
-        Path(tmp_name).unlink(missing_ok=True)
-        raise
-    return {"total": len(built), **summarize(rows)}
+    with _LOCK:
+        rows = _read_rows(sheet_path)
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        built = build_gold(rows, evidence, "decision-labeling-sheet", date.today().isoformat())
+        parse_probes(task("decision"), built)
+        gold_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=".gold-", suffix=".json", dir=str(gold_path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(built, indent=1) + "\n")
+            os.replace(tmp_name, gold_path)
+        except BaseException:
+            Path(tmp_name).unlink(missing_ok=True)
+            raise
+        return {"total": len(built), **summarize(rows)}
 
 
 def make_handler(sheet_path: Path, evidence_path: Path, gold_path: Path):
