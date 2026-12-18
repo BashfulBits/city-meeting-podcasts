@@ -4343,6 +4343,14 @@ def _static_input_cap(route: LLMRoute, output_budget: int) -> int | None:
     caps = [math.floor(room / ratio)]
     if route.hard_input_ceiling:
         caps.append(math.floor(route.hard_input_ceiling / ratio))
+    tpm = getattr(getattr(route, "quota", None), "tpm", None)
+    if tpm:
+        caps.append(math.floor(tpm / ratio))
+        burst = getattr(route, "burst_tokens", None) or tpm
+        burst_room = burst - output_budget
+        if burst_room <= 0:
+            return None
+        caps.append(math.floor(burst_room / ratio))
     return min(caps)
 
 
@@ -4360,6 +4368,11 @@ def _static_input_cap_counted(route: LLMRoute, counted_input: int, output_budget
         return False
     if route.hard_input_ceiling and counted_input > route.hard_input_ceiling:
         return False
+    tpm = getattr(getattr(route, "quota", None), "tpm", None)
+    if tpm:
+        burst = getattr(route, "burst_tokens", None) or tpm
+        if counted_input + output_budget > burst:
+            return False
     return True
 
 

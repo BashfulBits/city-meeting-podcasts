@@ -667,7 +667,10 @@ def test_recipe_identity_ignores_catalog_caps_when_fit_smallest(monkeypatch):
     assert moments.moment_recipe_models(50_000) == recipe
 
 
-def test_counted_cap_is_the_unratioed_static_cap():
+def test_counted_cap_is_the_unratioed_static_cap(monkeypatch):
+    from types import SimpleNamespace
+
+    from citypods.compute import llm_policy
     from citypods.moments import (
         MOMENTS_OUTPUT_TOKEN_BUDGET,
         _moment_model_counted_cap,
@@ -677,6 +680,17 @@ def test_counted_cap_is_the_unratioed_static_cap():
         1_000_000 - MOMENTS_OUTPUT_TOKEN_BUDGET
     )
     assert _moment_model_counted_cap("no-such-model", MOMENTS_OUTPUT_TOKEN_BUDGET) is None
+
+    route = SimpleNamespace(
+        output_context_limit=8_192,
+        input_context_limit=262_144,
+        hard_input_ceiling=16_000,
+        burst_tokens=16_000,
+        quota=SimpleNamespace(tpm=14_400),
+    )
+    monkeypatch.setattr(llm_policy, "ROUTE_CANDIDATES", {"example/gemma": (route,)})
+    assert _moment_model_counted_cap("example/gemma", 2_048) == 16_000 - 2_048
+    assert _moment_model_counted_cap("example/gemma", 16_000) is None
 
 
 def test_counted_reprieve_admits_a_dense_packet(monkeypatch):

@@ -266,6 +266,13 @@ def _moment_model_counted_cap(model: str, output_budget: int) -> int | None:
         caps = [room]
         if route.hard_input_ceiling:
             caps.append(route.hard_input_ceiling)
+        tpm = getattr(getattr(route, "quota", None), "tpm", None)
+        if tpm:
+            burst = getattr(route, "burst_tokens", None) or tpm
+            burst_room = burst - output_budget
+            if burst_room <= 0:
+                continue
+            caps.append(burst_room)
         cap = min(caps)
         best = cap if best is None else max(best, cap)
     return best

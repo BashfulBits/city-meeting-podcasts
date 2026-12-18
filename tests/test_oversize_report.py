@@ -110,6 +110,27 @@ def test_static_cap_is_output_aware():
     assert _static_input_cap(route, 101) is None
 
 
+def test_static_caps_enforce_burst_and_uncounted_tpm():
+    from citypods.compute.llm import _static_input_cap_counted
+
+    route = SimpleNamespace(
+        output_context_limit=5000,
+        input_context_limit=100_000,
+        input_token_ratio=1.0,
+        hard_input_ceiling=16_000,
+        burst_tokens=16_000,
+        provider="gemini",
+        quota=SimpleNamespace(tpm=14_400),
+    )
+    # Uncounted static cap is bounded by min(tpm, burst - output_budget).
+    assert _static_input_cap(route, 2_000) == 14_000
+    assert _static_input_cap(route, 1_000) == 14_400
+    assert _static_input_cap(route, 16_000) is None
+    # Counted cap can use burst_tokens above tpm, but still reserves output_budget inside burst.
+    assert _static_input_cap_counted(route, 14_000, 2_000) is True
+    assert _static_input_cap_counted(route, 14_001, 2_000) is False
+
+
 def test_reporter_prefers_recovery_context_estimate(tmp_path, monkeypatch):
     path = tmp_path / "events.jsonl"
     monkeypatch.setenv("CITYPODS_OVERSIZE_REPORT", str(path))
