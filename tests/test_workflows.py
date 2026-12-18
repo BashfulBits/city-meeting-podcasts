@@ -405,7 +405,6 @@ def test_city_discovery_auxiliary_body_is_bounded_and_uploaded():
     "workflow,environment,secret_names",
     [
         ("modal-deploy.yml", "modal-production", {"MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"}),
-        ("beam-deploy.yml", "beam-production", {"BEAM_TOKEN"}),
     ],
 )
 def test_external_worker_deploys_use_secret_scoped_environments(
@@ -2126,19 +2125,6 @@ def test_search_index_build_pins_the_noble_runner():
     migration -- the widest window in the repo for a mid-build runner reclaim."""
     _, job = _job("search.yml", "build")
     assert job["runs-on"] == "ubuntu-24.04"
-
-
-def test_beam_deploy_retries_its_remote_build():
-    """The remote build container's apt installs have failed on mirror hiccups (2026-11-24/25 and
-    2026-12-18), so the deploy retries with growing backoff -- while a real build error still ends
-    in a non-zero exit."""
-    _, job = _job("beam-deploy.yml", "deploy")
-    script = next(s["run"] for s in job["steps"] if s.get("name") == "Deploy Beam pull worker")
-    assert "for attempt in 1 2 3 4" in script
-    assert "sleep 30" in script and "sleep 120" in script and "sleep 300" in script
-    assert job["timeout-minutes"] >= 25
-    assert "beam deploy scripts/compute/beam_app.py:run_scheduled" in script
-    assert script.rstrip().endswith("exit 1")
 
 
 def test_deploy_pages_retries_stay_within_the_action_timeout_ceiling():

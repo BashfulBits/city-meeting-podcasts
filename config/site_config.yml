@@ -804,7 +804,7 @@ defaults:
   # Local/in-process faster-whisper memory-safety ceiling. This is independent from the rolling
   # runtime estimator above: external dispatch may accept recordings of any duration, but a known
   # recording longer than this is never allowed to overflow onto the GitHub runner. It remains
-  # queued for Modal/Beam instead. Forks with larger self-hosted machines may raise it; <=0 disables.
+  # queued for Modal instead. Forks with larger self-hosted machines may raise it; <=0 disables.
   asr_local_max_duration_hours: 4
   # GPU/ASR execution backend (H13 — the pre-1.0 "compute is pluggable" lock). Selects where
   # transcribe/align inference runs. "local" runs faster-whisper/WhisperX in-process on the runner;
@@ -828,7 +828,7 @@ defaults:
     github-actions:
       tasks:
         transcript-asr:
-          # Seed only — same units as the modal/beam entries below (runtime seconds per audio
+          # Seed only — same units as the modal entry below (runtime seconds per audio
           # second), learned/overwritten per-completion by the runtime-estimate ledger
           # (`observe_runtime_estimate`, compute/budget.py) once real claims land. Was `1.8`, which
           # read as *slower* than real time and contradicted this file's own `asr_timeout_*`
@@ -904,39 +904,9 @@ defaults:
           min_runtime_seconds: 60
           fixed_runtime_seconds_per_run: 0
           fixed_runtime_seconds_per_claim: 0
-    beam:
-      hardware:
-        gpu_type: RTX4090
-      budget:
-        monthly_dollars: 24.0           # conservatively below free credit to absorb CPU/RAM billing
-        reserve_dollars: 0.7
-        rollover_day_of_month: 18       # confirmed against Beam's actual free-credit reset date
-        # RTX4090 GPU ($0.000192) + 1 CPU ($0.0000528) + 4 GiB RAM ($0.0000056/GiB-sec).
-        # Keep this all-in rate aligned with scripts/compute/beam_app.py's explicit resources;
-        # Beam settlement is runtime-rate based because this worker has no per-call billing API.
-        estimated_dollars_per_runtime_second: 0.0002672
-        unit_label: dollar
-      dispatch:
-        max_inflight: 100
-        min_claims_per_run: 1
-        max_claims_per_run: 32
-        preferred_days: odd
-      tasks:
-        transcript-asr:
-          prefer_min_duration_hours: 4
-          fresh_within_days: 7
-          batch_size: 8                 # batched GPU decode, no names list (review/67 §5.11)
-          estimated_runtime_seconds_per_audio_second: 0.0175
-          min_runtime_seconds: 180
-          fixed_runtime_seconds_per_run: 0
-          fixed_runtime_seconds_per_claim: 0
-        provider-transcript-align:
-          prefer_min_duration_hours: 4
-          fresh_within_days: 7
-          estimated_runtime_seconds_per_audio_second: 0.008
-          min_runtime_seconds: 60
-          fixed_runtime_seconds_per_run: 0
-          fixed_runtime_seconds_per_claim: 0
+    # Beam Cloud is decommissioned (2026-12-18; the free tier was discontinued). Its Beam
+    # deployment was stopped, `beam-deploy.yml` was removed, and this backend entry was removed
+    # so no worker or dispatcher can route work to it.
   # Stage-2 work-lease reaper (H17 / review/18 §4.2). The per-item R2 lease ledger external pull
   # workers (H14b/H14c) claim against was DORMANT until those workers existed, so `compute reconcile`
   # skipped its sweep by default — otherwise it spends one R2 GET per pending transcript item only to
