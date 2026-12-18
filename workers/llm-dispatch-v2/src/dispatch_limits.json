@@ -3892,6 +3892,8 @@
       "rpd": null,
       "tpd": null,
       "tpm": null,
+      "burst_tokens": null,
+      "quota_accounting": "refill",
       "concurrency": 1,
       "request_start_margin_seconds": null,
       "tpm_window_margin_seconds": null,
