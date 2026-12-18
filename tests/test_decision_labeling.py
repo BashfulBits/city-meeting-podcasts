@@ -24,6 +24,7 @@ def _load(name):
 
 sheet = _load("build_decision_labeling_sheet")
 gold = _load("decision_labels_to_gold")
+scorer = _load("serve_decision_scorer")
 
 
 def _episode(uid):
@@ -146,3 +147,28 @@ def test_the_committed_sheet_and_its_evidence_sidecar_agree():
     evidence = json.loads((base / "decision-labeling-sheet.evidence.json").read_text())
     assert rows and {r["id"] for r in rows} == set(evidence)
     assert all(r["evidence"] == evidence[r["id"]]["evidence"] for r in rows)
+
+
+def test_decision_scorer_updates_sheet_and_builds_gold(tmp_path):
+    episodes = {"a": _episode("a")}
+    rows, evidence = sheet.build(episodes, {"a": [_decision("approved", 200)]}, 1, seed=1)
+    csv_path = tmp_path / "decision-labeling-sheet.csv"
+    ev_path = tmp_path / "decision-labeling-sheet.evidence.json"
+    gold_path = tmp_path / "decision" / "gold.json"
+    with csv_path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=sheet.COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+    ev_path.write_text(json.dumps(evidence))
+
+    rid = rows[0]["id"]
+    assert "approved" in scorer.render_page(rows)
+    res = scorer.update_row(csv_path, {"id": rid, "outcome_correct": "yes", "final_vote": "no"})
+    assert res["done"] == 1 and res["total"] == 1
+
+    summary = scorer.build_gold_from_sheet(csv_path, ev_path, gold_path)
+    assert summary["total"] == 2
+    assert summary["outcome_correct"] == {"yes": 1, "no": 0, "no_rate": 0.0}
+    assert summary["final_vote"] == {"yes": 0, "no": 1, "no_rate": 1.0}
+    probes = parse_probes(task("decision"), json.loads(gold_path.read_text()))
+    assert {p.question_id for p in probes} == {"supported", "final"}
