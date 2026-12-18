@@ -11,9 +11,9 @@ from pathlib import Path
 
 from citypods.compute.budget import (
     Budget,
-    cycle_key,
     load_budget,
     load_budget_cas,
+    policy_cycle_key,
     storage_supports_cas,
 )
 from citypods.compute.policy import BackendPolicy, backend_policy
@@ -241,10 +241,7 @@ def _refresh_backend_cycles(
     for name, policy in policies.items():
         if name not in budget.backends:
             continue
-        budget.current_ledger(
-            name,
-            cycle=cycle_key(now, rollover_day_of_month=policy.budget.rollover_day_of_month),
-        )
+        budget.current_ledger(name, cycle=policy_cycle_key(policy.budget, now))
 
 
 def build_report(

@@ -19,6 +19,10 @@ class BackendBudgetPolicy:
     # Set for a one-off credit (review/67): ``monthly_dollars`` is then the lifetime cap of the
     # named campaign and the ledger never resets.
     campaign: str = ""
+    # ``"monthly"`` (default; resets on ``rollover_day_of_month``) or ``"weekly"`` (resets on
+    # ``rollover_weekday``, 0=Mon ... 5=Sat, 00:00 UTC; Kaggle's weekly GPU quota, review/73).
+    cycle: str = "monthly"
+    rollover_weekday: int = 5
     estimated_dollars_per_runtime_second: float = 0.0
     unit_label: str = "dollar"
 
@@ -131,7 +135,10 @@ def backend_policy(
     monthly_dollars = _as_float(
         budget_raw.get(
             "monthly_dollars",
-            budget_raw.get("monthly_units", raw.get("monthly_gpu_seconds")),
+            budget_raw.get(
+                "monthly_units",
+                budget_raw.get("weekly_units", raw.get("monthly_gpu_seconds")),
+            ),
         ),
         0.0,
     )
@@ -143,6 +150,10 @@ def backend_policy(
         1,
         min(31, _as_int(budget_raw.get("rollover_day_of_month"), 1)),
     )
+    cycle = str(budget_raw.get("cycle") or "monthly").strip().lower()
+    if cycle not in ("monthly", "weekly"):
+        cycle = "monthly"
+    rollover_weekday = max(0, min(6, _as_int(budget_raw.get("rollover_weekday"), 5)))
     estimated_rate_raw = budget_raw.get("estimated_dollars_per_runtime_second")
     estimated_dollars_per_runtime_second = max(
         0.0,
@@ -221,6 +232,8 @@ def backend_policy(
             reserve_dollars=max(0.0, reserve_dollars),
             rollover_day_of_month=rollover_day_of_month,
             campaign=str(budget_raw.get("campaign") or ""),
+            cycle=cycle,
+            rollover_weekday=rollover_weekday,
             estimated_dollars_per_runtime_second=estimated_dollars_per_runtime_second,
             unit_label=unit_label,
         ),
