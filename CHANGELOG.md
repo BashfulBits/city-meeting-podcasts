@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Workers stop on storage failures instead of failing episodes.** Modal, Beam and Cloud Batch
+  workers check they can write before claiming, return an episode to the queue when storage fails,
+  and stop after three such failures in a row. Cloud Batch tasks exit 2 when that happens.
+
 - **ASR audit flags only real loops.** The audit now treats a phrase repeated 10 or more times as a
   batched-decode loop (it flagged real speech at 4), drops a loop the sequential decoder finds no
   speech in, decodes windows straight from the hosted audio, and stops at a time budget.
