@@ -472,3 +472,68 @@ def test_a_rejection_blocks_the_next_dispatch_until_a_human_allows_it(tmp_path):
         allow_after_rejection=True,
     )
     assert allowed.status != "needs-attention"
+
+
+def test_non_adopted_outcomes_persist_when_flush_fails_so_failures_count_once():
+    store, worker, run = _setup(("a", "b"))
+    _stage(store, run, "a", receipt=_receipt(run, "a", status="failed", reason="invalid-words"))
+    _stage(store, run, "b")
+    worker.fail_flush = True
+
+    summary = _harvest(worker, _cli("complete")[0])
+
+    assert summary.errors and "flush failed" in summary.errors[0]
+    stored = kg.load_runs(store)[run.run_id]
+    assert stored.outcomes == {"a": "failed:invalid-words"}
+    assert stored.status == "running"
+
+
+def test_settle_reservation_failure_leaves_run_unharvested_for_retry(monkeypatch):
+    store, worker, run = _setup(("a",))
+    _stage(store, run, "a")
+
+    real_settle = kh.settle_reservation
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("r2 transient error")
+
+    monkeypatch.setattr(kh, "settle_reservation", boom)
+    first = _harvest(worker, _cli("complete")[0])
+    assert first.errors and "r2 transient error" in first.errors[0]
+    assert kg.load_runs(store)[run.run_id].status != "harvested"
+    assert (
+        load_budget_cas(store)[0].current_ledger("kaggle", cycle="2026-12-19").inflight_count == 1
+    )
+
+    monkeypatch.setattr(kh, "settle_reservation", real_settle)
+    second = _harvest(worker, _cli("complete")[0])
+    assert second.harvested_runs == 1 and not second.errors
+    assert kg.load_runs(store)[run.run_id].status == "harvested"
+    assert (
+        load_budget_cas(store)[0].current_ledger("kaggle", cycle="2026-12-19").inflight_count == 0
+    )
+
+
+@pytest.mark.parametrize(
+    ("raw_summary", "use_clamped_max"),
+    [
+        ({"run_id": "wrong-run", "wall_s": 123}, False),
+        ({"run_id": "run-abcdef", "wall_s": float("inf")}, False),
+        ({"run_id": "run-abcdef", "wall_s": True}, False),
+        ({"run_id": "run-abcdef", "wall_s": -5}, False),
+        ({"run_id": "run-abcdef", "wall_s": 999999}, True),
+    ],
+)
+def test_wall_s_summary_is_validated_and_clamped_before_settling(raw_summary, use_clamped_max):
+    store, worker, run = _setup(("a",))
+    _stage(store, run, "a")
+    store.seed(
+        kg.staging_key(run.run_id, kg.RUN_UID, "receipt"),
+        json.dumps(raw_summary).encode(),
+    )
+    _harvest(worker, _cli("complete")[0])
+    ledger = load_budget_cas(store)[0].current_ledger("kaggle", cycle="2026-12-19")
+    expected_used = (
+        run.wall_budget_s + kd.DEFAULT_STOP_MARGIN_SECONDS if use_clamped_max else run.wall_budget_s
+    )
+    assert ledger.used_units == pytest.approx(expected_used)

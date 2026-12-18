@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import tarfile
 import tempfile
@@ -23,7 +24,11 @@ from citypods.asr import HF_PREFERRED_REVISION
 from citypods.compute import kaggle as kg
 from citypods.compute.budget import policy_cycle_key, settle_reservation
 from citypods.compute.external_worker import ExternalTranscribeWorker
-from citypods.compute.kaggle_dispatch import BACKEND, KaggleSettings
+from citypods.compute.kaggle_dispatch import (
+    BACKEND,
+    DEFAULT_STOP_MARGIN_SECONDS,
+    KaggleSettings,
+)
 from citypods.diarize import has_valid_timed_words
 from citypods.ops import work_leases
 from citypods.ops.workqueue import WorkItem
@@ -265,9 +270,10 @@ def _kernel_state(cli: kg.KaggleCli, run: kg.KaggleRun, now: datetime) -> tuple[
     return status, terminal
 
 
-def _run_summary(source: Source) -> dict[str, Any]:
+def _run_summary(source: Source, run_id: str) -> dict[str, Any]:
     raw = source.get(kg.RUN_UID, "receipt")
-    return (parse_receipt(raw) if raw else None) or {}
+    summary = (parse_receipt(raw) if raw else None) or {}
+    return summary if summary.get("run_id") == run_id else {}
 
 
 def _spool_source(cli: kg.KaggleCli, run: kg.KaggleRun, summary: dict[str, Any], folder: Path):
@@ -304,47 +310,64 @@ def _harvest_run(
     outcomes = dict(run.outcomes)
     settled_now: dict[str, str] = {}
     spool: SpoolSource | None = None
+    run_summary: dict[str, Any] = {}
     with tempfile.TemporaryDirectory() as td:
         if terminal:
-            spool = _spool_source(cli, run, _run_summary(staging), Path(td))
+            run_summary = _run_summary(staging, run.run_id)
+            spool = _spool_source(cli, run, run_summary, Path(td))
         try:
-            for item in run.items:
-                if item.uid in outcomes:
-                    continue
-                try:
-                    outcome = _process_item(worker, run, item, staging, expected)
-                    if outcome is None and spool is not None:
-                        outcome = _process_item(worker, run, item, spool, expected)
-                except Exception as exc:  # noqa: BLE001 - one item must not strand the others
-                    summary.errors.append(
-                        f"{item.source_key}/{item.uid}: {type(exc).__name__}: "
-                        f"{redact_subprocess_text(str(exc))}"
-                    )
-                    summary.pending += 1
-                    continue
-                if outcome is None:
-                    if terminal:
-                        _abandon(worker, run, item)
-                        outcome = "abandoned"
-                    else:
-                        work_leases.renew(
-                            storage,
-                            item.source_key,
-                            item.uid,
-                            owner=run.owner,
-                            ttl_seconds=settings.lease_ttl_seconds,
-                            update_index=True,
+            try:
+                for item in run.items:
+                    if item.uid in outcomes:
+                        continue
+                    try:
+                        outcome = _process_item(worker, run, item, staging, expected)
+                        if outcome is None and spool is not None:
+                            outcome = _process_item(worker, run, item, spool, expected)
+                    except Exception as exc:  # noqa: BLE001 - one item must not strand the others
+                        summary.errors.append(
+                            f"{item.source_key}/{item.uid}: {type(exc).__name__}: "
+                            f"{redact_subprocess_text(str(exc))}"
                         )
                         summary.pending += 1
                         continue
-                outcomes[item.uid] = settled_now[item.uid] = outcome
-        finally:
-            if spool is not None:
-                spool.close()
+                    if outcome is None:
+                        if terminal:
+                            _abandon(worker, run, item)
+                            outcome = "abandoned"
+                        else:
+                            work_leases.renew(
+                                storage,
+                                item.source_key,
+                                item.uid,
+                                owner=run.owner,
+                                ttl_seconds=settings.lease_ttl_seconds,
+                                update_index=True,
+                            )
+                            summary.pending += 1
+                            continue
+                    outcomes[item.uid] = settled_now[item.uid] = outcome
+            finally:
+                if spool is not None:
+                    spool.close()
 
-    # Records first, then leases: only a landed record makes a lease ``done``.
-    worker._flush_pending_transcripts()
-    worker._settle_claims_done()
+            # Records first, then leases: only a landed record makes a lease ``done``.
+            worker._flush_pending_transcripts()
+            worker._settle_claims_done()
+        except Exception:
+            # Persist non-adopted outcomes whose side effects (backoff/abandon) already ran so a
+            # later flush/lease error does not re-count failures; keep adopted outcomes behind
+            # flush.
+            non_adopted = {k: v for k, v in settled_now.items() if v != "adopted"}
+            if non_adopted:
+
+                def persist_non_adopted(runs: dict[str, kg.KaggleRun]) -> None:
+                    current = runs.get(run.run_id)
+                    if current is not None:
+                        current.outcomes = {**current.outcomes, **non_adopted}
+
+                kg.mutate_runs(storage, persist_non_adopted)
+            raise
     for outcome in settled_now.values():
         if outcome == "adopted":
             summary.adopted += 1
@@ -356,8 +379,31 @@ def _harvest_run(
             summary.failed += 1
 
     finished = len(outcomes) == len(run.items)
-    wall = _run_summary(staging).get("wall_s")
-    wall_seconds = float(wall) if isinstance(wall, (int, float)) and wall > 0 else None
+    wall = run_summary.get("wall_s")
+    if (
+        not isinstance(wall, bool)
+        and isinstance(wall, (int, float))
+        and math.isfinite(wall)
+        and wall > 0
+    ):
+        wall_seconds: float | None = min(
+            float(wall), run.wall_budget_s + DEFAULT_STOP_MARGIN_SECONDS
+        )
+    else:
+        wall_seconds = None
+
+    if finished and terminal:
+        policy = worker._budget_policy()
+        cycle = policy_cycle_key(policy.budget, datetime.fromisoformat(run.created_at))
+        # Settle before marking harvested: settle_reservation is idempotent, so a transient error
+        # leaves the run unharvested for retry instead of stranding its inflight slot.
+        settle_reservation(
+            storage,
+            run.owner,
+            BACKEND,
+            actual=wall_seconds if wall_seconds is not None else run.wall_budget_s,
+            cycle=cycle,
+        )
 
     def update(runs: dict[str, kg.KaggleRun]) -> None:
         current = runs.get(run.run_id)
@@ -370,15 +416,6 @@ def _harvest_run(
 
     kg.mutate_runs(storage, update)
     if finished and terminal:
-        policy = worker._budget_policy()
-        cycle = policy_cycle_key(policy.budget, datetime.fromisoformat(run.created_at))
-        settle_reservation(
-            storage,
-            run.owner,
-            BACKEND,
-            actual=wall_seconds if wall_seconds is not None else run.wall_budget_s,
-            cycle=cycle,
-        )
         summary.harvested_runs += 1
 
 
