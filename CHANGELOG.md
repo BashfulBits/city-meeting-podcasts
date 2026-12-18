@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Beam Cloud decommissioned.** Beam discontinued its free tier, so the active Beam ASR pull
+  worker deployment was stopped and its scheduled execution is inactive. The path-scoped
+  `beam-deploy.yml` workflow and the `compute_backends.beam` configuration block were removed.
+  Modal external ASR dispatch and GitHub Actions workers are unchanged.
+
 - **Kaggle control-plane primitives (review/73 PR 3a).** New `citypods.compute.kaggle`: the ingest
   token (same HMAC format and literal test vector as the Worker), run/manifest models, a CAS-backed
   run ledger (`state/kaggle_runs.json`), a `kaggle` CLI wrapper (quota, push, status, output) with
