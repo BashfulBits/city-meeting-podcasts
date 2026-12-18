@@ -15,6 +15,126 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Workers stop on storage failures instead of failing episodes.** Modal, Beam and Cloud Batch
+  workers check they can write before claiming, return an episode to the queue when storage fails,
+  and stop after three such failures in a row. Cloud Batch tasks exit 2 when that happens.
+
+- **ASR audit flags only real loops.** The audit now treats a phrase repeated 10 or more times as a
+  batched-decode loop (it flagged real speech at 4), drops a loop the sequential decoder finds no
+  speech in, decodes windows straight from the hosted audio, and stops at a time budget.
+
+- **Provider catalog context cap raises respect quota guards.** Context and re-measurement offers,
+  and `/apply`, no longer raise Gemma AI Studio's `hard_input_ceiling` above its 14,400-token
+  quota guard (compiled from the 16,000 TPM free-tier quota), even after a measured reduction.
+  A single admitted request does not prove the aggregate quota allows a larger request, so the
+  guard stays in place (fixes the `/apply` failure on #2988). Raises on other measured caps still
+  apply.
+
+- **Unified provider-token burst capacity and tokenizer offsets.** Replaced the separate Gemini
+  input-minute window and provider-specific burst paths with one route ledger configured by
+  `tpm`, reviewed `burst_tokens`, and `quota_accounting` (`rolling` or `refill`). Admission
+  reserves full input plus output, waits when credit is short, settles provider usage on every
+  provider, and refunds unused or failed reservations. Gemma AI Studio ceilings rise to 16,000
+  with `burst_tokens: 16000`; reviewed burst values cover measured Gemini Flash, Groq Qwen, and
+  SambaNova Gemma routes, while unmeasured routes default to `tpm`. Provider catalog context
+  decisions may set or raise `burst_tokens` when a ceiling exceeds `tpm`.
+- **Learned tokenizer under-count offsets.** The Worker learns a bounded 7-day high-water offset
+  per canonical model from verified provider prompt tokens above the raw tokenizer count, adds
+  it once to every counted size gate, packing decision, reservation, and refusal, and exposes
+  `tokenizer_offset` from `GET /v2/calibration`. Producers cache the offset for local packet
+  sizing and splitting without changing the raw counts sent with jobs.
+
+- **ASR audit repairs batched-decode loops.** A scheduled `asr-audit` workflow checks every stored
+  ASR transcript once per repair version, newest first, and re-decodes any looped span
+  sequentially. Repairs are new `-fix` objects, with no version bump and nothing re-queued.
+
+- Design note [review/70](review/70-episode-notes-and-meeting-page.md) and a throwaway prototype
+  (`scripts/prototype_episode_notes.py`) for sectioned episode notes built from stored moments
+  data (GH#3272). It sets the sequence: design the meeting page with every stored data layer
+  first, find the extraction gaps it exposes, then build the notes. No pipeline, config or
+  production behavior changes.
+
+- **Extract DOCX and PPTX agenda packages served as HTML (GH#2989).** Fort Worth's Bid
+  Opening `AgendaViewer.php` URLs return PowerPoint OOXML packages with `text/html`, which
+  were decoded as ZIP noise and rejected as `placeholder-or-low-quality-html`.
+  `extract_document` now detects OOXML by ZIP magic plus `[Content_Types].xml` and
+  `word/document.xml`/`ppt/presentation.xml` before PDF metadata routing, extracts bounded
+  paragraph text (DOCX) or slide text in presentation relationship order (PPTX), and reports
+  `source_type` `docx`/`pptx`. Complete slide relationship lists are authoritative; invalid
+  presentation metadata or any missing, malformed, declaration-bearing or over-budget
+  referenced part rejects the package to empty text. XML entity declarations are rejected by
+  Expat handlers independent of byte encoding, and read budget is reserved before
+  decompression. No quality-version bump: the affected rows were never terminal and re-assess
+  on their next due attempt; follow-up resets the three stored rows if needed.
+
+- **Re-parse archived minutes rosters left on an older parser version (GH#2782).**
+  `MinutesTextStage` now treats an `minutes_roster_status` with an explicit older
+  `@<version>` as dirty and re-parses archived episodes outside `_materialize_set` from the
+  stored `minutes-text` artifact (only when its `source_url` matches the current minutes URL),
+  with no provider fetch or OCR, after the materialized set and within the same wall-clock
+  budget. Rows whose stored extraction is missing or not reusable have their stale member/vote
+  lists cleared, are marked `unverified@<current>` and counted as
+  `minutes-archive-text-unavailable` instead of retrying forever. `check_roster_quality`
+  ignores statuses with an explicit older parser version and `unverified` statuses; legacy
+  statuses without `@` are still checked. The Fort Worth 2009-07-14 record
+  (`uid=39d6ddbdee5a3f77`, `parsed@4`) now parses its eight present members with parser v8
+  instead of reporting a disjoint roster.
+
+- **Enable serving for chaptered MP3s and provider chapter title overlays (GH#2859).** Sets
+  `reference_chapter_overlays_enabled: true` after the throwaway-feed app check was clean, the
+  daily `embedded-chapter-sync` audit had no findings, and `/admin/status` showed 17,957
+  gate-finished episodes, 0 awaiting titles, 0.87% provider-title fallback chapters and 1,484
+  chaptered MP3s. Feeds and meeting pages now serve chaptered MP3s where present, their JSON
+  sidecars and notes TOC, and validated agenda-grounded chapter titles. Episodes without an MP3
+  keep their M4A while the backfill continues at 25 uploads per audio shard per run. No
+  re-encoding or pipeline change; turning the flag off returns feeds to the M4A immediately.
+
+- **H15 blind review: normalize transcript case.** The H15 evaluation now lower-cases both
+  candidate transcripts before display and stored metrics. Provider transcripts are often ALL
+  CAPS while our ASR output has mixed case, which let reviewers tell them apart and broke the
+  blind A/B test. WER and the L2 CTC aligner already compare lower-cased text, so scores are
+  unchanged. Existing reviewed samples are not re-rendered; future evaluation runs show the
+  normalized text in the review page, stored metrics, gold text and correction draft.
+
+- **R7 speaker calibration review publishes again (#3133).** The weekly review job now carries
+  `CLOUDFLARE_ACCOUNT_ID`, so routing storage reads the authoritative R2 state manifest instead of
+  a stale primary manifest. An exact-path state restore also checks durable storage directly when
+  a requested path is absent from a present manifest (unless tombstoned), so a stale or degraded
+  index cannot silently empty a scoped restore. `speaker-review package` now reports the true
+  reason when private evaluation state is missing or has no candidates instead of blaming the pilot
+  body. No pipeline-version bump, backfill, or stored-record invalidation: existing candidates and
+  stored reviews are reused as-is.
+
+- **FFmpeg `7.1.6` bundle pin.** Bumped `constraints/ffmpeg.env` from FFmpeg `7.1.5` to `7.1.6`
+  with the SHA256 of the newly vendored bundled archive
+  (`deps/ffmpeg/7.1.6/ffmpeg-7.1.6-linux64-static-bundled.tar.xz`). The archive bundles its shared
+  runtime libraries under `lib/` with an `$ORIGIN` RPATH; the installer verifies the new digest
+  before extracting `bin/`, `lib/`, and license notices. This is an output-affecting patch bump
+  with no pipeline-version change and no stored-artifact invalidation or backfill.
+
+- **GCP Batch GPU passthrough.** The `gcp-batch` container now gets the NVIDIA devices and driver
+  libraries, so the worker sees the L4. The first pilot found no CUDA device and stopped.
+
+- **CI: FFmpeg runtime libraries now ship inside the pinned B2 archive.** The self-built archive
+  bundles its shared-library closure under `lib/` with `$ORIGIN` RPATH plus license notices, so
+  host jobs no longer apt-install FFmpeg runtime libraries, and new codec dependencies are carried
+  automatically by `scripts/build_ffmpeg_static.sh`. `constraints/ffmpeg.env` is the single
+  version/SHA pin (loaded by `scripts/ci/ffmpeg_pin.sh`), and every apt package used by FFmpeg
+  builds, the Audio runner image, and OCR steps is pinned in `constraints/ubuntu-noble-apt.txt`
+  and enforced by `scripts/ci/apt_pinned.sh`. Renovate tracks the FFmpeg version and apt pins.
+  OCR installs keep the shared hardened `scripts/ci/install_ffmpeg_libs.sh`. No pipeline version
+  changes.
+
+Karpo live launches may now carry up to 8 MiB of packets (was 2.5 MiB, about 16 jobs). The pinned
+image's 1,000-question limit now binds first, at about 31 jobs per launch; going beyond that needs
+an image rebuild. December 2026 gets a one-time $10 gross Karpo cap (recurring $8 unchanged) so a
+larger bundle's reservation fits. Already-queued work is unaffected; no pipeline-version bump.
+
+Fix: the decision-batch claim export now retries a failed Backblaze payload read (3 tries) and
+reads each page's payloads in parallel, so one flaky read no longer leaves a whole Karpo claim
+stuck unlaunched. The Worker now logs the real export error and returns it in the 503 message,
+and the bridge's `admission_error` tick state carries that message instead of only the class name.
+
 - **Calendar state push:** Skip redundant `put_file` uploads and parallelize remote checks in
   `push_calendar_records_merged` when the merged `calendar.json` already matches durable storage
   (even if omitted from the sync manifest).

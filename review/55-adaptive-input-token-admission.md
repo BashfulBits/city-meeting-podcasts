@@ -3,6 +3,14 @@
 Status: **implemented** (2026-10-17) as four stacked PRs, in this order: piece 4, piece 3, piece 2,
 piece 1. Merge in that order; each PR is based on the previous one.
 
+**2026-12-17 update:** the Gemini-only input-minute window and the special 14,400 Gemma quota
+guard are replaced by one provider-token ledger (`tpm`, reviewed `burst_tokens`,
+`quota_accounting`), reserving full input plus output and settling provider usage. Ceilings can
+exceed `tpm` only with reviewed burst credit and a tokenizer count; `hard_input_ceiling` falls
+back to context minus output reserve when unset. The Worker learns a per-model high-water
+tokenizer offset (7-day TTL), adds it once for counted jobs, and returns it from
+`GET /v2/calibration` for producer local sizing.
+
 ## Why
 
 The Worker admits a job to a route using one number, the *input ratio* (provider tokens per

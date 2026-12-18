@@ -44,6 +44,18 @@ class Launcher(Protocol):
     def launch(self, manifest_id: str, attempt_id: str, mode: str) -> str: ...
 
 
+KARPO_MONTHLY_CAP_MICRODOLLARS = 8_000_000
+# One-time raises for a named UTC/billing-zone month, so a burst bundle can be reserved; every
+# other month keeps the recurring $8 gross cap (review/59). 2026-12: +$2 to clear the judge-eval
+# cohort backlog in larger launches.
+KARPO_MONTHLY_CAP_OVERRIDES = {"2026-12": 10_000_000}
+
+
+def monthly_cap_microdollars(window: str) -> int:
+    """Gross Karpo cap for one ``YYYY-MM`` window (the recurring cap unless overridden)."""
+    return KARPO_MONTHLY_CAP_OVERRIDES.get(window, KARPO_MONTHLY_CAP_MICRODOLLARS)
+
+
 def _bytes(value: Any) -> bytes:
     return canonical_json(value).encode("utf-8")
 
@@ -379,7 +391,11 @@ def _reserve_karpo(
         or type(allowances.get(w)) is not int
         or allowances[w] < 0
         or allowances[w]
-        > (4_000_000 - ancillary if w == "karpo-canary" else 8_000_000 - max(2_000_000, ancillary))
+        > (
+            4_000_000 - ancillary
+            if w == "karpo-canary"
+            else monthly_cap_microdollars(w) - max(2_000_000, ancillary)
+        )
         for w in windows
     ):
         raise ValueError("invalid Karpo budget windows or reservation")
@@ -446,7 +462,7 @@ def _reserve_karpo(
                     raise ValueError("ancillary projection is unknown")
                 prior_projections.append(projection)
             effective = max([2_000_000, ancillary, *prior_projections])
-            if allowances[window] > 8_000_000 - effective:
+            if allowances[window] > monthly_cap_microdollars(window) - effective:
                 hold_reason = "ancillary projection reduces execution allowance"
         if any(state["spent"].get(w, 0) + amount > allowances[w] for w in windows):
             hold_reason = "allowance exhausted"

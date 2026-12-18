@@ -1181,6 +1181,10 @@ def stage_is_dirty(
         return episode_needs_chapter_titles(
             ep, transcript_fallback=chapter_titles_transcript_fallback
         )
+    # GH#2782: archived episodes are outside `_materialize_set`, so an explicit older parser
+    # version on their stored roster is never revisited by process() unless it is marked dirty.
+    if stage.name == "minutes_text" and _minutes_roster_needs_reparse(ep):
+        return True
     # The availability verdict is re-judged by a fresh fetch in TimelineStage, not by any input
     # the fingerprint sees. Without this, a completion marker stamped on the first silent fetch
     # hid the episode forever and a suspected_empty verdict never got its confirming fetch.
@@ -5992,13 +5996,137 @@ class MinutesTextStage:
             return stats
         session = make_session()
         src_key = source_key(city)
-        for ep in _materialize_set(
+        materialized = _materialize_set(
             episodes,
             city.full_artifact_episodes,
             feed_visible_per_body=city.max_episodes,
             policy=ctx.backlog_policy,
             city_slug=city.slug,
-        ):
+        )
+        # Explicit older parser versions are archive repairs: re-parse them only from stored text,
+        # never through the provider fetch/OCR path, even when the dirty-only input list makes
+        # `_materialize_set` select one of them (#2782).
+        stale_reparse = [ep for ep in episodes if _minutes_roster_needs_reparse(ep)]
+        stale_ids = {id(ep) for ep in stale_reparse}
+        materialized = [ep for ep in materialized if id(ep) not in stale_ids]
+
+        def persist(
+            ep: Episode,
+            minutes_url: str,
+            text: str,
+            page_count: int | None,
+            text_method: str,
+            now: datetime,
+        ) -> None:
+            roster = parse_roster(text)
+            # Downstream, "no minutes published yet" and "minutes published but the roster did
+            # not parse" are indistinguishable -- both are an empty `minutes_roster` -- yet only
+            # the second is a defect, and only the second stalls member naming indefinitely.
+            # Count them apart so the size of that gap is measurable before anyone proposes a
+            # heavier extractor to close it.
+            stats.quality("minutes-roster-parsed" if roster else "minutes-roster-empty")
+            raw_votes = parse_votes(text, roster=roster)
+            grouped: dict[str | None, list[dict]] = {}
+            for vote in raw_votes:
+                grouped.setdefault(vote.get("agenda_item"), []).append(
+                    {
+                        "member": vote.get("member"),
+                        "vote": vote.get("value", "unknown"),
+                        "evidence": vote.get("evidence"),
+                    }
+                )
+            votes = [
+                {
+                    "agenda_item": item,
+                    "chapter_index": None,
+                    "votes": members,
+                    "outcome": None,
+                    "source_url": minutes_url,
+                    "method": "deterministic",
+                }
+                for item, members in grouped.items()
+            ]
+            uid = ep.uid or ep.guid
+            votes_payload = _json.dumps(
+                {
+                    "version": MINUTES_VOTES_PIPELINE_VERSION,
+                    "source_url": minutes_url,
+                    "method": "deterministic",
+                    "votes": votes,
+                },
+                sort_keys=True,
+            ).encode()
+            roster_payload = _json.dumps(
+                {
+                    "version": MINUTES_ROSTER_PIPELINE_VERSION,
+                    "source_url": minutes_url,
+                    "method": "deterministic",
+                    "members": roster,
+                },
+                sort_keys=True,
+            ).encode()
+            minutes_payload = _json.dumps(
+                {
+                    "version": MINUTES_TEXT_PIPELINE_VERSION,
+                    "source_url": minutes_url,
+                    "page_count": page_count,
+                    "method": text_method,
+                    "text": text,
+                },
+                sort_keys=True,
+            ).encode()
+            votes_url = _store_document(
+                ctx,
+                src_key,
+                uid,
+                "minutes-votes",
+                votes_payload,
+                "application/json",
+            )
+            roster_url = _store_document(
+                ctx,
+                src_key,
+                uid,
+                "minutes-roster",
+                roster_payload,
+                "application/json",
+            )
+            artifact_url = _store_document(
+                ctx,
+                src_key,
+                uid,
+                "minutes-text",
+                minutes_payload,
+                "application/json",
+            )
+            if not (votes_url and roster_url and artifact_url):
+                raise RuntimeError("minutes sidecar storage returned no URL")
+            updated_links = dict(ep.links or {})
+            updated_links["minutes_text_artifact"] = artifact_url
+            updated_links["minutes_text_artifact_key"] = _document_key(
+                src_key, uid, "minutes-text", minutes_payload
+            )
+            ep.minutes_text_url = minutes_url
+            ep.minutes_text_attempts = 0
+            ep.minutes_text_last_attempt = now.isoformat()
+            ep.minutes_votes = votes
+            ep.minutes_roster = roster
+            # Set here, beside the data it describes, not at parse time: the storage writes
+            # above can raise, and a status of "parsed" sitting next to an unchanged (usually
+            # empty) roster would tell the audit the roster is fine while the real defect --
+            # a repeated storage failure -- stayed invisible. Persisted so the daily audit
+            # can turn repeated failures into one issue, the record-only pattern
+            # `check_agenda_quality` uses. `SpeakerIdentityStage` may upgrade it to
+            # "disjoint".
+            ep.minutes_roster_status = (
+                f"{'parsed' if roster else 'empty'}@{MINUTES_ROSTER_PARSER_VERSION}"
+            )
+            ep.minutes_votes_url = votes_url
+            ep.minutes_roster_url = roster_url
+            ep.links = updated_links
+            stats.ran += 1
+
+        for ep in materialized:
             minutes_url = (ep.links or {}).get("minutes")
             if not minutes_url:
                 stats.reused += 1
@@ -6077,113 +6205,7 @@ class MinutesTextStage:
                 else:
                     text = cached_text
                     text_method = stored_method
-                roster = parse_roster(text)
-                # Downstream, "no minutes published yet" and "minutes published but the roster did
-                # not parse" are indistinguishable -- both are an empty `minutes_roster` -- yet
-                # only the second is a defect, and only the second stalls member naming
-                # indefinitely. Count them apart so the size of that gap is measurable before
-                # anyone proposes a heavier extractor to close it.
-                stats.quality("minutes-roster-parsed" if roster else "minutes-roster-empty")
-                raw_votes = parse_votes(text, roster=roster)
-                grouped: dict[str | None, list[dict]] = {}
-                for vote in raw_votes:
-                    grouped.setdefault(vote.get("agenda_item"), []).append(
-                        {
-                            "member": vote.get("member"),
-                            "vote": vote.get("value", "unknown"),
-                            "evidence": vote.get("evidence"),
-                        }
-                    )
-                votes = [
-                    {
-                        "agenda_item": item,
-                        "chapter_index": None,
-                        "votes": members,
-                        "outcome": None,
-                        "source_url": minutes_url,
-                        "method": "deterministic",
-                    }
-                    for item, members in grouped.items()
-                ]
-                uid = ep.uid or ep.guid
-                votes_payload = _json.dumps(
-                    {
-                        "version": MINUTES_VOTES_PIPELINE_VERSION,
-                        "source_url": minutes_url,
-                        "method": "deterministic",
-                        "votes": votes,
-                    },
-                    sort_keys=True,
-                ).encode()
-                roster_payload = _json.dumps(
-                    {
-                        "version": MINUTES_ROSTER_PIPELINE_VERSION,
-                        "source_url": minutes_url,
-                        "method": "deterministic",
-                        "members": roster,
-                    },
-                    sort_keys=True,
-                ).encode()
-                minutes_payload = _json.dumps(
-                    {
-                        "version": MINUTES_TEXT_PIPELINE_VERSION,
-                        "source_url": minutes_url,
-                        "page_count": page_count,
-                        "method": text_method,
-                        "text": text,
-                    },
-                    sort_keys=True,
-                ).encode()
-                votes_url = _store_document(
-                    ctx,
-                    src_key,
-                    uid,
-                    "minutes-votes",
-                    votes_payload,
-                    "application/json",
-                )
-                roster_url = _store_document(
-                    ctx,
-                    src_key,
-                    uid,
-                    "minutes-roster",
-                    roster_payload,
-                    "application/json",
-                )
-                artifact_url = _store_document(
-                    ctx,
-                    src_key,
-                    uid,
-                    "minutes-text",
-                    minutes_payload,
-                    "application/json",
-                )
-                if not (votes_url and roster_url and artifact_url):
-                    raise RuntimeError("minutes sidecar storage returned no URL")
-                updated_links = dict(ep.links or {})
-                updated_links["minutes_text_artifact"] = artifact_url
-                updated_links["minutes_text_artifact_key"] = _document_key(
-                    src_key, uid, "minutes-text", minutes_payload
-                )
-                ep.minutes_text_url = minutes_url
-                ep.minutes_text_attempts = 0
-                ep.minutes_text_last_attempt = now.isoformat()
-                ep.minutes_votes = votes
-                ep.minutes_roster = roster
-                # Set here, beside the data it describes, not at parse time: the storage writes
-                # above can raise, and a status of "parsed" sitting next to an unchanged (usually
-                # empty) roster would tell the audit the roster is fine while the real defect --
-                # a repeated storage failure -- stayed invisible. Persisted so the daily audit
-                # can turn repeated failures into one issue, the record-only pattern
-                # `check_agenda_quality` uses. `SpeakerIdentityStage` may upgrade it to
-                # "disjoint".
-                ep.minutes_roster_status = (
-                    f"{'parsed' if roster else 'empty'}@{MINUTES_ROSTER_PARSER_VERSION}"
-                )
-                ep.minutes_votes_url = votes_url
-                ep.minutes_roster_url = roster_url
-                ep.links = updated_links
-                stats.ran += 1
+                persist(ep, minutes_url, text, page_count, text_method, now)
             except Exception as exc:
                 ep.minutes_text_attempts += 1
                 ep.minutes_text_last_attempt = now.isoformat()
@@ -6198,6 +6220,40 @@ class MinutesTextStage:
                     stats.quality("minutes-link-dead")
                 else:
                     stats.errors.append(f"{ep.uid or ep.guid}: {exc}")
+
+        # GH#2782: archived episodes are outside `_materialize_set`, so their old parsed@<version>
+        # roster was never revisited. Re-parse them from the stored minutes text only -- no
+        # provider fetch and no OCR -- after the materialized set and within the same stop budget.
+        for ep in stale_reparse:
+            if ctx.stop is not None and ctx.stop():
+                stats.defer("wall-clock-budget", sample=ep.uid or ep.guid)
+                continue
+            minutes_url = (ep.links or {}).get("minutes")
+            if not isinstance(minutes_url, str) or not minutes_url:
+                continue
+            try:
+                stored = _stored_minutes(ctx, ep, expected_url=minutes_url)
+            except Exception as exc:
+                stats.errors.append(f"{ep.uid or ep.guid}: {exc}")
+                continue
+            if stored is None:
+                # No usable stored extraction for the current URL and archived records are not
+                # re-fetched here. Clear the stale lists so speakers cannot use them as a
+                # correction constraint, and mark the roster unverified at the current version so
+                # the audit stops treating it as a current defect and the stage stops revisiting.
+                ep.minutes_roster = []
+                ep.minutes_votes = []
+                ep.minutes_roster_status = f"unverified@{MINUTES_ROSTER_PARSER_VERSION}"
+                stats.quality("minutes-archive-text-unavailable")
+                continue
+            text, page_count, stored_method = stored
+            if ctx.stop is not None and ctx.stop():
+                stats.defer("wall-clock-budget", sample=ep.uid or ep.guid)
+                continue
+            try:
+                persist(ep, minutes_url, text, page_count, stored_method, datetime.now(UTC))
+            except Exception as exc:
+                stats.errors.append(f"{ep.uid or ep.guid}: {exc}")
         return stats
 
 
@@ -6327,14 +6383,18 @@ AGENDA_BACKUP_PIPELINE_VERSION = "2"
 MINUTES_TEXT_PIPELINE_VERSION = "2"
 
 
-def _stored_minutes(ctx: StageContext, ep: Episode) -> tuple[str, int | None, str] | None:
+def _stored_minutes(
+    ctx: StageContext, ep: Episode, *, expected_url: str | None = None
+) -> tuple[str, int | None, str] | None:
     """The minutes text this stage already extracted, its page count and how it was obtained
     ("native" or "ocr"), or None if unusable.
 
     Re-parsing a stored extraction is what keeps a `MINUTES_ROSTER_PARSER_VERSION` bump cheap:
     the expensive half of this stage is the provider fetch and, for a scanned PDF, OCR -- both of
     which produced this artifact in the first place and neither of which needs repeating when
-    only the roster parser changed. None sends the caller back to the provider.
+    only the roster parser changed. None sends the caller back to the provider. With
+    ``expected_url``, an artifact for another minutes URL is refused so its text cannot be
+    republished under the current one.
     """
     from citypods.agenda_text import (
         classify_agenda_text,
@@ -6354,6 +6414,8 @@ def _stored_minutes(ctx: StageContext, ep: Episode) -> tuple[str, int | None, st
         return None
     if not isinstance(payload, dict) or payload.get("version") != MINUTES_TEXT_PIPELINE_VERSION:
         return None  # an older extractor's output: its density cannot be judged, so re-fetch
+    if expected_url is not None and payload.get("source_url") != expected_url:
+        return None
     text = payload.get("text")
     if not isinstance(text, str) or not text.strip():
         return None
@@ -6411,6 +6473,16 @@ MINUTES_VOTES_PIPELINE_VERSION = "1"
 # as absent members (#2782). Re-parsed from the stored text artifact, so no provider fetch.
 MINUTES_ROSTER_PARSER_VERSION = "8"
 MINUTES_ROSTER_PIPELINE_VERSION = "1"
+
+
+def _minutes_roster_needs_reparse(ep: Episode) -> bool:
+    """True when a stored roster carries an explicit older parser version and minutes URL."""
+    raw = str(ep.minutes_roster_status or "")
+    if "@" not in raw or not (ep.links or {}).get("minutes"):
+        return False
+    return raw.rsplit("@", 1)[1] != MINUTES_ROSTER_PARSER_VERSION
+
+
 KNOWN_TEXT_ALIGN_PIPELINE_VERSION = PROVIDER_ALIGN_PIPELINE_VERSION
 PROVIDER_NATIVE_PIPELINE_VERSION = "1"
 # Bumped "1"->"2": citypods/diarize.py's DEFAULT_WINDOW_SHIFT_RATIO changed sherpa-onnx's

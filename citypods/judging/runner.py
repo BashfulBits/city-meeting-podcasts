@@ -272,8 +272,6 @@ def _sibling_backend(
             capacity = max(0, route.input_context_limit - 2048)
             if route.hard_input_ceiling:
                 capacity = min(capacity, route.hard_input_ceiling)
-            if route.provider == "gemini" and route.quota.tpm:
-                capacity = min(capacity, route.quota.tpm)
             overflow_limits.append(math.floor(capacity / route.input_token_ratio))
     overflow_limit = max(overflow_limits, default=0)
     return ChatJudgeBackend(

@@ -307,17 +307,20 @@ class JevBackend:
     # The model whose own tokenizer sizes packets, once ``use_token_counts`` finds one.
     counting_model: str | None = None
     _fixed_tokens = 0
+    _base_fixed_tokens = 0
 
     def use_token_counts(self, model: str) -> None:
         """Size packets by ``model``'s real token count instead of chars/4 times a ratio.
 
         Karpo reads every question twice, so its real count is far above that estimate. Without
         a tokenizer for the model nothing changes."""
-        fixed = typed_fixed_tokens(model)
-        if fixed is None:
+        fixed = typed_fixed_tokens(model, include_offset=True)
+        base_fixed = typed_fixed_tokens(model)
+        if fixed is None or base_fixed is None:
             return
         self.counting_model = model
         self._fixed_tokens = fixed
+        self._base_fixed_tokens = base_fixed
         self.max_total_tokens = int(self.hard_input_ceiling * COUNTED_PACK_SHARE) - fixed
         self.max_question_tokens = min(type(self).max_question_tokens, self.max_total_tokens)
 
@@ -337,9 +340,11 @@ class JevBackend:
         """The item's share of the request the producer estimates: its question as serialized."""
         if self.counting_model:
             request = {"state": {}, "questions": {item.qid: _jev_question(item)}}
+            # Both sides exclude the learned offset so a later offset refresh cannot change a
+            # packet that use_token_counts already sized.
             counted = count_typed_tokens(self.counting_model, request)
             if counted is not None:
-                return counted - self._fixed_tokens
+                return counted - self._base_fixed_tokens
         return estimate_tokens(json.dumps({item.qid: _jev_question(item)}, sort_keys=True))
 
     def build(self, packet: Packet) -> InferenceJob:

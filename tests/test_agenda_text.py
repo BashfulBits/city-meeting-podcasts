@@ -20,6 +20,7 @@ from citypods.agenda_text import (
     extract_agenda_outline,
     extract_agenda_text,
     extract_agenda_title_candidates,
+    extract_document,
     extract_html,
     extract_pdf_layout_text,
     item_identifiers,
@@ -764,6 +765,200 @@ def test_html_that_merely_mentions_pdf_is_not_sniffed_as_a_pdf():
 
     assert not _is_pdf("text/html", "https://example.test/a", b"<html>%PDF- later</html>")
     assert _is_pdf("application/octet-stream", "https://example.test/a", b"\n %PDF-1.7\n...")
+
+
+def _ooxml_zip(parts: dict[str, str | bytes]) -> bytes:
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in parts.items():
+            archive.writestr(name, content)
+    return buffer.getvalue()
+
+
+_PPTX_NS = (
+    'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+)
+_OOXML_CONTENT_TYPES = (
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'
+)
+_DOCX_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+
+
+def _pptx_slide(lines: list[str]) -> str:
+    paragraphs = "".join(f"<a:p><a:r><a:t>{line}</a:t></a:r></a:p>" for line in lines)
+    return (
+        f'<?xml version="1.0"?>'
+        f"<p:sld {_PPTX_NS}><p:cSld><p:spTree><p:sp><p:txBody>{paragraphs}"
+        "</p:txBody></p:sp></p:spTree></p:cSld></p:sld>"
+    )
+
+
+def _pptx_parts() -> dict[str, str | bytes]:
+    slide_one = _pptx_slide(
+        [
+            "1. Call to Order and Roll Call",
+            "2. Public Comment and Citizen Presentations",
+            "6. Consent Agenda: Approval of Minutes and Monthly Financial Report",
+        ]
+    )
+    slide_two = _pptx_slide(
+        [
+            "3. Bid Opening for Wastewater Treatment Plant Improvements",
+            "4. Award recommendation and contract approval",
+            "5. Adjournment",
+            "7. Public Hearing: Zoning Case 26-014 for Commercial Development",
+        ]
+    )
+    presentation = (
+        f'<?xml version="1.0"?><p:presentation {_PPTX_NS}><p:sldIdLst>'
+        '<p:sldId id="256" r:id="rId2"/><p:sldId id="257" r:id="rId3"/>'
+        "</p:sldIdLst></p:presentation>"
+    )
+    rels = (
+        '<?xml version="1.0"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+        'relationships/slide" Target="slides/slide2.xml"/>'
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+        'relationships/slide" Target="slides/slide1.xml"/>'
+        "</Relationships>"
+    )
+    return {
+        "[Content_Types].xml": _OOXML_CONTENT_TYPES,
+        "ppt/presentation.xml": presentation,
+        "ppt/_rels/presentation.xml.rels": rels,
+        "ppt/slides/slide1.xml": slide_one,
+        "ppt/slides/slide2.xml": slide_two,
+        "ppt/slides/slide3.xml": _pptx_slide(["8. Unreferenced appendix"]),
+    }
+
+
+def _pptx_agenda() -> bytes:
+    return _ooxml_zip(_pptx_parts())
+
+
+def test_pptx_agenda_served_as_html_is_extracted_and_accepted():
+    """GH#2989: Fort Worth's Bid Opening AgendaViewer URL serves a PPTX as text/html."""
+    content = _pptx_agenda()
+    url = "https://fortworthgov.granicus.com/AgendaViewer.php?view_id=5&clip_id=6454"
+    text, links = extract_document(content, content_type="text/html", source_url=url)
+    assert links == []
+    # Presentation relationships decide slide order, not numeric filenames.
+    assert text.index("Bid Opening") < text.index("Call to Order")
+    assert "Consent Agenda: Approval of Minutes" in text
+    assert "Unreferenced appendix" not in text
+    assessment, _ = assess_agenda_document(content, content_type="text/html", source_url=url)
+    assert assessment.status == "accepted"
+    assert assessment.source_type == "pptx"
+    assert assessment.method == "native"
+    assert assessment.reason == "native-quality-pass"
+    assert assessment.text == text
+    # A misleading PDF header or URL does not override recognized OOXML.
+    misleading, _ = assess_agenda_document(
+        content,
+        content_type="application/pdf",
+        source_url="https://example.test/agenda.pdf",
+    )
+    assert misleading.status == "accepted"
+    assert misleading.source_type == "pptx"
+
+
+def _docx_agenda() -> bytes:
+    document = (
+        '<?xml version="1.0"?>'
+        f"<w:document {_DOCX_NS}>"
+        "<w:body>"
+        "<w:p><w:r><w:t>AGENDA</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>1. Call to Order</w:t></w:r><w:r><w:tab/><w:t>9:00 AM</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>2. Review the budget</w:t><w:br/><w:t>Second line</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>3. Award recommendation and contract approval</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>4. Public Hearing: Zoning Case 26-014</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>5. Consent Agenda: Approval of Minutes and Monthly Financial "
+        "Report</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>6. City Manager's Report: Water and Wastewater Utility Capital "
+        "Program Update</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>7. Adjournment</w:t></w:r></w:p>"
+        "</w:body></w:document>"
+    )
+    return _ooxml_zip(
+        {
+            "[Content_Types].xml": _OOXML_CONTENT_TYPES,
+            "word/document.xml": document,
+        }
+    )
+
+
+def test_docx_agenda_is_extracted_with_paragraphs_tabs_and_breaks():
+    content = _docx_agenda()
+    url = "https://example.test/AgendaViewer.php?clip_id=2"
+    text, links = extract_document(content, content_type="text/html", source_url=url)
+    assert links == []
+    assert "1. Call to Order\t9:00 AM" in text
+    assert "2. Review the budget\nSecond line" in text
+    assessment, _ = assess_agenda_document(content, content_type="text/html", source_url=url)
+    assert assessment.status == "accepted"
+    assert assessment.source_type == "docx"
+    assert assessment.reason == "native-quality-pass"
+
+
+@pytest.mark.parametrize("kind", ["docx", "pptx"])
+def test_ooxml_entity_declarations_fail_closed_in_utf16(kind):
+    declaration = '<!DOCTYPE x [<!ENTITY a "boom">]>'
+    if kind == "docx":
+        document = (
+            '<?xml version="1.0" encoding="utf-16"?>'
+            + declaration
+            + f"<w:document {_DOCX_NS}><w:body><w:p><w:r><w:t>&a;</w:t></w:r></w:p>"
+            "</w:body></w:document>"
+        ).encode("utf-16")
+        content = _ooxml_zip(
+            {"[Content_Types].xml": _OOXML_CONTENT_TYPES, "word/document.xml": document}
+        )
+    else:
+        slide = (
+            '<?xml version="1.0" encoding="utf-16"?>'
+            + declaration
+            + f"<p:sld {_PPTX_NS}><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>&a;</a:t>"
+            "</a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"
+        ).encode("utf-16")
+        parts = _pptx_parts()
+        parts["ppt/slides/slide1.xml"] = slide
+        content = _ooxml_zip(parts)
+    text, links = extract_document(content, content_type="text/html")
+    assert text == "" and links == []
+    assessment, _ = assess_agenda_document(
+        content, content_type="text/html", source_url="https://example.test/AgendaViewer.php"
+    )
+    assert assessment.status == "rejected"
+    assert assessment.source_type == kind
+
+
+@pytest.mark.parametrize(
+    "mutation", ["malformed-slide", "missing-slide", "invalid-presentation", "missing-rels"]
+)
+def test_pptx_referenced_part_failures_reject_the_package(mutation):
+    parts = _pptx_parts()
+    if mutation == "malformed-slide":
+        parts["ppt/slides/slide2.xml"] = parts["ppt/slides/slide2.xml"].replace("</p:sld>", "")
+    elif mutation == "missing-slide":
+        del parts["ppt/slides/slide2.xml"]
+    elif mutation == "invalid-presentation":
+        parts["ppt/presentation.xml"] = "<p:presentation"
+    else:
+        del parts["ppt/_rels/presentation.xml.rels"]
+    content = _ooxml_zip(parts)
+    text, links = extract_document(content, content_type="text/html")
+    assert text == "" and links == []
+    assessment, _ = assess_agenda_document(
+        content, content_type="text/html", source_url="https://example.test/AgendaViewer.php"
+    )
+    assert assessment.status == "rejected"
+    assert assessment.source_type == "pptx"
 
 
 _GRANICUS_UNPUBLISHED = (

@@ -2,12 +2,10 @@
 
 # Ubuntu 24.04 (noble) -- deliberately NOT the official python:3.12-slim (Debian bookworm) image.
 # ffmpeg/ffprobe are self-built (scripts/build_ffmpeg_static.sh) on GH Actions' pinned ubuntu-24.04
-# (noble) with FFmpeg's own libraries statically linked, but the external codec/TLS
-# libraries link dynamically against that host's exact package versions -- see that script's
-# header comment for why (gnutls's static dependency chain isn't resolvable via apt). Ubuntu
-# noble and Debian bookworm ship different SONAMEs for some of those libraries (e.g. noble's
-# libvpx9/libdav1d7 vs. bookworm's libvpx7/libdav1d6), so a bookworm base can't load this binary
-# -- the base here has to match the build host, not just be "a recent Debian-family image".
+# (noble) with the runtime shared-library closure bundled under lib/ and an $ORIGIN-relative
+# RPATH. glibc stays host-provided, so the base image still has to match the build host's noble
+# ABI rather than Debian bookworm. Apt packages here are pinned via
+# constraints/ubuntu-noble-apt.txt (Renovate-tracked); no apt FFmpeg runtime libraries are needed.
 # Digest resolved from a real audio-runner-image.yml dispatch's build provenance (run 30064762550)
 # -- Docker Hub isn't reachable from the sandbox this was authored in to look it up ahead of time.
 FROM ubuntu:24.04@sha256:4fbb8e6a8395de5a7550b33509421a2bafbc0aab6c06ba2cef9ebffbc7092d90
@@ -21,26 +19,34 @@ ENV PATH="/opt/citypods-ffmpeg/bin:${PATH}" \
     PIP_NO_CACHE_DIR="1" \
     DEBIAN_FRONTEND="noninteractive"
 
-# python3.12 (noble's default python3), python-is-python3 (so `python` resolves, matching the
-# ENTRYPOINT below), and the runtime (non -dev) packages for build_ffmpeg_static.sh's
-# dynamically-linked codec/TLS libs -- exact SONAME match for the noble build host, see above.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      python3.12 python3-pip python-is-python3 ca-certificates \
-      libgnutls30 libopus0 libvpx9 libdav1d7 libmp3lame0 \
-      poppler-utils tesseract-ocr \
-    && rm -rf /var/lib/apt/lists/*
-
 # install_static_ffmpeg.py imports scripts._pinned_fetch as a sibling module (it derives its repo
 # root as its own parent's parent, then imports `scripts.*` from there) -- copy the whole
 # directory, not just the one file, so that import resolves inside the image the same way it does
-# when this script runs from a real checkout (e.g. the GH Actions host-fallback path).
+# when this script runs from a real checkout (e.g. the GH Actions host path).
 COPY scripts /opt/citypods-src/scripts
+COPY constraints/ubuntu-noble-apt.txt /opt/citypods-src/constraints/ubuntu-noble-apt.txt
+
+# python3.12 (noble's default python3), python-is-python3 (so `python` resolves, matching the
+# ENTRYPOINT below), ca-certificates for FFmpeg's GnuTLS trust store, and the OCR host tools --
+# every package pinned through constraints/ubuntu-noble-apt.txt (Renovate-tracked).
+RUN set -eu; \
+    apt-get update; \
+    bash /opt/citypods-src/scripts/ci/apt_pinned.sh \
+      python3.12 python3-pip python-is-python3 ca-certificates poppler-utils tesseract-ocr \
+      > /tmp/apt-packages.txt; \
+    xargs apt-get install -y --no-install-recommends < /tmp/apt-packages.txt; \
+    rm -rf /var/lib/apt/lists/* /tmp/apt-packages.txt
+
 RUN python /opt/citypods-src/scripts/install_static_ffmpeg.py \
       --url "${FFMPEG_URL}" \
       --sha256 "${FFMPEG_SHA256}" \
       --install-dir /opt/citypods-ffmpeg \
     && ffmpeg -version \
+    && ffmpeg -hide_banner -encoders | grep -q libmp3lame \
     && ffprobe -version \
+    && if ldd /opt/citypods-ffmpeg/bin/ffmpeg | grep -q 'not found'; then \
+         ldd /opt/citypods-ffmpeg/bin/ffmpeg >&2; exit 1; \
+       fi \
     && pdftocairo -v \
     && tesseract --version
 

@@ -411,6 +411,102 @@ def _sentence_cues(segments: list) -> list:
     return cues
 
 
+_WINDOW_CUT_TIMEOUT_S = 600
+
+
+def transcribe_window(
+    audio_path: Path | str,
+    start: float,
+    end: float,
+    model_or_name: object,
+    compute_type: str,
+    cpu_threads: int,
+    *,
+    language: str | None = None,
+    beam_size: int = 5,
+) -> list:
+    """Re-decode seconds ``start``..``end`` of *audio_path* with the sequential decoder.
+
+    Used to repair a span the batched (GPU) decoder looped on (:mod:`citypods.asr_repair`):
+    sequential decoding has timestamps and silence-aware retries that batched decoding lacks.
+    Settings match the sequential path of :func:`transcribe`, minus the names list (it only
+    biases spelling). Returns segments (``start``/``end``/``text``/``words``) in the original
+    audio's time, ready for :func:`_to_vtt` and :func:`_to_words_json`.
+    """
+    import subprocess
+    import tempfile
+
+    if not end > start >= 0:
+        raise ValueError(f"invalid window {start}..{end}")
+    source = str(audio_path)
+    remote = "://" in source
+    if remote:
+        # ffmpeg will fetch this itself, so it gets the same gate as every other fetch of a URL
+        # (https only, public addresses), whatever it is expected to hold.
+        from citypods.security import validate_source_url
+
+        validate_source_url(source, resolve=True)
+    if isinstance(model_or_name, str):
+        from faster_whisper import WhisperModel
+
+        wm = WhisperModel(
+            _configured_model_or_path(model_or_name),
+            device="cpu",
+            compute_type=compute_type,
+            cpu_threads=cpu_threads,
+        )
+    elif isinstance(model_or_name, _LoadedAsrModel):
+        wm = model_or_name.transcriber
+    else:
+        wm = model_or_name
+    with tempfile.TemporaryDirectory() as tmp:
+        clip = Path(tmp) / "window.wav"
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-loglevel", "error", "-y",
+             # A hosted file is read with HTTP range requests, so only the window's bytes are
+             # fetched; the protocol whitelist keeps a bad URL from reaching anything else.
+             *(["-protocol_whitelist", "https,tcp,tls,crypto", "-rw_timeout", "30000000",
+                "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
+               if remote else []),
+             "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", source,
+             "-ac", "1", "-ar", "16000", str(clip)],
+            check=True,
+            capture_output=True,
+            # rw_timeout bounds each network read; this bounds the whole cut, so a server that
+            # trickles bytes still fails inside the episode's budget and not the job's.
+            timeout=_WINDOW_CUT_TIMEOUT_S,
+        )  # fmt: skip
+        segments, _ = wm.transcribe(
+            str(clip),
+            language=language or None,
+            beam_size=beam_size,
+            word_timestamps=True,
+            condition_on_previous_text=False,
+            vad_filter=True,
+            vad_parameters=dict(_VAD_PARAMETERS),
+            hallucination_silence_threshold=_HALLUCINATION_SILENCE_S,
+            multilingual=True,
+        )
+        decoded = list(segments)
+    shifted = []
+    for seg in decoded:
+        words = [
+            SimpleNamespace(
+                word=w.word,
+                start=w.start + start,
+                end=w.end + start,
+                probability=getattr(w, "probability", None),
+            )
+            for w in (getattr(seg, "words", None) or [])
+        ]
+        shifted.append(
+            SimpleNamespace(
+                start=seg.start + start, end=seg.end + start, text=seg.text, words=words
+            )
+        )
+    return shifted
+
+
 def transcribe(
     audio_path: Path,
     model_or_name: object,

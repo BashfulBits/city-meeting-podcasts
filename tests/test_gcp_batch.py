@@ -30,3 +30,12 @@ def test_task_count_is_bounded(capsys):
 
     with pytest.raises(SystemExit):
         gcp_batch.main(["submit", "--tasks", "101"])
+
+
+def test_container_receives_the_gpu_devices_and_driver_libraries():
+    spec = gcp_batch.job_spec(region="us-east4", image_ref="img:tag", tasks=1)
+    task = spec["taskGroups"][0]["taskSpec"]
+    options = task["runnables"][0]["container"]["options"]
+    assert "--device /dev/nvidia0:/dev/nvidia0" in options
+    assert "/var/lib/nvidia/lib64:/usr/local/nvidia/lib64" in options
+    assert "/usr/local/nvidia/lib64" in task["environment"]["variables"]["LD_LIBRARY_PATH"]

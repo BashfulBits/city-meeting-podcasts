@@ -217,7 +217,7 @@ def test_hard_input_ceiling_tolerance_is_bounded_and_needs_a_ceiling(route_extra
             compile_llm_limits.compile_limits()
 
 
-def test_gemma_ai_studio_routes_preserve_quota_headroom_without_ceiling_tolerance():
+def test_gemma_ai_studio_routes_use_reviewed_ceiling_and_burst_without_tolerance():
     routes = compile_llm_limits.compile_limits()["routes_by_id"]
     for route_id in (
         "gemma_4_31b_primary",
@@ -227,7 +227,29 @@ def test_gemma_ai_studio_routes_preserve_quota_headroom_without_ceiling_toleranc
     ):
         route = routes[route_id]
         assert not route.get("hard_input_ceiling_tolerance")
-        assert route["hard_input_ceiling"] == route["tpm"] == 14400
+        assert route["tpm"] == 14400
+        assert route["hard_input_ceiling"] == 16000
+        assert route["burst_tokens"] == 16000
+        assert route["quota_accounting"] == "rolling"
+
+
+def test_reviewed_burst_and_quota_accounting_compile_into_both_catalogs():
+    compiled = compile_llm_limits.compile_limits()
+    worker = compile_llm_limits._worker_catalog(compiled)
+    for routes in (compiled["routes_by_id"], worker["routes_by_id"]):
+        for route in routes.values():
+            assert route["quota_accounting"] in {"rolling", "refill"}
+            tpm = route.get("tpm")
+            if isinstance(tpm, (int, float)) and not isinstance(tpm, bool) and tpm > 0:
+                assert route["burst_tokens"] >= tpm
+            else:
+                assert route["burst_tokens"] is None
+        assert routes["gemma_4_31b_primary"]["burst_tokens"] == 16000
+        assert routes["gemini_3_flash_preview_primary"]["burst_tokens"] == 234437
+        assert routes["gemini_3_5_flash_secondary"]["burst_tokens"] == 317565
+        assert routes["gemini_3_5_flash_secondary"]["quota_accounting"] == "rolling"
+        assert routes["groq_qwen_3_8_27b_primary"]["burst_tokens"] == 7000
+        assert routes["sambanova_gemma_4_31b_it_primary"]["burst_tokens"] == 131072
 
 
 def test_compiled_routes_resolve_a_structured_output_method_per_route():

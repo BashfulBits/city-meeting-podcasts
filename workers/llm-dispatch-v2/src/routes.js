@@ -121,6 +121,8 @@ export function routeFitsContext(route, inputTokens, outputTokens, sizing = null
       now: sizing?.now,
       tolerant: true,
       reasoningLevel: sizing?.reasoningLevel ?? null,
+      counted: counted != null,
+      outputReserve: outputTokens,
     })
   ) {
     return false;

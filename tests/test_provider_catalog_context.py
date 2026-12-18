@@ -1233,6 +1233,96 @@ def test_context_caps_need_two_weekly_runs_and_expired_proof_is_not_carried():
     assert not context_cap_changes(history, limits, now=now)
 
 
+def test_older_context_path_offers_ceiling_raise_above_tpm_with_burst(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from citypods.provider_catalog import rules as rules_module
+    from citypods.provider_catalog.limits import context_cap_changes
+
+    monkeypatch.setattr(rules_module, "context_parser_support", lambda *_: (True, "ok"))
+
+    def gemini_success(count):
+        req = build_context_request(
+            {**ROUTE, "provider": "gemini", "upstream_model": "gemma-4-31b-it"},
+            PROVIDER,
+            rules_for("gemini"),
+            dimension="input",
+            target=10000,
+            ratio=Fraction(1),
+            attempt_ordinal=1,
+            nonce="a" * 64,
+        )
+        return replace(
+            ContextObservation.from_request(req),
+            outcome="verified",
+            count_basis="input",
+            reported_input=count,
+            reported_output=50,
+            evidence_kind="processed_input",
+            observed_at="2026-10-09T15:00:00+00:00",
+            run_id="1",
+        )
+
+    now = datetime(2026, 10, 9, 15, tzinfo=UTC)
+    history = [
+        replace(
+            gemini_success(9000), run_id="1", observed_at=(now - timedelta(days=8)).isoformat()
+        ),
+        replace(gemini_success(9500), run_id="2", observed_at=now.isoformat()),
+    ]
+    route = {
+        **ROUTE,
+        "provider": "gemini",
+        "upstream_model": "gemma-4-31b-it",
+        "input_context_limit": 20000,
+        "tpm": 10500,
+        "hard_input_ceiling": 9450,
+    }
+    config = {
+        "token_estimate_buffer": 0.9,
+        "routes": [route],
+        "providers": {"gemini": PROVIDER},
+    }
+    assert context_cap_changes(history, config, now=now)[0][3] == 9500
+
+
+def test_context_editor_raises_burst_tokens_when_ceiling_exceeds_tpm():
+    from datetime import UTC, datetime
+
+    from citypods.provider_catalog.apply import SOURCE_PATHS, ApplyConfig
+    from citypods.provider_catalog.config_edit import apply_config_edits, load_config
+    from citypods.provider_catalog.limits import context_choice, context_edit_plan
+
+    texts = {
+        SOURCE_PATHS[0]: (
+            "token_estimate_buffer: 0.90\nproviders: {}\nroutes:\n  - route_id: r\n"
+            "    provider: gemini\n    upstream_model: gemma-4-31b-it\n"
+            "    free: true\n    rpd: 100\n    tpm: 16000\n    hard_input_ceiling: 14400\n"
+            "    input_context_limit: 262144\n    output_context_limit: 32768\n"
+        ),
+        SOURCE_PATHS[1]: "llm_lanes: {}\n",
+        SOURCE_PATHS[2]: "ignored: []\n",
+    }
+    cfg = ApplyConfig(
+        load_config(texts[SOURCE_PATHS[0]]), {}, texts, "base", datetime.now(UTC).date()
+    )
+    change = ("r", "hard_input_ceiling", 14400, 20349, "a" * 64)
+    plan = context_edit_plan([change], cfg, selected=[context_choice(change)])
+    assert plan.context_changes == (change,)
+    assert any("burst_tokens" in item for item in plan.applied)
+    updated = apply_config_edits(texts, plan)
+    assert "burst_tokens: 20349" in updated[SOURCE_PATHS[0]]
+    assert "hard_input_ceiling: 20349" in updated[SOURCE_PATHS[0]]
+    cfg2 = ApplyConfig(
+        load_config(updated[SOURCE_PATHS[0]]), {}, updated, "base", datetime.now(UTC).date()
+    )
+    raise_again = ("r", "hard_input_ceiling", 20349, 25000, "b" * 64)
+    plan2 = context_edit_plan([raise_again], cfg2, selected=[context_choice(raise_again)])
+    raised = apply_config_edits(updated, plan2)
+    assert "burst_tokens: 25000" in raised[SOURCE_PATHS[0]]
+    assert "hard_input_ceiling: 25000" in raised[SOURCE_PATHS[0]]
+
+
 def test_explicit_context_editor_changes_only_one_scalar_and_preserves_comments():
     from datetime import UTC, datetime
 

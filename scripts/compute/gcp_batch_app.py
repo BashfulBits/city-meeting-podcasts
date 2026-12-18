@@ -27,7 +27,8 @@ def main() -> int:
     os.environ.setdefault("CITYPODS_PROVIDER_RUN_ID", f"{job}-{task}")
     summary = run_worker(backend="gcp-batch")
     print(json.dumps(summary, sort_keys=True), flush=True)
-    return 0
+    # A run that stopped on storage failures must fail its task, not report success.
+    return 2 if summary.get("aborted") else 0
 
 
 if __name__ == "__main__":

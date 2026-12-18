@@ -986,8 +986,8 @@ def test_select_and_reserve_reuses_route_for_an_already_inflight_dispatch_owner(
 
 
 def test_select_route_compares_ceilings_in_the_routes_tokenizer_units():
-    """A Gemma AI Studio route's 14,400-token ceiling is in Gemma tokens. 10,500 chars/4 tokens is
-    14,700 Gemma tokens at its measured 1.4 ratio, so that route must be skipped even though the
+    """A Gemma AI Studio route's 16,000-token ceiling is in Gemma tokens. 11,500 chars/4 tokens is
+    16,100 Gemma tokens at its measured 1.4 ratio, so that route must be skipped even though the
     raw estimate is under the ceiling -- the Worker makes the same call (calibration.js)."""
     from citypods.compute.llm_policy import ROUTE_CANDIDATES
 
@@ -1008,7 +1008,7 @@ def test_select_route_compares_ceilings_in_the_routes_tokenizer_units():
         )
 
     assert pick(10_000).route is not None
-    rejected = pick(10_500)
+    rejected = pick(11_500)
     assert rejected.route is None
     assert {reason for _, reason in rejected.rejected} == {"hard input ceiling"}
 

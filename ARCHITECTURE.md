@@ -131,20 +131,30 @@ closing inference, including after scan exhaustion. External workers retain owne
 and the `max_claims + 50` default probe allowance.
 
 The Audio lane runs its CLI inside the version-pinned
-`ghcr.io/bashfulbits/citypods-audio-runner:py312-ffmpeg71-v1` image. That image is built weekly and on
+`ghcr.io/bashfulbits/citypods-audio-runner:py312-ffmpeg71-v2` image. That image is built weekly and on
 runtime-definition changes from a digest-pinned Python base plus a checksum-pinned static
 ffmpeg/ffprobe bundle. The image is pulled at step time rather than configured as a job-level
 container: if GHCR is unavailable, the job can continue on the host with the same verified static
 bundle restored through `actions/cache`; no `apt-get` or Ubuntu mirror is on the Audio critical path.
 Jobs that install the vendored FFmpeg bundle on the host, and the source-build job, explicitly
-use `ubuntu-24.04`. Its dynamically linked codec/TLS libraries require the noble ABI, including
-`libvpx9` and `libdav1d7`, matching the audio-runner container. The moving `ubuntu-latest` label
-can select Ubuntu 26.04, where those runtime package names are unavailable. Runner upgrades for
-these jobs must be coordinated with the FFmpeg bundle and container rather than applied implicitly.
+use `ubuntu-24.04`. The archive bundles its runtime shared-library closure under `lib/` with an
+`$ORIGIN`-relative RPATH, but glibc stays host-provided, so the bundle still targets the noble
+ABI and matches the audio-runner container. The moving `ubuntu-latest` label can select Ubuntu
+26.04, whose glibc may not match the build host. Runner upgrades for these jobs must be
+coordinated with the FFmpeg bundle and container rather than applied implicitly.
 
 The ASR lane reuses that checksum-pinned static ffmpeg/ffprobe cache directly on the host, while its
 multi-gigabyte Whisper weights remain outside the runtime image in the existing Actions-cache →
-Hugging Face/B2 fallback cascade. This avoids large repeated container pulls and keeps model selection
+Hugging Face/B2 fallback cascade. The bundle includes its third-party runtime libraries and
+notices, so installing it needs no apt FFmpeg packages. Its single pin lives in
+`constraints/ffmpeg.env` (`scripts/ci/ffmpeg_pin.sh`); Renovate tracks the FFmpeg version and the
+Ubuntu noble apt pins in `constraints/ubuntu-noble-apt.txt`, and `build-ffmpeg.yml` builds and
+vendors the archive in GitHub (review/22). OCR packages (`poppler-utils`, `tesseract-ocr`) remain
+host subprocesses, so CI, remedy, and Audio fallback workflows install them through the hardened
+`scripts/ci/install_ffmpeg_libs.sh`: it resolves pinned versions from the manifest, skips work when
+already present, disables unrelated broken apt sources (`packages.microsoft.com` returned HTTP 403
+on 2026-12-16), falls back from an unresolvable Azure mirror, pins archive hosts through a public
+resolver when needed, and bounds apt with retries and timeouts. This keeps model selection
 independent from native-tool provisioning. Local faster-whisper/stable-ts inference runs in one
 persistent spawned worker process, not an unkillable daemon thread in the orchestrator. The worker
 retains its model cache across episodes but can be terminated and restarted on an item timeout;
@@ -345,9 +355,11 @@ providers re-measure at once, each in its own second dispatch pause after the pr
 slice of up to six sessions on providers it already visits, capped at 10% of each route's and
 provider pool's daily request limit), ending
 15 minutes before the 360-minute job timeout. One session with verified admissions above the cap
-offers a raise. A reduction needs two consistent refusals below the cap from different runs on
-different UTC days within 28 days; a served size at the cap resets it. Timeouts, 429s, outages and
-slow successes never count. Offers use the context choice syntax and win over a duplicate from the
+offers a raise, but never above a documented quota guard (Gemma AI Studio's 14,400 under its
+16,000 TPM free-tier budget, even after a reduction): context evidence measures one request,
+not the aggregate quota. A reduction needs two consistent refusals below the cap from different
+runs on different UTC days within 28 days; a served size at the cap resets it. Timeouts, 429s,
+outages and slow successes never count. Offers use the context choice syntax and win over a duplicate from the
 older configured-route calibration, which now also needs two days to reduce. `/apply` unions both
 paths, writes the session evidence into the PR, and files one producer packet-size review issue per
 reduced route. The scheduled Worker context session is no longer opened; the manual one remains.
@@ -541,7 +553,7 @@ so it shares the same pool.
 | **Video slides (review/61, GH#2707)** | `slides.py` (pure: ffmpeg command builders, `freezedetect` parser, edge trim, Pillow luma/edge/dHash checks, recurrence + duplicate selection, 1280×720 JPEG recipe, served-clock mapping, chapters merge) + `stages.SlidesStage` in the opt-in `slides` lane (`enrich --lane slides`, `.github/workflows/slides.yml` every 4 h). One keyframe-only 320 px gray ffmpeg read per source finds static spans ≥ 15 s; one PNG per span is captured, filtered and stored content-addressed at B2 `slides/<uid>/<sha256[:24]>.jpg` (never R2). `Episode.slides` is a lane-owned artifact block holding **source** times only; `feeds.chapters_json` maps them onto the served clock at render (`episode_served_slides`, same rules as `episode_served_chapters`) and merges them as `img` on a matching agenda chapter or as `"toc": false` entries plus image-less resets. Feed-only: `feed_content_hash` includes the block, `audio_spec_hash` and the M4A chapter atoms never see it. **On by default**; a feed opts out with `slides: {enabled: false}` in `config/feeds/*.yml`, and site `slides.enabled: false` is the kill switch. Per-run caps (`max_episodes_per_run`, `max_video_gb_per_run`) bound streamed video; remote reads pass the SSRF gate and an ffmpeg protocol whitelist without `file`. `referenced_audio_keys` keeps live slide keys and `gc_audio` manages `slides/*.jpg`. |
 | **Moments packet split** (GH#3223; GH#3272 stores the whole-meeting `episode_summary` as `Episode.moment_episode_summary` and bumps `MOMENTS_PIPELINE_VERSION` to "3", re-extracting episodes gradually, [review/68](review/68-moments-split-packet-design.md)) | Default-off (`CITYPODS_MOMENTS_SPLIT`). `MomentsStage` splits only packets the unsplit path holds or the Worker refuses: `moments_split.plan_moment_windows` packs whole chapters into windows under a part budget from the measured lane caps, with a small overlap so a quotable moment at a cut sits fully inside one part; each part is an ordinary `r6-moments` job with a per-part split recipe, and a live structural refusal re-splits one level deeper (section 9). The code merge unions summary points (fully-containing part wins), dedupes decisions by chapter + matched transcript region, and dedupes pull quotes by transcript-match identity; two extra model calls then write the final `episode_summary` and rank all quotes globally (per-part scores are never compared across calls; an invalid ranking fails the merge, no silent fallback). Contracts register locally in `moments_split.ensure_merge_contracts`, so no Worker change was needed. The split itself adds no version bump; GH#3272's bump of `MOMENTS_PIPELINE_VERSION` to "3" re-extracts unsplit and split episodes gradually and stores the whole-meeting `episode_summary` (hard limit 3,000, asked 1,200; chapter points hard 1,200, asked 400; decisions cap 500). Offline mechanical scoring (coverage, validity, seam loss, dedupe) lives in `moments_split_scorer.py` + `scripts/eval_moments_split.py` with gold sets under `evals/moments-split/`; rollout waits on the section 8 pass bar over a production gold set. |
 | **Meeting resource links** (GH#2250, [review/64](review/64-meeting-resource-links.md)) | Default-off (`resource_links.enabled: false`), deterministic Tier 0 only, no LLM. `resource_links.py` finds statute/code cites and numbered instruments in the transcript, grounds each by verbatim quote (`moments.transcript_region`), screens commenter-privacy patterns, and resolves them with a closed resolver table (Texas statutes, config-only municipal code, the episode's own agenda attachments; Open Meetings §551.071–.089 denylisted); the model never emits URLs. `resource_verify.verify()` re-validates every redirect hop (`validate_source_url`), requires a final 200 with the cited section present (soft-404 rejection) and treats network errors as deferred. The flag-gated shadow `ResourcesStage` (moments lane) writes a content-addressed ledger sidecar `resources/<recipe>.json` (in the GC live set) and the ≤8 admitted rows into the `resources` record block (`resource_links_verified`, omitted when empty). `feeds.episode_resource_mentions_html` and the permalink block render them under their own "Referenced in this meeting (AI-extracted…)" heading, never in `ep.links`/`official_links`; feed and page hashes include the rows only while the flag is on, so output is byte-identical when off or empty. Scored offline by `scripts/eval_resource_links.py` (`evals/resource-links/`, gold pending human labels). |
-| **Ops / QA** | `ops/backlog_trend.py` (GH#1968, review/50 PR1) reads scoped append-only `run_events/` for six LLM verbs: latest completed daily backlog, summed daily throughput, OLS trend/deadband, drain time and ingress-versus-route recommendations. It separates blocked/policy-held/errored work, reports unknown tokens, and writes optional JSON/Markdown reports without changing durable state; `.github/workflows/backlog-trend.yml` (GH#1969, review/50 PR2) runs daily at 00:20 UTC or manually with read-only repository permissions and only the nine storage secrets. It publishes the six-verb Markdown summary and a 30-day JSON artifact, reporting unclassified defer tokens without failing the schedule; the reader downloads listed event keys directly with up to eight concurrent reads, independently of the snapshot manifest. Live nine-secret reader validation passed for all six verbs; first live Actions acceptance passed on 2026-10-04 ([run 37179726987](https://github.com/BashfulBits/city-meeting-podcasts/actions/runs/37179726987)). Registry purposes and new LLM stage snapshots are discovered automatically; retired or unmeasured rows remain diagnostic, and unknown tokens suppress capacity recommendations. New purpose snapshots are generated by the registration-bound producer layer (review/52); legacy shared-stage events still use explicit defer-token attribution. `audit.py` (+ `scripts/audit_feeds.py`) feed-health (`stale_hints.py` links a stale or soon-stale feed to unmatched provider rows that resemble it: noted on the `stale` finding, resurfaced in `unexpected-body` past archive suppression, and passed to the remedy classifier as `stale_hint` evidence); `contracts.py` endpoint contracts; `report.py` + `projection.py` cost/throughput + `/admin/status` (including provider-transcript rollout slices for fetch, align, diarize, confidence, rollback history, recovery guidance, and the H15 transcript-quality trust/calibration panel, and an LLM lane table from `ops/lane_funnel.py`: one row per configured lane, classed per review/58 section 4 from the latest producer `llm_work` run event (`queue` split, `admission`, `packets`, run-local first-seen times, plus an "observed since" lower bound from consecutive runs that still held work). It reads only run history already loaded for the page; producers do not poll, so waiting-at-Worker versus completed-not-collected and the dispatcher-side slot productivity and failed-attempt share read "not measured" rather than guessing); `validate.py` feed validation. H4's lifecycle foundation implements committed `active` / `paused` / `dormant` / `retired` decisions, including finite pause rechecks, dormant-resumption detection, and archive-preserving retired rendering without provider polling. Stale and dormant-resumed findings reconcile into capped native GitHub sub-issue cohorts: one incident per feed, stable hidden identity/evidence including whether the current provider fetch responded, human-note-preserving updates, safe recovery or committed-lifecycle closure, historical recurrence links, and 50-child rollover. An unreachable or hard-empty active-feed audit is inconclusive and cannot masquerade as recovery. `commands.yml` + `scripts/stale_commands.py` accept `/stale pause|dormant|retire` comments on stale children and `/stale activate` on dormant-resumed children, recreate one exact feed-YAML edit from fresh `main`, validate the catalog, and open or update a deterministic review PR; activation removes the dormant block so omitted lifecycle returns to `active`. Both this workflow and the R12 issue-command flow use the shared `github_permissions` policy with GitHub's repository-permission endpoint and require write, maintain, or admin access rather than trusting comment association alone. Comment text never enters executable shell syntax, the automation never pushes to `main`, and only the merged YAML decision can later close the incident. The one-time `scripts/migrate_stale_issue.py` rollout command converted legacy GH#774 to the first native cohort using a dry-run-first, child-before-parent transaction: every historical row became a linked incident with its exact `first_seen`, and an interrupted run can resume without duplicates ([review/37](review/37-stale-feed-lifecycle-and-provider-migration.md)). `report._classify_record` assigns each episode one **mutually-exclusive state** — `served` / `stale` (hosted; `stale` = the current recipe would re-encode it, computed by recomputing `audio_spec_hash` per record; a `legacy`/`None` spec hash counts as `served` only under the default profile, but classifies `stale` when a loudness or processing profile override is set) / `linked_video` (direct MP4, config says don't host) / `deferred` / `dead` / `transient_error` (in #120 backoff) / `pending` — which drives the dashboard taxonomy, `gb_exact` (false when any hosted record predates `audio.bytes`), and the archive-cap cost slider (#124). |
+| **Ops / QA** | `ops/backlog_trend.py` (GH#1968, review/50 PR1) reads scoped append-only `run_events/` for six LLM verbs: latest completed daily backlog, summed daily throughput, OLS trend/deadband, drain time and ingress-versus-route recommendations. It separates blocked/policy-held/errored work, reports unknown tokens, and writes optional JSON/Markdown reports without changing durable state; `.github/workflows/backlog-trend.yml` (GH#1969, review/50 PR2) runs daily at 00:20 UTC or manually with read-only repository permissions and only the nine storage secrets. It publishes the six-verb Markdown summary and a 30-day JSON artifact, reporting unclassified defer tokens without failing the schedule; the reader downloads listed event keys directly with up to eight concurrent reads, independently of the snapshot manifest. Live nine-secret reader validation passed for all six verbs; first live Actions acceptance passed on 2026-10-04 ([run 37179726987](https://github.com/BashfulBits/city-meeting-podcasts/actions/runs/37179726987)). Registry purposes and new LLM stage snapshots are discovered automatically; retired or unmeasured rows remain diagnostic, and unknown tokens suppress capacity recommendations. New purpose snapshots are generated by the registration-bound producer layer (review/52); legacy shared-stage events still use explicit defer-token attribution. `audit.py` (+ `scripts/audit_feeds.py`) feed-health (`stale_hints.py` links a stale or soon-stale feed to unmatched provider rows that resemble it: noted on the `stale` finding, resurfaced in `unexpected-body` past archive suppression, and passed to the remedy classifier as `stale_hint` evidence); `contracts.py` endpoint contracts; `report.py` + `projection.py` cost/throughput + `/admin/status` (including provider-transcript rollout slices for fetch, align, diarize, confidence, rollback history, recovery guidance, and the H15 transcript-quality trust/calibration panel, and an LLM lane table from `ops/lane_funnel.py`: one row per configured lane, classed per review/58 section 4 from the latest producer `llm_work` run event (`queue` split, `admission`, `packets`, run-local first-seen times, plus an "observed since" lower bound from consecutive runs that still held work). It reads only run history already loaded for the page; producers do not poll, so waiting-at-Worker versus completed-not-collected and the dispatcher-side slot productivity and failed-attempt share read "not measured" rather than guessing); `validate.py` feed validation. H4's lifecycle foundation implements committed `active` / `paused` / `dormant` / `retired` decisions, including finite pause rechecks, dormant-resumption detection, and archive-preserving retired rendering without provider polling. Stale and dormant-resumed findings reconcile into capped native GitHub sub-issue cohorts: one incident per feed, stable hidden identity/evidence including whether the current provider fetch responded, human-note-preserving updates, safe recovery or committed-lifecycle closure, historical recurrence links, and 50-child rollover. An unreachable or hard-empty active-feed audit is inconclusive and cannot masquerade as recovery. `commands.yml` + `scripts/stale_commands.py` accept `/stale pause|dormant|retire` comments on stale children and `/stale activate` on dormant-resumed children, recreate one exact feed-YAML edit from fresh `main`, validate the catalog, and open or update a deterministic review PR; activation removes the dormant block so omitted lifecycle returns to `active`. Both this workflow and the R12 issue-command flow use the shared `github_permissions` policy with GitHub's repository-permission endpoint and require write, maintain, or admin access rather than trusting comment association alone. Comment text never enters executable shell syntax, the automation never pushes to `main`, and only the merged YAML decision can later close the incident. The one-time `scripts/migrate_stale_issue.py` rollout command converted legacy GH#774 to the first native cohort using a dry-run-first, child-before-parent transaction: every historical row became a linked incident with its exact `first_seen`, and an interrupted run can resume without duplicates ([review/37](review/37-stale-feed-lifecycle-and-provider-migration.md)). `report._classify_record` assigns each episode one **mutually-exclusive state** — `served` / `stale` (hosted; `stale` = the current recipe would re-encode it, computed by recomputing `audio_spec_hash` per record; a `legacy`/`None` spec hash counts as `served` only under the default profile, but classifies `stale` when a loudness or processing profile override is set) / `linked_video` (direct MP4, config says don't host) / `deferred` / `dead` / `transient_error` (in #120 backoff) / `pending` — which drives the dashboard taxonomy, `gb_exact` (false when any hosted record predates `audio.bytes`), and the archive-cap cost slider (#124). `asr_repair.py` + `ops/asr_audit.py` + the manual `asr-audit.yml` (review/67 §5.13) scan stored ASR transcripts for batched-decode loops and invented fragments, whichever worker produced them, and repair a looped span by sequential re-decode into a new content-addressed `{uid}-asr-{recipe}-fix{digest}` object pair the record is repointed at (append-only; no pipeline-version bump, so nothing is re-queued); scheduled every six hours (manual dispatch is a dry run unless asked), writes only from `main`; each audited transcript is marked in `state/asr_audit_ledger.json` by episode, transcript key and `REPAIR_VERSION`, so later runs read only new, replaced or not-yet-audited transcripts. |
 | **Manual recovery** | `scripts/normalize_durations.py` + `.github/workflows/duration-normalize.yml` — manual dry-run-first catalog repair that probes hosted audio by object key (range reads only), leaves missing served duration unset when no canonical probe is available, uploads JSONL/summary artifacts, and on apply pushes only touched source records through the audio-lane-safe merge path. |
 
 The one-time agenda/chapter recovery workflow (`reset-agenda-chapter-state.yml` and
@@ -1129,37 +1141,32 @@ direct handler, schema relaxation, and prompt-schema behavior; runtime code cons
 materialized capabilities rather than inferring them from model or route names. Input/output
 context ceilings are mandatory on each physical route, because model families and gateways can
 differ (for example, OpenRouter's free Gemma route has a lower effective input ceiling than the
-native model). A route may also declare an optional, tighter `hard_input_ceiling`, separate from
-its context window: some providers' `tpm` is enforced as a hard per-request cap with no burst room
-above it regardless of how idle the account is (confirmed live against Gemini's free tier — the
-real usable ceiling can sit well below both `tpm` and the model's advertised context window), while
-others genuinely tolerate a request several times their configured `tpm` (confirmed live against
-NVIDIA's free tier, which has no token-rate limit at all: since 2026-11-19 the `nvidia` provider and
-its routes declare no `tpm` and are paced by RPM alone, after a single 1,034,675-token MiniMax
-request was admitted and the old `tpm: 100000` x 5 reservation gate was the only thing refusing
-the large locator jobs). This field is therefore never derived from `tpm` automatically; it is set
-only where a provider's hard-reject behavior has actually been verified (today, every direct Google
-AI Studio Gemini/Gemma route, capped at 14,400 tokens for Gemma 26B/31B — the same Gemma models fronted by
-OpenRouter's or NVIDIA's free gateways remain `null` pending their own verification), and is enforced
-both in `select_route` (`citypods/compute/llm_scheduler.py`) and in the Cloudflare dispatch Worker's
-admission filtering (`routeFitsContext` in `workers/llm-dispatch-v2/src/routes.js` and
-`workers/llm-dispatch-v2/src/pacing.js`). Ceilings, context windows, and `tpm` are in the provider's
-own tokenizer units, while every job carries one tokenizer-agnostic `chars/4` estimate
-(`estimate_tokens`); a route's optional `input_token_ratio` (measured from paired B2 payload/result
-samples — Gemma 1.4, Nemotron 3 Ultra 1.75, Gemini 3.1/3.5 Flash Lite 1.6/2.15) scales that estimate
-before every such comparison (`route_input_tokens` in Python, `workers/llm-dispatch-v2/src/calibration.js`
-in the Worker). The v2 Worker additionally learns, per route × model × prompt family, the p95 input
-ratio and p95 output size of the last 32 completions (after 16 samples) and reserves
-`scaled input + min(max_tokens, 1.25 × p95 output)` rather than the full `max_tokens`; each successful
-completion then settles the route's token bucket to the provider's reported usage. The Worker checks
-`hard_input_ceiling` at that learned ratio. Google reservations count only input, with a persisted
-input-minute ledger, so idle credit and fixed-window boundaries cannot buy excess TPM.
-Google claims tag each pending input reservation with its lease token and hold it through the lease
-expiry. Completion replaces only that lease's entry with measured input at response end, a
-conservative upper bound on provider arrival, then ages it out after 60 seconds plus the configured
-margin (15 seconds on Gemma 31B). Unknown usage retains the reservation; non-consuming or unstarted
-calls release it. Lost executors age out after lease expiry plus that window. This deliberately
-trades throughput on slow Google responses for safe pacing without a per-request start RPC.
+native model). A route also declares a reviewed `hard_input_ceiling` where a per-request ceiling
+has been verified; it may exceed `tpm`, and when unset the effective limit is
+`input_context_limit` minus the request's output reserve. Direct Google AI Studio Gemma routes now
+use the reviewed 16,000-token ceiling with no separate 14,400 quota guard; the old automatic
+derivation from `tpm` is removed. `burst_tokens` is the maximum provider-token credit a route can
+hold after idle (set only from reviewed evidence, default `tpm`), and `quota_accounting` selects
+`rolling` or `refill` per route; provider identity does not select the mode. The Worker has one
+provider-token quota ledger: admission reserves the full input-plus-output request, admits only
+when the reservation fits available credit (including pending reservations), waits when short,
+refuses or repacks above the reviewed ceiling or context, settles provider usage on every
+provider, refunds unused or failed reservations, and skips the token gate when no `tpm` is set.
+Burst credit above `tpm` requires a tokenizer count; uncounted jobs cap at `tpm`.
+Ceilings, context windows, and `tpm` are in the provider's own tokenizer units, while every job
+carries one tokenizer-agnostic `chars/4` estimate (`estimate_tokens`); a route's optional
+`input_token_ratio` (measured from paired B2 payload/result samples) scales that estimate before
+uncounted comparisons, and counted jobs use their provider-tokenizer count directly. The Worker
+learns a bounded high-water tokenizer offset per canonical model from verified provider prompt
+tokens above the tokenizer count (7-day TTL), adds it once to every size gate, packing, reservation
+and refusal, and keeps the raw producer count unchanged. `GET /v2/calibration` returns that
+`tokenizer_offset`; producers add the cached offset only for local packet sizing and splitting.
+The v2 Worker also learns, per route × model × prompt family, the p95 input ratio and p95 output
+size of the last 32 completions (after 16 samples) and uses the calibrated output forecast for the
+reservation's output part; completion settles the route ledger to provider-reported usage. The
+unified rolling ledger keeps pending reservations lease-tagged through the lease and window margin
+(60 seconds plus the configured route margin), replaces only that lease's entry on settlement, and
+ages entries out without a per-request start RPC.
 An explicit requested token count above the whole quota is a job-local size rejection on HTTP 429
 as well as 400/413; a quota message without a requested count remains rate exhaustion. `own_tpm`
 honors the larger of the local token window and Google's retry delay plus one second, including
@@ -2619,7 +2626,8 @@ Worker idempotency key. Deploy both the producer and dispatcher before applying 
 Reference-only provider chapter candidates are generated offline by
 `citypods/reference_chapters.py` using agenda outline markers. A separately persisted mapping keyed
 by provider chapter identity can be projected by `episode_public_chapters` only with its explicit
-`reference_chapter_overlays_enabled` site setting; it defaults off. Provider chapter data remains
+`reference_chapter_overlays_enabled` site setting; it defaults off and is enabled in production
+since 2026-12-17 (GH#2859). Provider chapter data remains
 canonical. When enabled, newly extracted accepted agenda text builds candidates in the audio lane;
 reused artifacts are not reprocessed. Candidate uniqueness is not
 precision; independent review is required before activation. No pipeline backfill is triggered.
@@ -2647,11 +2655,12 @@ grounding rule measured in shadow (§14.20, GH#2966) was not adopted and its mon
 request (`build_bundle_job`, at most 30 chapters and 40,000 prompt characters, a meeting once per
 bundle); chapter ids are namespaced `uid|chapter_id`, each member's entry carries the shared recipe
 with `bundle: true`, and a stored bundle answer is applied without a rebuild. Serving is behind the
-same `reference_chapter_overlays_enabled` flag, and a validated standard title takes precedence
-over the reference overlay. The M4A embeds provider titles only.
+same `reference_chapter_overlays_enabled` flag (enabled 2026-12-17), and a validated standard title
+takes precedence over the reference overlay. The M4A embeds provider titles only.
 
 The one chapter renderer (review/62 §13.3–13.5, `citypods/embedded_chapters.py`) runs in the audio
-lane after `materialize_audio`, behind `embedded_chapter_overlays_enabled` (default off). Its
+lane after `materialize_audio`, behind `embedded_chapter_overlays_enabled` (on since 2026-12-06;
+serving on since 2026-12-17). Its
 **encode gate** passes an episode with provider chapters only when the `chapter-titles` state is
 current (agenda artifact, `chapters_hash`, prompt and pipeline version) and completed. Each
 chapter uses its LLM short title (at most 45 characters); a chapter every model failed or declined
@@ -2678,5 +2687,5 @@ nest outside it; `APIC` where art exists (`citypods/id3_chapters.py`, ID3v2.3). 
 the current MP3 keeps serving, and once they finish again over the same audio it gets one tag
 rewrite. Serving (MP3 enclosure as `audio/mpeg`, the sidecar rendered from the stored plan with
 titled chapters only, and the agenda TOC appended to `<description>` and `content:encoded`) also
-needs `reference_chapter_overlays_enabled`. Hosted enclosures advertise `audio_bytes` as their
-`length`.
+needs `reference_chapter_overlays_enabled` (on since 2026-12-17). Hosted enclosures advertise
+`audio_bytes` as their `length`.

@@ -38,10 +38,18 @@ to the existing content-addressed model.
 | Python interpreter | `.python-version` (fleet) and `.github/python/asr/.python-version` (ASR lane); every `actions/setup-python` reads one of them | `major.minor` | Renovate (pyenv) → **Dashboard approval** | hygiene, gated by `python-compat.yml` |
 | GitHub Actions | `.github/workflows/*.yml` | full 40-hex commit SHA + `# vN` comment | Renovate (github-actions) | hygiene (build-time) |
 | Base runner image | `.github/audio-runner/Dockerfile` | `@sha256:` digest | Renovate (docker) | output-affecting (toolchain) |
-| Static ffmpeg | `FFMPEG_URL` + `FFMPEG_SHA256` (`audio-runner-image.yml`, `audio.yml`, `asr.yml`, `asr-bench.yml`, `asr-quality-eval.yml`, `ci.yml`, `dep-bump-smoke.yml`) | immutable release URL + SHA256 | Renovate custom regex, **monthly, smoke-gated** | output-affecting (encode) |
+| Static ffmpeg | `constraints/ffmpeg.env` (`FFMPEG_VERSION` + `FFMPEG_SHA256`), loaded by `scripts/ci/ffmpeg_pin.sh` | version + SHA256 of the self-built B2 archive (runtime libraries bundled under `lib/`) | Renovate custom regex (github-tags) bumps the version under Dashboard approval; a maintainer dispatches `build-ffmpeg.yml` to build/vendor the new archive and pins the digest, then smoke gate | output-affecting (encode) |
+| Ubuntu noble apt pins | `constraints/ubuntu-noble-apt.txt` (`package=version`), consumed by `scripts/ci/apt_pinned.sh` (FFmpeg build deps, Audio image, OCR tools) | exact Debian/Ubuntu version | Renovate (`deb` datasource against noble, noble-updates, noble-security) → Dashboard approval | output-affecting (FFmpeg build toolchain); version-pinned hygiene for image/OCR |
 | HF Whisper models | `HF_*_REVISION` constants in `scripts/prepare_whisper.py` | pinned commit-SHA revision | Renovate custom regex → **Dashboard approval** | output-affecting (transcripts) |
 | MMS_FA aligner model | `MMS_FA_URL` + `MMS_FA_SHA256` in `citypods/ctc_align.py` | URL + exact SHA256 | Manual / review-driven | output-affecting (evaluation) |
 | Node / Cloudflare Worker | `workers/*/package-lock.json`, `wranglerVersion`, `setup-node` node version | exact / lockfile | Renovate (npm) | hygiene |
+
+The self-built static ffmpeg archive bundles its runtime shared-library closure under `lib/`
+(`ldd` + `patchelf` with `$ORIGIN`-relative RPATH, built by `build-ffmpeg.yml`). Host jobs need
+no apt FFmpeg runtime packages, and adding a codec library does not require a hand-maintained
+runtime list. OCR tools are the only apt packages left on that path; every apt package is pinned
+in `constraints/ubuntu-noble-apt.txt` and installed through `scripts/ci/apt_pinned.sh`, which
+fails closed on an unpinned package. Renovate tracks both the FFmpeg version and the apt pins.
 
 ### Two rules that make it fit the repo
 
@@ -147,7 +155,7 @@ Scope when it is picked up:
 - Verify clean install, `ffmpeg`/`ffprobe` loading, the container and host fallback, ASR decoding
   and the relevant workflow checks on 26.04.
 
-Required evidence: compare 24.04 + FFmpeg 7.1.5 against 26.04 + the candidate build with identical
+Required evidence: compare 24.04 + FFmpeg 7.1.6 against 26.04 + the candidate build with identical
 inputs and production settings, freezing both build checksums. Use retained short fixtures from every
 provider family (Granicus, Swagit, CivicPlus, CivicClerk); a missing fixture or failed comparison is
 incomplete evidence, never "unchanged". Exercise the real materialization path (extraction,

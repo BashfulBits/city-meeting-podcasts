@@ -2826,11 +2826,12 @@ class _MinutesTextStorage:
         return True
 
 
-def _minutes_payload(text, *, version="2", page_count=3):
+def _minutes_payload(text, *, version="2", page_count=3, source_url=None):
     from citypods.stages import MINUTES_TEXT_PIPELINE_VERSION
 
     return {
         "version": MINUTES_TEXT_PIPELINE_VERSION if version == "2" else version,
+        "source_url": source_url,
         "page_count": page_count,
         "text": text,
     }
@@ -3052,6 +3053,157 @@ def test_minutes_stage_keeps_a_staff_only_scan_eligible_for_ocr_after_a_retry(mo
     )
     assert stats.skipped == 1  # deferred: the member roll call still needs OCR
     assert ep.minutes_roster_status is None
+
+
+def test_minutes_text_stage_marks_an_old_parser_version_dirty():
+    from citypods.stages import (
+        MINUTES_ROSTER_PARSER_VERSION,
+        MinutesTextStage,
+        stage_input_fingerprint,
+        stage_is_dirty,
+    )
+
+    stage = MinutesTextStage()
+    city = _city()
+    ep = _ep("m1")
+    ep.links = {"minutes": "https://city.granicus.com/MinutesViewer.php?view_id=1&clip_id=2"}
+    ep.minutes_roster_status = "parsed@4"
+    fingerprint = stage_input_fingerprint(stage, ep, city)
+    ep.stage_completion = {
+        stage.name: {
+            "state": "complete",
+            "version": stage.version,
+            "input_fingerprint": fingerprint,
+            "output": None,
+        }
+    }
+    assert stage_is_dirty(stage, ep, city) is True
+    ep.minutes_roster_status = f"parsed@{MINUTES_ROSTER_PARSER_VERSION}"
+    assert stage_is_dirty(stage, ep, city) is False
+
+
+def _archived_minutes_episode():
+    ep = _ep("archived")
+    ep.links = {
+        "minutes": "https://city.granicus.com/MinutesViewer.php?view_id=1&clip_id=2",
+        "minutes_text_artifact_key": "documents/x/minutes-text",
+    }
+    ep.minutes_roster_status = "parsed@4"
+    ep.minutes_roster = [{"name": "Wrong Person", "status": "present"}]
+    return ep
+
+
+def test_minutes_stage_reparses_an_archived_stale_roster_from_stored_text(monkeypatch):
+    import citypods.http as http
+    import citypods.stages as stages
+
+    real = (
+        "City Council Meeting MINUTES\nPRESENT: Mayor Ann Lee, Bob Roe, Cara Poe, Dan Moe, "
+        "Eve Low, Finn Toe, Gus Row, Hal Coe\n"
+    )
+    ep = _archived_minutes_episode()
+    ctx = StageContext(
+        storage=_MinutesTextStorage(
+            _minutes_payload(real, page_count=3, source_url=ep.links["minutes"])
+        ),
+        ffmpeg=None,
+        max_kbps=96,
+        dry_run=False,
+        stop=lambda: False,
+    )
+    stored = {}
+
+    def fake_store(_ctx, _src, _uid, kind, payload, _mime):
+        stored[kind] = payload
+        return f"https://cdn/{kind}"
+
+    monkeypatch.setattr(http, "make_session", lambda: object())
+    monkeypatch.setattr(http, "fetch_document_bytes", lambda *a, **k: pytest.fail("no fetch"))
+    monkeypatch.setattr(stages, "_store_document", fake_store)
+    stats = stages.MinutesTextStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 1 and stats.errors == []
+    assert ep.minutes_roster_status == f"parsed@{stages.MINUTES_ROSTER_PARSER_VERSION}"
+    assert [row["name"] for row in ep.minutes_roster] == [
+        "Ann Lee",
+        "Bob Roe",
+        "Cara Poe",
+        "Dan Moe",
+        "Eve Low",
+        "Finn Toe",
+        "Gus Row",
+        "Hal Coe",
+    ]
+    assert set(stored) == {"minutes-votes", "minutes-roster", "minutes-text"}
+    assert json.loads(stored["minutes-text"])["method"] == "native"
+    assert json.loads(stored["minutes-text"])["text"] == real
+
+
+def test_minutes_stage_marks_an_archived_stale_roster_unverified_without_fetch(monkeypatch):
+    import citypods.http as http
+    import citypods.stages as stages
+
+    real = "PRESENT: Mayor Ann Lee, Bob Roe\n"
+    ctx = StageContext(
+        storage=_MinutesTextStorage(_minutes_payload(real, version="1")),
+        ffmpeg=None,
+        max_kbps=96,
+        dry_run=False,
+        stop=lambda: False,
+    )
+    ep = _archived_minutes_episode()
+    ep.minutes_votes = [{"member": "Wrong Person", "vote": "yes"}]
+    monkeypatch.setattr(http, "make_session", lambda: object())
+    monkeypatch.setattr(http, "fetch_document_bytes", lambda *a, **k: pytest.fail("no fetch"))
+    monkeypatch.setattr(stages, "_store_document", lambda *a, **k: pytest.fail("no writes"))
+    stats = stages.MinutesTextStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 0 and stats.errors == []
+    assert stats.quality_counts["minutes-archive-text-unavailable"] == 1
+    assert ep.minutes_roster == []
+    assert ep.minutes_votes == []
+    assert ep.minutes_roster_status == (f"unverified@{stages.MINUTES_ROSTER_PARSER_VERSION}")
+
+
+def test_minutes_stage_refuses_archived_text_for_a_changed_minutes_url(monkeypatch):
+    import citypods.http as http
+    import citypods.stages as stages
+
+    real = "PRESENT: Mayor Ann Lee, Bob Roe\n"
+    ep = _archived_minutes_episode()
+    ctx = StageContext(
+        storage=_MinutesTextStorage(
+            _minutes_payload(real, source_url="https://city.granicus.com/old-minutes.pdf")
+        ),
+        ffmpeg=None,
+        max_kbps=96,
+        dry_run=False,
+        stop=lambda: False,
+    )
+    monkeypatch.setattr(http, "make_session", lambda: object())
+    monkeypatch.setattr(http, "fetch_document_bytes", lambda *a, **k: pytest.fail("no fetch"))
+    monkeypatch.setattr(stages, "_store_document", lambda *a, **k: pytest.fail("no writes"))
+    stats = stages.MinutesTextStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 0 and stats.errors == []
+    assert stats.quality_counts["minutes-archive-text-unavailable"] == 1
+    assert ep.minutes_roster == []
+    assert ep.minutes_roster_status == (f"unverified@{stages.MINUTES_ROSTER_PARSER_VERSION}")
+
+
+def test_minutes_stage_archive_reparse_respects_the_run_budget(monkeypatch):
+    import citypods.stages as stages
+
+    ctx = StageContext(
+        storage=_MinutesTextStorage(_minutes_payload("PRESENT: Mayor Ann Lee")),
+        ffmpeg=None,
+        max_kbps=96,
+        dry_run=False,
+        stop=lambda: True,
+    )
+    ep = _archived_minutes_episode()
+    monkeypatch.setattr(stages, "_materialize_set", lambda *a, **k: [])
+    monkeypatch.setattr(stages, "_stored_minutes", lambda *a, **k: pytest.fail("over budget"))
+    stats = stages.MinutesTextStage().process(None, _city(), [ep], ctx)
+    assert stats.skipped == 1 and "wall-clock-budget" in stats.defer_reasons
+    assert ep.minutes_roster_status == "parsed@4"
 
 
 @pytest.mark.parametrize("enabled", [False, True])

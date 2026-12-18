@@ -24,10 +24,15 @@ from citypods.judging.decision_batch_transport import (
     fence_unreserved_karpo,
     finalize_karpo,
     migrate_admission_v2,
+    monthly_cap_microdollars,
     observe_karpo_execution,
     put_chunk,
 )
 
+# Per-launch input bytes. Packets are ~160 KB, so the pinned image's 1,000-question ceiling
+# (workers/decision-batch/cloud_batch.py) now binds first, at about 31 full packets; the old
+# 2.5 MiB cap stopped a launch at 16.
+KARPO_LAUNCH_MAX_BYTES = 8 * 1024 * 1024
 LIMITS = {"max_rows": 1000, "max_bytes": 8 * 1024 * 1024, "max_estimated_tokens": 3_000_000}
 KARPO_SMOKE_IDS = (
     "subj-0b32787cf7b78ac0a5b43a3a",
@@ -161,7 +166,8 @@ def _karpo_bridge_post(action: str, body: dict, *, session=None) -> dict:
         allow_redirects=False,
     )
     if not 200 <= response.status_code < 300:
-        raise RuntimeError(f"decision batch bridge returned HTTP {response.status_code}")
+        detail = " ".join(response.text.split())[:240]
+        raise RuntimeError(f"decision batch bridge returned HTTP {response.status_code}: {detail}")
     result = response.json()
     if not isinstance(result, dict):
         raise ValueError("invalid decision batch bridge response")
@@ -450,7 +456,7 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
             )
             if (
                 used_questions + len(questions) > 1000
-                or used_bytes + len(raw) > 2_621_440
+                or used_bytes + len(raw) > KARPO_LAUNCH_MAX_BYTES
                 or estimate > 3_000_000
             ):
                 deferred = [remaining.get("job_id") for remaining in packets[index:]]
@@ -587,7 +593,7 @@ def _karpo_budget_headroom(store, mode: str, now: datetime, ancillary: int) -> t
         allowance = (
             4_000_000 - max(projections)
             if window == "karpo-canary"
-            else 8_000_000 - max(2_000_000, *projections)
+            else monthly_cap_microdollars(window) - max(2_000_000, *projections)
         )
         allowances[window] = max(0, allowance)
         remaining.append(max(0, allowance - used))
@@ -909,7 +915,11 @@ def _karpo_admit(store, model: str, mode: str) -> str:
     else:
         raise ValueError("Karpo claim is not available for admission")
 
-    limits = {"max_rows": 1000, "max_bytes": 2_621_440, "max_estimated_tokens": 3_000_000}
+    limits = {
+        "max_rows": 1000,
+        "max_bytes": KARPO_LAUNCH_MAX_BYTES,
+        "max_estimated_tokens": 3_000_000,
+    }
     chunk = put_chunk(store, batch["rows"], **limits)
     profile = load_profiles()[model]
     if profile.revision != pin["checkpoint"]:
@@ -1225,7 +1235,7 @@ def main(argv: list[str] | None = None) -> int:
                     if states[model] == "day_changed":
                         states[model] = _karpo_admit(store, model, "live")
                 except Exception as error:
-                    states[model] = f"admission_error:{type(error).__name__}"
+                    states[model] = f"admission_error:{type(error).__name__}:{str(error)[:300]}"
         print(json.dumps({"decision_batches": states}, sort_keys=True))
     elif args.command == "status":
         state = store.get("dispatch/admission.json")

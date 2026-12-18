@@ -789,6 +789,35 @@ is clean". The pipeline writes `sources/<key>/episodes.json` for every configure
 (even an empty archive), so a feed only lacks one between being added and its first pipeline run.
 
 - The Swagit Worker is only consulted after a denial and sends its own UA; it follows one redirect
-to a same-shape path. An upstream 302 to a cross-path attachment CDN (Austin's chain) is therefore
-refused (`502 upstream redirect refused`), not followed: the Worker must stay a narrow proxy, and
-Austin never reaches it under the project UA.
+  to a same-shape path. An upstream 302 to a cross-path attachment CDN (Austin's chain) is therefore
+  refused (`502 upstream redirect refused`), not followed: the Worker must stay a narrow proxy, and
+  Austin never reaches it under the project UA.
+
+## OOXML agendas (GH#2989, 2026-12-17)
+
+Fort Worth's `AgendaViewer.php?view_id=5&clip_id=6454` (2026-11-12) and `clip_id=6431`
+(2026-10-22) answer `200 text/html` with an 8.1 MB PowerPoint package (`PK` ZIP with
+`[Content_Types].xml`, `ppt/presentation.xml` and `ppt/slides/slideN.xml`), not an HTML page or
+PDF. Decoding those bytes as HTML yielded 3,000,000 characters of ZIP noise, rejected as
+`placeholder-or-low-quality-html` on three records (two `2026-11-12` views, one `2026-10-22`).
+
+`extract_document` sniffs the ZIP magic and requires `[Content_Types].xml` plus
+`word/document.xml` (DOCX) or `ppt/presentation.xml` (PPTX) before treating bytes as OOXML.
+OOXML detection takes precedence over PDF content-type/URL hints, so a valid PPTX served as
+`application/pdf` or from a `.pdf` URL is still read as PPTX. DOCX paragraphs keep tabs and line
+breaks; PPTX slides follow `presentation.xml` relationship order. A complete referenced slide
+list is authoritative (unreferenced slide files are not appended), and numeric filename order
+is used only when the presentation declares no slide IDs. Any invalid presentation metadata or
+missing, malformed, encrypted, declaration-bearing or over-budget referenced part rejects the
+whole package. Text is bounded by the existing 3,000,000-character cap and per-part/total XML
+read limits; the member allowance is reserved before decompression so a failed CRC read still
+counts against it, and `<!DOCTYPE`/`<!ENTITY` declarations are rejected through an Expat parser
+handler regardless of XML byte encoding. Failures return empty text, never raw ZIP bytes.
+`source_type` records `docx` or `pptx`; valid text passes the existing native quality gate and
+OOXML hyperlinks are not extracted.
+
+`AGENDA_TEXT_QUALITY_VERSION` stays `3`: OOXML rows were never terminal (`placeholder-or-low-
+quality-html` is retryable), so they re-assess on their next due attempt without invalidating
+accepted agendas or reopening settled PDF verdicts. Follow-up: reset the three stored rejected
+rows (`862a642a89b59724`, `9ab64fc37bcdfe93`, `d5b38c918456f93a`) if their backoff delays the
+next retry, and deduplicate the two `2026-11-12` view records separately.

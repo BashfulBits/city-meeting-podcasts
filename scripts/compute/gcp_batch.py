@@ -28,6 +28,19 @@ SERVICE_ACCOUNT = "citypods-asr-worker"
 SECRET_PREFIX = "citypods-asr-"
 CAMPAIGN_LABEL = "asr-backfill-2026-12"
 MAX_TASKS = 100
+# Batch installs the driver on the VM; the container only sees it through these mounts and devices.
+GPU_OPTIONS = (
+    "--volume /var/lib/nvidia/lib64:/usr/local/nvidia/lib64 "
+    "--volume /var/lib/nvidia/bin:/usr/local/nvidia/bin "
+    "--device /dev/nvidia0:/dev/nvidia0 "
+    "--device /dev/nvidiactl:/dev/nvidiactl "
+    "--device /dev/nvidia-uvm:/dev/nvidia-uvm"
+)
+# The image's pip-installed cuBLAS/cuDNN, then the host driver's libcuda.
+LD_LIBRARY_PATH = (
+    "/usr/local/lib/python3.12/site-packages/nvidia/cublas/lib:"
+    "/usr/local/lib/python3.12/site-packages/nvidia/cudnn/lib:/usr/local/nvidia/lib64"
+)
 SECRETS = (
     "B2_KEY_ID",
     "B2_APP_KEY",
@@ -55,10 +68,11 @@ def job_spec(*, region: str, image_ref: str, tasks: int) -> dict:
         "taskGroups": [
             {
                 "taskSpec": {
-                    "runnables": [{"container": {"imageUri": image_ref}}],
+                    "runnables": [{"container": {"imageUri": image_ref, "options": GPU_OPTIONS}}],
                     "environment": {
                         "variables": {
                             "CITYPODS_WORKER_ASR_DEVICE": "cuda",
+                            "LD_LIBRARY_PATH": LD_LIBRARY_PATH,
                             "CITYPODS_WORKER_GPU_TYPE": "L4",
                             "CITYPODS_WORKER_CPU_THREADS": "4",
                             # Longer than one task: finished leases settle when the run ends.

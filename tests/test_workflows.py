@@ -44,10 +44,22 @@ def test_workflow_has_no_duplicate_yaml_keys(workflow):
     check(yaml.compose(workflow.read_text()))
 
 
-# Every workflow that installs the pinned ffmpeg gets its dynamically linked libraries through one
-# shared, hardened script (review/58 R2-B) instead of an inline apt block.
+# FFmpeg's runtime libraries are bundled in the checksum-pinned archive; the remaining OCR apt
+# packages go through one shared, hardened, pin-enforced script (review/58 R2-B).
 _FFMPEG_LIBS_CALL = "bash scripts/ci/install_ffmpeg_libs.sh"
 _FFMPEG_LIBS_SCRIPT = REPO_ROOT / "scripts" / "ci" / "install_ffmpeg_libs.sh"
+_FFMPEG_PIN_HELPER = ". scripts/ci/ffmpeg_pin.sh"
+
+
+def _apt_pins() -> dict[str, str]:
+    pins: dict[str, str] = {}
+    manifest = (REPO_ROOT / "constraints" / "ubuntu-noble-apt.txt").read_text()
+    for line in manifest.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if "=" in line:
+            name, version = line.split("=", 1)
+            pins[name] = version
+    return pins
 
 
 def _job(workflow_file: str, job_name: str | None = None) -> tuple[dict, dict]:
@@ -301,6 +313,27 @@ def test_speaker_calibration_review_gate_matches_packaged_titles():
     assert "scripts/publish_review_batch.py" in publish["run"]
     assert '--child-title "R7 speaker review {candidate_id}"' in publish["run"]
     assert "set -euo pipefail" in publish["run"]
+    package_step = next(
+        step
+        for step in package["steps"]
+        if step.get("name") == "Package bounded R7 speaker review issues"
+    )
+    env = package_step["env"]
+    # The routing backend must have its R2 coordination client or it reads a stale B2 manifest
+    # and restores none of the R7 state files (#3133).
+    for name in (
+        "B2_ENDPOINT",
+        "B2_KEY_ID",
+        "B2_APP_KEY",
+        "B2_BUCKET",
+        "B2_PUBLIC_BASE_URL",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "R2_ACCESS_KEY_ID",
+        "R2_SECRET_ACCESS_KEY",
+        "R2_BUCKET",
+        "R2_PUBLIC_BASE_URL",
+    ):
+        assert env.get(name) == f"${{{{ secrets.{name} }}}}"
 
 
 def test_shared_review_resolver_is_event_driven_and_scans_open_managed_children():
@@ -726,29 +759,31 @@ def test_audio_uses_pinned_runner_image_with_verified_host_fallback():
     image = env["AUDIO_RUNNER_IMAGE"]
     assert image.startswith("ghcr.io/bashfulbits/citypods-audio-runner:")
     assert not image.endswith(":latest")
-    assert len(env["FFMPEG_SHA256"]) == 64
+    assert "FFMPEG_SHA256" not in env
     assert wf["permissions"]["packages"] == "read"
     image_wf, _ = _job("audio-runner-image.yml", job_name="build")
     assert image == image_wf["env"]["IMAGE"]
 
     select = next(s for s in job["steps"] if s.get("name") == "Select audio runtime")
     # Self-built ffmpeg (scripts/build_ffmpeg_static.sh) vendored to our own B2 bucket, not
-    # fetched from an upstream/mirror host (review/22). FFMPEG_URL is built from the B2 secret,
-    # scoped to this step since it's the only one that needs it.
-    assert select["env"]["FFMPEG_URL"] == (
-        "${{ secrets.B2_PUBLIC_BASE_URL }}/deps/ffmpeg/7.1.5/ffmpeg-7.1.5-linux64-static.tar.xz"
-    )
+    # fetched from an upstream/mirror host (review/22). The single pin lives in
+    # constraints/ffmpeg.env, loaded through scripts/ci/ffmpeg_pin.sh.
+    assert select["env"]["B2_PUBLIC_BASE_URL"] == "${{ secrets.B2_PUBLIC_BASE_URL }}"
+    assert _FFMPEG_PIN_HELPER in select["run"]
     assert 'timeout 300 docker pull "${AUDIO_RUNNER_IMAGE}"' in select["run"]
     assert "import boto3, citypods" in select["run"]
     assert "libmp3lame" in select["run"]
+    # Reject a stale image built from an old FFmpeg pin; fall back to the checkout pin.
+    assert "EXPECTED_FFMPEG_SHA256=${FFMPEG_SHA256}" in select["run"]
+    assert "/opt/citypods-ffmpeg/.sha256" in select["run"]
     assert "timeout 300 python scripts/install_static_ffmpeg.py" in select["run"]
     assert '--sha256 "${FFMPEG_SHA256}"' in select["run"]
     assert '"${FFMPEG_FALLBACK_DIR}/bin/ffprobe" -version' in select["run"]
     assert "poppler-utils tesseract-ocr" in select["run"]
     assert "pdftocairo -v" in select["run"]
     assert "tesseract --version" in select["run"]
-    # Runtime (non -dev) packages for the codec/TLS libraries build_ffmpeg_static.sh links
-    # dynamically -- only needed on the host fallback path, not the container path.
+    # FFmpeg runtime libraries are bundled in the archive; only OCR host tools still need apt
+    # (host fallback path only -- the container path has them baked in).
     assert f"{_FFMPEG_LIBS_CALL} poppler-utils tesseract-ocr" in select["run"]
 
     runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
@@ -778,53 +813,56 @@ def test_audio_runner_image_build_is_scheduled_and_publishes_ghcr():
     assert build["with"]["push"] == "${{ github.ref == 'refs/heads/main' }}"
     assert build["with"]["platforms"] == "linux/amd64"
     assert build["with"]["file"] == ".github/audio-runner/Dockerfile"
+    resolve = next(s for s in job["steps"] if s.get("name") == "Resolve pinned FFmpeg bundle")
+    assert resolve["env"]["B2_PUBLIC_BASE_URL"] == "${{ secrets.B2_PUBLIC_BASE_URL }}"
+    assert _FFMPEG_PIN_HELPER in resolve["run"]
+    assert "url=${FFMPEG_URL}" in resolve["run"]
+    assert "sha256=${FFMPEG_SHA256}" in resolve["run"]
     build_args = build["with"]["build-args"]
-    assert "FFMPEG_SHA256=" in build_args
-    assert "FFMPEG_URL=${{ secrets.B2_PUBLIC_BASE_URL }}/deps/ffmpeg/" in build_args
+    assert "FFMPEG_SHA256=${{ steps.ffmpeg.outputs.sha256 }}" in build_args
+    assert "FFMPEG_URL=${{ steps.ffmpeg.outputs.url }}" in build_args
     assert _step_index(job, "ffprobe -version") > _step_index(job, "docker/build-push-action")
     smoke = next(s for s in job["steps"] if s.get("name") == "Smoke-test runtime")
     assert "libmp3lame" in smoke["run"]
 
     _audio_wf, audio_job = _job("audio.yml", job_name="audio")
     select = next(s for s in audio_job["steps"] if s.get("name") == "Select audio runtime")
-    # Self-built ffmpeg (scripts/build_ffmpeg_static.sh) vendored to our own B2 bucket, not
-    # fetched from an upstream/mirror host -- same pin everywhere (review/22). Here it's inlined
-    # directly into build-args (single-job workflow) rather than cross-referenced via an env var
-    # the way the shell-script consumers do it, so check it's a substring, not an exact env match.
-    assert select["env"]["FFMPEG_URL"] in build_args
-    assert audio_job["env"]["FFMPEG_SHA256"] == wf["env"]["FFMPEG_SHA256"]
+    # Both image build and host fallback resolve the same single pin through the shared helper.
+    assert _FFMPEG_PIN_HELPER in select["run"]
+    assert "FFMPEG_SHA256" not in audio_job["env"]
 
     dockerfile = (
         Path(__file__).resolve().parents[1] / ".github" / "audio-runner" / "Dockerfile"
     ).read_text()
-    # Ubuntu noble, not the official python:3.12-slim (Debian bookworm) image -- must match the
-    # pinned ubuntu-24.04 host build_ffmpeg_static.sh runs on, since the vendored binary's
-    # dynamically-linked codec libs (libvpx9/libdav1d7 below) are SONAME-specific to that distro.
+    # Ubuntu noble for the host glibc ABI (codec/TLS libraries are bundled in the archive).
     assert "FROM ubuntu:24.04" in dockerfile
-    # Runtime (non -dev) packages for build_ffmpeg_static.sh's dynamically-linked codec/TLS
-    # libs -- not apt-get-installed ffmpeg itself.
-    assert "libgnutls30 libopus0 libvpx9 libdav1d7 libmp3lame0" in dockerfile
+    assert "apt_pinned.sh" in dockerfile
+    assert (
+        "python3.12 python3-pip python-is-python3 ca-certificates poppler-utils tesseract-ocr"
+        in dockerfile
+    )
+    # FFmpeg's runtime libraries are bundled in lib/, not installed by apt.
+    assert "libgnutls30 libopus0 libvpx9 libdav1d7 libmp3lame0" not in dockerfile
     assert "apt-get install -y ffmpeg" not in dockerfile
+    assert "ldd /opt/citypods-ffmpeg/bin/ffmpeg" in dockerfile
 
 
 def test_asr_uses_verified_static_ffmpeg_without_baking_whisper_weights():
     _wf, job = _job("asr.yml", job_name="asr")
     env = job["env"]
-    image_wf, image_job = _job("audio-runner-image.yml", job_name="build")
-    build = next(s for s in image_job["steps"] if "docker/build-push-action" in s.get("uses", ""))
 
-    assert env["FFMPEG_SHA256"] == image_wf["env"]["FFMPEG_SHA256"]
-    assert len(env["FFMPEG_SHA256"]) == 64
+    assert "FFMPEG_SHA256" not in env
 
     install = next(s for s in job["steps"] if s.get("name") == "Install verified static ffmpeg")
     run = install["run"]
-    # Same ffmpeg pin everywhere (review/22).
-    assert install["env"]["FFMPEG_URL"] in build["with"]["build-args"]
+    # Same single ffmpeg pin everywhere (review/22).
+    assert install["env"]["B2_PUBLIC_BASE_URL"] == "${{ secrets.B2_PUBLIC_BASE_URL }}"
+    assert _FFMPEG_PIN_HELPER in run
     assert "timeout 300 python scripts/install_static_ffmpeg.py" in run
     assert '--sha256 "${FFMPEG_SHA256}"' in run
     assert '"${FFMPEG_DIR}/bin/ffmpeg" -version' in run
     assert '"${FFMPEG_DIR}/bin" >> "$GITHUB_PATH"' in run
-    assert _FFMPEG_LIBS_CALL in run
+    assert "install_ffmpeg_libs.sh" not in run
 
     runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
     assert "prepare_whisper.py" in runs
@@ -1348,7 +1386,7 @@ def test_duration_normalize_workflow_is_manual_bounded_and_archived():
     assert wf["permissions"] == {"contents": "read"}
     assert wf["concurrency"]["group"] == "audio"
     assert wf["concurrency"]["cancel-in-progress"] is False
-    assert len(job["env"]["FFMPEG_SHA256"]) == 64
+    assert "FFMPEG_SHA256" not in job["env"]
 
     normalize_step = next(s for s in job["steps"] if s.get("name") == "Normalize durations")
     run = normalize_step["run"]
@@ -1367,14 +1405,13 @@ def test_duration_normalize_workflow_is_manual_bounded_and_archived():
 
     install = next(s for s in job["steps"] if s.get("name") == "Install pinned ffmpeg")
     # Self-built ffmpeg vendored to our own B2 bucket, not fetched from an upstream/mirror host
-    # (review/22). FFMPEG_URL is built from the B2 secret, scoped to this step.
-    assert install["env"]["FFMPEG_URL"] == (
-        "${{ secrets.B2_PUBLIC_BASE_URL }}/deps/ffmpeg/7.1.5/ffmpeg-7.1.5-linux64-static.tar.xz"
-    )
+    # (review/22). The single pin lives in constraints/ffmpeg.env, loaded via the shared helper.
+    assert install["env"]["B2_PUBLIC_BASE_URL"] == "${{ secrets.B2_PUBLIC_BASE_URL }}"
+    assert _FFMPEG_PIN_HELPER in install["run"]
     assert "python scripts/install_static_ffmpeg.py" in install["run"]
     assert '--sha256 "${FFMPEG_SHA256}"' in install["run"]
     assert '"${FFMPEG_DIR}/bin/ffprobe" -version >/dev/null' in install["run"]
-    assert _FFMPEG_LIBS_CALL in install["run"]
+    assert "install_ffmpeg_libs.sh" not in install["run"]
 
     upload = next(step for step in job["steps"] if "upload-artifact" in step.get("uses", ""))
     assert upload["if"] == "always()"
@@ -2335,45 +2372,145 @@ def test_schedule_guard_filter_counts_only_dispatched_runs_by_start_time():
     assert int(age([*runs, {**failed, "run_started_at": stamp(40)}])) in (29, 30)
 
 
-def test_ffmpeg_lib_install_uses_the_shared_hardened_script_everywhere():
-    """No workflow may carry its own apt block for the ffmpeg libraries (it hangs when the
-    runner cannot resolve Ubuntu's mirrors); each one calls the shared script from a step with
-    its own timeout, after the repo is checked out."""
+def test_ocr_install_uses_the_shared_hardened_pinned_apt_script_everywhere():
+    """No workflow may carry its own apt block for OCR tools (it hangs when the runner cannot
+    resolve Ubuntu's mirrors); each OCR caller uses the shared script from a step with its own
+    timeout, after checkout. Every apt package it installs must be pinned in the manifest."""
     script = _FFMPEG_LIBS_SCRIPT.read_text()
-    assert "PACKAGES=(libgnutls30 libopus0 libvpx9 libdav1d7 libmp3lame0)" in script
-    for so in (
-        "libgnutls.so.30",
-        "libopus.so.0",
-        "libvpx.so.9",
-        "libdav1d.so.7",
-        "libmp3lame.so.0",
-    ):
-        assert so in script
     for needle in (
+        "apt_pinned.sh",
         "Acquire::Retries",
         "Acquire::http::Timeout",
         "azure.archive.ubuntu.com",
         "dig +short",
+        "packages\\.microsoft\\.com",
     ):
         assert needle in script
+    assert "libgnutls" not in script
+    assert "ldconfig" not in script
+    assert "docker" not in script
+    assert "ffmpeg-runtime-image.yml" not in script
+    pins = _apt_pins()
+    assert {"poppler-utils", "tesseract-ocr"} <= pins.keys()
 
     users = []
     for workflow in sorted(WORKFLOWS.glob("*.yml")):
         text = workflow.read_text()
         assert "libgnutls30" not in text, f"{workflow.name}: inline ffmpeg-lib apt block"
+        assert (
+            "apt-get install -y -qq --no-install-recommends poppler-utils tesseract-ocr" not in text
+        ), f"{workflow.name}: inline OCR apt block"
         wf = yaml.safe_load(text)
         for job in wf["jobs"].values():
             steps = job.get("steps", [])
             for index, step in enumerate(steps):
-                if _FFMPEG_LIBS_CALL not in str(step.get("run", "")):
+                run = str(step.get("run", ""))
+                if _FFMPEG_LIBS_CALL not in run:
                     continue
                 users.append(workflow.name)
+                assert "poppler-utils tesseract-ocr" in run, f"{workflow.name}: unpinned OCR call"
                 assert "timeout-minutes" in step, f"{workflow.name}: {step.get('name')} unbounded"
                 assert any(
                     "actions/checkout" in str(earlier.get("uses", "")) for earlier in steps[:index]
                 ), f"{workflow.name}: script called before checkout"
-    assert len(users) >= 12, users
-    assert "ci.yml" in users and "audio.yml" in users
+    assert sorted(set(users)) == [
+        "audio.yml",
+        "ci.yml",
+        "remedy-p3-daily.yml",
+        "remedy-unexpected-bodies.yml",
+    ], users
+
+
+def test_ffmpeg_bundle_pin_is_single_source_and_renovate_tracked():
+    pin_text = (REPO_ROOT / "constraints" / "ffmpeg.env").read_text()
+    assert re.search(r"^FFMPEG_VERSION=\d+\.\d+(?:\.\d+)?$", pin_text, re.M)
+    assert re.search(r"^FFMPEG_SHA256=[0-9a-f]{64}$", pin_text, re.M)
+    helper = (REPO_ROOT / "scripts" / "ci" / "ffmpeg_pin.sh").read_text()
+    assert "constraints/ffmpeg.env" in helper
+    assert "${FFMPEG_VERSION}-linux64-static-bundled.tar.xz" in helper
+
+    renovate = (REPO_ROOT / ".github" / "renovate.json5").read_text()
+    assert "/^constraints/ffmpeg\\\\.env$/" in renovate
+    assert 'depNameTemplate: "FFmpeg/FFmpeg"' in renovate
+    assert 'versioningTemplate: "semver-coerced"' in renovate
+    assert "/^constraints/ubuntu-noble-apt\\\\.txt$/" in renovate
+    assert 'matchDatasources: ["deb"]' in renovate
+    for url in (
+        "https://archive.ubuntu.com/ubuntu?suite=noble&components=main,universe&binaryArch=amd64",
+        "https://archive.ubuntu.com/ubuntu?suite=noble-updates&components=main,universe"
+        "&binaryArch=amd64",
+        "https://security.ubuntu.com/ubuntu?suite=noble-security&components=main,universe"
+        "&binaryArch=amd64",
+    ):
+        assert url in renovate
+
+    consumers = 0
+    for workflow in sorted(WORKFLOWS.glob("*.yml")):
+        text = workflow.read_text()
+        assert "FFMPEG_SHA256:" not in text, f"{workflow.name}: duplicated ffmpeg sha pin"
+        assert "/deps/ffmpeg/" not in text, f"{workflow.name}: hardcoded ffmpeg URL"
+        wf = yaml.safe_load(text)
+        for job in wf["jobs"].values():
+            for step in job.get("steps", []):
+                run = str(step.get("run", ""))
+                if "install_static_ffmpeg.py" not in run:
+                    continue
+                consumers += 1
+                assert _FFMPEG_PIN_HELPER in run, f"{workflow.name}: {step.get('name')}"
+                env = step.get("env") or {}
+                assert env.get("B2_PUBLIC_BASE_URL") == "${{ secrets.B2_PUBLIC_BASE_URL }}"
+                assert "timeout-minutes" in step, f"{workflow.name}: {step.get('name')} unbounded"
+                for line in run.splitlines():
+                    if "install_ffmpeg_libs.sh" in line:
+                        assert "poppler-utils tesseract-ocr" in line, workflow.name
+    assert consumers >= 10, consumers
+
+
+def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
+    script = (REPO_ROOT / "scripts" / "build_ffmpeg_static.sh").read_text()
+    for needle in (
+        "apt_pinned.sh",
+        "ldd",
+        "patchelf",
+        "$ORIGIN/../lib",
+        "echo '== Patching $ORIGIN-relative RPATHs =='",
+        "--force-rpath",
+        "SYSTEM_LIB_RE",
+        "licenses",
+        "-linux64-static",
+    ):
+        assert needle in script
+    assert "python scripts/install_static_ffmpeg.py" not in script
+
+    pins = _apt_pins()
+    for pkg in (
+        "build-essential",
+        "yasm",
+        "nasm",
+        "pkg-config",
+        "git",
+        "git-man",
+        "zlib1g-dev",
+        "libgnutls28-dev",
+        "libopus-dev",
+        "libvpx-dev",
+        "libdav1d-dev",
+        "libmp3lame-dev",
+        "patchelf",
+        "python3.12",
+        "python3-pip",
+        "python-is-python3",
+        "ca-certificates",
+        "poppler-utils",
+        "tesseract-ocr",
+    ):
+        assert pkg in pins, pkg
+        assert pins[pkg], pkg
+    assert len(pins) == 19
+
+    build_wf = (WORKFLOWS / "build-ffmpeg.yml").read_text()
+    assert "ffmpeg-${VERSION}-linux64-static-bundled.tar.xz" in build_wf
+    assert "constraints/ffmpeg.env" in build_wf
 
 
 def test_constraints_drift_gate_is_bounded_and_never_skips_silently():
@@ -2541,3 +2678,38 @@ def test_every_provider_catalog_job_maps_a_designed_deferral_to_a_warning():
         assert marker in run, job_name
         # ... while anything else still fails the job.
         assert 'exit "$code"' in after, job_name
+
+
+def test_asr_audit_workflow_is_scheduled_and_writes_only_from_main():
+    wf, job = _job("asr-audit.yml")
+    triggers = _on(wf)
+    assert set(triggers) == {"schedule", "workflow_dispatch"}
+    assert len(triggers["schedule"]) == 1  # one cadence; a scheduled run writes
+    inputs = triggers["workflow_dispatch"]["inputs"]
+    assert inputs["write"]["type"] == "boolean" and inputs["write"]["default"] is False
+    assert inputs["force"]["default"] is False
+    assert wf["concurrency"] == {"group": "asr-audit", "cancel-in-progress": False}
+    assert wf["permissions"] == {"contents": "read"}
+    # Production credentials reach only the steps that use them, never install or cache steps.
+    assert "env" not in job
+    step = next(s for s in job["steps"] if s.get("name") == "Audit stored transcripts")
+    for name in ("B2_KEY_ID", "B2_APP_KEY", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
+        assert name in step["env"]
+    assert step["env"]["AUDIO_STORAGE_BACKEND"] == "routing"
+    holders = [s["name"] for s in job["steps"] if "B2_APP_KEY" in (s.get("env") or {})]
+    assert holders == ["Prepare Whisper model", "Audit stored transcripts"]
+    run = step["run"]
+    assert "set -o pipefail" in run  # `| tee` must not hide a failing audit
+    assert step["env"]["GIT_REF"] == "${{ github.ref }}"
+    assert step["env"]["EVENT_NAME"] == "${{ github.event_name }}"
+    # A schedule has no inputs, so it supplies its own write flag and bound.
+    assert 'if [ "$EVENT_NAME" = "schedule" ]; then' in run
+    assert "WRITE=true" in run and "MAX_EPISODES=400" in run
+    # The main-only guard runs for every write, scheduled or dispatched.
+    assert run.index("WRITE=true") < run.index('"$GIT_REF" != "refs/heads/main"')
+    assert "args+=(--write)" in run
+    assert "python -m citypods.cli compute asr-audit" in run
+    assert "--time-budget-minutes 150" in run  # ends cleanly inside the job timeout
+    assert "constraints/asr.txt" in next(
+        s["run"] for s in job["steps"] if s.get("name") == "Install"
+    )

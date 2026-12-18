@@ -39,7 +39,6 @@ import {
   effectivePromptCap,
   effectiveTokenPromptCap,
   inputSizeRefusal,
-  minuteQuotaInputLimit,
   outputReserveFor,
   routeInputTokenRatio,
   scaledInputTokens,
@@ -227,36 +226,34 @@ export function inputWindow(route) {
 }
 
 /**
- * Settle a lease-tagged Google input reservation at request start/arrival time (the actual
- * rate-limit window anchor for Google AI Studio). Pending entries anchor to scheduled start
- * time and clear after the minute window.
+ * Settle a lease-tagged rolling-window reservation at request start/arrival time. Any consuming
+ * attempt that reached the provider charges the provider-reported input+output usage (or its
+ * reservation when usage is missing); a non-consuming refusal removes the pending reservation.
  */
 export function settleInputWindow(route, job, result, now, nonConsuming = false) {
   const entries = inputWindow(route).filter((entry) => entry.lease_token !== job.lease_token);
-  // Google rate limits by arrival time: any attempt that reached the provider
-  // (actual_start_at != null) consumes input tokens in Google's 60s sliding window, even if the
-  // call subsequently failed with a transient server error (500/503). Wiping the window on a 5xx
-  // leaves the coordinator believing the minute has full TPM capacity, causing subsequent
-  // admissions within the 60s window to hit an immediate 429 rate limit refusal.
   const reachedProvider =
     Number.isFinite(Number(result.actual_start_at)) && Number(result.actual_start_at) > 0;
-  const isGoogle5xx =
-    route?.provider === "gemini" &&
-    [500, 503].includes(Number(result.provider_status_code));
-  const recordInWindow = reachedProvider && (!nonConsuming || isGoogle5xx);
-  if (recordInWindow) {
-    const observed = Number(result.observed_input_tokens);
-    const hasUsage = result.observed_input_tokens != null &&
-      Number.isFinite(observed) && observed >= 0;
-    const tokens =
-      hasUsage ? observed : Number(job.token_reservation || result.token_reservation) || 0;
+  // A reached provider's 500/503 may still have consumed the input on its rate-limit window even
+  // when the failed attempt is refunded as non-consuming.
+  const isServer5xx = [500, 503].includes(Number(result.provider_status_code));
+  if (reachedProvider && (!nonConsuming || isServer5xx)) {
+    const input = Number(result.observed_input_tokens);
+    const output = Number(result.observed_output_tokens);
+    const hasInput = result.observed_input_tokens != null && Number.isFinite(input) && input >= 0;
+    const hasOutput = result.observed_output_tokens != null && Number.isFinite(output) && output >= 0;
+    const tokens = hasInput && hasOutput
+      ? input + output
+      : hasInput
+        ? input
+        : Number(job.token_reservation || result.token_reservation) || 0;
     if (tokens > 0) {
-      const startedAt = Number(result.actual_start_at);
-      entries.push({
-        at: startedAt > 0 ? startedAt : now,
-        tokens,
-      });
+      entries.push({ at: Number(result.actual_start_at), tokens });
     }
+  } else if (!reachedProvider && !nonConsuming) {
+    // Keep a consuming failure that never reached the provider charged at its reservation.
+    const reservation = Number(job.token_reservation || result.token_reservation) || 0;
+    if (reservation > 0) entries.push({ at: now, tokens: reservation });
   }
   return JSON.stringify(entries.filter((entry) => entry.at > now - tpmWindowSpanMs(route)));
 }
@@ -268,19 +265,38 @@ function fixedWindowReadyAt(windowStart, count, limit, windowMs, now) {
   return windowStart + windowMs; // window full; wait for the next one
 }
 
-/** Available tokens in the refillable bucket right now, without mutating anything. */
-export function availableTokenBudget(route, now) {
+/** The maximum credit this route can hold after idle time (reviewed evidence, default tpm). */
+export function burstTokenLimit(route) {
+  const burst = Number(route?.burst_tokens);
+  if (Number.isFinite(burst) && burst > 0) return burst;
   const tpm = Number(route?.tpm);
-  if (!Number.isFinite(tpm) || tpm <= 0) return Number.POSITIVE_INFINITY; // unlimited / unconfigured
-  // No upper cap (2026-09-13 redesign, see module docstring): size admissibility is answered once,
-  // separately, by hard_input_ceiling in earliestSafeStart. A route that clears that gate simply
-  // waits however long this bucket needs to refill for a large reservation -- unbounded idle time
-  // accrues unbounded budget, matching the Python direct-transport scheduler's own linear-spacing
-  // model (llm_budget.py), which has never had a cap either.
+  return Number.isFinite(tpm) && tpm > 0 ? tpm : 0;
+}
+
+/** Provider-token quota mode: rolling window or refill bucket. Provider identity selects neither. */
+export function quotaAccountingMode(route) {
+  return route?.quota_accounting === "rolling" ? "rolling" : "refill";
+}
+
+/** Available provider-token credit right now, without mutating anything. */
+export function availableTokenCredit(route, now) {
+  const tpm = Number(route?.tpm);
+  if (!Number.isFinite(tpm) || tpm <= 0) return Number.POSITIVE_INFINITY;
+  const burst = burstTokenLimit(route);
+  if (quotaAccountingMode(route) === "rolling") {
+    const span = tpmWindowSpanMs(route);
+    const used = inputWindow(route)
+      .filter((entry) => entry.at > now - span)
+      .reduce((sum, entry) => sum + entry.tokens, 0);
+    return Math.max(0, burst - used);
+  }
   const updatedAt = Number(route?.token_budget_updated_at) || 0;
   const elapsedMs = Math.max(0, now - updatedAt);
-  return (Number(route?.full_token_budget) || 0) + (elapsedMs * tpm) / MS_PER_MINUTE;
+  const refilled = (Number(route?.full_token_budget) || 0) + (elapsedMs * tpm) / MS_PER_MINUTE;
+  return Math.min(burst, Math.max(0, refilled));
 }
+
+export const availableTokenBudget = availableTokenCredit;
 
 /**
  * A route's 429 buffer, decayed for the time elapsed since it was last raised.
@@ -324,7 +340,7 @@ export function reservationFor(job, { estimateFloor = 0, inputRatio, outputForec
   const input = Number.isFinite(countedTokens) && countedTokens > 0
     ? countedTokens : scaledInputTokens(job.input_token_estimate, ratio);
   return Math.max(
-    input + (route?.provider === "gemini" ? 0 : outputReserveFor(job, outputForecast)),
+    input + outputReserveFor(job, outputForecast),
     estimateFloor
   );
 }
@@ -392,6 +408,8 @@ export function earliestSafeStart(route, job, earliestCandidateTime, now, option
       now,
       tolerant,
       reasoningLevel: options?.reasoningLevel ?? null,
+      counted: countedTokens != null,
+      outputReserve: outputReserveFor(job, options?.outputForecast),
     });
     if (refusal) return refuse(refusal);
   }
@@ -419,24 +437,6 @@ export function earliestSafeStart(route, job, earliestCandidateTime, now, option
     const deficit = dailyTokenDebt(route, now) + reservation - tpd;
     if (deficit > 0) push("daily_tokens", now + Math.ceil(deficit * MS_PER_DAY / tpd));
   }
-  // Google counts input tokens in a trailing minute. Idle bucket credit cannot buy a burst
-  // beyond that window, and two fixed windows must not admit two minutes' tokens together.
-  if (route?.provider === "gemini" && tpm > 0) {
-    // A single input above the quota is refused only when the route has not served one that large.
-    if (admitEstimate > minuteQuotaInputLimit(route, now)) return refuse("input_over_minute_quota");
-    // A job admitted at the lower ratio but reserved at the conservative one occupies the whole
-    // minute window at most.
-    const windowTokens = Math.min(inputEstimate, tpm);
-    const span = tpmWindowSpanMs(route);
-    const recent = inputWindow(route).filter((entry) => entry.at > notBeforeAt - span);
-    let used = recent.reduce((sum, entry) => sum + entry.tokens, 0);
-    for (const entry of recent) {
-      if (used + windowTokens <= tpm) break;
-      push("input_minute_window", entry.at + span);
-      used -= entry.tokens;
-    }
-  }
-
   // RPM: a one-minute accounting window, with an optional provider-specific start-time margin.
   push(
     "requests_per_minute",
@@ -460,26 +460,32 @@ export function earliestSafeStart(route, job, earliestCandidateTime, now, option
     );
   }
 
-  // TPM: refillable token bucket. Reservations at or under one window's tpm allowance are also
-  // gated by the ordinary rolling reservation (tpm_reserved/tpm_window_start) so a burst of
-  // small jobs can't collectively exceed one window even while the bucket itself has headroom
-  // from a quiet stretch beforehand.
+  // Unified provider-token quota ledger. One code path for rolling windows and refill buckets;
+  // provider identity never selects the mode. Admission requires reservation <= credit.
   if (Number.isFinite(tpm) && tpm > 0) {
-    const windowReserved = Number(route?.tpm_reserved) || 0;
-    const span = tpmWindowSpanMs(route);
-    const windowStale =
-      !Number.isFinite(route?.tpm_window_start) || now - route.tpm_window_start >= span;
-    const effectiveWindowReserved = windowStale ? 0 : windowReserved;
-    if (reservation <= tpm && effectiveWindowReserved + reservation > tpm) {
-      push("tpm_window", (windowStale ? now : route.tpm_window_start) + span);
-    }
-
-    const availableAtNotBefore =
-      availableTokenBudget(route, now) + Math.max(0, notBeforeAt - now) * (tpm / MS_PER_MINUTE);
-    if (availableAtNotBefore < reservation) {
-      const deficit = reservation - availableTokenBudget(route, now);
-      const refillMs = Math.ceil((deficit * MS_PER_MINUTE) / tpm);
-      push("tpm_bucket", now + Math.max(0, refillMs));
+    const burst = burstTokenLimit(route);
+    if (reservation > burst) return refuse("reservation_over_burst");
+    if (quotaAccountingMode(route) === "rolling") {
+      const span = tpmWindowSpanMs(route);
+      const target = Math.max(notBeforeAt, now);
+      const recent = inputWindow(route).filter((entry) => entry.at > target - span);
+      let used = recent.reduce((sum, entry) => sum + entry.tokens, 0);
+      for (const entry of recent) {
+        if (used + reservation <= burst) break;
+        push("input_window", entry.at + span);
+        used -= entry.tokens;
+      }
+    } else {
+      const availableNow = availableTokenCredit(route, now);
+      const creditAtTarget = Math.min(
+        burst,
+        availableNow + Math.max(0, notBeforeAt - now) * (tpm / MS_PER_MINUTE)
+      );
+      if (creditAtTarget < reservation) {
+        const deficit = reservation - availableNow;
+        const refillMs = Math.ceil((deficit * MS_PER_MINUTE) / tpm);
+        push("tpm_bucket", now + Math.max(0, refillMs));
+      }
     }
   }
 

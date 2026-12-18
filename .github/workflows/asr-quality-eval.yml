@@ -30,7 +30,6 @@ jobs:
       # show. That's exactly what happened here for 3 consecutive weeks (2026-07-13/20/27) before
       # anyone noticed, since the job's own exit code stayed green throughout. Same
       # checksum-pinned static ffmpeg as asr.yml/audio.yml, not the Ubuntu package mirror.
-      FFMPEG_SHA256: 30d8f18138393081d7fdf95f7006fa132e7b063fd87c0e955652c64a4bc0d52d
       FFMPEG_DIR: /home/runner/.cache/citypods/ffmpeg-static-v1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -56,17 +55,16 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.FFMPEG_DIR }}
-          key: ffmpeg-static-linux64-7.1.5-v2
+          key: ffmpeg-static-linux64-${{ hashFiles('constraints/ffmpeg.env') }}
 
       - name: Install verified static ffmpeg
         timeout-minutes: 10
         # Self-built (scripts/build_ffmpeg_static.sh), vendored to our own B2 bucket -- not an
-        # upstream/mirror host. FFMPEG_URL built from the B2 secret rather than hardcoded so it's
-        # not duplicated across the workflows that pin ffmpeg (review/22).
+        # upstream/mirror host. The single pin lives in constraints/ffmpeg.env (review/22).
         env:
-          FFMPEG_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}/deps/ffmpeg/7.1.5/ffmpeg-7.1.5-linux64-static.tar.xz
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
         run: |
-          bash scripts/ci/install_ffmpeg_libs.sh
+          . scripts/ci/ffmpeg_pin.sh
           timeout 300 python scripts/install_static_ffmpeg.py \
             --url "${FFMPEG_URL}" \
             --sha256 "${FFMPEG_SHA256}" \

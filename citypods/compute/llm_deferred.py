@@ -332,11 +332,13 @@ def structural_recovery_context(
             if route.experimental and not policy.allow_experimental:
                 continue
             scaled = counted.get(model)
+            is_counted = scaled is not None
             if scaled is None:
                 # Same model counted under an alias spelling: reuse the counted value.
                 for counted_model, value in counted.items():
                     if canonical_model(counted_model) == canonical_model(model):
                         scaled = value
+                        is_counted = True
                         break
             if scaled is None:
                 scaled = math.ceil(max(0, input_estimate) * route.input_token_ratio)
@@ -346,8 +348,13 @@ def structural_recovery_context(
                 continue
             if route.hard_input_ceiling and scaled > route.hard_input_ceiling:
                 continue
-            if route.provider == "gemini" and route.quota.tpm and scaled > route.quota.tpm:
-                continue
+            tpm = getattr(getattr(route, "quota", None), "tpm", None)
+            if tpm:
+                if not is_counted and scaled > tpm:
+                    continue
+                burst = getattr(route, "burst_tokens", None) or tpm
+                if scaled + output_budget > burst:
+                    continue
             identity = {
                 "route_id": route.route_id,
                 "model": route.model,
@@ -358,6 +365,7 @@ def structural_recovery_context(
                 "context": route.input_context_limit,
                 "output": route.output_context_limit,
                 "ceiling": route.hard_input_ceiling,
+                "burst": getattr(route, "burst_tokens", None),
                 "ratio": route.input_token_ratio,
             }
             digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()

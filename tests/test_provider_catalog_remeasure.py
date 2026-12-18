@@ -106,6 +106,28 @@ def test_a_raise_is_offered_from_one_session():
     assert not is_reduction(change)
 
 
+def test_a_raise_above_tpm_is_offered_without_a_quota_guard():
+    route = {
+        **ROUTE,
+        "provider": "gemini",
+        "upstream_model": "gemma-4-31b-it",
+        "tpm": 16000,
+        "hard_input_ceiling": 14400,
+    }
+    provider = {**CONFIG["providers"]["groq"], "accounts": [{"id": "primary"}]}
+    config = {
+        **CONFIG,
+        "token_estimate_buffer": 0.9,
+        "providers": {"gemini": provider},
+        "routes": [route],
+    }
+    history = [obs("s1", 2, "admitted", size) for size in (14000, 15000, 20349)]
+    assert remeasure_cap_changes(history, config, now=NOW)[0][3] == 20349
+    # A reduced ceiling still offers the measured raise above tpm.
+    reduced = {**config, "routes": [{**route, "hard_input_ceiling": 13000}]}
+    assert remeasure_cap_changes(history, reduced, now=NOW)[0][3] == 20349
+
+
 def test_a_raise_within_the_bracket_width_is_noise():
     history = [obs("s1", 2, "admitted", 100200), obs("s1", 2, "admitted", 100300)]
     assert not remeasure_cap_changes(history, CONFIG, now=NOW)

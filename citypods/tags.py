@@ -423,23 +423,23 @@ def _tag_route_fits(route: Any, input_tokens: int) -> bool:
     """Whether one tag request of ``input_tokens`` (raw chars/4 units, plus the output budget) fits
     ``route``. A route with a measured ``hard_input_ceiling`` is held to it, in the route's own
     token units (``route_input_tokens`` applies the measured ratio); a route without one is held
-    to its advertised context. Routes carrying a ceiling are the only ones whose size is proven."""
+    to its advertised context. Routes carrying a ceiling are the only ones whose size is proven.
+    A route with a token quota must also fit the full input-plus-output reservation in its
+    reviewed burst capacity."""
     from citypods.compute.llm_policy import route_input_tokens
 
     scaled = route_input_tokens(input_tokens, route)
     limit = route.input_context_limit
     if route.hard_input_ceiling is not None:
         limit = min(limit, route.hard_input_ceiling)
-    return (
-        scaled <= limit
-        and TAG_OUTPUT_TOKEN_BUDGET <= route.output_context_limit
-        # Gemini's measured TPM is input-only; other providers may count the full request.
-        and (
-            route.quota.tpm is None
-            or scaled + (0 if route.provider == "gemini" else TAG_OUTPUT_TOKEN_BUDGET)
-            <= int(route.quota.tpm)
-        )
-    )
+    if scaled > limit or TAG_OUTPUT_TOKEN_BUDGET > route.output_context_limit:
+        return False
+    tpm = getattr(getattr(route, "quota", None), "tpm", None)
+    if tpm:
+        burst = getattr(route, "burst_tokens", None) or tpm
+        if scaled + TAG_OUTPUT_TOKEN_BUDGET > burst:
+            return False
+    return True
 
 
 def _tag_provable_routes(routes: Any) -> list[Any]:
@@ -483,7 +483,7 @@ def _fits_size_tier(
         return estimate <= tier.limit
     if tier.raw_cap is not None and estimate > tier.raw_cap:
         return False
-    counted = count_input_tokens(tier.model, messages, contract)
+    counted = count_input_tokens(tier.model, messages, contract, include_offset=True)
     return counted is not None and counted <= tier.limit
 
 

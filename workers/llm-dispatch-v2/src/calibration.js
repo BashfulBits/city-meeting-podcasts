@@ -85,11 +85,8 @@ function _resolvedReasoningCeiling(route, reasoningLevel = null) {
 
 export function hardInputCeilingLimit(
   route,
-  { tolerant = false, reasoningLevel = null } = {}
+  { tolerant = false, reasoningLevel = null, outputReserve = null } = {}
 ) {
-  const tpm = Number(route?.tpm);
-  const quotaCeiling = route?.provider === "gemini" && tpm > 0
-    ? tpm : Number.POSITIVE_INFINITY;
   const reasoningRaw = _resolvedReasoningCeiling(route, reasoningLevel);
   const baseRaw = Number(route?.hard_input_ceiling);
   const ceiling =
@@ -98,24 +95,22 @@ export function hardInputCeilingLimit(
       : Number.isFinite(reasoningRaw) && reasoningRaw > 0
         ? reasoningRaw
         : baseRaw;
-  if (!Number.isFinite(ceiling) || ceiling <= 0) return quotaCeiling;
-  if (!tolerant) return Math.min(ceiling, quotaCeiling);
+  let limit;
+  if (!Number.isFinite(ceiling) || ceiling <= 0) {
+    const context = Number(route?.input_context_limit);
+    const reserve = Number(outputReserve);
+    const reserveTokens = Number.isFinite(reserve) && reserve > 0 ? reserve : 0;
+    limit = Number.isFinite(context) && context > 0
+      ? Math.max(1, context - reserveTokens)
+      : Number.POSITIVE_INFINITY;
+  } else {
+    limit = ceiling;
+  }
+  if (!tolerant) return limit;
+  if (!Number.isFinite(limit)) return limit;
   const tolerance = Number(route?.hard_input_ceiling_tolerance);
   const slack = Number.isFinite(tolerance) && tolerance > 0 && tolerance <= 0.5 ? tolerance : 0;
-  return Math.min(Math.floor(ceiling * (1 + slack)), quotaCeiling);
-}
-
-/**
- * The largest single input, in the provider's tokens, a Gemini route will be sent against its
- * per-minute input quota: the quota (`tpm`), or the largest input the route has actually accepted
- * when that is larger (Gemini 3.5 Flash Lite served ~289k against a 250k `tpm`). Like the
- * configured ceiling, the quota gives way to served evidence; a later size refusal sets
- * `input_rejected_min`, which `learnedCeilings` weighs against it. Infinity for any other route.
- */
-export function minuteQuotaInputLimit(route, now = Date.now()) {
-  const tpm = Number(route?.tpm);
-  if (route?.provider !== "gemini" || !(tpm > 0)) return Number.POSITIVE_INFINITY;
-  return Math.max(tpm, learnedCeilings(route, now).acceptedMax);
+  return Math.floor(limit * (1 + slack));
 }
 
 /** How long a learned accepted/rejected input size is trusted before the route is re-tested. */
@@ -181,7 +176,15 @@ export function effectiveTokenPromptCap(route, now = Date.now(),
 export function inputSizeRefusal(
   route,
   rawEstimate,
-  { inputRatio, admitRatio, now = Date.now(), tolerant = false, reasoningLevel = null } = {}
+  {
+    inputRatio,
+    admitRatio,
+    now = Date.now(),
+    tolerant = false,
+    reasoningLevel = null,
+    counted = false,
+    outputReserve = null,
+  } = {}
 ) {
   const conservative = Number.isFinite(inputRatio) ? inputRatio : routeInputTokenRatio(route);
   const admit = Number.isFinite(admitRatio) ? Math.min(admitRatio, conservative) : conservative;
@@ -190,15 +193,116 @@ export function inputSizeRefusal(
   if (!tolerant && learned.rejectedMin > 0 && admitEstimate >= learned.rejectedMin) {
     return "learned_rejected_size";
   }
-  const ceiling = hardInputCeilingLimit(route, { tolerant, reasoningLevel });
+  const tpm = Number(route?.tpm);
+  // Burst credit above tpm is only usable with a tokenizer count; uncounted jobs cap at tpm.
+  const quotaCap = !counted && Number.isFinite(tpm) && tpm > 0 ? tpm : Number.POSITIVE_INFINITY;
+  const ceiling = Math.min(
+    hardInputCeilingLimit(route, { tolerant, reasoningLevel, outputReserve }),
+    quotaCap
+  );
   const hasReasoningCeiling = Number.isFinite(_resolvedReasoningCeiling(route, reasoningLevel));
-  const effectiveAcceptedMax = hasReasoningCeiling
-    ? Math.min(learned.acceptedMax, ceiling)
-    : learned.acceptedMax;
-  if (admitEstimate > Math.max(ceiling, effectiveAcceptedMax)) {
+  const contextRaw = Number(route?.input_context_limit);
+  const reserveRaw = Number(outputReserve);
+  const reserveTokens = Number.isFinite(reserveRaw) && reserveRaw > 0 ? reserveRaw : 0;
+  const contextLimit = Number.isFinite(contextRaw) && contextRaw > 0
+    ? Math.max(0, contextRaw - reserveTokens)
+    : Number.POSITIVE_INFINITY;
+  const effectiveAcceptedMax = Math.min(
+    hasReasoningCeiling ? Math.min(learned.acceptedMax, ceiling) : learned.acceptedMax,
+    quotaCap
+  );
+  const ceilingCap = Math.min(Math.max(ceiling, effectiveAcceptedMax), quotaCap, contextLimit);
+  if (admitEstimate > ceilingCap) {
     return "over_input_ceiling";
   }
+  if (Number.isFinite(tpm) && tpm > 0) {
+    const burstRaw = Number(route?.burst_tokens);
+    const burst = Number.isFinite(burstRaw) && burstRaw > 0 ? burstRaw : tpm;
+    // The ledger reserves full input plus output, using the conservative ratio for uncounted jobs.
+    const reservedInput = counted
+      ? admitEstimate
+      : scaledInputTokens(rawEstimate, conservative);
+    if (reservedInput + reserveTokens > burst) return "reservation_over_burst";
+  }
   return null;
+}
+
+/** Learned tokenizer under-count is kept as bounded recent positive deltas for one model. */
+export const TOKENIZER_OFFSET_SAMPLE_CAP = 64;
+
+/** Parse the stored offset summary into `[delta, at]` pairs. */
+export function parseTokenizerOffsetSummary(raw) {
+  let parsed = null;
+  try {
+    parsed = typeof raw === "string" && raw.trim() !== "" ? JSON.parse(raw) : raw;
+  } catch {
+    parsed = null;
+  }
+  const samples = parsed && typeof parsed === "object" && Array.isArray(parsed.samples)
+    ? parsed.samples
+    : [];
+  const clean = [];
+  for (const item of samples) {
+    if (!Array.isArray(item) || item.length < 2) continue;
+    const delta = Number(item[0]);
+    const at = Number(item[1]);
+    if (Number.isFinite(delta) && delta > 0 && Number.isFinite(at) && at > 0) {
+      clean.push([Math.round(delta), at]);
+    }
+  }
+  return clean.slice(-TOKENIZER_OFFSET_SAMPLE_CAP);
+}
+
+/** High-water learned positive offset (provider tokens minus tokenizer count), zero if none fresh. */
+export function tokenizerOffsetFor(raw, now = Date.now(), ttlMs = LEARNED_CEILING_TTL_MS) {
+  const samples = parseTokenizerOffsetSummary(raw)
+    .filter(([, at]) => now - at <= ttlMs);
+  if (samples.length === 0) return 0;
+  return Math.max(...samples.map(([delta]) => delta));
+}
+
+/** Record one positive verified under-count sample, keeping a bounded recent window. */
+export function recordTokenizerOffsetSample(raw, delta, now = Date.now(),
+                                          ttlMs = LEARNED_CEILING_TTL_MS) {
+  const value = Math.round(Number(delta));
+  if (!Number.isFinite(value) || value <= 0) return JSON.stringify({ samples: parseTokenizerOffsetSummary(raw) });
+  const samples = parseTokenizerOffsetSummary(raw)
+    .filter(([, at]) => now - at <= ttlMs);
+  samples.push([value, now]);
+  return JSON.stringify({ samples: samples.slice(-TOKENIZER_OFFSET_SAMPLE_CAP) });
+}
+
+/** Provider-reported size facts parsed from a failure response (never guesses from chars/4). */
+export function parseProviderInputFacts(message) {
+  const text = String(message ?? "");
+  const facts = { requested_input_tokens: null, limit_input_tokens: null };
+  const toInt = (raw) => {
+    const n = Number(String(raw).replace(/,/g, ""));
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+  };
+  const reqPatterns = [
+    /(?:requested|request|input|prompt)[^0-9]{0,24}(?:tokens?)?[^0-9]{0,12}([0-9][0-9,]*)/i,
+    /([0-9][0-9,]*)\s+(?:input\s+|prompt\s+)?tokens?\s+(?:requested|in\s+request|were\s+requested)/i,
+  ];
+  for (const pattern of reqPatterns) {
+    const match = text.match(pattern);
+    if (match) {
+      facts.requested_input_tokens = toInt(match[1]);
+      if (facts.requested_input_tokens != null) break;
+    }
+  }
+  const limitPatterns = [
+    /(?:limit|maximum|max|context\s+(?:length|window|size))[^0-9]{0,24}([0-9][0-9,]*)/i,
+    /([0-9][0-9,]*)\s+(?:token\s+)?(?:request\s+)?limit/i,
+  ];
+  for (const pattern of limitPatterns) {
+    const match = text.match(pattern);
+    if (match) {
+      facts.limit_input_tokens = toInt(match[1]);
+      if (facts.limit_input_tokens != null) break;
+    }
+  }
+  return facts;
 }
 
 /**

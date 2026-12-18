@@ -226,6 +226,8 @@ class LLMRoute:
     # automatically -- only set it where a provider's hard-reject behavior has actually been
     # verified. `None` (the default) means "no extra ceiling beyond `input_context_limit`."
     hard_input_ceiling: int | None = None
+    # Reviewed maximum provider-token credit a route can hold after idle (defaults to quota.tpm).
+    burst_tokens: int | None = None
     # Provider tokens per `estimate_tokens` unit (chars/4) for this route's model family, measured
     # from real payload/result pairs. Multiply a raw estimate by this before comparing it with
     # `hard_input_ceiling`, `input_context_limit`, or `quota.tpm` (see `route_input_tokens`).
@@ -396,6 +398,9 @@ def _load_generated_catalog() -> tuple[list[LLMRoute], dict[str, str], dict[str,
                     int(item["hard_input_ceiling"])
                     if item.get("hard_input_ceiling") is not None
                     else None
+                ),
+                burst_tokens=(
+                    int(item["burst_tokens"]) if item.get("burst_tokens") is not None else None
                 ),
                 input_token_ratio=float(item.get("input_token_ratio") or 1.0),
                 also_serves=tuple(str(model) for model in item.get("also_serves") or ()),

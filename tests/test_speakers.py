@@ -372,18 +372,25 @@ def _review_state(**ledgers) -> dict:
     return {"reviews": [], **ledgers}
 
 
-def _package(tmp_path, monkeypatch, state: dict, limit: int = 8):
+def _package(
+    tmp_path,
+    monkeypatch,
+    state: dict | None,
+    limit: int = 8,
+    speaker_extra: dict | None = None,
+):
     state_dir = tmp_path / "state"
     state_dir.mkdir(exist_ok=True)
-    (state_dir / "evaluation.json").write_text(json.dumps(state))
-    site = {
-        "speakers": {
-            "evaluation_state_path": "evaluation.json",
-            "registry_path": "registry.json",
-            "turn_evidence_path": "evidence.json",
-            "weekly_review_limit": limit,
-        }
+    if state is not None:
+        (state_dir / "evaluation.json").write_text(json.dumps(state))
+    speakers = {
+        "evaluation_state_path": "evaluation.json",
+        "registry_path": "registry.json",
+        "turn_evidence_path": "evidence.json",
+        "weekly_review_limit": limit,
     }
+    speakers.update(speaker_extra or {})
+    site = {"speakers": speakers}
     monkeypatch.setattr("citypods.config.load_site_config", lambda _: site)
     monkeypatch.setattr("citypods.state.resolve_state_dir", lambda *_args: state_dir)
     monkeypatch.setattr("citypods.storage.make_storage", lambda *_args: object())
@@ -391,6 +398,38 @@ def _package(tmp_path, monkeypatch, state: dict, limit: int = 8):
     out_dir = tmp_path / "review"
     assert speaker_review_main(["package", "--out-dir", str(out_dir)]) == 0
     return json.loads((out_dir / "review-batch.json").read_text()), out_dir
+
+
+def test_speaker_review_package_reports_missing_private_state(tmp_path, monkeypatch):
+    batch, _out_dir = _package(
+        tmp_path,
+        monkeypatch,
+        None,
+        speaker_extra={
+            "pilot_bodies": [
+                {"city": "demo-tx", "body": "Council", "capture_context": "chamber-v1"}
+            ]
+        },
+    )
+    assert batch["children"] == []
+    assert batch["reasons"] == ["private evaluation state missing"]
+
+
+def test_speaker_review_package_names_pilot_mismatch_when_candidates_exist(tmp_path, monkeypatch):
+    batch, _out_dir = _package(
+        tmp_path,
+        monkeypatch,
+        _review_state(
+            naming_candidates={"r7-name-a": _naming_row("r7-name-a", signals=["self-introduction"])}
+        ),
+        speaker_extra={
+            "pilot_bodies": [
+                {"city": "other-tx", "body": "Council", "capture_context": "chamber-v1"}
+            ]
+        },
+    )
+    assert len(batch["children"]) == 1
+    assert batch["reasons"] == ["configured pilot body not processed"]
 
 
 def _naming_row(candidate_id: str, *, signals: list[str], name: str = "Matt Bodine") -> dict:
