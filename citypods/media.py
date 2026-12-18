@@ -424,8 +424,13 @@ def _guard_against_truncated_audio(
 ) -> None:
     """Raise :class:`TruncatedAudioError` if the encode looks like a throttled/truncated fetch
     rather than the real meeting: either an empty/near-empty output (``size_bytes`` below
-    :data:`_MIN_PLAUSIBLE_AUDIO_BYTES` — works for any provider, incl. duration-less Swagit) or,
-    when the feed declares a duration, an output under :data:`_TRUNCATION_MIN_RATIO` of it."""
+    :data:`_MIN_PLAUSIBLE_AUDIO_BYTES` — works for any provider, incl. duration-less Swagit) or
+    an output under :data:`_TRUNCATION_MIN_RATIO` of the planned served duration when a timeline
+    exists, otherwise of the feed-declared source duration."""
+    # A silence-trimmed timeline can legitimately serve much less than the raw source length
+    # (issue #3037: a long silence gap removed a ~4.5h span from a 6h recording), so judge the
+    # encode against the planned served length, not the untrimmed source duration.
+    planned = edl_duration(ep.timeline) if ep.timeline is not None else None
     if size_bytes is not None and size_bytes < _MIN_PLAUSIBLE_AUDIO_BYTES:
         raise TruncatedAudioError(
             f"encoded audio is {size_bytes}B (empty/near-empty) — source fetch likely "
@@ -434,12 +439,12 @@ def _guard_against_truncated_audio(
             declared_seconds=episode_source_duration_seconds(ep),
             size_bytes=size_bytes,
         )
-    expected = episode_source_duration_seconds(ep)
+    expected = planned if planned is not None else episode_source_duration_seconds(ep)
     if not expected or expected <= 0 or probed is None:
         return
     if probed < _TRUNCATION_MIN_RATIO * expected:
         raise TruncatedAudioError(
-            f"encoded audio {probed:.0f}s is under {_TRUNCATION_MIN_RATIO:.0%} of the declared "
+            f"encoded audio {probed:.0f}s is under {_TRUNCATION_MIN_RATIO:.0%} of the planned "
             f"{expected}s — source fetch likely throttled/truncated; backing off",
             probed_seconds=probed,
             declared_seconds=expected,

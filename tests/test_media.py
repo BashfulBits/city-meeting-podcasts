@@ -2816,6 +2816,42 @@ def test_truncation_guard_passes_full_length_and_silence_trimmed_output():
     media._guard_against_truncated_audio(ep, probed=6500.0)  # silence-trimmed (~10% removed)
 
 
+def test_truncation_guard_uses_planned_served_duration_when_timeline_trims_long_silence():
+    """#3037: a long silence gap removed by the timeline must not look like a truncated fetch.
+
+    A 6h Granicus source trimmed to ~1.5h planned served audio encodes to the planned length;
+    comparing that against the raw source duration falsely raised TruncatedAudioError and parked
+    the episode in backoff."""
+    import citypods.media as media
+
+    ep = _ep_with_duration(21900)
+    ep.timeline = Timeline(
+        version="test-silence:1",
+        segments=(
+            Segment(
+                served_start=0.0,
+                served_end=270.0,
+                kind="source",
+                source_id="s0",
+                source_start=0.0,
+                source_end=270.0,
+            ),
+            Segment(
+                served_start=270.0,
+                served_end=5334.0,
+                kind="source",
+                source_id="s0",
+                source_start=16534.0,
+                source_end=21598.0,
+            ),
+        ),
+    )
+    media._guard_against_truncated_audio(ep, probed=5334.4)  # matches planned served audio
+    with pytest.raises(media.TruncatedAudioError) as excinfo:
+        media._guard_against_truncated_audio(ep, probed=1000.0)
+    assert excinfo.value.declared_seconds == 5334.0
+
+
 def test_truncation_guard_is_noop_without_a_declared_duration_or_probe():
     import citypods.media as media
 
