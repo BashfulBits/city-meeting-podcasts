@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **ASR audit installs its own pinned ffmpeg.** Scheduled ASR audit runs failed with
+  `FileNotFoundError: 'ffmpeg'` (23-29 per run) after `ubuntu-latest` stopped shipping
+  ffmpeg, because the repair step re-decodes looped spans through a bare `ffmpeg` on PATH.
+  The workflow now runs on `ubuntu-24.04`, installs the checksum-pinned static ffmpeg bundle
+  used by `asr.yml`, puts it on `PATH`, and the `Check ffmpeg` step fails loudly if it is
+  missing. The ledger is unchanged; the errored transcripts are retried on the next run.
+
 - **Kaggle dispatcher (review/73 PR 3b).** `citypods compute kaggle-dispatch` selects the next
   long-first items with the pull worker's own ordering and admission, claims them under one
   `kaggle:<run_id>` owner, reserves the planned wall seconds in the weekly quota ledger (also capped
