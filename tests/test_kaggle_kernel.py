@@ -1,0 +1,247 @@
+"""Kaggle kernel helpers (review/73 §4.4). The GPU path is exercised by the manual canary."""
+
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import tarfile
+import urllib.error
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from citypods.asr import HF_PREFERRED_REVISION
+from citypods.compute import kaggle as kg
+from citypods.compute import kaggle_harvest as kh
+
+PATH = Path(__file__).resolve().parents[1] / "workers" / "kaggle-asr" / "run.py"
+spec = importlib.util.spec_from_file_location("kaggle_kernel_run", PATH)
+run = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(run)
+
+
+def _run_model() -> kg.KaggleRun:
+    return kg.KaggleRun(
+        run_id="run-abcdef",
+        sha="deadbeef",
+        owner="kaggle:run-abcdef",
+        created_at="2026-12-19T00:00:00+00:00",
+        deadline_at="2026-12-20T00:00:00+00:00",
+        stop_new_items_at="2026-12-19T23:30:00+00:00",
+        wall_budget_s=21600.0,
+        items=[
+            kg.KaggleRunItem(
+                "austin", "ep-1", "https://audio.example/a.m4a", 7200.0, "r1", "v", "w"
+            )
+        ],
+    )
+
+
+def _manifest() -> dict:
+    return kg.build_manifest(
+        _run_model(),
+        model_repo="org/model",
+        model_revision=HF_PREFERRED_REVISION,
+        constraints_sha256="c0ffee",
+        audio_origins=["https://audio.example"],
+        asr={"batch_size": 8},
+    )
+
+
+class _Resp:
+    def __init__(self, status=201, body=b"{}"):
+        self.status = status
+        self._body = body
+
+    def read(self, *_):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _http_error(code):
+    return urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(b""))
+
+
+def test_the_template_has_exactly_one_placeholder_and_embeds_into_a_loadable_manifest():
+    source = PATH.read_text()
+    assert source.count(kg.MANIFEST_PLACEHOLDER) == 1  # embed_manifest replaces every occurrence
+    script = kg.embed_manifest(
+        source, _manifest(), ingest_url="https://i.example/", token="v1.1.aa"
+    )
+    namespace: dict = {}
+    spec2 = importlib.util.spec_from_loader("embedded", loader=None)
+    embedded = importlib.util.module_from_spec(spec2)
+    exec(compile(script, "run.py", "exec"), embedded.__dict__)  # noqa: S102 - our own template
+    loaded = embedded.load_manifest()
+    assert loaded["ingest"] == {"url": "https://i.example", "token": "v1.1.aa"}
+    assert loaded["items"][0]["uid"] == "ep-1" and namespace == {}
+
+
+def test_audio_origin_check_is_prefix_safe():
+    origins = ["https://audio.example"]
+    assert run.audio_url_allowed("https://audio.example/x/a.m4a", origins)
+    assert not run.audio_url_allowed("https://audio.example.evil.com/a.m4a", origins)
+    assert not run.audio_url_allowed("http://audio.example/a.m4a", origins)
+    assert not run.audio_url_allowed("https://other.example/a.m4a", origins)
+    assert not run.audio_url_allowed("https://audio.example", origins)
+
+
+def test_stop_time_is_the_earlier_of_the_relative_budget_and_the_absolute_deadline():
+    manifest = {"wall_budget_s": 21600.0, "stop_new_items_at": "2026-12-19T06:00:00+00:00"}
+    base = datetime(2026, 12, 19, 0, 0, tzinfo=UTC).timestamp()
+    assert run.stop_time(manifest, base) == pytest.approx(base + 21600 - 1800)
+    late_start = base + 4 * 3600  # a long queue wait: the absolute deadline now binds
+    assert run.stop_time(manifest, late_start) == pytest.approx(
+        datetime(2026, 12, 19, 6, 0, tzinfo=UTC).timestamp()
+    )
+
+
+def test_failure_classification_is_conservative():
+    assert run.classify_failure("RuntimeError: CUDA failed with error out of memory") == "oom"
+    assert (
+        run.classify_failure("av.error.InvalidDataError: Invalid data found when processing")
+        == "decode-error"
+    )
+    assert run.classify_failure("KeyError: 'weird'") == "unknown"
+    assert run.item_timeout_seconds(60) == 900.0
+    assert run.item_timeout_seconds(14400) == pytest.approx(14400 * 0.34)
+
+
+def test_put_retries_transient_failures_then_succeeds():
+    outcomes = [_http_error(503), OSError("reset"), _http_error(429), _Resp(201, b'{"ok": true}')]
+    seen, sleeps = [], []
+
+    def opener(request, timeout=0):
+        seen.append(request)
+        result = outcomes.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    ingest = run.Ingest("https://i.example/", "v1.1.tok", sleep=sleeps.append, opener=opener)
+    assert ingest.put("run-abcdef", "ep:1", "vtt", b"WEBVTT") == "created"
+    assert len(seen) == 4 and len(sleeps) == 3
+    request = seen[-1]
+    assert request.full_url == "https://i.example/v1/runs/run-abcdef/ep%3A1/vtt"
+    assert request.get_header("Authorization") == "Bearer v1.1.tok"
+    import hashlib
+
+    assert request.get_header("X-content-sha256") == hashlib.sha256(b"WEBVTT").hexdigest()
+    assert request.get_header("Content-length") == "6"
+
+
+def test_put_reports_duplicates_and_does_not_retry_permanent_refusals():
+    ok = run.Ingest(
+        "https://i",
+        "t",
+        sleep=lambda s: None,
+        opener=lambda r, timeout=0: _Resp(200, b'{"duplicate": true}'),
+    )
+    assert ok.put("run-abcdef", "u", "words", b"x") == "duplicate"
+
+    calls = []
+
+    def refuse(request, timeout=0):
+        calls.append(1)
+        raise _http_error(409)
+
+    with pytest.raises(run.Permanent):
+        run.Ingest("https://i", "t", sleep=lambda s: None, opener=refuse).put("r", "u", "vtt", b"x")
+    assert len(calls) == 1
+    for code in (401, 404, 413, 422):
+        with pytest.raises(run.Permanent):
+            run.Ingest(
+                "https://i",
+                "t",
+                sleep=lambda s: None,
+                opener=lambda r, timeout=0, c=code: (_ for _ in ()).throw(_http_error(c)),
+            ).put("r", "u", "vtt", b"x")
+
+
+def test_put_gives_up_after_the_retry_budget():
+    def down(request, timeout=0):
+        raise _http_error(503)
+
+    sleeps = []
+    ingest = run.Ingest("https://i", "t", sleep=sleeps.append, opener=down)
+    with pytest.raises(RuntimeError, match="gave up"):
+        ingest.put("r", "u", "vtt", b"x")
+    assert len(sleeps) == len(run.RETRY_DELAYS)
+
+
+def test_spool_sends_in_order_receipt_last_and_removes_files_only_when_accepted(tmp_path):
+    for kind in run.KINDS:
+        run.spool_write("ep1", kind, kind.encode(), tmp_path)
+    order = []
+
+    class Ok:
+        def put(self, run_id, uid, kind, data):
+            order.append(kind)
+            return "created"
+
+    assert run.spool_send(Ok(), "r", "ep1", tmp_path) is True
+    assert order == ["words", "vtt", "receipt"]
+    assert list(tmp_path.glob("ep1.*")) == []
+
+    for kind in run.KINDS:
+        run.spool_write("ep2", kind, kind.encode(), tmp_path)
+
+    class Down:
+        def put(self, *a):
+            raise RuntimeError("worker down")
+
+    assert run.spool_send(Down(), "r", "ep2", tmp_path) is False
+    assert len(list(tmp_path.glob("ep2.*"))) == 3  # nothing lost
+
+
+def test_spool_pack_is_one_file_with_the_names_the_harvester_reads(tmp_path):
+    spool, out = tmp_path / "spool", tmp_path / "out" / "spool.tar"
+    run.spool_write("ep2", "words", b"w", spool)
+    run.spool_write("ep2", "vtt", b"v", spool)
+    run.spool_write("ep2", "receipt", b"{}", spool)
+    (spool / "ep3.vtt.part").write_bytes(b"half")
+    assert run.spool_pack(spool, out) == ["ep2"]
+    with tarfile.open(out) as tar:
+        assert sorted(tar.getnames()) == ["ep2.receipt.json", "ep2.vtt", "ep2.words.json"]
+    assert run.spool_pack(tmp_path / "empty", tmp_path / "none.tar") == []
+
+    source = kh.SpoolSource(out)  # the harvester reads exactly these member names
+    assert source.get("ep2", "words") == b"w" and source.get("ep2", "vtt") == b"v"
+    source.close()
+
+
+def test_receipts_pass_the_harvesters_verification():
+    manifest = _manifest()
+    item = manifest["items"][0]
+    versions = {"faster_whisper": "1.2.1", "ctranslate2": "4.6.0"}
+    receipt = run.build_receipt(
+        manifest, item, versions, status="ok", gpu=1, wall_s=12.34, words=b'{"a":1}', vtt=b"WEBVTT"
+    )
+    run_model = _run_model()
+    assert kh.verify_receipt(receipt, run_model, "ep-1", versions) is None
+    failed = run.build_receipt(
+        manifest, item, versions, status="failed", gpu=0, wall_s=1, reason="oom"
+    )
+    assert (
+        kh.verify_receipt(failed, run_model, "ep-1", versions) is None and failed["reason"] == "oom"
+    )
+    assert json.loads(json.dumps(receipt)) == receipt
+    # Provenance drift is caught by the harvester, not trusted.
+    drift = run.build_receipt(
+        manifest,
+        item,
+        {**versions, "ctranslate2": "9"},
+        status="ok",
+        gpu=0,
+        wall_s=1,
+        words=b"w",
+        vtt=b"v",
+    )
+    assert kh.verify_receipt(drift, run_model, "ep-1", versions) == "version-mismatch:ctranslate2"

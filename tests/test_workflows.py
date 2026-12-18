@@ -1049,6 +1049,21 @@ def test_kaggle_ingest_worker_deploy_is_path_scoped_and_keeps_secrets_cloudflare
     assert names.index("Bind the staging bucket") < names.index("Deploy Worker")
 
 
+def test_kaggle_canary_is_manual_only_serialized_and_pinned():
+    wf, job = _job("kaggle-canary.yml", job_name="canary")
+    triggers = _on(wf)
+    assert set(triggers) == {"workflow_dispatch"}, "the canary spends quota; never schedule it"
+    assert wf["permissions"] == {"contents": "read"}
+    assert wf["concurrency"] == {"group": "kaggle-asr", "cancel-in-progress": False}
+    assert job["environment"] == "kaggle-production"
+    install = next(s for s in job["steps"] if s.get("name") == "Install")["run"]
+    assert 'pip install "kaggle==2.2.5"' in install or '"kaggle==2.2.5"' in install
+    for step in job["steps"]:
+        if step.get("uses"):
+            assert "@" in step["uses"] and len(step["uses"].split("@")[1].split()[0]) == 40
+    assert job["env"]["KAGGLE_API_TOKEN"] == "${{ secrets.KAGGLE_API_TOKEN }}"
+
+
 def test_deploy_is_render_only():
     """H11b: deploy.yml is a render-only job — it publishes feeds/pages and never runs the heavy
     phase, so encoding/transcription can't block or redden the Pages deploy. Guard that the enrich

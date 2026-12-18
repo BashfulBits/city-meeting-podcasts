@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -415,6 +415,7 @@ def run_kaggle_dispatch(
     kernel_id: str | None = None,
     script_path: str = "workers/kaggle-asr/run.py",
     dry_run: bool = False,
+    max_items: int | None = None,
     cli: kg.KaggleCli | None = None,
 ) -> dict[str, Any]:
     site_config = load_site_config(site_config_path)
@@ -451,6 +452,11 @@ def run_kaggle_dispatch(
         sha=current_sha(),
         constraints_sha256=constraints_digest(),
         ingest_secret=secret,
+        settings=(
+            replace(KaggleSettings.from_site_config(site_config), max_items=max_items)
+            if max_items
+            else None
+        ),
         dry_run=dry_run,
         allow_after_rejection=os.environ.get("KAGGLE_ALLOW_AFTER_REJECTION") == "1",
     )

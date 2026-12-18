@@ -1,6 +1,6 @@
 # review/73 — Kaggle dual-T4 batched transcription (incremental push)
 
-**Status: L3 — in implementation (PR 1 weekly cycle, PR 2 ingest Worker merged).** Replaces the retired Beam lane with Kaggle's free weekly GPU
+**Status: L3 — in implementation (PRs 1, 2, 3a merged; 3b, 3c and 4 open or in review).** Replaces the retired Beam lane with Kaggle's free weekly GPU
 quota (GPU T4 x2). It adds one *dispatch-style* backend (`kaggle`) next to the pull workers (Modal,
 GCP Batch, GitHub CPU). It does **not** change the ASR recipe, the artifact schema, the lease ledger
 or the owned-block record merge. Maintainer decisions are recorded in §10.
