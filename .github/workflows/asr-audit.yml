@@ -120,7 +120,10 @@ jobs:
           case "$MAX_EPISODES" in
             ''|*[!0-9]*) echo "::error::max_episodes must be a whole number"; exit 1 ;;
           esac
-          args=(--max-episodes "$MAX_EPISODES" --report asr-audit-report.json)
+          # Stop starting episodes well inside the job timeout so a long catch-up ends cleanly and
+          # the rest waits for the next run.
+          args=(--max-episodes "$MAX_EPISODES" --time-budget-minutes 150)
+          args+=(--report asr-audit-report.json)
           if [ -n "$SOURCE_KEY" ]; then args+=(--source-key "$SOURCE_KEY"); fi
           if [ -n "$EPISODE_UID" ]; then args+=(--episode-uid "$EPISODE_UID"); fi
           if [ "$FORCE" = "true" ]; then args+=(--force); fi

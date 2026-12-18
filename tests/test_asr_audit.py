@@ -42,7 +42,7 @@ def seg(start, end, text, p=0.98):
 
 def looped_segments():
     segs = [seg(i * 5.0, i * 5.0 + 4.0, f"Ordinary sentence {i} here.") for i in range(6)]
-    segs.append(seg(30.0, 38.0, "NEW SPEAKER 1. " * 8))
+    segs.append(seg(30.0, 38.0, "NEW SPEAKER 1. " * 12))
     segs += [
         seg(40.0 + i * 5.0, 44.0 + i * 5.0, f"Afterwards item {i} continues.") for i in range(4)
     ]
@@ -53,7 +53,7 @@ def clean_segments():
     return [seg(i * 5.0, i * 5.0 + 4.0, f"Ordinary sentence {i} here.") for i in range(8)]
 
 
-def fixed_redecode(city, audio_path):
+def fixed_redecode(city, audio_source):
     def redecode(start, end):
         words = "Commissioner Hall how do you vote Aye".split()
         return [
@@ -69,10 +69,6 @@ def fixed_redecode(city, audio_path):
         ]
 
     return redecode
-
-
-def fake_download(url: str, dest: Path) -> None:
-    dest.write_bytes(b"audio")
 
 
 @pytest.fixture
@@ -131,7 +127,6 @@ def audit(storage, state_dir, city, **kwargs):
         state_dir,
         [city],
         redecode_factory=fixed_redecode,
-        download_audio=fake_download,
         log=lambda msg: None,
         **kwargs,
     )
@@ -201,7 +196,7 @@ def test_a_transcript_a_worker_replaced_meanwhile_is_left_alone(tmp_path, city, 
     assert f"{sk}/u1" not in asr_audit.load_ledger(state_dir)["entries"]
 
 
-def test_a_redecode_that_cannot_fix_it_leaves_the_transcript_and_says_so(tmp_path, city):
+def test_a_loop_the_sequential_decoder_finds_no_speech_in_is_dropped(tmp_path, city):
     storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, looped_segments())
     summary = asr_audit.run_audit(
         storage,
@@ -209,7 +204,36 @@ def test_a_redecode_that_cannot_fix_it_leaves_the_transcript_and_says_so(tmp_pat
         [city],
         write=True,
         redecode_factory=lambda c, p: lambda a, b: [],
-        download_audio=fake_download,
+        log=lambda msg: None,
+    )
+    assert (summary.repaired, summary.unrepaired) == (1, 0)
+    transcript = fetch_remote_records(storage, sk)["u1"]["transcript"]
+    dest = tmp_path / "dropped.vtt"
+    assert storage.get_file(transcript["key"], dest)
+    assert "NEW SPEAKER" not in dest.read_text()
+    assert "Ordinary sentence 5 here." in dest.read_text()  # the neighbours are untouched
+
+
+def test_a_redecode_that_cannot_fix_it_leaves_the_transcript_and_says_so(tmp_path, city):
+    storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, looped_segments())
+
+    def still_looping(c, source):
+        def redecode(start, end):
+            looped = "NEW SPEAKER 1 " * 12
+            words = [
+                SimpleNamespace(word=w, start=31 + i * 0.2, end=31.1 + i * 0.2, probability=0.9)
+                for i, w in enumerate(looped.split())
+            ]
+            return [SimpleNamespace(start=31, end=39, text=looped, words=words)]
+
+        return redecode
+
+    summary = asr_audit.run_audit(
+        storage,
+        state_dir,
+        [city],
+        write=True,
+        redecode_factory=still_looping,
         log=lambda msg: None,
     )
     assert (summary.unrepaired, summary.repaired) == (1, 0)
@@ -217,6 +241,47 @@ def test_a_redecode_that_cannot_fix_it_leaves_the_transcript_and_says_so(tmp_pat
     entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
     assert entry["outcome"] == "unrepaired"
     assert entry["detail"]["loops"][0]["phrase"] == "new speaker 1"
+
+
+def test_the_audit_decodes_from_the_hosted_url_not_a_download(tmp_path, city):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, looped_segments())
+    seen = []
+
+    def factory(c, source):
+        seen.append(source)
+        return fixed_redecode(c, source)
+
+    asr_audit.run_audit(
+        storage, state_dir, [city], write=True, redecode_factory=factory, log=lambda m: None
+    )
+    assert seen == ["https://cdn/audio/a.m4a"]
+
+
+def test_audio_that_is_not_https_is_an_error_not_a_decode(tmp_path, city):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, looped_segments())
+    records = load_records(state_dir, sk)
+    records["u1"]["audio"]["url"] = "file:///etc/passwd"
+    save_records(state_dir, sk, records)
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.errors, summary.repaired) == (1, 0)
+
+
+def test_a_run_stops_starting_episodes_at_its_time_budget(tmp_path, city):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, clean_segments(), uid="u1")
+    seed(tmp_path, city, clean_segments(), uid="u2", published=datetime(2026, 1, 1, tzinfo=UTC))
+    ticks = iter([0.0, 1.0, 100.0, 200.0, 300.0])
+    summary = asr_audit.run_audit(
+        storage,
+        state_dir,
+        [city],
+        write=True,
+        time_budget_seconds=50.0,
+        clock=lambda: next(ticks),
+        redecode_factory=fixed_redecode,
+        log=lambda m: None,
+    )
+    assert (summary.scanned, summary.out_of_time) == (1, True)
+    assert audit(storage, state_dir, city, write=True).scanned == 1  # the other is picked up next
 
 
 def test_an_unreadable_sidecar_is_terminal_needs_review_not_a_retried_error(tmp_path, city):
@@ -258,6 +323,7 @@ def _cli_args(tmp_path: Path, *, write: bool, report: Path | None = None):
         episode_uid=None,
         max_episodes=10,
         force=False,
+        time_budget_minutes=0,
         write=write,
         report=str(report) if report else None,
         site_config="x",
@@ -273,7 +339,6 @@ def _cli_env(monkeypatch, city, storage, state_dir):
     monkeypatch.setattr("citypods.storage.make_storage", lambda *a, **k: storage)
     monkeypatch.setattr("citypods.state.resolve_state_dir", lambda *a, **k: state_dir)
     monkeypatch.setattr(asr_audit, "default_redecode_factory", lambda cache: fixed_redecode)
-    monkeypatch.setattr("citypods.stages._download_audio_file", fake_download)
 
 
 def test_cli_dry_run_uses_a_temporary_state_dir_and_writes_a_report(
@@ -366,7 +431,6 @@ def test_the_audit_holds_the_episode_lease_while_it_repairs_and_settles_it_after
         [city],
         write=True,
         redecode_factory=factory,
-        download_audio=fake_download,
         log=lambda msg: None,
     )
     assert summary.repaired == 1
@@ -414,7 +478,6 @@ def test_fragment_only_repairs_need_no_audio_and_no_model(tmp_path, city):
         [city],
         write=True,
         redecode_factory=forbidden,
-        download_audio=forbidden,
         log=lambda msg: None,
     )
     assert summary.repaired == 1
@@ -477,7 +540,6 @@ def test_a_bounded_run_takes_the_newest_transcripts_across_all_sources(tmp_path,
         write=True,
         max_episodes=1,
         redecode_factory=fixed_redecode,
-        download_audio=fake_download,
         log=lambda msg: None,
     )
     assert summary.scanned == 1
@@ -583,7 +645,6 @@ def test_progress_is_published_during_the_run_and_marks_survive_a_crash(tmp_path
         [city],
         write=True,
         redecode_factory=fixed_redecode,
-        download_audio=fake_download,
         log=lambda msg: None,
         progress=lambda: calls.append(len(asr_audit.load_ledger(state_dir)["entries"])),
         progress_every=1,

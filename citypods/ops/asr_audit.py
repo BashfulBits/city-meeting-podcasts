@@ -24,6 +24,7 @@ import contextlib
 import json
 import os
 import tempfile
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -37,8 +38,7 @@ LEDGER_SCHEMA = 1
 DEFAULT_MAX_EPISODES = 150
 LEASE_TTL_SECONDS = 3600.0  # outlasts a download, a few re-decodes and the record push
 
-RedecodeFactory = Callable[[object, Path], Callable[[float, float], list]]
-AudioDownloader = Callable[[str, Path], None]
+RedecodeFactory = Callable[[object, str], Callable[[float, float], list]]
 
 
 @dataclass
@@ -57,6 +57,7 @@ class AuditSummary:
     eligible: int = 0  # ASR transcripts in the sources examined
     audited: int = 0  # of those, audited at the current version (after this run)
     pruned: int = 0  # stale ledger entries dropped
+    out_of_time: bool = False  # stopped early at the time budget
     episodes: list[dict] = field(default_factory=list)
 
     def as_dict(self) -> dict:
@@ -127,14 +128,14 @@ def _read_bytes(storage, key: str) -> bytes | None:
 def default_redecode_factory(model_cache: dict) -> RedecodeFactory:
     """A factory that loads the city's Whisper model once and re-decodes windows with it."""
 
-    def factory(city, audio_path: Path) -> Callable[[float, float], list]:
+    def factory(city, audio_source: str) -> Callable[[float, float], list]:
         threads = os.cpu_count() or 2
         cache_key = (city.asr_model, city.asr_compute_type)
         if cache_key not in model_cache:
             model_cache[cache_key] = asr.load_model(city.asr_model, city.asr_compute_type, threads)
         model = model_cache[cache_key]
         return lambda start, end: asr.transcribe_window(
-            audio_path,
+            audio_source,
             start,
             end,
             model,
@@ -316,7 +317,6 @@ def audit_episode(
     *,
     write: bool,
     redecode_factory: RedecodeFactory,
-    download_audio: AudioDownloader,
 ) -> dict:
     """Audit one episode; returns ``{"outcome": ..., ...}``. Never raises for data problems."""
     tr = rec["transcript"]
@@ -355,13 +355,11 @@ def audit_episode(
         if plan.loops:
             audio = rec.get("audio")
             url = audio.get("url") if isinstance(audio, dict) else None
-            if not url:
-                return {"outcome": "error", "reason": "no hosted audio", **detail}
-            with tempfile.TemporaryDirectory() as tmp:
-                audio_path = Path(tmp) / "audio.m4a"
-                download_audio(url, audio_path)
-                redecode = redecode_factory(city, audio_path)
-                result = asr_repair.apply_repair(segs, plan, redecode)
+            if not isinstance(url, str) or not url.startswith("https://"):
+                return {"outcome": "error", "reason": "no https hosted audio", **detail}
+            # Decoded straight from the hosted file: ffmpeg fetches only each window's bytes, so
+            # a multi-hour recording is not downloaded to repair a minute of it.
+            result = asr_repair.apply_repair(segs, plan, redecode_factory(city, url))
         else:
             # Fragments are dropped, never re-decoded: no audio and no model needed.
             result = asr_repair.apply_repair(segs, plan, _no_decode)
@@ -408,17 +406,16 @@ def run_audit(
     episode_uid: str | None = None,
     force: bool = False,
     redecode_factory: RedecodeFactory | None = None,
-    download_audio: AudioDownloader | None = None,
     log: Callable[[str], None] = lambda msg: print(msg, flush=True),
     progress: Callable[[], None] | None = None,
     progress_every: int = 25,
+    time_budget_seconds: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> AuditSummary:
     from citypods.records import load_records
     from citypods.records import source_key as city_source_key
-    from citypods.stages import _download_audio_file
 
     redecode_factory = redecode_factory or default_redecode_factory({})
-    download_audio = download_audio or _download_audio_file
     ledger = load_ledger(state_dir)
     summary = AuditSummary()
     cities_by_source: dict[str, object] = {}
@@ -453,7 +450,11 @@ def run_audit(
     errored = {k for k, e in ledger["entries"].items() if e.get("outcome") == "error"}
     queue.sort(key=lambda item: item[0], reverse=True)
     queue.sort(key=lambda item: f"{item[1]}/{item[2]}" in errored)
+    started = clock()
     for _, sk, episode, rec in queue[:max_episodes]:
+        if time_budget_seconds is not None and clock() - started > time_budget_seconds:
+            summary.out_of_time = True  # the rest are untouched and picked up by the next run
+            break
         city = cities_by_source[sk]
         key = rec["transcript"]["key"]
         summary.scanned += 1
@@ -467,7 +468,6 @@ def run_audit(
                 rec,
                 write=write,
                 redecode_factory=redecode_factory,
-                download_audio=download_audio,
             )
         except Exception as exc:  # noqa: BLE001 - one bad episode must not stop the audit
             outcome = {"outcome": "error", "reason": f"{type(exc).__name__}: {exc}"[:300]}

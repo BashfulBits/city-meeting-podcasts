@@ -2709,6 +2709,7 @@ def test_asr_audit_workflow_is_scheduled_and_writes_only_from_main():
     assert run.index("WRITE=true") < run.index('"$GIT_REF" != "refs/heads/main"')
     assert "args+=(--write)" in run
     assert "python -m citypods.cli compute asr-audit" in run
+    assert "--time-budget-minutes 150" in run  # ends cleanly inside the job timeout
     assert "constraints/asr.txt" in next(
         s["run"] for s in job["steps"] if s.get("name") == "Install"
     )

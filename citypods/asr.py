@@ -411,8 +411,11 @@ def _sentence_cues(segments: list) -> list:
     return cues
 
 
+_WINDOW_CUT_TIMEOUT_S = 600
+
+
 def transcribe_window(
-    audio_path: Path,
+    audio_path: Path | str,
     start: float,
     end: float,
     model_or_name: object,
@@ -435,6 +438,14 @@ def transcribe_window(
 
     if not end > start >= 0:
         raise ValueError(f"invalid window {start}..{end}")
+    source = str(audio_path)
+    remote = "://" in source
+    if remote:
+        # ffmpeg will fetch this itself, so it gets the same gate as every other fetch of a URL
+        # (https only, public addresses), whatever it is expected to hold.
+        from citypods.security import validate_source_url
+
+        validate_source_url(source, resolve=True)
     if isinstance(model_or_name, str):
         from faster_whisper import WhisperModel
 
@@ -451,11 +462,19 @@ def transcribe_window(
     with tempfile.TemporaryDirectory() as tmp:
         clip = Path(tmp) / "window.wav"
         subprocess.run(
-            ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{start:.3f}",
-             "-t", f"{end - start:.3f}", "-i", str(audio_path), "-ac", "1", "-ar", "16000",
-             str(clip)],
+            ["ffmpeg", "-nostdin", "-loglevel", "error", "-y",
+             # A hosted file is read with HTTP range requests, so only the window's bytes are
+             # fetched; the protocol whitelist keeps a bad URL from reaching anything else.
+             *(["-protocol_whitelist", "https,tcp,tls,crypto", "-rw_timeout", "30000000",
+                "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
+               if remote else []),
+             "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", source,
+             "-ac", "1", "-ar", "16000", str(clip)],
             check=True,
             capture_output=True,
+            # rw_timeout bounds each network read; this bounds the whole cut, so a server that
+            # trickles bytes still fails inside the episode's budget and not the job's.
+            timeout=_WINDOW_CUT_TIMEOUT_S,
         )  # fmt: skip
         segments, _ = wm.transcribe(
             str(clip),
