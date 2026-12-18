@@ -135,6 +135,13 @@ _LEGACY_TICKS = (
     (re.compile(r"^(`[^`]+`): add as backup to `[^`]+`$"), rf"\1: {ADD}"),
     (re.compile(r"^(`[^`]+`): remove route$"), rf"\1: {REMOVE}"),
     (re.compile(r"^(`[^`]+`): keep as a paid route$"), rf"\1: {IGNORE}"),
+    (
+        re.compile(
+            r"^([A-Za-z0-9_.:-]{1,128}): set (hard_input_ceiling|output_context_limit) "
+            r"from (null|[1-9][0-9]*) to ([1-9][0-9]*) \(context ([a-f0-9]{64})\)$"
+        ),
+        r"`\1`: set `\2` from \3 to \4 <!-- context \5 -->",
+    ),
 )
 # Choices the issue no longer offers (lane placement, AA matching and re-tests moved out of it).
 _RETIRED_TICKS = re.compile(r"^`[^`]+`: (AA match .*|test again)$")

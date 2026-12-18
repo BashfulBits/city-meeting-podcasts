@@ -215,7 +215,11 @@ def prepare(body, base_commit, proposal_kind=None):
     # Context selections are exact syntax, but editable issue state cannot authorize a cap.
     context_selected = tuple(
         parse_context_choice(choice)
-        for choice in re.findall(r"(?mi)^- \[x\] (.*? \(context [a-f0-9]{64}\))\s*$", body)
+        for choice in re.findall(
+            r"(?mi)^- \[x\] (.*? (?:\(context [a-f0-9]{64}\)"
+            r"|<!-- context [a-f0-9]{64} -->))\s*$",
+            body,
+        )
     )
     snapshot.context_changes = list(context_selected)
     decisions = tuple(
@@ -799,7 +803,11 @@ def main(argv=None):
 
             snapshot.context_changes = [
                 parse_context_choice(choice)
-                for choice in re.findall(r"(?mi)^- \[x\] (.*? \(context [a-f0-9]{64}\))\s*$", body)
+                for choice in re.findall(
+                    r"(?mi)^- \[x\] (.*? (?:\(context [a-f0-9]{64}\)"
+                    r"|<!-- context [a-f0-9]{64} -->))\s*$",
+                    body,
+                )
             ]
             decisions = parse_decisions(body, snapshot)
             retries = [d for d in decisions if d.action == "test_again"]

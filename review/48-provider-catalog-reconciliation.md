@@ -1607,7 +1607,9 @@ credit. No blanket percentage reduction is added. Existing producer/calibration 
 remain intact.
 
 Extend exact issue choices with
-`<route_id>: set <field> from <old-or-null> to <new> (context <evidence-digest>)`. `/apply` rebuilds
+`` `<route_id>`: set `<field>` from <old-or-null> to <new> <!-- context <evidence-digest> --> ``
+(the digest stays in the raw text for exact matching but is hidden when rendered; the earlier visible
+`(context <digest>)` wording is still parsed and migrated). `/apply` rebuilds
 choices from fresh main and authenticated history, requires an exact offered selection and current
 scalar match, and offers both tightening and increases for explicit review. Adds no automatic context
 proposal path. A missing input ceiling may be offered as a new optional scalar; no new YAML key is
