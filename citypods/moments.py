@@ -664,7 +664,7 @@ def candidate_id(candidate: Mapping[str, Any]) -> str:
         "quote": candidate.get("quote"),
         "recipe_hash": candidate.get("recipe_hash"),
     }
-    digest = hashlib.sha1(
+    digest = hashlib.sha256(
         json.dumps(identity, sort_keys=True, separators=(",", ":"), default=str).encode()
     ).hexdigest()[:20]
     return f"r6-{digest}"
