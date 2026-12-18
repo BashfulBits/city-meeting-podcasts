@@ -1,6 +1,6 @@
 # review/73 — Kaggle dual-T4 batched transcription (incremental push)
 
-**Status: L3 — development-ready.** Replaces the retired Beam lane with Kaggle's free weekly GPU
+**Status: L3 — in implementation (PR 1 weekly cycle, PR 2 ingest Worker merged).** Replaces the retired Beam lane with Kaggle's free weekly GPU
 quota (GPU T4 x2). It adds one *dispatch-style* backend (`kaggle`) next to the pull workers (Modal,
 GCP Batch, GitHub CPU). It does **not** change the ASR recipe, the artifact schema, the lease ledger
 or the owned-block record merge. Maintainer decisions are recorded in §10.
@@ -71,7 +71,7 @@ on **4 shared vCPUs**, and sessions that end early: **~2,000–3,000 audio-hours
 | Push | `kaggle kernels push -p DIR [-t SECONDS] [--accelerator NAME]`; metadata: `id`, `title`, `code_file`, `language`, `kernel_type` (`script`/`notebook`), `is_private`, `enable_gpu`, `enable_internet`, `machine_shape`, `dataset_sources`, `kernel_sources` | script kernel, private, internet on |
 | Accelerator | `machine_shape` / `--accelerator`; CLI help names **`NvidiaTeslaT4` = GPU T4 x2**. A retired name (e.g. `NvidiaTeslaP100`) is **silently substituted by the server** | kernel asserts 2 CUDA devices and exits non-zero otherwise |
 | Timeout | `-t` → `session_timeout_seconds` | hard cap on quota burn per run |
-| Quota | `kaggle quota` → GPU/TPU: `time_used`, `time_reserved`, `total_time_allowed`, `minimum_time_allowed`, `quota_refresh_time` | authoritative weekly guard; the allowance is *dynamic* (30 h is a minimum) |
+| Quota | `kaggle quota --format json` → per resource `{resource, used, remaining, total, refreshAt}` with hours to two decimals (the SDK also has `time_reserved`/`minimum_time_allowed`; the CLI does not print them) | authoritative weekly guard; the allowance is *dynamic* (30 h is a minimum). Reserved time is covered by our ledger and `reserve_units` |
 | Status | `KernelWorkerStatus`: QUEUED, RUNNING, COMPLETE, ERROR, CANCEL_REQUESTED, CANCEL_ACKNOWLEDGED, NEW_SCRIPT; `kaggle kernels status owner/slug` | liveness only |
 | Logs | `kaggle kernels logs` | diagnostics when a run dies before it reports |
 
@@ -276,11 +276,15 @@ compute_backends:
 |---|---|---|---|
 | 1 | Weekly budget cycle | `compute/budget.py` (`weekly_cycle_key`), `compute/policy.py` (`cycle`, `rollover_weekday`, `weekly_units`), `compute/external_worker.py` (`_budget_cycle_key`) | boundary cases (Fri 23:59 / Sat 00:00 UTC, year wrap), ledger resets on key change, monthly/campaign unchanged, policy parse defaults |
 | 2 | Ingest Worker | `workers/kaggle-ingest/*`, `.github/workflows/kaggle-ingest-deploy.yml` | vitest: auth, expiry, sha mismatch, size caps, write-once/duplicate, unknown uid, health |
-| 3 | Dispatch/harvest core | `compute/kaggle.py`, `cli.py` subcommands, `site_config.yml` `kaggle` block, `scripts/compute/report_workers.py` | fake `kaggle` CLI + fake storage: plan, claim, manifest, token, verify matrix, promote→adopt→settle order, abandon paths, quota fallback, spool.tar path |
+| 3a | Control-plane primitives | `compute/kaggle.py` (token, run/manifest models, CAS run ledger, `kaggle` CLI wrapper, quota math, kernel-dir writer), `storage/routing.py` (`state/kaggle_runs.json`, `kaggle-runs/` as declared-ephemeral R2 prefixes) | literal token vector shared with the Worker test, ledger CAS/corruption, quota/status parsing, CLI argv, kernel metadata |
+| 3b | Dispatch | `compute/kaggle.py` `plan_run`/`dispatch`, `cli.py` `compute kaggle-dispatch`/`kaggle-quota`, `site_config.yml` `kaggle` block | selection/admission/claim, spendable math, manifest to R2, push + ledger transitions, `--dry-run`, weekly reserve/settle |
+| 3c | Harvest | `compute/kaggle.py` `harvest`, `cli.py` `compute kaggle-harvest`, `scripts/compute/report_workers.py` | verify matrix, promote→adopt→flush→settle order, failure mapping, lease renew/abandon, spool.tar path |
 | 4 | Kernel + canary | `workers/kaggle-asr/*`, `.github/workflows/kaggle-canary.yml` (manual) | unit tests for run.py helpers (queue, spool, retry); canary is the integration test |
 | 5 | Scheduling | `.github/workflows/kaggle-asr.yml` (dispatch ~6 h, harvest ~30 min, one concurrency group, environment `kaggle-production`) | `tests/test_workflows.py` lane/pin checks |
 
-PRs 1 and 2 are independent. PR 3 depends on both. PR 4 and 5 depend on 3.
+PRs 1 and 2 are independent. PR 3a–3c depend on both (3b on 3a, 3c on 3b). PR 4 and 5 depend on 3c.
+
+PR 3 was split into 3a–3c at implementation time to keep each review small; scope is unchanged.
 New pinned dependency: `kaggle==2.2.5` installed in the workflow job only (pip-pinned, Renovate
 tracked, like `beam-client` was); not added to worker image closures.
 

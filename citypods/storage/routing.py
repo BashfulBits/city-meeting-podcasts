@@ -61,6 +61,8 @@ COORDINATION_PREFIXES: tuple[str, ...] = (
     "work-suppression/",
     "provider-leases/",
     "maintenance-leases/",
+    "state/kaggle_runs.json",
+    "kaggle-runs/",
 )
 
 # INVARIANT — R2 holds ONLY ephemeral, derivable objects. Two forces make a canonical record on R2
@@ -100,6 +102,12 @@ _EPHEMERAL_R2_PREFIXES: dict[str, str] = {
     # is re-created on the next claim. Carries no durable state.
     "provider-leases/": "transient concurrency slots; re-created on next claim",
     "maintenance-leases/": "short-lived workflow mutexes; expiry recovers crashed holders",
+    # Kaggle run ledger (review/73): which items a pushed kernel holds. Derived: a lost ledger lets
+    # the item leases expire and the reaper requeue them; finished transcripts are already adopted.
+    "state/kaggle_runs.json": "Kaggle run ledger; leases expire and requeue if it is lost",
+    # Staging for the kaggle-ingest Worker: transient uploads awaiting validated promotion to their
+    # final B2 keys. A 7-day lifecycle rule expires them; an unpromoted item is simply re-run.
+    "kaggle-runs/": "ingest staging; promoted to B2 after validation, re-run if lost",
     # Terminal-lease suppression snapshot (R2B-02): advisory only — an entry just lets a scan skip a
     # probe the lease itself would refuse. A lost bucket costs one refused probe per item it held,
     # which re-suppresses on that refusal. Never claim authority, so nothing is lost.
