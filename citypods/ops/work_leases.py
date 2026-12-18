@@ -96,7 +96,9 @@ def index_bucket_for(source_key: str, uid: str, bucket_count: int = INDEX_BUCKET
     shift if ``source_key``/``uid`` happen to share a prefix)."""
     if bucket_count <= 0:
         return 0
-    digest = hashlib.sha1(lease_key(source_key, uid).encode()).hexdigest()
+    # Bucket assignment only, not security: usedforsecurity=False says so (and CodeQL's
+    # py/weak-sensitive-data-hashing then does not treat the episode id as a secret).
+    digest = hashlib.sha1(lease_key(source_key, uid).encode(), usedforsecurity=False).hexdigest()
     return int(digest, 16) % bucket_count
 
 
@@ -1186,7 +1188,7 @@ def scan_offset(owner: str, n: int) -> int:
     primitives itself instead of calling the loop wrapper."""
     if n <= 0:
         return 0
-    return int(hashlib.sha1(owner.encode()).hexdigest(), 16) % n
+    return int(hashlib.sha1(owner.encode(), usedforsecurity=False).hexdigest(), 16) % n
 
 
 def ordered_candidates(
