@@ -1,0 +1,340 @@
+# review/73 — Kaggle dual-T4 batched transcription (incremental push)
+
+**Status: L3 — development-ready.** Replaces the retired Beam lane with Kaggle's free weekly GPU
+quota (GPU T4 x2). It adds one *dispatch-style* backend (`kaggle`) next to the pull workers (Modal,
+GCP Batch, GitHub CPU). It does **not** change the ASR recipe, the artifact schema, the lease ledger
+or the owned-block record merge. Maintainer decisions are recorded in §10.
+
+Related: review/18 (leases, owned-block merge), review/67 §5.10–5.13 (production decode recipe and
+loop audit), H14 (`citypods/compute/`), review/22 (dependency policy). review/72 is a separate
+TPU design and is independent of this one.
+
+---
+
+## 0. Bottom line
+
+1. **Kaggle cannot be a pull worker** (no inbound ports, quota metered per session, and we keep R2
+   CAS credentials off it). GitHub Actions stays the control plane; Kaggle is a **stateless batch
+   executor**: GitHub claims leases and pushes a kernel, the kernel transcribes and **sends every
+   result to a Cloudflare Worker the moment it finishes**, GitHub harvests from the bucket and never
+   depends on the kernel's output files.
+2. **Harvest reuses the existing adoption path.** The harvester validates a staged transcript,
+   promotes it to its final content-addressed key, and lets `_run_transcribe_item`'s adoption branch
+   queue the owned record. `records → budget → lease` ordering is unchanged. No new commit path.
+3. **Same recipe, no version bump.** The kernel runs `citypods.asr.transcribe(batch_size=8)` from the
+   dispatching commit SHA with the pinned `constraints/asr.txt` closure and the pinned model
+   revision. `ASR_PIPELINE_VERSION` is untouched, nothing is re-queued (AGENTS.md pipeline-bump rule).
+4. **Kaggle's CLI exposes the real quota** (`kaggle quota`: used / reserved / total allowed this
+   week), a session `--timeout`, and an accelerator name for T4 x2 (`NvidiaTeslaT4`). Quota is
+   therefore read, not guessed (§2.2).
+5. **Cost: $0.** Public repo (free Actions minutes), Worker free plan, R2 staging well inside the free
+   tier, B2 transactions free.
+
+---
+
+## 1. What exists and what is missing
+
+| Need | Existing piece |
+|---|---|
+| Ordered backlog, long-first | `work.json`, `backlog_priority`, `prefer_min_duration_hours` |
+| Exclusive ownership | `ops/work_leases.py` `claim` / `renew` / `release` / `abandon` / reaper |
+| Durable completion | content-addressed VTT + words sidecar, `push_records_merged(owned_uids=…)` |
+| Idempotent re-run | adoption in `ExternalTranscribeWorker._run_transcribe_item` |
+| Budget ledger (CAS) | `compute/budget.py` `reserve_if_available` / `settle_reservation` |
+| Decode recipe | `asr.transcribe(batch_size=8)`, `_BATCHED_VAD_PARAMETERS` |
+| Post-hoc safety net | `asr_audit.yml` loop repair (review/67 §5.13) |
+
+Missing: a **weekly budget cycle**, the **ingest Worker**, a manifest/receipt format, the
+dispatch/harvest module, a Kaggle kernel script, and workflows.
+
+## 2. Capacity and Kaggle facts
+
+### 2.1 Throughput
+
+| Measurement | Value | Source |
+|---|---|---|
+| L4, batch 8, 2 h meeting | **92× real time** | review/67 §5.11 |
+| T4 vs L4, **sequential**, one GPU | 1.63× slower (22.7 audio-h/GPU-h) | review/67 §3.4 |
+| Estimate: batched, **one** T4 | ~55–60× | 92 ÷ 1.63 |
+| Estimate: batched, **both** T4s | ~110× aggregate | 2 × above |
+
+The 22.7 figure is single-T4 sequential; the dual-T4 batched figure is the 110× line. Ceiling for 30
+quota-hours: ~3,300 audio-hours. Planning number after boot (~10 min/session), per-item download, VAD
+on **4 shared vCPUs**, and sessions that end early: **~2,000–3,000 audio-hours/week**. The canary
+(§8) replaces every number in this section.
+
+### 2.2 Kaggle CLI facts (read from `kaggle` 2.2.5 / `kagglesdk` 0.1.40 source, 2026-12-18)
+
+| Fact | Detail | Design use |
+|---|---|---|
+| Auth | `KAGGLE_API_TOKEN` env (new token); legacy `KAGGLE_USERNAME`/`KAGGLE_KEY` also read | one environment-protected Actions secret |
+| Push | `kaggle kernels push -p DIR [-t SECONDS] [--accelerator NAME]`; metadata: `id`, `title`, `code_file`, `language`, `kernel_type` (`script`/`notebook`), `is_private`, `enable_gpu`, `enable_internet`, `machine_shape`, `dataset_sources`, `kernel_sources` | script kernel, private, internet on |
+| Accelerator | `machine_shape` / `--accelerator`; CLI help names **`NvidiaTeslaT4` = GPU T4 x2**. A retired name (e.g. `NvidiaTeslaP100`) is **silently substituted by the server** | kernel asserts 2 CUDA devices and exits non-zero otherwise |
+| Timeout | `-t` → `session_timeout_seconds` | hard cap on quota burn per run |
+| Quota | `kaggle quota` → GPU/TPU: `time_used`, `time_reserved`, `total_time_allowed`, `minimum_time_allowed`, `quota_refresh_time` | authoritative weekly guard; the allowance is *dynamic* (30 h is a minimum) |
+| Status | `KernelWorkerStatus`: QUEUED, RUNNING, COMPLETE, ERROR, CANCEL_REQUESTED, CANCEL_ACKNOWLEDGED, NEW_SCRIPT; `kaggle kernels status owner/slug` | liveness only |
+| Logs | `kaggle kernels logs` | diagnostics when a run dies before it reports |
+
+Still unverified until the canary: whether T4 x2 is metered 1× or 2× against quota (compare
+`time_used` before/after), the GPU session cap, and queue-wait distribution.
+
+## 3. Architecture
+
+```
+GitHub Actions (control plane)                                     Kaggle kernel (executor, no secrets)
+┌─────────────────────────────────────────┐                       ┌──────────────────────────────────┐
+│ kaggle-asr.yml                          │                       │ run.py (manifest embedded)       │
+│ 1 harvest previous runs                 │   kaggle kernels      │ boot: pip -c constraints,        │
+│ 2 quota guard (API ∧ ledger)            │ ──── push ──────────▶ │       clone @SHA, model @rev     │
+│ 3 select + claim leases kaggle:<run>    │                       │ 2 workers (1 per GPU), 1 queue   │
+│ 4 write manifest to R2, mint run token  │                       │ per item: GET audio (public)     │
+│ 5 push kernel                           │                       │   transcribe(batch_size=8)       │
+└─────────────────────────────────────────┘                       │   PUT words → vtt → receipt      │
+      ▲  harvest cron (~30 min)                                   └───────────────┬──────────────────┘
+      │  verify → promote → adopt → settle                            Bearer run token │ PUT (sha256)
+      │                                                                              ▼
+      └──── R2 staging  kaggle-runs/<run>/…  ◀──────── kaggle-ingest Worker (R2 binding, write-once)
+                │ promote after validation
+                ▼
+        B2  transcripts/<src>/<uid>-asr-<recipe>.vtt|.words.json   (final keys)
+```
+
+### 3.1 Why a Worker instead of presigned URLs
+
+| | Presigned PUT to B2/R2 | `kaggle-ingest` Worker → R2 staging (chosen) |
+|---|---|---|
+| Secrets on Kaggle | per-key URLs, expiry ≤7 d | one run-scoped token, expiry ≤ run window |
+| Size / content checks | none (PUT cannot cap size) | size cap and **SHA-256 verified at ingest** |
+| Overwrite of a good object | possible within expiry | **write-once**: same sha ⇒ 200 (idempotent), different sha ⇒ 409 |
+| Destination chosen by | the URL | the Worker, from the manifest in R2 — the kernel cannot name a key |
+| Storage creds | none | none on the Worker (R2 *binding*); B2 creds stay on GitHub |
+| Observability | none | per-request logs, per-run counters |
+| Extra hop | none | one copy at harvest (R2 → B2), free egress |
+| Bottleneck risk | none | Worker free plan 100k req/day vs ≈3 PUTs per item, ≤~1,000 items/day: 3% of the limit |
+
+Worker→B2 directly would put B2 credentials on the Worker; staging in R2 avoids that and gives the
+validate-before-final step that closes the overwrite risk. Staging objects expire by R2 lifecycle
+rule (7 days) and are deleted after a successful promote.
+
+### 3.2 No-data-loss ladder
+
+1. Per-item PUT with 6 retries over ~30 min (exponential backoff + jitter); the PUT carries the
+   SHA-256, so a retried or duplicated request is idempotent.
+2. Finished items wait in a local spool (`/tmp/spool`); a sender thread drains it, so a slow Worker
+   never blocks the GPUs.
+3. At exit the kernel retries everything still unsent once more. Any remainder is packed into **one**
+   `/kaggle/working/spool.tar` (one file: the ~500-file cap is irrelevant) and the run's `summary`
+   receipt lists the uids inside.
+4. The harvester, on seeing a terminal kernel whose summary reports unsent items, runs
+   `kaggle kernels output` and ingests the tar through the same verification path. This is the only
+   place `kernels output` is used.
+5. Anything still missing is `abandon()`ed (requeued, no failure count: deferred ≠ failed).
+
+## 4. Components
+
+### 4.1 Weekly budget cycle — `citypods/compute/budget.py`, `policy.py`
+
+* `weekly_cycle_key(now, *, rollover_weekday=5, rollover_hour_utc=0) -> str` — the UTC date of the
+  most recent rollover (`YYYY-MM-DD`, Saturday 00:00 UTC by default; weekday 0=Mon).
+* `BackendBudgetPolicy` gains `cycle: str = "monthly"` (`"monthly"` | `"weekly"`) and
+  `rollover_weekday: int = 5`. `weekly` reads the cap from `weekly_units` (alias of the existing
+  generic cap field) so no dollar wording leaks into a quota-hours budget.
+* `ExternalTranscribeWorker._budget_cycle_key` dispatches on `policy.budget.cycle`.
+* Units are **quota seconds** (`unit_label: quota_second`); a reservation is the planned session
+  length, settled to the observed wall time.
+* Existing monthly and `campaign` behaviour is byte-for-byte unchanged (regression tests below).
+
+### 4.2 Ingest Worker — `workers/kaggle-ingest/`
+
+* `PUT /v1/runs/{run_id}/{uid}/{kind}` with `kind ∈ {words, vtt, receipt}`; headers
+  `Authorization: Bearer <token>`, `X-Content-SHA256`, `Content-Length`.
+* Token = `base64url(run_id | expires_at | HMAC-SHA256(INGEST_SECRET, run_id|expires_at))`, checked in
+  constant time; the Worker also requires `kaggle-runs/{run_id}/manifest.json` to exist in the
+  bucket binding and `uid` to be in it. `kind` + manifest determine the staging key
+  `kaggle-runs/{run_id}/{uid}.{kind}`; the request path never contains a key.
+* Streams the body to R2 through a `DigestStream`; rejects mismatched sha (`422`), oversize
+  (`413`; words ≤ 64 MiB, vtt ≤ 16 MiB, receipt ≤ 64 KiB), unknown run/uid (`404`), expired or bad
+  token (`401`), existing object with a different sha (`409`). Same sha ⇒ `200 {"duplicate": true}`.
+* `GET /v1/health` (no auth) returns `{ok:true}` for the kernel's boot check.
+* Config: R2 binding `STAGING`, secret `INGEST_SECRET`. Deployed by
+  `kaggle-ingest-deploy.yml`, mirroring `granicus-worker-deploy.yml` (tests first).
+
+### 4.3 Dispatch and harvest — `citypods/compute/kaggle.py`
+
+```python
+@dataclass(frozen=True) class KaggleRunItem: source_key, uid, audio_url, duration_s, recipe, key_vtt, key_words
+@dataclass class KaggleRun: run_id, sha, created_at, deadline_at, wall_budget_s, items, status, owner, version_ref
+def plan_run(worker, policy, *, now, quota) -> KaggleRun | None
+def dispatch(...)   # claim → manifest to R2 → token → write kernel dir → `kaggle kernels push`
+def harvest(...)    # per run: status, receipts, verify, promote, adopt, renew/abandon, settle quota
+def quota_snapshot(runner) -> QuotaSnapshot   # parses `kaggle quota` JSON
+```
+
+* **Run ledger:** `state/kaggle_runs.json`, R2 CAS (the file name matches a coordination prefix).
+* **Spendable seconds** = `min(ledger spendable, quota.total_allowed − used − reserved − reserve)`.
+  If `kaggle quota` fails, fall back to the ledger alone and say so in the log.
+* **Selection:** reuses `_base_candidates` / `_without_suppressed` / `_admit_claim` policy ordering
+  (long-first via `prefer_min_duration_hours`). Item count capped at `max_items_per_run`; planned
+  audio = `wall_budget × learned_ratio` using `observe_runtime_estimate`.
+* **Claim:** `work_leases.claim(owner=f"kaggle:{run_id}", ttl=lease_ttl_seconds)`; the harvester
+  **renews** every pass while the kernel is QUEUED/RUNNING.
+* **Verify (never trust Kaggle's bytes):** receipt schema and `run_id`/`uid` match; `model_rev`,
+  `citypods_sha` and `faster_whisper`/`ctranslate2` versions equal the manifest's; staged sizes equal
+  receipt; the words sidecar parses and passes `has_valid_timed_words`; transcript text is untrusted.
+* **Promote:** `storage.put_file(final_key, …)` for words then vtt (B2 transactions free), then the
+  adoption branch of `_run_transcribe_item` (`allow_adopt=True`) with
+  `_claim_owner_by_uid[(src, uid)] = "kaggle:<run_id>"`, `_flush_pending_transcripts()`,
+  `_settle_claims_done()`.
+* **Failures:** `decode-error` → `_quarantine_media_decode`; `oom`/`timeout` → `abandon()` +
+  `_record_timeout_backoff`; `invalid-words` → `_record_invalid_words_backoff`; no receipt at a
+  terminal run → `abandon()` with no backoff.
+* **Quota settle:** observed wall seconds (summary receipt `wall_s`, else status timestamps) via
+  `settle_reservation`; the next dispatch re-reads `kaggle quota`.
+* **CLI:** `citypods compute kaggle-dispatch [--dry-run]`, `kaggle-harvest`, `kaggle-quota`.
+
+### 4.4 Kernel — `workers/kaggle-asr/`
+
+`run.py` (single script, **no `citypods` import before the clone**), `kernel-metadata.json.tmpl`,
+`README.md`.
+
+* **Boot:** check Worker `/v1/health`; assert `nvidia-smi` lists 2 GPUs; shallow-clone the public repo
+  at `manifest.sha`; `pip install -c constraints/asr.txt '.[storage,asr-transcribe]'`; verify
+  `sha256(constraints/asr.txt)`; fetch the model at `HF_PREFERRED@HF_PREFERRED_REVISION`; set
+  `LD_LIBRARY_PATH` to the pip-installed cuBLAS/cuDNN (same recipe as `gcp_batch.py`).
+* **Workers:** one subprocess per GPU (`CUDA_VISIBLE_DEVICES`), one shared queue (dynamic balance), a
+  prefetch thread downloading the next file, a sender thread draining the spool.
+* **Per item:** audio URL must start with the manifest's `audio_base`; `transcribe(batch_size=8)`;
+  `has_valid_timed_words`; PUT **words → vtt → receipt** (receipt last, so a receipt implies both).
+  Failed items PUT a `status: failed` receipt with a coarse reason.
+* **Deadlines:** stop *starting* items at `stop_new_items_at`; per-item timeout from duration; exit 0
+  after draining. Kaggle `-t` is set to `wall_budget + 20 min` as the hard backstop.
+* **Receipt:** `{run_id, uid, status, reason?, audio_s, wall_s, gpu, sha256_words, sha256_vtt,
+  bytes_words, bytes_vtt, versions{faster_whisper, ctranslate2, citypods_sha}, model_rev,
+  compute_type}`.
+
+### 4.5 Compute type — `int8` vs `int8_float16` on T4
+
+* `compute_type` is part of `asr_spec_hash`, fed from `city.asr_compute_type` (production: `int8`).
+  The CPU lane and the GPU lanes already realize that one label with different arithmetic and share
+  one hash by design (review/67 §5.11). A per-backend *runtime* compute type is therefore consistent
+  with precedent **iff it is measured equivalent**; it does not touch the hash and needs no backfill.
+* Mechanism: `tasks.transcript-asr.runtime_compute_type` (kernel manifest field). Default **unset =
+  `city.asr_compute_type`**, i.e. `int8`, so the first canary matches Modal/GCP.
+* Equivalence argument and its limit: weights are int8 in both modes; they differ in how
+  non-GEMM layers and activations are computed (float16 vs the default path). CTranslate2's own
+  benchmark and the faster-whisper compute-type table show `int8_float16` ≈ float16/float32 quality,
+  but the evidence is for MT on other GPUs, so it is a hypothesis for *this* model on a T4.
+* **Gate (canary §8.3):** decode the review/67 §5.10 gold set (109 windows) with `int8` and
+  `int8_float16` on the same T4, plus 10 full meetings for segment/word-count agreement and loop
+  incidence. Adopt `int8_float16` when the paired-bootstrap 95% CI of ΔWER has upper bound ≤ +0.3 pp,
+  no window regresses by >10 pp, speed gain ≥ 10%, and VRAM allows `batch_size=8`. Otherwise stay on
+  `int8`. Either way the result goes in this doc.
+
+## 5. Safety and invariants
+
+* **Untrusted executor.** Receipts and artifacts are validated before any record changes; transcript
+  text stays untrusted (SECURITY.md). A leaked token allows only write-once PUTs into one run's
+  manifest uids until it expires.
+* **Append-only / content-addressed.** Final keys derive from the control plane's recipe hash; the
+  kernel never names a key. Promotion is idempotent.
+* **Owned-block merge only.** No new record-writing path.
+* **Reaper over trust.** A dead run's leases expire or are abandoned; nothing lives only on Kaggle.
+* **SSRF:** the kernel fetches only URLs under the manifest's `audio_base` (our own bucket).
+* **Account/ToS:** one account, the owner's, within quota; no pooling.
+* **Not on this path:** diarization (stays on GitHub).
+
+## 6. Config
+
+```yaml
+compute_backends:
+  kaggle:
+    hardware: {gpu_type: T4x2}
+    budget:
+      cycle: weekly
+      rollover_weekday: 5            # Saturday, UTC
+      weekly_units: 108000           # 30 h in quota seconds; `kaggle quota` is authoritative
+      reserve_units: 7200            # 2 h
+      unit_label: quota_second
+      estimated_dollars_per_runtime_second: 1.0   # 1 unit per wall second
+    dispatch:
+      max_inflight: 1                # one kernel at a time
+      max_wall_hours_per_run: 6
+      max_items_per_run: 400
+      lease_ttl_seconds: 10800
+    ingest: {url: "https://citypods-kaggle-ingest.<account>.workers.dev", token_ttl_hours: 24}
+    tasks:
+      transcript-asr:
+        prefer_min_duration_hours: 4
+        batch_size: 8
+        estimated_runtime_seconds_per_audio_second: 0.017   # ~60x aggregate seed
+        min_runtime_seconds: 180
+```
+
+## 7. Implementation plan (PR sequence; each PR updates `review/11` + `changelog.d/`)
+
+| PR | Scope | Files | Tests |
+|---|---|---|---|
+| 1 | Weekly budget cycle | `compute/budget.py` (`weekly_cycle_key`), `compute/policy.py` (`cycle`, `rollover_weekday`, `weekly_units`), `compute/external_worker.py` (`_budget_cycle_key`) | boundary cases (Fri 23:59 / Sat 00:00 UTC, year wrap), ledger resets on key change, monthly/campaign unchanged, policy parse defaults |
+| 2 | Ingest Worker | `workers/kaggle-ingest/*`, `.github/workflows/kaggle-ingest-deploy.yml` | vitest: auth, expiry, sha mismatch, size caps, write-once/duplicate, unknown uid, health |
+| 3 | Dispatch/harvest core | `compute/kaggle.py`, `cli.py` subcommands, `site_config.yml` `kaggle` block, `scripts/compute/report_workers.py` | fake `kaggle` CLI + fake storage: plan, claim, manifest, token, verify matrix, promote→adopt→settle order, abandon paths, quota fallback, spool.tar path |
+| 4 | Kernel + canary | `workers/kaggle-asr/*`, `.github/workflows/kaggle-canary.yml` (manual) | unit tests for run.py helpers (queue, spool, retry); canary is the integration test |
+| 5 | Scheduling | `.github/workflows/kaggle-asr.yml` (dispatch ~6 h, harvest ~30 min, one concurrency group, environment `kaggle-production`) | `tests/test_workflows.py` lane/pin checks |
+
+PRs 1 and 2 are independent. PR 3 depends on both. PR 4 and 5 depend on 3.
+New pinned dependency: `kaggle==2.2.5` installed in the workflow job only (pip-pinned, Renovate
+tracked, like `beam-client` was); not added to worker image closures.
+
+## 8. Canary design (manual workflow `kaggle-canary.yml`, ~1.5 quota-hours)
+
+1. **Preflight (no GPU):** `kaggle quota` parses; metadata validates; `kernels push --no-run`
+   confirms the push path and slug; Worker `/v1/health`; token round trip.
+2. **Probe kernel (≤10 min GPU):** prints `nvidia-smi`, CUDA/cuDNN versions, loads the pinned
+   `ctranslate2` on both devices, PUTs a 1 KB receipt. Records `kaggle quota` `time_used` before and
+   after to settle **1× vs 2× metering**, and queue wait.
+3. **A/B decode (~1 h):** 10 mixed items (short, 4 h+, one deliberately bad URL, one Spanish) with
+   `int8` then `int8_float16`; plus the §5.10 gold windows if available on the dispatching machine.
+   Compare to a Modal-L4 decode of 3 items.
+4. **Report** into this doc and the daily worker report: audio-h per quota-hour, GPU/CPU
+   utilization, boot overhead, per-item PUT latency, receipt verification rate, ΔWER.
+
+**Go / no-go.** Go when: 2 GPUs asserted; all PUTs verified; adoption + lease settle work;
+throughput ≥ 1,500 audio-h per 30 quota-hours extrapolated; <2% receipts fail verification. Otherwise
+fix or stop (stop-loss: <0.5× plan after two canaries).
+
+## 9. Acceptance criteria
+
+* A manual dispatch of N items produces N adopted transcripts, N settled `done` leases, and a
+  settled quota entry, with `ASR_PIPELINE_VERSION` unchanged and no re-queue.
+* Killing the kernel mid-run loses ≤1 item; the next harvest adopts every finished one and requeues
+  the rest without failure counts.
+* A forged/oversized/mismatched PUT never reaches B2 or a record.
+* With `kaggle quota` unavailable the dispatcher degrades to the ledger and says so.
+* `ruff check .`, `ruff format --check .`, `pytest -q`, Worker `npm test` all pass; no dependency
+  added to worker images.
+
+## 10. Decisions (maintainer, 2026-12-18)
+
+| # | Decision |
+|---|---|
+| 1 | Beam is retired (separate PR). This design neither touches nor depends on Beam code. |
+| 2 | Add the weekly cycle to the budget ledger (§4.1). The Kaggle API is a second, authoritative cap. |
+| 3 | Code delivery: shallow `git clone` of the public repo at the dispatch SHA — no cost, one source of truth, fastest to iterate. A private Kaggle Dataset for the model/wheels is a boot-time optimization to revisit if boot >10 min. |
+| 4 | Incremental push through a Cloudflare Worker into R2 staging, then validated promotion (§3.1). Chosen for no data loss and no new bottleneck. |
+| 5 | Batched decode (`batch_size=8`) is the assumed path. |
+| 6 | `int8_float16` is a measured candidate (§4.5), not an assumption. |
+
+## 11. Risks
+
+* **CUDA/cuDNN mismatch** with the pinned CTranslate2 on Kaggle's image — most likely day-one failure;
+  covered by pip-installed NVIDIA libs and the probe kernel.
+* **4-vCPU ceiling** — if binding, `cpu_threads: 1` per worker and prefetch decode; else run one GPU.
+* **Silent accelerator substitution** — the 2-GPU assertion is mandatory.
+* **Account flag risk** from API automation — modest cadence, verified account, Kaggle never
+  load-bearing (CPU/Modal lanes continue).
+* **Worker outage** — spool + tar fallback (§3.2).
+
+## 12. Lifecycle note
+
+L3. Cut the GitHub issues for PRs 1–5, then as each lands: update `review/11` (H14e), add
+`changelog.d/` fragments, update `ARCHITECTURE.md` (Ops/compute rows), stamp this doc
+"Implemented in PR #N" when PR 5 merges.
