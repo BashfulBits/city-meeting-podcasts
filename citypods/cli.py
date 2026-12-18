@@ -423,6 +423,21 @@ def main(argv: list[str] | None = None) -> int:
         help="maximum lease probes, including denials (default: 256; env/policy override; 0: none)",
     )
 
+    kd = cp_sub.add_parser(
+        "kaggle-dispatch",
+        help="claim items and push one Kaggle T4 x2 kernel run (review/73)",
+    )
+    kd.add_argument("--site-config", default="config/site_config.yml")
+    kd.add_argument("--config-dir", default="config")
+    kd.add_argument("--output-dir", default="docs")
+    kd.add_argument("--base-url", help="base URL (for resolving cloud storage)")
+    kd.add_argument("--kernel-id", help="<owner>/<slug> (default: $KAGGLE_KERNEL_ID)")
+    kd.add_argument("--script", default="workers/kaggle-asr/run.py")
+    kd.add_argument(
+        "--dry-run", action="store_true", help="plan the run; claim, reserve and push nothing"
+    )
+    cp_sub.add_parser("kaggle-quota", help="print this week's Kaggle GPU quota (review/73)")
+
     tq = sub.add_parser(
         "transcript-quality",
         help="H15 transcript quality workflow: sample, evaluate, package review, ingest review",
@@ -510,6 +525,10 @@ def main(argv: list[str] | None = None) -> int:
             return _compute_requeue_failed_work_leases(args)
         if args.compute_command == "run-internal-worker":
             return _compute_run_internal_worker(args)
+        if args.compute_command == "kaggle-dispatch":
+            return _compute_kaggle_dispatch(args)
+        if args.compute_command == "kaggle-quota":
+            return _compute_kaggle_quota()
     if args.command == "transcript-quality":
         return _transcript_quality(args)
     if args.command == "judge-audit":
@@ -1174,6 +1193,32 @@ def _compute_requeue_failed_work_leases(args) -> int:
     summary.update({"work_class": args.work_class, "dry_run": not args.write})
     print(json.dumps(summary, indent=2))
     return 0
+
+
+def _compute_kaggle_dispatch(args) -> int:
+    from citypods.compute.kaggle_dispatch import run_kaggle_dispatch
+
+    summary = run_kaggle_dispatch(
+        site_config_path=args.site_config,
+        config_dir=args.config_dir,
+        output_dir=args.output_dir,
+        base_url=args.base_url,
+        kernel_id=args.kernel_id,
+        script_path=args.script,
+        dry_run=args.dry_run,
+    )
+    print(json.dumps(summary, indent=2))
+    return 1 if summary.get("status") == "push-failed" else 0
+
+
+def _compute_kaggle_quota() -> int:
+    from dataclasses import asdict
+
+    from citypods.compute.kaggle import KaggleCli
+
+    quota = KaggleCli().quota()
+    print(json.dumps(asdict(quota) if quota else {"quota": None}, indent=2))
+    return 0 if quota else 1
 
 
 def _compute_run_internal_worker(args) -> int:

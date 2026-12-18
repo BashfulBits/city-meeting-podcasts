@@ -203,7 +203,7 @@ def quota_snapshot(runner) -> QuotaSnapshot   # parses `kaggle quota` JSON
   `LD_LIBRARY_PATH` to the pip-installed cuBLAS/cuDNN (same recipe as `gcp_batch.py`).
 * **Workers:** one subprocess per GPU (`CUDA_VISIBLE_DEVICES`), one shared queue (dynamic balance), a
   prefetch thread downloading the next file, a sender thread draining the spool.
-* **Per item:** audio URL must start with the manifest's `audio_base`; `transcribe(batch_size=8)`;
+* **Per item:** audio URL must be under one of the manifest's `audio_origins`; `transcribe(batch_size=8)`;
   `has_valid_timed_words`; PUT **words → vtt → receipt** (receipt last, so a receipt implies both).
   Failed items PUT a `status: failed` receipt with a coarse reason.
 * **Deadlines:** stop *starting* items at `stop_new_items_at`; per-item timeout from duration; exit 0
@@ -239,7 +239,7 @@ def quota_snapshot(runner) -> QuotaSnapshot   # parses `kaggle quota` JSON
   kernel never names a key. Promotion is idempotent.
 * **Owned-block merge only.** No new record-writing path.
 * **Reaper over trust.** A dead run's leases expire or are abandoned; nothing lives only on Kaggle.
-* **SSRF:** the kernel fetches only URLs under the manifest's `audio_base` (our own bucket).
+* **SSRF:** the kernel fetches only URLs under the manifest's `audio_origins` (our own bucket).
 * **Account/ToS:** one account, the owner's, within quota; no pooling.
 * **Not on this path:** diarization (stays on GitHub).
 

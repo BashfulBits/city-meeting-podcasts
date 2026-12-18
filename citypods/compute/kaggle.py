@@ -40,6 +40,9 @@ ACCELERATOR = "NvidiaTeslaT4"
 RUN_UID = "_run"
 KIND_EXTENSIONS = {"words": "words.json", "vtt": "vtt", "receipt": "receipt.json"}
 
+# The ingest Worker accepts only uids of this shape (and only ones in the manifest).
+INGEST_UID = re.compile(r"^[A-Za-z0-9._:@=+-]{1,200}$")
+
 RUN_STATUSES = ("planned", "pushed", "running", "complete", "error", "harvested")
 ACTIVE_STATUSES = frozenset({"planned", "pushed", "running"})
 
@@ -84,6 +87,11 @@ class KaggleRunItem:
     recipe: str
     key_vtt: str
     key_words: str
+    # The city's decode settings. They are inputs to ``recipe``, so the kernel must decode with
+    # exactly these (None/"" keep the library default, as the pull workers pass them).
+    language: str = ""
+    compute_type: str = "int8"
+    beam_size: int = 5
 
 
 @dataclass
@@ -99,6 +107,8 @@ class KaggleRun:
     status: str = "planned"
     kernel_ref: str = ""
     quota_seconds_used: float | None = None
+    # uid -> how the harvester settled it (adopted | failed:<reason> | abandoned | rejected:<why>).
+    outcomes: dict[str, str] = field(default_factory=dict)
     items: list[KaggleRunItem] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -124,7 +134,7 @@ def build_manifest(
     model_repo: str,
     model_revision: str,
     constraints_sha256: str,
-    audio_base: str,
+    audio_origins: Sequence[str],
     asr: dict[str, Any],
 ) -> dict[str, Any]:
     """The run manifest. The copy written to R2 (for the Worker) carries no secret; the kernel's
@@ -137,7 +147,9 @@ def build_manifest(
         "stop_new_items_at": run.stop_new_items_at,
         "model": {"repo": model_repo, "revision": model_revision},
         "constraints_sha256": constraints_sha256,
-        "audio_base": audio_base,
+        # The kernel fetches only URLs under these origins (our own hosted-audio bucket).
+        "audio_origins": sorted(set(audio_origins)),
+        "wall_budget_s": run.wall_budget_s,
         "asr": dict(asr),
         "items": [
             {
@@ -146,6 +158,9 @@ def build_manifest(
                 "audio_url": item.audio_url,
                 "duration_s": item.duration_s,
                 "recipe": item.recipe,
+                "language": item.language,
+                "compute_type": item.compute_type,
+                "beam_size": item.beam_size,
             }
             for item in run.items
         ],
