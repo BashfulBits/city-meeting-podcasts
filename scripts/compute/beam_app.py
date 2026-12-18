@@ -1,5 +1,8 @@
 """Beam deployment wrapper for the Citypods H14c pull worker.
 
+Beam Cloud is decommissioned (2026-12-18; the free tier was discontinued). This wrapper is kept
+for reference only: its deployed schedule was stopped and `beam-deploy.yml` was removed.
+
 Runtime storage credentials are Beam secrets named after their environment variables (for example
 ``B2_ENDPOINT`` and ``R2_ACCESS_KEY_ID``). GitHub deployment only needs ``BEAM_TOKEN`` to publish
 code/config; the worker reads B2/R2/HF secrets inside Beam.

@@ -1,5 +1,8 @@
 """One-off Beam Function wrapper for H14d characterization runs.
 
+Beam Cloud is decommissioned (2026-12-18; the free tier was discontinued); retained for reference
+only and not deployed or scheduled.
+
 This stays separate from the production scheduled function so we can launch explicit
 characterization calls without changing the deployed cron path.
 """

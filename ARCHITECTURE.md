@@ -163,7 +163,8 @@ attempt, by any worker, not merely recorded — while unrelated episodes continu
 Packaging follows the lane boundary: scheduled fresh ASR installs `asr-transcribe` (faster-whisper
 only), a future align-only job installs `asr-align` (stable-ts), and diagnostics install `asr-bench`;
 the legacy aggregate `asr` extra remains available for contributors needing all three surfaces.
-All Python installs — CI, the runner image, and the external Modal/Beam worker images — resolve against
+All Python installs — CI, the runner image, and the external Modal worker image (Beam Cloud was
+ decommissioned 2026-12-18) — resolve against
 compiled **version-pinned** `constraints/*.txt` (one source of truth; [`review/22`](review/22-dependency-and-reproducibility-policy.md)),
 so a fresh install cannot silently drift; third-party GitHub Actions are commit-SHA-pinned and the
 Hugging Face Whisper model revisions are pinned (canonical in `citypods.asr`, baked into the worker
@@ -175,12 +176,10 @@ from `.python-version` (fleet) or `.github/python/asr/.python-version` (ASR, hel
 torch pin); `python-compat.yml` dry-run installs each (version file, lock) lane on its own interpreter
 so an incompatible Python or dependency bump fails on the PR.
 Modal's build genuinely stages local repo files at build time (`add_local_dir`/`add_local_file`), so
-its image installs directly against `constraints/asr.txt`. Beam's remote build has **no** such
-access — its `add_local_path()` only syncs files for the deployed function's own runtime import, not
-for `add_commands()`'s build steps (confirmed against the SDK: `Image.add_python_packages()` given a
-file path reads it locally, before anything reaches Beam's backend). So `beam_app.py` resolves the
-same pinned package set and HF model constant **locally**, on the machine invoking `beam deploy`, and
-bakes the literal resolved values into the image spec instead of referencing the files by path.
+its image installs directly against `constraints/asr.txt`. Beam's remote build had **no** such
+access — its `add_local_path()` only synced files for the deployed function's own runtime import,
+not for `add_commands()`'s build steps. Beam Cloud was decommissioned on 2026-12-18; the inactive
+`beam_app.py` remains only as a record of that removed build path.
 Encoding/transcription can never block or redden the Pages deploy (H11b), and concurrent shards clear
 the backlog without clobbering records (H6b). The render phase writes **only `docs/`**: it persists no
 records, leaving the
@@ -2038,8 +2037,8 @@ When implementing or tuning LLM pipeline verbs, select candidate models based on
   two heavy record-writers, with `audio.yml` still a `--shard K/N` × `--lane` matrix while `asr.yml`
   runs identical `compute run-internal-worker` slots after a reconcile/manifest-rebuild job,
   `modal-deploy.yml` (path-scoped deploy of the
-  Modal pull worker from `main`, protected by the `modal-production` GitHub Environment),
-  `beam-deploy.yml` (same path-scoped deploy for the Beam pull worker, protected by `beam-production`),
+  Modal pull worker from `main`, protected by the `modal-production` GitHub Environment; Beam Cloud
+  was decommissioned 2026-12-18 and its deploy workflow removed),
   `llm-provider-shim-deploy.yml` (path-scoped test/deploy for `workers/llm-provider-shim/`, the
   URL-rewriting shim described under "AI Gateway custom-provider routing" below),
   `llm-dispatch-v2-worker-deploy.yml` (path-scoped test/deploy for `workers/llm-dispatch-v2/`, the

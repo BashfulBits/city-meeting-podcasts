@@ -2327,7 +2327,9 @@ def test_gcp_campaign_config_is_capped_and_batched():
     assert policy.budget.monthly_dollars == 250.0 and policy.budget.campaign
     assert gcp.batch_size == 8
     assert ew.config_from_env("modal", site_config=site_config).batch_size == 8
-    assert ew.config_from_env("beam", site_config=site_config).batch_size == 8
+    # Beam Cloud is decommissioned: no production backend block, so no spendable budget.
+    assert ew.config_from_env("beam", site_config=site_config).batch_size == 0
+    assert backend_policy(site_config, "beam").budget.spendable_dollars == 0
     assert policy.dispatch.max_inflight >= policy.dispatch.max_claims_per_run
 
 
