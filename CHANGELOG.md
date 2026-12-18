@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Workflow health report noise and deploy retries.** The health report now groups failures by
+  workflow and branch, excludes merged/closed pull request branches, marks rows recovered after a
+  later success, and marks runs past the job-lookup cap as unchecked. `Build & Deploy` uses the
+  real 10-minute `deploy-pages` timeout ceiling and a fourth attempt; `Deploy Beam Worker` retries
+  four times with longer backoff for apt mirror outages.
+
 - **Recompiled LLM dispatch limits.** `dispatch_limits.json` and `llm_routes.json` now include the
   `burst_tokens` and `quota_accounting` fields for the affected route, so the Deploy LLM dispatch v2
   Worker drift check passes on `main`.
