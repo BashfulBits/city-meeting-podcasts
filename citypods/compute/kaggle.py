@@ -40,6 +40,9 @@ ACCELERATOR = "NvidiaTeslaT4"
 RUN_UID = "_run"
 KIND_EXTENSIONS = {"words": "words.json", "vtt": "vtt", "receipt": "receipt.json"}
 
+# The ingest Worker accepts only uids of this shape (and only ones in the manifest).
+INGEST_UID = re.compile(r"^[A-Za-z0-9._:@=+-]{1,200}$")
+
 RUN_STATUSES = ("planned", "pushed", "running", "complete", "error", "harvested")
 ACTIVE_STATUSES = frozenset({"planned", "pushed", "running"})
 
@@ -104,6 +107,8 @@ class KaggleRun:
     status: str = "planned"
     kernel_ref: str = ""
     quota_seconds_used: float | None = None
+    # uid -> how the harvester settled it (adopted | failed:<reason> | abandoned | rejected:<why>).
+    outcomes: dict[str, str] = field(default_factory=dict)
     items: list[KaggleRunItem] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:

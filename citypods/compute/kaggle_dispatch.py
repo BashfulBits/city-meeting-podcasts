@@ -211,6 +211,9 @@ def dispatch(
             print(f"[kaggle-dispatch] skipped {ref}: {reason}")
             continue
         uid = ep.uid or ep.guid
+        if uid == kg.RUN_UID or not kg.INGEST_UID.fullmatch(uid) or uid in (".", ".."):
+            print(f"[kaggle-dispatch] skipped {work_item.source_key}/{uid!r}: uid not ingestable")
+            continue
         recipe = _asr_recipe_hash(city, ep, None)
         entry = kg.KaggleRunItem(
             source_key=work_item.source_key,

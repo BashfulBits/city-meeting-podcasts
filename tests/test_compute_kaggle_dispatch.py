@@ -323,3 +323,10 @@ def test_settings_defaults_and_overrides():
         {"defaults": {"compute_backends": {"kaggle": {"dispatch": {"max_items_per_run": "x"}}}}}
     )
     assert junk.max_items == 400
+
+
+def test_uids_the_ingest_worker_would_refuse_are_not_dispatched(tmp_path):
+    store = MemCAS()
+    worker = _Worker(store, {"good": 2.0, "bad/uid": 2.0, "_run": 2.0, "..": 2.0})
+    result = _run_dispatch(worker, _cli()[0], tmp_path)
+    assert result.selected == ["austin/good"]
