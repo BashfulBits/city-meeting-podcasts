@@ -80,12 +80,16 @@ test("health needs no auth", async () => {
   assert.deepEqual(await response.json(), { ok: true });
 });
 
-test("token format is stable (shared vector with the Python control plane)", async () => {
-  const token = await mintToken("secret", "run-abcdef", 1_800_003_600);
-  assert.match(token, /^v1\.1800003600\.[0-9a-f]{64}$/);
-  assert.equal(token, await mintToken("secret", "run-abcdef", 1_800_003_600));
-  assert.notEqual(token, await mintToken("secret", "run-abcdeg", 1_800_003_600));
-  assert.notEqual(token, await mintToken("other", "run-abcdef", 1_800_003_600));
+test("token matches the literal vector the Python control plane also asserts", async () => {
+  // Independently computed: hmac.new(b"secret", b"v1\nrun-abcdef\n1800003600", sha256).hexdigest()
+  assert.equal(
+    await mintToken("secret", "run-abcdef", 1_800_003_600),
+    "v1.1800003600.ae8c1d3b9963ef864249187e60f3743d231620390a2ccd86cb85d40e9fc468a6",
+  );
+  assert.notEqual(
+    await mintToken("secret", "run-abcdeg", 1_800_003_600),
+    await mintToken("secret", "run-abcdef", 1_800_003_600),
+  );
 });
 
 test("a valid PUT is stored write-once under a key the Worker derives", async () => {
@@ -141,6 +145,9 @@ test("path tricks never reach storage", async () => {
 test("unknown kind and wrong method are refused", async () => {
   const { env } = setup();
   assert.equal((await put({ env, kind: "audio" })).status, 404);
+  for (const inherited of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+    assert.equal((await put({ env, kind: inherited })).status, 404, inherited);
+  }
   const get = await handleRequest(
     new Request(`https://ingest.example/v1/runs/${RUN}/${UID}/vtt`),
     env,

@@ -13,11 +13,11 @@ const UID = /^[A-Za-z0-9._:@=+-]{1,200}$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 // The run summary rides on the reserved uid below; it is not an episode.
 const RUN_UID = "_run";
-const KINDS = {
+const KINDS = Object.freeze({
   words: { ext: "words.json", type: "application/json", maxBytes: 64 * 1024 * 1024 },
   vtt: { ext: "vtt", type: "text/vtt; charset=utf-8", maxBytes: 16 * 1024 * 1024 },
   receipt: { ext: "receipt.json", type: "application/json", maxBytes: 64 * 1024 },
-};
+});
 const MANIFEST_MAX_BYTES = 8 * 1024 * 1024;
 const encoder = new TextEncoder();
 
@@ -127,7 +127,7 @@ export async function handleRequest(request, env, nowMs = Date.now()) {
   } catch {
     return respond(404, { error: "not found" });
   }
-  if (!RUN_ID.test(runId) || !UID.test(uid) || uid === "." || uid === ".." || !KINDS[kindName]) {
+  if (!RUN_ID.test(runId) || !UID.test(uid) || uid === "." || uid === ".." || !Object.hasOwn(KINDS, kindName)) {
     return respond(404, { error: "not found" });
   }
   if (!env.INGEST_SECRET || !env.STAGING) return respond(500, { error: "worker misconfigured" });
