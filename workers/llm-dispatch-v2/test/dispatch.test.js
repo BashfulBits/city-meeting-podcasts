@@ -1251,31 +1251,40 @@ test("a job over a Gemini route's per-minute input quota is failed unless the ro
   assert.equal([...sql.exec("SELECT state FROM jobs WHERE id = 'over-quota'")][0].state, "failed");
 });
 
-test("a job over a Gemini route's per-minute input quota stays queued once the route has served that size", async () => {
-  // pacing.js refuses it forever (input_over_minute_quota); without this the structural check
-  // would count the route's learned accepted size and leave the job queued, never re-planned.
+test("a counted job over a route's tpm stays queued when burst_tokens and served size admit it", async () => {
+  // Burst above tpm requires a tokenizer count (COUNTED_ADMISSION=1) plus reviewed burst_tokens.
   const catalog = {
     ...CEILING_CATALOG,
-    routes_by_id: { "gemma-ai-studio": { ...CEILING_CATALOG.routes_by_id["gemma-ai-studio"], tpm: 8000 } },
+    routes_by_id: {
+      "gemma-ai-studio": {
+        ...CEILING_CATALOG.routes_by_id["gemma-ai-studio"],
+        tpm: 8000,
+        burst_tokens: 20000,
+      },
+    },
   };
   const { coordinator, sql } = makeCoordinator({
     DISPATCH_LIMITS_OVERRIDE: catalog,
+    COUNTED_ADMISSION: "1",
     MAX_BUNDLE_JOBS: "2",
     MAX_JOBS_PER_MODEL_CLAIM: "2",
   });
-  sql.exec(
-    `INSERT INTO estimates (key, margin_tokens, sample_count, recent_observed_summary, updated_at)
-     VALUES (?, 0, 64, ?, 0)`,
-    "gemma-ai-studio:google/gemma-4-31b-it:tags",
-    JSON.stringify({ r: Array(64).fill(1.4), o: Array(64).fill(200) })
-  );
   coordinator._getOrCreateRouteLedger("gemma-ai-studio", Date.now(), {});
   sql.exec(
     "UPDATE routes SET input_accepted_max = 20000, input_accepted_at = ? WHERE route_id = ?",
     Date.now(),
     "gemma-ai-studio"
   );
-  await coordinator.enqueueBatch([gemmaJob("over-quota", 7500)]); // 9,000+ at any admit ratio > 8,000 tpm
+  await coordinator.enqueueBatch([
+    gemmaJob("over-quota", 7500, {
+      policy_json: JSON.stringify({
+        allowed_models: ["google/gemma-4-31b-it"],
+        allow_paid: false,
+        input_tokens_by_model: { "google/gemma-4-31b-it": 10500 },
+        input_token_count_source: "tokenizer-v1",
+      }),
+    }),
+  ]);
   const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
   assert.equal(plan.claim_diagnostics.oversize_failed_jobs, 0);
   assert.notEqual([...sql.exec("SELECT state FROM jobs WHERE id = 'over-quota'")][0].state, "failed");
