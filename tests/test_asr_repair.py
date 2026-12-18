@@ -63,15 +63,29 @@ def test_loop_is_found_across_cues_with_its_phrase_and_repeat_count():
 def test_ordinary_speech_and_short_repeats_are_not_loops():
     segs = [seg(0, 5, "no no no that is wrong"), seg(5, 10, "yes yes yes we agree")]
     assert asr_repair.find_loops(segs) == []
-    # Below the threshold even for a long phrase.
     assert asr_repair.find_loops([seg(0, 9, "thank you very much " * 3)]) == []
 
 
+def test_repetition_that_real_speakers_produce_is_not_flagged():
+    """From a dry run over 60 recent transcripts: these were real speech, and re-decoding them made
+    the text worse (lost punctuation, case numbers fused)."""
+    cases = [
+        "Thank you. " * 7,  # public comment thanks
+        "two six zero zero zero zero seven five",  # a case number read aloud
+        "No, no, no, no, no, no, no, no, no.",  # nine
+        "Aye. " * 9,  # a chorus
+        "come on man " * 3 + "ok " * 4,
+    ]
+    for text in cases:
+        assert asr_repair.find_loops([seg(0, 20, text)]) == [], text
+
+
 def test_a_phrase_of_only_filler_characters_is_not_a_loop():
-    assert asr_repair.find_loops([seg(0, 5, "a a a a a a")]) == []  # too short to mean anything
-    assert asr_repair.find_loops([seg(0, 5, "- - - - - -")]) == []  # no word characters
-    assert asr_repair.find_loops([seg(0, 5, "ha ha ha ha")]) == []  # a short phrase needs a run
-    assert asr_repair.find_loops([seg(0, 9, "you " * 9)]) != []
+    assert asr_repair.find_loops([seg(0, 5, "a a a a a a")]) == []
+    assert asr_repair.find_loops([seg(0, 5, "- - - - - -")]) == []
+    assert asr_repair.find_loops([seg(0, 20, "ha " * 12)]) == []  # a short phrase needs more
+    assert asr_repair.find_loops([seg(0, 20, "you " * 14)]) != []
+    assert asr_repair.find_loops([seg(0, 20, "Eustis. " * 10)]) != []
 
 
 def test_fragment_needs_low_confidence_few_words_and_a_long_silence_beside_it():
@@ -114,7 +128,7 @@ def test_repair_replaces_only_the_looped_segments_and_keeps_the_padding():
 
 
 def test_a_redecode_that_matches_the_original_changes_nothing():
-    segs = [seg(0, 4, "Intro."), seg(4, 12, "boom boom boom boom boom"), seg(12, 16, "Outro.")]
+    segs = [seg(0, 4, "Intro."), seg(4, 14, "boom " * 10), seg(14, 18, "Outro.")]
     plan = asr_repair.plan_repair(segs)
     assert plan.loops
 
@@ -122,13 +136,13 @@ def test_a_redecode_that_matches_the_original_changes_nothing():
         return [
             SimpleNamespace(
                 start=4.0,
-                end=12.0,
-                text="boom boom boom boom boom",
+                end=14.0,
+                text="boom " * 10,
                 words=[
                     SimpleNamespace(word="boom", start=4 + i, end=5 + i, probability=0.9)
-                    for i in range(5)
+                    for i in range(10)
                 ],
-            )  # fmt: skip
+            )
         ]
 
     result = asr_repair.apply_repair(segs, plan, same)
@@ -137,17 +151,26 @@ def test_a_redecode_that_matches_the_original_changes_nothing():
     assert result.segments == segs
 
 
-def test_a_redecode_that_loops_again_or_is_empty_is_left_alone():
+def test_a_strong_loop_with_no_speech_in_the_redecode_is_dropped():
+    """Text invented over music or crowd noise: the sequential decoder finds nothing there."""
     segs = transcript_with_loop()
     plan = asr_repair.plan_repair(segs)
     result = asr_repair.apply_repair(segs, plan, lambda a, b: [])
-    assert [n["reason"] for n in result.notes] == ["empty-redecode"]
-    assert result.segments == segs
+    [note] = result.notes
+    assert note["action"] == "dropped" and note["words_after"] == 0
+    assert result.changed
+    assert not any("NEW SPEAKER" in s["text"] for s in result.segments)
+    assert len(result.segments) == len(segs) - 2  # only the looped segments went
+
+
+def test_a_redecode_that_loops_again_is_left_alone():
+    segs = transcript_with_loop()
+    plan = asr_repair.plan_repair(segs)
 
     def loops(start, end):
-        looped = " ".join(["Mayor Redekop aye"] * 5)
+        looped = " ".join(["Mayor Redekop aye"] * 12)
         words = [
-            SimpleNamespace(word=w, start=31 + i * 0.3, end=31.2 + i * 0.3, probability=0.9)
+            SimpleNamespace(word=w, start=31 + i * 0.2, end=31.1 + i * 0.2, probability=0.9)
             for i, w in enumerate(looped.split())
         ]
         return [SimpleNamespace(start=31, end=39, text=looped, words=words)]
@@ -188,9 +211,9 @@ def test_a_very_long_window_is_skipped_not_decoded():
 
 def test_nearby_loops_share_one_decode_but_not_the_speech_between_them():
     segs = [seg(0.0, 4.0, "Opening remarks.")]
-    segs.append(seg(10.0, 16.0, "alpha beta alpha beta alpha beta alpha beta"))
+    segs.append(seg(10.0, 16.0, "alpha beta " * 10))
     segs.append(seg(20.0, 28.0, "A perfectly ordinary sentence between the two."))
-    segs.append(seg(32.0, 38.0, "gamma delta gamma delta gamma delta gamma delta"))
+    segs.append(seg(32.0, 38.0, "gamma delta " * 10))
     segs.append(seg(45.0, 49.0, "Closing remarks."))
     plan = asr_repair.plan_repair(segs)
     assert len(plan.loops) == 2
@@ -221,7 +244,7 @@ def test_nearby_loops_share_one_decode_but_not_the_speech_between_them():
 
 def test_replacement_is_trimmed_to_the_looped_interval():
     """A decoded segment that straddles the edge must not repeat words the original keeps."""
-    segs = [seg(0.0, 9.0, "Before the vote."), seg(10.0, 16.0, "no no no no no no no no")]
+    segs = [seg(0.0, 9.0, "Before the vote."), seg(10.0, 16.0, "stop " * 10)]
     segs.append(seg(16.0, 20.0, "After the vote."))
     plan = asr_repair.plan_repair(segs)
 
@@ -247,7 +270,7 @@ def test_replacement_is_trimmed_to_the_looped_interval():
 
 
 def test_the_decode_window_includes_padding_where_the_transcript_has_no_text():
-    segs = [seg(100.0, 104.0, "x x x x x x x x x x")]
+    segs = [seg(100.0, 104.0, "boom " * 10)]
     window = asr_repair._windows(segs, asr_repair.find_loops(segs))[0]
     assert window.start == 80.0 and window.end >= 124.0
     early_segs = [seg(0.0, 9.0, "x x x x x x x x x x")]

@@ -926,25 +926,31 @@ accepts losing.
 a later Mac worker all produce them and old images keep running. `citypods/asr_repair.py` holds the
 rules; `citypods/ops/asr_audit.py` and the manual `asr-audit.yml` workflow apply them.
 
-* **Loop:** a phrase of 1-4 words repeated 4 or more times in a row (8 or more for a phrase under
-  4 characters). The window (the loop plus 20 s each side) is re-decoded sequentially and only the
-  looped segments are replaced, so the surrounding text keeps its original punctuation. The test is
-  deliberately lenient because a re-decode of speech that really repeats ("boom, boom, boom" x9,
-  City Council public comment 2022-06-21 at 07:26) comes back identical and is left untouched
-  ("confirmed"). A re-decode that is empty or loops again is also left untouched ("unrepaired",
-  reported).
+* **Loop:** a phrase of 1-4 words repeated **10 or more** times in a row (14 or more for a phrase
+  under 4 characters). The window (the loop plus 20 s each side) is re-decoded sequentially, straight
+  from the hosted file (ffmpeg fetches only the window's bytes), and only the looped segments are
+  replaced, so the surrounding text keeps its original punctuation. If the sequential decoder reads
+  the same words the transcript is left untouched ("confirmed"). If it finds no speech inside the
+  looped interval, the loop was invented over music, crowd noise or silence and is dropped. If it
+  loops again the span is left alone and reported ("unrepaired").
 * **Fragment:** a segment of 5 words or fewer with mean word confidence under 0.6, next to 60 s or
   more with no text. Dropped without a re-decode ("Music." at 0:00, "Doe jouw tijd.").
 * **Give up** when one transcript has more than 12 suspects: something else is wrong, report it.
 
-Rules tried and rejected on the 39,851 segments of the 32 transcripts: a plain low-confidence
-filter (23 hits, mostly real words such as "Aye. Perfect."); a compression-ratio test alone (it
-would also drop the real "boom" x9). The planner flags the roll call, "Music.", "Doe jouw tijd."
-and four runs that read as real speech ("here" x5, "boom" x9, "blah" x5, "ditto" x5). Those four
-were not re-decoded in this work: the audit re-decodes each (about 30 s per window on a laptop
-CPU), keeps the original if the sequential reading matches, and otherwise adopts the sequential
-reading, so a false positive costs one short re-decode. The thresholds come from this one source
-(32 episodes), so treat them as a starting point.
+**The threshold, from a dry run (2026-12-18).** The first version flagged any phrase repeated 4 or
+more times. A dry run of the merged workflow over the 60 newest transcripts flagged 25 of them
+(52 spans), and repairing a sample of 11 for real showed that the weak flags were mostly real
+speech and that re-decoding them made the text worse: "two six zero zero zero zero seven five" (a
+case number) became "26000075. seven five.", a chorus of "aye" lost its repeats, and short windows
+came back lowercase and unpunctuated. The strong flags were real failures: "of the day" x71 (no
+speech there: dropped), "Eustis" x24 (24 words became 66 words of real speech), "thank you" x12
+hiding a public comment ("Shame on you. In addition, there has been an egregious lack of financial
+planning..."), "come on man" x10, "you thank" x12. Six of the 60 episodes had a span of 10 or more.
+The threshold is therefore 10, and the audit's cost is bounded: re-decoding a window took 9-60 s.
+Rules tried and rejected on the 39,851 segments of the 32 pilot transcripts: a plain
+low-confidence filter (23 hits, mostly real words such as "Aye. Perfect."); a compression-ratio test
+alone (it would also drop the real "boom" x9). The thresholds still come from a limited sample (the
+92 transcripts above), so treat them as a starting point and read the first dry-run reports.
 
 **Verification.** All 32 stored transcripts regenerate byte for byte from their word sidecar (the
 repair rebuilds both files with the decoder's own writers, so an untouched transcript is
@@ -982,7 +988,9 @@ dry run never writes it.
 time, failures reach the daily workflow-health issue). A manual dispatch is a dry run unless asked.
 Each transcript audited, clean or repaired, is marked in the ledger under its episode, transcript
 key and `REPAIR_VERSION`, so a run only reads transcripts that are new, replaced by a refresh or
-not yet audited at the current version, newest first, 400 per scheduled run. The first runs
+not yet audited at the current version, newest first, 400 per scheduled run or 150 minutes,
+whichever comes first (a run that reaches its time budget stops starting episodes and the next run
+continues). The first runs
 therefore work through the existing catalog (about 1,800 ASR transcripts in the Fort Worth source
 alone) and later runs see only new episodes; a log line reports "N of M ASR transcripts audited"
 so convergence is visible. Bumping `REPAIR_VERSION` re-audits everything the same way. Ledger

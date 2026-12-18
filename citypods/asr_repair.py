@@ -11,8 +11,9 @@ the audit can run on any stored transcript, whichever worker (Modal, Beam, Cloud
 produced it. Two kinds of suspect are found:
 
 * a **loop**: a phrase of 1-4 words repeated :data:`MIN_REPEATS` or more times in a row. The span
-  is re-decoded. The test is deliberately lenient because the re-decode is harmless on speech that
-  really repeats (it comes back the same, and the transcript is then left untouched).
+  is re-decoded; if the sequential decoder reads the same words the transcript is left untouched,
+  and if it finds no speech in the span the looped text was invented over non-speech and is
+  dropped.
 * a **fragment**: a segment of at most :data:`FRAGMENT_MAX_WORDS` words with low mean word
   confidence next to a long stretch with no text. Whisper invents these over music and crowd
   noise. They are dropped, not re-decoded.
@@ -33,11 +34,15 @@ from types import SimpleNamespace
 # Bump when detection or repair behaviour changes, so already-audited transcripts are re-audited.
 REPAIR_VERSION = "1"
 
-MIN_REPEATS = 4
+# A real loop is long: the pilot's was 56 repeats, and the strongest others found in a dry run over
+# 60 recent transcripts were 71, 24, 12, 12, 11 and 10. Fewer repeats were almost always real
+# speech ("thank you" x4-7, case numbers like "two six zero zero zero zero seven five", a chorus of
+# "aye"), and re-decoding them made the text worse (lost punctuation, numbers fused).
+MIN_REPEATS = 10
 MAX_PHRASE_WORDS = 4
 MIN_PHRASE_CHARS = 4
-# A short phrase ("you") counts as a loop only when the run is long.
-LONG_RUN = 8
+# A short phrase ("no", "you") counts as a loop only when the run is longer still.
+LONG_RUN = 14
 WINDOW_PAD_S = 20.0
 MAX_WINDOW_S = 600.0
 # More suspects than this in one transcript means something is wrong with the episode, not a
@@ -313,9 +318,21 @@ def apply_repair(
             if fresh and _text_tokens(fresh) == _text_tokens(original):
                 # Speech that really repeats ("boom, boom, boom"): the decoders agree.
                 notes.append({**base, "action": "confirmed"})
-            elif not fresh or find_loops(fresh):
-                reason = "still-looping" if fresh else "empty-redecode"
-                notes.append({**base, "action": "unrepaired", "reason": reason})
+            elif not fresh:
+                # No speech inside the interval: a loop this long was invented over music, crowd
+                # noise or silence. Drop it rather than leave it in the transcript.
+                removed.update(range(first, last + 1))
+                notes.append(
+                    {
+                        **base,
+                        "action": "dropped",
+                        "reason": "no speech in the re-decode",
+                        "words_before": len(_text_tokens(original)),
+                        "words_after": 0,
+                    }
+                )
+            elif find_loops(fresh):
+                notes.append({**base, "action": "unrepaired", "reason": "still-looping"})
             else:
                 removed.update(range(first, last + 1))
                 replacements[first] = fresh

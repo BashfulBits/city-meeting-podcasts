@@ -367,6 +367,12 @@ def main(argv: list[str] | None = None) -> int:
     caud.add_argument("--source-key", help="audit one source only")
     caud.add_argument("--episode-uid", help="audit one episode only")
     caud.add_argument("--max-episodes", type=int, default=150, help="transcripts per run")
+    caud.add_argument(
+        "--time-budget-minutes",
+        type=float,
+        default=0,
+        help="stop starting new episodes after this long (0 = no limit)",
+    )
     caud.add_argument("--force", action="store_true", help="re-audit already-audited transcripts")
     caud.add_argument("--write", action="store_true", help="upload repairs and update records")
     caud.add_argument("--report", metavar="PATH", help="write the findings as JSON")
@@ -1338,6 +1344,7 @@ def _run_asr_audit(args, storage, state_dir, cities) -> int:
             episode_uid=args.episode_uid,
             force=args.force,
             progress=publish_ledger,
+            time_budget_seconds=(args.time_budget_minutes * 60) or None,
         )
     finally:
         # Also when the run dies: repairs are already in the records, and the marks are what keep
