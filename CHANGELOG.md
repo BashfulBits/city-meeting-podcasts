@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Weekly compute-budget cycle (review/73 PR 1).** `compute_backends.<name>.budget` accepts
+  `cycle: weekly` with `rollover_weekday` (default Saturday, 00:00 UTC) and `weekly_units`, backed
+  by `citypods.compute.budget.weekly_cycle_key`. Groundwork for the Kaggle T4 x2 backend; no
+  backend uses it yet. Monthly and `campaign` budgets are unchanged, so there is no pipeline-version
+  bump and no backfill.
+
 - **Workflow health report noise and deploy retries.** The health report now groups failures by
   workflow and branch, excludes merged/closed pull request branches, marks rows recovered after a
   later success, and marks runs past the job-lookup cap as unchecked. `Build & Deploy` uses the
