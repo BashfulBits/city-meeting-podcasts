@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Kaggle ingest Worker (review/73 PR 2).** New `workers/kaggle-ingest` Cloudflare Worker with its
+  deploy workflow and CI test step. A Kaggle kernel will PUT each finished transcript to it; the
+  Worker checks a run-scoped HMAC token and the run manifest, derives the R2 staging key itself,
+  verifies SHA-256 while storing, and never overwrites an existing object. Nothing calls it yet and
+  no artifact, recipe or pipeline version changes. Setup needs the `INGEST_SECRET` Worker secret
+  and the `R2_BUCKET` Actions secret (see the Worker README).
+
 - **Weekly compute-budget cycle (review/73 PR 1).** `compute_backends.<name>.budget` accepts
   `cycle: weekly` with `rollover_weekday` (default Saturday, 00:00 UTC) and `weekly_units`, backed
   by `citypods.compute.budget.weekly_cycle_key`. Groundwork for the Kaggle T4 x2 backend; no
