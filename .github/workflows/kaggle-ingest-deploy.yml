@@ -1,0 +1,55 @@
+name: Deploy Kaggle ingest Worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "workers/kaggle-ingest/src/**"
+      - "workers/kaggle-ingest/wrangler.jsonc"
+      - "workers/kaggle-ingest/package.json"
+      - "workers/kaggle-ingest/package-lock.json"
+      - ".github/workflows/kaggle-ingest-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaggle-ingest-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "26"
+
+      - name: Test Worker
+        working-directory: workers/kaggle-ingest
+        run: npm test
+
+      - name: Bind the staging bucket
+        # The bucket name is infrastructure config kept out of the public repo.
+        working-directory: workers/kaggle-ingest
+        env:
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          test -n "${R2_BUCKET}" || { echo "R2_BUCKET secret is not set"; exit 1; }
+          sed -i "s/__R2_BUCKET__/${R2_BUCKET}/" wrangler.jsonc
+          grep -q "__R2_BUCKET__" wrangler.jsonc && { echo "bucket placeholder left"; exit 1; }
+          exit 0
+
+      - name: Deploy Worker
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: workers/kaggle-ingest
+          wranglerVersion: "4.173.1"
