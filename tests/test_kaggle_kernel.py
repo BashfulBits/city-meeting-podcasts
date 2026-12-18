@@ -290,3 +290,41 @@ def test_run_kaggle_dispatch_rejects_nonpositive_max_items():
 
     with pytest.raises(ValueError, match="max_items"):
         run_kaggle_dispatch(max_items=0)
+
+
+def test_cudnn_load_error_is_classified_as_unknown_not_oom():
+    assert run.classify_failure("Could not load library libcudnn_ops_infer.so.8") == "unknown"
+
+
+def test_sender_loop_skips_retries_during_ingest_outage(tmp_path):
+    import queue as q
+
+    for uid in ("ep1", "ep2", "ep3"):
+        for kind in run.KINDS:
+            run.spool_write(uid, kind, b"x", tmp_path)
+
+    puts = []
+
+    class OutageIngest:
+        def health(self):
+            return False
+
+        def put(self, run_id, uid, kind, data):
+            puts.append(uid)
+            raise RuntimeError("503")
+
+    ready: q.Queue = q.Queue()
+    for uid in ("ep1", "ep2", "ep3", None):
+        ready.put(uid)
+    unsent: set[str] = set()
+    # Patch SPOOL_DIR via monkeypatch-free local wrapper? spool_send defaults SPOOL_DIR, so call
+    # sender_loop with run.SPOOL_DIR temporarily pointed at tmp_path.
+    orig = run.SPOOL_DIR
+    run.SPOOL_DIR = tmp_path
+    try:
+        run.sender_loop(OutageIngest(), "r", ready, unsent)
+    finally:
+        run.SPOOL_DIR = orig
+
+    assert puts == ["ep1"]  # ep2 and ep3 skipped retries while health() was False
+    assert unsent == {"ep1", "ep2", "ep3"}

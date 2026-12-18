@@ -48,7 +48,10 @@ RUN_UID = "_run"
 RETRY_DELAYS = (5, 15, 45, 120, 300, 600)
 STOP_MARGIN_SECONDS = 1800.0
 MAX_AUDIO_BYTES = 6 * 1024**3
-CUDA_OOM = re.compile(r"out of memory|CUDA failed|cublas|cudnn", re.IGNORECASE)
+CUDA_OOM = re.compile(
+    r"out of memory|cuda error: out of memory|cublas_status_alloc_failed|failed to allocate",
+    re.IGNORECASE,
+)
 DECODE_ERROR = re.compile(
     r"Invalid data found|moov atom|could not find codec|Error opening input|"
     r"InvalidDataError|av\.error|No such file or directory: .*\.m4a",
@@ -151,9 +154,10 @@ def spool_write(uid: str, kind: str, data: bytes, root: Path = SPOOL_DIR) -> Pat
     return path
 
 
-def spool_send(ingest: Ingest, run_id: str, uid: str, root: Path = SPOOL_DIR) -> bool:
+def spool_send(ingest: Ingest, run_id: str, uid: str, root: Path | None = None) -> bool:
     """Send one item's files in order (words, vtt, receipt: the receipt last, so it implies the
     rest). Files are removed only after the whole item is accepted."""
+    root = root or SPOOL_DIR
     paths = {k: root / f"{uid}.{EXT[k]}" for k in KINDS}
     try:
         for kind in KINDS:
@@ -365,12 +369,19 @@ def gpu_worker(gpu: int, manifest: dict, work: mp.Queue, events: mp.Queue) -> No
 
 
 def sender_loop(ingest: Ingest, run_id: str, ready: queue.Queue, unsent: set[str]) -> None:
+    outage = False
     while True:
         uid = ready.get()
         if uid is None:
             return
+        if outage:
+            if not ingest.health():
+                unsent.add(uid)
+                continue
+            outage = False
         if not spool_send(ingest, run_id, uid):
             unsent.add(uid)
+            outage = True
 
 
 def _handle_done(
@@ -445,6 +456,11 @@ def main() -> int:
                         flush=True,
                     )
                     procs[gpu].kill()
+                    procs[gpu].join(timeout=10)
+                    (AUDIO_DIR / f"{uid}.audio").unlink(missing_ok=True)
+                    for ext in EXT.values():
+                        (SPOOL_DIR / f"{uid}.{ext}").unlink(missing_ok=True)
+                        (SPOOL_DIR / f"{uid}.{ext}.part").unlink(missing_ok=True)
                     receipt = build_receipt(
                         manifest,
                         by_uid[uid],

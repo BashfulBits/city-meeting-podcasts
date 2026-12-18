@@ -73,6 +73,15 @@ jobs:
         env:
           INGEST_URL: ${{ secrets.KAGGLE_INGEST_URL }}
         run: |
+          set -o pipefail
+          citypods compute kaggle-dispatch --dry-run --max-items 1 | tee probe-preflight.json
+          python - <<'PY'
+          import json, sys
+          d = json.load(open("probe-preflight.json"))
+          if d.get("status") == "run-active":
+              print("Refusing to overwrite KAGGLE_KERNEL_ID while an ASR run is active", file=sys.stderr)
+              sys.exit(1)
+          PY
           mkdir probe
           sed "s#__INGEST_HEALTH_URL__#${INGEST_URL%/}/v1/health#" workers/kaggle-asr/probe.py > probe/probe.py
           python - <<'PY'
@@ -107,12 +116,21 @@ jobs:
         env:
           MAX_ITEMS: ${{ inputs.max_items }}
         run: |
+          set -o pipefail
           citypods compute kaggle-dispatch --max-items "$MAX_ITEMS" \
             | tee dispatch.json "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          import json, sys
+          d = json.load(open("dispatch.json"))
+          if d.get("status") != "pushed" or not d.get("run_id"):
+              print(f"Expected status=pushed, got {d.get('status')!r}", file=sys.stderr)
+              sys.exit(1)
+          PY
 
       - name: Small run (harvest until done)
         if: inputs.mode == 'small-run'
         run: |
+          set -o pipefail
           for i in $(seq 1 170); do
             citypods compute kaggle-harvest | tee harvest.json
             python - <<'PY' && break
