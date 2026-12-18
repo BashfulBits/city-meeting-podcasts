@@ -1,0 +1,84 @@
+name: Kaggle ASR
+
+# Review/73. Dispatch pushes one T4 x2 kernel run (claims leases, reserves weekly quota); harvest
+# pulls what the kernel staged through the ingest Worker, verifies it and adopts it. Both share one
+# concurrency group with the manual canary, so a push and a harvest never interleave.
+on:
+  schedule:
+    - cron: "7 */6 * * *"   # dispatch
+    - cron: "37 * * * *"    # harvest (~hourly; cheap when nothing is running)
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "dispatch | harvest"
+        required: true
+        default: harvest
+        type: choice
+        options: [dispatch, harvest]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaggle-asr
+  cancel-in-progress: false
+
+jobs:
+  kaggle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: kaggle-production
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      KAGGLE_KERNEL_ID: ${{ secrets.KAGGLE_KERNEL_ID }}
+      KAGGLE_INGEST_SECRET: ${{ secrets.KAGGLE_INGEST_SECRET }}
+      B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+      B2_BUCKET: ${{ secrets.B2_BUCKET }}
+      B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      # Repository variable: scheduled runs do nothing until the canary has passed and this is "true".
+      KAGGLE_ENABLED: ${{ vars.KAGGLE_ENABLED }}
+      # The action to take: the dispatch cron, or the manual choice, else harvest.
+      ACTION: ${{ github.event.schedule == '7 */6 * * *' && 'dispatch' || github.event.inputs.action || 'harvest' }}
+    steps:
+      - name: Gate on the canary
+        if: env.KAGGLE_ENABLED != 'true' && github.event_name == 'schedule'
+        run: |
+          echo "Kaggle backend is not enabled (set repository variable KAGGLE_ENABLED=true)."
+          echo "SKIP=true" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: env.SKIP != 'true'
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        if: env.SKIP != 'true'
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install
+        if: env.SKIP != 'true'
+        run: |
+          pip install -e ".[storage]"
+          python -m pip install "kaggle==2.2.5" # pinned for reproducible runs (Renovate-tracked)
+
+      # Harvest first, always: results land progressively and the dispatcher refuses to push while
+      # a previous run is unharvested.
+      - name: Harvest
+        if: env.SKIP != 'true'
+        run: citypods compute kaggle-harvest | tee harvest.json
+
+      - name: Dispatch
+        if: env.SKIP != 'true' && env.ACTION == 'dispatch'
+        run: citypods compute kaggle-dispatch | tee dispatch.json
+
+      - name: Report
+        if: always() && env.SKIP != 'true'
+        run: python scripts/compute/report_kaggle.py | tee -a "$GITHUB_STEP_SUMMARY"
