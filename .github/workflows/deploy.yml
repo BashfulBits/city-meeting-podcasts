@@ -186,7 +186,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url || steps.deployment2.outputs.page_url || steps.deployment3.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment2.outputs.page_url || steps.deployment3.outputs.page_url || steps.deployment4.outputs.page_url }}
     steps:
       # The handoff artifact carries the site under `docs/` plus the search handoff inputs, so it
       # lands in a scratch directory and the Pages artifact is republished from `staging/docs`.
@@ -200,11 +200,12 @@ jobs:
         with:
           path: staging/docs
 
-      # actions/deploy-pages defaults to a 10-minute timeout (600000 ms), which is too short
-      # when GitHub Pages takes >10 min to sync a ~730 MB site artifact, and calling deploy-pages
-      # immediately after upload-pages-artifact can hit an artifact-metadata propagation race.
-      # Wait briefly for artifact metadata, use an ~18-minute timeout (1100000 ms) per attempt so
-      # up to 3 attempts fit inside the 60-minute job timeout, and retry twice with backoff.
+      # actions/deploy-pages caps polling at 10 minutes (600000 ms); asking for 18 minutes only
+      # logs a warning and still times out at 10, so keep the input at the real ceiling. A short
+      # wait after upload avoids the artifact-metadata propagation race. Four 10-minute attempts
+      # with growing backoff fit inside the 60-minute job timeout and ride out a Pages backend
+      # hiccup longer than the 30 minutes three attempts covered (2026-12-17: all 3 attempts timed
+      # out with an empty status, then the next run succeeded).
       - name: Wait for Pages artifact metadata
         run: sleep 10
 
@@ -212,7 +213,7 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         with:
-          timeout: 1100000
+          timeout: 600000
           error_count: 20
         continue-on-error: true
 
@@ -225,7 +226,7 @@ jobs:
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         with:
-          timeout: 1100000
+          timeout: 600000
           error_count: 20
         continue-on-error: true
 
@@ -238,5 +239,24 @@ jobs:
         if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         with:
-          timeout: 1100000
+          timeout: 600000
+          error_count: 20
+        continue-on-error: true
+
+      - name: Wait before retry 3
+        if: >-
+          steps.deployment.outcome == 'failure' &&
+          steps.deployment2.outcome == 'failure' &&
+          steps.deployment3.outcome == 'failure'
+        run: sleep 60
+
+      - name: Deploy to GitHub Pages (attempt 4)
+        id: deployment4
+        if: >-
+          steps.deployment.outcome == 'failure' &&
+          steps.deployment2.outcome == 'failure' &&
+          steps.deployment3.outcome == 'failure'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        with:
+          timeout: 600000
           error_count: 20

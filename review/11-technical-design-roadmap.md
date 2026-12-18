@@ -2738,9 +2738,11 @@ deferrals rather than faults, one ASR shard reported as failed after a runner re
 `skipped` runs against 5 real failures.
 
 `workflow-health.yml` with `scripts/workflow_health.py` reads the Actions API daily and reports
-only runs that executed and failed, grouped by (workflow, outcome, failing step), in one rolling
-`Workflow health` issue that closes when the window is clean; `skipped`/`cancelled`/`neutral` are
-counted and named but never filed. Operator commands exit 78 (sysexits `EX_CONFIG`) for a designed
+only runs that executed and failed, grouped by (workflow, branch), in one rolling
+`Workflow health` issue that closes when the window is clean. Failures on merged/closed PR
+branches are counted but excluded, later successes on the same branch mark a row `recovered`,
+and runs past the 40-lookup cap are marked unchecked instead of showing a bare dash;
+`skipped`/`cancelled`/`neutral` are counted and named but never filed. Operator commands exit 78 (sysexits `EX_CONFIG`) for a designed
 deferral and 1 only for an unexpected failure, which the workflow maps to a warning. A bare exit
 143 is a runner reclaim, annotated rather than failed, in both heavy lanes. `tests/test_workflows.py`
 guards the `pull_request_target` trigger repo-wide.

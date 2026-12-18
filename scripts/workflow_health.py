@@ -7,8 +7,10 @@ this repository recorded 166 ``skipped`` runs against 5 real failures, plus 20 z
 all from one platform change. That mix buries the handful of runs that actually need a person.
 
 This reads the same data and reports only the runs that executed and did not succeed, grouped by
-(workflow, outcome, failing step), so one regression is one row and one open issue. Everything
-else is counted by outcome, never filed.
+(workflow, branch), so one regression on one branch is one row and one open issue. Failures on
+branches whose pull request is already merged or closed are counted but not filed; rows whose
+branch later succeeded are marked recovered; and a run left without a job lookup by the cap is
+marked unchecked instead of showing a bare dash. Everything else is counted by outcome.
 
 Two constraints shape the fetching. A create-filtered search returns at most 1,000 results, so one
 wide query per window can silently truncate and report a clean result for data it never saw; the
@@ -27,7 +29,8 @@ import json
 import os
 import subprocess
 import sys
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -58,6 +61,10 @@ MAX_DAYS = MAX_WINDOW_DAYS + 2
 # Only failures pay for a jobs lookup (one API call each). A week's distinct failures are few; a
 # window that is somehow all failures must not turn into hundreds of requests.
 MAX_JOB_LOOKUPS = 40
+
+# Failures past the lookup cap keep this label so a missing step is never mistaken for
+# "no failing step".
+UNCHECKED_STEP = "not checked (lookup cap)"
 
 
 def run(args):
@@ -123,6 +130,45 @@ def fetch_jobs(repository, run_id, *, run_fn=run) -> dict:
     return json.loads(payload) if payload.strip() else {}
 
 
+def fetch_closed_pr_branches(repository, runs, *, run_fn=run) -> set[str]:
+    """Branches whose pull request is already merged or closed (no open PR on the branch).
+
+    A red run on a branch whose PR has merged is no longer actionable noise; it should not appear
+    as a current health problem. One lookup per distinct failing branch keeps the request count
+    small. A branch with any open PR stays actionable.
+    """
+    branches = sorted(
+        {
+            str(item.get("head_branch") or "")
+            for item in runs
+            if item.get("conclusion") in REPORTED
+            and item.get("head_branch")
+            and item.get("head_branch") != "main"
+        }
+    )
+    closed: set[str] = set()
+    for branch in branches:
+        payload = run_fn(
+            [
+                "gh",
+                "pr",
+                "list",
+                "--repo",
+                repository,
+                "--head",
+                branch,
+                "--state",
+                "all",
+                "--json",
+                "state",
+            ]
+        )
+        states = {str(row.get("state") or "").upper() for row in json.loads(payload or "[]")}
+        if states and "OPEN" not in states and states & {"MERGED", "CLOSED"}:
+            closed.add(branch)
+    return closed
+
+
 def failing_step(jobs: dict) -> str:
     """Name the failing step, so a grouped finding points at something a person can open."""
     for job in jobs.get("jobs") or []:
@@ -137,15 +183,18 @@ def failing_step(jobs: dict) -> str:
 
 @dataclass
 class Finding:
-    """One distinct place a workflow executed and failed."""
+    """One distinct branch where a workflow executed and failed."""
 
     workflow: str
-    conclusion: str
-    step: str = "-"
+    branch: str = "-"
     count: int = 0
+    commits: int = 0
     latest: str = ""
     sample: str = ""
-    branch: str = "-"
+    steps: dict[str, int] = field(default_factory=dict)
+    conclusions: dict[str, int] = field(default_factory=dict)
+    recovered: bool = False
+    shas: set[str] = field(default_factory=set, repr=False, compare=False)
 
 
 @dataclass
@@ -156,59 +205,114 @@ class Tally:
     succeeded: int = 0
     not_executed: int = 0
     pending: int = 0
+    ignored: int = 0
+    unchecked: int = 0
+    lookup_cap: int = MAX_JOB_LOOKUPS
 
     @property
     def total(self) -> int:
         return self.failed + self.succeeded + self.not_executed + self.pending
 
 
-def build_findings(runs, *, jobs_for, max_lookups: int = MAX_JOB_LOOKUPS):
-    """Group reported runs by (workflow, outcome, failing step); count everything else."""
-    found: dict[tuple[str, str, str], Finding] = {}
-    tally = Tally()
+def _workflow_name(item) -> str:
+    return str(item.get("name") or item.get("path") or "unknown")
+
+
+def build_findings(
+    runs,
+    *,
+    jobs_for,
+    max_lookups: int = MAX_JOB_LOOKUPS,
+    closed_branches=frozenset(),
+):
+    """Group reported runs by (workflow, branch) and count everything else.
+
+    Failures on already-merged/closed pull request branches are counted as ignored.
+    Job lookups go to the workflows with the most failures first, then the newest run within
+    them; runs past the cap are marked unchecked rather than shown with a fake dash.
+    """
+    closed = {str(branch) for branch in closed_branches}
+    lookup_cap = max_lookups
+    tally = Tally(lookup_cap=lookup_cap)
+    reported: list[tuple[dict, str, str]] = []
+    latest_success: dict[tuple[str, str], str] = {}
     for item in runs:
         conclusion = item.get("conclusion")
         if conclusion in REPORTED:
             tally.failed += 1
         elif conclusion == "success":
             tally.succeeded += 1
+            workflow = _workflow_name(item)
+            branch = str(item.get("head_branch") or "-")
+            created = str(item.get("created_at") or "")
+            key = (workflow, branch)
+            if created > latest_success.get(key, ""):
+                latest_success[key] = created
+            continue
         elif conclusion in NOT_EXECUTED:
             tally.not_executed += 1
+            continue
         else:
             # ``None`` is a run that is queued or still in progress.
             tally.pending += 1
             continue
-        if conclusion not in REPORTED:
+        workflow = _workflow_name(item)
+        branch = str(item.get("head_branch") or "-")
+        if branch in closed:
+            tally.ignored += 1
             continue
+        reported.append((item, workflow, branch))
+
+    frequency = Counter(workflow for _item, workflow, _branch in reported)
+    ordered = sorted(
+        reported,
+        key=lambda entry: (
+            frequency[entry[1]],
+            str(entry[0].get("created_at") or ""),
+        ),
+        reverse=True,
+    )
+    found: dict[tuple[str, str], Finding] = {}
+    for item, workflow, branch in ordered:
+        conclusion = str(item.get("conclusion"))
         step = "-"
-        if conclusion != "startup_failure" and max_lookups > 0:
-            max_lookups -= 1
-            step = failing_step(jobs_for(item.get("id")))
-        workflow = item.get("name") or item.get("path") or "unknown"
-        key = (workflow, conclusion, step)
+        if conclusion != "startup_failure":
+            if max_lookups > 0:
+                max_lookups -= 1
+                step = failing_step(jobs_for(item.get("id")))
+            else:
+                step = UNCHECKED_STEP
+                tally.unchecked += 1
+        key = (workflow, branch)
         created = str(item.get("created_at") or "")
         current = found.get(key)
         if current is None:
-            found[key] = Finding(
+            current = Finding(
                 workflow=workflow,
-                conclusion=str(conclusion),
-                step=step,
-                count=1,
+                branch=branch,
                 latest=created,
                 sample=str(item.get("html_url") or ""),
-                branch=str(item.get("head_branch") or "-"),
             )
-            continue
+            found[key] = current
         current.count += 1
+        current.steps[step] = current.steps.get(step, 0) + 1
+        current.conclusions[conclusion] = current.conclusions.get(conclusion, 0) + 1
+        sha = str(item.get("head_sha") or "")
+        if sha:
+            current.shas.add(sha)
         # Keep the newest run as the example: it is the one most likely to still reproduce.
         if created > current.latest:
             current.latest = created
             current.sample = str(item.get("html_url") or current.sample)
-            current.branch = str(item.get("head_branch") or current.branch)
-    return (
-        sorted(found.values(), key=lambda f: (-f.count, f.workflow, f.step)),
-        tally,
-    )
+
+    findings = list(found.values())
+    for finding in findings:
+        finding.commits = len(finding.shas) or finding.count
+        finding.recovered = (
+            latest_success.get((finding.workflow, finding.branch), "") > finding.latest
+        )
+    findings.sort(key=lambda f: (-f.count, f.workflow, f.branch))
+    return findings, tally
 
 
 def _cell(text, limit: int = 120) -> str:
@@ -231,23 +335,40 @@ def _cell(text, limit: int = 120) -> str:
     return value
 
 
-def _link(branch, sample) -> str:
+def _link(label, sample) -> str:
     """Only a real https URL from the API is linked; anything else stays inert text."""
-    label = _cell(branch)
+    text = _cell(label)
     url = str(sample or "")
     if url.startswith("https://"):
-        return f"[{label}]({url})"
-    return label
+        return f"[{text}]({url})"
+    return text
+
+
+def _counts(counts: dict[str, int], *, code: bool = False) -> str:
+    """Render a step/outcome count map, busiest first, showing counts only when needed."""
+    parts = []
+    for name, count in sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])):
+        label = f"`{_cell(name)}`" if code else _cell(name)
+        if count > 1 or len(counts) > 1:
+            label += f" ({count})"
+        parts.append(label)
+    return "; ".join(parts) if not code else ", ".join(parts)
 
 
 def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> str:
     """The issue body. Says what it dropped as a count, so absence is not mistaken for silence."""
     lines = [MARKER, f"# {TITLE}", ""]
-    lines.append(
+    summary = (
         f"Runs created since `{since}`: **{tally.total}** total -- **{tally.failed}** executed and "
-        f"failed, **{tally.succeeded}** succeeded, **{tally.not_executed}** did not execute "
+        "failed"
+    )
+    if tally.ignored:
+        summary += f" (**{tally.ignored}** on merged/closed pull request branches, excluded)"
+    summary += (
+        f", **{tally.succeeded}** succeeded, **{tally.not_executed}** did not execute "
         f"(skipped/cancelled/neutral), **{tally.pending}** still pending."
     )
+    lines.append(summary)
     lines.append("")
     if truncated:
         lines.append(
@@ -256,7 +377,10 @@ def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> st
         )
         lines.append("")
     if not findings:
-        lines.append("No workflow executed and failed in this window.")
+        lines.append(
+            "No workflow executed and failed outside merged/closed pull request branches "
+            "in this window."
+        )
         lines.append("")
         lines.append(
             "Skipped and cancelled runs are deliberately excluded: in this repository they "
@@ -264,16 +388,30 @@ def render(findings, *, tally: Tally, since: str, truncated: bool = False) -> st
             "matter."
         )
     else:
-        lines.append("| Workflow | Outcome | Failing step | Runs | Latest (UTC) | Example |")
-        lines.append("| --- | --- | --- | --- | --- | --- |")
+        lines.append(
+            "| Workflow | Branch | Outcome | Failing step | Runs (commits) | Latest (UTC) "
+            "| Status | Example |"
+        )
+        lines.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
         for finding in findings:
             latest = _cell(finding.latest.replace("T", " ").replace("Z", ""))
-            example = _link(finding.branch, finding.sample)
+            example = _link("run", finding.sample)
+            status = "recovered" if finding.recovered else "active"
             lines.append(
-                f"| {_cell(finding.workflow)} | `{_cell(finding.conclusion)}` | "
-                f"{_cell(finding.step)} | {finding.count} | {latest} | {example} |"
+                f"| {_cell(finding.workflow)} | {_cell(finding.branch)} | "
+                f"{_counts(finding.conclusions, code=True)} | {_counts(finding.steps)} | "
+                f"{finding.count} ({finding.commits}) | {latest} | {status} | {example} |"
             )
-        if any(finding.conclusion == "startup_failure" for finding in findings):
+        if tally.unchecked:
+            lines.extend(
+                [
+                    "",
+                    f"**{tally.unchecked}** failing run(s) had no step lookup because the "
+                    f"{tally.lookup_cap}-lookup cap was reached; they are marked "
+                    f"`{UNCHECKED_STEP}`.",
+                ]
+            )
+        if any("startup_failure" in finding.conclusions for finding in findings):
             lines.extend(["", STARTUP_HINT])
     lines.extend(
         [
@@ -350,8 +488,11 @@ def check(repository, *, days: int = 7, dry_run: bool = False, run_fn=run, now=N
     moment = now or datetime.now(UTC)
     since = moment - timedelta(days=days)
     runs, truncated = fetch_runs(repository, since, moment, run_fn=run_fn)
+    closed_branches = fetch_closed_pr_branches(repository, runs, run_fn=run_fn)
     findings, tally = build_findings(
-        runs, jobs_for=lambda run_id: fetch_jobs(repository, run_id, run_fn=run_fn)
+        runs,
+        jobs_for=lambda run_id: fetch_jobs(repository, run_id, run_fn=run_fn),
+        closed_branches=closed_branches,
     )
     body = render(
         findings,
@@ -377,15 +518,19 @@ def check(repository, *, days: int = 7, dry_run: bool = False, run_fn=run, now=N
         "succeeded": tally.succeeded,
         "not_executed": tally.not_executed,
         "pending": tally.pending,
+        "ignored_closed_pr_failures": tally.ignored,
+        "job_lookups_capped": tally.unchecked,
         "coverage": "truncated" if truncated else "complete",
         "findings": [
             {
                 "workflow": finding.workflow,
-                "conclusion": finding.conclusion,
-                "step": finding.step,
-                "count": finding.count,
-                "latest": finding.latest,
                 "branch": finding.branch,
+                "count": finding.count,
+                "commits": finding.commits,
+                "steps": dict(sorted(finding.steps.items())),
+                "conclusions": dict(sorted(finding.conclusions.items())),
+                "latest": finding.latest,
+                "recovered": finding.recovered,
             }
             for finding in findings
         ],

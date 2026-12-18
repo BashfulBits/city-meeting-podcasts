@@ -9,13 +9,22 @@ from pathlib import Path
 from scripts import workflow_health as health
 
 
-def _run(run_id, workflow, conclusion, *, created="2026-12-05T05:00:00Z", branch="main"):
+def _run(
+    run_id,
+    workflow,
+    conclusion,
+    *,
+    created="2026-12-05T05:00:00Z",
+    branch="main",
+    sha=None,
+):
     return {
         "id": run_id,
         "name": workflow,
         "conclusion": conclusion,
         "created_at": created,
         "head_branch": branch,
+        "head_sha": sha if sha is not None else f"{run_id:040x}",
         "html_url": f"https://example.test/runs/{run_id}",
     }
 
@@ -70,26 +79,32 @@ def test_a_queued_run_is_pending_not_a_failure():
     assert tally.failed == 0
 
 
-def test_findings_group_by_workflow_outcome_and_failing_step():
+def test_findings_group_by_workflow_and_branch_including_each_step():
     runs = [
         _run(1, "CI", "failure"),
         _run(2, "CI", "failure", created="2026-12-06T05:00:00Z"),
         _run(3, "CI", "timed_out"),
+        _run(4, "CI", "failure", branch="feat/other"),
     ]
     jobs = {
         1: _jobs("Lint (ruff)"),
         2: _jobs("Lint (ruff)"),
         3: _jobs("Test (pytest)"),
+        4: _jobs("Build"),
     }
     findings, _tally = health.build_findings(runs, jobs_for=jobs.__getitem__)
 
-    assert [(f.workflow, f.conclusion, f.step, f.count) for f in findings] == [
-        ("CI", "failure", "test / Lint (ruff)", 2),
-        ("CI", "timed_out", "test / Test (pytest)", 1),
+    assert [(f.workflow, f.branch, f.count) for f in findings] == [
+        ("CI", "main", 3),
+        ("CI", "feat/other", 1),
     ]
+    main = findings[0]
+    assert main.steps == {"test / Lint (ruff)": 2, "test / Test (pytest)": 1}
+    assert main.conclusions == {"failure": 2, "timed_out": 1}
+    assert main.commits == 3
     # The newest run is the example, because it is the one most likely to still reproduce.
-    assert findings[0].latest == "2026-12-06T05:00:00Z"
-    assert findings[0].sample == "https://example.test/runs/2"
+    assert main.latest == "2026-12-06T05:00:00Z"
+    assert main.sample == "https://example.test/runs/2"
 
 
 def test_startup_failure_skips_the_jobs_lookup_and_carries_the_platform_hint():
@@ -102,7 +117,7 @@ def test_startup_failure_skips_the_jobs_lookup_and_carries_the_platform_hint():
     )
 
     assert looked_up == []
-    assert findings[0].step == "-"
+    assert findings[0].steps == {"-": 1}
     body = health.render(findings, tally=tally, since="2026-12-01")
     assert "`startup_failure` has no jobs and no log" in body
     assert "pull_request_target" in body
@@ -117,9 +132,36 @@ def test_jobs_lookups_are_bounded_so_a_bad_window_cannot_flood_the_api():
         calls += 1
         return _jobs("x")
 
-    health.build_findings(runs, jobs_for=jobs_for, max_lookups=3)
+    findings, tally = health.build_findings(runs, jobs_for=jobs_for, max_lookups=3)
 
     assert calls == 3
+    assert tally.unchecked == 7
+    assert findings[0].steps[health.UNCHECKED_STEP] == 7
+    body = health.render(findings, tally=tally, since="2026-12-01")
+    assert "3-lookup cap was reached" in body
+    assert health.UNCHECKED_STEP in body
+
+
+def test_lookup_cap_favors_repeated_workflows_then_newest_runs():
+    runs = [
+        _run(1, "Common", "failure", created="2026-12-05T01:00:00Z"),
+        _run(2, "Common", "failure", created="2026-12-05T02:00:00Z"),
+        _run(3, "Rare", "failure", created="2026-12-06T00:00:00Z"),
+    ]
+    looked: list[int] = []
+
+    def jobs_for(run_id):
+        looked.append(run_id)
+        return _jobs(f"step {run_id}")
+
+    findings, tally = health.build_findings(runs, jobs_for=jobs_for, max_lookups=2)
+
+    # The repeated workflow is looked up first even though the single failure is newer, and
+    # within that workflow the newer run is looked up first.
+    assert looked == [2, 1]
+    rare = next(finding for finding in findings if finding.workflow == "Rare")
+    assert rare.steps == {health.UNCHECKED_STEP: 1}
+    assert tally.unchecked == 1
 
 
 def test_single_page_and_multi_page_payloads_both_parse():
@@ -256,7 +298,9 @@ def test_check_reports_the_result_the_workflow_records(tmp_path: Path):
     assert result["since"] == "2026-12-05"
     assert (result["checked"], result["executed_and_failed"], result["not_executed"]) == (2, 1, 1)
     assert result["coverage"] == "complete"
-    assert result["findings"][0]["step"] == "test / transcribe worker 2/3"
+    assert result["findings"][0]["steps"] == {"test / transcribe worker 2/3": 1}
+    assert result["ignored_closed_pr_failures"] == 0
+    assert result["job_lookups_capped"] == 0
     assert result["issue_action"] == "created"
     assert health.MARKER in result["body"]
 
@@ -310,3 +354,66 @@ def test_run_text_is_escaped_before_it_reaches_the_public_table():
     assert "@someone" not in body
     assert "@here" not in body
     assert "&#64;" in body
+
+
+def test_merged_or_closed_pull_request_branch_failures_are_counted_but_excluded():
+    runs = [
+        _run(1, "CI", "failure", branch="fix/already-merged"),
+        _run(2, "CI", "failure", branch="main"),
+    ]
+    findings, tally = health.build_findings(
+        runs,
+        jobs_for=lambda _id: _jobs("x"),
+        closed_branches={"fix/already-merged"},
+    )
+
+    assert [finding.branch for finding in findings] == ["main"]
+    assert tally.failed == 2
+    assert tally.ignored == 1
+    body = health.render(findings, tally=tally, since="2026-12-01")
+    assert "**1** on merged/closed pull request branches, excluded" in body
+
+
+def test_closed_pr_branch_lookup_ignores_merged_branches_but_keeps_open_ones():
+    runs = [
+        _run(1, "CI", "failure", branch="fix/merged"),
+        _run(2, "CI", "failure", branch="fix/open"),
+        _run(3, "CI", "failure", branch="main"),
+    ]
+    states = {
+        "fix/merged": [{"state": "MERGED"}],
+        "fix/open": [{"state": "OPEN"}],
+    }
+    calls: list[str] = []
+
+    def fake_run(args):
+        branch = args[args.index("--head") + 1]
+        calls.append(branch)
+        return json.dumps(states[branch])
+
+    closed = health.fetch_closed_pr_branches("owner/repo", runs, run_fn=fake_run)
+
+    assert closed == {"fix/merged"}
+    assert calls == ["fix/merged", "fix/open"]
+
+
+def test_a_finding_is_marked_recovered_after_a_later_success_on_the_same_branch():
+    runs = [
+        _run(1, "ASR", "failure", created="2026-12-05T00:00:00Z"),
+        _run(2, "ASR", "success", created="2026-12-06T00:00:00Z"),
+    ]
+    findings, tally = health.build_findings(runs, jobs_for=lambda _id: _jobs("x"))
+
+    assert findings[0].recovered is True
+    body = health.render(findings, tally=tally, since="2026-12-01")
+    assert "| recovered |" in body
+
+
+def test_a_success_on_another_branch_does_not_mark_a_finding_recovered():
+    runs = [
+        _run(1, "ASR", "failure", branch="feat/x", created="2026-12-05T00:00:00Z"),
+        _run(2, "ASR", "success", branch="main", created="2026-12-06T00:00:00Z"),
+    ]
+    findings, _tally = health.build_findings(runs, jobs_for=lambda _id: _jobs("x"))
+
+    assert findings[0].recovered is False

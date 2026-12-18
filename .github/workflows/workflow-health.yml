@@ -10,8 +10,9 @@ name: Workflow health
 # repositories on 2026-12-02). Neither could be noticed by scanning the list.
 #
 # `scripts/workflow_health.py` reads the same API, drops every run that did not execute, groups
-# what is left by (workflow, outcome, failing step), and keeps exactly one issue: opened when
-# something executed and failed, refreshed daily, and closed when the window is clean.
+# what is left by (workflow, branch), excludes merged/closed PR branches, marks recovered rows and
+# unchecked lookups, and keeps exactly one issue: opened when something executed and failed,
+# refreshed daily, and closed when the window is clean.
 
 on:
   schedule:

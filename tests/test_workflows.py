@@ -2106,14 +2106,31 @@ def test_search_index_build_pins_the_noble_runner():
 
 
 def test_beam_deploy_retries_its_remote_build():
-    """The remote build container's apt installs have failed on mirror hiccups (2026-11-24/25), so
-    the deploy retries -- while a real build error still ends in a non-zero exit."""
+    """The remote build container's apt installs have failed on mirror hiccups (2026-11-24/25 and
+    2026-12-18), so the deploy retries with growing backoff -- while a real build error still ends
+    in a non-zero exit."""
     _, job = _job("beam-deploy.yml", "deploy")
     script = next(s["run"] for s in job["steps"] if s.get("name") == "Deploy Beam pull worker")
-    assert "for attempt in 1 2 3" in script
+    assert "for attempt in 1 2 3 4" in script
+    assert "sleep 30" in script and "sleep 120" in script and "sleep 300" in script
+    assert job["timeout-minutes"] >= 25
     assert "beam deploy scripts/compute/beam_app.py:run_scheduled" in script
-    assert "sleep" in script
     assert script.rstrip().endswith("exit 1")
+
+
+def test_deploy_pages_retries_stay_within_the_action_timeout_ceiling():
+    """actions/deploy-pages caps polling at 10 minutes; asking for more only warns, so use the
+    real ceiling and spend the budget on a fourth attempt with longer backoff."""
+    wf, _ = _job("deploy.yml")
+    job = wf["jobs"]["deploy"]
+    steps = [
+        step
+        for step in job["steps"]
+        if str(step.get("uses", "")).startswith("actions/deploy-pages@")
+    ]
+    assert len(steps) == 4
+    assert all(step["with"]["timeout"] == 600000 for step in steps)
+    assert job["timeout-minutes"] >= 60
 
 
 # ---- review/58 WP6b: Worker-cron repository_dispatch trigger + schedule fallback guard --------
