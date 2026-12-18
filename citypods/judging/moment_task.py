@@ -159,5 +159,7 @@ MOMENT_TASK = register(
         selection_policy="top_k_per_group",
         top_k=3,
         tiers=("T1", "T2"),
+        candidate_attrs=("moment_pullquote_candidates",),
+        claims=(("supported", "The quote, as spoken, says what the stated reason claims."),),
     )
 )

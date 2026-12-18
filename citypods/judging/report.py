@@ -22,11 +22,8 @@ from typing import Any
 from citypods.judging import ledger
 from citypods.judging.audit import final_reading
 from citypods.judging.families import family_of
+from citypods.judging.tasks import candidate_attrs_by_task
 
-CANDIDATE_LISTS = {
-    "tag": ("llm_tag_candidates",),
-    "moment": ("moment_pullquote_candidates",),
-}
 FIRST_TIER = "T1"
 BACKFILL_DAYS = 90
 
@@ -78,7 +75,7 @@ def summarize(
         if recent:
             recent_total += sum(
                 1
-                for fields in CANDIDATE_LISTS.values()
+                for fields in candidate_attrs_by_task().values()
                 for field in fields
                 for candidate in record.get(field) or []
                 if isinstance(candidate, dict) and candidate.get("candidate_state") != "historical"

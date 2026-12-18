@@ -1,0 +1,121 @@
+"""The ``decision`` task: does a recorded vote say what the transcript shows? (review/71)
+
+A decision candidate (``Episode.moment_decision_candidates``) is an AI reading of a vote: a type
+(approved, denied, deferred, tabled, no_decision, unclear), the quote that evidences it and an
+explanation. The questions are two gates on one reading, never a ranking:
+
+* ``supported``: the recorded outcome is what the transcript shows this vote decided;
+* ``final``: the vote decides the item itself, not a procedural step on the way to it (separating
+  an item, amending a motion, order of business). A page can show procedural votes less
+  prominently without hiding them.
+
+Evidence is the transcript around the vote: the motion comes before the quote and the result after
+it, so the window is wider than a pull quote's and a T2 reading adds the agenda item.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from citypods.judging.evidence import cap_words, chapter_span, segments_between
+from citypods.judging.subjects import decision_subject_id
+from citypods.judging.tasks import (
+    ContextTier,
+    EpisodeTexts,
+    Evidence,
+    QuestionSpec,
+    Subject,
+    TaskSpec,
+    judging_store,
+    make_evidence,
+    register,
+)
+
+CONTEXT_SECONDS = {"T1": 90.0, "T2": 240.0}
+CONTEXT_WORDS = {"T1": 500, "T2": 1_200}
+
+SUPPORTED = QuestionSpec(
+    id="supported",
+    kind="validate",
+    instruction=(
+        "Does the transcript show that this vote had the recorded outcome and explanation? "
+        "Answer from the transcript only. An outcome for a different motion, or one the "
+        "transcript does not show, is unsupported."
+    ),
+)
+FINAL = QuestionSpec(
+    id="final",
+    kind="validate",
+    instruction=(
+        "Does this vote finally decide the item or motion the explanation describes, as opposed "
+        "to a procedural vote about how it is handled, such as separating an item, amending a "
+        "motion, or setting the order of business?"
+    ),
+)
+
+
+def _subjects(ep: Any) -> list[Subject]:
+    uid = str(getattr(ep, "uid", None) or getattr(ep, "guid", "") or "")
+    if not uid:
+        return []
+    store = judging_store(ep)
+    subjects = []
+    for candidate in getattr(ep, "moment_decision_candidates", None) or []:
+        if not isinstance(candidate, dict) or not str(candidate.get("quote") or "").strip():
+            continue
+        producer = candidate.get("provider_model")
+        subjects.append(
+            Subject(
+                task="decision",
+                subject_id=decision_subject_id(uid, candidate),
+                episode_uid=uid,
+                group=uid,
+                producer_model=str(producer) if producer else None,
+                payload=candidate,
+                store=store,
+            )
+        )
+    return subjects
+
+
+def _evidence(subject: Subject, tier: ContextTier, texts: EpisodeTexts) -> Evidence | None:
+    if tier not in ("T1", "T2") or not texts.segments:
+        return None
+    candidate = subject.payload
+    start = float(candidate.get("start") or 0.0)
+    end = float(candidate.get("end") or start)
+    words = segments_between(texts.segments, start, end, pad=CONTEXT_SECONDS[tier])
+    if not words:
+        return None
+    body = " ".join(cap_words(words, CONTEXT_WORDS[tier]))
+    lines = [
+        f"Recorded outcome: {candidate.get('decision_type') or 'unclear'}",
+        f"Explanation: {candidate.get('explanation') or ''}",
+        f"Vote quote: {candidate.get('quote')}",
+        f"Transcript around the vote: {body}",
+    ]
+    if tier == "T2":
+        span = chapter_span(texts, candidate.get("chapter_id"))
+        if span:
+            lines.insert(0, f"Agenda item: {span[0]}")
+    return make_evidence(tier, "\n".join(lines))
+
+
+DECISION_TASK = register(
+    TaskSpec(
+        name="decision",
+        questions=(SUPPORTED, FINAL),
+        subjects=_subjects,
+        evidence=_evidence,
+        first_tier="T1",
+        escalation=("T2", 0.3, 0.7),
+        consensus_policy="decision-validate",
+        selection_policy="all_admitted",
+        tiers=("T1", "T2"),
+        candidate_attrs=("moment_decision_candidates",),
+        claims=(
+            ("supported", "The transcript shows this vote had the recorded outcome."),
+            ("final", "This vote finally decides the item, not a procedural step on it."),
+        ),
+    )
+)

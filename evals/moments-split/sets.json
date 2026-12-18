@@ -1,7 +1,48 @@
 {
-  "version": "v1",
-  "note": "Empty until the production gold set is built offline (review/68 section 8.1). Build from stored production moments output + transcripts, split by whole episode 50/25/25, freeze with content hashes. A run without a set hash did not happen.",
-  "dev": [],
-  "validation": [],
-  "test": []
+  "counts": {
+    "large": 20,
+    "small": 12,
+    "total": 32
+  },
+  "dev": [
+    "000dc28916a078c5",
+    "0063a5503f9a0402",
+    "006d9627a701be60",
+    "00737224128e28c3",
+    "00767d1c6becd9f0",
+    "007dc0973031abdd",
+    "00865d35d1e7956b",
+    "0089d82ba214613e",
+    "0090014566ff300d",
+    "0096be4ff6d938dd",
+    "009872f5c7f97bb2",
+    "009b99f9848c15c7",
+    "1117de8e39612576",
+    "1d3412d84968b853",
+    "3683e9ce42fac457",
+    "409ad8d8c9c3f2da"
+  ],
+  "note": "Built by scripts/build_moments_golden.py from production B2 state (read-only): 20 largest refused r6-moments episodes from tracker #3223 plus stored-moments small mix. Split by whole episode 50/25/25. Refused episodes carry unsplit=null (no stored payload exists); small episodes carry the stored payload as reference.",
+  "set_hash": "82ea711c6b26a1eed3223574",
+  "test": [
+    "688fd7ae527bd72f",
+    "6ae33bd371553c11",
+    "9d8c82f5beaa6933",
+    "a2d793a5610bd358",
+    "ae12e50aaf5d1824",
+    "dec3cf9db58cb87d",
+    "e6074f4f71d6d155",
+    "fddc80c2f5479eb8"
+  ],
+  "validation": [
+    "4d7f98dc32698208",
+    "55886d75f1f3aba6",
+    "560d029d526ab107",
+    "56450832da0ac0fe",
+    "58b4dc413191e260",
+    "59c8f78b0d7738b7",
+    "61404f156ef50a56",
+    "6351416bc9e3beef"
+  ],
+  "version": "v1"
 }

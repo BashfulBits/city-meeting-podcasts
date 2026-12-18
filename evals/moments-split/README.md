@@ -7,10 +7,12 @@ This directory holds the offline gold set and run records for the
 ## What exists now
 
 - `sets.json` — the three frozen episode sets (dev / validation / test)
-  with content hashes. Empty today: the production gold set has not been
-  built yet. Build it offline from stored production moments output and
-  transcripts, split it by whole episode (50/25/25), freeze the hashes
-  here, and record the hashes in every run log.
+  with content hashes. Built by `scripts/build_moments_golden.py` from
+  production B2 state (read-only): 20 largest refused `r6-moments` episodes
+  plus 12 stored-moments small episodes, split by whole episode (50/25/25);
+  set hash `82ea711c6b26a1eed3223574`. Episode inputs under `golden/` are
+  generated locally and gitignored; live runs under `runs/` are local
+  records and are gitignored too.
 - The offline harness: `python scripts/eval_moments_split.py --demo`
   runs the mechanical scorer (section 8.2 a/b/c/e) with no live calls.
   The demo episode proves the window plan, code merge, dedupe, and scorer

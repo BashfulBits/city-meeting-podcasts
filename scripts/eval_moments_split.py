@@ -109,9 +109,7 @@ def _demo_episode() -> dict:
     }
     unsplit = {
         "episode_summary": "Demo meeting.",
-        "summary_points": [
-            row for rows in by_chapter.values() for row in rows["summary_points"]
-        ],
+        "summary_points": [row for rows in by_chapter.values() for row in rows["summary_points"]],
         "pull_quotes": [row for rows in by_chapter.values() for row in rows["pull_quotes"][:1]],
         "decisions": [row for rows in by_chapter.values() for row in rows["decisions"]],
     }

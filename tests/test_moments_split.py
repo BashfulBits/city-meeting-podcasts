@@ -44,7 +44,7 @@ def _segments(count: int = 60, *, step: float = 20.0) -> list[dict]:
                 "start": start,
                 "end": start + step * 0.75,
                 "text": f"Segment {index} discusses item {index % 6} with the clerk present now. "
-            + "filler words here to grow the packet size. " * 6,
+                + "filler words here to grow the packet size. " * 6,
             }
         )
     return rows
@@ -82,6 +82,33 @@ def test_part_budget_reads_lane_caps_and_stays_positive():
     assert part_budget_tokens(("no-such-model-xyz",)) is None
 
 
+def test_part_budget_tier_limit_lowers_budget(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        "citypods.moments_split._moment_model_counted_cap", lambda model, budget: 100_000
+    )
+    tiers = (SimpleNamespace(limit=5_000, model="zai/glm-5.3-flash"),)
+    assert part_budget_tokens(("zai/glm-5.3-flash",), tiers=tiers) == 4_600
+
+
+def test_windows_use_counted_segment_costs(monkeypatch):
+    monkeypatch.setattr(
+        "citypods.moments_split.count_text",
+        lambda model, text: len(text),
+    )
+    windows = plan_moment_windows(
+        _chapters(),
+        _segments(),
+        budget=6_000,
+        overhead_tokens=0,
+        overlap_s=0.0,
+        cost_model="zai/glm-5.3-flash",
+    )
+    assert len(windows) >= 2
+    assert windows[0].first == 0 and windows[-1].last == 3
+
+
 def test_split_is_default_off(monkeypatch):
     monkeypatch.delenv("CITYPODS_MOMENTS_SPLIT", raising=False)
     assert moments_split_enabled() is False
@@ -103,9 +130,7 @@ def test_windows_pack_whole_chapters_and_share_overlap():
 
 
 def test_windows_fit_when_transcript_is_small():
-    windows = plan_moment_windows(
-        _chapters(), _segments(6), budget=10**9, overhead_tokens=0
-    )
+    windows = plan_moment_windows(_chapters(), _segments(6), budget=10**9, overhead_tokens=0)
     assert len(windows) == 1 and windows[0].first == 0 and windows[0].last == 3
 
 
@@ -265,9 +290,7 @@ def test_resplit_halves_and_respects_floor():
     assert left.seg_last == right.seg_first
     assert left.depth == 1
     assert resplit_window(_window(seg_first=0, seg_last=3), segments) is None
-    assert (
-        resplit_window(_window(seg_first=0, seg_last=40, depth=3), segments) is None
-    )
+    assert resplit_window(_window(seg_first=0, seg_last=40, depth=3), segments) is None
 
 
 def _unsplit_payload() -> dict:
@@ -303,7 +326,9 @@ def _unsplit_payload() -> dict:
     }
 
 
-def test_scorer_passes_identical_split_and_flags_loss():
+def test_scorer_passes_identical_split_and_flags_loss(monkeypatch):
+    # The fixture's quotes differ by one digit; isolate the region logic from text matching.
+    monkeypatch.setattr("citypods.moments_split_scorer.TEXT_MATCH_RATIO", 1.01)
     segments = _segments(60)
     unsplit = _unsplit_payload()
     same = score_episode(
@@ -344,6 +369,7 @@ def test_scorer_passes_identical_split_and_flags_loss():
 def _vtt(segments: list[dict]) -> bytes:
     lines = ["WEBVTT", ""]
     for row in segments:
+
         def ts(value: float) -> str:
             hours = int(value // 3600)
             minutes = int((value % 3600) // 60)
@@ -378,23 +404,33 @@ class _SplitBackend:
 
     name = "fake"
 
-    def __init__(self, invalid_ranking: bool = False) -> None:
+    def __init__(self, invalid_ranking: bool = False, long_summaries: int = 0) -> None:
         self.calls: list[str] = []
+        self.summary_messages: list[str] = []
         self.invalid_ranking = invalid_ranking
+        self.long_summaries = long_summaries
         self._quote_ids: list[str] = []
 
     def run_inference(self, job):
         self.calls.append(str(job.inputs.get("structured_output")))
         contract = str(job.inputs.get("structured_output") or "")
         if contract == "moment-summary-merge":
+            self.summary_messages.append(str(job.inputs["messages"][0]["content"]))
+            if self.long_summaries > 0:
+                self.long_summaries -= 1
+                long_text = json.dumps({"summary_text": "x" * 3100})
+                return JobResult(
+                    task=job.task,
+                    recipe_hash=job.recipe_hash,
+                    model="fake-model",
+                    output={"choices": [{"message": {"content": long_text}}]},
+                )
             return JobResult(
                 task=job.task,
                 recipe_hash=job.recipe_hash,
                 model="fake-model",
                 output={
-                    "choices": [
-                        {"message": {"content": '{"summary_text": "Merged summary."}'}}
-                    ]
+                    "choices": [{"message": {"content": '{"summary_text": "Merged summary."}'}}]
                 },
             )
         if contract == "moment-quote-ranking":
@@ -423,8 +459,7 @@ class _SplitBackend:
             quotes.append(
                 {
                     "quote": (
-                        f"Segment {index} discusses item {index % 6} "
-                        "with the clerk present now."
+                        f"Segment {index} discusses item {index % 6} with the clerk present now."
                     ),
                     "chapter_id": cid,
                     "quality_score": 0.8,
@@ -461,14 +496,11 @@ class _SplitBackend:
 def _split_stage_env(monkeypatch, tmp_path):
     """Force the split path: tiny caps make every packet oversize, counted fit fails closed."""
     monkeypatch.setenv("CITYPODS_MOMENTS_SPLIT", "1")
+    monkeypatch.setattr("citypods.moments._moment_model_static_cap", lambda model, budget: 2000)
+    monkeypatch.setattr("citypods.moments._moment_model_counted_cap", lambda model, budget: 2000)
+    monkeypatch.setattr("citypods.moments.counted_moment_inputs", lambda messages, models, **kw: {})
     monkeypatch.setattr(
-        "citypods.moments._moment_model_static_cap", lambda model, budget: 2000
-    )
-    monkeypatch.setattr(
-        "citypods.moments.counted_moment_inputs", lambda messages, models, **kw: {}
-    )
-    monkeypatch.setattr(
-        "citypods.moments_split._moment_model_static_cap", lambda model, budget: 2000
+        "citypods.moments_split._moment_model_counted_cap", lambda model, budget: 2000
     )
 
 
@@ -494,6 +526,45 @@ def test_stage_split_merges_parts_and_merge_calls(monkeypatch, tmp_path):
     assert attempts and attempts[-1]["status"] == "completed"
     assert attempts[-1]["split"] == "moments-split-v1"
     assert attempts[-1]["episode_summary"] == "Merged summary."
+    returned = attempts[-1]["returned"]
+    assert returned["pull_quotes"] >= 1 and returned["decisions"] >= 1
+    assert attempts[-1]["kept"]["episode_summary_chars"] == len("Merged summary.")
+    stored = ep.moment_episode_summary
+    assert stored["text"] == "Merged summary."
+    assert stored["source"] == "split-merge"
+    assert stored["pipeline_version"] == "3"
+
+
+def test_stage_split_summary_merge_retries_once_when_too_long(monkeypatch, tmp_path):
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    backend = _SplitBackend(long_summaries=1)
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 1
+    assert backend.calls.count("moment-summary-merge") == 2
+    assert "previous answer was rejected" not in backend.summary_messages[0]
+    assert "previous answer was rejected" in backend.summary_messages[1]
+    assert ep.moments_llm_call_attempts[-1]["episode_summary"] == "Merged summary."
+
+
+def test_stage_split_summary_merge_retry_is_bounded(monkeypatch, tmp_path):
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    backend = _SplitBackend(long_summaries=5)
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 0
+    assert backend.calls.count("moment-summary-merge") == 2
+    assert any("moment merge deferred" in error for error in stats.errors)
 
 
 def test_stage_split_invalid_ranking_fails_merge(monkeypatch, tmp_path):
@@ -556,6 +627,337 @@ def test_stage_unsplit_path_unchanged_when_flag_off(monkeypatch):
     stats = MomentsStage().process(None, _city(), [ep], ctx)
     assert stats.ran == 1
     assert ep.moments_llm_recipe_hash
-    assert all(
-        attempt.get("split") is None for attempt in ep.moments_llm_call_attempts
+    assert all(attempt.get("split") is None for attempt in ep.moments_llm_call_attempts)
+    assert ep.moment_episode_summary["text"] == "One shot."
+    assert ep.moment_episode_summary["source"] == "single-call"
+    assert ep.moment_episode_summary["recipe_hash"] == ep.moments_llm_recipe_hash
+    attempt = ep.moments_llm_call_attempts[-1]
+    assert attempt["returned"]["episode_summary_chars"] == len("One shot.")
+    assert attempt["returned"]["summary_points"] == 1 and attempt["returned"]["pull_quotes"] == 0
+    assert attempt["kept"] == {"summary_points": 1, "pull_quotes": 0, "decisions": 0}
+
+
+def test_unsplit_rejection_records_what_the_model_returned(monkeypatch):
+    monkeypatch.delenv("CITYPODS_MOMENTS_SPLIT", raising=False)
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(6)), "text/vtt")
+
+    class Backend:
+        name = "fake"
+
+        def run_inference(self, job):
+            return JobResult(
+                task=job.task,
+                recipe_hash=job.recipe_hash,
+                model="fake-model",
+                output={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {
+                                        "episode_summary": "One shot.",
+                                        "summary_points": [
+                                            {
+                                                "chapter_id": "0",
+                                                "text": "Call.",
+                                                "confidence": 0.9,
+                                            }
+                                        ],
+                                        "pull_quotes": [],
+                                        "decisions": [],
+                                    }
+                                )
+                            }
+                        }
+                    ]
+                },
+            )
+
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=Backend()
     )
+    ep = _episode_with_chapters(_segments(6))
+    ep.chapters = [
+        {"start": 0, "end": 60, "title": "Call"},
+        {"start": 60, "end": 120, "title": "Vote"},
+    ]
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 0
+    attempt = ep.moments_llm_call_attempts[-1]
+    assert attempt["status"] == "rejected" and attempt["reason"] == "summary-chapter-coverage"
+    assert attempt["missing_chapters"] and attempt["returned"]["summary_points"] == 1
+    assert attempt["returned"]["episode_summary_chars"] == len("One shot.")
+    assert ep.moment_episode_summary == {} and ep.moment_summary_candidates == []
+
+
+def _merge_result(payload):
+    return {"choices": [{"message": {"content": json.dumps(payload)}}]}
+
+
+def test_summary_merge_accepts_up_to_3000_chars_and_retry_note_asks_for_json():
+    from citypods.moments import ensure_moment_contract
+    from citypods.moments_split import (
+        SUMMARY_MERGE_CONTRACT,
+        SUMMARY_MERGE_MAX_CHARS,
+        SUMMARY_MERGE_PROMPT_VERSION,
+        build_summary_merge_messages,
+        build_summary_merge_retry_messages,
+        ensure_merge_contracts,
+        merge_call_payload,
+    )
+
+    ensure_merge_contracts()
+    assert SUMMARY_MERGE_MAX_CHARS == 3000
+    assert SUMMARY_MERGE_PROMPT_VERSION == "v3"
+    # A 2,900-character summary is valid (long meetings run long); 3,001 is not.
+    merge_call_payload(_merge_result({"summary_text": "x" * 2900}), SUMMARY_MERGE_CONTRACT)
+    with pytest.raises(Exception):  # noqa: B017, PT011 - any contract rejection
+        merge_call_payload(_merge_result({"summary_text": "x" * 3001}), SUMMARY_MERGE_CONTRACT)
+    # The model is shown 1,200 (schema and prompt); only the hard validation limit is 3,000.
+    from citypods.compute.structured import response_model
+    from citypods.moments_split import SUMMARY_MERGE_SYSTEM_PROMPT
+
+    merge_schema = response_model(SUMMARY_MERGE_CONTRACT).model_json_schema()
+    assert merge_schema["properties"]["summary_text"]["maxLength"] == 1200
+    assert "under 1,200 characters" in SUMMARY_MERGE_SYSTEM_PROMPT
+    # The unsplit contract's episode_summary follows the same split.
+    model = ensure_moment_contract()
+    summary_schema = model.model_json_schema()["properties"]["episode_summary"]
+    assert summary_schema["maxLength"] == 1200
+    assert "neutral paragraph" in summary_schema["description"]
+    ok = {"episode_summary": "x" * 2900}
+    assert model.model_validate(ok).episode_summary == "x" * 2900
+    with pytest.raises(Exception):  # noqa: B017, PT011 - any contract rejection
+        model.model_validate({"episode_summary": "x" * 3001})
+    messages = build_summary_merge_messages(part_summaries=[], agenda_text="")
+    note = build_summary_merge_retry_messages(messages)[0]["content"]
+    assert "JSON object" in note
+    assert "plain-text paragraph" not in note
+
+
+def _row(quote, start, end, chapter="c0"):
+    return {"quote": quote, "start": start, "end": end, "chapter_id": chapter, "confidence": 0.9}
+
+
+def _score(unsplit, split, chapters=("c0",)):
+    return score_episode(
+        unsplit=unsplit,
+        split=split,
+        segments=_segments(60),
+        chapter_ids=list(chapters),
+    )
+
+
+def test_scorer_counts_overlapping_or_similar_items_as_kept_not_lost():
+    stored_q = _row("alpha beta gamma delta epsilon zeta eta theta", 100.0, 120.0)
+    stored_d = {
+        **_row("The motion carries six to nothing tonight.", 300.0, 310.0),
+        "decision_type": "approved",
+    }
+    unsplit = {"summary_points": [], "pull_quotes": [stored_q], "decisions": [stored_d]}
+    # Different cut of the same moment (overlaps 15 of 20 seconds), different wording.
+    overlap = {
+        "pull_quotes": [_row("something else entirely unrelated words here", 105.0, 125.0)],
+        "decisions": [{**_row("zzz qqq www", 304.0, 312.0), "decision_type": "approved"}],
+    }
+    result = _score(unsplit, overlap)
+    assert result["seam_losses"] == 0 and result["decision_losses"] == 0
+    # The exact-region counts are still reported for comparison.
+    assert result["seam_losses_exact"] == 1 and result["decision_losses_exact"] == 1
+    # Same wording at a different place also counts (a re-extraction picks other cut points).
+    similar = {
+        "pull_quotes": [_row("alpha beta gamma delta epsilon zeta eta theta", 900.0, 910.0)],
+        "decisions": [],
+    }
+    assert _score(unsplit, similar)["seam_losses"] == 0
+    # Neither overlapping nor similar is a real loss.
+    far = {"pull_quotes": [_row("completely different quote text", 900.0, 910.0)], "decisions": []}
+    lost = _score(unsplit, far)
+    assert lost["seam_losses"] == 1 and lost["decision_losses"] == 1
+
+
+def test_scorer_dedupes_decisions_by_chapter_and_region_like_the_merge():
+    vote = {
+        **_row("All in favor say aye. Motion is carried.", 50.0, 56.0),
+        "decision_type": "approved",
+    }
+    shared = {
+        "summary_points": [],
+        "pull_quotes": [],
+        "decisions": [vote, {**vote, "chapter_id": "c1"}],
+    }
+    # One consent vote under two chapters is not a duplicate.
+    assert _score({}, shared, chapters=("c0", "c1"))["dedupe_ok"] is True
+    # The same chapter and region twice is.
+    repeated = {**shared, "decisions": [vote, dict(vote)]}
+    scored = _score({}, repeated, chapters=("c0",))
+    assert scored["duplicate_decisions"] == 1 and scored["dedupe_ok"] is False
+
+
+def test_scorer_coverage_when_the_reference_chapter_ids_do_not_match():
+    unsplit = {
+        "summary_points": [{"chapter_id": "1A", "text": "x"}],
+        "pull_quotes": [],
+        "decisions": [],
+    }
+    split = {
+        "summary_points": [{"chapter_id": "c0", "text": "x"}],
+        "pull_quotes": [],
+        "decisions": [],
+    }
+    result = _score(unsplit, split)
+    assert result["reference_unaligned"] is True and result["coverage_ok"] is True
+    missing = {"summary_points": [], "pull_quotes": [], "decisions": []}
+    assert _score(unsplit, missing)["coverage_ok"] is False
+
+
+def test_decisions_are_not_capped_at_twenty():
+    from citypods.moments import MOMENTS_DECISIONS_MAX, ensure_moment_contract
+    from citypods.moments_split import PartAnswer, merge_decisions
+
+    assert MOMENTS_DECISIONS_MAX == 500
+    model = ensure_moment_contract()
+    many = [
+        {
+            "chapter_id": "0",
+            "decision_type": "approved",
+            "quote": f"Motion {i} carries.",
+            "confidence": 0.5,
+        }
+        for i in range(60)
+    ]
+    assert len(model.model_validate({"decisions": many}).decisions) == 60
+    with pytest.raises(Exception):  # noqa: B017, PT011 - the backstop
+        model.model_validate({"decisions": many * 9})
+    segments = _segments(70)
+    rows = [
+        {
+            "chapter_id": "c0",
+            "decision_type": "approved",
+            "quote": segments[i]["text"].split(" filler")[0],
+            "confidence": 0.5,
+        }
+        for i in range(45)
+    ]
+    part = PartAnswer(
+        window=None,
+        payload={},
+        summary_points=[],
+        pull_quotes=(),
+        decisions=rows,
+        recipe_hash="r",
+        model="m",
+    )
+    assert len(merge_decisions([part], segments)) == 45
+
+
+def test_scorer_quote_gate_counts_only_quotes_near_a_cut():
+    far_quote = _row("alpha beta gamma delta epsilon zeta eta theta", 100.0, 120.0)
+    near_quote = _row("a completely separate remark about parking", 598.0, 610.0)
+    unsplit = {
+        "summary_points": [{"chapter_id": "c0", "text": "x"}],
+        "pull_quotes": [far_quote, near_quote],
+        "decisions": [],
+    }
+    # The split lost both stored quotes (picked others), cut at 600 s.
+    split = {
+        "summary_points": [{"chapter_id": "c0", "text": "x"}],
+        "pull_quotes": [_row("zzz qqq www vvv uuu ttt sss", 1500.0, 1510.0)],
+        "decisions": [],
+    }
+    with_cuts = score_episode(
+        unsplit=unsplit,
+        split=split,
+        segments=_segments(60),
+        chapter_ids=["c0"],
+        cuts=[600.0],
+    )
+    assert with_cuts["seam_losses"] == 2 and with_cuts["seam_losses_near_cut"] == 1
+    assert with_cuts["quotes_near_cut"] == 1 and with_cuts["seam_loss_pct"] == 100.0
+    assert with_cuts["seam_loss_pct_all"] == 100.0
+    # A loss far from the only cut does not gate.
+    far_only = {
+        "summary_points": [{"chapter_id": "c0", "text": "x"}],
+        "pull_quotes": [far_quote],
+        "decisions": [],
+    }
+    result = score_episode(
+        unsplit=far_only, split=split, segments=_segments(60), chapter_ids=["c0"], cuts=[600.0]
+    )
+    assert result["seam_losses"] == 1 and result["seam_losses_near_cut"] == 0
+    assert result["seam_loss_pct"] == 0.0 and result["pass"] is True
+    # Without cuts (an old run) every stored quote counts, as before.
+    old = score_episode(unsplit=far_only, split=split, segments=_segments(60), chapter_ids=["c0"])
+    assert old["seam_loss_pct"] == 100.0 and old["pass"] is False
+
+
+def test_merge_collapses_same_region_decisions_and_keeps_every_explanation():
+    from citypods.moments_split import PartAnswer, merge_decisions
+
+    segments = _segments(70)
+    quote = segments[10]["text"].split(" filler")[0]
+    other_quote = segments[30]["text"].split(" filler")[0]
+
+    def row(chapter, text, explanation, confidence):
+        return {
+            "chapter_id": chapter,
+            "decision_type": "approved",
+            "quote": text,
+            "confidence": confidence,
+            "explanation": explanation,
+        }
+
+    first = [
+        row("c0", quote, "Nomination A was approved.", 0.8),
+        row("c0", other_quote, "A different vote.", 0.9),
+    ]
+    second = [
+        row("c0", quote, "The officer slate was approved.", 0.95),
+        row("c0", quote, "nomination  a was APPROVED.", 0.5),  # same words as the first
+        row("c1", quote, "Same vote under another chapter.", 0.7),
+    ]
+
+    def part(rows):
+        return PartAnswer(
+            window=None,
+            payload={},
+            summary_points=[],
+            pull_quotes=(),
+            decisions=rows,
+            recipe_hash="r",
+            model="m",
+        )
+
+    merged = merge_decisions([part(first), part(second)], segments)
+    # c0 region 10 collapses to one row; the other c0 vote and the c1 row each survive.
+    assert len(merged) == 3
+    collapsed = next(r for r in merged if r["chapter_id"] == "c0" and r["quote"] == quote)
+    assert collapsed["confidence"] == 0.95
+    assert collapsed["explanation"] == "The officer slate was approved."
+    assert collapsed["also_explanations"] == ["Nomination A was approved."]
+    # A decision with nothing to add carries no extra field.
+    plain = next(r for r in merged if r["quote"] == other_quote)
+    assert "also_explanations" not in plain
+
+
+def test_regeneration_carries_manual_quote_controls_to_the_same_quote():
+    from citypods.moments import carry_manual_controls
+
+    old = [
+        {"quote": "We will fix the bridge", "manual_status": "Good", "candidate_id": "r6-old"},
+        {"quote": "Taxes will not rise", "manual_status": None},
+        {"quote": "Gone after regeneration", "manual_status": "Reject"},
+    ]
+    new = [
+        {"quote": "we will fix the  bridge", "candidate_id": "r6-new", "manual_status": None},
+        {"quote": "Taxes will not rise", "manual_status": None},
+        {"quote": "A brand new quote", "manual_status": None},
+    ]
+    merged = carry_manual_controls(old, new)
+    assert merged is not new and merged == new
+    assert new[0]["manual_status"] == "Good" and new[0]["candidate_id"] == "r6-new"
+    assert new[1]["manual_status"] is None and new[2]["manual_status"] is None
+    # Nothing to carry: the new list comes back untouched, and old rows are never mutated.
+    assert carry_manual_controls(None, new) == new
+    assert old[0]["candidate_id"] == "r6-old"

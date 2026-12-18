@@ -1292,6 +1292,83 @@ class LLMProducerStage:
                 work.consumed(reused=True)
 
 
+def _moments_returned_counts(payload: Any, required_chapters: set[str]) -> dict[str, Any]:
+    """What one moments response held, before any row is dropped (GH#3272 audit).
+
+    Stored beside the attempt so a dropped row is countable after the fact: a point repeated for
+    one chapter or naming no real chapter, quotes and decisions that later fail grounding, and
+    whether the model wrote an episode summary at all.
+    """
+    if not isinstance(payload, dict):
+        return {}
+    points = [row for row in payload.get("summary_points") or [] if isinstance(row, dict)]
+    chapters = [str(row.get("chapter_id")) for row in points]
+    return {
+        "summary_points": len(points),
+        "summary_duplicate_chapters": len(chapters) - len(set(chapters)),
+        "summary_unknown_chapters": sum(1 for c in set(chapters) if c not in required_chapters),
+        "pull_quotes": len(payload.get("pull_quotes") or []),
+        "decisions": len(payload.get("decisions") or []),
+        "episode_summary_chars": len(str(payload.get("episode_summary") or "")),
+    }
+
+
+def _usage_counts(output: Any) -> dict[str, Any]:
+    """Token use and the finish reason of one model reply, when the provider sent them.
+
+    Stored on the attempt so a reply cut off by its output budget (finish_reason ``length``) or a
+    packet that nears it can be found afterwards; empty when the reply carries neither.
+    """
+    if not isinstance(output, dict):
+        return {}
+    out: dict[str, Any] = {}
+    usage = output.get("usage")
+    if isinstance(usage, dict):
+        details = usage.get("completion_tokens_details") or {}
+        for key, value in (
+            ("prompt", usage.get("prompt_tokens")),
+            ("completion", usage.get("completion_tokens")),
+            ("reasoning", details.get("reasoning_tokens") if isinstance(details, dict) else None),
+        ):
+            if isinstance(value, int):
+                out[key] = value
+    choices = output.get("choices")
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        reason = choices[0].get("finish_reason")
+        if isinstance(reason, str):
+            out["finish_reason"] = reason
+    return out
+
+
+def _sum_counts(rows: Any) -> dict[str, int]:
+    total: dict[str, int] = {}
+    for row in rows:
+        for key, value in row.items():
+            total[key] = total.get(key, 0) + int(value)
+    return total
+
+
+def _episode_summary_record(text: Any, *, model: str, recipe: str, source: str) -> dict[str, Any]:
+    """The whole-meeting summary the moments call wrote, stored as written (GH#3272).
+
+    Empty when the model returned none. Untrusted model text: stored for display work later,
+    never used as an ``ep.summary`` (RSS/search) value or as markup here.
+    """
+    from citypods.moments import MOMENTS_PIPELINE_VERSION, MOMENTS_PROMPT_VERSION
+
+    value = str(text or "").strip()
+    if not value:
+        return {}
+    return {
+        "text": value,
+        "provider_model": model,
+        "prompt_version": MOMENTS_PROMPT_VERSION,
+        "pipeline_version": MOMENTS_PIPELINE_VERSION,
+        "source": source,
+        "recipe_hash": recipe,
+    }
+
+
 class MomentsStage(LLMProducerStage):
     """Extract grounded R6 moments and apply the manual/calibrated admission policy."""
 
@@ -1332,6 +1409,7 @@ class MomentsStage(LLMProducerStage):
             MOMENTS_PROMPT_VERSION,
             MOMENTS_SYSTEM_PROMPT,
             candidate_matrix_key,
+            carry_manual_controls,
             ensure_moment_contract,
             moment_recipe_models,
             normalize_decision_candidate,
@@ -1530,6 +1608,7 @@ class MomentsStage(LLMProducerStage):
                     discard_completed_result(ctx.storage, moments_recipe, outcome, error=exc)
                     raise ValueError("moment response failed schema validation") from None
                 model = str(outcome.model or allowed_models[0])
+                usage = _usage_counts(outcome.output)
             except Exception as exc:  # noqa: BLE001 - one bad model response cannot stop a feed.
                 work.defer("errored")
                 stats.errors.append(f"{ep.uid or ep.guid}: moment extraction deferred ({exc})")
@@ -1542,8 +1621,10 @@ class MomentsStage(LLMProducerStage):
                 if isinstance(row, dict)
             }
             required_chapters = {item["chapter_id"] for item in chapter_rows}
+            returned = _moments_returned_counts(payload, required_chapters)
             if required_chapters and set(summary_by_chapter) != required_chapters:
                 ep.moment_summary_candidates = []
+                ep.moment_episode_summary = {}
                 ep.moment_pullquote_candidates = []
                 ep.moment_decision_candidates = []
                 ep.moments_llm_recipe_hash = moments_recipe
@@ -1554,6 +1635,10 @@ class MomentsStage(LLMProducerStage):
                         "reason": "summary-chapter-coverage",
                         "provider_model": model,
                         "recipe_hash": moments_recipe,
+                        "returned": returned,
+                        "missing_chapters": sorted(required_chapters - set(summary_by_chapter))[
+                            :25
+                        ],
                     }
                 )
                 work.defer("errored")
@@ -1571,6 +1656,12 @@ class MomentsStage(LLMProducerStage):
                 for row in summary_by_chapter.values()
                 if row.get("chapter_id") in {item["chapter_id"] for item in chapter_rows}
             ]
+            ep.moment_episode_summary = _episode_summary_record(
+                payload.get("episode_summary"),
+                model=model,
+                recipe=moments_recipe,
+                source="single-call",
+            )
             candidates: list[dict[str, Any]] = []
             for raw_candidate in payload.get("pull_quotes", []):
                 if not isinstance(raw_candidate, dict):
@@ -1586,7 +1677,9 @@ class MomentsStage(LLMProducerStage):
                 )
                 if candidate:
                     candidates.append(candidate)
-            ep.moment_pullquote_candidates = candidates
+            ep.moment_pullquote_candidates = carry_manual_controls(
+                ep.moment_pullquote_candidates, candidates
+            )
             ep.moment_decision_candidates = [
                 normalized
                 for row in payload.get("decisions", [])
@@ -1610,6 +1703,13 @@ class MomentsStage(LLMProducerStage):
                     "recipe_hash": moments_recipe,
                     "candidate_count": len(candidates),
                     "calibration_cells": [candidate_matrix_key(row) for row in candidates],
+                    "returned": returned,
+                    **({"usage": usage} if usage else {}),
+                    "kept": {
+                        "summary_points": len(ep.moment_summary_candidates),
+                        "pull_quotes": len(candidates),
+                        "decisions": len(ep.moment_decision_candidates),
+                    },
                 }
             )
             work.consumed()
@@ -1640,11 +1740,15 @@ class MomentsStage(LLMProducerStage):
     ) -> bool:
         """Run the split path for one oversize episode. True = handled (skip unsplit)."""
         from citypods.compute.llm_policy import estimate_tokens
+        from citypods.compute.token_count import count_input_tokens
         from citypods.moments import (
             MOMENTS_OUTPUT_TOKEN_BUDGET,
+            _moment_model_counted_cap,
             _moment_model_static_cap,
+            counted_moment_inputs,
             moment_main_models,
             moment_packet_counted_fits,
+            moments_pack_tiers,
         )
         from citypods.moments_split import (
             DEFAULT_OVERLAP_S,
@@ -1656,23 +1760,45 @@ class MomentsStage(LLMProducerStage):
         if not moments_split_enabled():
             return False
         mains = moment_main_models()
-        budget = part_budget_tokens(mains)
+        try:
+            tiers = moments_pack_tiers(ctx.moment_backend, mains)
+        except Exception:  # noqa: BLE001 - preflight is advisory; catalog caps still apply
+            tiers = ()
+        budget = part_budget_tokens(mains, tiers=tiers)
         if budget is None:
             return False
         # Fit test (section 6): unsplit only if the packet fits a main route by count.
         # A counted fit falls through to the ordinary unsplit path untouched.
         if moment_packet_counted_fits(messages, mains):
             return False
-        caps = [
+        counted_caps = [
             cap
             for model in mains
-            if (cap := _moment_model_static_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET)) is not None
+            if (cap := _moment_model_counted_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET)) is not None
         ]
-        if not caps or input_tokens <= max(caps):
-            return False
-        overhead = estimate_tokens(messages[:1]) + estimate_tokens(
-            [{"content": agenda_text}]
-        )
+        counted_sizes = counted_moment_inputs(messages, mains)
+        counted_unit = bool(counted_sizes and counted_caps)
+        if counted_unit:
+            # Counted sizes exist and none fits (checked above): split in counted units.
+            oversize_limit = max(counted_caps)
+        else:
+            caps = [
+                cap
+                for model in mains
+                if (cap := _moment_model_static_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET)) is not None
+            ]
+            if not caps or input_tokens <= max(caps):
+                return False
+            oversize_limit = max(caps)
+        cost_model = mains[0] if counted_unit else None
+        overhead = None
+        if cost_model:
+            head = count_input_tokens(cost_model, messages[:1])
+            agenda_count = count_input_tokens(cost_model, [{"content": agenda_text[:80_000]}])
+            if head is not None and agenda_count is not None:
+                overhead = head + agenda_count
+        if overhead is None:
+            overhead = estimate_tokens(messages[:1]) + estimate_tokens([{"content": agenda_text}])
         try:
             windows = plan_moment_windows(
                 chapters,
@@ -1680,6 +1806,7 @@ class MomentsStage(LLMProducerStage):
                 budget=budget,
                 overhead_tokens=overhead,
                 overlap_s=DEFAULT_OVERLAP_S,
+                cost_model=cost_model,
             )
         except ValueError as exc:
             record_oversize(
@@ -1687,7 +1814,7 @@ class MomentsStage(LLMProducerStage):
                 reason="over_input_cap",
                 uid=ep.uid or ep.guid,
                 input_tokens=input_tokens,
-                limit=max(caps),
+                limit=oversize_limit,
                 output_budget=MOMENTS_OUTPUT_TOKEN_BUDGET,
                 static_fit=False,
                 detail=str(exc),
@@ -1710,6 +1837,7 @@ class MomentsStage(LLMProducerStage):
             agenda_text=agenda_text,
             windows=windows,
             budget=budget,
+            counted=counted_unit,
         )
 
     def _moments_split_run(
@@ -1727,6 +1855,7 @@ class MomentsStage(LLMProducerStage):
         agenda_text,
         windows,
         budget,
+        counted: bool = False,
     ) -> bool:
         from citypods.compute.base import InferenceJob, JobHandle, JobResult
         from citypods.compute.llm_policy import LLMRequestPolicy, estimate_tokens
@@ -1796,6 +1925,7 @@ class MomentsStage(LLMProducerStage):
                 base_payload=base_payload,
                 window=window,
                 part_budget_tokens=budget,
+                counted=counted,
             )
             part_hashes.append(part_recipe)
             if ep.moments_llm_recipe_hash == part_recipe and answers:
@@ -1856,9 +1986,7 @@ class MomentsStage(LLMProducerStage):
                 stats.errors.append(f"{uid}: moment extraction deferred ({exc})")
                 stats.defer("llm-error", sample=uid)
                 return True
-            required = {
-                str(row.get("chapter_id")) for row in chapters[window.first : window.last]
-            }
+            required = {str(row.get("chapter_id")) for row in chapters[window.first : window.last]}
             summary_by_chapter = {
                 str(row.get("chapter_id")): row
                 for row in payload.get("summary_points", [])
@@ -1872,6 +2000,8 @@ class MomentsStage(LLMProducerStage):
                         "status": "rejected",
                         "reason": "summary-chapter-coverage",
                         "provider_model": model,
+                        "returned": _moments_returned_counts(payload, required),
+                        "missing_chapters": sorted(required - set(summary_by_chapter))[:25],
                         "recipe_hash": part_recipe,
                         "split": MOMENTS_SPLIT_VERSION,
                     }
@@ -2020,7 +2150,14 @@ class MomentsStage(LLMProducerStage):
             }
             for row in summary_points
         ]
-        ep.moment_pullquote_candidates = final_quotes
+        ep.moment_episode_summary = _episode_summary_record(
+            summary_text, model=summary_model, recipe=merged_recipe, source="split-merge"
+        )
+        from citypods.moments import carry_manual_controls
+
+        ep.moment_pullquote_candidates = carry_manual_controls(
+            ep.moment_pullquote_candidates, final_quotes
+        )
         ep.moment_decision_candidates = decisions
         ep.moments_llm_recipe_hash = merged_recipe
         ep.moments_llm_call_attempts.append(
@@ -2044,6 +2181,17 @@ class MomentsStage(LLMProducerStage):
                 "episode_summary": summary_text,
                 "candidate_count": len(final_quotes),
                 "calibration_cells": [candidate_matrix_key(row) for row in final_quotes],
+                # Summed over the parts, before the code merge and the ranking drop anything.
+                "returned": _sum_counts(
+                    _moments_returned_counts(answer.payload, set(chapter_order))
+                    for answer in answers
+                ),
+                "kept": {
+                    "summary_points": len(summary_points),
+                    "pull_quotes": len(final_quotes),
+                    "decisions": len(decisions),
+                    "episode_summary_chars": len(summary_text or ""),
+                },
             }
         )
         work.consumed()
@@ -2062,8 +2210,14 @@ class MomentsStage(LLMProducerStage):
         contract,
         output_budget,
         field="summary_text",
+        retry=0,
     ):
-        """Submit one merge call. Returns (model, value) or (None, None) on failure."""
+        """Submit one merge call. Returns (model, value) or (None, None) on failure.
+
+        A summary merge whose answer fails validation (over the 3,000-character limit, or not
+        JSON) is retried ``SUMMARY_MERGE_RETRY_LIMIT`` times with a stricter note and a
+        derived recipe hash, so the terminal failure of the first recipe is not re-read.
+        """
         from citypods.compute.base import InferenceJob, JobHandle, JobResult
         from citypods.compute.llm_policy import LLMRequestPolicy, estimate_tokens
         from citypods.moments import select_moment_models
@@ -2112,6 +2266,33 @@ class MomentsStage(LLMProducerStage):
                 raise ValueError("ranking merge returned no id list")
             return model, value
         except Exception as exc:  # noqa: BLE001 - a failed merge fails the episode work.
+            from citypods.compute.llm import LLMStructuredOutputError
+            from citypods.moments_split import (
+                SUMMARY_MERGE_CONTRACT,
+                SUMMARY_MERGE_RETRY_LIMIT,
+                build_summary_merge_retry_messages,
+            )
+
+            if (
+                contract == SUMMARY_MERGE_CONTRACT
+                and retry < SUMMARY_MERGE_RETRY_LIMIT
+                and isinstance(exc, LLMStructuredOutputError | ValueError)
+            ):
+                retry_recipe = hashlib.sha256(f"{recipe}:retry{retry + 1}".encode()).hexdigest()[
+                    :24
+                ]
+                return self._moments_merge_call(
+                    work=work,
+                    ctx=ctx,
+                    stats=stats,
+                    uid=uid,
+                    recipe=retry_recipe,
+                    messages=build_summary_merge_retry_messages(messages),
+                    contract=contract,
+                    output_budget=output_budget,
+                    field=field,
+                    retry=retry + 1,
+                )
             work.defer("errored")
             stats.errors.append(f"{uid}: moment merge deferred ({exc})")
             stats.defer("llm-error", sample=uid)

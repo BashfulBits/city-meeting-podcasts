@@ -52,3 +52,48 @@ def moment_subject_id(episode_uid: str, candidate: Mapping[str, Any]) -> str:
             "prompt_version": candidate.get("prompt_version"),
         }
     )
+
+
+def summary_subject_id(episode_uid: str, candidate: Mapping[str, Any]) -> str:
+    """A chapter's summary point: the text and the chapter it summarizes, not its prompt version."""
+    return "subj-" + _digest(
+        {
+            "task": "summary",
+            "scope": "chapter",
+            "episode_uid": episode_uid,
+            "chapter_id": candidate.get("chapter_id"),
+            "text": candidate.get("text"),
+            "producer": candidate.get("provider_model"),
+        }
+    )
+
+
+def episode_summary_subject_id(episode_uid: str, record: Mapping[str, Any]) -> str:
+    """The whole-meeting summary: its text and where it came from (single call or split merge)."""
+    return "subj-" + _digest(
+        {
+            "task": "summary",
+            "scope": "episode",
+            "episode_uid": episode_uid,
+            "text": record.get("text"),
+            "producer": record.get("provider_model"),
+            "source": record.get("source"),
+        }
+    )
+
+
+def decision_subject_id(episode_uid: str, candidate: Mapping[str, Any]) -> str:
+    """A recorded decision: the vote's place, outcome and explanation (the claim a judge reads)."""
+    return "subj-" + _digest(
+        {
+            "task": "decision",
+            "episode_uid": episode_uid,
+            "chapter_id": candidate.get("chapter_id"),
+            "decision_type": candidate.get("decision_type"),
+            "quote": candidate.get("quote"),
+            "start": candidate.get("start"),
+            "end": candidate.get("end"),
+            "explanation": candidate.get("explanation"),
+            "producer": candidate.get("provider_model"),
+        }
+    )

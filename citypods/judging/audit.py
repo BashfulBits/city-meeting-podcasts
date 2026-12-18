@@ -32,6 +32,7 @@ from typing import Any
 
 from citypods.judging import ledger
 from citypods.judging.tasks import TIERS, QuestionSpec, Subject, TaskSpec
+from citypods.judging.tasks import claim_for as _task_claim_for
 
 FAMILY = "judge-audit"
 LABEL = "agent:judge-audit"
@@ -307,14 +308,10 @@ def weekly_item_count(
 
 # ---- rendering --------------------------------------------------------------------------------
 
-_CLAIMS = {
-    ("tag", "supported"): "The proposed tag is correct for this part of the meeting.",
-    ("moment", "supported"): "The quote, as spoken, says what the stated reason claims.",
-}
-
 
 def claim_for(task: str, question: QuestionSpec) -> str:
-    return _CLAIMS.get((task, question.id), question.instruction)
+    """The claim a ticket asks a human to disprove: declared on the task spec (tasks.py)."""
+    return _task_claim_for(task, question)
 
 
 def item_type(candidate: Candidate) -> str:

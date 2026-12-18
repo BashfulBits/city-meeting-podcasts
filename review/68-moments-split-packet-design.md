@@ -179,7 +179,13 @@ handle the judgement fields (maintainer decisions, 2026-12-14):
   summaries (and the agenda text) and writes the single final
   summary. Do not concatenate summaries (they would contradict)
   and do not pick longest or first. The final summary is validated
-  against the existing schema limits (max 1200 chars today).
+  against the existing schema limits (hard limit 3000 chars, while the schema and merge prompt
+  show the model 1,200; raised from 1200 on 2026-12-17 after
+  GLM and DeepSeek summaries routinely ran 1,200-2,000 and a long meeting can legitimately run
+  longer; a reply up to 3,000 is accepted and stored as written). The per-chapter
+  `summary_points[].text` hard limit is likewise 1,200 characters while the schema the model is
+  shown stays at 400 (`json_schema_extra`), so an overlong point is tolerated, not requested;
+  a reply over 1,200 fails validation and the call retries.
 - **summary_points:** concatenate per chapter. Each part returns its
   chapters' points; chapter ids are global, so the merged list is
   the union. If two parts return the same chapter (overlap), keep
@@ -241,7 +247,13 @@ packet that fits statically.
 ## 7. Recipe identity, versions, and backfill
 
 Binding repo rule: a pipeline-version bump must state its backfill
-story in the PR and changelog. This design avoids the bump:
+story in the PR and changelog. **Amended 2026-12-17 (maintainer decision, GH#3272):
+`MOMENTS_PIPELINE_VERSION` is bumped "2" -> "3" so every episode regenerates and stores the
+whole-meeting `episode_summary` the unsplit call already wrote and the stage discarded, and the
+`episode_summary`/`summary_text` limit moves from 1,200 to 3,000 characters (this touches the
+response schema on the do-not-modify list below, by explicit decision). The bullets below describe
+the original no-bump design; the bump re-hashes unsplit packets once and queues the backfill
+described in the changelog.** The original design avoided the bump:
 
 - **No `MOMENTS_PIPELINE_VERSION` bump.** Unsplit packets keep
   today's recipe hash exactly (same inputs, same
@@ -509,3 +521,39 @@ Still open:
 - **Learned-cap drift:** a part budget that fits today can be
   refused tomorrow. Mitigated by section 9 re-split and held
   (not failed) packets below the floor.
+
+
+## Amendments (2026-12-17, GH#3272, maintainer decisions)
+
+- **Decisions cap.** The 20-decision cap (response schema `max_length=20` and the merge's `cap`)
+  is replaced by `MOMENTS_DECISIONS_MAX = 500`, a backstop against a runaway reply, not a target:
+  a long meeting can have more than 20 recorded outcomes (the GLM run on a 309-minute meeting hit
+  the old cap at exactly 20).
+- **Summary length asked vs enforced.** The model is shown 1,200 characters (schema
+  `maxLength` and the merge prompt, `SUMMARY_MERGE_PROMPT_VERSION` v3) for both the unsplit
+  `episode_summary` and the merge `summary_text`; validation fails only above 3,000. Per-chapter
+  summary points are shown 400 and fail above 1,200.
+- **Scorer (8.2(c) and (e)).** Seam loss no longer needs an identical transcript region: a stored
+  quote or decision counts as kept when the split has a region overlapping at least half of the
+  shorter span, or text at least 0.8 similar. The exact-region counts stay in the output as
+  `*_exact`. Dedupe for decisions keys on (chapter, region), the key the merge uses; quote
+  duplicates are still by region. A reference whose chapter ids share nothing with the meeting's
+  chapters (`reference_unaligned`) only requires the split to cover every chapter.
+- **Quote seam gate counts only near-cut quotes.** 8.2(c) now gates on stored quotes within 150 s
+  of a window cut (`cuts` come from the split plan; without them every quote counts, as before).
+  A quote picked differently far from any cut is run-to-run variation, not a seam effect. The
+  all-quote loss is still reported (`seam_losses`, `seam_loss_pct_all`), as are near-cut decision
+  losses (reported, not gating; the decision gate is unchanged). Caveat: on the GLM dev set no
+  stored quote sits near a cut, so this gate is vacuous there; seam evidence comes from the
+  near-cut decisions (two stored, both kept) and needs a gold set with quotes near cuts.
+- **Same-region decisions collapse, explanations kept.** Decisions sharing a chapter and matched
+  region (one vote the model described twice, or one vote that decided several things) become one
+  row, the highest-confidence one, with the other distinct explanations in `also_explanations`.
+  Different regions never collapse. Rationale: in the 0096be4f check the stored reference
+  described one procedural "motion to separate" vote as two approvals; keeping a row per
+  explanation would repeat that, while dropping the extra explanations would lose any real second
+  outcome.
+
+**Shadow judged tasks:** the `summary` and `decision` task specs, evidence, and the
+decision labeling sheet that measure these candidates are in
+[review/71](71-judged-summary-and-decision-tasks.md).

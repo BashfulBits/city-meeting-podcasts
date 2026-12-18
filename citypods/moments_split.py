@@ -19,7 +19,8 @@ Design points (review/68 sections 3-7):
   ``episode_summary``; one call ranks all deduplicated quote candidates (ids validated,
   invalid ranking raises). Scores from different part calls are never compared across parts.
 - Recipes: split parts gain a ``split`` key; the merged result and each merge call get their
-  own recipe. ``MOMENTS_PIPELINE_VERSION`` is not bumped and unsplit hashes are unchanged.
+  own recipe. ``MOMENTS_PIPELINE_VERSION`` is bumped to "3" with the stored episode summary
+  (GH#3272), so unsplit hashes change once and episodes re-extract gradually.
 """
 
 from __future__ import annotations
@@ -37,10 +38,12 @@ from citypods.compute.structured import (
     register_response_model,
     response_model,
 )
+from citypods.compute.token_count import count_text
 from citypods.moments import (
+    MOMENTS_DECISIONS_MAX,
     MOMENTS_OUTPUT_TOKEN_BUDGET,
     MOMENTS_SYSTEM_PROMPT,
-    _moment_model_static_cap,
+    _moment_model_counted_cap,
     _norm,
     moment_main_models,
     transcript_region,
@@ -64,12 +67,22 @@ _MAX_PARTS = 64
 
 SUMMARY_MERGE_CONTRACT = "moment-summary-merge"
 RANKING_CONTRACT = "moment-quote-ranking"
-SUMMARY_MERGE_PROMPT_VERSION = "v1"
+SUMMARY_MERGE_PROMPT_VERSION = "v3"
 RANKING_PROMPT_VERSION = "v1"
 # Small fixed reservations for the two merge calls. The merge outputs are tiny by
-# construction (one summary of at most 1,200 chars; one ranked id list of at most 64 ids),
+# construction (one summary of at most 3,000 chars; one ranked id list of at most 64 ids),
 # unlike the extraction call whose reservation reasoning lives with the output budget.
 SUMMARY_MERGE_OUTPUT_BUDGET = 4_096
+# One bounded retry for the summary merge when the answer fails validation (usually the
+# 3,000-character limit, or a reply that is not JSON). Observed live 2026-12-15: 5 of 16 dev
+# meetings failed the merge once; 2026-12-17: 8 of 12 on BeatAPI DeepSeek V4.1 (review/68).
+SUMMARY_MERGE_RETRY_LIMIT = 1
+# Mirrors the unsplit ``episode_summary`` limit (moments.py). A long meeting may legitimately run
+# long, so a reply up to 3,000 characters is accepted and stored as written (GH#3272).
+SUMMARY_MERGE_MAX_CHARS = 3_000
+# What the model is shown (schema and prompt); a reply up to the max above is accepted.
+SUMMARY_MERGE_ASK_CHARS = 1_200
+SUMMARY_MERGE_RETRY_CHARS = 1_200
 RANKING_MERGE_OUTPUT_BUDGET = 4_096
 
 
@@ -88,20 +101,33 @@ def part_budget_tokens(
     *,
     output_budget: int = MOMENTS_OUTPUT_TOKEN_BUDGET,
     reserve_tokens: int = PART_PROMPT_RESERVE_TOKENS,
+    tiers: Sequence[Any] = (),
 ) -> int | None:
-    """Largest main-route static cap, minus the prompt-note reserve.
+    """Largest counted main-route cap, minus the prompt-note reserve (review/69 section 7).
 
-    The static cap already subtracts the output budget (see ``_moment_model_static_cap``),
-    so the part budget is the largest tested cap any main route can take, less the room
-    for the per-part note. No hardcoded number: route caps move, so the budget is read
-    from the lane each time. ``None`` when no main route can take the output budget.
+    Caps are provider tokens from ``_moment_model_counted_cap`` (catalog ceilings with the
+    output budget subtracted, no chars/4 ratio). When live packing tiers are given, a tier
+    with a counted ``token_limit`` can only lower the budget for its model: the producer
+    mirror ``GET /v2/calibration?model=`` ``token_limit`` (incl. ``token_cap``) wins over
+    the catalog cap. ``None`` when no main route can take the output budget.
     """
     models = tuple(main_models) if main_models is not None else moment_main_models()
-    caps = [
-        cap
-        for model in models
-        if (cap := _moment_model_static_cap(model, output_budget)) is not None
-    ]
+    caps: list[int] = []
+    for model in models:
+        cap = _moment_model_counted_cap(model, output_budget)
+        if cap is not None:
+            caps.append(cap)
+    tier_caps: list[int] = []
+    for tier in tiers:
+        tier_model = str(getattr(tier, "model", "") or "")
+        tier_limit = getattr(tier, "limit", None)
+        if not tier_model or not isinstance(tier_limit, int) or tier_limit <= 0:
+            continue
+        cap = _moment_model_counted_cap(tier_model, output_budget)
+        if cap is not None:
+            tier_caps.append(min(tier_limit, cap))
+    if tier_caps:
+        caps = tier_caps
     if not caps:
         return None
     budget = max(caps) - reserve_tokens
@@ -147,6 +173,14 @@ def _segment_cost(row: Mapping[str, Any]) -> int:
     return max(1, len(str(row.get("text") or "")) // 4 + 1)
 
 
+def _segment_cost_counted(row: Mapping[str, Any], model: str) -> int:
+    """Tokenizer count for one segment (review/69 section 7); chars/4 only when uncountable."""
+    counted = count_text(model, str(row.get("text") or ""))
+    if counted is None:
+        return _segment_cost(row)
+    return max(1, counted)
+
+
 def _chapter_bounds(
     chapters: Sequence[Mapping[str, Any]], spans: Sequence[tuple[float, float]]
 ) -> list[tuple[int, int]]:
@@ -179,7 +213,6 @@ def _chapter_bounds(
         last = firsts[index + 1] if index + 1 < len(firsts) else len(spans)
         bounds.append((first, max(last, first)))
     return bounds
-
 
 
 def chapter_segment_bounds(
@@ -295,6 +328,7 @@ def plan_moment_windows(
     overlap_s: float = DEFAULT_OVERLAP_S,
     snap_s: float = SPLIT_GAP_SNAP_S,
     fixed_parts: int | None = None,
+    cost_model: str | None = None,
 ) -> list[MomentWindow]:
     """Cut chapters/segments into windows that fit ``budget`` less per-part overhead.
 
@@ -316,15 +350,16 @@ def plan_moment_windows(
         raise ValueError("part budget leaves no room for transcript after fixed overhead")
     spans = _segment_spans(segments)
     bounds = _chapter_bounds(chapters, spans)
-    costs = [_segment_cost(segments[i]) for i in range(len(segments))]
+    if cost_model:
+        costs = [_segment_cost_counted(segments[i], cost_model) for i in range(len(segments))]
+    else:
+        costs = [_segment_cost(segments[i]) for i in range(len(segments))]
     chapter_costs = [sum(costs[first:last]) for first, last in bounds]
     total = sum(chapter_costs)
 
     if fixed_parts is not None:
         groups = _fixed_chapter_groups(chapter_costs, fixed_parts)
-        owned = [
-            (cf, cl, bounds[cf][0], bounds[cl - 1][1]) for cf, cl in groups
-        ]
+        owned = [(cf, cl, bounds[cf][0], bounds[cl - 1][1]) for cf, cl in groups]
         return _finalize(owned, spans, overlap_s)
 
     if total <= capacity:
@@ -409,11 +444,7 @@ def _segment_chunk_windows(
             if all(sum(costs[a:b]) <= capacity for a, b in zip(edges, edges[1:], strict=False)):
                 owned: list[tuple[int, int, int, int]] = []
                 for a, b in zip(edges, edges[1:], strict=False):
-                    overlapping = [
-                        idx
-                        for idx, (bf, bl) in enumerate(bounds)
-                        if bf < b and bl > a
-                    ]
+                    overlapping = [idx for idx, (bf, bl) in enumerate(bounds) if bf < b and bl > a]
                     cf = overlapping[0] if overlapping else 0
                     cl = (overlapping[-1] + 1) if overlapping else len(chapters)
                     owned.append((cf, cl, a, b))
@@ -460,7 +491,9 @@ def build_split_part_messages(
     ]
 
 
-def split_recipe_part(window: MomentWindow, *, part_budget_tokens: int) -> dict[str, Any]:
+def split_recipe_part(
+    window: MomentWindow, *, part_budget_tokens: int, counted: bool = False
+) -> dict[str, Any]:
     """The ``split`` key added to a part recipe ONLY for split parts.
 
     Unsplit hashes are unchanged, mirroring review/65 ``split_recipe_part``.
@@ -473,6 +506,7 @@ def split_recipe_part(window: MomentWindow, *, part_budget_tokens: int) -> dict[
         "end": window.end,
         "overlap_s": window.overlap_s,
         "part_budget": part_budget_tokens,
+        "budget_unit": "counted" if counted else "chars4",
     }
 
 
@@ -481,10 +515,11 @@ def split_part_recipe_hash(
     base_payload: Mapping[str, Any],
     window: MomentWindow,
     part_budget_tokens: int,
+    counted: bool = False,
 ) -> str:
     payload = {
         **dict(base_payload),
-        "split": split_recipe_part(window, part_budget_tokens=part_budget_tokens),
+        "split": split_recipe_part(window, part_budget_tokens=part_budget_tokens, counted=counted),
     }
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()
@@ -546,9 +581,7 @@ def merge_summary_points(
             chapter_id = str(row.get("chapter_id") or "")
             if not chapter_id or chapter_id not in order:
                 continue
-            fully = _window_fully_contains(
-                window, chapter_id, order, chapter_segment_bounds
-            )
+            fully = _window_fully_contains(window, chapter_id, order, chapter_segment_bounds)
             existing = chosen.get(chapter_id)
             if existing is None:
                 chosen[chapter_id] = (dict(row), fully)
@@ -558,9 +591,7 @@ def merge_summary_points(
                 existing[0].get("confidence") or 0.0
             ):
                 chosen[chapter_id] = (dict(row), fully)
-    return [
-        row for _cid, (row, _fully) in sorted(chosen.items(), key=lambda item: order[item[0]])
-    ]
+    return [row for _cid, (row, _fully) in sorted(chosen.items(), key=lambda item: order[item[0]])]
 
 
 def _window_fully_contains(
@@ -631,28 +662,42 @@ def merge_decisions(
     parts: Sequence[PartAnswer],
     segments: Sequence[Mapping[str, Any]],
     *,
-    cap: int = 20,
+    cap: int = MOMENTS_DECISIONS_MAX,
 ) -> list[dict[str, Any]]:
-    """Concatenate decisions, dedupe by (chapter, matched region), cap by confidence.
+    """Concatenate decisions, collapse by (chapter, matched region), cap by confidence.
 
-    The design's literal key ``(chapter_id, normalized quote)`` would collapse two distinct
-    decisions in one chapter that share supporting wording; the shipped decision rows carry
-    no other identity, so the matched transcript region is the honest key. Two decisions
-    with distinct regions both survive.
+    The region is the honest identity: decision rows carry no other. Two decisions with
+    distinct regions both survive. Decisions that share a chapter and region (one vote the
+    model described twice, or one vote that decided several things) collapse into one row, the
+    highest-confidence one; every other distinct explanation is kept on it as
+    ``also_explanations`` so nothing the model said about that vote is lost (GH#3272).
     """
-    best: dict[tuple[str, float, float], dict[str, Any]] = {}
+    groups: dict[tuple[str, float, float], list[dict[str, Any]]] = {}
     for part in parts:
         for decision in part.decisions:
             row = dict(decision)
-            key = _decision_region_key(row, segments)
-            existing = best.get(key)
-            if existing is None or float(row.get("confidence") or 0.0) > float(
-                existing.get("confidence") or 0.0
-            ):
-                best[key] = row
-    rows = list(best.values())
+            groups.setdefault(_decision_region_key(row, segments), []).append(row)
+    rows: list[dict[str, Any]] = []
+    for group in groups.values():
+        group.sort(key=lambda row: float(row.get("confidence") or 0.0), reverse=True)
+        primary = dict(group[0])
+        seen = {_norm_text(str(primary.get("explanation") or ""))}
+        also: list[str] = []
+        for other in group[1:]:
+            text = str(other.get("explanation") or "").strip()
+            key = _norm_text(text)
+            if text and key not in seen:
+                seen.add(key)
+                also.append(text)
+        if also:
+            primary["also_explanations"] = also
+        rows.append(primary)
     rows.sort(key=lambda row: float(row.get("confidence") or 0.0), reverse=True)
     return rows[:cap]
+
+
+def _norm_text(value: str) -> str:
+    return " ".join(value.casefold().split())
 
 
 def validate_ranking(
@@ -723,7 +768,11 @@ def _summary_merge_model():
 
     class SummaryMergeResponse(BaseModel):
         model_config = ConfigDict(extra="forbid")
-        summary_text: str = Field(min_length=1, max_length=1200)
+        summary_text: str = Field(
+            min_length=1,
+            max_length=SUMMARY_MERGE_MAX_CHARS,
+            json_schema_extra={"maxLength": SUMMARY_MERGE_ASK_CHARS},
+        )
 
     return SummaryMergeResponse
 
@@ -742,7 +791,8 @@ SUMMARY_MERGE_SYSTEM_PROMPT = (
     "You write the single final summary of one civic meeting from its per-part summaries. "
     "Use only what the part summaries state. Cover every chapter topic once, in meeting "
     "order. Be neutral and plain. Do not invent votes, decisions, names, times, or outcomes. "
-    "Do not repeat a topic. Keep the summary under 1,200 characters."
+    "Do not repeat a topic. Keep the summary under 1,200 characters. "
+    'Reply with only a JSON object {"summary_text": "..."}.'
 )
 
 RANKING_SYSTEM_PROMPT = (
@@ -773,6 +823,23 @@ def build_summary_merge_messages(
             ),
         },
     ]
+
+
+def build_summary_merge_retry_messages(
+    messages: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """The same summary-merge messages with a stricter length note on the system prompt."""
+    note = (
+        " Your previous answer was rejected. Reply with only a JSON object "
+        '{"summary_text": "..."} whose text is one plain paragraph of at most '
+        f"{SUMMARY_MERGE_RETRY_CHARS} characters."
+    )
+    rows = [dict(row) for row in messages]
+    for row in rows:
+        if row.get("role") == "system":
+            row["content"] = str(row.get("content") or "") + note
+            break
+    return rows
 
 
 def build_ranking_messages(candidates: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -886,7 +953,9 @@ __all__ = [
     "chapter_segment_bounds",
     "build_ranking_messages",
     "build_split_part_messages",
+    "SUMMARY_MERGE_RETRY_LIMIT",
     "build_summary_merge_messages",
+    "build_summary_merge_retry_messages",
     "dedupe_pull_quotes",
     "ensure_merge_contracts",
     "merge_call_payload",

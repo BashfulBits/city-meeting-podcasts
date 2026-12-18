@@ -761,3 +761,16 @@ def test_fit_smallest_reprieve_submits_a_counted_fit_packet(monkeypatch):
     )
     stats = MomentsStage().process(None, _city(), [_oversize_moments_episode(storage)], ctx)
     assert stats.defer_reasons == {"llm-pending": 1}
+
+
+def test_summary_point_hard_limit_is_1200_while_the_schema_the_model_sees_says_400():
+    from pydantic import ValidationError
+
+    model = _moments.ensure_moment_contract()
+    point = {"chapter_id": "0", "text": "x" * 1000, "confidence": 0.5}
+    assert model.model_validate({"summary_points": [point]}).summary_points[0].text == "x" * 1000
+    with pytest.raises(ValidationError):
+        model.model_validate({"summary_points": [{**point, "text": "x" * 1201}]})
+    schema = model.model_json_schema()
+    point_schema = schema["$defs"]["SummaryPoint"]["properties"]["text"]
+    assert point_schema["maxLength"] == 400

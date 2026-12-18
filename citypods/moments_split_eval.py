@@ -60,6 +60,7 @@ def run_split_offline(
     overlap_s: float = DEFAULT_OVERLAP_S,
     fixed_parts: int | None = None,
     recipe: str = "offline",
+    cost_model: str | None = None,
 ) -> dict[str, Any]:
     """Run the offline split for one episode; return the merged payload shape."""
     windows = plan_moment_windows(
@@ -69,6 +70,7 @@ def run_split_offline(
         overhead_tokens=overhead_tokens,
         overlap_s=overlap_s,
         fixed_parts=fixed_parts,
+        cost_model=cost_model,
     )
     answers: list[PartAnswer] = []
     for window in windows:
@@ -170,6 +172,7 @@ def compare_offline(
     overhead_tokens: int,
     overlap_s: float = DEFAULT_OVERLAP_S,
     fixed_parts: int | None = None,
+    cost_model: str | None = None,
 ) -> dict[str, Any]:
     """Split one episode offline and score the merge against the unsplit reference."""
     split = run_split_offline(
@@ -183,6 +186,7 @@ def compare_offline(
         overhead_tokens=overhead_tokens,
         overlap_s=overlap_s,
         fixed_parts=fixed_parts,
+        cost_model=cost_model,
     )
     if "error" in split:
         return {"episode_uid": episode_uid, "error": split["error"], "pass": False}
