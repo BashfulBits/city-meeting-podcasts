@@ -66,19 +66,25 @@ jobs:
       - name: Install
         if: env.SKIP != 'true'
         run: |
-          pip install -e ".[storage]"
-          python -m pip install "kaggle==2.2.5" # pinned for reproducible runs (Renovate-tracked)
+          pip install -e ".[storage]" -c constraints/prod.txt
+          python -m pip install -c constraints/prod.txt "kaggle==2.2.5" # pinned for reproducible runs (Renovate-tracked)
 
       # Harvest first, always: results land progressively and the dispatcher refuses to push while
       # a previous run is unharvested.
       - name: Harvest
         if: env.SKIP != 'true'
-        run: citypods compute kaggle-harvest | tee harvest.json
+        run: |
+          set -o pipefail
+          citypods compute kaggle-harvest | tee harvest.json
 
       - name: Dispatch
         if: env.SKIP != 'true' && env.ACTION == 'dispatch'
-        run: citypods compute kaggle-dispatch | tee dispatch.json
+        run: |
+          set -o pipefail
+          citypods compute kaggle-dispatch | tee dispatch.json
 
       - name: Report
         if: always() && env.SKIP != 'true'
-        run: python scripts/compute/report_kaggle.py | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          python scripts/compute/report_kaggle.py | tee -a "$GITHUB_STEP_SUMMARY"
