@@ -15,6 +15,16 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Kaggle harvester (review/73 PR 3c).** `citypods compute kaggle-harvest` reads what the
+  `kaggle-ingest` Worker staged in R2 (and, only when the run summary reports unsent items, the
+  kernel's single `spool.tar`), treats it all as untrusted (identity, provenance, pinned versions,
+  sizes, SHA-256, timed words), writes validated artifacts to their final content-addressed keys and
+  adopts them through the existing worker path, so records land before leases settle.
+  Kernel-reported failures map to the existing quarantine/timeout/invalid-words backoff; items that
+  never reported are requeued without a failure count. Quota is settled from the kernel's wall time
+  in the run's own weekly cycle. Untrusted results block the next dispatch until a human allows it
+  (`KAGGLE_ALLOW_AFTER_REJECTION=1`). No recipe, artifact or pipeline-version change.
+
 - **Judge eval cohort re-asks unanswered questions.** A judge reply that skipped or garbled some
   answers still marked its packet done, so those questions stayed missing from `results.json`
   (nemotron: 40 of 609, plus 25 of 97 chapter-start copies; qwen: 2). `run` now sends the
