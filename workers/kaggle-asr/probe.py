@@ -37,7 +37,10 @@ def main() -> None:
         "ffmpeg": run("ffmpeg", "-version").splitlines()[:1],
     }
     try:
-        with urllib.request.urlopen(INGEST_HEALTH, timeout=20) as resp:
+        req = urllib.request.Request(
+            INGEST_HEALTH, headers={"User-Agent": "citypods-kaggle-asr/1.0"}
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
             report["ingest_health"] = resp.status
     except Exception as exc:  # noqa: BLE001
         report["ingest_health"] = f"unreachable: {exc}"
