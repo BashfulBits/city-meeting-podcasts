@@ -298,6 +298,21 @@ def unanswered(packet, answered: Mapping[str, Any]) -> tuple:
     )
 
 
+def regroup(leftover: Mapping[tuple[str, str], tuple[Any, list]]):
+    """New packets of the items left unanswered, per (destination, judge), as queue entries."""
+    from citypods.judging.packing import pack
+
+    for (destination, model), (judge, items) in sorted(leftover.items()):
+        role = "anchor" if model in ANCHORS else "sibling"
+        # A question can be left over twice (the cohort repeats a few); ask each once.
+        unique = list({(i.subjects[0].subject_id, i.qid): i for i in items}.values())
+        result = pack(
+            [[i] for i in unique], judge, purpose=f"judge:{role}", role=role, judge_model=model
+        )
+        for packet in result.packets:
+            yield destination, (model, judge, packet), True
+
+
 def packets(cohort: Sequence[Mapping[str, Any]], done: Collection[str] = ()):
     """(model, backend, packet) per judge, deterministic for a given cohort batch.
 
@@ -384,7 +399,22 @@ def run(args) -> int:
         (f"{OLD_WINDOW}_answers", p)
         for p in packets([row for row in variants if not row["same_text"]], finished)
     ]
-    for destination, (model, judge, packet) in sends:
+    # Items a finished packet left unanswered whose own re-ask would repeat a request already made
+    # (a one-item packet is its own re-ask). They are packed together at the end, so the request
+    # is a new one; as the set shrinks the request changes again, so it cannot loop.
+    leftover: dict[tuple[str, str], tuple[Any, list]] = {}
+    queue = [(destination, send, False) for destination, send in sends]
+    regrouped_all = False
+    index = 0
+    while True:
+        if index == len(queue):
+            if regrouped_all or not leftover:
+                break
+            regrouped_all = True
+            queue.extend(regroup(leftover))
+            continue
+        destination, (model, judge, packet), regrouped = queue[index]
+        index += 1
         if packet.recipe_hash in results["done_packets"]:
             # A judge can reply without answering every question; parse() drops those, yet the
             # packet is finished. Ask again for just the unanswered ones, as a new packet.
@@ -393,11 +423,15 @@ def run(args) -> int:
             if not missing:
                 counts[(model, "done")] += len(packet.items)
                 continue
-            counts[(model, "done")] += len(packet.items) - len(missing)
+            if not regrouped:
+                counts[(model, "done")] += len(packet.items) - len(missing)
             packet = replace(packet, items=missing)
             if packet.recipe_hash in results["done_packets"]:
-                # Already re-asked and still unanswered: the same request would only repeat.
-                counts[(model, "unanswered")] += len(missing)
+                if regrouped:
+                    # Asked as this very set already, and still unanswered.
+                    counts[(model, "unanswered")] += len(missing)
+                else:
+                    leftover.setdefault((destination, model), (judge, []))[1].extend(missing)
                 continue
         if args.dry_run:
             counts[(model, "would_send")] += len(packet.items)
