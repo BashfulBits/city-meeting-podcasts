@@ -32,6 +32,7 @@ jobs:
     env:
       KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
       KAGGLE_KERNEL_ID: ${{ secrets.KAGGLE_KERNEL_ID }}
+      KAGGLE_INGEST_URL: ${{ secrets.KAGGLE_INGEST_URL }}
       KAGGLE_INGEST_SECRET: ${{ secrets.KAGGLE_INGEST_SECRET }}
       B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
       B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
