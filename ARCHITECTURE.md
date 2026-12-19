@@ -2050,6 +2050,13 @@ When implementing or tuning LLM pipeline verbs, select candidate models based on
   empty scheduled claim emits the same reason as a structured Worker log. This makes an idle cron
   distinguish global lease ceilings from route capacity or provider concurrency without a live
   provider call.
+  `kaggle-asr.yml` (review/73: hourly harvest, six-hourly dispatch of one Kaggle GPU T4 x2 kernel
+  run; the kernel decodes with the unchanged batched recipe and sends each result through the
+  `kaggle-ingest` Worker, deployed by `kaggle-ingest-deploy.yml`, into R2 staging; the harvester
+  validates, promotes to the final content-addressed keys and adopts through the existing worker
+  path. Inert until the `KAGGLE_ENABLED` repository variable is set after the manual
+  `kaggle-canary.yml`; weekly quota is a `cycle: weekly` budget in `compute/budget.py` plus
+  `kaggle quota`),
   `asr-worker-report.yml` (storage-only Modal/Beam/GitHub ASR completion, budget, and memory report; no GPU
   provider calls), `audit.yml` (daily feed-health → GitHub issues; on creating a new
   consolidated `unexpected-body` issue, dispatches `remedy-unexpected-bodies.yml` for it),

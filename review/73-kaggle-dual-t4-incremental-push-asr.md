@@ -1,6 +1,6 @@
 # review/73 — Kaggle dual-T4 batched transcription (incremental push)
 
-**Status: L3 — in implementation (PRs 1, 2, 3a merged; 3b, 3c and 4 open or in review).** Replaces the retired Beam lane with Kaggle's free weekly GPU
+**Status: L3 — implemented in PRs #3295, #3297, #3298 and the follow-ups listed in review/11; awaiting the live canary (§8) before `KAGGLE_ENABLED` is set.** Replaces the retired Beam lane with Kaggle's free weekly GPU
 quota (GPU T4 x2). It adds one *dispatch-style* backend (`kaggle`) next to the pull workers (Modal,
 GCP Batch, GitHub CPU). It does **not** change the ASR recipe, the artifact schema, the lease ledger
 or the owned-block record merge. Maintainer decisions are recorded in §10.
@@ -280,7 +280,7 @@ compute_backends:
 | 3b | Dispatch | `compute/kaggle.py` `plan_run`/`dispatch`, `cli.py` `compute kaggle-dispatch`/`kaggle-quota`, `site_config.yml` `kaggle` block | selection/admission/claim, spendable math, manifest to R2, push + ledger transitions, `--dry-run`, weekly reserve/settle |
 | 3c | Harvest | `compute/kaggle.py` `harvest`, `cli.py` `compute kaggle-harvest`, `scripts/compute/report_workers.py` | verify matrix, promote→adopt→flush→settle order, failure mapping, lease renew/abandon, spool.tar path |
 | 4 | Kernel + canary | `workers/kaggle-asr/*`, `.github/workflows/kaggle-canary.yml` (manual) | unit tests for run.py helpers (queue, spool, retry); canary is the integration test |
-| 5 | Scheduling | `.github/workflows/kaggle-asr.yml` (dispatch ~6 h, harvest ~30 min, one concurrency group, environment `kaggle-production`) | `tests/test_workflows.py` lane/pin checks |
+| 5 | Scheduling | `.github/workflows/kaggle-asr.yml` (dispatch every 6 h, harvest hourly, one concurrency group, environment `kaggle-production`, inert until the `KAGGLE_ENABLED` repository variable is `true`), `scripts/compute/report_kaggle.py` (weekly ledger + recent runs) | `tests/test_workflows.py` lane/pin checks |
 
 PRs 1 and 2 are independent. PR 3a–3c depend on both (3b on 3a, 3c on 3b). PR 4 and 5 depend on 3c.
 

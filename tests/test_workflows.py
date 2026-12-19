@@ -1064,6 +1064,27 @@ def test_kaggle_canary_is_manual_only_serialized_and_pinned():
     assert job["env"]["KAGGLE_API_TOKEN"] == "${{ secrets.KAGGLE_API_TOKEN }}"
 
 
+def test_kaggle_asr_workflow_harvests_before_it_dispatches_and_is_opt_in():
+    wf, job = _job("kaggle-asr.yml", job_name="kaggle")
+    triggers = _on(wf)
+    assert {"schedule", "workflow_dispatch"} <= set(triggers)
+    assert wf["permissions"] == {"contents": "read"}
+    # One group with the canary: a push and a harvest never interleave.
+    assert wf["concurrency"] == {"group": "kaggle-asr", "cancel-in-progress": False}
+    assert job["environment"] == "kaggle-production"
+    # Scheduled runs are inert until an operator sets the repository variable after the canary.
+    assert job["env"]["KAGGLE_ENABLED"] == "${{ vars.KAGGLE_ENABLED }}"
+    names = [step.get("name") for step in job["steps"]]
+    assert names.index("Harvest") < names.index("Dispatch")
+    dispatch = next(s for s in job["steps"] if s.get("name") == "Dispatch")
+    assert "kaggle-dispatch" in dispatch["run"] and "dispatch" in dispatch["if"]
+    install = next(s for s in job["steps"] if s.get("name") == "Install")["run"]
+    assert '"kaggle==2.2.5"' in install
+    for step in job["steps"]:
+        if step.get("uses"):
+            assert len(step["uses"].split("@")[1].split()[0]) == 40
+
+
 def test_deploy_is_render_only():
     """H11b: deploy.yml is a render-only job — it publishes feeds/pages and never runs the heavy
     phase, so encoding/transcription can't block or redden the Pages deploy. Guard that the enrich
