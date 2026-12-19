@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "preflight (no GPU) | probe (minutes of GPU) | small-run (real items)"
+        description: "preflight (no GPU) | probe (minutes of GPU) | small-run (real items) | logs (no GPU)"
         required: true
         default: preflight
         type: choice
-        options: [preflight, probe, small-run]
+        options: [preflight, probe, small-run, logs]
       max_items:
         description: "small-run: cap the number of items"
         required: false
@@ -141,6 +141,14 @@ jobs:
             sleep 120
           done
           cat harvest.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Print kernel logs
+        if: always() && (inputs.mode == 'logs' || inputs.mode == 'small-run')
+        run: |
+          kaggle kernels status "$KAGGLE_KERNEL_ID" || true
+          kaggle kernels logs "$KAGGLE_KERNEL_ID" | tee kernel.log || true
+          echo '### Kernel logs' >> "$GITHUB_STEP_SUMMARY"
+          cat kernel.log >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Quota after
         if: always()
