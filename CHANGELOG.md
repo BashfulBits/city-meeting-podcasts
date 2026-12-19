@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Kaggle scheduling and report (review/73 PR 5).** `kaggle-asr.yml` harvests every hour and
+  dispatches a run every six hours (one concurrency group with the canary, harvest always before
+  dispatch). Scheduled runs do nothing until the repository variable `KAGGLE_ENABLED` is `true`,
+  which is set only after the manual canary passes. `scripts/compute/report_kaggle.py` prints the
+  weekly quota ledger and recent runs into each run's summary. No recipe, artifact or
+  pipeline-version change.
+
 - **Kaggle kernel and manual canary (review/73 PR 4).** `workers/kaggle-asr/run.py` is the private
   T4 x2 script kernel: two GPU processes decode with the production batched recipe and send each
   result to the ingest Worker as it finishes, with a local spool and a single-file `spool.tar`
