@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Judge eval cohort regroups unanswered questions.** A question a finished one-item packet left
+  unanswered could not be re-asked: its re-ask was the same request. `run` now packs such
+  leftovers together per judge into a new packet, and counts them `unanswered` only once that
+  same set has been asked and is still unanswered. Existing answers are untouched.
+
 - **Kaggle harvester (review/73 PR 3c).** `citypods compute kaggle-harvest` reads what the
   `kaggle-ingest` Worker staged in R2 (and, only when the run summary reports unsent items, the
   kernel's single `spool.tar`), treats it all as untrusted (identity, provenance, pinned versions,
