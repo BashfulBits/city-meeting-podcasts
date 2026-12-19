@@ -129,3 +129,17 @@ def test_two_questions_about_one_moment_keep_distinct_ids():
         for name in ("supported", "publishable")
     }
     assert len(qids) == 2
+
+
+def test_unanswered_items_are_resent_as_a_new_packet():
+    from dataclasses import replace
+
+    from scripts.judge_eval_cohort import unanswered
+
+    first, other = _row(600.0), _row(900.0)
+    model, _, packet = next(p for p in packets([first, other]) if len(p[2].items) == 2)
+    key = f"{packet.items[0].subjects[0].subject_id}|{packet.items[0].question_id}"
+    assert unanswered(packet, {}) == packet.items
+    assert unanswered(packet, {key: {}}) == packet.items[1:]
+    resent = replace(packet, items=packet.items[1:])
+    assert resent.recipe_hash != packet.recipe_hash, model

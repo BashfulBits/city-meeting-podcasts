@@ -289,6 +289,15 @@ def duplicate_keys(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     return sorted(key for key, n in counts.items() if n > 1)
 
 
+def unanswered(packet, answered: Mapping[str, Any]) -> tuple:
+    """The packet's items that have no stored answer for this judge."""
+    return tuple(
+        item
+        for item in packet.items
+        if f"{item.subjects[0].subject_id}|{item.question_id}" not in answered
+    )
+
+
 def packets(cohort: Sequence[Mapping[str, Any]], done: Collection[str] = ()):
     """(model, backend, packet) per judge, deterministic for a given cohort batch.
 
@@ -377,8 +386,19 @@ def run(args) -> int:
     ]
     for destination, (model, judge, packet) in sends:
         if packet.recipe_hash in results["done_packets"]:
-            counts[(model, "done")] += len(packet.items)
-            continue
+            # A judge can reply without answering every question; parse() drops those, yet the
+            # packet is finished. Ask again for just the unanswered ones, as a new packet.
+            have = results.get(destination, {}).get(model, {})
+            missing = unanswered(packet, have)
+            if not missing:
+                counts[(model, "done")] += len(packet.items)
+                continue
+            counts[(model, "done")] += len(packet.items) - len(missing)
+            packet = replace(packet, items=missing)
+            if packet.recipe_hash in results["done_packets"]:
+                # Already re-asked and still unanswered: the same request would only repeat.
+                counts[(model, "unanswered")] += len(missing)
+                continue
         if args.dry_run:
             counts[(model, "would_send")] += len(packet.items)
             continue
