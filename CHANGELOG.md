@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Kaggle kernel and manual canary (review/73 PR 4).** `workers/kaggle-asr/run.py` is the private
+  T4 x2 script kernel: two GPU processes decode with the production batched recipe and send each
+  result to the ingest Worker as it finishes, with a local spool and a single-file `spool.tar`
+  fallback. `probe.py` plus the manual `kaggle-canary.yml` workflow (`preflight`, `probe`,
+  `small-run`) learn Kaggle's image and quota metering before any scheduled run;
+  `kaggle-dispatch --max-items N` caps canary runs. Nothing is scheduled; no recipe, artifact or
+  pipeline-version change.
+
 - **Judge eval cohort regroups unanswered questions.** A question a finished one-item packet left
   unanswered could not be re-asked: its re-ask was the same request. `run` now packs such
   leftovers together per judge into a new packet, and counts them `unanswered` only once that
