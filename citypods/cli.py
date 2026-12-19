@@ -433,6 +433,7 @@ def main(argv: list[str] | None = None) -> int:
     kd.add_argument("--base-url", help="base URL (for resolving cloud storage)")
     kd.add_argument("--kernel-id", help="<owner>/<slug> (default: $KAGGLE_KERNEL_ID)")
     kd.add_argument("--script", default="workers/kaggle-asr/run.py")
+    kd.add_argument("--max-items", type=int, metavar="N", help="cap the run (canaries)")
     kd.add_argument(
         "--dry-run", action="store_true", help="plan the run; claim, reserve and push nothing"
     )
@@ -1216,6 +1217,7 @@ def _compute_kaggle_dispatch(args) -> int:
         kernel_id=args.kernel_id,
         script_path=args.script,
         dry_run=args.dry_run,
+        max_items=args.max_items,
     )
     print(json.dumps(summary, indent=2))
     return 1 if summary.get("status") == "push-failed" else 0

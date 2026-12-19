@@ -1,0 +1,150 @@
+name: Kaggle canary
+
+# Manual only (review/73 §8). `preflight` costs no GPU; `probe` burns a few minutes of Kaggle quota
+# to learn the image (2 GPUs, CUDA/cuDNN, CTranslate2 compute types) and how quota is metered;
+# `small-run` pushes a real, capped batch through dispatch -> kernel -> ingest -> harvest.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "preflight (no GPU) | probe (minutes of GPU) | small-run (real items)"
+        required: true
+        default: preflight
+        type: choice
+        options: [preflight, probe, small-run]
+      max_items:
+        description: "small-run: cap the number of items"
+        required: false
+        default: "10"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaggle-asr
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment: kaggle-production
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      KAGGLE_KERNEL_ID: ${{ secrets.KAGGLE_KERNEL_ID }}
+      KAGGLE_INGEST_SECRET: ${{ secrets.KAGGLE_INGEST_SECRET }}
+      B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+      B2_BUCKET: ${{ secrets.B2_BUCKET }}
+      B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install
+        run: |
+          pip install -e ".[storage]" -c constraints/prod.txt
+          python -m pip install -c constraints/prod.txt "kaggle==2.2.5" # pinned for reproducible runs (Renovate-tracked)
+
+      - name: Quota before
+        run: citypods compute kaggle-quota | tee quota-before.json
+
+      - name: Preflight (no GPU)
+        if: inputs.mode == 'preflight'
+        env:
+          MAX_ITEMS: ${{ inputs.max_items }}
+        run: |
+          citypods compute kaggle-dispatch --dry-run --max-items "$MAX_ITEMS" \
+            | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Push the probe kernel
+        if: inputs.mode == 'probe'
+        env:
+          INGEST_URL: ${{ secrets.KAGGLE_INGEST_URL }}
+        run: |
+          set -o pipefail
+          citypods compute kaggle-dispatch --dry-run --max-items 1 | tee probe-preflight.json
+          python - <<'PY'
+          import json, sys
+          d = json.load(open("probe-preflight.json"))
+          if d.get("status") == "run-active":
+              print("Refusing to overwrite KAGGLE_KERNEL_ID while an ASR run is active", file=sys.stderr)
+              sys.exit(1)
+          PY
+          mkdir probe
+          sed "s#__INGEST_HEALTH_URL__#${INGEST_URL%/}/v1/health#" workers/kaggle-asr/probe.py > probe/probe.py
+          python - <<'PY'
+          import json, os
+          json.dump({
+              "id": os.environ["KAGGLE_KERNEL_ID"], "title": os.environ["KAGGLE_KERNEL_ID"].split("/")[-1],
+              "code_file": "probe.py", "language": "python", "kernel_type": "script",
+              "is_private": "true", "enable_gpu": "true", "enable_internet": "true",
+              "machine_shape": "NvidiaTeslaT4", "dataset_sources": [], "competition_sources": [],
+              "kernel_sources": [], "model_sources": [],
+          }, open("probe/kernel-metadata.json", "w"), indent=2)
+          PY
+          kaggle kernels push -p probe -t 900 --accelerator NvidiaTeslaT4
+
+      - name: Wait for the probe and print its report
+        if: inputs.mode == 'probe'
+        run: |
+          started=$(date +%s)
+          while :; do
+            status=$(kaggle kernels status "$KAGGLE_KERNEL_ID" || true)
+            echo "$status"
+            case "$status" in *COMPLETE*|*ERROR*|*CANCEL*) break;; esac
+            [ $(( $(date +%s) - started )) -gt 1500 ] && { echo "timed out waiting"; break; }
+            sleep 30
+          done
+          echo "queue+run seconds: $(( $(date +%s) - started ))" | tee -a "$GITHUB_STEP_SUMMARY"
+          kaggle kernels logs "$KAGGLE_KERNEL_ID" | tee probe.log
+          grep CANARY_PROBE probe.log | sed 's/^.*CANARY_PROBE //' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Small run (dispatch)
+        if: inputs.mode == 'small-run'
+        env:
+          MAX_ITEMS: ${{ inputs.max_items }}
+        run: |
+          set -o pipefail
+          citypods compute kaggle-dispatch --max-items "$MAX_ITEMS" \
+            | tee dispatch.json "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          import json, sys
+          d = json.load(open("dispatch.json"))
+          if d.get("status") != "pushed" or not d.get("run_id"):
+              print(f"Expected status=pushed, got {d.get('status')!r}", file=sys.stderr)
+              sys.exit(1)
+          PY
+
+      - name: Small run (harvest until done)
+        if: inputs.mode == 'small-run'
+        run: |
+          set -o pipefail
+          for i in $(seq 1 170); do
+            citypods compute kaggle-harvest | tee harvest.json
+            python - <<'PY' && break
+          import json, sys
+          s = json.load(open("harvest.json"))
+          sys.exit(0 if s["runs"] and s["harvested_runs"] == s["runs"] else 1)
+          PY
+            sleep 120
+          done
+          cat harvest.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Quota after
+        if: always()
+        run: |
+          citypods compute kaggle-quota | tee quota-after.json || true
+          echo '### Quota before / after' >> "$GITHUB_STEP_SUMMARY"
+          cat quota-before.json quota-after.json >> "$GITHUB_STEP_SUMMARY" || true
