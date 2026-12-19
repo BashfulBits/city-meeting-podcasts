@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Judge eval cohort re-asks unanswered questions.** A judge reply that skipped or garbled some
+  answers still marked its packet done, so those questions stayed missing from `results.json`
+  (nemotron: 40 of 609, plus 25 of 97 chapter-start copies; qwen: 2). `run` now sends the
+  unanswered items of a finished packet again as a new packet, and counts one that stays
+  unanswered as `unanswered` instead of repeating it. Existing answers are untouched.
+
 - **ASR audit installs its own pinned ffmpeg.** Scheduled ASR audit runs failed with
   `FileNotFoundError: 'ffmpeg'` (23-29 per run) after `ubuntu-latest` stopped shipping
   ffmpeg, because the repair step re-decodes looped spans through a bare `ffmpeg` on PATH.
