@@ -328,3 +328,28 @@ def test_sender_loop_skips_retries_during_ingest_outage(tmp_path):
 
     assert puts == ["ep1"]  # ep2 and ep3 skipped retries while health() was False
     assert unsent == {"ep1", "ep2", "ep3"}
+
+
+def test_ingest_client_sets_custom_user_agent():
+    seen = []
+
+    class Resp:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"{}"
+
+    def fake_open(req, timeout=20):
+        seen.append(req.get_header("User-agent"))
+        return Resp()
+
+    ingest = run.Ingest("https://example.workers.dev", "tok", opener=fake_open)
+    assert ingest.health() is True
+    assert ingest.put("run-1", "ep-1", "vtt", b"WEBVTT") == "created"
+    assert seen == ["citypods-kaggle-asr/1.0", "citypods-kaggle-asr/1.0"]

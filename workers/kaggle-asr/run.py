@@ -111,8 +111,12 @@ class Ingest:
         self._open = opener or urllib.request.urlopen
 
     def health(self) -> bool:
+        request = urllib.request.Request(
+            f"{self.base}/v1/health",
+            headers={"User-Agent": "citypods-kaggle-asr/1.0"},
+        )
         try:
-            with self._open(f"{self.base}/v1/health", timeout=20) as resp:
+            with self._open(request, timeout=20) as resp:
                 return resp.status == 200
         except (urllib.error.URLError, OSError):
             return False
@@ -124,6 +128,7 @@ class Ingest:
         last = "no attempt"
         for attempt in range(len(RETRY_DELAYS) + 1):
             request = urllib.request.Request(url, data=data, method="PUT")
+            request.add_header("User-Agent", "citypods-kaggle-asr/1.0")
             request.add_header("Authorization", f"Bearer {self.token}")
             request.add_header("X-Content-SHA256", digest)
             request.add_header("Content-Length", str(len(data)))
