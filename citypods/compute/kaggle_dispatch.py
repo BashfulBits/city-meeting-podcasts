@@ -156,6 +156,7 @@ def dispatch(
     now: datetime | None = None,
     work_dir: Path | None = None,
     dry_run: bool = False,
+    allow_after_rejection: bool = False,
     token_for: Callable[[str, str, int], str] = kg.mint_token,
 ) -> DispatchResult:
     """Plan, claim, reserve and push one run. Returns what happened; never leaves a half-run."""
@@ -163,8 +164,21 @@ def dispatch(
     settings = settings or KaggleSettings.from_site_config(worker.site_config)
     storage = worker.storage
 
-    if any(run.active for run in kg.load_runs(storage).values()):
+    runs = kg.load_runs(storage)
+    if any(run.active for run in runs.values()):
         return DispatchResult("run-active", reason="a previous run is still unharvested")
+    if not allow_after_rejection and runs:
+        # Results the harvester could not trust (version drift, bad checksums) requeue their items;
+        # dispatching again would loop on the same fault. A human clears this by fixing the cause
+        # and passing allow_after_rejection (KAGGLE_ALLOW_AFTER_REJECTION=1).
+        last = max(runs.values(), key=lambda r: r.created_at)
+        rejected = [u for u, o in last.outcomes.items() if o.startswith("rejected")]
+        if rejected:
+            return DispatchResult(
+                "needs-attention",
+                run_id=last.run_id,
+                reason=f"{len(rejected)} untrusted result(s) in the previous run",
+            )
 
     policy = worker._budget_policy()
     cycle = worker._budget_cycle_key(policy, now=now)
@@ -438,5 +452,6 @@ def run_kaggle_dispatch(
         constraints_sha256=constraints_digest(),
         ingest_secret=secret,
         dry_run=dry_run,
+        allow_after_rejection=os.environ.get("KAGGLE_ALLOW_AFTER_REJECTION") == "1",
     )
     return result.to_dict()
