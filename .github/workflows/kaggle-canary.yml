@@ -21,6 +21,11 @@ on:
         required: false
         default: false
         type: boolean
+      precompute:
+        description: "small-run: VAD and mel features in the prefetch threads (experimental)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -122,11 +127,12 @@ jobs:
         env:
           MAX_ITEMS: ${{ inputs.max_items }}
           SHUFFLE: ${{ inputs.shuffle && '--shuffle' || '' }}
+          PRECOMPUTE: ${{ inputs.precompute && '--precompute' || '' }}
         run: |
           set -o pipefail
           # stdout is only the JSON result; diagnostics go to stderr.
-          # shellcheck disable=SC2086 # SHUFFLE is empty or a single flag
-          citypods compute kaggle-dispatch --max-items "$MAX_ITEMS" $SHUFFLE \
+          # shellcheck disable=SC2086 # SHUFFLE and PRECOMPUTE are empty or a single flag
+          citypods compute kaggle-dispatch --max-items "$MAX_ITEMS" $SHUFFLE $PRECOMPUTE \
             | tee dispatch.json "$GITHUB_STEP_SUMMARY"
           python - <<'PY'
           import json, sys
@@ -187,13 +193,34 @@ jobs:
           print(f"stages (summed s): {p['stages_s']}")
           print(f"decoded store: {p['decoded_store']}, peak {p['peak_decoded_gib']} of "
                 f"{p['decoded_limit_gib']} GiB, budget wait {p['budget_wait_s']} s, "
-                f"max ready depth {p['max_ready_depth']}, threads {p['threads']}")
+                f"max ready depth {p['max_ready_depth']}, threads {p['threads']}, "
+                f"precompute {p.get('precompute')}")
+          r = p.get("resources") or {}
           print()
-          print("| uid | audio s | gpu | download | decode | queued | setup | generate | post | spool |")
-          print("|---|---|---|---|---|---|---|---|---|---|")
+          print(f"CPU busy: {r.get('cpu_busy_pct')}% overall, "
+                f"{r.get('cpu_busy_pct_while_gpu_busy')}% while a GPU held an item "
+                f"({r.get('vcpus')} vCPUs)")
+          print("| gpu | util % | util % while busy | peak MiB |")
+          print("|---|---|---|---|")
+          for g in r.get("gpus", []):
+              print(f"| {g['gpu']} | {g['util_pct']} | {g['util_pct_while_busy']} | "
+                    f"{g['mem_peak_mib']} |")
+          st = p["stages_s"]
+          print()
+          print("CTranslate2 call totals over the whole transcribe call, setup + generate "
+                "(summed s): "
+                f"ct2 encode {st.get('ct2_encode')}, ct2 generate {st.get('ct2_generate')}, "
+                f"ct2 align {st.get('ct2_align')} (GPU pass + CPU DTW), "
+                f"detect language {st.get('ct2_detect_language')}, "
+                f"; setup {st.get('setup')} + generate {st.get('generate')}")
+          print()
+          print("| uid | audio s | gpu | download | decode | prepare | queued | setup | "
+                "generate | post | spool |")
+          print("|---|---|---|---|---|---|---|---|---|---|---|")
           for r in p["items"]:
               print(f"| {r['uid'][:12]} | {r['audio_s']} | {r['gpu']} | {r.get('download_s')} | "
-                    f"{r.get('decode_s')} | {r.get('queued_s')} | {r.get('setup_s')} | "
+                    f"{r.get('decode_s')} | {r.get('prepare_s')} | {r.get('queued_s')} | "
+                    f"{r.get('setup_s')} | "
                     f"{r.get('generate_s')} | {r.get('post_s')} | {r.get('spool_s')} |")
           PY
 

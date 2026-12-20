@@ -16,6 +16,7 @@ transcribe() / align() is actually called.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import math
@@ -508,6 +509,151 @@ def transcribe_window(
     return shifted
 
 
+# ── precomputed batched inputs ───────────────────────────────────────────────────────────────
+#
+# ``BatchedInferencePipeline.transcribe`` does its CPU work (Silero VAD, chunk collection, mel
+# features) before the first GPU batch, so a GPU that calls it waits for that work. A caller with
+# spare CPU can do it ahead of time with :func:`prepare_batched_inputs` and pass the result to
+# :func:`transcribe` as a :class:`PrecomputedInputs`. The real ``transcribe`` still runs end to end:
+# only its three inputs (VAD result, collected chunks, features) are replayed from the precomputed
+# data, so every other step (language detection, options, decoding, timestamp restoration) is
+# faster-whisper's own and cannot drift from it. Written against faster-whisper 1.2.1, which
+# ``constraints/asr.txt`` pins; ``test_precomputed_*`` compares the output with the unsplit path.
+
+# Frames the extractor returns for a full 30 s chunk. The pipeline then trims the last one, so rows
+# are stored untrimmed to replay exactly what it would have computed.
+FEATURE_WIDTH = 3001
+
+
+def feature_kwargs_from_model_dir(model_dir: str | os.PathLike) -> dict:
+    """The ``FeatureExtractor`` arguments ``WhisperModel`` takes from its preprocessor config."""
+    from inspect import signature
+
+    from faster_whisper.feature_extractor import FeatureExtractor
+
+    path = Path(model_dir) / "preprocessor_config.json"
+    if not path.is_file():
+        return {}
+    config = json.loads(path.read_text(encoding="utf-8"))
+    valid = signature(FeatureExtractor.__init__).parameters
+    return {k: v for k, v in config.items() if k in valid}
+
+
+class PrecomputedInputs:
+    """The VAD result, collected-chunk metadata and mel features for one recording."""
+
+    def __init__(self, meta: dict, features) -> None:
+        self.meta = meta
+        self.features = features  # (n_rows, n_mels, FEATURE_WIDTH) float32, usually file-backed
+
+    @classmethod
+    def open(cls, meta: dict, path: str | os.PathLike) -> PrecomputedInputs:
+        """Map the feature rows ``prepare_batched_inputs`` wrote (copy-on-write, no read copy)."""
+        import numpy as np
+
+        shape = (meta["n_rows"], meta["n_mels"], FEATURE_WIDTH)
+        if meta["n_rows"] == 0:
+            return cls(meta, np.zeros(shape, dtype=np.float32))
+        return cls(meta, np.memmap(path, dtype=np.float32, mode="c", shape=shape))
+
+
+def prepare_batched_inputs(
+    audio, out, *, feature_kwargs: dict, vad_parameters: dict | None = None
+) -> dict:
+    """Run the CPU half of the batched pipeline on decoded 16 kHz audio and write the feature rows
+    (n_mels x FEATURE_WIDTH float32 each, zero padded) to the binary file *out*.
+
+    Returns the metadata :class:`PrecomputedInputs` needs. Mirrors the first part of
+    ``BatchedInferencePipeline.transcribe`` with the arguments :func:`transcribe` passes it.
+    """
+    import numpy as np
+    from faster_whisper.feature_extractor import FeatureExtractor
+    from faster_whisper.vad import VadOptions, collect_chunks, get_speech_timestamps
+
+    extractor = FeatureExtractor(**feature_kwargs)
+    chunk_length = extractor.chunk_length
+    params = {
+        k: v
+        for k, v in (vad_parameters or _BATCHED_VAD_PARAMETERS).items()
+        if k != "max_speech_duration_s"
+    }
+    options = VadOptions(**params, max_speech_duration_s=chunk_length)
+    clip_timestamps = get_speech_timestamps(audio, options)
+    audio_chunks, chunks_metadata = collect_chunks(
+        audio, clip_timestamps, max_duration=chunk_length
+    )
+    duration_after_vad = (
+        sum(c["end"] - c["start"] for c in clip_timestamps) / extractor.sampling_rate
+    )
+    n_mels = int(extractor.mel_filters.shape[0])
+    frame_counts: list[int] = []
+    if duration_after_vad:
+        for i, chunk in enumerate(audio_chunks):
+            features = extractor(chunk)
+            frames = int(features.shape[-1])
+            if frames > FEATURE_WIDTH:
+                raise ValueError(f"chunk of {frames} frames exceeds {FEATURE_WIDTH}")
+            row = np.zeros((n_mels, FEATURE_WIDTH), dtype=np.float32)
+            row[:, :frames] = features
+            row.tofile(out)
+            frame_counts.append(frames)
+            audio_chunks[i] = None  # free the chunk's samples as soon as its features exist
+    return {
+        "n_samples": int(audio.shape[0]),
+        "clip_timestamps": clip_timestamps,
+        "chunks_metadata": chunks_metadata,
+        "frame_counts": frame_counts,
+        "n_audio_chunks": len(audio_chunks),
+        "n_rows": len(frame_counts),
+        "n_mels": n_mels,
+    }
+
+
+class _ReplayExtractor:
+    """Stands in for ``model.feature_extractor`` while ``transcribe`` computes features: each call
+    returns the next precomputed row instead of running the extractor; attributes pass through."""
+
+    def __init__(self, real, pre: PrecomputedInputs) -> None:
+        self._real = real
+        self._pre = pre
+        self._next = 0
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def __call__(self, chunk, *args, **kwargs):
+        i = self._next
+        self._next += 1
+        return self._pre.features[i, :, : self._pre.meta["frame_counts"][i]]
+
+
+@contextlib.contextmanager
+def _replayed(model, pre: PrecomputedInputs):
+    """Make one ``BatchedInferencePipeline.transcribe`` call take its VAD, chunks and features from
+    *pre*. Patches module globals, so use it from a single thread (a GPU worker is one)."""
+    import copy
+    from unittest import mock
+
+    import faster_whisper.transcribe as fw
+    import numpy as np
+
+    meta = pre.meta
+    replay = _ReplayExtractor(model.feature_extractor, pre)
+    placeholders = [None] * meta["n_audio_chunks"] or [np.array([], dtype=np.float32)]
+    with (
+        mock.patch.object(
+            fw, "get_speech_timestamps", lambda *_a, **_k: copy.deepcopy(meta["clip_timestamps"])
+        ),
+        mock.patch.object(
+            fw,
+            "collect_chunks",
+            lambda *_a, **_k: (list(placeholders), copy.deepcopy(meta["chunks_metadata"])),
+        ),
+        mock.patch.object(model, "feature_extractor", replay),
+    ):
+        yield
+
+
 def _audio_input(audio: object) -> object:
     """faster-whisper takes a path or a decoded 16 kHz mono float32 array; arrays pass through."""
     return audio if hasattr(audio, "shape") else str(audio)
@@ -530,9 +676,10 @@ def transcribe(
     (segment WebVTT + word-level JSON sidecar).
 
     *audio_path* may also be an already-decoded 16 kHz mono float32 array (what
-    ``faster_whisper.decode_audio`` returns), which lets a caller decode ahead of the GPU. When
-    *timings* is given it receives elapsed seconds for ``setup_s`` (the call before the first
-    segment: VAD, features and, when no language is given, language detection), ``generate_s``
+    ``faster_whisper.decode_audio`` returns), which lets a caller decode ahead of the GPU, or a
+    :class:`PrecomputedInputs` (batched path only) that also moves VAD and feature extraction off
+    it. When *timings* is given it receives elapsed seconds for ``setup_s`` (the call before the
+    first segment: VAD, features and, when no language is given, language detection), ``generate_s``
     (consuming the segments, which includes some CPU work) and ``post_s`` (cues, VTT and word
     JSON). These are phase timings, not device-active time.
 
@@ -570,6 +717,9 @@ def transcribe(
         ) from exc
 
     resolved_batch_size = _resolve_batch_size(batch_size)
+    precomputed = audio_path if isinstance(audio_path, PrecomputedInputs) else None
+    if precomputed is not None and resolved_batch_size == 0:
+        raise ValueError("PrecomputedInputs apply to the batched (GPU) path only")
 
     if isinstance(model_or_name, str):
         wm = WhisperModel(
@@ -599,15 +749,26 @@ def transcribe(
         # timestamps or retry to recover with, so a names list made it skip speech (6.86% WER
         # against 4.86% without, one 33 s window lost whole). See review/67 §5.11.
         t_setup = time.perf_counter()
-        segments, _ = BatchedInferencePipeline(model=wm).transcribe(
-            _audio_input(audio_path),
-            language=language or None,
-            beam_size=beam_size,
-            word_timestamps=True,
-            batch_size=resolved_batch_size,
-            multilingual=True,
-            vad_parameters=dict(_BATCHED_VAD_PARAMETERS),
-        )
+        if precomputed is not None:
+            # The VAD result, chunks and features come from ``precomputed``; the placeholder only
+            # has to report the recording's length. Everything else is the unchanged pipeline.
+            import numpy as np
+
+            audio_arg = np.broadcast_to(np.float32(0), (precomputed.meta["n_samples"],))
+            replay = _replayed(wm, precomputed)
+        else:
+            audio_arg = _audio_input(audio_path)
+            replay = contextlib.nullcontext()
+        with replay:
+            segments, _ = BatchedInferencePipeline(model=wm).transcribe(
+                audio_arg,
+                language=language or None,
+                beam_size=beam_size,
+                word_timestamps=True,
+                batch_size=resolved_batch_size,
+                multilingual=True,
+                vad_parameters=dict(_BATCHED_VAD_PARAMETERS),
+            )
     else:
         # faster-whisper defaults ``condition_on_previous_text`` to True, carrying the previous
         # segment's text into the next window's prompt. On one real Austin committee clip that

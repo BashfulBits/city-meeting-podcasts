@@ -248,6 +248,30 @@ recording follows short ones. So all CPU work is off the GPU path:
   the segments (some CPU work included). `occupancy - generate_share` is therefore an upper bound
   on CPU time inside the worker. The summary carries per-item rows only while it stays under
   32 KiB (the Worker refuses receipts over 64 KiB).
+* **Precompute (experimental, `asr.prefetch.precompute`, off by default).** On the 25-item shuffled
+  canary (98x realtime, GPUs held 97% of the time) 20% of GPU time was `setup_s`: VAD, chunk
+  collection and mel features that `BatchedInferencePipeline.transcribe` runs on the CPU before the
+  first batch. `citypods.asr.prepare_batched_inputs` does that in a prefetch thread and writes the
+  feature rows to tmpfs (the waveform is then deleted); the GPU worker passes a
+  `PrecomputedInputs` to `transcribe()`, which still calls the real pipeline with its VAD result,
+  collected chunks and per-chunk features replayed from the precomputed data, so language
+  detection, options, decoding and timestamp restoration are faster-whisper's own. Rows are stored
+  untrimmed (3001 frames) with per-chunk frame counts, because the pipeline trims one frame and
+  language detection concatenates the unpadded chunks. Output was byte-identical on `small.en` and
+  on the production turbo model (language set and detected; a 4.5 min meeting clip and a 10 min
+  dead-air clip). A recording holds 2.8x its waveform size while prepared (waveform, the speech
+  chunks VAD collects, features) and 0.8x afterwards. Written against faster-whisper 1.2.1, which
+  `constraints/asr.txt` pins; `tests/test_asr_precompute.py` has an opt-in parity test
+  (`CITYPODS_PARITY_MODEL`, `CITYPODS_PARITY_AUDIO`) to run when that pin moves.
+* **Is the GPU really busy, is the CPU free?** `profile.resources` holds per-GPU `nvidia-smi`
+  utilization (share of each second in which a kernel ran) and peak memory, overall and while a
+  worker held an item, plus the vCPU busy share, sampled once a second. Each item row reports the
+  seconds inside CTranslate2's `encode`, `generate`, `align` and `detect_language` across the whole
+  `transcribe` call, setup and generate together (a `TimedCt2` proxy; timing only). `align` is word timestamps: a GPU decoder
+  pass over the text tokens using the encoder output already on the GPU, then the median filter
+  and DTW on the CPU; faster-whisper's Python then splits words and merges punctuation. All of it
+  runs serially in the worker's loop after each batch's decode, so the GPU idles during the CPU
+  parts; the remainder (`setup_s + generate_s` minus the ct2 calls) is that serial Python.
 * **Canary.** `kaggle-canary.yml` `small-run` with `shuffle: true` (`kaggle-dispatch --shuffle`)
   profiles 20-30 items in random order and prints the profile in the job summary.
 

@@ -426,3 +426,25 @@ def test_shuffle_randomizes_the_manifest_order_and_asks_the_kernel_to_keep_it(tm
     assert staged["asr"]["order"] == "as-given"
     assert [f"austin/{i['uid']}" for i in staged["items"]] == shuffled.selected
     assert "order" not in json.loads(plain_store.objs[kg.manifest_key(plain.run_id)])["asr"]
+
+
+def test_precompute_is_staged_in_the_manifest_and_refused_with_sequential_decoding(tmp_path):
+    from dataclasses import replace
+
+    store = MemCAS()
+    result = _run_dispatch(_Worker(store, {"a": 2.0}), _cli()[0], tmp_path / "on", precompute=True)
+    staged = json.loads(store.objs[kg.manifest_key(result.run_id)])
+    assert staged["asr"]["prefetch"] == {"precompute": True}
+
+    plain = MemCAS()
+    plain_result = _run_dispatch(_Worker(plain, {"a": 2.0}), _cli()[0], tmp_path / "off")
+    assert "prefetch" not in json.loads(plain.objs[kg.manifest_key(plain_result.run_id)])["asr"]
+
+    # CITYPODS_ASR_BATCH_SIZE=0 means sequential decoding, which cannot take precomputed inputs:
+    # refuse before any lease is claimed or quota reserved.
+    store = MemCAS()
+    worker = _Worker(store, {"a": 2.0})
+    worker.config = replace(worker.config, batch_size=0)
+    with pytest.raises(ValueError, match="batched decoding"):
+        _run_dispatch(worker, _cli()[0], tmp_path / "zero", precompute=True)
+    assert kg.load_runs(store) == {}
