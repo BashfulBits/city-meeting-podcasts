@@ -142,10 +142,12 @@ jobs:
           set -o pipefail
           for i in $(seq 1 170); do
             citypods compute kaggle-harvest | tee harvest.json
+            # Done when no run is left unharvested: once the run is harvested it leaves the active
+            # list, so the final pass reports runs=0, not runs=1 harvested_runs=1.
             python - <<'PY' && break
           import json, sys
           s = json.load(open("harvest.json"))
-          sys.exit(0 if s["runs"] and s["harvested_runs"] == s["runs"] else 1)
+          sys.exit(0 if s["harvested_runs"] == s["runs"] and s["pending"] == 0 else 1)
           PY
             sleep 120
           done
