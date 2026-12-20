@@ -94,7 +94,7 @@ def stage(out: Path, only: set[str] | None = None) -> Path:
             {
                 "title": "citypods asr gold audio",
                 "id": f"{owner}/{DATASET_SLUG}",
-                "licenses": [{"name": "CC0-1.0"}],
+                "licenses": [{"name": "unknown"}],
             }
         )
     )
