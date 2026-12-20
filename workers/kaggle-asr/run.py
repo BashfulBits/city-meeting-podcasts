@@ -64,7 +64,14 @@ DEFAULT_PREFETCH = {
     "decode_threads": 3,  # CPU-bound; the 4 vCPUs also feed the two GPU processes
     "max_decoded_gib": 8.0,  # ceiling on decoded audio that exists at once (queued + on a GPU)
     "compressed_spool_mib": 128,  # a downloaded file larger than this spills to disk
+    # Run VAD and mel features in the prefetch threads too, so the GPU worker starts generating at
+    # once. Off until a canary shows it is a net win on the 4 vCPUs.
+    "precompute": False,
 }
+# What one recording holds while it is being prepared: the decoded waveform (1x), the speech chunks
+# VAD collects (about 1x, private memory) and the features (about 0.8x). Afterwards only the
+# features stay (about 0.8x, and the waveform is deleted).
+PREPARE_FACTOR = 2.8
 SHM_ROOT = Path("/dev/shm")
 SHM_DIR = SHM_ROOT / "citypods-audio"
 SHM_MIN_FREE = 512 * 1024**2
@@ -392,6 +399,30 @@ def decode_to_file(source: BinaryIO, dest: Path, on_chunk=None) -> int:
     return samples
 
 
+def precompute_features(audio_path: Path, feature_kwargs: dict) -> tuple[Path, int, dict]:
+    """VAD and mel features for one decoded recording, written next to it; the waveform is deleted.
+
+    Runs in a prefetch thread. Returns ``(features_path, nbytes, meta)``; the GPU worker maps the
+    features and replays them into ``transcribe`` (see ``citypods.asr.PrecomputedInputs``).
+    """
+    import numpy as np
+
+    from citypods.asr import prepare_batched_inputs
+
+    out_path = audio_path.with_suffix(".feat")
+    audio = np.memmap(audio_path, dtype=np.float32, mode="r")
+    try:
+        with open(out_path, "wb") as out:
+            meta = prepare_batched_inputs(audio, out, feature_kwargs=feature_kwargs)
+    except BaseException:
+        out_path.unlink(missing_ok=True)
+        raise
+    finally:
+        del audio
+        audio_path.unlink(missing_ok=True)
+    return out_path, out_path.stat().st_size, meta
+
+
 def prefetch_settings(manifest: dict) -> dict:
     override = (manifest.get("asr") or {}).get("prefetch") or {}
     return {**DEFAULT_PREFETCH, **override}
@@ -489,6 +520,8 @@ class Prepared(NamedTuple):
     download_s: float
     decode_s: float
     ready_at: float  # time.monotonic() when it became available to a GPU
+    prepare_s: float = 0.0  # VAD + features, when precomputed
+    meta: dict | None = None  # the precomputed inputs' metadata; ``path`` then holds the features
 
 
 class Prefetcher:
@@ -512,8 +545,12 @@ class Prefetcher:
         download_threads: int,
         decode_threads: int,
         overflow_dir: Path | None = None,
+        prepare=None,
     ) -> None:
         self._overflow = overflow_dir
+        # prepare(audio_path) -> (features_path, nbytes, meta): CPU work done ahead of the GPU.
+        self._prepare = prepare
+        self._factor = PREPARE_FACTOR if prepare else 1.0
         self._todo = collections.deque(items)
         self._fetch = fetch
         self._decode = decode
@@ -609,7 +646,7 @@ class Prefetcher:
             if job is None:
                 return
             item, blob, download_s = job
-            reserved = estimate_decoded_bytes(item)
+            reserved = int(estimate_decoded_bytes(item) * self._factor)
             if not self.budget.acquire(reserved, self._cancel):
                 blob.close()
                 return
@@ -617,10 +654,11 @@ class Prefetcher:
             held = [reserved]
 
             def grow(total: int, held=held) -> bool:
-                if total <= held[0]:
+                target = int(total * self._factor)
+                if target <= held[0]:
                     return True
-                if self.budget.grow(held[0], total):
-                    held[0] = total
+                if self.budget.grow(held[0], target):
+                    held[0] = target
                     return True
                 return False
 
@@ -643,18 +681,38 @@ class Prefetcher:
                 continue
             finally:
                 blob.close()
-            reserved = held[0]
+            decoded_at = time.monotonic()
+            path, meta, prepare_s = dest, None, 0.0
             actual = samples * FLOAT32_BYTES
-            self.budget.resize(reserved, actual)
+            if self._prepare is not None:
+                try:
+                    path, actual, meta = self._prepare(dest)
+                except Exception as exc:  # noqa: BLE001 - reported as that item's failure
+                    dest.unlink(missing_ok=True)
+                    self.budget.release(held[0])
+                    self._inbox.put(("prep-failed", item, exc, "prepare"))
+                    continue
+                prepare_s = time.monotonic() - decoded_at
+            self.budget.resize(held[0], actual)
             if self._cancel.is_set():
-                dest.unlink(missing_ok=True)
+                path.unlink(missing_ok=True)
                 self.budget.release(actual)
                 return
             now = time.monotonic()
             self._inbox.put(
                 (
                     "prepared",
-                    Prepared(item, dest, samples, actual, download_s, now - started, now),
+                    Prepared(
+                        item,
+                        path,
+                        samples,
+                        actual,
+                        download_s,
+                        decoded_at - started,
+                        now,
+                        prepare_s,
+                        meta,
+                    ),
                 )
             )
 
@@ -669,7 +727,7 @@ def gpu_worker(
     sys.path.insert(0, str(WORK_DIR))
     import numpy as np
 
-    from citypods.asr import load_model, transcribe
+    from citypods.asr import PrecomputedInputs, load_model, transcribe
     from citypods.diarize import has_valid_timed_words
 
     versions = installed_versions()
@@ -700,7 +758,10 @@ def gpu_worker(
         status = "failed"
         audio = None
         try:
-            audio = np.memmap(item["decoded_path"], dtype=np.float32, mode="c")
+            if item.get("precomputed"):
+                audio = PrecomputedInputs.open(item["precomputed"], item["decoded_path"])
+            else:
+                audio = np.memmap(item["decoded_path"], dtype=np.float32, mode="c")
             ctype = item.get("compute_type") or "int8"
             artifacts = transcribe(
                 audio,
@@ -869,7 +930,15 @@ def build_profile(
         "gpus": gpus,
         "stages_s": {
             key[:-2]: total(key)
-            for key in ("download_s", "decode_s", "setup_s", "generate_s", "post_s", "spool_s")
+            for key in (
+                "download_s",
+                "decode_s",
+                "prepare_s",
+                "setup_s",
+                "generate_s",
+                "post_s",
+                "spool_s",
+            )
         },
         "decoded_store": store,
         "decoded_limit_gib": round(budget.limit / GIB, 2),
@@ -877,6 +946,7 @@ def build_profile(
         "budget_wait_s": round(budget.wait_s, 1),
         "max_ready_depth": max_ready,
         "threads": {"download": cfg["download_threads"], "decode": cfg["decode_threads"]},
+        "precompute": bool(cfg["precompute"]),
         "items": item_stats,
     }
 
@@ -968,6 +1038,12 @@ def main() -> int:
             raise
 
     budget = MemoryBudget(limit)
+    prepare = None
+    if cfg["precompute"]:
+        from citypods.asr import feature_kwargs_from_model_dir
+
+        feature_kwargs = feature_kwargs_from_model_dir(MODEL_DIR)
+        prepare = lambda audio_path: precompute_features(audio_path, feature_kwargs)  # noqa: E731
     prefetch = Prefetcher(
         items,
         fetch=fetch,
@@ -978,6 +1054,7 @@ def main() -> int:
         inbox=inbox,
         download_threads=int(cfg["download_threads"]),
         decode_threads=int(cfg["decode_threads"]),
+        prepare=prepare,
     )
     prefetch.start()
 
@@ -1024,7 +1101,14 @@ def main() -> int:
             if prepared and not stopped:
                 p = prepared.popleft()
                 item = p.item
-                queues[gpu].put({**item, "decoded_path": str(p.path), "decoded_samples": p.samples})
+                queues[gpu].put(
+                    {
+                        **item,
+                        "decoded_path": str(p.path),
+                        "decoded_samples": p.samples,
+                        "precomputed": p.meta,
+                    }
+                )
                 held[item["uid"]] = p
                 in_flight[gpu] = (
                     item["uid"],
@@ -1038,6 +1122,7 @@ def main() -> int:
                         "gpu": gpu,
                         "download_s": round(p.download_s, 1),
                         "decode_s": round(p.decode_s, 1),
+                        "prepare_s": round(p.prepare_s, 1),
                         "queued_s": round(time.monotonic() - p.ready_at, 1),
                     }
                 )

@@ -440,6 +440,11 @@ def main(argv: list[str] | None = None) -> int:
         help="randomize the item order and keep it in the kernel (profiling batches)",
     )
     kd.add_argument(
+        "--precompute",
+        action="store_true",
+        help="run VAD and mel features in the kernel's prefetch threads (experimental)",
+    )
+    kd.add_argument(
         "--dry-run", action="store_true", help="plan the run; claim, reserve and push nothing"
     )
     kh = cp_sub.add_parser(
@@ -1224,6 +1229,7 @@ def _compute_kaggle_dispatch(args) -> int:
         dry_run=args.dry_run,
         max_items=args.max_items,
         shuffle=args.shuffle,
+        precompute=args.precompute,
     )
     print(json.dumps(summary, indent=2))
     return 1 if summary.get("status") == "push-failed" else 0

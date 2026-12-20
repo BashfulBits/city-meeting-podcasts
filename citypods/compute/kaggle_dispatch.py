@@ -166,12 +166,14 @@ def dispatch(
     allow_after_rejection: bool = False,
     token_for: Callable[[str, str, int], str] = kg.mint_token,
     shuffle: random.Random | None = None,
+    precompute: bool = False,
 ) -> DispatchResult:
     """Plan, claim, reserve and push one run. Returns what happened; never leaves a half-run.
 
     ``shuffle`` randomizes the order of the chosen items in the manifest and asks the kernel to
     keep it (``asr.order = "as-given"``). A profiling batch needs long meetings to land after short
-    ones, which the kernel's usual longest-first order would hide."""
+    ones, which the kernel's usual longest-first order would hide. ``precompute`` asks the kernel to
+    run VAD and feature extraction in its prefetch threads instead of in the GPU workers."""
     now = now or datetime.now(UTC)
     settings = settings or KaggleSettings.from_site_config(worker.site_config)
     storage = worker.storage
@@ -373,6 +375,7 @@ def dispatch(
             asr={
                 "batch_size": worker.config.batch_size,
                 **({"order": "as-given"} if shuffle is not None else {}),
+                **({"prefetch": {"precompute": True}} if precompute else {}),
             },
         )
         storage.put_cas(
@@ -434,6 +437,7 @@ def run_kaggle_dispatch(
     dry_run: bool = False,
     max_items: int | None = None,
     shuffle: bool = False,
+    precompute: bool = False,
     cli: kg.KaggleCli | None = None,
 ) -> dict[str, Any]:
     if max_items is not None and max_items < 1:
@@ -481,5 +485,6 @@ def run_kaggle_dispatch(
         dry_run=dry_run,
         allow_after_rejection=os.environ.get("KAGGLE_ALLOW_AFTER_REJECTION") == "1",
         shuffle=random.Random() if shuffle else None,  # noqa: S311 - ordering, not security
+        precompute=precompute,
     )
     return result.to_dict()

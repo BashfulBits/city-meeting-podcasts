@@ -682,6 +682,13 @@ def _fake_gpu_worker(gpu, manifest, work, events, generation=1):
         if item is None:
             return
         began = time.monotonic()
+        if item.get("precomputed"):
+            # features were prepared by the CPU threads and the waveform is gone
+            assert item["precomputed"]["marker"] == item["uid"]
+            assert item["decoded_path"].endswith(".feat")
+            assert item["decoded_path"].replace(".feat", ".f32") not in [
+                str(p) for p in Path(item["decoded_path"]).parent.iterdir()
+            ]
         assert (
             np.memmap(item["decoded_path"], dtype=np.float32, mode="c").size == 4
         )  # mapped, not copied
@@ -709,7 +716,14 @@ def _fake_gpu_worker(gpu, manifest, work, events, generation=1):
 
 
 def _scheduler_harness(
-    monkeypatch, tmp_path, durations, *, fetch_delay=None, limit_gib=8.0, decode_delay=0.0
+    monkeypatch,
+    tmp_path,
+    durations,
+    *,
+    fetch_delay=None,
+    limit_gib=8.0,
+    decode_delay=0.0,
+    precompute=False,
 ):
     import multiprocessing
     import time
@@ -726,7 +740,12 @@ def _scheduler_harness(
         "asr": {
             "batch_size": 8,
             "order": "as-given",
-            "prefetch": {"max_decoded_gib": limit_gib, "download_threads": 3, "decode_threads": 2},
+            "prefetch": {
+                "max_decoded_gib": limit_gib,
+                "download_threads": 3,
+                "decode_threads": 2,
+                "precompute": precompute,
+            },
         },
         "ingest": {"url": "https://ingest.example", "token": "t"},
         "items": [
@@ -770,6 +789,17 @@ def _scheduler_harness(
     monkeypatch.setattr(run, "gpu_worker", _fake_gpu_worker)
     monkeypatch.setattr(run, "download_audio", fake_download)
     monkeypatch.setattr(run, "decode_to_file", fake_decode)
+
+    def fake_precompute(audio_path, _feature_kwargs):
+        out = audio_path.with_suffix(".feat")
+        out.write_bytes(b"\0" * 16)
+        audio_path.unlink(missing_ok=True)
+        return out, 16, {"marker": audio_path.stem}
+
+    monkeypatch.setattr(run, "precompute_features", fake_precompute)
+    import citypods.asr
+
+    monkeypatch.setattr(citypods.asr, "feature_kwargs_from_model_dir", lambda _d: {})
     monkeypatch.setattr(run, "SPOOL_DIR", tmp_path / "spool")
     monkeypatch.setattr(run, "AUDIO_DIR", tmp_path / "overflow")
     monkeypatch.setattr(run, "OUTPUT_TAR", tmp_path / "out" / "spool.tar")
@@ -973,3 +1003,83 @@ except run.BudgetExceeded:
         str(tmp_path / "x.f32"),
     )
     assert out.split() == ["exceeded", "False"]
+
+
+@pytest.mark.filterwarnings("ignore:.*fork.*:DeprecationWarning")
+def test_main_with_precompute_hands_the_gpu_features_and_reports_prepare_time(
+    monkeypatch, tmp_path, capsys
+):
+    durations = {"a": 4, "b": 4, "c": 4, "d": 4}
+    _scheduler_harness(monkeypatch, tmp_path, durations, precompute=True, decode_delay=0.05)
+    assert run.main() == 0
+
+    out = capsys.readouterr().out
+    line = next(ln for ln in out.splitlines() if ln.startswith("KAGGLE_PROFILE "))
+    profile = json.loads(line[15:])
+    assert profile["precompute"] is True
+    assert len(profile["items"]) == 4 and all("prepare_s" in row for row in profile["items"])
+    assert "prepare" in profile["stages_s"]
+    assert [p.name for p in (tmp_path / "decoded").glob("*")] == []
+
+
+def test_prefetch_with_prepare_reserves_extra_while_preparing_then_keeps_only_the_features(
+    tmp_path,
+):
+    import queue as q
+
+    seen: dict[str, int] = {}
+    budget = run.MemoryBudget(10**9)
+
+    def prepare(audio_path):
+        seen["during"] = budget.used  # the reservation while the waveform exists
+        out = audio_path.with_suffix(".feat")
+        out.write_bytes(b"\0" * 100)
+        audio_path.unlink(missing_ok=True)
+        return out, 100, {"n_rows": 1}
+
+    inbox: q.Queue = q.Queue()
+    pf = run.Prefetcher(
+        [{"uid": "e", "duration_s": 10}],
+        fetch=lambda _i: _Blob(),
+        decode=_fake_decode,
+        dest_dir=tmp_path,
+        budget=budget,
+        inbox=inbox,
+        download_threads=1,
+        decode_threads=1,
+        prepare=prepare,
+    )
+    pf.start()
+    msg = inbox.get(timeout=5)
+    pf.cancel()
+    assert msg[0] == "prepared"
+    prepared = msg[1]
+    assert seen["during"] == int(10 * run.SAMPLE_RATE * run.FLOAT32_BYTES * run.PREPARE_FACTOR)
+    assert prepared.path.suffix == ".feat" and prepared.meta == {"n_rows": 1}
+    assert prepared.reserved == 100 and budget.used == 100
+
+
+def test_prefetch_routes_a_prepare_failure_and_frees_its_memory(tmp_path):
+    import queue as q
+
+    def prepare(audio_path):
+        raise RuntimeError("onnxruntime exploded")
+
+    budget = run.MemoryBudget(10**9)
+    inbox: q.Queue = q.Queue()
+    pf = run.Prefetcher(
+        [{"uid": "e", "duration_s": 1}],
+        fetch=lambda _i: _Blob(),
+        decode=_fake_decode,
+        dest_dir=tmp_path,
+        budget=budget,
+        inbox=inbox,
+        download_threads=1,
+        decode_threads=1,
+        prepare=prepare,
+    )
+    pf.start()
+    msg = inbox.get(timeout=5)
+    pf.cancel()
+    assert msg[0] == "prep-failed" and msg[3] == "prepare"
+    assert budget.used == 0 and not list(tmp_path.glob("*.f32"))
