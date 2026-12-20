@@ -12,7 +12,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import subprocess
+import sys
 import tempfile
 import uuid
 from collections.abc import Callable
@@ -43,6 +45,11 @@ BACKEND = "kaggle"
 DEFAULT_BOOT_OVERHEAD_SECONDS = 900.0
 # The kernel stops *starting* items this long before the end of its wall budget.
 DEFAULT_STOP_MARGIN_SECONDS = 1800.0
+
+
+def _log(message: str) -> None:
+    """Diagnostics go to stderr: stdout carries only the JSON result the workflows parse."""
+    print(message, file=sys.stderr, flush=True)
 
 
 @dataclass(frozen=True)
@@ -140,7 +147,7 @@ def _abandon_all(worker: ExternalTranscribeWorker, owner: str, items) -> None:
                 worker.storage, item.source_key, item.uid, owner=owner, update_index=True
             )
         except Exception as exc:  # noqa: BLE001 - the reaper is the backstop for each lease
-            print(f"[kaggle-dispatch] abandon failed {item.source_key}/{item.uid}: {exc}")
+            _log(f"[kaggle-dispatch] abandon failed {item.source_key}/{item.uid}: {exc}")
 
 
 def dispatch(
@@ -158,8 +165,13 @@ def dispatch(
     dry_run: bool = False,
     allow_after_rejection: bool = False,
     token_for: Callable[[str, str, int], str] = kg.mint_token,
+    shuffle: random.Random | None = None,
 ) -> DispatchResult:
-    """Plan, claim, reserve and push one run. Returns what happened; never leaves a half-run."""
+    """Plan, claim, reserve and push one run. Returns what happened; never leaves a half-run.
+
+    ``shuffle`` randomizes the order of the chosen items in the manifest and asks the kernel to
+    keep it (``asr.order = "as-given"``). A profiling batch needs long meetings to land after short
+    ones, which the kernel's usual longest-first order would hide."""
     now = now or datetime.now(UTC)
     settings = settings or KaggleSettings.from_site_config(worker.site_config)
     storage = worker.storage
@@ -208,7 +220,7 @@ def dispatch(
                 city, ep, _records = worker._episode_for(work_item)
             except Exception as exc:  # noqa: BLE001 - one bad episode must not stop the run
                 ref = f"{work_item.source_key}/{work_item.episode_uid}"
-                print(f"[kaggle-dispatch] skipped {ref}: {exc}")
+                _log(f"[kaggle-dispatch] skipped {ref}: {exc}")
                 continue
             if not ep.hosted_audio_url:
                 continue
@@ -223,19 +235,19 @@ def dispatch(
             )
             if not admitted:
                 ref = f"{work_item.source_key}/{work_item.episode_uid}"
-                print(f"[kaggle-dispatch] skipped {ref}: {reason}")
+                _log(f"[kaggle-dispatch] skipped {ref}: {reason}")
                 continue
             default_model = (worker.site_config.get("defaults") or {}).get("asr_model")
             if default_model and city.asr_model != default_model:
                 # The kernel runs the one pinned model; the recipe hash names the city's model.
-                print(
+                _log(
                     f"[kaggle-dispatch] skipped {work_item.source_key}/{work_item.episode_uid}: "
                     f"city model {city.asr_model!r} is not the default {default_model!r}"
                 )
                 continue
             uid = ep.uid or ep.guid
             if uid == kg.RUN_UID or not kg.INGEST_UID.fullmatch(uid) or uid in (".", ".."):
-                print(
+                _log(
                     f"[kaggle-dispatch] skipped {work_item.source_key}/{uid!r}: uid not ingestable"
                 )
                 continue
@@ -275,6 +287,8 @@ def dispatch(
             return DispatchResult(
                 "no-work", spendable_seconds=spendable, reason="no admissible items"
             )
+        if shuffle is not None:
+            shuffle.shuffle(chosen)
         result = DispatchResult(
             "dry-run" if dry_run else "pushed",
             run_id=run_id,
@@ -306,7 +320,7 @@ def dispatch(
             try:
                 release_reservation(storage, owner, BACKEND, cycle=cycle)
             except Exception as exc:  # noqa: BLE001 - the reaper returns an orphaned reservation
-                print(f"[kaggle-dispatch] release failed for {owner}: {exc}")
+                _log(f"[kaggle-dispatch] release failed for {owner}: {exc}")
         raise
     if not reserved:
         _abandon_all(worker, owner, claimed)
@@ -335,11 +349,11 @@ def dispatch(
         try:
             release_reservation(storage, owner, BACKEND, cycle=cycle)
         except Exception as exc:  # noqa: BLE001 - the reaper returns an orphaned reservation
-            print(f"[kaggle-dispatch] release failed for {owner}: {exc}")
+            _log(f"[kaggle-dispatch] release failed for {owner}: {exc}")
         try:
             kg.mutate_runs(storage, lambda runs: runs.update({run_id: _errored(run)}))
         except Exception as exc:  # noqa: BLE001
-            print(f"[kaggle-dispatch] could not record the failed run {run_id}: {exc}")
+            _log(f"[kaggle-dispatch] could not record the failed run {run_id}: {exc}")
         return DispatchResult(
             "push-failed",
             run_id=run_id,
@@ -356,7 +370,10 @@ def dispatch(
             model_revision=HF_PREFERRED_REVISION,
             constraints_sha256=constraints_sha256,
             audio_origins=[_origin(i.audio_url) for i in chosen],
-            asr={"batch_size": worker.config.batch_size},
+            asr={
+                "batch_size": worker.config.batch_size,
+                **({"order": "as-given"} if shuffle is not None else {}),
+            },
         )
         storage.put_cas(
             kg.manifest_key(run_id),
@@ -416,6 +433,7 @@ def run_kaggle_dispatch(
     script_path: str = "workers/kaggle-asr/run.py",
     dry_run: bool = False,
     max_items: int | None = None,
+    shuffle: bool = False,
     cli: kg.KaggleCli | None = None,
 ) -> dict[str, Any]:
     if max_items is not None and max_items < 1:
@@ -462,5 +480,6 @@ def run_kaggle_dispatch(
         settings=settings,
         dry_run=dry_run,
         allow_after_rejection=os.environ.get("KAGGLE_ALLOW_AFTER_REJECTION") == "1",
+        shuffle=random.Random() if shuffle else None,  # noqa: S311 - ordering, not security
     )
     return result.to_dict()

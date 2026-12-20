@@ -392,3 +392,37 @@ def test_settings_fall_back_to_kaggle_ingest_url_env(monkeypatch):
         ).ingest_url
         == "https://cfg.example"
     )
+
+
+def test_dispatch_diagnostics_go_to_stderr_so_stdout_is_only_the_json(tmp_path, capsys):
+    """A `[kaggle-dispatch] skipped ...` line on stdout broke the canary's json.load."""
+    worker = _Worker(MemCAS(), {"a": 2.0, "b": 2.0})
+    worker.admit = lambda item: (item.episode_uid != "a", "timeout-backoff")
+    _run_dispatch(worker, _cli()[0], tmp_path)
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "[kaggle-dispatch] skipped austin/a: timeout-backoff" in captured.err
+
+
+def test_shuffle_randomizes_the_manifest_order_and_asks_the_kernel_to_keep_it(tmp_path):
+    import random
+
+    hours = {f"e{i:02d}": 0.5 + i * 0.1 for i in range(10)}
+    settings = kd.replace(kd.KaggleSettings.from_site_config(SITE), max_items=10)
+
+    plain_store, shuffled_store = MemCAS(), MemCAS()
+    plain = _run_dispatch(_Worker(plain_store, hours), _cli()[0], tmp_path / "p", settings=settings)
+    shuffled = _run_dispatch(
+        _Worker(shuffled_store, hours),
+        _cli()[0],
+        tmp_path / "s",
+        settings=settings,
+        shuffle=random.Random(4),
+    )
+
+    assert sorted(shuffled.selected) == sorted(plain.selected)
+    assert shuffled.selected != plain.selected
+    staged = json.loads(shuffled_store.objs[kg.manifest_key(shuffled.run_id)])
+    assert staged["asr"]["order"] == "as-given"
+    assert [f"austin/{i['uid']}" for i in staged["items"]] == shuffled.selected
+    assert "order" not in json.loads(plain_store.objs[kg.manifest_key(plain.run_id)])["asr"]

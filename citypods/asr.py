@@ -21,6 +21,7 @@ import json
 import math
 import os
 import threading
+import time
 from bisect import bisect_left
 from dataclasses import dataclass
 from pathlib import Path
@@ -507,8 +508,13 @@ def transcribe_window(
     return shifted
 
 
+def _audio_input(audio: object) -> object:
+    """faster-whisper takes a path or a decoded 16 kHz mono float32 array; arrays pass through."""
+    return audio if hasattr(audio, "shape") else str(audio)
+
+
 def transcribe(
-    audio_path: Path,
+    audio_path: Path | object,
     model_or_name: object,
     language: str | None,
     compute_type: str,
@@ -518,9 +524,17 @@ def transcribe(
     *,
     batch_size: int | None = None,
     vocabulary: AsrVocabulary | None = None,
+    timings: dict[str, float] | None = None,
 ) -> TranscriptArtifacts:
     """Run faster-whisper transcription on *audio_path*; return a ``TranscriptArtifacts``
     (segment WebVTT + word-level JSON sidecar).
+
+    *audio_path* may also be an already-decoded 16 kHz mono float32 array (what
+    ``faster_whisper.decode_audio`` returns), which lets a caller decode ahead of the GPU. When
+    *timings* is given it receives elapsed seconds for ``setup_s`` (the call before the first
+    segment: VAD, features and, when no language is given, language detection), ``generate_s``
+    (consuming the segments, which includes some CPU work) and ``post_s`` (cues, VTT and word
+    JSON). These are phase timings, not device-active time.
 
     *model_or_name* may be a pre-loaded ``WhisperModel`` instance (preferred — avoids
     reloading weights on every call) or a model-name string (loads inline, kept for
@@ -584,8 +598,9 @@ def transcribe(
         # No prompt or hotwords: batched decoding sends them with every chunk and has no
         # timestamps or retry to recover with, so a names list made it skip speech (6.86% WER
         # against 4.86% without, one 33 s window lost whole). See review/67 §5.11.
+        t_setup = time.perf_counter()
         segments, _ = BatchedInferencePipeline(model=wm).transcribe(
-            str(audio_path),
+            _audio_input(audio_path),
             language=language or None,
             beam_size=beam_size,
             word_timestamps=True,
@@ -599,8 +614,9 @@ def transcribe(
         # repeated the prior sentence and silently dropped the next ~30 s (86.7% WER inside the
         # affected window); decoding without the prompt recovered it to 5.6%. Keep the predictable
         # decode: a missing segment is not recoverable downstream.
+        t_setup = time.perf_counter()
         segments, _ = wm.transcribe(
-            str(audio_path),
+            _audio_input(audio_path),
             language=language or None,
             beam_size=beam_size,
             initial_prompt=initial_prompt or None,
@@ -612,18 +628,25 @@ def transcribe(
             hallucination_silence_threshold=_HALLUCINATION_SILENCE_S,
             multilingual=True,
         )
+    t_generate = time.perf_counter()
     # Materialize the generator once: both the segment VTT and the word JSON consume it.
     segs = list(segments)
+    t_post = time.perf_counter()
     if resolved_batch_size > 0:
         segs = _sentence_cues(segs)
     fit = _word_fit_stats(segs)
-    return TranscriptArtifacts(
+    artifacts = TranscriptArtifacts(
         vtt=_to_vtt(segs),
         words=_to_words_json(segs),
         coverage=fit["coverage"],
         word_logprob_mean=fit["word_logprob_mean"],
         word_logprob_p10=fit["word_logprob_p10"],
     )
+    if timings is not None:
+        timings["setup_s"] = t_generate - t_setup
+        timings["generate_s"] = t_post - t_generate
+        timings["post_s"] = time.perf_counter() - t_post
+    return artifacts
 
 
 class AlignmentQualityError(RuntimeError):

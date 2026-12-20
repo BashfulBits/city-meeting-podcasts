@@ -2054,7 +2054,9 @@ When implementing or tuning LLM pipeline verbs, select candidate models based on
   run; the kernel decodes with the unchanged batched recipe and sends each result through the
   `kaggle-ingest` Worker, deployed by `kaggle-ingest-deploy.yml`, into R2 staging; the harvester
   validates, promotes to the final content-addressed keys and adopts through the existing worker
-  path. Inert until the `KAGGLE_ENABLED` repository variable is set after the manual
+  path; the kernel downloads and decodes on separate threads ahead of the GPUs, hands each free
+  GPU whichever item is decoded first, and holds decoded audio in tmpfs under a memory budget
+  (review/73 §4.4). Inert until the `KAGGLE_ENABLED` repository variable is set after the manual
   `kaggle-canary.yml`; weekly quota is a `cycle: weekly` budget in `compute/budget.py` plus
   `kaggle quota`),
   `asr-worker-report.yml` (storage-only Modal/Beam/GitHub ASR completion, budget, and memory report; no GPU

@@ -16,6 +16,11 @@ on:
         description: "small-run: cap the number of items"
         required: false
         default: "10"
+      shuffle:
+        description: "small-run: randomize item order so long meetings follow short ones (profiling)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -116,9 +121,12 @@ jobs:
         if: inputs.mode == 'small-run'
         env:
           MAX_ITEMS: ${{ inputs.max_items }}
+          SHUFFLE: ${{ inputs.shuffle && '--shuffle' || '' }}
         run: |
           set -o pipefail
-          citypods compute kaggle-dispatch --max-items "$MAX_ITEMS" \
+          # stdout is only the JSON result; diagnostics go to stderr.
+          # shellcheck disable=SC2086 # SHUFFLE is empty or a single flag
+          citypods compute kaggle-dispatch --max-items "$MAX_ITEMS" $SHUFFLE \
             | tee dispatch.json "$GITHUB_STEP_SUMMARY"
           python - <<'PY'
           import json, sys
@@ -150,6 +158,42 @@ jobs:
           kaggle kernels logs "$KAGGLE_KERNEL_ID" | tee kernel.log || true
           echo '### Kernel logs' >> "$GITHUB_STEP_SUMMARY"
           cat kernel.log >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Kernel profile (is the GPU waiting on the CPU?)
+        if: always() && inputs.mode == 'small-run'
+        continue-on-error: true
+        run: |
+          python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, re
+          raw = open("kernel.log").read()
+          try:
+              text = "".join(e.get("data", "") for e in json.loads(raw))
+          except ValueError:
+              text = raw
+          m = re.search(r"KAGGLE_PROFILE (\{.*\})", text)
+          if not m:
+              print("No KAGGLE_PROFILE line in the kernel log.")
+              raise SystemExit(0)
+          p = json.loads(m.group(1))
+          print("### GPU utilization")
+          print("| gpu | items | occupied s | generate s | starved s | tail idle s | occupancy | generate share |")
+          print("|---|---|---|---|---|---|---|---|")
+          for g in p["gpus"]:
+              print(f"| {g['gpu']} | {g['items']} | {g['occupied_s']} | {g['generate_s']} | "
+                    f"{g['starved_s']} | {g['tail_idle_s']} | {g['occupancy']} | {g['generate_share']} |")
+          print()
+          print(f"stages (summed s): {p['stages_s']}")
+          print(f"decoded store: {p['decoded_store']}, peak {p['peak_decoded_gib']} of "
+                f"{p['decoded_limit_gib']} GiB, budget wait {p['budget_wait_s']} s, "
+                f"max ready depth {p['max_ready_depth']}, threads {p['threads']}")
+          print()
+          print("| uid | audio s | gpu | download | decode | queued | setup | generate | post | spool |")
+          print("|---|---|---|---|---|---|---|---|---|---|")
+          for r in p["items"]:
+              print(f"| {r['uid'][:12]} | {r['audio_s']} | {r['gpu']} | {r.get('download_s')} | "
+                    f"{r.get('decode_s')} | {r.get('queued_s')} | {r.get('setup_s')} | "
+                    f"{r.get('generate_s')} | {r.get('post_s')} | {r.get('spool_s')} |")
+          PY
 
       - name: Quota after
         if: always()
