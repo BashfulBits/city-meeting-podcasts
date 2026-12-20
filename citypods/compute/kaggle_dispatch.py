@@ -79,7 +79,7 @@ class KaggleSettings:
             boot_overhead_seconds=num(
                 dispatch, "boot_overhead_seconds", defaults.boot_overhead_seconds
             ),
-            ingest_url=str(ingest.get("url") or ""),
+            ingest_url=str(ingest.get("url") or os.environ.get("KAGGLE_INGEST_URL") or "").strip(),
             token_ttl_seconds=num(ingest, "token_ttl_hours", 24.0) * 3600.0,
         )
 
@@ -433,6 +433,11 @@ def run_kaggle_dispatch(
     secret = os.environ.get("KAGGLE_INGEST_SECRET", "")
     if not secret and not dry_run:
         raise RuntimeError("KAGGLE_INGEST_SECRET is required")
+    settings = KaggleSettings.from_site_config(site_config)
+    if not settings.ingest_url and not dry_run:
+        raise RuntimeError("KAGGLE_INGEST_URL (or compute_backends.kaggle.ingest.url) is required")
+    if max_items is not None:
+        settings = replace(settings, max_items=max_items)
     template_path = Path(script_path)
     if not template_path.exists():
         raise RuntimeError(f"kernel script not found: {script_path}")
@@ -454,11 +459,7 @@ def run_kaggle_dispatch(
         sha=current_sha(),
         constraints_sha256=constraints_digest(),
         ingest_secret=secret,
-        settings=(
-            replace(KaggleSettings.from_site_config(site_config), max_items=max_items)
-            if max_items is not None
-            else None
-        ),
+        settings=settings,
         dry_run=dry_run,
         allow_after_rejection=os.environ.get("KAGGLE_ALLOW_AFTER_REJECTION") == "1",
     )

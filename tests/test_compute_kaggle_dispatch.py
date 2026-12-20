@@ -372,3 +372,23 @@ def test_cities_with_a_non_default_model_are_not_dispatched(tmp_path):
     assert _run_dispatch(worker, _cli()[0], tmp_path).status == "no-work"
     worker.site_config = {"defaults": {**SITE["defaults"], "asr_model": "m"}}
     assert _run_dispatch(worker, _cli()[0], tmp_path).status == "pushed"
+
+
+def test_settings_fall_back_to_kaggle_ingest_url_env(monkeypatch):
+    monkeypatch.setenv("KAGGLE_INGEST_URL", " https://ingest.example.workers.dev ")
+    assert (
+        kd.KaggleSettings.from_site_config(
+            {"defaults": {"compute_backends": {"kaggle": {}}}}
+        ).ingest_url
+        == "https://ingest.example.workers.dev"
+    )
+    assert (
+        kd.KaggleSettings.from_site_config(
+            {
+                "defaults": {
+                    "compute_backends": {"kaggle": {"ingest": {"url": "https://cfg.example"}}}
+                }
+            }
+        ).ingest_url
+        == "https://cfg.example"
+    )
