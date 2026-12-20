@@ -227,8 +227,9 @@ recording follows short ones. So all CPU work is off the GPU path:
 * **Memory.** Decoded audio is float32 at 16 kHz, 230 MB per hour. `decode_to_file` streams PyAV
   frames through the same resample and s16-to-float32 steps as `faster_whisper.decode_audio` into a
   file on tmpfs (`/dev/shm`), so a decode holds one chunk (about 31 s) instead of 2.5x the
-  recording; a test asserts the samples are bit-identical. A `MemoryBudget` (8 GiB default, clamped
-  to 90% of free tmpfs) blocks decode threads until a GPU releases memory; an item larger than the
+  recording; a test asserts the samples are bit-identical. A `MemoryBudget` (16 GiB default, clamped
+  to 90% of free tmpfs and half of available RAM, since tmpfs is RAM; the kernel first tries to
+  remount `/dev/shm` large enough and records the outcome) blocks decode threads until a GPU releases memory; an item larger than the
   whole budget runs alone rather than deadlocking. The budget is also enforced while a file grows
   (a wrong or missing `duration_s` cannot be trusted): a decode that outgrows its reservation while
   others hold memory, or that fills tmpfs, is re-decoded to the disk directory instead of failing.
@@ -237,7 +238,12 @@ recording follows short ones. So all CPU work is off the GPU path:
   nothing is copied between processes. If `/dev/shm` has under 512 MiB free the files go to disk
   with a logged warning (`decoded_store: "disk"` in the profile): correct, but the page cache then
   decides what reaches the SSD. The compressed download is a `SpooledTemporaryFile` (in memory up
-  to 128 MiB). Only the small finished transcripts are spooled to disk, by design, so a Worker
+  to 256 MiB, then a file in the tmpfs directory, never `/tmp` on the disk). A missing
+  `duration_s` is read from the container (`probe_duration_s`) to size the reservation, and the
+  decoded length then sets the watchdog, the receipt's `audio_s` and the profile. The profile
+  records disk read/write MiB, CPU iowait and the number of spills, so a disk in the critical
+  path shows up (the 2026-12-20 precompute canary had two spills and a budget pinned at its 8 GiB
+  ceiling). Only the small finished transcripts are spooled to disk, by design, so a Worker
   outage cannot lose one.
 * **Profile.** `_run` summary `profile` and a `KAGGLE_PROFILE` log line: per GPU `occupied_s` (a
   worker held an item), `generate_s` (the GPU generating), `starved_s` (idle while undispatched work
@@ -248,7 +254,8 @@ recording follows short ones. So all CPU work is off the GPU path:
   the segments (some CPU work included). `occupancy - generate_share` is therefore an upper bound
   on CPU time inside the worker. The summary carries per-item rows only while it stays under
   32 KiB (the Worker refuses receipts over 64 KiB).
-* **Precompute (experimental, `asr.prefetch.precompute`, off by default).** On the 25-item shuffled
+* **Precompute (`asr.prefetch.precompute`, on by default for batched decoding; `--no-precompute`
+  turns it off).** On the 25-item shuffled
   canary (98x realtime, GPUs held 97% of the time) 20% of GPU time was `setup_s`: VAD, chunk
   collection and mel features that `BatchedInferencePipeline.transcribe` runs on the CPU before the
   first batch. `citypods.asr.prepare_batched_inputs` does that in a prefetch thread and writes the

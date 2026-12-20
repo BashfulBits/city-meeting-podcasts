@@ -166,17 +166,21 @@ def dispatch(
     allow_after_rejection: bool = False,
     token_for: Callable[[str, str, int], str] = kg.mint_token,
     shuffle: random.Random | None = None,
-    precompute: bool = False,
+    precompute: bool | None = None,
 ) -> DispatchResult:
     """Plan, claim, reserve and push one run. Returns what happened; never leaves a half-run.
 
     ``shuffle`` randomizes the order of the chosen items in the manifest and asks the kernel to
     keep it (``asr.order = "as-given"``). A profiling batch needs long meetings to land after short
-    ones, which the kernel's usual longest-first order would hide. ``precompute`` asks the kernel to
-    run VAD and feature extraction in its prefetch threads instead of in the GPU workers."""
-    if precompute and int(worker.config.batch_size or 0) < 1:
+    ones, which the kernel's usual longest-first order would hide. ``precompute`` has the kernel run
+    VAD and feature extraction in its prefetch threads instead of in the GPU workers: on by
+    default, off when sequential decoding is configured, and an error if asked for explicitly
+    with it."""
+    batched = int(worker.config.batch_size or 0) >= 1
+    if precompute and not batched:
         # PrecomputedInputs feed the batched pipeline only; checked before anything is claimed.
         raise ValueError("--precompute needs batched decoding (batch_size >= 1)")
+    precompute = batched if precompute is None else precompute
     now = now or datetime.now(UTC)
     settings = settings or KaggleSettings.from_site_config(worker.site_config)
     storage = worker.storage
@@ -378,7 +382,7 @@ def dispatch(
             asr={
                 "batch_size": worker.config.batch_size,
                 **({"order": "as-given"} if shuffle is not None else {}),
-                **({"prefetch": {"precompute": True}} if precompute else {}),
+                "prefetch": {"precompute": precompute},
             },
         )
         storage.put_cas(
@@ -440,7 +444,7 @@ def run_kaggle_dispatch(
     dry_run: bool = False,
     max_items: int | None = None,
     shuffle: bool = False,
-    precompute: bool = False,
+    precompute: bool | None = None,
     cli: kg.KaggleCli | None = None,
 ) -> dict[str, Any]:
     if max_items is not None and max_items < 1:

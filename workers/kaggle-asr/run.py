@@ -62,11 +62,14 @@ FLOAT32_BYTES = 4
 DEFAULT_PREFETCH = {
     "download_threads": 4,  # network-bound, so more than the GPU count
     "decode_threads": 3,  # CPU-bound; the 4 vCPUs also feed the two GPU processes
-    "max_decoded_gib": 8.0,  # ceiling on decoded audio that exists at once (queued + on a GPU)
-    "compressed_spool_mib": 128,  # a downloaded file larger than this spills to disk
+    # Ceiling on the audio-derived data held in RAM at once (queued + being prepared + on a GPU).
+    # The kernel lowers it to 90% of free tmpfs and half of available RAM; it cannot go higher.
+    "max_decoded_gib": 16.0,
+    # A downloaded file larger than this leaves the heap, but for tmpfs (RAM), never the disk.
+    "compressed_spool_mib": 256,
     # Run VAD and mel features in the prefetch threads too, so the GPU worker starts generating at
-    # once. Off until a canary shows it is a net win on the 4 vCPUs.
-    "precompute": False,
+    # once (25-item canary: GPU seconds per audio-hour -14%, output byte-identical).
+    "precompute": True,
 }
 # What one recording holds while it is being prepared: the decoded waveform (1x), the speech chunks
 # VAD collects (about 1x, private memory) and the features (about 0.8x). Afterwards only the
@@ -354,6 +357,32 @@ class BudgetExceeded(RuntimeError):
     """A decode grew past the decoded-audio budget while other items hold the rest of it."""
 
 
+def fetch_audio(item: dict, origins: list[str], spool_bytes: int, spool_dir: Path):
+    """Download *item*'s audio into a seekable file. Up to ``spool_bytes`` stays in memory; past
+    that it rolls over into *spool_dir* (tmpfs, so not the disk). If tmpfs is full, which decoded
+    audio can cause since the budget does not count compressed files, retry on the disk rather
+    than fail the item."""
+    for directory in (spool_dir, None):
+        blob = tempfile.SpooledTemporaryFile(  # noqa: SIM115 - returned open
+            max_size=spool_bytes, dir=directory
+        )
+        try:
+            download_audio(item["audio_url"], blob, origins)
+            blob.seek(0)
+            return blob
+        except OSError as exc:
+            blob.close()
+            if exc.errno != errno.ENOSPC or directory is None:
+                raise
+            print(
+                f"[kaggle-kernel] {item['uid']} download spills to disk: tmpfs is full", flush=True
+            )
+        except BaseException:
+            blob.close()
+            raise
+    raise AssertionError("unreachable")
+
+
 def decode_to_file(source: BinaryIO, dest: Path, on_chunk=None) -> int:
     """Decode *source* to 16 kHz mono float32 samples written to *dest*; return the sample count.
 
@@ -434,27 +463,99 @@ def prefetch_settings(manifest: dict) -> dict:
     return {**DEFAULT_PREFETCH, **override}
 
 
+def read_mem_available() -> int | None:
+    """``MemAvailable`` from /proc/meminfo in bytes, or None where it cannot be read."""
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def grow_shm(want_free_bytes: int, shm_root: Path = SHM_ROOT) -> dict:
+    """Try to make *shm_root* big enough that decoded audio never has to touch the disk.
+
+    A container's /dev/shm is often small (Docker's default is 64 MiB). Remounting needs
+    privileges the container may not have, so this reports what happened instead of assuming:
+    the profile records ``before``, ``after`` and the outcome."""
+    info: dict = {}
+    try:
+        before = shutil.disk_usage(shm_root)
+    except OSError as exc:
+        return {"outcome": f"unavailable: {exc}"}
+    info["total_before"], info["free_before"] = before.total, before.free
+    if info["free_before"] >= want_free_bytes:
+        info["outcome"] = "already large enough"
+        return info
+    size = info["total_before"] - info["free_before"] + want_free_bytes + (1 << 30)
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed argv
+            ["mount", "-o", f"remount,size={size}", str(shm_root)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15,
+        )
+        info["outcome"] = (
+            "remounted" if done.returncode == 0 else f"refused: {done.stderr.strip()[:120]}"
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        # No `mount` binary, no permission, or it hung: carry on with the tmpfs we have.
+        info["outcome"] = f"refused: {type(exc).__name__}: {exc}"[:160]
+    try:
+        after = shutil.disk_usage(shm_root)
+        info["total_after"], info["free_after"] = after.total, after.free
+    except OSError:
+        pass
+    return info
+
+
 def pick_decoded_dir(
     budget_bytes: int,
     *,
     shm_root: Path = SHM_ROOT,
     shm_dir: Path = SHM_DIR,
     disk_dir: Path | None = None,
+    mem_available: int | None = None,
 ) -> tuple[Path, str, int]:
     """Where decoded audio lives and how much of it may exist: tmpfs when it has room (clamped to
-    90% of its free space), else the disk directory with a warning (the page cache still serves
-    most reads, but it is the thing this design avoids)."""
+    90% of its free space and, when known, half of available RAM, since tmpfs is RAM), else the
+    disk directory with a warning (the page cache still serves most reads, but it is the thing
+    this design avoids)."""
     try:
         free = shutil.disk_usage(shm_root).free
     except OSError:
         free = 0
     if free >= SHM_MIN_FREE:
-        return shm_dir, "shm", min(budget_bytes, int(free * 0.9))
+        limit = min(budget_bytes, int(free * 0.9))
+        if mem_available:
+            limit = min(limit, int(mem_available * 0.5))
+        return shm_dir, "shm", limit
     print(
         f"[kaggle-kernel] WARNING {shm_root} has {free >> 20} MiB free; decoded audio goes to disk",
         flush=True,
     )
     return disk_dir or AUDIO_DIR, "disk", budget_bytes
+
+
+def probe_duration_s(blob: BinaryIO) -> float | None:
+    """Container duration in seconds without decoding, or None. Used when the manifest has no
+    ``duration_s`` (dispatch only knows it for some episodes) so the memory estimate is right
+    instead of a 256 MiB guess that long recordings outgrow."""
+    try:
+        import av
+
+        with av.open(blob, mode="r", metadata_errors="ignore") as container:
+            if container.duration:
+                return float(container.duration) / av.time_base
+            stream = container.streams.audio[0]
+            if stream.duration and stream.time_base:
+                return float(stream.duration * stream.time_base)
+    except Exception:  # noqa: BLE001 - a probe failure just means "unknown"
+        return None
+    return None
 
 
 def estimate_decoded_bytes(item: dict) -> int:
@@ -552,8 +653,11 @@ class Prefetcher:
         decode_threads: int,
         overflow_dir: Path | None = None,
         prepare=None,
+        probe=None,
     ) -> None:
         self._overflow = overflow_dir
+        self._probe = probe  # probe(blob) -> seconds | None, for items without a duration
+        self.spills = 0
         # prepare(audio_path) -> (features_path, nbytes, meta): CPU work done ahead of the GPU.
         self._prepare = prepare
         self._factor = PREPARE_FACTOR if prepare else 1.0
@@ -636,6 +740,7 @@ class Prefetcher:
         the RAM-backed store cannot take it. Rare, and a re-decode costs seconds."""
         if self._overflow is None:
             raise RuntimeError("decoded audio exceeds the storage budget and no spill directory")
+        self.spills += 1
         print(f"[kaggle-kernel] {item['uid']} spills to disk: larger than its estimate", flush=True)
         (self._dir / f"{item['uid']}.f32").unlink(missing_ok=True)
         blob.seek(0)
@@ -652,6 +757,14 @@ class Prefetcher:
             if job is None:
                 return
             item, blob, download_s = job
+            if self._probe is not None and not float(item.get("duration_s") or 0):
+                try:
+                    seconds = self._probe(blob)
+                except Exception:  # noqa: BLE001 - a probe must never take a decode thread down
+                    seconds = None
+                blob.seek(0)
+                if seconds:
+                    item = {**item, "duration_s": seconds * 1.02}  # a little slack
             reserved = int(estimate_decoded_bytes(item) * self._factor)
             if not self.budget.acquire(reserved, self._cancel):
                 blob.close()
@@ -751,8 +864,9 @@ def parse_smi_line(line: str) -> tuple[int, float, float] | None:
         return None
 
 
-def parse_proc_stat(text: str) -> tuple[float, float] | None:
-    """``(busy, total)`` jiffies from the aggregate ``cpu`` line of /proc/stat (iowait is idle)."""
+def parse_cpu_times(text: str) -> tuple[float, float, float] | None:
+    """``(busy, total, iowait)`` jiffies from the aggregate ``cpu`` line of /proc/stat. iowait
+    counts as idle for ``busy`` but is returned too: time a CPU waited on a disk."""
     for line in text.splitlines():
         if line.startswith("cpu "):
             fields = [float(x) for x in line.split()[1:]]
@@ -760,8 +874,31 @@ def parse_proc_stat(text: str) -> tuple[float, float] | None:
                 return None
             idle = fields[3] + fields[4]
             total = sum(fields[:8])
-            return total - idle, total
+            return total - idle, total, fields[4]
     return None
+
+
+def parse_proc_stat(text: str) -> tuple[float, float] | None:
+    """``(busy, total)`` jiffies from the aggregate ``cpu`` line of /proc/stat (iowait is idle)."""
+    times = parse_cpu_times(text)
+    return None if times is None else (times[0], times[1])
+
+
+_WHOLE_DISK = re.compile(r"^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme\d+n\d+|mmcblk\d+)$")
+
+
+def parse_diskstats(text: str) -> tuple[int, int] | None:
+    """``(sectors_read, sectors_written)`` summed over whole disks in /proc/diskstats (512-byte
+    sectors); partitions are skipped so nothing is counted twice."""
+    read = written = 0
+    seen = False
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 10 and _WHOLE_DISK.match(parts[2]):
+            read += int(parts[5])
+            written += int(parts[9])
+            seen = True
+    return (read, written) if seen else None
 
 
 class ResourceSampler:
@@ -780,6 +917,8 @@ class ResourceSampler:
         ]
         self.gpu: list[tuple[float, int, float, float]] = []  # (time, gpu, util %, MiB)
         self.cpu: list[tuple[float, float]] = []  # (time, busy fraction)
+        self.iowait: list[float] = []  # fraction of CPU time spent waiting on a disk
+        self.disk: list[tuple[float, int, int]] = []  # (time, sectors read, sectors written)
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
         self._proc: subprocess.Popen | None = None
@@ -817,14 +956,22 @@ class ResourceSampler:
         previous = None
         while not self._stop.wait(self.period):
             try:
-                now = parse_proc_stat(Path("/proc/stat").read_text())
+                now = parse_cpu_times(Path("/proc/stat").read_text())
             except OSError:
                 return
             if now is None:
                 return
             if previous is not None and now[1] > previous[1]:
-                self.cpu.append((time.time(), (now[0] - previous[0]) / (now[1] - previous[1])))
+                span = now[1] - previous[1]
+                self.cpu.append((time.time(), (now[0] - previous[0]) / span))
+                self.iowait.append((now[2] - previous[2]) / span)
             previous = now
+            try:
+                disk = parse_diskstats(Path("/proc/diskstats").read_text())
+            except OSError:
+                disk = None
+            if disk is not None:
+                self.disk.append((time.time(), *disk))
 
     def summary(self, busy: dict[int, list[tuple[float, float]]], cpus: int | None = None) -> dict:
         """Means over the whole run and over the time each GPU's worker held an item (``busy``)."""
@@ -849,12 +996,28 @@ class ResourceSampler:
                 }
             )
         every_span = [span for spans in busy.values() for span in spans]
+        disk: dict = {}
+        if len(self.disk) >= 2:
+            mib = 512 / (1 << 20)
+            first, last = self.disk[0], self.disk[-1]
+            rates = [
+                (b[2] - a[2]) * mib / (b[0] - a[0])
+                for a, b in zip(self.disk, self.disk[1:], strict=False)
+                if b[0] > a[0]
+            ]
+            disk = {
+                "read_mib": round((last[1] - first[1]) * mib, 1),
+                "written_mib": round((last[2] - first[2]) * mib, 1),
+                "write_peak_mib_s": round(max(rates, default=0.0), 1),
+            }
         return {
             "gpus": gpus,
             "cpu_busy_pct": mean([100 * b for _t, b in self.cpu]),
             "cpu_busy_pct_while_gpu_busy": mean(
                 [100 * b for t, b in self.cpu if inside(t, every_span)]
             ),
+            "cpu_iowait_pct": mean([100 * w for w in self.iowait]),
+            "disk": disk,
             "vcpus": cpus or os.cpu_count(),
         }
 
@@ -1073,6 +1236,8 @@ def build_profile(
     max_ready: int,
     wall_s: float,
     resources: dict | None = None,
+    memory_plan: dict | None = None,
+    spills: int = 0,
 ) -> dict:
     """Where the time went, as elapsed phase times (not device-active time). ``occupancy`` is the
     share of a GPU's available time its worker held an item. ``generate_share`` is the share spent
@@ -1129,6 +1294,8 @@ def build_profile(
         "threads": {"download": cfg["download_threads"], "decode": cfg["decode_threads"]},
         "precompute": bool(cfg["precompute"]),
         "resources": resources,
+        "memory_plan": memory_plan,
+        "spills": spills,
         "items": item_stats,
     }
 
@@ -1176,7 +1343,16 @@ def main() -> int:
     stop_at = stop_time(manifest, started)
 
     cfg = prefetch_settings(manifest)
-    store_dir, store_kind, limit = pick_decoded_dir(int(float(cfg["max_decoded_gib"]) * GIB))
+    wanted = int(float(cfg["max_decoded_gib"]) * GIB)
+    mem_available = read_mem_available()
+    # Aim for a tmpfs big enough for the budget (it is RAM, so cap it by available RAM too).
+    shm_plan = grow_shm(int(min(wanted, (mem_available or wanted) * 0.5) / 0.9))
+    store_dir, store_kind, limit = pick_decoded_dir(wanted, mem_available=mem_available)
+    memory_plan = {
+        "mem_available_gib": round((mem_available or 0) / GIB, 1),
+        "shm": {k: (round(v / GIB, 1) if isinstance(v, int) else v) for k, v in shm_plan.items()},
+    }
+    print("[kaggle-kernel] memory plan " + json.dumps(memory_plan), flush=True)
     shutil.rmtree(store_dir, ignore_errors=True)
     store_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1210,14 +1386,7 @@ def main() -> int:
     spool_bytes = int(float(cfg["compressed_spool_mib"]) * 1024**2)
 
     def fetch(item: dict):
-        blob = tempfile.SpooledTemporaryFile(max_size=spool_bytes)  # noqa: SIM115 - returned open
-        try:
-            download_audio(item["audio_url"], blob, origins)
-            blob.seek(0)
-            return blob
-        except BaseException:
-            blob.close()
-            raise
+        return fetch_audio(item, origins, spool_bytes, store_dir)
 
     budget = MemoryBudget(limit)
     prepare = None
@@ -1237,6 +1406,7 @@ def main() -> int:
         download_threads=int(cfg["download_threads"]),
         decode_threads=int(cfg["decode_threads"]),
         prepare=prepare,
+        probe=probe_duration_s,
     )
     prefetch.start()
 
@@ -1286,7 +1456,12 @@ def main() -> int:
         for gpu in sorted(free):
             if prepared and not stopped:
                 p = prepared.popleft()
-                item = p.item
+                # The manifest's duration is missing for some episodes (and only an estimate for
+                # the rest); the decoded length is exact. It sets the watchdog, the receipt's
+                # audio_s and the profile.
+                audio_s = p.samples / SAMPLE_RATE
+                item = {**p.item, "duration_s": audio_s}
+                by_uid[item["uid"]] = item  # timeout receipts report the real length too
                 queues[gpu].put(
                     {
                         **item,
@@ -1305,7 +1480,7 @@ def main() -> int:
                 item_stats.append(
                     {
                         "uid": item["uid"],
-                        "audio_s": item.get("duration_s", 0),
+                        "audio_s": round(audio_s, 1),
                         "gpu": gpu,
                         "download_s": round(p.download_s, 1),
                         "decode_s": round(p.decode_s, 1),
@@ -1433,6 +1608,8 @@ def main() -> int:
     sampler.stop()
     profile = build_profile(
         resources=sampler.summary(busy_spans),
+        memory_plan=memory_plan,
+        spills=prefetch.spills,
         gpu_stats=gpu_stats,
         clock=clock,
         item_stats=item_stats,

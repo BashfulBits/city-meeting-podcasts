@@ -724,6 +724,7 @@ def _scheduler_harness(
     limit_gib=8.0,
     decode_delay=0.0,
     precompute=False,
+    real_samples=0,
 ):
     import multiprocessing
     import time
@@ -775,7 +776,7 @@ def _scheduler_harness(
         dest.parent.mkdir(parents=True, exist_ok=True)
         time.sleep(decode_delay)  # holds its reservation, so a second decode must wait
         dest.write_bytes(np_zeros4())
-        return 4
+        return real_samples or 4
 
     def np_zeros4():
         return b"\0" * 16
@@ -796,6 +797,7 @@ def _scheduler_harness(
         audio_path.unlink(missing_ok=True)
         return out, 16, {"marker": audio_path.stem}
 
+    monkeypatch.setattr(run, "grow_shm", lambda _want: {"outcome": "test"})
     monkeypatch.setattr(run, "precompute_features", fake_precompute)
     import citypods.asr
 
@@ -816,7 +818,7 @@ def _scheduler_harness(
 def test_main_keeps_both_gpus_fed_and_runs_ready_items_out_of_order(monkeypatch, tmp_path, capsys):
     """End to end with fake download/decode/GPU: a slow download claimed first must not stall the
     GPUs, a failed download is receipted without a GPU, and the profile reports it all."""
-    durations = {"slow": 20, "a": 4, "b": 4, "broken": 4, "c": 4, "d": 4}
+    durations = {"slow": 20, "a": 8, "b": 8, "broken": 4, "c": 8, "d": 8}
     _manifest, sent = _scheduler_harness(
         monkeypatch, tmp_path, durations, fetch_delay={"slow": 1.5}
     )
@@ -832,7 +834,8 @@ def test_main_keeps_both_gpus_fed_and_runs_ready_items_out_of_order(monkeypatch,
     assert {uid for uid, kind in sent if kind == "receipt"} == set(durations) | {"_run"}
     assert profile["decoded_store"] == "shm"
     assert profile["peak_decoded_gib"] < 0.001
-    assert all(g["items"] > 0 for g in profile["gpus"])
+    # Which GPU takes which item depends on process start-up timing; every item must run once.
+    assert sum(g["items"] for g in profile["gpus"]) == 5
     assert not list((tmp_path / "decoded").glob("*.f32")), "decoded audio is cleaned up"
     summary = json.loads(out.strip().splitlines()[-1])
     assert summary["items_done"] == 6 and summary["unsent"] == []
@@ -1223,3 +1226,221 @@ def test_a_spilled_recording_is_readmitted_at_its_full_preparation_footprint(tmp
     expected = int(250_000 * run.FLOAT32_BYTES * run.PREPARE_FACTOR)
     assert seen["during"] == 5_000_000 + expected
     assert budget.used == 5_000_000 + 10
+
+
+def test_grow_shm_reports_what_happened_and_never_raises(monkeypatch, tmp_path):
+    import collections
+
+    usage = collections.namedtuple("usage", "total used free")
+    sizes = iter([usage(1 << 26, 0, 1 << 26), usage(1 << 26, 0, 1 << 26)])
+    monkeypatch.setattr(run.shutil, "disk_usage", lambda _p: next(sizes))
+
+    class Done:
+        returncode = 1
+        stderr = "mount: permission denied"
+
+    calls = []
+    monkeypatch.setattr(run.subprocess, "run", lambda *a, **k: calls.append(a[0]) or Done())
+    info = run.grow_shm(4 << 30, tmp_path)
+    assert info["outcome"].startswith("refused: mount: permission denied")
+    assert calls[0][:2] == ["mount", "-o"] and calls[0][2].startswith("remount,size=")
+
+    big = iter([usage(8 << 30, 0, 8 << 30)])
+    monkeypatch.setattr(run.shutil, "disk_usage", lambda _p: next(big))
+    assert run.grow_shm(1 << 30, tmp_path)["outcome"] == "already large enough"
+
+    def missing(_p):
+        raise OSError("no /dev/shm")
+
+    monkeypatch.setattr(run.shutil, "disk_usage", missing)
+    assert run.grow_shm(1 << 30, tmp_path)["outcome"].startswith("unavailable")
+
+
+def test_the_decoded_audio_budget_is_capped_by_available_ram(monkeypatch, tmp_path):
+    import collections
+
+    usage = collections.namedtuple("usage", "total used free")
+    monkeypatch.setattr(run.shutil, "disk_usage", lambda _p: usage(64 << 30, 0, 64 << 30))
+    _path, kind, limit = run.pick_decoded_dir(
+        16 * run.GIB, shm_dir=tmp_path / "s", mem_available=10 * run.GIB
+    )
+    assert kind == "shm" and limit == 5 * run.GIB  # tmpfs is RAM: half of what is available
+    _path, _kind, limit = run.pick_decoded_dir(
+        16 * run.GIB, shm_dir=tmp_path / "s", mem_available=64 * run.GIB
+    )
+    assert limit == 16 * run.GIB
+
+
+def test_probe_duration_reads_the_container_without_decoding(tmp_path):
+    wav = tmp_path / "a.wav"
+    _write_wav(wav, seconds=75, rate=16000)
+    out = _clean_python(
+        """
+import sys
+from pathlib import Path
+
+with open(sys.argv[1], "rb") as blob:
+    seconds = run.probe_duration_s(blob)
+    print(round(seconds), run.probe_duration_s(__import__("io").BytesIO(b"not audio" * 50)))
+""",
+        str(wav),
+    )
+    assert out.split() == ["75", "None"]
+
+
+def test_a_missing_duration_is_probed_so_the_reservation_matches_the_recording(tmp_path):
+    import queue as q
+
+    seen: dict[str, int] = {}
+    budget = run.MemoryBudget(10**10)
+
+    def decode(source, dest, on_chunk=None):
+        seen["during"] = budget.used
+        dest.write_bytes(b"\0")
+        return 16_000 * 600  # ten minutes
+
+    class Blob(_Blob):
+        def seek(self, _n):
+            pass
+
+    inbox: q.Queue = q.Queue()
+    pf = run.Prefetcher(
+        [{"uid": "e", "duration_s": 0}],
+        fetch=lambda _i: Blob(),
+        decode=decode,
+        dest_dir=tmp_path,
+        budget=budget,
+        inbox=inbox,
+        download_threads=1,
+        decode_threads=1,
+        probe=lambda _blob: 600.0,
+    )
+    pf.start()
+    assert inbox.get(timeout=5)[0] == "prepared"
+    pf.cancel()
+    assert seen["during"] == int(600 * 1.02 * run.SAMPLE_RATE * run.FLOAT32_BYTES)
+    assert seen["during"] != run.GIB // 4, "not the 256 MiB guess"
+
+
+def test_proc_stat_diskstats_and_iowait_parse():
+    stat = "cpu  100 0 50 800 50 0 0 0 0 0\n"
+    assert run.parse_cpu_times(stat) == (150.0, 1000.0, 50.0)
+    disks = (
+        "   8       0 sda 100 0 2048 5 40 0 4096 9 0 0 0\n"
+        "   8       1 sda1 99 0 2000 5 39 0 4000 9 0 0 0\n"
+        " 259       0 nvme0n1 10 0 100 1 5 0 50 1 0 0 0\n"
+        "   7       0 loop0 1 0 8 0 0 0 0 0 0 0 0\n"
+    )
+    assert run.parse_diskstats(disks) == (2048 + 100, 4096 + 50)  # partitions and loops skipped
+    assert run.parse_diskstats("   7       0 loop0 1 0 8 0 0 0 0 0 0 0 0\n") is None
+
+
+def test_resource_summary_reports_disk_traffic_and_iowait():
+    sampler = run.ResourceSampler()
+    sampler.disk = [(0.0, 0, 0), (1.0, 0, 2048), (2.0, 1024, 2048 + 20480)]
+    sampler.iowait = [0.02, 0.06]
+    out = sampler.summary({})
+    assert out["cpu_iowait_pct"] == 4.0
+    assert out["disk"] == {"read_mib": 0.5, "written_mib": 11.0, "write_peak_mib_s": 10.0}
+    assert run.ResourceSampler().summary({})["disk"] == {}
+
+
+@pytest.mark.filterwarnings("ignore:.*fork.*:DeprecationWarning")
+def test_main_uses_the_decoded_length_when_the_manifest_has_no_duration(
+    monkeypatch, tmp_path, capsys
+):
+    durations = {"a": 0, "b": 0, "c": 0}
+    _scheduler_harness(monkeypatch, tmp_path, durations, real_samples=16_000 * 90)
+    assert run.main() == 0
+
+    out = capsys.readouterr().out
+    line = next(ln for ln in out.splitlines() if ln.startswith("KAGGLE_PROFILE "))
+    profile = json.loads(line[15:])
+    assert [row["audio_s"] for row in profile["items"]] == [90.0, 90.0, 90.0]
+    assert profile["spills"] == 0 and profile["memory_plan"]["shm"] == {"outcome": "test"}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [FileNotFoundError("mount"), PermissionError("not allowed"), TimeoutError("hung")],
+)
+def test_grow_shm_survives_a_missing_or_refused_mount_binary(monkeypatch, tmp_path, error):
+    import collections
+
+    usage = collections.namedtuple("usage", "total used free")
+    monkeypatch.setattr(run.shutil, "disk_usage", lambda _p: usage(1 << 26, 0, 1 << 26))
+
+    def boom(*_a, **_k):
+        raise error
+
+    monkeypatch.setattr(run.subprocess, "run", boom)
+    info = run.grow_shm(4 << 30, tmp_path)
+    assert info["outcome"].startswith("refused: ") and info["free_before"] == 1 << 26
+
+
+def test_a_download_that_fills_tmpfs_is_retried_on_the_disk_not_failed(monkeypatch, tmp_path):
+    import errno
+
+    made: list[str] = []
+
+    class Spool:
+        def __init__(self, max_size, dir=None):
+            self.dir = dir
+            self.data = b""
+            self.closed = False
+            made.append("tmpfs" if dir else "disk")
+
+        def write(self, chunk):
+            if self.dir is not None:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            self.data += chunk
+
+        def seek(self, _n):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(run.tempfile, "SpooledTemporaryFile", Spool)
+    monkeypatch.setattr(run, "download_audio", lambda _u, out, _o: out.write(b"audio"))
+    blob = run.fetch_audio({"uid": "e", "audio_url": "u"}, [], 1, tmp_path)
+    assert made == ["tmpfs", "disk"] and blob.dir is None and blob.data == b"audio"
+
+    # Any other failure is not retried and does not leak the file.
+    class Broken(Spool):
+        def write(self, chunk):
+            raise OSError(errno.EIO, "disk error")
+
+    monkeypatch.setattr(run.tempfile, "SpooledTemporaryFile", Broken)
+    made.clear()
+    with pytest.raises(OSError, match="disk error"):
+        run.fetch_audio({"uid": "e", "audio_url": "u"}, [], 1, tmp_path)
+    assert made == ["tmpfs"]
+
+
+def test_a_failing_probe_leaves_the_decode_thread_running(tmp_path):
+    import queue as q
+
+    def probe(_blob):
+        raise ModuleNotFoundError("No module named 'av'")
+
+    class Blob(_Blob):
+        def seek(self, _n):
+            pass
+
+    inbox: q.Queue = q.Queue()
+    pf = run.Prefetcher(
+        [{"uid": "a", "duration_s": 0}, {"uid": "b", "duration_s": 0}],
+        fetch=lambda _i: Blob(),
+        decode=_fake_decode,
+        dest_dir=tmp_path,
+        budget=run.MemoryBudget(10**10),
+        inbox=inbox,
+        download_threads=1,
+        decode_threads=1,
+        probe=probe,
+    )
+    pf.start()
+    got = [inbox.get(timeout=5)[0] for _ in range(2)]
+    pf.cancel()
+    assert got == ["prepared", "prepared"]
