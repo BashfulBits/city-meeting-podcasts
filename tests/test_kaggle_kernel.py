@@ -1357,3 +1357,61 @@ def test_main_uses_the_decoded_length_when_the_manifest_has_no_duration(
     profile = json.loads(line[15:])
     assert [row["audio_s"] for row in profile["items"]] == [90.0, 90.0, 90.0]
     assert profile["spills"] == 0 and profile["memory_plan"]["shm"] == {"outcome": "test"}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [FileNotFoundError("mount"), PermissionError("not allowed"), TimeoutError("hung")],
+)
+def test_grow_shm_survives_a_missing_or_refused_mount_binary(monkeypatch, tmp_path, error):
+    import collections
+
+    usage = collections.namedtuple("usage", "total used free")
+    monkeypatch.setattr(run.shutil, "disk_usage", lambda _p: usage(1 << 26, 0, 1 << 26))
+
+    def boom(*_a, **_k):
+        raise error
+
+    monkeypatch.setattr(run.subprocess, "run", boom)
+    info = run.grow_shm(4 << 30, tmp_path)
+    assert info["outcome"].startswith("refused: ") and info["free_before"] == 1 << 26
+
+
+def test_a_download_that_fills_tmpfs_is_retried_on_the_disk_not_failed(monkeypatch, tmp_path):
+    import errno
+
+    made: list[str] = []
+
+    class Spool:
+        def __init__(self, max_size, dir=None):
+            self.dir = dir
+            self.data = b""
+            self.closed = False
+            made.append("tmpfs" if dir else "disk")
+
+        def write(self, chunk):
+            if self.dir is not None:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            self.data += chunk
+
+        def seek(self, _n):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(run.tempfile, "SpooledTemporaryFile", Spool)
+    monkeypatch.setattr(run, "download_audio", lambda _u, out, _o: out.write(b"audio"))
+    blob = run.fetch_audio({"uid": "e", "audio_url": "u"}, [], 1, tmp_path)
+    assert made == ["tmpfs", "disk"] and blob.dir is None and blob.data == b"audio"
+
+    # Any other failure is not retried and does not leak the file.
+    class Broken(Spool):
+        def write(self, chunk):
+            raise OSError(errno.EIO, "disk error")
+
+    monkeypatch.setattr(run.tempfile, "SpooledTemporaryFile", Broken)
+    made.clear()
+    with pytest.raises(OSError, match="disk error"):
+        run.fetch_audio({"uid": "e", "audio_url": "u"}, [], 1, tmp_path)
+    assert made == ["tmpfs"]

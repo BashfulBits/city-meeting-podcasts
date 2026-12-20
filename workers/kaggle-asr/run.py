@@ -357,6 +357,32 @@ class BudgetExceeded(RuntimeError):
     """A decode grew past the decoded-audio budget while other items hold the rest of it."""
 
 
+def fetch_audio(item: dict, origins: list[str], spool_bytes: int, spool_dir: Path):
+    """Download *item*'s audio into a seekable file. Up to ``spool_bytes`` stays in memory; past
+    that it rolls over into *spool_dir* (tmpfs, so not the disk). If tmpfs is full, which decoded
+    audio can cause since the budget does not count compressed files, retry on the disk rather
+    than fail the item."""
+    for directory in (spool_dir, None):
+        blob = tempfile.SpooledTemporaryFile(  # noqa: SIM115 - returned open
+            max_size=spool_bytes, dir=directory
+        )
+        try:
+            download_audio(item["audio_url"], blob, origins)
+            blob.seek(0)
+            return blob
+        except OSError as exc:
+            blob.close()
+            if exc.errno != errno.ENOSPC or directory is None:
+                raise
+            print(
+                f"[kaggle-kernel] {item['uid']} download spills to disk: tmpfs is full", flush=True
+            )
+        except BaseException:
+            blob.close()
+            raise
+    raise AssertionError("unreachable")
+
+
 def decode_to_file(source: BinaryIO, dest: Path, on_chunk=None) -> int:
     """Decode *source* to 16 kHz mono float32 samples written to *dest*; return the sample count.
 
@@ -464,15 +490,20 @@ def grow_shm(want_free_bytes: int, shm_root: Path = SHM_ROOT) -> dict:
         info["outcome"] = "already large enough"
         return info
     size = info["total_before"] - info["free_before"] + want_free_bytes + (1 << 30)
-    done = subprocess.run(  # noqa: S603 - fixed argv
-        ["mount", "-o", f"remount,size={size}", str(shm_root)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    info["outcome"] = (
-        "remounted" if done.returncode == 0 else f"refused: {done.stderr.strip()[:120]}"
-    )
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed argv
+            ["mount", "-o", f"remount,size={size}", str(shm_root)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15,
+        )
+        info["outcome"] = (
+            "remounted" if done.returncode == 0 else f"refused: {done.stderr.strip()[:120]}"
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        # No `mount` binary, no permission, or it hung: carry on with the tmpfs we have.
+        info["outcome"] = f"refused: {type(exc).__name__}: {exc}"[:160]
     try:
         after = shutil.disk_usage(shm_root)
         info["total_after"], info["free_after"] = after.total, after.free
@@ -1352,18 +1383,7 @@ def main() -> int:
     spool_bytes = int(float(cfg["compressed_spool_mib"]) * 1024**2)
 
     def fetch(item: dict):
-        # Past spool_bytes the rollover file goes into the decoded-audio directory (tmpfs when that
-        # is RAM), never /tmp on the disk.
-        blob = tempfile.SpooledTemporaryFile(  # noqa: SIM115 - returned open
-            max_size=spool_bytes, dir=store_dir
-        )
-        try:
-            download_audio(item["audio_url"], blob, origins)
-            blob.seek(0)
-            return blob
-        except BaseException:
-            blob.close()
-            raise
+        return fetch_audio(item, origins, spool_bytes, store_dir)
 
     budget = MemoryBudget(limit)
     prepare = None
