@@ -544,9 +544,9 @@ def probe_duration_s(blob: BinaryIO) -> float | None:
     """Container duration in seconds without decoding, or None. Used when the manifest has no
     ``duration_s`` (dispatch only knows it for some episodes) so the memory estimate is right
     instead of a 256 MiB guess that long recordings outgrow."""
-    import av
-
     try:
+        import av
+
         with av.open(blob, mode="r", metadata_errors="ignore") as container:
             if container.duration:
                 return float(container.duration) / av.time_base
@@ -758,7 +758,10 @@ class Prefetcher:
                 return
             item, blob, download_s = job
             if self._probe is not None and not float(item.get("duration_s") or 0):
-                seconds = self._probe(blob)
+                try:
+                    seconds = self._probe(blob)
+                except Exception:  # noqa: BLE001 - a probe must never take a decode thread down
+                    seconds = None
                 blob.seek(0)
                 if seconds:
                     item = {**item, "duration_s": seconds * 1.02}  # a little slack
