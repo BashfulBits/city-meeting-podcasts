@@ -43,6 +43,7 @@ MODEL_DIR = Path("/tmp/model")
 OUTPUT_TAR = Path("/kaggle/working/spool.tar")
 KINDS = ("words", "vtt", "receipt")
 EXT = {"words": "words.json", "vtt": "vtt", "receipt": "receipt.json"}
+USER_AGENT = "citypods-kaggle-asr/1.0"
 RUN_UID = "_run"
 # Seconds between PUT attempts: ~18 minutes of patience per object before it is left in the spool.
 RETRY_DELAYS = (5, 15, 45, 120, 300, 600)
@@ -113,7 +114,7 @@ class Ingest:
     def health(self) -> bool:
         request = urllib.request.Request(
             f"{self.base}/v1/health",
-            headers={"User-Agent": "citypods-kaggle-asr/1.0"},
+            headers={"User-Agent": USER_AGENT},
         )
         try:
             with self._open(request, timeout=20) as resp:
@@ -128,7 +129,7 @@ class Ingest:
         last = "no attempt"
         for attempt in range(len(RETRY_DELAYS) + 1):
             request = urllib.request.Request(url, data=data, method="PUT")
-            request.add_header("User-Agent", "citypods-kaggle-asr/1.0")
+            request.add_header("User-Agent", USER_AGENT)
             request.add_header("Authorization", f"Bearer {self.token}")
             request.add_header("X-Content-SHA256", digest)
             request.add_header("Content-Length", str(len(data)))
@@ -284,8 +285,9 @@ def download_audio(url: str, dest: Path, origins: list[str]) -> None:
             return None
 
     opener = urllib.request.build_opener(NoRedirect)
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     total = 0
-    with opener.open(url, timeout=120) as resp, open(dest, "wb") as out:
+    with opener.open(request, timeout=120) as resp, open(dest, "wb") as out:
         while chunk := resp.read(1 << 20):
             total += len(chunk)
             if total > MAX_AUDIO_BYTES:
