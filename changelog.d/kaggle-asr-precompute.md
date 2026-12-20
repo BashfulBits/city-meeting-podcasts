@@ -8,3 +8,10 @@
   Decoded-audio memory is reserved at 2.8x while a recording is prepared and 0.8x after. Not
   enabled in scheduled runs until a canary A/B shows a net win on the 4 vCPUs. No recipe,
   artifact or pipeline-version change.
+- **Kaggle kernel profile shows whether the GPU is really busy.** The `_run` profile and the
+  canary job summary gain `resources`: per-GPU `nvidia-smi` utilization and peak memory (overall
+  and while a worker held an item) and CPU busy share of the vCPUs, sampled once a second. Each
+  item row also splits `generate_s` into the time inside CTranslate2's `encode`, `generate`,
+  `align` (a GPU decoder pass plus the DTW on the CPU) and `detect_language` calls, so what is
+  left over is serial Python. Timing only; output is unchanged.
+

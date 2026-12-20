@@ -1017,6 +1017,7 @@ def test_main_with_precompute_hands_the_gpu_features_and_reports_prepare_time(
     line = next(ln for ln in out.splitlines() if ln.startswith("KAGGLE_PROFILE "))
     profile = json.loads(line[15:])
     assert profile["precompute"] is True
+    assert "resources" in profile and "gpus" in profile["resources"]
     assert len(profile["items"]) == 4 and all("prepare_s" in row for row in profile["items"])
     assert "prepare" in profile["stages_s"]
     assert [p.name for p in (tmp_path / "decoded").glob("*")] == []
@@ -1083,3 +1084,142 @@ def test_prefetch_routes_a_prepare_failure_and_frees_its_memory(tmp_path):
     pf.cancel()
     assert msg[0] == "prep-failed" and msg[3] == "prepare"
     assert budget.used == 0 and not list(tmp_path.glob("*.f32"))
+
+
+def test_nvidia_smi_and_proc_stat_rows_parse_and_junk_is_ignored():
+    assert run.parse_smi_line("1, 87, 10234\n") == (1, 87.0, 10234.0)
+    assert run.parse_smi_line("1, [N/A], 10") is None
+    assert run.parse_smi_line("GPU is lost") is None
+
+    first = "cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 1 1 1 1 0 0 0 0 0\n"
+    assert run.parse_proc_stat(first) == (150.0, 1000.0)  # iowait counts as idle
+    assert run.parse_proc_stat("intr 5") is None
+
+
+def test_resource_summary_reports_utilization_overall_and_while_a_worker_held_an_item():
+    sampler = run.ResourceSampler()
+    sampler.gpu = [
+        (1.0, 0, 90.0, 5000.0),
+        (2.0, 0, 70.0, 9000.0),
+        (3.0, 0, 10.0, 100.0),  # idle: outside the busy span
+        (1.0, 1, 50.0, 4000.0),
+    ]
+    sampler.cpu = [(1.0, 0.5), (2.0, 0.7), (3.0, 0.1)]
+    out = sampler.summary({0: [(0.5, 2.5)], 1: []}, cpus=4)
+    gpu0 = out["gpus"][0]
+    assert gpu0["util_pct"] == 56.7 and gpu0["util_pct_while_busy"] == 80.0
+    assert gpu0["mem_peak_mib"] == 9000.0 and gpu0["samples"] == 3
+    assert out["gpus"][1]["util_pct_while_busy"] is None
+    assert out["cpu_busy_pct"] == 43.3 and out["cpu_busy_pct_while_gpu_busy"] == 60.0
+    assert out["vcpus"] == 4
+
+
+def test_resource_sampler_degrades_quietly_without_nvidia_smi():
+    import time
+
+    sampler = run.ResourceSampler(period_s=0.05, smi_cmd=["definitely-not-a-real-binary"])
+    sampler.start()
+    time.sleep(0.2)
+    sampler.stop()
+    assert sampler.gpu == [] and sampler.summary({})["gpus"] == []
+
+
+def test_timed_ct2_totals_the_heavy_calls_and_passes_everything_through():
+    import time
+
+    class Fake:
+        is_multilingual = True
+
+        def generate(self, x):
+            time.sleep(0.02)
+            return x * 2
+
+        def align(self, x):
+            time.sleep(0.01)
+            return x
+
+        def other(self):
+            return "untimed"
+
+    totals: dict[str, float] = {}
+    proxy = run.TimedCt2(Fake(), totals)
+    assert proxy.generate(3) == 6 and proxy.align(1) == 1 and proxy.other() == "untimed"
+    assert proxy.is_multilingual is True
+    assert totals["generate"] >= 0.02 and totals["align"] >= 0.01 and "other" not in totals
+
+
+def test_prefetch_failures_are_queued_as_text_not_as_exceptions_with_tracebacks(tmp_path):
+    import queue as q
+
+    def fetch(_item):
+        raise RuntimeError("HTTPError: HTTP Error 403: Forbidden")
+
+    inbox: q.Queue = q.Queue()
+    pf = run.Prefetcher(
+        [{"uid": "e", "duration_s": 1}],
+        fetch=fetch,
+        decode=_fake_decode,
+        dest_dir=tmp_path,
+        budget=run.MemoryBudget(10**9),
+        inbox=inbox,
+        download_threads=1,
+        decode_threads=1,
+    )
+    pf.start()
+    msg = inbox.get(timeout=5)
+    pf.cancel()
+    assert msg[0] == "prep-failed" and msg[3] == "download"
+    assert msg[2] == "RuntimeError: HTTPError: HTTP Error 403: Forbidden"
+    assert run.classify_failure(msg[2]) == "unknown"
+
+
+def test_a_spilled_recording_is_readmitted_at_its_full_preparation_footprint(tmp_path):
+    """After a spill the reservation still reflects the failed attempt; preparing needs the
+    waveform, the collected speech and the features, so the budget must cover that first."""
+    import queue as q
+    import threading
+
+    store, overflow = tmp_path / "shm", tmp_path / "disk"
+    store.mkdir()
+    seen: dict[str, int] = {}
+
+    def decode(source, dest, on_chunk=None):
+        if on_chunk is not None and not on_chunk(10_000_000):
+            raise run.BudgetExceeded("too big")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"\0")
+        return 250_000  # 1 MB of float32 once decoded
+
+    def prepare(audio_path):
+        seen["during"] = budget.used
+        out = audio_path.with_suffix(".feat")
+        out.write_bytes(b"\0" * 10)
+        audio_path.unlink(missing_ok=True)
+        return out, 10, {"n_rows": 1}
+
+    class Blob(_Blob):
+        def seek(self, _n):
+            pass
+
+    budget = run.MemoryBudget(10_000_000)
+    assert budget.acquire(5_000_000, threading.Event())  # another item holds half the budget
+    inbox: q.Queue = q.Queue()
+    pf = run.Prefetcher(
+        [{"uid": "big", "duration_s": 1}],
+        fetch=lambda _i: Blob(),
+        decode=decode,
+        dest_dir=store,
+        budget=budget,
+        inbox=inbox,
+        download_threads=1,
+        decode_threads=1,
+        overflow_dir=overflow,
+        prepare=prepare,
+    )
+    pf.start()
+    msg = inbox.get(timeout=5)
+    pf.cancel()
+    assert msg[0] == "prepared"
+    expected = int(250_000 * run.FLOAT32_BYTES * run.PREPARE_FACTOR)
+    assert seen["during"] == 5_000_000 + expected
+    assert budget.used == 5_000_000 + 10

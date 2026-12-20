@@ -263,6 +263,15 @@ recording follows short ones. So all CPU work is off the GPU path:
   chunks VAD collects, features) and 0.8x afterwards. Written against faster-whisper 1.2.1, which
   `constraints/asr.txt` pins; `tests/test_asr_precompute.py` has an opt-in parity test
   (`CITYPODS_PARITY_MODEL`, `CITYPODS_PARITY_AUDIO`) to run when that pin moves.
+* **Is the GPU really busy, is the CPU free?** `profile.resources` holds per-GPU `nvidia-smi`
+  utilization (share of each second in which a kernel ran) and peak memory, overall and while a
+  worker held an item, plus the vCPU busy share, sampled once a second. Each item row splits
+  `generate_s` into the seconds inside CTranslate2's `encode`, `generate`, `align` and
+  `detect_language` (a `TimedCt2` proxy; timing only). `align` is word timestamps: a GPU decoder
+  pass over the text tokens using the encoder output already on the GPU, then the median filter
+  and DTW on the CPU; faster-whisper's Python then splits words and merges punctuation. All of it
+  runs serially in the worker's loop after each batch's decode, so the GPU idles during the CPU
+  parts; the remainder (`generate_s` minus the ct2 calls) is that serial Python.
 * **Canary.** `kaggle-canary.yml` `small-run` with `shuffle: true` (`kaggle-dispatch --shuffle`)
   profiles 20-30 items in random order and prints the profile in the job summary.
 

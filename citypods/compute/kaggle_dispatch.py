@@ -174,6 +174,9 @@ def dispatch(
     keep it (``asr.order = "as-given"``). A profiling batch needs long meetings to land after short
     ones, which the kernel's usual longest-first order would hide. ``precompute`` asks the kernel to
     run VAD and feature extraction in its prefetch threads instead of in the GPU workers."""
+    if precompute and int(worker.config.batch_size or 0) < 1:
+        # PrecomputedInputs feed the batched pipeline only; checked before anything is claimed.
+        raise ValueError("--precompute needs batched decoding (batch_size >= 1)")
     now = now or datetime.now(UTC)
     settings = settings or KaggleSettings.from_site_config(worker.site_config)
     storage = worker.storage

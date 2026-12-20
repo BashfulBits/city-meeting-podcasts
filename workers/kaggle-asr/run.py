@@ -423,6 +423,12 @@ def precompute_features(audio_path: Path, feature_kwargs: dict) -> tuple[Path, i
     return out_path, out_path.stat().st_size, meta
 
 
+def failure_text(exc: BaseException) -> str:
+    """An exception reduced to text. Queued instead of the exception itself, whose traceback would
+    keep a failed recording's arrays alive in the scheduler until the next failure."""
+    return f"{type(exc).__name__}: {exc}"[:500]
+
+
 def prefetch_settings(manifest: dict) -> dict:
     override = (manifest.get("asr") or {}).get("prefetch") or {}
     return {**DEFAULT_PREFETCH, **override}
@@ -530,7 +536,7 @@ class Prefetcher:
     ``fetch(item)`` returns a seekable binary file; ``decode(file, dest)`` returns the sample count.
     Both are injected so the policy (threads, budget, ordering, failure routing) is testable
     without a network or a codec. Results arrive on *inbox* as ``("prepared", Prepared)`` or
-    ``("prep-failed", item, exception, stage)``, in completion order, not claim order.
+    ``("prep-failed", item, text, stage)``, in completion order, not claim order.
     """
 
     def __init__(
@@ -612,7 +618,7 @@ class Prefetcher:
                 try:
                     blob = self._fetch(item)
                 except Exception as exc:  # noqa: BLE001 - reported as that item's failure
-                    self._inbox.put(("prep-failed", item, exc, "download"))
+                    self._inbox.put(("prep-failed", item, failure_text(exc), "download"))
                     continue
                 if not self._offer((item, blob, time.monotonic() - started)):
                     blob.close()
@@ -663,24 +669,38 @@ class Prefetcher:
                 return False
 
             started = time.monotonic()
+            spilled = False
             try:
                 try:
                     samples = self._decode(blob, dest, grow)
                 except BudgetExceeded:
                     samples = self._spill(blob, item)
                     dest = self._overflow / f"{item['uid']}.f32"
+                    spilled = True
                 except OSError as exc:
                     if exc.errno != errno.ENOSPC:
                         raise
                     dest.unlink(missing_ok=True)
                     samples = self._spill(blob, item)
                     dest = self._overflow / f"{item['uid']}.f32"
+                    spilled = True
             except Exception as exc:  # noqa: BLE001 - reported as that item's failure
                 self.budget.release(held[0])
-                self._inbox.put(("prep-failed", item, exc, "decode"))
+                self._inbox.put(("prep-failed", item, failure_text(exc), "decode"))
                 continue
             finally:
                 blob.close()
+            if spilled and self._prepare is not None:
+                # The spill finished under a reservation sized for the failed attempt. Preparing
+                # collects a recording-sized copy of its speech, so give the memory back and wait
+                # for room for the full footprint (an item bigger than the budget runs alone).
+                need = int(samples * FLOAT32_BYTES * self._factor)
+                self.budget.release(held[0])
+                held[0] = 0
+                if not self.budget.acquire(need, self._cancel):
+                    dest.unlink(missing_ok=True)
+                    return
+                held[0] = need
             decoded_at = time.monotonic()
             path, meta, prepare_s = dest, None, 0.0
             actual = samples * FLOAT32_BYTES
@@ -690,7 +710,7 @@ class Prefetcher:
                 except Exception as exc:  # noqa: BLE001 - reported as that item's failure
                     dest.unlink(missing_ok=True)
                     self.budget.release(held[0])
-                    self._inbox.put(("prep-failed", item, exc, "prepare"))
+                    self._inbox.put(("prep-failed", item, failure_text(exc), "prepare"))
                     continue
                 prepare_s = time.monotonic() - decoded_at
             self.budget.resize(held[0], actual)
@@ -717,6 +737,155 @@ class Prefetcher:
             )
 
 
+# ── resource sampling: is the GPU busy, and is there spare CPU? ──────────────────────────────
+
+
+def parse_smi_line(line: str) -> tuple[int, float, float] | None:
+    """One ``nvidia-smi --query-gpu=index,utilization.gpu,memory.used`` CSV row, else None."""
+    parts = [p.strip() for p in line.split(",")]
+    if len(parts) != 3:
+        return None
+    try:
+        return int(parts[0]), float(parts[1]), float(parts[2])
+    except ValueError:
+        return None
+
+
+def parse_proc_stat(text: str) -> tuple[float, float] | None:
+    """``(busy, total)`` jiffies from the aggregate ``cpu`` line of /proc/stat (iowait is idle)."""
+    for line in text.splitlines():
+        if line.startswith("cpu "):
+            fields = [float(x) for x in line.split()[1:]]
+            if len(fields) < 5:
+                return None
+            idle = fields[3] + fields[4]
+            total = sum(fields[:8])
+            return total - idle, total
+    return None
+
+
+class ResourceSampler:
+    """Samples per-GPU utilization and memory (``nvidia-smi``) and whole-machine CPU busy share
+    (``/proc/stat``) about once a second. ``utilization.gpu`` is the share of the sample period in
+    which any kernel ran: a measure of the GPU being used, not of how well. Where a source is
+    missing (a laptop, a test) that part is skipped."""
+
+    def __init__(self, period_s: float = 1.0, *, smi_cmd: list[str] | None = None) -> None:
+        self.period = period_s
+        self._smi_cmd = smi_cmd or [
+            "nvidia-smi",
+            "--query-gpu=index,utilization.gpu,memory.used",
+            "--format=csv,noheader,nounits",
+            f"-lms={int(period_s * 1000)}",
+        ]
+        self.gpu: list[tuple[float, int, float, float]] = []  # (time, gpu, util %, MiB)
+        self.cpu: list[tuple[float, float]] = []  # (time, busy fraction)
+        self._stop = threading.Event()
+        self._threads: list[threading.Thread] = []
+        self._proc: subprocess.Popen | None = None
+
+    def start(self) -> None:
+        self._threads = [
+            threading.Thread(target=self._read_gpu, daemon=True),
+            threading.Thread(target=self._read_cpu, daemon=True),
+        ]
+        for thread in self._threads:
+            thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._proc is not None:
+            self._proc.terminate()
+        for thread in self._threads:
+            thread.join(timeout=3)
+
+    def _read_gpu(self) -> None:
+        try:
+            self._proc = subprocess.Popen(  # noqa: S603 - fixed argv
+                self._smi_cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+            )
+        except OSError:
+            return
+        for line in self._proc.stdout:
+            row = parse_smi_line(line)
+            if row is not None:
+                self.gpu.append((time.time(), *row))
+            if self._stop.is_set():
+                return
+
+    def _read_cpu(self) -> None:
+        previous = None
+        while not self._stop.wait(self.period):
+            try:
+                now = parse_proc_stat(Path("/proc/stat").read_text())
+            except OSError:
+                return
+            if now is None:
+                return
+            if previous is not None and now[1] > previous[1]:
+                self.cpu.append((time.time(), (now[0] - previous[0]) / (now[1] - previous[1])))
+            previous = now
+
+    def summary(self, busy: dict[int, list[tuple[float, float]]], cpus: int | None = None) -> dict:
+        """Means over the whole run and over the time each GPU's worker held an item (``busy``)."""
+
+        def inside(t: float, spans: list[tuple[float, float]]) -> bool:
+            return any(a <= t <= b for a, b in spans)
+
+        def mean(values: list[float]) -> float | None:
+            return round(sum(values) / len(values), 1) if values else None
+
+        gpus = []
+        for index in sorted({g for _t, g, _u, _m in self.gpu}):
+            rows = [r for r in self.gpu if r[1] == index]
+            spans = busy.get(index, [])
+            gpus.append(
+                {
+                    "gpu": index,
+                    "util_pct": mean([u for _t, _g, u, _m in rows]),
+                    "util_pct_while_busy": mean([u for t, _g, u, _m in rows if inside(t, spans)]),
+                    "mem_peak_mib": max((m for _t, _g, _u, m in rows), default=None),
+                    "samples": len(rows),
+                }
+            )
+        every_span = [span for spans in busy.values() for span in spans]
+        return {
+            "gpus": gpus,
+            "cpu_busy_pct": mean([100 * b for _t, b in self.cpu]),
+            "cpu_busy_pct_while_gpu_busy": mean(
+                [100 * b for t, b in self.cpu if inside(t, every_span)]
+            ),
+            "vcpus": cpus or os.cpu_count(),
+        }
+
+
+class TimedCt2:
+    """Wraps a ``ctranslate2.models.Whisper`` and totals the seconds spent in its heavy calls, so
+    the profile can say how much of ``generate_s`` is the GPU (encode, generate), the alignment
+    (a GPU decoder pass plus the DTW on the CPU) and everything else. Timing only; results pass
+    through untouched."""
+
+    TIMED = ("encode", "generate", "align", "detect_language")
+
+    def __init__(self, real, totals: dict[str, float]) -> None:
+        self._real = real
+        self.totals = totals
+
+    def __getattr__(self, name):
+        attr = getattr(self._real, name)
+        if name not in self.TIMED or not callable(attr):
+            return attr
+
+        def timed(*args, **kwargs):
+            began = time.perf_counter()
+            try:
+                return attr(*args, **kwargs)
+            finally:
+                self.totals[name] = self.totals.get(name, 0.0) + time.perf_counter() - began
+
+        return timed
+
+
 # ── GPU worker (one process per GPU) ─────────────────────────────────────────────────────────
 
 
@@ -734,9 +903,13 @@ def gpu_worker(
     models: dict[str, object] = {}
     batch = int(manifest["asr"]["batch_size"])
 
+    ct2_totals: dict[str, float] = {}
+
     def model_for(ctype: str):
         if ctype not in models:
-            models[ctype] = load_model(manifest["model"]["repo"], ctype, 2, device="cuda")
+            bundle = load_model(manifest["model"]["repo"], ctype, 2, device="cuda")
+            bundle.transcriber.model = TimedCt2(bundle.transcriber.model, ct2_totals)
+            models[ctype] = bundle
         return models[ctype]
 
     # Load before the first item arrives, so weights load while the CPU threads fetch audio.
@@ -755,6 +928,7 @@ def gpu_worker(
         uid = item["uid"]
         started = time.monotonic()
         timings: dict[str, float] = {}
+        ct2_totals.clear()
         status = "failed"
         audio = None
         try:
@@ -819,6 +993,8 @@ def gpu_worker(
         finally:
             audio = None  # also on failure: a held mapping keeps tmpfs pages after the unlink
         timings["worker_s"] = time.monotonic() - started
+        for name in ("encode", "generate", "align", "detect_language"):
+            timings[f"ct2_{name}_s"] = ct2_totals.get(name, 0.0)
         events.put(
             ("done", gpu, uid, time.time(), {**timings, "status": status, "gen": generation})
         )
@@ -896,6 +1072,7 @@ def build_profile(
     cfg: dict,
     max_ready: int,
     wall_s: float,
+    resources: dict | None = None,
 ) -> dict:
     """Where the time went, as elapsed phase times (not device-active time). ``occupancy`` is the
     share of a GPU's available time its worker held an item. ``generate_share`` is the share spent
@@ -936,6 +1113,10 @@ def build_profile(
                 "prepare_s",
                 "setup_s",
                 "generate_s",
+                "ct2_encode_s",
+                "ct2_generate_s",
+                "ct2_align_s",
+                "ct2_detect_language_s",
                 "post_s",
                 "spool_s",
             )
@@ -947,6 +1128,7 @@ def build_profile(
         "max_ready_depth": max_ready,
         "threads": {"download": cfg["download_threads"], "decode": cfg["decode_threads"]},
         "precompute": bool(cfg["precompute"]),
+        "resources": resources,
         "items": item_stats,
     }
 
@@ -1066,6 +1248,10 @@ def main() -> int:
         {"load_s": 0.0, "items": 0, "occupied_s": 0.0, "generate_s": 0.0} for _ in range(gpus)
     ]
     item_stats: list[dict] = []
+    busy_since: dict[int, float] = {}
+    busy_spans: dict[int, list[tuple[float, float]]] = {g: [] for g in range(gpus)}
+    sampler = ResourceSampler()
+    sampler.start()
     clock = IdleClock(gpus, time.monotonic())
     undispatched = total  # not yet on a GPU and not failed: the work the GPUs could be starved of
     finished = 0
@@ -1110,6 +1296,7 @@ def main() -> int:
                     }
                 )
                 held[item["uid"]] = p
+                busy_since[gpu] = time.time()
                 in_flight[gpu] = (
                     item["uid"],
                     time.time(),
@@ -1142,8 +1329,7 @@ def main() -> int:
                     prepared.append(msg[1])
                     max_ready = max(max_ready, len(prepared))
             elif kind == "prep-failed":
-                _, item, exc, stage = msg
-                text = f"{type(exc).__name__}: {exc}"
+                _, item, text, stage = msg
                 print(f"[kaggle-kernel] {item['uid']} {stage} failed: {text[:300]}", flush=True)
                 finish_failed(item, time.time(), classify_failure(text))
                 undispatched -= 1
@@ -1157,6 +1343,8 @@ def main() -> int:
                     free.add(gpu)
                 elif ev_kind == "done" and _handle_done(in_flight, free, ready, gpu, uid):
                     finished += 1
+                    if gpu in busy_since:
+                        busy_spans[gpu].append((busy_since.pop(gpu), time.time()))
                     drop(held.pop(uid))
                     stat = gpu_stats[gpu]
                     stat["items"] += 1
@@ -1164,7 +1352,17 @@ def main() -> int:
                     stat["generate_s"] += float(extra.get("generate_s", 0.0))
                     row = next(r for r in reversed(item_stats) if r["uid"] == uid)
                     row["status"] = extra.get("status", "")
-                    for key in ("setup_s", "generate_s", "post_s", "spool_s", "worker_s"):
+                    for key in (
+                        "setup_s",
+                        "generate_s",
+                        "post_s",
+                        "spool_s",
+                        "worker_s",
+                        "ct2_encode_s",
+                        "ct2_generate_s",
+                        "ct2_align_s",
+                        "ct2_detect_language_s",
+                    ):
                         row[key] = round(float(extra.get(key, 0.0)), 1)
         if time.time() - last_watch < 5:
             continue
@@ -1182,6 +1380,8 @@ def main() -> int:
             if uid in held:
                 drop(held.pop(uid))
             del in_flight[gpu]
+            if gpu in busy_since:
+                busy_spans[gpu].append((busy_since.pop(gpu), time.time()))
             finished += 1
             queues[gpu] = ctx.Queue()
             starts[gpu] += 1
@@ -1230,7 +1430,9 @@ def main() -> int:
             if spool_send(ingest, run_id, uid):
                 unsent.discard(uid)
     left = spool_pack()
+    sampler.stop()
     profile = build_profile(
+        resources=sampler.summary(busy_spans),
         gpu_stats=gpu_stats,
         clock=clock,
         item_stats=item_stats,
