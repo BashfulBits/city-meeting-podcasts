@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import contextlib
 import json
 import os
 import sys
@@ -1232,12 +1233,16 @@ def _compute_kaggle_dispatch(args) -> int:
 def _compute_kaggle_harvest(args) -> int:
     from citypods.compute.kaggle_harvest import run_kaggle_harvest
 
-    summary = run_kaggle_harvest(
-        site_config_path=args.site_config,
-        config_dir=args.config_dir,
-        output_dir=args.output_dir,
-        base_url=args.base_url,
-    )
+    # The adoption path logs with print(); those lines belong on stderr so stdout is only the JSON
+    # summary the workflows parse (the canary's completion check read harvest.json and missed the
+    # pass where the run finished because log lines preceded the JSON).
+    with contextlib.redirect_stdout(sys.stderr):
+        summary = run_kaggle_harvest(
+            site_config_path=args.site_config,
+            config_dir=args.config_dir,
+            output_dir=args.output_dir,
+            base_url=args.base_url,
+        )
     print(json.dumps(summary, indent=2))
     # Untrusted results and unexpected errors fail the run so workflow-health reports them.
     return 1 if summary.get("rejected") or summary.get("errors") else 0

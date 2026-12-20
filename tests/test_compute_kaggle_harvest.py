@@ -537,3 +537,22 @@ def test_wall_s_summary_is_validated_and_clamped_before_settling(raw_summary, us
         run.wall_budget_s + kd.DEFAULT_STOP_MARGIN_SECONDS if use_clamped_max else run.wall_budget_s
     )
     assert ledger.used_units == pytest.approx(expected_used)
+
+
+def test_cli_harvest_keeps_stdout_to_the_json_summary(monkeypatch, capsys):
+    """Adoption logs (print) must not precede the JSON the canary's completion check parses."""
+    import argparse
+    import json
+
+    from citypods import cli
+
+    def fake_run(**_kwargs):
+        print("[external-worker] adopted austin/ep-1 (artifacts already present)", flush=True)
+        return {"runs": 1, "harvested_runs": 1, "pending": 0, "errors": []}
+
+    monkeypatch.setattr(kh, "run_kaggle_harvest", fake_run)
+    args = argparse.Namespace(site_config="s", config_dir="c", output_dir="o", base_url=None)
+    assert cli._compute_kaggle_harvest(args) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["harvested_runs"] == 1
+    assert "[external-worker] adopted" in captured.err
