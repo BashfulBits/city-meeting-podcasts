@@ -229,7 +229,11 @@ recording follows short ones. So all CPU work is off the GPU path:
   file on tmpfs (`/dev/shm`), so a decode holds one chunk (about 31 s) instead of 2.5x the
   recording; a test asserts the samples are bit-identical. A `MemoryBudget` (8 GiB default, clamped
   to 90% of free tmpfs) blocks decode threads until a GPU releases memory; an item larger than the
-  whole budget runs alone rather than deadlocking. The GPU process maps the file copy-on-write, so
+  whole budget runs alone rather than deadlocking. The budget is also enforced while a file grows
+  (a wrong or missing `duration_s` cannot be trusted): a decode that outgrows its reservation while
+  others hold memory, or that fills tmpfs, is re-decoded to the disk directory instead of failing.
+  A worker replaced after a timeout is told apart by a generation number, so a late event from the
+  old process cannot free the new one's slot. The GPU process maps the file copy-on-write, so
   nothing is copied between processes. If `/dev/shm` has under 512 MiB free the files go to disk
   with a logged warning (`decoded_store: "disk"` in the profile): correct, but the page cache then
   decides what reaches the SSD. The compressed download is a `SpooledTemporaryFile` (in memory up
@@ -238,10 +242,12 @@ recording follows short ones. So all CPU work is off the GPU path:
 * **Profile.** `_run` summary `profile` and a `KAGGLE_PROFILE` log line: per GPU `occupied_s` (a
   worker held an item), `generate_s` (the GPU generating), `starved_s` (idle while undispatched work
   existed: the CPU side was behind), `tail_idle_s` (idle with nothing left), and per item
-  download/decode/queued/setup/generate/post/spool seconds. `setup_s` is the CPU-only VAD and
-  feature step that batched faster-whisper runs before its first GPU batch, so
-  `occupancy - generate_share` is CPU time inside the worker. The summary carries per-item rows only
-  while it stays under 32 KiB (the Worker refuses receipts over 64 KiB).
+  download/decode/queued/setup/generate/post/spool seconds. These are elapsed phase times, not
+  device-active time: `setup_s` is the `transcribe()` call before the first segment (VAD, features
+  and, with no language set, language detection, which touches the GPU) and `generate_s` consuming
+  the segments (some CPU work included). `occupancy - generate_share` is therefore an upper bound
+  on CPU time inside the worker. The summary carries per-item rows only while it stays under
+  32 KiB (the Worker refuses receipts over 64 KiB).
 * **Canary.** `kaggle-canary.yml` `small-run` with `shuffle: true` (`kaggle-dispatch --shuffle`)
   profiles 20-30 items in random order and prints the profile in the job summary.
 

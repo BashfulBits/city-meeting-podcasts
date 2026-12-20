@@ -506,7 +506,7 @@ class _Blob:
         pass
 
 
-def _fake_decode(source, dest):
+def _fake_decode(source, dest, on_chunk=None):
     dest.write_bytes(b"\0" * 16)
     return 16_000  # one second
 
@@ -546,7 +546,7 @@ def test_prefetch_keeps_decoded_bytes_within_the_budget(tmp_path):
 
     items = [{"uid": f"e{i}", "duration_s": 10} for i in range(12)]  # 640 KB each estimated
 
-    def decode(source, dest):
+    def decode(source, dest, on_chunk=None):
         dest.write_bytes(b"\0")
         return 160_000  # == the estimate
 
@@ -573,7 +573,7 @@ def test_prefetch_routes_download_and_decode_failures_without_stopping_the_rest(
             raise RuntimeError("HTTPError: HTTP Error 403: Forbidden")
         return _Blob()
 
-    def decode(source, dest):
+    def decode(source, dest, on_chunk=None):
         if dest.name.startswith("bad-dec"):
             raise RuntimeError("Invalid data found when processing input")
         return _fake_decode(source, dest)
@@ -669,14 +669,14 @@ def test_prefetch_settings_merge_manifest_overrides_onto_defaults():
     assert cfg["download_threads"] == run.DEFAULT_PREFETCH["download_threads"]
 
 
-def _fake_gpu_worker(gpu, manifest, work, events):
+def _fake_gpu_worker(gpu, manifest, work, events, generation=1):
     """Stands in for the CUDA worker: 'transcribes' for duration_s * 0.05 s and spools a result."""
     import time
 
     import numpy as np
 
     time.sleep(0.1)
-    events.put(("ready", gpu, "", time.time(), {"model_load_s": 0.1}))
+    events.put(("ready", gpu, "", time.time(), {"model_load_s": 0.1, "gen": generation}))
     while True:
         item = work.get()
         if item is None:
@@ -697,12 +697,20 @@ def _fake_gpu_worker(gpu, manifest, work, events):
                 gpu,
                 uid,
                 time.time(),
-                {"worker_s": took, "generate_s": took, "setup_s": 0.0, "status": "ok"},
+                {
+                    "worker_s": took,
+                    "generate_s": took,
+                    "setup_s": 0.0,
+                    "status": "ok",
+                    "gen": generation,
+                },
             )
         )
 
 
-def _scheduler_harness(monkeypatch, tmp_path, durations, *, fetch_delay=None, limit_gib=8.0):
+def _scheduler_harness(
+    monkeypatch, tmp_path, durations, *, fetch_delay=None, limit_gib=8.0, decode_delay=0.0
+):
     import multiprocessing
     import time
 
@@ -744,8 +752,9 @@ def _scheduler_harness(monkeypatch, tmp_path, durations, *, fetch_delay=None, li
             raise RuntimeError("HTTPError: HTTP Error 403: Forbidden")
         out.write(b"x" * 1000)
 
-    def fake_decode(_source, dest):
+    def fake_decode(_source, dest, on_chunk=None):
         dest.parent.mkdir(parents=True, exist_ok=True)
+        time.sleep(decode_delay)  # holds its reservation, so a second decode must wait
         dest.write_bytes(np_zeros4())
         return 4
 
@@ -762,6 +771,7 @@ def _scheduler_harness(monkeypatch, tmp_path, durations, *, fetch_delay=None, li
     monkeypatch.setattr(run, "download_audio", fake_download)
     monkeypatch.setattr(run, "decode_to_file", fake_decode)
     monkeypatch.setattr(run, "SPOOL_DIR", tmp_path / "spool")
+    monkeypatch.setattr(run, "AUDIO_DIR", tmp_path / "overflow")
     monkeypatch.setattr(run, "OUTPUT_TAR", tmp_path / "out" / "spool.tar")
     monkeypatch.setattr(run, "installed_versions_safe", lambda: {})
     monkeypatch.setattr(
@@ -804,7 +814,9 @@ def test_main_never_exceeds_the_decoded_audio_budget(monkeypatch, tmp_path, caps
     # a ~1 MB budget forces the decode threads to wait for the GPUs to free memory.
     durations = {f"e{i}": 10 for i in range(8)}  # 640 KB estimated each
     monkeypatch.setattr(run, "DEFAULT_PREFETCH", {**run.DEFAULT_PREFETCH})
-    _scheduler_harness(monkeypatch, tmp_path, durations, limit_gib=1_000_000 / run.GIB)
+    _scheduler_harness(
+        monkeypatch, tmp_path, durations, limit_gib=1_000_000 / run.GIB, decode_delay=0.2
+    )
     assert run.main() == 0
     out = capsys.readouterr().out
     profile = json.loads(
@@ -813,3 +825,151 @@ def test_main_never_exceeds_the_decoded_audio_budget(monkeypatch, tmp_path, caps
     assert len(profile["items"]) == 8
     # Real size is 16 bytes, so the estimate is what bounded concurrency: one item at a time.
     assert profile["budget_wait_s"] > 0
+
+
+def test_memory_budget_grow_is_refused_while_others_hold_memory_but_allowed_alone():
+    budget = run.MemoryBudget(100)
+    import threading
+
+    cancel = threading.Event()
+    assert budget.acquire(40, cancel) and budget.acquire(40, cancel)
+    assert budget.grow(40, 60) is True  # 60 + 40 == 100
+    assert budget.grow(60, 61) is False  # would pass the limit with the other holder present
+    budget.release(40)
+    assert budget.grow(60, 500) is True, "the only holder may exceed the limit"
+    assert budget.peak == 500
+
+
+def test_prefetch_spills_to_disk_when_a_decode_outgrows_its_estimate(tmp_path):
+    """Duration said 1 s (64 KB) but the file is much longer: while another item holds memory the
+    growth is refused and the item is re-decoded to the overflow directory, not failed."""
+    store, overflow = tmp_path / "shm", tmp_path / "disk"
+    store.mkdir()
+    calls: list[tuple[str, bool]] = []
+
+    def decode(source, dest, on_chunk=None):
+        calls.append((dest.parent.name, on_chunk is not None))
+        if on_chunk is not None and not on_chunk(10_000_000):  # 10 MB, far past the estimate
+            raise run.BudgetExceeded("too big")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"\0")
+        return 100
+
+    class Blob(_Blob):
+        def seek(self, _n):
+            pass
+
+    import queue as q
+    import threading
+
+    inbox: q.Queue = q.Queue()
+    budget = run.MemoryBudget(1_000_000)
+    assert budget.acquire(500_000, threading.Event())  # another item holds half the budget
+    pf = run.Prefetcher(
+        [{"uid": "big", "duration_s": 1}],
+        fetch=lambda _i: Blob(),
+        decode=decode,
+        dest_dir=store,
+        budget=budget,
+        inbox=inbox,
+        download_threads=1,
+        decode_threads=1,
+        overflow_dir=overflow,
+    )
+    pf.start()
+    msg = inbox.get(timeout=5)
+    pf.cancel()
+    assert msg[0] == "prepared" and msg[1].path == overflow / "big.f32"
+    assert calls == [("shm", True), ("disk", False)]
+
+
+def test_prefetch_spills_when_tmpfs_is_full(tmp_path):
+    import errno
+
+    store, overflow = tmp_path / "shm", tmp_path / "disk"
+
+    def decode(source, dest, on_chunk=None):
+        if dest.parent == store:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"\0")
+        return 100
+
+    class Blob(_Blob):
+        def seek(self, _n):
+            pass
+
+    import queue as q
+
+    inbox: q.Queue = q.Queue()
+    pf = run.Prefetcher(
+        [{"uid": "x", "duration_s": 1}],
+        fetch=lambda _i: Blob(),
+        decode=decode,
+        dest_dir=store,
+        budget=run.MemoryBudget(10**9),
+        inbox=inbox,
+        download_threads=1,
+        decode_threads=1,
+        overflow_dir=overflow,
+    )
+    pf.start()
+    msg = inbox.get(timeout=5)
+    pf.cancel()
+    assert msg[0] == "prepared" and msg[1].path == overflow / "x.f32"
+
+
+def test_prefetch_join_closes_downloads_that_were_never_decoded(tmp_path):
+    import queue as q
+    import threading
+
+    closed: list[str] = []
+
+    class Blob:
+        def __init__(self, uid):
+            self.uid = uid
+
+        def close(self):
+            closed.append(self.uid)
+
+    budget = run.MemoryBudget(10)  # nothing fits: every decoder blocks holding a download
+    assert budget.acquire(10, threading.Event())
+    pf = run.Prefetcher(
+        [{"uid": f"e{i}", "duration_s": 100} for i in range(6)],
+        fetch=lambda item: Blob(item["uid"]),
+        decode=_fake_decode,
+        dest_dir=tmp_path,
+        budget=budget,
+        inbox=q.Queue(),
+        download_threads=3,
+        decode_threads=2,
+    )
+    pf.start()
+    import time
+
+    time.sleep(0.4)
+    pf.cancel()
+    pf.join(timeout=5)
+    assert sorted(closed) == sorted(f"e{i}" for i in range(6))
+    assert pf._downloaded.empty()
+
+
+def test_decode_to_file_stops_when_the_size_callback_refuses(tmp_path):
+    wav = tmp_path / "a.wav"
+    _write_wav(wav, seconds=75, rate=16000)
+    out = _clean_python(
+        """
+import sys
+from pathlib import Path
+
+wav, dest = Path(sys.argv[1]), Path(sys.argv[2])
+try:
+    with open(wav, "rb") as blob:
+        run.decode_to_file(blob, dest, on_chunk=lambda nbytes: nbytes < 1_000_000)
+except run.BudgetExceeded:
+    print("exceeded", dest.exists())
+""",
+        str(wav),
+        str(tmp_path / "x.f32"),
+    )
+    assert out.split() == ["exceeded", "False"]

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import collections
+import errno
 import glob
 import hashlib
 import importlib
@@ -342,13 +343,21 @@ def download_audio(url: str, out: BinaryIO, origins: list[str]) -> None:
             out.write(chunk)
 
 
-def decode_to_file(source: BinaryIO, dest: Path) -> int:
+class BudgetExceeded(RuntimeError):
+    """A decode grew past the decoded-audio budget while other items hold the rest of it."""
+
+
+def decode_to_file(source: BinaryIO, dest: Path, on_chunk=None) -> int:
     """Decode *source* to 16 kHz mono float32 samples written to *dest*; return the sample count.
 
     The same PyAV pipeline and s16 -> float32 conversion as ``faster_whisper.decode_audio`` (so the
     samples are bit-identical, which a test asserts), but streamed in ~31 s chunks. ``decode_audio``
     holds the whole recording as int16, then float32, then a division temporary: about 2.5x the
     final array at once, which several decode threads on a 4-hour meeting would multiply.
+
+    ``on_chunk(bytes_so_far)`` is called after every chunk so a caller can enforce a size bound
+    while the file grows (a wrong or missing duration cannot be trusted); returning False aborts
+    with :class:`BudgetExceeded`.
     """
     import gc
 
@@ -371,6 +380,8 @@ def decode_to_file(source: BinaryIO, dest: Path) -> int:
                 pcm = frame.to_ndarray().reshape(-1)
                 (pcm.astype(np.float32) / 32768.0).tofile(out)
                 samples += int(pcm.size)
+                if on_chunk is not None and not on_chunk(samples * FLOAT32_BYTES):
+                    raise BudgetExceeded(f"decoded audio passed {samples * FLOAT32_BYTES} bytes")
         if samples == 0:
             raise RuntimeError("Invalid data found: no decodable audio")
     except BaseException:
@@ -442,6 +453,17 @@ class MemoryBudget:
             self.wait_s += time.monotonic() - started
             return False
 
+    def grow(self, held: int, new: int) -> bool:
+        """Raise a reservation from *held* to *new* bytes as a decode proves larger than estimated.
+        Refused when that would pass the limit while other items hold memory; the sole holder may
+        exceed it (it runs alone, as in ``acquire``)."""
+        with self._cv:
+            if self.used != held and self.used - held + new > self.limit:
+                return False
+            self.used += new - held
+            self.peak = max(self.peak, self.used)
+            return True
+
     def resize(self, old: int, new: int) -> None:
         with self._cv:
             self.used += new - old
@@ -489,7 +511,9 @@ class Prefetcher:
         inbox: queue.Queue,
         download_threads: int,
         decode_threads: int,
+        overflow_dir: Path | None = None,
     ) -> None:
+        self._overflow = overflow_dir
         self._todo = collections.deque(items)
         self._fetch = fetch
         self._decode = decode
@@ -523,6 +547,13 @@ class Prefetcher:
         deadline = time.monotonic() + timeout
         for thread in self._threads:
             thread.join(timeout=max(0.0, deadline - time.monotonic()))
+        while True:  # downloads nobody will decode: release their memory / temp files
+            try:
+                job = self._downloaded.get_nowait()
+            except queue.Empty:
+                return
+            if job is not None:
+                job[1].close()
 
     def _offer(self, job) -> bool:
         while not self._cancel.is_set():
@@ -557,6 +588,16 @@ class Prefetcher:
                 for _ in range(self._n_decode):
                     self._offer(None)
 
+    def _spill(self, blob, item: dict) -> int:
+        """Decode again to the overflow directory: the recording is larger than its estimate and
+        the RAM-backed store cannot take it. Rare, and a re-decode costs seconds."""
+        if self._overflow is None:
+            raise RuntimeError("decoded audio exceeds the storage budget and no spill directory")
+        print(f"[kaggle-kernel] {item['uid']} spills to disk: larger than its estimate", flush=True)
+        (self._dir / f"{item['uid']}.f32").unlink(missing_ok=True)
+        blob.seek(0)
+        return self._decode(blob, self._overflow / f"{item['uid']}.f32", None)
+
     def _decode_loop(self) -> None:
         while True:
             try:
@@ -573,15 +614,36 @@ class Prefetcher:
                 blob.close()
                 return
             dest = self._dir / f"{item['uid']}.f32"
+            held = [reserved]
+
+            def grow(total: int, held=held) -> bool:
+                if total <= held[0]:
+                    return True
+                if self.budget.grow(held[0], total):
+                    held[0] = total
+                    return True
+                return False
+
             started = time.monotonic()
             try:
-                samples = self._decode(blob, dest)
+                try:
+                    samples = self._decode(blob, dest, grow)
+                except BudgetExceeded:
+                    samples = self._spill(blob, item)
+                    dest = self._overflow / f"{item['uid']}.f32"
+                except OSError as exc:
+                    if exc.errno != errno.ENOSPC:
+                        raise
+                    dest.unlink(missing_ok=True)
+                    samples = self._spill(blob, item)
+                    dest = self._overflow / f"{item['uid']}.f32"
             except Exception as exc:  # noqa: BLE001 - reported as that item's failure
-                self.budget.release(reserved)
+                self.budget.release(held[0])
                 self._inbox.put(("prep-failed", item, exc, "decode"))
                 continue
             finally:
                 blob.close()
+            reserved = held[0]
             actual = samples * FLOAT32_BYTES
             self.budget.resize(reserved, actual)
             if self._cancel.is_set():
@@ -600,7 +662,9 @@ class Prefetcher:
 # ── GPU worker (one process per GPU) ─────────────────────────────────────────────────────────
 
 
-def gpu_worker(gpu: int, manifest: dict, work: mp.Queue, events: mp.Queue) -> None:
+def gpu_worker(
+    gpu: int, manifest: dict, work: mp.Queue, events: mp.Queue, generation: int = 1
+) -> None:
     os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu)
     sys.path.insert(0, str(WORK_DIR))
     import numpy as np
@@ -624,7 +688,8 @@ def gpu_worker(gpu: int, manifest: dict, work: mp.Queue, events: mp.Queue) -> No
             model_for(ctype)
         except Exception as exc:  # noqa: BLE001 - surfaces per item, with a receipt
             print(f"[kaggle-kernel] gpu{gpu} preload {ctype} failed: {exc}"[:400], flush=True)
-    events.put(("ready", gpu, "", time.time(), {"model_load_s": time.monotonic() - loading}))
+    load_s = time.monotonic() - loading
+    events.put(("ready", gpu, "", time.time(), {"model_load_s": load_s, "gen": generation}))
     while True:
         item = work.get()
         if item is None:
@@ -633,6 +698,7 @@ def gpu_worker(gpu: int, manifest: dict, work: mp.Queue, events: mp.Queue) -> No
         started = time.monotonic()
         timings: dict[str, float] = {}
         status = "failed"
+        audio = None
         try:
             audio = np.memmap(item["decoded_path"], dtype=np.float32, mode="c")
             ctype = item.get("compute_type") or "int8"
@@ -647,7 +713,7 @@ def gpu_worker(gpu: int, manifest: dict, work: mp.Queue, events: mp.Queue) -> No
                 batch_size=batch,
                 timings=timings,
             )
-            del audio
+            audio = None  # unmap before the scheduler frees this item's decoded-audio budget
             spooled = time.monotonic()
             if not has_valid_timed_words(artifacts.words):
                 receipt = build_receipt(
@@ -689,8 +755,12 @@ def gpu_worker(gpu: int, manifest: dict, work: mp.Queue, events: mp.Queue) -> No
             )
             spool_write(uid, "receipt", json.dumps(receipt).encode())
             print(f"[kaggle-kernel] gpu{gpu} {uid} failed: {text[:300]}", flush=True)
+        finally:
+            audio = None  # also on failure: a held mapping keeps tmpfs pages after the unlink
         timings["worker_s"] = time.monotonic() - started
-        events.put(("done", gpu, uid, time.time(), {**timings, "status": status}))
+        events.put(
+            ("done", gpu, uid, time.time(), {**timings, "status": status, "gen": generation})
+        )
 
 
 # ── orchestration ────────────────────────────────────────────────────────────────────────────
@@ -766,9 +836,12 @@ def build_profile(
     max_ready: int,
     wall_s: float,
 ) -> dict:
-    """Where the time went. ``occupancy`` is the share of a GPU's available time its worker held an
-    item; ``generate_share`` counts only the GPU generating, so the gap between the two is CPU work
-    inside the worker (VAD and features before the first batch, cues and JSON after the last)."""
+    """Where the time went, as elapsed phase times (not device-active time). ``occupancy`` is the
+    share of a GPU's available time its worker held an item. ``generate_share`` is the share spent
+    consuming the segment iterator, which still includes some CPU work; ``setup`` is the
+    ``transcribe()`` call before the first segment (VAD, features and, with no language set,
+    language detection) and ``post`` is cue/VTT/JSON building. The gap between occupancy and
+    generate_share is what to look at, not a GPU-active figure."""
     gpus = []
     for gpu, stat in enumerate(gpu_stats):
         occupied = stat["occupied_s"]
@@ -871,13 +944,15 @@ def main() -> int:
     queues = [ctx.Queue() for _ in range(gpus)]
 
     def spawn(gpu: int):
-        proc = ctx.Process(target=gpu_worker, args=(gpu, manifest, queues[gpu], events))
+        proc = ctx.Process(
+            target=gpu_worker, args=(gpu, manifest, queues[gpu], events, starts[gpu])
+        )
         proc.start()
         return proc
 
+    starts = [1] * gpus  # worker generation per GPU; events from a replaced worker are ignored
     procs = [spawn(g) for g in range(gpus)]
     spawned_at = [time.time()] * gpus
-    starts = [1] * gpus
 
     origins = manifest["audio_origins"]
     spool_bytes = int(float(cfg["compressed_spool_mib"]) * 1024**2)
@@ -898,6 +973,7 @@ def main() -> int:
         fetch=fetch,
         decode=decode_to_file,
         dest_dir=store_dir,
+        overflow_dir=AUDIO_DIR,
         budget=budget,
         inbox=inbox,
         download_threads=int(cfg["download_threads"]),
@@ -989,6 +1065,8 @@ def main() -> int:
                 finished += 1
             elif kind == "gpu":
                 _, ev_kind, gpu, uid, _t, extra = msg
+                if extra.get("gen") != starts[gpu]:
+                    continue  # from a worker that has since been replaced
                 if ev_kind == "ready":
                     gpu_stats[gpu]["load_s"] = float(extra.get("model_load_s", 0.0))
                     free.add(gpu)
@@ -1021,9 +1099,9 @@ def main() -> int:
             del in_flight[gpu]
             finished += 1
             queues[gpu] = ctx.Queue()
+            starts[gpu] += 1
             procs[gpu] = spawn(gpu)
             spawned_at[gpu] = time.time()
-            starts[gpu] += 1
         for gpu in range(gpus):
             # A worker that never reports its model loaded (crash, hung load) would idle a GPU.
             if gpu in free or gpu in in_flight or gpu in dead:
@@ -1038,9 +1116,9 @@ def main() -> int:
                 continue
             print(f"[kaggle-kernel] gpu{gpu} not ready after load timeout; restarting", flush=True)
             queues[gpu] = ctx.Queue()
+            starts[gpu] += 1
             procs[gpu] = spawn(gpu)
             spawned_at[gpu] = time.time()
-            starts[gpu] += 1
 
     prefetch.cancel()
     prefetch.join()
@@ -1051,6 +1129,7 @@ def main() -> int:
         proc.join(timeout=120)
     ready.put(None)
     shutil.rmtree(store_dir, ignore_errors=True)
+    shutil.rmtree(AUDIO_DIR, ignore_errors=True)
     hard_deadline = min(
         started + float(manifest["wall_budget_s"]),
         datetime.fromisoformat(manifest["deadline_at"]).timestamp(),

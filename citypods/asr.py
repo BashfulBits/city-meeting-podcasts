@@ -531,9 +531,10 @@ def transcribe(
 
     *audio_path* may also be an already-decoded 16 kHz mono float32 array (what
     ``faster_whisper.decode_audio`` returns), which lets a caller decode ahead of the GPU. When
-    *timings* is given it receives ``setup_s`` (the call that runs VAD and features on the CPU
-    before the first GPU batch), ``generate_s`` (consuming the segments) and ``post_s`` (cues, VTT
-    and word JSON), so a caller can see how long the accelerator waits on the CPU.
+    *timings* is given it receives elapsed seconds for ``setup_s`` (the call before the first
+    segment: VAD, features and, when no language is given, language detection), ``generate_s``
+    (consuming the segments, which includes some CPU work) and ``post_s`` (cues, VTT and word
+    JSON). These are phase timings, not device-active time.
 
     *model_or_name* may be a pre-loaded ``WhisperModel`` instance (preferred — avoids
     reloading weights on every call) or a model-name string (loads inline, kept for
