@@ -201,8 +201,9 @@ def quota_snapshot(runner) -> QuotaSnapshot   # parses `kaggle quota` JSON
   at `manifest.sha`; `pip install -c constraints/asr.txt '.[storage,asr-transcribe]'`; verify
   `sha256(constraints/asr.txt)`; fetch the model at `HF_PREFERRED@HF_PREFERRED_REVISION`; set
   `LD_LIBRARY_PATH` to the pip-installed cuBLAS/cuDNN (same recipe as `gcp_batch.py`).
-* **Workers:** one subprocess per GPU (`CUDA_VISIBLE_DEVICES`), one shared queue (dynamic balance), a
-  prefetch thread downloading the next file, a sender thread draining the spool.
+* **Workers:** one subprocess per GPU (`CUDA_VISIBLE_DEVICES`) that loads its model before the first
+  item arrives, and a sender thread draining the spool. Items are not handed to a GPU in claim
+  order: see "CPU prefetch" below.
 * **Per item:** audio URL must be under one of the manifest's `audio_origins`; `transcribe(batch_size=8)`;
   `has_valid_timed_words`; PUT **words → vtt → receipt** (receipt last, so a receipt implies both).
   Failed items PUT a `status: failed` receipt with a coarse reason.
@@ -211,6 +212,38 @@ def quota_snapshot(runner) -> QuotaSnapshot   # parses `kaggle quota` JSON
 * **Receipt:** `{run_id, uid, status, reason?, audio_s, wall_s, gpu, sha256_words, sha256_vtt,
   bytes_words, bytes_vtt, versions{faster_whisper, ctranslate2, citypods_sha}, model_rev,
   compute_type}`.
+
+**CPU prefetch (keeping the GPUs fed).** A GPU that waits for a download, ffmpeg or a result upload
+is paid-for quota doing nothing, and the waste hides in short runs: it shows up when a long
+recording follows short ones. So all CPU work is off the GPU path:
+
+* **Threads, not one per GPU.** `download_threads` (4, network-bound) feed `decode_threads` (3,
+  CPU-bound) through a small bounded queue; the manifest's `asr.prefetch` overrides the defaults.
+  Decode throughput scales poorly with threads (about 1.45x for three, measured on one-hour files)
+  but a one-hour file decodes in about 4 s against about 530 s of GPU time per item, so decode is not
+  the limit; download and the VAD/feature step are the candidates the profile separates.
+* **Ready first.** The scheduler gives a free GPU the first *decoded* item, not the next claimed one.
+  Claim order is longest-first (or the manifest's `asr.order: "as-given"` for a shuffled batch).
+* **Memory.** Decoded audio is float32 at 16 kHz, 230 MB per hour. `decode_to_file` streams PyAV
+  frames through the same resample and s16-to-float32 steps as `faster_whisper.decode_audio` into a
+  file on tmpfs (`/dev/shm`), so a decode holds one chunk (about 31 s) instead of 2.5x the
+  recording; a test asserts the samples are bit-identical. A `MemoryBudget` (8 GiB default, clamped
+  to 90% of free tmpfs) blocks decode threads until a GPU releases memory; an item larger than the
+  whole budget runs alone rather than deadlocking. The GPU process maps the file copy-on-write, so
+  nothing is copied between processes. If `/dev/shm` has under 512 MiB free the files go to disk
+  with a logged warning (`decoded_store: "disk"` in the profile): correct, but the page cache then
+  decides what reaches the SSD. The compressed download is a `SpooledTemporaryFile` (in memory up
+  to 128 MiB). Only the small finished transcripts are spooled to disk, by design, so a Worker
+  outage cannot lose one.
+* **Profile.** `_run` summary `profile` and a `KAGGLE_PROFILE` log line: per GPU `occupied_s` (a
+  worker held an item), `generate_s` (the GPU generating), `starved_s` (idle while undispatched work
+  existed: the CPU side was behind), `tail_idle_s` (idle with nothing left), and per item
+  download/decode/queued/setup/generate/post/spool seconds. `setup_s` is the CPU-only VAD and
+  feature step that batched faster-whisper runs before its first GPU batch, so
+  `occupancy - generate_share` is CPU time inside the worker. The summary carries per-item rows only
+  while it stays under 32 KiB (the Worker refuses receipts over 64 KiB).
+* **Canary.** `kaggle-canary.yml` `small-run` with `shuffle: true` (`kaggle-dispatch --shuffle`)
+  profiles 20-30 items in random order and prints the profile in the job summary.
 
 ### 4.5 Compute type — `int8` vs `int8_float16` on T4
 

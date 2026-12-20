@@ -14,8 +14,10 @@ so this file needs only the standard library to start.
 from __future__ import annotations
 
 import base64
+import collections
 import glob
 import hashlib
+import importlib
 import json
 import multiprocessing as mp
 import os
@@ -26,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import threading
 import time
 import urllib.error
@@ -33,6 +36,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
+from typing import BinaryIO, NamedTuple
 
 MANIFEST_B64 = "__CITYPODS_MANIFEST_B64__"
 REPO_URL = "https://github.com/BashfulBits/city-meeting-podcasts.git"
@@ -49,6 +53,23 @@ RUN_UID = "_run"
 RETRY_DELAYS = (5, 15, 45, 120, 300, 600)
 STOP_MARGIN_SECONDS = 1800.0
 MAX_AUDIO_BYTES = 6 * 1024**3
+GIB = 1024**3
+SAMPLE_RATE = 16_000
+FLOAT32_BYTES = 4
+# Decoded audio is held in RAM (tmpfs) between the CPU threads that make it and the GPU process that
+# consumes it. ``manifest["asr"]["prefetch"]`` overrides any of these.
+DEFAULT_PREFETCH = {
+    "download_threads": 4,  # network-bound, so more than the GPU count
+    "decode_threads": 3,  # CPU-bound; the 4 vCPUs also feed the two GPU processes
+    "max_decoded_gib": 8.0,  # ceiling on decoded audio that exists at once (queued + on a GPU)
+    "compressed_spool_mib": 128,  # a downloaded file larger than this spills to disk
+}
+SHM_ROOT = Path("/dev/shm")
+SHM_DIR = SHM_ROOT / "citypods-audio"
+SHM_MIN_FREE = 512 * 1024**2
+MODEL_LOAD_TIMEOUT_S = 900.0
+MAX_WORKER_STARTS = 3
+SUMMARY_ITEMS_MAX_BYTES = 32 * 1024  # the ingest Worker refuses receipts over 64 KiB
 CUDA_OOM = re.compile(
     r"out of memory|cuda error: out of memory|cublas_status_alloc_failed|failed to allocate",
     re.IGNORECASE,
@@ -151,7 +172,8 @@ class Ingest:
 # ── spool: nothing finished is ever only in memory ───────────────────────────────────────────
 
 
-def spool_write(uid: str, kind: str, data: bytes, root: Path = SPOOL_DIR) -> Path:
+def spool_write(uid: str, kind: str, data: bytes, root: Path | None = None) -> Path:
+    root = root or SPOOL_DIR
     root.mkdir(parents=True, exist_ok=True)
     path = root / f"{uid}.{EXT[kind]}"
     tmp = path.with_suffix(path.suffix + ".part")
@@ -177,9 +199,10 @@ def spool_send(ingest: Ingest, run_id: str, uid: str, root: Path | None = None) 
     return True
 
 
-def spool_pack(root: Path = SPOOL_DIR, out: Path = OUTPUT_TAR) -> list[str]:
+def spool_pack(root: Path | None = None, out: Path | None = None) -> list[str]:
     """Pack whatever is still unsent into ONE file (the output file-count cap is irrelevant) and
     return the uids inside. Skips ``.part`` files."""
+    root, out = root or SPOOL_DIR, out or OUTPUT_TAR
     files = sorted(p for p in root.glob("*") if p.is_file() and not p.name.endswith(".part"))
     if not files:
         return []
@@ -290,10 +313,17 @@ def installed_versions() -> dict:
     return {"faster_whisper": version("faster-whisper"), "ctranslate2": version("ctranslate2")}
 
 
-# ── GPU worker (one process per GPU) ─────────────────────────────────────────────────────────
+# ── CPU prefetch: download and decode ahead of the GPUs ──────────────────────────────────────
+#
+# A GPU should never wait for the network or for ffmpeg. Download threads and decode threads (more
+# of each than there are GPUs) work through the manifest, and whichever item is decoded first goes
+# to the next free GPU, regardless of claim order. Decoded audio is float32 at 16 kHz (about
+# 230 MB per hour), so the total that exists at once is bounded by a ``MemoryBudget``. It lives in
+# RAM (tmpfs) and the GPU process maps it without copying; nothing but the small finished
+# transcripts is written to disk on purpose.
 
 
-def download_audio(url: str, dest: Path, origins: list[str]) -> None:
+def download_audio(url: str, out: BinaryIO, origins: list[str]) -> None:
     if not audio_url_allowed(url, origins):
         raise RuntimeError(f"audio URL outside the manifest's origins: {url}")
 
@@ -304,7 +334,7 @@ def download_audio(url: str, dest: Path, origins: list[str]) -> None:
     opener = urllib.request.build_opener(NoRedirect)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     total = 0
-    with opener.open(request, timeout=120) as resp, open(dest, "wb") as out:
+    with opener.open(request, timeout=120) as resp:
         while chunk := resp.read(1 << 20):
             total += len(chunk)
             if total > MAX_AUDIO_BYTES:
@@ -312,40 +342,313 @@ def download_audio(url: str, dest: Path, origins: list[str]) -> None:
             out.write(chunk)
 
 
+def decode_to_file(source: BinaryIO, dest: Path) -> int:
+    """Decode *source* to 16 kHz mono float32 samples written to *dest*; return the sample count.
+
+    The same PyAV pipeline and s16 -> float32 conversion as ``faster_whisper.decode_audio`` (so the
+    samples are bit-identical, which a test asserts), but streamed in ~31 s chunks. ``decode_audio``
+    holds the whole recording as int16, then float32, then a division temporary: about 2.5x the
+    final array at once, which several decode threads on a 4-hour meeting would multiply.
+    """
+    import gc
+
+    import av
+    import numpy as np
+    from faster_whisper import audio as fw_audio
+
+    resampler = av.audio.resampler.AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
+    samples = 0
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with (
+            av.open(source, mode="r", metadata_errors="ignore") as container,
+            open(dest, "wb") as out,
+        ):
+            frames = fw_audio._ignore_invalid_frames(container.decode(audio=0))
+            frames = fw_audio._group_frames(frames, 500000)
+            frames = fw_audio._resample_frames(frames, resampler)
+            for frame in frames:
+                pcm = frame.to_ndarray().reshape(-1)
+                (pcm.astype(np.float32) / 32768.0).tofile(out)
+                samples += int(pcm.size)
+        if samples == 0:
+            raise RuntimeError("Invalid data found: no decodable audio")
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        raise
+    del resampler
+    gc.collect()  # faster-whisper#390: resampler memory is not freed otherwise
+    return samples
+
+
+def prefetch_settings(manifest: dict) -> dict:
+    override = (manifest.get("asr") or {}).get("prefetch") or {}
+    return {**DEFAULT_PREFETCH, **override}
+
+
+def pick_decoded_dir(
+    budget_bytes: int,
+    *,
+    shm_root: Path = SHM_ROOT,
+    shm_dir: Path = SHM_DIR,
+    disk_dir: Path | None = None,
+) -> tuple[Path, str, int]:
+    """Where decoded audio lives and how much of it may exist: tmpfs when it has room (clamped to
+    90% of its free space), else the disk directory with a warning (the page cache still serves
+    most reads, but it is the thing this design avoids)."""
+    try:
+        free = shutil.disk_usage(shm_root).free
+    except OSError:
+        free = 0
+    if free >= SHM_MIN_FREE:
+        return shm_dir, "shm", min(budget_bytes, int(free * 0.9))
+    print(
+        f"[kaggle-kernel] WARNING {shm_root} has {free >> 20} MiB free; decoded audio goes to disk",
+        flush=True,
+    )
+    return disk_dir or AUDIO_DIR, "disk", budget_bytes
+
+
+def estimate_decoded_bytes(item: dict) -> int:
+    seconds = float(item.get("duration_s") or 0)
+    return int(seconds * SAMPLE_RATE * FLOAT32_BYTES) if seconds > 0 else GIB // 4
+
+
+class MemoryBudget:
+    """Bounds the decoded audio that exists at once.
+
+    ``acquire`` blocks until the bytes fit, so a decode thread waits instead of the process running
+    out of RAM. An item larger than the whole budget is admitted alone (nothing else held) rather
+    than deadlocking. ``resize`` swaps an estimate for the real size once the decode is done.
+    """
+
+    def __init__(self, limit_bytes: int) -> None:
+        self.limit = int(limit_bytes)
+        self.used = 0
+        self.peak = 0
+        self.wait_s = 0.0
+        self._cv = threading.Condition()
+
+    def acquire(self, nbytes: int, cancel: threading.Event) -> bool:
+        started = time.monotonic()
+        with self._cv:
+            while not cancel.is_set():
+                if self.used == 0 or self.used + nbytes <= self.limit:
+                    self.used += nbytes
+                    self.peak = max(self.peak, self.used)
+                    self.wait_s += time.monotonic() - started
+                    return True
+                self._cv.wait(timeout=0.5)
+            self.wait_s += time.monotonic() - started
+            return False
+
+    def resize(self, old: int, new: int) -> None:
+        with self._cv:
+            self.used += new - old
+            self.peak = max(self.peak, self.used)
+
+    def release(self, nbytes: int) -> None:
+        with self._cv:
+            self.used = max(0, self.used - nbytes)
+            self._cv.notify_all()
+
+    def wake(self) -> None:
+        with self._cv:
+            self._cv.notify_all()
+
+
+class Prepared(NamedTuple):
+    """One item that is downloaded, decoded and waiting for (or running on) a GPU."""
+
+    item: dict
+    path: Path
+    samples: int
+    reserved: int
+    download_s: float
+    decode_s: float
+    ready_at: float  # time.monotonic() when it became available to a GPU
+
+
+class Prefetcher:
+    """Download threads feed decode threads feed the scheduler's inbox, all off the GPU path.
+
+    ``fetch(item)`` returns a seekable binary file; ``decode(file, dest)`` returns the sample count.
+    Both are injected so the policy (threads, budget, ordering, failure routing) is testable
+    without a network or a codec. Results arrive on *inbox* as ``("prepared", Prepared)`` or
+    ``("prep-failed", item, exception, stage)``, in completion order, not claim order.
+    """
+
+    def __init__(
+        self,
+        items: list[dict],
+        *,
+        fetch,
+        decode,
+        dest_dir: Path,
+        budget: MemoryBudget,
+        inbox: queue.Queue,
+        download_threads: int,
+        decode_threads: int,
+    ) -> None:
+        self._todo = collections.deque(items)
+        self._fetch = fetch
+        self._decode = decode
+        self._dir = dest_dir
+        self.budget = budget
+        self._inbox = inbox
+        self._n_download = max(1, int(download_threads))
+        self._n_decode = max(1, int(decode_threads))
+        self._downloaded: queue.Queue = queue.Queue(maxsize=self._n_decode)
+        self._lock = threading.Lock()
+        self._downloaders_left = self._n_download
+        self._cancel = threading.Event()
+        self._threads: list[threading.Thread] = []
+
+    def start(self) -> None:
+        for n in range(self._n_download):
+            self._spawn(self._download_loop, f"download-{n}")
+        for n in range(self._n_decode):
+            self._spawn(self._decode_loop, f"decode-{n}")
+
+    def _spawn(self, target, name: str) -> None:
+        thread = threading.Thread(target=target, name=name, daemon=True)
+        thread.start()
+        self._threads.append(thread)
+
+    def cancel(self) -> None:
+        self._cancel.set()
+        self.budget.wake()
+
+    def join(self, timeout: float = 10.0) -> None:
+        deadline = time.monotonic() + timeout
+        for thread in self._threads:
+            thread.join(timeout=max(0.0, deadline - time.monotonic()))
+
+    def _offer(self, job) -> bool:
+        while not self._cancel.is_set():
+            try:
+                self._downloaded.put(job, timeout=0.5)
+                return True
+            except queue.Full:
+                continue
+        return False
+
+    def _download_loop(self) -> None:
+        try:
+            while not self._cancel.is_set():
+                with self._lock:
+                    if not self._todo:
+                        return
+                    item = self._todo.popleft()
+                started = time.monotonic()
+                try:
+                    blob = self._fetch(item)
+                except Exception as exc:  # noqa: BLE001 - reported as that item's failure
+                    self._inbox.put(("prep-failed", item, exc, "download"))
+                    continue
+                if not self._offer((item, blob, time.monotonic() - started)):
+                    blob.close()
+                    return
+        finally:
+            with self._lock:
+                self._downloaders_left -= 1
+                last = self._downloaders_left == 0
+            if last:
+                for _ in range(self._n_decode):
+                    self._offer(None)
+
+    def _decode_loop(self) -> None:
+        while True:
+            try:
+                job = self._downloaded.get(timeout=0.5)
+            except queue.Empty:
+                if self._cancel.is_set():
+                    return
+                continue
+            if job is None:
+                return
+            item, blob, download_s = job
+            reserved = estimate_decoded_bytes(item)
+            if not self.budget.acquire(reserved, self._cancel):
+                blob.close()
+                return
+            dest = self._dir / f"{item['uid']}.f32"
+            started = time.monotonic()
+            try:
+                samples = self._decode(blob, dest)
+            except Exception as exc:  # noqa: BLE001 - reported as that item's failure
+                self.budget.release(reserved)
+                self._inbox.put(("prep-failed", item, exc, "decode"))
+                continue
+            finally:
+                blob.close()
+            actual = samples * FLOAT32_BYTES
+            self.budget.resize(reserved, actual)
+            if self._cancel.is_set():
+                dest.unlink(missing_ok=True)
+                self.budget.release(actual)
+                return
+            now = time.monotonic()
+            self._inbox.put(
+                (
+                    "prepared",
+                    Prepared(item, dest, samples, actual, download_s, now - started, now),
+                )
+            )
+
+
+# ── GPU worker (one process per GPU) ─────────────────────────────────────────────────────────
+
+
 def gpu_worker(gpu: int, manifest: dict, work: mp.Queue, events: mp.Queue) -> None:
     os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu)
     sys.path.insert(0, str(WORK_DIR))
+    import numpy as np
+
     from citypods.asr import load_model, transcribe
     from citypods.diarize import has_valid_timed_words
 
     versions = installed_versions()
     models: dict[str, object] = {}
     batch = int(manifest["asr"]["batch_size"])
-    origins = manifest["audio_origins"]
+
+    def model_for(ctype: str):
+        if ctype not in models:
+            models[ctype] = load_model(manifest["model"]["repo"], ctype, 2, device="cuda")
+        return models[ctype]
+
+    # Load before the first item arrives, so weights load while the CPU threads fetch audio.
+    loading = time.monotonic()
+    for ctype in sorted({i.get("compute_type") or "int8" for i in manifest["items"]}):
+        try:
+            model_for(ctype)
+        except Exception as exc:  # noqa: BLE001 - surfaces per item, with a receipt
+            print(f"[kaggle-kernel] gpu{gpu} preload {ctype} failed: {exc}"[:400], flush=True)
+    events.put(("ready", gpu, "", time.time(), {"model_load_s": time.monotonic() - loading}))
     while True:
         item = work.get()
         if item is None:
             return
         uid = item["uid"]
         started = time.monotonic()
-        events.put(("start", gpu, uid, time.time()))
-        audio = AUDIO_DIR / f"{uid}.audio"
+        timings: dict[str, float] = {}
+        status = "failed"
         try:
-            AUDIO_DIR.mkdir(parents=True, exist_ok=True)
-            download_audio(item["audio_url"], audio, origins)
+            audio = np.memmap(item["decoded_path"], dtype=np.float32, mode="c")
             ctype = item.get("compute_type") or "int8"
-            if ctype not in models:
-                models[ctype] = load_model(manifest["model"]["repo"], ctype, 2, device="cuda")
             artifacts = transcribe(
                 audio,
-                models[ctype],
+                model_for(ctype),
                 item.get("language") or None,
                 ctype,
                 int(item.get("beam_size") or 5),
                 None,
                 2,
                 batch_size=batch,
+                timings=timings,
             )
+            del audio
+            spooled = time.monotonic()
             if not has_valid_timed_words(artifacts.words):
                 receipt = build_receipt(
                     manifest,
@@ -371,6 +674,8 @@ def gpu_worker(gpu: int, manifest: dict, work: mp.Queue, events: mp.Queue) -> No
                     vtt=artifacts.vtt,
                 )
                 spool_write(uid, "receipt", json.dumps(receipt).encode())
+                status = "ok"
+            timings["spool_s"] = time.monotonic() - spooled
         except Exception as exc:  # noqa: BLE001 - classify, report, continue with the next item
             text = f"{type(exc).__name__}: {exc}"
             receipt = build_receipt(
@@ -384,9 +689,8 @@ def gpu_worker(gpu: int, manifest: dict, work: mp.Queue, events: mp.Queue) -> No
             )
             spool_write(uid, "receipt", json.dumps(receipt).encode())
             print(f"[kaggle-kernel] gpu{gpu} {uid} failed: {text[:300]}", flush=True)
-        finally:
-            audio.unlink(missing_ok=True)
-        events.put(("done", gpu, uid, time.time()))
+        timings["worker_s"] = time.monotonic() - started
+        events.put(("done", gpu, uid, time.time(), {**timings, "status": status}))
 
 
 # ── orchestration ────────────────────────────────────────────────────────────────────────────
@@ -425,6 +729,115 @@ def _handle_done(
     return True
 
 
+class IdleClock:
+    """Splits each free GPU's idle time into *starved* (undispatched work still existed, so the CPU
+    side was behind) and *tail* (nothing left to give it). Call ``tick`` with the state that held
+    since the previous call, before changing that state."""
+
+    def __init__(self, gpus: int, now: float) -> None:
+        self.last = now
+        self.starved = [0.0] * gpus
+        self.tail = [0.0] * gpus
+
+    def tick(self, now: float, free: set[int], undispatched: int) -> None:
+        dt = max(0.0, now - self.last)
+        self.last = now
+        for gpu in free:
+            (self.starved if undispatched > 0 else self.tail)[gpu] += dt
+
+
+def order_items(manifest: dict) -> list[dict]:
+    """Claim order for the CPU threads. Longest first keeps the end of the run short; a manifest can
+    ask for ``order: "as-given"`` (a shuffled canary batch)."""
+    items = list(manifest["items"])
+    if (manifest.get("asr") or {}).get("order") == "as-given":
+        return items
+    return sorted(items, key=lambda i: -float(i.get("duration_s", 0)))
+
+
+def build_profile(
+    *,
+    gpu_stats: list[dict],
+    clock: IdleClock,
+    item_stats: list[dict],
+    budget: MemoryBudget,
+    store: str,
+    cfg: dict,
+    max_ready: int,
+    wall_s: float,
+) -> dict:
+    """Where the time went. ``occupancy`` is the share of a GPU's available time its worker held an
+    item; ``generate_share`` counts only the GPU generating, so the gap between the two is CPU work
+    inside the worker (VAD and features before the first batch, cues and JSON after the last)."""
+    gpus = []
+    for gpu, stat in enumerate(gpu_stats):
+        occupied = stat["occupied_s"]
+        starved = clock.starved[gpu]
+        span = occupied + starved
+        gpus.append(
+            {
+                "gpu": gpu,
+                "model_load_s": round(stat["load_s"], 1),
+                "items": stat["items"],
+                "occupied_s": round(occupied, 1),
+                "generate_s": round(stat["generate_s"], 1),
+                "starved_s": round(starved, 1),
+                "tail_idle_s": round(clock.tail[gpu], 1),
+                "occupancy": round(occupied / span, 3) if span else None,
+                "generate_share": round(stat["generate_s"] / span, 3) if span else None,
+            }
+        )
+
+    def total(key: str) -> float:
+        return round(sum(float(i.get(key) or 0) for i in item_stats), 1)
+
+    return {
+        "wall_s": round(wall_s, 1),
+        "gpus": gpus,
+        "stages_s": {
+            key[:-2]: total(key)
+            for key in ("download_s", "decode_s", "setup_s", "generate_s", "post_s", "spool_s")
+        },
+        "decoded_store": store,
+        "decoded_limit_gib": round(budget.limit / GIB, 2),
+        "peak_decoded_gib": round(budget.peak / GIB, 2),
+        "budget_wait_s": round(budget.wait_s, 1),
+        "max_ready_depth": max_ready,
+        "threads": {"download": cfg["download_threads"], "decode": cfg["decode_threads"]},
+        "items": item_stats,
+    }
+
+
+def summary_profile(profile: dict) -> dict:
+    """The profile as it goes in the ``_run`` receipt: per-item rows only while it stays small."""
+    slim = {k: v for k, v in profile.items() if k != "items"}
+    if len(json.dumps(profile)) <= SUMMARY_ITEMS_MAX_BYTES:
+        return profile
+    return slim
+
+
+def forward_events(events: mp.Queue, inbox: queue.Queue, stop: threading.Event) -> None:
+    while not stop.is_set():
+        try:
+            inbox.put(("gpu", *events.get(timeout=0.5)))
+        except queue.Empty:
+            continue
+
+
+def _failed_receipt(manifest: dict, item: dict, since: float, reason: str, gpu: int = -1) -> dict:
+    receipt = build_receipt(
+        manifest,
+        item,
+        {},
+        status="failed",
+        gpu=gpu,
+        wall_s=time.time() - since,
+        reason=reason,
+    )
+    receipt["versions"] = {"citypods_sha": manifest["sha"], **installed_versions_safe()}
+    return receipt
+
+
 def main() -> int:
     started = time.time()
     manifest = load_manifest()
@@ -434,88 +847,210 @@ def main() -> int:
         raise SystemExit("ingest Worker is not reachable; refusing to spend quota")
     gpus = assert_two_gpus()
     bootstrap(manifest)
+    importlib.invalidate_caches()
     stop_at = stop_time(manifest, started)
+
+    cfg = prefetch_settings(manifest)
+    store_dir, store_kind, limit = pick_decoded_dir(int(float(cfg["max_decoded_gib"]) * GIB))
+    shutil.rmtree(store_dir, ignore_errors=True)
+    store_dir.mkdir(parents=True, exist_ok=True)
 
     ctx = mp.get_context("spawn")
     events: mp.Queue = ctx.Queue()
-    ready: queue.Queue = queue.Queue()
+    ready: queue.Queue = queue.Queue()  # uids whose files the sender thread should upload
+    inbox: queue.Queue = queue.Queue()  # everything the scheduler reacts to
     unsent: set[str] = set()
     sender = threading.Thread(target=sender_loop, args=(ingest, run_id, ready, unsent), daemon=True)
     sender.start()
+    halt = threading.Event()
+    threading.Thread(target=forward_events, args=(events, inbox, halt), daemon=True).start()
 
-    items = sorted(manifest["items"], key=lambda i: -float(i.get("duration_s", 0)))
-    queues = [ctx.Queue() for _ in range(gpus)]
-    procs = [
-        ctx.Process(target=gpu_worker, args=(g, manifest, queues[g], events)) for g in range(gpus)
-    ]
-    for proc in procs:
-        proc.start()
-
-    pending = list(items)
-    in_flight: dict[int, tuple[str, float, float]] = {}  # gpu -> (uid, started, timeout)
+    items = order_items(manifest)
     by_uid = {i["uid"]: i for i in items}
-    done = 0
-    free = set(range(gpus))
-    # Each GPU gets exactly one item at a time, so a slow item never blocks the other card.
-    while pending or in_flight:
-        if time.time() >= stop_at:
-            pending.clear()
+    total = len(items)
+    queues = [ctx.Queue() for _ in range(gpus)]
+
+    def spawn(gpu: int):
+        proc = ctx.Process(target=gpu_worker, args=(gpu, manifest, queues[gpu], events))
+        proc.start()
+        return proc
+
+    procs = [spawn(g) for g in range(gpus)]
+    spawned_at = [time.time()] * gpus
+    starts = [1] * gpus
+
+    origins = manifest["audio_origins"]
+    spool_bytes = int(float(cfg["compressed_spool_mib"]) * 1024**2)
+
+    def fetch(item: dict):
+        blob = tempfile.SpooledTemporaryFile(max_size=spool_bytes)  # noqa: SIM115 - returned open
+        try:
+            download_audio(item["audio_url"], blob, origins)
+            blob.seek(0)
+            return blob
+        except BaseException:
+            blob.close()
+            raise
+
+    budget = MemoryBudget(limit)
+    prefetch = Prefetcher(
+        items,
+        fetch=fetch,
+        decode=decode_to_file,
+        dest_dir=store_dir,
+        budget=budget,
+        inbox=inbox,
+        download_threads=int(cfg["download_threads"]),
+        decode_threads=int(cfg["decode_threads"]),
+    )
+    prefetch.start()
+
+    prepared: collections.deque[Prepared] = collections.deque()
+    held: dict[str, Prepared] = {}
+    in_flight: dict[int, tuple[str, float, float]] = {}  # gpu -> (uid, started, timeout)
+    free: set[int] = set()  # idle GPUs whose model is loaded
+    gpu_stats = [
+        {"load_s": 0.0, "items": 0, "occupied_s": 0.0, "generate_s": 0.0} for _ in range(gpus)
+    ]
+    item_stats: list[dict] = []
+    clock = IdleClock(gpus, time.monotonic())
+    undispatched = total  # not yet on a GPU and not failed: the work the GPUs could be starved of
+    finished = 0
+    stopped = False
+    dead: set[int] = set()
+    max_ready = 0
+    last_watch = time.time()
+
+    def drop(p: Prepared) -> None:
+        p.path.unlink(missing_ok=True)
+        budget.release(p.reserved)
+
+    def finish_failed(item: dict, since: float, reason: str, gpu: int = -1) -> None:
+        receipt = _failed_receipt(manifest, item, since, reason, gpu)
+        spool_write(item["uid"], "receipt", json.dumps(receipt).encode())
+        ready.put(item["uid"])
+
+    # Each GPU runs one item at a time; the next one is whichever finished decoding first.
+    while True:
+        if stopped:
+            if not in_flight:
+                break
+        elif finished >= total:
+            break
+        clock.tick(time.monotonic(), free, undispatched)
+        if not stopped and (time.time() >= stop_at or len(dead) == gpus):
+            stopped = True
+            undispatched = 0
+            prefetch.cancel()
+            while prepared:
+                drop(prepared.popleft())
         for gpu in sorted(free):
-            if pending and time.time() < stop_at:
-                nxt = pending.pop(0)
-                queues[gpu].put(nxt)
+            if prepared and not stopped:
+                p = prepared.popleft()
+                item = p.item
+                queues[gpu].put({**item, "decoded_path": str(p.path), "decoded_samples": p.samples})
+                held[item["uid"]] = p
                 in_flight[gpu] = (
-                    nxt["uid"],
+                    item["uid"],
                     time.time(),
-                    item_timeout_seconds(nxt.get("duration_s", 0)),
+                    item_timeout_seconds(item.get("duration_s", 0)),
                 )
+                item_stats.append(
+                    {
+                        "uid": item["uid"],
+                        "audio_s": item.get("duration_s", 0),
+                        "gpu": gpu,
+                        "download_s": round(p.download_s, 1),
+                        "decode_s": round(p.decode_s, 1),
+                        "queued_s": round(time.monotonic() - p.ready_at, 1),
+                    }
+                )
+                undispatched -= 1
                 free.discard(gpu)
         try:
-            kind, gpu, uid, _t = events.get(timeout=5)
+            msg = inbox.get(timeout=1.0)
         except queue.Empty:
-            for gpu, (uid, since, limit) in list(in_flight.items()):
-                if time.time() - since > limit:
-                    print(
-                        f"[kaggle-kernel] gpu{gpu} {uid} exceeded {limit:.0f}s; restarting",
-                        flush=True,
-                    )
-                    procs[gpu].kill()
-                    procs[gpu].join(timeout=10)
-                    (AUDIO_DIR / f"{uid}.audio").unlink(missing_ok=True)
-                    for ext in EXT.values():
-                        (SPOOL_DIR / f"{uid}.{ext}").unlink(missing_ok=True)
-                        (SPOOL_DIR / f"{uid}.{ext}.part").unlink(missing_ok=True)
-                    receipt = build_receipt(
-                        manifest,
-                        by_uid[uid],
-                        {},
-                        status="failed",
-                        gpu=gpu,
-                        wall_s=time.time() - since,
-                        reason="timeout",
-                    )
-                    receipt["versions"] = {
-                        "citypods_sha": manifest["sha"],
-                        **installed_versions_safe(),
-                    }
-                    spool_write(uid, "receipt", json.dumps(receipt).encode())
-                    ready.put(uid)
-                    del in_flight[gpu]
-                    queues[gpu] = ctx.Queue()
-                    procs[gpu] = ctx.Process(
-                        target=gpu_worker, args=(gpu, manifest, queues[gpu], events)
-                    )
-                    procs[gpu].start()
+            msg = None
+        if msg is not None:
+            clock.tick(time.monotonic(), free, undispatched)
+            kind = msg[0]
+            if kind == "prepared":
+                if stopped:
+                    drop(msg[1])
+                else:
+                    prepared.append(msg[1])
+                    max_ready = max(max_ready, len(prepared))
+            elif kind == "prep-failed":
+                _, item, exc, stage = msg
+                text = f"{type(exc).__name__}: {exc}"
+                print(f"[kaggle-kernel] {item['uid']} {stage} failed: {text[:300]}", flush=True)
+                finish_failed(item, time.time(), classify_failure(text))
+                undispatched -= 1
+                finished += 1
+            elif kind == "gpu":
+                _, ev_kind, gpu, uid, _t, extra = msg
+                if ev_kind == "ready":
+                    gpu_stats[gpu]["load_s"] = float(extra.get("model_load_s", 0.0))
                     free.add(gpu)
+                elif ev_kind == "done" and _handle_done(in_flight, free, ready, gpu, uid):
+                    finished += 1
+                    drop(held.pop(uid))
+                    stat = gpu_stats[gpu]
+                    stat["items"] += 1
+                    stat["occupied_s"] += float(extra.get("worker_s", 0.0))
+                    stat["generate_s"] += float(extra.get("generate_s", 0.0))
+                    row = next(r for r in reversed(item_stats) if r["uid"] == uid)
+                    row["status"] = extra.get("status", "")
+                    for key in ("setup_s", "generate_s", "post_s", "spool_s", "worker_s"):
+                        row[key] = round(float(extra.get(key, 0.0)), 1)
+        if time.time() - last_watch < 5:
             continue
-        if kind == "done" and _handle_done(in_flight, free, ready, gpu, uid):
-            done += 1
+        last_watch = time.time()
+        for gpu, (uid, since, limit_s) in list(in_flight.items()):
+            if time.time() - since <= limit_s:
+                continue
+            print(f"[kaggle-kernel] gpu{gpu} {uid} exceeded {limit_s:.0f}s; restarting", flush=True)
+            procs[gpu].kill()
+            procs[gpu].join(timeout=10)
+            for ext in EXT.values():
+                (SPOOL_DIR / f"{uid}.{ext}").unlink(missing_ok=True)
+                (SPOOL_DIR / f"{uid}.{ext}.part").unlink(missing_ok=True)
+            finish_failed(by_uid[uid], since, "timeout", gpu)
+            if uid in held:
+                drop(held.pop(uid))
+            del in_flight[gpu]
+            finished += 1
+            queues[gpu] = ctx.Queue()
+            procs[gpu] = spawn(gpu)
+            spawned_at[gpu] = time.time()
+            starts[gpu] += 1
+        for gpu in range(gpus):
+            # A worker that never reports its model loaded (crash, hung load) would idle a GPU.
+            if gpu in free or gpu in in_flight or gpu in dead:
+                continue
+            if time.time() - spawned_at[gpu] <= MODEL_LOAD_TIMEOUT_S:
+                continue
+            procs[gpu].kill()
+            procs[gpu].join(timeout=10)
+            if starts[gpu] >= MAX_WORKER_STARTS:
+                print(f"[kaggle-kernel] gpu{gpu} never became ready; giving up on it", flush=True)
+                dead.add(gpu)
+                continue
+            print(f"[kaggle-kernel] gpu{gpu} not ready after load timeout; restarting", flush=True)
+            queues[gpu] = ctx.Queue()
+            procs[gpu] = spawn(gpu)
+            spawned_at[gpu] = time.time()
+            starts[gpu] += 1
 
+    prefetch.cancel()
+    prefetch.join()
+    halt.set()
     for q in queues:
         q.put(None)
     for proc in procs:
         proc.join(timeout=120)
     ready.put(None)
+    shutil.rmtree(store_dir, ignore_errors=True)
     hard_deadline = min(
         started + float(manifest["wall_budget_s"]),
         datetime.fromisoformat(manifest["deadline_at"]).timestamp(),
@@ -531,19 +1066,31 @@ def main() -> int:
             if spool_send(ingest, run_id, uid):
                 unsent.discard(uid)
     left = spool_pack()
+    profile = build_profile(
+        gpu_stats=gpu_stats,
+        clock=clock,
+        item_stats=item_stats,
+        budget=budget,
+        store=store_kind,
+        cfg=cfg,
+        max_ready=max_ready,
+        wall_s=time.time() - started,
+    )
+    print("KAGGLE_PROFILE " + json.dumps(profile), flush=True)
     summary = {
         "run_id": run_id,
         "uid": RUN_UID,
         "wall_s": round(time.time() - started, 1),
-        "items_done": done,
+        "items_done": finished,
         "unsent": left,
+        "profile": summary_profile(profile),
     }
     try:
         ingest.put(run_id, RUN_UID, "receipt", json.dumps(summary).encode())
     except (Permanent, RuntimeError) as exc:
         print(f"[kaggle-kernel] summary not delivered: {exc}", flush=True)
         (OUTPUT_TAR.parent / "summary.json").write_text(json.dumps(summary))
-    print(json.dumps(summary), flush=True)
+    print(json.dumps({k: v for k, v in summary.items() if k != "profile"}), flush=True)
     return 0
 
 
