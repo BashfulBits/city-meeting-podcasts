@@ -13,5 +13,6 @@
   and while a worker held an item) and CPU busy share of the vCPUs, sampled once a second. Each
   item row also reports the time inside CTranslate2's `encode`, `generate`, `align` (a GPU decoder
   pass plus the DTW on the CPU) and `detect_language` calls across the whole `transcribe` call
-  (setup and generate), so what is left of `setup_s + generate_s` is serial Python. Timing only; output is unchanged.
+  (setup and generate), so what is left of `setup_s + generate_s` is serial Python. Timing only;
+  output is unchanged.
 
