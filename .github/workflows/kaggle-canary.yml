@@ -22,9 +22,9 @@ on:
         default: false
         type: boolean
       precompute:
-        description: "small-run: VAD and mel features in the prefetch threads (experimental)"
+        description: "small-run: VAD and mel features in the prefetch threads (the default)"
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:
@@ -127,7 +127,7 @@ jobs:
         env:
           MAX_ITEMS: ${{ inputs.max_items }}
           SHUFFLE: ${{ inputs.shuffle && '--shuffle' || '' }}
-          PRECOMPUTE: ${{ inputs.precompute && '--precompute' || '' }}
+          PRECOMPUTE: ${{ inputs.precompute && '--precompute' || '--no-precompute' }}
         run: |
           set -o pipefail
           # stdout is only the JSON result; diagnostics go to stderr.
@@ -199,7 +199,12 @@ jobs:
           print()
           print(f"CPU busy: {r.get('cpu_busy_pct')}% overall, "
                 f"{r.get('cpu_busy_pct_while_gpu_busy')}% while a GPU held an item "
-                f"({r.get('vcpus')} vCPUs)")
+                f"({r.get('vcpus')} vCPUs); iowait {r.get('cpu_iowait_pct')}%")
+          d = r.get("disk") or {}
+          print(f"Disk during the run: read {d.get('read_mib')} MiB, written "
+                f"{d.get('written_mib')} MiB, peak write {d.get('write_peak_mib_s')} MiB/s; "
+                f"spills to disk: {p.get('spills')}")
+          print(f"Memory plan: {p.get('memory_plan')}")
           print("| gpu | util % | util % while busy | peak MiB |")
           print("|---|---|---|---|")
           for g in r.get("gpus", []):

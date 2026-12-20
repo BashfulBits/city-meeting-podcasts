@@ -442,8 +442,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     kd.add_argument(
         "--precompute",
-        action="store_true",
-        help="run VAD and mel features in the kernel's prefetch threads (experimental)",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="run VAD and mel features in the kernel's prefetch threads "
+        "(default: on when decoding is batched)",
     )
     kd.add_argument(
         "--dry-run", action="store_true", help="plan the run; claim, reserve and push nothing"

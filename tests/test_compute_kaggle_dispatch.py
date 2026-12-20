@@ -436,15 +436,31 @@ def test_precompute_is_staged_in_the_manifest_and_refused_with_sequential_decodi
     staged = json.loads(store.objs[kg.manifest_key(result.run_id)])
     assert staged["asr"]["prefetch"] == {"precompute": True}
 
-    plain = MemCAS()
-    plain_result = _run_dispatch(_Worker(plain, {"a": 2.0}), _cli()[0], tmp_path / "off")
-    assert "prefetch" not in json.loads(plain.objs[kg.manifest_key(plain_result.run_id)])["asr"]
+    # The default is on (batched decoding); an explicit False turns it off.
+    default, off = MemCAS(), MemCAS()
+    default_result = _run_dispatch(_Worker(default, {"a": 2.0}), _cli()[0], tmp_path / "dflt")
+    staged = json.loads(default.objs[kg.manifest_key(default_result.run_id)])
+    assert staged["asr"]["prefetch"] == {"precompute": True}
+    off_result = _run_dispatch(
+        _Worker(off, {"a": 2.0}), _cli()[0], tmp_path / "off", precompute=False
+    )
+    assert json.loads(off.objs[kg.manifest_key(off_result.run_id)])["asr"]["prefetch"] == {
+        "precompute": False
+    }
 
     # CITYPODS_ASR_BATCH_SIZE=0 means sequential decoding, which cannot take precomputed inputs:
-    # refuse before any lease is claimed or quota reserved.
+    # the default quietly turns precompute off; asking for it explicitly is refused before any
+    # lease is claimed or quota reserved.
     store = MemCAS()
     worker = _Worker(store, {"a": 2.0})
     worker.config = replace(worker.config, batch_size=0)
     with pytest.raises(ValueError, match="batched decoding"):
         _run_dispatch(worker, _cli()[0], tmp_path / "zero", precompute=True)
     assert kg.load_runs(store) == {}
+
+    sequential = MemCAS()
+    worker = _Worker(sequential, {"a": 2.0})
+    worker.config = replace(worker.config, batch_size=0)
+    result = _run_dispatch(worker, _cli()[0], tmp_path / "seq")
+    staged = json.loads(sequential.objs[kg.manifest_key(result.run_id)])
+    assert staged["asr"]["prefetch"] == {"precompute": False}
