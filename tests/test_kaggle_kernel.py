@@ -353,3 +353,14 @@ def test_ingest_client_sets_custom_user_agent():
     assert ingest.health() is True
     assert ingest.put("run-1", "ep-1", "vtt", b"WEBVTT") == "created"
     assert seen == ["citypods-kaggle-asr/1.0", "citypods-kaggle-asr/1.0"]
+
+
+def test_nvidia_lib_dirs_finds_dist_packages(tmp_path, monkeypatch):
+    import site
+
+    cublas = tmp_path / "dist-packages" / "nvidia" / "cublas" / "lib"
+    cudnn = tmp_path / "dist-packages" / "nvidia" / "cudnn" / "lib"
+    cublas.mkdir(parents=True)
+    cudnn.mkdir(parents=True)
+    monkeypatch.setattr(site, "getsitepackages", lambda: [str(tmp_path / "dist-packages")])
+    assert run.nvidia_lib_dirs() == sorted([str(cublas), str(cudnn)])

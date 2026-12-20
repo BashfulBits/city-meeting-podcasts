@@ -234,6 +234,19 @@ def assert_two_gpus() -> int:
     return count
 
 
+def nvidia_lib_dirs() -> list[str]:
+    """Locate pip-installed ``nvidia/*/lib`` directories across site- and dist-packages."""
+    import site
+
+    roots = list(site.getsitepackages()) + glob.glob(
+        str(Path(sys.prefix) / "lib" / "python3*" / "*-packages")
+    )
+    found: set[str] = set()
+    for root in roots:
+        found.update(glob.glob(str(Path(root) / "nvidia" / "*" / "lib")))
+    return sorted(found)
+
+
 def bootstrap(manifest: dict) -> None:
     shutil.rmtree(WORK_DIR, ignore_errors=True)
     WORK_DIR.mkdir(parents=True)
@@ -243,6 +256,8 @@ def bootstrap(manifest: dict) -> None:
     pins = (WORK_DIR / "constraints" / "asr.txt").read_bytes()
     if hashlib.sha256(pins).hexdigest() != manifest["constraints_sha256"]:
         raise SystemExit("constraints/asr.txt differs from the dispatched version")
+    # Kaggle's image ships CUDA 13 while ctranslate2 in constraints/asr.txt links against CUDA 12.
+    # Both packages are already pinned in constraints/asr.txt.
     sh(
         sys.executable,
         "-m",
@@ -252,6 +267,8 @@ def bootstrap(manifest: dict) -> None:
         "-c",
         "constraints/asr.txt",
         ".[storage,asr-transcribe]",
+        "nvidia-cublas-cu12",
+        "nvidia-cudnn-cu12",
         cwd=WORK_DIR,
     )
     sys.path.insert(0, str(WORK_DIR))
@@ -261,10 +278,10 @@ def bootstrap(manifest: dict) -> None:
         manifest["model"]["repo"], revision=manifest["model"]["revision"], local_dir=MODEL_DIR
     )
     os.environ["ASR_MODEL_PATH"] = str(MODEL_DIR)
-    libs = glob.glob(
-        str(Path(sys.prefix) / "lib" / "python3*" / "site-packages" / "nvidia" / "*" / "lib")
-    )
-    os.environ["LD_LIBRARY_PATH"] = ":".join([*libs, os.environ.get("LD_LIBRARY_PATH", "")])
+    libs = nvidia_lib_dirs()
+    existing = os.environ.get("LD_LIBRARY_PATH", "")
+    os.environ["LD_LIBRARY_PATH"] = ":".join(p for p in [*libs, existing] if p)
+    print(f"[kaggle-kernel] bootstrap nvidia_libs={len(libs)}", flush=True)
 
 
 def installed_versions() -> dict:
