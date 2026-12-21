@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Unintelligible audio is flagged by word confidence (GH#3215).** The stored-transcript audit
+  (`asr-audit.yml`) now scores each ASR transcript in 60 s windows and flags stretches whose mean
+  word probability is below 0.7, in the report, the log counts and the audit ledger (`lc`).
+  It flags only and changes nothing. Transcripts already audited are re-scored from their word
+  sidecar without a re-decode. Details in review/67 §5.14.
+
 - **Kaggle kernel keeps decoded audio in RAM and uses the real recording length.** Precompute
   (VAD and mel features in the prefetch threads) is now the default for batched decoding;
   `kaggle-dispatch --no-precompute` turns it off. The first precompute canary cut GPU seconds per
