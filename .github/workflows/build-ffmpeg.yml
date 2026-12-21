@@ -95,13 +95,11 @@ jobs:
       contents: read
       issues: write
     steps:
+      # Full checkout: setup-gh-cli reads constraints/gh-cli.txt, and scripts/python_lanes.py
+      # reads a sparse-checkout path list as a constraint install (same as workflow-health.yml).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          sparse-checkout: |
-            .github/actions/setup-gh-cli
-            constraints/gh-cli.txt
-            constraints/ffmpeg.env
 
       - uses: ./.github/actions/setup-gh-cli
 

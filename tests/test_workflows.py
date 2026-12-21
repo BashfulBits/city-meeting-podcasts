@@ -2593,6 +2593,13 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
     build_step = next(s for s in job["steps"] if s.get("name") == "Build ffmpeg")
     assert build_step["env"]["FLAME_CC"] == "clang"
 
+    _wf, report_job = _job("build-ffmpeg.yml", job_name="report-failure")
+    checkout = next(s for s in report_job["steps"] if "actions/checkout@" in str(s.get("uses", "")))
+    assert checkout["with"]["persist-credentials"] is False
+    # A sparse-checkout list containing constraints/gh-cli.txt trips python_lanes.py (it reads
+    # every constraints/*.txt in the job as a pip lane), so keep the full checkout.
+    assert "sparse-checkout" not in checkout["with"]
+
 
 def test_constraints_drift_gate_is_bounded_and_never_skips_silently():
     _wf, job = _job("ci.yml", job_name="deps")
