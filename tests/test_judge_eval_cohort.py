@@ -184,3 +184,17 @@ def test_a_stuck_one_item_packet_is_asked_again_beside_companions():
     assert [i.qid for i in padded.items] == [one.qid, other.qid]
     assert padded.recipe_hash != single.recipe_hash, model
     assert with_companions(single, [one]) is None
+
+
+def test_karpo_tag_packets_do_not_change_when_moments_are_added():
+    tags = [_row(600.0), _row(900.0), _row(1200.0)]
+    moments = [{**_row(300.0), "task": "moment"}]
+
+    def karpo(rows):
+        return {p.recipe_hash for m, _, p in packets(rows) if m == "karpo-9b-fp8"}
+
+    before = karpo(tags)
+    after = karpo(tags + moments)
+    assert before <= after and len(after) == len(before) + 1
+    # Other judges still pack every question together.
+    assert {m for m, _, _ in packets(tags + moments)} >= {"qwen/qwen3.8-27b", "karpo-9b-fp8"}
