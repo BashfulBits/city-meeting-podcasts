@@ -14,6 +14,7 @@ from pathlib import Path
 from citypods.bodies import body_key, matches, source_body_filter
 from citypods.config import load_city_configs, load_site_config
 from citypods.records import source_key
+from citypods.remedy_dispositions import DispositionIndex, load_dispositions
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "review" / "evidence"
@@ -38,6 +39,11 @@ def _feed_map() -> dict[str, object]:
             ROOT / "config", load_site_config(ROOT / "config/site_config.yml")
         )
     }
+
+
+def _reassigned_since_freeze(index: DispositionIndex, source_row: dict[str, str]) -> bool:
+    latest = index.latest(source_row["source_key"], source_row["record_body"])
+    return latest is not None and latest.disposition == "assigned"
 
 
 def _matches_feed(body: str, feed: object) -> bool:
@@ -97,9 +103,19 @@ def test_not_pursued_rows_are_not_captured_by_new_body_rules() -> None:
         if row["maintainer_final_action"] == "not-to-pursue-maintainer-directed"
     ]
     assert len(not_pursued) == 161
+    dispositions_index = load_dispositions()
+    reassigned: set[str] = set()
     for row in not_pursued:
         source_rows = replay_by_id[row["id"]]
         assert source_rows, row["id"]
+        # A later recorded `assigned` decision (config/remedy_dispositions.yml) supersedes the
+        # frozen not-to-pursue row, so a new rule may legitimately claim it. Derived from the
+        # append-only record, not a hardcoded ID list, so each exemption carries evidence.
+        if all(
+            _reassigned_since_freeze(dispositions_index, source_row) for source_row in source_rows
+        ):
+            reassigned.add(row["id"])
+            continue
         for source_row in source_rows:
             for slug, feed in approved_feeds.items():
                 if source_key(feed) == source_row["source_key"]:
@@ -110,6 +126,9 @@ def test_not_pursued_rows_are_not_captured_by_new_body_rules() -> None:
                         slug,
                         source_row["record_body"],
                     )
+    # Guard: the exemption must stay narrow. Every reassigned row needs a recorded `assigned`
+    # decision, and a pattern re-reviewed with evidence is rare.
+    assert reassigned == {"a294270ed4ff"}, reassigned
 
 
 def test_frozen_p0_disposition_and_replay_csv_row_totals() -> None:

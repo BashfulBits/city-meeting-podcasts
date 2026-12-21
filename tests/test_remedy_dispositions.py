@@ -58,7 +58,10 @@ def test_repository_dispositions_load_and_are_source_scoped() -> None:
         "assigned",
     ]
 
-    assert index.latest(FORT_WORTH, f"{COMBINED_FIVE} {COMBINED_FIVE}").disposition == "assigned"
+    combined = index.latest(FORT_WORTH, f"{COMBINED_FIVE} {COMBINED_FIVE}")
+    assert combined is not None
+    assert combined.disposition == "excluded"
+    assert blocking_disposition(index, FORT_WORTH, COMBINED_FIVE) is combined
     excluded = index.latest(
         FORT_WORTH,
         "Fort Worth Business Plan Competition Finals Fort Worth Business Plan Competition Finals",
