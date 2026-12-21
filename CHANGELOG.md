@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **OrcaRouter concurrency 2 -> 4**: `config/provider_limits.yml` now gives the OrcaRouter provider
+  and its three free routes four shared concurrent slots instead of two, so slow GLM 5.3 Flash
+  calls can overlap. OrcaRouter publishes no concurrency limit; the shared 800 RPD pool and 10 RPM
+  cap are unchanged.
+
 - **Chaptered MP3s move to FLAME at 64 kbps (GH#3348).** Production sets
   `embedded_chapters_flame_enabled: true` and `embedded_chapters_mp3_kbps: 64` against the pinned
   Clang FLAME bundle (`FFMPEG_BUNDLE_VERSION=7.1.6-flame2`). The encoder and bitrate fold into
