@@ -28,6 +28,7 @@ from citypods.audit_remedy import (
     P3ReviewDecision,
     P3Vote,
     RejectedProposal,
+    RemedyContextLimitError,
     RemedyOutput,
     RemedyPlan,
     SourceContext,
@@ -712,10 +713,56 @@ def test_classify_queues_on_the_interactive_lane_and_resolves_local_identifiers(
     assert policy.queue_only and not policy.require_direct
     assert policy.purpose == "interactive-classify" and policy.priority == 0
     assert job.inputs["structured_output"] == DECISION_CONTRACT
+    assert job.inputs["max_tokens"] == 16_384
+    assert job.inputs["max_tokens_mode"] == "route_max"
     assert out.proposals[0].source_key == evidence["source_key"]
     assert out.proposals[0].provider_guids == [
         e["provider_guid"] for e in evidence["unexpected_findings"][0]["episodes"]
     ]
+
+
+def test_classify_fails_loud_on_length_truncation(evidence):
+    class TruncatedBackend(ReplyBackend):
+        def enqueue_batch(self, jobs):
+            self.jobs.extend(jobs)
+            job = jobs[0]
+            return [
+                JobResult(
+                    task=job.task,
+                    recipe_hash=job.recipe_hash,
+                    output={
+                        "choices": [
+                            {
+                                "message": {"content": '{"proposals": ['},
+                                "finish_reason": "length",
+                            }
+                        ]
+                    },
+                    model="gemini/gemini-3.6-flash",
+                )
+            ]
+
+    backend = TruncatedBackend([])
+    with pytest.raises(RemedyContextLimitError, match="context limit") as exc_info:
+        classify_unexpected_bodies(evidence, backend=backend)
+    assert len(backend.jobs) == 1
+    assert "context limit" in safe_classification_error(exc_info.value)
+
+
+def test_safe_classification_error_reports_context_limit_errors():
+    from citypods.compute.llm import LLMDispatchTerminalError, LLMStructuredOutputError
+
+    worker_err = LLMDispatchTerminalError(
+        "failed", terminal_reason="provider_output_budget_exhausted"
+    )
+    assert "context limit" in safe_classification_error(worker_err)
+    assert "output_budget_exhausted" in safe_classification_error(worker_err)
+
+    struct_err = LLMStructuredOutputError(
+        "failed", diagnostic={"stage": "json", "finish_reason": "length"}
+    )
+    assert "context limit" in safe_classification_error(struct_err)
+    assert "finish_reason=length" in safe_classification_error(struct_err)
 
 
 def test_classify_repairs_bad_json_and_evidence_ids_in_same_process(evidence):

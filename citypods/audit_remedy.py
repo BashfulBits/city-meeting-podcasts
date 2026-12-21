@@ -40,7 +40,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from citypods.bodies import body_key, matches_exact_body_label
 from citypods.compute.base import InferenceJob
 from citypods.compute.interactive import interactive_policy, submit_and_wait
-from citypods.compute.llm import LiteLLMBackend, LLMBackendConfig, LLMStructuredOutputError
+from citypods.compute.llm import (
+    LiteLLMBackend,
+    LLMBackendConfig,
+    LLMDispatchTerminalError,
+    LLMStructuredOutputError,
+)
 from citypods.compute.llm_policy import estimate_tokens
 from citypods.compute.oversize_report import record_oversize
 from citypods.compute.structured import register_response_model
@@ -1087,9 +1092,19 @@ class RemedyEvidenceError(ValueError):
     """Fixed, safe-to-report evidence-contract feedback (never provider text)."""
 
 
+class RemedyContextLimitError(RuntimeError):
+    """Raised when the model reply is truncated by the output/context token limit."""
+
+
 def safe_classification_error(exc: Exception) -> str:
     """Allowlisted diagnostics only: never include provider response text or credentials."""
+    if isinstance(exc, RemedyContextLimitError):
+        return str(exc)
+    if isinstance(exc, LLMDispatchTerminalError) and exc.failure_class == "output_budget_exhausted":
+        return "context limit reached (Worker reported output_budget_exhausted)"
     if isinstance(exc, LLMStructuredOutputError):
+        if isinstance(exc.diagnostic, dict) and exc.diagnostic.get("finish_reason") == "length":
+            return "context limit reached (structured output truncated with finish_reason=length)"
         return "structured response failed after local retry: " + json.dumps(exc.diagnostic)
     if isinstance(exc, RemedyEvidenceError):
         return str(exc)
@@ -1258,14 +1273,20 @@ def classify_unexpected_bodies(
                 "messages": messages,
                 "structured_output": DECISION_CONTRACT,
                 "llm_policy": policy,
-                "max_tokens": 8192,
+                "max_tokens": 16_384,
+                "max_tokens_mode": "route_max",
             },
             recipe_hash=f"{evidence_recipe_hash(evidence)}-repair-{attempt}",
         )
         # The Worker owns schema parsing/retry and quota accounting; this waits for the result.
         result = submit_and_wait(backend, job, timeout_seconds=remaining)
         try:
-            content = result.output["choices"][0]["message"]["content"]
+            choice = result.output["choices"][0]
+            if isinstance(choice, dict) and choice.get("finish_reason") == "length":
+                raise RemedyContextLimitError(
+                    "context limit reached (output truncated with finish_reason=length)"
+                )
+            content = choice["message"]["content"]
             decisions = BodyDecisions.model_validate_json(_strip_code_fence(content))
             resolved = _resolve_decisions(decisions, evidence, compact)
             resolved.model = result.model or "unknown"
