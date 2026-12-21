@@ -1010,6 +1010,40 @@ sequentially and compare. (3) The batched path still cannot use `hallucination_s
 
 ---
 
+### 5.14 Flagging unintelligible audio by word confidence (2026-12-20, GH#3215)
+
+Hum with ducked or garbled speech still gets decoded, VAD cannot skip it, and Whisper invents
+sentences for it (State of the City 2024). Mean word probability separates it (§5.10): 0.52 over
+that recording, single phrases 0.05 to 0.16, against 0.96 on real speech and at least 0.87 in the
+worst of the 109 real gold windows.
+
+**What runs.** The stored-transcript audit (§5.13, `asr-audit.yml`) also scores every transcript
+it reads: `asr_repair.find_low_confidence` buckets words into fixed 60 s windows of audio time by
+word midpoint and flags a window holding at least 8 scored words whose mean probability (rounded
+to the sidecar's 4 places) is below 0.7; touching flagged windows merge into one span. The score
+uses the `p` already stored in the word sidecar, so there is no re-transcription and no ASR version
+bump. A repaired transcript is scored on its repaired text. Words without `p` (schema v1 sidecars)
+are ignored, and a sidecar with none reports `scored_words: 0`. A sidecar not in served time is
+left unscored with that reason, since its spans would be times in a source asset.
+
+**Flag only.** Nothing is hidden or changed. Heavily accented or poor-quality real speech may also
+score low, so the flag is reported first: per transcript in the audit report (`low_confidence`:
+spans with start, end, word count and mean, flagged seconds and words; at most 20 spans listed), as
+a `low_confidence` count in the run's log line, and under `lc` in the transcript's ledger entry.
+
+**Rollout without re-decoding.** The flag has its own `LOW_CONFIDENCE_VERSION`. A transcript
+already audited for repair whose entry has no flag at that version is *re-scored*: the sidecar is
+read, nothing is planned or decoded, and the entry only gains `lc` (counted as `rescored`). So the
+existing catalog gains the flag at the audit's normal pace (400 per scheduled run) without
+repeating any re-decode, and a later threshold change re-scores the same way. A sidecar that cannot
+be read is recorded as unscored with its reason, so it is not read again for this. A missing
+sidecar on a re-score leaves the repair entry as it was, adds `lc_error`, and is retried behind
+transcripts not yet attempted, like a repair error.
+
+**Next.** Read the first flagged transcripts against the audio, especially accented and
+poor-quality real speech, before deciding whether to hide stretches from the served transcript,
+the search index or LLM inputs; that decision and its threshold are the maintainer's.
+
 ## 6. How much of the backlog can ~$250 clear?
 
 ### 6.1 Backlog hours (central estimate)

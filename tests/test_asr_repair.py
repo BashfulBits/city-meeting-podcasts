@@ -329,3 +329,86 @@ def test_repaired_keys_are_new_content_addressed_and_keep_the_asr_prefix():
         "transcripts/s/uid-asr-abc123.vtt", "transcripts/s/uid-asr-abc123.words.json", vtt, b"{ }"
     )
     assert other != a
+
+
+# ── Low-confidence (unintelligible audio) flag, GH#3215 ───────────────────────
+
+
+def speech(start, minutes, p):
+    """*minutes* of 10 s segments with eight words each, every word at probability *p*."""
+    return [
+        seg(start + i * 10.0, start + i * 10.0 + 9.0, "one two three four five six seven eight", p)
+        for i in range(int(minutes * 6))
+    ]
+
+
+def test_real_speech_is_not_flagged():
+    report = asr_repair.find_low_confidence(speech(0.0, 5, 0.96))
+    assert report.spans == [] and report.flagged_words == 0
+    assert report.scored_words == 5 * 6 * 8
+
+
+def test_a_hum_stretch_is_flagged_and_adjacent_windows_merge():
+    segs = speech(0.0, 2, 0.96) + speech(120.0, 3, 0.4) + speech(300.0, 2, 0.95)
+    report = asr_repair.find_low_confidence(segs)
+    assert [(s.start, s.end) for s in report.spans] == [(120.0, 300.0)]
+    span = report.spans[0]
+    assert span.words == 3 * 6 * 8 and abs(span.mean_p - 0.4) < 1e-9
+    assert report.flagged_seconds == 180.0 and report.flagged_words == span.words
+
+
+def test_windows_separated_by_a_good_or_empty_window_stay_separate_spans():
+    segs = speech(0.0, 1, 0.3) + speech(60.0, 1, 0.97) + speech(120.0, 1, 0.3)
+    segs += speech(240.0, 1, 0.3)  # 180-240 holds no words at all
+    report = asr_repair.find_low_confidence(segs)
+    assert [(s.start, s.end) for s in report.spans] == [(0, 60), (120, 180), (240, 300)]
+
+
+def test_the_threshold_is_strict_and_sparse_windows_are_not_judged():
+    assert asr_repair.find_low_confidence(speech(0.0, 1, 0.7)).spans == []
+    few = [seg(0.0, 5.0, "uh huh you", 0.1)]  # fewer than LOW_CONFIDENCE_MIN_WORDS
+    report = asr_repair.find_low_confidence(few)
+    assert report.spans == [] and report.scored_words == 3
+
+
+def test_a_window_mixing_good_and_bad_words_uses_the_mean():
+    # Real speech with a few garbled names still averages well above the threshold.
+    segs = speech(0.0, 1, 0.97)
+    segs[0]["words"][0]["p"] = 0.05
+    segs[1]["words"][0]["p"] = 0.1
+    assert asr_repair.find_low_confidence(segs).spans == []
+
+
+def test_words_without_a_probability_are_ignored():
+    segs = speech(0.0, 1, 0.3)
+    for s in segs:
+        for w in s["words"]:
+            del w["p"]
+    report = asr_repair.find_low_confidence(segs)
+    assert (report.scored_words, report.spans) == (0, [])
+    assert report.as_dict() == {
+        "v": asr_repair.LOW_CONFIDENCE_VERSION,
+        "scored_words": 0,
+        "flagged_words": 0,
+        "flagged_seconds": 0,
+    }
+
+
+def test_words_are_bucketed_by_midpoint_not_by_segment():
+    # One long segment straddling a window edge: its words land on both sides.
+    words = [{"w": "x", "s": 50.0 + i, "e": 50.5 + i, "p": 0.2} for i in range(20)]
+    segs = [{"start": 50.0, "end": 70.0, "text": "x " * 20, "words": words}]
+    report = asr_repair.find_low_confidence(segs)
+    # 10 words in [0, 60) and 10 in [60, 120): both windows flagged, merged into one span.
+    assert [(s.start, s.end, s.words) for s in report.spans] == [(0, 120, 20)]
+
+
+def test_the_report_caps_listed_spans_but_counts_them_all(monkeypatch):
+    monkeypatch.setattr(asr_repair, "LOW_CONFIDENCE_MAX_SPANS", 2)
+    segs = []
+    for k in range(4):
+        segs += speech(k * 120.0, 1, 0.3) + speech(k * 120.0 + 60.0, 1, 0.97)
+    data = asr_repair.find_low_confidence(segs).as_dict()
+    assert len(data["spans"]) == 2 and data["spans_omitted"] == 2
+    assert data["flagged_seconds"] == 240
+    assert data["spans"][0] == {"start": 0, "end": 60, "words": 48, "mean_p": 0.3}

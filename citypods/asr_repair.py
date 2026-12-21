@@ -52,6 +52,22 @@ FRAGMENT_MAX_WORDS = 5
 FRAGMENT_MAX_MEAN_P = 0.6
 FRAGMENT_GAP_S = 60.0
 
+# Unintelligible audio (GH#3215, review/67 §5.10): hum with ducked or garbled speech still gets
+# decoded, and Whisper invents sentences for it. Mean word probability separates it: 0.52 over the
+# State of the City 2024 recording against 0.96 on real speech and at least 0.87 in the worst of
+# 109 real 30 s gold windows. Stretches are only *flagged* (reported and kept in the audit ledger),
+# never hidden: heavily accented or poor-quality real speech may also score low, and that has to be
+# checked before anything acts on the flag. Bump the version when the detection changes, so
+# already-scored transcripts are scored again (reading the sidecar only, no re-decode).
+LOW_CONFIDENCE_VERSION = "1"
+LOW_CONFIDENCE_WINDOW_S = 60.0
+LOW_CONFIDENCE_MAX_MEAN_P = 0.7
+# A window with only a word or two says little either way (a lone "you" over silence is the
+# fragment rule's business, not this one's).
+LOW_CONFIDENCE_MIN_WORDS = 8
+# Reported spans per transcript; the totals still count every flagged window.
+LOW_CONFIDENCE_MAX_SPANS = 20
+
 _NON_WORD = re.compile(r"\W+")
 _FIX_SUFFIX = re.compile(r"-fix[0-9a-f]{12}(?=\.)")
 
@@ -192,6 +208,110 @@ def find_fragments(segments: Sequence[dict], skip: set[int] = frozenset()) -> li
         if max(before, after) >= FRAGMENT_GAP_S:
             found.append(i)
     return found
+
+
+@dataclass(frozen=True)
+class LowConfidenceSpan:
+    """Consecutive flagged windows: audio time ``start``..``end``, the words whose midpoint falls
+    inside, and their mean probability."""
+
+    start: float
+    end: float
+    words: int
+    mean_p: float
+
+    def as_dict(self) -> dict:
+        return {
+            "start": round(self.start),
+            "end": round(self.end),
+            "words": self.words,
+            "mean_p": round(self.mean_p, 3),
+        }
+
+
+@dataclass
+class LowConfidenceReport:
+    """What :func:`find_low_confidence` found. ``scored_words`` is 0 when the sidecar carries no
+    word probabilities (schema v1, or a provider transcript), and then nothing can be flagged."""
+
+    spans: list[LowConfidenceSpan] = field(default_factory=list)
+    scored_words: int = 0
+    flagged_words: int = 0
+    flagged_seconds: float = 0.0
+
+    def as_dict(self) -> dict:
+        data = {
+            "v": LOW_CONFIDENCE_VERSION,
+            "scored_words": self.scored_words,
+            "flagged_words": self.flagged_words,
+            "flagged_seconds": round(self.flagged_seconds),
+        }
+        if self.spans:
+            data["spans"] = [s.as_dict() for s in self.spans[:LOW_CONFIDENCE_MAX_SPANS]]
+            if len(self.spans) > LOW_CONFIDENCE_MAX_SPANS:
+                data["spans_omitted"] = len(self.spans) - LOW_CONFIDENCE_MAX_SPANS
+        return data
+
+
+def find_low_confidence(
+    segments: Sequence[dict],
+    *,
+    window_s: float = LOW_CONFIDENCE_WINDOW_S,
+    max_mean_p: float = LOW_CONFIDENCE_MAX_MEAN_P,
+    min_words: int = LOW_CONFIDENCE_MIN_WORDS,
+) -> LowConfidenceReport:
+    """Stretches of about *window_s* whose words have a mean probability below *max_mean_p*.
+
+    Words are bucketed into fixed windows of audio time by their midpoint (``[0, 60)``,
+    ``[60, 120)``, ...), so the result does not depend on how the decoder cut segments. A window
+    is flagged when it holds at least *min_words* scored words and their mean is below the
+    threshold; flagged windows that touch are merged into one span. Words without a probability
+    are ignored. Report only: nothing here changes the transcript."""
+    if window_s <= 0:
+        raise ValueError(f"window_s must be positive, got {window_s}")
+    buckets: dict[int, list[float]] = {}
+    for seg in segments:
+        for w in seg.get("words") or []:
+            p = w.get("p")
+            if not isinstance(p, int | float) or isinstance(p, bool):
+                continue
+            mid = (float(w["s"]) + float(w["e"])) / 2
+            if mid < 0:
+                continue
+            buckets.setdefault(int(mid // window_s), []).append(float(p))
+    report = LowConfidenceReport(scored_words=sum(len(v) for v in buckets.values()))
+    run: list[int] = []
+
+    def close() -> None:
+        if not run:
+            return
+        probs = [p for i in run for p in buckets[i]]
+        report.spans.append(
+            LowConfidenceSpan(
+                start=run[0] * window_s,
+                end=(run[-1] + 1) * window_s,
+                words=len(probs),
+                mean_p=sum(probs) / len(probs),
+            )
+        )
+        report.flagged_words += len(probs)
+        report.flagged_seconds += len(run) * window_s
+        run.clear()
+
+    for index in sorted(buckets):
+        probs = buckets[index]
+        # Rounded to the sidecar's own precision (4 places), so a window sitting exactly on the
+        # threshold is not flagged by float summation error.
+        low = len(probs) >= min_words and round(sum(probs) / len(probs), 4) < max_mean_p
+        if low and run and index == run[-1] + 1:
+            run.append(index)
+        elif low:
+            close()
+            run.append(index)
+        else:
+            close()
+    close()
+    return report
 
 
 def plan_repair(segments: Sequence[dict]) -> RepairPlan:
