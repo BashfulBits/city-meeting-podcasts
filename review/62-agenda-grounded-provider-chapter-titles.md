@@ -1,6 +1,8 @@
 # 62 — Agenda-grounded titles for provider chapters
 
-Status: **L1 — design + offline eval (this PR); no production change.** Tracks
+Status: **Implemented** — tracked in GH#2859; chaptered-MP3 serving enabled 2026-12-17,
+FLAME 64 kbps rollover shipped 2026-12-21 (§15, GH#3348; PRs #3350, #3360, #3361, #3363).
+Design frozen 2026-11-29 (§12); later dated sections amend it. Tracks
 [GH#2859](https://github.com/BashfulBits/city-meeting-podcasts/issues/2859). Builds on the
 reference-only overlay of [GH#1855](https://github.com/BashfulBits/city-meeting-podcasts/issues/1855)
 (review/11 row "Reference-only provider chapter titles") and reuses the whole-agenda extraction of
@@ -2352,3 +2354,47 @@ read, not a blind human ranking. Examples: "FY 2019-2020 salary schedules" (was 
 still false). It only reaches chapters whose episode has a transcript: 2,460 of the 6,923 without
 a useful agenda window on 2026-12-05.
 
+## 15. FLAME 64 kbps rollover (2026-12-21)
+
+Status: **Implemented** — tracked in GH#3348. Build PR #3350 (Clang FLAME build and vector-path
+check), runtime switch PR #3360, bundle pin PR #3361, production enable PR #3363. This amends
+§13.9's codec choice.
+
+**Decision.** Chaptered MP3s now use **64 kbps mono CBR FLAME** (`-flame 1 -b:a 64k -ac 1`) on the
+pinned Clang-built bundle: `constraints/ffmpeg.env` sets `FFMPEG_BUNDLE_VERSION=7.1.6-flame2` with
+SHA-256 `02ea96a166ed00fc2a79cf98d184938e3dd039c62441cfe4b07573606f769ecb` and FLAME commit
+`7f495df1fab3872e51bdd28ddcdc6dec3a5777c1`. Production config sets
+`embedded_chapters_flame_enabled: true` and `embedded_chapters_mp3_kbps: 64`; `audio_max_kbps: 96`
+and the hosted M4A recipe (and `audio_spec_hash`) do not change. The default LAME/96 key payload is
+unchanged; a non-default encoder or bitrate folds into `chapter_set_hash`, and `embedded_audio`
+records `encoder` and `kbps`.
+
+**Why.** The GCC-built x86_64 FLAME bundle silently used the scalar quantizer and diverged from
+arm64; building with Clang activates the vector path (`FQ_NEON=1`, checked at build time). 64 kbps
+also cuts MP3 storage by a third vs 96 kbps while keeping mono CBR.
+
+**Validation.** Four real episodes, 138 20-second quality windows, 1,324-word ASR sample;
+`7.1.6-flame2` Clang x86_64 FLAME vs stock `7.1.6` LAME, both 64 kbps mono CBR:
+
+| Metric | LAME 64k | FLAME 64k |
+|---|---|---|
+| SNR (dB) | 19.10 | 21.63 |
+| PESQ-WB | 4.4912 | 4.4908 |
+| STOI | 0.99609 | 0.99645 |
+| log-mel MSE | 0.1866 | 0.1662 |
+| WER vs source | 2.64% | 3.93% |
+
+Switch checks passed on all four (distinct keys, old LAME files untouched, correct dirty flags,
+zero errors, empty sync audits, identical CBR output sizes). The earlier 96 kbps Clang x86_64
+check matched arm64 FLAME quality (SNR 24.963 vs 24.965 dB, PESQ 4.610997 vs 4.611055, STOI
+0.999397 vs 0.999396, log-mel MSE 0.055884 vs 0.055850) and beat x86_64 LAME on WER (2.04% vs
+2.19%). The 64 kbps WER figure is from the same small mixed sample.
+
+**Rollout and rollback.** Every existing 96 kbps LAME MP3 becomes stale under the new key. The
+audio lane processes newest first, capped by `embedded_chapters_per_run` (25 uploads per audio
+shard, 100 per 4-hourly run with four shards). Old MP3s keep serving until the replacement is
+uploaded, then weekly `audio-gc` deletes them after the 21-day orphan quarantine (about 3-4 weekly
+runs). `/admin/status` shows the served encoder/bitrate mix (`mp3_by_format`). Rollback:
+`embedded_chapters_flame_enabled: false` starts a paced re-encode back to LAME at 64 kbps;
+turning off `reference_chapter_overlays_enabled` returns feeds to M4A immediately with no
+re-encode, and turning off `embedded_chapter_overlays_enabled` stops new MP3 work.
