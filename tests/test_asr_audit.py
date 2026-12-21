@@ -872,3 +872,11 @@ def test_a_failing_rescore_goes_behind_transcripts_not_yet_audited(tmp_path, cit
     # The older, never-audited transcript runs first, although "new" is newer.
     assert (summary.clean, summary.rescored) == (1, 0)
     assert asr_audit.load_ledger(state_dir)["entries"][f"{sk}/old"]["outcome"] == "clean"
+
+
+def test_a_sidecar_not_in_served_time_is_left_unscored(tmp_path, city):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, hum_segments(), basis="source:s0")
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.needs_review, summary.low_confidence) == (1, 0)
+    lc = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]["lc"]
+    assert lc["scored_words"] == 0 and "not served" in lc["reason"] and "spans" not in lc

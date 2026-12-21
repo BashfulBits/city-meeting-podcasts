@@ -341,7 +341,7 @@ def audit_episode(
     doc, segs, failure = _read_sidecar(storage, rec["transcript"])
     if failure is not None:
         return failure
-    low_confidence = asr_repair.find_low_confidence(segs).as_dict()
+    low_confidence = _score(doc, rec["transcript"], segs)
     outcome = _audit_segments(
         storage,
         state_dir,
@@ -361,13 +361,19 @@ def audit_episode(
 def rescore_episode(storage, rec: dict) -> dict:
     """Only the low-confidence score, for a transcript already audited for repair at the current
     version: reads the sidecar, decodes nothing, changes nothing."""
-    _, segs, failure = _read_sidecar(storage, rec["transcript"])
+    doc, segs, failure = _read_sidecar(storage, rec["transcript"])
     if failure is not None:
         return failure
-    return {
-        "outcome": "rescored",
-        "low_confidence": asr_repair.find_low_confidence(segs).as_dict(),
-    }
+    return {"outcome": "rescored", "low_confidence": _score(doc, rec["transcript"], segs)}
+
+
+def _score(doc: dict, tr: dict, segs: list) -> dict:
+    """The low-confidence score, or unscored for a sidecar not in served time: its spans would be
+    times in a source asset that no reader of the report could place."""
+    basis = doc.get("basis")
+    if basis != "served" or tr.get("basis", "served") != "served":
+        return _unscored(f"sidecar basis {basis!r} is not served")
+    return asr_repair.find_low_confidence(segs).as_dict()
 
 
 def _read_sidecar(storage, tr: dict) -> tuple[dict | None, list | None, dict | None]:

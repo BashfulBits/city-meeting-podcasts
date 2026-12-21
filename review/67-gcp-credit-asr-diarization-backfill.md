@@ -1023,7 +1023,8 @@ word midpoint and flags a window holding at least 8 scored words whose mean prob
 to the sidecar's 4 places) is below 0.7; touching flagged windows merge into one span. The score
 uses the `p` already stored in the word sidecar, so there is no re-transcription and no ASR version
 bump. A repaired transcript is scored on its repaired text. Words without `p` (schema v1 sidecars)
-are ignored, and a sidecar with none reports `scored_words: 0`.
+are ignored, and a sidecar with none reports `scored_words: 0`. A sidecar not in served time is
+left unscored with that reason, since its spans would be times in a source asset.
 
 **Flag only.** Nothing is hidden or changed. Heavily accented or poor-quality real speech may also
 score low, so the flag is reported first: per transcript in the audit report (`low_confidence`:
