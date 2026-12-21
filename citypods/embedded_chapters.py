@@ -347,6 +347,23 @@ def _normalize_kbps(kbps: int) -> int:
     return value
 
 
+def _stored_mp3_format(embedded: Mapping[str, Any]) -> tuple[str, int]:
+    """Encoder and bitrate of a stored MP3. Legacy records predate both fields; production
+    chaptered MP3s before them were always stock LAME at 96 kbps (``audio_max_kbps``).
+    Explicit stored values are kept as-is so an invalid one is reported, never defaulted."""
+    raw_encoder = embedded.get("encoder")
+    encoder = DEFAULT_MP3_ENCODER if raw_encoder is None else str(raw_encoder)
+    raw_kbps = embedded.get("kbps")
+    if raw_kbps is None:
+        kbps = DEFAULT_MP3_KBPS
+    else:
+        try:
+            kbps = int(raw_kbps)
+        except (TypeError, ValueError):
+            kbps = -1
+    return encoder, kbps
+
+
 def chapter_set_hash(
     plan: Sequence[PlanEntry],
     encoder: str = DEFAULT_MP3_ENCODER,
@@ -644,11 +661,7 @@ def materialize_embedded_audio(
             continue
         embedded = dict(getattr(ep, "embedded_audio", None) or {})
         slides = list(art_for(ep)) if art_for is not None else []
-        stored_encoder = str(embedded.get("encoder") or DEFAULT_MP3_ENCODER)
-        try:
-            stored_kbps = int(embedded.get("kbps") or DEFAULT_MP3_KBPS)
-        except (TypeError, ValueError):
-            stored_kbps = -1
+        stored_encoder, stored_kbps = _stored_mp3_format(embedded)
         same_audio = (
             embedded.get("source_key") == ep.audio_key
             and bool(embedded.get("key"))
@@ -936,11 +949,7 @@ def audit_episode_sync(
         return ["stored embedded plan is missing or invalid"]
 
     issues = _audit_plan_structure(plan)
-    stored_encoder = str(embedded.get("encoder") or DEFAULT_MP3_ENCODER)
-    try:
-        stored_kbps = int(embedded.get("kbps") or DEFAULT_MP3_KBPS)
-    except (TypeError, ValueError):
-        stored_kbps = -1
+    stored_encoder, stored_kbps = _stored_mp3_format(embedded)
     try:
         expected_set = chapter_set_hash(plan, stored_encoder, stored_kbps)
     except ValueError:

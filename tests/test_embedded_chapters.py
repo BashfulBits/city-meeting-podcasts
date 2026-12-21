@@ -531,6 +531,13 @@ def test_audit_rejects_an_unknown_stored_encoder(tmp_path):
     assert any("encoder/bitrate" in issue for issue in issues)
 
 
+def test_audit_rejects_an_explicit_zero_bitrate(tmp_path):
+    ep = _served(tmp_path)
+    ep.embedded_audio["kbps"] = 0
+    issues = ec.audit_episode_sync(ep)
+    assert any("encoder/bitrate" in issue for issue in issues)
+
+
 def _fallback_episode(uid: str) -> Episode:
     ep = _episode(uid)
     return _finish(ep, [SHORT[0], SHORT[1], None], provider_fallbacks=[_ids(ep)[2]])
