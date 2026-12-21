@@ -103,8 +103,10 @@ def save_labels(state_dir: Path, data: dict) -> None:
     _write(Path(state_dir) / LABELS_NAME, data)
 
 
-def window_id(sk: str, uid: str, key: str, start: float) -> str:
-    return _id(sk, uid, key, round(start))
+def window_id(sk: str, uid: str, key: str, start: float, end: float) -> str:
+    """One window of one transcript. The window's length is part of it, so a label taken with
+    60 s windows is never mistaken for one of a different window size."""
+    return _id(sk, uid, key, round(start), round(end))
 
 
 # ── Selection ─────────────────────────────────────────────────────────────────
@@ -242,7 +244,10 @@ def select_segments(
         key = rec["transcript"]["key"]
         out.append(
             Segment(
-                id=_id(sk, uid, key, run[0].start, kind),
+                # The shown windows and scores are part of the id: a later batch that groups
+                # the same minutes differently (another threshold) is a different segment, and
+                # never overwrites what an older issue showed.
+                id=_id(sk, uid, key, kind, *((w.start, w.end, w.mean_p) for w in run)),
                 kind=kind,
                 sk=sk,
                 uid=uid,
@@ -256,7 +261,7 @@ def select_segments(
             )
         )
         per_transcript[k] = per_transcript.get(k, 0) + 1
-        used.update(window_id(sk, uid, key, w.start) for w in run)
+        used.update(window_id(sk, uid, key, w.start, w.end) for w in run)
 
     def fill(kind: str, pool: list[str], target: int) -> None:
         for k in pool:
@@ -270,7 +275,7 @@ def select_segments(
             key = rec["transcript"]["key"]
 
             def wid(w, sk=sk, uid=uid, key=key):
-                return window_id(sk, uid, key, w.start)
+                return window_id(sk, uid, key, w.start, w.end)
 
             taken = labelled | used
 
@@ -452,7 +457,7 @@ def record_decisions(
                 hide = inside * 2 >= w["end"] - w["start"]
             else:
                 hide = d.hide
-            wid = window_id(seg["sk"], seg["uid"], seg["key"], w["start"])
+            wid = window_id(seg["sk"], seg["uid"], seg["key"], w["start"], w["end"])
             old = labels["labels"].get(wid)
             new = {
                 "sk": seg["sk"],
@@ -531,11 +536,28 @@ def _best(points: list[tuple[float, bool]], current: float) -> float:
     return min(THRESHOLD_GRID, key=lambda t: (_errors(points, t), abs(t - current), t))
 
 
-def suggest_threshold(labels: Mapping, current: float, *, seed: int = 3215) -> Suggestion:
+def suggest_threshold(
+    labels: Mapping,
+    current: float,
+    *,
+    seed: int = 3215,
+    policy: asr_repair.LowConfidencePolicy | None = None,
+) -> Suggestion:
+    """With *policy*, only labels comparable with it are used: windows of its length holding at
+    least its minimum word count (a threshold change alone keeps every label usable)."""
+
+    def usable(v) -> bool:
+        if not isinstance(v, dict) or not isinstance(v.get("mean_p"), int | float):
+            return False
+        if policy is None:
+            return True
+        length = float(v.get("end", 0)) - float(v.get("start", 0))
+        return abs(length - policy.window_s) < 1e-6 and int(v.get("words", 0)) >= policy.min_words
+
     points = [
         (float(v["mean_p"]), bool(v["hide"]))
         for v in (labels.get("labels") or {}).values()
-        if isinstance(v, dict) and isinstance(v.get("mean_p"), int | float)
+        if usable(v)
     ]
     n_hide = sum(1 for _, h in points if h)
     s = Suggestion("insufficient", current, len(points), n_hide, len(points) - n_hide)

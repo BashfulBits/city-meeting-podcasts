@@ -253,7 +253,9 @@ class LowConfidencePolicy:
         committed threshold change re-scores every transcript."""
         if self == LowConfidencePolicy():
             return LOW_CONFIDENCE_VERSION
-        return f"{LOW_CONFIDENCE_VERSION}:{self.window_s:g}:{self.max_mean_p:g}:{self.min_words}"
+        # repr() is exact for floats: two thresholds that classify a window differently never
+        # share a version.
+        return f"{LOW_CONFIDENCE_VERSION}:{self.window_s!r}:{self.max_mean_p!r}:{self.min_words}"
 
 
 DEFAULT_LOW_CONFIDENCE_POLICY = LowConfidencePolicy()
@@ -269,7 +271,9 @@ def load_low_confidence_policy(path: str | os.PathLike = LOW_CONFIDENCE_POLICY_P
         text = open(path, encoding="utf-8").read()  # noqa: PTH123, SIM115
     except FileNotFoundError:
         return DEFAULT_LOW_CONFIDENCE_POLICY
-    data = yaml.safe_load(text) or {}
+    data = yaml.safe_load(text)
+    if data is None:  # an empty file: every setting at its default
+        data = {}
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a mapping")
     unknown = set(data) - {"window_s", "min_words", "max_mean_p"}

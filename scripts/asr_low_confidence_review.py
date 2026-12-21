@@ -125,7 +125,7 @@ def propose(
     the PR edits the config file in the checkout, so a caller that still needs the committed
     policy must load it before calling this."""
     policy = policy or asr_repair.load_low_confidence_policy(CONFIG_PATH)
-    s = lcr.suggest_threshold(lcr.load_labels(state_dir), policy.max_mean_p)
+    s = lcr.suggest_threshold(lcr.load_labels(state_dir), policy.max_mean_p, policy=policy)
     pr = open_threshold_pr(s, issue_url) if s.action == "change" and open_pr else ""
     return s, pr
 

@@ -129,7 +129,9 @@ def test_labelled_windows_and_replaced_transcripts_are_skipped():
     cat.add("a", (0.3, 0.96))
     cat.add("b", (0.3, 0.96))
     key_a = cat.records["src"]["a"]["transcript"]["key"]
-    labels = {"labels": {lcr.window_id("src", "a", key_a, 0.0): {"hide": True, "mean_p": 0.3}}}
+    labels = {
+        "labels": {lcr.window_id("src", "a", key_a, 0.0, 60.0): {"hide": True, "mean_p": 0.3}}
+    }
     cat.records["src"]["b"]["transcript"]["key"] = "transcripts/b-asr-new.vtt"  # replaced
     assert cat.select(labels=labels) == []
 
@@ -250,7 +252,12 @@ def test_old_batches_are_forgotten_after_a_few_weeks():
 
 
 def labels_from(points: list[tuple[float, bool]]) -> dict:
-    return {"labels": {str(i): {"mean_p": p, "hide": h} for i, (p, h) in enumerate(points)}}
+    return {
+        "labels": {
+            str(i): {"mean_p": p, "hide": h, "start": 60.0 * i, "end": 60.0 * i + 60, "words": 8}
+            for i, (p, h) in enumerate(points)
+        }
+    }
 
 
 def test_no_suggestion_without_enough_labels_of_both_kinds():
@@ -291,17 +298,38 @@ def test_noisy_labels_do_not_move_the_threshold():
 
 
 def test_set_threshold_edits_only_the_threshold_line():
+    # Whatever value the committed file holds (a merged threshold PR changes it).
     text = Path("config/asr_low_confidence.yml").read_text()
-    new = lcr.set_threshold(text, 0.6)
-    assert "max_mean_p: 0.60" in new
-    assert new.replace("max_mean_p: 0.60", "max_mean_p: 0.70") == text
-    assert asr_repair.LowConfidencePolicy(max_mean_p=0.6).version != POLICY.version
+    new = lcr.set_threshold(text, 0.61)
+    assert "max_mean_p: 0.61" in new
+    other = [ln for ln in text.splitlines() if not ln.startswith("max_mean_p:")]
+    assert [ln for ln in new.splitlines() if not ln.startswith("max_mean_p:")] == other
     with pytest.raises(ValueError):
         lcr.set_threshold("window_s: 60\n", 0.6)
 
 
-def test_the_committed_policy_matches_the_defaults():
-    assert asr_repair.load_low_confidence_policy() == POLICY
+def test_policy_versions_are_exact_and_the_default_keeps_its_old_version():
+    assert POLICY.version == asr_repair.LOW_CONFIDENCE_VERSION
+    near = asr_repair.LowConfidencePolicy(max_mean_p=0.6999999)
+    other = asr_repair.LowConfidencePolicy(max_mean_p=0.7000001)
+    assert len({near.version, other.version, POLICY.version}) == 3
+
+
+def test_the_committed_policy_file_is_valid():
+    # Only the threshold is calibrated; a merged threshold PR must keep this test green.
+    policy = asr_repair.load_low_confidence_policy()
+    assert (policy.window_s, policy.min_words) == (POLICY.window_s, POLICY.min_words)
+    assert 0.3 <= policy.max_mean_p <= 0.95  # inside the calibration grid
+
+
+@pytest.mark.parametrize("content", ["[]\n", "false\n", "0\n"])
+def test_a_policy_file_that_is_not_a_mapping_is_rejected(tmp_path, content):
+    bad = tmp_path / "p.yml"
+    bad.write_text(content)
+    with pytest.raises(ValueError, match="mapping"):
+        asr_repair.load_low_confidence_policy(bad)
+    bad.write_text("")
+    assert asr_repair.load_low_confidence_policy(bad) == POLICY
 
 
 def test_a_malformed_policy_file_fails_loudly(tmp_path):
@@ -478,7 +506,7 @@ def test_the_weekly_batch_uses_the_committed_threshold_even_after_opening_a_pr(m
     monkeypatch.setattr(
         script.lcr,
         "suggest_threshold",
-        lambda labels, current: lcr.Suggestion(
+        lambda labels, current, **k: lcr.Suggestion(
             "change", current, best=0.5, best_errors=0, interval=(0.45, 0.55)
         ),
     )
@@ -496,3 +524,50 @@ def test_the_weekly_batch_uses_the_committed_threshold_even_after_opening_a_pr(m
         out = Path(tmp)
         assert script.main(["weekly", "--out-dir", str(out), "--open-pr"]) == 0
     assert seen == [POLICY]
+
+
+def test_labels_of_another_window_size_are_neither_reused_nor_fitted():
+    assert lcr.window_id("s", "u", "k", 0.0, 60.0) != lcr.window_id("s", "u", "k", 0.0, 120.0)
+    points = {
+        str(i): {"mean_p": 0.5, "hide": True, "start": 0, "end": 120, "words": 20}
+        for i in range(50)
+    }
+    s = lcr.suggest_threshold({"labels": points}, 0.7, policy=POLICY)
+    assert s.labels == 0 and s.action == "insufficient"
+    sparse = {
+        str(i): {"mean_p": 0.5, "hide": True, "start": 0, "end": 60, "words": 3} for i in range(50)
+    }
+    assert lcr.suggest_threshold({"labels": sparse}, 0.7, policy=POLICY).labels == 0
+
+
+def test_a_segment_regrouped_by_a_new_threshold_is_a_new_segment():
+    cat = Catalog()
+    cat.add("a", (0.96, 0.6, 0.75, 0.96))
+    first = cat.select(limit=1, flagged_share=1)[0]
+    assert len(first.windows) == 1
+    wider = asr_repair.LowConfidencePolicy(max_mean_p=0.8)
+    second = lcr.select_segments(
+        cat.ledger,
+        lambda sk: cat.records.get(sk, {}),
+        cat.read,
+        wider,
+        week="2026-W52",
+        limit=1,
+        flagged_share=1,
+    )[0]
+    assert len(second.windows) == 2 and second.id != first.id
+    review = {"schema": 1, "segments": {}}
+    lcr.add_batch(review, [first], "2026-W51")
+    lcr.add_batch(review, [second], "2026-W52")
+    assert len(review["segments"][first.id]["windows"]) == 1
+
+
+def test_the_weekly_run_and_apply_share_one_concurrency_group():
+    import yaml
+
+    weekly = yaml.safe_load(Path(".github/workflows/asr-low-confidence-review.yml").read_text())
+    commands = yaml.safe_load(Path(".github/workflows/commands.yml").read_text())
+    job = commands["jobs"]["asr-low-confidence-apply"]
+    assert weekly["concurrency"]["group"] == job["concurrency"]["group"]
+    assert weekly["concurrency"]["cancel-in-progress"] is False
+    assert job["concurrency"]["cancel-in-progress"] is False
