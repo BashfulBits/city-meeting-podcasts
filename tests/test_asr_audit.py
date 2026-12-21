@@ -823,3 +823,34 @@ def test_a_repair_is_scored_on_its_repaired_text(tmp_path, city):
     entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
     assert entry["lc"]["scored_words"] > 0 and "spans" not in entry["lc"]
     assert audit(storage, state_dir, city, write=True).skipped_audited == 1
+
+
+def test_a_failed_rescore_keeps_the_repair_entry_and_retries_only_the_score(
+    tmp_path, city, monkeypatch
+):
+    storage, sk, state_dir, asr_key, words_key = seed(tmp_path, city, clean_segments())
+    original = {
+        "key": asr_key,
+        "v": asr_repair.REPAIR_VERSION,
+        "outcome": "unrepaired",
+        "detail": {"reason": "still-looping"},
+    }
+    asr_audit.save_ledger(
+        state_dir, {"schema": asr_audit.LEDGER_SCHEMA, "entries": {f"{sk}/u1": dict(original)}}
+    )
+    real_read = asr_audit._read_bytes
+    monkeypatch.setattr(asr_audit, "_read_bytes", lambda storage, key: None)
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.errors, summary.recorded) == (1, 0)
+    assert asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"] == original
+
+    monkeypatch.setattr(asr_audit, "_read_bytes", real_read)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("the retry must be a rescore, not a full audit")
+
+    monkeypatch.setattr(asr_repair, "plan_repair", forbidden)
+    retry = audit(storage, state_dir, city, write=True)
+    assert (retry.rescored, retry.errors) == (1, 0)
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert entry["outcome"] == "unrepaired" and entry["lc"]["scored_words"] > 0

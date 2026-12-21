@@ -583,7 +583,9 @@ def run_audit(
             save_ledger(state_dir, ledger)
             if progress and summary.scanned % progress_every == 0:
                 progress()
-        elif write and name not in ("would-repair", "superseded"):
+        elif write and not rescore_only and name not in ("would-repair", "superseded"):
+            # (A failed rescore, a missing sidecar, writes nothing: the repair entry stands and
+            # the score is retried next run.)
             entry = {
                 "key": outcome.get("new_key", key),
                 "v": asr_repair.REPAIR_VERSION,
