@@ -562,6 +562,16 @@ def test_an_admission_refusal_does_not_hold_the_refresh_back(tmp_path):
     assert _selection(result) == ["long", "short", "old"]
 
 
+def test_an_ineligible_oversized_item_does_not_hold_the_later_phases_back(tmp_path):
+    """Only an eligible item waiting for a bigger run holds later phases back; a backed-off
+    oversized item skips past like the pull workers do."""
+    settings = kd.replace(kd.KaggleSettings.from_site_config(SITE), max_items=10)
+    worker = _phased_worker(MemCAS(), extra=[_item("huge-bad", 400.0)])
+    worker.admit = lambda item: (item.episode_uid != "huge-bad", "timeout-backoff")
+    result = _run_dispatch(worker, _cli()[0], tmp_path, settings=settings, dry_run=True)
+    assert _selection(result) == ["long", "unknown", "short", "old"]
+
+
 def test_a_refresh_claim_reopens_the_old_terminal_lease_and_pushes_it(tmp_path):
     store = MemCAS()
     # The earlier transcription of "old" finished at an older recipe: a `done` lease from then.

@@ -268,9 +268,6 @@ def dispatch(
             estimate = worker._estimate_runtime_seconds(
                 work_item, planned_claim_count=1, metadata=metadata
             )
-            if planned_wall + estimate > wall_budget:
-                phase_state["drained"] = False  # still waiting for a run big enough for it
-                continue  # a shorter item further down may still fit
             admitted, reason = worker._admit_claim(
                 work_item, metadata=metadata, estimated_runtime_seconds=estimate
             )
@@ -292,6 +289,9 @@ def dispatch(
                     f"[kaggle-dispatch] skipped {work_item.source_key}/{uid!r}: uid not ingestable"
                 )
                 continue
+            if planned_wall + estimate > wall_budget:
+                phase_state["drained"] = False  # still waiting for a run big enough for it
+                continue  # a shorter item further down may still fit
             recipe = _asr_recipe_hash(city, ep, None)
             entry = kg.KaggleRunItem(
                 source_key=work_item.source_key,
