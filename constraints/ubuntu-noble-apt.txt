@@ -8,6 +8,7 @@
 #
 # ---- FFmpeg build toolchain and codec/TLS development headers (scripts/build_ffmpeg_static.sh)
 build-essential=12.10ubuntu1
+clang=1:18.0-59~exp2
 yasm=1.3.0-4
 nasm=2.16.01-1build1
 pkg-config=1.8.1-2build1
@@ -18,7 +19,6 @@ libgnutls28-dev=3.8.3-1.1ubuntu3.6
 libopus-dev=1.4-1build1
 libvpx-dev=1.14.0-1ubuntu2.3
 libdav1d-dev=1.4.1-1build1
-libmp3lame-dev=3.100-6build1
 patchelf=0.18.0-1.1build1
 # ---- Audio runner image + OCR host tools
 python3.12=3.12.3-1ubuntu0.19

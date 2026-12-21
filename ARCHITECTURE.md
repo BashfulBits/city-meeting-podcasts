@@ -149,8 +149,13 @@ Hugging Face/B2 fallback cascade. The bundle includes its third-party runtime li
 notices, so installing it needs no apt FFmpeg packages. Its single pin lives in
 `constraints/ffmpeg.env` (`scripts/ci/ffmpeg_pin.sh`); Renovate tracks the FFmpeg version and the
 Ubuntu noble apt pins in `constraints/ubuntu-noble-apt.txt`, and `build-ffmpeg.yml` builds and
-vendors the archive in GitHub (review/22). OCR packages (`poppler-utils`, `tesseract-ocr`) remain
-host subprocesses, so CI, remedy, and Audio fallback workflows install them through the hardened
+vendors the archive in GitHub (review/22). `scripts/build_ffmpeg_static.sh` builds `libmp3lame`
+from the pinned FLAME commit in that file with Clang, applies
+`scripts/patches/ffmpeg-libmp3lame-flame.patch` (flush-buffer sizing and the opt-in `-flame`
+option), and fails if FLAME's vector quantizer path (`FQ_NEON=1`) is not selected; the production
+bundle pin stays on stock LAME until FLAME is enabled. OCR packages (`poppler-utils`,
+`tesseract-ocr`) remain host subprocesses, so CI, remedy, and Audio fallback workflows install them
+through the hardened
 `scripts/ci/install_ffmpeg_libs.sh`: it resolves pinned versions from the manifest, skips work when
 already present, disables unrelated broken apt sources (`packages.microsoft.com` returned HTTP 403
 on 2026-12-16), falls back from an unresolvable Azure mirror, pins archive hosts through a public

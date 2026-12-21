@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: citypods <noreply@example.invalid>
+Date: Mon, 21 Dec 2026 00:00:00 +0000
+Subject: [PATCH] libmp3lame: support FLAME flush size and opt-in switch
+
+FLAME's flush writes the frames its lookahead still holds, which needs
+LAME_FLAME_FLUSH_BUFFER_SIZE bytes. FFmpeg only gives it 2 * BUFFER_SIZE
+(about 21.6 KB), so CBR encodes fail at 128 kbit/s and up at 44.1 kHz.
+Size the buffer for FLAME's full flush when built against FLAME's header.
+
+Also expose an opt-in "flame" encoder option (default 0). Without it,
+FLAME's auto-enabled CBR defaults would change every MP3 encode; the
+MP3 step passes -flame 1 only when its pre-validation switch is on.
+
+--- a/libavcodec/libmp3lame.c
++++ b/libavcodec/libmp3lame.c
+@@ -40,7 +40,12 @@
+ #include "mpegaudio.h"
+ #include "mpegaudiodecheader.h"
+ 
++#ifdef LAME_FLAME_FLUSH_BUFFER_SIZE
++/* FLAME's flush also writes its lookahead frames; reserve room for all of them. */
++#define BUFFER_SIZE (LAME_FLAME_FLUSH_BUFFER_SIZE + 2 * MPA_FRAME_SIZE)
++#else
+ #define BUFFER_SIZE (7200 + 2 * MPA_FRAME_SIZE + MPA_FRAME_SIZE / 4+1000) // FIXME: Buffer size to small? Adding 1000 to make up for it.
++#endif
+ 
+ typedef struct LAMEContext {
+     AVClass *class;
+@@ -58,6 +63,7 @@ typedef struct LAMEContext {
+     AVFloatDSPContext *fdsp;
+     int copyright;
+     int original;
++    int flame;
+ } LAMEContext;
+ 
+ 
+@@ -146,6 +152,14 @@ static av_cold int mp3lame_encode_init(AVCodecContext *avctx)
+     /* original flag */
+     lame_set_original(s->gfp, s->original);
+ 
++#ifdef LAME_FLAME_FLUSH_BUFFER_SIZE
++    /* FLAME is opt-in here so stock LAME remains the default encode path. */
++    if (lame_set_flame_option(s->gfp, "enabled", s->flame ? 1.0 : 0.0) < 0) {
++        ret = AVERROR_EXTERNAL;
++        goto error;
++    }
++#endif
++
+     /* set specified parameters */
+     if (lame_init_params(s->gfp) < 0) {
+         ret = AVERROR_EXTERNAL;
+@@ -317,6 +331,9 @@ static const AVOption options[] = {
+     { "abr",          "use ABR",            OFFSET(abr),          AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, AE },
+     { "copyright",    "set copyright flag", OFFSET(copyright),    AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, AE},
+     { "original",     "set original flag",  OFFSET(original),     AV_OPT_TYPE_BOOL, { .i64 = 1 }, 0, 1, AE},
++#ifdef LAME_FLAME_FLUSH_BUFFER_SIZE
++    { "flame",        "enable FLAME CBR encoder", OFFSET(flame),  AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, AE},
++#endif
+     { NULL },
+ };
+ 
