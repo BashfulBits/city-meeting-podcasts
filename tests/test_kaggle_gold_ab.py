@@ -82,3 +82,16 @@ def test_speed_recordings_are_consecutive_clips_of_about_an_hour():
     assert recordings[0] == list(range(13)) and recordings[1] == list(range(13, 26))
     assert sum(clips[i] for i in recordings[0]) >= gold.SPEED_RECORDING_SECONDS
     assert gold.plan_recordings([100.0, 100.0]) == [[0, 1]], "short sets still make one recording"
+
+
+def test_an_explicit_job_list_is_used_as_given_with_distinct_names():
+    spec = driver.spec("abc", "beam")
+    jobs = gold.build_jobs(spec)
+    ids = [j["id"] for j in jobs]
+    assert len(ids) == len(set(ids)) == 10
+    assert "s_int8_b8_mnt448_beam1" in ids and "q_int8_b8_mnt448_beam3" in ids
+    assert "s_int8_b8_mnt448_flash" in ids and "s_int8_b8_mnt448_beam1_stage1" in ids
+    assert [j["id"] for j in jobs if j.get("repeat")] == ["s_int8_b8_mnt448_repeat"]
+    assert spec["stage_pip"] == {"1": [driver.CT2_NEXT]}
+    # the default grid is unchanged by the new axes
+    assert gold.config_name(driver.BASELINE) == "int8_b8_mnt448"

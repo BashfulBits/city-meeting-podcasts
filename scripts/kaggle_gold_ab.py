@@ -50,6 +50,29 @@ SPEED = {
 }
 
 
+# The beam / flash-attention / CTranslate2-version suite: the remaining decode candidates. Beam 5
+# is production. Stage 1 reruns the baseline and greedy after upgrading CTranslate2 in place.
+CT2_NEXT = "ctranslate2==4.9.4"
+
+
+def beam_suite() -> dict:
+    def job(phase, **kw):
+        return {
+            "phase": phase,
+            "compute_type": "int8",
+            "batch_size": 8,
+            "max_new_tokens": None,
+            **kw,
+        }
+
+    jobs = [job("speed", beam_size=b) for b in (5, 1, 2, 3)]
+    jobs += [job("speed", beam_size=5, flash_attention=True)]
+    jobs += [job("speed", beam_size=5, repeat=True)]
+    jobs += [job("quality", beam_size=b) for b in (1, 3)]
+    jobs += [job("speed", beam_size=b, stage=1) for b in (5, 1)]
+    return {"jobs": jobs, "stage_pip": {"1": [CT2_NEXT]}}
+
+
 def _kernel_module():
     spec = importlib.util.spec_from_file_location("gold_ab_kernel", SCRIPT)
     module = importlib.util.module_from_spec(spec)
@@ -103,28 +126,37 @@ def stage(out: Path, only: set[str] | None = None) -> Path:
     return out
 
 
-def spec(sha: str) -> dict:
+def spec(sha: str, suite: str = "grid") -> dict:
     sys.path.insert(0, str(REPO))
     from citypods.asr import HF_PREFERRED, HF_PREFERRED_REVISION
 
-    return {
+    base = {
         "sha": sha,
         "model": {"repo": HF_PREFERRED, "revision": HF_PREFERRED_REVISION},
         "quality": QUALITY,
         "speed": SPEED,
         "baseline": BASELINE,
     }
+    return {**base, **beam_suite()} if suite == "beam" else base
 
 
 def kaggle(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["kaggle", *args], capture_output=True, text=True, check=False)  # noqa: S603
 
 
-def push(dataset_dir: Path, sha: str, timeout_hours: float = 4.0) -> str:
+def push(
+    dataset_dir: Path,
+    sha: str,
+    timeout_hours: float = 4.0,
+    suite: str = "grid",
+    reuse_dataset: bool = False,
+) -> str:
     owner = os.environ["KAGGLE_KERNEL_ID"].split("/")[0]
     dataset_ref = f"{owner}/{DATASET_SLUG}"
     exists = kaggle("datasets", "status", dataset_ref)
-    if exists.returncode == 0 and "ready" in exists.stdout.lower():
+    if reuse_dataset and exists.returncode == 0 and "ready" in exists.stdout.lower():
+        done = exists  # the audio is already there; do not upload it again
+    elif exists.returncode == 0 and "ready" in exists.stdout.lower():
         done = kaggle(
             "datasets", "version", "-p", str(dataset_dir), "-m", "gold audio", "--dir-mode", "skip"
         )
@@ -143,7 +175,7 @@ def push(dataset_dir: Path, sha: str, timeout_hours: float = 4.0) -> str:
     from citypods.compute import kaggle as kg
 
     source = SCRIPT.read_text()
-    encoded = base64.b64encode(json.dumps(spec(sha), sort_keys=True).encode()).decode()
+    encoded = base64.b64encode(json.dumps(spec(sha, suite), sort_keys=True).encode()).decode()
     if "__GOLD_MANIFEST_B64__" not in source:
         raise SystemExit("placeholder missing from gold_ab.py")
     source = source.replace("__GOLD_MANIFEST_B64__", encoded, 1)
@@ -254,6 +286,8 @@ def main() -> int:
     sub.add_parser("stage")
     p = sub.add_parser("push")
     p.add_argument("--sha", default=None)
+    p.add_argument("--suite", choices=("grid", "beam"), default="grid")
+    p.add_argument("--reuse-dataset", action="store_true")
     sub.add_parser("wait")
     sub.add_parser("fetch")
     sub.add_parser("score")
@@ -269,7 +303,7 @@ def main() -> int:
                 ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True, cwd=REPO
             ).stdout.strip()
         )
-        push(WORK / "dataset", sha)
+        push(WORK / "dataset", sha, suite=args.suite, reuse_dataset=args.reuse_dataset)
     elif args.cmd == "wait":
         return 0 if wait() == "complete" else 1
     elif args.cmd == "fetch":

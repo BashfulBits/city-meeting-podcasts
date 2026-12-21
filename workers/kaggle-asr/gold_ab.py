@@ -49,12 +49,30 @@ DEFAULT_MAX_TOKENS = 448  # faster-whisper's default decode length, for naming o
 def config_name(cfg: dict) -> str:
     """``int8_b8_mnt448``: compute type, batch size and the token cap (448 when unset)."""
     cap = cfg.get("max_new_tokens") or DEFAULT_MAX_TOKENS
-    return f"{cfg['compute_type']}_b{cfg['batch_size']}_mnt{cap}"
+    name = f"{cfg['compute_type']}_b{cfg['batch_size']}_mnt{cap}"
+    if cfg.get("beam_size", 5) != 5:
+        name += f"_beam{cfg['beam_size']}"
+    if cfg.get("flash_attention"):
+        name += "_flash"
+    if cfg.get("stage"):
+        name += f"_stage{cfg['stage']}"
+    return name
 
 
 def build_jobs(spec: dict) -> list[dict]:
     """Every (phase, config) as a job; the speed grid is the full product of its axes, plus one
-    repeat of the baseline to show how much two identical runs differ."""
+    repeat of the baseline to show how much two identical runs differ. A spec with an explicit
+    ``jobs`` list (each ``{"phase", "compute_type", "batch_size", ...}``) uses it as given."""
+    if "jobs" in spec:
+        prefix = {"quality": "q", "speed": "s"}
+        return [
+            {
+                "id": f"{prefix[j['phase']]}_{config_name(j)}"
+                + ("_repeat" if j.get("repeat") else ""),
+                **j,
+            }
+            for j in spec["jobs"]
+        ]
     jobs: list[dict] = []
     for cfg in spec["quality"]:
         jobs.append({"id": f"q_{config_name(cfg)}", "phase": "quality", **cfg})
@@ -246,10 +264,22 @@ def worker(gpu: int, spec: dict, jobs: list[dict], out_dir: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
     models: dict[str, object] = {}
 
-    def model_for(ctype: str):
-        if ctype not in models:
-            models[ctype] = asr.load_model(spec["model"]["repo"], ctype, 2, device=device)
-        return models[ctype]
+    def model_for(ctype: str, flash: bool = False):
+        key = (ctype, flash)
+        if key not in models:
+            if flash:  # not reachable through load_model; faster-whisper passes it on to CT2
+                from faster_whisper import WhisperModel
+
+                models[key] = WhisperModel(
+                    os.environ["ASR_MODEL_PATH"],
+                    device=device,
+                    compute_type=ctype,
+                    cpu_threads=2,
+                    model_kwargs={"flash_attention": True},
+                )
+            else:
+                models[key] = asr.load_model(spec["model"]["repo"], ctype, 2, device=device)
+        return models[key]
 
     clips = load_clips(spec)
     print(f"[gold-ab] gpu{gpu}: {len(clips)} clips, {len(jobs)} jobs", flush=True)
@@ -278,10 +308,10 @@ def worker(gpu: int, spec: dict, jobs: list[dict], out_dir: str) -> None:
         started = time.perf_counter()
         art = asr.transcribe(
             audio,
-            model_for(job["compute_type"]),
+            model_for(job["compute_type"], bool(job.get("flash_attention"))),
             "en",
             job["compute_type"],
-            5,
+            int(job.get("beam_size", 5)),
             None,
             2,
             batch_size=job["batch_size"],
@@ -352,16 +382,31 @@ def main() -> int:
         raise SystemExit("gold_index.json not found under /kaggle/input")
     spec["dataset_dir"] = str(Path(candidates[0]).parent)
     jobs = build_jobs(spec)
-    lanes = assign_jobs(jobs, gpus)
-    print(f"[gold-ab] {len(jobs)} jobs: {[len(lane) for lane in lanes]} per GPU", flush=True)
     ctx = mp.get_context("spawn")
-    procs = [
-        ctx.Process(target=worker, args=(g, spec, lanes[g], str(OUT_DIR))) for g in range(gpus)
-    ]
-    for proc in procs:
-        proc.start()
-    for proc in procs:
-        proc.join()
+    for stage in sorted({int(job.get("stage", 0)) for job in jobs}):
+        pip = (spec.get("stage_pip") or {}).get(str(stage))
+        staged = [job for job in jobs if int(job.get("stage", 0)) == stage]
+        if pip:  # a later stage runs against a different library version, in fresh processes
+            try:
+                sh(sys.executable, "-m", "pip", "install", "-q", *pip)
+                print(f"[gold-ab] stage {stage}: pip install {pip}", flush=True)
+            except subprocess.CalledProcessError as exc:
+                # Keep what earlier stages measured; record why this one did not run.
+                for job in staged:
+                    OUT_DIR.mkdir(parents=True, exist_ok=True)
+                    (OUT_DIR / f"{job['id']}.json").write_text(
+                        json.dumps({"job": job, "error": f"pip install {pip} failed: {exc}"[:300]})
+                    )
+                continue
+        lanes = assign_jobs(staged, gpus)
+        print(f"[gold-ab] stage {stage}: {len(staged)} jobs: {[len(x) for x in lanes]}", flush=True)
+        procs = [
+            ctx.Process(target=worker, args=(g, spec, lanes[g], str(OUT_DIR))) for g in range(gpus)
+        ]
+        for proc in procs:
+            proc.start()
+        for proc in procs:
+            proc.join()
     merged = {}
     for path in sorted(OUT_DIR.glob("*.json")):
         merged[path.stem] = json.loads(path.read_text())
