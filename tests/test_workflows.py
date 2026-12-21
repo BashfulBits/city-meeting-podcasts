@@ -2501,6 +2501,18 @@ def test_ffmpeg_bundle_pin_is_single_source_and_renovate_tracked():
     renovate = (REPO_ROOT / ".github" / "renovate.json5").read_text()
     assert "/^constraints/ffmpeg\\\\.env$/" in renovate
     assert 'depNameTemplate: "FFmpeg/FFmpeg"' in renovate
+    assert 'matchStrings: ["FFMPEG_VERSION=(?<currentValue>' in renovate
+    assert "FFMPEG_BUNDLE_VERSION" in renovate
+    assert "FFMPEG_BUNDLE_VERSION" in pin_text
+    build_wf_text = (WORKFLOWS / "build-ffmpeg.yml").read_text()
+    assert "FFmpeg bump runbook" in build_wf_text
+    assert "bundle_version whose" in build_wf_text
+    assert "FFMPEG_BUNDLE_VERSION and" in build_wf_text
+    assert "FFMPEG_SHA256 in constraints/ffmpeg.env" in build_wf_text
+    assert "numeric base" in build_wf_text
+    assert "always runs with FLAME_CC=clang" in build_wf_text
+    assert "bundle_version:" in build_wf_text
+    assert "BUNDLE_VERSION: ${{ inputs.bundle_version || inputs.version }}" in build_wf_text
     assert 'versioningTemplate: "semver-coerced"' in renovate
     assert "/^constraints/ubuntu-noble-apt\\\\.txt$/" in renovate
     assert 'matchDatasources: ["deb"]' in renovate

@@ -253,16 +253,20 @@
       schedule: ["at any time"],
     },
   ],
-  // Self-built static ffmpeg: the single pin lives in constraints/ffmpeg.env (FFMPEG_VERSION +
-  // FFMPEG_SHA256), with the archive built and vendored in GitHub by build-ffmpeg.yml. Renovate
-  // tracks FFMPEG_VERSION via github-tags below; it deliberately does not touch FFMPEG_SHA256, so
-  // a version-bump PR fails CI on checksum mismatch until a maintainer dispatches build-ffmpeg.yml
-  // with the new version and pins the reported digest (same trust boundary as constraints/gh-cli.txt;
-  // still output-affecting, still smoke-gated — review/22).
+  // Self-built static ffmpeg: the pins live in constraints/ffmpeg.env (FFMPEG_VERSION,
+  // FFMPEG_BUNDLE_VERSION, FFMPEG_SHA256), with the archive built and vendored in GitHub by
+  // build-ffmpeg.yml. Renovate tracks only the numeric FFMPEG_VERSION via github-tags below; it
+  // deliberately does not touch FFMPEG_BUNDLE_VERSION or FFMPEG_SHA256.
+  // tests/test_workflows.py requires the bundle version's numeric base to equal FFMPEG_VERSION,
+  // so a Renovate bump fails CI until a maintainer dispatches build-ffmpeg.yml with the new
+  // version (plus a new bundle_version if the recipe changed, always with Clang FLAME) and updates
+  // FFMPEG_BUNDLE_VERSION and FFMPEG_SHA256 from the job summary (same trust boundary as
+  // constraints/gh-cli.txt; still output-affecting, still smoke-gated — review/22).
   customManagers: [
     {
-      // FFmpeg source version (github tag n<version>, e.g. n7.1.5 or n8.0). The matching loader
-      // in scripts/ci/ffmpeg_pin.sh derives the B2 URL/filename from FFMPEG_VERSION.
+      // FFmpeg source version (github tag n<version>, e.g. n7.1.5 or n8.0). Renovate updates
+      // FFMPEG_VERSION only; scripts/ci/ffmpeg_pin.sh derives the B2 URL/filename from
+      // FFMPEG_BUNDLE_VERSION (falling back to FFMPEG_VERSION when unset).
       // semver-coerced accepts FFmpeg's two-component releases (e.g. n8.0) as well as n7.1.5.
       customType: "regex",
       managerFilePatterns: ["/^constraints/ffmpeg\\.env$/"],
