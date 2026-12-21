@@ -140,6 +140,35 @@ def _spendable(worker: ExternalTranscribeWorker, policy, cycle: str, cli: kg.Kag
     return spendable, quota
 
 
+# Extra lease probes beyond Kaggle's own item bound, like the pull workers' ``max_claims + 50``: a
+# run that finds nothing claimable cannot walk the whole queue (R2B-01).
+_PROBE_HEADROOM = 50
+
+
+def _phased_candidates(worker: ExternalTranscribeWorker, state: dict):
+    """Candidates in the pull workers' phases and order (``ExternalTranscribeWorker.run``), so
+    Kaggle has no policy of its own: untranscribed episodes in the worker's preferred durations,
+    then the other durations, then older-version transcripts to refresh (review/67 §7.6). A phase
+    starts only when the previous one *drained*: it was not cut short by the item cap or the probe
+    cap, and no item was held back for not fitting the wall budget. The consumer clears
+    ``state["drained"]`` for the latter; it simply stops iterating at a cap, which ends the
+    generator here."""
+    phases = (
+        ("untranscribed", worker._base_candidates),
+        ("other-duration", worker._other_duration_candidates),
+        ("refresh", worker._refresh_candidates),
+    )
+    for index, (name, source) in enumerate(phases):
+        if index and not (state["drained"] and worker._is_preferred_day()):
+            return
+        items, _suppressed = worker._without_suppressed(source())
+        if index and not items:
+            continue  # nothing to do here; the next phase may still run
+        state["phase"], state["drained"] = name, True
+        _log(f"[kaggle-dispatch] phase={name} candidates={len(items)}")
+        yield from worker._ordered(items)
+
+
 def _abandon_all(worker: ExternalTranscribeWorker, owner: str, items) -> None:
     for item in items:
         try:
@@ -214,7 +243,9 @@ def dispatch(
 
     run_id = new_run_id(now)
     owner = f"{BACKEND}:{run_id}"
-    candidates, _suppressed = worker._without_suppressed(worker._base_candidates())
+    phase_state: dict = {"drained": True, "phase": "untranscribed"}
+    probes = 0
+    probe_cap = max(worker._scan_limit(), settings.max_items + _PROBE_HEADROOM)
     planned_wall = settings.boot_overhead_seconds
     audio_seconds = 0.0
     chosen: list[kg.KaggleRunItem] = []
@@ -222,7 +253,7 @@ def dispatch(
 
     reserved = False
     try:
-        for work_item in worker._ordered(candidates):
+        for work_item in _phased_candidates(worker, phase_state):
             if len(chosen) >= settings.max_items:
                 break
             try:
@@ -238,6 +269,7 @@ def dispatch(
                 work_item, planned_claim_count=1, metadata=metadata
             )
             if planned_wall + estimate > wall_budget:
+                phase_state["drained"] = False  # still waiting for a run big enough for it
                 continue  # a shorter item further down may still fit
             admitted, reason = worker._admit_claim(
                 work_item, metadata=metadata, estimated_runtime_seconds=estimate
@@ -274,6 +306,10 @@ def dispatch(
                 beam_size=city.asr_beam_size,
             )
             if not dry_run:
+                if probes >= probe_cap:
+                    _log(f"[kaggle-dispatch] lease probe allowance spent ({probes}); stopping")
+                    break
+                probes += 1
                 held = work_leases.claim(
                     storage,
                     work_item.source_key,
