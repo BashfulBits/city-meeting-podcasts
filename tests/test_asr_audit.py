@@ -697,3 +697,129 @@ def test_a_scoped_ledger_push_never_invents_a_catalog_manifest(tmp_path, city, m
     assert cli._compute_asr_audit(_cli_args(tmp_path, write=True)) == 0
     assert not manifest.exists()  # a ledger-only manifest would hide the rest of the state
     assert "retaining B2-list fallback" in capsys.readouterr().out
+
+
+# ── Low-confidence (unintelligible audio) flag, GH#3215 ───────────────────────
+
+
+def hum_segments():
+    """A clean opening, then three minutes of low-confidence invented text."""
+    segs = clean_segments()
+    segs += [
+        seg(60.0 + i * 10.0, 69.0 + i * 10.0, "and the city of the of and the city", p=0.3)
+        for i in range(18)
+    ]
+    return segs
+
+
+def test_a_low_confidence_stretch_is_flagged_without_changing_the_transcript(tmp_path, city):
+    storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, hum_segments())
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.clean, summary.low_confidence, summary.repaired) == (1, 1, 0)
+    assert fetch_remote_records(storage, sk)["u1"]["transcript"]["key"] == asr_key
+    reported = summary.episodes[0]
+    assert reported["outcome"] == "clean"
+    assert reported["low_confidence"]["spans"] == [
+        {"start": 60, "end": 240, "words": 18 * 9, "mean_p": 0.3}
+    ]
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert entry["outcome"] == "clean"
+    assert entry["lc"]["v"] == asr_repair.LOW_CONFIDENCE_VERSION
+    assert entry["lc"]["flagged_seconds"] == 180
+
+
+def test_a_clean_unflagged_transcript_is_not_listed(tmp_path, city):
+    storage, sk, state_dir, *_ = seed(tmp_path, city, clean_segments())
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.low_confidence, summary.episodes) == (0, [])
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert entry["lc"]["scored_words"] > 0 and "spans" not in entry["lc"]
+
+
+def test_entries_audited_before_the_flag_are_rescored_without_a_re_decode(
+    tmp_path, city, monkeypatch
+):
+    storage, sk, state_dir, asr_key, _ = seed(tmp_path, city, hum_segments())
+    ledger = {
+        "schema": asr_audit.LEDGER_SCHEMA,
+        "entries": {
+            f"{sk}/u1": {
+                "key": asr_key,
+                "v": asr_repair.REPAIR_VERSION,
+                "at": "2026-12-01T00:00:00+00:00",
+                "outcome": "confirmed",
+            }
+        },
+    }
+    asr_audit.save_ledger(state_dir, ledger)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("rescoring must not plan or run a repair")
+
+    monkeypatch.setattr(asr_repair, "plan_repair", forbidden)
+    dry = audit(storage, state_dir, city, write=False)
+    assert (dry.rescored, dry.low_confidence, dry.skipped_audited) == (1, 1, 0)
+    assert "lc" not in asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.rescored, summary.low_confidence, summary.recorded) == (1, 1, 1)
+    assert summary.audited == 1
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    # The repair fields are untouched; the entry only gains the flag.
+    assert entry["outcome"] == "confirmed" and entry["at"] == "2026-12-01T00:00:00+00:00"
+    assert entry["lc"]["spans"][0]["start"] == 60
+
+    again = audit(storage, state_dir, city, write=True)
+    assert (again.scanned, again.skipped_audited) == (0, 1)
+    monkeypatch.setattr(asr_repair, "LOW_CONFIDENCE_VERSION", "2")
+    assert audit(storage, state_dir, city, write=True).rescored == 1
+
+
+def test_a_rescore_of_an_unreadable_sidecar_records_it_as_unscored(tmp_path, city):
+    storage, sk, state_dir, asr_key, words_key = seed(tmp_path, city, clean_segments())
+    bad = tmp_path / "bad.json"
+    bad.write_text("not json")
+    storage.put_file(words_key, bad, "application/json")
+    asr_audit.save_ledger(
+        state_dir,
+        {
+            "schema": asr_audit.LEDGER_SCHEMA,
+            "entries": {
+                f"{sk}/u1": {"key": asr_key, "v": asr_repair.REPAIR_VERSION, "outcome": "clean"}
+            },
+        },
+    )
+    summary = audit(storage, state_dir, city, write=True)
+    assert (summary.rescored, summary.needs_review, summary.errors) == (1, 0, 0)
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert entry["outcome"] == "clean"
+    assert entry["lc"] == {
+        "v": asr_repair.LOW_CONFIDENCE_VERSION,
+        "scored_words": 0,
+        "reason": "word sidecar unreadable",
+    }
+    assert audit(storage, state_dir, city, write=True).skipped_audited == 1
+
+
+def test_a_full_audit_of_an_unreadable_sidecar_is_not_read_again_for_the_flag(tmp_path, city):
+    storage, sk, state_dir, asr_key, words_key = seed(tmp_path, city, clean_segments())
+    bad = tmp_path / "bad.json"
+    bad.write_text("not json")
+    storage.put_file(words_key, bad, "application/json")
+    assert audit(storage, state_dir, city, write=True).needs_review == 1
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert entry["lc"]["scored_words"] == 0
+    assert audit(storage, state_dir, city, write=True).skipped_audited == 1
+
+
+def test_a_repair_is_scored_on_its_repaired_text(tmp_path, city):
+    segs = looped_segments()
+    for s in segs[6]["words"]:
+        s["p"] = 0.1  # the looped phrase itself is low-confidence
+    segs += [seg(80.0 + i * 10.0, 89.0 + i * 10.0, "fine words " * 5) for i in range(4)]
+    storage, sk, state_dir, *_ = seed(tmp_path, city, segs)
+    summary = audit(storage, state_dir, city, write=True)
+    assert summary.repaired == 1 and summary.low_confidence == 0
+    entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert entry["lc"]["scored_words"] > 0 and "spans" not in entry["lc"]
+    assert audit(storage, state_dir, city, write=True).skipped_audited == 1
