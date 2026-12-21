@@ -784,7 +784,8 @@ defaults:
   asr_language: "en"                    # Whisper language hint; clear for auto-detect
   asr_workers: 1                        # episode-level parallelism (1 model per worker);
                                         # 2 = ~1.7× throughput at 2× RAM; see models.py
-  asr_beam_size: 5                      # beam search width; 1 = ~2× faster at quality cost
+  asr_beam_size: 1                      # greedy (review/73 §4.5): 4.03% WER vs 4.41% at beam 5 on the
+                                        # 109 gold windows, ~9-10% less GPU time; part of the recipe hash
   # Temporarily defer known-text alignment of untimed provider transcripts. WhisperX alignment loads a
   # separate model and has been the active exit-143 pressure point when overlapped with ffmpeg work.
   # H5/H6 will re-enable it as an align-only backlog/workflow lane with tighter resource isolation.

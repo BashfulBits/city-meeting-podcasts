@@ -91,7 +91,9 @@ class KaggleRunItem:
     # exactly these (None/"" keep the library default, as the pull workers pass them).
     language: str = ""
     compute_type: str = "int8"
-    beam_size: int = 5
+    beam_size: int = (
+        1  # the recipe's beam (config defaults.asr_beam_size); dispatch sets it per item
+    )
 
 
 @dataclass
