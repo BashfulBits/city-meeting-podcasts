@@ -11,7 +11,9 @@ name: Build ffmpeg from source
 #
 # Dispatch from the Actions tab -> "Build ffmpeg from source" -> Run workflow, giving it the
 # FFmpeg version to build (e.g. 7.1.5 -> git tag n7.1.5) and, when the recipe changed (the bundle
-# now includes the pinned FLAME libmp3lame), a distinct bundle version such as 7.1.6-flame1.
+# now includes the pinned FLAME libmp3lame), a distinct bundle version such as 7.1.6-flame2.
+# FLAME is built with Clang (FLAME_CC=clang) so its x86_64 vector quantizer is active instead of
+# the scalar fallback; scripts/build_ffmpeg_static.sh fails the build if that path is not selected.
 # Read the reported URL/SHA256 back from the job summary and update FFMPEG_VERSION/FFMPEG_SHA256
 # in constraints/ffmpeg.env.
 #
@@ -57,6 +59,8 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           BUNDLE_VERSION: ${{ inputs.bundle_version || inputs.version }}
+          # FLAME's portable x86 vector path requires Clang; the build script rejects scalar.
+          FLAME_CC: clang
         run: |
           OUT="/tmp/ffmpeg-build/ffmpeg-${BUNDLE_VERSION}-linux64-static-bundled.tar.xz"
           scripts/build_ffmpeg_static.sh "$VERSION" "$OUT" "$BUNDLE_VERSION"

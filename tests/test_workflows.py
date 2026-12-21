@@ -2540,13 +2540,29 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
         "SYSTEM_LIB_RE",
         "licenses",
         "-linux64-static",
+        "constraints/ffmpeg.env",
+        "FLAME_COMMIT",
+        "https://github.com/marcoarment/flame.git",
+        "scripts/patches/ffmpeg-libmp3lame-flame.patch",
+        "-flame",
     ):
         assert needle in script
     assert "python scripts/install_static_ffmpeg.py" not in script
+    assert 'FLAME_CC="${FLAME_CC:-clang}"' in script
+    assert 'CC="${FLAME_CC}" sh configure' in script
+    assert "-E -dM" in script
+    assert "#define FQ_NEON 1" in script
+    assert "quantize.c" in script
+
+    patch = (REPO_ROOT / "scripts" / "patches" / "ffmpeg-libmp3lame-flame.patch").read_text()
+    assert "LAME_FLAME_FLUSH_BUFFER_SIZE" in patch
+    assert "lame_set_flame_option" in patch
+    assert '"flame"' in patch
 
     pins = _apt_pins()
     for pkg in (
         "build-essential",
+        "clang",
         "yasm",
         "nasm",
         "pkg-config",
@@ -2557,7 +2573,6 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
         "libopus-dev",
         "libvpx-dev",
         "libdav1d-dev",
-        "libmp3lame-dev",
         "patchelf",
         "python3.12",
         "python3-pip",
@@ -2571,8 +2586,12 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
     assert len(pins) == 19
 
     build_wf = (WORKFLOWS / "build-ffmpeg.yml").read_text()
-    assert "ffmpeg-${VERSION}-linux64-static-bundled.tar.xz" in build_wf
+    assert "ffmpeg-${BUNDLE_VERSION}-linux64-static-bundled.tar.xz" in build_wf
     assert "constraints/ffmpeg.env" in build_wf
+
+    _wf, job = _job("build-ffmpeg.yml", job_name="build")
+    build_step = next(s for s in job["steps"] if s.get("name") == "Build ffmpeg")
+    assert build_step["env"]["FLAME_CC"] == "clang"
 
 
 def test_constraints_drift_gate_is_bounded_and_never_skips_silently():

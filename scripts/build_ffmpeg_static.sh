@@ -23,6 +23,9 @@
 #                          podcast-tuned CBR encoder; scripts/patches/ffmpeg-libmp3lame-flame.patch
 #                          sizes ffmpeg's flush buffer for FLAME and adds the opt-in `-flame`
 #                          encoder flag used by the chaptered-MP3 pre-validation switch.
+#                          FLAME is compiled with Clang: its portable x86 vector quantizer
+#                          path is gated on __clang__, so a GCC x86 build silently falls back
+#                          to scalar rounding and makes different rate-distortion choices.
 #
 # citypods' own encode usage (media.py) is `-c:a aac` and `-c:a flac` -- both native to FFmpeg,
 # no external library at all. Adding a new *encode* codec to citypods means adding a line to
@@ -65,12 +68,15 @@ APT_PIN_HELPER="${REPO_ROOT}/scripts/ci/apt_pinned.sh"
 . "${REPO_ROOT}/constraints/ffmpeg.env"
 FLAME_COMMIT="${FLAME_COMMIT:?FLAME_COMMIT missing from constraints/ffmpeg.env}"
 FFMPEG_PATCH="${REPO_ROOT}/scripts/patches/ffmpeg-libmp3lame-flame.patch"
+# FLAME selects its portable vector quantizer only under Clang on little-endian x86. Keeping
+# this separate from FFmpeg's GCC build lets the quantizer use the intended vector path.
+FLAME_CC="${FLAME_CC:-clang}"
 
 # The dependency declaration referenced above: edit this list (and add the matching pinned apt
 # packages) to change what's built in. Every entry here must be permissively licensed (not GPL).
 ENABLED_EXTERNAL_LIBS=(libopus libvpx libdav1d libmp3lame)
 BUILD_PACKAGES=(
-  build-essential yasm nasm pkg-config git git-man ca-certificates zlib1g-dev
+  build-essential clang yasm nasm pkg-config git git-man ca-certificates zlib1g-dev
   libgnutls28-dev libopus-dev libvpx-dev libdav1d-dev patchelf
 )
 
@@ -96,7 +102,12 @@ done <<< "${BUILD_SPEC_OUTPUT}"
 $SUDO apt-get update -qq
 $SUDO apt-get install -y --allow-downgrades --no-install-recommends "${BUILD_SPECS[@]}"
 
-echo "== Building pinned FLAME libmp3lame ${FLAME_COMMIT:0:12} =="
+command -v "${FLAME_CC}" >/dev/null || {
+  echo "::error::FLAME compiler '${FLAME_CC}' is not installed" >&2
+  exit 1
+}
+echo "== Building pinned FLAME libmp3lame ${FLAME_COMMIT:0:12} with ${FLAME_CC} =="
+"${FLAME_CC}" --version | head -1
 git init --quiet "${WORK_DIR}/flame-src"
 git -C "${WORK_DIR}/flame-src" remote add origin https://github.com/marcoarment/flame.git
 git -C "${WORK_DIR}/flame-src" fetch --quiet --depth 1 origin "${FLAME_COMMIT}"
@@ -108,7 +119,7 @@ if [[ "${actual_flame_commit}" != "${FLAME_COMMIT}" ]]; then
 fi
 (
   cd "${WORK_DIR}/flame-src/lame"
-  sh configure \
+  CC="${FLAME_CC}" sh configure \
     --prefix="${WORK_DIR}/flame" \
     --disable-shared --enable-static --disable-frontend --disable-decoder \
     --disable-dependency-tracking
@@ -118,6 +129,22 @@ fi
 FLAME_PREFIX="${WORK_DIR}/flame"
 test -f "${FLAME_PREFIX}/include/lame/lame.h"
 test -f "${FLAME_PREFIX}/lib/libmp3lame.a"
+
+# A successful compile is not enough: GCC on x86_64 skips FLAME's __clang__-gated vector
+# quantizer and silently uses the scalar fallback. Preprocess the real quantizer translation
+# unit with the configured build headers and fail if the vector path was not selected.
+echo "== Checking FLAME vector quantizer path =="
+FLAME_MACROS="$("${FLAME_CC}" -E -dM -DHAVE_CONFIG_H \
+  -I"${WORK_DIR}/flame-src/lame" \
+  -I"${WORK_DIR}/flame-src/lame/include" \
+  -I"${WORK_DIR}/flame-src/lame/libmp3lame" \
+  "${WORK_DIR}/flame-src/lame/libmp3lame/quantize.c")"
+if ! grep -qxF '#define FQ_NEON 1' <<< "${FLAME_MACROS}"; then
+  echo "::error::FLAME vector quantizer path is NOT active with '${FLAME_CC}' (FQ_NEON is undefined); expected Clang on x86_64 or NEON on arm64" >&2
+  exit 1
+fi
+echo "FLAME vector quantizer path check passed: FQ_NEON=1"
+FLAME_PATH_STATUS="FQ_NEON=1 (vector path checked at build time)"
 
 echo "== Cloning FFmpeg ${GIT_TAG} =="
 git clone --branch "$GIT_TAG" --depth 1 https://github.com/FFmpeg/FFmpeg.git "$WORK_DIR/ffmpeg-src"
@@ -176,6 +203,8 @@ cp COPYING.LGPLv2.1 "$PACKAGE_DIR/LICENSE.txt"
 cp "${WORK_DIR}/flame-src/COPYING" "${PACKAGE_DIR}/licenses/flame.txt"
 {
   echo "FLAME source: https://github.com/marcoarment/flame commit ${FLAME_COMMIT}"
+  echo "FLAME compiler: ${FLAME_CC} ($("${FLAME_CC}" --version | head -1))"
+  echo "FLAME quantizer path: ${FLAME_PATH_STATUS}"
   echo "citypods ffmpeg patch: scripts/patches/ffmpeg-libmp3lame-flame.patch"
 } > "${PACKAGE_DIR}/licenses/flame-source.txt"
 
