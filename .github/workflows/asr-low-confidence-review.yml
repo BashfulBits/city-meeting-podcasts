@@ -1,0 +1,97 @@
+name: Low-confidence audio review
+
+# GH#3215 (review/67 §5.14): one rolling issue a week with about 12 stretches the ASR audit flagged
+# as possibly unintelligible audio, plus near-misses just above the threshold. The maintainer ticks
+# "should hide" or "should keep" (and may narrow the hidden range). Before replacing the issue,
+# this run records its ticks as labels, and opens or updates a PR changing the committed threshold
+# (config/asr_low_confidence.yml) only when the labels confidently support a different value.
+# `/apply` on the issue (commands.yml, asr-low-confidence-apply) does the same between runs.
+
+on:
+  schedule:
+    - cron: "53 11 * * 1"
+  workflow_dispatch:
+
+# Shared with the `/apply` job so labels are never written by two runs at once.
+concurrency:
+  group: asr-low-confidence-review
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned gh CLI
+        uses: ./.github/actions/setup-gh-cli
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - name: Install
+        run: pip install -e ".[storage]" -c constraints/prod.txt
+
+      - name: Find the open review issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue list --label asr-low-confidence-review --state open --limit 1 \
+            --json number,body,url > previous-issue.json
+
+      - name: Record ticks, propose threshold, package next batch
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUDIO_STORAGE_BACKEND: routing
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+        run: |
+          gh auth setup-git
+          python scripts/asr_low_confidence_review.py weekly \
+            --previous previous-issue.json --out-dir lc-review --open-pr
+
+      - name: Publish the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous=$(jq -r '.[0].number // empty' previous-issue.json)
+          if [ -n "$previous" ]; then
+            gh issue comment "$previous" --body-file lc-review/summary.md
+          fi
+          if [ ! -s lc-review/issue.md ]; then
+            echo "No segments to review this week." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh label create asr-low-confidence-review --color c5def5 \
+            --description "Weekly low-confidence audio review (GH#3215)" --force
+          url=$(gh issue create --label asr-low-confidence-review \
+            --title "$(cat lc-review/title.txt)" --body-file lc-review/issue.md)
+          if [ -n "$previous" ]; then
+            gh issue close "$previous" --comment "Superseded by $url"
+          fi
+          {
+            echo "### Low-confidence audio review"
+            cat lc-review/summary.md
+            echo
+            echo "Issue: $url"
+          } >> "$GITHUB_STEP_SUMMARY"

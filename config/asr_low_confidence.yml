@@ -1,0 +1,10 @@
+# Unintelligible-audio flag (GH#3215, review/67 §5.14). Read by the stored-transcript audit
+# (asr-audit.yml). A window of `window_s` seconds with at least `min_words` scored words is
+# flagged when their mean word probability is below `max_mean_p`.
+#
+# `max_mean_p` is calibrated from maintainer labels in the weekly "Low-confidence audio review"
+# issue: the review workflow opens a PR changing it only when the labels confidently support a
+# different value. Changing any value here re-scores every stored transcript (sidecar reads only).
+window_s: 60
+min_words: 8
+max_mean_p: 0.70

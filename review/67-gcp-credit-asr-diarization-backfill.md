@@ -1040,9 +1040,35 @@ be read is recorded as unscored with its reason, so it is not read again for thi
 sidecar on a re-score leaves the repair entry as it was, adds `lc_error`, and is retried behind
 transcripts not yet attempted, like a repair error.
 
-**Next.** Read the first flagged transcripts against the audio, especially accented and
-poor-quality real speech, before deciding whether to hide stretches from the served transcript,
-the search index or LLM inputs; that decision and its threshold are the maintainer's.
+**Weekly review and calibration (2026-12-21).** The settings now live in
+`config/asr_low_confidence.yml` (window 60 s, at least 8 words, `max_mean_p` 0.70); changing any of
+them changes the score version, so the audit re-scores the catalog (sidecar reads only). Each
+Monday `asr-low-confidence-review.yml` publishes one rolling issue (label
+`asr-low-confidence-review`) with up to 12 segments: up to 8 flagged stretches (at most 5 minutes
+each) and near-misses scoring between the threshold and 0.15 above it, at most 2 per transcript,
+read from at most 60 sidecars, rotating through the catalog by week. Each segment has a link to the
+served audio at that time, per-minute scores, a transcript excerpt (escaped: ASR text is
+untrusted), a **should hide** and a **should keep** box, and a **Hide only** range the reviewer can
+narrow to the part that is unintelligible.
+
+`/apply` on the issue (commands.yml `asr-low-confidence-apply`, repository write required), and the
+next weekly run before it closes the issue, turn the ticks into one label per minute: hide when at
+least half of that minute is inside the hidden range, keep otherwise. The body supplies only the
+boxes and the range; segment times and scores come from the durable review state
+(`state/asr_low_confidence_review.json`, last 4 batches), and labels go to
+`state/asr_low_confidence_labels.json` (latest decision wins). Labelled minutes are never offered
+again.
+
+After each ingest the threshold is re-fitted: the grid value from 0.30 to 0.95 with the fewest
+misclassified labels (ties go to the current value), bootstrapped 400 times. A PR editing
+`max_mean_p` (branch `chore/asr-low-confidence-threshold`) is opened or updated only with at least
+40 labels, 10 of each kind, a 90% bootstrap interval that excludes the current value, and at least
+3 fewer errors; otherwise the issue and the `/apply` reply report how far the labels are from a
+suggestion. The labels sit near the threshold by design, so they locate the line rather than
+estimate the flag's accuracy over the catalog.
+
+**Next.** Whether to hide flagged stretches from the served transcript, the search index or LLM
+inputs stays the maintainer's decision, now informed by the labels.
 
 ## 6. How much of the backlog can ~$250 clear?
 
