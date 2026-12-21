@@ -122,6 +122,8 @@ source:
     - "State of the City 2025"
     - "State Of the City 2022"
     - "State of the City Address 2009"
+    # Public resident training session (2021-06-24) for the redistricting software.
+    - "ESRI Redistricting Software Training"
 podcast_title: "Fort Worth: Public Info Meetings"
 podcast_author: "City of Fort Worth, TX"
 podcast_email: ''

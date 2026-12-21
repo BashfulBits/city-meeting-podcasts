@@ -47,6 +47,12 @@ individual category recommendations; this document owns the improvement plan.
   on 2026-10-04. Membership overlap, a topic mention, or separately convened meetings bundled in
   one video do not prove joint participation. Existing canonical search ownership stays stable;
   unresolved ownership/timeline cases require evidence before activation.
+- Bundled multi-body recordings (decided 2026-12-21, PR #3337): a recording titled with several
+  separate bodies is normally several meetings recorded back to back with no joint agenda (the
+  2024-05-21 Fort Worth clip: five bodies, five call-to-order/adjourn pairs in 2h41m). Recordings
+  cannot be split yet, so the remedy defers such labels (`bundled_label_feeds`) and a maintainer
+  records `excluded` instead of copying one recording into several feeds. Already-published
+  bundles keep their existing routing.
 - Addison public-input migration (approved 2026-10-04): preserve the Town Meetings feed URL,
   display `Addison: Public Input`, and limit it to verified town halls/community meetings/open
   houses. Verified educational briefings use a separate Public Briefings feed. Verified ceremonies

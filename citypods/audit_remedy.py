@@ -606,6 +606,9 @@ merely because they mention the topic. Unknown ownership requires manual_review 
 needed. Named-body identity policies also forbid duplicate feeds or assignment to another parent.
 Prefer existing feeds. An independent board is not a Council session. For a joint meeting, select
 both bodies' feeds if configured; otherwise select the configured one and explain the missing body.
+A label that lists several separate bodies (commas, "and", abbreviations) is normally several
+meetings recorded back to back with no joint agenda, not a joint meeting: use manual_review and
+never assign it to several feeds. Local validation defers such labels regardless.
 Only use target slugs and evidence IDs supplied here. Do not invent GUIDs, labels, or source keys.
 Rationales must cite evidence (dates, frequency, taxonomy).
 When a target feed's taxonomy is ambiguous, use manual_review rather than guessing. Local
@@ -898,6 +901,62 @@ def _meaningful_body_tokens(value: str) -> set[str]:
     return {
         token for token in body_key(value).split() if token and token not in _GENERIC_BODY_TOKENS
     }
+
+
+_LABEL_LIST_SPLIT_RE = re.compile(r",|&|\band\b", re.I)
+_ACRONYM_RE = re.compile(r"\b[A-Z]{2,7}\b")
+
+
+def _feed_body_name(path: Path) -> str:
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    body = (data.get("source") or {}).get("body")
+    return body if isinstance(body, str) else ""
+
+
+def _acronym_names_body(acronym: str, body: str) -> bool:
+    """True when ``acronym`` is the initialism of ``body`` (``CCLGC`` for Central City Local
+    Government Corporation), with or without a leading city name (``LDC`` for Fort Worth LDC)."""
+    words = [w for w in body_key(body).split() if w not in {"and", "of", "the", "for"}]
+    initials = "".join(w[0] for w in words).upper()
+    return len(acronym) >= 3 and (initials == acronym or initials.endswith(acronym))
+
+
+def bundled_label_feeds(
+    label: str, feeds_on_source: set[str], feed_paths: dict[str, Path]
+) -> list[str]:
+    """Feeds whose body a label names as separate list items; two or more means a bundle.
+
+    A recording titled with several bodies (``CCPD, LDC, CCLGC, RILGC and HFC``) is usually
+    several separately convened meetings recorded back to back, with no joint agenda. Joint
+    ownership must not be inferred from the title. A body whose own name contains ``and``
+    resolves to one feed, and a comma list that names only one configured body resolves to one
+    feed, so neither is flagged. Needs a list separator and two *different* feeds.
+    """
+    segments = [seg.strip() for seg in _LABEL_LIST_SPLIT_RE.split(label) if seg.strip()]
+    if len(segments) < 2:
+        return []
+    bodies = {
+        slug: _feed_body_name(feed_paths[slug])
+        for slug in sorted(feeds_on_source)
+        if slug in feed_paths
+    }
+    matched: set[str] = set()
+    for segment in segments:
+        tokens = _meaningful_body_tokens(segment)
+        acronyms = _ACRONYM_RE.findall(segment)
+        for slug, body in bodies.items():
+            if not body:
+                continue
+            body_tokens = _meaningful_body_tokens(body)
+            by_words = (
+                len(tokens) >= 2
+                and tokens <= body_tokens | {"fort", "worth"}
+                and (len(tokens & body_tokens) >= 2)
+            )
+            by_acronym = any(_acronym_names_body(a, body) for a in acronyms)
+            if by_words or by_acronym:
+                matched.add(slug)
+    return sorted(matched) if len(matched) >= 2 else []
 
 
 def _configured_body_selectors(path: Path) -> list[str]:
@@ -1396,6 +1455,14 @@ def _rejection_reason(
         return (
             f"prior maintainer disposition on {blocked.decided_at.isoformat()}: "
             f"{blocked.disposition} — {blocked.rationale} ({blocked.approval_ref})"
+        )
+
+    bundled = bundled_label_feeds(proposal.unexpected_body, feeds_on_source, feed_paths)
+    if bundled:
+        return (
+            f"deferred: label names {len(bundled)} separate bodies {bundled}; a bundled "
+            "multi-body recording is not a joint meeting and cannot be split, so a maintainer "
+            "must record a disposition (review/51)"
         )
 
     policy_reason = _aggregate_policy_reason(proposal, feeds_on_source, feed_paths)
