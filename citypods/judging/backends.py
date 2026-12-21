@@ -435,8 +435,15 @@ class DeciderBackend(JevBackend):
     route_id = DECIDER_ROUTE_ID
 
 
+# The questions a Karpo packet may hold: yes/no (``noul``) questions on a T1 passage. Tags came
+# first; moment ``supported`` and ``publishable`` use the same row shape, which the worker binds.
+KARPO_QUESTIONS = frozenset(
+    {("tag", "supported"), ("moment", "supported"), ("moment", "publishable")}
+)
+
+
 class KarpoBackend(JevBackend):
-    """Explicitly routed T1 tag packets for the deferred Karpo worker."""
+    """Explicitly routed T1 yes/no packets (tag or moment) for the deferred Karpo worker."""
 
     max_items = 32
     output_reservation = 1
@@ -458,12 +465,11 @@ class KarpoBackend(JevBackend):
                 raise ValueError("duplicate Karpo question ID")
             row = build_items([item])[0]
             if (
-                row["task"] != "tag"
+                (row["task"], row["question_id"]) not in KARPO_QUESTIONS
                 or row["tier"] != "T1"
-                or row["question_id"] != "supported"
                 or row["question"]["type"] != "noul"
             ):
-                raise ValueError("Karpo accepts only T1 supported-tag questions")
+                raise ValueError("Karpo accepts only T1 yes/no tag or moment questions")
             rows[item.qid] = row
         job = super().build(packet)
         route_id = {
