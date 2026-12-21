@@ -160,3 +160,27 @@ def test_regrouped_leftovers_are_a_new_request_unlike_their_one_item_packets():
     assert [i.qid for i in single[0][1][2].items] == [items[-1].qid]
     again = list(regroup({("answers", model): (judge, items[-1:])}))
     assert again[0][1][2].recipe_hash == single[0][1][2].recipe_hash
+
+
+def test_unanswered_asks_each_question_once_even_if_the_old_packet_repeated_it():
+    from dataclasses import replace
+
+    from scripts.judge_eval_cohort import unanswered
+
+    _, _, packet = next(p for p in packets([_row(600.0), _row(900.0)]) if len(p[2].items) == 2)
+    twice = replace(packet, items=(*packet.items, packet.items[0]))
+    assert unanswered(twice, {}) == packet.items
+
+
+def test_a_stuck_one_item_packet_is_asked_again_beside_companions():
+    from scripts.judge_eval_cohort import with_companions
+
+    model, _, packet = next(p for p in packets([_row(600.0), _row(900.0)]) if len(p[2].items) == 2)
+    one, other = packet.items
+    from dataclasses import replace
+
+    single = replace(packet, items=(one,))
+    padded = with_companions(single, [one, other])
+    assert [i.qid for i in padded.items] == [one.qid, other.qid]
+    assert padded.recipe_hash != single.recipe_hash, model
+    assert with_companions(single, [one]) is None
