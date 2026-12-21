@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Karpo moment questions pass the dispatch payload check, and the evaluation cohort packs
+  Karpo's tag and moment questions apart.** `LiteLLMBackend._payload` still required tag rows
+  (`invalid Karpo question or row`); it now uses the same `KARPO_QUESTIONS` set as `KarpoBackend`.
+  The cohort harness packs a Karpo judge's tags and moments separately so tag packets keep the
+  recipes they were answered under. Evaluation harness and a client-side check only; no
+  pipeline-version bump, no stored record or audio invalidation.
+
 - **Karpo packets may hold moment `supported` and `publishable` questions.** `KarpoBackend` and
   the batch worker's binding check (`workers/decision-batch/cloud_batch.py`) accept T1 yes/no
   moment questions as well as tag `supported`, so the judge evaluation cohort can ask both Karpo
