@@ -1955,3 +1955,30 @@ def test_compact_feed_entry_inclusion_only_is_not_catch_all():
         }
     )
     assert entry["is_catch_all"] is False
+
+
+def test_large_feed_catalog_packs_findings_within_budget():
+    """GH#3326: a 52-feed source (Fort Worth) must not refuse each finding on its own."""
+    evidence = _big_evidence(3)
+    evidence["existing_feeds"] = [
+        {
+            "slug": f"big-city-tx-committee-number-{i}-with-a-long-descriptive-name",
+            "podcast_title": f"Big City: Committee Number {i} With A Long Descriptive Name",
+            "podcast_description": f"Committee Number {i} recordings for Big City, TX.",
+            "body": f"Committee Number {i} With A Long Descriptive Name",
+            "body_any": [f"Committee Number {i}", f"Committee {i} With A Long Descriptive Name"],
+            "body_exact": [],
+            "body_includes": [],
+            "remedy_policy": {},
+        }
+        for i in range(52)
+    ]
+    template = evidence["unexpected_findings"][0]
+    evidence["unexpected_findings"] = [
+        {**template, "unexpected_body": f"One Off Event {i}"} for i in range(12)
+    ]
+    batches = list(remedy_batches(evidence))
+    assert len(batches) < len(evidence["unexpected_findings"])
+    for batch in batches:
+        compact = _compact_evidence(batch)
+        assert estimate_tokens([{"content": json.dumps(compact)}]) <= EVIDENCE_TOKEN_BUDGET

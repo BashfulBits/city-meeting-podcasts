@@ -71,8 +71,14 @@ REMEDY_MODELS = (
 MAX_ARCHIVED_BODIES = 60
 MAX_SAMPLE_TITLES = 10
 MAX_BATCH_FINDINGS = 12
-EVIDENCE_TOKEN_BUDGET = 12_000
-MAX_BATCHES_PER_RUN = 12
+# Packing target per classification call, counted on the whole compact payload. The fixed
+# existing-feed catalog rides in every batch, so a source with many feeds (Fort Worth: 52, ~13k
+# tokens) needs headroom beyond it; at 12k every Fort Worth finding was refused on its own
+# (GH#3326). The REMEDY_MODELS routes admit ~218k input tokens, so this stays well inside them.
+EVIDENCE_TOKEN_BUDGET = 40_000
+# Per-pass batch cap (CLI default and the workflow's max_batches input). The run's 30-minute
+# classification deadline remains the real time guard.
+MAX_BATCHES_PER_RUN = 24
 MIN_RECURRING_EPISODES = 3
 STALE_FEED_DORMANT_DAYS = 365
 STALE_FEED_RETIRED_DAYS = 730
