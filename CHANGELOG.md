@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Served MP3 encoder/bitrate mix on `/admin/status`.** `embedded_chapters.status_counts` now
+  reports `mp3_by_format` (for example `flame:64` and `lame:96`) over episodes serving a
+  chaptered MP3, and the status page shows the mix beside the `on_mp3` count. Legacy records
+  without stored `encoder`/`kbps` count as `lame:96`, matching their existing keys. This makes
+  the FLAME 64 kbps rollout visible without scanning episode records.
+
 - **OrcaRouter concurrency 2 -> 4**: `config/provider_limits.yml` now gives the OrcaRouter provider
   and its three free routes four shared concurrent slots instead of two, so slow GLM 5.3 Flash
   calls can overlap. OrcaRouter publishes no concurrency limit; the shared 800 RPD pool and 10 RPM
