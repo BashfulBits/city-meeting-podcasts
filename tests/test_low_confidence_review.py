@@ -458,3 +458,41 @@ def test_weekly_then_apply_round_trip_through_bucket_state(tmp_path, monkeypatch
     )
     second = tmp_path / "o2" / "issue.md"
     assert not second.exists() or seg_id not in second.read_text()
+
+
+def test_the_weekly_batch_uses_the_committed_threshold_even_after_opening_a_pr(monkeypatch):
+    script = _script()
+    seen = []
+    monkeypatch.setattr(script.lcr, "select_segments", lambda *a, **k: seen.append(a[3]) or [])
+
+    def fake_pr(s, url):
+        # Opening the PR rewrites the config file in the checkout.
+        monkeypatch.setattr(
+            script.asr_repair,
+            "load_low_confidence_policy",
+            lambda path=None: asr_repair.LowConfidencePolicy(max_mean_p=0.5),
+        )
+        return "PR"
+
+    monkeypatch.setattr(script, "open_threshold_pr", fake_pr)
+    monkeypatch.setattr(
+        script.lcr,
+        "suggest_threshold",
+        lambda labels, current: lcr.Suggestion(
+            "change", current, best=0.5, best_errors=0, interval=(0.45, 0.55)
+        ),
+    )
+
+    class Store:
+        pass
+
+    monkeypatch.setattr(script, "_storage", lambda args: Store())
+    monkeypatch.setattr("citypods.statesync.pull_state", lambda *a, **k: 0)
+    monkeypatch.setattr("citypods.statesync.push_state", lambda *a, **k: 0)
+    monkeypatch.setattr("citypods.ops.asr_audit.load_ledger", lambda d: {"entries": {}})
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        assert script.main(["weekly", "--out-dir", str(out), "--open-pr"]) == 0
+    assert seen == [POLICY]

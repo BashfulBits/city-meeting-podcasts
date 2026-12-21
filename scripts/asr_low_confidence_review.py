@@ -114,8 +114,17 @@ def open_threshold_pr(s: lcr.Suggestion, issue_url: str) -> str:
     return pr
 
 
-def propose(state_dir: Path, *, open_pr: bool, issue_url: str = "") -> tuple[lcr.Suggestion, str]:
-    policy = asr_repair.load_low_confidence_policy(CONFIG_PATH)
+def propose(
+    state_dir: Path,
+    *,
+    open_pr: bool,
+    issue_url: str = "",
+    policy: asr_repair.LowConfidencePolicy | None = None,
+) -> tuple[lcr.Suggestion, str]:
+    """Fit the threshold against the *committed* policy; open a PR for a confident change. Opening
+    the PR edits the config file in the checkout, so a caller that still needs the committed
+    policy must load it before calling this."""
+    policy = policy or asr_repair.load_low_confidence_policy(CONFIG_PATH)
     s = lcr.suggest_threshold(lcr.load_labels(state_dir), policy.max_mean_p)
     pr = open_threshold_pr(s, issue_url) if s.action == "change" and open_pr else ""
     return s, pr
@@ -195,6 +204,9 @@ def cmd_weekly(args) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     storage = _storage(args)
     week = _week()
+    # Loaded before propose(), which may switch the checkout to the threshold PR's branch: the
+    # batch is chosen with the threshold that is actually live.
+    policy = asr_repair.load_low_confidence_policy(CONFIG_PATH)
     with tempfile.TemporaryDirectory() as tmp:
         state_dir = Path(tmp)
         pull_state(storage, state_dir)
@@ -207,10 +219,8 @@ def cmd_weekly(args) -> int:
                 actor="weekly-sweep",
                 issue=previous.get("number"),
             )
-        s, pr = propose(
-            state_dir, open_pr=args.open_pr, issue_url=str((previous or {}).get("url", ""))
-        )
-        policy = asr_repair.load_low_confidence_policy(CONFIG_PATH)
+        issue_url = str((previous or {}).get("url", ""))
+        s, pr = propose(state_dir, open_pr=args.open_pr, issue_url=issue_url, policy=policy)
         cache: dict = {}
 
         def records_for(sk: str):
