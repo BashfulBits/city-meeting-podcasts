@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Weekly review calibrates the unintelligible-audio threshold (GH#3215).** One rolling issue a
+  week (`asr-low-confidence-review.yml`) offers up to 12 flagged and near-miss stretches with a
+  listen link, "should hide" / "should keep" boxes and an editable "Hide only" range. `/apply`
+  (or the next weekly run) records the ticks as per-minute labels, and a PR changing
+  `max_mean_p` in the new `config/asr_low_confidence.yml` opens only once at least 40 labels give
+  a confident, better threshold. Details in review/67 §5.14.
+
 - **Remedy no longer refuses every finding from large sources (GH#3326).** The compact evidence
   budget rose from 12k to 40k tokens. Fort Worth's 52-feed catalog alone is ~13k tokens, so every
   unexpected-body finding there failed on its own as `single_finding_over_evidence_budget`, and
