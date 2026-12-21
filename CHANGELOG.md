@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **FFmpeg bump runbook and CI guard.** Documented the FFmpeg bump steps in the
+  `build-ffmpeg.yml` header, `constraints/ffmpeg.env`, `ARCHITECTURE.md`, `review/22`, and the
+  Renovate config: dispatch the Clang FLAME bundle build, then set `FFMPEG_BUNDLE_VERSION` and
+  `FFMPEG_SHA256` alongside the Renovate `FFMPEG_VERSION` bump. `tests/test_workflows.py` keeps
+  Renovate on the numeric version and checks the runbook and pin invariants.
+
 - **Chaptered-MP3 rollout cap raised to 50 per audio shard.** After measured 4-hourly audio
   runs showed the per-shard cap, not the stop window, limited the FLAME 64 kbps re-encode
   backlog, `embedded_chapters_per_run` moves from 25 to 50 uploads per shard (up to 200 per
