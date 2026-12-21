@@ -8,4 +8,6 @@
   (65,536 on Gemini 3.5/3.6), matching the other classifiers. If a reply is still truncated
   (`finish_reason: "length"` or Worker `output_budget_exhausted`), it raises
   `RemedyContextLimitError` without retrying and reports the context limit explicitly on the GitHub
-  issue.
+  issue. Live `interactive-classify` calls in `submit_and_wait` also stop retrying
+  `LLMDispatchTerminalError` when `failure_class == "output_budget_exhausted"`; non-live callers
+  are unchanged.
