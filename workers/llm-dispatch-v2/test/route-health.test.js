@@ -490,3 +490,56 @@ test("a genuine model-unavailable 400 on the same route still stands it down for
   assert.equal(jobState(f.sql, "g2"), "queued");
   assert.ok(blockedUntil(f.sql, "gdec-a") >= f.clock.value + SIX_HOURS);
 });
+
+test("operator unblock clears one route's cooldown, keeps the ladder and leaves siblings", async t => {
+  const f = make(t);
+  const now = f.clock.value;
+  const target = "acme-a";
+  f.coordinator._transactionSync(() => {
+    for (const routeId of ["acme-a", "beta-a"]) {
+      f.coordinator._getOrCreateRouteLedger(routeId, now, CATALOG.routes_by_id[routeId]);
+      f.coordinator._updateRoute(routeId, { blocked_until: now + 3_600_000 });
+    }
+  });
+  // Half-open ladder entry (its own cooldown has ended): the probe must stay gated to one call.
+  seedHealth(f.sql, { [target]: { timeout: 0, capacity: 2, defect: 0, rung: 2, until: now - 1, class: "capacity" } });
+  await f.coordinator.enqueueBatch([job("u1", "acme/pair")]);
+  assert.equal((await f.coordinator.claimDispatchWindow(now, 25)).jobs.length, 0, "blocked route is skipped");
+
+  const unknown = await f.coordinator.unblockRoute("nope", now);
+  assert.deepEqual([unknown.ok, unknown.error], [false, "unknown_target"]);
+  const res = await f.coordinator.unblockRoute(target, now);
+  assert.deepEqual([res.ok, res.cleared, res.previous_blocked_until], [true, true, now + 3_600_000]);
+  assert.equal(blockedUntil(f.sql, target), 0);
+  assert.equal(blockedUntil(f.sql, "beta-a"), now + 3_600_000, "unrelated routes are untouched");
+  assert.deepEqual(health(f.sql)[target],
+    { timeout: 0, capacity: 2, defect: 0, rung: 2, until: now - 1, class: "capacity" });
+
+  const plan = await f.coordinator.claimDispatchWindow(now, 25);
+  assert.equal(plan.jobs.length, 1);
+  assert.equal(plan.jobs[0].route_id, target);
+  const second = await f.coordinator.claimDispatchWindow(now, 25);
+  assert.equal(second.jobs.length, 0, "the half-open ladder still allows one probe at a time");
+});
+
+test("operator unblock clears a packed route ledger cooldown too", async t => {
+  const f = make(t);
+  const now = f.clock.value;
+  const target = "solo-a";
+  f.sql.exec("CREATE TABLE packed_telemetry (shard INTEGER PRIMARY KEY, json TEXT NOT NULL)");
+  f.sql.exec(`UPDATE scheduler SET packed_state_active = 1, packed_routes_json = '{}',
+    packed_estimates_json = '{}', packed_leases_json = '{}' WHERE id = 1`);
+  f.coordinator._readView = undefined;
+  f.coordinator._transactionSync(() => {
+    f.coordinator._getOrCreateRouteLedger(target, now, CATALOG.routes_by_id[target]);
+    f.coordinator._updateRoute(target, { blocked_until: now + 3_600_000 });
+  });
+  assert.equal(f.coordinator._routeRow(target).blocked_until, now + 3_600_000);
+  const res = await f.coordinator.unblockRoute(target, now);
+  assert.deepEqual([res.ok, res.cleared], [true, true]);
+  assert.equal(f.coordinator._routeRow(target).blocked_until, 0);
+  const packed = JSON.parse(f.coordinator._getSql().exec(
+    "SELECT packed_routes_json FROM scheduler WHERE id = 1"
+  )[0].packed_routes_json);
+  assert.equal(packed[target].blocked_until, 0);
+});
