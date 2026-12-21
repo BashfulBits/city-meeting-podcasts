@@ -2511,6 +2511,29 @@ export class LLMSchedulerDO extends DurableObjectBase {
   }
 
   /**
+   * Operator repair: clear one route's stored blocked_until cooldown (legacy or packed ledger).
+   * The route health ladder entry is left alone, so a laddered route still takes its single
+   * half-open probe and its first success resets the ladder and every backoff signal. No job,
+   * quota or config changes.
+   */
+  async unblockRoute(routeId, now = Date.now()) {
+    const invalid = this._validatePauseTarget("route", routeId);
+    if (invalid) return { ok: false, error: "unknown_target", detail: invalid };
+    return this._transactionSync(() => {
+      const previous = Number(this._routeRow(routeId)?.blocked_until) || 0;
+      if (previous !== 0) this._updateRoute(routeId, { blocked_until: 0 });
+      const result = {
+        ok: true,
+        route_id: routeId,
+        cleared: previous > now,
+        previous_blocked_until: previous || null,
+      };
+      console.info(JSON.stringify({ event: "route_unblock", ...result, now }));
+      return result;
+    });
+  }
+
+  /**
    * The catalog claimDispatchWindow routes against. With no provider/route pause active this is
    * the compiled catalog itself; otherwise a copy whose model_routes_map omits paused routes, so
    * _rankModelsByCapacity and routesEligibleFor skip them without any pause-specific branches.

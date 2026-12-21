@@ -15,6 +15,35 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Karpo moment questions pass the dispatch payload check, and the evaluation cohort packs
+  Karpo's tag and moment questions apart.** `LiteLLMBackend._payload` still required tag rows
+  (`invalid Karpo question or row`); it now uses the same `KARPO_QUESTIONS` set as `KarpoBackend`.
+  The cohort harness packs a Karpo judge's tags and moments separately so tag packets keep the
+  recipes they were answered under. Evaluation harness and a client-side check only; no
+  pipeline-version bump, no stored record or audio invalidation.
+
+- **Karpo packets may hold moment `supported` and `publishable` questions.** `KarpoBackend` and
+  the batch worker's binding check (`workers/decision-batch/cloud_batch.py`) accept T1 yes/no
+  moment questions as well as tag `supported`, so the judge evaluation cohort can ask both Karpo
+  models its 140 moment questions. Nothing routes production moments to Karpo; the adapter recipe
+  name `karpo-tag-v1` and every deployment pin are unchanged. The worker change takes effect only
+  after the Karpo image is rebuilt and both jobs and pins are redeployed (workers/decision-batch
+  README). No pipeline-version bump, no stored record or audio invalidation.
+
+- **Fort Worth public training routing; bundled recordings deferred (#3325).** Route the 2021
+  public redistricting software training to the Public Info Meetings feed. The remedy flow now
+  defers any label that names several separate bodies (`bundled_label_feeds`) instead of
+  proposing it as a joint meeting, and the 2024-05-21 five-body recording is recorded `excluded`
+  because it is five back-to-back meetings that cannot yet be split. Config and remedy
+  validation only; no pipeline version change, and stored records or audio are unaffected.
+
+- **Judge evaluation cohort re-asks a dropped question once, never twice, and varies a stuck
+  one-item request.** A re-ask no longer repeats a question that an old packet held twice (every
+  judge's response model rejects a repeated answer id, which had exhausted one Nemotron recipe),
+  and a one-item packet whose answer was garbled is asked once more beside two other questions,
+  storing only its own answer. Evaluation harness only; no pipeline-version bump, no stored record
+  or audio invalidation, and nothing written to the judging ledger.
+
 - **Moments split uses live Worker ceilings; DeepSeek V4 Flash moves to V4.1.** The moments
   planner now sizes packets from live Worker route limits, admission basis, and output
   filtering. OrcaRouter's free DeepSeek route now serves `deepseek/deepseek-v4.1-flash-1214-free`

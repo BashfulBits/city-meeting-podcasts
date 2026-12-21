@@ -1385,6 +1385,8 @@ class LiteLLMBackend(Backend):
             rows = karpo["rows_by_qid"]
             if not isinstance(questions, dict) or not rows or set(questions) != set(rows):
                 raise LLMBackendError("Karpo question IDs do not match rows")
+            from citypods.judging.backends import KARPO_QUESTIONS
+
             for qid, row in rows.items():
                 try:
                     native = native_request(row)
@@ -1395,9 +1397,8 @@ class LiteLLMBackend(Backend):
                         "criteria": {},
                     }
                     if (
-                        row.get("task") != "tag"
+                        (row.get("task"), row.get("question_id")) not in KARPO_QUESTIONS
                         or row.get("tier") != "T1"
-                        or row.get("question_id") != "supported"
                         or question.get("type") != "noul"
                         or questions[qid] != expected
                     ):

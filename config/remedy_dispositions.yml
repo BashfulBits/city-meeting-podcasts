@@ -203,9 +203,9 @@ dispositions:
   approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
 - source_key: 6540eef2dc2e
   body: Crime Control Prevention District, Fort Worth LDC, Central City LDC, Research & Innovation LGC, and Fort Worth HFC Crime Control Prevention District, Fort Worth LDC, Central City LDC, Research & Innovation LGC, and Fort Worth HFC
-  disposition: assigned
+  disposition: excluded
   decided_at: '2026-12-21'
-  rationale: 'Combined 2024-05-21 recording of five City corporations; assigned to each named corporation feed by shared title rule in PR #3337.'
+  rationale: 'Bundled recording: five separately convened meetings (CCPD, LDC, Central City LGC, Research & Innovation LGC, HFC) back to back in one 2h41m video with no joint agenda; recordings cannot be split yet, so it is held out rather than copied to five feeds (PR #3337).'
   approval_ref: https://github.com/BashfulBits/city-meeting-podcasts/pull/3337
 - source_key: 6540eef2dc2e
   body: Dedication of the Pioneer Tower Public Artworks of August 20, 2021 Dedication of the Pioneer Tower Public Artworks of August 20, 2021

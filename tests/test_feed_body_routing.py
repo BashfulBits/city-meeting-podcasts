@@ -391,6 +391,14 @@ def test_fort_worth_four_corporation_joint_title_reaches_each_named_body(feeds) 
     assert all(matches(joint, source_body_filter(feeds[slug].source)) for slug in slugs)
 
 
+def test_fort_worth_public_redistricting_training_routes_to_public_info(feeds) -> None:
+    label = "ESRI Redistricting Software Training ESRI Redistricting Software Training"
+    public_info = source_body_filter(feeds["fort-worth-tx-public-info-meetings"].source)
+    task_force = source_body_filter(feeds["fort-worth-tx-redistricting-task-force"].source)
+    assert matches(label, public_info)
+    assert not matches(label, task_force)
+
+
 # Rules applied by the automated unexpected-body remedy (scripts/remedy_unexpected_bodies.py)
 # append one row each: {"label", "feed"[, "guid"]}. A label row must still be claimed by its feed's
 # body selector; a GUID row must still be pinned in that feed's body_includes.

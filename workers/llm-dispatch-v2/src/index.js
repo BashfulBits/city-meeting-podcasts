@@ -842,6 +842,32 @@ export async function handleRequest(request, env) {
     }
   }
 
+  // Operator route repair: clear one route's stored cooldown after a dead upstream or a corrected
+  // route. The explicit confirm guards against a stray request; the route health ladder stays, so
+  // a laddered route still takes its single half-open probe first.
+  if (request.method === "POST" && path === "/v2/routes:unblock") {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return errorResponse(400, "invalid_json", "Request body must be valid JSON");
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        typeof body.route_id !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(body.route_id) ||
+        body.confirm !== `unblock-${body.route_id}`) {
+      return errorResponse(400, "bad_request", "route_id and matching confirm are required");
+    }
+    try {
+      const result = await coordinator.unblockRoute(body.route_id, Date.now());
+      return result.ok ? jsonResponse(result, 200)
+        : errorResponse(400, result.error, result.detail);
+    } catch (err) {
+      const detail = describeError(err);
+      console.error(`route unblock failed: ${detail}`);
+      return errorResponse(500, "coordinator_error", detail);
+    }
+  }
+
   // Operator dispatch pause (see LLMSchedulerDO's "Dispatch pause" block). A probe pauses one
   // provider or route, waits for pause-status `in_flight` to reach 0, runs, reserves what it
   // spent against the route's ledger, and resumes; every pause also expires by itself.

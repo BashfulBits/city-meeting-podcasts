@@ -1414,7 +1414,10 @@ tables). Absent or unreadable state reads as every route healthy. Every rung cha
 a `route_health` event; `/v2/stats?routes=1` lists `health_rung`, `health_class` and
 `health_until`, and the claim diagnostics list `route_health` rejections. Thresholds and rungs are
 `ROUTE_HEALTH_*` in `config/dispatch_tuning.yml`; `ROUTE_HEALTH_LADDER_ENABLED: 0` (or a Worker
-variable of that name) switches it off without a rollback.
+variable of that name) switches it off without a rollback. An authenticated operator
+`POST /v2/routes:unblock` (`{route_id, confirm: "unblock-<route_id>"}`) clears that route's
+stored `blocked_until` cooldown after a dead upstream or a corrected route; the ladder entry is
+left in place, so a laddered route still takes its single half-open probe before it runs freely.
 
 | Canonical Model Name (`model`) | Quality Tier & Architecture | Providers in Pool | Representative Context Window* | Combined Free Capacity (RPM / Daily Quota) | Current Wired Task in Citypods | Recommended Civic Tasks & Future Verbs |
 |---|---|---|---|---|---|---|
