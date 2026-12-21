@@ -97,6 +97,30 @@ def beam_speed_suite() -> dict:
     return {"jobs": jobs, "stage_pip": {"1": [CT2_NEXT]}}
 
 
+def flash_suite() -> dict:
+    """Does CTranslate2's flash attention run on a T4, and does it help? It only accepts fp16 or
+    bf16, so it runs under int8_float16 and float16; the baseline is int8_float16 without it
+    (the same computation as production's int8). Each config on both GPUs and in different slots.
+    If the GPU is unsupported the error is recorded."""
+
+    def job(ctype, flash, lane):
+        return {
+            "phase": "speed",
+            "compute_type": ctype,
+            "batch_size": 8,
+            "max_new_tokens": None,
+            "beam_size": 5,
+            "flash_attention": flash,
+            "lane": lane,
+        }
+
+    base, f16s, flash16 = ("int8_float16", False), ("int8_float16", True), ("float16", True)
+    return {
+        "jobs": [job(*c, 0) for c in (base, f16s, flash16)]
+        + [job(*c, 1) for c in (flash16, base, f16s)]
+    }
+
+
 def _kernel_module():
     spec = importlib.util.spec_from_file_location("gold_ab_kernel", SCRIPT)
     module = importlib.util.module_from_spec(spec)
@@ -161,7 +185,7 @@ def spec(sha: str, suite: str = "grid") -> dict:
         "speed": SPEED,
         "baseline": BASELINE,
     }
-    extra = {"beam": beam_suite, "beamspeed": beam_speed_suite}.get(suite)
+    extra = {"beam": beam_suite, "beamspeed": beam_speed_suite, "flash": flash_suite}.get(suite)
     return {**base, **extra()} if extra else base
 
 
@@ -311,7 +335,7 @@ def main() -> int:
     sub.add_parser("stage")
     p = sub.add_parser("push")
     p.add_argument("--sha", default=None)
-    p.add_argument("--suite", choices=("grid", "beam", "beamspeed"), default="grid")
+    p.add_argument("--suite", choices=("grid", "beam", "beamspeed", "flash"), default="grid")
     p.add_argument("--reuse-dataset", action="store_true")
     sub.add_parser("wait")
     sub.add_parser("fetch")

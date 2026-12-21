@@ -280,7 +280,7 @@ def worker(gpu: int, spec: dict, jobs: list[dict], out_dir: str) -> None:
                     device=device,
                     compute_type=ctype,
                     cpu_threads=2,
-                    model_kwargs={"flash_attention": True},
+                    flash_attention=True,  # faster-whisper forwards extra kwargs to CTranslate2
                 )
             else:
                 models[key] = asr.load_model(spec["model"]["repo"], ctype, 2, device=device)
