@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **FFmpeg bundle pin moves to the Clang FLAME build (`7.1.6-flame2`).** `constraints/ffmpeg.env`
+  adds `FFMPEG_BUNDLE_VERSION=7.1.6-flame2` (Renovate keeps tracking the numeric
+  `FFMPEG_VERSION=7.1.6`) and pins the new `FFMPEG_SHA256`; `scripts/ci/ffmpeg_pin.sh` derives
+  `FFMPEG_URL` from `FFMPEG_BUNDLE_VERSION`, falling back to `FFMPEG_VERSION` when it is unset.
+  The bundle includes FLAME built with Clang, but `-flame` defaults to off, so output stays stock
+  LAME until `embedded_chapters_flame_enabled` is turned on.
+
 - **Chaptered-MP3 encoder and bitrate switch (off by default).** `citypods/embedded_chapters.py`
   now records `encoder` (`lame` or `flame`) and `kbps` in `embedded_audio`, and folds a
   non-default encoder or bitrate into `chapter_set_hash` so FLAME and resized MP3s get their own
