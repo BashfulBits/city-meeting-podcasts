@@ -146,10 +146,14 @@ coordinated with the FFmpeg bundle and container rather than applied implicitly.
 The ASR lane reuses that checksum-pinned static ffmpeg/ffprobe cache directly on the host, while its
 multi-gigabyte Whisper weights remain outside the runtime image in the existing Actions-cache →
 Hugging Face/B2 fallback cascade. The bundle includes its third-party runtime libraries and
-notices, so installing it needs no apt FFmpeg packages. Its single pin lives in
-`constraints/ffmpeg.env` (`scripts/ci/ffmpeg_pin.sh`); Renovate tracks the FFmpeg version and the
-Ubuntu noble apt pins in `constraints/ubuntu-noble-apt.txt`, and `build-ffmpeg.yml` builds and
-vendors the archive in GitHub (review/22). `scripts/build_ffmpeg_static.sh` builds `libmp3lame`
+notices, so installing it needs no apt FFmpeg packages. Its pins live in
+`constraints/ffmpeg.env` (`scripts/ci/ffmpeg_pin.sh`); Renovate tracks the numeric FFmpeg version
+and the Ubuntu noble apt pins in `constraints/ubuntu-noble-apt.txt`, and `build-ffmpeg.yml` builds
+and vendors the archive in GitHub (review/22). A Renovate FFmpeg bump fails the pin test
+(`tests/test_workflows.py` requires the bundle version's numeric base to equal `FFMPEG_VERSION`)
+until a maintainer dispatches `build-ffmpeg.yml` for the new version with Clang FLAME and updates
+`FFMPEG_BUNDLE_VERSION` and `FFMPEG_SHA256` from the job summary; the workflow header has the
+runbook. `scripts/build_ffmpeg_static.sh` builds `libmp3lame`
 from the pinned FLAME commit in that file with Clang, applies
 `scripts/patches/ffmpeg-libmp3lame-flame.patch` (flush-buffer sizing and the opt-in `-flame`
 option), and fails if FLAME's vector quantizer path (`FQ_NEON=1`) is not selected. The production

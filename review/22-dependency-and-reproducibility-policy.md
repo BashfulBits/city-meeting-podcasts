@@ -38,7 +38,7 @@ to the existing content-addressed model.
 | Python interpreter | `.python-version` (fleet) and `.github/python/asr/.python-version` (ASR lane); every `actions/setup-python` reads one of them | `major.minor` | Renovate (pyenv) → **Dashboard approval** | hygiene, gated by `python-compat.yml` |
 | GitHub Actions | `.github/workflows/*.yml` | full 40-hex commit SHA + `# vN` comment | Renovate (github-actions) | hygiene (build-time) |
 | Base runner image | `.github/audio-runner/Dockerfile` | `@sha256:` digest | Renovate (docker) | output-affecting (toolchain) |
-| Static ffmpeg | `constraints/ffmpeg.env` (`FFMPEG_VERSION` + `FFMPEG_SHA256`), loaded by `scripts/ci/ffmpeg_pin.sh` | version + SHA256 of the self-built B2 archive (runtime libraries bundled under `lib/`) | Renovate custom regex (github-tags) bumps the version under Dashboard approval; a maintainer dispatches `build-ffmpeg.yml` to build/vendor the new archive and pins the digest, then smoke gate | output-affecting (encode) |
+| Static ffmpeg | `constraints/ffmpeg.env` (`FFMPEG_VERSION` + `FFMPEG_BUNDLE_VERSION` + `FFMPEG_SHA256`), loaded by `scripts/ci/ffmpeg_pin.sh` | version, bundle identity + SHA256 of the self-built B2 archive (runtime libraries bundled under `lib/`) | Renovate custom regex (github-tags) bumps only numeric `FFMPEG_VERSION` under Dashboard approval; `tests/test_workflows.py` requires the bundle version's numeric base to match, so the bump fails CI until a maintainer dispatches `build-ffmpeg.yml` (Clang FLAME) with the new version, pins `FFMPEG_BUNDLE_VERSION` + `FFMPEG_SHA256` from the job summary, then smoke gate (runbook in the workflow header) | output-affecting (encode) |
 | Ubuntu noble apt pins | `constraints/ubuntu-noble-apt.txt` (`package=version`), consumed by `scripts/ci/apt_pinned.sh` (FFmpeg build deps, Audio image, OCR tools) | exact Debian/Ubuntu version | Renovate (`deb` datasource against noble, noble-updates, noble-security) → Dashboard approval | output-affecting (FFmpeg build toolchain); version-pinned hygiene for image/OCR |
 | HF Whisper models | `HF_*_REVISION` constants in `scripts/prepare_whisper.py` | pinned commit-SHA revision | Renovate custom regex → **Dashboard approval** | output-affecting (transcripts) |
 | MMS_FA aligner model | `MMS_FA_URL` + `MMS_FA_SHA256` in `citypods/ctc_align.py` | URL + exact SHA256 | Manual / review-driven | output-affecting (evaluation) |
@@ -50,6 +50,10 @@ no apt FFmpeg runtime packages, and adding a codec library does not require a ha
 runtime list. OCR tools are the only apt packages left on that path; every apt package is pinned
 in `constraints/ubuntu-noble-apt.txt` and installed through `scripts/ci/apt_pinned.sh`, which
 fails closed on an unpinned package. Renovate tracks both the FFmpeg version and the apt pins.
+FFmpeg bundle recipe rebuilds (for example the Clang FLAME libmp3lame) keep the numeric
+`FFMPEG_VERSION` and give the archive a suffixed `FFMPEG_BUNDLE_VERSION` with its own
+`FFMPEG_SHA256`; a later FFmpeg bump must rebuild the Clang FLAME bundle and update both values
+(`build-ffmpeg.yml` runbook, guarded by `tests/test_workflows.py`).
 
 ### Two rules that make it fit the repo
 

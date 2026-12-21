@@ -18,6 +18,17 @@ name: Build ffmpeg from source
 # FFMPEG_BUNDLE_VERSION/FFMPEG_SHA256 in constraints/ffmpeg.env (FFMPEG_VERSION stays the numeric
 # upstream tag that Renovate tracks).
 #
+# FFmpeg bump runbook (Renovate PR or security update):
+# 1. Dispatch this workflow with version=<new numeric FFMPEG_VERSION> and a bundle_version whose
+#    numeric base equals it (the new version, or <version>-flameN when the recipe changed). The
+#    build always runs with FLAME_CC=clang and fails unless FLAME's vector path is active.
+# 2. Read the archive name and SHA-256 from the job summary; set FFMPEG_BUNDLE_VERSION and
+#    FFMPEG_SHA256 in constraints/ffmpeg.env (keep FFMPEG_VERSION numeric; update FLAME_COMMIT if
+#    FLAME moved).
+# 3. Merge the bump with the updated constraints/ffmpeg.env. tests/test_workflows.py rejects a
+#    mismatch between the bundle version's numeric base and FFMPEG_VERSION, so a bare Renovate
+#    bump fails CI until the Clang FLAME bundle is rebuilt and both values are updated.
+#
 # Apt build packages and the Dockerfile/host OCR tools are pinned in
 # constraints/ubuntu-noble-apt.txt (Renovate-tracked), and the build script derives the bundled
 # shared-library closure from ldd, so adding an external library automatically bundles its
