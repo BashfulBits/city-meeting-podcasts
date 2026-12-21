@@ -69,12 +69,11 @@ REMEDY_CONTRACT = "unexpected-body-remedy"
 
 # Free, high-context routes suitable for a low-volume classification run. These are catalog
 # `model` keys from citypods/compute/llm_routes.json -- the scheduler matches `allowed_models`
-# against those keys, so an unqualified name (e.g. "gemini-3.6-flash") silently matches nothing
-# and defers every request.
+# against those keys, so an unqualified name (e.g. "gemini-helium") silently matches nothing
+# and defers every request. Helium is the primary remedy model; Hydrogen is the fallback.
 REMEDY_MODELS = (
-    "gemini/gemini-3.6-flash",
-    "gemini/gemini-3.5-flash",
-    "gemini/gemini-3.5-flash-lite",
+    "gemini/gemini-helium",
+    "gemini/gemini-4-hydrogen",
 )
 
 # Full evidence remains local. Only compact batches enter the model; no findings are dropped.

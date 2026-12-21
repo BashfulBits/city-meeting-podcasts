@@ -840,6 +840,7 @@ def test_remedy_models_exist_in_the_route_catalog():
     from citypods.audit_remedy import REMEDY_MODELS
     from citypods.compute.llm_policy import ROUTE_CANDIDATES
 
+    assert REMEDY_MODELS == ("gemini/gemini-helium", "gemini/gemini-4-hydrogen")
     assert set(REMEDY_MODELS) <= set(ROUTE_CANDIDATES)
 
 

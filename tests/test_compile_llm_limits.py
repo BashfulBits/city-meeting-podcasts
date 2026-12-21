@@ -160,6 +160,41 @@ def test_model_keys_pool_equivalent_provider_routes_and_preserve_aliases():
     )
 
 
+def test_gemini_helium_and_hydrogen_routes_cover_both_keys_with_owner_limits():
+    compiled = compile_llm_limits.compile_limits()
+    routes = compiled["routes_by_id"]
+    for route_id in (
+        "gemini_gemini_helium_primary",
+        "gemini_gemini_helium_secondary",
+        "gemini_gemini_4_hydrogen",
+        "gemini_gemini_4_hydrogen_secondary",
+    ):
+        route = routes[route_id]
+        assert route["rpm"] == 5
+        assert route["rpd"] == 20
+        assert route["tpm"] == 225000  # 250k bounded by token_estimate_buffer 0.90
+        assert route["free"] is True
+        assert route["input_context_limit"] == 1048576
+        assert route["output_context_limit"] == 65536
+        assert route["hard_input_ceiling"] == 218875
+    assert routes["gemini_gemini_helium_primary"]["structured_output_method"] == (
+        "json_schema_relaxed"
+    )
+    assert routes["gemini_gemini_4_hydrogen"]["structured_output_method"] == "json_schema"
+    assert routes["gemini_gemini_helium_primary"]["account_id"] == "project_primary"
+    assert routes["gemini_gemini_helium_secondary"]["account_id"] == "project_secondary"
+    assert routes["gemini_gemini_4_hydrogen"]["account_id"] == "project_primary"
+    assert routes["gemini_gemini_4_hydrogen_secondary"]["account_id"] == "project_secondary"
+    assert compiled["model_routes_map"]["gemini/gemini-helium"] == [
+        "gemini_gemini_helium_primary",
+        "gemini_gemini_helium_secondary",
+    ]
+    assert compiled["model_routes_map"]["gemini/gemini-4-hydrogen"] == [
+        "gemini_gemini_4_hydrogen",
+        "gemini_gemini_4_hydrogen_secondary",
+    ]
+
+
 def test_compiled_routes_materialize_route_specific_input_and_output_limits():
     compiled = compile_llm_limits.compile_limits()
     gemini = compiled["routes_by_id"]["gemini_3_1_flash_lite_primary"]
