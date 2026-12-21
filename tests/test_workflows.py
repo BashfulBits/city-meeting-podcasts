@@ -2486,10 +2486,17 @@ def test_ocr_install_uses_the_shared_hardened_pinned_apt_script_everywhere():
 def test_ffmpeg_bundle_pin_is_single_source_and_renovate_tracked():
     pin_text = (REPO_ROOT / "constraints" / "ffmpeg.env").read_text()
     assert re.search(r"^FFMPEG_VERSION=\d+\.\d+(?:\.\d+)?$", pin_text, re.M)
+    bundle = re.search(
+        r"^FFMPEG_BUNDLE_VERSION=(\d+\.\d+(?:\.\d+)?)(?:-[0-9a-z.]+)?$", pin_text, re.M
+    )
+    assert bundle
+    version = re.search(r"^FFMPEG_VERSION=(\d+\.\d+(?:\.\d+)?)$", pin_text, re.M)
+    assert version and bundle.group(1) == version.group(1)
     assert re.search(r"^FFMPEG_SHA256=[0-9a-f]{64}$", pin_text, re.M)
     helper = (REPO_ROOT / "scripts" / "ci" / "ffmpeg_pin.sh").read_text()
     assert "constraints/ffmpeg.env" in helper
-    assert "${FFMPEG_VERSION}-linux64-static-bundled.tar.xz" in helper
+    assert "${FFMPEG_BUNDLE_VERSION:-${FFMPEG_VERSION}}" in helper
+    assert "${FFMPEG_BUNDLE_VERSION}-linux64-static-bundled.tar.xz" in helper
 
     renovate = (REPO_ROOT / ".github" / "renovate.json5").read_text()
     assert "/^constraints/ffmpeg\\\\.env$/" in renovate
