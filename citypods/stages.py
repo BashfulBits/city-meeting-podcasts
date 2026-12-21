@@ -333,6 +333,12 @@ class StageContext:
     # are finished (site_config `embedded_chapter_overlays_enabled`, default false). Serving it
     # also needs `reference_chapter_overlays_enabled`.
     embedded_chapter_overlays_enabled: bool = False
+    # Pre-validation switch: encode chaptered MP3s with FLAME (ffmpeg `-flame 1`). Requires the
+    # FLAME-built ffmpeg bundle; default false keeps stock LAME and production keys unchanged.
+    embedded_chapters_flame_enabled: bool = False
+    # Chaptered-MP3 bitrate (site_config `embedded_chapters_mp3_kbps`, default 96). Separate from
+    # `max_kbps` (`audio_max_kbps`) so the M4A recipe and audio_spec_hash do not change.
+    embedded_chapters_mp3_kbps: int = 96
     # Uploads (transcodes and tag rewrites) per run, shared by every AudioStage call of the run
     # (the global queue calls it once per episode); None = bounded only by ``stop``.
     embedded_chapters_per_run: int | None = None
@@ -1138,6 +1144,8 @@ def stage_is_dirty(
     judge_audit_rows: Mapping[str, Any] | None = None,
     tag_llm_enabled: bool = False,
     embedded_chapters_enabled: bool = False,
+    embedded_chapters_flame_enabled: bool = False,
+    embedded_chapters_mp3_kbps: int = 96,
     chapter_titles_transcript_fallback: bool = False,
 ) -> bool:
     # review/62 §13.5: the MP3 step runs inside the audio stage, whose marker covers only the
@@ -1145,7 +1153,10 @@ def stage_is_dirty(
     if stage.name == "audio" and embedded_chapters_enabled:
         from citypods.embedded_chapters import episode_needs_embedded_audio, slide_art_refs
 
-        if episode_needs_embedded_audio(ep, slide_art_refs):
+        encoder = "flame" if embedded_chapters_flame_enabled else "lame"
+        if episode_needs_embedded_audio(
+            ep, slide_art_refs, encoder=encoder, kbps=embedded_chapters_mp3_kbps
+        ):
             return True
     # review/53: the judge stage's state is its candidates' judgments, not an input fingerprint.
     # A completion marker would stop it after one visit and strand every in-flight answer, so it
@@ -4993,7 +5004,7 @@ def _embed_chapters(
         episodes,
         storage=ctx.storage,
         ffmpeg_binary=binary,
-        kbps=ctx.max_kbps,
+        kbps=ctx.embedded_chapters_mp3_kbps,
         probe=lambda path: _probe_served_duration_secs(path, binary),
         stop=ctx.stop,
         reserve=ctx.reserve_embedded_chapters_upload,
@@ -5001,6 +5012,7 @@ def _embed_chapters(
         present=present,
         art_for=slide_art_refs,
         art_data=lambda slide, workdir: load_art(ctx.storage, slide.ref, workdir),
+        encoder="flame" if ctx.embedded_chapters_flame_enabled else "lame",
     )
     stats.bytes_written += es.bytes_written
     stats.errors.extend(es.errors)
@@ -13347,6 +13359,8 @@ def run_stages(
                 # is "clean" here and never reaches the MP3 step, so only episodes that needed
                 # M4A work this run would ever get a chaptered MP3.
                 embedded_chapters_enabled=ctx.embedded_chapter_overlays_enabled,
+                embedded_chapters_flame_enabled=ctx.embedded_chapters_flame_enabled,
+                embedded_chapters_mp3_kbps=ctx.embedded_chapters_mp3_kbps,
                 chapter_titles_transcript_fallback=ctx.chapter_titles_transcript_fallback,
             )
         ]

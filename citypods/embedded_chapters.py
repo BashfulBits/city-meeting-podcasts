@@ -52,6 +52,13 @@ from citypods.id3_chapters import (
 EMBED_TITLE_LIMIT = 45
 # Bump when the plan's layout or any rendering changes, so every MP3 is re-tagged once.
 RENDERER_VERSION = "1"
+MP3_ENCODER_LAME = "lame"
+MP3_ENCODER_FLAME = "flame"
+MP3_ENCODERS = (MP3_ENCODER_LAME, MP3_ENCODER_FLAME)
+DEFAULT_MP3_ENCODER = MP3_ENCODER_LAME
+# Mono CBR bitrate for chaptered MP3s. LAME at 96 kbps keeps the original key payload so every
+# existing MP3 stays valid; a non-default encoder or bitrate is folded into the chapter-set hash.
+DEFAULT_MP3_KBPS = 96
 MP3_CONTENT_TYPE = "audio/mpeg"
 # A slide starting this close to its agenda chapter's start is that chapter's own art (§13.4).
 SLIDE_MATCH_MS = 2000
@@ -323,9 +330,39 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def chapter_set_hash(plan: Sequence[PlanEntry]) -> str:
-    """Identity of a plan: the MP3's key suffix, and what decides a tag rewrite."""
-    payload = [RENDERER_VERSION, [entry.to_dict() for entry in plan]]
+def _normalize_encoder(encoder: str) -> str:
+    value = str(encoder).strip().lower()
+    if value not in MP3_ENCODERS:
+        raise ValueError(f"unknown MP3 encoder {encoder!r}")
+    return value
+
+
+def _normalize_kbps(kbps: int) -> int:
+    try:
+        value = int(kbps)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"invalid MP3 bitrate {kbps!r}") from exc
+    if value <= 0:
+        raise ValueError(f"invalid MP3 bitrate {kbps!r}")
+    return value
+
+
+def chapter_set_hash(
+    plan: Sequence[PlanEntry],
+    encoder: str = DEFAULT_MP3_ENCODER,
+    kbps: int = DEFAULT_MP3_KBPS,
+) -> str:
+    """Identity of a plan: the MP3's key suffix, and what decides a tag rewrite.
+
+    The default LAME encoder at 96 kbps keeps the original payload so existing keys stay valid.
+    A non-default encoder or bitrate is folded into the hash, so FLAME or resized MP3s get their
+    own keys and old files keep serving until the replacement is uploaded.
+    """
+    encoder = _normalize_encoder(encoder)
+    kbps = _normalize_kbps(kbps)
+    payload: list[Any] = [RENDERER_VERSION, [entry.to_dict() for entry in plan]]
+    if encoder != DEFAULT_MP3_ENCODER or kbps != DEFAULT_MP3_KBPS:
+        payload.append({"encoder": encoder, "kbps": kbps})
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -441,9 +478,20 @@ def mp3_key(audio_key: str, chapter_set: str) -> str:
     return f"{stem}-ch{chapter_set}.mp3"
 
 
-def transcode_args(binary: str, src: Path, dest: Path, kbps: int) -> list[str]:
-    """M4A to MP3 with no metadata: the ID3 tag is written by :func:`id3_tag`, not ffmpeg."""
-    return [
+def transcode_args(
+    binary: str,
+    src: Path,
+    dest: Path,
+    kbps: int,
+    encoder: str = DEFAULT_MP3_ENCODER,
+) -> list[str]:
+    """M4A to MP3 with no metadata: the ID3 tag is written by :func:`id3_tag`, not ffmpeg.
+
+    ``encoder="flame"`` passes FFmpeg's opt-in ``-flame 1`` flag; it requires an ffmpeg built
+    with the FLAME patch. The default stock-LAME command is unchanged.
+    """
+    encoder = _normalize_encoder(encoder)
+    args = [
         binary,
         "-nostdin",
         "-hide_banner",
@@ -464,12 +512,11 @@ def transcode_args(binary: str, src: Path, dest: Path, kbps: int) -> list[str]:
         f"{kbps}k",
         "-ac",
         "1",
-        "-id3v2_version",
-        "0",
-        "-write_id3v1",
-        "0",
-        str(dest),
     ]
+    if encoder == MP3_ENCODER_FLAME:
+        args.extend(["-flame", "1"])
+    args.extend(["-id3v2_version", "0", "-write_id3v1", "0", str(dest)])
+    return args
 
 
 Runner = Callable[[list[str]], None]
@@ -522,7 +569,10 @@ def _loaded_art(
 
 
 def episode_needs_embedded_audio(
-    ep: Any, art_for: Callable[[Any], Sequence[SlideArt]] | None = None
+    ep: Any,
+    art_for: Callable[[Any], Sequence[SlideArt]] | None = None,
+    encoder: str = DEFAULT_MP3_ENCODER,
+    kbps: int = DEFAULT_MP3_KBPS,
 ) -> bool:
     """Whether the MP3 step has work for this episode: finished titles, no MP3 matching them.
 
@@ -542,7 +592,7 @@ def episode_needs_embedded_audio(
         return True
     slides = list(art_for(ep)) if art_for is not None else []
     plan = build_plan(ep, gate.titles, duration, slides)
-    return embedded.get("key") != mp3_key(ep.audio_key, chapter_set_hash(plan))
+    return embedded.get("key") != mp3_key(ep.audio_key, chapter_set_hash(plan, encoder, kbps))
 
 
 def materialize_embedded_audio(
@@ -561,6 +611,7 @@ def materialize_embedded_audio(
     present: Callable[[str], bool] | None = None,
     art_data: Callable[[SlideArt, Path], bytes | None] | None = None,
     now: datetime | None = None,
+    encoder: str = DEFAULT_MP3_ENCODER,
 ) -> EmbedStats:
     """Give each gated, hosted episode an MP3 whose ID3 chapters match its finished titles.
 
@@ -572,7 +623,11 @@ def materialize_embedded_audio(
     ``present`` checks that a recorded MP3 still exists in storage; one that has gone missing is
     not current and is made again from the M4A. ``art_data`` supplies the bytes of a slide that
     ``art_for`` returned by identity only; a slide it cannot supply is left out of the chapters.
+    ``encoder`` and ``kbps`` choose the MP3 encoder (stock LAME or FLAME) and bitrate; both are
+    stored in the record and fold into the key when they differ from LAME at 96 kbps.
     """
+    encoder = _normalize_encoder(encoder)
+    kbps = _normalize_kbps(kbps)
     stats = EmbedStats()
     now = now or datetime.now(UTC)
     uploads = 0
@@ -589,15 +644,27 @@ def materialize_embedded_audio(
             continue
         embedded = dict(getattr(ep, "embedded_audio", None) or {})
         slides = list(art_for(ep)) if art_for is not None else []
-        same_audio = embedded.get("source_key") == ep.audio_key and bool(embedded.get("key"))
+        stored_encoder = str(embedded.get("encoder") or DEFAULT_MP3_ENCODER)
+        try:
+            stored_kbps = int(embedded.get("kbps") or DEFAULT_MP3_KBPS)
+        except (TypeError, ValueError):
+            stored_kbps = -1
+        same_audio = (
+            embedded.get("source_key") == ep.audio_key
+            and bool(embedded.get("key"))
+            and stored_encoder == encoder
+            and stored_kbps == kbps
+        )
         if same_audio:
             plan = build_plan(ep, gate.titles, embedded["duration_ms"] / 1000, slides)
-            target = mp3_key(ep.audio_key, chapter_set_hash(plan))
+            target = mp3_key(ep.audio_key, chapter_set_hash(plan, encoder, kbps))
             if embedded.get("key") == target and (present is None or present(target)):
                 stats.current += 1
                 continue
         else:
             target = f"{ep.audio_key}#transcode"
+            if encoder != DEFAULT_MP3_ENCODER or kbps != DEFAULT_MP3_KBPS:
+                target = f"{target}:{encoder}:{kbps}"
         if _recently_failed(embedded, target, now):
             stats.defer("recent-failure")
             continue
@@ -622,7 +689,7 @@ def materialize_embedded_audio(
                     src = Path(tmp) / "audio.m4a"
                     if not storage.get_file(ep.audio_key, src):
                         raise OSError(f"hosted M4A {ep.audio_key} is missing")
-                    run(transcode_args(ffmpeg_binary, src, audio, kbps))
+                    run(transcode_args(ffmpeg_binary, src, audio, kbps, encoder=encoder))
                     probed = probe(audio)
                     if not probed or probed <= 0:
                         raise OSError("transcoded MP3 has no duration")
@@ -634,7 +701,7 @@ def materialize_embedded_audio(
                 images = {_art_id(s): s for s in slides if s.data}
                 out = Path(tmp) / "out.mp3"
                 out.write_bytes(replace_tag(audio.read_bytes(), id3_tag(plan, images)))
-                key = mp3_key(ep.audio_key, chapter_set_hash(plan))
+                key = mp3_key(ep.audio_key, chapter_set_hash(plan, encoder, kbps))
                 if same_audio and key == embedded.get("key"):
                     # A slide's art could not be loaded and the rest of the plan is what the
                     # stored MP3 already has: nothing to upload, so back off like a failure.
@@ -653,8 +720,10 @@ def materialize_embedded_audio(
             "bytes": size,
             "duration_ms": duration_ms,
             "source_key": ep.audio_key,
-            "chapter_set": chapter_set_hash(plan),
+            "chapter_set": chapter_set_hash(plan, encoder, kbps),
             "renderer_version": RENDERER_VERSION,
+            "encoder": encoder,
+            "kbps": kbps,
             "chapters": [entry.to_dict() for entry in plan],
             "encoded_at": now.isoformat(),
         }
@@ -867,7 +936,18 @@ def audit_episode_sync(
         return ["stored embedded plan is missing or invalid"]
 
     issues = _audit_plan_structure(plan)
-    expected_set = chapter_set_hash(plan)
+    stored_encoder = str(embedded.get("encoder") or DEFAULT_MP3_ENCODER)
+    try:
+        stored_kbps = int(embedded.get("kbps") or DEFAULT_MP3_KBPS)
+    except (TypeError, ValueError):
+        stored_kbps = -1
+    try:
+        expected_set = chapter_set_hash(plan, stored_encoder, stored_kbps)
+    except ValueError:
+        issues.append(
+            f"stored embedded encoder/bitrate {stored_encoder!r}/{stored_kbps!r} is unknown"
+        )
+        expected_set = chapter_set_hash(plan)
     if embedded.get("chapter_set") and embedded["chapter_set"] != expected_set:
         issues.append(f"stored chapter_set {embedded['chapter_set']!r} != {expected_set!r}")
     if ep.audio_key and embedded.get("key") != mp3_key(ep.audio_key, expected_set):
