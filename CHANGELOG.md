@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Chaptered-MP3 rollout cap raised to 50 per audio shard.** After measured 4-hourly audio
+  runs showed the per-shard cap, not the stop window, limited the FLAME 64 kbps re-encode
+  backlog, `embedded_chapters_per_run` moves from 25 to 50 uploads per shard (up to 200 per
+  run). The decision, timing data, and the later 100-per-shard check are in review/62 §15.1.
+
 - **Served MP3 encoder/bitrate mix on `/admin/status`.** `embedded_chapters.status_counts` now
   reports `mp3_by_format` (for example `flame:64` and `lame:96`) over episodes serving a
   chaptered MP3, and the status page shows the mix beside the `on_mp3` count. Legacy records
