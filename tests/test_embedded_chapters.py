@@ -691,6 +691,7 @@ def test_status_counts():
     assert counts["by_gate"] == {"finished": 2, "pending": 1}
     assert counts["by_reason"] == {"finished:provider-fallbacks": 1, "pending:not-started": 1}
     assert counts["on_mp3"] == 0
+    assert counts["mp3_by_format"] == {}
     # Chapter-level sources cover the two finished episodes only (3 chapters each).
     assert counts["chapter_titles"] == {
         "chapters": 6,
@@ -698,6 +699,30 @@ def test_status_counts():
         "fallback_share": round(1 / 6, 4),
         "position_only_share": 0.0,
     }
+
+
+def test_status_counts_reports_served_mp3_format_mix(tmp_path):
+    lame = _finish(_episode("a"))
+    flame = _finish(_episode("b"))
+    legacy = _finish(_episode("c"))
+    storage = _storage(tmp_path, lame, flame, legacy)
+    runner = _Runner()
+    _materialize(storage, [lame, legacy], runner)
+    stats = ec.materialize_embedded_audio(
+        [flame],
+        storage=storage,
+        ffmpeg_binary="ffmpeg",
+        kbps=64,
+        probe=lambda _p: DURATION,
+        run=runner,
+        encoder="flame",
+    )
+    assert stats.transcoded == 1 and not stats.errors
+    legacy.embedded_audio.pop("encoder")
+    legacy.embedded_audio.pop("kbps")
+    counts = ec.status_counts([lame, flame, legacy])
+    assert counts["on_mp3"] == 3
+    assert counts["mp3_by_format"] == {"flame:64": 1, "lame:96": 2}
 
 
 def test_gate_records_each_chapters_title_source():
