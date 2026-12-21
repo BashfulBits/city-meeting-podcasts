@@ -17,13 +17,16 @@
 #   - libopus    (BSD)  -- better Opus decode/encode than FFmpeg's native decoder
 #   - libvpx     (BSD)  -- VP8/VP9
 #   - libdav1d   (BSD)  -- AV1 (FFmpeg's native AV1 decoder exists but dav1d is the reference one)
-#   - libmp3lame (LGPL) -- real MP3 *encode* (decode is already native); unused today but cheap to
-#                          carry so a future encode-side codec change doesn't need a rebuild-config
-#                          change too.
+#   - libmp3lame (LGPL) -- real MP3 *encode* (decode is already native), built from the pinned
+#                          FLAME commit (constraints/ffmpeg.env FLAME_COMMIT) rather than the
+#                          system libmp3lame-dev package. FLAME is LAME plus Forecast's
+#                          podcast-tuned CBR encoder; scripts/patches/ffmpeg-libmp3lame-flame.patch
+#                          sizes ffmpeg's flush buffer for FLAME and adds the opt-in `-flame`
+#                          encoder flag used by the chaptered-MP3 pre-validation switch.
 #
-# citypods' own encode usage (media.py) is exactly `-c:a aac` and `-c:a flac` -- both native to
-# FFmpeg, no external library at all. Adding a new *encode* codec to citypods means adding a line
-# to ENABLED_EXTERNAL_LIBS below, which is a normal, reviewable diff in this file -- that's the
+# citypods' own encode usage (media.py) is `-c:a aac` and `-c:a flac` -- both native to FFmpeg,
+# no external library at all. Adding a new *encode* codec to citypods means adding a line to
+# ENABLED_EXTERNAL_LIBS below, which is a normal, reviewable diff in this file -- that's the
 # "register the dependency" contract for this build:
 #   * the matching `-dev` apt package goes into constraints/ubuntu-noble-apt.txt (pinned and
 #     Renovate-tracked);
@@ -37,26 +40,38 @@
 # included under licenses/.
 #
 # Usage:
-#   scripts/build_ffmpeg_static.sh <version e.g. 7.1.5> <output tar.xz path>
+#   scripts/build_ffmpeg_static.sh <ffmpeg-version e.g. 7.1.5> <output tar.xz path> [bundle-version]
+#
+# <bundle-version> names the archive's package directory and defaults to <ffmpeg-version>. Pass a
+# distinct value (e.g. 7.1.6-flame1) to build a FLAME-enabled bundle without colliding with the
+# existing upstream bundle identity in B2.
 #
 # Must run on a Debian/Ubuntu host (uses apt-get) with build tools available; ~15-30 minutes.
 
 set -euo pipefail
 
-VERSION="${1:?usage: build_ffmpeg_static.sh <version> <output-path>}"
-OUTPUT_PATH="${2:?usage: build_ffmpeg_static.sh <version> <output-path>}"
+VERSION="${1:?usage: build_ffmpeg_static.sh <ffmpeg-version> <output-path> [bundle-version]}"
+OUTPUT_PATH="${2:?usage: build_ffmpeg_static.sh <ffmpeg-version> <output-path> [bundle-version]}"
+BUNDLE_VERSION="${3:-$VERSION}"
 GIT_TAG="n${VERSION}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 APT_PIN_HELPER="${REPO_ROOT}/scripts/ci/apt_pinned.sh"
 
+# FLAME's commit pin lives beside the FFmpeg bundle pin in constraints/ffmpeg.env (the single
+# source of truth for the bundle recipe, and part of every workflow cache key).
+# shellcheck disable=SC1091
+. "${REPO_ROOT}/constraints/ffmpeg.env"
+FLAME_COMMIT="${FLAME_COMMIT:?FLAME_COMMIT missing from constraints/ffmpeg.env}"
+FFMPEG_PATCH="${REPO_ROOT}/scripts/patches/ffmpeg-libmp3lame-flame.patch"
+
 # The dependency declaration referenced above: edit this list (and add the matching pinned apt
 # packages) to change what's built in. Every entry here must be permissively licensed (not GPL).
 ENABLED_EXTERNAL_LIBS=(libopus libvpx libdav1d libmp3lame)
 BUILD_PACKAGES=(
-  build-essential yasm nasm pkg-config git git-man zlib1g-dev libgnutls28-dev
-  libopus-dev libvpx-dev libdav1d-dev libmp3lame-dev patchelf
+  build-essential yasm nasm pkg-config git git-man ca-certificates zlib1g-dev
+  libgnutls28-dev libopus-dev libvpx-dev libdav1d-dev patchelf
 )
 
 # glibc and the dynamic loader stay host-provided; everything else resolved by ldd is bundled.
@@ -81,9 +96,36 @@ done <<< "${BUILD_SPEC_OUTPUT}"
 $SUDO apt-get update -qq
 $SUDO apt-get install -y --allow-downgrades --no-install-recommends "${BUILD_SPECS[@]}"
 
+echo "== Building pinned FLAME libmp3lame ${FLAME_COMMIT:0:12} =="
+git init --quiet "${WORK_DIR}/flame-src"
+git -C "${WORK_DIR}/flame-src" remote add origin https://github.com/marcoarment/flame.git
+git -C "${WORK_DIR}/flame-src" fetch --quiet --depth 1 origin "${FLAME_COMMIT}"
+git -C "${WORK_DIR}/flame-src" checkout --quiet --detach FETCH_HEAD
+actual_flame_commit="$(git -C "${WORK_DIR}/flame-src" rev-parse HEAD)"
+if [[ "${actual_flame_commit}" != "${FLAME_COMMIT}" ]]; then
+  echo "::error::FLAME checkout is ${actual_flame_commit}, expected ${FLAME_COMMIT}" >&2
+  exit 1
+fi
+(
+  cd "${WORK_DIR}/flame-src/lame"
+  sh configure \
+    --prefix="${WORK_DIR}/flame" \
+    --disable-shared --enable-static --disable-frontend --disable-decoder \
+    --disable-dependency-tracking
+  make -j"$(nproc)"
+  make install
+)
+FLAME_PREFIX="${WORK_DIR}/flame"
+test -f "${FLAME_PREFIX}/include/lame/lame.h"
+test -f "${FLAME_PREFIX}/lib/libmp3lame.a"
+
 echo "== Cloning FFmpeg ${GIT_TAG} =="
 git clone --branch "$GIT_TAG" --depth 1 https://github.com/FFmpeg/FFmpeg.git "$WORK_DIR/ffmpeg-src"
 cd "$WORK_DIR/ffmpeg-src"
+
+echo "== Applying FLAME flush-buffer and opt-in patch =="
+git apply --check "${FFMPEG_PATCH}"
+git apply "${FFMPEG_PATCH}"
 
 # CI runners (actions/setup-python in particular) can point PKG_CONFIG_PATH at a
 # toolchain-specific directory; pkg-config still falls back to its compiled-in default search
@@ -102,6 +144,9 @@ CONFIGURE_ARGS=(
   --disable-doc
   --disable-debug
   --disable-ffplay
+  # Link the pinned FLAME static libmp3lame instead of an apt libmp3lame-dev install.
+  --extra-cflags="-I${FLAME_PREFIX}/include"
+  --extra-ldflags="-L${FLAME_PREFIX}/lib"
   # get_or_fetch() (media.py) feeds ffmpeg remote URLs directly via -i with an
   # http,https,tcp,tls protocol whitelist -- network protocol support (and TLS for https) is
   # load-bearing, not optional. GnuTLS, not OpenSSL: FFmpeg's configure requires
@@ -120,13 +165,19 @@ echo "== Building (this is the slow part) =="
 make -j"$(nproc)"
 
 echo "== Bundling runtime shared libraries =="
-PACKAGE_NAME="ffmpeg-${VERSION}-linux64-static"
+PACKAGE_NAME="ffmpeg-${BUNDLE_VERSION}-linux64-static"
 PACKAGE_DIR="$WORK_DIR/${PACKAGE_NAME}"
 mkdir -p "$PACKAGE_DIR/bin" "$PACKAGE_DIR/lib" "$PACKAGE_DIR/licenses"
 cp ffmpeg "$PACKAGE_DIR/bin/ffmpeg"
 cp ffprobe "$PACKAGE_DIR/bin/ffprobe"
 # install_static_ffmpeg.py matches this by basename ("LICENSE.txt"), not path.
 cp COPYING.LGPLv2.1 "$PACKAGE_DIR/LICENSE.txt"
+# FLAME is LGPLv2+ and statically linked into ffmpeg; ship its licence and exact source pin.
+cp "${WORK_DIR}/flame-src/COPYING" "${PACKAGE_DIR}/licenses/flame.txt"
+{
+  echo "FLAME source: https://github.com/marcoarment/flame commit ${FLAME_COMMIT}"
+  echo "citypods ffmpeg patch: scripts/patches/ffmpeg-libmp3lame-flame.patch"
+} > "${PACKAGE_DIR}/licenses/flame-source.txt"
 
 for binary in ffmpeg ffprobe; do
   while IFS= read -r resolved; do
@@ -184,7 +235,21 @@ done
 
 echo "== Smoke-testing packaged binaries =="
 env -u LD_LIBRARY_PATH "${PACKAGE_DIR}/bin/ffmpeg" -version
-env -u LD_LIBRARY_PATH "${PACKAGE_DIR}/bin/ffmpeg" -hide_banner -encoders | grep -q libmp3lame
+env -u LD_LIBRARY_PATH "${PACKAGE_DIR}/bin/ffmpeg" -hide_banner -encoders \
+  > "${WORK_DIR}/smoke-encoders.txt"
+grep -q libmp3lame "${WORK_DIR}/smoke-encoders.txt"
+env -u LD_LIBRARY_PATH "${PACKAGE_DIR}/bin/ffmpeg" -hide_banner -h encoder=libmp3lame \
+  > "${WORK_DIR}/smoke-encoder-help.txt"
+grep -q -- '-flame' "${WORK_DIR}/smoke-encoder-help.txt"
+# Issue #7 repro: 44.1 kHz stereo CBR at 128 kbps exceeds ffmpeg's old 21 KB flush buffer.
+# This must finish with -flame 1 (FLAME path) and with -flame 0 (stock-LAME path).
+for flame_flag in 0 1; do
+  smoke_mp3="${WORK_DIR}/smoke-flame-${flame_flag}.mp3"
+  env -u LD_LIBRARY_PATH "${PACKAGE_DIR}/bin/ffmpeg" -nostdin -hide_banner -loglevel error \
+    -f lavfi -i anullsrc=r=44100:cl=stereo -t 5 -c:a libmp3lame -b:a 128k \
+    -flame "${flame_flag}" "${smoke_mp3}"
+  test -s "${smoke_mp3}"
+done
 env -u LD_LIBRARY_PATH "${PACKAGE_DIR}/bin/ffprobe" -version
 
 echo "== Packaging =="
