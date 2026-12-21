@@ -1,0 +1,1109 @@
+# Source-scoped maintainer decisions for unexpected provider body labels.
+# Generated from review/evidence/p0-final-unmatched-records-2026-10-07.csv plus the
+# PR #3337 review decisions. See citypods/remedy_dispositions.py for the schema.
+version: 1
+dispositions:
+- source_key: 3b7588310856
+  body: Animal Shelter Advisory Committee on 2020-07-23 2:00 PM
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 3b7588310856
+  body: Animal Shelter Advisory Committee on 2020-10-21 3:00 PM
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 3b7588310856
+  body: Animal Shelter Advisory Committee on 2021-03-24 3:00 PM
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 3b7588310856
+  body: League of Women Voters Candidate Forum
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 3b7588310856
+  body: The League of Women Voters Candidate Forum
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: 2016 Neighborhood Awards - January 7, 2017 2016 Neighborhood Awards
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: 2018 Neighborhood Awards - February 16, 2019 2018 Neighborhood Awards
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: 2019 Neighborhood Awards of February 22, 2020 2019 Neighborhood Awards of February 22, 2020
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: AATC Multifamily Summit of September 14, 2017 AATC Multifamily Summit of September 14, 2017
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Active Shooter Civilian Response Training Active Shooter Civilian Response Training
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Asian American Pacific Islander Heritage Month program of May 9, 2024 Asian American Pacific Islander Heritage Month program of May 9, 2024
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Ask the Archives Ask the Archives
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Bike Share Program Kick-Off of April 22, 2013 Bike Share Program Kick-Off of April 22, 2013
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: 'Black History Month - "Afrofuturism: Imagining the Future While Honoring the Past" Black History Month - "Afrofuturism: Imagining the Future While Honoring the Past"'
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Black History Month Program Black History Month Program
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Business Equity Advisory Board Meeting Business Equity Advisory Board Meeting
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Business Equity Committee Business Equity Committee
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Business Plan Competition Finals of May 11, 2023 Business Plan Competition Finals of May 11, 2023
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: CDFI Friendly Fort Worth Kickoff of January 26, 2022 CDFI Friendly Fort Worth Kickoff of January 26, 2022
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Census Participation 2010 Census Participation 2010
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Central City Local Development Corporation Central City Local Development Corporation
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: City News City News
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: City Notes City Notes
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: City of Fort Worth Juneteenth Employee Celebration of June 15, 2023 City of Fort Worth Juneteenth Employee Celebration of June 15, 2023
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: City Page Update City Page Update
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Civil Service Commission Civil Service Commission
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Community Action Partners Community Action Partners
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Community Action Partners (CAP) Council Community Action Partners (CAP) Council
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Community Action Partners Council Community Action Partners Council
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Community Action Partners Council Meeting of 12-17-20 Community Action Partners Council Meeting of
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Community Action Partners of April 14, 2021 Community Action Partners of April 14, 2021
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Community Development Week Celebration - April 2, 2018 Community Development Week Celebration
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Crime Control Prevention District, Fort Worth LDC, Central City LDC, Research & Innovation LGC, and Fort Worth HFC Crime Control Prevention District, Fort Worth LDC, Central City LDC, Research & Innovation LGC, and Fort Worth HFC
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Crime Control Prevention District, Fort Worth LDC, Central City LDC, Research & Innovation LGC, and Fort Worth HFC Crime Control Prevention District, Fort Worth LDC, Central City LDC, Research & Innovation LGC, and Fort Worth HFC
+  disposition: assigned
+  decided_at: '2026-12-21'
+  rationale: 'Combined 2024-05-21 recording of five City corporations; assigned to each named corporation feed by shared title rule in PR #3337.'
+  approval_ref: https://github.com/BashfulBits/city-meeting-podcasts/pull/3337
+- source_key: 6540eef2dc2e
+  body: Dedication of the Pioneer Tower Public Artworks of August 20, 2021 Dedication of the Pioneer Tower Public Artworks of August 20, 2021
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Deferred Compensation Oversight Committee Deferred Compensation Oversight Committee
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Employee Diversity Forum Employee Diversity Forum
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Entrepreneur Expo 2009 Awards Luncheon Entrepreneur Expo 2009 Awards Luncheon
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: ESRI Redistricting Software Training ESRI Redistricting Software Training
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: ESRI Redistricting Software Training ESRI Redistricting Software Training
+  disposition: assigned
+  decided_at: '2026-12-21'
+  rationale: 'Public redistricting software training for residents on 2021-06-24; assigned to the public-info feed by reusable title rule in PR #3337.'
+  approval_ref: https://github.com/BashfulBits/city-meeting-podcasts/pull/3337
+- source_key: 6540eef2dc2e
+  body: Fair Housing Roundtable of October 6, 2016 Fair Housing Roundtable of October 6, 2016
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Business Plan Competition Finals Fort Worth Business Plan Competition Finals
+  disposition: excluded
+  decided_at: '2026-12-21'
+  rationale: 'Annual business plan competition pitch event at the Modern Art Museum, not a government meeting; listed in PR #3337 review.'
+  approval_ref: https://github.com/BashfulBits/city-meeting-podcasts/pull/3337
+- source_key: 6540eef2dc2e
+  body: Fort Worth Business Plan Competition Finals | October 14, 2025 Fort Worth Business Plan Competition Finals | October 14, 2025
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Chamber of Commerce 133rd Annual Meeting, June 5, 2015 Fort Worth Chamber of Commerce 133rd Annual Meeting, June 5, 2015
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 1 Fort Worth Forward - Episode 1
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 10 Fort Worth Forward - Episode 10
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 11 Fort Worth Forward - Episode 11
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 12 Fort Worth Forward - Episode 12
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 13 Fort Worth Forward - Episode 13
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 14 Fort Worth Forward - Episode 14
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 15 Fort Worth Forward - Episode 15
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 16 Fort Worth Forward - Episode 16
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 17 Fort Worth Forward - Episode 17
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 19 Fort Worth Forward - Episode 19
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 2 Fort Worth Forward - Episode 2
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 20 Fort Worth Forward - Episode 20
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 21 Fort Worth Forward - Episode 21
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 22 Fort Worth Forward - Episode 22
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 23 Fort Worth Forward - Episode 23
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 24 Fort Worth Forward - Episode 24
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 3 Fort Worth Forward - Episode 3
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 4 Fort Worth Forward - Episode 4
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 5 Fort Worth Forward - Episode 5
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 6 Fort Worth Forward - Episode 6
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 7 Fort Worth Forward - Episode 7
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 8 Fort Worth Forward - Episode 8
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Forward - Episode 9 Fort Worth Forward - Episode 9
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: 'Fort Worth Metropolitan Black Chamber of Commerce 35th Annual luncheon: June 19, 2015 Fort Worth Metropolitan Black Chamber of Commerce 35th Annual luncheon: June 19, 2015'
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Public Improvement District No. 1 Advisory Board Fort Worth Public Improvement District No. 1 Advisory Board
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Fort Worth Water Department Wholesale Water and Wastewater Advisory Committee Fort Worth Water Department Wholesale Water and Wastewater Advisory Committee
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: fortworthfinal fortworthfinal
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: fortworthgovMerg fortworthgovMerg
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: '"Grow a Green Multifamily Development" Symposium "Grow a Green Multifamily Development" Symposium'
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Hispanic Heritage Employee Celebration Hispanic Heritage Employee Celebration
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Hispanic Heritage Festival 2015 - Mariachi Band Hispanic Heritage Festival 2015 - Mariachi Band
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Hispanic Heritage Month Celebration Hispanic Heritage Month Celebration
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Hispanic Heritage Month Employee Celebration of September 28, 2023 Hispanic Heritage Month Employee Celebration of September 28, 2023
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Housing Neighborhood Services Committee Housing Neighborhood Services Committee
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Interim Report of the Task Force on Race and Culture Interim Report of the Task Force on Race and Culture
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: 'It''s Your Fort Worth: Fort Worth Funky It''s Your Fort Worth: Fort Worth Funky'
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Java with Jungus May 2021 Java with Jungus May 2021
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Juneteenth Celebration 2022 Juneteenth Celebration 2022
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Juneteenth Celebration at City Hall on June 14, 2013 Juneteenth Celebration at City Hall on June 14, 2013
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Juneteenth Employee Celebration of June 13, 2024 Juneteenth Employee Celebration of June 13, 2024
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Mayor's Commttee on Persons with Disabilities Mayor's Commttee on Persons with Disabilities
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Minority and Leader's Citizens Council Minority and Leader's Citizens Council
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Civic/community-channel program, not a City Council meeting; preserve source record and audio.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Minority and Women Business Enterprise, December 11, 2020 Minority and Women Business Enterprise, December 11, 2020
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Minority Leaders an Citizen's Council Minority Leaders an Citizen's Council
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Civic/community-channel program, not a City Council meeting; preserve source record and audio.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Minority Leaders and Citizens Council Minority Leaders and Citizens Council
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Civic/community-channel program, not a City Council meeting; preserve source record and audio.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Minority Leaders and Citizen's Council Minority Leaders and Citizen's Council
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Minority Leaders and Citzen's Council Minority Leaders and Citzen's Council
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Minority Leader's and Citizen's Council Minority Leader's and Citizen's Council
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Civic/community-channel program, not a City Council meeting; preserve source record and audio.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: MLK Jr Employee Celebration MLK Jr Employee Celebration
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Municipal Summit of September 12, 2018 Municipal Summit of September 12, 2018
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: National Night Out 2020 National Night Out 2020
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Native American Heritage Month Celebration Native American Heritage Month Celebration
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Native American Heritage Month Program of November 10, 2022 Native American Heritage Month Program of November 10, 2022
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Neighborhood Awards Neighborhood Awards
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Neighborhood Awards 2017 Neighborhood Awards 2017
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: NEW Test 01 Main
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Blank/test catalog entry; retain source record, do not create a public meeting-feed rule.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: NEW Test 02 Backup
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Blank/test catalog entry; retain source record, do not create a public meeting-feed rule.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: 'OPOM: The Changing Landscape of Civilian Oversight in Texas OPOM: The Changing Landscape of Civilian Oversight in Texas'
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Participación en Cenus 2010 Participación en Cenus 2010
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Pride Month 2023 Employee Program Pride Month 2023 Employee Program
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Pride Month - More Than 50 Years Of Pride In Tarrant County Granicus Pride Month - More Than 50 Years Of Pride In Tarrant County Granicus
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Raw Footage of Chief Halstead's Press Conference regarding recently arrested employee Raw Footage of Chief Halstead's Press Conference regarding recently arrested employee
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Reby Cary Memorial Street Sign Unveiling Reby Cary Memorial Street Sign Unveiling
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Records Management - Inventory, Retention & Open Records Records Management - Inventory, Retention & Open Records
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Silcox Animal Care Control Center Dedication Silcox Animal Care Control Center Dedication
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Sixth Annual Tarrant County Business Opportunity Fair Sixth Annual Tarrant County Business Opportunity Fair
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Special Called Community Action Partners (CAP) Council Special Called Community Action Partners (CAP) Council
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Stockyards Form Based Code Work-In-Progress Presentation of May 25, 2016 Stockyards Form Based Code Work-In-Progress Presentation of May 25, 2016
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Storm Water Symposium Storm Water Symposium
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Stormwater Management Program Master Plan Update PowerPoint Stormwater Management Program Master Plan Update PowerPoint
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: TCEQ Public Meeting on Proposed Concrete Batch Plant TCEQ Public Meeting on Proposed Concrete Batch Plant
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: test
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Blank/test catalog entry; retain source record, do not create a public meeting-feed rule.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Texas Girls Choir Christmas GIFT Concert 2011 Texas Girls Choir Christmas GIFT Concert 2011
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Texas Rangers World Champions Trophy & Key To The City Presentation Texas Rangers World Champions Trophy & Key To The City Presentation
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: The Asian Tradition of Meditation and Mindfulness The Asian Tradition of Meditation and Mindfulness
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: The Asian Tradition Of Meditation And Mindfulness of May 11, 2023 The Asian Tradition Of Meditation And Mindfulness of May 11, 2023
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: The Mayor's 2023 Neighborhood Awards The Mayor's 2023 Neighborhood Awards
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: The Mayor's Neighborhood Awards
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: One-off event or non-meeting media; retain source record, do not create a new recurring feed.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 6540eef2dc2e
+  body: Traffic Signal  Dedication Ceremony
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: One-off event or non-meeting media; retain source record, do not create a new recurring feed.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: 2013 Back to School Fair
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: 311 App
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: AD HOC Committees
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Arts District Sign Advisory Committee
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Back To School Fair Press Conference
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Botham Jean Boulevard Street Renaming Ceremony
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Building Inspection Advisory, Examining and Appeals Board
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Building Inspection Advisory, Examining and Appeals Board Special Called Meeting
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Code Video
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Committee on Homeland Security Joint Hearing
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Communities Foundation of Texas
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Comprehensive Land Use Plan Committee
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Council Agenda
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Dallas Police & Dallas Fire Rescue Chiefs Swearing in Ceremony
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Dangerous Dog Taskforce Meeting
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Deck The Plaza 2025
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: DPD Chief Hall Swearing-In Ceremony
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Dr. Richard Florida
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Education Task Force
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Ethics Preliminary Panel Hearing Meeting
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Goodbye to the Wright Amendment
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Grow Grow South Townview 2-11-14
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Joint Board of Directors
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Joint Education Task Force
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Joint Education Taskforce
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Juanita J. Craft Civil Rights House Ribbon Cutting
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Let's Talk
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Mayor Grow South Meeting
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Mayor's Distinguished Awards News Conference
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Mayor's Poverty Task Force
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Mayor’s Task Force on Poverty
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: National Gold Medal Award Presentation
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Naturalization Ceremony
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Nelson Mandela International Day
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Pension Hearing Meeting
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Police Online Reporting System
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Run. Hide. Fight
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Special Called Joint Meeting AD Hoc and GPFM Committee
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Tax Credit 101 for Policymakers
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Texas House Committee on Land and Resource Management Meeting
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Texas House Committee on Redistricting
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: 'The 50th:  Honoring the Memory of President John F. Kennedy'
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: The FEED
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Trinity Parkway Advisory Committee
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Urban Land Institute
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Veterans Day Parade
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Wowie Awards 2013
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: WOWie Commercial 2
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: 76869ed1994f
+  body: Zoning Ordinance Advisory Committee
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Not pursued by maintainer decision; raw catalog entry remains.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: Addison Economic Development Luncheon
+  disposition: archive_only
+  decided_at: '2026-10-07'
+  rationale: 'Approved archive-only: absent from regular feeds and browse pages; original archive page remains available. Search visibility cannot be checked while the public search index is unavailable.'
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: Addison Way
+  disposition: archive_only
+  decided_at: '2026-10-07'
+  rationale: 'Approved archive-only: absent from regular feeds and browse pages; original archive page remains available. Search visibility cannot be checked while the public search index is unavailable.'
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: Beckert Park Dedication Ceremony
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Ceremony, award, or community event media; retain source record, do not create a meeting-feed rule.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: City Council Swearing-in Ceremony
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Ceremony, award, or community event media; retain source record, do not create a meeting-feed rule.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: Destination Addison
+  disposition: archive_only
+  decided_at: '2026-10-07'
+  rationale: 'Approved archive-only: absent from regular feeds and browse pages; original archive page remains available. Search visibility cannot be checked while the public search index is unavailable.'
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: Earth Day
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Ceremony, award, or community event media; retain source record, do not create a meeting-feed rule.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: Former Sam's Club Applicant Presentation
+  disposition: archive_only
+  decided_at: '2026-10-07'
+  rationale: 'Approved archive-only: absent from regular feeds and browse pages; original archive page remains available. Search visibility cannot be checked while the public search index is unavailable.'
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: Former Sam's Club Staff Presentation
+  disposition: archive_only
+  decided_at: '2026-10-07'
+  rationale: 'Approved archive-only: absent from regular feeds and browse pages; original archive page remains available. Search visibility cannot be checked while the public search index is unavailable.'
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: George Herbert Walker Bush Elementary Dedication
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Ceremony, award, or community event media; retain source record, do not create a meeting-feed rule.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: Remington's Seafood Grill 30 Years Award
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Ceremony, award, or community event media; retain source record, do not create a meeting-feed rule.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: Spruill Park Dedication Ceremony
+  disposition: not_pursued
+  decided_at: '2026-10-07'
+  rationale: Ceremony, award, or community event media; retain source record, do not create a meeting-feed rule.
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv
+- source_key: abbf5e25e078
+  body: Vitruvian Park
+  disposition: archive_only
+  decided_at: '2026-10-07'
+  rationale: 'Approved archive-only: absent from regular feeds and browse pages; original archive page remains available. Search visibility cannot be checked while the public search index is unavailable.'
+  approval_ref: review/evidence/p0-final-unmatched-records-2026-10-07.csv

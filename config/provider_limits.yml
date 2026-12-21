@@ -2115,10 +2115,12 @@ routes:
     upstream_model: gemini-4-hydrogen
     account_id: project_primary
     input_context_limit: 1048576
-    hard_input_ceiling: 16304
+    hard_input_ceiling: 218875
     structured_output_method: json_schema
     structured_output_verified_on: '2026-11-29'
-    rpm: 1
+    rpm: 5
+    rpd: 20
+    tpm: 250000
     concurrency: 1
     free: true
     response_timeout_seconds: 720
@@ -2139,6 +2141,62 @@ routes:
         reasoning_effort: "low"
       high:
         reasoning_effort: "high"
+  # Gemini 4 Hydrogen fallback on the second Gemini key (owner limits 2026-12-21: 20 RPD,
+  # 250k TPM, 5 RPM per key).
+  - route_id: gemini_gemini_4_hydrogen_secondary
+    quota_accounting: rolling
+    model: gemini/gemini-4-hydrogen
+    provider: gemini
+    upstream_model: gemini-4-hydrogen
+    account_id: project_secondary
+    input_context_limit: 1048576
+    hard_input_ceiling: 218875
+    structured_output_method: json_schema
+    structured_output_verified_on: '2026-11-29'
+    rpm: 5
+    rpd: 20
+    tpm: 250000
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    output_context_limit: 65536
+  # Gemini Helium (GA 2026-12-18) is the primary remedy model; both Gemini keys carry the same
+  # 20 RPD, 250k TPM and 5 RPM limit. Probe 2026-12-21: simple schema passed, full R5 schema
+  # rejected 400 (too many constraint states), so use the provider's json_schema_relaxed method.
+  - route_id: gemini_gemini_helium_primary
+    quota_accounting: rolling
+    model: gemini/gemini-helium
+    provider: gemini
+    upstream_model: gemini-helium
+    account_id: project_primary
+    input_context_limit: 1048576
+    hard_input_ceiling: 218875
+    structured_output_method: json_schema_relaxed
+    structured_output_verified_on: '2026-12-21'
+    rpm: 5
+    rpd: 20
+    tpm: 250000
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    output_context_limit: 65536
+  - route_id: gemini_gemini_helium_secondary
+    quota_accounting: rolling
+    model: gemini/gemini-helium
+    provider: gemini
+    upstream_model: gemini-helium
+    account_id: project_secondary
+    input_context_limit: 1048576
+    hard_input_ceiling: 218875
+    structured_output_method: json_schema_relaxed
+    structured_output_verified_on: '2026-12-21'
+    rpm: 5
+    rpd: 20
+    tpm: 250000
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    output_context_limit: 65536
   - route_id: beatapi_secondary_hy4_flash_free
     model: hy4-flash
     provider: beatapi_secondary
