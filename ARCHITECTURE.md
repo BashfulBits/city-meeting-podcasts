@@ -2688,7 +2688,9 @@ provider title in headline case cut to 44 characters plus "…" (review/62 §14.
 is held back by one chapter. There is no timeout fallback; gate counts by state and reason are on
 `/admin/status`, with chapter-level title sources over finished episodes (`chapter_titles`: `llm`,
 `position_only`, `provider_fallback`, `abstained`, `invalid_short`, plus fallback and position-only
-shares; review/62 §14.30 item 6) so a title-quality regression is not hidden by episode completion.
+shares; review/62 §14.30 item 6) so a title-quality regression is not hidden by episode completion,
+and the served MP3 encoder/bitrate mix (`mp3_by_format`, e.g. `flame:64`, `lame:96`) so the
+FLAME 64 kbps rollout shows its progress.
 A transcript-window tier (`citypods/chapter_title_transcript.py`, review/62 §14.30, default off via
 `provider_chapter_titles_transcript_fallback_enabled`) retitles fallback and position-only chapters
 from their transcript section; its titles count as `transcript`.

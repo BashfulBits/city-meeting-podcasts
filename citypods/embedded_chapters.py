@@ -756,10 +756,13 @@ def materialize_embedded_audio(
 def status_counts(episodes: Sequence[Any]) -> dict:
     """Gate states and MP3 coverage over the episodes the gate applies to, plus chapter-level
     title sources over finished episodes (review/62 §14.30 item 6), so a rise in provider-title
-    fallbacks or position-only titles shows even while every episode still finishes."""
+    fallbacks or position-only titles shows even while every episode still finishes. Also
+    reports the served MP3 encoder/bitrate mix (``mp3_by_format``, e.g. ``flame:64``), so the
+    FLAME 64 kbps rollout is visible without scanning episode records."""
     by_gate: dict[str, int] = {}
     reasons: dict[str, int] = {}
     by_source: dict[str, int] = {}
+    by_format: dict[str, int] = {}
     on_mp3 = 0
     awaiting_retag = 0
     for ep in episodes:
@@ -774,6 +777,10 @@ def status_counts(episodes: Sequence[Any]) -> dict:
             by_source[source] = by_source.get(source, 0) + 1
         if served_plan(ep):
             on_mp3 += 1
+            embedded = dict(getattr(ep, "embedded_audio", None) or {})
+            encoder, kbps = _stored_mp3_format(embedded)
+            fmt = f"{encoder}:{kbps}"
+            by_format[fmt] = by_format.get(fmt, 0) + 1
             if not gate.eligible:
                 awaiting_retag += 1
     return {
@@ -781,6 +788,7 @@ def status_counts(episodes: Sequence[Any]) -> dict:
         "by_reason": dict(sorted(reasons.items())),
         "on_mp3": on_mp3,
         "mp3_awaiting_titles": awaiting_retag,
+        "mp3_by_format": dict(sorted(by_format.items())),
         "chapter_titles": _title_source_summary(by_source),
     }
 
