@@ -2699,8 +2699,12 @@ count), else bands washed out from the rows beside them; capture junk rows are c
 repeats are skipped; art identity comes from the slide's content address, so a new slide set retags
 the MP3 without a re-encode.
 A passing episode's hosted M4A is transcoded once to MP3 (`<m4a key stem>-ch<chapter set>.mp3`,
-stored in `audio.embedded` with the chapter plan it embeds and kept live by
-`referenced_audio_keys`). The plan is the C4 layout: agenda `CHAP` frames span to the next agenda
+stored in `audio.embedded` with the chapter plan, encoder (`lame` or `flame`) and bitrate (`kbps`)
+it embeds, and kept live by `referenced_audio_keys`). The bitrate is
+`embedded_chapters_mp3_kbps` (default 96, separate from `audio_max_kbps` so the M4A recipe does
+not change); the default LAME/96 key payload is unchanged, while a different encoder or bitrate
+folds into the chapter-set hash so old MP3s keep serving until replaced. `embedded_chapters_flame_enabled`
+(default false) passes ffmpeg's `-flame 1` and needs a FLAME-built bundle. The plan is the C4 layout: agenda `CHAP` frames span to the next agenda
 start and are listed in the top-level `CTOC`; slide entries (`<title> - s<n>`, from step (d) art)
 nest outside it; `APIC` where art exists (`citypods/id3_chapters.py`, ID3v2.3). When titles reset
 the current MP3 keeps serving, and once they finish again over the same audio it gets one tag

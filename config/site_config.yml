@@ -56,6 +56,14 @@ provider_chapter_titles_transcript_fallback_enabled: false
 # M4A while the backfill continues at 25 uploads per audio shard (100 per run with four shards).
 embedded_chapter_overlays_enabled: true
 embedded_chapters_per_run: 25
+# Chaptered-MP3 bitrate (mono CBR kbps). Separate from `defaults.audio_max_kbps` so the hosted
+# M4A recipe and audio_spec_hash do not change. Non-96 values fold into the MP3 key, so old
+# MP3s keep serving until their replacement is uploaded and are then left to audio-gc.
+embedded_chapters_mp3_kbps: 96
+# Pre-validation switch (stays false until FLAME is validated): pass ffmpeg's opt-in `-flame 1`
+# when encoding chaptered MP3s. Requires a FLAME-built ffmpeg bundle; stock ffmpeg rejects the
+# flag. FLAME MP3s use their own versioned keys and never overwrite LAME ones.
+embedded_chapters_flame_enabled: false
 # GH#2859 step (f): serve chaptered MP3s (enclosure, chapters JSON, notes TOC) and validated
 # provider-chapter title overlays in feeds and meeting pages. Enabled 2026-12-17 after the checks
 # above. Turning it off returns feeds to the M4A with no re-encoding.
