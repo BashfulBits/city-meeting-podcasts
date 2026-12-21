@@ -299,6 +299,23 @@ recording follows short ones. So all CPU work is off the GPU path:
   incidence. Adopt `int8_float16` when the paired-bootstrap 95% CI of ΔWER has upper bound ≤ +0.3 pp,
   no window regresses by >10 pp, speed gain ≥ 10%, and VRAM allows `batch_size=8`. Otherwise stay on
   `int8`. Either way the result goes in this doc.
+* **Result (2026-12-20, `scripts/kaggle_gold_ab.py`, T4 x2, 109 gold windows, faster-whisper
+  1.2.1).** The gate fails on speed, so production stays on `int8` and `runtime_compute_type` is not
+  built.
+  * `int8_float16` gives the same output as `int8` on all 109 clips (every word and timestamp) and
+    the same speed (57.0 against 57.2 s per audio-hour): on this stack the two labels evidently run
+    the same computation, so there is no gain to gate.
+  * `float16`: WER 4.67% against 4.41% (paired bootstrap 95% CI of the difference -0.0 to +0.6 pp,
+    so not significant but the wrong way), all 109 clips differ, and it is no faster (56.5 s per
+    audio-hour at batch 8, 60.2 at batch 16). It also changes the recipe hash.
+  * Batch size at `int8`: 4 / 8 / 16 run at 61.8 / 57.2 / 55.8 s per audio-hour (two ~1 h
+    recordings, VAD and features precomputed, both GPUs busy; two identical runs differ by 0.1%).
+    WER is the same to 0.01 pp; 24 clips at batch 16 and 32 at batch 4 differ only in timestamps
+    and one word. Batch size is not in `asr_spec_hash`, so moving to 16 invalidates nothing; peak
+    GPU memory at 16 is 6.5 GiB of 15.
+  * `max_new_tokens=256` is not output-neutral and buys 0.5%: three clips lose words (up to 25 in
+    one) because dense windows need more than 256 tokens. CTranslate2 decodes with dynamic shapes,
+    so the cap saves nothing the way it does on a TPU. Leave it unset.
 
 ## 5. Safety and invariants
 
