@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fort Worth public training routing; bundled recordings deferred (#3325).** Route the 2021
+  public redistricting software training to the Public Info Meetings feed. The remedy flow now
+  defers any label that names several separate bodies (`bundled_label_feeds`) instead of
+  proposing it as a joint meeting, and the 2024-05-21 five-body recording is recorded `excluded`
+  because it is five back-to-back meetings that cannot yet be split. Config and remedy
+  validation only; no pipeline version change, and stored records or audio are unaffected.
+
 - **Judge evaluation cohort re-asks a dropped question once, never twice, and varies a stuck
   one-item request.** A re-ask no longer repeats a question that an old packet held twice (every
   judge's response model rejects a repeated answer id, which had exhausted one Nemotron recipe),
