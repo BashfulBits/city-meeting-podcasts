@@ -2652,7 +2652,7 @@ def test_every_issue_command_keeps_its_own_gate_prefix_and_permissions():
         "r12": {"r12"},
         "body-disposition": {"body-disposition"},
         "remedy": {"remedy", "remedy-reopen"},
-        "apply": {"catalog-apply"},
+        "apply": {"catalog-apply", "asr-low-confidence-apply"},
     }
 
 

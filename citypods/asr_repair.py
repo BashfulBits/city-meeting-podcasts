@@ -229,6 +229,110 @@ class LowConfidenceSpan:
         }
 
 
+@dataclass(frozen=True)
+class LowConfidencePolicy:
+    """The detection settings. The threshold is committed in ``config/asr_low_confidence.yml`` so
+    a reviewed PR can change it (GH#3215 calibration, :mod:`citypods.low_confidence_review`)."""
+
+    window_s: float = LOW_CONFIDENCE_WINDOW_S
+    max_mean_p: float = LOW_CONFIDENCE_MAX_MEAN_P
+    min_words: int = LOW_CONFIDENCE_MIN_WORDS
+
+    def __post_init__(self) -> None:
+        if not self.window_s > 0:
+            raise ValueError(f"window_s must be positive, got {self.window_s}")
+        if not 0 < self.max_mean_p < 1:
+            raise ValueError(f"max_mean_p must be between 0 and 1, got {self.max_mean_p}")
+        if self.min_words < 1:
+            raise ValueError(f"min_words must be at least 1, got {self.min_words}")
+
+    @property
+    def version(self) -> str:
+        """What a stored score was computed with: the code version alone for the default settings
+        (so scores from before the policy existed stay current), else the settings too, so a
+        committed threshold change re-scores every transcript."""
+        if self == LowConfidencePolicy():
+            return LOW_CONFIDENCE_VERSION
+        return f"{LOW_CONFIDENCE_VERSION}:{self.window_s:g}:{self.max_mean_p:g}:{self.min_words}"
+
+
+DEFAULT_LOW_CONFIDENCE_POLICY = LowConfidencePolicy()
+LOW_CONFIDENCE_POLICY_PATH = "config/asr_low_confidence.yml"
+
+
+def load_low_confidence_policy(path: str | os.PathLike = LOW_CONFIDENCE_POLICY_PATH):
+    """The committed policy; the defaults when the file is absent. A malformed file raises: a
+    typo must not silently score the whole catalog at a threshold nobody chose."""
+    import yaml
+
+    try:
+        text = open(path, encoding="utf-8").read()  # noqa: PTH123, SIM115
+    except FileNotFoundError:
+        return DEFAULT_LOW_CONFIDENCE_POLICY
+    data = yaml.safe_load(text) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected a mapping")
+    unknown = set(data) - {"window_s", "min_words", "max_mean_p"}
+    if unknown:
+        raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
+    return LowConfidencePolicy(
+        window_s=float(data.get("window_s", LOW_CONFIDENCE_WINDOW_S)),
+        max_mean_p=float(data.get("max_mean_p", LOW_CONFIDENCE_MAX_MEAN_P)),
+        min_words=int(data.get("min_words", LOW_CONFIDENCE_MIN_WORDS)),
+    )
+
+
+@dataclass(frozen=True)
+class ConfidenceWindow:
+    """One fixed window of audio time: ``index`` * window .. (``index`` + 1) * window."""
+
+    index: int
+    start: float
+    end: float
+    words: int
+    mean_p: float
+    text: str = ""
+
+
+def window_stats(segments: Sequence[dict], window_s: float) -> list[ConfidenceWindow]:
+    """Every window holding at least one scored word, in time order.
+
+    Words are bucketed by their midpoint, so the result does not depend on how the decoder cut
+    segments. Words without a probability are ignored. The mean is rounded to the sidecar's own
+    precision (4 places), so a window sitting exactly on a threshold is not moved across it by
+    float summation error."""
+    if window_s <= 0:
+        raise ValueError(f"window_s must be positive, got {window_s}")
+    probs: dict[int, list[float]] = {}
+    texts: dict[int, list[str]] = {}
+    for seg in segments:
+        for w in seg.get("words") or []:
+            p = w.get("p")
+            if not isinstance(p, int | float) or isinstance(p, bool):
+                continue
+            mid = (float(w["s"]) + float(w["e"])) / 2
+            if mid < 0:
+                continue
+            index = int(mid // window_s)
+            probs.setdefault(index, []).append(float(p))
+            texts.setdefault(index, []).append(str(w.get("w", "")))
+    return [
+        ConfidenceWindow(
+            index=i,
+            start=i * window_s,
+            end=(i + 1) * window_s,
+            words=len(probs[i]),
+            mean_p=round(sum(probs[i]) / len(probs[i]), 4),
+            text=" ".join(texts[i]),
+        )
+        for i in sorted(probs)
+    ]
+
+
+def is_low(window: ConfidenceWindow, policy: LowConfidencePolicy) -> bool:
+    return window.words >= policy.min_words and window.mean_p < policy.max_mean_p
+
+
 @dataclass
 class LowConfidenceReport:
     """What :func:`find_low_confidence` found. ``scored_words`` is 0 when the sidecar carries no
@@ -238,10 +342,11 @@ class LowConfidenceReport:
     scored_words: int = 0
     flagged_words: int = 0
     flagged_seconds: float = 0.0
+    version: str = LOW_CONFIDENCE_VERSION
 
     def as_dict(self) -> dict:
         data = {
-            "v": LOW_CONFIDENCE_VERSION,
+            "v": self.version,
             "scored_words": self.scored_words,
             "flagged_words": self.flagged_words,
             "flagged_seconds": round(self.flagged_seconds),
@@ -255,61 +360,42 @@ class LowConfidenceReport:
 
 def find_low_confidence(
     segments: Sequence[dict],
-    *,
-    window_s: float = LOW_CONFIDENCE_WINDOW_S,
-    max_mean_p: float = LOW_CONFIDENCE_MAX_MEAN_P,
-    min_words: int = LOW_CONFIDENCE_MIN_WORDS,
+    policy: LowConfidencePolicy = DEFAULT_LOW_CONFIDENCE_POLICY,
 ) -> LowConfidenceReport:
-    """Stretches of about *window_s* whose words have a mean probability below *max_mean_p*.
+    """Stretches of about ``policy.window_s`` whose words have a mean probability below
+    ``policy.max_mean_p``.
 
-    Words are bucketed into fixed windows of audio time by their midpoint (``[0, 60)``,
-    ``[60, 120)``, ...), so the result does not depend on how the decoder cut segments. A window
-    is flagged when it holds at least *min_words* scored words and their mean is below the
-    threshold; flagged windows that touch are merged into one span. Words without a probability
-    are ignored. Report only: nothing here changes the transcript."""
-    if window_s <= 0:
-        raise ValueError(f"window_s must be positive, got {window_s}")
-    buckets: dict[int, list[float]] = {}
-    for seg in segments:
-        for w in seg.get("words") or []:
-            p = w.get("p")
-            if not isinstance(p, int | float) or isinstance(p, bool):
-                continue
-            mid = (float(w["s"]) + float(w["e"])) / 2
-            if mid < 0:
-                continue
-            buckets.setdefault(int(mid // window_s), []).append(float(p))
-    report = LowConfidenceReport(scored_words=sum(len(v) for v in buckets.values()))
-    run: list[int] = []
+    A window (see :func:`window_stats`) is flagged when it holds at least ``policy.min_words``
+    scored words and their mean is below the threshold; flagged windows that touch are merged into
+    one span. Report only: nothing here changes the transcript."""
+    windows = window_stats(segments, policy.window_s)
+    report = LowConfidenceReport(scored_words=sum(w.words for w in windows), version=policy.version)
+    run: list[ConfidenceWindow] = []
 
     def close() -> None:
         if not run:
             return
-        probs = [p for i in run for p in buckets[i]]
+        words = sum(w.words for w in run)
         report.spans.append(
             LowConfidenceSpan(
-                start=run[0] * window_s,
-                end=(run[-1] + 1) * window_s,
-                words=len(probs),
-                mean_p=sum(probs) / len(probs),
+                start=run[0].start,
+                end=run[-1].end,
+                words=words,
+                mean_p=sum(w.mean_p * w.words for w in run) / words,
             )
         )
-        report.flagged_words += len(probs)
-        report.flagged_seconds += len(run) * window_s
+        report.flagged_words += words
+        report.flagged_seconds += len(run) * policy.window_s
         run.clear()
 
-    for index in sorted(buckets):
-        probs = buckets[index]
-        # Rounded to the sidecar's own precision (4 places), so a window sitting exactly on the
-        # threshold is not flagged by float summation error.
-        low = len(probs) >= min_words and round(sum(probs) / len(probs), 4) < max_mean_p
-        if low and run and index == run[-1] + 1:
-            run.append(index)
-        elif low:
+    for window in windows:
+        if not is_low(window, policy):
             close()
-            run.append(index)
+        elif run and window.index == run[-1].index + 1:
+            run.append(window)
         else:
             close()
+            run.append(window)
     close()
     return report
 

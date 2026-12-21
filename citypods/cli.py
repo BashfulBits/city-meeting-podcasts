@@ -377,6 +377,11 @@ def main(argv: list[str] | None = None) -> int:
     caud.add_argument("--force", action="store_true", help="re-audit already-audited transcripts")
     caud.add_argument("--write", action="store_true", help="upload repairs and update records")
     caud.add_argument("--report", metavar="PATH", help="write the findings as JSON")
+    caud.add_argument(
+        "--low-confidence-config",
+        default="config/asr_low_confidence.yml",
+        help="unintelligible-audio flag settings (GH#3215)",
+    )
     caud.add_argument("--site-config", default="config/site_config.yml")
     caud.add_argument("--config-dir", default="config")
     caud.add_argument("--output-dir", default="docs")
@@ -1435,6 +1440,9 @@ def _run_asr_audit(args, storage, state_dir, cities) -> int:
             force=args.force,
             progress=publish_ledger,
             time_budget_seconds=(args.time_budget_minutes * 60) or None,
+            policy=asr_repair.load_low_confidence_policy(
+                getattr(args, "low_confidence_config", asr_repair.LOW_CONFIDENCE_POLICY_PATH)
+            ),
         )
     finally:
         # Also when the run dies: repairs are already in the records, and the marks are what keep
