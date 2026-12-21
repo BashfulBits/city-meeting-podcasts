@@ -63,19 +63,20 @@ def test_generated_catalog_unifies_deepseek_and_nemotron_provider_aliases():
     # on a misdiagnosis -- the 404s were NOT NVIDIA-side model gating but a custom-provider path
     # mismatch in Cloudflare AI Gateway (see config/provider_limits.yml's `nvidia` block). Restored
     # once the path fix was verified end-to-end against the live gateway. Paid routes are absent.
-    # One pool name per DeepSeek version (2026-09-24), shared by every provider serving that model
-    # (BeatAPI joined 2026-10-07): v4 is OrcaRouter + BeatAPI, v4.1 BeatAPI only (NVIDIA's
-    # v4.1 reached end of life 2026-11-16 and its route was removed 2026-11-19). The old
-    # `v4-pro` alias that pointed at NVIDIA's v4.1 stays retired; the pool is now BeatAPI's own.
-    deepseek = ROUTE_CANDIDATES["deepseek/deepseek-v4-flash"]
-    # The secondary BeatAPI account lost its free V4 Flash and V4 Pro routes 2026-10-31.
-    assert {candidate.provider for candidate in deepseek} == {"orcarouter", "beatapi"}
-    assert canonical_model("orcarouter/deepseek-v4-flash") == "deepseek/deepseek-v4-flash"
+    # DeepSeek V4 Flash is retired (both upstream ids return model_not_found) and aliases to the
+    # V4.1 pool. V4.1 is now OrcaRouter's free V4.1 Flash 1214 leg plus BeatAPI's two legs;
+    # V4 Pro stays BeatAPI's own pool.
+    assert "deepseek/deepseek-v4-flash" not in ROUTE_CANDIDATES
+    deepseek_v41 = ROUTE_CANDIDATES["deepseek/deepseek-v4.1-flash"]
+    assert {candidate.provider for candidate in deepseek_v41} == {"orcarouter", "beatapi", "beatapi_secondary"}
+    assert canonical_model("deepseek/deepseek-v4-flash") == "deepseek/deepseek-v4.1-flash"
+    assert canonical_model("orcarouter/deepseek-v4.1-flash") == "deepseek/deepseek-v4.1-flash"
     assert MODEL_ALIASES["nvidia/deepseek-v4.1-flash"] == "deepseek/deepseek-v4.1-flash"
     assert [route.route_id for route in ROUTE_CANDIDATES["deepseek/deepseek-v4-pro"]] == [
         "beatapi_deepseek_v4_pro_free",
     ]
-    assert [route.route_id for route in ROUTE_CANDIDATES["deepseek/deepseek-v4.1-flash"]] == [
+    assert [route.route_id for route in deepseek_v41] == [
+        "orcarouter_deepseek_v4_flash_free",
         "beatapi_deepseek_v4_1_flash_free",
         "beatapi_secondary_deepseek_v4_1_flash_free",
     ]
@@ -91,7 +92,7 @@ def test_generated_catalog_unifies_deepseek_and_nemotron_provider_aliases():
 
 
 def test_generated_deepseek_routes_are_all_free_after_paid_catalog_removal():
-    assert all(route.free for route in ROUTE_CANDIDATES["deepseek/deepseek-v4-flash"])
+    assert all(route.free for route in ROUTE_CANDIDATES["deepseek/deepseek-v4.1-flash"])
 
 
 def test_generated_catalog_includes_observed_characterization_fields() -> None:

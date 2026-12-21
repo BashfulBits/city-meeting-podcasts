@@ -1,7 +1,7 @@
 {
   "_metadata": {
     "source": "config/provider_limits.yml",
-    "routes_count": 65,
+    "routes_count": 66,
     "providers_count": 14,
     "token_estimate_buffer": 0.9,
     "split_cap_multiplier": 1.0
@@ -2334,12 +2334,12 @@
       "route_id": "orcarouter_deepseek_v4_flash_free",
       "stream_response": null,
       "ai_gateway_max_attempts": null,
-      "model": "deepseek/deepseek-v4-flash",
+      "model": "deepseek/deepseek-v4.1-flash",
       "provider": "orcarouter",
-      "upstream_model": "deepseek/deepseek-v4-flash-free",
-      "input_context_limit": 1000000,
-      "output_context_limit": 128000,
-      "hard_input_ceiling": null,
+      "upstream_model": "deepseek/deepseek-v4.1-flash-1214-free",
+      "input_context_limit": 1048576,
+      "output_context_limit": 384000,
+      "hard_input_ceiling": 95000,
       "hard_input_ceiling_tolerance": null,
       "response_timeout_seconds": 420,
       "input_token_ratio": null,
@@ -2545,58 +2545,6 @@
       "reasoning_controls": null,
       "reasoning_input_ceilings": null
     },
-    "beatapi_deepseek_v4_flash_free": {
-      "route_id": "beatapi_deepseek_v4_flash_free",
-      "stream_response": null,
-      "ai_gateway_max_attempts": null,
-      "model": "deepseek/deepseek-v4-flash",
-      "provider": "beatapi",
-      "upstream_model": "deepseek-v4-flash-0731-free",
-      "input_context_limit": 128000,
-      "output_context_limit": 16384,
-      "hard_input_ceiling": null,
-      "hard_input_ceiling_tolerance": null,
-      "response_timeout_seconds": 420,
-      "input_token_ratio": null,
-      "account_id": "primary",
-      "rpm": 1,
-      "rpd": 1000,
-      "tpd": null,
-      "tpm": null,
-      "burst_tokens": null,
-      "quota_accounting": "refill",
-      "concurrency": 1,
-      "request_start_margin_seconds": null,
-      "tpm_window_margin_seconds": null,
-      "free": true,
-      "input_per_token": 0.0,
-      "output_per_token": 0.0,
-      "pricing": null,
-      "reset_timezone": null,
-      "observed_on": "2026-10-07",
-      "observed_rpm": null,
-      "observed_burst": null,
-      "observed_input_ceiling": null,
-      "observed_recovery_seconds": null,
-      "retry_after_trustworthy": null,
-      "upstream_429_default": "upstream_capacity",
-      "tier": "backup",
-      "api_shape": null,
-      "dispatch_mode": null,
-      "request_path": null,
-      "api_base": null,
-      "ai_gateway_slug": null,
-      "ai_gateway_chat_path": null,
-      "chat_path": null,
-      "yields_to": null,
-      "structured_output_method": "json_object",
-      "structured_output_response_format": "json_object",
-      "structured_output_include_schema_in_prompt": true,
-      "structured_output_schema_strip_keys": [],
-      "request_params": null,
-      "reasoning_controls": null,
-      "reasoning_input_ceilings": null
-    },
     "beatapi_deepseek_v4_1_flash_free": {
       "route_id": "beatapi_deepseek_v4_1_flash_free",
       "stream_response": null,
@@ -2641,8 +2589,8 @@
       "ai_gateway_chat_path": null,
       "chat_path": null,
       "yields_to": null,
-      "structured_output_method": "prompt_only",
-      "structured_output_response_format": "none",
+      "structured_output_method": "json_object",
+      "structured_output_response_format": "json_object",
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
@@ -2797,8 +2745,8 @@
       "ai_gateway_chat_path": null,
       "chat_path": null,
       "yields_to": null,
-      "structured_output_method": "prompt_only",
-      "structured_output_response_format": "none",
+      "structured_output_method": "json_object",
+      "structured_output_response_format": "json_object",
       "structured_output_include_schema_in_prompt": true,
       "structured_output_schema_strip_keys": [],
       "request_params": null,
@@ -4148,58 +4096,6 @@
       "reasoning_controls": null,
       "reasoning_input_ceilings": null
     },
-    "gemini_gemini_helium": {
-      "route_id": "gemini_gemini_helium",
-      "stream_response": null,
-      "ai_gateway_max_attempts": null,
-      "model": "gemini/gemini-helium",
-      "provider": "gemini",
-      "upstream_model": "gemini-helium",
-      "input_context_limit": 1048576,
-      "output_context_limit": 65536,
-      "hard_input_ceiling": 338631,
-      "hard_input_ceiling_tolerance": null,
-      "response_timeout_seconds": 720,
-      "input_token_ratio": null,
-      "account_id": "project_primary",
-      "rpm": 1,
-      "rpd": null,
-      "tpd": null,
-      "tpm": null,
-      "burst_tokens": null,
-      "quota_accounting": "refill",
-      "concurrency": 1,
-      "request_start_margin_seconds": null,
-      "tpm_window_margin_seconds": null,
-      "free": true,
-      "input_per_token": null,
-      "output_per_token": null,
-      "pricing": null,
-      "reset_timezone": null,
-      "observed_on": null,
-      "observed_rpm": null,
-      "observed_burst": null,
-      "observed_input_ceiling": null,
-      "observed_recovery_seconds": null,
-      "retry_after_trustworthy": null,
-      "upstream_429_default": null,
-      "tier": null,
-      "api_shape": null,
-      "dispatch_mode": null,
-      "request_path": null,
-      "api_base": null,
-      "ai_gateway_slug": null,
-      "ai_gateway_chat_path": null,
-      "chat_path": null,
-      "yields_to": null,
-      "structured_output_method": "json_schema",
-      "structured_output_response_format": "json_schema",
-      "structured_output_include_schema_in_prompt": false,
-      "structured_output_schema_strip_keys": [],
-      "request_params": null,
-      "reasoning_controls": null,
-      "reasoning_input_ceilings": null
-    },
     "gemini_gemini_4_helium": {
       "route_id": "gemini_gemini_4_helium",
       "stream_response": null,
@@ -4319,9 +4215,10 @@
       "openrouter_nvidia_nemotron_3_5_super_vl_free",
       "nvidia_nemotron_3_5_super_vl_120b_a12b_free"
     ],
-    "deepseek/deepseek-v4-flash": [
+    "deepseek/deepseek-v4.1-flash": [
       "orcarouter_deepseek_v4_flash_free",
-      "beatapi_deepseek_v4_flash_free"
+      "beatapi_deepseek_v4_1_flash_free",
+      "beatapi_secondary_deepseek_v4_1_flash_free"
     ],
     "tencent/hy3": [
       "orcarouter_tencent_hy3_free"
@@ -4334,10 +4231,6 @@
     ],
     "gemini/gemini-3.8-flash-free": [
       "beatapi_gemini_3_8_flash_free"
-    ],
-    "deepseek/deepseek-v4.1-flash": [
-      "beatapi_deepseek_v4_1_flash_free",
-      "beatapi_secondary_deepseek_v4_1_flash_free"
     ],
     "deepseek/deepseek-v4-pro": [
       "beatapi_deepseek_v4_pro_free"
@@ -4402,9 +4295,6 @@
     "prime-intellect/intellect-4": [
       "kilo_prime_intellect_intellect_4_free"
     ],
-    "gemini/gemini-helium": [
-      "gemini_gemini_helium"
-    ],
     "gemini/gemini-4-helium": [
       "gemini_gemini_4_helium"
     ]
@@ -4415,11 +4305,10 @@
     "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "nvidia/nemotron-3-ultra-550b-a55b": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "nvidia/nemotron-3.5-super-vl-120b-a12b": "openrouter/nvidia/nemotron-3.5-super-vl:free",
-    "orcarouter/deepseek-v4-flash": "deepseek/deepseek-v4-flash",
+    "orcarouter/deepseek-v4.1-flash": "deepseek/deepseek-v4.1-flash",
     "orcarouter/tencent-hy3": "tencent/hy3",
     "orcarouter/glm-5.3-flash": "zai/glm-5.3-flash",
     "beatapi/gemini-3.8-flash-free": "gemini/gemini-3.8-flash-free",
-    "beatapi/deepseek-v4-flash": "deepseek/deepseek-v4-flash",
     "beatapi/deepseek-v4.1-flash": "deepseek/deepseek-v4.1-flash",
     "beatapi/deepseek-v4-pro": "deepseek/deepseek-v4-pro",
     "beatapi/gpt-6-astra": "openai/gpt-6-astra",
@@ -4433,6 +4322,7 @@
     "nvidia/nemotron-3.5-super-vl": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "openrouter/nvidia/nemotron-3.5-super-vl": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "nvidia/deepseek-v4.1-flash": "deepseek/deepseek-v4.1-flash",
+    "deepseek/deepseek-v4-flash": "deepseek/deepseek-v4.1-flash",
     "gemini-3.5-flash-lite": "gemini/gemini-3.5-flash-lite",
     "gemini/gemini-3.5-flash-lite": "gemini/gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite": "gemini/gemini-3.1-flash-lite",
@@ -4471,15 +4361,13 @@
     "openrouter/nvidia/nemotron-3.5-super-vl:free": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "nvidia/nvidia/nemotron-3-ultra-550b-a55b": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b": "openrouter/nvidia/nemotron-3.5-super-vl:free",
-    "deepseek/deepseek-v4-flash-free": "deepseek/deepseek-v4-flash",
-    "orcarouter/deepseek/deepseek-v4-flash-free": "deepseek/deepseek-v4-flash",
+    "deepseek/deepseek-v4.1-flash-1214-free": "deepseek/deepseek-v4.1-flash",
+    "orcarouter/deepseek/deepseek-v4.1-flash-1214-free": "deepseek/deepseek-v4.1-flash",
     "tencent/hy3-free": "tencent/hy3",
     "orcarouter/tencent/hy3-free": "tencent/hy3",
     "z-ai/glm-5.3-flash-free": "zai/glm-5.3-flash",
     "orcarouter/z-ai/glm-5.3-flash-free": "zai/glm-5.3-flash",
     "gemini-3.8-flash-free": "gemini/gemini-3.8-flash-free",
-    "deepseek-v4-flash-0731-free": "deepseek/deepseek-v4-flash",
-    "beatapi/deepseek-v4-flash-0731-free": "deepseek/deepseek-v4-flash",
     "deepseek-v4.1-flash-free": "deepseek/deepseek-v4.1-flash",
     "beatapi/deepseek-v4.1-flash-free": "deepseek/deepseek-v4.1-flash",
     "deepseek-v4-pro-free": "deepseek/deepseek-v4-pro",
@@ -4528,8 +4416,6 @@
     "nvidia/thinkingmachines/inkling-2-mini": "thinkingmachines/inkling-2-mini",
     "prime-intellect/intellect-4:free": "prime-intellect/intellect-4",
     "kilo/prime-intellect/intellect-4:free": "prime-intellect/intellect-4",
-    "gemini-helium": "gemini/gemini-helium",
-    "gemini/gemini-helium": "gemini/gemini-helium",
     "gemini-4-helium": "gemini/gemini-4-helium",
     "gemini/gemini-4-helium": "gemini/gemini-4-helium"
   },
@@ -4538,9 +4424,6 @@
       "gemini/gemini-3.6-flash",
       "gemini/gemini-3.8-flash",
       "gemini/gemini-3.5-flash"
-    ],
-    "deepseek/deepseek-v4-flash": [
-      "deepseek/deepseek-v4.1-flash"
     ]
   }
 }

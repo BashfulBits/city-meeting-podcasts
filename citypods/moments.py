@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from citypods.compute.structured import (
@@ -61,7 +63,7 @@ MOMENT_SHORT_PRIMARY_MODELS = ("gemini/gemini-3.5-flash-lite",)
 # Backup models: remaining high-capacity routes
 MOMENT_SHORT_BACKUP_MODELS = (
     "zai/glm-5.3-flash",
-    "deepseek/deepseek-v4-flash",
+    "deepseek/deepseek-v4.1-flash",
     "gemini/gemini-3.8-flash",
     "gemini/gemini-3.7-flash",
     "gemini/gemini-3.6-flash",
@@ -71,6 +73,13 @@ MOMENT_SHORT_BACKUP_MODELS = (
 # 2. Large Packets (> 45,000 input tokens)
 # High-capacity models with low external contention:
 MOMENT_LARGE_PRIMARY_MODELS = (
+    "zai/glm-5.3-flash",
+    "deepseek/deepseek-v4.1-flash",
+)
+# Historical recipe identity for large packets. deepseek/deepseek-v4-flash is retired and
+# aliases to deepseek/deepseek-v4.1-flash; keep the old name in the recipe so stored results
+# stay reusable.
+MOMENT_LARGE_RECIPE_MODELS = (
     "zai/glm-5.3-flash",
     "deepseek/deepseek-v4-flash",
 )
@@ -315,43 +324,195 @@ def moment_packet_counted_fits(
     return False
 
 
-def moments_pack_tiers(backend: Any, models: tuple[str, ...] | list[str]) -> tuple[Any, ...]:
-    """Worker-informed packing tiers for main models only (tokenizer-first).
+@dataclass(frozen=True)
+class MomentPackingTier:
+    """One usable live Worker route ceiling for moments, on the Worker's admission basis.
 
-    Reads the packing preflight (``dispatch_v2_pack_routes``) for the lane's mains and prefers
-    counted ``token_limit`` tiers, falling back to raw ``input_estimate_limit`` tiers when a
-    model cannot be counted. Backup models are never passed in and never become tiers. Empty
-    when the Worker cannot be read; the caller then keeps its static tested-limit caps.
+    ``limit`` is in ``chars/4`` estimate units when ``counted`` is false (the Worker's raw
+    admission basis), or in the model's tokenizer tokens when ``counted`` is true. Routes
+    whose output limit cannot take the moments output budget are already filtered out.
     """
-    mains = [model for model in dict.fromkeys(models) if model in set(moment_main_models())]
-    if not mains:
-        mains = list(dict.fromkeys(models))
+
+    model: str
+    route_id: str
+    limit: int
+    counted: bool = False
+    raw_cap: int | None = None
+    output_limit: int | None = None
+    daily_requests: float = 0.0
+
+
+@dataclass(frozen=True)
+class MomentPackingPreflight:
+    """Live Worker preflight for moments: usable route tiers and the active basis."""
+
+    tiers: tuple[MomentPackingTier, ...] = ()
+    counted_admission: bool = False
+
+
+def _route_catalog_limits(route_id: str) -> tuple[int | None, int | None]:
+    """Catalog ``(input_context_limit, output_context_limit)`` for a route id, if known."""
     try:
-        from citypods.compute.llm import dispatch_v2_pack_routes
-        from citypods.compute.packet_sizing import size_tiers
-    except Exception:  # noqa: BLE001 -- preflight is advisory
-        return ()
+        from citypods.compute.llm_policy import ROUTE_CANDIDATES
+    except Exception:  # noqa: BLE001 -- catalog metadata is only a fallback
+        return None, None
+    for routes in ROUTE_CANDIDATES.values():
+        for route in routes:
+            if str(getattr(route, "route_id", "") or "") == route_id:
+                return (
+                    int(getattr(route, "input_context_limit", 0) or 0) or None,
+                    int(getattr(route, "output_context_limit", 0) or 0) or None,
+                )
+    return None, None
+
+
+def moments_pack_preflight(
+    backend: Any,
+    models: tuple[str, ...] | list[str],
+    *,
+    output_budget: int | None = None,
+) -> MomentPackingPreflight:
+    """Read live Worker route ceilings on the Worker's actual admission basis.
+
+    Only routes of the lane's main models are used. A route is kept only when its output
+    limit can take ``output_budget``. On the raw (uncounted) basis the ceiling is the Worker's
+    ``input_estimate_limit`` (raw chars/4, including the prompt cap and packing ratio), further
+    limited by ``raw_estimate_cap`` and the context room left after the output budget. On the
+    counted basis the ceiling is ``token_limit`` (bounded by ``token_cap`` if stated) with the
+    same context room check. Empty when the Worker cannot be read; the caller then keeps its
+    static fallback.
+    """
+    if output_budget is None:
+        output_budget = MOMENTS_OUTPUT_TOKEN_BUDGET
+    mains = tuple(dict.fromkeys(models))
+    if not hasattr(backend, "dispatch_v2_pack_ceiling"):
+        return MomentPackingPreflight()
     try:
-        rows = dispatch_v2_pack_routes(mains, "moment-extraction", backend=backend)
+        from citypods.compute.llm import dispatch_v2_pack_preflight
     except Exception:  # noqa: BLE001 -- preflight is advisory
-        return ()
+        return MomentPackingPreflight()
+    try:
+        rows, counted_admission = dispatch_v2_pack_preflight(
+            mains, MOMENTS_CONTRACT, backend=backend
+        )
+    except Exception:  # noqa: BLE001 -- preflight is advisory
+        return MomentPackingPreflight()
     if not rows:
-        return ()
-    try:
-        from citypods.compute.token_count import count_input_tokens
+        return MomentPackingPreflight()
+    tiers: list[MomentPackingTier] = []
+    seen: set[str] = set()
+    for row in rows:
+        model = str(row.get("model") or "")
+        route_id = str(row.get("route_id") or "")
+        if model not in mains or not route_id or route_id in seen:
+            continue
+        catalog_input, catalog_output = _route_catalog_limits(route_id)
+        output_limit_raw = row.get("output_context_limit")
+        output_limit = (
+            int(output_limit_raw)
+            if isinstance(output_limit_raw, (int, float)) and output_limit_raw > 0
+            else catalog_output
+        )
+        if output_limit is not None and output_budget > output_limit:
+            continue
+        input_limit_raw = row.get("input_context_limit")
+        input_context = (
+            int(input_limit_raw)
+            if isinstance(input_limit_raw, (int, float)) and input_limit_raw > 0
+            else catalog_input
+        )
+        if input_context is not None and output_budget >= input_context:
+            continue
+        daily = row.get("daily_requests")
+        daily_requests = float(daily) if isinstance(daily, (int, float)) else 0.0
+        if counted_admission:
+            token_limit = row.get("token_limit")
+            if not isinstance(token_limit, int) or token_limit <= 1:
+                continue
+            limit = token_limit
+            token_cap = row.get("token_cap")
+            if isinstance(token_cap, int) and token_cap > 0:
+                limit = min(limit, token_cap)
+            if input_context is not None:
+                limit = min(limit, input_context - output_budget)
+            if limit <= 1:
+                continue
+            seen.add(route_id)
+            tiers.append(
+                MomentPackingTier(
+                    model=model,
+                    route_id=route_id,
+                    limit=limit,
+                    counted=True,
+                    raw_cap=None,
+                    output_limit=output_limit,
+                    daily_requests=daily_requests,
+                )
+            )
+            continue
+        estimate_limit = row.get("input_estimate_limit")
+        if not isinstance(estimate_limit, int) or estimate_limit <= 1:
+            continue
+        limit = estimate_limit
+        raw_cap_raw = row.get("raw_estimate_cap")
+        raw_cap = (
+            int(raw_cap_raw)
+            if isinstance(raw_cap_raw, (int, float)) and raw_cap_raw > 0
+            else None
+        )
+        if raw_cap is not None:
+            limit = min(limit, raw_cap)
+        ratio_raw = row.get("pack_ratio")
+        ratio = float(ratio_raw) if isinstance(ratio_raw, (int, float)) and ratio_raw > 0 else 1.0
+        if input_context is not None:
+            room = math.floor((input_context - output_budget) / ratio)
+            limit = min(limit, room)
+        if limit <= 1:
+            continue
+        seen.add(route_id)
+        tiers.append(
+            MomentPackingTier(
+                model=model,
+                route_id=route_id,
+                limit=limit,
+                counted=False,
+                raw_cap=raw_cap,
+                output_limit=output_limit,
+                daily_requests=daily_requests,
+            )
+        )
+    return MomentPackingPreflight(tiers=tuple(tiers), counted_admission=counted_admission)
 
-        counted = size_tiers(rows, counted=True)
-        probe = [{"content": "x"}]
-        if counted and all(count_input_tokens(tier.model or "", probe) for tier in counted):
-            return counted
-    except Exception:  # noqa: BLE001 -- fall back to raw tiers
-        pass
-    try:
-        from citypods.compute.packet_sizing import size_tiers as _tiers
 
-        return _tiers(rows)
-    except Exception:  # noqa: BLE001 -- preflight is advisory
-        return ()
+def moment_packet_fits_any_tier(
+    messages: list[dict[str, Any]],
+    input_tokens: int,
+    tiers: Sequence[MomentPackingTier],
+    *,
+    counted_admission: bool,
+) -> bool:
+    """Whether an unsplit packet fits any usable primary route on the Worker's basis."""
+    if not tiers:
+        return False
+    if counted_admission:
+        models = tuple(dict.fromkeys(tier.model for tier in tiers))
+        counted = counted_moment_inputs(messages, models)
+        for tier in tiers:
+            value = counted.get(tier.model)
+            if value is not None and value <= tier.limit:
+                return True
+        return False
+    for tier in tiers:
+        if tier.raw_cap is not None and input_tokens > tier.raw_cap:
+            continue
+        if input_tokens <= tier.limit:
+            return True
+    return False
+
+
+def moments_pack_tiers(backend: Any, models: tuple[str, ...] | list[str]) -> tuple[Any, ...]:
+    """Live usable Worker route tiers for moments (see :func:`moments_pack_preflight`)."""
+    return moments_pack_preflight(backend, models).tiers
 
 
 def moment_recipe_models(input_tokens: int) -> tuple[str, ...]:
@@ -365,11 +526,11 @@ def moment_recipe_models(input_tokens: int) -> tuple[str, ...]:
     """
     if input_tokens <= MOMENT_SIZE_THRESHOLD_TOKENS:
         return MOMENT_SHORT_PRIMARY_MODELS
-    return (*MOMENT_LARGE_PRIMARY_MODELS, "moonshotai/kimi-k3")
+    return (*MOMENT_LARGE_RECIPE_MODELS, "moonshotai/kimi-k3")
 
 
 # Backward-compatible aliases
-COUNCIL_MOMENT_MODELS = MOMENT_LARGE_PRIMARY_MODELS
+COUNCIL_MOMENT_MODELS = MOMENT_LARGE_RECIPE_MODELS
 DEFAULT_MOMENT_MODELS = MOMENT_SHORT_PRIMARY_MODELS
 # Derived from the project's goals (VISION: legible, shareable civic process; quote-driven, never
 # editorialized; "national highlights" of strong public comment, officials doing the work well, and
@@ -902,6 +1063,7 @@ __all__ = [
     "DEFAULT_MOMENT_MODELS",
     "MOMENT_LARGE_BACKUP_MODELS",
     "MOMENT_LARGE_PRIMARY_MODELS",
+    "MOMENT_LARGE_RECIPE_MODELS",
     "MOMENT_SHORT_BACKUP_MODELS",
     "MOMENT_SHORT_PRIMARY_MODELS",
     "MOMENT_SIZE_THRESHOLD_TOKENS",
@@ -925,6 +1087,10 @@ __all__ = [
     "recipe_hash",
     "select_moment_models",
     "select_moment_models_fit_smallest",
+    "MomentPackingPreflight",
+    "MomentPackingTier",
+    "moment_packet_fits_any_tier",
+    "moments_pack_preflight",
     "moment_main_models",
     "moment_backup_models",
     "split_moments_request",

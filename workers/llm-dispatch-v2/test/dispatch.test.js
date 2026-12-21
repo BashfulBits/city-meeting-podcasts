@@ -1175,6 +1175,8 @@ test("packingCeiling is the smallest free route's limit over the p95 packing rat
   assert.equal(ceilinged.input_estimate_limit, Math.floor(10000 / 1.26));
   assert.ok(roomy.input_estimate_limit > ceilinged.input_estimate_limit);
   assert.equal(status.pack_ceiling_input_estimate, ceilinged.input_estimate_limit);
+  assert.equal(status.counted_admission, false);
+  assert.equal(ceilinged.output_context_limit, 32768);
   // It only reads: no ledger row is created for a route that has none.
   assert.equal([...sql.exec("SELECT COUNT(*) AS n FROM routes WHERE route_id='gemma-roomy'")][0].n, 0);
   assert.equal(await coordinator.packingCeiling("no/such-model", "judge"), null);

@@ -891,7 +891,7 @@ def test_tag_batch_target_is_a_fraction_of_the_primary_routes_measured_capacity(
     assert target == int(capacity * TAG_BATCH_CAPACITY_FRACTION)
     assert 91_000 <= target <= 93_000  # ~98.9k capacity x 0.93
     # No measured primary route: no target, so the splitter falls back to the provable routes.
-    deepseek = ROUTE_CANDIDATES["deepseek/deepseek-v4-flash"]  # KeyError if the route is renamed
+    deepseek = ROUTE_CANDIDATES["deepseek/deepseek-v4-pro"]  # no measured hard ceiling
     assert deepseek and all(route.hard_input_ceiling is None for route in deepseek)
     assert tag_batch_target(deepseek) is None
 

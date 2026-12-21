@@ -92,6 +92,149 @@ def test_part_budget_tier_limit_lowers_budget(monkeypatch):
     assert part_budget_tokens(("zai/glm-5.3-flash",), tiers=tiers) == 4_600
 
 
+class _CalibBackend:
+    """Fake Worker packing preflight backend."""
+
+    name = "calib"
+
+    def __init__(self, responses):
+        from types import SimpleNamespace
+
+        self.config = SimpleNamespace(dispatch_v2_url="https://worker.test")
+        self.responses = responses
+
+    def dispatch_v2_pack_ceiling(self, model, prompt_family):
+        return self.responses[model]
+
+
+def _preflight_responses(counted_admission=False):
+    return {
+        "zai/glm-5.3-flash": {
+            "model": "zai/glm-5.3-flash",
+            "prompt_family": "moment-extraction",
+            "counted_admission": counted_admission,
+            "pack_ceiling_input_estimate": 88_584,
+            "routes": [
+                {
+                    "route_id": "orcarouter_zai_glm_5_3_flash_free",
+                    "model": "zai/glm-5.3-flash",
+                    "pack_ratio": 1.26,
+                    "input_estimate_limit": 100_777,
+                    "token_limit": 1_000_000,
+                    "token_cap": None,
+                    "raw_estimate_cap": 100_777,
+                    "input_context_limit": 1_000_000,
+                    "output_context_limit": 131_072,
+                    "daily_requests": 800,
+                },
+                {
+                    "route_id": "beatapi_glm_5_3_flash_free",
+                    "model": "zai/glm-5.3-flash",
+                    "pack_ratio": 1.26,
+                    "input_estimate_limit": 88_584,
+                    "token_limit": 128_000,
+                    "token_cap": None,
+                    "raw_estimate_cap": None,
+                    "input_context_limit": 128_000,
+                    "output_context_limit": 16_384,
+                    "daily_requests": 1440,
+                },
+                {
+                    "route_id": "nvidia_z_ai_glm_5_3_flash",
+                    "model": "zai/glm-5.3-flash",
+                    "pack_ratio": 1.26,
+                    "input_estimate_limit": 397_985,
+                    "token_limit": 501_462,
+                    "token_cap": None,
+                    "raw_estimate_cap": None,
+                    "input_context_limit": 501_688,
+                    "output_context_limit": 4_096,
+                    "daily_requests": 1440,
+                },
+            ],
+        },
+        "deepseek/deepseek-v4-flash": {
+            "model": "deepseek/deepseek-v4-flash",
+            "prompt_family": "moment-extraction",
+            "counted_admission": counted_admission,
+            "pack_ceiling_input_estimate": 94_573,
+            "routes": [
+                {
+                    "route_id": "orcarouter_deepseek_v4_flash_free",
+                    "model": "deepseek/deepseek-v4-flash",
+                    "pack_ratio": 1.35345,
+                    "input_estimate_limit": 738_852,
+                    "token_limit": 1_000_000,
+                    "token_cap": None,
+                    "raw_estimate_cap": None,
+                    "input_context_limit": 1_000_000,
+                    "output_context_limit": 128_000,
+                    "daily_requests": 800,
+                },
+                {
+                    "route_id": "beatapi_deepseek_v4_flash_free",
+                    "model": "deepseek/deepseek-v4-flash",
+                    "pack_ratio": 1.35345,
+                    "input_estimate_limit": 94_573,
+                    "token_limit": 128_000,
+                    "token_cap": None,
+                    "raw_estimate_cap": None,
+                    "input_context_limit": 128_000,
+                    "output_context_limit": 16_384,
+                    "daily_requests": 1000,
+                },
+            ],
+        },
+    }
+
+
+def test_live_tiers_use_raw_basis_filter_output_and_target_smaller_primary():
+    from citypods.moments import moment_packet_fits_any_tier, moments_pack_preflight
+
+    mains = ("zai/glm-5.3-flash", "deepseek/deepseek-v4-flash")
+    preflight = moments_pack_preflight(
+        _CalibBackend(_preflight_responses(False)), mains, output_budget=36_864
+    )
+    assert preflight.counted_admission is False
+    route_ids = {tier.route_id for tier in preflight.tiers}
+    # Routes with an output limit below 36,864 are filtered out.
+    assert route_ids == {
+        "orcarouter_zai_glm_5_3_flash_free",
+        "orcarouter_deepseek_v4_flash_free",
+    }
+    glm = next(t.model for t in preflight.tiers if t.route_id.startswith("orcarouter_zai"))
+    assert glm == "zai/glm-5.3-flash"
+    glm_tier = next(t for t in preflight.tiers if t.model == "zai/glm-5.3-flash")
+    assert glm_tier.limit == 100_777 and glm_tier.counted is False
+    # Raw basis uses input_estimate_limit, NOT the 1,000,000 token_limit.
+    assert part_budget_tokens(mains, tiers=preflight.tiers) == 100_777 - 400
+    # Split trigger: any usable primary. 150k fits DeepSeek Orca even though GLM cannot take it.
+    assert moment_packet_fits_any_tier(
+        [], 150_000, preflight.tiers, counted_admission=False
+    )
+    assert not moment_packet_fits_any_tier(
+        [], 800_000, preflight.tiers, counted_admission=False
+    )
+
+
+def test_live_tiers_use_counted_basis_when_the_worker_gate_is_on():
+    from citypods.moments import moments_pack_preflight
+
+    responses = _preflight_responses(True)
+    glm_orca = responses["zai/glm-5.3-flash"]["routes"][0]
+    glm_orca["token_cap"] = 200_000
+    preflight = moments_pack_preflight(
+        _CalibBackend(responses),
+        ("zai/glm-5.3-flash", "deepseek/deepseek-v4-flash"),
+        output_budget=36_864,
+    )
+    assert preflight.counted_admission is True
+    glm_tier = next(t for t in preflight.tiers if t.model == "zai/glm-5.3-flash")
+    assert glm_tier.counted is True
+    # Counted basis uses token_limit bounded by token_cap, not the raw estimate limit.
+    assert glm_tier.limit == 200_000
+
+
 def test_windows_use_counted_segment_costs(monkeypatch):
     monkeypatch.setattr(
         "citypods.moments_split.count_text",

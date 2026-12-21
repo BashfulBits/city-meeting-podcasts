@@ -4573,21 +4573,26 @@ def contract_tokens(name: str) -> int:
     return structured_output_tokens(contract_payload(name))
 
 
-def dispatch_v2_pack_routes(
+def dispatch_v2_pack_preflight(
     models: Sequence[str], prompt_family: str, *, backend: Any = None
-) -> list[Mapping[str, Any]]:
-    """The packing-preflight route rows of every model, for ``packet_sizing.size_tiers``.
+) -> tuple[list[Mapping[str, Any]], bool]:
+    """Packing-preflight route rows plus the Worker's live admission basis.
 
-    Empty when no Worker is configured; a model whose read fails is left out."""
+    Returns ``(rows, counted_admission)``. ``counted_admission`` is true only when the Worker
+    states that counted token admission is enabled; an older Worker that omits the field
+    defaults to the compiled uncounted (raw chars/4) basis. Empty rows when no Worker is
+    configured; a model whose read fails is left out.
+    """
     client = backend if hasattr(backend, "dispatch_v2_pack_ceiling") else None
     if client is None:
         try:
             client = LiteLLMBackend(LLMBackendConfig.from_env())
         except ValueError:
-            return []
+            return [], False
     if not client.config.dispatch_v2_url:
-        return []
+        return [], False
     rows: list[Mapping[str, Any]] = []
+    counted_admission = False
     for model in models:
         try:
             data = client.dispatch_v2_pack_ceiling(model, prompt_family)
@@ -4598,6 +4603,8 @@ def dispatch_v2_pack_routes(
             )
             continue
         _remember_tokenizer_offsets(data)
+        if data.get("counted_admission") is True:
+            counted_admission = True
         routes = data.get("routes")
         if isinstance(routes, list):
             routes = [route for route in routes if isinstance(route, Mapping)]
@@ -4606,6 +4613,16 @@ def dispatch_v2_pack_routes(
                 if "tokenizer_offset" not in route and isinstance(offset, (int, float)):
                     route = {**route, "tokenizer_offset": offset}
                 rows.append(route)
+    return rows, counted_admission
+
+
+def dispatch_v2_pack_routes(
+    models: Sequence[str], prompt_family: str, *, backend: Any = None
+) -> list[Mapping[str, Any]]:
+    """The packing-preflight route rows of every model, for ``packet_sizing.size_tiers``.
+
+    Empty when no Worker is configured; a model whose read fails is left out."""
+    rows, _counted = dispatch_v2_pack_preflight(models, prompt_family, backend=backend)
     return rows
 
 

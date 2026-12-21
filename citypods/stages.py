@@ -1747,12 +1747,14 @@ class MomentsStage(LLMProducerStage):
         from citypods.compute.token_count import count_input_tokens
         from citypods.moments import (
             MOMENTS_OUTPUT_TOKEN_BUDGET,
+            MomentPackingPreflight,
             _moment_model_counted_cap,
             _moment_model_static_cap,
             counted_moment_inputs,
             moment_main_models,
             moment_packet_counted_fits,
-            moments_pack_tiers,
+            moment_packet_fits_any_tier,
+            moments_pack_preflight,
         )
         from citypods.moments_split import (
             DEFAULT_OVERLAP_S,
@@ -1765,36 +1767,67 @@ class MomentsStage(LLMProducerStage):
             return False
         mains = moment_main_models()
         try:
-            tiers = moments_pack_tiers(ctx.moment_backend, mains)
+            preflight = moments_pack_preflight(
+                ctx.moment_backend, mains, output_budget=MOMENTS_OUTPUT_TOKEN_BUDGET
+            )
         except Exception:  # noqa: BLE001 - preflight is advisory; catalog caps still apply
+            preflight = MomentPackingPreflight()
+        tiers = preflight.tiers
+        tier_models = tuple(dict.fromkeys(tier.model for tier in tiers))
+        counted_sizes = (
+            counted_moment_inputs(messages, tier_models)
+            if tiers and preflight.counted_admission
+            else {}
+        )
+        live_tiers = bool(tiers) and (not preflight.counted_admission or bool(counted_sizes))
+        if not live_tiers:
             tiers = ()
         budget = part_budget_tokens(mains, tiers=tiers)
         if budget is None:
             return False
-        # Fit test (section 6): unsplit only if the packet fits a main route by count.
-        # A counted fit falls through to the ordinary unsplit path untouched.
-        if moment_packet_counted_fits(messages, mains):
-            return False
-        counted_caps = [
-            cap
-            for model in mains
-            if (cap := _moment_model_counted_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET)) is not None
-        ]
-        counted_sizes = counted_moment_inputs(messages, mains)
-        counted_unit = bool(counted_sizes and counted_caps)
-        if counted_unit:
-            # Counted sizes exist and none fits (checked above): split in counted units.
-            oversize_limit = max(counted_caps)
+        if live_tiers:
+            # Fit trigger (section 6): unsplit if the packet fits ANY usable primary route on
+            # the Worker's active admission basis. Only a packet over every usable primary
+            # route splits. Parts target the smaller usable primary ceiling via part_budget_tokens.
+            if moment_packet_fits_any_tier(
+                messages,
+                input_tokens,
+                tiers,
+                counted_admission=preflight.counted_admission,
+            ):
+                return False
+            counted_unit = preflight.counted_admission
+            oversize_limit = max(tier.limit for tier in tiers)
         else:
-            caps = [
+            # Fallback when the Worker preflight is unreadable or uncountable.
+            if moment_packet_counted_fits(messages, mains):
+                return False
+            counted_caps = [
                 cap
                 for model in mains
-                if (cap := _moment_model_static_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET)) is not None
+                if (cap := _moment_model_counted_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET))
+                is not None
             ]
-            if not caps or input_tokens <= max(caps):
-                return False
-            oversize_limit = max(caps)
-        cost_model = mains[0] if counted_unit else None
+            counted_sizes = counted_moment_inputs(messages, mains)
+            counted_unit = bool(counted_sizes and counted_caps)
+            if counted_unit:
+                oversize_limit = max(counted_caps)
+            else:
+                caps = [
+                    cap
+                    for model in mains
+                    if (
+                        cap := _moment_model_static_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET)
+                    )
+                    is not None
+                ]
+                if not caps or input_tokens <= max(caps):
+                    return False
+                oversize_limit = max(caps)
+        if counted_unit:
+            cost_model = tier_models[0] if tier_models else mains[0]
+        else:
+            cost_model = None
         overhead = None
         if cost_model:
             head = count_input_tokens(cost_model, messages[:1])

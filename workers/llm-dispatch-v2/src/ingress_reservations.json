@@ -132,7 +132,7 @@
       "max_queued_jobs": 558,
       "models": [
         "zai/glm-5.3-flash",
-        "deepseek/deepseek-v4-flash"
+        "deepseek/deepseek-v4.1-flash"
       ],
       "backup_models": [
         "gemini/gemini-3.5-flash-lite",

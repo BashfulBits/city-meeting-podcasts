@@ -97,6 +97,22 @@ def moments_split_enabled() -> bool:
     }
 
 
+def _tier_usable_limit(tier: Any, output_budget: int) -> int | None:
+    """A tier's usable input limit, or ``None`` when it cannot take the output budget."""
+    output_limit = getattr(tier, "output_limit", None)
+    if isinstance(output_limit, (int, float)) and output_budget > output_limit:
+        return None
+    limit = getattr(tier, "limit", None)
+    if not isinstance(limit, (int, float)) or limit <= 0:
+        return None
+    value = int(limit)
+    if not bool(getattr(tier, "counted", False)):
+        raw_cap = getattr(tier, "raw_cap", None)
+        if isinstance(raw_cap, (int, float)) and raw_cap > 0:
+            value = min(value, int(raw_cap))
+    return value if value > 0 else None
+
+
 def part_budget_tokens(
     main_models: Sequence[str] | None = None,
     *,
@@ -104,34 +120,40 @@ def part_budget_tokens(
     reserve_tokens: int = PART_PROMPT_RESERVE_TOKENS,
     tiers: Sequence[Any] = (),
 ) -> int | None:
-    """Largest counted main-route cap, minus the prompt-note reserve (review/69 section 7).
+    """Split-part target: the smaller usable primary ceiling, minus the prompt-note reserve.
 
-    Caps are provider tokens from ``_moment_model_counted_cap`` (catalog ceilings with the
-    output budget subtracted, no chars/4 ratio). When live packing tiers are given, a tier
-    with a counted ``token_limit`` can only lower the budget for its model: the producer
-    mirror ``GET /v2/calibration?model=`` ``token_limit`` (incl. ``token_cap``) wins over
-    the catalog cap. ``None`` when no main route can take the output budget.
+    Live tiers come from :func:`citypods.moments.moments_pack_preflight` and are already on the
+    Worker's active admission basis. For each primary model, its usable ceiling is its largest
+    usable route; the split part targets the smallest such primary ceiling so every part fits
+    either primary route. Routes whose output limit is below ``output_budget`` are ignored.
+    Without live tiers, static counted caps are the fallback. ``None`` when no primary route
+    can take the output budget.
     """
     models = tuple(main_models) if main_models is not None else moment_main_models()
-    caps: list[int] = []
-    for model in models:
-        cap = _moment_model_counted_cap(model, output_budget)
-        if cap is not None:
-            caps.append(cap)
-    tier_caps: list[int] = []
-    for tier in tiers:
-        tier_model = str(getattr(tier, "model", "") or "")
-        tier_limit = getattr(tier, "limit", None)
-        if not tier_model or not isinstance(tier_limit, int) or tier_limit <= 0:
-            continue
-        cap = _moment_model_counted_cap(tier_model, output_budget)
-        if cap is not None:
-            tier_caps.append(min(tier_limit, cap))
-    if tier_caps:
-        caps = tier_caps
-    if not caps:
-        return None
-    budget = max(caps) - reserve_tokens
+    if tiers:
+        per_model: dict[str, int] = {}
+        model_set = set(models)
+        for tier in tiers:
+            tier_model = str(getattr(tier, "model", "") or "")
+            if not tier_model or tier_model not in model_set:
+                continue
+            limit = _tier_usable_limit(tier, output_budget)
+            if limit is None:
+                continue
+            per_model[tier_model] = max(per_model.get(tier_model, 0), limit)
+        if not per_model:
+            return None
+        target = min(per_model.values())
+    else:
+        caps: list[int] = []
+        for model in models:
+            cap = _moment_model_counted_cap(model, output_budget)
+            if cap is not None:
+                caps.append(cap)
+        if not caps:
+            return None
+        target = min(caps)
+    budget = target - reserve_tokens
     return budget if budget > 0 else None
 
 
