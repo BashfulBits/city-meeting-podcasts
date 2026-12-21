@@ -1035,7 +1035,9 @@ already audited for repair whose entry has no flag at that version is *re-scored
 read, nothing is planned or decoded, and the entry only gains `lc` (counted as `rescored`). So the
 existing catalog gains the flag at the audit's normal pace (400 per scheduled run) without
 repeating any re-decode, and a later threshold change re-scores the same way. A sidecar that cannot
-be read is recorded as unscored with its reason, so it is not read again for this.
+be read is recorded as unscored with its reason, so it is not read again for this. A missing
+sidecar on a re-score leaves the repair entry as it was, adds `lc_error`, and is retried behind
+transcripts not yet attempted, like a repair error.
 
 **Next.** Read the first flagged transcripts against the audio, especially accented and
 poor-quality real speech, before deciding whether to hide stretches from the served transcript,

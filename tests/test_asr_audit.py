@@ -842,7 +842,8 @@ def test_a_failed_rescore_keeps_the_repair_entry_and_retries_only_the_score(
     monkeypatch.setattr(asr_audit, "_read_bytes", lambda storage, key: None)
     summary = audit(storage, state_dir, city, write=True)
     assert (summary.errors, summary.recorded) == (1, 0)
-    assert asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"] == original
+    kept = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
+    assert kept == {**original, "lc_error": "word sidecar missing"}
 
     monkeypatch.setattr(asr_audit, "_read_bytes", real_read)
 
@@ -854,3 +855,20 @@ def test_a_failed_rescore_keeps_the_repair_entry_and_retries_only_the_score(
     assert (retry.rescored, retry.errors) == (1, 0)
     entry = asr_audit.load_ledger(state_dir)["entries"][f"{sk}/u1"]
     assert entry["outcome"] == "unrepaired" and entry["lc"]["scored_words"] > 0
+    assert "lc_error" not in entry
+
+
+def test_a_failing_rescore_goes_behind_transcripts_not_yet_audited(tmp_path, city, monkeypatch):
+    storage, sk, state_dir, asr_key, _ = seed(
+        tmp_path, city, clean_segments(), uid="new", published=datetime(2026, 6, 1, tzinfo=UTC)
+    )
+    seed(tmp_path, city, clean_segments(), uid="old", published=datetime(2026, 1, 1, tzinfo=UTC))
+    entry = {"key": asr_key, "v": asr_repair.REPAIR_VERSION, "outcome": "clean"}
+    entry["lc_error"] = "word sidecar missing"
+    asr_audit.save_ledger(
+        state_dir, {"schema": asr_audit.LEDGER_SCHEMA, "entries": {f"{sk}/new": entry}}
+    )
+    summary = audit(storage, state_dir, city, write=True, max_episodes=1)
+    # The older, never-audited transcript runs first, although "new" is newer.
+    assert (summary.clean, summary.rescored) == (1, 0)
+    assert asr_audit.load_ledger(state_dir)["entries"][f"{sk}/old"]["outcome"] == "clean"

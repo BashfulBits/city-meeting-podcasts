@@ -532,7 +532,9 @@ def run_audit(
             save_ledger(state_dir, ledger)
     # Newest first, but a transcript that errored last time goes behind everything not yet
     # attempted, so a few persistent errors cannot use up the whole per-run bound.
-    errored = {k for k, e in ledger["entries"].items() if e.get("outcome") == "error"}
+    errored = {
+        k for k, e in ledger["entries"].items() if e.get("outcome") == "error" or e.get("lc_error")
+    }
     queue.sort(key=lambda item: item[0], reverse=True)
     queue.sort(key=lambda item: f"{item[1]}/{item[2]}" in errored)
     started = clock()
@@ -579,13 +581,17 @@ def run_audit(
             # Kept apart from the repair fields: the entry still vouches for the same key and
             # repair version, it only gains the flag.
             ledger["entries"][f"{sk}/{episode}"]["lc"] = low_confidence
+            ledger["entries"][f"{sk}/{episode}"].pop("lc_error", None)
             summary.recorded += 1
             save_ledger(state_dir, ledger)
             if progress and summary.scanned % progress_every == 0:
                 progress()
+        elif write and rescore_only and name == "error":
+            # The repair entry stands; only the score is retried, behind work not yet attempted
+            # (like a repair error), so a few broken sidecars cannot use up every run.
+            ledger["entries"][f"{sk}/{episode}"]["lc_error"] = str(outcome.get("reason"))[:300]
+            save_ledger(state_dir, ledger)
         elif write and not rescore_only and name not in ("would-repair", "superseded"):
-            # (A failed rescore, a missing sidecar, writes nothing: the repair entry stands and
-            # the score is retried next run.)
             entry = {
                 "key": outcome.get("new_key", key),
                 "v": asr_repair.REPAIR_VERSION,
