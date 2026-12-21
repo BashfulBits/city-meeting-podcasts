@@ -14,8 +14,9 @@ name: Build ffmpeg from source
 # now includes the pinned FLAME libmp3lame), a distinct bundle version such as 7.1.6-flame2.
 # FLAME is built with Clang (FLAME_CC=clang) so its x86_64 vector quantizer is active instead of
 # the scalar fallback; scripts/build_ffmpeg_static.sh fails the build if that path is not selected.
-# Read the reported URL/SHA256 back from the job summary and update FFMPEG_VERSION/FFMPEG_SHA256
-# in constraints/ffmpeg.env.
+# Read the reported URL/SHA256 back from the job summary and update
+# FFMPEG_BUNDLE_VERSION/FFMPEG_SHA256 in constraints/ffmpeg.env (FFMPEG_VERSION stays the numeric
+# upstream tag that Renovate tracks).
 #
 # Apt build packages and the Dockerfile/host OCR tools are pinned in
 # constraints/ubuntu-noble-apt.txt (Renovate-tracked), and the build script derives the bundled
