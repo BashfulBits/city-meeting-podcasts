@@ -73,6 +73,30 @@ def beam_suite() -> dict:
     return {"jobs": jobs, "stage_pip": {"1": [CT2_NEXT]}}
 
 
+def beam_speed_suite() -> dict:
+    """Speed only, so nothing competes for the vCPUs: beam 5 and beam 1, each twice, on both GPUs
+    in both positions, on CTranslate2 4.8.1 and then 4.9.4."""
+
+    def job(beam, lane, stage):
+        return {
+            "phase": "speed",
+            "compute_type": "int8",
+            "batch_size": 8,
+            "max_new_tokens": None,
+            "beam_size": beam,
+            "lane": lane,
+            "stage": stage,
+        }
+
+    jobs = []
+    for stage in (0, 1):
+        for beam in (5, 1, 5, 1):  # GPU 0 starts on beam 5, GPU 1 on beam 1
+            jobs.append(job(beam, 0, stage))
+        for beam in (1, 5, 1, 5):
+            jobs.append(job(beam, 1, stage))
+    return {"jobs": jobs, "stage_pip": {"1": [CT2_NEXT]}}
+
+
 def _kernel_module():
     spec = importlib.util.spec_from_file_location("gold_ab_kernel", SCRIPT)
     module = importlib.util.module_from_spec(spec)
@@ -137,7 +161,8 @@ def spec(sha: str, suite: str = "grid") -> dict:
         "speed": SPEED,
         "baseline": BASELINE,
     }
-    return {**base, **beam_suite()} if suite == "beam" else base
+    extra = {"beam": beam_suite, "beamspeed": beam_speed_suite}.get(suite)
+    return {**base, **extra()} if extra else base
 
 
 def kaggle(*args: str) -> subprocess.CompletedProcess:
@@ -286,7 +311,7 @@ def main() -> int:
     sub.add_parser("stage")
     p = sub.add_parser("push")
     p.add_argument("--sha", default=None)
-    p.add_argument("--suite", choices=("grid", "beam"), default="grid")
+    p.add_argument("--suite", choices=("grid", "beam", "beamspeed"), default="grid")
     p.add_argument("--reuse-dataset", action="store_true")
     sub.add_parser("wait")
     sub.add_parser("fetch")

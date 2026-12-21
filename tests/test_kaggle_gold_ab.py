@@ -95,3 +95,14 @@ def test_an_explicit_job_list_is_used_as_given_with_distinct_names():
     assert spec["stage_pip"] == {"1": [driver.CT2_NEXT]}
     # the default grid is unchanged by the new axes
     assert gold.config_name(driver.BASELINE) == "int8_b8_mnt448"
+
+
+def test_pinned_jobs_keep_their_lane_and_order_and_get_unique_ids():
+    spec = driver.spec("abc", "beamspeed")
+    jobs = gold.build_jobs(spec)
+    assert len({j["id"] for j in jobs}) == len(jobs) == 16
+    stage0 = [j for j in jobs if not j.get("stage")]
+    lanes = gold.assign_jobs(stage0, 2)
+    assert [j["beam_size"] for j in lanes[0]] == [5, 1, 5, 1]
+    assert [j["beam_size"] for j in lanes[1]] == [1, 5, 1, 5]
+    assert all(j["phase"] == "speed" for j in jobs), "nothing else competes for the vCPUs"

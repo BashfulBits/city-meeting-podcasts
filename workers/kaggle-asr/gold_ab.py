@@ -65,14 +65,13 @@ def build_jobs(spec: dict) -> list[dict]:
     ``jobs`` list (each ``{"phase", "compute_type", "batch_size", ...}``) uses it as given."""
     if "jobs" in spec:
         prefix = {"quality": "q", "speed": "s"}
-        return [
-            {
-                "id": f"{prefix[j['phase']]}_{config_name(j)}"
-                + ("_repeat" if j.get("repeat") else ""),
-                **j,
-            }
-            for j in spec["jobs"]
-        ]
+        jobs = []
+        for n, j in enumerate(spec["jobs"]):
+            name = f"{prefix[j['phase']]}_{config_name(j)}" + ("_repeat" if j.get("repeat") else "")
+            if "lane" in j:  # the same config runs several times in a pinned A/B: keep ids unique
+                name += f"_g{j['lane']}n{n}"
+            jobs.append({"id": name, **j})
+        return jobs
     jobs: list[dict] = []
     for cfg in spec["quality"]:
         jobs.append({"id": f"q_{config_name(cfg)}", "phase": "quality", **cfg})
@@ -98,6 +97,10 @@ def assign_jobs(jobs: list[dict], gpus: int, seed: int = 7) -> list[list[dict]]:
     goes last on a different GPU from its twin, so drift over the run shows up between them."""
     lanes: list[list[dict]] = [[] for _ in range(gpus)]
     load = [0.0] * gpus
+    # A job with a "lane" is pinned there and keeps its listed order (a controlled A/B: each
+    # config on both GPUs and in both positions, so neither the GPU nor the slot explains a gap).
+    pinned = [j for j in jobs if "lane" in j]
+    jobs = [j for j in jobs if "lane" not in j]
     repeats = [j for j in jobs if j.get("repeat")]
     for job in sorted((j for j in jobs if not j.get("repeat")), key=job_cost, reverse=True):
         lane = min(range(gpus), key=lambda g: load[g])
@@ -110,6 +113,8 @@ def assign_jobs(jobs: list[dict], gpus: int, seed: int = 7) -> list[list[dict]]:
         twin_id = job["id"].removesuffix("_repeat")
         twin_lane = next((g for g in range(gpus) if any(j["id"] == twin_id for j in lanes[g])), 0)
         lanes[(twin_lane + 1) % gpus].append(job)
+    for job in pinned:
+        lanes[int(job["lane"]) % gpus].append(job)
     return lanes
 
 
