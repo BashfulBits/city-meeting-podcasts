@@ -2392,9 +2392,35 @@ check matched arm64 FLAME quality (SNR 24.963 vs 24.965 dB, PESQ 4.610997 vs 4.6
 
 **Rollout and rollback.** Every existing 96 kbps LAME MP3 becomes stale under the new key. The
 audio lane processes newest first, capped by `embedded_chapters_per_run` (25 uploads per audio
-shard, 100 per 4-hourly run with four shards). Old MP3s keep serving until the replacement is
-uploaded, then weekly `audio-gc` deletes them after the 21-day orphan quarantine (about 3-4 weekly
-runs). `/admin/status` shows the served encoder/bitrate mix (`mp3_by_format`). Rollback:
+shard at rollout; raised to 50 per shard on 2026-12-21, §15.1). Old MP3s keep serving until the
+replacement is uploaded, then weekly `audio-gc` deletes them after the 21-day orphan quarantine
+(about 3-4 weekly runs). `/admin/status` shows the served encoder/bitrate mix (`mp3_by_format`).
+Rollback:
 `embedded_chapters_flame_enabled: false` starts a paced re-encode back to LAME at 64 kbps;
 turning off `reference_chapter_overlays_enabled` returns feeds to M4A immediately with no
 re-encode, and turning off `embedded_chapter_overlays_enabled` stops new MP3 work.
+
+### 15.1 Rollout cap decision (2026-12-21, GH#3270)
+
+Measured 4-hourly `audio.yml` runs before the FLAME switch (cap 25 per audio shard, four shards):
+
+| Run created (UTC) | Run length | Shard minutes (0/1/2/3) | `embedded-mp3:transcoded` |
+|---|---|---|---|
+| 2026-12-20 20:18 | 28 min | 9 / 21 / 19 / 22 | 71 |
+| 2026-12-20 23:51 | 28 min | 21 / 11 / 20 / 4 | 72 |
+| 2026-12-21 06:21 | 27 min | 16 / 20 / 12 / 15 | 100 (25 each) |
+| 2026-12-21 18:13 | 27 min | 16 / 10 / 20 / 4 | 72 (25 / 22 / 25 / 0) |
+
+Each run has a 240-minute timeout (about 204 minutes usable at the stop margin); the longest shard
+was 22 minutes, so the per-shard cap, not the stop window, limits throughput. At 18:13 UTC the
+deduped backfill queue (`embedded-run-cap`) was 7,831 + 2,438 + 3,936 ≈ 14,200, the gate had
+≈ 14,362 finished episodes, and all existing MP3s (1,484 on 2026-12-17) were also stale for
+FLAME 64 kbps, for roughly 16-17k episodes to (re)encode.
+
+**Decision.** Raise `embedded_chapters_per_run` from 25 to 50 uploads per audio shard (up to 200
+per 4-hourly run, about 1,200 per day at six runs per day). The measured mean at 25/shard was
+about 79 per run (71-100), about 35-40 days for 16-17k episodes; at 50/shard the expected
+14-17 days is short enough to watch for a few clean days. Keep 50 until the first FLAME runs show
+clean shard times and zero `embedded-mp3` errors; then consider 100/shard (about 7-8 days). The
+first FLAME run (scheduled 21:47 UTC, delayed by Actions cron) had not completed at decision time.
+Rollback is the previous value, 25.
