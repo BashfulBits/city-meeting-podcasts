@@ -1002,7 +1002,8 @@ any proposal to settle successful reservations downward only against auditable b
   Keep the legacy envelope and callers intact. Validate the selected envelope, fixed runtime
   service account and pins in `CloudRunLauncher.verify_job` before reservation. Launch with
   only manifest ID, attempt ID, delayed execution flag and task timeout overrides.
-- Limits for one packet are 32 supported-tag questions and 256 KiB of canonical UTF-8 request
+- Limits for one packet are 32 yes/no questions (tag `supported`, moment `supported` and
+  `publishable`; moments added 2026-12-21 for the judge evaluation cohort) and 256 KiB of canonical UTF-8 request
   data. On 2026-12-03 the maintainer requested at least 128 LLM jobs per session and approved
   provisional limits of 256 packets, 256 questions, 2.5 MiB canonical input and 163,840
   estimated padded input tokens per launch. On 2026-12-04 the maintainer raised the question

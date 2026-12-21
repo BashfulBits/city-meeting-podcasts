@@ -367,11 +367,7 @@ def packets(cohort: Sequence[Mapping[str, Any]], done: Collection[str] = ()):
             backend = (
                 anchor_backend_class(model)(None) if role == "anchor" else _sibling_backend(model)
             )
-            usable = [
-                [item]
-                for item in items
-                if not model.startswith("karpo-") or item.subjects[0].task == "tag"
-            ]
+            usable = [[item] for item in items]
             result = pack(usable, backend, purpose=f"judge:{role}", role=role, judge_model=model)
             for packet in result.packets:
                 unique = tuple({item.qid: item for item in packet.items}.values())

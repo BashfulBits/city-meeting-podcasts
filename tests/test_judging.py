@@ -53,7 +53,7 @@ from citypods.storage.base import StorageReadUnavailable
 FIXTURE = Path(__file__).parent / "fixtures" / "jev" / "answers_2026_09_30.json"
 
 
-def test_karpo_anchor_binds_original_qids_and_rejects_non_tag_packets(monkeypatch):
+def test_karpo_anchor_binds_original_qids_and_rejects_non_yes_no_packets(monkeypatch):
     from citypods.compute.llm import LiteLLMBackend, LLMBackendError
 
     question = QuestionSpec("supported", "validate", "supported?")
@@ -85,9 +85,20 @@ def test_karpo_anchor_binds_original_qids_and_rejects_non_tag_packets(monkeypatc
         backend._payload(
             changed, resolved_model=packet.judge_model, policy=policy, schema_only=True
         )
-    non_tag = dataclasses.replace(item, subjects=(dataclasses.replace(subject, task="moment"),))
-    with pytest.raises(ValueError, match="supported-tag"):
-        KarpoBackend().build(dataclasses.replace(packet, items=(non_tag,)))
+    for qid in ("supported", "publishable"):
+        kind = "validate" if qid == "supported" else "gate"
+        moment = Subject("moment", "moment-id", "episode", None, None, {})
+        asked = Item(QuestionSpec(qid, kind, "q?"), "T1", make_evidence("T1", "text"), (moment,))
+        built = KarpoBackend().build(dataclasses.replace(packet, items=(asked,)))
+        assert list(built.inputs["karpo"]["rows_by_qid"]) == [asked.qid]
+    graded = Item(
+        QuestionSpec("usefulness", "grade", "q?", levels=("low", "high")),
+        "T1",
+        make_evidence("T1", "text"),
+        (Subject("moment", "moment-id", "episode", None, None, {}),),
+    )
+    with pytest.raises(ValueError, match="yes/no tag or moment"):
+        KarpoBackend().build(dataclasses.replace(packet, items=(graded,)))
 
 
 def test_karpo_anchor_preserves_family_exclusion():
