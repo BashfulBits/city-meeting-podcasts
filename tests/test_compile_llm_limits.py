@@ -180,6 +180,7 @@ def test_gemini_helium_and_hydrogen_routes_cover_both_keys_with_owner_limits():
     assert routes["gemini_gemini_helium_primary"]["structured_output_method"] == (
         "json_schema_relaxed"
     )
+    assert routes["gemini_gemini_helium_primary"]["structured_output_verified_on"] == "2026-12-21"
     assert routes["gemini_gemini_4_hydrogen"]["structured_output_method"] == "json_schema"
     assert routes["gemini_gemini_helium_primary"]["account_id"] == "project_primary"
     assert routes["gemini_gemini_helium_secondary"]["account_id"] == "project_secondary"
