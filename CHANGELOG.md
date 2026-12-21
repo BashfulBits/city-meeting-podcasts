@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Remedy no longer refuses every finding from large sources (GH#3326).** The compact evidence
+  budget rose from 12k to 40k tokens. Fort Worth's 52-feed catalog alone is ~13k tokens, so every
+  unexpected-body finding there failed on its own as `single_finding_over_evidence_budget`, and
+  the 12 one-label batches used up the whole pass. Findings now pack into shared batches. The
+  remedy models admit ~218k input tokens.
+- **Remedy passes run up to 24 classification batches by default (was 12).** The 30-minute
+  classification deadline is still the time guard.
+
 - **Unintelligible audio is flagged by word confidence (GH#3215).** The stored-transcript audit
   (`asr-audit.yml`) now scores each ASR transcript in 60 s windows and flags stretches whose mean
   word probability is below 0.7, in the report, the log counts and the audit ledger (`lc`).
