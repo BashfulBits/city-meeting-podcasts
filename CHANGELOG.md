@@ -15,6 +15,20 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Unexpected-body remedy uses Gemini Helium with Gemini Hydrogen fallback.** Set
+  `REMEDY_MODELS` to `gemini/gemini-helium` followed by `gemini/gemini-4-hydrogen`, add both
+  to the `interactive-classify` lane, and configure Gemini Helium and Gemini 4 Hydrogen routes
+  on both Gemini keys with 20 RPD, 250k TPM and 5 RPM each. Recompile `llm_routes.json`,
+  `dispatch_limits.json` and `ingress_reservations.json`. This changes model routing only; no
+  pipeline-version bump and no stored record or audio invalidation.
+
+- **Remedy proposal flow honors prior maintainer dispositions.** Add
+  `config/remedy_dispositions.yml` and `citypods/remedy_dispositions.py` to record
+  source-scoped decisions for unexpected provider labels. The classifier skips labels whose
+  latest decision is `excluded`, `not_pursued` or `archive_only`; proposal validation rejects
+  them; the evidence bundle and PR body show the prior decision and date. This is tooling
+  only and does not change feed configuration or stored records.
+
 - **Gold-set A/B on the Kaggle T4s (review/73 §4.5).** `scripts/kaggle_gold_ab.py` and
   `workers/kaggle-asr/gold_ab.py` decode the 109 human gold clips and two one-hour recordings under
   each compute type, batch size and token cap, and score them with the maintainer's `score.py`;
