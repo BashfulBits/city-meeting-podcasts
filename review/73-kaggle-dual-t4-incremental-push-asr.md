@@ -316,6 +316,24 @@ recording follows short ones. So all CPU work is off the GPU path:
   * `max_new_tokens=256` is not output-neutral and buys 0.5%: three clips lose words (up to 25 in
     one) because dense windows need more than 256 tokens. CTranslate2 decodes with dynamic shapes,
     so the cap saves nothing the way it does on a TPU. Leave it unset.
+  * **Beam size (recipe change, not adopted).** Beam 1 scored 4.03% WER against 4.41% for beam 5
+    on the 109 gold windows (-0.39 pp, 95% CI -0.8 to +0.0; the clean-WER difference excludes
+    zero) with fewer deletions (2.2% against 2.8%); beam 3 scored 4.18%. In a clean speed A/B
+    (speed jobs only, each config on both GPUs and in both slots) beam 1 used 9.0% less total
+    generation time on CTranslate2 4.8.1 and 9.6% less on 4.9.4. With decode at about 24% of that
+    time (the 25-item canary), that is a decode cut of about 38% (an estimate: decode was not timed
+    separately in this run), so decode falls from about 24% to about 15% of GPU time and the whole
+    run is about 9 to 10% faster. `beam_size` is in `asr_spec_hash`, so adopting it re-transcribes
+    anything with an old hash; that backfill is a maintainer decision.
+  * **CTranslate2 4.9.4** (the pin is 4.8.1) was 3% slower at both beam sizes. Do not bump for
+    speed.
+  * **Flash attention** (`flash_attention=True`, which faster-whisper 1.2.1 forwards to
+    CTranslate2 and which needs fp16) fails on the T4 with "FlashAttention only supports Ampere
+    GPUs or newer", under `int8_float16` and `float16`, on both GPUs. Not available on this
+    hardware.
+  * Method note: speed numbers are only comparable when no other job competes for the 4 vCPUs.
+    A first beam run that overlapped gold-scoring jobs put the same config 10% apart; the
+    pinned-lane suite (`--suite beamspeed`) fixed that.
 
 ## 5. Safety and invariants
 
