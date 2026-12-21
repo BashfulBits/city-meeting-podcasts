@@ -262,6 +262,12 @@ def counted_moment_inputs(
         return {}
 
 
+def moment_contract_payload() -> dict[str, Any]:
+    """The ``structured_output`` payload sent with a moments extraction request."""
+    contract = ensure_moment_contract()
+    return {"name": contract.__name__, "schema": contract.model_json_schema()}
+
+
 def _moment_model_counted_cap(model: str, output_budget: int) -> int | None:
     """Largest tokenizer-counted input that fits ``model`` with ``output_budget``.
 
@@ -311,11 +317,10 @@ def moment_packet_counted_fits(
     """
     if output_budget is None:
         output_budget = MOMENTS_OUTPUT_TOKEN_BUDGET
-    contract = ensure_moment_contract()
     counted = counted_moment_inputs(
         messages,
         tuple(models),
-        structured_output={"name": contract.__name__, "schema": contract.model_json_schema()},
+        structured_output=moment_contract_payload(),
     )
     for name, value in counted.items():
         cap = _moment_model_counted_cap(name, output_budget)
@@ -456,9 +461,7 @@ def moments_pack_preflight(
         limit = estimate_limit
         raw_cap_raw = row.get("raw_estimate_cap")
         raw_cap = (
-            int(raw_cap_raw)
-            if isinstance(raw_cap_raw, (int, float)) and raw_cap_raw > 0
-            else None
+            int(raw_cap_raw) if isinstance(raw_cap_raw, (int, float)) and raw_cap_raw > 0 else None
         )
         if raw_cap is not None:
             limit = min(limit, raw_cap)
@@ -496,7 +499,9 @@ def moment_packet_fits_any_tier(
         return False
     if counted_admission:
         models = tuple(dict.fromkeys(tier.model for tier in tiers))
-        counted = counted_moment_inputs(messages, models)
+        counted = counted_moment_inputs(
+            messages, models, structured_output=moment_contract_payload()
+        )
         for tier in tiers:
             value = counted.get(tier.model)
             if value is not None and value <= tier.limit:
@@ -1089,6 +1094,7 @@ __all__ = [
     "select_moment_models_fit_smallest",
     "MomentPackingPreflight",
     "MomentPackingTier",
+    "moment_contract_payload",
     "moment_packet_fits_any_tier",
     "moments_pack_preflight",
     "moment_main_models",

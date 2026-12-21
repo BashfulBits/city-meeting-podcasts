@@ -4323,6 +4323,8 @@
     "openrouter/nvidia/nemotron-3.5-super-vl": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "nvidia/deepseek-v4.1-flash": "deepseek/deepseek-v4.1-flash",
     "deepseek/deepseek-v4-flash": "deepseek/deepseek-v4.1-flash",
+    "orcarouter/deepseek-v4-flash": "deepseek/deepseek-v4.1-flash",
+    "beatapi/deepseek-v4-flash": "deepseek/deepseek-v4.1-flash",
     "gemini-3.5-flash-lite": "gemini/gemini-3.5-flash-lite",
     "gemini/gemini-3.5-flash-lite": "gemini/gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite": "gemini/gemini-3.1-flash-lite",

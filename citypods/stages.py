@@ -1570,6 +1570,7 @@ class MomentsStage(LLMProducerStage):
                 agenda_text=agenda_text,
                 messages=messages,
                 input_tokens=input_tokens,
+                moments_recipe=moments_recipe,
             ):
                 continue
             inputs: dict[str, Any] = {
@@ -1741,6 +1742,7 @@ class MomentsStage(LLMProducerStage):
         agenda_text,
         messages,
         input_tokens,
+        moments_recipe,
     ) -> bool:
         """Run the split path for one oversize episode. True = handled (skip unsplit)."""
         from citypods.compute.llm_policy import estimate_tokens
@@ -1751,6 +1753,7 @@ class MomentsStage(LLMProducerStage):
             _moment_model_counted_cap,
             _moment_model_static_cap,
             counted_moment_inputs,
+            moment_contract_payload,
             moment_main_models,
             moment_packet_counted_fits,
             moment_packet_fits_any_tier,
@@ -1765,6 +1768,11 @@ class MomentsStage(LLMProducerStage):
 
         if not moments_split_enabled():
             return False
+        from citypods.compute.base import JobResult
+        from citypods.compute.llm_deferred import look_up_deferred
+
+        if isinstance(look_up_deferred(ctx.storage, moments_recipe), JobResult):
+            return False
         mains = moment_main_models()
         try:
             preflight = moments_pack_preflight(
@@ -1775,7 +1783,9 @@ class MomentsStage(LLMProducerStage):
         tiers = preflight.tiers
         tier_models = tuple(dict.fromkeys(tier.model for tier in tiers))
         counted_sizes = (
-            counted_moment_inputs(messages, tier_models)
+            counted_moment_inputs(
+                messages, tier_models, structured_output=moment_contract_payload()
+            )
             if tiers and preflight.counted_admission
             else {}
         )
@@ -1808,7 +1818,9 @@ class MomentsStage(LLMProducerStage):
                 if (cap := _moment_model_counted_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET))
                 is not None
             ]
-            counted_sizes = counted_moment_inputs(messages, mains)
+            counted_sizes = counted_moment_inputs(
+                messages, mains, structured_output=moment_contract_payload()
+            )
             counted_unit = bool(counted_sizes and counted_caps)
             if counted_unit:
                 oversize_limit = max(counted_caps)
@@ -1816,9 +1828,7 @@ class MomentsStage(LLMProducerStage):
                 caps = [
                     cap
                     for model in mains
-                    if (
-                        cap := _moment_model_static_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET)
-                    )
+                    if (cap := _moment_model_static_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET))
                     is not None
                 ]
                 if not caps or input_tokens <= max(caps):

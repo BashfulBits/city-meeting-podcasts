@@ -29,7 +29,9 @@
     "nvidia/nemotron-3.5-super-vl": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "openrouter/nvidia/nemotron-3.5-super-vl": "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "nvidia/deepseek-v4.1-flash": "deepseek/deepseek-v4.1-flash",
-    "deepseek/deepseek-v4-flash": "deepseek/deepseek-v4.1-flash"
+    "deepseek/deepseek-v4-flash": "deepseek/deepseek-v4.1-flash",
+    "orcarouter/deepseek-v4-flash": "deepseek/deepseek-v4.1-flash",
+    "beatapi/deepseek-v4-flash": "deepseek/deepseek-v4.1-flash"
   },
   "model_routing": {
     "gemini/gemini-3.7-flash": [

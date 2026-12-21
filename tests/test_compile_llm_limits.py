@@ -76,7 +76,11 @@ def test_worker_catalog_omits_duplicate_and_non_worker_route_data():
     # NVIDIA retired deepseek-ai/deepseek-v4.1-flash (HTTP 410, 2026-11-16); its route is gone.
     assert "nvidia_deepseek_v4_1_flash_free" not in worker["routes_by_id"]
     assert worker["model_aliases"]["deepseek/deepseek-v4-flash"] == "deepseek/deepseek-v4.1-flash"
-    assert worker["model_aliases"]["orcarouter/deepseek-v4.1-flash"] == "deepseek/deepseek-v4.1-flash"
+    assert (
+        worker["model_aliases"]["orcarouter/deepseek-v4.1-flash"] == "deepseek/deepseek-v4.1-flash"
+    )
+    assert worker["model_aliases"]["orcarouter/deepseek-v4-flash"] == "deepseek/deepseek-v4.1-flash"
+    assert worker["model_aliases"]["beatapi/deepseek-v4-flash"] == "deepseek/deepseek-v4.1-flash"
     gemma = worker["routes_by_id"]["gemma_4_31b_primary"]
     assert isinstance(gemma, dict)
     assert set(gemma) == set(compile_llm_limits._WORKER_ROUTE_FIELDS)
@@ -128,6 +132,8 @@ def test_model_keys_pool_equivalent_provider_routes_and_preserve_aliases():
     assert "deepseek/deepseek-v4-pro" not in compiled["model_aliases"]
     assert compiled["model_aliases"]["deepseek/deepseek-v4-flash"] == deepseek_key
     assert compiled["model_aliases"]["orcarouter/deepseek-v4.1-flash"] == deepseek_key
+    assert compiled["model_aliases"]["orcarouter/deepseek-v4-flash"] == deepseek_key
+    assert compiled["model_aliases"]["beatapi/deepseek-v4-flash"] == deepseek_key
 
     nemotron_key = "nvidia/nemotron-3-ultra-550b-a55b:free"
     # OpenRouter + Kilo (broker legs) + NVIDIA build direct (added 2026-08-29).

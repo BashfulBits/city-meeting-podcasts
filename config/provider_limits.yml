@@ -103,6 +103,16 @@ model_aliases:
       deepseek-v4-flash-0731-free both return model_not_found. The OrcaRouter free route now
       serves DeepSeek V4.1 Flash 1214, so old jobs and lanes naming V4 Flash resolve to V4.1."
     decided_on: "2026-12-21"
+  orcarouter/deepseek-v4-flash:
+    to: deepseek/deepseek-v4.1-flash
+    reason: "Old OrcaRouter route selector for retired V4 Flash; the route now serves V4.1
+      Flash 1214, so old jobs and policies naming this selector stay callable."
+    decided_on: "2026-12-21"
+  beatapi/deepseek-v4-flash:
+    to: deepseek/deepseek-v4.1-flash
+    reason: "Old BeatAPI route selector for retired V4 Flash; its upstream id returns
+      model_not_found, so old jobs and policies naming this selector resolve to V4.1."
+    decided_on: "2026-12-21"
 
 # Optional cross-model overflow routing. A key names a model whose callers may also be satisfied
 # by any of its listed target models once its own routes are exhausted/unavailable -- extra daily

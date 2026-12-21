@@ -68,9 +68,15 @@ def test_generated_catalog_unifies_deepseek_and_nemotron_provider_aliases():
     # V4 Pro stays BeatAPI's own pool.
     assert "deepseek/deepseek-v4-flash" not in ROUTE_CANDIDATES
     deepseek_v41 = ROUTE_CANDIDATES["deepseek/deepseek-v4.1-flash"]
-    assert {candidate.provider for candidate in deepseek_v41} == {"orcarouter", "beatapi", "beatapi_secondary"}
+    assert {candidate.provider for candidate in deepseek_v41} == {
+        "orcarouter",
+        "beatapi",
+        "beatapi_secondary",
+    }
     assert canonical_model("deepseek/deepseek-v4-flash") == "deepseek/deepseek-v4.1-flash"
     assert canonical_model("orcarouter/deepseek-v4.1-flash") == "deepseek/deepseek-v4.1-flash"
+    assert canonical_model("orcarouter/deepseek-v4-flash") == "deepseek/deepseek-v4.1-flash"
+    assert canonical_model("beatapi/deepseek-v4-flash") == "deepseek/deepseek-v4.1-flash"
     assert MODEL_ALIASES["nvidia/deepseek-v4.1-flash"] == "deepseek/deepseek-v4.1-flash"
     assert [route.route_id for route in ROUTE_CANDIDATES["deepseek/deepseek-v4-pro"]] == [
         "beatapi_deepseek_v4_pro_free",
