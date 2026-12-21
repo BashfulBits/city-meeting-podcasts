@@ -413,7 +413,8 @@ REMEDY_ROUTED = _remedy_rows()
 def test_remedy_applied_rule_still_routes_to_its_feed(row, feeds) -> None:
     city = feeds[row["feed"]]
     if row.get("guid"):
-        pinned = {inc.provider_guid for inc in source_body_inclusions(city.source)}
+        pinned = {inc.provider_guid: inc.body for inc in source_body_inclusions(city.source)}
         assert row["guid"] in pinned
+        assert pinned[row["guid"]] == row["label"]
     else:
         assert matches(row["label"], source_body_filter(city.source))

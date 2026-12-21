@@ -22,6 +22,7 @@ from citypods.audit_remedy import (
     validate_proposals,
 )
 from citypods.audit_remedy_report import _selected_proposal
+from citypods.remedy_dispositions import load_dispositions
 from citypods.remedy_policy import canonical_hash
 
 
@@ -88,7 +89,7 @@ def validated_p3_plan(
         raise ValueError("P3 assignment could not be resolved against current source evidence")
 
     paths = feed_paths_by_slug(repo_root)
-    plan = validate_proposals(resolved, evidence, paths)
+    plan = validate_proposals(resolved, evidence, paths, load_dispositions(repo_root))
     if len(plan.accepted) != 1 or plan.rejected:
         reasons = [item.reason for item in plan.rejected]
         raise ValueError("P3 assignment failed current feed validation: " + "; ".join(reasons))

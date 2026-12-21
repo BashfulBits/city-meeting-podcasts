@@ -63,6 +63,7 @@ from citypods.compute.base import JobResult
 from citypods.compute.llm_policy import estimate_tokens
 from citypods.compute.structured import register_response_model
 from citypods.models import City, Episode
+from citypods.remedy_dispositions import load_dispositions
 from citypods.remedy_p3_publication import validated_p3_plan
 from citypods.remedy_p3_runner import P3_MODELS
 from citypods.remedy_policy import canonical_hash
@@ -1930,7 +1931,116 @@ def test_pr_summary_checklist_is_tiered():
     tier2 = summary.index("Tier 2")
     assert tier1 < tier2
     assert "row count, date range and GUIDs" in summary[tier1:tier2]
+    assert "`body_any` title rule" in summary[tier1:tier2]
+    assert "prior maintainer disposition" in summary[tier1:tier2]
+    assert "union" not in summary[tier1:tier2]
     assert "sensible slug, title and lifecycle" in summary[tier2:]
+
+
+def _write_disposition(repo, entries):
+    (repo / "config" / "remedy_dispositions.yml").write_text(
+        yaml.safe_dump({"version": 1, "dispositions": entries}), encoding="utf-8"
+    )
+
+
+def test_validate_proposals_rejects_blocking_recorded_disposition(evidence, repo):
+    _write_disposition(
+        repo,
+        [
+            {
+                "source_key": "test-source",
+                "body": "Council Special Meeting",
+                "disposition": "excluded",
+                "decided_at": "2026-12-21",
+                "rationale": "Not a public meeting",
+                "approval_ref": "https://example.test/pr/1",
+            }
+        ],
+    )
+    output = RemedyOutput(proposals=[proposal()], model="test-model")
+    plan = validate_proposals(output, evidence, feed_paths_by_slug(repo), load_dispositions(repo))
+    assert plan.accepted == []
+    assert plan.rejected[0].reason.startswith("prior maintainer disposition on 2026-12-21")
+    assert "excluded" in plan.rejected[0].reason
+    assert "Not a public meeting" in plan.rejected[0].reason
+
+
+def test_newer_assigned_disposition_allows_proposal_and_evidence_shows_history(repo):
+    _write_disposition(
+        repo,
+        [
+            {
+                "source_key": "test-source",
+                "body": "Council Special Meeting",
+                "disposition": "not_pursued",
+                "decided_at": "2026-10-07",
+                "rationale": "Old decision",
+                "approval_ref": "review/evidence/old.csv",
+            },
+            {
+                "source_key": "test-source",
+                "body": "Council Special Meeting",
+                "disposition": "assigned",
+                "decided_at": "2026-12-21",
+                "rationale": "New evidence",
+                "approval_ref": "https://example.test/pr/2",
+            },
+        ],
+    )
+    council = make_city("test-city-council", "City Council", body_any=["Work Session"])
+    library = make_city("test-city-library-board", "Library Board")
+    episodes = [
+        make_episode("guid-101", "Special Meeting - Budget", "Council Special Meeting", 10),
+    ]
+    rows = collect_unexpected_bodies(episodes, {}, related_cities=[council, library])
+    evidence = gather_unexpected_body_evidence(
+        source_key="test-source",
+        city_slug="test-city-tx",
+        unexpected_rows=rows,
+        related_cities=[council, library],
+        records={},
+        repo_root=repo,
+    )
+    finding = next(
+        item
+        for item in evidence["unexpected_findings"]
+        if item["unexpected_body"] == "Council Special Meeting"
+    )
+    assert [entry["disposition"] for entry in finding["recorded_dispositions"]] == [
+        "not_pursued",
+        "assigned",
+    ]
+    compact = _compact_evidence(evidence)
+    compact_finding = next(
+        item
+        for item in compact["unexpected_findings"]
+        if item["label"] == "Council Special Meeting"
+    )
+    assert compact_finding["recorded_dispositions"][1]["decided_at"] == "2026-12-21"
+    assert "prior disposition(s): not_pursued (2026-10-07), assigned (2026-12-21)" in (
+        proposal_evidence(proposal(), evidence)
+    )
+    output = RemedyOutput(proposals=[proposal()], model="test-model")
+    plan = validate_proposals(output, evidence, feed_paths_by_slug(repo), load_dispositions(repo))
+    assert [item.unexpected_body for item in plan.accepted] == ["Council Special Meeting"]
+
+
+def test_pr_summary_lists_prior_dispositions_with_dates():
+    import importlib.util
+
+    path = "scripts/remedy_unexpected_bodies.py"
+    spec = importlib.util.spec_from_file_location("remedy_unexpected_bodies", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    summary = module._pr_summary(
+        "3208",
+        1,
+        0,
+        [],
+        ["Some label: not_pursued (2026-10-07), assigned (2026-12-21)"],
+    )
+    assert "### Prior dispositions" in summary
+    assert "not_pursued (2026-10-07), assigned (2026-12-21)" in summary
 
 
 def test_compact_evidence_uses_global_family_metadata_when_present(repo):
