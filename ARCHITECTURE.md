@@ -152,8 +152,9 @@ Ubuntu noble apt pins in `constraints/ubuntu-noble-apt.txt`, and `build-ffmpeg.y
 vendors the archive in GitHub (review/22). `scripts/build_ffmpeg_static.sh` builds `libmp3lame`
 from the pinned FLAME commit in that file with Clang, applies
 `scripts/patches/ffmpeg-libmp3lame-flame.patch` (flush-buffer sizing and the opt-in `-flame`
-option), and fails if FLAME's vector quantizer path (`FQ_NEON=1`) is not selected; the production
-bundle pin stays on stock LAME until FLAME is enabled. OCR packages (`poppler-utils`,
+option), and fails if FLAME's vector quantizer path (`FQ_NEON=1`) is not selected. The production
+bundle is the Clang-built FLAME build (`FFMPEG_BUNDLE_VERSION=7.1.6-flame2`); `-flame` defaults
+to off, and chaptered-MP3 production enables it at 64 kbps since 2026-12-21. OCR packages (`poppler-utils`,
 `tesseract-ocr`) remain host subprocesses, so CI, remedy, and Audio fallback workflows install them
 through the hardened
 `scripts/ci/install_ffmpeg_libs.sh`: it resolves pinned versions from the manifest, skips work when
@@ -2703,10 +2704,14 @@ the MP3 without a re-encode.
 A passing episode's hosted M4A is transcoded once to MP3 (`<m4a key stem>-ch<chapter set>.mp3`,
 stored in `audio.embedded` with the chapter plan, encoder (`lame` or `flame`) and bitrate (`kbps`)
 it embeds, and kept live by `referenced_audio_keys`). The bitrate is
-`embedded_chapters_mp3_kbps` (default 96, separate from `audio_max_kbps` so the M4A recipe does
-not change); the default LAME/96 key payload is unchanged, while a different encoder or bitrate
-folds into the chapter-set hash so old MP3s keep serving until replaced. `embedded_chapters_flame_enabled`
-(default false) passes ffmpeg's `-flame 1` and needs a FLAME-built bundle. The plan is the C4 layout: agenda `CHAP` frames span to the next agenda
+`embedded_chapters_mp3_kbps` (64 in production since 2026-12-21, default 96; separate from
+`audio_max_kbps` so the M4A recipe does not change); the default LAME/96 key payload is
+unchanged, while a different encoder or bitrate folds into the chapter-set hash so old MP3s
+keep serving until replaced. `embedded_chapters_flame_enabled` (true in production since
+2026-12-21, default false) passes ffmpeg's `-flame 1` on the pinned Clang FLAME bundle; every
+existing 96 kbps LAME MP3 is replaced newest-first under `embedded_chapters_per_run`, and old
+objects are left to `audio-gc` after the orphan quarantine. The served encoder/bitrate mix is
+on `/admin/status` (`mp3_by_format`). The plan is the C4 layout: agenda `CHAP` frames span to the next agenda
 start and are listed in the top-level `CTOC`; slide entries (`<title> - s<n>`, from step (d) art)
 nest outside it; `APIC` where art exists (`citypods/id3_chapters.py`, ID3v2.3). When titles reset
 the current MP3 keeps serving, and once they finish again over the same audio it gets one tag
