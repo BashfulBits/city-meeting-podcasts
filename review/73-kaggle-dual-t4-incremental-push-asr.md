@@ -323,9 +323,9 @@ same time:
 * Kaggle: nothing else to change, but pause dispatch and harvest the active run first;
 * Modal: redeploy (`modal-deploy.yml` now also watches `citypods/transcript_versions.py`);
 * retire `gcp-batch` and enable `transcript-asr` on `gcp-tpu`;
-* backfill: untranscribed episodes first, then the v5 refresh, newest first (review/67 §7.6).
-  Kaggle never refreshes (dispatch takes only `queued` items), so the refresh runs on the other
-  workers, with extra TPU capacity from its one-time credit.
+* backfill: untranscribed episodes first, then the v5 refresh, newest first (review/67 §7.6),
+  with extra TPU capacity from its one-time credit. Kaggle takes part like every other pull worker:
+  its dispatcher follows the same phases (#3336).
 
 Not yet established: beam 1 on the sequential (CPU) decode path, which shares the hash but was not
 in the gold-set A/B. The checklist and the order are in GH#3334.

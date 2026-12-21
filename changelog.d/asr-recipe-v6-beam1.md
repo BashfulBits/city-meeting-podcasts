@@ -7,6 +7,6 @@
   only after every untranscribed episode has been offered a claim, newest first, inside each
   backend's budget, and the old transcript stays served until replaced
   (`defaults.asr_refresh_stale_transcripts: false` turns that off). About 14,936 transcripts
-  (about 18,500 audio-hours) were stored at the 2026-12-06 snapshot. Kaggle dispatch only takes
-  untranscribed work and never refreshes. This lands together with the Google TPU transcription
-  route and the retirement of `gcp-batch`; do not merge it alone.
+  (about 18,500 audio-hours) were stored at the 2026-12-06 snapshot. Kaggle dispatch follows the
+  same phases as the other pull workers (#3336), so it refreshes too. This lands together with the
+  Google TPU transcription route and the retirement of `gcp-batch`; do not merge it alone.
