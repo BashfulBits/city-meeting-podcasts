@@ -173,9 +173,16 @@ def quota_snapshot(runner) -> QuotaSnapshot   # parses `kaggle quota` JSON
 * **Run ledger:** `state/kaggle_runs.json`, R2 CAS (the file name matches a coordination prefix).
 * **Spendable seconds** = `min(ledger spendable, quota.total_allowed − used − reserved − reserve)`.
   If `kaggle quota` fails, fall back to the ledger alone and say so in the log.
-* **Selection:** reuses `_base_candidates` / `_without_suppressed` / `_admit_claim` policy ordering
-  (long-first via `prefer_min_duration_hours`). Item count capped at `max_items_per_run`; planned
-  audio = `wall_budget × learned_ratio` using `observe_runtime_estimate`.
+* **Selection:** the same policy as every pull worker, with no Kaggle-specific rules. Candidates
+  come in `ExternalTranscribeWorker.run()`'s phases: untranscribed episodes in the preferred
+  durations (`_base_candidates`), then the other durations (`_other_duration_candidates`), then
+  older-version transcripts to refresh (`_refresh_candidates`, review/67 §7.6, switched by
+  `defaults.asr_refresh_stale_transcripts`), each phase only once the previous one drained: not cut
+  short by the item cap or the lease-probe cap, and nothing held back for not fitting the wall
+  budget. Within a phase the usual `_without_suppressed` / `_admit_claim` ordering and checks
+  apply. Item count capped at `max_items_per_run`; planned audio = `wall_budget × learned_ratio`
+  using `observe_runtime_estimate`. Lease probes are bounded like the pull workers' (the larger of
+  the worker's scan limit and `max_items + 50`).
 * **Claim:** `work_leases.claim(owner=f"kaggle:{run_id}", ttl=lease_ttl_seconds)`; the harvester
   **renews** every pass while the kernel is QUEUED/RUNNING.
 * **Verify (never trust Kaggle's bytes):** receipt schema and `run_id`/`uid` match; `model_rev`,

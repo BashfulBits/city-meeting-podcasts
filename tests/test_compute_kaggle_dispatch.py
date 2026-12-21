@@ -53,7 +53,15 @@ SITE = {
 class _Worker(ExternalTranscribeWorker):
     """The real worker's policy/estimate/ordering code with the episode lookup stubbed."""
 
-    def __init__(self, storage, hours: dict[str, float], *, hosted=True):
+    def __init__(
+        self,
+        storage,
+        hours: dict[str, float],
+        *,
+        hosted=True,
+        manifest: list[WorkItem] | None = None,
+        prefer_min_duration_hours: float = 0.0,
+    ):
         super().__init__(
             config=ExternalWorkerConfig(
                 backend="kaggle",
@@ -62,6 +70,7 @@ class _Worker(ExternalTranscribeWorker):
                 estimated_runtime_seconds_per_audio_second=0.017,
                 min_runtime_seconds=180.0,
                 batch_size=8,
+                prefer_min_duration_hours=prefer_min_duration_hours,
             ),
             site_config=SITE,
             cities=[],
@@ -70,9 +79,16 @@ class _Worker(ExternalTranscribeWorker):
         )
         self.hours = hours
         self.hosted = hosted
+        self.manifest = manifest
         self.admit = lambda item: (True, None)
 
+    def _manifest(self):
+        # With a manifest the real base / other-duration / refresh selection runs on it.
+        return self.manifest if self.manifest is not None else []
+
     def _base_candidates(self):
+        if self.manifest is not None:
+            return super()._base_candidates()
         return [
             WorkItem(
                 source_key="austin",
@@ -97,6 +113,11 @@ class _Worker(ExternalTranscribeWorker):
             uid=item.episode_uid,
             guid=item.episode_uid,
             hosted_audio_url=f"https://audio.example/{item.episode_uid}.m4a" if self.hosted else "",
+            # What the duration fallback reads when the queue item has no length (unknown: 0).
+            source_duration_seconds=None,
+            duration=None,
+            served_duration_seconds=None,
+            audio_duration_served=None,
         )
         return city, ep, {}
 
@@ -464,3 +485,122 @@ def test_precompute_is_staged_in_the_manifest_and_refused_with_sequential_decodi
     result = _run_dispatch(worker, _cli()[0], tmp_path / "seq")
     staged = json.loads(sequential.objs[kg.manifest_key(result.run_id)])
     assert staged["asr"]["prefetch"] == {"precompute": False}
+
+
+def _item(uid, hours, *, state="queued", refresh=False):
+    return WorkItem(
+        source_key="austin",
+        episode_uid=uid,
+        work_class="transcript-asr",
+        duration_hours=hours,
+        state=state,
+        refresh=refresh,
+    )
+
+
+def _phased_worker(store, *, refresh_enabled=True, extra=()):
+    manifest = [
+        _item("short", 2.0),  # a known duration below the 4 h preference: the second phase
+        _item("old", 6.0, state="done", refresh=True),  # an older-version transcript: the third
+        _item("long", 6.0),  # preferred duration: the first phase
+        _item("unknown", 0.0),  # unknown duration counts as preferred
+        _item("current", 6.0, state="done"),  # already at the current recipe: never a candidate
+        *extra,
+    ]
+    worker = _Worker(store, {}, manifest=manifest, prefer_min_duration_hours=4.0)
+    worker.site_config = {
+        "defaults": {**SITE["defaults"], "asr_refresh_stale_transcripts": refresh_enabled}
+    }
+    return worker
+
+
+def _selection(result):
+    return [s.split("/")[1] for s in result.selected]
+
+
+def test_kaggle_dispatch_follows_the_pull_worker_phases_including_the_refresh(tmp_path):
+    """The same policy as Modal and the rest: untranscribed in the preferred durations, then the
+    other durations, then older-version transcripts, each phase only once the one before drained."""
+    settings = kd.replace(kd.KaggleSettings.from_site_config(SITE), max_items=10)
+    result = _run_dispatch(
+        _phased_worker(MemCAS()), _cli()[0], tmp_path, settings=settings, dry_run=True
+    )
+    assert _selection(result) == ["long", "unknown", "short", "old"]
+
+
+def test_the_refresh_is_off_when_the_site_switch_is_off(tmp_path):
+    settings = kd.replace(kd.KaggleSettings.from_site_config(SITE), max_items=10)
+    worker = _phased_worker(MemCAS(), refresh_enabled=False)
+    result = _run_dispatch(worker, _cli()[0], tmp_path, settings=settings, dry_run=True)
+    assert _selection(result) == ["long", "unknown", "short"]
+
+
+def test_a_full_run_never_reaches_a_later_phase(tmp_path):
+    settings = kd.replace(kd.KaggleSettings.from_site_config(SITE), max_items=2)
+    result = _run_dispatch(
+        _phased_worker(MemCAS()), _cli()[0], tmp_path, settings=settings, dry_run=True
+    )
+    assert _selection(result) == ["long", "unknown"]
+
+
+def test_an_item_that_does_not_fit_the_wall_budget_holds_the_later_phases_back(tmp_path):
+    """The base phase has not drained while something still waits for a bigger run, so no refresh
+    work takes the quota (the pull workers' budget-declined rule)."""
+    settings = kd.replace(kd.KaggleSettings.from_site_config(SITE), max_items=10)
+    worker = _phased_worker(MemCAS(), extra=[_item("huge", 400.0)])
+    result = _run_dispatch(worker, _cli()[0], tmp_path, settings=settings, dry_run=True)
+    assert _selection(result) == ["long", "unknown"]
+
+
+def test_an_admission_refusal_does_not_hold_the_refresh_back(tmp_path):
+    """A failed or backed-off episode is not 'waiting for quota'; the pull workers' refresh also
+    goes ahead past it."""
+    settings = kd.replace(kd.KaggleSettings.from_site_config(SITE), max_items=10)
+    worker = _phased_worker(MemCAS())
+    worker.admit = lambda item: (item.episode_uid != "unknown", "timeout-backoff")
+    result = _run_dispatch(worker, _cli()[0], tmp_path, settings=settings, dry_run=True)
+    assert _selection(result) == ["long", "short", "old"]
+
+
+def test_an_ineligible_oversized_item_does_not_hold_the_later_phases_back(tmp_path):
+    """Only an eligible item waiting for a bigger run holds later phases back; a backed-off
+    oversized item skips past like the pull workers do."""
+    settings = kd.replace(kd.KaggleSettings.from_site_config(SITE), max_items=10)
+    worker = _phased_worker(MemCAS(), extra=[_item("huge-bad", 400.0)])
+    worker.admit = lambda item: (item.episode_uid != "huge-bad", "timeout-backoff")
+    result = _run_dispatch(worker, _cli()[0], tmp_path, settings=settings, dry_run=True)
+    assert _selection(result) == ["long", "unknown", "short", "old"]
+
+
+def test_a_refresh_claim_reopens_the_old_terminal_lease_and_pushes_it(tmp_path):
+    store = MemCAS()
+    # The earlier transcription of "old" finished at an older recipe: a `done` lease from then.
+    work_leases.claim(
+        store,
+        "austin",
+        "old",
+        owner="modal:1",
+        ttl_seconds=10800,
+        pipeline_version="4",
+        update_index=True,
+    )
+    work_leases.release(store, "austin", "old", owner="modal:1", state="done", update_index=True)
+    settings = kd.replace(kd.KaggleSettings.from_site_config(SITE), max_items=10)
+
+    result = _run_dispatch(_phased_worker(store), _cli()[0], tmp_path, settings=settings)
+
+    assert result.status == "pushed" and _selection(result) == ["long", "unknown", "short", "old"]
+    run = kg.load_runs(store)[result.run_id]
+    lease, _ = work_leases.read_lease(store, "austin", "old")
+    assert lease.state == "leased" and lease.owner == run.owner
+
+
+def test_lease_probing_is_bounded_like_the_pull_workers(tmp_path, monkeypatch):
+    """Nothing claimable must not walk the whole queue."""
+    probes = []
+    monkeypatch.setattr(kd.work_leases, "claim", lambda *a, **k: probes.append(a[2]) or None)
+    settings = kd.replace(kd.KaggleSettings.from_site_config(SITE), max_items=3)
+    worker = _Worker(MemCAS(), {f"e{i}": 1.0 for i in range(500)})
+    result = _run_dispatch(worker, _cli()[0], tmp_path, settings=settings)
+    assert result.status == "no-work"
+    assert len(probes) == max(worker._scan_limit(), 3 + kd._PROBE_HEADROOM) < 500
