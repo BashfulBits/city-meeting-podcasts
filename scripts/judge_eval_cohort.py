@@ -289,13 +289,34 @@ def duplicate_keys(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     return sorted(key for key, n in counts.items() if n > 1)
 
 
+def _answer_key(item) -> str:
+    return f"{item.subjects[0].subject_id}|{item.question_id}"
+
+
 def unanswered(packet, answered: Mapping[str, Any]) -> tuple:
-    """The packet's items that have no stored answer for this judge."""
-    return tuple(
-        item
-        for item in packet.items
-        if f"{item.subjects[0].subject_id}|{item.question_id}" not in answered
-    )
+    """The packet's items that have no stored answer for this judge, each question once.
+
+    A packet answered before #3242 dropped repeated cohort rows can still hold one twice; asking
+    for it twice is rejected by every judge's response model (repeated answer id), so a re-ask
+    never repeats a question."""
+    kept = {_answer_key(i): i for i in packet.items if _answer_key(i) not in answered}
+    return tuple(kept.values())
+
+
+COMPANIONS = 2
+
+
+def with_companions(packet, companions: Sequence[Any]):
+    """``packet`` plus up to ``COMPANIONS`` other questions, as a new request.
+
+    A one-item packet is its own re-ask, so a judge that garbled its single answer (a mangled
+    answer id) would be sent the same request again. Companions change the request; only the
+    packet's own questions are stored from the reply (``run``'s ``only``)."""
+    from dataclasses import replace
+
+    own = {item.qid for item in packet.items}
+    extra = [item for item in companions if item.qid not in own][:COMPANIONS]
+    return replace(packet, items=(*packet.items, *extra)) if extra else None
 
 
 def regroup(leftover: Mapping[tuple[str, str], tuple[Any, list]]):
@@ -399,6 +420,10 @@ def run(args) -> int:
     # (a one-item packet is its own re-ask). They are packed together at the end, so the request
     # is a new one; as the set shrinks the request changes again, so it cannot loop.
     leftover: dict[tuple[str, str], tuple[Any, list]] = {}
+    # Other questions of the same judge, to change the request of a stuck one-item packet.
+    companions: dict[tuple[str, str], list] = {}
+    for destination, (model, _judge, packet) in sends:
+        companions.setdefault((destination, model), []).extend(packet.items[:COMPANIONS])
     queue = [(destination, send, False) for destination, send in sends]
     regrouped_all = False
     index = 0
@@ -411,6 +436,7 @@ def run(args) -> int:
             continue
         destination, (model, judge, packet), regrouped = queue[index]
         index += 1
+        only: set[str] | None = None  # the questions whose answers are stored from this reply
         if packet.recipe_hash in results["done_packets"]:
             # A judge can reply without answering every question; parse() drops those, yet the
             # packet is finished. Ask again for just the unanswered ones, as a new packet.
@@ -424,11 +450,17 @@ def run(args) -> int:
             packet = replace(packet, items=missing)
             if packet.recipe_hash in results["done_packets"]:
                 if regrouped:
-                    # Asked as this very set already, and still unanswered.
-                    counts[(model, "unanswered")] += len(missing)
+                    # Asked as this very set already, and still unanswered: ask it once more
+                    # beside other questions, which is a different request.
+                    padded = with_companions(packet, companions.get((destination, model), ()))
+                    if padded is None or padded.recipe_hash in results["done_packets"]:
+                        counts[(model, "unanswered")] += len(missing)
+                        continue
+                    only = {_answer_key(item) for item in missing}
+                    packet = padded
                 else:
                     leftover.setdefault((destination, model), (judge, []))[1].extend(missing)
-                continue
+                    continue
         if args.dry_run:
             counts[(model, "would_send")] += len(packet.items)
             continue
@@ -444,7 +476,9 @@ def run(args) -> int:
         if isinstance(outcome, JobResult):
             answered = results.setdefault(destination, {}).setdefault(model, {})
             for subject, row in judge.parse(packet, outcome.output):
-                answered[f"{subject.subject_id}|{row['question_id']}"] = row
+                key = f"{subject.subject_id}|{row['question_id']}"
+                if only is None or key in only:
+                    answered[key] = row
             results["done_packets"].append(packet.recipe_hash)
             counts[(model, "collected")] += len(packet.items)
         else:

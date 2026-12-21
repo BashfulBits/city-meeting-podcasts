@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Judge evaluation cohort re-asks a dropped question once, never twice, and varies a stuck
+  one-item request.** A re-ask no longer repeats a question that an old packet held twice (every
+  judge's response model rejects a repeated answer id, which had exhausted one Nemotron recipe),
+  and a one-item packet whose answer was garbled is asked once more beside two other questions,
+  storing only its own answer. Evaluation harness only; no pipeline-version bump, no stored record
+  or audio invalidation, and nothing written to the judging ledger.
+
 - **Moments split uses live Worker ceilings; DeepSeek V4 Flash moves to V4.1.** The moments
   planner now sizes packets from live Worker route limits, admission basis, and output
   filtering. OrcaRouter's free DeepSeek route now serves `deepseek/deepseek-v4.1-flash-1214-free`
