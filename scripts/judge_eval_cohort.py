@@ -367,9 +367,22 @@ def packets(cohort: Sequence[Mapping[str, Any]], done: Collection[str] = ()):
             backend = (
                 anchor_backend_class(model)(None) if role == "anchor" else _sibling_backend(model)
             )
-            usable = [[item] for item in items]
-            result = pack(usable, backend, purpose=f"judge:{role}", role=role, judge_model=model)
-            for packet in result.packets:
+            # Karpo packs tags and moments apart: its tag packets keep the recipes they were
+            # answered under, instead of being repacked beside the moment questions. Every other
+            # judge keeps its single packing.
+            if model.startswith("karpo-"):
+                groups = [
+                    [[item] for item in items if item.subjects[0].task == task_name]
+                    for task_name in ("tag", "moment")
+                ]
+            else:
+                groups = [[[item] for item in items]]
+            results = [
+                pack(group, backend, purpose=f"judge:{role}", role=role, judge_model=model)
+                for group in groups
+                if group
+            ]
+            for packet in (p for result in results for p in result.packets):
                 unique = tuple({item.qid: item for item in packet.items}.values())
                 if len(unique) < len(packet.items) and packet.recipe_hash not in done:
                     packet = replace(packet, items=unique)
