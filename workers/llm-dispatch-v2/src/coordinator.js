@@ -7122,6 +7122,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const now = Date.now();
     const family = String(promptFamily || "");
     const routes = [];
+    const countedAdmission = this._tokenCountAdmissionEnabled();
     const feedback = String(canonical).startsWith("google/gemma-4-")
       ? gemmaPackingStatus(this._estimateRow(`gemma-size:${canonical}:${family}`)?.recent_observed_summary)
       : null;
@@ -7152,6 +7153,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         token_cap: this._tokenCountAdmissionEnabled()
           ? (effectiveTokenPromptCap(route, now) || null) : null,
         raw_estimate_cap: rawCap > 0 ? rawCap : null,
+        input_context_limit: Number(route.input_context_limit) || null,
+        output_context_limit: Number(route.output_context_limit) || null,
         // The route's daily request allowance (null = none stated), so a producer can mix packet
         // sizes in proportion to the calls available at each size.
         daily_requests: configuredLimit(stored.rpd) ??
@@ -7162,6 +7165,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     return {
       model: canonical,
       prompt_family: family,
+      counted_admission: countedAdmission,
       pack_ceiling_input_estimate: ceiling,
       tokenizer_offset: this._tokenizerOffsetForModel(canonical, now),
       ...(feedback ? { size_feedback: feedback } : {}),

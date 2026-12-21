@@ -225,14 +225,17 @@ def test_allowlist_can_select_the_free_deepseek_v41_route():
         now=datetime(2026, 7, 16, 18, tzinfo=UTC),
     )
     assert result.model == model
-    # One pool name per DeepSeek version (2026-09-24); NVIDIA's leg was removed 2026-11-19
-    # (end of life), so v4.1 is served by the BeatAPI routes.
-    assert result.route.route_id.startswith("beatapi_")
+    # v4.1 is served by OrcaRouter's free V4.1 Flash 1214 leg plus BeatAPI's two legs.
+    assert result.route.route_id in {
+        "orcarouter_deepseek_v4_flash_free",
+        "beatapi_deepseek_v4_1_flash_free",
+        "beatapi_secondary_deepseek_v4_1_flash_free",
+    }
     assert result.route.model == model
 
 
 def test_deepseek_peak_waits_for_the_next_cheapest_window():
-    model = "deepseek/deepseek-v4-flash"
+    model = "deepseek/deepseek-v4.1-flash"
     route = _deepseek_direct_route(model)
     routes = {route.route_id or route.model: route}
     peak = datetime(2026, 8, 17, 2, tzinfo=UTC)
@@ -402,8 +405,8 @@ def test_selected_transport_prefers_direct_unless_overflow_is_explicit():
 
 
 def test_select_route_resolves_a_model_alias_to_its_canonical_pool():
-    model = "orcarouter/deepseek-v4-flash"  # an alias of the canonical pool name
-    canonical = "deepseek/deepseek-v4-flash"
+    model = "deepseek/deepseek-v4-flash"  # retired id aliases to the V4.1 pool
+    canonical = "deepseek/deepseek-v4.1-flash"
     direct = select_route(
         LLMRequestPolicy(allowed_models=(model,)),
         routes=ROUTES,

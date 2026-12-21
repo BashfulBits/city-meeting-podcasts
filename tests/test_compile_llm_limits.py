@@ -75,7 +75,12 @@ def test_worker_catalog_omits_duplicate_and_non_worker_route_data():
     ]
     # NVIDIA retired deepseek-ai/deepseek-v4.1-flash (HTTP 410, 2026-11-16); its route is gone.
     assert "nvidia_deepseek_v4_1_flash_free" not in worker["routes_by_id"]
-    assert worker["model_aliases"]["orcarouter/deepseek-v4-flash"] == "deepseek/deepseek-v4-flash"
+    assert worker["model_aliases"]["deepseek/deepseek-v4-flash"] == "deepseek/deepseek-v4.1-flash"
+    assert (
+        worker["model_aliases"]["orcarouter/deepseek-v4.1-flash"] == "deepseek/deepseek-v4.1-flash"
+    )
+    assert worker["model_aliases"]["orcarouter/deepseek-v4-flash"] == "deepseek/deepseek-v4.1-flash"
+    assert worker["model_aliases"]["beatapi/deepseek-v4-flash"] == "deepseek/deepseek-v4.1-flash"
     gemma = worker["routes_by_id"]["gemma_4_31b_primary"]
     assert isinstance(gemma, dict)
     assert set(gemma) == set(compile_llm_limits._WORKER_ROUTE_FIELDS)
@@ -113,14 +118,11 @@ def test_model_keys_pool_equivalent_provider_routes_and_preserve_aliases():
     # model (BeatAPI joined each pool 2026-10-07): v4 (0731 revision) is OrcaRouter + BeatAPI,
     # v4.1 is NVIDIA + BeatAPI, and V4 Pro is BeatAPI alone. A lane or tournament contestant
     # always knows which version answers. Lanes that want several list the names.
-    deepseek_key = "deepseek/deepseek-v4-flash"
-    # The secondary account lost its free V4 Flash and V4 Pro routes 2026-10-31 (403 "not available
-    # on free credit"); both pools keep their primary-account routes.
+    deepseek_key = "deepseek/deepseek-v4.1-flash"
+    # V4 Flash is retired and aliases to V4.1; OrcaRouter's free leg now serves V4.1 Flash 1214.
+    assert "deepseek/deepseek-v4-flash" not in compiled["model_routes_map"]
     assert compiled["model_routes_map"][deepseek_key] == [
         "orcarouter_deepseek_v4_flash_free",
-        "beatapi_deepseek_v4_flash_free",
-    ]
-    assert compiled["model_routes_map"]["deepseek/deepseek-v4.1-flash"] == [
         "beatapi_deepseek_v4_1_flash_free",
         "beatapi_secondary_deepseek_v4_1_flash_free",
     ]
@@ -128,7 +130,10 @@ def test_model_keys_pool_equivalent_provider_routes_and_preserve_aliases():
         "beatapi_deepseek_v4_pro_free",
     ]
     assert "deepseek/deepseek-v4-pro" not in compiled["model_aliases"]
+    assert compiled["model_aliases"]["deepseek/deepseek-v4-flash"] == deepseek_key
+    assert compiled["model_aliases"]["orcarouter/deepseek-v4.1-flash"] == deepseek_key
     assert compiled["model_aliases"]["orcarouter/deepseek-v4-flash"] == deepseek_key
+    assert compiled["model_aliases"]["beatapi/deepseek-v4-flash"] == deepseek_key
 
     nemotron_key = "nvidia/nemotron-3-ultra-550b-a55b:free"
     # OpenRouter + Kilo (broker legs) + NVIDIA build direct (added 2026-08-29).
@@ -305,7 +310,7 @@ def test_compiled_routes_resolve_a_structured_output_method_per_route():
         "json_object",
         "route",
     )
-    assert orca["structured_output_verified_on"] == "2026-09-24"
+    assert orca["structured_output_verified_on"] == "2026-12-21"
     assert orca["structured_output_response_format"] == "json_object"
     assert orca["structured_output_include_schema_in_prompt"] is True
     assert (nemotron["structured_output_method"], nemotron["structured_output_method_source"]) == (
@@ -429,9 +434,6 @@ def test_model_routing_compiles_from_the_committed_yaml_and_resolves_aliases():
             "gemini/gemini-3.6-flash",
             "gemini/gemini-3.8-flash",
             "gemini/gemini-3.5-flash",
-        ],
-        "deepseek/deepseek-v4-flash": [
-            "deepseek/deepseek-v4.1-flash",
         ],
     }
     worker = compile_llm_limits._worker_catalog(compiled)
@@ -1451,7 +1453,6 @@ RESPONSE_TIMEOUT_ROUTES = {
         "openrouter_nvidia_nemotron_3_5_super_vl_free",
         "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
         "orcarouter_deepseek_v4_flash_free",
-        "beatapi_deepseek_v4_flash_free",
     ],
     780: SLOW_REASONING_ROUTES,
 }

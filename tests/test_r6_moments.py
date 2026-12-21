@@ -408,8 +408,12 @@ def test_the_tagger_output_budget_leaves_room_for_reasoning_on_every_route():
             / "workers/llm-dispatch-v2/src/dispatch_limits.json"
         ).read_text()
     )
+    aliases = catalog.get("model_aliases", {})
     for model in lane_for("topic-tags:tagger").models:
-        for route_id in catalog["model_routes_map"][model]:
+        canonical = model
+        while canonical in aliases and aliases[canonical] != canonical:
+            canonical = aliases[canonical]
+        for route_id in catalog["model_routes_map"][canonical]:
             route = catalog["routes_by_id"][route_id]
             assert route["output_context_limit"] >= TAG_OUTPUT_TOKEN_BUDGET, route_id
 
@@ -657,7 +661,7 @@ def test_recipe_identity_ignores_catalog_caps_when_fit_smallest(monkeypatch):
     # A cap decrease that changes the fitted dispatch selection must not leak into the recipe.
     monkeypatch.setattr(moments, "_moment_model_static_cap", lambda model, budget: 100)
     recipe = moments.moment_recipe_models(50_000)
-    assert recipe == (*moments.MOMENT_LARGE_PRIMARY_MODELS, "moonshotai/kimi-k3")
+    assert recipe == (*moments.MOMENT_LARGE_RECIPE_MODELS, "moonshotai/kimi-k3")
     assert moments.moment_recipe_models(5_000) == moments.MOMENT_SHORT_PRIMARY_MODELS
     allowed, _ = moments.select_moment_models(50_000)
     assert set(allowed) == set(moments.moment_main_models())

@@ -1024,7 +1024,7 @@ def test_queued_job_on_a_retired_model_is_cancelled_and_replanned(tmp_path):
     storage = LocalStorage(root=tmp_path / "s", url_prefix="https://cdn")
     ep = _make_episode("ep-v41-queued")
     _put_storage_bytes(storage, ep.transcript_key, SAMPLE_VTT)
-    old_recipe = _pending_on(storage, ep, model="deepseek/deepseek-v4.1-flash")
+    old_recipe = _pending_on(storage, ep, model="moonshotai/kimi-k3")
     backend = CancellingBackend(
         _pending_handle("new-ref"),
         cancel_result={"cancelled": ["old-v41-ref"], "in_flight": [], "not_found": []},
@@ -1050,7 +1050,7 @@ def test_retired_model_job_not_cancellable_keeps_waiting(tmp_path, outcome):
 
     storage = LocalStorage(root=tmp_path / "s", url_prefix="https://cdn")
     ep = _make_episode("ep-v41-in-flight")
-    old_recipe = _pending_on(storage, ep, model="deepseek/deepseek-v4.1-flash")
+    old_recipe = _pending_on(storage, ep, model="moonshotai/kimi-k3")
     backend = CancellingBackend(cancel_result={"cancelled": [], outcome: ["old-v41-ref"]})
     ctx = _ctx(storage)
     ctx.chapter_llm_backend = backend
@@ -1108,7 +1108,7 @@ def test_unsubmitted_retired_capsule_is_left_to_the_deferred_sweep(tmp_path):
 def test_failed_cancellation_keeps_the_episode_waiting(tmp_path):
     storage = LocalStorage(root=tmp_path / "s", url_prefix="https://cdn")
     ep = _make_episode("ep-v41-cancel-error")
-    _pending_on(storage, ep, model="deepseek/deepseek-v4.1-flash")
+    _pending_on(storage, ep, model="moonshotai/kimi-k3")
 
     class Broken(CancellingBackend):
         def cancel_batch(self, refs):
