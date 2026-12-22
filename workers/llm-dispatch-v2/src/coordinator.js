@@ -10368,6 +10368,102 @@ export class LLMSchedulerDO extends DurableObjectBase {
     });
   }
 
+  /**
+   * Consumer-reported rejection of a completed raw streamed reply (review/75). When the Worker
+   * stores a raw `.sse` stream without parsing every delta frame, empty or invalid JSON replies
+   * are only caught once the consumer assembles them. This requeues (or fails once its upstream
+   * retry budget is exhausted) only if the row is still `completed` with the exact `result_key`,
+   * and counts the failure against the route just like completeBatch's `replyProblem` path.
+   */
+  async rejectResult({ id, result_key: resultKey, failure_class: failureClass }) {
+    const sql = this._getSql();
+    const now = Date.now();
+    return this._transactionSync(() => {
+      const rows = [...sql.exec("SELECT * FROM jobs WHERE id = ?", id)];
+      if (rows.length === 0) return { status: "ignored", reason: "not_found" };
+      const job = rows[0];
+      if (job.state !== "completed" || !job.result_key || job.result_key !== resultKey) {
+        return { status: "ignored", reason: "stale" };
+      }
+
+      const routeId = job.lease_route_id || null;
+      if (routeId) {
+        this._recordRouteFailure(sql, now, routeId, failureClass, 200);
+        const ledger = this._getOrCreateRouteLedger(routeId, now, {});
+        const streak = (ledger.upstream_capacity_streak || 0) + 1;
+        const nextBlock = this._upstreamCapacityBlockedUntil(streak, now, false);
+        this._updateRoute(routeId, {
+          upstream_capacity_streak: streak,
+          maxBlockedUntil: nextBlock,
+          last_provider_status: 200,
+          last_failure_class: failureClass,
+        });
+      }
+
+      const backupPolicy = parseJsonObject(job.policy_json, {});
+      const backupAfterAttempts =
+        Number.isInteger(backupPolicy.backup_after_attempts) &&
+        backupPolicy.backup_after_attempts > 0
+          ? backupPolicy.backup_after_attempts
+          : 0;
+      const retryCeiling =
+        backupAfterAttempts > 0
+          ? backupAfterAttempts + this._maxUpstreamCapacityRetries()
+          : this._maxUpstreamCapacityRetries();
+      const shouldRequeue = (job.transient_retry_count || 0) < retryCeiling;
+
+      if (shouldRequeue) {
+        const nextTransientRetryCount = (job.transient_retry_count || 0) + 1;
+        const queueModels = this._modelsToIndex(job);
+        sql.exec(
+          `UPDATE jobs SET state='queued', result_key=NULL, lease_token=NULL, lease_route_id=NULL,
+                           lease_expires_at=NULL, bundle_id=NULL, transient_retry_count=?,
+                           queue_models=?, updated_at=?
+           WHERE id=? AND state='completed' AND result_key=?`,
+          nextTransientRetryCount,
+          JSON.stringify(queueModels),
+          now,
+          id,
+          resultKey
+        );
+        this._indexQueuedJobModels(job, queueModels);
+        this._stageSchedulerSet(
+          "queued_job_count = queued_job_count + ?, retried_today = retried_today + ?, " +
+          "completed_today = MAX(0, completed_today - 1)",
+          1,
+          1
+        );
+        return { status: "requeued", id, failure_class: failureClass };
+      }
+
+      const catalog = this._dispatchLimits();
+      const leasedModel = routeId ? modelForRouteId(routeId, catalog) : null;
+      const diagnostic = JSON.stringify({
+        outcome: "retryable_error",
+        status: 200,
+        failure_class: failureClass,
+        route_id: routeId,
+        model: leasedModel || null,
+        attempts: job.attempts,
+      });
+      sql.exec(
+        `UPDATE jobs SET state='failed', result_key=NULL, terminal_reason=?,
+                         terminal_diagnostic=?, updated_at=?
+         WHERE id=? AND state='completed' AND result_key=?`,
+        `provider_${failureClass}`,
+        diagnostic,
+        now,
+        id,
+        resultKey
+      );
+      this._stageSchedulerSet(
+        "failed_today = failed_today + ?, completed_today = MAX(0, completed_today - 1)",
+        1
+      );
+      return { status: "failed", id, failure_class: failureClass };
+    });
+  }
+
   /** Removes the SQLite rows for jobs whose B2 keys the caller has already deleted. Idempotent: a
    * crash after the B2 deletes but before this call merely repeats it on the next cleanup run. */
   async confirmPurge(jobIds) {

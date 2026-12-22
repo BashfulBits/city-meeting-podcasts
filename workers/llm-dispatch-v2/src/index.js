@@ -11,6 +11,7 @@ import {
   validateEnqueueBatchRequest,
   validatePollBatchRequest,
   validateRetireBatchRequest,
+  validateRejectResultRequest,
   validateResolveUnknownBatchRequest,
   validateSchemaRetryRequest,
   validatePauseRequest,
@@ -23,6 +24,7 @@ import {
 import { B2Client } from "./b2.js";
 import { createBundleSettler, earlyReleaseConfigFromEnv } from "./early_release.js";
 import { handlePlacedEgress } from "./placed_egress.js";
+import { handleStreamHop } from "./stream_hop.js";
 import { callAiGateway, upstreamCapacityFailure } from "./gateway.js";
 import { apiShapeFor } from "./api_shapes.js";
 import {
@@ -1071,6 +1073,31 @@ export async function handleRequest(request, env) {
     }
   }
 
+  if (request.method === "POST" && path === "/v2/jobs:reject-result") {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return errorResponse(400, "invalid_json", "Request body must be valid JSON");
+    }
+    const validation = validateRejectResultRequest(body);
+    if (!validation.valid) {
+      return errorResponse(400, validation.error, validation.detail);
+    }
+    try {
+      const result = await coordinator.rejectResult({
+        id: body.id.trim(),
+        result_key: body.result_key.trim(),
+        failure_class: body.failure_class,
+      });
+      return jsonResponse(result, 200);
+    } catch (err) {
+      const detail = describeError(err);
+      console.error(`rejectResult failed: ${detail}`);
+      return errorResponse(500, "coordinator_error", detail);
+    }
+  }
+
   if (request.method === "POST" && path === "/v2/jobs:cancel-batch") {
     let body;
     try {
@@ -1336,7 +1363,7 @@ function logGemmaAttempt({
     ? shape.contentFiltered?.(response.body) ? "content_policy_violation"
       : shape.emptyCompletion(response.status, response.body) ? "empty_completion"
       : shape.lengthTruncated(response.body) ? "output_budget_exhausted"
-        : shape.replyProblem(job.payload, response.body)
+        : response.rawStream || response.isStreamTail ? null : shape.replyProblem(job.payload, response.body)
     : null;
   console.info(JSON.stringify({
     event: "gemma_provider_attempt",
@@ -1389,7 +1416,14 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
 
   let actualStartAt = null;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), maxResponseMs);
+  const settleTimeoutMs = resultWriteTimeoutMs(env);
+  // Streamed calls wait for the hop's B2 PUT before returning; add the bounded write window so a
+  // slow upload after a valid provider reply cannot trigger provider_response_timeout.
+  const outerTimeoutMs =
+    (route.stream_response ?? dispatchLimits.providers?.[route.provider]?.stream_response) === true
+      ? maxResponseMs + settleTimeoutMs
+      : maxResponseMs;
+  const timeout = setTimeout(() => controller.abort(), outerTimeoutMs);
   let response;
   let requestStarted = false;
   try {
@@ -1400,6 +1434,9 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       dispatchLimits,
       idempotencyKey,
       signal: controller.signal,
+      streamResultKey:
+        job.id && job.lease_token ? `results/${job.id}/${job.lease_token}.sse` : null,
+      streamPutTimeoutMs: settleTimeoutMs,
       onRequestStart: () => {
         requestStarted = true;
         actualStartAt = Date.now();
@@ -1418,6 +1455,20 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       logGemmaAttempt({
         job, route, attemptId, actualStartAt, actualEndAt: Date.now(), failureClass,
       });
+    }
+    if (err?.b2WriteFailed) {
+      return {
+        result: {
+          ...baseAttemptResult(
+            job, attemptId, requestStarted ? actualStartAt : null, Date.now(), "retryable_error"
+          ),
+          observed_input_tokens: err.usage?.input ?? null,
+          observed_output_tokens: err.usage?.output ?? null,
+          provider_status_code: err.status ?? null,
+          gateway_correlation_id: err.correlationId ?? null,
+          failure_class: "server_error",
+        },
+      };
     }
     return {
       result: {
@@ -1519,8 +1570,12 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
     };
   }
 
+  // Raw streamed replies carry no assembled content here; the consumer checks replyProblem after
+  // assembling the stored `.sse` object and reports bad replies via /v2/jobs:reject-result.
   const structuredProblem =
-    response.ok ? shape.replyProblem(job.payload, response.body) : null;
+    response.ok && !response.rawStream && !response.isStreamTail
+      ? shape.replyProblem(job.payload, response.body)
+      : null;
   if (structuredProblem) {
     // A 200 whose content is empty or not JSON, on a request that must return JSON (review/48
     // R10). Never settle it as success: that stores a non-answer and clears the route's backoff,
@@ -1542,9 +1597,32 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
 
   if (response.ok) {
     const usage = observedTokens(response.body);
-    const resultKey = `results/${job.id}/${job.lease_token}.json`;
+    if (response.rawStreamStored && response.resultKey) {
+      return {
+        result: {
+          ...baseAttemptResult(job, attemptId, actualStartAt, actualEndAt, "success"),
+          observed_input_tokens: usage.input,
+          observed_output_tokens: usage.output,
+          provider_status_code: response.status,
+          gateway_correlation_id: response.correlationId,
+          result_key: response.resultKey,
+        },
+      };
+    }
+    const resultKey = response.rawStream
+      ? `results/${job.id}/${job.lease_token}.sse`
+      : `results/${job.id}/${job.lease_token}.json`;
     try {
-      await b2.putJson(resultKey, response.body, { timeoutMs: resultWriteTimeoutMs(env) });
+      if (response.rawStream) {
+        await b2.putBytes(
+          resultKey,
+          response.rawStream,
+          "text/event-stream; charset=utf-8",
+          { timeoutMs: resultWriteTimeoutMs(env) }
+        );
+      } else {
+        await b2.putJson(resultKey, response.body, { timeoutMs: resultWriteTimeoutMs(env) });
+      }
       return {
         result: {
           ...baseAttemptResult(job, attemptId, actualStartAt, actualEndAt, "success"),
@@ -2209,6 +2287,9 @@ export default {
     // review/58 §12.12 (#2682): the private placed-egress hop (src/placed_egress.js).
     const egress = await handlePlacedEgress(request, env);
     if (egress) return egress;
+    // review/75: isolated streamed-call hop (src/stream_hop.js) over the same self-binding.
+    const streamHop = await handleStreamHop(request, env, { b2Factory: b2ClientFromEnv });
+    if (streamHop) return streamHop;
     return handleRequest(request, env, ctx);
   },
 

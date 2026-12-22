@@ -176,11 +176,10 @@ export class B2Client {
   }
 
   /** `timeoutMs` aborts a write that has not finished in time; the abort throws like any failure. */
-  async putJson(key, value, { timeoutMs } = {}) {
-    const body = typeof value === "string" ? value : JSON.stringify(value);
+  async putBytes(key, body, contentType = "application/octet-stream", { timeoutMs } = {}) {
     const { url, headers } = await this._signed("PUT", key, {
       body,
-      extraHeaders: { "content-type": "application/json" },
+      extraHeaders: { "content-type": contentType },
     });
     const init = { method: "PUT", headers, body };
     if (Number.isFinite(timeoutMs) && timeoutMs > 0) init.signal = AbortSignal.timeout(timeoutMs);
@@ -188,6 +187,12 @@ export class B2Client {
     if (!response.ok) {
       throw new Error(`B2 PUT ${key} failed: ${response.status} ${await response.text()}`);
     }
+  }
+
+  /** `timeoutMs` aborts a write that has not finished in time; the abort throws like any failure. */
+  async putJson(key, value, { timeoutMs } = {}) {
+    const body = typeof value === "string" ? value : JSON.stringify(value);
+    return this.putBytes(key, body, "application/json", { timeoutMs });
   }
 
   async delete(key) {

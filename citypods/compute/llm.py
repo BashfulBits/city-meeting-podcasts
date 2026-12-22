@@ -87,6 +87,11 @@ from citypods.compute.llm_submission_telemetry import (
     record as record_submission_telemetry,
 )
 from citypods.compute.oversize_report import record_oversize
+from citypods.compute.sse import (
+    assemble_chat_stream,
+    assemble_chat_stream_chunks,
+    structured_reply_problem,
+)
 from citypods.compute.structured import ResponseModel, parse_structured_json, response_model
 from citypods.compute.structured_shaping import messages_with_schema, shape_for_route
 from citypods.compute.token_count import counts_by_model, typed_counts_by_model
@@ -1553,11 +1558,19 @@ class LiteLLMBackend(Backend):
         response_format = response_format or routed_format
         if response_format is not None:
             options["response_format"] = response_format
+        streaming = bool(getattr(route, "stream_response", False))
+        if streaming:
+            options["stream"] = True
+            options["stream_options"] = {"include_usage": True}
         failed_attempts: list[_FailedAttempt] = []
         first_attempt_usage: Any = None
         for attempt in range(2):  # original attempt + exactly one corrective retry
             raw = completion(messages=messages, **options)
-            content = raw.choices[0].message.content
+            if streaming and not hasattr(raw, "choices"):
+                raw = assemble_chat_stream_chunks(raw)
+                content = raw["choices"][0]["message"]["content"]
+            else:
+                content = raw.choices[0].message.content
             try:
                 parsed = parse_structured_json(content, context="native structured response")
                 model.model_validate(parsed)
@@ -2104,7 +2117,17 @@ class LiteLLMBackend(Backend):
                         payload["num_retries"] = 0
                     attempted = True
                     attempted_requests += 1
+                    streaming = bool(getattr(route, "stream_response", False))
+                    if streaming:
+                        payload["stream"] = True
+                        payload["stream_options"] = {"include_usage": True}
                     response = completion_fn(**payload)
+                    if (
+                        streaming
+                        and not hasattr(response, "choices")
+                        and not isinstance(response, Mapping)
+                    ):
+                        response = assemble_chat_stream_chunks(response)
                     result = JobResult(
                         task=job.task,
                         recipe_hash=job.recipe_hash,
@@ -2312,9 +2335,16 @@ class LiteLLMBackend(Backend):
                     job, structured[1], resolved_model=direct_model, route=route
                 )
                 return _direct_result_provenance(replace(result, model=logical_model), job, route)
-            response = self._completion_fn()(
-                **self._payload(job, resolved_model=direct_model, route=route, direct=True)
+            direct_payload = self._payload(
+                job, resolved_model=direct_model, route=route, direct=True
             )
+            streaming = bool(getattr(route, "stream_response", False))
+            if streaming:
+                direct_payload["stream"] = True
+                direct_payload["stream_options"] = {"include_usage": True}
+            response = self._completion_fn()(**direct_payload)
+            if streaming and not hasattr(response, "choices") and not isinstance(response, Mapping):
+                response = assemble_chat_stream_chunks(response)
             return _direct_result_provenance(
                 JobResult(
                     task=job.task,
@@ -3065,7 +3095,15 @@ class LiteLLMBackend(Backend):
                     # permanent. Treat it as still pending; a later poll (once B2
                     # read-after-write consistency catches up) can resolve it correctly.
                     return "pending", None
-                output = json.loads(body.decode("utf-8"))
+                is_sse = result_key.endswith(".sse")
+                if is_sse:
+                    output = assemble_chat_stream(body)
+                    if h.structured_output:
+                        problem = structured_reply_problem(output)
+                        if problem is not None:
+                            return "reject", (result_key, problem)
+                else:
+                    output = json.loads(body.decode("utf-8"))
                 res = self._completed_dispatch_result(
                     task=h.task,
                     recipe_hash=h.recipe_hash,
@@ -3084,7 +3122,7 @@ class LiteLLMBackend(Backend):
                 write_deferred(storage, h.recipe_hash, res)
             except LLMBackendError as exc:
                 return "error", exc
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
                 # A stored result that isn't valid UTF-8/JSON must fail only THIS job. Before the
                 # parallel rewrite an uncaught exception here would abort the serial for-loop
                 # partway through, losing every handle after it in iteration order; under
@@ -3169,6 +3207,36 @@ class LiteLLMBackend(Backend):
                 results[h.ref] = value
                 acked_refs.append(h.ref)
                 consumed.append((h.ref, result_keys[h.ref], payload_keys.get(h.ref)))
+            elif kind == "reject":
+                rej_key, failure_class = value
+                outcome = self._reject_result(h.ref, rej_key, failure_class)
+                status = outcome.get("status") if isinstance(outcome, Mapping) else None
+                if status in ("requeued", "failed"):
+                    if storage is not None and hasattr(storage, "delete"):
+                        try:
+                            storage.delete(rej_key)
+                        except Exception:  # noqa: BLE001 -- best-effort result cleanup
+                            pass
+                if status in ("requeued", "ignored"):
+                    results[h.ref] = None
+                elif status == "failed":
+                    results[h.ref] = LLMDispatchTerminalError(
+                        f"LLM dispatch v2 job {h.ref} failed permanently",
+                        terminal_reason=f"provider_{failure_class}",
+                        diagnostic={"failure_class": failure_class, "status": 200},
+                        payload_key=payload_keys.get(h.ref),
+                    )
+                elif status == "unsupported":
+                    # Older Worker without /v2/jobs:reject-result: keep legacy behavior.
+                    results[h.ref] = LLMStructuredOutputError(
+                        "structured dispatched response failed Pydantic validation",
+                    )
+                else:
+                    # Ambiguous network/5xx error: the coordinator may already have requeued the
+                    # job, so do NOT emit LLMStructuredOutputError (which triggers schema-retry).
+                    results[h.ref] = LLMBackendError(
+                        f"LLM dispatch v2 reject-result failed for job {h.ref}",
+                    )
             elif kind == "error":
                 results[h.ref] = value
             else:
@@ -3329,6 +3397,41 @@ class LiteLLMBackend(Backend):
             sent = {item["id"] for item in chunk}
             retired.update(ref for ref in reported if isinstance(ref, str) and ref in sent)
         return retired
+
+    def _reject_result(
+        self, job_id: str, result_key: str, failure_class: str
+    ) -> Mapping[str, Any] | None:
+        """Report an empty or invalid structured raw streamed reply back to the coordinator.
+
+        Returns the coordinator response mapping on HTTP 200, or ``None`` if the endpoint is
+        unavailable (older Worker or transient request error), leaving the job un-acked so nothing
+        is lost.
+        """
+        if not self.config.dispatch_v2_url:
+            return None
+        headers = {"content-type": "application/json"}
+        if self.config.dispatch_v2_auth_token:
+            headers["authorization"] = f"Bearer {self.config.dispatch_v2_auth_token}"
+        url = urljoin(self.config.dispatch_v2_url.rstrip("/") + "/", "v2/jobs:reject-result")
+        try:
+            response = self._session.post(
+                url,
+                json={
+                    "id": job_id,
+                    "result_key": result_key,
+                    "failure_class": failure_class,
+                },
+                headers=headers,
+                timeout=self.config.timeout_seconds,
+            )
+            if response.status_code in (404, 405):
+                return {"status": "unsupported"}
+            if response.status_code != 200:
+                return None
+            body = response.json()
+            return body if isinstance(body, Mapping) else None
+        except (requests.RequestException, ValueError):
+            return None
 
     def _ack_batch(self, refs: Sequence[str]) -> None:
         """Tell the v2 coordinator these jobs' results are durably persisted client-side.

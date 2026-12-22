@@ -768,8 +768,10 @@ def build_context_request(
         "model": route["upstream_model"],
         "messages": messages,
         "max_tokens": requested_output,
-        "stream": False,
+        "stream": bool(route.get("stream_response") is True),
     }
+    if route.get("stream_response") is True:
+        body["stream_options"] = {"include_usage": True}
     return ContextRequest(
         route["route_id"],
         route["provider"],
@@ -1154,6 +1156,7 @@ def _collect_context(
     started_at_ms = time.time_ns() // 1_000_000
     response = None
     sse = None
+    raw_sse_stream = False
     normalized_bytes = 0
     raw = bytearray()
     raw_size = 0
@@ -1273,6 +1276,12 @@ def _collect_context(
                 return result(response.status_code, code="stream_media_type_mismatch")
             sse = DiscoverySSECollector()
         report_progress("headers")
+        raw_sse_stream = (
+            not discovery_stream
+            and request.shaped_body["body"].get("stream") is True
+            and response.status_code == 200
+            and _response_media_type(response.headers) == "text/event-stream"
+        )
         for chunk in response.iter_content(chunk_size=16384):
             if first_byte_ms is None:
                 first_byte_ms = min(
@@ -1303,6 +1312,28 @@ def _collect_context(
             return result(response.status_code, timed_out=True, code="transport_timeout")
         if sse is not None:
             body = sse.complete()
+            normalized_bytes = len(body.encode("utf-8"))
+            return result(response.status_code, body=body, code="response_received")
+        if raw_sse_stream:
+            collector = DiscoverySSECollector()
+            try:
+                collector.feed(bytes(raw))
+                collector.http_eof = True
+                body = collector.complete()
+            except ContextEnvelopeError as exc:
+                return result(
+                    response.status_code,
+                    timed_out=False,
+                    transport_error=type(exc).__name__,
+                    code=str(exc),
+                )
+            except UnicodeError:
+                return result(
+                    response.status_code,
+                    timed_out=False,
+                    transport_error="UnicodeError",
+                    code="invalid_sse_utf8",
+                )
             normalized_bytes = len(body.encode("utf-8"))
             return result(response.status_code, body=body, code="response_received")
         try:
