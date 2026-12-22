@@ -581,8 +581,16 @@ def open_audio_failure(rec: dict) -> str | None:
 
 
 def count_audio_failure_codes(records: dict) -> Counter[str]:
-    """Open audio failures per error code, for the ``deferred-audio`` breakdown."""
-    return Counter(code for rec in records.values() if (code := open_audio_failure(rec)))
+    """Open audio failures per error code, for the ``deferred-audio`` breakdown.
+
+    Settled records are left out, matching the backlog count the breakdown explains.
+    """
+    return Counter(
+        code
+        for rec in records.values()
+        if (code := open_audio_failure(rec))
+        and int((rec.get("audio") or {}).get("attempts") or 0) < SETTLED_MATERIALIZE_ATTEMPTS
+    )
 
 
 def check_dead_audio_aggregate(

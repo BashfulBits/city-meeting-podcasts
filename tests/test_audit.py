@@ -459,6 +459,14 @@ def test_every_retried_error_code_counts_and_terminal_or_withheld_ones_do_not():
     }
 
 
+def test_code_breakdown_leaves_out_settled_records():
+    records = {
+        "open": {"audio": {"error": "truncated", "attempts": 2}},
+        "settled": {"audio": {"error": "timeline-cache", "attempts": 16}},
+    }
+    assert count_audio_failure_codes(records) == {"truncated": 1}
+
+
 def test_deferred_audio_message_breaks_down_by_code():
     f = check_deferred_audio_aggregate(7, codes={"truncated": 2, "timeline-cache": 5})
     assert "By error code: timeline-cache (5), truncated (2)." in f.message
