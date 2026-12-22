@@ -43,15 +43,17 @@ def short_ratio(rec: dict) -> float | None:
     """Decoded/declared length for a hosted, published record that is short, else ``None``."""
     declared = rec.get("duration")
     sources = rec.get("sources") or []
-    if not (rec.get("audio") or {}).get("url") or not declared or not sources:
+    # The silence planner only re-reads single-file recordings.
+    if not (rec.get("audio") or {}).get("url") or not declared or len(sources) != 1:
         return None
-    if any(s.get("duration_basis") != "decoded" or not s.get("duration") for s in sources):
+    source = sources[0]
+    if source.get("duration_basis") != "decoded" or not source.get("duration"):
         return None
     availability = rec.get("media_availability") or {}
     state = availability.get("operator_override") or availability.get("state")
     if state == CONFIRMED_PARTIAL or state in WITHHELD_STATES:
         return None
-    ratio = sum(s["duration"] for s in sources) / declared
+    ratio = source["duration"] / declared
     return ratio if ratio < _SOURCE_TRUNCATION_MIN_RATIO else None
 
 

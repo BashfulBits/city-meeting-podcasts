@@ -1187,18 +1187,19 @@ class TestSilencePlannerAvailability:
         provider.resolve_media_url.return_value = "http://x.com/video.mp4"
         ep = _make_episode(duration=3600)
         ep.hosted_audio_url = "https://cdn.example/a.m4a"
-        previous = ep.timeline
+        previous = Timeline(version="silence-3", segments=[])
+        ep.timeline = previous
         with (
             patch("citypods.silence.shutil.which", return_value="ffmpeg"),
             patch("citypods.silence.detect_silences") as mock_detect,
         ):
             mock_detect.return_value = ([], 1000.0, 1000.0)
-            assert planner.plan(provider, _make_city(), ep, ctx, None) is None
+            assert planner.plan(provider, _make_city(), ep, ctx, previous) is None
             assert ep.media_availability.state == SUSPECTED_PARTIAL
             assert not ep.media_availability.is_withheld()
             assert ep.hosted_audio_url == "https://cdn.example/a.m4a"
             assert ep.timeline is previous
-            assert planner.plan(provider, _make_city(), ep, ctx, None) is not None
+            assert planner.plan(provider, _make_city(), ep, ctx, previous) is not None
         assert ep.media_availability.state == CONFIRMED_PARTIAL
 
     def test_confirmed_partial_forces_a_chapters_remap_reset(self):

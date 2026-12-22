@@ -53,15 +53,16 @@ def _short_recheck_done(ep: Episode, block: dict) -> bool:
 
     The audio lane cannot persist changes to this audit-owned block, so the request expires by
     comparison rather than being cleared. A suspected result keeps it active, so the next run
-    makes the second fetch without waiting out the backoff. A failed fetch also refreshes
-    ``last_check`` and can end the request early; flag the episode again if that happens.
+    makes the second fetch without waiting out the backoff. A failed fetch is not a verdict.
     """
     av = ep.media_availability
-    if av is None or not av.last_check:
+    if av is None:
         return False
     if av.is_confirmed_partial():
         return True
-    return not av.is_suspected_partial() and av.last_check > str(block.get("checked_at") or "")
+    if av.is_suspected_partial() or not av.last_verdict:
+        return False
+    return av.last_verdict > str(block.get("checked_at") or "")
 
 
 def needs_timeline_audio_repair(ep: Episode, action: str) -> bool:

@@ -9,8 +9,12 @@ import pytest
 from citypods.availability import (
     AVAILABLE,
     CONFIRMED_PARTIAL,
+    PLAYABLE,
     SUSPECTED_PARTIAL,
+    TRANSPORT_FAILED,
     MediaAvailability,
+    Observation,
+    classify,
 )
 from citypods.integrity import (
     REPAIR_TIMELINE_REPLAN,
@@ -43,7 +47,8 @@ def _flagged_episode(state: str, *, checked: timedelta) -> Episode:
     now = datetime.now(UTC)
     ep = Episode(guid="g", uid="u1", title="t", published=now, video_url="https://x/v.mp4")
     ep.integrity = records["u1"]["integrity"]
-    ep.media_availability = MediaAvailability(state=state, last_check=(now + checked).isoformat())
+    at = (now + checked).isoformat()
+    ep.media_availability = MediaAvailability(state=state, last_check=at, last_verdict=at)
     return ep
 
 
@@ -101,3 +106,11 @@ def test_healthy_rendered_audio_does_not_clear_a_pending_recheck():
     ep = _flagged_episode(AVAILABLE, checked=timedelta(days=-30))
     assert clear_resolved_timeline_audio_integrity(ep, "ok") is False
     assert needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN)
+
+
+def test_a_failed_fetch_does_not_end_a_pending_recheck():
+    ep = _flagged_episode(AVAILABLE, checked=timedelta(days=-30))
+    ep.media_availability = classify(ep.media_availability, Observation(kind=TRANSPORT_FAILED))
+    assert needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN)
+    ep.media_availability = classify(ep.media_availability, Observation(kind=PLAYABLE))
+    assert not needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN)
