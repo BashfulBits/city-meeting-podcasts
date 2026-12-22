@@ -387,6 +387,42 @@ def assign_uids(city: City, episodes: list[AgendaSource]) -> None:
         by_uid[ep.uid] = provider_guid
 
 
+def cross_view_duplicate_uids(records: Mapping[str, dict]) -> frozenset[str]:
+    """UIDs of records that repeat a meeting another record already holds.
+
+    Granicus lists one clip under several ``view_id`` URLs, and each listing row once got its own
+    record. Records sharing a video id, body and date are one meeting: the copy with hosted audio,
+    then the lowest ``view_id``, then the lowest UID stands for it. The others stay in the store
+    (append-only, audio still referenced) and are only left out when records are read.
+    """
+    groups: dict[tuple[object, str, str], list[tuple[bool, int, str]]] = {}
+    for uid, rec in records.items():
+        guid = rec.get("provider_guid")
+        video = _video_identity(guid)
+        if (
+            video is None
+            or len(rec.get("sources") or []) > 1
+            or (rec.get("integrity") or {}).get("aggregate_suppressed")
+        ):
+            continue
+        key = (
+            video,
+            body_key(canonical_body(rec.get("body") or "")),
+            str(rec.get("published"))[:10],
+        )
+        view = re.search(r"(?:^|&)view_id=(\d+)", urlsplit(str(guid)).query)
+        groups.setdefault(key, []).append(
+            (not (rec.get("audio") or {}).get("url"), int(view[1]) if view else 0, uid)
+        )
+    return frozenset(uid for group in groups.values() for *_, uid in sorted(group)[1:])
+
+
+def visible_records(records: Mapping[str, dict]) -> dict[str, dict]:
+    """``records`` without cross-view duplicates, for reading. Never save the result."""
+    hidden = cross_view_duplicate_uids(records)
+    return {uid: rec for uid, rec in records.items() if uid not in hidden}
+
+
 def pin_persisted_uids(city: City, episodes: list[Episode], persisted: Mapping[str, dict]) -> None:
     """Keep each provider recording on the UID its record already has.
 
@@ -402,12 +438,14 @@ def pin_persisted_uids(city: City, episodes: list[Episode], persisted: Mapping[s
         return _video_identity(guid) or guid
 
     stored: dict[object, list[str]] = {}
-    for uid, rec in persisted.items():
+    duplicates = cross_view_duplicate_uids(persisted)
+    for uid, rec in visible_records(persisted).items():
         guid = rec.get("provider_guid")
         if guid and not (rec.get("integrity") or {}).get("aggregate_suppressed"):
             stored.setdefault(recording(guid), []).append(uid)
     # Overrides are reserved first so no stored UID can be restored on top of one.
     kept = {ep.uid or "" for ep in episodes if ep.guid in city.uid_overrides}
+    kept |= duplicates  # a new recording must not land on, and overwrite, a hidden copy
     placed: dict[str, str | None] = {}
     unplaced: list[Episode] = []
     for episode in episodes:

@@ -282,7 +282,9 @@ class GranicusProvider:
 
     def fetch_episodes(self, source: dict) -> list[Episode]:
         episodes: list[Episode] = []
-        seen: set[str] = set()
+        # One clip is listed under each view that carries it (a different URL per view), so
+        # rows are matched on clip, body and date rather than GUID.
+        seen: dict[tuple[str, str, str], Episode] = {}
         with make_session() as session:
             for url in _archive_urls(source):
                 try:
@@ -294,9 +296,19 @@ class GranicusProvider:
                         f"GET {url} returned {resp.status_code}", status_code=resp.status_code
                     )
                 for ep in parse_archive_page(resp.content, url):
-                    if ep.guid not in seen:  # dedup across views
-                        seen.add(ep.guid)
+                    parts = urlsplit(ep.guid)
+                    clip = parse_qs(parts.query)["clip_id"][0]
+                    key = (
+                        f"{parts.netloc.lower()}/{clip}",
+                        ep.body or "",
+                        str(ep.published.date()),
+                    )
+                    if key not in seen:
+                        seen[key] = ep
                         episodes.append(ep)
+                        continue
+                    for name, value in ep.links.items():
+                        seen[key].links.setdefault(name, value)
         return episodes
 
     def fetch_chapters(self, episode: Episode, source: dict) -> tuple[list[dict], str | None]:

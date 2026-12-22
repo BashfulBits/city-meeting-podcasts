@@ -33,7 +33,7 @@ from citypods.bodies import body_key, canonical_body, rank_by_body
 from citypods.durations import episode_duration_hours, record_duration_hours
 from citypods.known_text import provider_align_ineligible
 from citypods.models import City, Episode
-from citypods.records import load_records
+from citypods.records import load_records, visible_records
 from citypods.records import source_key as record_source_key
 from citypods.transcript_versions import ASR_PIPELINE_VERSION, PROVIDER_ALIGN_PIPELINE_VERSION
 
@@ -583,7 +583,8 @@ def build_manifest(
     tagged ``done`` / ``queued`` / ``alignment-disabled`` and bucketed feed_visible vs deep_archive.
     """
     items: list[WorkItem] = []
-    for source_key, city, recs in sources:
+    for source_key, city, stored in sources:
+        recs = visible_records(stored)
         buckets = _episode_buckets(recs, city.max_episodes, city.full_artifact_episodes)
         for uid, rec in recs.items():
             items.extend(

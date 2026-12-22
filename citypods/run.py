@@ -128,6 +128,7 @@ from citypods.records import (
     save_calendar_records,
     save_records,
     source_key,
+    visible_records,
 )
 from citypods.resource_flag import resource_links_enabled
 from citypods.resources import (
@@ -417,7 +418,7 @@ class SourcePipeline:
     def _records_archive(self, city: City, key: str, persisted: dict) -> list[Episode]:
         episodes = merge_seed_episodes(city, [])
         assign_uids(city, episodes)
-        episodes.extend(record_to_episode(rec) for rec in persisted.values())
+        episodes.extend(record_to_episode(rec) for rec in visible_records(persisted).values())
         # A seed can collide with a persisted UID; preserve one deterministic row.
         by_uid = {ep.uid or ep.guid: ep for ep in episodes}
         archive = list(by_uid.values())
@@ -687,7 +688,7 @@ class SourcePipeline:
         if not persisted:
             detail = f": {reason}" if reason is not None else ""
             raise ProviderError(f"no persisted archive for record-backed lane{detail}") from reason
-        episodes = [record_to_episode(rec) for rec in persisted.values()]
+        episodes = [record_to_episode(rec) for rec in visible_records(persisted).values()]
         self._hydrate_calendar(key)
         if reason is not None:
             self._notes[key] = f"stale provider fetch failed: {reason}"
@@ -833,7 +834,8 @@ class SourcePipeline:
         # uid, else rehydrate a persisted-only one (dropped from the provider window).
         fetched_by_uid = {ep.uid: ep for ep in episodes if ep.uid}
         archive = [
-            fetched_by_uid.get(uid) or record_to_episode(rec) for uid, rec in combined.items()
+            fetched_by_uid.get(uid) or record_to_episode(rec)
+            for uid, rec in visible_records(combined).items()
         ]
         self._cache[key] = archive
         self._notes[key] = ", ".join(notes)
@@ -944,7 +946,7 @@ class SourcePipeline:
             if key in self._cache:
                 return self._cache[key]
             records = load_records(self.state_dir, key)
-            archive = [record_to_episode(rec) for rec in records.values()]
+            archive = [record_to_episode(rec) for rec in visible_records(records).values()]
             if city.source.get("aggregate"):
                 archive = [
                     episode
@@ -976,7 +978,7 @@ class SourcePipeline:
             records = load_records(self.state_dir, key)
             if not records:
                 raise ProviderError(str(reason)) from reason
-            archive = [record_to_episode(rec) for rec in records.values()]
+            archive = [record_to_episode(rec) for rec in visible_records(records).values()]
             if city.source.get("aggregate"):
                 archive = [
                     episode

@@ -2604,7 +2604,7 @@ def audit_all(
 
     from citypods.media import _probe_audio_duration_details, _probe_audio_duration_header
     from citypods.providers import get_provider
-    from citypods.records import load_records, save_records, source_key
+    from citypods.records import load_records, save_records, source_key, visible_records
     from citypods.state import resolve_state_dir
     from citypods.storage import make_storage
 
@@ -2755,21 +2755,23 @@ def audit_all(
                 view_counts = provider.fetch_view_counts(city.source)
             except ProviderError:
                 view_counts = None  # an unreachable source is caught by audit_city's fetch
-        failures_by_source.setdefault(src_key, count_audio_failures(records))
-        stuck_by_source.setdefault(src_key, count_stuck_deferred(records))
+        # Checks read without cross-view duplicates; ``records`` itself is what gets saved.
+        visible = visible_records(records)
+        failures_by_source.setdefault(src_key, count_audio_failures(visible))
+        stuck_by_source.setdefault(src_key, count_stuck_deferred(visible))
         slug_by_source.setdefault(src_key, city.slug)
         # Per-body feeds share one record store (issue #120's dedup shape); only scan a given
         # source once so a shared media-too-large rejection doesn't file once per body.
         if src_key not in media_too_large_sources:
             media_too_large_sources.add(src_key)
-            findings.extend(check_media_too_large(city.slug, records))
+            findings.extend(check_media_too_large(city.slug, visible))
         _diag_before = len(timeline_diagnostics) if timeline_diagnostics is not None else 0
         city_findings = audit_city(
             city,
             provider=provider,
             now=now,
             min_meetings=min_meetings,
-            records=records,
+            records=visible,
             view_counts=view_counts,
             head=head,
             resolve=resolve,
@@ -2797,6 +2799,7 @@ def audit_all(
             embedded_storage=embedded_storage,
             stale_notes=stale_notes,
         )
+        records.update(visible)  # audit_city replaces entries it heals or repair-marks
         findings.extend(city_findings)
         if unexpected_evidence_only or body_coverage_evidence is not None:
             unexpected_checked_sources.add(src_key)

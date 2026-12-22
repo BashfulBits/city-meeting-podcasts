@@ -30,7 +30,7 @@ from citypods.chapters import episode_served_chapters
 from citypods.feeds import episode_resource_links, meeting_page_url
 from citypods.models import City, Episode
 from citypods.publication_selection import load_selection_index, select_search_publication
-from citypods.records import load_records, record_to_episode, source_key
+from citypods.records import load_records, record_to_episode, source_key, visible_records
 from citypods.site import _clean_body_label
 from citypods.tags import chapter_id
 
@@ -687,7 +687,9 @@ def build_search_index(
     candidates_by_source = _shard_cities(all_cities)
     selection_index = load_selection_index(all_cities)
     archive_index = load_archive_index(all_cities)
-    records_by_source = {src_key: load_records(state_dir, src_key) for src_key in representatives}
+    records_by_source = {
+        src_key: visible_records(load_records(state_dir, src_key)) for src_key in representatives
+    }
     plans = {
         src_key: select_search_publication(selection_index, src_key, records)
         for src_key, records in records_by_source.items()
