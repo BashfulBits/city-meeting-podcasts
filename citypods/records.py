@@ -1419,6 +1419,10 @@ def pending_transcribe_items(
     return items
 
 
+# Records removed as duplicates, kept whole (scripts/prune_duplicate_uids.py).
+PRUNED_ARCHIVE_PREFIX = "archive/pruned-duplicates"
+
+
 def referenced_audio_keys(state_dir: Path) -> set[str]:
     """Every *managed* object key currently referenced by any source's records — the live set
     an orphan GC keeps; anything in storage outside this set is a candidate for deletion.
@@ -1433,18 +1437,23 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
     The name is kept for its callers (gc_audio, report, statesync); read it as
     "referenced object keys.\""""
     keys: set[str] = set()
-    for path in Path(state_dir).glob("sources/*/episodes.json"):
+    live = [(path, False) for path in Path(state_dir).glob("sources/*/episodes.json")]
+    archived = [(p, True) for p in Path(state_dir).glob(f"{PRUNED_ARCHIVE_PREFIX}/*/*.json")]
+    for path, is_archive in live + archived:
         try:
             data = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
         for rec in (data.get("episodes") or {}).values():
+            # An archived duplicate's audio files are second copies and may be reclaimed; the
+            # art and text listed under them are not.
             audio_key = (rec.get("audio") or {}).get("key")
-            if audio_key:
+            if audio_key and not is_archive:
                 keys.add(audio_key)
             embedded = (rec.get("audio") or {}).get("embedded") or {}
             if isinstance(embedded, dict) and embedded.get("key"):
-                keys.add(embedded["key"])  # review/62 §13.5: the chaptered MP3 is live too
+                if not is_archive:
+                    keys.add(embedded["key"])  # review/62 §13.5: the chaptered MP3 is live too
                 for entry in embedded.get("chapters") or []:
                     # Art in the live MP3's plan stays live until a new plan replaces it.
                     img = entry.get("img") if isinstance(entry, dict) else None

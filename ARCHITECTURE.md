@@ -2108,6 +2108,11 @@ When implementing or tuning LLM pipeline verbs, select candidate models based on
   logged to `state/reclaim-log.jsonl` with a `recover_by` deadline and, if a live record references a
   still-restorable reaped key that is still missing from storage, opens an issue to restore the B2
   version before it purges (a key written again since its delete is not reported).
+  The manual `prune-duplicate-uids.yml` removes duplicate records of one recording: it first moves
+  work only the duplicate holds onto the kept record (`citypods/duplicate_carry.py`, re-filing
+  transcripts under the kept UID), keeps any record whose timed work fits a different cut, and
+  archives each removed record under `state/archive/pruned-duplicates/`, whose non-audio files the
+  orphan GC treats as referenced.
   Opens/updates one rolling reclaimable-orphans issue + `orphans.tsv` artifact.
 - **Tests** run fully offline against recorded fixtures; feeds have byte-for-byte snapshot tests.
 

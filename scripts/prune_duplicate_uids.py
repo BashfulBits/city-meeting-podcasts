@@ -20,6 +20,10 @@ For each affected source, this script:
     - orphaned duplicate UIDs where a recording (``provider_guid`` or its clip identity) has
       >1 non-suppressed UID and **exactly one** of them is in the live listing (never guessing
       when 0 or >1 are live).
+  * Moves work only the duplicate holds (transcript, tags, judgments, chapters, ...) onto the
+    kept record (``citypods.duplicate_carry``); a record whose work cannot move safely stays.
+    Every removed record is first archived whole under ``state/archive/pruned-duplicates/``,
+    which keeps its files out of orphan cleanup.
   * Under ``--apply``, acquires ``record_write_lock`` per source, re-fetches remote records,
     re-computes removals against the fresh snapshot, and uploads the updated ``episodes.json``.
 """
@@ -34,11 +38,14 @@ import sys
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from citypods.config import load_city_configs, load_site_config
+from citypods.duplicate_carry import carry_over, object_copies, repoint
 from citypods.providers import get_provider
 from citypods.records import (
+    PRUNED_ARCHIVE_PREFIX,
     _video_identity,
     assign_uids,
     built_from_other_video,
@@ -188,6 +195,88 @@ def plan_removals(
     return [removals[uid] for uid in sorted(removals) if uid not in protected]
 
 
+_CONTENT_TYPES = {".vtt": "text/vtt", ".srt": "application/x-subrip", ".json": "application/json"}
+
+
+def _copy_objects(storage, copies: Mapping[str, str], scratch: Path) -> bool:
+    """Copy each file to its new key. False (nothing to repoint) if any copy fails.
+
+    A name records the recipe, not the bytes, so a file already at the new key (another
+    duplicate's half-finished copy) is only reused when it is identical, and never overwritten.
+    """
+    for index, (old, new) in enumerate(sorted(copies.items())):
+        local = scratch / f"copy-{index}"
+        if not storage.get_file(old, local):
+            return False
+        if storage.exists(new):
+            current = scratch / f"current-{index}"
+            if not storage.get_file(new, current) or current.read_bytes() != local.read_bytes():
+                return False
+            continue
+        suffix = Path(new).suffix
+        storage.put_file(new, local, _CONTENT_TYPES.get(suffix, "application/octet-stream"))
+    return True
+
+
+def apply_carry(records: dict, planned: list[PlannedRemoval], storage=None):
+    """Move each planned record's work onto its kept record, in place.
+
+    Returns ``(removals, moved, held)``: the removals still safe to make, a count of records each
+    field moved to, and ``(uid, reason)`` for records that must stay. Without ``storage`` (dry
+    run) no file is copied.
+    """
+    removals: list[PlannedRemoval] = []
+    moved: collections.Counter = collections.Counter()
+    held: list[tuple[str, str]] = []
+    for item in planned:
+        removed = {**records[item.uid], "uid": item.uid}
+        # A mismatched record was built from another recording, so its work is not this one's.
+        if item.reason == "mismatched-duplicate":
+            removals.append(item)
+            continue
+        kept_uid = item.kept_uids[0]
+        kept = copy.deepcopy(records[kept_uid])
+        kept.setdefault("uid", kept_uid)
+        fields, reason = carry_over(kept, removed)
+        if reason is None and storage is not None:
+            copies = object_copies(removed, fields, item.uid, kept_uid)
+            with tempfile.TemporaryDirectory() as scratch:
+                if _copy_objects(storage, copies, Path(scratch)):
+                    repoint(kept, fields, copies)
+                else:
+                    reason = "a file could not be copied"
+        if reason is not None:
+            held.append((item.uid, reason))
+            continue
+        records[kept_uid] = kept
+        removals.append(item)
+        moved.update(fields)
+    return removals, moved, held
+
+
+def _archive_removed(storage, state_dir: Path, sk: str, records: dict, planned: list) -> bool:
+    """Store every record about to be removed, whole, before the store is rewritten."""
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    rel = f"{PRUNED_ARCHIVE_PREFIX}/{sk}/{stamp}.json"
+    path = state_dir / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = {
+        "episodes": {item.uid: records[item.uid] for item in planned},
+        "kept": {item.uid: list(item.kept_uids) for item in planned},
+    }
+    path.write_text(json.dumps(body, sort_keys=True), encoding="utf-8")
+    storage.put_file(f"{STATE_PREFIX}/{rel}", path, "application/json")
+    return publish_manifest_entries(storage, state_dir, [rel], log=print)
+
+
+def _report(planned: list, moved: Mapping, held: list) -> None:
+    if moved:
+        summary = ", ".join(f"{name}={count}" for name, count in sorted(moved.items()))
+        print(f"  moved to the kept record: {summary}")
+    for uid, reason in held:
+        print(f"  - {uid} stays: {reason}")
+
+
 def _live_uids_for_cities(cities: list, persisted: dict) -> tuple[dict[str, str], frozenset[str]]:
     """Map live UIDs to provider GUIDs for every feed that shares a source key.
 
@@ -283,12 +372,14 @@ def main(argv: list[str] | None = None) -> int:
             if not planned:
                 continue
 
+            planned, moved, held = apply_carry(copy.deepcopy(persisted), planned)
             print(f"source {sk} ({city.slug}): {len(planned)} removal(s) planned")
             for item in planned:
                 print(
                     f"  - {item.uid} [{item.reason}] pub={item.published} "
                     f"body={item.body!r} -> keep={','.join(item.kept_uids)}"
                 )
+            _report(planned, moved, held)
             total_planned += len(planned)
 
             if not args.apply:
@@ -314,6 +405,14 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 if not fresh_plan:
                     print(f"source {sk}: nothing left to remove under lock")
+                    continue
+                original = copy.deepcopy(remote)
+                fresh_plan, moved, held = apply_carry(remote, fresh_plan, storage)
+                _report(fresh_plan, moved, held)
+                assert_held()
+                if not _archive_removed(storage, state_dir, sk, original, fresh_plan):
+                    print(f"ERROR: could not archive {sk}; nothing removed", file=sys.stderr)
+                    manifest_failed = True
                     continue
                 for item in fresh_plan:
                     remote.pop(item.uid, None)
