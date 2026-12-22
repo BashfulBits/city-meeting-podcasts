@@ -5614,6 +5614,18 @@ test("noRouteReport groups unroutable queued jobs with each route's reason", asy
   assert.deepEqual([...sql.exec("SELECT * FROM jobs ORDER BY id")], before);
 });
 
+test("noRouteReport keeps jobs refused for different reasons apart", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  await coordinator.enqueueBatch([makeJob("too-big"), makeJob("pinned-away")]);
+  sql.exec("UPDATE jobs SET input_token_estimate = 50000000 WHERE id = 'too-big'");
+  const row = [...sql.exec("SELECT policy_json FROM jobs WHERE id = 'pinned-away'")][0];
+  sql.exec("UPDATE jobs SET policy_json = ? WHERE id = 'pinned-away'",
+    JSON.stringify({ ...JSON.parse(row.policy_json), allowed_route_ids: [] }));
+  const report = await coordinator.noRouteReport(Date.now());
+  assert.equal(report.groups.length, 2);
+  assert.notDeepEqual(report.groups[0].reasons, report.groups[1].reasons);
+});
+
 test("cloud batch jobs are not reported as having no route", async () => {
   const catalog = structuredClone(TEST_CATALOG);
   catalog.model_routes_map.batch = ["route-batch"];

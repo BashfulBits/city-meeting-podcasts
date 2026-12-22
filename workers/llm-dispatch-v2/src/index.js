@@ -731,7 +731,8 @@ export async function handleRequest(request, env) {
     const routesOnly = url.searchParams.get("routes") === "1";
     // Reads every queued job: for the daily no-route report only.
     const noRouteOnly = url.searchParams.get("no_route") === "1";
-    if (Number(counterOnly) + Number(availabilityOnly) + Number(detailed) + Number(routesOnly) > 1) {
+    const modes = [counterOnly, availabilityOnly, detailed, routesOnly, noRouteOnly];
+    if (modes.filter(Boolean).length > 1) {
       return errorResponse(400, "invalid_request", "stats modes conflict");
     }
     // `failure_class=a,b` restricts route_failures to those classes (at most 10 names).

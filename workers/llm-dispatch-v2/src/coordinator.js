@@ -2245,17 +2245,18 @@ export class LLMSchedulerDO extends DurableObjectBase {
       if (routesEligibleFor(job, catalog, catalog, sizingFor).length > 0) continue;
       const models = modelsForJob(job, jobPolicy(job), catalog, sizingFor);
       const purpose = this._purposeForJob(job) || "unspecified";
-      const key = JSON.stringify([purpose, models]);
+      const reasons = {};
+      for (const model of models) {
+        const canonical = canonicalModelName(model, catalog);
+        for (const routeId of catalog.model_routes_map?.[canonical] || []) {
+          const route = { ...catalog.routes_by_id[routeId], route_id: routeId };
+          reasons[routeId] = this._noRouteReason(route, job, sizingFor(route, job));
+        }
+      }
+      // Jobs refused for different reasons stay in separate groups.
+      const key = JSON.stringify([purpose, models, reasons]);
       let group = groups.get(key);
       if (!group) {
-        const reasons = {};
-        for (const model of models) {
-          const canonical = canonicalModelName(model, catalog);
-          for (const routeId of catalog.model_routes_map?.[canonical] || []) {
-            const route = { ...catalog.routes_by_id[routeId], route_id: routeId };
-            reasons[routeId] = this._noRouteReason(route, job, sizingFor(route, job));
-          }
-        }
         group = {
           purpose, models, jobs: 0, oldest_created_at: job.created_at,
           sample_job_ids: [], reasons,
