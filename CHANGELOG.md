@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Judge evaluation cohort never re-asks a question that already has an answer.** When a
+  packing rule changes a packet's recipe (as #3296's counted sizing did for the chat judges),
+  the harness cut the packet to its unanswered questions instead of resending it whole, so stored
+  answers are not asked, or overwritten, again. Evaluation harness only; no pipeline-version
+  bump, no stored record or audio invalidation, nothing written to the judging ledger.
+
 - **Pruning duplicate records no longer loses their work.** Transcripts, tags, judgments, chapters
   and other blocks only the duplicate holds move to the kept record, a record that cannot be moved
   safely stays, and every removed record is archived so cleanup keeps its files.
