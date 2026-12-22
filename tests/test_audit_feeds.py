@@ -1845,9 +1845,12 @@ def test_main_issue_without_evidence_scopes_cities(monkeypatch):
         "audit_all",
         lambda cities, **kwargs: audited_cities.extend(cities) or [],
     )
-    monkeypatch.setattr(_mod, "reconcile", lambda *args, **kwargs: 0)
+    reconciled: dict = {}
+    monkeypatch.setattr(_mod, "reconcile", lambda *args, **kwargs: reconciled.update(kwargs))
 
     res = _mod.main(["--issue", "1238", "--dry-run"])
+    # Only the audited feeds' rows may be updated or closed.
+    assert reconciled["audited_slugs"] == {"dallas-city-council"}
     assert res == 0
     assert len(audited_cities) == 1
     assert audited_cities[0].slug == "dallas-city-council"
@@ -2080,3 +2083,14 @@ def test_confirmation_keeps_pending_clock_for_unreachable_feeds():
         [outage], pending, now=_NOW, unevaluated_slugs={"cityA"}
     )
     assert set(new_pending) == {"drift|cityA", "view-cap|granicus"}
+
+
+def test_audit_workflow_scopes_repairs_and_never_cancels_a_running_audit():
+    import yaml
+
+    path = Path(__file__).resolve().parents[1] / ".github/workflows/audit.yml"
+    text = path.read_text()
+    workflow = yaml.safe_load(text)
+    assert "issue" in workflow[True]["workflow_dispatch"]["inputs"]
+    assert workflow["concurrency"]["cancel-in-progress"] is False
+    assert 'args+=(--issue "$ISSUE_INPUT")' in text

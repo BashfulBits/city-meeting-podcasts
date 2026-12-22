@@ -110,7 +110,9 @@ def _timeline_repair_workflow_guidance(*, default_min_delta: str = "1.0") -> str
     return (
         f"\n\n**Repair action:** open the "
         f"[Feed health audit workflow]({_AUDIT_WORKFLOW_URL}), choose **Run workflow** on "
-        "`main`, and set `timeline_repair=true`. Leave "
+        "`main`, set `timeline_repair=true` and set `issue` to this issue's number, which "
+        "limits the run to the affected sources (an unscoped repair probes the whole catalog "
+        "and does not finish in time). Leave "
         f"`timeline_repair_min_delta={default_min_delta}` unless you intentionally want a "
         "different repair threshold, and set `timeline_repair_cohort` to a short label such as "
         "`issue-<number>-YYYYMMDD`. That dispatch stamps targeted repair flags; the normal "
@@ -2372,7 +2374,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.dry_run:
         _ensure_labels()
-    audited_slugs = {c.slug for c in cities} if args.city else None
+    # Any run that audited only part of the catalog may only touch that part's rows: without this
+    # an ``--issue`` run reads every unaudited feed as "clear" and closes its findings.
+    audited_slugs = {c.slug for c in cities} if (args.city or args.issue) else None
     city_of = {c.slug: (c.city_entity or c.slug) for c in cities}
     github_repo = site_config.get("github_repo")
     feed_context = {c.slug: _feed_context(c, github_repo=github_repo, now=now) for c in cities}
