@@ -11,6 +11,10 @@ source:
   body: Ad Hoc Municipal Court Advisory Committee
   body_any:
     - AD HOC Municipal Court Advisory Committee
+lifecycle:
+  status: dormant
+  reason: "newest meeting was 2129 days old on 2026-12-22"
+  evidence_url: "https://github.com/BashfulBits/city-meeting-podcasts/issues/3420"
 podcast_title: 'Fort Worth: Tx Ad Hoc Municipal Court Advisory Committee'
 podcast_author: City of Fort Worth, TX
 podcast_email: ''

@@ -46,9 +46,9 @@ class Launcher(Protocol):
 
 KARPO_MONTHLY_CAP_MICRODOLLARS = 8_000_000
 # One-time raises for a named UTC/billing-zone month, so a burst bundle can be reserved; every
-# other month keeps the recurring $8 gross cap (review/59). 2026-12: +$2 to clear the judge-eval
-# cohort backlog in larger launches.
-KARPO_MONTHLY_CAP_OVERRIDES = {"2026-12": 10_000_000}
+# other month keeps the recurring $8 gross cap (review/59). 2026-12: raised to $20 (was $10) so
+# Karpo can clear the judge-eval moment backlog before the January reset.
+KARPO_MONTHLY_CAP_OVERRIDES = {"2026-12": 20_000_000}
 
 
 def monthly_cap_microdollars(window: str) -> int:

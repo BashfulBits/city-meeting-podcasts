@@ -5750,3 +5750,56 @@ test("a job over the burst even with the forecast is failed, not left queued", a
   const [row] = [...sql.exec("SELECT state, terminal_reason FROM jobs WHERE id = 'too-big'")];
   assert.deepEqual({ ...row }, { state: "failed", terminal_reason: "unadmissible" });
 });
+
+// A per_model job that names fallbacks: the first model's route is the only one of its own.
+const FALLBACK_CATALOG = {
+  model_aliases: {},
+  model_routes_map: { "vendor/first": ["first-route"], "vendor/other": ["other-route"] },
+  routes_by_id: Object.fromEntries(["first", "other"].map((name) => [`${name}-route`, {
+    provider: "gemini", upstream_model: name, rpm: 30, rpd: name === "first" ? 100 : 10000,
+    free: true, input_context_limit: 131072, output_context_limit: 16384,
+  }])),
+};
+
+function fallbackCoordinator(shape = "per_model") {
+  return makeCoordinator({
+    DISPATCH_LIMITS_OVERRIDE: FALLBACK_CATALOG,
+    INGRESS_PURPOSE_RESERVATIONS: JSON.stringify({
+      titles: { reserved_write_units: 0, daily_write_units: 1000000, dispatch_shape: shape },
+    }),
+  });
+}
+
+const fallbackJob = (id) => makeJob(id, {
+  policy_json: JSON.stringify({
+    allowed_models: ["vendor/first", "vendor/other"], allow_paid: false, purpose: "titles",
+  }),
+});
+
+async function claimedRoute(coordinator, health) {
+  const sql = coordinator._getSql();
+  await coordinator.enqueueBatch([fallbackJob("f1")]);
+  if (health) {
+    sql.exec("UPDATE scheduler SET route_health_json = ? WHERE id = 1",
+      JSON.stringify({ "first-route": health }));
+  }
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+  return plan.jobs.map((job) => job.route_id);
+}
+
+test("a per_model job stays on its first model while that model is healthy", async () => {
+  const { coordinator } = fallbackCoordinator();
+  assert.deepEqual(await claimedRoute(coordinator), ["first-route"]);
+});
+
+test("a per_model job moves to its fallback while the first model's route cools", async () => {
+  const { coordinator } = fallbackCoordinator();
+  const cooling = { rung: 1, class: "timeout", until: Date.now() + 600000, timeout: 3, capacity: 0, defect: 0 };
+  assert.deepEqual(await claimedRoute(coordinator, cooling), ["other-route"]);
+});
+
+test("the first model takes the job back once its cooldown has passed", async () => {
+  const { coordinator } = fallbackCoordinator();
+  const probe = { rung: 1, class: "timeout", until: Date.now() - 1000, timeout: 3, capacity: 0, defect: 0 };
+  assert.deepEqual(await claimedRoute(coordinator, probe), ["first-route"]);
+});
