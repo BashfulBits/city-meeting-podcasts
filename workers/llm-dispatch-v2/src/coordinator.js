@@ -94,6 +94,7 @@ import {
   hardInputCeilingLimit,
   inputSizeRefusal,
   LEARNED_CEILING_TTL_MS,
+  MAX_TOKENIZER_OFFSET,
   learnedCeilings,
   outputReserveFor,
   packingInputLimit,
@@ -7039,7 +7040,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
 
   /** Record a verified provider prompt-token excess over the raw tokenizer count. */
   _recordTokenizerOffset(model, delta, now = Date.now()) {
-    if (!model) return;
+    if (!model || delta > MAX_TOKENIZER_OFFSET) return;
     const key = this._tokenizerOffsetKey(model);
     const existing = this._estimateRow(key);
     if (!existing) {
