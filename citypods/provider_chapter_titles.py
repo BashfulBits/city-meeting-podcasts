@@ -792,6 +792,19 @@ def chapters_hash(chapters: Sequence[Mapping[str, Any]], ids: Sequence[str]) -> 
     return hashlib.sha256(json.dumps(payload, separators=(",", ":")).encode()).hexdigest()[:16]
 
 
+# A model here has a single, often unavailable route, so its jobs may also run on the rest of the
+# chain. The Worker keeps such a job on its first model and uses the others only while that model
+# is unavailable (cooling after failures, or timed out twice for the job).
+_MODELS_WITH_FALLBACK = ("minimaxai/minimax-m3.1-flash",)
+
+
+def _job_models(model: str) -> tuple[str, ...]:
+    """``model``, followed by the models that may answer its job while it is unavailable."""
+    if model not in _MODELS_WITH_FALLBACK:
+        return (model,)
+    return (model, *(other for other in chain_models() if other != model))
+
+
 def build_title_job(
     *,
     episode_uid: str,
@@ -836,7 +849,7 @@ def build_title_job(
             "max_tokens": OUTPUT_TOKENS_PER_CHAPTER * len(rows) + OUTPUT_TOKENS_PER_CHAPTER,
             "max_tokens_mode": "route_max",
             "llm_policy": LLMRequestPolicy(
-                allowed_models=(model,),
+                allowed_models=_job_models(model),
                 purpose=PURPOSE,
                 # Finalized on a later pass of the lane, so Worker-owned queueing is safer than a
                 # runner-side deadline (as for chapter-agenda).
@@ -936,7 +949,7 @@ def build_bundle_job(members: Sequence[Mapping[str, Any]], *, model: str):
             "max_tokens": OUTPUT_TOKENS_PER_CHAPTER * total + OUTPUT_TOKENS_PER_CHAPTER,
             "max_tokens_mode": "route_max",
             "llm_policy": LLMRequestPolicy(
-                allowed_models=(model,), purpose=PURPOSE, queue_only=True
+                allowed_models=_job_models(model), purpose=PURPOSE, queue_only=True
             ),
         },
     )

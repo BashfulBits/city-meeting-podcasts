@@ -2165,6 +2165,25 @@ export class LLMSchedulerDO extends DurableObjectBase {
     return live > 0;
   }
 
+  /**
+   * In a `per_model` lane a job is meant for one model. When it names more, the first is that model
+   * and the rest answer only while none of its routes can: every eligible one is cooling (route
+   * health) or gone for this job (e.g. after its timeouts). The others are left to the ladder's
+   * probe, so the first model takes its work back once it recovers.
+   */
+  _preferredModelRoutes(job, eligibleRoutes, catalog, isUnavailable) {
+    if (this._ingressPurposeReservations()?.[job.purpose]?.dispatch_shape !== "per_model") {
+      return eligibleRoutes;
+    }
+    const allowed = jobPolicy(job).allowed_models;
+    if (!Array.isArray(allowed) || allowed.length < 2) return eligibleRoutes;
+    const own = new Set(catalog.model_routes_map?.[canonicalModelName(allowed[0], catalog)] || []);
+    const preferred = eligibleRoutes.filter(
+      (route) => own.has(route.route_id) && !isUnavailable(route)
+    );
+    return preferred.length > 0 ? preferred : eligibleRoutes;
+  }
+
   /** Live size-gate inputs for routesEligibleFor (routeFitsContext): the calibrated ratios and the
    * route merged with its ledger, so the claim's eligibility filter applies the same learned
    * admission as the pacing check (review/55) instead of the catalog's prior ratio. */
@@ -8033,11 +8052,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
           // Stable sort preserves the caller's allowed_models order when live capacity ties.
           const sizeBand = (route) =>
             this._routeSizeBand(getMergedRoute(route), job.prompt_family, calibrationCache, now);
-          const eligibleRoutes = routesEligibleFor(
+          const eligibleRoutes = this._preferredModelRoutes(job, routesEligibleFor(
             job,
             dispatchLimits,
             this._dispatchLimits(),
             sizingFor
+          ), dispatchLimits, (route) =>
+            Boolean(healthGate(route, chosen.filter((c) => c.route.route_id === route.route_id).length))
           ).sort((left, right) => {
             const leftPlan = modelPlansByModel.get(left.model);
             const rightPlan = modelPlansByModel.get(right.model);

@@ -12213,6 +12213,12 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     )
             else:
                 accepted, abstained, failed = {}, [], {cid: failure for cid, _ in rows}
+            # A fallback model may have answered (provider_chapter_titles._job_models). Titles
+            # name who wrote them; failures keep the job's model, so the chain still advances.
+            answered_by = getattr(result, "model", None)
+            if answered_by:
+                for title in accepted.values():
+                    title["model"] = answered_by
             state.setdefault("titles", {}).update(accepted)
             if not is_tx_tier:
                 state["abstained"] = sorted({*(state.get("abstained") or ()), *abstained})

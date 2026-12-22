@@ -2463,3 +2463,10 @@ early-yield/guard-skip bug affected `chapter-agenda`, `chapter-locator`, `chapte
 `judge`, `moments` and `tag`, and all seven enriched lanes now ignore queued `schedule` runs when
 deciding to yield. `llm-deferred-sweep` (bounded script, no yield predicate) and `decision-batch`
 (short shell control job) are not affected.
+
+### 15.2 MiniMax stays third, with a fallback while it is unavailable (2026-12-22)
+
+On 2026-12-22 every MiniMax M3.1 flash call on its one NVIDIA route ran out of time, and a direct
+16-token request returned a gateway 504. NVIDIA's Nemotron answered normally, so this is read as a
+passing backend fault: MiniMax stays in the chain and the route health ladder backs it off. A
+MiniMax title job now also names GLM and Nemotron, used only while MiniMax is unavailable.

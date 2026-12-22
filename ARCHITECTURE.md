@@ -1182,6 +1182,10 @@ and each claim reports the queued jobs it read that no route would take
 are not counted). `GET /v2/stats?no_route=1` scans every queued job and states why each route
 refuses the unroutable ones; `.github/workflows/llm-no-route-report.yml` publishes it daily as
 one rolling issue.
+In a `per_model` lane, a job that names more than one model stays on the first and uses the others
+only while none of the first model's routes can take it (route health cooling, or excluded for that
+job after timeouts); the health ladder's probe hands the work back. Chapter-title jobs on MiniMax,
+which has one route, name the rest of their chain this way.
 The v2 Worker also learns, per route × model × prompt family, the p95 input ratio and p95 output
 size of the last 32 completions (after 16 samples) and uses the calibrated output forecast for the
 reservation's output part; completion settles the route ledger to provider-reported usage. The
