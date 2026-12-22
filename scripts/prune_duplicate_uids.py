@@ -199,16 +199,22 @@ _CONTENT_TYPES = {".vtt": "text/vtt", ".srt": "application/x-subrip", ".json": "
 
 
 def _copy_objects(storage, copies: Mapping[str, str], scratch: Path) -> bool:
-    """Copy each file to its new key. False (nothing to repoint) if any copy fails."""
+    """Copy each file to its new key. False (nothing to repoint) if any copy fails.
+
+    A name records the recipe, not the bytes, so a file already at the new key (another
+    duplicate's half-finished copy) is only reused when it is identical, and never overwritten.
+    """
     for index, (old, new) in enumerate(sorted(copies.items())):
-        if storage.exists(new):
-            continue
         local = scratch / f"copy-{index}"
         if not storage.get_file(old, local):
             return False
+        if storage.exists(new):
+            current = scratch / f"current-{index}"
+            if not storage.get_file(new, current) or current.read_bytes() != local.read_bytes():
+                return False
+            continue
         suffix = Path(new).suffix
         storage.put_file(new, local, _CONTENT_TYPES.get(suffix, "application/octet-stream"))
-        local.unlink()
     return True
 
 

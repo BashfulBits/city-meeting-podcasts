@@ -93,6 +93,17 @@ def _cut(record: Mapping) -> list[tuple]:
     ]
 
 
+def _same_clock(kept: Mapping, removed: Mapping) -> bool:
+    """Whether a time in one record's audio is the same moment in the other's."""
+    cut = _cut(removed)
+    if _cut(kept) != cut:
+        return False
+    lengths = [r.get("served_duration_seconds") for r in (kept, removed)]
+    if None in lengths:
+        return bool(cut)  # with no cut list either, nothing shows the two are aligned
+    return abs(float(lengths[0]) - float(lengths[1])) <= 1.0
+
+
 def _renamed(value: object, old_uid: str, new_uid: str) -> object:
     """``value`` with every field that *is* the old UID pointed at the new one."""
     if isinstance(value, dict):
@@ -157,7 +168,7 @@ def carry_over(kept: dict, removed: Mapping) -> tuple[list[str], str | None]:
     if not any(_has(kept, f) for f in _TAG_CONTENT) and any(_has(removed, f) for f in _TAG_CONTENT):
         fields += [f for f in _TAG_FIELDS if _has(removed, f)]
     timed = sorted(_TIMED_FIELDS.intersection(fields))
-    if timed and _cut(kept) != _cut(removed):
+    if timed and not _same_clock(kept, removed):
         return [], f"{', '.join(timed)} are timed against a different cut"
 
     for field in fields:

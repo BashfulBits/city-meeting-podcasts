@@ -1420,14 +1420,15 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
         except (OSError, ValueError):
             continue
         for rec in (data.get("episodes") or {}).values():
-            if is_archive:  # the duplicate's audio is a second copy and may be reclaimed
-                rec = {k: v for k, v in rec.items() if k != "audio"}
+            # An archived duplicate's audio files are second copies and may be reclaimed; the
+            # art and text listed under them are not.
             audio_key = (rec.get("audio") or {}).get("key")
-            if audio_key:
+            if audio_key and not is_archive:
                 keys.add(audio_key)
             embedded = (rec.get("audio") or {}).get("embedded") or {}
             if isinstance(embedded, dict) and embedded.get("key"):
-                keys.add(embedded["key"])  # review/62 §13.5: the chaptered MP3 is live too
+                if not is_archive:
+                    keys.add(embedded["key"])  # review/62 §13.5: the chaptered MP3 is live too
                 for entry in embedded.get("chapters") or []:
                     # Art in the live MP3's plan stays live until a new plan replaces it.
                     img = entry.get("img") if isinstance(entry, dict) else None

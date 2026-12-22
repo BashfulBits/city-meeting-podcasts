@@ -187,3 +187,35 @@ def test_apply_archives_the_removed_record_and_keeps_its_files_referenced(tmp_pa
     assert removed["transcript"]["key"] in referenced
     assert f"transcripts/src/{NEW}-asr-r1.vtt" in referenced
     assert removed["audio"]["key"] not in referenced
+
+
+def test_carry_over_holds_timed_work_when_nothing_shows_the_clocks_match():
+    kept, removed = _record(NEW, 10), _worked_record(OLD, 12)
+    del kept["timeline"], removed["timeline"]
+
+    assert "different cut" in carry_over(kept, removed)[1]
+
+
+def test_apply_carry_does_not_reuse_another_duplicates_half_finished_copy(tmp_path):
+    removed = _worked_record(OLD, 12)
+    records = {NEW: _record(NEW, 10), OLD: removed}
+    storage = _Storage(tmp_path, [removed["transcript"]["key"], removed["transcript"]["words_key"]])
+    storage.put_bytes(f"transcripts/src/{NEW}-asr-r1.vtt", b"someone else's words")
+
+    removals, _, held = prune.apply_carry(records, _planned(), storage)
+
+    assert removals == []
+    assert held == [(OLD, "a file could not be copied")]
+
+
+def test_archived_records_keep_chapter_art_but_not_audio(tmp_path):
+    record = _record(OLD, 12)
+    record["audio"]["embedded"] = {
+        "key": "granicus/src/x.mp3",
+        "chapters": [{"img": "https://cdn.example/slides/abc/art.jpg"}],
+    }
+    path = tmp_path / "archive/pruned-duplicates/src/1.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"episodes": {OLD: record}}))
+
+    assert referenced_audio_keys(tmp_path) == {"slides/abc/art.jpg"}
