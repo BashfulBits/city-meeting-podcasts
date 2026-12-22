@@ -490,6 +490,11 @@ def validate(run_fn=run):
             "tests/test_provider_catalog_retire.py",
             "tests/test_provider_catalog_limits.py",
             "tests/test_provider_catalog_context.py",
+            # Route-limit consumers: probe and calibration edits move their configured bounds.
+            "tests/test_chapter_locator.py",
+            "tests/test_compute_llm_policy.py",
+            "tests/test_compute_llm_scheduler.py",
+            "tests/test_tags.py",
         ]
     )
 

@@ -3807,3 +3807,21 @@ checkboxes and prompted early `/apply` comments that always deferred.
   `restore_latest_state` persist complete run state (`state_version: 2`, compact + bulk keys) in
   `provider-catalog-state-<run_id>` artifacts on `main`, with a one-time fallback to closed issue
   state when upgrading from pre-v2 bulk-only artifacts.
+
+## Addendum 2026-12-22: context-cap calibration covers limit consumers
+
+Evidence: PR #3387 (reviewed context cap calibration) raised Gemini Flash Lite, Gemma, and Groq
+ceilings/burst tokens in `config/provider_limits.yml`, but six CI tests failed because they pinned
+old probe values or derived tag batch sizes from fixed chapter sizes.
+
+- **Configured limits.** `tests/test_compute_llm_policy.py` compares the compiled Groq route's
+  observed fields and hard ceiling with `config/provider_limits.yml`;
+  `tests/test_compute_llm_scheduler.py` derives rejected and admitted Gemini tokenizer-unit inputs
+  from the Gemma routes' configured ceilings and ratio.
+- **Capacity invariants.** `tests/test_tags.py` derives the route fit boundary, batch target, and
+  chapter sizes from the current route capacities and target instead of fixed numbers. Probes can
+  move ceilings and burst credits without stale expectations.
+- **Publication validation.** `provider_catalog_commands.validate()` also runs
+  `tests/test_chapter_locator.py`, `tests/test_compute_llm_policy.py`,
+  `tests/test_compute_llm_scheduler.py`, and `tests/test_tags.py`, so `/apply` and automatic
+  calibration reject route-limit drift before opening a PR.
