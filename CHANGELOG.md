@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Catalog and moments review follow-ups.** Preserve explicit lane run caps that do not track the
+  reservation, and reject chapterless moments split parts that omit `episode_summary` while
+  discarding the cached result so retries can run.
+
 - Karpo canaries can run again after an image rebuild: `karpo-canary` takes an optional
   `--variant` label (workflow input `karpo_variant`) that gives the same pinned fixtures fresh job
   ids. Without it the ids are unchanged, so a finished canary still replays as a no-op. Needs the
