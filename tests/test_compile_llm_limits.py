@@ -1437,12 +1437,7 @@ RESPONSE_TIMEOUT_ROUTES = {
         "gemini_3_1_flash_lite_primary",
         "gemini_3_1_flash_lite_secondary",
     ],
-    420: [
-        "kilo_nemotron_3_5_super_vl_free",
-        "openrouter_nvidia_nemotron_3_5_super_vl_free",
-        "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
-        "orcarouter_deepseek_v4_flash_free",
-    ],
+    420: ["orcarouter_deepseek_v4_flash_free"],
     780: SLOW_REASONING_ROUTES,
 }
 
