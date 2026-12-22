@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Jobs near a route's burst limit no longer stay queued forever.** The claim's eligibility check
+  reserved the job's full `max_tokens` while dispatch reserves the measured output forecast. Both
+  now reserve the forecast, so such a job runs, or fails back to its producer if it is too large.
+
 - **December 2026 Karpo gross cap raised to $20.** Raises the one-time `2026-12` override in
   `KARPO_MONTHLY_CAP_OVERRIDES` from `$10` to `$20` gross (`20_000_000` microdollars; `$16.76`
   execution headroom after the `$3.24` ancillary reserve) so Karpo can clear the queued judge-eval
