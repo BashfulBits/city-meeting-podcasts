@@ -2112,7 +2112,10 @@ Hard-won facts that bite anyone adding/debugging providers:
   from the configured RSS view IDs and never fetches RSS at runtime. This preserves the existing
   provider/source-key and Granicus clip identity while adding historical recordings and native
   Agenda/Minutes links. One recording listed under several `view_id`s is deduped across views by
-  clip identity (`host`, `clip_id`), keeping the first view's row (GH#3399). Optional explicit
+  clip identity (`host`, `clip_id`), keeping the first view's row (GH#3399). Some tenants repeat
+  each name in a hidden "video only" link, which the archive parser skips; labels stored while it
+  was read twice still match the single name (`bodies.undoubled`), and `pin_persisted_uids` keeps
+  the record served under the doubled name. Optional explicit
   archive URLs cover a tenant whose public shape differs.
   The view-cap audit returns no finding for archive-first sources; calendar companions remain separately
   configured, verified sources for agenda-only records and archive-missing clips (R11).

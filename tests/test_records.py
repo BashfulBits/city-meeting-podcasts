@@ -10,8 +10,10 @@ import pytest
 from citypods.models import AgendaRecord, City, Episode
 from citypods.records import (
     ARTIFACT_BLOCKS,
+    _author_key,
     _capped_exponential_backoff,
     _in_backoff,
+    _key_uid,
     assign_uids,
     attach_auxiliary_agenda_links,
     audio_object_key,
@@ -3172,3 +3174,25 @@ def test_moment_episode_summary_round_trips_and_older_records_load_empty():
     # Records written before GH#3272 have no such key and load as an empty dict.
     rec["moments"].pop("episode_summary")
     assert record_to_episode(rec).moment_episode_summary == {}
+
+
+def test_pin_keeps_the_record_served_under_the_old_doubled_name():
+    city = _city()
+    name = "Zoning Commission"
+    single = _ep("a")
+    single.title = single.body = name
+    assign_uids(city, [single])
+    old = _ep("a")
+    old.title = old.body = f"{name} {name}"
+    # Before the parser fix the key held both copies, unlike today's collapsed key.
+    date = single.published.date().isoformat()
+    old.uid = _key_uid(_author_key(city), "zoning commission zoning commission", date, 0)
+    persisted = {e.uid: episode_to_record(e) for e in (single, old)}
+    assert len(persisted) == 2
+
+    fresh = _ep("a")
+    fresh.title = fresh.body = name
+    assign_uids(city, [fresh])
+    pin_persisted_uids(city, [fresh], persisted)
+
+    assert fresh.uid == old.uid
