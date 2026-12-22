@@ -11,6 +11,10 @@ source:
   body: Water Utility Task Force
   body_any:
     - Water Task Force
+lifecycle:
+  status: dormant
+  reason: "newest meeting was 4816 days old on 2026-12-22"
+  evidence_url: "https://github.com/BashfulBits/city-meeting-podcasts/issues/3435"
 podcast_title: 'Fort Worth: Water Utility Task Force'
 podcast_author: City of Fort Worth, TX
 podcast_email: ''
