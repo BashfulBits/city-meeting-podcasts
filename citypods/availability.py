@@ -109,6 +109,9 @@ class MediaAvailability:
     profile: str = ""
     last_check: str | None = None
     silent_confirmations: int = 0
+    # When a successful observation last produced this verdict. ``last_check`` also advances on a
+    # failed fetch, so it cannot show that the recording was actually re-read.
+    last_verdict: str | None = None
     # GH#851: independent-fetch confirmation count for the partial/short-source verdict, tracked
     # separately from silent_confirmations since the two are evidence for different verdicts and
     # must not be conflated by a single shared counter.
@@ -294,6 +297,7 @@ def classify(prior: MediaAvailability | None, obs: Observation) -> MediaAvailabi
             source_fingerprint=fingerprint,
             profile=profile,
             last_check=now,
+            last_verdict=now,
             silent_confirmations=silent_confirmations,
             partial_confirmations=partial_confirmations,
             evidence_ref=evidence,
