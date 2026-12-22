@@ -88,8 +88,10 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
 ### 3.1 Feed, archive, and provider checks
 
 - **`unreachable` (error).** The provider fetch raised `ProviderError` (message redacted). The
-  city's other checks are skipped this run. For stale-lifecycle incidents this is inconclusive,
-  not recovery.
+  checks that need the listing are skipped this run, and the reconciler keeps their existing rows
+  and confirm-gate timers (#3394). Agenda, roster, embedded-chapter and timeline checks read
+  stored records, so they still run and their rows update or close (#3405). For stale-lifecycle
+  incidents this is inconclusive, not recovery.
 - **`drift` (error).** `check_empty` found zero episodes after archive-diff triage, e.g. the source
   is empty or the parser broke. Archive-diff triage suppresses a finding when the archive already
   has materialized episodes (provider window shifted) or enough archived history
@@ -130,7 +132,8 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
   from persisted records, so archived episodes count; deferred episodes are mentioned for context.
 - **`deferred-audio` (warn).** Project-wide finding on `(all)` when episodes in materialization
   backoff (`MEDIA_DEFERRED` plus transient `truncated` / `rate_limited` / `timeout`) reach 5, or
-  any deferred episode has reached 8 attempts without recovering. Ordinary below-threshold transient
+  any deferred episode has reached 8 attempts without recovering. Episodes at 16 or more attempts
+  are left out, retried monthly, and printed as `deferred-audio-settled` (no issue). Ordinary below-threshold transient
   backoff stays silent.
 - **`media-too-large` (error).** One finding per episode rejected before ffmpeg by the
   `source_media_max_bytes` guard (error code `MediaSourceTooLargeError`). Record-only, so archived
@@ -437,15 +440,29 @@ them in the update log.
 
 What recurring tickets traced back to, so the next pass can start from here. Newest first.
 
+### 2026-12-22, second pass (#3406, #3407, and failures no check reported)
+
+PR numbers marked "open" in this section and in the update log were not merged when written.
+
+| Finding | Root cause | Outcome |
+|---|---|---|
+| 515 Pflugerville recordings failing as `timeline-cache` for months, in no ticket | The publisher deleted them (404; Legistar says "Unable to get URL for archive"). A permanent 404 shared a code with transient fetch failures, so it retried forever and the dead URL stayed in the feed (283 of 448 City Council enclosures) | #3409 (open): `missing` verdict, withheld, 30-day recheck |
+| The same failures reached no ticket | `deferred-audio` counted an allow-list of codes | #3410 (open, on #3404): every retried code counts |
+| #3406, #3407 (`a94cc20d5cd0e5bb`, `7bf73314d5f7927b`; one clip under two views) | The recording holds 79s of audio for a 4h video. The source cache rejects a copy under 50% of the declared duration, so it cannot be replanned | Open maintainer question. #3402 does not close these two |
+| 35 hosted episodes marked `available` with decoded audio under 90% of the declared duration (20 under 50%) | The planner's partial-source check (GH#851) takes `min(container, declared)`. On the audio-only cached copy the container length is the audio length, so the check compares the audio with itself and cannot fire | Open maintainer question. Accepting short downloads alone would plan them as playable |
+
+To find silent failures, group every record's `audio.error` across the catalog
+(`citypods.statesync.fetch_remote_records`); do not rely on the open tickets.
+
 ### 2026-12-22 (#2781, #3320-#3324, #3391, #3392)
 
 | Ticket | Root cause | Outcome |
 |---|---|---|
-| Same findings closed and re-filed (#3302-#3304 then #3322-#3324) | An unreachable provider skips every other check, and the reconciler read the silence as "resolved" during the #3315 outage | Fix in review |
-| Timeline mismatch on Bid Opening `2435bec9c3de3971` (#3323, #3324, #3391) | The source was fetched short (183s of a 224s plan); the encode guard only rejected output under 50% of plan | Fix in review; repair flags stamped 2026-12-22 |
-| ~1.0s tail shortfall on damaged 2016-2017 Zoning and other recordings (#3323, #3324, #3391) | Not established: the render yields about 1.0s less than the decoded clock the plan was measured on, on files far shorter than the declared meeting | Watch the replan; finding threshold is an open maintainer question |
-| `agenda-quality` on Bid Opening (#3322) | DOCX/PPTX served as HTML; fixed in #3269 but stored rejections were still in backoff | Fix in review (extractor revision) |
-| `deferred-audio` (#2781) | Three populations: pre-#3037 `truncated` false positives (reset 2026-12-22); old Granicus clips returning 403 through both direct and Worker fetch, classed `rate_limited` and retried forever; old Swagit episodes `deferred` at 9 attempts | The last two are an open maintainer question |
+| Same findings closed and re-filed (#3302-#3304 then #3322-#3324) | An unreachable provider skips every other check, and the reconciler read the silence as "resolved" during the #3315 outage | Fixed in #3394 |
+| Timeline mismatch on Bid Opening `2435bec9c3de3971` (#3323, #3324, #3391) | The source was fetched short (183s of a 224s plan); the encode guard only rejected output under 50% of plan | #3395; replanned and rematerialized 2026-12-22 |
+| ~1.0s tail shortfall on damaged 2016-2017 recordings (#3323, #3324, #3391) | Some MP4s carry about 1.012s of AAC priming their edit list says to skip. The source cache copied them into Matroska, which drops that instruction, so the planner measured 1.012s more than a direct render produces | #3402. The threshold stays at 1.0s |
+| `agenda-quality` on Bid Opening (#3322) | DOCX/PPTX served as HTML; fixed in #3269 but stored rejections were still in backoff | #3398 (extractor revision) |
+| `deferred-audio` (#2781) | Three populations: pre-#3037 `truncated` false positives (reset 2026-12-22); old Granicus clips returning 403 through both direct and Worker fetch, classed `rate_limited` and retried forever; old Swagit episodes `deferred` at 9 attempts | Maintainer decision: settled after 16 attempts and retried monthly (#3404) |
 | Stale `fort-worth-tx-infrastructure-and-growth-committee` (#3320, #3321) | Committee cadence not yet established | Paused in #3386 |
 | `unexpected-body` (#3392) | The audit run started before the #3384 pins merged | Closes on the next audit |
 
@@ -453,8 +470,15 @@ Operational notes:
 
 - An unscoped `timeline_repair` dispatch probes the whole catalog: the 2026-12-22 run took 3h40m,
   close enough to the daily cron to be cancelled by it. It persists only at the end of the run.
-- Granicus media returns CloudFront 403 to a maintainer laptop, so source files cannot be probed
-  locally. Use Actions run logs (`audio encode probe done ... duration=`) and stored records.
+- Granicus media returns CloudFront 403 to a maintainer laptop, and the Worker proxy credentials
+  exist only as Actions secrets. To probe source files, run a script in Actions through the proxy
+  (a temporary push-triggered branch works), or read run logs and stored records.
+- Open: the three damaged recordings behind the 1.0s findings hold far less audio than their video
+  (for example 79s of 4h). The source cache rejects a copy under 50% of the declared duration,
+  even a byte-verified Worker download, so they cannot be replanned (`timeline-cache`) and never
+  reach the partial-source verdict that is meant to judge them.
+- Fort Worth held 1,474 duplicate records from clips listed under several views (#3403), which also
+  double-counted some record-based findings.
 - A full local `--dry-run` audit is impractical for the same reason; read the latest `audit.yml`
   run log instead.
 
@@ -484,7 +508,14 @@ Rules for entries:
 | Date (UTC) | Change | Surface | Reference | Feed-health effect / backfill |
 |---|---|---|---|---|
 | 2026-12-21 | Created reference + update log | Docs | `review/74` | None; as-built summary |
-| 2026-12-22 | Unreachable feeds keep their rows, `first_seen` and confirm-gate timers; `--issue` runs only touch audited rows | Reconcile, gate | PR pending: `fix/feed-health-unreachable-carry-forward` | An outage no longer closes issues. No stored data change |
-| 2026-12-22 | `audit.yml` gains an `issue` input and queues instead of cancelling a running audit; repair guidance names the input | Workflow, issue body | PR pending: `fix/feed-health-unreachable-carry-forward` | Repairs finish in scope. No stored data change |
-| 2026-12-22 | Encode guard holds decoded-basis timelines to within 2s of plan | Audio materialization | PR pending: `fix/audio-short-render-guard` | Short renders back off as `truncated` (counts toward `deferred-audio`) instead of filing `timeline-*`. Existing audio left as-is |
-| 2026-12-22 | `AGENDA_TEXT_EXTRACTOR_REVISION`: format rejections from an older extractor skip backoff once | Agenda extraction | PR pending: `fix/agenda-rejection-retry-on-extractor-change` | Stored HTML-format rejections reassess on the next run; accepted artifacts left as-is |
+| 2026-12-22 | Unreachable feeds keep their rows, `first_seen` and confirm-gate timers; `--issue` runs only touch audited rows | Reconcile, gate | #3394 | An outage no longer closes issues. No stored data change |
+| 2026-12-22 | `audit.yml` gains an `issue` input and queues instead of cancelling a running audit; repair guidance names the input | Workflow, issue body | #3394 | Repairs finish in scope. No stored data change |
+| 2026-12-22 | Encode guard holds decoded-basis timelines to within 2s of plan | Audio materialization | #3395 | Short renders back off as `truncated` (counts toward `deferred-audio`) instead of filing `timeline-*`. Existing audio left as-is |
+| 2026-12-22 | `AGENDA_TEXT_EXTRACTOR_REVISION`: format rejections from an older extractor skip backoff once | Agenda extraction | #3398 | Stored HTML-format rejections reassess on the next run; accepted artifacts left as-is |
+| 2026-12-22 | Source-cache copies drop packets before time zero (MP4 priming) | Audio materialization, silence planning | #3402 (open) | Stops false ~1s `rendered-duration-mismatch`. No version bump; affected plans are corrected on replan |
+| 2026-12-22 | Granicus clips listed under several views are one meeting; extra stored records are left out on read | Provider fetch, record readers | #3403 (open) | Record-based counts and findings no longer count both copies. Records and audio are kept |
+| 2026-12-22 | Audio failing 16+ times is `deferred-audio-settled` (report only) and retried monthly | Check, backoff | #3404 (open) | Settled episodes no longer hold `deferred-audio` open. No stored data change |
+| 2026-12-22 | Stored-data checks run for unreachable feeds, and their rows can update and close | Audit, reconcile, gate | #3405 (open) | Agenda, roster, timeline and embedded-chapter checks continue through outages. No stored data change |
+| 2026-12-22 | Holiday notices ("No Bid Reading Scheduled") are accepted short notices; extractor revision 3 | Agenda extraction | #3408 (open) | Stops a recurring `agenda-quality` rejection. Stored placeholder rejections reassess once |
+| 2026-12-22 | A source answering 404/410 on a repeat attempt, with no hosted audio, is `missing` | Audio materialization, availability | #3409 (open) | Removed recordings leave the feeds and the failing population. No version bump; stuck records reclassify when their backoff expires or is reset |
+| 2026-12-22 | `deferred-audio` counts every retried error code (except `dead`, `media-too-large`, withheld) and lists them | Check | #3410 (open) | More failures reported, including `timeline-cache` and `corrupt-segment`. Thresholds unchanged. No stored data change |

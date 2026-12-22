@@ -2702,9 +2702,9 @@ is held back by one chapter. There is no timeout fallback; gate counts by state 
 shares; review/62 §14.30 item 6) so a title-quality regression is not hidden by episode completion,
 and the served MP3 encoder/bitrate mix (`mp3_by_format`, e.g. `flame:64`, `lame:96`) so the
 FLAME 64 kbps rollout shows its progress.
-A transcript-window tier (`citypods/chapter_title_transcript.py`, review/62 §14.30, default off via
-`provider_chapter_titles_transcript_fallback_enabled`) retitles fallback and position-only chapters
-from their transcript section; its titles count as `transcript`.
+A transcript-window tier (`citypods/chapter_title_transcript.py`, review/62 §14.30, enabled
+2026-12-22 via `provider_chapter_titles_transcript_fallback_enabled`, GH#3270) retitles fallback
+and position-only chapters from their transcript section; its titles count as `transcript`.
 Chapter art (`citypods/slide_art.py`, review/62 §13.7) is square 1400 px opaque JPEG drawn from each
 stored slide at `slides/<uid>/sq2-<hash>.jpg`: the top and bottom bands continue the slide's own
 background colour when it is one colour (a thin header or footer strip of another colour does not

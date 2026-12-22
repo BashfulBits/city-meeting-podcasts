@@ -5715,8 +5715,10 @@ class AgendaTextStage:
             attribute_links_by_content,
             chapter_text_matches,
             extract_document,
+            is_rejected_by_older_extractor,
             is_terminal_agenda_rejection,
             minutes_links,
+            with_extractor_retry_consumed,
         )
         from citypods.chapters import episode_served_chapters
         from citypods.http import fetch_document_bytes, make_session
@@ -5758,7 +5760,12 @@ class AgendaTextStage:
                 stats.reused += 1
                 continue
             now = datetime.now(UTC)
-            if agenda_text_backoff_until(ep) and agenda_text_backoff_until(ep) > now:
+            backoff_until = agenda_text_backoff_until(ep)
+            if (
+                backoff_until
+                and backoff_until > now
+                and not is_rejected_by_older_extractor(ep.agenda_text_quality)
+            ):
                 stats.defer("agenda-text-backoff")
                 continue
             quality = ep.agenda_text_quality or {}
@@ -6144,6 +6151,8 @@ class AgendaTextStage:
                 ep.agenda_backup_last_attempt = now.isoformat()
                 stats.ran += 1
             except Exception as exc:  # one malformed document must not stop the source
+                if ep.agenda_text_quality:
+                    ep.agenda_text_quality = with_extractor_retry_consumed(ep.agenda_text_quality)
                 ep.agenda_text_attempts += 1
                 ep.agenda_text_last_attempt = now.isoformat()
                 ep.agenda_backup_attempts += 1

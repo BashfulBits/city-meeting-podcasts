@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import shutil
 import subprocess
 import threading
@@ -2852,6 +2853,50 @@ def test_truncation_guard_uses_planned_served_duration_when_timeline_trims_long_
     assert excinfo.value.declared_seconds == 5334.0
 
 
+def _ep_with_planned_audio(basis):
+    ep = _ep_with_duration(660)
+    ep.sources = [SourceMedia("s0", "granicus", "u", "direct", 790.0, None, duration_basis=basis)]
+    ep.timeline = Timeline(
+        basis="served",
+        version="silence:3",
+        segments=(
+            Segment(
+                served_start=0.0,
+                served_end=223.55,
+                kind="source",
+                source_id="s0",
+                source_start=58.5,
+                source_end=282.05,
+            ),
+        ),
+    )
+    return ep
+
+
+def test_truncation_guard_holds_decoded_timelines_to_the_planned_length():
+    import citypods.media as media
+
+    ep = _ep_with_planned_audio("decoded")
+    with pytest.raises(media.TruncatedAudioError) as excinfo:
+        media._guard_against_truncated_audio(ep, probed=183.06)  # 82% of plan (GH#3323)
+    assert excinfo.value.declared_seconds == 223.55
+    media._guard_against_truncated_audio(ep, probed=222.54)  # ~1s tail: tolerated
+
+
+def test_truncation_guard_keeps_the_ratio_for_container_estimated_timelines():
+    import citypods.media as media
+
+    media._guard_against_truncated_audio(_ep_with_planned_audio("stream-sample"), probed=183.06)
+
+
+def test_truncation_guard_keeps_the_ratio_for_multi_source_timelines():
+    import citypods.media as media
+
+    ep = _ep_with_planned_audio("decoded")
+    ep.sources = [ep.sources[0], dataclasses.replace(ep.sources[0], id="s1")]
+    media._guard_against_truncated_audio(ep, probed=183.06)
+
+
 def test_truncation_guard_is_noop_without_a_declared_duration_or_probe():
     import citypods.media as media
 
@@ -2976,6 +3021,9 @@ def test_download_audio_cmd_sends_browser_user_agent(monkeypatch):
     assert cmd[cmd.index("-user_agent") + 1] == USER_AGENT
     assert "-f" in cmd and cmd[cmd.index("-f") + 1] == "matroska"
     assert "-movflags" not in cmd
+    # An output option (after -i): packets an MP4 edit list skips must not reach the cache.
+    assert cmd[cmd.index("-ss") + 1] == "0"
+    assert cmd.index("-ss") > cmd.index("-i")
 
 
 def test_download_audio_removes_partial_destination_on_failure(monkeypatch, tmp_path):
@@ -4076,3 +4124,16 @@ class TestMediaProbeCache:
         probe2 = _probe_audio_duration_details(test_file)
         assert probe2.container_duration == 45.6
         assert len(calls) == 1
+
+
+@pytest.mark.parametrize("error", ["rate_limited", "deferred"])
+def test_settled_failures_retry_monthly(tmp_path, error):
+    """#2781: past two transient cycles the curve stops restarting and stays at 30 days."""
+    for age_days, attempted in ((29, False), (31, True)):
+        ep = _ep("bad", url="https://src/FAIL.m3u8")
+        ep.materialize_attempts = 17  # would be a 1-day wait if the cycle restarted
+        ep.materialize_error = error
+        ep.materialize_last_attempt = (datetime.now(UTC) - timedelta(days=age_days)).isoformat()
+        ff = _FailUrls()
+        _materialize(_city(), [ep], _store(tmp_path), ff)
+        assert bool(ff.calls) is attempted

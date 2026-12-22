@@ -37,11 +37,11 @@ provider_chapter_titles_enabled: true
 provider_chapter_titles_bundle_meetings: true
 # review/62 §14.30 (GH#2859): a transcript-window tier for chapters the agenda chain left as provider
 # fallbacks or position-only titles, from the chapter's full [start, next start) transcript section.
-# Off until the §14.30 item 5 eval passes; that eval passed 2026-12-10 (review/62 §14.32) and
-# enabling it is a separate decision. Turning it on reopens every finished meeting with a
-# transcript and such a chapter once (one extra title job per ~60k transcript characters); turning
-# it off retires its pending jobs, so no meeting waits on it.
-provider_chapter_titles_transcript_fallback_enabled: false
+# Enabled 2026-12-22 by maintainer decision (GH#3270) after the §14.30 item 5 eval passed
+# 2026-12-10 (review/62 §14.32). Turning it on reopens every finished meeting with a transcript
+# and such a chapter once (one extra title job per ~60k transcript characters); turning it off
+# retires its pending jobs, so no meeting waits on it.
+provider_chapter_titles_transcript_fallback_enabled: true
 # review/62 §13.5 (GH#2859): the one chapter renderer. When true, the audio lane transcodes each
 # episode whose title lane has FINISHED to an MP3 with ID3 chapters (C4 layout); a chapter every
 # model failed uses its provider title, title-cased and cut to 45 chars (review/62 §14.19).
