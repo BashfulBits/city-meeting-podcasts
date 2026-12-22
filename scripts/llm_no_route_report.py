@@ -60,9 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, help="write report.md and has_findings here")
     args = parser.parse_args(argv)
     report, found = build_report(
-        fetch_report(
-            os.environ["LLM_DISPATCH_V2_URL"], os.environ["LLM_DISPATCH_V2_AUTH_TOKEN"]
-        )
+        fetch_report(os.environ["LLM_DISPATCH_V2_URL"], os.environ["LLM_DISPATCH_V2_AUTH_TOKEN"])
     )
     print(report)
     if args.out:
