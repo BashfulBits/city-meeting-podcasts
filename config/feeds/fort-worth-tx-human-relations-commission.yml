@@ -14,6 +14,10 @@ source:
   - >-
     Human Relations Commission - Mayor's Committee on Persons with Disabilities Human Relations
     Commission - Mayor's Committee on Persons with Disabilities
+lifecycle:
+  status: dormant
+  reason: "newest meeting was 1969 days old on 2026-12-22"
+  evidence_url: "https://github.com/BashfulBits/city-meeting-podcasts/issues/3425"
 podcast_title: 'Fort Worth: Tx Human Relations Commission'
 podcast_author: City of Fort Worth, TX
 podcast_email: ''
