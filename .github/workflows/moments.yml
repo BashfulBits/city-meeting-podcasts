@@ -84,6 +84,7 @@ jobs:
         timeout-minutes: 165
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          CITYPODS_MOMENTS_SPLIT: "1"
           LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
           LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
           B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}

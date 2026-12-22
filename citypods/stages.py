@@ -1779,9 +1779,15 @@ class MomentsStage(LLMProducerStage):
 
         if not moments_split_enabled():
             return False
-        from citypods.compute.base import JobResult
-        from citypods.compute.llm_deferred import look_up_deferred
+        from citypods.compute.base import JobHandle, JobResult
+        from citypods.compute.llm_deferred import (
+            discard_deferred,
+            discard_legacy_moments_request,
+            look_up_deferred,
+            needs_moments_replan,
+        )
 
+        uid = ep.uid or ep.guid
         if isinstance(look_up_deferred(ctx.storage, moments_recipe), JobResult):
             return False
         mains = moment_main_models()
@@ -1882,6 +1888,61 @@ class MomentsStage(LLMProducerStage):
             return True
         if len(windows) < 2:
             return False
+        # Only a packet confirmed oversize and split may replace its pending unsplit job.
+        existing = look_up_deferred(ctx.storage, moments_recipe)
+        if isinstance(existing, JobResult):
+            return False
+        if isinstance(existing, JobHandle):
+            waiting = False
+            ref = existing.ref if isinstance(existing.ref, str) else ""
+            if existing.deferred_request is not None:
+                # Unsubmitted capsules have no Worker job to cancel; remove the exact pending
+                # record so the split parts can queue instead of retrying the old unsplit work.
+                if needs_moments_replan(existing):
+                    try:
+                        if discard_legacy_moments_request(ctx.storage, existing):
+                            stats.quality("legacy-request-replanned")
+                        else:
+                            waiting = True
+                    except Exception as exc:  # noqa: BLE001 - keep pending record untouched
+                        stats.errors.append(f"{uid}: unsplit moment replan failed ({exc})")
+                        waiting = True
+                else:
+                    try:
+                        waiting = not (
+                            ref and discard_deferred(ctx.storage, moments_recipe, expected_ref=ref)
+                        )
+                    except Exception as exc:  # noqa: BLE001 - keep pending record untouched
+                        stats.errors.append(f"{uid}: unsplit moment discard failed ({exc})")
+                        waiting = True
+            else:
+                cancel = getattr(work.backend(ctx.moment_backend), "cancel_batch", None)
+                gone: set[str] = set()
+                if ref and callable(cancel):
+                    try:
+                        result = cancel([ref])
+                        if isinstance(result, Mapping):
+                            # ``not_found`` lets a retry recover when the Worker purged a job
+                            # after a lost cancel response, instead of waiting forever.
+                            gone = set(result.get("cancelled", ())) | set(
+                                result.get("not_found", ())
+                            )
+                    except Exception as exc:  # noqa: BLE001 - leave old job authoritative
+                        stats.errors.append(f"{uid}: unsplit moment cancellation failed ({exc})")
+                if ref and ref in gone:
+                    try:
+                        waiting = not discard_deferred(
+                            ctx.storage, moments_recipe, expected_ref=ref
+                        )
+                    except Exception as exc:  # noqa: BLE001 - keep pending record untouched
+                        stats.errors.append(f"{uid}: unsplit moment discard failed ({exc})")
+                        waiting = True
+                else:
+                    waiting = True
+            if waiting:
+                work.defer("queued")
+                stats.defer("llm-pending", sample=uid)
+                return True
         return self._moments_split_run(
             ep=ep,
             work=work,

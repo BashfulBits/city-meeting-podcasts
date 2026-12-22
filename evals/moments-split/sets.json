@@ -22,7 +22,7 @@
     "3683e9ce42fac457",
     "409ad8d8c9c3f2da"
   ],
-  "note": "Built by scripts/build_moments_golden.py from production B2 state (read-only): 20 largest refused r6-moments episodes from tracker #3223 plus stored-moments small mix. Split by whole episode 50/25/25. Refused episodes carry unsplit=null (no stored payload exists); small episodes carry the stored payload as reference.",
+  "note": "Built by evals/moments-split/build_moments_golden.py from production B2 state (read-only): 20 largest refused r6-moments episodes from tracker #3223 plus stored-moments small mix. Split by whole episode 50/25/25. Refused episodes carry unsplit=null (no stored payload exists); small episodes carry the stored payload as reference.",
   "set_hash": "82ea711c6b26a1eed3223574",
   "test": [
     "688fd7ae527bd72f",

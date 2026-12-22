@@ -11,8 +11,8 @@ This measures the window plan and code merge only. Model quality (judge checks
 d and f in section 8.2) needs the live arms, which need a budget approval.
 
 Usage:
-    python scripts/eval_moments_split.py --demo
-    python scripts/eval_moments_split.py --input episodes.json --out scores.json
+    python evals/moments-split/eval_moments_split.py --demo
+    python evals/moments-split/eval_moments_split.py --input episodes.json --out scores.json
 
 Input JSON shape: a list of episodes, each with ``episode_uid``,
 ``chapters`` (chapter rows with chapter_id/start/end), ``segments``
@@ -27,7 +27,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from citypods.moments_split import DEFAULT_OVERLAP_S  # noqa: E402
 from citypods.moments_split_eval import fake_model_from_payload, run_split_offline  # noqa: E402

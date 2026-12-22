@@ -194,6 +194,25 @@ def render(title, notes, spans, major, plan_rows, quotes, decisions) -> str:
     return "\n".join(out)
 
 
+def apply_reasoning(model: str, level: str) -> None:
+    """In-process only: send the route's own ``reasoning_controls[level]`` on every call.
+
+    ``LiteLLMBackend.run_inference`` refuses an explicit ``reasoning_level`` (it is for
+    ``run_immediate`` with a deadline and the dispatch ledger), so the prototype sets the route's
+    request params directly, the same body the Worker sends for that level.
+    """
+    from citypods.compute import llm_policy
+
+    for rid, route in list(llm_policy.ROUTE_REGISTRY.items()):
+        params = llm_policy.route_reasoning_controls(route, level)
+        if params and llm_policy.canonical_model(route.model) == llm_policy.canonical_model(model):
+            llm_policy.ROUTE_REGISTRY[rid] = replace(route, request_params_json=json.dumps(params))
+    for key, routes in list(llm_policy.ROUTE_CANDIDATES.items()):
+        llm_policy.ROUTE_CANDIDATES[key] = tuple(
+            llm_policy.ROUTE_REGISTRY.get(r.route_id, r) for r in routes
+        )
+
+
 class Caller:
     """One direct model call at a time, spaced, with a call log."""
 
@@ -206,6 +225,8 @@ class Caller:
         self.reasoning = reasoning
         self.last_end = 0.0
         self.log = log_path.open("a", encoding="utf-8")
+        if reasoning:
+            apply_reasoning(model, reasoning)
         self.backend = LiteLLMBackend(
             replace(LLMBackendConfig.from_env(), model=model, mode="direct")
         )
@@ -221,8 +242,6 @@ class Caller:
             "structured_output": CONTRACT,
             "max_tokens": max_tokens,
         }
-        if self.reasoning:
-            inputs["reasoning_level"] = self.reasoning
         try:
             result = self.backend.run_inference(
                 InferenceJob(task="moment-extraction", inputs=inputs, recipe_hash=f"proto-{tag}")
