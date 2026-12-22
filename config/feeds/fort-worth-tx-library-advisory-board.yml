@@ -9,6 +9,10 @@ source:
   - https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=11&mode=vpodcast
   - https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=12&mode=vpodcast
   body: Library Advisory Board
+lifecycle:
+  status: dormant
+  reason: "newest meeting was 2029 days old on 2026-12-22"
+  evidence_url: "https://github.com/BashfulBits/city-meeting-podcasts/issues/3426"
 podcast_title: 'Fort Worth: Tx Library Advisory Board'
 podcast_author: City of Fort Worth, TX
 podcast_email: ''

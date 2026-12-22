@@ -30,6 +30,10 @@ remedy_policy:
     - Trinity River Vision
     - Lancaster Corridor
     - Stockyards Northside
+lifecycle:
+  status: dormant
+  reason: "newest meeting was 503 days old on 2026-12-22"
+  evidence_url: "https://github.com/BashfulBits/city-meeting-podcasts/issues/3434"
 podcast_title: 'Fort Worth: TIF Meetings'
 podcast_author: City of Fort Worth, TX
 podcast_email: ''

@@ -15,6 +15,26 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fast routes take several jobs per dispatch tick.** A route may set `max_jobs_per_bundle`
+  (1-6) in `config/provider_limits.yml`; its jobs run concurrently at the coordinator's planned
+  spacing. Flash Lite routes use 3, OrcaRouter GLM 2. The six-call limit per tick is unchanged.
+
+- **Jobs near a route's burst limit no longer stay queued forever.** The claim's eligibility check
+  reserved the job's full `max_tokens` while dispatch reserves the measured output forecast. Both
+  now reserve the forecast, so such a job runs, or fails back to its producer if it is too large.
+
+- **December 2026 Karpo gross cap raised to $20.** Raises the one-time `2026-12` override in
+  `KARPO_MONTHLY_CAP_OVERRIDES` from `$10` to `$20` gross (`20_000_000` microdollars; `$16.76`
+  execution headroom after the `$3.24` ancillary reserve) so Karpo can clear the queued judge-eval
+  moment jobs and live backlog after hitting `budget_hold`. `2027-01` and every other month keep
+  the recurring `$8/month` gross cap. No pipeline-version bump or backfill.
+
+- **Chapter titles no longer wait on an unavailable MiniMax.** Its title jobs may run on GLM or
+  Nemotron while its only route is cooling or has timed out, and return to it once it recovers.
+
+- **17 inactive Fort Worth feeds are marked dormant.** Their episodes stay, and the audit reports
+  one that starts publishing again. The Race and Culture interim report joins its task-force feed.
+
 - **Judge evaluation cohort never re-asks a question that already has an answer.** When a
   packing rule changes a packet's recipe (as #3296's counted sizing did for the chat judges),
   the harness cut the packet to its unanswered questions instead of resending it whole, so stored

@@ -445,6 +445,8 @@ routes:
     # review/58 B2 (2026-11-11): initial value for the Flash Lite family; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
     response_timeout_seconds: 300
+    # Short calls (under 30 s) with 15 RPM: up to 3 per tick, started concurrently.
+    max_jobs_per_bundle: 3
     input_context_limit: 1048576
     output_context_limit: 65536
     # Gemini 3.5 Flash Lite vs chars/4: p50 1.70 / p95 2.15 over 106 paired jobs (2026-09-23).
@@ -473,6 +475,8 @@ routes:
     # review/58 B2 (2026-11-11): initial value for the Flash Lite family; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
     response_timeout_seconds: 300
+    # Short calls (under 30 s) with 15 RPM: up to 3 per tick, started concurrently.
+    max_jobs_per_bundle: 3
     input_context_limit: 1048576
     output_context_limit: 65536
     # Gemini 3.5 Flash Lite vs chars/4: p50 1.70 / p95 2.15 over 106 paired jobs (2026-09-23).
@@ -501,6 +505,8 @@ routes:
     # review/58 B2 (2026-11-11): initial value for the Flash Lite family; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
     response_timeout_seconds: 300
+    # Short calls (under 30 s) with 15 RPM: up to 3 per tick, started concurrently.
+    max_jobs_per_bundle: 3
     input_context_limit: 1048576
     output_context_limit: 65536
     # Gemini 3.1 Flash Lite vs chars/4: p50 1.06 / p95 1.59 over 339 paired jobs (2026-09-23).
@@ -531,6 +537,8 @@ routes:
     # review/58 B2 (2026-11-11): initial value for the Flash Lite family; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
     response_timeout_seconds: 300
+    # Short calls (under 30 s) with 15 RPM: up to 3 per tick, started concurrently.
+    max_jobs_per_bundle: 3
     input_context_limit: 1048576
     output_context_limit: 65536
     # Gemini 3.1 Flash Lite vs chars/4: p50 1.06 / p95 1.59 over 339 paired jobs (2026-09-23).
@@ -1539,6 +1547,8 @@ routes:
     input_context_limit: 1000000
     output_context_limit: 131072
     account_id: primary
+    # 2026-12-22: the main GLM route, with over 1,000 title jobs queued behind it.
+    max_jobs_per_bundle: 2
     concurrency: 4
     rpm: 10
     rpd: 800

@@ -2165,6 +2165,25 @@ export class LLMSchedulerDO extends DurableObjectBase {
     return live > 0;
   }
 
+  /**
+   * In a `per_model` lane a job is meant for one model. When it names more, the first is that model
+   * and the rest answer only while none of its routes can: every eligible one is cooling (route
+   * health) or gone for this job (e.g. after its timeouts). The others are left to the ladder's
+   * probe, so the first model takes its work back once it recovers.
+   */
+  _preferredModelRoutes(job, eligibleRoutes, catalog, isUnavailable) {
+    if (this._ingressPurposeReservations()?.[job.purpose]?.dispatch_shape !== "per_model") {
+      return eligibleRoutes;
+    }
+    const allowed = jobPolicy(job).allowed_models;
+    if (!Array.isArray(allowed) || allowed.length < 2) return eligibleRoutes;
+    const own = new Set(catalog.model_routes_map?.[canonicalModelName(allowed[0], catalog)] || []);
+    const preferred = eligibleRoutes.filter(
+      (route) => own.has(route.route_id) && !isUnavailable(route)
+    );
+    return preferred.length > 0 ? preferred : eligibleRoutes;
+  }
+
   /** Live size-gate inputs for routesEligibleFor (routeFitsContext): the calibrated ratios and the
    * route merged with its ledger, so the claim's eligibility filter applies the same learned
    * admission as the pacing check (review/55) instead of the catalog's prior ratio. */
@@ -2182,6 +2201,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         admitRatio: cal.admitRatio,
         countedTokens: cal.countedTokens ?? null,
         tokenCountAdmission: Boolean(cal.tokenCountAdmission),
+        outputForecast: cal.outputForecast ?? null,
         route: mergeRoute(route),
         now,
         reasoningLevel: this._laneReasoningLevel(job.purpose, route),
@@ -2220,7 +2240,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       tolerant: true,
       reasoningLevel: sizing.reasoningLevel,
       counted: counted != null,
-      outputReserve: job.max_output_token_estimate || 0,
+      outputReserve: outputReserveFor(job, sizing.outputForecast),
     });
     return refusal || "over_prompt_cap_context_or_output_limit";
   }
@@ -6912,7 +6932,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const concurrency = Number(route.concurrency);
         const halfOpen = Number(routeHealth?.[routeId]?.rung) > 0;
         const cap = halfOpen ? 1 : Number.isFinite(concurrency) && concurrency > 0
-          ? concurrency : limits.maxActiveBundles * limits.maxJobsPerRoutePerBundle;
+          ? concurrency
+          : limits.maxActiveBundles *
+            (route.max_jobs_per_bundle || limits.maxJobsPerRoutePerBundle);
         const key = route.provider || `route:${routeId}`;
         byProvider.set(key, (byProvider.get(key) || 0) + cap);
       }
@@ -8033,11 +8055,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
           // Stable sort preserves the caller's allowed_models order when live capacity ties.
           const sizeBand = (route) =>
             this._routeSizeBand(getMergedRoute(route), job.prompt_family, calibrationCache, now);
-          const eligibleRoutes = routesEligibleFor(
+          const eligibleRoutes = this._preferredModelRoutes(job, routesEligibleFor(
             job,
             dispatchLimits,
             this._dispatchLimits(),
             sizingFor
+          ), dispatchLimits, (route) =>
+            Boolean(healthGate(route, chosen.filter((c) => c.route.route_id === route.route_id).length))
           ).sort((left, right) => {
             const leftPlan = modelPlansByModel.get(left.model);
             const rightPlan = modelPlansByModel.get(right.model);
@@ -8097,7 +8121,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             const countInBundle = chosen.filter(
               (entry) => entry.route.route_id === route.route_id
             ).length;
-            if (countInBundle >= maxJobsPerRoutePerBundle) {
+            if (countInBundle >= (route.max_jobs_per_bundle || maxJobsPerRoutePerBundle)) {
               diagnostics.rejections.route_bundle_limit += 1;
               deferredForBusyness = true;
               continue;
@@ -9086,7 +9110,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
         // that never reached a provider (deferred_late, unreadable payload, unknown route) gives
         // it back, in the job UPDATE below, so backup-model and retry thresholds count calls.
         const uncountedAttempt = result.actual_start_at == null ? 1 : 0;
-        const job = uncountedAttempt
+        // A 429 retry whose authorization was granted but never started (TPM budget or shared
+        // deadline) still reached the provider on the earlier attempt, so keep uncountedAttempt
+        // at 0 for provider-contact checks while refunding the unused retry's attempt increment.
+        const attemptRefund = (uncountedAttempt || result.unused_retry_authorization === true)
+          ? 1 : 0;
+        const job = attemptRefund
           ? { ...jobRows[0], attempts: Math.max(0, (Number(jobRows[0].attempts) || 0) - 1) }
           : jobRows[0];
 
@@ -9407,7 +9436,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                               attempts = MAX(0, attempts - ?), updated_at=?
              WHERE id=?`,
             JSON.stringify(queueModels),
-            uncountedAttempt,
+            attemptRefund,
             now,
             result.job_id
           );
@@ -9439,7 +9468,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             nextSizeExcludedRoutes,
             nextQuotaExcludedRoutes,
             nextResponseTimeoutRoutes,
-            uncountedAttempt,
+            attemptRefund,
             now,
             result.job_id
           );
@@ -9461,7 +9490,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                              response_timeout_routes=?
              WHERE id=?`,
             newState,
-            uncountedAttempt,
+            attemptRefund,
             now,
             isContentPolicyViolation && newState === "failed"
               ? "content_policy_violation"
