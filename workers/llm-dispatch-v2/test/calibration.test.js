@@ -16,6 +16,7 @@ import {
   outputReserveFor,
   packingInputLimit,
   parseCalibrationSummary,
+  MAX_TOKENIZER_OFFSET,
   parseProviderInputFacts,
   parseTokenizerOffsetSummary,
   recordCalibrationSample,
@@ -276,4 +277,43 @@ test("hardInputCeilingLimit and inputSizeRefusal honor per-reasoning input ceili
   assert.equal(inputSizeRefusal(route, 200000, { reasoningLevel: "on" }), null);
   assert.equal(inputSizeRefusal(route, 200001, { reasoningLevel: "on" }), "over_input_ceiling");
   assert.equal(inputSizeRefusal(route, 300000, { reasoningLevel: "off" }), null);
+});
+
+test("request IDs and rate-quota limits are never read as request sizes", () => {
+  const none = { requested_input_tokens: null, limit_input_tokens: null };
+  for (const message of [
+    "free_rate_limited: err_free_prompt_cap (request id: 2026122206090573049284712345)",
+    "Quota exceeded for metric: generativelanguage.googleapis.com/" +
+      "generate_content_free_tier_input_token_count, limit: 250000, model: gemini-x",
+    "Resource exhausted: InputTokensPerMinute exceeded, limit: 10000",
+  ]) {
+    assert.deepEqual(parseProviderInputFacts(message), none, message);
+  }
+  assert.deepEqual(
+    parseProviderInputFacts("Quota exceeded for input tokens per minute. limit: 45000, " +
+      "requested: 46000"),
+    { requested_input_tokens: 46000, limit_input_tokens: null }
+  );
+});
+
+test("real request-size phrasings still parse", () => {
+  for (const message of [
+    "Limit 8000, Requested 9500, please reduce your message size and try again.",
+    "prompt is too long: 9500 tokens > 8000 maximum",
+    "you requested about 9500 tokens",
+    "input length: 9500",
+    "9500 input tokens requested",
+  ]) {
+    assert.equal(parseProviderInputFacts(message).requested_input_tokens, 9500, message);
+  }
+});
+
+test("an implausible tokenizer offset is neither recorded nor read back", () => {
+  const now = Date.now();
+  // Values seen in production on 2026-12-22.
+  for (const bad of [143_966, 2.026122206090573e24, MAX_TOKENIZER_OFFSET + 1]) {
+    const stored = JSON.stringify({ samples: [[120, now], [bad, now]] });
+    assert.equal(tokenizerOffsetFor(stored, now), 120);
+    assert.equal(tokenizerOffsetFor(recordTokenizerOffsetSample(null, bad, now), now), 0);
+  }
 });

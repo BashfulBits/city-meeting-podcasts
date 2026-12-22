@@ -5535,6 +5535,25 @@ test("COUNTED_ADMISSION on: limit-only refusal learns a verified offset lower bo
   assert.deepEqual(JSON.parse(row.recent_observed_summary).samples[0][0], 201);
 });
 
+test("COUNTED_ADMISSION on: a stored implausible offset does not strand counted jobs", async () => {
+  const { coordinator } = makeCoordinator({ COUNTED_ADMISSION: "1" });
+  const now = Date.now();
+  const model = "gemini/gemini-flash-lite";
+  coordinator._insertEstimate(`tokenizer-offset:${model}`, 0, 1,
+    JSON.stringify({ samples: [[2.026122206090573e24, now]] }), now);
+  await coordinator.enqueueBatch([makeJob("offset-poisoned", {
+    input_token_estimate: 5000,
+    policy_json: JSON.stringify({
+      allowed_models: [model],
+      allow_paid: false,
+      input_tokens_by_model: { [model]: 9000 },
+      input_token_count_source: "tokenizer-v1",
+    }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  assert.deepEqual(plan.jobs.map((job) => job.reserved_input_estimate), [9000]);
+});
+
 test("COUNTED_ADMISSION off: counted job still uses the raw prompt cap (review/69 gate-off parity)", async () => {
   const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "0" });
   const now = Date.now();

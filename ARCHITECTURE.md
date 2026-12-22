@@ -1172,7 +1172,10 @@ uncounted comparisons, and counted jobs use their provider-tokenizer count direc
 learns a bounded high-water tokenizer offset per canonical model from verified provider prompt
 tokens above the tokenizer count (7-day TTL), adds it once to every size gate, packing, reservation
 and refusal, and keeps the raw producer count unchanged. `GET /v2/calibration` returns that
-`tokenizer_offset`; producers add the cached offset only for local packet sizing and splitting.
+`tokenizer_offset`; producers add the cached offset only for local packet sizing and splitting. An
+offset above 20,000 tokens is treated as a misread error message and dropped, both when recorded
+and when read. Request sizes are parsed only next to known wording (never from a request ID), and
+a rate-quota limit is never read as a request-size bound.
 The v2 Worker also learns, per route × model × prompt family, the p95 input ratio and p95 output
 size of the last 32 completions (after 16 samples) and uses the calibrated output forecast for the
 reservation's output part; completion settles the route ledger to provider-reported usage. The
