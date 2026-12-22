@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Pruning duplicate records no longer loses their work.** Transcripts, tags, judgments, chapters
+  and other blocks only the duplicate holds move to the kept record, a record that cannot be moved
+  safely stays, and every removed record is archived so cleanup keeps its files.
+
 - **Slide-art repair path.** When the audio lane defers `art-unavailable` because a ready slides
   block's stored JPEG is missing, it records an `art_unavailable` marker keyed to the current
   slides block. The slides lane sees that request, prioritizes the episode, runs detection again
