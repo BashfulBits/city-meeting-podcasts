@@ -1,6 +1,6 @@
 # Technical Design Roadmap (canonical, living)
 
-**Status: LIVING · last updated 2026-12-21 (FLAME 64 kbps chaptered-MP3 rollover shipped, review/62 §15; moments split GH#3272 amendments, review/68; judged
+**Status: LIVING · last updated 2026-12-22 (streamed long replies design, review/75; FLAME 64 kbps chaptered-MP3 rollover shipped, review/62 §15; moments split GH#3272 amendments, review/68; judged
 summary and decision candidate tasks in shadow, review/71; earlier: status reconciliation R5/R6/R7
 merged, review/57 cutover run, review/39 shipped, R3 OCR hardening closed; earlier: publication-selection machinery under review;
 Initiative 20 shipped in PRs #1617–#1622 — LLM

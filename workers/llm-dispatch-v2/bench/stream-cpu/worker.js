@@ -3,6 +3,7 @@
 import * as variants from "./variants.js";
 
 const WORDS = "council budget zoning permit water street library park transit bond".split(" ");
+const FREE_MODELS = new Set(["deepseek-v4.1-flash-free", "glm-5.3-flash-free"]);
 const DRAIN = async (response) => ({ bytes: (await response.arrayBuffer()).byteLength });
 
 /** An echo task, so the reply's size follows `lines` (about 33 output tokens per line). */
@@ -23,6 +24,8 @@ export default {
     const run = name === "drain" ? DRAIN
       : ["nonStream", "incremental", "bulk", "rawTail"].includes(name) ? variants[name] : null;
     if (!run) return new Response("unknown variant\n", { status: 400 });
+    const model = url.searchParams.get("model") || "deepseek-v4.1-flash-free";
+    if (!FREE_MODELS.has(model)) return new Response("model not allowed\n", { status: 400 });
     const lines = Math.min(Number(url.searchParams.get("lines")) || 200, 3000);
     const stream = name !== "nonStream";
     const upstream = await fetch(env.GATEWAY_URL, {
@@ -34,7 +37,7 @@ export default {
         "cf-aig-max-attempts": "1",
       },
       body: JSON.stringify({
-        model: url.searchParams.get("model") || "deepseek-v4.1-flash-free",
+        model,
         messages: [{ role: "user", content: prompt(lines) }],
         max_tokens: 100_000,
         stream,

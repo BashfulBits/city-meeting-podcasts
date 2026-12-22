@@ -27,7 +27,9 @@ executor runs today would have to move to the consumer.
 ```bash
 cd workers/llm-dispatch-v2/bench/stream-cpu
 npx wrangler deploy --var GATEWAY_URL:https://gateway.ai.cloudflare.com/v1/<account>/citypods-dispatch/custom-beatapi/chat/completions
-for s in RUN_TOKEN BEATAPI_API_KEY AI_GATEWAY_AUTH_TOKEN; do npx wrangler secret put $s; done
+RUN_TOKEN="$(openssl rand -hex 24)"
+printf %s "$RUN_TOKEN" | npx wrangler secret put RUN_TOKEN
+for s in BEATAPI_API_KEY AI_GATEWAY_AUTH_TOKEN; do npx wrangler secret put $s; done
 npx wrangler tail --format json   # second terminal: cpuTime and outcome per invocation
 curl -X POST -H "Authorization: Bearer $RUN_TOKEN" "<worker-url>/?variant=rawTail&lines=500"
 npx wrangler delete               # when done

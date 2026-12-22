@@ -3,7 +3,7 @@
 **Status: L2 — approach chosen by the maintainer 2026-12-22; not yet built.** The goal is larger
 output budgets on routes whose provider cuts off a slow non-streaming reply. Target: replies of at
 least 64k output tokens (BeatAPI first). Related: [`review/58`](58-llm-pipeline-throughput-balance.md)
-§12.5 (780 s ceiling and lease arithmetic), [`review/44`](44-llm-dispatch-row-efficient-rearchitecture.md)
+§12.5 (780 s ceiling and lease arithmetic), [`review/44`](44-bounded-bundled-llm-dispatch.md)
 (dispatcher).
 
 ## 1. Problem and evidence (2026-12-22)
@@ -53,8 +53,9 @@ review/58 §12.5 arithmetic stay as they are. 64k tokens fits in 780 s at 82 tok
 4. **Direct calls and probes** (`citypods/compute/llm.py`, `llm_rate_probe.py`,
    `llm_route_probe.py`, `llm_compat_probe.py`, `provider_catalog/probe.py`) stream for the same
    routes with one shared Python assembler, so a measured limit is one the Worker can use.
-5. **Limits.** After 1 to 4 are verified: `stream_response: true` on both BeatAPI providers,
-   `output_context_limit: 65536` and `response_timeout_seconds: 780` on their DeepSeek and GLM routes.
+5. **Limits.** After 1 to 4 are verified: `stream_response: true` on the verified BeatAPI DeepSeek
+   and GLM routes (not provider-wide, so unqualified HY4 routes stay non-streaming per §3),
+   `output_context_limit: 65536` and `response_timeout_seconds: 780` on those routes.
 
 Known trade-off: `arrayBuffer()` has no idle timeout (`STREAM_IDLE_MS` needs a per-chunk loop, which
 costs CPU). A stalled stream ends at the 780 s deadline.

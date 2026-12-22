@@ -19,8 +19,15 @@ for (const tokens of [16_000, 50_000, 100_000]) {
   ]) {
     const control = await measure(async () => responseOf(chunks).arrayBuffer());
     const measured = await measure(async () => { results[name] = await fn(responseOf(chunks)); });
-    const cost = name === "incremental" ? measured : Math.max(0, measured - (name === "nonStream" ? 0 : control));
-    rows.push({ tokens, variant: name, kilobytes: Math.round(chunks.reduce((n, c) => n + c.length, 0) / 1024), cpuMs: Number(cost.toFixed(1)), drainMs: Number(control.toFixed(1)) });
+    const drainAdjustedMs = Math.max(0, measured - control);
+    rows.push({
+      tokens,
+      variant: name,
+      kilobytes: Math.round(chunks.reduce((n, c) => n + c.length, 0) / 1024),
+      cpuMs: Number(measured.toFixed(1)),
+      drainMs: Number(control.toFixed(1)),
+      drainAdjustedMs: Number(drainAdjustedMs.toFixed(1)),
+    });
   }
   assert.equal(results.bulk.content, results.incremental.content);
   for (const result of Object.values(results)) {
