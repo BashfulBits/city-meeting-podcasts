@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Gemini quota errors are no longer read as "request too large" from an outdated estimate.** The
+  classification now uses the claim's provider-unit size estimate, when available.
+- **A wrongly learned size limit can be cleared.** `POST /v2/routes:unblock` accepts
+  `clear_input_limit` instead of leaving the limit in place for 7 days.
+- **Jobs no route will take are now reported.** Each claim lists how many queued jobs it read that
+  had no eligible route, by model.
+
 - **Tokenizer offsets can no longer be poisoned.** LLM dispatch no longer strands queued jobs after
   misreading a provider error as a token count. A request ID or a per-minute quota limit could
   become a model's learned tokenizer offset, after which no route would accept that model's counted
