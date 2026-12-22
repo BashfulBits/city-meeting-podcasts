@@ -2986,7 +2986,7 @@
       "output_context_limit": 13901,
       "hard_input_ceiling": 1034675,
       "hard_input_ceiling_tolerance": null,
-      "response_timeout_seconds": 420,
+      "response_timeout_seconds": 720,
       "input_token_ratio": 1.59,
       "account_id": "primary",
       "rpm": 1,

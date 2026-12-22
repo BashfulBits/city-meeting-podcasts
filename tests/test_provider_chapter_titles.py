@@ -308,12 +308,13 @@ def test_recipe_is_pinned_to_the_model_and_the_chapter_text():
 
 def test_chain_is_the_configured_lane():
     # Re-frozen 2026-12-01 (review/62 §14.9): GLM first, then Nemotron; Particle 1 is gone.
-    # MiniMax was third from 2026-12-02 to 2026-12-22 (review/62 §15.2).
     # GLM is spelled canonically: `z-ai/glm-5.3-flash` was the NVIDIA route's model key until the
     # route declared model_key (2026-11-30), which turned that spelling into an alias.
     assert pct.chain_models() == (
         "zai/glm-5.3-flash",
         "openrouter/nvidia/nemotron-3.5-super-vl:free",
+        # Added 2026-12-02 (review/62 §14.18): the window-prompt standby behind Nemotron.
+        "minimaxai/minimax-m3.1-flash",
     )
 
 

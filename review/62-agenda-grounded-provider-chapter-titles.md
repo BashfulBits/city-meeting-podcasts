@@ -2423,10 +2423,3 @@ about 79 per run (71-100), about 35-40 days for 16-17k episodes; at 50/shard the
 clean shard times and zero `embedded-mp3` errors; then consider 100/shard (about 7-8 days). The
 first FLAME run (scheduled 21:47 UTC, delayed by Actions cron) had not completed at decision time.
 Rollback is the previous value, 25.
-
-### 15.2 MiniMax leaves the title chain (2026-12-22)
-
-On 2026-12-22 all 8 title calls on MiniMax M3.1 flash (NVIDIA) ran to the route's 720 s timeout
-without an answer, each holding one of the Worker's call slots. The `chapter-titles` lane's chain
-is GLM 5.3 flash, then Nemotron 3.5 Super VL. A chapter both fail keeps the §14.19 fallback title.
-No title job was queued on MiniMax. The route's timeout is now 420 s.

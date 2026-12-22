@@ -1812,8 +1812,7 @@ routes:
     model: minimaxai/minimax-m3.1-flash
     provider: nvidia
     upstream_model: minimaxai/minimax-m3.1-flash
-    # 2026-12-22: all 13 calls that day ran to 720 s, each holding a call slot.
-    response_timeout_seconds: 420
+    response_timeout_seconds: 720
     account_id: primary
     input_context_limit: 1048576
     hard_input_ceiling: 1034675

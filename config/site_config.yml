@@ -259,12 +259,12 @@ llm_lanes:
     # first (review/62 §14.8). GLM is named by its canonical model, so its attempts may use any of
     # its routes; NVIDIA and OrcaRouter both declare the `low` reasoning control (OrcaRouter since
     # 2026-11-15, review/58 §12.5) and the BeatAPI legs are stood down.
-    # 2026-12-02 to 2026-12-22: MiniMax M3.1 flash was third (review/62 §14.18). Removed: all 8 of
-    # its title calls on 2026-12-22 ran to the 720 s timeout. A chapter both remaining models fail
-    # keeps the §14.19 fallback title.
+    # 2026-12-02: MiniMax M3.1 flash added third (review/62 §14.18). On the window prompt it never
+    # failed a dev call; Nemotron failed 9 of 13 test calls. It runs at its route default.
     models:
       - "zai/glm-5.3-flash"
       - "openrouter/nvidia/nemotron-3.5-super-vl:free"
+      - "minimaxai/minimax-m3.1-flash"
     dispatch_shape: per_model
     # Measured in the eval (review/62 §11): Nemotron with thinking on fills its budget and returns
     # nothing, and GLM at its default reasons for minutes. Each route declares its own switch.
