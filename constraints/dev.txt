@@ -186,7 +186,7 @@ pygments==2.20.0
     # via
     #   pytest
     #   rich
-pypdf==6.21.4
+pypdf==7.2.0
     # via -r constraints/dev.in
 pyproject-hooks==1.2.0
     # via

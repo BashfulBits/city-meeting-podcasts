@@ -184,7 +184,7 @@ pydantic-core==2.50.4
     # via pydantic
 pygments==2.21.0
     # via rich
-pypdf==7.1.0
+pypdf==7.2.0
     # via -r constraints/decision-gpu.in
 pyyaml==6.0.3
     # via

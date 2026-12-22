@@ -172,7 +172,7 @@ pydantic-settings==2.15.0
     # via litellm
 pygments==2.20.0
     # via rich
-pypdf==6.21.4
+pypdf==7.2.0
     # via -r constraints/prod.in
 python-dateutil==2.9.0.post0
     # via botocore
