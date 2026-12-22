@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Feed health.** A batch of stale feeds is now one issue with a line per feed, not a parent plus
+  one sub-issue each. `/stale dormant|pause|retire|activate <feeds|all>` on that issue opens one
+  PR for all the named feeds. Open per-feed issues are folded in and closed by the next audit.
+
 - **Streamed long replies, Phase 1 (`review/75`).** When a chat route sets `stream_response: true`,
   the `llm-dispatch-v2` Worker buffers the raw SSE stream, parses only its trailing 8 KB
   (`parseChatStreamTail`/`readChatStreamTail`) for `finish_reason`, `usage`, `[DONE]`, and `error`
