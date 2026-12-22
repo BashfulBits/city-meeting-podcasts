@@ -1213,6 +1213,10 @@ def stage_is_dirty(
         # with no speaker artifact.  Revisit those records after the pilot scope/readiness fix.
         if marker.get("state") == "complete" and not marker.get("output"):
             return True
+    if stage.name == "slides" and slides_repair_pending(ep):
+        # The audio lane deferred art for this ready block because a stored slide JPEG is missing.
+        # Re-run detection to re-upload the content-addressed object, then let audio retag the MP3.
+        return True
     if stage.name == "slides" and isinstance(marker, dict):
         # A prior slides run could have marked an episode complete with failed output before the
         # Granicus Worker fallback was wired up. Revisit those records if attempts remain or
@@ -3134,6 +3138,21 @@ def slides_eligible(ep: Episode) -> bool:
     if availability is not None and availability.is_withheld():
         return False
     return bool(ep.video_url or ep.sources)
+
+
+def slides_repair_pending(ep: Episode) -> bool:
+    """Whether the audio lane deferred this ready slides block for missing stored JPEGs."""
+    from citypods.slides import slides_repair_token
+
+    slides = ep.slides if isinstance(ep.slides, dict) else {}
+    if slides.get("status") != "ready":
+        return False
+    embedded = ep.embedded_audio if isinstance(ep.embedded_audio, dict) else {}
+    marker = embedded.get("art_unavailable")
+    if not isinstance(marker, dict):
+        return False
+    token = marker.get("slides_token")
+    return isinstance(token, str) and bool(token) and token == slides_repair_token(ep)
 
 
 # Guards the lazy creation of ``ctx.slides_budget`` so concurrent workers share one run budget.

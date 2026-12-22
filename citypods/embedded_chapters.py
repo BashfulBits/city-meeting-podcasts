@@ -663,6 +663,7 @@ def materialize_embedded_audio(
             continue
         embedded = dict(getattr(ep, "embedded_audio", None) or {})
         slides = list(art_for(ep)) if art_for is not None else []
+        planned_slides = slides
         stored_encoder, stored_kbps = _stored_mp3_format(embedded)
         same_audio = (
             embedded.get("source_key") == ep.audio_key
@@ -676,6 +677,9 @@ def materialize_embedded_audio(
             expected_art = {entry.img_sha for entry in plan if entry.img_sha}
             target = mp3_key(ep.audio_key, chapter_set_hash(plan, encoder, kbps))
             if embedded.get("key") == target and (present is None or present(target)):
+                if "art_unavailable" in embedded:
+                    embedded.pop("art_unavailable", None)
+                    ep.embedded_audio = embedded
                 stats.current += 1
                 continue
         else:
@@ -727,8 +731,27 @@ def materialize_embedded_audio(
                     if release is not None:
                         release()
                     if expected_art <= set(images):
+                        if "art_unavailable" in embedded:
+                            embedded.pop("art_unavailable", None)
+                            ep.embedded_audio = embedded
                         stats.current += 1
                     else:
+                        from citypods.slides import slides_repair_token
+
+                        missing = sorted(
+                            {
+                                str(getattr(slide.ref, "source_key", "") or "")
+                                for slide in planned_slides
+                                if _art_id(slide) not in images
+                            }
+                            - {""}
+                        )
+                        embedded["art_unavailable"] = {
+                            "at": now.isoformat(),
+                            "slides_token": slides_repair_token(ep),
+                            "keys": missing,
+                        }
+                        ep.embedded_audio = embedded
                         stats.defer("art-unavailable")
                     continue
                 url = storage.put_file(key, out, MP3_CONTENT_TYPE)
