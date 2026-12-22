@@ -21,7 +21,7 @@ unsplit payload (they were refused): their ``unsplit`` is null and the scorer
 compares split output against fresh unsplit + judge arms instead.
 
 Run under the env wrapper that carries B2 read credentials:
-    /usr/local/bin/citypods-env python3 scripts/build_moments_golden.py
+    /usr/local/bin/citypods-env python3 evals/moments-split/build_moments_golden.py
 """
 
 from __future__ import annotations
@@ -33,10 +33,12 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
 
-OUT_DIR = Path("evals/moments-split/golden")
-SETS_PATH = Path("evals/moments-split/sets.json")
+OUT_DIR = HERE / "golden"
+SETS_PATH = HERE / "sets.json"
 LARGE_N = 20
 SMALL_N = 12
 
@@ -178,7 +180,7 @@ def main() -> int:
     sets = {
         "version": "v1",
         "note": (
-            "Built by scripts/build_moments_golden.py from production B2 state "
+            "Built by evals/moments-split/build_moments_golden.py from production B2 state "
             "(read-only): 20 largest refused r6-moments episodes from tracker "
             "#3223 plus stored-moments small mix. Split by whole episode "
             "50/25/25. Refused episodes carry unsplit=null (no stored payload "

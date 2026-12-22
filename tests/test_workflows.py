@@ -1424,6 +1424,8 @@ def test_moments_workflow_is_bounded_and_uses_v2_dispatch():
     }
     assert job["timeout-minutes"] == 180
     assert "python -m citypods.cli enrich --lane moments" in step["run"]
+    assert step["env"]["CITYPODS_MOMENTS_SPLIT"] == "1"
+    assert "CITYPODS_MOMENTS_FIT_SMALLEST" not in step["env"]
     assert "video" in next(item for item in job["steps"] if item.get("name") == "Install")["run"]
     for name in ("LLM_DISPATCH_V2_URL", "LLM_DISPATCH_V2_AUTH_TOKEN", "B2_ENDPOINT"):
         assert step["env"][name] == f"${{{{ secrets.{name} }}}}"
