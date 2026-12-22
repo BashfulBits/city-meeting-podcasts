@@ -1036,11 +1036,18 @@ def _replace_with_verified_copy(url: str, dest: Path, **options) -> None:
             on_verified_short=lambda: verified_short.append(True),
             **options,
         )
-        # A copy that is long enough also wins: it shows the direct read was cut off.
-        if ok:
+        if not ok:
+            return
+        if verified_short:
             candidate.replace(dest)
-            if verified_short:
-                on_verified_short()
+            on_verified_short()
+            return
+        # Without size proof the copy wins only by being longer: the direct read was cut off.
+        ffmpeg_binary = options["ffmpeg_binary"]
+        longer = _probe_duration_secs(candidate, ffmpeg_binary)
+        direct = _probe_duration_secs(dest, ffmpeg_binary)
+        if longer is not None and direct is not None and longer > direct:
+            candidate.replace(dest)
     finally:
         candidate.unlink(missing_ok=True)
 

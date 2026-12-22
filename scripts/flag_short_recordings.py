@@ -7,6 +7,9 @@ arrived compared the audio-only copy with itself, so they stayed ``available`` w
 finished timeline is never re-planned on its own, so this stamps the ``timeline-replan`` repair
 flag on them.
 
+If the size proof fails for a copy holding 50-90% of the declared length, the planner passes it and
+the flag expires. Run the dry run again after the Audio runs to see what is still unmarked.
+
 The flag expires by itself once a successful fetch gives a verdict (see
 ``citypods.integrity``). A confirmation needs two Audio runs. Nothing is re-encoded here.
 

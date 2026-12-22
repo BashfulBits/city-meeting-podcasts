@@ -3182,6 +3182,27 @@ def test_granicus_partly_short_copy_is_verified_or_kept(monkeypatch, tmp_path, s
     assert list(tmp_path.iterdir()) == [dest]
 
 
+def test_an_unverified_shorter_worker_copy_does_not_replace_the_direct_one(monkeypatch, tmp_path):
+    import citypods.media as media
+
+    def _fallback(_url, candidate, **_kwargs):
+        candidate.write_bytes(b"worker")
+        return True
+
+    monkeypatch.setattr(media, "_download_granicus_audio_fallback", _fallback)
+    monkeypatch.setattr(
+        media, "_probe_duration_secs", lambda path, _bin: 60.0 if "verify" in path.name else 80.0
+    )
+    dest = tmp_path / "source.mka"
+    dest.write_bytes(b"direct")
+
+    media._replace_with_verified_copy(
+        "u", dest, ffmpeg_binary="ffmpeg", on_verified_short=lambda: pytest.fail("unverified")
+    )
+    assert dest.read_bytes() == b"direct"
+    assert list(tmp_path.iterdir()) == [dest]
+
+
 def test_granicus_truncated_probe_streams_through_worker_without_prefix_download(
     monkeypatch, tmp_path
 ):
