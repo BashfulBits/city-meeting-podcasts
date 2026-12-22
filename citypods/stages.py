@@ -1894,17 +1894,28 @@ class MomentsStage(LLMProducerStage):
             return False
         if isinstance(existing, JobHandle):
             waiting = False
-            if needs_moments_replan(existing):
-                try:
-                    if discard_legacy_moments_request(ctx.storage, existing):
-                        stats.quality("legacy-request-replanned")
-                    else:
+            ref = existing.ref if isinstance(existing.ref, str) else ""
+            if existing.deferred_request is not None:
+                # Unsubmitted capsules have no Worker job to cancel; remove the exact pending
+                # record so the split parts can queue instead of retrying the old unsplit work.
+                if needs_moments_replan(existing):
+                    try:
+                        if discard_legacy_moments_request(ctx.storage, existing):
+                            stats.quality("legacy-request-replanned")
+                        else:
+                            waiting = True
+                    except Exception as exc:  # noqa: BLE001 - keep pending record untouched
+                        stats.errors.append(f"{uid}: unsplit moment replan failed ({exc})")
                         waiting = True
-                except Exception as exc:  # noqa: BLE001 - keep pending record untouched
-                    stats.errors.append(f"{uid}: unsplit moment replan failed ({exc})")
-                    waiting = True
+                else:
+                    try:
+                        waiting = not (
+                            ref and discard_deferred(ctx.storage, moments_recipe, expected_ref=ref)
+                        )
+                    except Exception as exc:  # noqa: BLE001 - keep pending record untouched
+                        stats.errors.append(f"{uid}: unsplit moment discard failed ({exc})")
+                        waiting = True
             else:
-                ref = existing.ref if isinstance(existing.ref, str) else ""
                 cancel = getattr(work.backend(ctx.moment_backend), "cancel_batch", None)
                 cancelled: set[str] = set()
                 if ref and callable(cancel):

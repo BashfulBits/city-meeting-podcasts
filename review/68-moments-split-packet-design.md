@@ -568,16 +568,20 @@ decision labeling sheet that measure these candidates are in
   `evals/moments-split/README.md` records these facts and states where scores are absent:
   mechanical scores and judge checks (8.2 d/f) are not in this repo copy and the pass bar is not
   recorded as met (`review/11`). Enablement is limited to oversize packets and monitored, not a
-  claim that the full pass bar passed.
+  claim that the full pass bar passed. **Maintainer decision (2026-12-21):** the maintainer
+  explicitly directed enabling the split for oversize packets now with monitoring and rollback
+  per §8.6, as a recorded exception to the §1/§8 validation and held-out-test gate.
 - **Pending unsplit job cancellation.** After the fit test and window plan confirm the packet is
   oversize and has at least two split windows, `_moments_split_path` looks up the unsplit
   recipe's deferred record. A queued v2 `JobHandle` is cancelled with `cancel_batch([ref])` (new
   pass-through on `BatchingDispatchBackend`) and removed with `discard_deferred(...,
-  expected_ref=ref)`. An unsubmitted legacy capsule is removed with
-  `discard_legacy_moments_request` and replanned. If cancellation or discard is not confirmed,
+  expected_ref=ref)`. Unsubmitted capsules have no Worker job: legacy capsules use
+  `discard_legacy_moments_request`, and current ingress-deferred capsules are removed with
+  `discard_deferred` without calling `cancel_batch`. If cancellation or discard is not confirmed,
   the episode stays deferred as `llm-pending` and no split parts queue. A fitting packet keeps
   its pending unsplit job and waits on it. Tests cover the fitting-packet no-cancel regression,
-  cancel-and-split, and `in_flight` wait paths in `tests/test_moments_split.py`.
+  ingress-deferred capsule discard, cancel-and-split, and `in_flight` wait paths in
+  `tests/test_moments_split.py`.
 - **Enablement and rollback.** `.github/workflows/moments.yml` sets
   `CITYPODS_MOMENTS_SPLIT: "1"` on the moments step; `CITYPODS_MOMENTS_FIT_SMALLEST` stays off.
   The split path runs only for packets that fail the fit test on every usable primary route
@@ -601,7 +605,7 @@ decision labeling sheet that measure these candidates are in
   `missing-chapter-control` returns `summary-chapter-coverage`, `near-cut-loss-control` fails with
   1 near-cut quote loss and 1 decision loss, `invented-quote-control` fails with
   `validity_ok=false`. Also ran `pytest -q tests/test_moments_split.py
-  tests/test_workflows.py::test_moments_workflow_is_bounded_and_uses_v2_dispatch` (41 passed) and
+  tests/test_workflows.py::test_moments_workflow_is_bounded_and_uses_v2_dispatch` (42 passed) and
   `ruff check .` + `ruff format --check .` (both pass). Limit: the fake per-chapter model checks
   the planner, merge, dedupe, gates, and workflow wiring, not live model quality; judge checks d/f
   and live validation/test arms were not run.
