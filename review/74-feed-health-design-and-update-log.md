@@ -88,7 +88,8 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
 ### 3.1 Feed, archive, and provider checks
 
 - **`unreachable` (error).** The provider fetch raised `ProviderError` (message redacted). The
-  city's other checks are skipped this run. For stale-lifecycle incidents this is inconclusive,
+  city's other checks are skipped this run, and the reconciler keeps that feed's existing rows
+  and confirm-gate timers (#3394). For stale-lifecycle incidents this is inconclusive,
   not recovery.
 - **`drift` (error).** `check_empty` found zero episodes after archive-diff triage, e.g. the source
   is empty or the parser broke. Archive-diff triage suppresses a finding when the archive already
@@ -441,10 +442,10 @@ What recurring tickets traced back to, so the next pass can start from here. New
 
 | Ticket | Root cause | Outcome |
 |---|---|---|
-| Same findings closed and re-filed (#3302-#3304 then #3322-#3324) | An unreachable provider skips every other check, and the reconciler read the silence as "resolved" during the #3315 outage | Fix in review |
-| Timeline mismatch on Bid Opening `2435bec9c3de3971` (#3323, #3324, #3391) | The source was fetched short (183s of a 224s plan); the encode guard only rejected output under 50% of plan | Fix in review; repair flags stamped 2026-12-22 |
+| Same findings closed and re-filed (#3302-#3304 then #3322-#3324) | An unreachable provider skips every other check, and the reconciler read the silence as "resolved" during the #3315 outage | Fixed in #3394 |
+| Timeline mismatch on Bid Opening `2435bec9c3de3971` (#3323, #3324, #3391) | The source was fetched short (183s of a 224s plan); the encode guard only rejected output under 50% of plan | #3395; repair flags stamped 2026-12-22 |
 | ~1.0s tail shortfall on damaged 2016-2017 Zoning and other recordings (#3323, #3324, #3391) | Not established: the render yields about 1.0s less than the decoded clock the plan was measured on, on files far shorter than the declared meeting | Watch the replan; finding threshold is an open maintainer question |
-| `agenda-quality` on Bid Opening (#3322) | DOCX/PPTX served as HTML; fixed in #3269 but stored rejections were still in backoff | Fix in review (extractor revision) |
+| `agenda-quality` on Bid Opening (#3322) | DOCX/PPTX served as HTML; fixed in #3269 but stored rejections were still in backoff | #3398 (extractor revision) |
 | `deferred-audio` (#2781) | Three populations: pre-#3037 `truncated` false positives (reset 2026-12-22); old Granicus clips returning 403 through both direct and Worker fetch, classed `rate_limited` and retried forever; old Swagit episodes `deferred` at 9 attempts | The last two are an open maintainer question |
 | Stale `fort-worth-tx-infrastructure-and-growth-committee` (#3320, #3321) | Committee cadence not yet established | Paused in #3386 |
 | `unexpected-body` (#3392) | The audit run started before the #3384 pins merged | Closes on the next audit |
@@ -484,7 +485,7 @@ Rules for entries:
 | Date (UTC) | Change | Surface | Reference | Feed-health effect / backfill |
 |---|---|---|---|---|
 | 2026-12-21 | Created reference + update log | Docs | `review/74` | None; as-built summary |
-| 2026-12-22 | Unreachable feeds keep their rows, `first_seen` and confirm-gate timers; `--issue` runs only touch audited rows | Reconcile, gate | PR pending: `fix/feed-health-unreachable-carry-forward` | An outage no longer closes issues. No stored data change |
-| 2026-12-22 | `audit.yml` gains an `issue` input and queues instead of cancelling a running audit; repair guidance names the input | Workflow, issue body | PR pending: `fix/feed-health-unreachable-carry-forward` | Repairs finish in scope. No stored data change |
-| 2026-12-22 | Encode guard holds decoded-basis timelines to within 2s of plan | Audio materialization | PR pending: `fix/audio-short-render-guard` | Short renders back off as `truncated` (counts toward `deferred-audio`) instead of filing `timeline-*`. Existing audio left as-is |
-| 2026-12-22 | `AGENDA_TEXT_EXTRACTOR_REVISION`: format rejections from an older extractor skip backoff once | Agenda extraction | PR pending: `fix/agenda-rejection-retry-on-extractor-change` | Stored HTML-format rejections reassess on the next run; accepted artifacts left as-is |
+| 2026-12-22 | Unreachable feeds keep their rows, `first_seen` and confirm-gate timers; `--issue` runs only touch audited rows | Reconcile, gate | #3394 | An outage no longer closes issues. No stored data change |
+| 2026-12-22 | `audit.yml` gains an `issue` input and queues instead of cancelling a running audit; repair guidance names the input | Workflow, issue body | #3394 | Repairs finish in scope. No stored data change |
+| 2026-12-22 | Encode guard holds decoded-basis timelines to within 2s of plan | Audio materialization | #3395 (open) | Short renders back off as `truncated` (counts toward `deferred-audio`) instead of filing `timeline-*`. Existing audio left as-is |
+| 2026-12-22 | `AGENDA_TEXT_EXTRACTOR_REVISION`: format rejections from an older extractor skip backoff once | Agenda extraction | #3398 (open) | Stored HTML-format rejections reassess on the next run; accepted artifacts left as-is |
