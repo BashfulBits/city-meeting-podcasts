@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Reject malformed PPTX slide metadata and validate slides after the text cap.** A declared
+  slide ID without a relationship ID now rejects the package, and numeric filename order is used
+  only when the presentation declares no slide IDs. Slides after the 3,000,000-character cap are
+  still validated under the package budget, so malformed referenced slides reject the package
+  instead of returning partial text (#3269).
+
 - **Keep recent stale rosters in the normal minutes loop.** Recent materialized episodes with an
   older roster parser version now stay in the normal loop, so unusable or changed-URL stored
   minutes are re-fetched or OCR'd instead of clearing the roster and votes and marking them
