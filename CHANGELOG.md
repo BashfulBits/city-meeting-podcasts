@@ -15,6 +15,24 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Streamed long replies, Phase 1 (`review/75`).** When a chat route sets `stream_response: true`,
+  the `llm-dispatch-v2` Worker buffers the raw SSE stream, parses only its trailing 8 KB
+  (`parseChatStreamTail`/`readChatStreamTail`) for `finish_reason`, `usage`, `[DONE]`, and `error`
+  frames, and stores unmodified bytes at `results/{job}/{lease}.sse` via `B2Client.putBytes`
+  (skipping the Worker's `replyProblem` check). When `PLACED_EGRESS` and `BEARER_TOKEN` are set,
+  each streamed call runs through an isolated self-binding fetch hop (`/__stream_call`,
+  `src/stream_hop.js`) with a `STREAM_HOP_ENABLED` fallback switch (in `config/dispatch_tuning.yml`,
+  overridable via secret/var) so tail parsing and the B2 `PUT` run in their own CPU budget while
+  returning a compact JSON summary for normal cron error handling and retry/backoff. Added
+  `POST /v2/jobs:reject-result` and `coordinator.rejectResult` so the Python consumer reports empty
+  or invalid structured JSON replies back for requeueing and route failure accounting while keeping
+  the job payload intact.
+- **Shared Python SSE assembler.** Added `citypods/compute/sse.py` (`assemble_chat_stream`,
+  `assemble_chat_stream_chunks`, `structured_reply_problem`, `stream_request_timeout`), wired into
+  `_poll_batch_chunk` for `.sse` results, direct chat calls, `llm_rate_probe`, `llm_route_probe`,
+  and `provider_catalog.probe`, and compiled `stream_response` into `llm_routes.json` / `LLMRoute`
+  when enabled. BeatAPI limits are not raised yet; wait for end-to-end 64k verification.
+
 - **Nemotron 3.5 Super routes get 720 s.** The NVIDIA, Kilo and OpenRouter legs were held to 420 s
   (review/58 WP2) and were timing out calls, with successful ones close to the limit. A hung call
   now holds its slot longer. Also records the design for streamed long replies (review/75).
