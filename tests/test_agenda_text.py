@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from citypods.agenda_text import (
+    AGENDA_TEXT_EXTRACTOR_REVISION,
     OCR_FULL_SECONDS_PER_PAGE,
     AgendaTitleCandidate,
     OcrUnavailableError,
@@ -23,6 +24,7 @@ from citypods.agenda_text import (
     extract_document,
     extract_html,
     extract_pdf_layout_text,
+    is_rejected_by_older_extractor,
     item_identifiers,
     parse_roster,
     parse_votes,
@@ -2322,3 +2324,13 @@ def test_agenda_text_cap_accepts_long_documents_without_truncating():
     assert assessment.status == "accepted"
     assert len(assessment.text) > 50_000
     assert assessment.truncated is False
+
+
+def test_only_older_extractor_format_rejections_skip_backoff():
+    rejected = {"status": "rejected", "reason": "placeholder-or-low-quality-html"}
+    assert is_rejected_by_older_extractor(rejected)  # stored before revisions existed
+    assert is_rejected_by_older_extractor({"status": "accepted", "last_assessment": rejected})
+    current = {**rejected, "extractor_revision": AGENDA_TEXT_EXTRACTOR_REVISION}
+    assert not is_rejected_by_older_extractor(current)
+    assert not is_rejected_by_older_extractor({**rejected, "reason": "corrupted-native-text"})
+    assert not is_rejected_by_older_extractor(None)

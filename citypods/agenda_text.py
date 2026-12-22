@@ -39,6 +39,12 @@ BACKUP_ITEM_MAX_CHARS = 20_000
 # Bumped 2 -> 3 (GH#1092): line-preserving placeholder classification, bounded native/OCR
 # similarity, and scaled OCR budgets change the persisted quality decision.
 AGENDA_TEXT_QUALITY_VERSION = "3"
+# Bump when the extractor learns to read a document it used to reject (a new format or unwrap).
+# Unlike the quality version this leaves accepted artifacts alone: it only lets stored
+# ``placeholder-or-low-quality-html`` rejections skip their remaining backoff once, so a shipped
+# parser fix heals them on the next run instead of up to 30 days later (GH#3322).
+# 2: DOCX/PPTX packages served as HTML (GH#2989).
+AGENDA_TEXT_EXTRACTOR_REVISION = "2"
 OCR_MAX_PAGES = 120
 OCR_MAX_OUTPUT_CHARS = AGENDA_TEXT_MAX_CHARS
 OCR_PROBE_TIMEOUT_SECONDS = 15
@@ -97,6 +103,7 @@ class AgendaTextAssessment:
             "method": self.method,
             "reason": self.reason,
             "pipeline_version": self.pipeline_version,
+            "extractor_revision": AGENDA_TEXT_EXTRACTOR_REVISION,
             "source_url": self.source_url,
             "native_chars": self.native_chars,
             "ocr_chars": self.ocr_chars,
@@ -389,6 +396,19 @@ def is_terminal_agenda_rejection(assessment: dict | None) -> bool:
     if str(assessment.get("reason") or "") not in AGENDA_TERMINAL_REASONS:
         return False
     return int(assessment.get("assessment_attempts", 0) or 0) >= AGENDA_TERMINAL_ATTEMPTS
+
+
+def is_rejected_by_older_extractor(quality: dict | None) -> bool:
+    """Whether the latest assessment is a format rejection an older extractor produced."""
+    if not isinstance(quality, dict):
+        return False
+    latest = quality.get("last_assessment") or quality
+    return (
+        latest.get("status") == "rejected"
+        and latest.get("reason") == "placeholder-or-low-quality-html"
+        and latest.get("extractor_revision") != AGENDA_TEXT_EXTRACTOR_REVISION
+        and not is_unpublished_agenda(latest)
+    )
 
 
 def classify_agenda_text(text: str) -> str:
