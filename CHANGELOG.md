@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Holiday notices are no longer rejected as broken agendas.** A one-line "No Bid Reading
+  Scheduled" document is accepted as a notice, and earlier rejections are reassessed once
+  (#3322).
+
 - **Cached source audio no longer gains about a second.** The source cache copied MP4 audio into
   Matroska, which dropped the instruction to skip packets before time zero. On some 2016-17
   Granicus recordings the silence planner then measured 1.012s more than the recording holds,
