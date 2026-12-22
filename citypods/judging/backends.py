@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
@@ -29,6 +28,8 @@ JUDGE_REQUEST_CONTRACT = "judge-answers-v3"
 # one verbose answer cannot discard the 20 others in its packet; the prompts still ask for 300.
 REASON_MAX = 300
 REASON_CONTRACT_MAX = 1_000
+# The output reservation sibling chat packets reserve on their route, in provider tokens.
+CHAT_JUDGE_OUTPUT_RESERVATION = 2048
 CHOICE_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 STABILITY_ORDER = "_s"
 
@@ -309,19 +310,26 @@ class JevBackend:
     _fixed_tokens = 0
     _base_fixed_tokens = 0
 
-    def use_token_counts(self, model: str) -> None:
+    def use_token_counts(self, model: str, *, token_limit: int | None = None) -> None:
         """Size packets by ``model``'s real token count instead of chars/4 times a ratio.
 
         Karpo reads every question twice, so its real count is far above that estimate. Without
-        a tokenizer for the model nothing changes."""
+        a tokenizer for the model nothing changes. ``token_limit`` is the Worker's counted
+        packing ceiling for the route (output budget already reserved where it applies).
+        """
         fixed = typed_fixed_tokens(model, include_offset=True)
         base_fixed = typed_fixed_tokens(model)
         if fixed is None or base_fixed is None:
             return
+        ceiling = self.hard_input_ceiling - self.output_reservation
+        if isinstance(token_limit, int) and not isinstance(token_limit, bool) and token_limit > 0:
+            ceiling = min(ceiling, token_limit)
+        if ceiling <= 0:
+            return
         self.counting_model = model
         self._fixed_tokens = fixed
         self._base_fixed_tokens = base_fixed
-        self.max_total_tokens = int(self.hard_input_ceiling * COUNTED_PACK_SHARE) - fixed
+        self.max_total_tokens = max(1, int(ceiling * COUNTED_PACK_SHARE) - fixed)
         self.max_question_tokens = min(type(self).max_question_tokens, self.max_total_tokens)
 
     def __init__(self, input_ratio: float | None = None) -> None:
@@ -518,7 +526,7 @@ class ChatJudgeBackend:
         *,
         max_total_tokens: int,
         max_items: int,
-        output_reservation: int = 2048,
+        output_reservation: int = CHAT_JUDGE_OUTPUT_RESERVATION,
         allow_single_item_overflow: bool = False,
         overflow_input_limit: int | None = None,
     ):
@@ -528,6 +536,29 @@ class ChatJudgeBackend:
         self.output_reservation = output_reservation
         self.allow_single_item_overflow = allow_single_item_overflow
         self.overflow_input_limit = overflow_input_limit
+        # The model whose own tokenizer sizes packets, once ``use_token_counts`` finds one.
+        self.counting_model: str | None = None
+
+    def use_token_counts(self, model: str) -> None:
+        """Size packets by ``model``'s real token count instead of chars/4.
+
+        Without a tokenizer for the model nothing changes; the chars/4 estimate stays the
+        fallback. The count includes the resolved structured-output contract.
+        """
+        ensure_contract()
+        from citypods.compute.llm import contract_payload
+        from citypods.compute.token_count import count_input_tokens
+
+        if (
+            count_input_tokens(
+                model,
+                self._messages(()),
+                contract_payload(JUDGE_REQUEST_CONTRACT),
+                include_offset=True,
+            )
+            is not None
+        ):
+            self.counting_model = model
 
     SYSTEM = (
         "You are an independent judge. Answer every item using only the evidence given with it. "
@@ -568,9 +599,27 @@ class ChatJudgeBackend:
         ]
 
     def packet_input_estimate(self, items: Sequence[Item]) -> int:
-        """Use enqueue's complete-request estimate, including the structured contract."""
-        return estimate_message_tokens(self._messages(items)) + math.ceil(
-            len(json.dumps(JUDGE_REQUEST_CONTRACT)) / 4
+        """Use enqueue's complete-request estimate, including the resolved structured contract.
+
+        With a tokenizer configured by ``use_token_counts`` this is the model's real token count
+        (including any learned offset); otherwise it is the same chars/4 estimate enqueue sends.
+        """
+        ensure_contract()
+        from citypods.compute.llm import contract_payload, contract_tokens
+
+        if self.counting_model:
+            from citypods.compute.token_count import count_input_tokens
+
+            counted = count_input_tokens(
+                self.counting_model,
+                self._messages(items),
+                contract_payload(JUDGE_REQUEST_CONTRACT),
+                include_offset=True,
+            )
+            if counted is not None:
+                return counted
+        return estimate_message_tokens(self._messages(items)) + contract_tokens(
+            JUDGE_REQUEST_CONTRACT
         )
 
     def build(self, packet: Packet) -> InferenceJob:

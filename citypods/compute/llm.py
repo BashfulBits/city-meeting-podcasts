@@ -1286,7 +1286,9 @@ class LiteLLMBackend(Backend):
             # are the ones actually sent when a caller shapes them (schema in the prompt,
             # corrective retries), so the input room is measured on what the route receives.
             options["max_tokens"] = route_output_tokens(
-                route, options["max_tokens"], estimate_tokens(messages or _messages(job))
+                route,
+                options["max_tokens"],
+                self._route_input_tokens(route, messages or _messages(job)),
             )
         return options
 
@@ -1453,13 +1455,21 @@ class LiteLLMBackend(Backend):
         return messages
 
     @staticmethod
+    def _route_input_tokens(route: LLMRoute, messages: list[dict[str, Any]]) -> int:
+        """Input size in ``route``'s own tokens when its tokenizer counts, else chars/4."""
+        from citypods.compute.token_count import count_input_tokens
+
+        counted = count_input_tokens(route.model, messages, include_offset=True)
+        return counted if counted is not None else estimate_tokens(messages)
+
+    @classmethod
     def _assert_route_context(
-        route: LLMRoute | None, messages: list[dict[str, Any]], output_tokens: int
+        cls, route: LLMRoute | None, messages: list[dict[str, Any]], output_tokens: int
     ) -> None:
         """Fail locally before a direct provider call that cannot fit its physical route."""
         if route is None:
             return
-        input_tokens = estimate_tokens(messages)
+        input_tokens = cls._route_input_tokens(route, messages)
         if input_tokens > route.input_context_limit:
             record_oversize(
                 lane="direct-call",
@@ -3511,19 +3521,28 @@ class LiteLLMBackend(Backend):
             raise LLMBackendError("LLM dispatch v2 route stats returned a malformed response")
         return data
 
-    def dispatch_v2_pack_ceiling(self, model: str, prompt_family: str) -> Mapping[str, Any]:
+    def dispatch_v2_pack_ceiling(
+        self, model: str, prompt_family: str, *, output_budget: int = 0
+    ) -> Mapping[str, Any]:
         """Return the Worker's packing preflight for ``model`` and ``prompt_family``.
 
         Read-only (``GET /v2/calibration?model=``): ``pack_ceiling_input_estimate`` is the largest
         chars/4 input estimate a packet may carry and still be admissible on the smallest free
         route of the model, from its tightest size limit over the p95 packing ratio (review/55).
+        An ``output_budget`` also reserves that many tokens inside the route's context and burst
+        limits, and ``pack_ceiling_token_limit`` gives the matching provider-token limit for a
+        producer that counts with the model's own tokenizer.
         """
         if not self.config.dispatch_v2_url:
             raise LLMBackendError("LLM dispatch v2 packing ceiling requires LLM_DISPATCH_V2_URL")
         headers = {}
         if self.config.dispatch_v2_auth_token:
             headers["authorization"] = f"Bearer {self.config.dispatch_v2_auth_token}"
-        query = urlencode({"model": model, "prompt_family": prompt_family})
+        params: dict[str, Any] = {"model": model, "prompt_family": prompt_family}
+        budget = _positive_int(output_budget)
+        if budget is not None:
+            params["output_budget"] = budget
+        query = urlencode(params)
         url = urljoin(self.config.dispatch_v2_url.rstrip("/") + "/", f"v2/calibration?{query}")
         try:
             response = self._session.get(url, headers=headers, timeout=self.config.timeout_seconds)
@@ -4297,13 +4316,35 @@ def _remember_tokenizer_offsets(data: Mapping[str, Any]) -> None:
         token_count.set_learned_offsets({model: offset})
 
 
-def dispatch_v2_pack_ceilings(
-    models: Sequence[str], prompt_family: str, *, backend: Any = None
-) -> dict[str, int]:
-    """Per model, the largest chars/4 packet estimate the Worker will admit on its smallest route.
+def _positive_int(value: Any) -> int | None:
+    """``value`` as a positive int, or None; rejects bool and non-positive values."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return int(value) if value > 0 else None
 
-    Empty when no Worker is configured or the read fails; a model the Worker states no limit for is
-    left out. Callers then keep their configured packet ceilings."""
+
+def _pack_ceiling_lookup(
+    client: Any, model: str, prompt_family: str, output_budget: int
+) -> Mapping[str, Any]:
+    budget = _positive_int(output_budget)
+    if budget is not None:
+        return client.dispatch_v2_pack_ceiling(model, prompt_family, output_budget=budget)
+    return client.dispatch_v2_pack_ceiling(model, prompt_family)
+
+
+def dispatch_v2_pack_limits(
+    models: Sequence[str],
+    prompt_family: str,
+    *,
+    backend: Any = None,
+    output_budget: int = 0,
+) -> dict[str, dict[str, Any]]:
+    """Per model, the Worker's packing preflight ceilings for raw and counted sizing.
+
+    Each value has ``pack_ceiling_input_estimate`` (chars/4), ``pack_ceiling_token_limit``
+    (provider tokens, when stated) and ``counted_admission``. Empty when no Worker is configured
+    or the read fails; a model the Worker states no limit for is left out.
+    """
     client = backend if hasattr(backend, "dispatch_v2_pack_ceiling") else None
     if client is None:
         try:
@@ -4312,10 +4353,10 @@ def dispatch_v2_pack_ceilings(
             return {}
     if not client.config.dispatch_v2_url:
         return {}
-    ceilings: dict[str, int] = {}
+    details: dict[str, dict[str, Any]] = {}
     for model in models:
         try:
-            data = client.dispatch_v2_pack_ceiling(model, prompt_family)
+            data = _pack_ceiling_lookup(client, model, prompt_family, output_budget)
         except LLMBackendError as exc:
             print(
                 f"llm packing ceiling lookup for {model} failed ({exc}); using the default",
@@ -4323,10 +4364,49 @@ def dispatch_v2_pack_ceilings(
             )
             continue
         _remember_tokenizer_offsets(data)
-        value = data.get("pack_ceiling_input_estimate")
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
-            ceilings[model] = int(value)
-    return ceilings
+        raw_ceiling = _positive_int(data.get("pack_ceiling_input_estimate"))
+        token_limit = _positive_int(data.get("pack_ceiling_token_limit"))
+        if token_limit is None:
+            routes = data.get("routes")
+            if isinstance(routes, list):
+                token_values = [
+                    limit
+                    for route in routes
+                    if isinstance(route, Mapping)
+                    and (limit := _positive_int(route.get("token_limit"))) is not None
+                ]
+                if token_values:
+                    token_limit = min(token_values)
+        if raw_ceiling is None and token_limit is None:
+            continue
+        details[model] = {
+            "pack_ceiling_input_estimate": raw_ceiling,
+            "pack_ceiling_token_limit": token_limit,
+            "counted_admission": data.get("counted_admission") is True,
+        }
+    return details
+
+
+def dispatch_v2_pack_ceilings(
+    models: Sequence[str],
+    prompt_family: str,
+    *,
+    backend: Any = None,
+    output_budget: int = 0,
+) -> dict[str, int]:
+    """Per model, the largest chars/4 packet estimate the Worker will admit on its smallest route.
+
+    Empty when no Worker is configured or the read fails; a model the Worker states no limit for is
+    left out. Callers then keep their configured packet ceilings.
+    """
+    details = dispatch_v2_pack_limits(
+        models, prompt_family, backend=backend, output_budget=output_budget
+    )
+    return {
+        model: info["pack_ceiling_input_estimate"]
+        for model, info in details.items()
+        if isinstance(info.get("pack_ceiling_input_estimate"), int)
+    }
 
 
 def _static_input_cap(route: LLMRoute, output_budget: int) -> int | None:
@@ -4579,7 +4659,11 @@ def contract_tokens(name: str) -> int:
 
 
 def dispatch_v2_pack_preflight(
-    models: Sequence[str], prompt_family: str, *, backend: Any = None
+    models: Sequence[str],
+    prompt_family: str,
+    *,
+    backend: Any = None,
+    output_budget: int = 0,
 ) -> tuple[list[Mapping[str, Any]], bool]:
     """Packing-preflight route rows plus the Worker's live admission basis.
 
@@ -4600,7 +4684,7 @@ def dispatch_v2_pack_preflight(
     counted_admission = False
     for model in models:
         try:
-            data = client.dispatch_v2_pack_ceiling(model, prompt_family)
+            data = _pack_ceiling_lookup(client, model, prompt_family, output_budget)
         except LLMBackendError as exc:
             print(
                 f"llm packing ceiling lookup for {model} failed ({exc}); using the default",
@@ -4622,12 +4706,18 @@ def dispatch_v2_pack_preflight(
 
 
 def dispatch_v2_pack_routes(
-    models: Sequence[str], prompt_family: str, *, backend: Any = None
+    models: Sequence[str],
+    prompt_family: str,
+    *,
+    backend: Any = None,
+    output_budget: int = 0,
 ) -> list[Mapping[str, Any]]:
     """The packing-preflight route rows of every model, for ``packet_sizing.size_tiers``.
 
     Empty when no Worker is configured; a model whose read fails is left out."""
-    rows, _counted = dispatch_v2_pack_preflight(models, prompt_family, backend=backend)
+    rows, _counted = dispatch_v2_pack_preflight(
+        models, prompt_family, backend=backend, output_budget=output_budget
+    )
     return rows
 
 

@@ -103,7 +103,7 @@ class _CalibBackend:
         self.config = SimpleNamespace(dispatch_v2_url="https://worker.test")
         self.responses = responses
 
-    def dispatch_v2_pack_ceiling(self, model, prompt_family):
+    def dispatch_v2_pack_ceiling(self, model, prompt_family, **_kwargs):
         return self.responses[model]
 
 
@@ -213,9 +213,14 @@ def test_live_tiers_use_raw_basis_filter_output_and_target_smaller_primary():
     assert not moment_packet_fits_any_tier([], 800_000, preflight.tiers, counted_admission=False)
 
 
-def test_live_tiers_use_counted_basis_when_the_worker_gate_is_on():
+def test_live_tiers_use_counted_basis_when_the_worker_gate_is_on(monkeypatch):
+    from citypods.compute import token_count
     from citypods.moments import moments_pack_preflight
 
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
+    monkeypatch.setattr(token_count, "_ENCODERS", {})
+    monkeypatch.setattr(token_count, "_COUNTS", {})
+    monkeypatch.setattr(token_count, "_load", lambda _spec: len)
     responses = _preflight_responses(True)
     glm_orca = responses["zai/glm-5.3-flash"]["routes"][0]
     glm_orca["token_cap"] = 200_000
@@ -229,6 +234,14 @@ def test_live_tiers_use_counted_basis_when_the_worker_gate_is_on():
     assert glm_tier.counted is True
     # Counted basis uses token_limit bounded by token_cap, not the raw estimate limit.
     assert glm_tier.limit == 200_000
+    # With the Worker's counted gate off, admission uses raw limits, so packing keeps them.
+    ungated = moments_pack_preflight(
+        _CalibBackend(_preflight_responses(False)),
+        ("zai/glm-5.3-flash",),
+        output_budget=36_864,
+    )
+    assert ungated.tiers[0].counted is False
+    assert ungated.tiers[0].limit == 100_777
 
 
 def test_counted_fit_counts_contract_and_tokenizer_offset(monkeypatch):

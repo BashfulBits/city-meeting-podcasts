@@ -1175,7 +1175,7 @@ test("packingCeiling is the smallest free route's limit over the p95 packing rat
   assert.equal(ceilinged.input_estimate_limit, Math.floor(10000 / 1.26));
   assert.ok(roomy.input_estimate_limit > ceilinged.input_estimate_limit);
   assert.equal(status.pack_ceiling_input_estimate, ceilinged.input_estimate_limit);
-  assert.equal(status.counted_admission, false);
+  assert.equal(status.counted_admission, true);
   assert.equal(ceilinged.output_context_limit, 32768);
   // It only reads: no ledger row is created for a route that has none.
   assert.equal([...sql.exec("SELECT COUNT(*) AS n FROM routes WHERE route_id='gemma-roomy'")][0].n, 0);
@@ -1198,6 +1198,38 @@ test("packingCeiling is the smallest free route's limit over the p95 packing rat
   const other = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: nullRpd });
   const uncapped = await other.coordinator.packingCeiling("google/gemma-4-31b-it", "judge");
   assert.ok(uncapped.routes.some((r) => r.route_id === "gemma-roomy"));
+});
+
+test("packingCeiling reserves the output budget in the counted token limit", async () => {
+  const catalog = {
+    ...CEILING_CATALOG,
+    model_routes_map: { "qwen/qwen3.8-27b": ["groq-qwen"] },
+    routes_by_id: {
+      ...CEILING_CATALOG.routes_by_id,
+      "groq-qwen": {
+        provider: "groq",
+        upstream_model: "qwen/qwen3.8-27b",
+        model: "qwen/qwen3.8-27b",
+        rpm: 30,
+        rpd: 1000,
+        tpm: 6300,
+        burst_tokens: 7000,
+        hard_input_ceiling: 7000,
+        free: true,
+        input_context_limit: 131072,
+        output_context_limit: 16384,
+      },
+    },
+  };
+  const { coordinator } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const status = await coordinator.packingCeiling("qwen/qwen3.8-27b", "judge", 2048);
+  assert.equal(status.output_budget, 2048);
+  assert.equal(status.routes[0].token_limit, 4952);
+  assert.equal(status.pack_ceiling_token_limit, 4952);
+  assert.equal(status.pack_ceiling_input_estimate, 4952);
+  // Without an output budget the same route keeps its full 7,000-token input limit.
+  const uncounted = await coordinator.packingCeiling("qwen/qwen3.8-27b", "judge");
+  assert.equal(uncounted.pack_ceiling_token_limit, 7000);
 });
 
 test("a job over a route's configured ceiling is not failed once the route has served that size", async () => {
@@ -5264,7 +5296,10 @@ test("_modelsForQueuedJob indexes backup models when live prompt_cap_estimate re
     model_routes_map: { "prim-m": ["prim-r"], "back-m": ["back-r"] },
     providers: { p1: { rpm: 100, tpm: 1_000_000 }, p2: { rpm: 100, tpm: 1_000_000 } },
   };
-  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const { coordinator, sql } = makeCoordinator({
+    DISPATCH_LIMITS_OVERRIDE: catalog,
+    COUNTED_ADMISSION: "0",
+  });
   const now = Date.now();
   coordinator._getOrCreateRouteLedger("prim-r", now, catalog.routes_by_id["prim-r"]);
   coordinator._mutateRoute("prim-r", (row) => {

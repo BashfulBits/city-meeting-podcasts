@@ -398,12 +398,17 @@ def moments_pack_preflight(
         return MomentPackingPreflight()
     try:
         rows, counted_admission = dispatch_v2_pack_preflight(
-            mains, MOMENTS_CONTRACT, backend=backend
+            mains,
+            MOMENTS_CONTRACT,
+            backend=backend,
+            output_budget=output_budget,
         )
     except Exception:  # noqa: BLE001 -- preflight is advisory
         return MomentPackingPreflight()
     if not rows:
         return MomentPackingPreflight()
+    from citypods.compute.token_count import is_countable
+
     tiers: list[MomentPackingTier] = []
     seen: set[str] = set()
     for row in rows:
@@ -415,7 +420,9 @@ def moments_pack_preflight(
         output_limit_raw = row.get("output_context_limit")
         output_limit = (
             int(output_limit_raw)
-            if isinstance(output_limit_raw, (int, float)) and output_limit_raw > 0
+            if isinstance(output_limit_raw, (int, float))
+            and not isinstance(output_limit_raw, bool)
+            and output_limit_raw > 0
             else catalog_output
         )
         if output_limit is not None and output_budget > output_limit:
@@ -423,31 +430,41 @@ def moments_pack_preflight(
         input_limit_raw = row.get("input_context_limit")
         input_context = (
             int(input_limit_raw)
-            if isinstance(input_limit_raw, (int, float)) and input_limit_raw > 0
+            if isinstance(input_limit_raw, (int, float))
+            and not isinstance(input_limit_raw, bool)
+            and input_limit_raw > 0
             else catalog_input
         )
         if input_context is not None and output_budget >= input_context:
             continue
         daily = row.get("daily_requests")
         daily_requests = float(daily) if isinstance(daily, (int, float)) else 0.0
-        if counted_admission:
-            token_limit = row.get("token_limit")
-            if not isinstance(token_limit, int) or token_limit <= 1:
-                continue
-            limit = token_limit
+        token_limit_raw = row.get("token_limit")
+        token_limit = (
+            int(token_limit_raw)
+            if isinstance(token_limit_raw, (int, float))
+            and not isinstance(token_limit_raw, bool)
+            and token_limit_raw > 1
+            else None
+        )
+        if token_limit is not None and counted_admission and is_countable(model):
             token_cap = row.get("token_cap")
-            if isinstance(token_cap, int) and token_cap > 0:
-                limit = min(limit, token_cap)
+            if (
+                isinstance(token_cap, (int, float))
+                and not isinstance(token_cap, bool)
+                and token_cap > 0
+            ):
+                token_limit = min(token_limit, int(token_cap))
             if input_context is not None:
-                limit = min(limit, input_context - output_budget)
-            if limit <= 1:
+                token_limit = min(token_limit, input_context - output_budget)
+            if token_limit <= 1:
                 continue
             seen.add(route_id)
             tiers.append(
                 MomentPackingTier(
                     model=model,
                     route_id=route_id,
-                    limit=limit,
+                    limit=token_limit,
                     counted=True,
                     raw_cap=None,
                     output_limit=output_limit,
@@ -456,17 +473,31 @@ def moments_pack_preflight(
             )
             continue
         estimate_limit = row.get("input_estimate_limit")
-        if not isinstance(estimate_limit, int) or estimate_limit <= 1:
+        if (
+            isinstance(estimate_limit, bool)
+            or not isinstance(estimate_limit, (int, float))
+            or estimate_limit <= 1
+        ):
             continue
-        limit = estimate_limit
+        limit = int(estimate_limit)
         raw_cap_raw = row.get("raw_estimate_cap")
         raw_cap = (
-            int(raw_cap_raw) if isinstance(raw_cap_raw, (int, float)) and raw_cap_raw > 0 else None
+            int(raw_cap_raw)
+            if isinstance(raw_cap_raw, (int, float))
+            and not isinstance(raw_cap_raw, bool)
+            and raw_cap_raw > 0
+            else None
         )
         if raw_cap is not None:
             limit = min(limit, raw_cap)
         ratio_raw = row.get("pack_ratio")
-        ratio = float(ratio_raw) if isinstance(ratio_raw, (int, float)) and ratio_raw > 0 else 1.0
+        ratio = (
+            float(ratio_raw)
+            if isinstance(ratio_raw, (int, float))
+            and not isinstance(ratio_raw, bool)
+            and ratio_raw > 0
+            else 1.0
+        )
         if input_context is not None:
             room = math.floor((input_context - output_budget) / ratio)
             limit = min(limit, room)
@@ -492,22 +523,23 @@ def moment_packet_fits_any_tier(
     input_tokens: int,
     tiers: Sequence[MomentPackingTier],
     *,
-    counted_admission: bool,
+    counted_admission: bool = False,
 ) -> bool:
     """Whether an unsplit packet fits any usable primary route on the Worker's basis."""
     if not tiers:
         return False
-    if counted_admission:
-        models = tuple(dict.fromkeys(tier.model for tier in tiers))
-        counted = counted_moment_inputs(
-            messages, models, structured_output=moment_contract_payload()
-        )
-        for tier in tiers:
+    counted_models = tuple(dict.fromkeys(tier.model for tier in tiers if tier.counted))
+    counted = (
+        counted_moment_inputs(messages, counted_models, structured_output=moment_contract_payload())
+        if counted_models
+        else {}
+    )
+    for tier in tiers:
+        if tier.counted:
             value = counted.get(tier.model)
             if value is not None and value <= tier.limit:
                 return True
-        return False
-    for tier in tiers:
+            continue
         if tier.raw_cap is not None and input_tokens > tier.raw_cap:
             continue
         if input_tokens <= tier.limit:

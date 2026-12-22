@@ -499,14 +499,15 @@ def _item(subject_id, tokens, kind="validate"):
 
 
 def test_packing_respects_ceilings_and_skips_only_an_item_too_large_alone():
-    backend = ChatJudgeBackend(max_total_tokens=1000, max_items=3)
+    backend = ChatJudgeBackend(max_total_tokens=1300, max_items=3)
     units = [[_item("a", 400)], [_item("b", 400)], [_item("c", 400)], [_item("d", 5000)]]
     units.append([_item("e", 100), _item("f", 100), _item("g", 100)])
     result = pack(units, backend, purpose="judge:sibling", role="sibling", judge_model="m")
     sizes = [[i.subjects[0].subject_id for i in p.items] for p in result.packets]
-    # Full framing makes two 400-token items exceed the 1,000-token budget.
+    # Full framing (including the resolved reply contract) makes two 400-token items exceed
+    # the 1,300-token budget.
     assert sizes == [["a"], ["b"], ["c"], ["e", "f", "g"]]
-    assert all(backend.packet_input_estimate(p.items) <= 1000 for p in result.packets)
+    assert all(backend.packet_input_estimate(p.items) <= 1300 for p in result.packets)
     assert result.payload_too_large == 1
     again = pack(units, backend, purpose="judge:sibling", role="sibling", judge_model="m")
     assert [p.recipe_hash for p in again.packets] == [p.recipe_hash for p in result.packets]
@@ -2677,18 +2678,14 @@ def test_sibling_packets_track_the_workers_packing_ceiling():
 
 
 def test_chat_packet_size_matches_enqueue_estimate_and_boundary():
-    import json
-    import math
-
+    from citypods.compute.llm import contract_tokens
     from citypods.compute.llm_policy import estimate_tokens as estimate_messages
 
     backend = ChatJudgeBackend(max_total_tokens=10_000, max_items=25)
     items = (_item("size-a", 400), _item("size-b", 400))
     packet = Packet("judge:sibling", "sibling", "google/gemma-4-31b-it", items)
     job = backend.build(packet)
-    estimate = estimate_messages(job.inputs["messages"]) + math.ceil(
-        len(json.dumps(job.inputs["structured_output"])) / 4
-    )
+    estimate = estimate_messages(job.inputs["messages"]) + contract_tokens("judge-answers-v3")
     assert backend.packet_input_estimate(items) == estimate
     backend.max_total_tokens = estimate
     result = pack(
@@ -2709,6 +2706,60 @@ def test_chat_packet_size_matches_enqueue_estimate_and_boundary():
     )
     assert [i.qid for p in result.packets for i in p.items] == [i.qid for i in items]
     assert len(result.packets) == 2
+
+
+def test_qwen_packet_near_worker_ceiling_fits_worker_admission(monkeypatch):
+    """Regression for #3296: qwen packing must reserve output and count the real contract."""
+    from citypods.compute import token_count
+    from citypods.compute.llm import contract_payload
+    from citypods.judging.backends import CHAT_JUDGE_OUTPUT_RESERVATION
+
+    qwen = "qwen/qwen3.8-27b"
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
+    monkeypatch.setattr(token_count, "_ENCODERS", {})
+    monkeypatch.setattr(token_count, "_COUNTS", {})
+    monkeypatch.setattr(token_count, "_LEARNED_OFFSETS", {})
+    # A tokenizer that makes about 1.2 tokens per chars/4 unit, close to Qwen's ratio.
+    monkeypatch.setattr(
+        token_count, "_load", lambda _spec: lambda text: max(1, len(text) * 3 // 10)
+    )
+    # Worker preflight with output_budget=2048 on the 7,000-token burst route.
+    raw_ceiling = 4_314  # floor(4,952 / packing ratio)
+    token_limit = 4_952
+    backend = runner._sibling_backend(
+        qwen,
+        {qwen: raw_ceiling},
+        {qwen: token_limit},
+    )
+    assert backend.counting_model == qwen
+    assert backend.output_reservation == CHAT_JUDGE_OUTPUT_RESERVATION
+    assert backend.max_total_tokens <= token_limit
+
+    items = [_item(f"qwen-near-{i}", 260) for i in range(20)]
+    result = pack(
+        [[item] for item in items],
+        backend,
+        purpose="judge:sibling",
+        role="sibling",
+        judge_model=qwen,
+    )
+    assert result.payload_too_large == 0
+    assert len(result.packets) == 2
+    contract = contract_payload("judge-answers-v3")
+    sizes = []
+    for packet in result.packets:
+        size = backend.packet_input_estimate(packet.items)
+        sizes.append(size)
+        assert size <= backend.max_total_tokens
+        raw_count = token_count.count_input_tokens(qwen, backend._messages(packet.items), contract)
+        assert raw_count is not None
+        # The job enqueue sends this raw count (without offset) with the packet.
+        assert raw_count <= token_limit
+        # Worker counted admission: input + output must stay inside the 7,000 burst.
+        assert raw_count + backend.output_reservation <= 7_000
+        assert raw_count <= 7_000
+    # Packing fills close to the ceiling, not just to a tiny safe size.
+    assert max(sizes) >= int(backend.max_total_tokens * 0.9)
 
 
 def test_gemma_indivisible_over_target_item_is_preserved_for_same_model_overflow():

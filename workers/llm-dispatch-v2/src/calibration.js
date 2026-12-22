@@ -307,20 +307,34 @@ export function parseProviderInputFacts(message) {
 
 /**
  * The largest chars/4 input estimate a packet may carry and still be admissible on this route,
- * from the route's tightest known size limit (configured ceiling, a learned refusal, the Gemini
- * per-minute input quota, the context window) divided by the PACKING ratio. Null when the route
- * states no such limit.
+ * from the route's tightest known size limit (configured ceiling, a learned refusal, the context
+ * window) divided by the PACKING ratio. With ``outputBudget > 0`` the output reservation is also
+ * subtracted from the context window and the burst/tpm limit, matching output-aware admission.
+ * Null when the route states no such limit.
  */
-export function packingInputLimit(route, packRatio, now = Date.now(), tokenPromptCap = null) {
+export function packingInputLimit(
+  route, packRatio, now = Date.now(), tokenPromptCap = null, outputBudget = 0
+) {
   const limits = [];
   const { acceptedMax, rejectedMin } = learnedCeilings(route, now);
+  const output = Number.isFinite(Number(outputBudget)) && Number(outputBudget) > 0
+    ? Math.round(Number(outputBudget)) : 0;
   // The same size admission applies (pacing.js): a route that has served more than its configured
   // ceiling is not limited to it.
   const ceiling = Math.max(hardInputCeilingLimit(route), acceptedMax);
   if (Number.isFinite(ceiling)) limits.push(ceiling);
   if (rejectedMin > 0) limits.push(rejectedMin - 1);
   const context = Number(route?.input_context_limit);
-  if (Number.isFinite(context) && context > 0) limits.push(context);
+  if (Number.isFinite(context) && context > 0) {
+    limits.push(Math.max(0, context - output));
+  }
+  if (output > 0) {
+    const tpm = Number(route?.tpm);
+    const burstRaw = Number(route?.burst_tokens);
+    const burst = Number.isFinite(burstRaw) && burstRaw > 0
+      ? burstRaw : (Number.isFinite(tpm) && tpm > 0 ? tpm : null);
+    if (burst != null) limits.push(Math.max(0, burst - output));
+  }
   if (tokenPromptCap != null && Number(tokenPromptCap) > 0) {
     limits.push(Number(tokenPromptCap));
   }
