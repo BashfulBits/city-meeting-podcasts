@@ -659,8 +659,11 @@ def test_audio_workflow_uploads_shard_evidence_and_builds_h16_report():
     wf, audio = _job("audio.yml", job_name="audio")
     _wf, validate = _job("audio.yml", job_name="validate-h16")
 
-    assert validate["needs"] == ["plan", "audio", "audio-no-op"]
-    assert validate["if"] == "always()"
+    assert validate["needs"] == ["schedule-guard", "plan", "audio", "audio-no-op"]
+    assert validate["if"] == "always() && needs.schedule-guard.outputs.skip != 'true'"
+    wait = wf["jobs"]["wait-for-contracts"]
+    assert wait["needs"] == "schedule-guard"
+    assert wait["if"] == "needs.schedule-guard.outputs.skip != 'true'"
     assert wf["permissions"]["actions"] == "read"
     assert audio["if"] == "needs.plan.outputs.has_work == 'true'"
     plan = wf["jobs"]["plan"]
@@ -2196,6 +2199,7 @@ _PRODUCER_CONCURRENCY = {
     "moments.yml": "r7-speaker-evaluation-state",
     "chapter-titles.yml": "chapter-titles",
     "decision-batch.yml": "decision-batch-control",
+    "audio.yml": "audio",
 }
 
 
@@ -2241,9 +2245,12 @@ def test_producer_workflow_accepts_the_worker_dispatch_and_keeps_its_schedule(en
         "group": _PRODUCER_CONCURRENCY[entry["workflow"]],
         "cancel-in-progress": False,
     }
-    # The Karpo tick opens no issues; its OIDC grant is on the job, behind the environment.
+    # audio.yml needs packages: read for its pinned GHCR runner image; the Karpo tick opens no
+    # issues (its OIDC grant is on the job, behind the environment).
     expected = {"contents": "read", "actions": "read"}
-    if entry["workflow"] != "decision-batch.yml":
+    if entry["workflow"] == "audio.yml":
+        expected["packages"] = "read"
+    elif entry["workflow"] != "decision-batch.yml":
         expected["issues"] = "write"
     assert wf["permissions"] == expected
 
@@ -2295,6 +2302,8 @@ def test_producer_triggers_are_regular_and_never_share_a_minute():
     ):
         assert by_workflow[name]["every_n_hours"] == 2
         assert by_workflow[name]["schedule_guard_minutes"] == 90
+    assert by_workflow["audio.yml"]["every_n_hours"] == 4
+    assert by_workflow["audio.yml"]["schedule_guard_minutes"] == 230
     minutes = [entry["minute"] for entry in _PRODUCER_TRIGGERS]
     assert len(minutes) == len(set(minutes))
     fallback = []

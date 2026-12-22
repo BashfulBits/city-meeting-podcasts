@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# review/58 WP6 part B: schedule fallback guard for the LLM producer workflows.
+# review/58 WP6 part B: schedule fallback guard for the Worker-triggered workflows (LLM
+# producers and the audio lane).
 #
-# The dispatch Worker's cron starts each producer workflow through `repository_dispatch`
+# The dispatch Worker's cron starts each workflow through `repository_dispatch`
 # (config/producer_triggers.yml); the workflow's own `schedule:` stays as a fallback for when that
 # trigger is off or fails. Run only on schedule-triggered runs, this decides whether the fallback
 # is needed: it writes `skip=true` to $GITHUB_OUTPUT when the latest completed

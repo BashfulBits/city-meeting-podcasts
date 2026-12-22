@@ -1263,16 +1263,18 @@ which `chapter-agenda` sets for all three (golden eval 2026-11-15; review/58 §1
 unchanged (the lease check only gets easier). Set today on AI Studio Gemma 4 31B (240), Flash
 Lite 3.5 and 3.1 (300), Nemotron 3.5 Super and DeepSeek V4 Flash (420).
 Producer trigger (review/58 WP6 part B): GitHub drops most scheduled runs of the LLM producer
-workflows, so the dispatch Worker's per-minute cron starts them through `repository_dispatch`
+workflows and the audio lane, so the dispatch Worker's per-minute cron starts them through
+`repository_dispatch`
 (`src/producer_trigger.js`, one `ctx.waitUntil` call at the top of the scheduled handler, before
 the claim and independent of `validateConfig`). The schedule is `config/producer_triggers.yml`,
 compiled by `scripts/compile_producer_triggers.py` into `src/producer_triggers.json` (explicit UTC
 hours per entry; drift-checked in the deploy workflow) and matched against the cron event's
 `scheduledTime` alone, so it costs no DO read, write, row or alarm: `llm-deferred-sweep` at :52
 every hour, `chapter-agenda` :03 on even hours, `chapter-locator` :13 on odd hours, `tag` :14
-on even hours, `moments` :23 on odd hours, `judge` :33 on even hours, each 3 to 5 minutes before
-the workflow's own GitHub cron minute (`moments` shares the `r7-speaker-evaluation-state`
-concurrency group with speaker identity). The compiler rejects a cleanup minute (multiple of `CLEANUP_INTERVAL_MINUTES`) and more
+on even hours, `moments` :23 on odd hours, `judge` :33 on even hours, `chapter-titles` :41 on
+odd hours, `karpo-tick` :47 on even hours, and `audio` :43 every four hours, each 3 to 5 minutes
+before the workflow's own GitHub cron minute (`moments` shares the
+`r7-speaker-evaluation-state` concurrency group with speaker identity). The compiler rejects a cleanup minute (multiple of `CLEANUP_INTERVAL_MINUTES`) and more
 than `max_triggers_per_tick` (3) entries on one minute; today no two share a minute, so a trigger
 tick adds one subrequest (at most 3) and never coincides with cleanup's B2 deletes. Requests run one
 at a time (`POST /repos/{GITHUB_DISPATCH_REPOSITORY}/dispatches`, 5 s timeout, `client_payload`
@@ -1284,10 +1286,10 @@ It is a silent no-op without the `GITHUB_DISPATCH_TOKEN` secret or with `PRODUCE
 0 (a `dispatch_tuning.yml` key, default 1, overridable by a secret). A cron minute Cloudflare
 never fires skips that trigger; a late tick keeps its `scheduledTime` and fires. The workflows keep
 their `schedule:` as the fallback: a schedule-triggered run first runs
-`scripts/producer_schedule_guard.sh`, which skips the rest of the job (green) when a
+`scripts/producer_schedule_guard.sh`, which skips the rest of the workflow (green) when a
 `repository_dispatch` or `workflow_dispatch` run of the same workflow on the same branch succeeded
-and started within 45 min (sweep), 90 min (agenda, locator, judge) or 180 min (tag); schedule runs
-never count (a skipped run also ends green), and any API error runs the job normally.
+and started within 45 min (sweep), 90 min (the two-hourly producers) or 230 min (audio); schedule
+runs never count (a skipped run also ends green), and any API error runs the job normally.
 Queued v2 jobs carry real token counts. For every model a job may run on (primary, additional and
 backup), `citypods/compute/token_count.py` counts the messages and output contract with that
 model's own tokenizer (`config/tokenizers.yml`: pinned public files, the Gemma 4 tokenizer for

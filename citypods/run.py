@@ -3528,9 +3528,12 @@ def _build_impl(
                 )
         else:
             deadline = (time.monotonic() + window_min * 60 * safety) if window_min > 0 else None
+            # Audio's schedule is only the fallback for the Worker trigger. A queued schedule
+            # run must wait behind the dispatched run and skip itself via the schedule guard,
+            # not make the dispatched run yield early and then skip the run that must resume it.
             stop = StopSignal(
                 deadline=deadline,
-                superseded=_newer_run_queued,
+                superseded=_audio_newer_run_queued if lane == "audio" else _newer_run_queued,
             )
             if window_min > 0:
                 print(
@@ -5245,15 +5248,15 @@ def _abandoned_asr_exit() -> None:
     _os._exit(0)
 
 
-def _newer_run_queued() -> str | None:
+def _newer_run_queued(ignored_events: frozenset[str] = frozenset()) -> str | None:
     """Event name if a newer run is queued behind this run (GitHub Actions).
 
     Reads the standard ``GITHUB_*`` env + ``GITHUB_TOKEN``; a run waiting on the ``pages``
     concurrency group shows up with status ``queued``/``waiting``/``pending``. Any newer run should
     make expensive work stop starting new items so GitHub does not externally terminate a long ASR
     job while the next run waits. Only push/manual runs trigger the immediate fast-exit path; cron
-    runs use normal graceful stop/persist behavior. Returns None outside CI or on any error
-    (fail-open — never block a run on this)."""
+    runs use normal graceful stop/persist behavior. Runs whose event name is in ``ignored_events``
+    are skipped. Returns None outside CI or on any error (fail-open — never block a run on this)."""
     import os
     import urllib.request
 
@@ -5299,6 +5302,7 @@ def _newer_run_queued() -> str | None:
             str(run.get("id")) != run_id
             and run.get("status") != "completed"
             and int(run.get("run_number", 0)) > me
+            and event not in ignored_events
         ):
             print(
                 f"yield: {event} run #{run.get('run_number')} is queued behind this run (#{me}) — "
@@ -5307,6 +5311,18 @@ def _newer_run_queued() -> str | None:
             )
             return event
     return None
+
+
+def _audio_newer_run_queued() -> str | None:
+    """Audio ignores a queued GitHub schedule fallback as a superseding run.
+
+    The schedule is the fallback for the Worker's repository_dispatch. A queued fallback must
+    wait behind the dispatched run and skip itself via ``producer_schedule_guard.sh``; treating it
+    as superseding would make the dispatched run yield early, after which the guard sees that
+    yielded run as a recent success and skips the fallback too. A newer push or manual run still
+    supersedes.
+    """
+    return _newer_run_queued(ignored_events=frozenset({"schedule"}))
 
 
 def _resolve_base_url(base_url: str | None, site_config: dict) -> str:
