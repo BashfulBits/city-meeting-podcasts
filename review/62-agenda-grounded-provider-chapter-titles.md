@@ -2456,7 +2456,8 @@ whose stored JPEG is missing is now repaired without waiting for manual regenera
 defers `art-unavailable`, it records an `art_unavailable` marker keyed to the current slides block
 token. The slides lane treats that as pending work, puts the episode ahead of the regular backlog,
 re-runs detection and re-uploads the missing content-addressed JPEGs; the audio lane then retags
-the MP3 and clears the marker. The CodeRabbit queued-schedule finding fixed for audio was audited
+the MP3 and clears the marker. A failed repair keeps the ready block and its marker, records its
+attempt count on the block, and stops retrying after three attempts. The CodeRabbit queued-schedule finding fixed for audio was audited
 across the other Worker-triggered workflows in `config/producer_triggers.yml`: the same
 early-yield/guard-skip bug affected `chapter-agenda`, `chapter-locator`, `chapter-titles`,
 `judge`, `moments` and `tag`, and all seven enriched lanes now ignore queued `schedule` runs when

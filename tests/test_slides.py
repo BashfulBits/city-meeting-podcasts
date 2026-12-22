@@ -915,6 +915,49 @@ def test_stored_missing_slide_is_repair_requested_and_regenerated():
     assert stage_is_dirty(stage, ep, city) is False
 
 
+def test_failed_slide_repair_keeps_the_ready_block_and_tracks_attempts():
+    from citypods.stages import (
+        SLIDES_MAX_ATTEMPTS,
+        slides_repair_pending,
+        stage_input_fingerprint,
+        stage_is_dirty,
+    )
+
+    ep = _episode()
+    city = _city()
+    items = [_item(0, 70)]
+    ep.slides = {
+        "status": "ready",
+        "detected_at": "2026-12-22T00:00:00+00:00",
+        "items": items,
+    }
+    ep.embedded_audio = {
+        "art_unavailable": {
+            "slides_token": sl.slides_repair_token(ep),
+            "keys": ["slides/uid-1/a.jpg"],
+        }
+    }
+    stage = SlidesStage(run=_FakeFfmpeg(freeze_text="", frames={}, fail=True))
+    ep.stage_completion = {
+        "slides": {
+            "state": "complete",
+            "version": stage.version,
+            "input_fingerprint": stage_input_fingerprint(stage, ep, city),
+            "output": "ready",
+        }
+    }
+    for attempt in range(1, SLIDES_MAX_ATTEMPTS + 1):
+        assert slides_repair_pending(ep)
+        stats = stage.process(_Provider(), city, [ep], _ctx(_Storage()))
+        assert stats.errors
+        assert ep.slides["status"] == "ready"
+        assert ep.slides["items"] == items
+        assert ep.slides["repair"]["attempts"] == attempt
+        assert ep.embedded_audio["art_unavailable"]["keys"] == ["slides/uid-1/a.jpg"]
+    assert slides_repair_pending(ep) is False
+    assert stage_is_dirty(stage, ep, city) is False
+
+
 def test_pending_slide_repairs_are_prioritized_in_the_slides_queue():
     from citypods.run import _prioritize_slides_repairs
 

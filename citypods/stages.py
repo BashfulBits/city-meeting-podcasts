@@ -3151,6 +3151,9 @@ def slides_repair_pending(ep: Episode) -> bool:
     marker = embedded.get("art_unavailable")
     if not isinstance(marker, dict):
         return False
+    repair = slides.get("repair") if isinstance(slides.get("repair"), dict) else {}
+    if int(repair.get("attempts") or 0) >= SLIDES_MAX_ATTEMPTS:
+        return False
     token = marker.get("slides_token")
     return isinstance(token, str) and bool(token) and token == slides_repair_token(ep)
 
@@ -3233,6 +3236,40 @@ class SlidesStage:
             try:
                 outcome = self._detect(provider, city, ep, ctx, config, budget)
             except Exception as exc:  # noqa: BLE001 - one episode's media must not stop the lane.
+                from citypods.security import redact_subprocess_text
+
+                detail = redact_subprocess_text(str(exc))
+                if isinstance(exc, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+                    raw_stderr = getattr(exc, "stderr", None)
+                    if raw_stderr:
+                        stderr_tail = (
+                            raw_stderr.decode("utf-8", errors="replace")
+                            if isinstance(raw_stderr, bytes)
+                            else str(raw_stderr)
+                        ).strip()
+                        if stderr_tail:
+                            detail = f"{detail} stderr={stderr_tail}"
+                slides_before = ep.slides if isinstance(ep.slides, dict) else {}
+                if slides_before.get("status") == "ready":
+                    # A repair failure must not replace the ready block that still serves the
+                    # surviving slides. Keep it and the audio marker; after the attempt cap the
+                    # episode stops re-running detection while the ready block stays usable.
+                    repair = (
+                        dict(slides_before.get("repair"))
+                        if isinstance(slides_before.get("repair"), dict)
+                        else {}
+                    )
+                    attempts = int(repair.get("attempts") or 0) + 1
+                    ep.slides = {
+                        **slides_before,
+                        "repair": {
+                            "attempts": attempts,
+                            "reason": type(exc).__name__,
+                            "detail": detail,
+                        },
+                    }
+                    stats.errors.append(f"slides repair {ep.uid}: {type(exc).__name__}: {detail}")
+                    continue
                 attempts = int((ep.slides or {}).get("attempts") or 0) + 1
                 ep.slides = {
                     "status": "failed",
@@ -3241,19 +3278,6 @@ class SlidesStage:
                     "reason": type(exc).__name__,
                 }
                 if attempts < SLIDES_MAX_ATTEMPTS:
-                    from citypods.security import redact_subprocess_text
-
-                    detail = redact_subprocess_text(str(exc))
-                    if isinstance(exc, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
-                        raw_stderr = getattr(exc, "stderr", None)
-                        if raw_stderr:
-                            stderr_tail = (
-                                raw_stderr.decode("utf-8", errors="replace")
-                                if isinstance(raw_stderr, bytes)
-                                else str(raw_stderr)
-                            ).strip()
-                            if stderr_tail:
-                                detail = f"{detail} stderr={stderr_tail}"
                     stats.errors.append(f"slides {ep.uid}: {type(exc).__name__}: {detail}")
                 else:
                     stats.quality("failed")
