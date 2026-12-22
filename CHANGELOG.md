@@ -15,6 +15,19 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Slide-art repair path.** When the audio lane defers `art-unavailable` because a ready slides
+  block's stored JPEG is missing, it records an `art_unavailable` marker keyed to the current
+  slides block. The slides lane sees that request, prioritizes the episode, runs detection again
+  and re-uploads the missing content-addressed JPEGs; the audio lane then retags the MP3 and clears
+  the marker. A failed repair keeps the ready slides block and retries up to three times before it
+  stops re-running detection.
+- **Queued schedule fallback yield bug in the other Worker-triggered lanes.** The CodeRabbit issue
+  fixed for `audio` also affected `chapter-agenda`, `chapter-locator`, `chapter-titles`, `judge`,
+  `moments` and `tag`: a GitHub schedule run queued behind the Worker-dispatched run made that run
+  yield early, after which the schedule guard saw a recent success and skipped the fallback too.
+  All seven enriched producer lanes now ignore queued `schedule` runs in the yield check;
+  `llm-deferred-sweep` and `decision-batch` have no graceful-yield check.
+
 - **Daily report of jobs no route will take.** A new workflow keeps one rolling issue listing
   queued LLM jobs that no route accepts, with each route's reason. Cloud batch jobs are no longer
   counted as unroutable by the dispatch Worker.
