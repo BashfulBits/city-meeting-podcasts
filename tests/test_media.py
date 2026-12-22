@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import shutil
 import subprocess
 import threading
@@ -2886,6 +2887,14 @@ def test_truncation_guard_keeps_the_ratio_for_container_estimated_timelines():
     import citypods.media as media
 
     media._guard_against_truncated_audio(_ep_with_planned_audio("stream-sample"), probed=183.06)
+
+
+def test_truncation_guard_keeps_the_ratio_for_multi_source_timelines():
+    import citypods.media as media
+
+    ep = _ep_with_planned_audio("decoded")
+    ep.sources = [ep.sources[0], dataclasses.replace(ep.sources[0], id="s1")]
+    media._guard_against_truncated_audio(ep, probed=183.06)
 
 
 def test_truncation_guard_is_noop_without_a_declared_duration_or_probe():

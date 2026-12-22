@@ -103,7 +103,7 @@ _UNSET = _Unset()
 # the absolute byte floor below catches an empty/near-empty encode for ANY provider — including
 # Swagit, which declares no duration (the first sharded cron run hosted 27 such 258-byte stubs).
 _TRUNCATION_MIN_RATIO = 0.5
-# When every source of the timeline was measured on the decoded sample clock, the render is
+# When a single-source timeline was measured on the decoded sample clock, the render is
 # expected to reproduce the planned EDL to within a frame or two, so a larger shortfall means the
 # fetched bytes ran out early. The ratio above cannot see that: a meeting cut 40s short of a 224s
 # plan is 82% of it, was hosted, and then filed ``timeline-duration-mismatch`` (GH#3323/#3324).
@@ -426,11 +426,13 @@ def _record_direct_fetch_outcome(
         telemetry.record_direct_fetch(rate_limit_urls, outcome=outcome)
 
 
-def _has_decoded_sources(ep: Episode) -> bool:
-    """Whether every timeline source was measured by decoding it, not from container metadata."""
-    return bool(ep.sources) and all(
-        (source.duration_basis or "").startswith("decoded") for source in ep.sources
-    )
+def _has_single_decoded_source(ep: Episode) -> bool:
+    """Whether the render must reproduce the plan: one source, measured by decoding it.
+
+    Multi-source concat trims on source timestamps, not the decoded sample clock its durations were
+    measured on, so a complete recording with a timestamp gap can legitimately render short.
+    """
+    return len(ep.sources or ()) == 1 and (ep.sources[0].duration_basis or "").startswith("decoded")
 
 
 def _guard_against_truncated_audio(
@@ -440,8 +442,8 @@ def _guard_against_truncated_audio(
     rather than the real meeting: either an empty/near-empty output (``size_bytes`` below
     :data:`_MIN_PLAUSIBLE_AUDIO_BYTES` — works for any provider, incl. duration-less Swagit) or
     an output under :data:`_TRUNCATION_MIN_RATIO` of the planned served duration when a timeline
-    exists, otherwise of the feed-declared source duration. A timeline planned against decoded
-    sources is held to :data:`_EDL_SHORTFALL_TOLERANCE_S` instead."""
+    exists, otherwise of the feed-declared source duration. A timeline planned against one decoded
+    source is held to :data:`_EDL_SHORTFALL_TOLERANCE_S` instead."""
     # A silence-trimmed timeline can legitimately serve much less than the raw source length
     # (issue #3037: a long silence gap removed a ~4.5h span from a 6h recording), so judge the
     # encode against the planned served length, not the untrimmed source duration.
@@ -460,7 +462,7 @@ def _guard_against_truncated_audio(
     if (
         planned is not None
         and planned - probed > _EDL_SHORTFALL_TOLERANCE_S
-        and _has_decoded_sources(ep)
+        and _has_single_decoded_source(ep)
     ):
         raise TruncatedAudioError(
             f"encoded audio {probed:.1f}s is {planned - probed:.1f}s short of the planned "
