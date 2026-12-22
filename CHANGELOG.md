@@ -15,6 +15,17 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Agenda parser fixes now heal stored rejections immediately.** A rejected agenda stayed in
+  backoff for up to 30 days after the parser learned to read it (DOCX/PPTX served as HTML,
+  GH#2989), so the `agenda-quality` finding outlived its fix. Format rejections stamped by an older
+  extractor revision are retried on the next run; accepted agenda artifacts are not reprocessed.
+
+- **Audio cut short of its plan is no longer published.** The encode guard accepted anything over
+  50% of the planned length, so a source fetched short produced audio 40s short of a 224s timeline,
+  which feed health then reported as `timeline-duration-mismatch`. Timelines planned against a
+  single decoded source are now held to within 2s; a shortfall refetches once and then backs off
+  as `truncated`. Already-stored audio is left as-is (no pipeline-version or spec-hash change).
+
 - **Provider catalog context test drift.** LLM policy, scheduler, and tag-capacity tests now
   derive route limits, fit boundaries, and batch targets from `config/provider_limits.yml` and the
   compiled catalog instead of pinning old probe values. Catalog publication validation runs those
