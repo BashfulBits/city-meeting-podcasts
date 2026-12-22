@@ -629,6 +629,7 @@ class _SplitBackend:
         long_summaries: int = 0,
         part_models: dict[int, str] | None = None,
         cancel_result: dict[str, list[str]] | None = None,
+        omit_summary_parts: set[int] | None = None,
     ) -> None:
         self.calls: list[str] = []
         self.cancel_calls: list[list[str]] = []
@@ -638,6 +639,9 @@ class _SplitBackend:
         self.chapter_models: dict[str, set[str]] = {}
         self.part_calls = 0
         self.part_models = dict(part_models or {})
+        self.omit_summary_parts = set(omit_summary_parts or ())
+        self.part_recipe_hashes: list[str] = []
+        self.part_results: list[JobResult] = []
         self.invalid_ranking = invalid_ranking
         self.long_summaries = long_summaries
         self._quote_ids: list[str] = []
@@ -684,7 +688,8 @@ class _SplitBackend:
             )
         body = json.loads(job.inputs["messages"][1]["content"])
         chapter_ids = [str(row["chapter_id"]) for row in body["chapters"]]
-        part_model = self.part_models.get(self.part_calls, "fake-model")
+        part_index = self.part_calls
+        part_model = self.part_models.get(part_index, "fake-model")
         self.part_calls += 1
         for chapter_id in chapter_ids:
             self.chapter_models.setdefault(chapter_id, set()).add(part_model)
@@ -725,12 +730,17 @@ class _SplitBackend:
             "pull_quotes": quotes,
             "decisions": decisions,
         }
-        return JobResult(
+        if part_index in self.omit_summary_parts:
+            payload.pop("episode_summary")
+        result = JobResult(
             task=job.task,
             recipe_hash=job.recipe_hash,
             model=part_model,
             output={"choices": [{"message": {"content": json.dumps(payload)}}]},
         )
+        self.part_recipe_hashes.append(job.recipe_hash)
+        self.part_results.append(result)
+        return result
 
 
 def _split_stage_env(monkeypatch, tmp_path):
@@ -1108,6 +1118,66 @@ def test_stage_split_runs_for_episode_without_chapters(monkeypatch, tmp_path):
     body = json.loads(backend.summary_user_messages[0])
     assert len(body["part_summaries"]) >= 2
     assert all(row["chapter_id"] is None for row in body["part_summaries"])
+
+
+def test_stage_split_chapterless_part_requires_episode_summary(monkeypatch, tmp_path):
+    import citypods.compute.llm_deferred as llm_deferred
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    backend = _SplitBackend(omit_summary_parts={0})
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    ep.chapters = []
+    ep.source_chapters = []
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 0
+    attempt = ep.moments_llm_call_attempts[-1]
+    assert attempt["status"] == "rejected" and attempt["reason"] == "episode-summary-missing"
+    assert attempt["split"] == "moments-split-v1"
+    assert attempt["returned"]["episode_summary_chars"] == 0
+    assert backend.calls.count("moment-summary-merge") == 0
+    assert ep.moment_episode_summary == {}
+    recipe = backend.part_recipe_hashes[0]
+    result = backend.part_results[0]
+    llm_deferred.write_deferred(storage, recipe, result)
+    assert llm_deferred.look_up_deferred(storage, recipe) is not None
+    retry = _SplitBackend(omit_summary_parts={0})
+    ctx.moment_backend = retry
+    ep2 = _episode_with_chapters(_segments(60))
+    ep2.chapters = []
+    ep2.source_chapters = []
+    stats = MomentsStage().process(None, _city(), [ep2], ctx)
+    assert stats.ran == 0
+    assert llm_deferred.look_up_deferred(storage, recipe) is None
+
+
+def test_stage_split_chapterless_part_cleanup_failure_stays_deferred(monkeypatch, tmp_path):
+    import citypods.compute.llm_deferred as llm_deferred
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+
+    def fail_discard(*_args, **_kwargs):
+        raise RuntimeError("storage unavailable")
+
+    monkeypatch.setattr(llm_deferred, "discard_completed_result", fail_discard)
+    backend = _SplitBackend(omit_summary_parts={0})
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    ep.chapters = []
+    ep.source_chapters = []
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 0
+    assert any("discard failed: storage unavailable" in error for error in stats.errors)
+    assert ep.moments_llm_call_attempts[-1]["reason"] == "episode-summary-missing"
+    assert ep.moment_episode_summary == {}
 
 
 def test_stage_split_summary_merge_retries_once_when_too_long(monkeypatch, tmp_path):

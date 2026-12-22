@@ -603,27 +603,34 @@ def apply_config_edits(texts, plan: EditPlan):
             tuning_path_for,
         )
 
-        probe = copy.deepcopy(site)
-        for block in probe["llm_lanes"].values():
-            if isinstance(block, dict) and "reservation_ratio" in block:
-                block.pop("max_dispatches_per_run", None)
-        lanes = parse_site_lanes(probe, tuning_path=tuning_path_for(DEFAULT_SITE_CONFIG_PATH))
-        for purpose, lane in lanes.items():
-            if lane.reservation_ratio is None:
-                continue
+        tuning_path = tuning_path_for(DEFAULT_SITE_CONFIG_PATH)
+
+        def _reserved_jobs(config):
+            probe = copy.deepcopy(config)
+            for block in probe["llm_lanes"].values():
+                if isinstance(block, dict) and "reservation_ratio" in block:
+                    block.pop("max_dispatches_per_run", None)
+            lanes = parse_site_lanes(probe, tuning_path=tuning_path)
+            return {
+                purpose: lane.reserved_write_units // lane.ingress_write_units_per_job
+                for purpose, lane in lanes.items()
+                if lane.reservation_ratio is not None
+            }
+
+        old_jobs = _reserved_jobs(load_config(texts[SOURCE_PATHS[1]]))
+        new_jobs = _reserved_jobs(site)
+        for purpose, reserved in new_jobs.items():
             block = site["llm_lanes"][purpose]
-            if block.get("max_dispatches_per_run") is None:
-                continue
-            reserved_jobs = lane.reserved_write_units // lane.ingress_write_units_per_job
-            if block["max_dispatches_per_run"] == reserved_jobs:
+            cap = block.get("max_dispatches_per_run")
+            if cap is None or cap != old_jobs[purpose] or cap == reserved:
                 continue
             output[SOURCE_PATHS[1]] = _set_lane_field(
                 output[SOURCE_PATHS[1]],
                 purpose,
                 "max_dispatches_per_run",
-                reserved_jobs,
+                reserved,
             )
-            block["max_dispatches_per_run"] = reserved_jobs
+            block["max_dispatches_per_run"] = reserved
     for path in SOURCE_PATHS:
         if load_config(output[path]) != expected[path]:
             raise ValueError(f"unexpected semantic change in {path}")
