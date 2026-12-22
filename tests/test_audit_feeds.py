@@ -1275,6 +1275,37 @@ def test_reconcile_grouped_does_not_close_when_only_some_feeds_clear():
     assert any("cleared" in " ".join(c) and "cityB" in " ".join(c) for c in comment_calls)
 
 
+def test_reconcile_grouped_unreachable_feed_is_not_cleared_or_closed():
+    """A failed fetch skips every other check, so it cannot resolve them (#3302-#3304)."""
+    rows = {"cityA": _FeedRow(slug="cityA", count=1, severity=ERROR, example="x")}
+    first_seen = {"cityA": _NOW.isoformat()}
+    existing = _grouped_issue("timeline-gap", number=40, first_seen=first_seen, rows=rows, now=_NOW)
+    outage = _finding(slug="cityA", check="unreachable", sev=ERROR, msg="connect failed")
+    calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
+    assert not [a for a in calls if a[1] == "close"]
+    assert not [a for a in calls if a[1] == "edit" and a[2] == "40"]
+
+
+def test_reconcile_grouped_unreachable_does_not_hold_other_feeds_open():
+    rows = {"cityA": _FeedRow(slug="cityA", count=1, severity=WARN, example="x")}
+    existing = _grouped_issue(
+        "drift", number=41, first_seen={"cityA": _NOW.isoformat()}, rows=rows, now=_NOW
+    )
+    outage = _finding(slug="cityB", check="unreachable", sev=ERROR, msg="connect failed")
+    calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
+    assert [a for a in calls if a[1] == "close" and a[2] == "41"]
+
+
+def test_reconcile_grouped_provider_keyed_rows_survive_any_failed_fetch():
+    rows = {"granicus": _FeedRow(slug="granicus", count=1, severity=WARN, example="x")}
+    existing = _grouped_issue(
+        "view-cap", number=42, first_seen={"granicus": _NOW.isoformat()}, rows=rows, now=_NOW
+    )
+    outage = _finding(slug="cityA", check="unreachable", sev=ERROR, msg="connect failed")
+    calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
+    assert not [a for a in calls if a[1] == "close"]
+
+
 def test_reconcile_grouped_scoped_run_preserves_out_of_scope_feed():
     rows = {"cityA": _FeedRow(slug="cityA", count=1, severity=WARN, example="x")}
     first_seen = {"cityA": _NOW.isoformat()}
@@ -2036,3 +2067,16 @@ def test_confirmation_gate_preserves_unobserved_entries_and_fixes_bad_stamps():
     assert new["dead-enclosure|a"] == prior["dead-enclosure|a"]
     assert new["drift|b"] == prior["drift|b"]
     assert new["drift|c"] == now.isoformat() and held == [f]
+
+
+def test_confirmation_keeps_pending_clock_for_unreachable_feeds():
+    pending = {
+        "drift|cityA": "2026-07-01T00:00:00+00:00",
+        "view-cap|granicus": "2026-07-01T00:00:00+00:00",
+        "drift|cityB": "2026-07-01T00:00:00+00:00",
+    }
+    outage = _finding(slug="cityA", check="unreachable", sev=ERROR, msg="connect failed")
+    _, new_pending, _ = _mod.apply_confirmation(
+        [outage], pending, now=_NOW, unevaluated_slugs={"cityA"}
+    )
+    assert set(new_pending) == {"drift|cityA", "view-cap|granicus"}

@@ -1284,6 +1284,16 @@ def _sources_with_record_store(state_dir: Path) -> set[str]:
         return set()
 
 
+# Checks whose rows are keyed by something other than the feed that was fetched (``view-cap`` rows
+# are per provider), so any failed fetch leaves every prior row unverified.
+_PROVIDER_KEYED_CHECKS = frozenset({"view-cap"})
+
+
+def _unevaluated_slugs(findings: list[Finding]) -> set[str]:
+    """Feeds whose provider fetch failed: ``audit_city`` returned before running any other check."""
+    return {finding.slug for finding in findings if finding.check == "unreachable"}
+
+
 def _reconcile_grouped(
     findings: list[Finding],
     *,
@@ -1314,6 +1324,7 @@ def _reconcile_grouped(
         for check, rows in _group_by_check(findings).items()
         if check not in _NON_ISSUE_CHECKS
     }
+    unevaluated = _unevaluated_slugs(findings)
     created = updated = closed = 0
 
     all_checks = set(wanted) | {
@@ -1337,6 +1348,15 @@ def _reconcile_grouped(
             audited_slugs=audited_slugs,
             now=now,
         )
+        # A feed that could not be fetched was not re-checked, so its prior row is neither
+        # cleared nor closed: otherwise one provider outage resolves every open issue and the
+        # next healthy run files them all again (#3302-#3304 -> #3322-#3324).
+        if unevaluated and check != "unreachable":
+            not_checked = (
+                prior_slugs if check in _PROVIDER_KEYED_CHECKS else prior_slugs & unevaluated
+            ) - set(rows)
+            keep_slugs |= not_checked
+            first_seen.update({s: prior_first_seen[s] for s in not_checked})
         # Rows for out-of-scope slugs that are being carried forward have no fresh Finding this
         # run (their source feed wasn't evaluated) — reuse the prior example/count/severity from
         # the hidden state block (full detail, unaffected by the visible table's _MAX_ROWS cap),
@@ -1985,6 +2005,7 @@ def reconcile(
             checks_with_open_issue=open_checks,
             audited_slugs=audited_slugs,
             skipped_checks=skipped_checks,
+            unevaluated_slugs=_unevaluated_slugs(findings),
         )
         for f in held:
             print(f"  HOLD  {f.slug} [{f.check}] awaiting a second bad run before opening")
