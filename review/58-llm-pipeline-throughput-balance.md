@@ -1203,7 +1203,7 @@ as Gemini is, and it is a qualified candidate. This measures agreement, not accu
 
 Qwen still has to re-qualify in shadow; review/49 lists the steps.
 
-**Update 2026-12-22: GLM 5.3 Flash joined Qwen as a second sibling.** Qwen's Groq quota is about
+**Update 2026-12-22: GLM 5.3 Flash and DeepSeek V4.1 Flash joined Qwen as second siblings.** Qwen's Groq quota is about
 200k tokens a day, and its queue stood at 42 against its 40-packet limit in every `judge` run checked
 from 2026-12-21 05:04Z to 2026-12-22 18:33Z, while the adjudicator queue stood at 9 to 15 of 66. The
 binding sibling capacity still needs profiling: how many Nemotron-produced entries arrive a day, and
@@ -1214,6 +1214,14 @@ Qwen, strict 0.77 each; no difference is separable (GLM minus Qwen, lenient: -0.
 or better: GLM accepted 22 of 23 as supported and 18 of 21 as publishable, against 17 and 14 for
 Qwen. GLM's requests went directly to its OrcaRouter route with the sibling lane's prompt, contract
 and `reasoning: low`, packed in one batch, not through the Worker.
+
+DeepSeek V4.1 Flash (Artificial Analysis index 38 on 2026-12-22, against 26 for GLM) was scored the
+same way through its BeatAPI route at the default reasoning: tags 0.76 lenient and 0.75 strict
+(DeepSeek minus Qwen, lenient: 0.00, 95% interval -0.06 to +0.06), Nemotron-produced tags 0.73 and
+0.65, moments 19 of 23 supported and 19 of 21 publishable. Its capacity is limited too: its OrcaRouter
+route gave no direct capacity when tried, and BeatAPI allows about one free request a minute per
+account across all its models, shared with the adjudicator. The index does not predict judging well:
+Nemotron 3.5 Super (index 13) scored highest on tags.
 
 **Second anchor (recommendation, issue
 [#2674](https://github.com/BashfulBits/city-meeting-podcasts/issues/2674)).** Perplexity Decider

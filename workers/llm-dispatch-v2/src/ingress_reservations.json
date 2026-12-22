@@ -119,7 +119,8 @@
       "models": [
         "openrouter/nvidia/nemotron-3.5-super-vl:free",
         "zai/glm-5.3-flash",
-        "qwen/qwen3.8-27b"
+        "qwen/qwen3.8-27b",
+        "deepseek/deepseek-v4.1-flash"
       ],
       "backup_models": [],
       "backup_after_attempts": null,

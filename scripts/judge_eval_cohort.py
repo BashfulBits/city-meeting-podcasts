@@ -37,6 +37,7 @@ SIBLINGS = (
     "openrouter/nvidia/nemotron-3.5-super-vl:free",
     "qwen/qwen3.8-27b",
     "zai/glm-5.3-flash",
+    "deepseek/deepseek-v4.1-flash",
 )
 # Yes/no questions only; "usefulness" (a grade) and "best" (a choice) are not labelled this way.
 QUESTIONS = {"tag": ("supported",), "moment": ("supported", "publishable")}

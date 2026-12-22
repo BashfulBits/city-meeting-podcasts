@@ -3116,6 +3116,8 @@ def test_the_report_pairs_each_anchor_with_its_own_independent_sibling():
 
 QWEN = "qwen/qwen3.8-27b"
 GLM = "zai/glm-5.3-flash"
+DEEPSEEK = "deepseek/deepseek-v4.1-flash"
+SECOND_POOL = (GLM, QWEN, DEEPSEEK)
 
 
 def _repo_sibling_ctx(dispatch, **extra):
@@ -3123,15 +3125,15 @@ def _repo_sibling_ctx(dispatch, **extra):
 
 
 def test_the_repository_sibling_lane_has_no_google_judge_and_a_fallback_pool():
-    """Nemotron judges every entry it is independent of; GLM and Qwen only what it cannot."""
+    """Nemotron judges every entry it is independent of; the second pool only what it cannot."""
     from citypods.judging.families import sibling_candidates
 
     lane = REPO_SIBLING_LANE
-    assert lane.models == (NEMOTRON, GLM, QWEN)
+    assert lane.models == (NEMOTRON, *SECOND_POOL)
     assert not {FAMILIES[m] for m in lane.models} & {"google"}
     google = frozenset({"google"})
     assert sibling_candidates(GEMINI, lane, FAMILIES, exclude_families=google) == (NEMOTRON,)
-    assert sibling_candidates(NEMOTRON, lane, FAMILIES, exclude_families=google) == (GLM, QWEN)
+    assert sibling_candidates(NEMOTRON, lane, FAMILIES, exclude_families=google) == SECOND_POOL
     assert sibling_candidates("rule:7", lane, FAMILIES, exclude_families=google) == (NEMOTRON,)
 
 
@@ -3151,7 +3153,7 @@ def test_a_per_model_limit_caps_one_siblings_room_only():
     )
     ctx.sibling_recipes[QWEN] = {f"r{i}" for i in range(30)}
     runner._apply_backpressure(ctx, runner.JudgingStats())
-    assert ctx.sibling_room == {NEMOTRON: 800, GLM: 800, QWEN: 10}
+    assert ctx.sibling_room == {NEMOTRON: 800, GLM: 800, QWEN: 10, DEEPSEEK: 800}
 
 
 def test_queued_packets_of_a_removed_sibling_are_let_go_and_its_answers_stay():
@@ -3312,7 +3314,7 @@ def test_rule_subjects_stay_out_of_the_second_slot():
             for item in packet.items:
                 for subject in item.subjects:
                     by_model.setdefault(packet.judge_model, set()).add(subject.producer_model)
-    assert set().union(*(by_model.get(m, set()) for m in (GLM, QWEN))) == {NEMOTRON}
+    assert set().union(*(by_model.get(m, set()) for m in SECOND_POOL)) == {NEMOTRON}
     assert NEMOTRON not in by_model[NEMOTRON]
 
 
@@ -3323,7 +3325,7 @@ def test_a_rule_subject_keeps_the_qwen_sibling_it_already_has():
     assert runner._sibling_pool(ctx, "rule:7", DECISION, {QWEN}) == (QWEN,)
     assert runner._sibling_pool(ctx, "rule:7", DECISION, set()) == (NEMOTRON,)
     assert runner._sibling_pool(ctx, "rule:7", DECISION, {GEMMA_31B}) == (NEMOTRON,)
-    assert runner._sibling_pool(ctx, NEMOTRON, DECISION, {NEMOTRON}) == (GLM, QWEN)
+    assert runner._sibling_pool(ctx, NEMOTRON, DECISION, {NEMOTRON}) == SECOND_POOL
 
 
 def test_a_later_anchor_packs_first_but_takes_only_its_share_of_the_run_cap(monkeypatch):
