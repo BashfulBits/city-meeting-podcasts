@@ -27,11 +27,13 @@ from citypods.audit import (
     check_unexpected_bodies,
     check_view_cap,
     compute_archive_diff,
+    count_audio_failure_codes,
     count_audio_failures,
 )
 from citypods.bodies import BodyInclusion
 from citypods.models import Episode, FeedLifecycle
 from citypods.providers.base import ProviderError
+from citypods.security import MediaSourceTooLargeError
 
 NOW = datetime(2026, 5, 30, tzinfo=UTC)
 
@@ -416,9 +418,9 @@ def test_count_audio_failures_splits_by_category():
         "b": _rec("dead"),
         "c": _rec("dead"),
         "d": _rec(None),  # healthy
-        "e": _rec("error"),  # transient, counts as neither
+        "e": _rec("error"),  # generic failure, still being retried
     }
-    assert count_audio_failures(records) == (1, 2)
+    assert count_audio_failures(records) == (2, 2)
 
 
 def test_count_audio_failures_counts_transient_fetch_codes_as_deferred():
@@ -434,11 +436,40 @@ def test_count_audio_failures_counts_transient_fetch_codes_as_deferred():
     assert count_audio_failures(records) == (4, 1)
 
 
-def test_transient_codes_stay_in_sync_with_records_backoff_codes():
-    from citypods.audit import TRANSIENT_AUDIO_CODES
-    from citypods.records import TRANSIENT_MATERIALIZE_CODES
+def test_every_retried_error_code_counts_and_terminal_or_withheld_ones_do_not():
+    """An allow-list hid 500+ ``timeline-cache`` failures from every check."""
+    withheld = {"audio": {"error": "timeline-cache"}, "media_availability": {"state": "missing"}}
+    overridden = {
+        "audio": {"error": "timeline-cache"},
+        "media_availability": {"state": "missing", "operator_override": "available"},
+    }
+    records = {
+        "a": _rec("timeline-cache"),
+        "b": _rec("corrupt-segment"),
+        "c": _rec("a-code-added-later"),
+        "d": _rec(MediaSourceTooLargeError.code),
+        "e": withheld,
+        "f": overridden,
+    }
+    assert count_audio_failures(records) == (4, 0)
+    assert count_audio_failure_codes(records) == {
+        "timeline-cache": 2,
+        "corrupt-segment": 1,
+        "a-code-added-later": 1,
+    }
 
-    assert TRANSIENT_AUDIO_CODES == TRANSIENT_MATERIALIZE_CODES
+
+def test_code_breakdown_leaves_out_settled_records():
+    records = {
+        "open": {"audio": {"error": "truncated", "attempts": 2}},
+        "settled": {"audio": {"error": "timeline-cache", "attempts": 16}},
+    }
+    assert count_audio_failure_codes(records) == {"truncated": 1}
+
+
+def test_deferred_audio_message_breaks_down_by_code():
+    f = check_deferred_audio_aggregate(7, codes={"truncated": 2, "timeline-cache": 5})
+    assert "By error code: timeline-cache (5), truncated (2)." in f.message
 
 
 def test_dead_audio_aggregate_fires_above_threshold():
@@ -446,7 +477,7 @@ def test_dead_audio_aggregate_fires_above_threshold():
     assert f is not None
     assert f.slug == "(all)" and f.check == "dead-audio" and f.severity == "error"
     assert "12 episode(s)" in f.message
-    assert "4 episode(s) are in materialization backoff" in f.message
+    assert "4 episode(s) are failing audio" in f.message
 
 
 def test_dead_audio_aggregate_silent_below_threshold():
@@ -459,7 +490,7 @@ def test_deferred_audio_aggregate_tracks_prevalence():
     )
     assert f is not None
     assert f.slug == "(all)" and f.check == "deferred-audio" and f.severity == "warn"
-    assert "7 episode(s)" in f.message and "MEDIA_DEFERRED" in f.message
+    assert "7 episode(s)" in f.message and "failing audio" in f.message
     # examples sorted by count desc, most-affected first
     assert "dallas-tx-city-council (5)" in f.message
     assert f.message.index("dallas-tx-city-council") < f.message.index("denton-tx-council")

@@ -385,8 +385,8 @@ _GUIDANCE: dict[str, str] = {
         "accepted legacy gaps."
     ),
     "deferred-audio": (
-        "**What this means:** episodes across feeds are in materialization backoff "
-        "(`MEDIA_DEFERRED`) and will retry automatically. This finding is filed only when the "
+        "**What this means:** episodes across feeds are failing audio materialization "
+        "(any error code) and will retry automatically. This finding is filed only when the "
         "backlog reaches the alert threshold or an episode has exhausted its retries, so a "
         "handful of ordinary retries no longer files an issue.\n\n"
         "**Common causes:** transient fetch failures, rate limiting, a temporarily unreachable "
