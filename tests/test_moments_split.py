@@ -925,6 +925,40 @@ def test_stage_split_cancels_and_discards_pending_unsplit_job(monkeypatch, tmp_p
     assert backend.calls.count("moment-summary-merge") == 1
 
 
+def test_stage_split_discards_pending_unsplit_job_when_worker_reports_missing(
+    monkeypatch, tmp_path
+):
+    import citypods.compute.llm_deferred as llm_deferred
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    old_recipe, real_lookup = _capture_unsplit_recipe(monkeypatch, storage)
+    llm_deferred.write_deferred(
+        storage,
+        old_recipe,
+        JobHandle(
+            task="moment-extraction",
+            recipe_hash=old_recipe,
+            backend="llm-dispatch-v2",
+            ref="unsplit-ref",
+        ),
+    )
+    backend = _SplitBackend(
+        cancel_result={"cancelled": [], "in_flight": [], "not_found": ["unsplit-ref"]}
+    )
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert backend.cancel_calls == [["unsplit-ref"]]
+    assert real_lookup(storage, old_recipe) is None
+    assert stats.ran == 1
+    assert backend.calls.count("moment-extraction") >= 2
+    assert backend.calls.count("moment-summary-merge") == 1
+
+
 def test_stage_split_waits_when_pending_unsplit_job_cannot_be_cancelled(monkeypatch, tmp_path):
     import citypods.compute.llm_deferred as llm_deferred
 

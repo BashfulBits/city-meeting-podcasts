@@ -1917,15 +1917,19 @@ class MomentsStage(LLMProducerStage):
                         waiting = True
             else:
                 cancel = getattr(work.backend(ctx.moment_backend), "cancel_batch", None)
-                cancelled: set[str] = set()
+                gone: set[str] = set()
                 if ref and callable(cancel):
                     try:
                         result = cancel([ref])
                         if isinstance(result, Mapping):
-                            cancelled = set(result.get("cancelled", ()))
+                            # ``not_found`` lets a retry recover when the Worker purged a job
+                            # after a lost cancel response, instead of waiting forever.
+                            gone = set(result.get("cancelled", ())) | set(
+                                result.get("not_found", ())
+                            )
                     except Exception as exc:  # noqa: BLE001 - leave old job authoritative
                         stats.errors.append(f"{uid}: unsplit moment cancellation failed ({exc})")
-                if ref and ref in cancelled:
+                if ref and ref in gone:
                     try:
                         waiting = not discard_deferred(
                             ctx.storage, moments_recipe, expected_ref=ref
