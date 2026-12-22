@@ -114,6 +114,12 @@ _EDL_SHORTFALL_TOLERANCE_S = 2.0
 # observed empties were 258 B). A floor this low can only ever reject a broken/empty container.
 _MIN_PLAUSIBLE_AUDIO_BYTES = 4096
 
+# Output options for every stream copy into the Matroska source cache. An MP4 source can carry
+# AAC packets before time zero that its edit list says to skip (about 1s on some 2016-17 Granicus
+# recordings). Matroska loses that instruction, so the cached copy played them: the planner measured
+# 1s more than a render read from the source itself (GH#3323). Drop those packets while copying.
+_DROP_PRIMING = ("-ss", "0")
+
 # ffmpeg/ffprobe read the (remote) source directly, so a server that accepts the connection then
 # stalls would block a worker forever — and the shared ``stop()`` can't preempt a thread parked in
 # ``subprocess.run``, so one stalled source pins the whole build until GitHub's 6h job cap. Bound it
@@ -909,6 +915,7 @@ def _download_audio(
         "-vn",
         "-c:a",
         "copy",
+        *_DROP_PRIMING,
         *(["-t", str(max_seconds)] if max_seconds else []),
         "-f",
         "matroska",
@@ -1051,6 +1058,7 @@ def _download_granicus_audio_fallback(
                 "-vn",
                 "-c:a",
                 "copy",
+                *_DROP_PRIMING,
                 "-t",
                 str(max_seconds),
                 "-f",
@@ -1124,6 +1132,7 @@ def _download_granicus_audio_fallback(
                 "-vn",
                 "-c:a",
                 "copy",
+                *_DROP_PRIMING,
                 *(["-t", str(max_seconds)] if max_seconds else []),
                 "-f",
                 "matroska",

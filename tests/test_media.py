@@ -3021,6 +3021,9 @@ def test_download_audio_cmd_sends_browser_user_agent(monkeypatch):
     assert cmd[cmd.index("-user_agent") + 1] == USER_AGENT
     assert "-f" in cmd and cmd[cmd.index("-f") + 1] == "matroska"
     assert "-movflags" not in cmd
+    # An output option (after -i): packets an MP4 edit list skips must not reach the cache.
+    assert cmd[cmd.index("-ss") + 1] == "0"
+    assert cmd.index("-ss") > cmd.index("-i")
 
 
 def test_download_audio_removes_partial_destination_on_failure(monkeypatch, tmp_path):
