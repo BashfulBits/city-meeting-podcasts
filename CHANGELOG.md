@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **17 inactive Fort Worth feeds are marked dormant.** Their episodes stay, and the audit reports
+  one that starts publishing again. The Race and Culture interim report joins its task-force feed.
+
 - **Judge evaluation cohort never re-asks a question that already has an answer.** When a
   packing rule changes a packet's recipe (as #3296's counted sizing did for the chat judges),
   the harness cut the packet to its unanswered questions instead of resending it whole, so stored
