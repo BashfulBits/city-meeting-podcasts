@@ -1554,8 +1554,14 @@ def _reconcile_stale_incidents(
 
     # Per-feed issues from before batches: fold each open one into a batch, then close it.
     folded: list[dict] = []
+    skipped_parents: set[int] = set()
     for key, issue in sorted(catalog.legacy_open.items()):
         if key[0] in suppressed_checks:
+            continue
+        if audited_slugs is not None and key[1] not in audited_slugs:
+            match = _STALE_INCIDENT_RE.search(str(issue.get("body") or ""))
+            if match:
+                skipped_parents.add(int(match.group(4)))
             continue
         state = _parse_stale_state(issue.get("body") or "")
         row = wanted.get(key)
@@ -1644,6 +1650,7 @@ def _reconcile_stale_incidents(
     for issue in folded + [
         {**parent, "reason": "Replaced by the single stale-feed batch issue."}
         for parent in (catalog.legacy_parents if not suppressed_checks else [])
+        if int(parent["number"]) not in skipped_parents
     ]:
         if dry_run:
             print(f"CLOSE   {issue.get('title', issue['number'])}")

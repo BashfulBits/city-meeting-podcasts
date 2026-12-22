@@ -20,6 +20,24 @@ def state_block(incidents: list[dict]) -> str:
     return f"<!-- citypods:stale-batch-state\n{payload}\n-->"
 
 
+def _well_formed(row: object) -> bool:
+    if not isinstance(row, dict) or row.get("check") not in CHECKS:
+        return False
+    slug = row.get("slug")
+    if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
+        return False
+    resolved = row.get("resolved")
+    if resolved:
+        return isinstance(resolved, str)
+    return (
+        isinstance(row.get("first_seen"), str)
+        and bool(row["first_seen"])
+        and isinstance(row.get("example"), str)
+        and isinstance(row.get("severity"), str)
+        and bool(row["severity"])
+    )
+
+
 def parse_incidents(body: str) -> list[dict]:
     """The incidents a batch issue records; rows that are not well-formed are dropped."""
     match = _STATE_RE.search(body or "")
@@ -29,10 +47,4 @@ def parse_incidents(body: str) -> list[dict]:
         rows = json.loads(match.group(1))
     except ValueError:
         return []
-    return [
-        row
-        for row in (rows if isinstance(rows, list) else [])
-        if isinstance(row, dict)
-        and row.get("check") in CHECKS
-        and SLUG_RE.fullmatch(str(row.get("slug") or ""))
-    ]
+    return [row for row in (rows if isinstance(rows, list) else []) if _well_formed(row)]

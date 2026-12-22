@@ -42,7 +42,16 @@ state: TX
 
 
 def _batch_body(rows: list[tuple[str, str]]) -> str:
-    incidents = [{"slug": slug, "check": check} for slug, check in rows]
+    incidents = [
+        {
+            "slug": slug,
+            "check": check,
+            "first_seen": "2026-07-01T00:00:00+00:00",
+            "severity": "warn",
+            "example": "no recent meetings",
+        }
+        for slug, check in rows
+    ]
     return f"{stale_batch.MARKER}\n{stale_batch.state_block(incidents)}\n"
 
 

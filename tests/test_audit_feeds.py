@@ -821,6 +821,26 @@ def test_many_stale_feeds_share_one_issue():
     assert [row["slug"] for row in rows] == sorted(f"feed-{index}" for index in range(17))
 
 
+def test_parse_incidents_drops_malformed_rows_and_keeps_valid():
+    valid = _incident("cityA")
+    resolved = {**_incident("cityB"), "resolved": "2026-07-01"}
+    rows = [
+        valid,
+        resolved,
+        {"check": "stale", "slug": "missing-fields"},
+        {**valid, "slug": 123},
+        {**valid, "slug": "bad slug"},
+        {**valid, "first_seen": 123},
+        {**valid, "example": None},
+        {**valid, "severity": None},
+        {**valid, "resolved": 123},
+        {**valid, "check": "other"},
+    ]
+    body = f"{_mod.stale_batch.MARKER}\n{_mod.stale_batch.state_block(rows)}\n"
+
+    assert _mod.stale_batch.parse_incidents(body) == [valid, resolved]
+
+
 def test_stale_batch_unchanged_is_idempotent():
     calls = _run_reconcile([_finding_for()], {}, stale_catalog=_catalog(_batch()), now=_NOW)
 
@@ -924,6 +944,46 @@ def test_scoped_run_does_not_resolve_an_out_of_scope_feed():
     )
 
     assert not calls
+
+
+def test_scoped_run_keeps_out_of_scope_legacy_issues_and_their_parent_open():
+    catalog = _catalog(
+        legacy_open={
+            ("stale", "cityA"): _legacy_child("cityA", number=91, parent=90),
+            ("stale", "cityB"): _legacy_child("cityB", number=92, parent=90),
+        },
+        legacy_parents=[{"number": 90, "title": "stale review cohort"}],
+    )
+
+    calls = _run_reconcile(
+        [_finding_for("cityA")],
+        {},
+        stale_catalog=catalog,
+        audited_slugs={"cityA"},
+        now=_NOW,
+    )
+
+    (body,) = _bodies(calls, "create")
+    assert "- [ ] `cityA`" in body
+    assert "cityB" not in body
+    assert [call[2] for call in calls if call[:2] == ("issue", "close")] == ["91"]
+
+
+def test_scoped_run_closes_parent_when_all_open_children_are_in_scope():
+    catalog = _catalog(
+        legacy_open={("stale", "cityA"): _legacy_child("cityA", number=91, parent=90)},
+        legacy_parents=[{"number": 90, "title": "stale review cohort"}],
+    )
+
+    calls = _run_reconcile(
+        [_finding_for("cityA")],
+        {},
+        stale_catalog=catalog,
+        audited_slugs={"cityA"},
+        now=_NOW,
+    )
+
+    assert [call[2] for call in calls if call[:2] == ("issue", "close")] == ["91", "90"]
 
 
 def test_recurrence_names_the_issue_that_reported_it_before():
