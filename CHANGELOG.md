@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fast routes take several jobs per dispatch tick.** A route may set `max_jobs_per_bundle`
+  (1-6) in `config/provider_limits.yml`; its jobs run concurrently at the coordinator's planned
+  spacing. Flash Lite routes use 3, OrcaRouter GLM 2. The six-call limit per tick is unchanged.
+
 - **Jobs near a route's burst limit no longer stay queued forever.** The claim's eligibility check
   reserved the job's full `max_tokens` while dispatch reserves the measured output forecast. Both
   now reserve the forecast, so such a job runs, or fails back to its producer if it is too large.
