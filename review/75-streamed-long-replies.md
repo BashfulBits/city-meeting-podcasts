@@ -1,6 +1,7 @@
 # review/75 — Streamed long replies on time-out-prone LLM routes
 
-**Status: L2 — approach chosen by the maintainer 2026-12-22; not yet built.** The goal is larger
+**Status: Phase 1 built and merged 2026-12-22 (PR #3452); enabled the same day on the BeatAPI DeepSeek and
+GLM routes. Production acceptance (§2) is being measured after enablement.** The goal is larger
 output budgets on routes whose provider cuts off a slow non-streaming reply. Target: replies of at
 least 64k output tokens (BeatAPI first). Related: [`review/58`](58-llm-pipeline-throughput-balance.md)
 §12.5 (780 s ceiling and lease arithmetic), [`review/44`](44-bounded-bundled-llm-dispatch.md)

@@ -1261,8 +1261,8 @@ global ceiling, with `FINALIZATION_RESERVE_SECONDS` 45 and `LEASE_DURATION_SECON
 (30 + 780 + 45 = 855 ≤ 870 < 900). Every route sets `response_timeout_seconds` in
 `config/provider_limits.yml` (a positive integer at most the ceiling, checked by
 `scripts/compile_llm_limits.py`, which rejects a route without one while the ceiling is above
-720): only OrcaRouter GLM 5.3 Flash and the three Nemotron 3 Ultra legs use 780, every other route
-720 or lower, and catalog-added routes are written with 720. The B2 result write after a
+720): only OrcaRouter GLM 5.3 Flash, the three Nemotron 3 Ultra legs and the four streamed BeatAPI
+DeepSeek and GLM routes (review/75) use 780, every other route 720 or lower, and catalog-added routes are written with 720. The B2 result write after a
 successful call is bounded by `RESULT_WRITE_TIMEOUT_SECONDS` (30, below the reserve; checked by
 `validateConfig`); a write that runs out settles as a retryable `server_error`. The executor's
 start fence (`leaseCoversCall`) admits a call only if the response timeout plus that write fit in

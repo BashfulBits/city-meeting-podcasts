@@ -1438,7 +1438,14 @@ RESPONSE_TIMEOUT_ROUTES = {
         "gemini_3_1_flash_lite_secondary",
     ],
     420: ["orcarouter_deepseek_v4_flash_free"],
-    780: SLOW_REASONING_ROUTES,
+    # review/75: the streamed BeatAPI routes.
+    780: [
+        *SLOW_REASONING_ROUTES,
+        "beatapi_deepseek_v4_1_flash_free",
+        "beatapi_secondary_deepseek_v4_1_flash_free",
+        "beatapi_glm_5_3_flash_free",
+        "beatapi_secondary_glm_5_3_flash_free",
+    ],
 }
 
 
