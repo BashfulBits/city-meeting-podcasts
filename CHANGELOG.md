@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Feed health keeps checking stored data during a provider outage.** Agenda, roster, timeline
+  and embedded-chapter checks now run from the stored records when a listing cannot be fetched,
+  so their issues can still update and close.
+
 - **Reject malformed PPTX slide metadata and validate slides after the text cap.** A declared
   slide ID without a relationship ID now rejects the package, and numeric filename order is used
   only when the presentation declares no slide IDs. Slides after the 3,000,000-character cap are
