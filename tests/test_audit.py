@@ -1640,3 +1640,21 @@ def test_check_agenda_quality_skips_archival_meetings_but_keeps_recent_ones():
     finding = check_agenda_quality("c", mixed, body="City Council", now=now)
     assert finding is not None and "1 of 3" in finding.message
     assert "2 rejected agenda(s) for meetings older than 730d" in finding.message
+
+
+def test_settled_audio_is_reported_apart_from_the_open_backlog():
+    """#2781: an episode failing 16+ times is named, not held against the tracker."""
+    from citypods.audit import AUDIO_SETTLED_CHECK, check_settled_audio, count_settled_deferred
+
+    records = {
+        "settled": {"audio": {"error": "rate_limited", "attempts": 16}},
+        "settled-swagit": {"audio": {"error": "deferred", "attempts": 40}},
+        "stuck": {"audio": {"error": "truncated", "attempts": 15}},
+        "dead": {"audio": {"error": "dead", "attempts": 30}},
+    }
+    assert count_settled_deferred(records) == 2
+
+    finding = check_settled_audio([("fort-worth", 2), ("austin", 0)])
+    assert finding.check == AUDIO_SETTLED_CHECK
+    assert "2 episode(s)" in finding.message and "fort-worth (2)" in finding.message
+    assert check_settled_audio([]) is None

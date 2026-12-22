@@ -81,6 +81,10 @@ TRANSIENT_MATERIALIZE_CODES = frozenset({"truncated", "rate_limited", "timeout"}
 # had time to recover, without anyone running the reset script. Stateless (derived from the
 # stored attempt count) and bounded: it can never retry faster than daily.
 TRANSIENT_BACKOFF_CYCLE = 8
+# A recording that has failed this often across two full cycles is not going to clear on its own:
+# it is retried on the flat ``BACKOFF_MAX`` cadence and reported as settled rather than as open
+# backlog (#2781). A successful host still resets the counter.
+SETTLED_MATERIALIZE_ATTEMPTS = 2 * TRANSIENT_BACKOFF_CYCLE
 TRANSCRIPT_TIMEOUT_BACKOFF_BASE = timedelta(days=1)
 TRANSCRIPT_TIMEOUT_BACKOFF_MAX = timedelta(days=30)
 TRANSCRIPT_INVALID_WORDS_BACKOFF_BASE = timedelta(days=1)
@@ -184,6 +188,8 @@ def _in_backoff(ep: Episode, now: datetime) -> bool:
     if ep.materialize_error in TRANSIENT_MATERIALIZE_CODES:
         attempts = (attempts - 1) % TRANSIENT_BACKOFF_CYCLE + 1
     delay = _capped_exponential_backoff(BACKOFF_BASE, cap, attempts)
+    if ep.materialize_attempts >= SETTLED_MATERIALIZE_ATTEMPTS:
+        delay = BACKOFF_MAX
     return now < last + delay
 
 
