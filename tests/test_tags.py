@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import UTC, datetime
 
 import pytest
@@ -869,14 +870,20 @@ def test_oversize_gate_ignores_routes_with_no_measured_ceiling():
 
 
 def test_tag_route_fits_scales_by_the_measured_ratio_and_ceiling():
-    from citypods.compute.llm_policy import ROUTES
-    from citypods.tags import _tag_route_capacity, _tag_route_fits
+    from citypods.compute.llm_policy import ROUTES, route_input_tokens
+    from citypods.tags import TAG_OUTPUT_TOKEN_BUDGET, _tag_route_capacity, _tag_route_fits
 
     lite = ROUTES["gemini/gemini-3.5-flash-lite"]
-    # Full input-plus-output reservation fits the reviewed burst credit (225,000).
-    assert _tag_route_fits(lite, 98_000) is True
-    assert _tag_route_fits(lite, 99_000) is False
-    assert _tag_route_capacity(lite) == 98_935
+    capacity = _tag_route_capacity(lite)
+    assert capacity > 0
+    assert _tag_route_fits(lite, capacity) is True
+    assert _tag_route_fits(lite, capacity + 1) is False
+    assert route_input_tokens(capacity, lite) <= min(
+        lite.input_context_limit, lite.hard_input_ceiling or lite.input_context_limit
+    )
+    burst = lite.burst_tokens or lite.quota.tpm
+    if burst is not None:
+        assert route_input_tokens(capacity, lite) + TAG_OUTPUT_TOKEN_BUDGET <= burst
 
 
 def test_tag_batch_target_is_a_fraction_of_the_primary_routes_measured_capacity():
@@ -889,7 +896,7 @@ def test_tag_batch_target_is_a_fraction_of_the_primary_routes_measured_capacity(
     target = tag_batch_target(primary)
     capacity = min(_tag_route_capacity(route) for route in primary)
     assert target == int(capacity * TAG_BATCH_CAPACITY_FRACTION)
-    assert 91_000 <= target <= 93_000  # ~98.9k capacity x 0.93
+    assert 0 < target < capacity
     # No measured primary route: no target, so the splitter falls back to the provable routes.
     deepseek = ROUTE_CANDIDATES["deepseek/deepseek-v4-pro"]  # no measured hard ceiling
     assert deepseek and all(route.hard_input_ceiling is None for route in deepseek)
@@ -931,17 +938,25 @@ def test_chapter_tagger_splits_large_meetings_to_the_primary_routes_target():
             "tags": [{"id": "housing", "source_refs": ["x"], "rules": {"include": ["housing"]}}],
         }
     )
-    # ~10k tokens per chapter x 60 chapters = ~600k tokens, which Nemotron alone could take 249k
-    # at a time; the primary Gemini route's tested capacity must set the cut instead.
+    primary = ROUTE_CANDIDATES.get(
+        "gemini/gemini-3.5-flash-lite", (ROUTES["gemini/gemini-3.5-flash-lite"],)
+    )
+    target = tag_batch_target(primary)
+    assert target is not None and target > 0
+    # Scale chapter material to the primary route's current target so probe updates do not
+    # require pinning a fixed chapter size: each chapter is ~target/10 raw tokens and the
+    # meeting totals ~1.5x the target, forcing multiple batches.
+    words_per_chapter = max(500, target // 20)
+    chapter_count = max(4, math.ceil(target * 3 / (4 * words_per_chapter)))
     chapters = [
         {
             "chapter_id": f"c{index}",
             "title": f"Chapter {index}",
             "agenda_text": "mapped agenda evidence",
-            "transcript_text": "housing " * 5_000,
+            "transcript_text": "housing " * words_per_chapter,
             "transcript_segments": [],
         }
-        for index in range(60)
+        for index in range(chapter_count)
     ]
     backend = Backend()
     llm_tag_suggestions(
@@ -953,25 +968,56 @@ def test_chapter_tagger_splits_large_meetings_to_the_primary_routes_target():
         recipe_hash="large-meeting",
         chapter_inputs=chapters,
     )
-    primary = ROUTE_CANDIDATES.get(
-        "gemini/gemini-3.5-flash-lite", (ROUTES["gemini/gemini-3.5-flash-lite"],)
-    )
-    target = tag_batch_target(primary)
     sizes = [estimate_tokens(job.inputs["messages"]) for job in backend.jobs]
-    assert len(sizes) > 5
+    assert len(sizes) > 1
     assert max(sizes) <= target
 
 
-def test_a_single_chapter_above_the_target_goes_alone_to_a_larger_measured_route():
-    """One chapter bigger than the primary route's target (~92k) but within Nemotron's measured
-    ~249k must be admitted as its own batch, not dropped as payload-too-large."""
+def test_a_single_chapter_above_the_target_goes_alone_to_a_larger_measured_route(monkeypatch):
+    """One chapter bigger than the primary route's batch target but within a larger allowed
+    measured route must be admitted as its own batch, not dropped as payload-too-large."""
+    from citypods.compute import llm_policy
     from citypods.compute.base import JobResult
-    from citypods.compute.llm_policy import ROUTE_CANDIDATES, ROUTES, estimate_tokens
-    from citypods.tags import tag_batch_target
+    from citypods.compute.llm_policy import (
+        LLMRoute,
+        PricingPolicy,
+        QuotaPolicy,
+        estimate_tokens,
+    )
+    from citypods.tags import _tag_route_capacity, tag_batch_target
+
+    primary = "test/tag-primary"
+    fallback = "test/tag-fallback"
+    primary_route = LLMRoute(
+        model=primary,
+        route_id="test-tag-primary",
+        transport="llm-dispatch-v2",
+        free=True,
+        quota=QuotaPolicy(tpm=20_000),
+        pricing=PricingPolicy(),
+        input_context_limit=20_000,
+        output_context_limit=65_536,
+        hard_input_ceiling=20_000,
+    )
+    fallback_route = LLMRoute(
+        model=fallback,
+        route_id="test-tag-fallback",
+        transport="llm-dispatch-v2",
+        free=True,
+        quota=QuotaPolicy(tpm=300_000),
+        pricing=PricingPolicy(),
+        input_context_limit=300_000,
+        output_context_limit=65_536,
+        hard_input_ceiling=300_000,
+    )
+    monkeypatch.setitem(llm_policy.ROUTES, primary, primary_route)
+    monkeypatch.setitem(llm_policy.ROUTES, fallback, fallback_route)
+    monkeypatch.setitem(llm_policy.ROUTE_CANDIDATES, primary, (primary_route,))
+    monkeypatch.setitem(llm_policy.ROUTE_CANDIDATES, fallback, (fallback_route,))
 
     class Config:
-        model = "gemini/gemini-3.5-flash-lite"
-        additional_models = ("openrouter/nvidia/nemotron-3.5-super-vl:free",)
+        model = primary
+        additional_models = (fallback,)
 
     class Storage:
         cas_capable = True
@@ -989,7 +1035,7 @@ def test_a_single_chapter_above_the_target_goes_alone_to_a_larger_measured_route
                 task=job.task,
                 recipe_hash=job.recipe_hash,
                 output={"choices": [{"message": {"content": '{"tags":[]}'}}]},
-                model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+                model=fallback,
             )
 
     taxonomy = taxonomy_from_dict(
@@ -1009,9 +1055,16 @@ def test_a_single_chapter_above_the_target_goes_alone_to_a_larger_measured_route
             "transcript_segments": [],
         }
 
+    target = tag_batch_target((primary_route,))
+    assert target is not None and target > 0
+    primary_capacity = _tag_route_capacity(primary_route)
+    assert primary_capacity > target
+    # The big chapter exceeds the primary route's capacity but fits the larger fallback.
+    big_words = max(primary_capacity // 2 + 1_000, target // 2 + 1_000)
+    assert _tag_route_capacity(fallback_route) > big_words * 2
     chapters = [
         chapter("c0", "Chapter SMALL one", 1_000),
-        chapter("c1", "Chapter BIG", 55_000),  # ~110k tokens: over the target, under ~118k
+        chapter("c1", "Chapter BIG", big_words),
         chapter("c2", "Chapter SMALL two", 1_000),
     ]
     backend = Backend()
@@ -1024,16 +1077,13 @@ def test_a_single_chapter_above_the_target_goes_alone_to_a_larger_measured_route
         recipe_hash="one-big-chapter",
         chapter_inputs=chapters,
     )
-    target = tag_batch_target(
-        ROUTE_CANDIDATES.get(
-            "gemini/gemini-3.5-flash-lite", (ROUTES["gemini/gemini-3.5-flash-lite"],)
-        )
-    )
     assert resolved_model != "payload-too-large"
     assert pending is False
     big = [job for job in backend.jobs if "Chapter BIG" in job.inputs["messages"][1]["content"]]
     assert len(big) == 1
-    assert estimate_tokens(big[0].inputs["messages"]) > target
+    big_tokens = estimate_tokens(big[0].inputs["messages"])
+    assert big_tokens > target
+    assert big_tokens > primary_capacity
     assert "Chapter SMALL" not in big[0].inputs["messages"][1]["content"]
 
 
