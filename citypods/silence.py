@@ -28,7 +28,7 @@ from urllib.parse import urlparse
 
 from citypods.availability import is_effectively_silent
 from citypods.durations import episode_source_duration_seconds
-from citypods.http import USER_AGENT, StopRequested
+from citypods.http import USER_AGENT, StopRequested, source_media_is_gone
 from citypods.integrity import REPAIR_TIMELINE_REPLAN, needs_timeline_audio_repair
 from citypods.timeline import Segment, SourceMedia, Timeline, identity_timeline
 
@@ -381,6 +381,23 @@ def _stamp_availability(ep, obs_kind: str, profile: str, *, reason: str = ""):
     return verdict
 
 
+def _removed_by_publisher(ep, source_url: str) -> bool:
+    """Whether an uncacheable source is gone for good rather than failing for now.
+
+    A removed recording must not stay a ``timeline-cache`` retry: it would be retried forever while
+    its dead URL stayed in the feed. Requires an earlier failed attempt, so one stray 404 does not
+    withhold a meeting, and never applies to an episode we already host audio for.
+    """
+    if ep.materialize_attempts < 1 or ep.hosted_audio_url:
+        return False
+    if not source_url.startswith(("http://", "https://")):
+        return False
+    try:
+        return source_media_is_gone(source_url)
+    except Exception:  # noqa: BLE001 — a gate rejection or odd URL is not evidence of removal
+        return False
+
+
 # ---------------------------------------------------------------------------
 # I/O: run ffmpeg silencedetect
 # ---------------------------------------------------------------------------
@@ -605,6 +622,10 @@ class SilencePlanner:
             _defer_timeline_plan(ep, DEFER_CACHE_STOP)
             return None
         if local is None:
+            if _removed_by_publisher(ep, source_url):
+                _stamp_availability(
+                    ep, "missing", profile, reason="source URL returns 404/410 (removed)"
+                )
             _defer_timeline_plan(ep, DEFER_CACHE_UNAVAILABLE, failure_code="timeline-cache")
             return None
         detect_url = str(local)

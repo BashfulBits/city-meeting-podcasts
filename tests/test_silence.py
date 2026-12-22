@@ -1261,3 +1261,36 @@ class TestIsDegenerateServedDuration:
         assert tl is not None  # 10s kept of 100s
         assert is_degenerate_served_duration(tl, 100.0, min_seconds=1.0, min_fraction=0.5)
         assert not is_degenerate_served_duration(tl, 100.0, min_seconds=1.0, min_fraction=0.05)
+
+
+class TestSilencePlannerRemovedSource:
+    """A source the publisher removed is withheld as missing, not retried forever."""
+
+    @staticmethod
+    def _plan(*, gone, attempts=1, hosted=None):
+        ctx = _make_ctx()
+        ctx.source_cache.get_or_fetch.return_value = None
+        provider = MagicMock()
+        provider.resolve_media_url.return_value = "http://x.com/video.mp4"
+        ep = _make_episode(duration=3600)
+        ep.materialize_attempts = attempts
+        ep.hosted_audio_url = hosted
+        with (
+            patch("citypods.silence.shutil.which", return_value="ffmpeg"),
+            patch("citypods.silence.source_media_is_gone", return_value=gone),
+        ):
+            SilencePlanner().plan(provider, _make_city(), ep, ctx, None)
+        return ep
+
+    def test_removed_source_becomes_missing_and_withheld(self):
+        ep = self._plan(gone=True)
+        assert ep.media_availability.state == "missing"
+        assert ep.media_availability.is_withheld()
+        assert ep.materialize_error == "timeline-cache"
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [{"gone": False}, {"gone": True, "attempts": 0}, {"gone": True, "hosted": "https://a/b"}],
+    )
+    def test_no_verdict_without_repeat_removal_of_unhosted_media(self, kwargs):
+        assert self._plan(**kwargs).media_availability is None

@@ -637,6 +637,27 @@ def _advertised_total_bytes(headers: Mapping[str, str]) -> int | None:
     return None
 
 
+_GONE_STATUS = frozenset({404, 410})
+
+
+def source_media_is_gone(url: str, *, session: requests.Session | None = None) -> bool:
+    """True when the server says the media at *url* does not exist (404/410).
+
+    Separates a recording the publisher removed from a failed fetch. Every other outcome, including
+    403/429, 5xx and a connection error, is ``False``: it says nothing about whether the media
+    exists. Uses :func:`make_session`, so the SSRF/host gate applies.
+    """
+    sess = session or make_session()
+    try:
+        resp = sess.get(url, timeout=DEFAULT_TIMEOUT, headers={"Range": "bytes=0-0"}, stream=True)
+    except requests.RequestException:
+        return False
+    try:
+        return resp.status_code in _GONE_STATUS
+    finally:
+        resp.close()
+
+
 @dataclass(frozen=True)
 class MediaSizePreflight:
     """Result of :func:`preflight_media_size`.
