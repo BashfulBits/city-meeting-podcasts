@@ -6,6 +6,7 @@ import importlib.util
 import sys
 import types
 import unittest.mock as mock
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -1293,8 +1294,11 @@ def test_reconcile_grouped_stored_data_check_clears_during_an_outage():
         "timeline-gap", number=43, first_seen={"cityA": _NOW.isoformat()}, rows=rows, now=_NOW
     )
     outage = _finding(slug="cityA", check="unreachable", sev=ERROR, msg="connect failed")
-    calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
+    calls = _run_reconcile([replace(outage, stored_checked=True)], existing, now=_NOW, city_of={})
     assert [a for a in calls if a[1] == "close" and a[2] == "43"]
+    # Without a restored record store nothing was re-checked.
+    calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
+    assert not [a for a in calls if a[1] == "close"]
 
 
 def test_reconcile_grouped_unreachable_does_not_hold_other_feeds_open():

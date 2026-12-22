@@ -116,6 +116,8 @@ class Finding:
     check: str
     severity: str
     message: str
+    # Set on ``unreachable`` when the stored-data checks still had records to read.
+    stored_checked: bool = False
 
 
 @dataclass(frozen=True)
@@ -2114,8 +2116,10 @@ def audit_city(
             )
         if body_coverage_only:
             return []
-        findings = [Finding(city.slug, "unreachable", ERROR, error)]
-        if records is not None and not unexpected_evidence_only:
+        # An empty store may simply not have been restored, which proves nothing has cleared.
+        stored = bool(records) and not unexpected_evidence_only
+        findings = [Finding(city.slug, "unreachable", ERROR, error, stored_checked=stored)]
+        if stored:
             findings += _check_unreachable_feed(
                 city,
                 records,
@@ -2272,13 +2276,15 @@ def audit_city(
 
 
 def is_stored_data_check(check: str) -> bool:
-    """True for checks that read only stored records, so they also run when a fetch fails."""
-    return check in {
-        "agenda-quality",
-        "roster-quality",
-        "embedded-chapter-sync",
-        "rendered-duration-mismatch",
-    } or check.startswith("timeline-")
+    """True for checks that read only stored records, so they also run when a fetch fails.
+
+    Checks that need an audio probe are left out: without one they cannot clear a finding.
+    """
+    if check == "timeline-audio-probe-divergence":
+        return False
+    return check in {"agenda-quality", "roster-quality", "embedded-chapter-sync"} or (
+        check.startswith("timeline-")
+    )
 
 
 def _check_stored_documents(city: City, records: dict) -> list[Finding]:
