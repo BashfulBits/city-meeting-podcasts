@@ -94,6 +94,86 @@ def test_plan_removals_skips_when_multiple_live_hits() -> None:
     assert planned == []
 
 
+def test_plan_removals_same_clip_under_two_views_keeps_live_view() -> None:
+    view = "https://fortworthgov.granicus.com/DownloadFile.php?view_id={}&clip_id=6454"
+    kept = _granicus_rec("keep_uid", 6454)
+    kept["provider_guid"] = view.format(5)
+    kept["video_url"] = view.format(5)
+    stale = _granicus_rec("stale_uid", 6454)
+    stale["provider_guid"] = view.format(9)
+    stale["video_url"] = view.format(9)
+    records = {"keep_uid": kept, "stale_uid": stale}
+
+    assert has_duplicate_candidates(records)
+    planned = plan_removals(records, live_guids_by_uid={"keep_uid": view.format(5)})
+    assert [p.uid for p in planned] == ["stale_uid"]
+    assert planned[0].reason == "orphaned-duplicate-recording"
+    assert planned[0].kept_uids == ("keep_uid",)
+
+
+def test_plan_removals_same_clip_skips_when_both_views_are_live() -> None:
+    view = "https://fortworthgov.granicus.com/DownloadFile.php?view_id={}&clip_id=6454"
+    first = _granicus_rec("uid_a", 6454)
+    first["provider_guid"] = first["video_url"] = view.format(5)
+    second = _granicus_rec("uid_b", 6454)
+    second["provider_guid"] = second["video_url"] = view.format(9)
+    records = {"uid_a": first, "uid_b": second}
+
+    planned = plan_removals(
+        records,
+        live_guids_by_uid={"uid_a": view.format(5), "uid_b": view.format(9)},
+    )
+    assert planned == []
+
+
+def test_live_uids_cover_every_feed_sharing_one_source_key(monkeypatch) -> None:
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    import scripts.prune_duplicate_uids as prune
+    from citypods.models import Episode
+
+    guid = "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=5&clip_id=6454"
+    source = {"feed_urls": ["https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=5"]}
+
+    class FakeProvider:
+        calls = 0
+
+        def fetch_episodes(self, city_source):
+            FakeProvider.calls += 1
+            return [
+                Episode(
+                    guid=guid,
+                    title="Bid Opening",
+                    published=datetime(2026, 11, 12, tzinfo=UTC),
+                    video_url=guid.replace("MediaPlayer", "DownloadFile"),
+                    body="Bid Opening",
+                )
+            ]
+
+    def city(slug: str, author: str):
+        return SimpleNamespace(
+            slug=slug,
+            provider="granicus",
+            source={**source, "body": "Bid Opening"},
+            podcast_author=author,
+            uid_overrides={},
+        )
+
+    monkeypatch.setattr(prune, "get_provider", lambda name: FakeProvider())
+    live = prune._live_uids_for_cities(
+        [
+            city("fort-worth-tx-bid-opening", "City of Fort Worth, TX"),
+            city("fort-worth-tx-city-council", "Fort Worth Council"),
+        ],
+        {},
+    )
+
+    assert FakeProvider.calls == 1
+    assert len(live) == 2
+    assert set(live.values()) == {guid}
+
+
 def test_publish_manifest_entries_updates_cas(tmp_path) -> None:
     import json
 

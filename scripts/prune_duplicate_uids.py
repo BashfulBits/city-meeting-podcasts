@@ -8,14 +8,18 @@ Why this exists (GH#3054 follow-up):
   2. Pre-#3064 UID drift (provider body renames, 1-day date shifts, or same-day session
      reordering) left ~235 ``provider_guid`` values with two non-suppressed UIDs in
      ``episodes.json``: one live UID returned by the provider listing, and one orphaned old UID.
+  3. Granicus lists one recording under several ``view_id`` URLs with different full GUIDs,
+     so the same clip can persist under two UIDs that name the same recording (GH#3399).
 
 For each affected source, this script:
-  * Fetches the live provider listing and runs ``assign_uids`` + ``pin_persisted_uids`` to
+  * Fetches the live provider listing and runs ``assign_uids`` + ``pin_persisted_uids`` for
+    every feed that shares the source key (several feeds can write one record store), to
     identify the live UIDs.
   * Plans removals for:
     - mismatched records (``built_from_other_video``) that have a valid same-video counterpart;
-    - orphaned duplicate-GUID UIDs where a ``provider_guid`` has >1 non-suppressed UID and
-      **exactly one** of them is in the live listing (never guessing when 0 or >1 are live).
+    - orphaned duplicate UIDs where a recording (``provider_guid`` or its clip identity) has
+      >1 non-suppressed UID and **exactly one** of them is in the live listing (never guessing
+      when 0 or >1 are live).
   * Under ``--apply``, acquires ``record_write_lock`` per source, re-fetches remote records,
     re-computes removals against the fresh snapshot, and uploads the updated ``episodes.json``.
 """
@@ -24,6 +28,8 @@ from __future__ import annotations
 
 import argparse
 import collections
+import copy
+import json
 import sys
 import tempfile
 from collections.abc import Mapping
@@ -65,9 +71,24 @@ class PlannedRemoval:
     body: str
 
 
+def _recording_identity(guid: object) -> object:
+    """Recording identity for a GUID/URL: ``(host, clip_id)`` where it names one, else the GUID."""
+    return _video_identity(guid) or guid
+
+
+def _record_recording_identity(rec: Mapping) -> object:
+    """Recording identity for a stored record, preferring a provider GUID's clip identity."""
+    guid = rec.get("provider_guid")
+    for value in (guid, rec.get("video_url")):
+        identity = _video_identity(value)
+        if identity:
+            return identity
+    return guid or rec.get("video_url")
+
+
 def has_duplicate_candidates(records: dict) -> bool:
-    """True when ``records`` has any mismatched record or any multi-UID ``provider_guid``."""
-    guids: dict[str, int] = collections.Counter()
+    """True when ``records`` has a mismatched record or a recording with more than one UID."""
+    recordings: dict[object, int] = collections.Counter()
     for rec in records.values():
         if not isinstance(rec, dict):
             continue
@@ -75,10 +96,10 @@ def has_duplicate_candidates(records: dict) -> bool:
             return True
         if (rec.get("integrity") or {}).get("aggregate_suppressed"):
             continue
-        guid = rec.get("provider_guid")
-        if guid:
-            guids[guid] += 1
-            if guids[guid] > 1:
+        key = _record_recording_identity(rec)
+        if key is not None:
+            recordings[key] += 1
+            if recordings[key] > 1:
                 return True
     return False
 
@@ -120,29 +141,40 @@ def plan_removals(
             )
 
     if include_orphaned_dups and live_guids_by_uid is not None:
-        by_guid: dict[str, list[tuple[str, dict]]] = collections.defaultdict(list)
+        by_recording: dict[object, list[tuple[str, dict]]] = collections.defaultdict(list)
         for uid, rec in records.items():
             if not isinstance(rec, dict) or uid in removals:
                 continue
             if (rec.get("integrity") or {}).get("aggregate_suppressed"):
                 continue
-            guid = rec.get("provider_guid")
-            if guid:
-                by_guid[guid].append((uid, rec))
+            key = _record_recording_identity(rec)
+            if key is not None:
+                by_recording[key].append((uid, rec))
 
-        for guid, items in sorted(by_guid.items()):
+        for _, items in sorted(by_recording.items(), key=lambda kv: str(kv[0])):
             if len(items) < 2:
                 continue
-            live_hits = [uid for uid, _ in items if live_guids_by_uid.get(uid) == guid]
+            live_hits = []
+            for uid, rec in items:
+                live_guid = live_guids_by_uid.get(uid)
+                if live_guid is None:
+                    continue
+                if _record_recording_identity(rec) == _recording_identity(live_guid):
+                    live_hits.append(uid)
             if len(live_hits) != 1:
                 continue
-            kept = (live_hits[0],)
+            keep_uid = live_hits[0]
+            keep_guid = next(rec.get("provider_guid") for uid, rec in items if uid == keep_uid)
+            kept = (keep_uid,)
             for uid, rec in sorted(items):
-                if uid == live_hits[0]:
+                if uid == keep_uid:
                     continue
+                same_guid = rec.get("provider_guid") == keep_guid
                 removals[uid] = PlannedRemoval(
                     uid=uid,
-                    reason="orphaned-duplicate-guid",
+                    reason=(
+                        "orphaned-duplicate-guid" if same_guid else "orphaned-duplicate-recording"
+                    ),
                     kept_uids=kept,
                     published=str(rec.get("published") or "")[:10],
                     body=str(rec.get("body") or ""),
@@ -151,11 +183,41 @@ def plan_removals(
     return [removals[uid] for uid in sorted(removals)]
 
 
-def _live_uids_for_city(city, persisted: dict) -> dict[str, str]:
-    episodes = get_provider(city.provider).fetch_episodes(city.source)
-    assign_uids(city, episodes)
-    pin_persisted_uids(city, episodes, persisted)
-    return {ep.uid: ep.guid for ep in episodes if ep.uid and ep.guid}
+def _live_uids_for_cities(cities: list, persisted: dict) -> dict[str, str]:
+    """Map live UIDs to provider GUIDs for every feed that shares a source key.
+
+    Feeds can share one source key while assigning different UIDs (author, ``uid_overrides``),
+    so one feed cannot speak for the whole store. Fetch each distinct provider source once,
+    then map it per feed; omit any UID the feeds map to different GUIDs instead of guessing.
+    """
+    fetched: dict[tuple[str, str], list] = {}
+    live: dict[str, str] = {}
+    ambiguous: set[str] = set()
+    for city in cities:
+        identity_source = {
+            k: v
+            for k, v in city.source.items()
+            if k not in {"body", "body_any", "body_exact", "body_includes"}
+        }
+        cache_key = (city.provider, json.dumps(identity_source, sort_keys=True, default=str))
+        episodes = fetched.get(cache_key)
+        if episodes is None:
+            episodes = get_provider(city.provider).fetch_episodes(city.source)
+            fetched[cache_key] = episodes
+        city_episodes = copy.deepcopy(episodes)
+        assign_uids(city, city_episodes)
+        pin_persisted_uids(city, city_episodes, persisted)
+        for ep in city_episodes:
+            if not ep.uid or not ep.guid:
+                continue
+            prior = live.get(ep.uid)
+            if prior is not None and prior != ep.guid:
+                ambiguous.add(ep.uid)
+            else:
+                live[ep.uid] = ep.guid
+    for uid in ambiguous:
+        live.pop(uid, None)
+    return live
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -176,9 +238,9 @@ def main(argv: list[str] | None = None) -> int:
     source_filter = {s.strip() for s in args.source if s.strip()} or None
     site_cfg = load_site_config(args.config)
     cities = load_city_configs(args.cities_dir, site_cfg.get("defaults", {}))
-    city_by_sk: dict[str, object] = {}
+    cities_by_sk: dict[str, list] = {}
     for city in cities:
-        city_by_sk.setdefault(source_key(city), city)
+        cities_by_sk.setdefault(source_key(city), []).append(city)
 
     storage = make_storage(site_cfg, "https://example.invalid", "docs")
     with tempfile.TemporaryDirectory() as state_tmp:
@@ -192,14 +254,15 @@ def main(argv: list[str] | None = None) -> int:
         total_removed = 0
         synced_rels: set[str] = set()
         manifest_failed = False
-        for sk, city in sorted(city_by_sk.items(), key=lambda kv: kv[1].slug):
+        for sk, sk_cities in sorted(cities_by_sk.items(), key=lambda kv: kv[1][0].slug):
             if source_filter and sk not in source_filter:
                 continue
+            city = sk_cities[0]
             persisted = load_records(state_dir, sk)
             if not persisted or not has_duplicate_candidates(persisted):
                 continue
 
-            live_uids = _live_uids_for_city(city, persisted) if include_orphaned else None
+            live_uids = _live_uids_for_cities(sk_cities, persisted) if include_orphaned else None
             planned = plan_removals(
                 persisted,
                 live_uids,
@@ -226,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
                 if remote is None:
                     print(f"WARNING: remote record unreadable for {sk}; skipping", file=sys.stderr)
                     continue
-                fresh_live = _live_uids_for_city(city, remote) if include_orphaned else None
+                fresh_live = _live_uids_for_cities(sk_cities, remote) if include_orphaned else None
                 fresh_plan = plan_removals(
                     remote,
                     fresh_live,
@@ -258,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.sync_manifest:
             manifest = _load_manifest(storage, state_dir, log=print)
             manifest_objs = (manifest or {}).get("objects", {})
-            for sk in sorted(city_by_sk):
+            for sk in sorted(cities_by_sk):
                 if source_filter and sk not in source_filter:
                     continue
                 rel = f"sources/{sk}/episodes.json"
