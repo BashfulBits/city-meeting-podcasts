@@ -6827,7 +6827,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const concurrency = Number(route.concurrency);
         const halfOpen = Number(routeHealth?.[routeId]?.rung) > 0;
         const cap = halfOpen ? 1 : Number.isFinite(concurrency) && concurrency > 0
-          ? concurrency : limits.maxActiveBundles * limits.maxJobsPerRoutePerBundle;
+          ? concurrency
+          : limits.maxActiveBundles *
+            (route.max_jobs_per_bundle || limits.maxJobsPerRoutePerBundle);
         const key = route.provider || `route:${routeId}`;
         byProvider.set(key, (byProvider.get(key) || 0) + cap);
       }
@@ -8010,7 +8012,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             const countInBundle = chosen.filter(
               (entry) => entry.route.route_id === route.route_id
             ).length;
-            if (countInBundle >= maxJobsPerRoutePerBundle) {
+            if (countInBundle >= (route.max_jobs_per_bundle || maxJobsPerRoutePerBundle)) {
               diagnostics.rejections.route_bundle_limit += 1;
               deferredForBusyness = true;
               continue;

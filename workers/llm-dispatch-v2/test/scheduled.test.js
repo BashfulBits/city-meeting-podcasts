@@ -905,7 +905,8 @@ async function runTickWithCatalog(catalog, { hangUntilAbort = false } = {}) {
     return base(url, init);
   };
   try {
-    const env = makeEnv({ DISPATCH_LIMITS_OVERRIDE: catalog }, { DISPATCH_LIMITS_OVERRIDE: catalog });
+    const env = makeEnv({ DISPATCH_LIMITS_OVERRIDE: catalog },
+      { DISPATCH_LIMITS_OVERRIDE: catalog, MAX_JOBS_PER_ROUTE_PER_BUNDLE: "1" });
     await enqueueOneJob(env, "job-timeout", store);
     const started = Date.now();
     const waitUntilPromises = [];
@@ -955,4 +956,45 @@ test("effectiveResponseMs: min of route and global; anything unusable means the 
     assert.equal(effectiveResponseMs({ response_timeout_seconds: bad }, 720_000), 720_000, String(bad));
   }
   assert.equal(effectiveResponseMs(undefined, 720_000), 720_000);
+});
+
+test("scheduled() runs a fan-out route's jobs concurrently", async () => {
+  const catalog = structuredClone(CATALOG);
+  Object.assign(catalog.routes_by_id["route-a"], { rpm: 6000, max_jobs_per_bundle: 3 });
+  const store = new Map();
+  const originalFetch = globalThis.fetch;
+  const inner = fakeFetch(store);
+  // Each provider call is held until all three have started: sequential lanes would never get
+  // there, and the timeout releases them so the test fails instead of hanging.
+  let started = 0;
+  let release;
+  const allStarted = new Promise((resolve) => { release = resolve; });
+  let peak = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (!url.includes(B2_HOST)) {
+      started += 1;
+      peak = Math.max(peak, started);
+      const timer = setTimeout(release, 2000);
+      if (started === 3) release();
+      await allStarted;
+      clearTimeout(timer);
+      started -= 1;
+    }
+    return inner(input, init);
+  };
+  try {
+    const env = makeEnv({ DISPATCH_LIMITS_OVERRIDE: catalog },
+      { DISPATCH_LIMITS_OVERRIDE: catalog, MAX_JOBS_PER_ROUTE_PER_BUNDLE: "1" });
+    for (const id of ["fan-1", "fan-2", "fan-3"]) await enqueueOneJob(env, id, store);
+    const pending = [];
+    await worker.scheduled({}, env, { waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+    assert.equal(peak, 3);
+    const poll = await env.LLM_SCHEDULER.getByName().pollBatch(["fan-1", "fan-2", "fan-3"]);
+    assert.deepEqual(poll.statuses.map((status) => status.state),
+      ["completed", "completed", "completed"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

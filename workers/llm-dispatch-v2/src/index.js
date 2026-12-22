@@ -1640,6 +1640,13 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
   }
 
   await sleepUntil(targetTime);
+  // A fan-out sibling can be refused while this job sleeps, so read the shared barrier again.
+  if (laneState.retryBarrier !== null && laneState.retryBarrier > Date.now()) {
+    if (laneState.retryBarrier > bundleDeadline) {
+      return baseAttemptResult(job, crypto.randomUUID(), null, null, "deferred_late");
+    }
+    await sleepUntil(laneState.retryBarrier);
+  }
 
   let payload;
   try {
@@ -1822,7 +1829,6 @@ async function runScheduledDispatch(env, scheduledTime, releaseCleanup = () => {
   let openSlot;
   const slotFree = new Promise((resolve) => { openSlot = resolve; });
   const releaseSlot = () => { openSlot(); releaseCleanup(); };
-  if (new Set(plan.jobs.map((job) => job.route_id)).size < MAX_INVOCATION_CONNECTIONS) releaseSlot();
 
   const googleGemmaRoutes = plan.jobs.map(job => routeForId(job.route_id, dispatchLimits))
     .filter(route => route?.provider === "gemini" && /^gemma-4-/.test(route.upstream_model || ""));
@@ -1840,9 +1846,16 @@ async function runScheduledDispatch(env, scheduledTime, releaseCleanup = () => {
   const lanes = new Map();
   const leaseDurationMs = Number(env.LEASE_DURATION_SECONDS || 840) * 1000;
   for (const job of withLeaseDeadlines(plan.jobs, claimNow, leaseDurationMs)) {
-    if (!lanes.has(job.route_id)) lanes.set(job.route_id, []);
-    lanes.get(job.route_id).push({ ...job, diagnostic_bundle_id: plan.bundle_id });
+    // A route that takes several jobs per bundle runs them concurrently, one lane per job, each
+    // still waiting for its own planned start. Other routes keep one sequential lane.
+    const fanOut = routeForId(job.route_id, dispatchLimits)?.max_jobs_per_bundle > 1;
+    const lane = fanOut ? `${job.route_id} ${job.id}` : job.route_id;
+    if (!lanes.has(lane)) lanes.set(lane, []);
+    lanes.get(lane).push({ ...job, diagnostic_bundle_id: plan.bundle_id });
   }
+  if (lanes.size < MAX_INVOCATION_CONNECTIONS) releaseSlot();
+  // Shared by a route's lanes, so a 429 retry barrier holds back its siblings too.
+  const laneStates = new Map();
 
   const results = [];
   const attemptLog = []; // superseded attempts (in-window retries), for bundle_completed only
@@ -1870,7 +1883,11 @@ async function runScheduledDispatch(env, scheduledTime, releaseCleanup = () => {
   // Unit 4/Unit 6's own guardrail on why this constant exists).
   await Promise.allSettled(
     [...lanes.entries()].map(async ([, laneJobs]) => {
-      const laneState = { receivedAt, predecessorActualStart: null, retryBarrier: null };
+      const routeId = laneJobs[0].route_id;
+      if (!laneStates.has(routeId)) {
+        laneStates.set(routeId, { receivedAt, predecessorActualStart: null, retryBarrier: null });
+      }
+      const laneState = laneStates.get(routeId);
       try {
       for (const job of laneJobs) {
         let result;
