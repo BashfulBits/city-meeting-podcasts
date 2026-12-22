@@ -118,6 +118,7 @@ class _ArchivePageParser(HTMLParser):
         self._cell_text: list[str] | None = None
         self._link: _ArchiveLink | None = None
         self._link_text: list[str] | None = None
+        self._hidden_link = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key: value or "" for key, value in attrs}
@@ -127,17 +128,21 @@ class _ArchivePageParser(HTMLParser):
             self._cell_headers = values.get("headers", "")
             self._cell_text = []
         elif tag in {"a", "option"} and self._row is not None and self._cell_text is not None:
+            # Some tenants repeat the meeting name in a hidden "video only" link.
+            style = values.get("style", "").replace(" ", "").lower()
+            self._hidden_link = "display:none" in style
             self._link = _ArchiveLink(values, self._cell_headers)
             self._link_text = []
 
     def handle_data(self, data: str) -> None:
-        if self._cell_text is not None:
+        if self._cell_text is not None and not self._hidden_link:
             self._cell_text.append(data)
         if self._link_text is not None:
             self._link_text.append(data)
 
     def handle_endtag(self, tag: str) -> None:
         if tag in {"a", "option"} and self._link is not None:
+            self._hidden_link = False
             self._link.text = " ".join("".join(self._link_text or []).split())
             has_url = any(self._link.attrs.get(name) for name in ("href", "onclick", "value"))
             if has_url:

@@ -1178,7 +1178,10 @@ and when read. Request sizes are parsed only next to known wording (never from a
 a rate-quota limit is never read as a request-size bound. `POST /v2/routes:unblock` with
 `clear_input_limit` drops a route's learned size refusal. Gemini quota 429s are sized with the claim's own estimate,
 and each claim reports the queued jobs it read that no route would take
-(`no_eligible_route` in the claim diagnostics and the `scheduled_claim` log).
+(`no_eligible_route` in the claim diagnostics and the `scheduled_claim` log; cloud batch jobs
+are not counted). `GET /v2/stats?no_route=1` scans every queued job and states why each route
+refuses the unroutable ones; `.github/workflows/llm-no-route-report.yml` publishes it daily as
+one rolling issue.
 In a `per_model` lane, a job that names more than one model stays on the first and uses the others
 only while none of the first model's routes can take it (route health cooling, or excluded for that
 job after timeouts); the health ladder's probe hands the work back. Chapter-title jobs on MiniMax,
@@ -1267,16 +1270,18 @@ which `chapter-agenda` sets for all three (golden eval 2026-11-15; review/58 §1
 unchanged (the lease check only gets easier). Set today on AI Studio Gemma 4 31B (240), Flash
 Lite 3.5 and 3.1 (300), Nemotron 3.5 Super and DeepSeek V4 Flash (420).
 Producer trigger (review/58 WP6 part B): GitHub drops most scheduled runs of the LLM producer
-workflows, so the dispatch Worker's per-minute cron starts them through `repository_dispatch`
+workflows and the audio lane, so the dispatch Worker's per-minute cron starts them through
+`repository_dispatch`
 (`src/producer_trigger.js`, one `ctx.waitUntil` call at the top of the scheduled handler, before
 the claim and independent of `validateConfig`). The schedule is `config/producer_triggers.yml`,
 compiled by `scripts/compile_producer_triggers.py` into `src/producer_triggers.json` (explicit UTC
 hours per entry; drift-checked in the deploy workflow) and matched against the cron event's
 `scheduledTime` alone, so it costs no DO read, write, row or alarm: `llm-deferred-sweep` at :52
 every hour, `chapter-agenda` :03 on even hours, `chapter-locator` :13 on odd hours, `tag` :14
-on even hours, `moments` :23 on odd hours, `judge` :33 on even hours, each 3 to 5 minutes before
-the workflow's own GitHub cron minute (`moments` shares the `r7-speaker-evaluation-state`
-concurrency group with speaker identity). The compiler rejects a cleanup minute (multiple of `CLEANUP_INTERVAL_MINUTES`) and more
+on even hours, `moments` :23 on odd hours, `judge` :33 on even hours, `chapter-titles` :41 on
+odd hours, `karpo-tick` :47 on even hours, and `audio` :43 every four hours, each 3 to 5 minutes
+before the workflow's own GitHub cron minute (`moments` shares the
+`r7-speaker-evaluation-state` concurrency group with speaker identity). The compiler rejects a cleanup minute (multiple of `CLEANUP_INTERVAL_MINUTES`) and more
 than `max_triggers_per_tick` (3) entries on one minute; today no two share a minute, so a trigger
 tick adds one subrequest (at most 3) and never coincides with cleanup's B2 deletes. Requests run one
 at a time (`POST /repos/{GITHUB_DISPATCH_REPOSITORY}/dispatches`, 5 s timeout, `client_payload`
@@ -1288,10 +1293,10 @@ It is a silent no-op without the `GITHUB_DISPATCH_TOKEN` secret or with `PRODUCE
 0 (a `dispatch_tuning.yml` key, default 1, overridable by a secret). A cron minute Cloudflare
 never fires skips that trigger; a late tick keeps its `scheduledTime` and fires. The workflows keep
 their `schedule:` as the fallback: a schedule-triggered run first runs
-`scripts/producer_schedule_guard.sh`, which skips the rest of the job (green) when a
+`scripts/producer_schedule_guard.sh`, which skips the rest of the workflow (green) when a
 `repository_dispatch` or `workflow_dispatch` run of the same workflow on the same branch succeeded
-and started within 45 min (sweep), 90 min (agenda, locator, judge) or 180 min (tag); schedule runs
-never count (a skipped run also ends green), and any API error runs the job normally.
+and started within 45 min (sweep), 90 min (the two-hourly producers) or 230 min (audio); schedule
+runs never count (a skipped run also ends green), and any API error runs the job normally.
 Queued v2 jobs carry real token counts. For every model a job may run on (primary, additional and
 backup), `citypods/compute/token_count.py` counts the messages and output contract with that
 model's own tokenizer (`config/tokenizers.yml`: pinned public files, the Gemma 4 tokenizer for
@@ -1377,7 +1382,8 @@ route's primary `model` so labels and calibration keys never depend on which poo
 A retired model ID can stay callable through a declared `model_aliases` entry in `config/provider_limits.yml`
 (`to`, `reason`, `decided_on`): it resolves to a newer pool with at least one route, so queued and future jobs
 naming it are served instead of failing as `route_retired` (review/48).
-BeatAPI's free chat routes (2026-10-07) join the DeepSeek pools by `model_key` and share one account-wide
+BeatAPI's free chat routes (2026-10-07) join pools by `model_key`, send one AI Gateway attempt per dispatch
+(`ai_gateway_max_attempts: 1`) and share one account-wide
 1-request-a-minute window with its `jev-1.13-free` judge, so the limit is declared on the `beatapi` provider.
 Static catalog quotas are candidate capacity:
 production routing records observed RPM, burst tolerance, input ceilings, and recovery timing
@@ -1857,7 +1863,7 @@ transport in the Python catalog. JEV's misleading `503 processing_failed` near t
 makes a route step aside while a named route's model has queued work; it is an ordering rule in the
 claim, like `tier: backup`, never part of the structural fit, so a held job stays queued. The first
 `systemone` route is `beatapi_jev_1_13_free` (logical model `typesafe/jev-1.13`), stood down since
-review/58 WP3a (`rpd: 0`); the five BeatAPI chat routes yield to it. `remedy:p3`'s adjudicator slot
+review/58 WP3a (`rpd: 0`); the BeatAPI chat routes yield to it. `remedy:p3`'s adjudicator slot
 moved to Gemini Decision 1 (`decisions` shape, `gemini_decision_1_primary`) on 2026-11-30, so no
 lane names the JEV route any more. Chat-only tooling skips non-chat routes through
 `citypods/compute/api_shape.py:route_speaks_chat`: the provider-catalog health canary, review/48's
@@ -2116,7 +2122,10 @@ Hard-won facts that bite anyone adding/debugging providers:
   from the configured RSS view IDs and never fetches RSS at runtime. This preserves the existing
   provider/source-key and Granicus clip identity while adding historical recordings and native
   Agenda/Minutes links. One recording listed under several `view_id`s is deduped across views by
-  clip identity (`host`, `clip_id`), keeping the first view's row (GH#3399). Optional explicit
+  clip identity (`host`, `clip_id`), keeping the first view's row (GH#3399). Some tenants repeat
+  each name in a hidden "video only" link, which the archive parser skips; labels stored while it
+  was read twice still match the single name (`bodies.undoubled`), and `pin_persisted_uids` keeps
+  the record served under the doubled name. Optional explicit
   archive URLs cover a tenant whose public shape differs.
   The view-cap audit returns no finding for archive-first sources; calendar companions remain separately
   configured, verified sources for agenda-only records and archive-missing clips (R11).
@@ -2308,6 +2317,10 @@ Hard-won facts that bite anyone adding/debugging providers:
   return a short response ffmpeg copies and exits 0 on — a 5-second clip of a multi-hour meeting. When
   the feed declares a duration (Granicus/CivicClerk), an encode under 50 % of it is failed into the #120
   backoff instead of being published (Swagit declares none → the concurrency cap is its guard).
+  One exception: a Granicus archive file that arrived through the Worker at exactly its declared
+  size is how the recording is, so the source cache keeps its short audio and the silence planner's
+  partial-recording check judges it against the declared duration (the cached copy is audio only,
+  so its container length is no second opinion).
 - **`Retry-After` is honored but clamped to 120s** by the shared HTTP session (`_ClampedRetry` in
   `http.py`). A Granicus 429 returning `Retry-After: 3600` once hung the whole build for an hour inside
   urllib3's retry sleep; capping keeps short legitimate backoffs without letting one header stall the run.

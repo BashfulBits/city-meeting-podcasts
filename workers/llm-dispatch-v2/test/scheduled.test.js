@@ -956,3 +956,13 @@ test("effectiveResponseMs: min of route and global; anything unusable means the 
   }
   assert.equal(effectiveResponseMs(undefined, 720_000), 720_000);
 });
+
+test("stats refuses no_route combined with another mode", async () => {
+  const env = makeEnv();
+  for (const other of ["detail", "routes"]) {
+    const response = await handleRequest(new Request(
+      `https://worker/v2/stats?no_route=1&${other}=1`,
+      { headers: { authorization: "Bearer secret-token" } }), env);
+    assert.equal(response.status, 400);
+  }
+});

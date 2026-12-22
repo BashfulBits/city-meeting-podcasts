@@ -623,6 +623,7 @@ def materialize_embedded_audio(
     art_for: Callable[[Any], Sequence[SlideArt]] | None = None,
     stop: Callable[[], bool] | None = None,
     reserve: Callable[[], bool] | None = None,
+    release: Callable[[], None] | None = None,
     max_per_run: int | None = None,
     m4a_current: Callable[[Any], bool] | None = None,
     present: Callable[[str], bool] | None = None,
@@ -634,8 +635,9 @@ def materialize_embedded_audio(
 
     Newest first. An episode that is not eligible keeps whatever it serves today (its M4A, or an
     MP3 already made from earlier titles over the same M4A). Uploads (transcodes and tag
-    rewrites) are what the backfill meters: ``reserve`` takes one from a run-wide budget, and
-    ``max_per_run`` is a per-call cap for callers without one. ``m4a_current`` rejects an M4A
+    rewrites) are what the backfill meters: ``reserve`` takes one from a run-wide budget and
+    ``release`` returns it when the loop finds no upload is needed; ``max_per_run`` is a per-call
+    cap for callers without one. ``m4a_current`` rejects an M4A
     left over from an older recipe, whose clock the current chapters may not match.
     ``present`` checks that a recorded MP3 still exists in storage; one that has gone missing is
     not current and is made again from the M4A. ``art_data`` supplies the bytes of a slide that
@@ -668,8 +670,10 @@ def materialize_embedded_audio(
             and stored_encoder == encoder
             and stored_kbps == kbps
         )
+        expected_art: set[str] = set()
         if same_audio:
             plan = build_plan(ep, gate.titles, embedded["duration_ms"] / 1000, slides)
+            expected_art = {entry.img_sha for entry in plan if entry.img_sha}
             target = mp3_key(ep.audio_key, chapter_set_hash(plan, encoder, kbps))
             if embedded.get("key") == target and (present is None or present(target)):
                 stats.current += 1
@@ -717,8 +721,16 @@ def materialize_embedded_audio(
                 key = mp3_key(ep.audio_key, chapter_set_hash(plan, encoder, kbps))
                 if same_audio and key == embedded.get("key"):
                     # A slide's art could not be loaded and the rest of the plan is what the
-                    # stored MP3 already has: nothing to upload, so back off like a failure.
-                    raise OSError("slide art unavailable; the stored MP3 already has this plan")
+                    # stored MP3 already has: nothing to upload, so return the metered slot and
+                    # wait for the art without recording a 24-hour failure.
+                    uploads -= 1
+                    if release is not None:
+                        release()
+                    if expected_art <= set(images):
+                        stats.current += 1
+                    else:
+                        stats.defer("art-unavailable")
+                    continue
                 url = storage.put_file(key, out, MP3_CONTENT_TYPE)
                 size = out.stat().st_size
         except (OSError, ValueError, subprocess.SubprocessError) as exc:

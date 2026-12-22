@@ -57,10 +57,15 @@ provider_chapter_titles_transcript_fallback_enabled: true
 # 2026-12-21 (GH#3348): cap raised 25 -> 50 uploads per audio shard (up to 200 per run) after
 # measured runs showed the cap, not the stop window, was limiting: 25/shard shards finished in
 # 4-22 min inside 27-28 min runs (stop budget 204 min) and transcoded 71-100 MP3s per run while
-# ~16-17k episodes needed (re)encoding after the FLAME 64 kbps switch. Watch shard minutes and
-# errors over clean days, then consider 100/shard (review/62 §15.1).
+# ~16-17k episodes needed (re)encoding after the FLAME 64 kbps switch.
+# 2026-12-22: cap raised 50 -> 200 uploads per audio shard (up to 800 per run) after the
+# slide-art no-op fix stopped wasting slots. At 50/shard the slowest shard took 42 min in run
+# 51053380484; 4x that is about 168 min, inside the 204-min stop budget and the 4-hour trigger
+# interval, with ~36 min margin. Up to ~4,800 MP3s/day drains the ~16-17k backlog in ~3.5 days.
+# Watch shard minutes and `embedded-mp3` errors; roll back to 50 if either regresses (review/62
+# §15.1).
 embedded_chapter_overlays_enabled: true
-embedded_chapters_per_run: 50
+embedded_chapters_per_run: 200
 # Chaptered-MP3 bitrate (mono CBR kbps). Separate from `defaults.audio_max_kbps` so the hosted
 # M4A recipe and audio_spec_hash do not change. Non-96 values fold into the MP3 key, so old
 # MP3s keep serving until their replacement is uploaded and are then left to audio-gc.

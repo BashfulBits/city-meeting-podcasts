@@ -23,7 +23,6 @@ tokenizers:
       - gemini/gemini-3.6-flash
       - gemini/gemini-3.7-flash
       - gemini/gemini-3.8-flash
-      - gemini/gemini-3.8-flash-free
       - gemini/gemini-3-flash-preview
       - gemini/gemini-flash-lite-latest
       - google/gemma-4-31b-it

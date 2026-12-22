@@ -15,6 +15,43 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Daily report of jobs no route will take.** A new workflow keeps one rolling issue listing
+  queued LLM jobs that no route accepts, with each route's reason. Cloud batch jobs are no longer
+  counted as unroutable by the dispatch Worker.
+
+- **FLAME MP3 slide-art no-op.** When the stored MP3 already matches the best plan available
+  because a slide's art is still missing, the audio lane now returns its upload slot and defers
+  as `art-unavailable` instead of setting a 24-hour failure and consuming one of
+  `embedded_chapters_per_run`.
+- **Worker cron trigger for `audio.yml`.** Added `audio` at :43 every four hours to
+  `config/producer_triggers.yml` and wired `repository_dispatch` plus `producer_schedule_guard.sh`
+  in `audio.yml`, so the Cloudflare Worker starts audio runs like the other crons. The audio lane
+  ignores a queued schedule fallback when deciding to yield, and the guard window is 230 minutes,
+  so a long dispatched run is not cut short and then skipped.
+- **FLAME rollout cap raised to 200 per shard.** `embedded_chapters_per_run` moves from 50 to
+  200 uploads per audio shard (up to 800 per run); measured 50/shard shard time was 42 minutes on
+  the slowest shard, so 200/shard is expected to finish near 168 minutes, inside the 204-minute
+  stop budget and the 4-hour trigger interval.
+
+- **BeatAPI: one attempt per dispatch, dead free routes removed.** Both BeatAPI providers set
+  `ai_gateway_max_attempts: 1`; the AI Gateway default of 3 re-sent each failed call, so one 524
+  cost three generations on a 1 call/min free account. A call that only succeeded on a gateway
+  retry now fails once and is re-queued by the dispatcher. Removes the
+  `gemini-3.8-flash-free`, `deepseek-v4-pro-free`, `gpt-6-astra-free` and
+  `minimax-m3.1-flash-free` routes, which BeatAPI's free tier no longer lists. No other route
+  serves DeepSeek V4 Pro or GPT-6 Astra, so those logical models now have no pool. The retired
+  `flash-deepseek-v2` remedy plan can no longer run live (its Gemini route is gone); saved votes
+  still replay, and the active `flash-deepseek-human-v3` plan is unaffected.
+
+- **Recordings with much less audio than video are no longer refetched forever.** When a Granicus
+  archive file arrives through the Worker at exactly its declared size, audio under half the
+  declared length is kept and judged by the partial-recording check, instead of being treated as a
+  cut-off download.
+
+- **Fort Worth meeting names are no longer doubled** ("Zoning Commission Zoning Commission"). The
+  Granicus archive parser skips the hidden "video only" link that repeats each name, the Fort Worth
+  feed selectors use single names, and recordings keep the IDs their feeds already serve.
+
 - **Gemini quota errors are no longer read as "request too large" from an outdated estimate.** The
   classification now uses the claim's provider-unit size estimate, when available.
 - **A wrongly learned size limit can be cleared.** `POST /v2/routes:unblock` accepts

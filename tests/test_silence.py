@@ -1115,6 +1115,24 @@ class TestSilencePlannerAvailability:
         assert result.partial_confirmations == 1
         assert not result.is_withheld()  # real content — never excluded like empty/dead
 
+    def test_verified_short_audio_only_copy_is_compared_with_the_declared_length(self):
+        """The cached copy is audio only, so its container is as short as its audio."""
+        from citypods.availability import SUSPECTED_PARTIAL
+
+        planner = SilencePlanner()
+        ctx = _make_ctx()
+        ctx.source_cache.is_verified_short.return_value = True
+        provider = MagicMock()
+        provider.resolve_media_url.return_value = "http://x.com/video.mp4"
+        ep = _make_episode(duration=14460)
+        with (
+            patch("citypods.silence.shutil.which", return_value="ffmpeg"),
+            patch("citypods.silence.detect_silences") as mock_detect,
+        ):
+            mock_detect.return_value = ([], 79.0, 79.0)
+            planner.plan(provider, _make_city(), ep, ctx, None)
+        assert ep.media_availability.state == SUSPECTED_PARTIAL
+
     def test_suspected_partial_defers_without_committing_a_timeline(self):
         """Mirrors the degenerate/near-silent case: an unconfirmed short-source observation must
         not settle into a "done" timeline, so the episode stays on the normal retry cadence and
