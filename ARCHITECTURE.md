@@ -1184,7 +1184,9 @@ refuses the unroutable ones; `.github/workflows/llm-no-route-report.yml` publish
 one rolling issue.
 The v2 Worker also learns, per route × model × prompt family, the p95 input ratio and p95 output
 size of the last 32 completions (after 16 samples) and uses the calibrated output forecast for the
-reservation's output part; completion settles the route ledger to provider-reported usage. The
+reservation's output part; the claim's eligibility filter reserves that same figure (never above
+the job's `max_tokens`), so a job cannot be refused there yet pass the oversize check and stay
+queued. Completion settles the route ledger to provider-reported usage. The
 unified rolling ledger keeps pending reservations lease-tagged through the lease and window margin
 (60 seconds plus the configured route margin), replaces only that lease's entry on settlement, and
 ages entries out without a per-request start RPC.

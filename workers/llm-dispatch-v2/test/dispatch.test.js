@@ -5695,3 +5695,58 @@ test("COUNTED_ADMISSION on: route_input_limit refusal learns the count itself (r
   assert.equal(rows[0].input_rejected_min, 150000,
     "refusal learning must record the counted size in provider tokens");
 });
+
+// A route whose burst (7000) is close to a packet's size, so the output reserve decides the fit.
+const BURST_CATALOG = {
+  model_aliases: {},
+  model_routes_map: { "vendor/burst-model": ["burst-route"] },
+  routes_by_id: {
+    "burst-route": {
+      provider: "gemini", upstream_model: "burst-model", rpm: 30, rpd: 1000, tpm: 6300,
+      burst_tokens: 7000, hard_input_ceiling: 7000, input_token_ratio: 1, free: true,
+      input_context_limit: 131072, output_context_limit: 16384,
+    },
+  },
+};
+
+function burstCoordinator({ forecast }) {
+  const made = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: BURST_CATALOG });
+  if (forecast) {
+    made.sql.exec(
+      `INSERT INTO estimates (key, margin_tokens, sample_count, recent_observed_summary, updated_at)
+       VALUES ('pool:vendor/burst-model:tags', 0, 64, ?, 0)`,
+      JSON.stringify({ r: Array(64).fill(1.0), o: Array(64).fill(forecast) })
+    );
+  }
+  return made;
+}
+
+const burstJob = (id, input) => makeJob(id, {
+  policy_json: JSON.stringify({ allowed_models: ["vendor/burst-model"], allow_paid: false }),
+  input_token_estimate: input,
+  max_output_token_estimate: 2048,
+});
+
+test("eligibility reserves the measured output forecast, as pacing does, not max_tokens", async () => {
+  // 5500 + 2048 is over the 7000 burst; 5500 plus the forecast is under it.
+  const { coordinator } = burstCoordinator({ forecast: 200 });
+  await coordinator.enqueueBatch([burstJob("fits", 5500)]);
+  assert.deepEqual((await coordinator.noRouteReport(Date.now())).groups, []);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+  assert.deepEqual(plan.jobs.map((job) => job.id), ["fits"]);
+});
+
+test("without measured outputs eligibility still reserves max_tokens", async () => {
+  const { coordinator } = burstCoordinator({ forecast: null });
+  await coordinator.enqueueBatch([burstJob("unmeasured", 5500)]);
+  const report = await coordinator.noRouteReport(Date.now());
+  assert.equal(report.groups[0].reasons["burst-route"], "reservation_over_burst");
+});
+
+test("a job over the burst even with the forecast is failed, not left queued", async () => {
+  const { coordinator, sql } = burstCoordinator({ forecast: 1200 });
+  await coordinator.enqueueBatch([burstJob("too-big", 6100)]);
+  await coordinator.claimDispatchWindow(Date.now(), 30);
+  const [row] = [...sql.exec("SELECT state, terminal_reason FROM jobs WHERE id = 'too-big'")];
+  assert.deepEqual({ ...row }, { state: "failed", terminal_reason: "unadmissible" });
+});
