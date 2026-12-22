@@ -1394,6 +1394,10 @@ def pending_transcribe_items(
     return items
 
 
+# Records removed as duplicates, kept whole (scripts/prune_duplicate_uids.py).
+PRUNED_ARCHIVE_PREFIX = "archive/pruned-duplicates"
+
+
 def referenced_audio_keys(state_dir: Path) -> set[str]:
     """Every *managed* object key currently referenced by any source's records — the live set
     an orphan GC keeps; anything in storage outside this set is a candidate for deletion.
@@ -1408,12 +1412,16 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
     The name is kept for its callers (gc_audio, report, statesync); read it as
     "referenced object keys.\""""
     keys: set[str] = set()
-    for path in Path(state_dir).glob("sources/*/episodes.json"):
+    live = [(path, False) for path in Path(state_dir).glob("sources/*/episodes.json")]
+    archived = [(p, True) for p in Path(state_dir).glob(f"{PRUNED_ARCHIVE_PREFIX}/*/*.json")]
+    for path, is_archive in live + archived:
         try:
             data = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
         for rec in (data.get("episodes") or {}).values():
+            if is_archive:  # the duplicate's audio is a second copy and may be reclaimed
+                rec = {k: v for k, v in rec.items() if k != "audio"}
             audio_key = (rec.get("audio") or {}).get("key")
             if audio_key:
                 keys.add(audio_key)
