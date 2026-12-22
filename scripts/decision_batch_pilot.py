@@ -209,8 +209,14 @@ def _karpo_export_claim(model: str, mode: str) -> dict:
             return {"status": "claimed", "claim": {**claim, "packets": packets}}
 
 
-def _karpo_seed_canary(model: str, stage: str) -> None:
-    """Seed pinned canary jobs in bounded, repeatable pages."""
+def _karpo_seed_canary(model: str, stage: str, variant: str | None = None) -> None:
+    """Seed pinned canary jobs in bounded, repeatable pages.
+
+    Job ids derive from model, stage and packet index, so a finished canary can never run again
+    on a rebuilt image. A ``variant`` adds a short run label to the ids (the fixtures and their
+    digests do not change), which seeds a fresh set beside the earlier rows."""
+    if variant is not None and not re.fullmatch(r"[a-z0-9]{1,16}", variant):
+        raise ValueError("invalid Karpo canary variant")
     from citypods.judging.decision_batch import canonical_json
 
     packets = _karpo_canary_packets(model, stage)
@@ -225,6 +231,7 @@ def _karpo_seed_canary(model: str, stage: str) -> None:
                 "offset": offset,
                 "digests": digests,
                 "packets": packets[offset : offset + 16],
+                **({"variant": variant} if variant else {}),
             },
         )
         if result.get("rejected") or len(result.get("accepted", [])) != len(
@@ -1191,6 +1198,7 @@ def main(argv: list[str] | None = None) -> int:
     canary = commands.add_parser("karpo-canary")
     canary.add_argument("--model", choices=("karpo-9b-fp8", "karpo-12b-fp8"), required=True)
     canary.add_argument("--stage", choices=("smoke", "envelope"), required=True)
+    canary.add_argument("--variant", help="run label (a-z0-9, up to 16) for a repeat canary")
     args = parser.parse_args(argv)
 
     if args.command == "karpo-inspect":
@@ -1222,7 +1230,7 @@ def main(argv: list[str] | None = None) -> int:
             if os.environ.get("DECISION_BATCH_KARPO_CANARY_ENABLED") != "true":
                 raise ValueError("Karpo canary is disabled")
             if states[args.model] in ("idle", "unreserved"):
-                _karpo_seed_canary(args.model, args.stage)
+                _karpo_seed_canary(args.model, args.stage, args.variant)
                 states[args.model] = _karpo_admit(store, args.model, "canary")
                 if states[args.model] == "day_changed":
                     states[args.model] = _karpo_admit(store, args.model, "canary")

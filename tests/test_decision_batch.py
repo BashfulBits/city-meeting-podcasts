@@ -188,6 +188,26 @@ def test_karpo_envelope_seed_is_paginated_with_stable_fixture_digests(monkeypatc
     assert len(calls[0]["digests"]) == 128
 
 
+def test_karpo_canary_variant_is_sent_only_when_given_and_validated(monkeypatch):
+    from scripts import decision_batch_pilot as pilot
+
+    calls = []
+
+    def bridge(action, body):
+        calls.append(body)
+        return {"accepted": [{} for _ in body["packets"]], "rejected": []}
+
+    monkeypatch.setattr(pilot, "_karpo_bridge_post", bridge)
+    pilot._karpo_seed_canary("karpo-9b-fp8", "smoke")
+    assert "variant" not in calls[0]
+    pilot._karpo_seed_canary("karpo-9b-fp8", "smoke", "r2")
+    assert calls[1]["variant"] == "r2"
+    assert calls[1]["digests"] == calls[0]["digests"]
+    for bad in ("", "R2", "a b", "x" * 17):
+        with pytest.raises(ValueError, match="variant"):
+            pilot._karpo_seed_canary("karpo-9b-fp8", "smoke", bad)
+
+
 @pytest.mark.parametrize("model", ["karpo-9b-fp8", "karpo-12b-fp8"])
 def test_karpo_l4_planner_accepts_128_distinct_frozen_jobs(model):
     from citypods.compute.llm import _dispatch_request_digest

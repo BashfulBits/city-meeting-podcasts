@@ -69,6 +69,23 @@ test("canary seed rejects altered fixtures before storage or coordinator access"
   assert.equal(calls, 0);
 });
 
+test("canary seed rejects a malformed variant before storage or coordinator access", async () => {
+  let calls = 0;
+  const env = { BEARER_TOKEN: "producer", DECISION_BATCH_BRIDGE_TOKEN: "bridge",
+    DECISION_BATCH_KARPO_CANARY_ENABLED: "true",
+    LLM_SCHEDULER: { enqueueBatch: async () => { calls++; } } };
+  const body = { schema_version: 1, model: "karpo-9b-fp8", stage: "smoke", offset: 0,
+    digests: ["0".repeat(64), "1".repeat(64)], packets: [{}, {}] };
+  for (const variant of ["", "R2", "a-b", "x".repeat(17), 7]) {
+    const response = await handleRequest(new Request("https://worker/v2/decision-batches:seed-canary", {
+      method: "POST", headers: { authorization: "Bearer bridge" },
+      body: JSON.stringify({ ...body, variant }),
+    }), env);
+    assert.equal(response.status, 400);
+  }
+  assert.equal(calls, 0);
+});
+
 test("decision batch bridge validates a confirmed submission rejection", async () => {
   let calls = 0;
   const env = { BEARER_TOKEN: "producer", DECISION_BATCH_BRIDGE_TOKEN: "bridge",
