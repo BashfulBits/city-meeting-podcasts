@@ -1178,7 +1178,10 @@ and when read. Request sizes are parsed only next to known wording (never from a
 a rate-quota limit is never read as a request-size bound. `POST /v2/routes:unblock` with
 `clear_input_limit` drops a route's learned size refusal. Gemini quota 429s are sized with the claim's own estimate,
 and each claim reports the queued jobs it read that no route would take
-(`no_eligible_route` in the claim diagnostics and the `scheduled_claim` log).
+(`no_eligible_route` in the claim diagnostics and the `scheduled_claim` log; cloud batch jobs
+are not counted). `GET /v2/stats?no_route=1` scans every queued job and states why each route
+refuses the unroutable ones; `.github/workflows/llm-no-route-report.yml` publishes it daily as
+one rolling issue.
 The v2 Worker also learns, per route × model × prompt family, the p95 input ratio and p95 output
 size of the last 32 completions (after 16 samples) and uses the calibrated output forecast for the
 reservation's output part; completion settles the route ledger to provider-reported usage. The
