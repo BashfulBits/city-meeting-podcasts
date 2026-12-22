@@ -1283,7 +1283,7 @@ def test_reconcile_grouped_unreachable_feed_is_not_cleared_or_closed():
     outage = _finding(slug="cityA", check="unreachable", sev=ERROR, msg="connect failed")
     calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
     assert not [a for a in calls if a[1] == "close"]
-    assert not [a for a in calls if a[1] == "edit" and a[2] == "40"]
+    assert not [a for a in calls if a[1] == "comment" and a[2] == "40"]  # no "cleared"
 
 
 def test_reconcile_grouped_unreachable_does_not_hold_other_feeds_open():
