@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Short hosted recordings can be rechecked (GH#851).** A Granicus copy holding 50-90% of the
+  declared length is now size-verified, so the silence planner can compare it with the declared
+  length (before, only copies under 50% were). The new **Flag short recordings** workflow asks the
+  next Audio runs to re-read already-hosted episodes. Two confirmations add the "appears incomplete"
+  notice; the episode stays published. No pipeline version bump: stored episodes change only when
+  flagged, but any newly planned Granicus episode under 90% is now checked this way.
+
 - **BeatAPI DeepSeek and GLM replies are streamed (`review/75`).** The four free chat routes on both
   accounts set `stream_response: true`, `output_context_limit: 65536` and
   `response_timeout_seconds: 780`, so a long reply is no longer cut off at BeatAPI's ~125 s
