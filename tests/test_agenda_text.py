@@ -2339,3 +2339,19 @@ def test_only_older_extractor_format_rejections_skip_backoff():
         consumed = with_extractor_retry_consumed(stored)
         assert not is_rejected_by_older_extractor(consumed)
         assert consumed is not stored and "extractor_revision" not in rejected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "No Bid Reading Scheduled The city will not conduct a bid reading today due to the "
+        "city-observed holiday.",
+        "The commission will not hold a meeting this week.",
+    ],
+)
+def test_holiday_notice_is_a_short_notice_not_a_rejection(text):
+    """A publisher's "nothing is happening" notice is the agenda for that date (#3322)."""
+    assessment, _ = assess_agenda_document(
+        text.encode(), content_type="text/plain", source_url="https://example.com/a.txt"
+    )
+    assert assessment.status == "accepted"
