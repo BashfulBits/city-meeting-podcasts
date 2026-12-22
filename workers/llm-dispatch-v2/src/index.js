@@ -1667,8 +1667,9 @@ function startTargetTime(laneState, minTargetTime, gapMs) {
 async function waitForStartWindow({ laneState, minTargetTime, gapMs, bundleDeadline }) {
   for (;;) {
     const targetTime = startTargetTime(laneState, minTargetTime, gapMs);
-    if (targetTime > bundleDeadline) return false;
-    if (targetTime <= Date.now()) return true;
+    const now = Date.now();
+    if (targetTime > bundleDeadline || now > bundleDeadline) return false;
+    if (targetTime <= now) return true;
     await sleepUntil(targetTime);
   }
 }
@@ -1686,8 +1687,8 @@ async function admitAttemptStart({ laneState, minTargetTime, gapMs, bundleDeadli
   try {
     for (;;) {
       const targetTime = startTargetTime(laneState, minTargetTime, gapMs);
-      if (targetTime > bundleDeadline) return false;
       const now = Date.now();
+      if (targetTime > bundleDeadline || now > bundleDeadline) return false;
       if (targetTime > now) {
         await sleepUntil(targetTime);
         // Re-read retryBarrier and predecessorActualStart in case a sibling updated them while
@@ -1874,6 +1875,9 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
     if (!auth.authorized) {
       return failureResult;
     }
+    // Always publish the authorized retry delay to siblings before deciding whether this job
+    // itself can retry, so jobs that skip due to TPM budget or deadline do not hide the barrier.
+    extendRetryBarrier(laneState, auth.retry_not_before);
     // authorizeRetry already incremented jobs.attempts for this granted retry; if the deadline or
     // shared TPM budget prevents starting it, mark it unused so completeBatch refunds the increment.
     const canFit429Retry =
@@ -1892,7 +1896,6 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
     };
     lastFailureResult = failureResult;
     pendingUnusedRetryAuth = true;
-    extendRetryBarrier(laneState, auth.retry_not_before);
     if (routeTpm > 0) {
       laneState.reservedInputTokens += estimatedInput;
       pendingRetryTokens = estimatedInput;
