@@ -40,7 +40,7 @@ its `main`-only branch rule, WIF scoping and the budget fences stay in place. Ma
 Build with `docker build --platform linux/amd64 -f workers/decision-batch/karpo.Dockerfile .`,
 push to the private registry, redeploy both jobs with the new digest, and update both pins. A
 regenerated `constraints/decision-gpu.txt` changes the lock hash, so it needs the same steps. Run
-`karpo-canary` and the review/59 exact-verdict gate before trusting a new image. Derived FP8 weights
+`karpo-canary` and the review/59 exact-verdict gate before trusting a new image. Canary job ids derive from model, stage and packet index, so a finished canary never reruns: pass a new `karpo_variant` (for example `r2`) to seed a fresh set. Derived FP8 weights
 and their manifests are covered in review/59.
 
 ## Diagnosing a stuck Karpo queue
