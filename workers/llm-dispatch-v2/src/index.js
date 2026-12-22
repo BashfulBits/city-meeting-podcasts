@@ -861,7 +861,8 @@ export async function handleRequest(request, env) {
 
   // Operator route repair: clear one route's stored cooldown after a dead upstream or a corrected
   // route. The explicit confirm guards against a stray request; the route health ladder stays, so
-  // a laddered route still takes its single half-open probe first.
+  // a laddered route still takes its single half-open probe first. `clear_input_limit: true` also
+  // drops the route's learned input-size refusal.
   if (request.method === "POST" && path === "/v2/routes:unblock") {
     let body;
     try {
@@ -875,7 +876,9 @@ export async function handleRequest(request, env) {
       return errorResponse(400, "bad_request", "route_id and matching confirm are required");
     }
     try {
-      const result = await coordinator.unblockRoute(body.route_id, Date.now());
+      const result = await coordinator.unblockRoute(body.route_id, Date.now(), {
+        clearInputLimit: body.clear_input_limit === true,
+      });
       return result.ok ? jsonResponse(result, 200)
         : errorResponse(400, result.error, result.detail);
     } catch (err) {
@@ -1318,6 +1321,7 @@ function logGemmaAttempt({
   const classification = response && !response.ok ? classifyProviderFailure({
     status: response.status, body: response.body, headers: response.headers, route,
     inputTokens: job.input_token_estimate,
+    providerInputTokens: job.admitted_input_estimate,
   }) : null;
   const usage = response ? shape.observedTokens(response.body) : null;
   const reportedCached = response?.body?.usage?.prompt_tokens_details?.cached_tokens;
@@ -1431,6 +1435,7 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       headers: response.headers,
       route,
       inputTokens: job.input_token_estimate,
+      providerInputTokens: job.admitted_input_estimate,
     });
     const facts = parseProviderInputFacts(
       typeof response.body === "string" ? response.body : JSON.stringify(response.body ?? "")
@@ -1566,6 +1571,7 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
     headers: response.headers,
     route,
     inputTokens: job.input_token_estimate,
+    providerInputTokens: job.admitted_input_estimate,
   });
   const providerInputFacts = parseProviderInputFacts(
     typeof response.body === "string" ? response.body : JSON.stringify(response.body ?? "")
@@ -1803,6 +1809,7 @@ async function runScheduledDispatch(env, scheduledTime, releaseCleanup = () => {
     admissible_calls: claimDiagnostics.admissible_calls ?? null,
     active_bundles_before: claimDiagnostics.active_bundles ?? null,
     candidate_jobs: claimDiagnostics.candidate_jobs ?? null,
+    no_eligible_route: claimDiagnostics.no_eligible_route ?? null,
   }));
 
   const receivedAt = Date.now(); // wait_ms is relative to THIS instant, not plan-build time

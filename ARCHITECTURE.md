@@ -1175,7 +1175,10 @@ and refusal, and keeps the raw producer count unchanged. `GET /v2/calibration` r
 `tokenizer_offset`; producers add the cached offset only for local packet sizing and splitting. An
 offset above 20,000 tokens is treated as a misread error message and dropped, both when recorded
 and when read. Request sizes are parsed only next to known wording (never from a request ID), and
-a rate-quota limit is never read as a request-size bound.
+a rate-quota limit is never read as a request-size bound. `POST /v2/routes:unblock` with
+`clear_input_limit` drops a route's learned size refusal. Gemini quota 429s are sized with the claim's own estimate,
+and each claim reports the queued jobs it read that no route would take
+(`no_eligible_route` in the claim diagnostics and the `scheduled_claim` log).
 The v2 Worker also learns, per route × model × prompt family, the p95 input ratio and p95 output
 size of the last 32 completions (after 16 samples) and uses the calibrated output forecast for the
 reservation's output part; completion settles the route ledger to provider-reported usage. The
@@ -1430,6 +1433,7 @@ variable of that name) switches it off without a rollback. An authenticated oper
 `POST /v2/routes:unblock` (`{route_id, confirm: "unblock-<route_id>"}`) clears that route's
 stored `blocked_until` cooldown after a dead upstream or a corrected route; the ladder entry is
 left in place, so a laddered route still takes its single half-open probe before it runs freely.
+With `clear_input_limit: true` it also drops the route's learned input-size refusal.
 
 | Canonical Model Name (`model`) | Quality Tier & Architecture | Providers in Pool | Representative Context Window* | Combined Free Capacity (RPM / Daily Quota) | Current Wired Task in Citypods | Recommended Civic Tasks & Future Verbs |
 |---|---|---|---|---|---|---|
