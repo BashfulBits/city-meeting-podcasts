@@ -3145,6 +3145,43 @@ def test_granicus_short_zero_exit_is_retried_through_chunked_worker(monkeypatch,
     assert dest.read_bytes() == b"complete"
 
 
+@pytest.mark.parametrize("size_verified", [True, False])
+def test_granicus_partly_short_copy_is_verified_or_kept(monkeypatch, tmp_path, size_verified):
+    """Under 90% but over 50%: prove the file is whole if possible, never reject it."""
+    import citypods.media as media
+
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
+    monkeypatch.setattr("citypods.granicus_proxy.validate_source_url", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        media,
+        "_run_ffmpeg_guarded",
+        lambda cmd, **_kwargs: Path(cmd[-1]).write_bytes(
+            b"worker" if cmd[-1].endswith(".verify.mka") else b"direct"
+        ),
+    )
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_args: 70.0)
+
+    def _download(_url, _token, raw_dest, *, on_size_verified, **_kwargs):
+        if not size_verified:
+            raise media.ChunkedDownloadError("unavailable")
+        raw_dest.write_bytes(b"video")
+        on_size_verified()
+        return 5
+
+    monkeypatch.setattr(media, "download_verified", _download)
+    verified: list[bool] = []
+    dest = tmp_path / "source.mka"
+    source = "https://archive-video.granicus.com/fortworthgov/fortworthgov_test.mp4"
+
+    assert media._download_audio(
+        source, dest, expected_duration=100.0, on_verified_short=lambda: verified.append(True)
+    )
+    assert verified == ([True] if size_verified else [])
+    assert dest.read_bytes() == (b"worker" if size_verified else b"direct")
+    assert list(tmp_path.iterdir()) == [dest]
+
+
 def test_granicus_truncated_probe_streams_through_worker_without_prefix_download(
     monkeypatch, tmp_path
 ):

@@ -954,6 +954,26 @@ def _download_audio(
                     "strategy=cloudflare-worker-chunked",
                 )
                 succeeded = False
+            elif on_verified_short is not None and _is_partial_length(
+                actual_duration, expected_duration
+            ):
+                # Long enough to keep, short enough to question. The silence planner may only
+                # compare it with the declared length once the whole file is known to have
+                # arrived, so try to prove that; the direct copy stands if the proof fails.
+                _replace_with_verified_copy(
+                    url,
+                    dest,
+                    ffmpeg_binary=ffmpeg_binary,
+                    timeout=timeout,
+                    memory_floor_bytes=memory_floor_bytes,
+                    max_media_bytes=max_media_bytes,
+                    expected_duration=expected_duration,
+                    transport_telemetry=transport_telemetry,
+                    rate_limit_urls=(url,),
+                    stop=stop,
+                    log=log,
+                    on_verified_short=on_verified_short,
+                )
     except subprocess.CalledProcessError as exc:
         direct_rate_limit_status = _rate_limited_status(exc.stderr)
         succeeded = False
@@ -995,6 +1015,34 @@ def _download_audio(
                 dest.unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+def _is_partial_length(actual: float, expected: float) -> bool:
+    """Whether audio is short enough for the silence planner's partial-recording check."""
+    from citypods.silence import _SOURCE_TRUNCATION_MIN_RATIO
+
+    return actual < _SOURCE_TRUNCATION_MIN_RATIO * expected
+
+
+def _replace_with_verified_copy(url: str, dest: Path, **options) -> None:
+    """Swap ``dest`` for a size-verified Worker copy, leaving it alone if none can be had."""
+    on_verified_short = options.pop("on_verified_short")
+    verified_short: list[bool] = []
+    candidate = dest.with_name(f"{dest.stem}.verify{dest.suffix}")
+    try:
+        ok = _download_granicus_audio_fallback(
+            url,
+            candidate,
+            on_verified_short=lambda: verified_short.append(True),
+            **options,
+        )
+        # A copy that is long enough also wins: it shows the direct read was cut off.
+        if ok:
+            candidate.replace(dest)
+            if verified_short:
+                on_verified_short()
+    finally:
+        candidate.unlink(missing_ok=True)
 
 
 def _download_granicus_audio_fallback(
@@ -1163,7 +1211,12 @@ def _download_granicus_audio_fallback(
             # Every byte of the archive file arrived, so short audio is how the recording is, not
             # a cut-off fetch. Hand it to the silence planner's partial-recording check.
             worker_ok = not short or (actual_duration is not None and bool(size_verified))
-            if short and worker_ok:
+            verified_short = (
+                actual_duration is not None
+                and bool(size_verified)
+                and _is_partial_length(actual_duration, expected_duration)
+            )
+            if verified_short:
                 if on_verified_short is not None:
                     on_verified_short()
                 _log_ffmpeg_event(
@@ -1438,7 +1491,7 @@ class SourceCache:
             return self._paths.get(uid)
 
     def is_verified_short(self, uid: str) -> bool:
-        """Whether *uid*'s whole file arrived and still holds far less audio than declared."""
+        """Whether *uid*'s whole file arrived and still holds less audio than declared."""
         with self._guard:
             return uid in self._verified_short
 

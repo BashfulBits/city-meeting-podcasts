@@ -1177,6 +1177,30 @@ class TestSilencePlannerAvailability:
         assert second is not None
         assert ep.sources[0].duration == 1000.0
 
+    def test_recheck_of_a_hosted_episode_leaves_its_audio_and_timeline_until_confirmed(self):
+        from citypods.availability import CONFIRMED_PARTIAL, SUSPECTED_PARTIAL
+
+        planner = SilencePlanner()
+        ctx = _make_ctx()
+        ctx.source_cache.is_verified_short.return_value = True
+        provider = MagicMock()
+        provider.resolve_media_url.return_value = "http://x.com/video.mp4"
+        ep = _make_episode(duration=3600)
+        ep.hosted_audio_url = "https://cdn.example/a.m4a"
+        previous = ep.timeline
+        with (
+            patch("citypods.silence.shutil.which", return_value="ffmpeg"),
+            patch("citypods.silence.detect_silences") as mock_detect,
+        ):
+            mock_detect.return_value = ([], 1000.0, 1000.0)
+            assert planner.plan(provider, _make_city(), ep, ctx, None) is None
+            assert ep.media_availability.state == SUSPECTED_PARTIAL
+            assert not ep.media_availability.is_withheld()
+            assert ep.hosted_audio_url == "https://cdn.example/a.m4a"
+            assert ep.timeline is previous
+            assert planner.plan(provider, _make_city(), ep, ctx, None) is not None
+        assert ep.media_availability.state == CONFIRMED_PARTIAL
+
     def test_confirmed_partial_forces_a_chapters_remap_reset(self):
         """A confirmed transition must force RemapStage to re-run against the (short) confirmed
         EDL, so any provider-agenda chapters beyond the real decoded length are remapped (or

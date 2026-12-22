@@ -259,6 +259,12 @@ truncated fetch. The only safe comparison is **pre-trim**: the decoded audio-str
   to `ep.links["canonical_video"]` when known. No unverifiable "you may request it" process claim.
   This is the one deliberate asymmetry from GH#795: `confirmed_partial` is never added to
   `WITHHELD_STATES`, so `enclosure_url` keeps publishing it untouched.
+- **Audio-only copies and hosted episodes.** The source cache's copy has no video, so its container
+  is as short as its audio. A Granicus copy under 90% of the declared length is therefore
+  size-verified through the Worker, and the planner compares a verified copy with `ep.duration`.
+  A finished timeline is not re-planned on its own, so `scripts/flag_short_recordings.py` stamps a
+  `source-short-recheck` block carrying `timeline-replan`. The block is audit-owned and expires by
+  itself once a newer availability verdict settles it (`citypods.integrity`).
 
 ## Problem
 
