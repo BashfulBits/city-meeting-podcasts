@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Recordings with much less audio than video are no longer refetched forever.** When a Granicus
+  archive file arrives through the Worker at exactly its declared size, audio under half the
+  declared length is kept and judged by the partial-recording check, instead of being treated as a
+  cut-off download.
+
 - **Fort Worth meeting names are no longer doubled** ("Zoning Commission Zoning Commission"). The
   Granicus archive parser skips the hidden "video only" link that repeats each name, the Fort Worth
   feed selectors use single names, and recordings keep the IDs their feeds already serve.
