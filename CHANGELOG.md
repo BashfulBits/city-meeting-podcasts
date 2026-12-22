@@ -15,6 +15,15 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A provider outage no longer resolves open feed-health issues.** When a feed's fetch fails,
+  every other per-feed check is skipped, and the reconciler now treats those feeds as not
+  evaluated: their rows, `first_seen` dates and confirm-before-open timers are carried forward
+  instead of being closed as "Resolved" and re-filed on the next healthy run.
+- **Feed-health repairs can be scoped to one issue.** `audit.yml` takes an `issue` input, the
+  issue guidance points at it (an unscoped repair probes the whole catalog and does not finish),
+  and a queued audit no longer cancels a running one. An `--issue` run now only updates or closes
+  rows for the feeds it audited.
+
 - **Catalog and moments review follow-ups.** Preserve explicit lane run caps that do not track the
   reservation, and reject chapterless moments split parts that omit `episode_summary` while
   discarding the cached result so retries can run.
