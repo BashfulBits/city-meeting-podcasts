@@ -1416,7 +1416,14 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
 
   let actualStartAt = null;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), maxResponseMs);
+  const settleTimeoutMs = resultWriteTimeoutMs(env);
+  // Streamed calls wait for the hop's B2 PUT before returning; add the bounded write window so a
+  // slow upload after a valid provider reply cannot trigger provider_response_timeout.
+  const outerTimeoutMs =
+    (route.stream_response ?? dispatchLimits.providers?.[route.provider]?.stream_response) === true
+      ? maxResponseMs + settleTimeoutMs
+      : maxResponseMs;
+  const timeout = setTimeout(() => controller.abort(), outerTimeoutMs);
   let response;
   let requestStarted = false;
   try {
@@ -1429,7 +1436,7 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       signal: controller.signal,
       streamResultKey:
         job.id && job.lease_token ? `results/${job.id}/${job.lease_token}.sse` : null,
-      streamPutTimeoutMs: resultWriteTimeoutMs(env),
+      streamPutTimeoutMs: settleTimeoutMs,
       onRequestStart: () => {
         requestStarted = true;
         actualStartAt = Date.now();

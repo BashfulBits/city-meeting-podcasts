@@ -168,7 +168,13 @@ class RateProbeRunner:
                 k.lower(): v for k, v in resp.headers.items() if HEADER_REGEX.search(k)
             }
             try:
-                body = assemble_chat_stream_response(resp) if streaming else resp.json()
+                if streaming:
+                    try:
+                        body = assemble_chat_stream_response(resp)
+                    finally:
+                        resp.close()
+                else:
+                    body = resp.json()
             except ValueError as exc:
                 if streaming and str(exc) in ("stream_ended_early", "stream_too_large"):
                     return {

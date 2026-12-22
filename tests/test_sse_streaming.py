@@ -126,6 +126,28 @@ def test_assemble_chat_stream_chunks_accepts_dicts_and_model_dump() -> None:
     assert out["choices"][0]["message"]["content"] == "hi!"
     assert out["choices"][0]["finish_reason"] == "stop"
 
+    with pytest.raises(ValueError, match="stream_ended_early"):
+        assemble_chat_stream_chunks([_chunk({"content": "partial"})])
+
+
+def test_assemble_chat_stream_handles_split_crlf_and_utf8() -> None:
+    first = (
+        f"data: {json.dumps(_chunk({'content': 'café'}), ensure_ascii=False)}\r\n\r\n"
+    ).encode()
+    done = b"data: [DONE]\r\n\r\n"
+    # Split inside the 2-byte UTF-8 sequence for 'é' and inside the CRLF separator.
+    e_pos = first.index("é".encode())
+    crlf_pos = first.index(b"\r\n\r\n")
+    parts = [
+        first[: e_pos + 1],
+        first[e_pos + 1 : crlf_pos + 1],
+        first[crlf_pos + 1 : crlf_pos + 3],
+        first[crlf_pos + 3 :],
+        done,
+    ]
+    out = assemble_chat_stream(parts)
+    assert out["choices"][0]["message"]["content"] == "café"
+
 
 def test_structured_reply_problem_matches_worker_classification() -> None:
     def _wrap(content: Any) -> dict[str, Any]:
@@ -249,6 +271,9 @@ class _FakeResponse:
 
     def json(self) -> Any:
         return self._payload
+
+    def close(self) -> None:
+        pass
 
     def iter_content(self, chunk_size: int = 16384):  # noqa: ARG002
         data = self.text.encode("utf-8") if isinstance(self.text, str) else self.text

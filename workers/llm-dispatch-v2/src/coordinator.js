@@ -10399,7 +10399,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         );
         this._indexQueuedJobModels(job, queueModels);
         this._stageSchedulerSet(
-          "queued_job_count = queued_job_count + ?, retried_today = retried_today + ?",
+          "queued_job_count = queued_job_count + ?, retried_today = retried_today + ?, " +
+          "completed_today = MAX(0, completed_today - 1)",
           1,
           1
         );
@@ -10426,7 +10427,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
         id,
         resultKey
       );
-      this._stageSchedulerSet("failed_today = failed_today + ?", 1);
+      this._stageSchedulerSet(
+        "failed_today = failed_today + ?, completed_today = MAX(0, completed_today - 1)",
+        1
+      );
       return { status: "failed", id, failure_class: failureClass };
     });
   }

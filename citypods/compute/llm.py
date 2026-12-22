@@ -3226,9 +3226,16 @@ class LiteLLMBackend(Backend):
                         diagnostic={"failure_class": failure_class, "status": 200},
                         payload_key=payload_keys.get(h.ref),
                     )
-                else:
+                elif status == "unsupported":
+                    # Older Worker without /v2/jobs:reject-result: keep legacy behavior.
                     results[h.ref] = LLMStructuredOutputError(
                         "structured dispatched response failed Pydantic validation",
+                    )
+                else:
+                    # Ambiguous network/5xx error: the coordinator may already have requeued the
+                    # job, so do NOT emit LLMStructuredOutputError (which triggers schema-retry).
+                    results[h.ref] = LLMBackendError(
+                        f"LLM dispatch v2 reject-result failed for job {h.ref}",
                     )
             elif kind == "error":
                 results[h.ref] = value
@@ -3417,6 +3424,8 @@ class LiteLLMBackend(Backend):
                 headers=headers,
                 timeout=self.config.timeout_seconds,
             )
+            if response.status_code in (404, 405):
+                return {"status": "unsupported"}
             if response.status_code != 200:
                 return None
             body = response.json()

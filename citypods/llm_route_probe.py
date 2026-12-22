@@ -100,7 +100,10 @@ def _request(route: dict[str, Any], *, structured: bool) -> dict[str, Any]:
             url, headers=headers, json=payload, timeout=timeout, stream=streaming
         )
         if streaming and response.ok:
-            assemble_chat_stream_response(response)
+            try:
+                assemble_chat_stream_response(response)
+            finally:
+                response.close()
     except (requests.RequestException, ValueError) as exc:
         return _error(exc=exc)
     result: dict[str, Any] = {

@@ -8,6 +8,7 @@ Used by:
 
 from __future__ import annotations
 
+import codecs
 import json
 import re
 from collections.abc import Iterable, Mapping
@@ -137,6 +138,7 @@ def assemble_chat_stream(
         "reasoning_key": "reasoning_content",
         "tool_calls": {},
     }
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     buffer = ""
     raw_bytes = 0
     for chunk in chunks:
@@ -146,16 +148,31 @@ def assemble_chat_stream(
             raw_bytes += len(chunk)
             if raw_bytes > max_bytes:
                 raise ValueError("stream_too_large")
-            text = bytes(chunk).decode("utf-8", errors="replace")
+            text = decoder.decode(bytes(chunk), final=False)
         else:
             raw_bytes += len(chunk.encode("utf-8"))
             if raw_bytes > max_bytes:
                 raise ValueError("stream_too_large")
             text = chunk
-        buffer += text.replace("\r\n", "\n")
+        buffer += text
+        # Normalize CRLF while holding back a trailing '\r' so a '\r\n\r\n' split across chunks
+        # never degrades into '\n\r\n' and merges a frame with [DONE].
+        trailing_cr = buffer.endswith("\r")
+        if trailing_cr:
+            buffer = buffer[:-1]
+        buffer = buffer.replace("\r\n", "\n")
         while (at := buffer.find("\n\n")) >= 0:
             _apply_sse_frame(buffer[:at], state)
             buffer = buffer[at + 2 :]
+        if trailing_cr:
+            buffer += "\r"
+    tail_text = decoder.decode(b"", final=True)
+    if tail_text:
+        buffer += tail_text
+    buffer = buffer.replace("\r\n", "\n")
+    while (at := buffer.find("\n\n")) >= 0:
+        _apply_sse_frame(buffer[:at], state)
+        buffer = buffer[at + 2 :]
     if buffer.strip():
         _apply_sse_frame(buffer, state)
 
@@ -208,7 +225,6 @@ def assemble_chat_stream_chunks(
                 else:
                     raise TypeError(f"unsupported stream chunk type: {type(chunk).__name__}")
             yield f"data: {json.dumps(data)}\n\n"
-        yield "data: [DONE]\n\n"
 
     return assemble_chat_stream(_frames(), max_bytes=max_bytes)
 

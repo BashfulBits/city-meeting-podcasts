@@ -1315,17 +1315,24 @@ def _collect_context(
             normalized_bytes = len(body.encode("utf-8"))
             return result(response.status_code, body=body, code="response_received")
         if raw_sse_stream:
-            from citypods.compute.sse import assemble_chat_stream
-
+            collector = DiscoverySSECollector()
             try:
-                assembled = assemble_chat_stream(bytes(raw))
-                body = json.dumps(assembled)
-            except ValueError as exc:
+                collector.feed(bytes(raw))
+                collector.http_eof = True
+                body = collector.complete()
+            except ContextEnvelopeError as exc:
                 return result(
                     response.status_code,
                     timed_out=False,
                     transport_error=type(exc).__name__,
                     code=str(exc),
+                )
+            except UnicodeError:
+                return result(
+                    response.status_code,
+                    timed_out=False,
+                    transport_error="UnicodeError",
+                    code="invalid_sse_utf8",
                 )
             normalized_bytes = len(body.encode("utf-8"))
             return result(response.status_code, body=body, code="response_received")
