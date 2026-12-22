@@ -15,6 +15,15 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Every retried audio failure is reported.** `deferred-audio` counts all of them, not a fixed
+  list of codes, and names the codes. `timeline-cache`, `corrupt-segment` and other failures were
+  previously unreported.
+
+- **Removed recordings are marked missing.** When a source URL answers 404/410 on a repeat
+  attempt, the episode leaves the feeds and is rechecked every 30 days, instead of being retried
+  as `timeline-cache` forever with a dead enclosure published. Applies only to episodes with no
+  hosted audio; records are kept.
+
 - **Feed health.** A batch of stale feeds is now one issue with a line per feed, not a parent plus
   one sub-issue each. `/stale dormant|pause|retire|activate <feeds|all>` on that issue opens one
   PR for all the named feeds. Open per-feed issues are folded in and closed by the next audit.
