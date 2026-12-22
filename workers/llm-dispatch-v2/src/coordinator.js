@@ -6932,7 +6932,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const concurrency = Number(route.concurrency);
         const halfOpen = Number(routeHealth?.[routeId]?.rung) > 0;
         const cap = halfOpen ? 1 : Number.isFinite(concurrency) && concurrency > 0
-          ? concurrency : limits.maxActiveBundles * limits.maxJobsPerRoutePerBundle;
+          ? concurrency
+          : limits.maxActiveBundles *
+            (route.max_jobs_per_bundle || limits.maxJobsPerRoutePerBundle);
         const key = route.provider || `route:${routeId}`;
         byProvider.set(key, (byProvider.get(key) || 0) + cap);
       }
@@ -8119,7 +8121,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             const countInBundle = chosen.filter(
               (entry) => entry.route.route_id === route.route_id
             ).length;
-            if (countInBundle >= maxJobsPerRoutePerBundle) {
+            if (countInBundle >= (route.max_jobs_per_bundle || maxJobsPerRoutePerBundle)) {
               diagnostics.rejections.route_bundle_limit += 1;
               deferredForBusyness = true;
               continue;
@@ -9108,7 +9110,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
         // that never reached a provider (deferred_late, unreadable payload, unknown route) gives
         // it back, in the job UPDATE below, so backup-model and retry thresholds count calls.
         const uncountedAttempt = result.actual_start_at == null ? 1 : 0;
-        const job = uncountedAttempt
+        // A 429 retry whose authorization was granted but never started (TPM budget or shared
+        // deadline) still reached the provider on the earlier attempt, so keep uncountedAttempt
+        // at 0 for provider-contact checks while refunding the unused retry's attempt increment.
+        const attemptRefund = (uncountedAttempt || result.unused_retry_authorization === true)
+          ? 1 : 0;
+        const job = attemptRefund
           ? { ...jobRows[0], attempts: Math.max(0, (Number(jobRows[0].attempts) || 0) - 1) }
           : jobRows[0];
 
@@ -9429,7 +9436,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                               attempts = MAX(0, attempts - ?), updated_at=?
              WHERE id=?`,
             JSON.stringify(queueModels),
-            uncountedAttempt,
+            attemptRefund,
             now,
             result.job_id
           );
@@ -9461,7 +9468,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             nextSizeExcludedRoutes,
             nextQuotaExcludedRoutes,
             nextResponseTimeoutRoutes,
-            uncountedAttempt,
+            attemptRefund,
             now,
             result.job_id
           );
@@ -9483,7 +9490,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                              response_timeout_routes=?
              WHERE id=?`,
             newState,
-            uncountedAttempt,
+            attemptRefund,
             now,
             isContentPolicyViolation && newState === "failed"
               ? "content_policy_violation"

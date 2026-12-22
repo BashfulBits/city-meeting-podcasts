@@ -825,6 +825,9 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   simultaneous outbound connections), so a single healthy model can fill the bundle, subject to
   `MAX_JOBS_PER_ROUTE_PER_BUNDLE` (1), which counts each route (e.g. AI Studio primary and
   secondary) separately.
+  A route with `max_jobs_per_bundle` in `config/provider_limits.yml` (1-6; the four Flash Lite
+  routes use 3, OrcaRouter GLM 2) takes that many instead, and runs them concurrently, one lane
+  per job, at the coordinator's planned spacing. Its lanes share one 429 retry barrier.
   A bundle may span six route lanes, Cloudflare's six-connection limit per invocation; the
   same-invocation cleanup waits for the first lane to settle (and deletes sequentially) so it
   never opens a seventh.
