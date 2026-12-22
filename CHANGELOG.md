@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Transcript title fallback enabled.** Set
+  `provider_chapter_titles_transcript_fallback_enabled: true` so provider chapter titles that
+  remain fallback or position-only can be retitled from their transcript window (GH#3270,
+  review/62 §14.32).
+
 - **Agenda parser fixes now heal stored rejections immediately.** A rejected agenda stayed in
   backoff for up to 30 days after the parser learned to read it (DOCX/PPTX served as HTML,
   GH#2989), so the `agenda-quality` finding outlived its fix. Format rejections stamped by an older
