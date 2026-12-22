@@ -2297,6 +2297,9 @@ Hard-won facts that bite anyone adding/debugging providers:
   return a short response ffmpeg copies and exits 0 on — a 5-second clip of a multi-hour meeting. When
   the feed declares a duration (Granicus/CivicClerk), an encode under 50 % of it is failed into the #120
   backoff instead of being published (Swagit declares none → the concurrency cap is its guard).
+  One exception: a Granicus archive file that arrived through the Worker at exactly its declared
+  size is how the recording is, so the source cache keeps its short audio and the silence planner's
+  partial-recording check judges it.
 - **`Retry-After` is honored but clamped to 120s** by the shared HTTP session (`_ClampedRetry` in
   `http.py`). A Granicus 429 returning `Retry-After: 3600` once hung the whole build for an hour inside
   urllib3's retry sleep; capping keeps short legitimate backoffs without letting one header stall the run.

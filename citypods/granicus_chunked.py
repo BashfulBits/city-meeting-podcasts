@@ -100,6 +100,7 @@ def _download_full(
     max_bytes: int | None,
     max_download_bytes: int | None = None,
     stop: Callable[[], bool] | None,
+    on_size_verified: Callable[[], None] | None = None,
 ) -> int:
     """Download a whole object and verify Content-Length when the origin supplies it."""
     with session.get(
@@ -115,7 +116,7 @@ def _download_full(
         if max_bytes is not None and advertised is not None and advertised > max_bytes:
             raise ChunkedDownloadError("Worker object exceeds the configured media cap")
         with dest.open("wb") as output:
-            return _stream_response(
+            size = _stream_response(
                 response,
                 output,
                 expected_bytes=advertised,
@@ -123,6 +124,9 @@ def _download_full(
                 max_download_bytes=max_download_bytes,
                 stop=stop,
             )
+        if on_size_verified is not None and advertised is not None and max_download_bytes is None:
+            on_size_verified()
+        return size
 
 
 def _download_ranges(
@@ -245,6 +249,7 @@ def download_verified(
     max_bytes: int | None = None,
     max_download_bytes: int | None = None,
     stop: Callable[[], bool] | None = None,
+    on_size_verified: Callable[[], None] | None = None,
 ) -> int:
     """Download *proxy_url* with exact ranges, falling back to one verified full GET.
 
@@ -252,6 +257,8 @@ def download_verified(
     general proxy, but the client must not append it as a range; it restarts as a single full
     download and verifies Content-Length when available. Callers also perform a local media
     duration check, covering origins that omit or lie about Content-Length.
+    ``on_size_verified`` is called only when the whole object arrived at the size the origin
+    declared.
     """
     if chunk_bytes <= 0:
         raise ValueError("chunk_bytes must be positive")
@@ -263,7 +270,7 @@ def download_verified(
     try:
         with HOST_LIMITER.slot(proxy_url, stop=stop):
             try:
-                return _download_ranges(
+                size = _download_ranges(
                     session,
                     proxy_url,
                     token,
@@ -273,6 +280,10 @@ def download_verified(
                     max_download_bytes=max_download_bytes,
                     stop=stop,
                 )
+                # A capped download stops early on purpose, so it proves nothing about the object.
+                if on_size_verified is not None and max_download_bytes is None:
+                    on_size_verified()
+                return size
             except _RangeUnsupported:
                 return _download_full(
                     session,
@@ -282,6 +293,7 @@ def download_verified(
                     max_bytes=max_bytes,
                     max_download_bytes=max_download_bytes,
                     stop=stop,
+                    on_size_verified=on_size_verified,
                 )
     except requests.RequestException as exc:
         raise ChunkedDownloadError("Worker download request failed") from exc

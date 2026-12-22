@@ -1107,6 +1107,7 @@ def _download_granicus_audio_fallback(
             HOST_LIMITER.slots(rate_limit_urls, stop=stop),
             DISTRIBUTED_PROVIDER_LEASES.slots(rate_limit_urls, stop=stop),
         ):
+            size_verified: list[bool] = []
             raw_bytes = download_verified(
                 proxy_url,
                 fallback.token,
@@ -1114,6 +1115,7 @@ def _download_granicus_audio_fallback(
                 max_bytes=effective_max_bytes,
                 max_download_bytes=max_download_bytes,
                 stop=stop,
+                on_size_verified=lambda: size_verified.append(True),
             )
             _log_ffmpeg_event(
                 log,
@@ -1151,10 +1153,19 @@ def _download_granicus_audio_fallback(
         worker_ok = dest.exists() and dest.stat().st_size > 0
         if worker_ok and expected_duration and not max_seconds:
             actual_duration = _probe_duration_secs(dest, ffmpeg_binary)
-            worker_ok = (
-                actual_duration is not None
-                and actual_duration >= _TRUNCATION_MIN_RATIO * expected_duration
+            short = (
+                actual_duration is None
+                or actual_duration < _TRUNCATION_MIN_RATIO * expected_duration
             )
+            # Every byte of the archive file arrived, so short audio is how the recording is, not
+            # a cut-off fetch. Hand it to the silence planner's partial-recording check.
+            worker_ok = not short or (actual_duration is not None and bool(size_verified))
+            if short and worker_ok:
+                _log_ffmpeg_event(
+                    log,
+                    f"[enrich] granicus transport fallback short recording, size verified "
+                    f"actual_seconds={actual_duration} expected_seconds={expected_duration:.0f}",
+                )
             if not worker_ok:
                 _log_ffmpeg_event(
                     log,

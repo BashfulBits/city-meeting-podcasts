@@ -97,9 +97,14 @@ def test_download_verified_uses_full_get_when_origin_ignores_range(
     monkeypatch.setattr("citypods.granicus_chunked.requests.Session", lambda: session)
 
     dest = tmp_path / "media.mp4"
-    assert download_verified(fake_url, "secret", dest, chunk_bytes=4) == len(payload)
+    verified: list[bool] = []
+    size = download_verified(
+        fake_url, "secret", dest, chunk_bytes=4, on_size_verified=lambda: verified.append(True)
+    )
+    assert size == len(payload)
     assert dest.read_bytes() == payload
     assert session.ranges == ["bytes=0-3", None]
+    assert verified == [True]
 
 
 def test_download_verified_rejects_truncated_full_response(monkeypatch, fake_url, tmp_path: Path):
@@ -290,3 +295,22 @@ def test_download_verified_rejects_non_positive_max_download_bytes(
             tmp_path / "media.mp4",
             max_download_bytes=bad_max,
         )
+
+
+@pytest.mark.parametrize(("cap", "expected"), [(None, [True]), (8, [])])
+def test_download_verified_reports_only_a_whole_object(
+    monkeypatch, fake_url, tmp_path: Path, cap, expected
+):
+    monkeypatch.setattr(
+        "citypods.granicus_chunked.requests.Session", lambda: _Session(b"complete-object")
+    )
+    verified: list[bool] = []
+    download_verified(
+        fake_url,
+        "secret",
+        tmp_path / "media.mp4",
+        chunk_bytes=4,
+        max_download_bytes=cap,
+        on_size_verified=lambda: verified.append(True),
+    )
+    assert verified == expected
