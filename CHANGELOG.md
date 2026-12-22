@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Audio that keeps failing is now reported as settled.** After 16 failed attempts an episode is
+  retried monthly and listed in the audit log, and no longer holds the `deferred-audio` issue
+  open (#2781).
+
 - **Holiday notices are no longer rejected as broken agendas.** A one-line "No Bid Reading
   Scheduled" document is accepted as a notice, and earlier rejections are reassessed once
   (#3322).
