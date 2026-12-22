@@ -672,3 +672,41 @@ def test_lane_repair_recomputes_ratio_derived_run_cap():
     new_cap = updated["llm_lanes"]["chapter-titles"]["max_dispatches_per_run"]
     assert new_cap == titles.reserved_write_units // titles.ingress_write_units_per_job
     assert new_cap != old_cap
+
+
+def test_lane_repair_preserves_independent_run_cap():
+    from citypods.compute.llm_lanes import parse_site_lanes, tuning_path_for
+
+    root = Path(__file__).resolve().parents[1]
+    texts = {p: (root / p).read_text() for p in SOURCE_PATHS}
+    site = load_config(texts[SOURCE_PATHS[1]])
+    old_cap = site["llm_lanes"]["chapter-titles"]["max_dispatches_per_run"]
+    assert old_cap != 1
+    texts[SOURCE_PATHS[1]] = texts[SOURCE_PATHS[1]].replace(
+        f"max_dispatches_per_run: {old_cap}", "max_dispatches_per_run: 1", 1
+    )
+    site = load_config(texts[SOURCE_PATHS[1]])
+    assert site["llm_lanes"]["chapter-titles"]["max_dispatches_per_run"] == 1
+    lane = site["llm_lanes"]["chapter-agenda"]
+    models = list(lane["models"])
+    backups = list(lane.get("backup_models") or ())
+    target = next(m for m in models[1:] if m in backups)
+    plan = EditPlan(
+        "base",
+        tuple((p, digest(texts[p])) for p in SOURCE_PATHS),
+        lane_repairs=(
+            (
+                "chapter-agenda",
+                tuple(m for m in models if m != target),
+                tuple(m for m in backups if m != target),
+                tuple((k, v) for k, v in (lane.get("reasoning") or {}).items() if k != target),
+            ),
+        ),
+    )
+    output = apply_config_edits(texts, plan)
+    updated = load_config(output[SOURCE_PATHS[1]])
+    assert updated["llm_lanes"]["chapter-titles"]["max_dispatches_per_run"] == 1
+    lanes = parse_site_lanes(updated, tuning_path=tuning_path_for(root / SOURCE_PATHS[1]))
+    titles = lanes["chapter-titles"]
+    derived = titles.reserved_write_units // titles.ingress_write_units_per_job
+    assert derived != 1

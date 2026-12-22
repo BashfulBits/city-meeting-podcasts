@@ -1977,6 +1977,7 @@ class MomentsStage(LLMProducerStage):
         counted: bool = False,
     ) -> bool:
         from citypods.compute.base import InferenceJob, JobHandle, JobResult
+        from citypods.compute.llm_deferred import discard_completed_result
         from citypods.compute.llm_policy import LLMRequestPolicy, estimate_tokens
         from citypods.moments import (
             MOMENTS_CONTRACT,
@@ -2106,6 +2107,23 @@ class MomentsStage(LLMProducerStage):
                 stats.errors.append(f"{uid}: moment extraction deferred ({exc})")
                 stats.defer("llm-error", sample=uid)
                 return True
+            if not chapters and not str(payload.get("episode_summary") or "").strip():
+                error = ValueError("chapterless split part has no episode_summary")
+                discard_completed_result(ctx.storage, part_recipe, outcome, error=error)
+                ep.moments_llm_call_attempts.append(
+                    {
+                        "purpose": "r6-moments",
+                        "status": "rejected",
+                        "reason": "episode-summary-missing",
+                        "provider_model": model,
+                        "returned": _moments_returned_counts(payload, set()),
+                        "recipe_hash": part_recipe,
+                        "split": MOMENTS_SPLIT_VERSION,
+                    }
+                )
+                work.defer("errored")
+                stats.quality("episode-summary-missing")
+                return True
             required = {str(row.get("chapter_id")) for row in chapters[window.first : window.last]}
             summary_by_chapter = {
                 str(row.get("chapter_id")): row
@@ -2212,7 +2230,6 @@ class MomentsStage(LLMProducerStage):
                     "confidence": 0.0,
                 }
                 for answer in answers
-                if str(answer.payload.get("episode_summary") or "").strip()
             ]
         # Merge call 1: final episode summary over the per-part summaries.
         summary_model, summary_text = self._moments_merge_call(
