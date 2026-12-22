@@ -39,6 +39,8 @@ function hopRequest(overrides = {}) {
 test("usesStreamHop requires binding, token, valid .sse result key, and allowlisted origin", () => {
   const env = { PLACED_EGRESS: { fetch: async () => new Response() }, BEARER_TOKEN: BEARER };
   assert.equal(usesStreamHop(env, GATEWAY_URL, RESULT_KEY), true);
+  assert.equal(usesStreamHop({ ...env, STREAM_HOP_ENABLED: "0" }, GATEWAY_URL, RESULT_KEY), false);
+  assert.equal(usesStreamHop({ ...env, STREAM_HOP_ENABLED: "1" }, GATEWAY_URL, RESULT_KEY), true);
   assert.equal(usesStreamHop({}, GATEWAY_URL, RESULT_KEY), false);
   assert.equal(usesStreamHop(env, GATEWAY_URL, "results/job-1/lease-1.json"), false);
   assert.equal(usesStreamHop(env, GATEWAY_URL, "../evil.sse"), false);

@@ -61,6 +61,7 @@ function allowedStreamTarget(value, env) {
 
 export function usesStreamHop(env, url, resultKey) {
   return (
+    String(env?.STREAM_HOP_ENABLED ?? "1") !== "0" &&
     Boolean(env?.PLACED_EGRESS && env?.BEARER_TOKEN) &&
     Boolean(resultKey && RESULT_KEY_RE.test(resultKey)) &&
     allowedStreamTarget(url, env) !== null
