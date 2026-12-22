@@ -1293,8 +1293,8 @@ compared in provider tokens; the learned prompt cap for counted jobs is the prov
 only the uncounted fallback. The preflight also states each route's `token_limit` (and, gate on,
 `token_cap`), with an optional `output_budget` reserved inside the route's context and burst
 limits; every packing producer (tagger, moments, locator split, judge anchor and sibling) packs
-against those counted token limits and falls back to raw limits only when a model has no
-tokenizer or counting is disabled.
+against those counted token limits while the Worker reports counted admission; they fall back to
+raw limits when the Worker gate is off, a model has no tokenizer, or counting is disabled.
 
 Variable-size producers read the same preflight (`GET /v2/calibration?model=`, per route: input
 limit and daily request allowance). The chapter tagger mixes batch sizes across size tiers in

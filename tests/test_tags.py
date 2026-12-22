@@ -1884,6 +1884,7 @@ def test_chapter_tagger_packs_by_the_models_own_token_count(monkeypatch):
 
         def dispatch_v2_pack_ceiling(self, model, prompt_family, **_kwargs):
             return {
+                "counted_admission": True,
                 "routes": [
                     {
                         "route_id": "r",
@@ -1892,7 +1893,7 @@ def test_chapter_tagger_packs_by_the_models_own_token_count(monkeypatch):
                         "token_limit": 40_000,
                         "daily_requests": 500,
                     }
-                ]
+                ],
             }
 
         def run_inference(self, job):

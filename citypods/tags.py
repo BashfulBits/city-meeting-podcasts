@@ -495,11 +495,13 @@ def _tag_size_tiers(backend: Any, models: Any) -> tuple[SizeTier, ...]:
     """
     if not hasattr(backend, "dispatch_v2_pack_ceiling"):
         return ()
-    from citypods.compute.llm import dispatch_v2_pack_routes
+    from citypods.compute.llm import dispatch_v2_pack_preflight
 
-    routes = dispatch_v2_pack_routes(
+    routes, counted_admission = dispatch_v2_pack_preflight(
         models, TAG_PROMPT_FAMILY, backend=backend, output_budget=TAG_OUTPUT_TOKEN_BUDGET
     )
+    if not counted_admission:
+        return size_tiers(routes)
     counted = tuple(
         tier
         for tier in size_tiers(routes, counted=True)

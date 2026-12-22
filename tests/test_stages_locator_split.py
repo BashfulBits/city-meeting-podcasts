@@ -336,6 +336,7 @@ def test_worker_part_tier_shrinks_parts_to_counted_token_limit(tmp_path, monkeyp
     backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
     backend.config = SimpleNamespace(dispatch_v2_url="https://worker.test")
     backend.dispatch_v2_pack_ceiling = lambda model, purpose, **_kwargs: {
+        "counted_admission": True,
         "routes": [
             {
                 "route_id": "minimax-r",
@@ -344,7 +345,7 @@ def test_worker_part_tier_shrinks_parts_to_counted_token_limit(tmp_path, monkeyp
                 "input_estimate_limit": 5000,
                 "daily_requests": 100,
             }
-        ]
+        ],
     }
     backend.enqueue_batch = lambda jobs, _b=backend: (
         _b.submitted_jobs.extend(jobs) or [_handle(i) for i, _ in enumerate(jobs)]

@@ -447,7 +447,7 @@ def moments_pack_preflight(
             and token_limit_raw > 1
             else None
         )
-        if token_limit is not None and is_countable(model):
+        if token_limit is not None and counted_admission and is_countable(model):
             token_cap = row.get("token_cap")
             if (
                 isinstance(token_cap, (int, float))

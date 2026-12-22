@@ -2653,8 +2653,11 @@ class JudgeStage(LLMProducerStage):
             backend=getattr(backend, "_backend", backend),
             output_budget=anchor_backend.output_reservation,
         )
-        anchor_pack_token_limit = anchor_pack_details.get(anchor.primary_model, {}).get(
-            "pack_ceiling_token_limit"
+        anchor_details = anchor_pack_details.get(anchor.primary_model, {})
+        anchor_pack_token_limit = (
+            anchor_details.get("pack_ceiling_token_limit")
+            if anchor_details.get("counted_admission") is True
+            else None
         )
         if not isinstance(anchor_pack_token_limit, int):
             anchor_pack_token_limit = None
@@ -2692,7 +2695,8 @@ class JudgeStage(LLMProducerStage):
         sibling_pack_token_limits = {
             model: info["pack_ceiling_token_limit"]
             for model, info in sibling_pack_details.items()
-            if isinstance(info.get("pack_ceiling_token_limit"), int)
+            if info.get("counted_admission") is True
+            and isinstance(info.get("pack_ceiling_token_limit"), int)
         }
         print(f"[judge] sibling packing ceilings={sibling_pack_ceilings or 'unread'}", flush=True)
         print(

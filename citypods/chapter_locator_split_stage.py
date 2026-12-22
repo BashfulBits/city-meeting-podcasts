@@ -39,7 +39,7 @@ from citypods.chapter_locator_split import (
     plan_split_windows,
 )
 from citypods.compute.base import InferenceJob, JobHandle, JobResult
-from citypods.compute.llm import contract_payload, contract_tokens, dispatch_v2_pack_routes
+from citypods.compute.llm import contract_payload, contract_tokens, dispatch_v2_pack_preflight
 from citypods.compute.packet_sizing import SizeTier, size_tiers
 from citypods.compute.token_count import count_input_tokens
 
@@ -142,13 +142,13 @@ def worker_part_tier(backend: Any) -> SizeTier | None:
         return None
     from citypods.chapter_locator import LOCATOR_DISPATCH_OUTPUT_RESERVATION
 
-    rows = dispatch_v2_pack_routes(
+    rows, counted_admission = dispatch_v2_pack_preflight(
         [chapter_locator.MINIMAX_LOCATOR_MODEL],
         "agenda-chapter-locate",
         backend=backend,
         output_budget=LOCATOR_DISPATCH_OUTPUT_RESERVATION,
     )
-    counted = size_tiers(rows, counted=True)
+    counted = size_tiers(rows, counted=True) if counted_admission else ()
     if counted:
         ensure_locator_contract()
         contract = contract_payload(LOCATOR_CONTRACT)
