@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Chapter titles no longer wait on an unavailable MiniMax.** Its title jobs may run on GLM or
+  Nemotron while its only route is cooling or has timed out, and return to it once it recovers.
+
 - **17 inactive Fort Worth feeds are marked dormant.** Their episodes stay, and the audit reports
   one that starts publishing again. The Race and Culture interim report joins its task-force feed.
 
