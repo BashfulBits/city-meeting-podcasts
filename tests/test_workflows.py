@@ -2303,7 +2303,7 @@ def test_producer_triggers_are_regular_and_never_share_a_minute():
         assert by_workflow[name]["every_n_hours"] == 2
         assert by_workflow[name]["schedule_guard_minutes"] == 90
     assert by_workflow["audio.yml"]["every_n_hours"] == 4
-    assert by_workflow["audio.yml"]["schedule_guard_minutes"] == 180
+    assert by_workflow["audio.yml"]["schedule_guard_minutes"] == 230
     minutes = [entry["minute"] for entry in _PRODUCER_TRIGGERS]
     assert len(minutes) == len(set(minutes))
     fallback = []

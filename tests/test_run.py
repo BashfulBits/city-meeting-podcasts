@@ -2325,6 +2325,45 @@ def test_newer_run_queued_detects_newer_scheduled_runs(monkeypatch):
     assert run._newer_run_queued() == "schedule"
 
 
+def test_audio_run_ignores_a_queued_schedule_fallback(monkeypatch):
+    _set_actions_env(monkeypatch)
+    _fake_actions_api(
+        monkeypatch,
+        {
+            "workflow_runs": [
+                {"id": 999, "run_number": 64, "status": "queued", "event": "schedule"},
+                {
+                    "id": 100,
+                    "run_number": 63,
+                    "status": "in_progress",
+                    "event": "repository_dispatch",
+                },
+            ]
+        },
+    )
+    assert run._audio_newer_run_queued() is None
+    assert run._newer_run_queued() == "schedule"
+
+
+def test_audio_run_still_yields_to_a_newer_manual_run(monkeypatch):
+    _set_actions_env(monkeypatch)
+    _fake_actions_api(
+        monkeypatch,
+        {
+            "workflow_runs": [
+                {"id": 999, "run_number": 64, "status": "queued", "event": "workflow_dispatch"},
+                {
+                    "id": 100,
+                    "run_number": 63,
+                    "status": "in_progress",
+                    "event": "repository_dispatch",
+                },
+            ]
+        },
+    )
+    assert run._audio_newer_run_queued() == "workflow_dispatch"
+
+
 def test_newer_run_queued_logs_once_on_error(monkeypatch, capsys):
     # Silent fail-open is what hid the 404 for three fix attempts; assert it now says so — once.
     import urllib.error

@@ -46,7 +46,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW_FILE: audio.yml
-          WINDOW_MINUTES: "180"
+          WINDOW_MINUTES: "230"
         run: bash scripts/producer_schedule_guard.sh
 
   # Ensure the weekly endpoint-contracts check (contracts.yml) is never racing an active audio

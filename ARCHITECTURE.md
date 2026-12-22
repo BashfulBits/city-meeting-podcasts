@@ -1288,7 +1288,7 @@ never fires skips that trigger; a late tick keeps its `scheduledTime` and fires.
 their `schedule:` as the fallback: a schedule-triggered run first runs
 `scripts/producer_schedule_guard.sh`, which skips the rest of the workflow (green) when a
 `repository_dispatch` or `workflow_dispatch` run of the same workflow on the same branch succeeded
-and started within 45 min (sweep), 90 min (the two-hourly producers) or 180 min (audio); schedule
+and started within 45 min (sweep), 90 min (the two-hourly producers) or 230 min (audio); schedule
 runs never count (a skipped run also ends green), and any API error runs the job normally.
 Queued v2 jobs carry real token counts. For every model a job may run on (primary, additional and
 backup), `citypods/compute/token_count.py` counts the messages and output contract with that

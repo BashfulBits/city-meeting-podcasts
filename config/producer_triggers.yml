@@ -86,12 +86,14 @@ triggers:
     hour_offset: 1
     schedule_guard_minutes: 90
   # Audio materialization lane (H6b) for the FLAME 64 kbps rollout (review/62 §15); GitHub cron
-  # "47 */4 * * *". Every four hours; the 180-minute guard matches the four-hour fallback gap.
+  # "47 */4 * * *". Every four hours; the 230-minute guard (below the 240-minute cadence) covers a
+  # long dispatched run plus the queued schedule fallback, while a missed Worker trigger still
+  # lets the fallback run.
   - event_type: audio
     workflow: audio.yml
     minute: 43
     every_n_hours: 4
-    schedule_guard_minutes: 180
+    schedule_guard_minutes: 230
   # review/59: reconcile finished Karpo executions and admit the day's launch; GitHub cron
   # "50 */2 * * *". GitHub ran the old hourly cron about twice a day, which delayed results.
   - event_type: karpo-tick
