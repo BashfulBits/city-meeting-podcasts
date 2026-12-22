@@ -1541,6 +1541,8 @@ routes:
     input_context_limit: 1000000
     output_context_limit: 131072
     account_id: primary
+    # 2026-12-22: the main GLM route, with over 1,000 title jobs queued behind it.
+    max_jobs_per_bundle: 2
     concurrency: 4
     rpm: 10
     rpd: 800

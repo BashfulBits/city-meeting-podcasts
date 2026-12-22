@@ -1808,6 +1808,7 @@
       "input_context_limit": 1000000,
       "output_context_limit": 131072,
       "account_id": "primary",
+      "max_jobs_per_bundle": 2,
       "concurrency": 4,
       "rpm": 10,
       "rpd": 800,

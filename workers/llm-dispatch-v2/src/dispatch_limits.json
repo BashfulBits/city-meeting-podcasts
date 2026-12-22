@@ -2481,7 +2481,7 @@
       "hard_input_ceiling": null,
       "hard_input_ceiling_tolerance": null,
       "response_timeout_seconds": 780,
-      "max_jobs_per_bundle": null,
+      "max_jobs_per_bundle": 2,
       "input_token_ratio": null,
       "account_id": "primary",
       "rpm": 10,
