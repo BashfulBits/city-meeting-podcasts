@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **BeatAPI DeepSeek and GLM replies are streamed (`review/75`).** The four free chat routes on both
+  accounts set `stream_response: true`, `output_context_limit: 65536` and
+  `response_timeout_seconds: 780`, so a long reply is no longer cut off at BeatAPI's ~125 s
+  non-streaming limit. HY4 and other BeatAPI routes are unchanged. To revert a route, set
+  `stream_response: false` and recompile.
+
 - **Every retried audio failure is reported.** `deferred-audio` counts all of them, not a fixed
   list of codes, and names the codes. `timeline-cache`, `corrupt-segment` and other failures were
   previously unreported.
