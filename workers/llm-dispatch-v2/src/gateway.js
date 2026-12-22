@@ -8,6 +8,7 @@
  */
 
 import { COLO_HEADER, placedFetch, usesPlacedEgress } from "./placed_egress.js";
+import { callStreamHop, usesStreamHop } from "./stream_hop.js";
 import { apiShapeFor } from "./api_shapes.js";
 import { routeInputTokenRatio, scaledInputTokens } from "./calibration.js";
 import { shapeForRoute } from "./structured_output.js";
@@ -415,7 +416,16 @@ export function resolveProviderCredentials(env, route, dispatchLimits) {
  * itself.
  */
 export async function callAiGateway({
-  env, route, payload, dispatchLimits, idempotencyKey, signal, shaping, onRequestStart,
+  env,
+  route,
+  payload,
+  dispatchLimits,
+  idempotencyKey,
+  signal,
+  shaping,
+  onRequestStart,
+  streamResultKey = null,
+  streamPutTimeoutMs = null,
 }) {
   const creds = resolveProviderCredentials(env, route, dispatchLimits);
   const shape = apiShapeFor(route);
@@ -457,6 +467,37 @@ export async function callAiGateway({
     signal,
   };
   onRequestStart?.();
+  if (streaming && usesStreamHop(env, creds.url, streamResultKey)) {
+    const hopped = await callStreamHop(env, creds.url, requestInit, {
+      resultKey: streamResultKey,
+      putTimeoutMs: streamPutTimeoutMs,
+    });
+    let hopBody = hopped.body;
+    if (hopped.ok && hopped.parseError === null && shape.normalizeReply) {
+      hopBody = shape.normalizeReply(payload, hopBody);
+    }
+    const hopRetryAfter = parseRetryAfterSeconds(hopped, normalizeProviderBody(hopBody));
+    const hopStatus =
+      !hopped.ok && shape.normalizeStatus
+        ? shape.normalizeStatus(hopped.status, hopBody)
+        : hopped.status;
+    return {
+      status: hopStatus,
+      ok: hopped.ok,
+      sentMaxTokens: upstreamPayload?.max_tokens ?? upstreamPayload?.max_completion_tokens ?? null,
+      gatewayMaxAttempts: creds.usesGateway ? creds.aiGatewayMaxAttempts : null,
+      usesGateway: creds.usesGateway,
+      body: hopBody,
+      rawStream: null,
+      rawStreamStored: hopped.rawStreamStored,
+      resultKey: hopped.resultKey,
+      isStreamTail: hopped.isStreamTail,
+      headers: hopped.headers,
+      parseError: hopped.parseError,
+      correlationId: hopped.correlationId,
+      retryAfterSeconds: hopRetryAfter,
+    };
+  }
   // review/58 §12.12 (#2682): a provider that refuses some egress locations goes through the
   // Worker's placed fetch handler instead of leaving from wherever this cron invocation runs.
   const placed = usesPlacedEgress(env, route);
@@ -476,6 +517,7 @@ export async function callAiGateway({
   const correlationId = response.headers.get("cf-aig-log-id") || response.headers.get("cf-ray") || null;
   let body = null;
   let rawStream = null;
+  let isStreamTail = false;
   let parseError = null;
   if (streaming && response.ok && /text\/event-stream/i.test(response.headers.get("content-type") || "")) {
     // Store the raw SSE stream and inspect only its tail so Worker CPU stays under 20 ms
@@ -483,6 +525,7 @@ export async function callAiGateway({
     const tail = await readChatStreamTail(response);
     body = tail.body;
     rawStream = tail.rawStream;
+    isStreamTail = tail.rawStream !== null;
   } else {
     const rawBody = await response.text();
     try {
@@ -513,6 +556,9 @@ export async function callAiGateway({
     usesGateway: creds.usesGateway,
     body,
     rawStream,
+    rawStreamStored: false,
+    resultKey: null,
+    isStreamTail,
     headers: response.headers,
     parseError,
     correlationId,

@@ -24,6 +24,7 @@ import {
 import { B2Client } from "./b2.js";
 import { createBundleSettler, earlyReleaseConfigFromEnv } from "./early_release.js";
 import { handlePlacedEgress } from "./placed_egress.js";
+import { handleStreamHop } from "./stream_hop.js";
 import { callAiGateway, upstreamCapacityFailure } from "./gateway.js";
 import { apiShapeFor } from "./api_shapes.js";
 import {
@@ -1362,7 +1363,7 @@ function logGemmaAttempt({
     ? shape.contentFiltered?.(response.body) ? "content_policy_violation"
       : shape.emptyCompletion(response.status, response.body) ? "empty_completion"
       : shape.lengthTruncated(response.body) ? "output_budget_exhausted"
-        : response.rawStream ? null : shape.replyProblem(job.payload, response.body)
+        : response.rawStream || response.isStreamTail ? null : shape.replyProblem(job.payload, response.body)
     : null;
   console.info(JSON.stringify({
     event: "gemma_provider_attempt",
@@ -1426,6 +1427,9 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       dispatchLimits,
       idempotencyKey,
       signal: controller.signal,
+      streamResultKey:
+        job.id && job.lease_token ? `results/${job.id}/${job.lease_token}.sse` : null,
+      streamPutTimeoutMs: resultWriteTimeoutMs(env),
       onRequestStart: () => {
         requestStarted = true;
         actualStartAt = Date.now();
@@ -1444,6 +1448,20 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       logGemmaAttempt({
         job, route, attemptId, actualStartAt, actualEndAt: Date.now(), failureClass,
       });
+    }
+    if (err?.b2WriteFailed) {
+      return {
+        result: {
+          ...baseAttemptResult(
+            job, attemptId, requestStarted ? actualStartAt : null, Date.now(), "retryable_error"
+          ),
+          observed_input_tokens: err.usage?.input ?? null,
+          observed_output_tokens: err.usage?.output ?? null,
+          provider_status_code: err.status ?? null,
+          gateway_correlation_id: err.correlationId ?? null,
+          failure_class: "server_error",
+        },
+      };
     }
     return {
       result: {
@@ -1548,7 +1566,9 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
   // Raw streamed replies carry no assembled content here; the consumer checks replyProblem after
   // assembling the stored `.sse` object and reports bad replies via /v2/jobs:reject-result.
   const structuredProblem =
-    response.ok && !response.rawStream ? shape.replyProblem(job.payload, response.body) : null;
+    response.ok && !response.rawStream && !response.isStreamTail
+      ? shape.replyProblem(job.payload, response.body)
+      : null;
   if (structuredProblem) {
     // A 200 whose content is empty or not JSON, on a request that must return JSON (review/48
     // R10). Never settle it as success: that stores a non-answer and clears the route's backoff,
@@ -1570,6 +1590,18 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
 
   if (response.ok) {
     const usage = observedTokens(response.body);
+    if (response.rawStreamStored && response.resultKey) {
+      return {
+        result: {
+          ...baseAttemptResult(job, attemptId, actualStartAt, actualEndAt, "success"),
+          observed_input_tokens: usage.input,
+          observed_output_tokens: usage.output,
+          provider_status_code: response.status,
+          gateway_correlation_id: response.correlationId,
+          result_key: response.resultKey,
+        },
+      };
+    }
     const resultKey = response.rawStream
       ? `results/${job.id}/${job.lease_token}.sse`
       : `results/${job.id}/${job.lease_token}.json`;
@@ -2092,6 +2124,9 @@ export default {
     // review/58 §12.12 (#2682): the private placed-egress hop (src/placed_egress.js).
     const egress = await handlePlacedEgress(request, env);
     if (egress) return egress;
+    // review/75: isolated streamed-call hop (src/stream_hop.js) over the same self-binding.
+    const streamHop = await handleStreamHop(request, env, { b2Factory: b2ClientFromEnv });
+    if (streamHop) return streamHop;
     return handleRequest(request, env, ctx);
   },
 
