@@ -1002,8 +1002,8 @@ health audit run 50120320569 (2026-12-17) had no `embedded-chapter-sync` finding
 `mp3_awaiting_titles`, 1,484 `on_mp3`, and 205,677 chapter titles split 97.3% LLM, 0.87%
 provider fallback and 1.89% position-only. The MP3 backfill continues at 25 uploads per audio
 shard per run; episodes without an MP3 keep the M4A until their MP3 is made. The transcript-window
-tier stays off (`provider_chapter_titles_transcript_fallback_enabled: false`); enabling it is a
-separate decision.
+tier was enabled by maintainer decision on 2026-12-22
+(`provider_chapter_titles_transcript_fallback_enabled: true`, GH#3270).
 
 **Slide fill (amends §13.3 item 6).** The square canvas is filled from the slide's own edges, not a
 fixed background: sample the top and bottom rows separately, and when each is close to one colour,
@@ -2350,9 +2350,8 @@ read 14 accepted GLM titles against their excerpts: all on the subject discussed
 read, not a blind human ranking. Examples: "FY 2019-2020 salary schedules" (was "Item 10"),
 "Lake Austin no-wake zones" ("Item 12"), "612 East 6th Street blade sign" ("Item 3 C8").
 
-**Result.** The tier is ready to enable (`provider_chapter_titles_transcript_fallback_enabled`,
-still false). It only reaches chapters whose episode has a transcript: 2,460 of the 6,923 without
-a useful agenda window on 2026-12-05.
+**Result.** Enabled by maintainer decision on 2026-12-22 (GH#3270). It only reaches chapters whose
+episode has a transcript: 2,460 of the 6,923 without a useful agenda window on 2026-12-05.
 
 ## 15. FLAME 64 kbps rollover (2026-12-21)
 
