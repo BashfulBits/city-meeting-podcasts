@@ -431,6 +431,7 @@ routes:
   # ==========================================
   # High-Capacity Workhorses (500 RPD / 15 RPM each)
   - route_id: gemini_3_5_flash_lite_primary
+    burst_tokens: 321533
     quota_accounting: rolling
     model: gemini/gemini-3.5-flash-lite
     provider: gemini
@@ -446,7 +447,7 @@ routes:
     rpm: 15
     rpd: 500
     tpm: 250000
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 321533
     free: true
     observed_on: "2026-09-12"
     observed_burst: 10
@@ -458,6 +459,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_5_flash_lite_secondary
+    burst_tokens: 323532
     quota_accounting: rolling
     model: gemini/gemini-3.5-flash-lite
     provider: gemini
@@ -473,7 +475,7 @@ routes:
     rpm: 15
     rpd: 500
     tpm: 250000
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 323532
     free: true
     observed_on: "2026-09-12"
     observed_burst: 10
@@ -485,6 +487,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_1_flash_lite_primary
+    burst_tokens: 338413
     quota_accounting: rolling
     model: gemini/gemini-3.1-flash-lite
     provider: gemini
@@ -500,7 +503,7 @@ routes:
     rpm: 15
     rpd: 500
     tpm: 250000
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 338413
     free: true
     observed_on: "2026-09-12"
     observed_burst: 1
@@ -514,6 +517,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_1_flash_lite_secondary
+    burst_tokens: 338420
     quota_accounting: rolling
     model: gemini/gemini-3.1-flash-lite
     provider: gemini
@@ -529,7 +533,7 @@ routes:
     rpm: 15
     rpd: 500
     tpm: 250000
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 338420
     free: true
     observed_on: "2026-09-12"
     observed_burst: 1
@@ -580,7 +584,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemma_4_26b_secondary
-    burst_tokens: 16000
+    burst_tokens: 21357
     quota_accounting: rolling
     model: google/gemma-4-26b-a4b-it
     provider: gemini
@@ -595,7 +599,7 @@ routes:
     rpm: 30
     rpd: 14400
     tpm: 16000
-    hard_input_ceiling: 16000
+    hard_input_ceiling: 21357
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
@@ -640,7 +644,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemma_4_31b_secondary
-    burst_tokens: 16000
+    burst_tokens: 20349
     quota_accounting: rolling
     model: google/gemma-4-31b-it
     provider: gemini
@@ -661,7 +665,7 @@ routes:
     tpm: 16000
     # Free-tier rate limit is 16,000 input tokens per minute (anchored to arrival time).
     # Reviewed ceiling and burst credit are 16,000; no artificial window margin needed.
-    hard_input_ceiling: 16000
+    hard_input_ceiling: 20349
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
@@ -675,7 +679,7 @@ routes:
         reasoning_effort: "high"
   - route_id: gemini_3_flash_preview_primary
     quota_accounting: rolling
-    burst_tokens: 234437
+    burst_tokens: 338417
     model: gemini/gemini-3-flash-preview
     provider: gemini
     upstream_model: gemini-3-flash-preview
@@ -686,7 +690,7 @@ routes:
     rpm: 5
     rpd: 20
     tpm: 250000
-    hard_input_ceiling: 234437
+    hard_input_ceiling: 338417
     free: true
     observed_on: "2026-09-12"
     observed_burst: 6
@@ -701,7 +705,7 @@ routes:
 
   - route_id: gemini_3_flash_preview_secondary
     quota_accounting: rolling
-    burst_tokens: 234437
+    burst_tokens: 338417
     model: gemini/gemini-3-flash-preview
     provider: gemini
     upstream_model: gemini-3-flash-preview
@@ -712,7 +716,7 @@ routes:
     rpm: 5
     rpd: 20
     tpm: 250000
-    hard_input_ceiling: 234437
+    hard_input_ceiling: 338417
     free: true
     observed_on: "2026-09-12"
     observed_burst: 6
@@ -1018,6 +1022,7 @@ routes:
   # rpm/rpd/tpm and context limits from Groq free plan table (2026-08-31).
   # ==========================================
   - route_id: groq_gpt_oss_120b_primary
+    burst_tokens: 7684
     model: openai/gpt-oss-120b
     provider: groq
     upstream_model: openai/gpt-oss-120b
@@ -1028,7 +1033,7 @@ routes:
     rpm: 30
     rpd: 1000
     tpm: 8000
-    hard_input_ceiling: 7125
+    hard_input_ceiling: 7684
     free: true
     observed_on: "2026-09-12"
     observed_burst: 30
@@ -1471,7 +1476,7 @@ routes:
     response_timeout_seconds: 420
     input_context_limit: 1048576
     output_context_limit: 384000
-    hard_input_ceiling: 95000
+    hard_input_ceiling: 116770
     account_id: primary
     concurrency: 4
     rpm: 10
@@ -2184,13 +2189,14 @@ routes:
     response_timeout_seconds: 720
     output_context_limit: 65536
   - route_id: gemini_gemini_helium_secondary
+    burst_tokens: 338445
     quota_accounting: rolling
     model: gemini/gemini-helium
     provider: gemini
     upstream_model: gemini-helium
     account_id: project_secondary
     input_context_limit: 1048576
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 338445
     structured_output_method: json_schema_relaxed
     structured_output_verified_on: '2026-12-21'
     rpm: 5

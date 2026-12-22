@@ -43,6 +43,7 @@
   "routes": [
     {
       "route_id": "gemini_3_5_flash_lite_primary",
+      "burst_tokens": 321533,
       "quota_accounting": "rolling",
       "model": "gemini/gemini-3.5-flash-lite",
       "provider": "gemini",
@@ -55,7 +56,7 @@
       "rpm": 15,
       "rpd": 500,
       "tpm": 225000,
-      "hard_input_ceiling": 218875,
+      "hard_input_ceiling": 321533,
       "free": true,
       "observed_on": "2026-09-12",
       "observed_burst": 10,
@@ -68,7 +69,6 @@
           "reasoning_effort": "high"
         }
       },
-      "burst_tokens": 225000,
       "structured_output_method": "json_schema_relaxed",
       "structured_output_method_source": "provider",
       "structured_output_verified_on": null,
@@ -95,6 +95,7 @@
     },
     {
       "route_id": "gemini_3_5_flash_lite_secondary",
+      "burst_tokens": 323532,
       "quota_accounting": "rolling",
       "model": "gemini/gemini-3.5-flash-lite",
       "provider": "gemini",
@@ -107,7 +108,7 @@
       "rpm": 15,
       "rpd": 500,
       "tpm": 225000,
-      "hard_input_ceiling": 218875,
+      "hard_input_ceiling": 323532,
       "free": true,
       "observed_on": "2026-09-12",
       "observed_burst": 10,
@@ -120,7 +121,6 @@
           "reasoning_effort": "high"
         }
       },
-      "burst_tokens": 225000,
       "structured_output_method": "json_schema_relaxed",
       "structured_output_method_source": "provider",
       "structured_output_verified_on": null,
@@ -147,6 +147,7 @@
     },
     {
       "route_id": "gemini_3_1_flash_lite_primary",
+      "burst_tokens": 338413,
       "quota_accounting": "rolling",
       "model": "gemini/gemini-3.1-flash-lite",
       "provider": "gemini",
@@ -159,7 +160,7 @@
       "rpm": 15,
       "rpd": 500,
       "tpm": 225000,
-      "hard_input_ceiling": 218875,
+      "hard_input_ceiling": 338413,
       "free": true,
       "observed_on": "2026-09-12",
       "observed_burst": 1,
@@ -175,7 +176,6 @@
           "reasoning_effort": "high"
         }
       },
-      "burst_tokens": 225000,
       "structured_output_method": "json_schema_relaxed",
       "structured_output_method_source": "provider",
       "structured_output_verified_on": null,
@@ -202,6 +202,7 @@
     },
     {
       "route_id": "gemini_3_1_flash_lite_secondary",
+      "burst_tokens": 338420,
       "quota_accounting": "rolling",
       "model": "gemini/gemini-3.1-flash-lite",
       "provider": "gemini",
@@ -214,7 +215,7 @@
       "rpm": 15,
       "rpd": 500,
       "tpm": 225000,
-      "hard_input_ceiling": 218875,
+      "hard_input_ceiling": 338420,
       "free": true,
       "observed_on": "2026-09-12",
       "observed_burst": 1,
@@ -230,7 +231,6 @@
           "reasoning_effort": "high"
         }
       },
-      "burst_tokens": 225000,
       "structured_output_method": "json_schema_relaxed",
       "structured_output_method_source": "provider",
       "structured_output_verified_on": null,
@@ -309,7 +309,7 @@
     },
     {
       "route_id": "gemma_4_26b_secondary",
-      "burst_tokens": 16000,
+      "burst_tokens": 21357,
       "quota_accounting": "rolling",
       "model": "google/gemma-4-26b-a4b-it",
       "provider": "gemini",
@@ -322,7 +322,7 @@
       "rpm": 30,
       "rpd": 14400,
       "tpm": 14400,
-      "hard_input_ceiling": 16000,
+      "hard_input_ceiling": 21357,
       "free": true,
       "observed_on": "2026-09-12",
       "observed_input_ceiling": 10000,
@@ -414,7 +414,7 @@
     },
     {
       "route_id": "gemma_4_31b_secondary",
-      "burst_tokens": 16000,
+      "burst_tokens": 20349,
       "quota_accounting": "rolling",
       "model": "google/gemma-4-31b-it",
       "provider": "gemini",
@@ -428,7 +428,7 @@
       "rpm": 30,
       "rpd": 14400,
       "tpm": 14400,
-      "hard_input_ceiling": 16000,
+      "hard_input_ceiling": 20349,
       "free": true,
       "observed_on": "2026-09-12",
       "observed_input_ceiling": 10000,
@@ -468,7 +468,7 @@
     {
       "route_id": "gemini_3_flash_preview_primary",
       "quota_accounting": "rolling",
-      "burst_tokens": 234437,
+      "burst_tokens": 338417,
       "model": "gemini/gemini-3-flash-preview",
       "provider": "gemini",
       "upstream_model": "gemini-3-flash-preview",
@@ -479,7 +479,7 @@
       "rpm": 5,
       "rpd": 20,
       "tpm": 225000,
-      "hard_input_ceiling": 234437,
+      "hard_input_ceiling": 338417,
       "free": true,
       "observed_on": "2026-09-12",
       "observed_burst": 6,
@@ -522,7 +522,7 @@
     {
       "route_id": "gemini_3_flash_preview_secondary",
       "quota_accounting": "rolling",
-      "burst_tokens": 234437,
+      "burst_tokens": 338417,
       "model": "gemini/gemini-3-flash-preview",
       "provider": "gemini",
       "upstream_model": "gemini-3-flash-preview",
@@ -533,7 +533,7 @@
       "rpm": 5,
       "rpd": 20,
       "tpm": 225000,
-      "hard_input_ceiling": 234437,
+      "hard_input_ceiling": 338417,
       "free": true,
       "observed_on": "2026-09-12",
       "observed_burst": 6,
@@ -1134,6 +1134,7 @@
     },
     {
       "route_id": "groq_gpt_oss_120b_primary",
+      "burst_tokens": 7684,
       "model": "openai/gpt-oss-120b",
       "provider": "groq",
       "upstream_model": "openai/gpt-oss-120b",
@@ -1144,7 +1145,7 @@
       "rpm": 30,
       "rpd": 1000,
       "tpm": 7200,
-      "hard_input_ceiling": 7125,
+      "hard_input_ceiling": 7684,
       "free": true,
       "observed_on": "2026-09-12",
       "observed_burst": 30,
@@ -1158,7 +1159,6 @@
         }
       },
       "quota_accounting": "refill",
-      "burst_tokens": 7200,
       "structured_output_method": "json_object",
       "structured_output_method_source": "provider",
       "structured_output_verified_on": null,
@@ -1714,7 +1714,7 @@
       "response_timeout_seconds": 420,
       "input_context_limit": 1048576,
       "output_context_limit": 384000,
-      "hard_input_ceiling": 95000,
+      "hard_input_ceiling": 116770,
       "account_id": "primary",
       "concurrency": 4,
       "rpm": 10,
@@ -2709,13 +2709,14 @@
     },
     {
       "route_id": "gemini_gemini_helium_secondary",
+      "burst_tokens": 338445,
       "quota_accounting": "rolling",
       "model": "gemini/gemini-helium",
       "provider": "gemini",
       "upstream_model": "gemini-helium",
       "account_id": "project_secondary",
       "input_context_limit": 1048576,
-      "hard_input_ceiling": 218875,
+      "hard_input_ceiling": 338445,
       "structured_output_method": "json_schema_relaxed",
       "structured_output_verified_on": "2026-12-21",
       "rpm": 5,
@@ -2725,7 +2726,6 @@
       "free": true,
       "response_timeout_seconds": 720,
       "output_context_limit": 65536,
-      "burst_tokens": 225000,
       "structured_output_method_source": "route",
       "structured_output_response_format": "json_schema",
       "structured_output_include_schema_in_prompt": false,
