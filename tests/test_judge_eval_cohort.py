@@ -86,7 +86,7 @@ def test_a_repeated_cohort_row_is_asked_once_per_packet_by_every_judge():
     cohort = [first, other, dict(first)]
     assert duplicate_keys(cohort) == [first["key"]]
     sent = list(packets(cohort))
-    assert {model for model, _, _ in sent} >= {"karpo-9b-fp8", "zai/glm-5.3-flash"}
+    assert {model for model, _, _ in sent} >= {"karpo-9b-fp8", "qwen/qwen3.8-27b"}
     for model, _, packet in sent:
         qids = [item.qid for item in packet.items]
         assert len(qids) == len(set(qids)), model
@@ -149,7 +149,7 @@ def test_regrouped_leftovers_are_a_new_request_unlike_their_one_item_packets():
     from scripts.judge_eval_cohort import regroup
 
     rows = [_row(600.0), _row(900.0), _row(1200.0)]
-    sent = [(m, j, p) for m, j, p in packets(rows) if m == "zai/glm-5.3-flash"]
+    sent = [(m, j, p) for m, j, p in packets(rows) if m == "qwen/qwen3.8-27b"]
     model, judge, packet = sent[0]
     items = list(packet.items)
     assert len(items) >= 2
@@ -197,4 +197,4 @@ def test_karpo_tag_packets_do_not_change_when_moments_are_added():
     after = karpo(tags + moments)
     assert before <= after and len(after) == len(before) + 1
     # Other judges still pack every question together.
-    assert {m for m, _, _ in packets(tags + moments)} >= {"zai/glm-5.3-flash", "karpo-9b-fp8"}
+    assert {m for m, _, _ in packets(tags + moments)} >= {"qwen/qwen3.8-27b", "karpo-9b-fp8"}

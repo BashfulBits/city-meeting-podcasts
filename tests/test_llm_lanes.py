@@ -617,14 +617,15 @@ class TestJudgePools:
         # The anchor is Google, so a non-Google sibling slot must exist for its subjects.
         assert load_families()["gemini/gemini-decision-1"] == "google"
         # review/58 12.6: Gemma left (a Google sibling can never judge beside a Google anchor);
-        # Nemotron is the primary sibling and GLM 5.3 Flash judges what Nemotron produced.
+        # Nemotron is the primary sibling; GLM 5.3 Flash and Qwen3.8 judge what Nemotron produced.
         assert sibling.models == (
             "openrouter/nvidia/nemotron-3.5-super-vl:free",
             "zai/glm-5.3-flash",
+            "qwen/qwen3.8-27b",
         )
         assert sibling.slot_models == {
             "primary": ("openrouter/nvidia/nemotron-3.5-super-vl:free",),
-            "secondary": ("zai/glm-5.3-flash",),
+            "secondary": ("zai/glm-5.3-flash", "qwen/qwen3.8-27b"),
         }
         assert set(lanes["judge:adjudicator"].models) == {
             "zai/glm-5.3-flash",
@@ -636,7 +637,7 @@ class TestJudgePools:
             assert lanes[purpose].backup_models == ()
         families = load_families()
         sibling_families = {families[m] for m in sibling.models}
-        assert sibling_families == {"nvidia", "zai"}  # two families, neither Google
+        assert sibling_families == {"nvidia", "zai", "qwen"}  # three families, neither Google
         adjudicators = {families[m] for m in lanes["judge:adjudicator"].models}
         assert len(adjudicators) == 2
         # GLM is both a sibling and an adjudicator, so independence is checked per entry: every

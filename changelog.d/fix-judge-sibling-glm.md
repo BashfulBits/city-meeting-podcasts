@@ -1,3 +1,3 @@
-- **Judge sibling:** GLM 5.3 Flash (`reasoning: low`) replaces Qwen3.8-27B, whose Groq quota is
-  about 200k tokens a day, as the sibling for Nemotron-produced entries. On the human-labelled
-  cohort it ties Qwen on tags and accepts more of the moments people rated acceptable (review/58).
+- **Judge sibling:** GLM 5.3 Flash (`reasoning: low`) joins Qwen3.8-27B as a sibling for
+  Nemotron-produced entries, because Qwen's Groq quota (about 200k tokens a day) left its queue
+  full. On the human-labelled cohort GLM ties Qwen on tags (review/58).

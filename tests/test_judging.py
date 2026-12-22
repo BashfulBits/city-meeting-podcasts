@@ -3122,20 +3122,20 @@ def _repo_sibling_ctx(dispatch, **extra):
     return dataclasses.replace(_decision_ctx(dispatch, **extra), sibling=REPO_SIBLING_LANE)
 
 
-def test_the_repository_sibling_lane_has_no_google_judge_and_a_glm_fallback():
-    """Nemotron judges every entry it is independent of; GLM only what Nemotron cannot."""
+def test_the_repository_sibling_lane_has_no_google_judge_and_a_fallback_pool():
+    """Nemotron judges every entry it is independent of; GLM and Qwen only what it cannot."""
     from citypods.judging.families import sibling_candidates
 
     lane = REPO_SIBLING_LANE
-    assert lane.models == (NEMOTRON, GLM)
+    assert lane.models == (NEMOTRON, GLM, QWEN)
     assert not {FAMILIES[m] for m in lane.models} & {"google"}
     google = frozenset({"google"})
     assert sibling_candidates(GEMINI, lane, FAMILIES, exclude_families=google) == (NEMOTRON,)
-    assert sibling_candidates(NEMOTRON, lane, FAMILIES, exclude_families=google) == (GLM,)
+    assert sibling_candidates(NEMOTRON, lane, FAMILIES, exclude_families=google) == (GLM, QWEN)
     assert sibling_candidates("rule:7", lane, FAMILIES, exclude_families=google) == (NEMOTRON,)
 
 
-def test_a_nemotron_produced_entry_gets_the_glm_sibling():
+def test_a_nemotron_produced_entry_gets_a_second_slot_sibling():
     dispatch = FakeDispatch()
     ep = _episode(tags=[], llm=[_llm_tag(provider_model=NEMOTRON)])
     stats = runner.run([ep], _repo_sibling_ctx(dispatch))
@@ -3147,11 +3147,11 @@ def test_a_per_model_limit_caps_one_siblings_room_only():
     ctx = _repo_sibling_ctx(
         FakeDispatch(),
         max_outstanding={"judge:sibling": 800},
-        sibling_max_outstanding={GLM: 40},
+        sibling_max_outstanding={QWEN: 40},
     )
-    ctx.sibling_recipes[GLM] = {f"r{i}" for i in range(30)}
+    ctx.sibling_recipes[QWEN] = {f"r{i}" for i in range(30)}
     runner._apply_backpressure(ctx, runner.JudgingStats())
-    assert ctx.sibling_room == {NEMOTRON: 800, GLM: 10}
+    assert ctx.sibling_room == {NEMOTRON: 800, GLM: 800, QWEN: 10}
 
 
 def test_queued_packets_of_a_removed_sibling_are_let_go_and_its_answers_stay():
@@ -3182,12 +3182,14 @@ def test_queued_packets_of_a_removed_sibling_are_let_go_and_its_answers_stay():
     assert not [m for m in ledger.pending(subject2) if m.get("judge_model") == GEMMA_31B]
 
 
-def test_the_repository_config_sets_no_per_sibling_limit():
-    """Qwen's 40-packet limit left with Qwen; neither sibling needs one below the purpose's."""
+def test_the_repository_config_caps_the_qwen_sibling_below_the_purpose_limit():
     import yaml
 
     config = yaml.safe_load(Path("config/site_config.yml").read_text())["judging"]
-    assert "max_outstanding_per_sibling" not in config
+    assert QWEN in REPO_SIBLING_LANE.models
+    per_model = config["max_outstanding_per_sibling"]
+    assert per_model == {QWEN: 40}
+    assert per_model[QWEN] < config["max_outstanding_packets"]["sibling"]
 
 
 # ---- second anchor and sibling slot reservation (review/58 12.9) ----
@@ -3297,8 +3299,8 @@ def test_adjudication_of_a_decider_anchored_entry_excludes_all_three_families():
 
 
 def test_rule_subjects_stay_out_of_the_second_slot():
-    """Rule subjects (94% of all) once balanced into the second slot and filled its per-model room,
-    leaving the Nemotron-produced entries only Qwen may judge waiting."""
+    """Rule subjects (94% of all) once balanced into Qwen's slot and filled its per-model room,
+    leaving the Nemotron-produced entries only the second slot may judge waiting."""
     dispatch = FakeDispatch()
     rules = [_rule_tag(id=f"rule-{i}") for i in range(30)]
     ep = _episode(tags=rules, llm=[_llm_tag(provider_model=NEMOTRON)])
@@ -3310,18 +3312,18 @@ def test_rule_subjects_stay_out_of_the_second_slot():
             for item in packet.items:
                 for subject in item.subjects:
                     by_model.setdefault(packet.judge_model, set()).add(subject.producer_model)
-    assert by_model[GLM] == {NEMOTRON}
+    assert set().union(*(by_model.get(m, set()) for m in (GLM, QWEN))) == {NEMOTRON}
     assert NEMOTRON not in by_model[NEMOTRON]
 
 
-def test_a_rule_subject_keeps_the_second_slot_sibling_it_already_has():
-    """CodeRabbit (R2-H): a rule subject the second slot took under the old balancing is not
-    re-asked of Nemotron; the first-slot rule applies only to a subject with no sibling yet."""
+def test_a_rule_subject_keeps_the_qwen_sibling_it_already_has():
+    """CodeRabbit (R2-H): a rule subject Qwen took under the old balancing is not re-asked of
+    Nemotron; the first-slot rule applies only to a subject with no sibling yet."""
     ctx = _repo_sibling_ctx(FakeDispatch())
-    assert runner._sibling_pool(ctx, "rule:7", DECISION, {GLM}) == (GLM,)
+    assert runner._sibling_pool(ctx, "rule:7", DECISION, {QWEN}) == (QWEN,)
     assert runner._sibling_pool(ctx, "rule:7", DECISION, set()) == (NEMOTRON,)
     assert runner._sibling_pool(ctx, "rule:7", DECISION, {GEMMA_31B}) == (NEMOTRON,)
-    assert runner._sibling_pool(ctx, NEMOTRON, DECISION, {NEMOTRON}) == (GLM,)
+    assert runner._sibling_pool(ctx, NEMOTRON, DECISION, {NEMOTRON}) == (GLM, QWEN)
 
 
 def test_a_later_anchor_packs_first_but_takes_only_its_share_of_the_run_cap(monkeypatch):
