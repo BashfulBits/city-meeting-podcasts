@@ -364,19 +364,24 @@ def plan_moment_windows(
     mirroring review/65). Raises ``ValueError`` when the budget leaves no room or no part
     count fits.
     """
-    if not chapters:
-        raise ValueError("cannot split an episode with no chapters")
     if not segments:
         raise ValueError("cannot split an episode with no transcript segments")
     capacity = budget - overhead_tokens
     if capacity <= 0:
         raise ValueError("part budget leaves no room for transcript after fixed overhead")
     spans = _segment_spans(segments)
-    bounds = _chapter_bounds(chapters, spans)
     if cost_model:
         costs = [_segment_cost_counted(segments[i], cost_model) for i in range(len(segments))]
     else:
         costs = [_segment_cost(segments[i]) for i in range(len(segments))]
+    if not chapters:
+        # Chapterless episodes have no chapter boundaries to pack; split at transcript segments.
+        if sum(costs) <= capacity:
+            return _finalize([(0, 0, 0, len(segments))], spans, overlap_s)
+        return _segment_chunk_windows(
+            (), (), costs, spans, capacity=capacity, overlap_s=overlap_s, snap_s=snap_s
+        )
+    bounds = _chapter_bounds(chapters, spans)
     chapter_costs = [sum(costs[first:last]) for first, last in bounds]
     total = sum(chapter_costs)
 
@@ -484,10 +489,13 @@ def _segment_chunk_windows(
 
 def split_part_note(window: MomentWindow, chapter_ids: Sequence[str]) -> str:
     """The one prompt addition for split parts (review/68 section 4)."""
-    shown = ", ".join(chapter_ids) if chapter_ids else "the chapters shown"
+    if chapter_ids:
+        scope = f"covering chapters {', '.join(chapter_ids)} of the meeting"
+    else:
+        scope = "covering the transcript shown of the meeting"
     return (
-        f" This transcript is part {window.part} of {window.parts}, covering chapters "
-        f"{shown} of the meeting. Return summary points only for the chapters shown. "
+        f" This transcript is part {window.part} of {window.parts}, {scope}. "
+        "Return summary points only for the chapters shown. "
         "Return pull quotes and decisions only from the transcript shown."
     )
 

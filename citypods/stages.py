@@ -2203,6 +2203,17 @@ class MomentsStage(LLMProducerStage):
             [quote for answer in answers for quote in answer.pull_quotes], segments
         )
         decisions = merge_decisions(answers, segments)
+        summary_merge_rows = summary_points
+        if not chapter_order:
+            summary_merge_rows = [
+                {
+                    "chapter_id": None,
+                    "text": str(answer.payload.get("episode_summary") or "").strip(),
+                    "confidence": 0.0,
+                }
+                for answer in answers
+                if str(answer.payload.get("episode_summary") or "").strip()
+            ]
         # Merge call 1: final episode summary over the per-part summaries.
         summary_model, summary_text = self._moments_merge_call(
             work=work,
@@ -2215,7 +2226,7 @@ class MomentsStage(LLMProducerStage):
                 prompt_version=SUMMARY_MERGE_PROMPT_VERSION,
             ),
             messages=build_summary_merge_messages(
-                part_summaries=summary_points, agenda_text=agenda_text
+                part_summaries=summary_merge_rows, agenda_text=agenda_text
             ),
             contract=SUMMARY_MERGE_CONTRACT,
             output_budget=SUMMARY_MERGE_OUTPUT_BUDGET,
