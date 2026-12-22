@@ -2290,6 +2290,19 @@ def test_moments_has_no_per_pass_slot_budget_text():
     assert "passes/day" not in text
 
 
+def test_producer_workflows_that_run_citypods_enrich_ignore_schedule_fallbacks():
+    from citypods import run as citypods_run
+
+    lanes = {}
+    for entry in _PRODUCER_TRIGGERS:
+        text = (WORKFLOWS / entry["workflow"]).read_text(encoding="utf-8")
+        match = re.search(r"citypods(?:\.cli)? enrich --lane ([a-z-]+)", text)
+        if match:
+            lanes[entry["workflow"]] = match.group(1)
+    assert len(lanes) == 7
+    assert set(lanes.values()) == set(citypods_run._SCHEDULE_FALLBACK_LANES)
+
+
 def test_producer_triggers_are_regular_and_never_share_a_minute():
     """Tag and moments sit on regular two-hourly slots with distinct Worker and fallback minutes."""
     by_workflow = {entry["workflow"]: entry for entry in _PRODUCER_TRIGGERS}

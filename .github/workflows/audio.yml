@@ -15,7 +15,8 @@ on:
 
 # Own concurrency group, distinct from `pages` and `asr`: one audio run at a time (its shards run
 # in parallel), and a deploy is never canceled by it. Let a running one finish — shards yield
-# gracefully when a newer audio run is queued behind them (citypods/run.py _newer_run_queued).
+# gracefully when a newer manual or push audio run is queued behind them, and ignore the queued
+# GitHub schedule fallback (citypods/run.py _schedule_fallback_newer_run_queued).
 concurrency:
   group: audio
   cancel-in-progress: false
