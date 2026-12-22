@@ -51,6 +51,7 @@ from citypods.audit import (
     WARN,
     Finding,
     audit_all,
+    is_stored_data_check,
 )
 from citypods.audit_confirm import apply_confirmation, load_pending, save_pending
 from citypods.bodies import source_body_filter, source_body_inclusions
@@ -1299,8 +1300,13 @@ _PROVIDER_KEYED_CHECKS = frozenset({"view-cap"})
 
 
 def _unevaluated_slugs(findings: list[Finding]) -> set[str]:
-    """Feeds whose provider fetch failed: ``audit_city`` returned before running any other check."""
+    """Feeds whose provider fetch failed: only the stored-data checks ran for them."""
     return {finding.slug for finding in findings if finding.check == "unreachable"}
+
+
+def _stored_checked_slugs(findings: list[Finding]) -> set[str]:
+    """Unreachable feeds whose stored-data checks still ran."""
+    return {f.slug for f in findings if f.check == "unreachable" and f.stored_checked}
 
 
 def _reconcile_grouped(
@@ -1369,8 +1375,11 @@ def _reconcile_grouped(
         # cleared nor closed: otherwise one provider outage resolves every open issue and the
         # next healthy run files them all again (#3302-#3304 -> #3322-#3324).
         if unevaluated and check != "unreachable":
+            missed = unevaluated
+            if is_stored_data_check(check):
+                missed = unevaluated - _stored_checked_slugs(findings)
             not_checked = (
-                prior_slugs if check in _PROVIDER_KEYED_CHECKS else prior_slugs & unevaluated
+                prior_slugs if check in _PROVIDER_KEYED_CHECKS else prior_slugs & missed
             ) - set(rows)
             keep_slugs |= not_checked
             first_seen.update({s: prior_first_seen[s] for s in not_checked})
@@ -2023,6 +2032,7 @@ def reconcile(
             audited_slugs=audited_slugs,
             skipped_checks=skipped_checks,
             unevaluated_slugs=_unevaluated_slugs(findings),
+            stored_checked_slugs=_stored_checked_slugs(findings),
         )
         for f in held:
             print(f"  HOLD  {f.slug} [{f.check}] awaiting a second bad run before opening")

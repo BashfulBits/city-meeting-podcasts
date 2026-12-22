@@ -20,7 +20,7 @@ from collections.abc import Collection, Iterable
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from citypods.audit import Finding
+from citypods.audit import Finding, is_stored_data_check
 
 # Checks that fire on a single bad observation and routinely clear by themselves.
 CONFIRM_CHECKS = frozenset(
@@ -73,6 +73,7 @@ def apply_confirmation(
     audited_slugs: Collection[str] | None = None,
     skipped_checks: Collection[str] = (),
     unevaluated_slugs: Collection[str] = (),
+    stored_checked_slugs: Collection[str] = (),
 ) -> tuple[list[Finding], dict[str, str], list[Finding]]:
     """Return ``(findings_to_file, new_pending, held)``.
 
@@ -82,16 +83,18 @@ def apply_confirmation(
     Entries this run could not have observed are carried over untouched: checks in
     ``skipped_checks`` (e.g. ``dead-enclosure`` on a run without ``--enclosures``), feeds
     outside ``audited_slugs`` (a ``--city`` scoped run) and ``unevaluated_slugs`` (the provider
-    fetch failed, so no other check ran; ``view-cap`` rows are keyed by provider and are carried
-    whenever any fetch failed). An unparseable stored timestamp is
-    replaced with ``now`` rather than kept forever."""
+    fetch failed). Stored-data checks did run for ``stored_checked_slugs``, so theirs are not
+    carried; ``view-cap`` rows are keyed by provider and are carried whenever any fetch failed.
+    An unparseable stored timestamp is replaced with ``now`` rather than kept forever."""
     passed: list[Finding] = []
     held: list[Finding] = []
     skipped = set(skipped_checks)
     new_pending: dict[str, str] = {}
     for key, value in pending.items():
         check, _, slug = key.partition("|")
-        unevaluated = slug in unevaluated_slugs or (check == "view-cap" and unevaluated_slugs)
+        unevaluated = not (is_stored_data_check(check) and slug in stored_checked_slugs) and (
+            slug in unevaluated_slugs or (check == "view-cap" and unevaluated_slugs)
+        )
         if (
             check in skipped
             or unevaluated

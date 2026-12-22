@@ -117,6 +117,8 @@ class Finding:
     check: str
     severity: str
     message: str
+    # Set on ``unreachable`` when the stored-data checks still had records to read.
+    stored_checked: bool = False
 
 
 @dataclass(frozen=True)
@@ -2145,7 +2147,26 @@ def audit_city(
                     ("provider-unavailable:" + error,),
                 )
             )
-        return [] if body_coverage_only else [Finding(city.slug, "unreachable", ERROR, error)]
+        if body_coverage_only:
+            return []
+        # An empty store may simply not have been restored, which proves nothing has cleared.
+        stored = bool(records) and not unexpected_evidence_only
+        findings = [Finding(city.slug, "unreachable", ERROR, error, stored_checked=stored)]
+        if stored:
+            findings += _check_unreachable_feed(
+                city,
+                records,
+                embedded_storage=embedded_storage,
+                probe_audio=probe_timeline_audio,
+                probe_audio_full=probe_timeline_audio_full,
+                diagnostics=timeline_diagnostics,
+                mutate_integrity=mutate_timeline_integrity,
+                max_kbps=max_kbps,
+                repair_min_delta=timeline_repair_min_delta,
+                repair_cohort=timeline_repair_cohort,
+                finding_min_delta=timeline_finding_min_delta,
+            )
+        return findings
 
     if body_coverage_evidence is not None:
         body_coverage_evidence.append(
@@ -2261,30 +2282,7 @@ def audit_city(
             if cap:
                 findings.append(cap)
         if records is not None:
-            agenda_quality = check_agenda_quality(
-                city.slug,
-                records,
-                body=body,
-                inclusions=body_inclusions,
-            )
-            if agenda_quality:
-                findings.append(agenda_quality)
-            settled_agenda = check_settled_agenda(
-                city.slug,
-                records,
-                body=body,
-                inclusions=body_inclusions,
-            )
-            if settled_agenda:
-                findings.append(settled_agenda)
-            roster_quality = check_roster_quality(
-                city.slug,
-                records,
-                body=body,
-                inclusions=body_inclusions,
-            )
-            if roster_quality:
-                findings.append(roster_quality)
+            findings.extend(_check_stored_documents(city, records))
             backlog = check_rehost_backlog(city.slug, episodes, run_history=run_history)
             if backlog:
                 findings.append(backlog)
@@ -2292,14 +2290,11 @@ def audit_city(
             findings.extend(check_enclosures(city.slug, episodes, head, resolve=resolve))
         if records is not None:
             findings.extend(
-                check_embedded_chapters_sync(city.slug, episodes, storage=embedded_storage)
-            )
-        # Timeline integrity: offline, always runs when records are present.
-        if records is not None:
-            findings.extend(
-                check_timeline_integrity(
-                    city.slug,
+                _check_stored_artifacts(
+                    city,
                     episodes,
+                    records,
+                    embedded_storage=embedded_storage,
                     probe_audio=probe_timeline_audio,
                     probe_audio_full=probe_timeline_audio_full,
                     diagnostics=timeline_diagnostics,
@@ -2310,9 +2305,68 @@ def audit_city(
                     finding_min_delta=timeline_finding_min_delta,
                 )
             )
-            if mutate_timeline_integrity:
-                sync_timeline_integrity_mutations(episodes, records)
     return findings
+
+
+def is_stored_data_check(check: str) -> bool:
+    """True for checks that read only stored records, so they also run when a fetch fails.
+
+    Checks that need an audio probe are left out: without one they cannot clear a finding.
+    """
+    if check == "timeline-audio-probe-divergence":
+        return False
+    return check in {"agenda-quality", "roster-quality", "embedded-chapter-sync"} or (
+        check.startswith("timeline-")
+    )
+
+
+def _check_stored_documents(city: City, records: dict) -> list[Finding]:
+    """Agenda and roster checks over this feed's records."""
+    body = source_body_filter(city.source)
+    inclusions = source_body_inclusions(city.source)
+    checks = (check_agenda_quality, check_settled_agenda, check_roster_quality)
+    found = (check(city.slug, records, body=body, inclusions=inclusions) for check in checks)
+    return [finding for finding in found if finding]
+
+
+def _check_stored_artifacts(
+    city: City,
+    episodes: list[Episode],
+    records: dict,
+    *,
+    embedded_storage: object | None,
+    mutate_integrity: bool,
+    **timeline_options,
+) -> list[Finding]:
+    """Checks on the hosted audio and timelines of ``episodes``."""
+    findings = list(check_embedded_chapters_sync(city.slug, episodes, storage=embedded_storage))
+    findings.extend(
+        check_timeline_integrity(
+            city.slug, episodes, mutate_integrity=mutate_integrity, **timeline_options
+        )
+    )
+    if mutate_integrity:
+        sync_timeline_integrity_mutations(episodes, records)
+    return findings
+
+
+def _check_unreachable_feed(city: City, records: dict, **artifact_options) -> list[Finding]:
+    """Everything that can still be checked for a feed whose provider could not be fetched."""
+    from citypods.records import record_to_episode
+
+    episodes = filter_by_body(
+        [
+            record_to_episode(rec)
+            for rec in records.values()
+            if not (rec.get("integrity") or {}).get("aggregate_suppressed")
+        ],
+        source_body_filter(city.source),
+        source_body_inclusions(city.source),
+    )
+    episodes.sort(key=lambda e: e.published, reverse=True)
+    return _check_stored_documents(city, records) + _check_stored_artifacts(
+        city, episodes[: city.max_episodes], records, **artifact_options
+    )
 
 
 def sync_timeline_integrity_mutations(episodes: list[Episode], records: dict) -> None:
