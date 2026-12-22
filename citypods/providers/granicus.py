@@ -282,7 +282,7 @@ class GranicusProvider:
 
     def fetch_episodes(self, source: dict) -> list[Episode]:
         episodes: list[Episode] = []
-        seen: set[str] = set()
+        seen: set[object] = set()
         with make_session() as session:
             for url in _archive_urls(source):
                 try:
@@ -294,8 +294,11 @@ class GranicusProvider:
                         f"GET {url} returned {resp.status_code}", status_code=resp.status_code
                     )
                 for ep in parse_archive_page(resp.content, url):
-                    if ep.guid not in seen:  # dedup across views
-                        seen.add(ep.guid)
+                    # One recording can appear under several view_ids with different full GUIDs.
+                    # Key on the recording's clip identity so the first view's row wins.
+                    identity = _recording_identity(ep)
+                    if identity not in seen:
+                        seen.add(identity)
                         episodes.append(ep)
         return episodes
 
@@ -325,6 +328,16 @@ class GranicusProvider:
     def fetch_view_counts(self, source: dict) -> list[int]:
         """Archive pages are uncapped, so the RSS view-cap audit no longer applies."""
         return []
+
+
+def _recording_identity(ep: Episode) -> object:
+    """``(host, clip_id)`` for this Granicus recording, else its full GUID.
+
+    Imported lazily because ``citypods.records`` imports the provider package.
+    """
+    from citypods.records import _video_identity
+
+    return _video_identity(ep.guid) or _video_identity(ep.video_url) or ep.guid
 
 
 def _resolve_download_url(url: str) -> str:

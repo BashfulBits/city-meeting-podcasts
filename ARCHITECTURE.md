@@ -2104,7 +2104,9 @@ Hard-won facts that bite anyone adding/debugging providers:
   view; `ViewPublisher.php` is its uncapped native archive, so `GranicusProvider` derives archive URLs
   from the configured RSS view IDs and never fetches RSS at runtime. This preserves the existing
   provider/source-key and Granicus clip identity while adding historical recordings and native
-  Agenda/Minutes links. Optional explicit archive URLs cover a tenant whose public shape differs.
+  Agenda/Minutes links. One recording listed under several `view_id`s is deduped across views by
+  clip identity (`host`, `clip_id`), keeping the first view's row (GH#3399). Optional explicit
+  archive URLs cover a tenant whose public shape differs.
   The view-cap audit returns no finding for archive-first sources; calendar companions remain separately
   configured, verified sources for agenda-only records and archive-missing clips (R11).
 - **Granicus archive pages carry no reliable `ETag`/`Last-Modified`**, so `detect_change` returns

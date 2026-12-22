@@ -2749,3 +2749,15 @@ deferral and 1 only for an unexpected failure, which the workflow maps to a warn
 guards the `pull_request_target` trigger repo-wide.
 
 No pipeline version, artifact, catalog record, or ROADMAP sequencing change; nothing is backfilled.
+
+### Granicus multi-view duplicate clips (GH#3399)
+
+Fort Worth board feeds share one source key across five configured `view_id`s. Granicus lists
+some clips in both view 5 and view 9 with different full `MediaPlayer.php` GUIDs, so
+`GranicusProvider.fetch_episodes` persisted the same recording under two UIDs. Listings now
+dedupe across views by clip identity (`_video_identity`: `host`, `clip_id`) and keep the first
+view's row. `scripts/prune_duplicate_uids.py` groups duplicate candidates by recording identity
+as well as exact GUID, keeps the live UID, and derives live UIDs across every feed sharing a
+source key; conflicting feed mappings are skipped rather than guessed. No pipeline-version
+change and no automatic backfill: existing duplicate records are removed by a manual
+`prune-duplicate-uids.yml` run on `main`.
