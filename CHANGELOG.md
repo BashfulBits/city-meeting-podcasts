@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Provider catalog context test drift.** LLM policy, scheduler, and tag-capacity tests now
+  derive route limits, fit boundaries, and batch targets from `config/provider_limits.yml` and the
+  compiled catalog instead of pinning old probe values. Catalog publication validation runs those
+  consumer tests, so context-cap calibration PRs stay green when route ceilings move.
+
 - **A provider outage no longer resolves open feed-health issues.** When a feed's fetch fails,
   every other per-feed check is skipped, and the reconciler now treats those feeds as not
   evaluated: their rows, `first_seen` dates and confirm-before-open timers are carried forward
