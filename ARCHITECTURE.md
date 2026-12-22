@@ -1273,7 +1273,8 @@ which `chapter-agenda` sets for all three (golden eval 2026-11-15; review/58 §1
 429 and Google 5xx retries, and clamps again at runtime. The failure class stays
 `provider_response_timeout`; requeue, retry accounting, lease and bundle-deadline arithmetic are
 unchanged (the lease check only gets easier). Set today on AI Studio Gemma 4 31B (240), Flash
-Lite 3.5 and 3.1 (300), Nemotron 3.5 Super and DeepSeek V4 Flash (420).
+Lite 3.5 and 3.1 (300) and DeepSeek V4 Flash (420); Nemotron 3.5 Super moved from 420 to 720
+on 2026-12-22 (review/75 §5).
 Producer trigger (review/58 WP6 part B): GitHub drops most scheduled runs of the LLM producer
 workflows and the audio lane, so the dispatch Worker's per-minute cron starts them through
 `repository_dispatch`
