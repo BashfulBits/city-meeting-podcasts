@@ -2,7 +2,8 @@
 
 **Status: L3 — implemented in PRs #3295, #3297, #3298 and the follow-ups listed in review/11; awaiting the live canary (§8) before `KAGGLE_ENABLED` is set.** Replaces the retired Beam lane with Kaggle's free weekly GPU
 quota (GPU T4 x2). It adds one *dispatch-style* backend (`kaggle`) next to the pull workers (Modal,
-GCP Batch, GitHub CPU). It does **not** change the ASR recipe, the artifact schema, the lease ledger
+GCP Batch, GitHub CPU).
+(Since 2026-12-22 `gcp-batch` is superseded by the Google TPU worker, review/72.) It does **not** change the ASR recipe, the artifact schema, the lease ledger
 or the owned-block record merge. Maintainer decisions are recorded in §10.
 
 Related: review/18 (leases, owned-block merge), review/67 §5.10–5.13 (production decode recipe and

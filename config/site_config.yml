@@ -905,6 +905,8 @@ defaults:
           min_runtime_seconds: 180
           fixed_runtime_seconds_per_run: 0
           fixed_runtime_seconds_per_claim: 0
+    # SUPERSEDED 2026-12-22 by gcp-tpu (review/72, GH#3334). gcp-batch never ran: do not submit
+    # it. It stays until the cutover removes it.
     gcp-batch:                          # one-off GCP credit, Cloud Batch Spot L4 (review/67)
       hardware:
         gpu_type: L4
