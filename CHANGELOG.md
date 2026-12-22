@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Provider catalog `/apply` and retirement repairs.** Recompute ratio-derived lane run caps when
+  a lane repair changes write units, and compare reviewed route caps and bursts against
+  `config/provider_limits.yml` in the compiler tests so approved raises and retirements pass.
+
+- **Fort Worth Business Plan Competition pins.** Pin the two remaining Fort Worth
+  Business Plan Competition Finals provider GUIDs in the city feed's `body_includes`,
+  clearing the unexpected-body finding and removing the misleading stale-feed hint.
+
 - **Chapterless oversize moments split.** Split chapterless episodes at transcript segment windows
   instead of holding them as `over_input_cap`, and pass their per-part summaries to the summary
   merge call.
