@@ -2201,6 +2201,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
         admitRatio: cal.admitRatio,
         countedTokens: cal.countedTokens ?? null,
         tokenCountAdmission: Boolean(cal.tokenCountAdmission),
+        outputForecast: cal.outputForecast ?? null,
         route: mergeRoute(route),
         now,
         reasoningLevel: this._laneReasoningLevel(job.purpose, route),
@@ -2239,7 +2240,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       tolerant: true,
       reasoningLevel: sizing.reasoningLevel,
       counted: counted != null,
-      outputReserve: job.max_output_token_estimate || 0,
+      outputReserve: outputReserveFor(job, sizing.outputForecast),
     });
     return refusal || "over_prompt_cap_context_or_output_limit";
   }
