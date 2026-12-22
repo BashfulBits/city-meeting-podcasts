@@ -334,6 +334,7 @@ test("the compiled catalog has one pool per DeepSeek version (2026-09-24)", () =
   assert.equal(map["deepseek/deepseek-v4-flash"], undefined);
   assert.equal(DISPATCH_LIMITS.model_aliases["deepseek/deepseek-v4-flash"], "deepseek/deepseek-v4.1-flash");
   assert.equal(map["deepseek/deepseek-v4-pro"], undefined);
+  assert.equal(DISPATCH_LIMITS.model_aliases["deepseek/deepseek-v4-pro"], undefined);
   assert.equal(
     modelForRouteId("beatapi_deepseek_v4_1_flash_free", DISPATCH_LIMITS),
     "deepseek/deepseek-v4.1-flash"

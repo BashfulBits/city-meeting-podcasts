@@ -4,4 +4,6 @@
   retry now fails once and is re-queued by the dispatcher. Removes the
   `gemini-3.8-flash-free`, `deepseek-v4-pro-free`, `gpt-6-astra-free` and
   `minimax-m3.1-flash-free` routes, which BeatAPI's free tier no longer lists. No other route
-  serves DeepSeek V4 Pro or GPT-6 Astra, so those logical models now have no pool.
+  serves DeepSeek V4 Pro or GPT-6 Astra, so those logical models now have no pool. The retired
+  `flash-deepseek-v2` remedy plan can no longer run live (its Gemini route is gone); saved votes
+  still replay, and the active `flash-deepseek-human-v3` plan is unaffected.
