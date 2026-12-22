@@ -512,6 +512,15 @@ def _python_routes(compiled: dict[str, Any]) -> dict[str, Any]:
             route["provider_rpd"] = provider_cfg["rpd"]
         if provider_cfg.get("concurrency") is not None:
             route["provider_concurrency"] = provider_cfg["concurrency"]
+        effective_stream = (
+            source["stream_response"]
+            if "stream_response" in source
+            else provider_cfg.get("stream_response")
+        )
+        if effective_stream is True:
+            route["stream_response"] = True
+        else:
+            route.pop("stream_response", None)
         routes.append(route)
     return {
         "_metadata": compiled["_metadata"],

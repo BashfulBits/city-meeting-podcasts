@@ -41,6 +41,77 @@ const MAX_PROVIDER_ERROR_BODY_CHARS = 4096;
 export const STREAM_IDLE_MS = 60_000;
 // Text kept while assembling a stream, so a runaway reply cannot grow without bound.
 export const MAX_STREAM_CHARS = 8_000_000;
+// Bytes decoded from the end of a raw SSE reply to read finish_reason, usage, [DONE], and errors.
+export const STREAM_TAIL_BYTES = 8192;
+// Raw byte ceiling for buffered SSE replies (64k tokens of BeatAPI SSE measured ~4.45 MB).
+export const MAX_STREAM_BYTES = 8_000_000;
+
+/**
+ * Inspects only the trailing bytes of an OpenAI-style SSE chat reply so the Worker avoids parsing
+ * every delta frame (review/75). Returns `{ body, rawStream }`: `rawStream` is the original bytes
+ * for direct B2 storage (or null when a mid-stream `error` frame is returned as `body`). Throws
+ * `stream_ended_early` when neither `[DONE]` nor `finish_reason` appears in the tail.
+ */
+export function parseChatStreamTail(bytes, { tailBytes = STREAM_TAIL_BYTES } = {}) {
+  const start = Math.max(0, bytes.byteLength - tailBytes);
+  const tail = new TextDecoder().decode(bytes.subarray(start));
+  let id;
+  let model;
+  let created;
+  let usage = null;
+  let finishReason = null;
+  let done = false;
+  let errorBody = null;
+  for (const line of tail.split(/\r?\n/)) {
+    if (!line.startsWith("data:")) continue;
+    const data = line.slice(5).replace(/^ /, "");
+    if (!data) continue;
+    if (data === "[DONE]") {
+      done = true;
+      continue;
+    }
+    let chunk;
+    try {
+      chunk = JSON.parse(data);
+    } catch {
+      continue; // first line of the tail window is usually cut
+    }
+    if (!chunk || typeof chunk !== "object") continue;
+    if (chunk.error) {
+      errorBody = { error: chunk.error };
+      continue;
+    }
+    id ??= chunk.id;
+    model ??= chunk.model;
+    created ??= chunk.created;
+    if (chunk.usage) usage = chunk.usage;
+    const choice = chunk.choices?.[0];
+    if (choice?.finish_reason) finishReason = choice.finish_reason;
+  }
+  if (errorBody) return { body: errorBody, rawStream: null };
+  if (!done && !finishReason) throw new Error("stream_ended_early");
+  return {
+    body: {
+      id,
+      object: "chat.completion",
+      created,
+      model,
+      choices: [{ index: 0, message: { role: "assistant", content: "" }, finish_reason: finishReason }],
+      ...(usage ? { usage } : {}),
+    },
+    rawStream: bytes,
+  };
+}
+
+/** Buffers one SSE response natively and extracts settlement metadata from its tail (review/75). */
+export async function readChatStreamTail(
+  response,
+  { tailBytes = STREAM_TAIL_BYTES, maxBytes = MAX_STREAM_BYTES } = {}
+) {
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength > maxBytes) throw new Error("stream_too_large");
+  return parseChatStreamTail(bytes, { tailBytes });
+}
 
 /**
  * Reads an OpenAI-style server-sent-event chat stream and rebuilds the single JSON reply a
@@ -404,10 +475,14 @@ export async function callAiGateway({
 
   const correlationId = response.headers.get("cf-aig-log-id") || response.headers.get("cf-ray") || null;
   let body = null;
+  let rawStream = null;
   let parseError = null;
   if (streaming && response.ok && /text\/event-stream/i.test(response.headers.get("content-type") || "")) {
-    // A stream error (stall, early end) throws like a network failure and is retried as one.
-    body = await assembleChatStream(response);
+    // Store the raw SSE stream and inspect only its tail so Worker CPU stays under 20 ms
+    // (review/75). A stream error (early end, oversized body) throws and is retried as transport.
+    const tail = await readChatStreamTail(response);
+    body = tail.body;
+    rawStream = tail.rawStream;
   } else {
     const rawBody = await response.text();
     try {
@@ -437,6 +512,7 @@ export async function callAiGateway({
     gatewayMaxAttempts: creds.usesGateway ? creds.aiGatewayMaxAttempts : null,
     usesGateway: creds.usesGateway,
     body,
+    rawStream,
     headers: response.headers,
     parseError,
     correlationId,

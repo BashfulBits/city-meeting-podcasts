@@ -173,6 +173,41 @@ export function validateSchemaRetryRequest(body) {
   return { valid: true };
 }
 
+export const REJECT_RESULT_FAILURE_CLASSES = new Set([
+  "structured_output_empty",
+  "structured_output_invalid",
+]);
+
+/**
+ * `POST /v2/jobs:reject-result` -- `{id, result_key, failure_class}`: reports a completed raw
+ * streamed reply that the consumer found empty or invalid JSON (review/75). The coordinator
+ * requeues the job only while it is still `completed` with that exact `result_key`.
+ */
+export function validateRejectResultRequest(body) {
+  if (!body || typeof body !== "object") {
+    return { valid: false, error: "invalid_request", detail: "Request body must be an object" };
+  }
+  if (typeof body.id !== "string" || !body.id.trim()) {
+    return { valid: false, error: "invalid_request", detail: "Body must contain non-empty 'id'" };
+  }
+  if (typeof body.result_key !== "string" || !body.result_key.trim()) {
+    return {
+      valid: false,
+      error: "invalid_request",
+      detail: "Body must contain non-empty 'result_key'",
+    };
+  }
+  if (!REJECT_RESULT_FAILURE_CLASSES.has(body.failure_class)) {
+    return {
+      valid: false,
+      error: "invalid_request",
+      detail:
+        "Body 'failure_class' must be 'structured_output_empty' or 'structured_output_invalid'",
+    };
+  }
+  return { valid: true };
+}
+
 export function validateResolveUnknownBatchRequest(body) {
   if (!body || typeof body !== "object" || !Array.isArray(body.attempt_ids) || body.attempt_ids.length === 0) {
     return { valid: false, error: "invalid_request", detail: "Body must contain non-empty 'attempt_ids' array" };

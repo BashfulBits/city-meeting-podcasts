@@ -11,6 +11,7 @@ import {
   validateEnqueueBatchRequest,
   validatePollBatchRequest,
   validateRetireBatchRequest,
+  validateRejectResultRequest,
   validateResolveUnknownBatchRequest,
   validateSchemaRetryRequest,
   validatePauseRequest,
@@ -1071,6 +1072,31 @@ export async function handleRequest(request, env) {
     }
   }
 
+  if (request.method === "POST" && path === "/v2/jobs:reject-result") {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return errorResponse(400, "invalid_json", "Request body must be valid JSON");
+    }
+    const validation = validateRejectResultRequest(body);
+    if (!validation.valid) {
+      return errorResponse(400, validation.error, validation.detail);
+    }
+    try {
+      const result = await coordinator.rejectResult({
+        id: body.id.trim(),
+        result_key: body.result_key.trim(),
+        failure_class: body.failure_class,
+      });
+      return jsonResponse(result, 200);
+    } catch (err) {
+      const detail = describeError(err);
+      console.error(`rejectResult failed: ${detail}`);
+      return errorResponse(500, "coordinator_error", detail);
+    }
+  }
+
   if (request.method === "POST" && path === "/v2/jobs:cancel-batch") {
     let body;
     try {
@@ -1336,7 +1362,7 @@ function logGemmaAttempt({
     ? shape.contentFiltered?.(response.body) ? "content_policy_violation"
       : shape.emptyCompletion(response.status, response.body) ? "empty_completion"
       : shape.lengthTruncated(response.body) ? "output_budget_exhausted"
-        : shape.replyProblem(job.payload, response.body)
+        : response.rawStream ? null : shape.replyProblem(job.payload, response.body)
     : null;
   console.info(JSON.stringify({
     event: "gemma_provider_attempt",
@@ -1519,8 +1545,10 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
     };
   }
 
+  // Raw streamed replies carry no assembled content here; the consumer checks replyProblem after
+  // assembling the stored `.sse` object and reports bad replies via /v2/jobs:reject-result.
   const structuredProblem =
-    response.ok ? shape.replyProblem(job.payload, response.body) : null;
+    response.ok && !response.rawStream ? shape.replyProblem(job.payload, response.body) : null;
   if (structuredProblem) {
     // A 200 whose content is empty or not JSON, on a request that must return JSON (review/48
     // R10). Never settle it as success: that stores a non-answer and clears the route's backoff,
@@ -1542,9 +1570,20 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
 
   if (response.ok) {
     const usage = observedTokens(response.body);
-    const resultKey = `results/${job.id}/${job.lease_token}.json`;
+    const resultKey = response.rawStream
+      ? `results/${job.id}/${job.lease_token}.sse`
+      : `results/${job.id}/${job.lease_token}.json`;
     try {
-      await b2.putJson(resultKey, response.body, { timeoutMs: resultWriteTimeoutMs(env) });
+      if (response.rawStream) {
+        await b2.putBytes(
+          resultKey,
+          response.rawStream,
+          "text/event-stream; charset=utf-8",
+          { timeoutMs: resultWriteTimeoutMs(env) }
+        );
+      } else {
+        await b2.putJson(resultKey, response.body, { timeoutMs: resultWriteTimeoutMs(env) });
+      }
       return {
         result: {
           ...baseAttemptResult(job, attemptId, actualStartAt, actualEndAt, "success"),
