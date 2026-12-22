@@ -1103,3 +1103,80 @@ def test_build_manifest_marks_only_older_version_fresh_asr_for_refresh():
         "current": ("done", False),
         "new": ("queued", False),
     }
+
+
+# ---------------------------------------------------------------------------------------------
+# review/73 §6.2: transcript-diarize work items (gated; absent unless the flag passes a version)
+# ---------------------------------------------------------------------------------------------
+def test_manifest_emits_no_diarize_items_unless_enabled():
+    recs = {"u": _rec(1, hosted=True)}
+    items = build_manifest([("s", _city("d"), recs)])
+    assert not [it for it in items if it.work_class == "transcript-diarize"]
+
+
+def test_manifest_queues_diarize_for_hosted_episodes_without_a_transcript():
+    recs = {
+        "hosted": _rec(1, hosted=True),
+        "not_hosted": _rec(1, hosted=False),
+    }
+    items = build_manifest([("s", _city("d"), recs)], diarize_pipeline_version="4")
+    diar = {it.episode_uid: it for it in items if it.work_class == "transcript-diarize"}
+    assert set(diar) == {"hosted"}  # needs the audio, never the transcript
+    assert diar["hosted"].state == "queued"
+    # and it does not disturb the transcript item the episode already had
+    assert [it.state for it in items if it.work_class == "transcript-asr"] == ["queued"]
+
+
+def test_manifest_diarize_done_only_at_the_current_pipeline_version():
+    recs = {
+        "current": _rec(1, hosted=True),
+        "stale": _rec(2, hosted=True),
+        "none": _rec(3, hosted=True),
+    }
+    block = {"key": "diarization/s/x-engine-a.json", "pipeline_version": "4", "engine": "tpu-jax"}
+    recs["current"]["diarization"] = dict(block)
+    recs["stale"]["diarization"] = {**block, "pipeline_version": "3"}
+    items = build_manifest([("s", _city("d"), recs)], diarize_pipeline_version="4")
+    diar = {it.episode_uid: it.state for it in items if it.work_class == "transcript-diarize"}
+    assert diar == {"current": "done", "stale": "queued", "none": "queued"}
+
+
+def test_diarize_class_stays_out_of_the_transcript_reap_set():
+    """If it joined WORK_CLASSES, reconcile's transcript reaper would probe transcript leases for
+    diarize items and apply transcript callbacks to them."""
+    from citypods.compute.dispatch import REAPABLE_WORK_CLASSES
+    from citypods.ops.workqueue import WORK_CLASSES
+
+    assert "transcript-diarize" not in WORK_CLASSES
+    assert "transcript-diarize" not in REAPABLE_WORK_CLASSES
+
+
+def test_manifest_counts_report_the_diarize_class_separately():
+    recs = {"a": _rec(1, hosted=True), "b": _rec(2, hosted=True)}
+    items = build_manifest([("s", _city("d"), recs)], diarize_pipeline_version="4")
+    counts = manifest_counts(items)["by_work_class"]
+    assert counts["transcript-diarize"] == {"queued": 2}
+
+
+def test_rebuild_manifest_from_state_emits_diarize_work_only_when_enabled(tmp_path):
+    from citypods.stages import DIARIZE_PIPELINE_VERSION
+
+    city = _city("d")
+    src = record_source_key(city)
+    done = _rec(1, hosted=True)
+    done["diarization"] = {
+        "key": "diarization/s/u-engine-a.json",
+        "pipeline_version": DIARIZE_PIPELINE_VERSION,
+    }
+    save_records(tmp_path, src, {"queued": _rec(2, hosted=True), "done": done})
+
+    off = rebuild_manifest_from_state([city], site_config={}, state_dir=tmp_path)
+    assert not [wi for wi in off if wi.work_class == "transcript-diarize"]
+
+    on = rebuild_manifest_from_state(
+        [city],
+        site_config={"speakers": {"diarize_work_enabled": True}},
+        state_dir=tmp_path,
+    )
+    states = {wi.episode_uid: wi.state for wi in on if wi.work_class == "transcript-diarize"}
+    assert states == {"queued": "queued", "done": "done"}

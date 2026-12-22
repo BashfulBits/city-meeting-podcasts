@@ -1793,6 +1793,7 @@ def test_protected_blocks_for_lane():
             "moments",
             "resources",
             "slides",
+            "diarization",
         }
     )
     assert protected_blocks_for_lane("transcribe") == frozenset(
@@ -1822,6 +1823,7 @@ def test_protected_blocks_for_lane():
             "moments",
             "resources",
             "slides",
+            "diarization",
         }
     )
     assert protected_blocks_for_lane("align") == frozenset(
@@ -1851,6 +1853,7 @@ def test_protected_blocks_for_lane():
             "moments",
             "resources",
             "slides",
+            "diarization",
         }
     )
     assert protected_blocks_for_lane("diarize") == frozenset(
@@ -1881,6 +1884,7 @@ def test_protected_blocks_for_lane():
             "moments",
             "resources",
             "slides",
+            "diarization",
         }
     )
     assert protected_blocks_for_lane("speaker-identity") == frozenset(
@@ -1911,6 +1915,7 @@ def test_protected_blocks_for_lane():
             "judging",
             "resources",
             "slides",
+            "diarization",
         }
     )
     assert protected_blocks_for_lane("tag") == frozenset(
@@ -1935,6 +1940,7 @@ def test_protected_blocks_for_lane():
             "moments",
             "resources",
             "slides",
+            "diarization",
         }
     )
     # review/53: the judge lane owns only its judging block and preserves every other artifact.
@@ -3172,3 +3178,53 @@ def test_moment_episode_summary_round_trips_and_older_records_load_empty():
     # Records written before GH#3272 have no such key and load as an empty dict.
     rec["moments"].pop("episode_summary")
     assert record_to_episode(rec).moment_episode_summary == {}
+
+
+# ---------------------------------------------------------------------------------------------
+# review/73 §6.2: the `diarization` block belongs to the diarize-engine lane
+# ---------------------------------------------------------------------------------------------
+def test_diarization_block_round_trips_through_the_record():
+    from citypods.records import episode_to_record, record_to_episode
+
+    block = {"key": "diarization/s/u-engine-a.json", "pipeline_version": "4", "engine": "tpu-jax"}
+    ep = record_to_episode(
+        {"uid": "u1", "title": "t", "published": "2026-01-01T00:00:00+00:00", "diarization": block}
+    )
+    assert ep.diarization == block
+    assert episode_to_record(ep)["diarization"] == block
+    assert episode_to_record(record_to_episode({"uid": "u2", "title": "t"}))["diarization"] is None
+
+
+def test_diarize_engine_lane_owns_only_the_diarization_block():
+    assert "diarization" in ARTIFACT_BLOCKS
+    assert protected_blocks_for_lane("diarize-engine") == ARTIFACT_BLOCKS - {"diarization"}
+    # every other lane, including the diarize *stage*, must preserve a worker's commit
+    for lane in ("diarize", "transcribe", "audio", "tag", "slides", "speaker-identity"):
+        assert "diarization" in protected_blocks_for_lane(lane), lane
+    assert "speakers" in protected_blocks_for_lane("diarize-engine")  # and vice versa
+
+
+def test_a_stale_diarize_stage_snapshot_cannot_overwrite_a_workers_diarization_commit():
+    remote = {"u1": {"uid": "u1", "diarization": {"key": "NEW", "pipeline_version": "4"}}}
+    stale_local = {
+        "u1": {"uid": "u1", "speakers": {"key": "s", "synced": True}, "diarization": None}
+    }
+    merged = merge_preserving_foreign(remote, stale_local, protected_blocks_for_lane("diarize"))
+    assert merged["u1"]["diarization"] == {"key": "NEW", "pipeline_version": "4"}  # preserved
+    assert merged["u1"]["speakers"]["synced"] is True  # the stage's own block still lands
+
+
+def test_a_workers_commit_never_overwrites_the_stages_speakers_block():
+    remote = {"u1": {"uid": "u1", "speakers": {"key": "NEWER", "synced": True}}}
+    local = {
+        "u1": {"uid": "u1", "speakers": None, "diarization": {"key": "k", "pipeline_version": "4"}}
+    }
+    merged = merge_preserving_foreign(
+        remote,
+        local,
+        protected_blocks_for_lane("diarize-engine"),
+        owned_uids=frozenset({"u1"}),
+        lane="diarize-engine",
+    )
+    assert merged["u1"]["speakers"] == {"key": "NEWER", "synced": True}
+    assert merged["u1"]["diarization"]["key"] == "k"

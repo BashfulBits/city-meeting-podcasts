@@ -2324,7 +2324,10 @@ def test_gcp_campaign_config_is_capped_and_batched():
     gcp = ew.config_from_env("gcp-batch", site_config=site_config)
     policy = backend_policy(site_config, "gcp-batch")
 
-    assert policy.budget.monthly_dollars == 250.0 and policy.budget.campaign
+    tpu_policy = backend_policy(site_config, "gcp-tpu", work_class="transcript-diarize")
+
+    assert policy.budget.monthly_dollars + tpu_policy.budget.monthly_dollars == 250.0
+    assert policy.budget.campaign and policy.budget.campaign == tpu_policy.budget.campaign
     assert gcp.batch_size == 8
     assert ew.config_from_env("modal", site_config=site_config).batch_size == 8
     assert ew.config_from_env("beam", site_config=site_config).batch_size == 8
@@ -2492,6 +2495,21 @@ def test_preflight_fails_the_run_before_any_claim_when_the_write_is_refused(tmp_
         ew.preflight_storage_write(ReadOnly(), "gcp-batch")
 
 
+def test_preflight_explains_backblaze_unparseable_refusal():
+    class ConnectionClosedError(Exception):
+        pass
+
+    class Refused:
+        def put_file(self, key, path, content_type):
+            raise ConnectionClosedError("Connection was closed before a valid response")
+
+        def exists(self, key):
+            return False
+
+    with pytest.raises(RuntimeError, match="lacks write access"):
+        ew.preflight_storage_write(Refused(), "gcp-tpu")
+
+
 def test_preflight_fails_when_the_object_just_written_is_not_there(tmp_path):
     class Vanishing:
         def put_file(self, key, path, content_type):
@@ -2523,6 +2541,43 @@ def test_run_worker_checks_storage_writes_before_building_the_worker(tmp_path, m
     monkeypatch.setattr(ew, "config_from_env", fail)
     with pytest.raises(RuntimeError, match="storage write preflight failed"):
         ew.run_worker(backend="gcp-batch", output_dir=str(tmp_path))
+
+
+def test_diarize_run_worker_preflights_coordination_and_private_not_public(tmp_path, monkeypatch):
+    probed = []
+
+    class Target:
+        def __init__(self, name):
+            self.name = name
+
+        def put_file(self, key, path, content_type):
+            probed.append(self.name)
+
+        def exists(self, key):
+            return True
+
+    class Routing:
+        cas_capable = True
+        coordination = Target("r2")
+
+        def put_file(self, key, path, content_type):
+            raise AssertionError("public storage must not be probed for diarize")
+
+    monkeypatch.setattr(ew, "load_site_config", lambda path: {})
+    monkeypatch.setattr(ew, "make_storage", lambda *a, **k: Routing())
+    monkeypatch.setattr("citypods.storage.private_b2_from_env", lambda: Target("private"))
+
+    class Stop(Exception):
+        pass
+
+    def stop(*a, **k):
+        raise Stop
+
+    monkeypatch.setattr(ew, "config_from_env", stop)
+    monkeypatch.setenv("CITYPODS_WORKER_WORK_CLASS", "transcript-diarize")
+    with pytest.raises(Stop):
+        ew.run_worker(backend="gcp-tpu", output_dir=str(tmp_path))
+    assert probed == ["r2", "private"]
 
 
 def test_gcp_task_exits_nonzero_when_the_run_stopped_on_storage_failures(monkeypatch):

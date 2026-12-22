@@ -60,6 +60,11 @@ WORK_CLASSES = (
 # ``transcript-diarize`` is the future diarize-only queue for episodes whose transcript was
 # produced by the GitHub ASR lane; external GPU workers will claim it once diarization is enabled.
 RESERVED_WORK_CLASSES = ("transcript-merge", "transcript-diarize")
+# ``transcript-diarize`` is now emitted when ``speakers.diarize_work_enabled`` is on (review/73
+# §6.2)
+# but it deliberately stays OUT of ``WORK_CLASSES``: ``REAPABLE_WORK_CLASSES`` (dispatch) feeds the
+# transcript lease reaper, which would otherwise probe transcript leases for diarize items and apply
+# transcript callbacks. It gets its own lease namespace and reap pass with the worker handler.
 
 # Work classes the ``long_first`` comparator (H13/H14) is allowed to reorder: every
 # transcript-producing lane, since those are the ones a capped *external* GPU free tier is the
@@ -466,6 +471,7 @@ def _episode_work_items(
     bucket: str,
     *,
     transcript_quality_routes: Mapping[tuple[str, str], TranscriptQualityRoute] | None = None,
+    diarize_pipeline_version: str = "",
 ) -> list[WorkItem]:
     """The work items one episode contributes: an ``audio`` item when it should be hosted, and a
     transcript item (asr/align, done/queued/alignment-disabled) when hosted audio exists."""
@@ -564,6 +570,18 @@ def _episode_work_items(
         # emitting them here would only grow a permanently-"queued" backlog count for a stage that
         # no longer runs. The work class stays in WORK_CLASSES/REAPABLE_WORK_CLASSES so any
         # pre-retirement manifest entries still reap normally.
+    if diarize_pipeline_version and audio_done:
+        # review/73 §6.2: diarization needs the audio only (no transcript, no ASR), so it is queued
+        # for every hosted episode, done once the record carries an engine block at this version.
+        from citypods.diarize_engine import engine_done
+
+        items.append(
+            WorkItem(
+                work_class="transcript-diarize",
+                state="done" if engine_done(rec, diarize_pipeline_version) else "queued",
+                **base,
+            )
+        )
     return items
 
 
@@ -573,6 +591,7 @@ def build_manifest(
     policy: BacklogPolicy | None = None,
     now: datetime | None = None,
     transcript_quality_routes: Mapping[tuple[str, str], TranscriptQualityRoute] | None = None,
+    diarize_pipeline_version: str = "",
 ) -> list[WorkItem]:
     """Derive the work manifest from per-source records.
 
@@ -594,6 +613,7 @@ def build_manifest(
                     rec,
                     buckets.get(uid, BUCKET_FEED_VISIBLE),
                     transcript_quality_routes=transcript_quality_routes,
+                    diarize_pipeline_version=diarize_pipeline_version,
                 )
             )
 
@@ -870,9 +890,15 @@ def rebuild_manifest_from_state(
     from citypods.transcript_quality import load_quality_routes
 
     quality_routes = load_quality_routes(site_config, state_dir)
+    diarize_version = ""
+    if (site_config.get("speakers") or {}).get("diarize_work_enabled"):
+        from citypods.stages import DIARIZE_PIPELINE_VERSION
+
+        diarize_version = DIARIZE_PIPELINE_VERSION
     derived = build_manifest(
         manifest_sources,
         policy=backlog_policy,
         transcript_quality_routes=quality_routes,
+        diarize_pipeline_version=diarize_version,
     )
     return overlay_persisted_operational_state(derived, persisted)

@@ -442,6 +442,24 @@ def reconcile_compute(
         # item's own queue could no longer reopen (claim refuses a terminal lease at its recipe, and
         # adoption only runs inside a claimed run), which is what needed an operator requeue.
         pending_keys = set(candidates)
+        # Diarize items live in their own `<source>@diarize` lease namespace (review/73 §6.2) and
+        # stay out of REAPABLE_WORK_CLASSES so they never mix with transcript candidates. The
+        # manifest (rebuilt from records) decides whether a diarize item is done or still pending.
+        diarize_candidates = [
+            (work_leases.lease_source_key(wi.source_key, "transcript-diarize"), wi.episode_uid)
+            for wi in items
+            if wi.work_class == "transcript-diarize" and wi.state != "done"
+        ]
+        diarize_pending_keys = {
+            (wi.source_key, wi.episode_uid)
+            for wi in items
+            if wi.work_class == "transcript-diarize" and wi.state != "done"
+        }
+        diarize_done_keys = {
+            (wi.source_key, wi.episode_uid)
+            for wi in items
+            if wi.work_class == "transcript-diarize" and wi.state == "done"
+        }
         # Work class per item across the *whole* manifest, finished or not: a lease the index still
         # holds for an already-finished item settles `done` from that item's own artifact, so the
         # probe must use its lane's filename prefix (ASR and provider-align share neither prefix nor
@@ -454,11 +472,17 @@ def reconcile_compute(
                 )
 
         def artifact_present(source_key: str, uid: str) -> bool:
+            base_sk, ns_class = work_leases.split_lease_source_key(source_key)
+            if ns_class == "transcript-diarize":
+                return (base_sk, uid) in diarize_done_keys
             return _transcript_artifact_present(
                 storage, source_key, uid, work_classes_by_key.get((source_key, uid))
             )
 
         def manifest_pending(source_key: str, uid: str) -> bool:
+            base_sk, ns_class = work_leases.split_lease_source_key(source_key)
+            if ns_class == "transcript-diarize":
+                return (base_sk, uid) in diarize_pending_keys
             return (source_key, uid) in pending_keys
 
         def on_completed(owner: str) -> None:
@@ -477,7 +501,7 @@ def reconcile_compute(
                 on_completed=on_completed,
                 on_requeued=on_requeued,
                 now=now,
-                integrity_candidates=candidates,
+                integrity_candidates=candidates + diarize_candidates,
                 integrity_partition=work_leases.integrity_partition_for(now),
                 manifest_pending=manifest_pending,
             )
@@ -491,6 +515,18 @@ def reconcile_compute(
                 now=now,
                 manifest_pending=manifest_pending,
             )
+            if diarize_candidates:
+                diar_leases = reap_work_leases(
+                    storage,
+                    diarize_candidates,
+                    artifact_present=artifact_present,
+                    on_completed=on_completed,
+                    on_requeued=on_requeued,
+                    now=now,
+                    manifest_pending=manifest_pending,
+                )
+                for k in ("completed", "requeued", "in_flight"):
+                    leases[k] = leases.get(k, 0) + diar_leases.get(k, 0)
     return {"reaped": reaped, "settled": settled, "in_flight": in_flight, "leases": leases}
 
 

@@ -1,0 +1,352 @@
+"""Set up, provision and run the ``gcp-tpu`` Spot v5e diarize worker (review/72, review/73 §6.2).
+
+    python scripts/compute/gcp_tpu.py spec              # print VM plan and worker env JSON
+    python scripts/compute/gcp_tpu.py setup   [--yes]   # APIs and worker service account
+    python scripts/compute/gcp_tpu.py secrets [--yes]   # copy credentials from this shell
+    python scripts/compute/gcp_tpu.py create  [--yes]   # create Spot v5litepod-1 (zone fallback)
+    python scripts/compute/gcp_tpu.py run     [--yes]   # run worker task(s) over SSH
+    python scripts/compute/gcp_tpu.py delete  [--yes]   # delete the TPU VM
+
+Without ``--yes`` every step only prints the commands it would run. Spend is capped by the
+``gcp-tpu`` budget in ``config/site_config.yml`` (carved out of ``gcp-credit-2026-12`` alongside
+``gcp-batch``); a GCP budget alert is only a notification.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import sys
+
+PROJECT = os.environ.get("CITYPODS_GCP_PROJECT", "citypods-decisions")
+SERVICE_ACCOUNT = "citypods-diarize-worker"
+SECRET_PREFIX = "citypods-diarize-"
+CAMPAIGN_LABEL = "diarize-backfill-2026-12"
+ACCELERATOR_TYPE = "v5litepod-1"
+# Standard TPU v5e runtime image; confirm availability with
+# `gcloud compute tpus versions list --zone=<zone>` before creating live.
+DEFAULT_RUNTIME_VERSION = "v2-alpha-tpuv5-lite"
+DEFAULT_ZONES = ("us-east1-c", "us-central1-a", "us-west1-c")
+DEFAULT_VM_NAME = "citypods-diarize-v5e"
+DEFAULT_REPO_DIR = "$HOME/city-meeting-podcasts"
+DEFAULT_JAX_CACHE_DIR = "$HOME/jaxcache"
+# Default v2-alpha-tpuv5-lite image ships Python 3.10 as `python3`, below requires-python >=3.11.
+DEFAULT_PYTHON = "$HOME/venv/bin/python"
+MAX_TASKS = 100
+SECRETS = (
+    "B2_KEY_ID",
+    "B2_APP_KEY",
+    "B2_BUCKET",
+    "B2_ENDPOINT",
+    "B2_PUBLIC_BASE_URL",
+    "B2_PRIVATE_KEY_ID",
+    "B2_PRIVATE_APP_KEY",
+    "B2_PRIVATE_BUCKET",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "R2_BUCKET",
+    "CLOUDFLARE_ACCOUNT_ID",
+)
+# Optional override; private_b2_from_env() falls back to B2_ENDPOINT when unset.
+OPTIONAL_SECRETS = ("B2_PRIVATE_ENDPOINT",)
+WORKER_ENV = {
+    "CITYPODS_WORKER_WORK_CLASS": "transcript-diarize",
+    "CITYPODS_DIARIZE_ENGINE": "tpu-jax",
+    # Longer than one task: finished leases settle when the run ends.
+    "CITYPODS_WORKER_LEASE_TTL_SECONDS": "43200",
+}
+
+
+def service_account() -> str:
+    return f"{SERVICE_ACCOUNT}@{PROJECT}.iam.gserviceaccount.com"
+
+
+def vm_create_command(
+    name: str,
+    zone: str,
+    *,
+    runtime_version: str = DEFAULT_RUNTIME_VERSION,
+) -> list[str]:
+    """The ``gcloud`` command to create one Spot ``v5litepod-1`` TPU VM in *zone*."""
+    return [
+        "gcloud",
+        "compute",
+        "tpus",
+        "tpu-vm",
+        "create",
+        name,
+        f"--project={PROJECT}",
+        f"--zone={zone}",
+        f"--accelerator-type={ACCELERATOR_TYPE}",
+        f"--version={runtime_version}",
+        "--spot",
+        f"--service-account={service_account()}",
+        "--scopes=https://www.googleapis.com/auth/cloud-platform",
+        f"--labels=campaign={CAMPAIGN_LABEL}",
+    ]
+
+
+def vm_spec(
+    *,
+    name: str = DEFAULT_VM_NAME,
+    zones: tuple[str, ...] = DEFAULT_ZONES,
+    runtime_version: str = DEFAULT_RUNTIME_VERSION,
+    jax_cache_dir: str = DEFAULT_JAX_CACHE_DIR,
+) -> dict:
+    """Declarative summary of the Spot v5e worker VM and its runtime environment."""
+    return {
+        "project": PROJECT,
+        "name": name,
+        "accelerator_type": ACCELERATOR_TYPE,
+        "provisioning_model": "SPOT",
+        "runtime_version": runtime_version,
+        "zones": list(zones),
+        "service_account": service_account(),
+        "labels": {"campaign": CAMPAIGN_LABEL},
+        "environment": {
+            **WORKER_ENV,
+            "JAX_COMPILATION_CACHE_DIR": jax_cache_dir,
+        },
+        "secrets": list(SECRETS),
+        "optional_secrets": list(OPTIONAL_SECRETS),
+    }
+
+
+def _shell_path(path: str) -> str:
+    """Quote *path* for bash while still allowing a leading ``$HOME/`` or ``~/`` to expand."""
+    for prefix in ("$HOME/", "~/"):
+        if path.startswith(prefix):
+            return '"$HOME/"' + shlex.quote(path[len(prefix) :])
+    return shlex.quote(path)
+
+
+def remote_run_command(
+    *,
+    repo_dir: str,
+    vm_name: str,
+    task_index: int,
+    jax_cache_dir: str = DEFAULT_JAX_CACHE_DIR,
+    python_bin: str = DEFAULT_PYTHON,
+    include_optional_endpoint: bool = False,
+) -> str:
+    """Build the remote shell command that loads secrets into env and runs one worker task.
+
+    Secrets are fetched inside the remote shell via Secret Manager and exported directly into the
+    process environment without echoing values or writing them to disk.
+    """
+    secret_names = (*SECRETS, *OPTIONAL_SECRETS) if include_optional_endpoint else SECRETS
+    lines = ["set -euo pipefail", "set +x"]
+    for name in secret_names:
+        secret = shlex.quote(f"{SECRET_PREFIX}{name}")
+        project = shlex.quote(PROJECT)
+        lines.append(
+            f'export {name}="$(gcloud secrets versions access latest'
+            f' --secret={secret} --project={project})"'
+        )
+    for key, val in WORKER_ENV.items():
+        lines.append(f"export {key}={shlex.quote(val)}")
+    cache_expr = _shell_path(jax_cache_dir)
+    lines.append(f"export JAX_COMPILATION_CACHE_DIR={cache_expr}")
+    lines.append(f"mkdir -p {cache_expr}")
+    run_id = shlex.quote(f"{vm_name}-{task_index}")
+    lines.append(f"export CITYPODS_PROVIDER_RUN_ID={run_id}")
+    lines.append(f"cd {_shell_path(repo_dir)}")
+    lines.append(f"exec {_shell_path(python_bin)} -m scripts.compute.gcp_tpu_app")
+    return "\n".join(lines)
+
+
+def run(command: list[str], *, yes: bool, stdin: str | None = None) -> None:
+    print("$ " + shlex.join(command), flush=True)
+    if yes:
+        subprocess.run(command, check=True, input=stdin, text=True)
+
+
+def gcloud(*args: str) -> list[str]:
+    return ["gcloud", *args, f"--project={PROJECT}"]
+
+
+def setup(*, yes: bool) -> None:
+    run(
+        gcloud("services", "enable", "tpu.googleapis.com", "secretmanager.googleapis.com"),
+        yes=yes,
+    )
+    run(gcloud("iam", "service-accounts", "create", SERVICE_ACCOUNT), yes=yes)
+    run(
+        [
+            "gcloud",
+            "projects",
+            "add-iam-policy-binding",
+            PROJECT,
+            f"--member=serviceAccount:{service_account()}",
+            "--role=roles/logging.logWriter",
+            "--condition=None",
+        ],
+        yes=yes,
+    )
+
+
+def secrets(*, yes: bool) -> None:
+    """Create each secret from this shell's environment, readable only by the worker account.
+    Values are sent on stdin and never printed."""
+    missing = [name for name in SECRETS if not os.environ.get(name)]
+    if missing and yes:
+        sys.exit(f"set these environment variables first: {', '.join(missing)}")
+    names = list(SECRETS)
+    for opt in OPTIONAL_SECRETS:
+        if os.environ.get(opt):
+            names.append(opt)
+    for name in names:
+        secret = f"{SECRET_PREFIX}{name}"
+        run(
+            gcloud("secrets", "create", secret, "--data-file=-"),
+            yes=yes,
+            stdin=os.environ.get(name, ""),
+        )
+        run(
+            gcloud(
+                "secrets",
+                "add-iam-policy-binding",
+                secret,
+                f"--member=serviceAccount:{service_account()}",
+                "--role=roles/secretmanager.secretAccessor",
+            ),
+            yes=yes,
+        )
+
+
+def create(
+    name: str,
+    zones: tuple[str, ...],
+    *,
+    runtime_version: str,
+    yes: bool,
+) -> str | None:
+    """Try creating a Spot ``v5litepod-1`` in each zone until one succeeds."""
+    last_error: subprocess.CalledProcessError | None = None
+    for zone in zones:
+        command = vm_create_command(name, zone, runtime_version=runtime_version)
+        print("$ " + shlex.join(command), flush=True)
+        if not yes:
+            continue
+        try:
+            subprocess.run(command, check=True, text=True)
+            return zone
+        except subprocess.CalledProcessError as exc:
+            print(f"[gcp-tpu] zone {zone} failed ({exc.returncode}); trying next zone", flush=True)
+            last_error = exc
+    if yes and last_error is not None:
+        raise last_error
+    return None
+
+
+def run_tasks(
+    name: str,
+    zone: str,
+    *,
+    tasks: int,
+    repo_dir: str,
+    jax_cache_dir: str,
+    python_bin: str,
+    include_optional_endpoint: bool,
+    yes: bool,
+) -> None:
+    for index in range(tasks):
+        remote = remote_run_command(
+            repo_dir=repo_dir,
+            vm_name=name,
+            task_index=index,
+            jax_cache_dir=jax_cache_dir,
+            python_bin=python_bin,
+            include_optional_endpoint=include_optional_endpoint,
+        )
+        command = gcloud(
+            "compute",
+            "tpus",
+            "tpu-vm",
+            "ssh",
+            name,
+            f"--zone={zone}",
+            f"--command={remote}",
+        )
+        run(command, yes=yes)
+
+
+def delete(name: str, zone: str, *, yes: bool) -> None:
+    run(gcloud("compute", "tpus", "tpu-vm", "delete", name, f"--zone={zone}", "--quiet"), yes=yes)
+
+
+def _parse_zones(raw: str) -> tuple[str, ...]:
+    zones = tuple(z.strip() for z in raw.split(",") if z.strip())
+    if not zones:
+        raise argparse.ArgumentTypeError("at least one zone is required")
+    return zones
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("step", choices=("spec", "setup", "secrets", "create", "run", "delete"))
+    parser.add_argument("--name", default=DEFAULT_VM_NAME)
+    parser.add_argument("--zone", default=DEFAULT_ZONES[0], help="zone for run/delete")
+    parser.add_argument(
+        "--zones",
+        type=_parse_zones,
+        default=DEFAULT_ZONES,
+        help="comma-separated Spot v5e fallback zones for create",
+    )
+    parser.add_argument("--runtime-version", default=DEFAULT_RUNTIME_VERSION)
+    parser.add_argument("--jax-cache-dir", default=DEFAULT_JAX_CACHE_DIR)
+    parser.add_argument("--python", dest="python_bin", default=DEFAULT_PYTHON)
+    parser.add_argument(
+        "--repo-dir",
+        default=DEFAULT_REPO_DIR,
+        help="repo checkout path on the TPU VM",
+    )
+    parser.add_argument("--tasks", type=int, default=1, help="worker runs, one after another")
+    parser.add_argument(
+        "--with-private-endpoint",
+        action="store_true",
+        help="also fetch optional B2_PRIVATE_ENDPOINT secret on the VM",
+    )
+    parser.add_argument("--yes", action="store_true", help="actually run the gcloud commands")
+    args = parser.parse_args(argv)
+    if not 1 <= args.tasks <= MAX_TASKS:
+        sys.exit(f"--tasks must be between 1 and {MAX_TASKS}")
+    if args.step == "spec":
+        print(
+            json.dumps(
+                vm_spec(
+                    name=args.name,
+                    zones=args.zones,
+                    runtime_version=args.runtime_version,
+                    jax_cache_dir=args.jax_cache_dir,
+                ),
+                indent=2,
+            )
+        )
+    elif args.step == "setup":
+        setup(yes=args.yes)
+    elif args.step == "secrets":
+        secrets(yes=args.yes)
+    elif args.step == "create":
+        create(args.name, args.zones, runtime_version=args.runtime_version, yes=args.yes)
+    elif args.step == "run":
+        run_tasks(
+            args.name,
+            args.zone,
+            tasks=args.tasks,
+            repo_dir=args.repo_dir,
+            jax_cache_dir=args.jax_cache_dir,
+            python_bin=args.python_bin,
+            include_optional_endpoint=args.with_private_endpoint,
+            yes=args.yes,
+        )
+    elif args.step == "delete":
+        delete(args.name, args.zone, yes=args.yes)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

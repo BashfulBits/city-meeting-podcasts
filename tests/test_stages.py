@@ -3380,3 +3380,253 @@ def test_timeline_repair_flag_dirties_timeline_and_audio_stages_once_per_cohort(
     assert not stage_is_dirty(TimelineStage(), episode, city)
     set_timeline_audio_integrity(episode, {"repair_cohort": "issue-2-20260102"})
     assert stage_is_dirty(TimelineStage(), episode, city)
+
+
+# ---------------------------------------------------------------------------------------------
+# review/73: engine artifacts in the private store (adopt, fall back, write after compute)
+# ---------------------------------------------------------------------------------------------
+def _read_local(storage, key: str) -> str:
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "object"
+        assert storage.get_file(key, path)
+        return path.read_text()
+
+
+def _private_ctx(tmp_path):
+    ctx = _ctx(tmp_path)
+    ctx.private_storage = LocalStorage(root=tmp_path / "private", url_prefix="private://x")
+    ctx.speaker_config = _pilot_speaker_config(workers=1)
+    ctx.speaker_turn_evidence_path = tmp_path / "evidence.json"
+    return ctx
+
+
+def _engine_keys_for(city, ep, engine):
+    from citypods.diarize import DEFAULT_DIARIZE_MODEL, DEFAULT_EMBEDDING_MODEL
+    from citypods.records import source_key
+    from citypods.stages import _diarize_engine_keys
+
+    return _diarize_engine_keys(
+        ep,
+        source_key(city),
+        ep.uid or ep.guid,
+        DEFAULT_DIARIZE_MODEL,
+        DEFAULT_EMBEDDING_MODEL,
+        engine,
+    )
+
+
+def _stored_engine_artifact(ctx, city, ep, engine="tpu-jax"):
+    from citypods.diarize import DEFAULT_DIARIZE_MODEL, DEFAULT_EMBEDDING_MODEL
+    from citypods.diarize_engine import build_engine_artifact, engine_recipe
+    from citypods.diarize_store import EngineStore
+
+    recipe = engine_recipe(
+        model=DEFAULT_DIARIZE_MODEL,
+        embedding_model=DEFAULT_EMBEDDING_MODEL,
+        threshold=1.05,
+        engine=engine,
+    )
+    turns = [
+        {"start": 0.0, "end": 2.0, "cluster": "0", "overlap": False, "embedding": [0.1, 0.2]},
+        {"start": 2.0, "end": 4.0, "cluster": "1", "overlap": False, "embedding": [0.3, 0.4]},
+    ]
+    keys = _engine_keys_for(city, ep, engine)
+    EngineStore(ctx.private_storage).put(keys, build_engine_artifact(turns, recipe=recipe), None)
+    return keys
+
+
+def test_native_diarize_adopts_a_stored_engine_artifact_without_computing(tmp_path, monkeypatch):
+    import json
+
+    import citypods.diarize as diarize_mod
+    import citypods.stages as stages_mod
+
+    city = _pilot_city()
+    ctx = _private_ctx(tmp_path)
+    ep = _diarize_episode(ctx, tmp_path, "adopt", seconds=120.0)
+    _stored_engine_artifact(ctx, city, ep)
+
+    def _must_not_compute(*_a, **_k):
+        raise AssertionError("an engine artifact exists: nothing may be computed")
+
+    monkeypatch.setattr(diarize_mod, "run_diarize_job", _must_not_compute)
+    monkeypatch.setattr(
+        stages_mod, "_diarize_executor", lambda workers: stages_mod._InlineExecutor()
+    )
+    _stub_diarize_io(monkeypatch, tmp_path)
+
+    stats = NativeDiarizeStage().process(FakeProvider(), city, [ep], ctx)
+
+    assert stats.ran == 1
+    assert ep.speakers_synced is True and ep.speakers_error is None
+    assert ep.speakers_source == "native"
+    assert ep.speakers_pipeline_version == stages_mod.DIARIZE_PIPELINE_VERSION
+    published = _read_local(ctx.storage, ep.speakers_key)
+    payload = json.loads(published)
+    assert [t["cluster"] for t in payload["turns"]] == ["0", "1"]
+    assert all("embedding" not in t for t in payload["turns"])  # voiceprints never go public
+    assert payload["turns"][0]["transcript_word_count"] == 1  # the join ran on the stored turns
+    assert payload["engine"] == "tpu-jax"
+
+
+def test_native_diarize_adopts_from_record_diarization_without_head_lookup(tmp_path, monkeypatch):
+    import citypods.diarize as diarize_mod
+    import citypods.stages as stages_mod
+    from citypods.diarize_engine import engine_block
+
+    city = _pilot_city()
+    ctx = _private_ctx(tmp_path)
+    ep = _diarize_episode(ctx, tmp_path, "rec-adopt", seconds=120.0)
+    keys = _stored_engine_artifact(ctx, city, ep)
+    ep.diarization = engine_block(
+        keys,
+        spec="spec-1",
+        engine="tpu-jax",
+        pipeline_version=stages_mod.DIARIZE_PIPELINE_VERSION,
+        embedding_ver="1",
+        at="2026-12-18T00:00:00+00:00",
+        has_sidecar=False,
+    )
+
+    exists_calls: list[str] = []
+    real_exists = ctx.private_storage.exists
+
+    def _counting_exists(key):
+        exists_calls.append(key)
+        return real_exists(key)
+
+    def _must_not_compute(*_a, **_k):
+        raise AssertionError("an engine artifact exists: nothing may be computed")
+
+    monkeypatch.setattr(ctx.private_storage, "exists", _counting_exists)
+    monkeypatch.setattr(diarize_mod, "run_diarize_job", _must_not_compute)
+    monkeypatch.setattr(
+        stages_mod, "_diarize_executor", lambda workers: stages_mod._InlineExecutor()
+    )
+    _stub_diarize_io(monkeypatch, tmp_path)
+
+    stage = NativeDiarizeStage()
+    candidates = stage._collect_candidates(
+        city,
+        [ep],
+        ctx,
+        stages_mod.StageStats(stage.name),
+        model="m",
+        embedding_model="e",
+        config=ctx.speaker_config,
+        canonical_city_slug=city.slug,
+    )
+    assert len(candidates) == 1 and candidates[0].adopt.artifact == keys.artifact
+    assert exists_calls == []  # zero HEAD lookups during candidate collection
+
+    stats = stage.process(FakeProvider(), city, [ep], ctx)
+
+    assert stats.ran == 1
+    assert ep.speakers_synced is True and ep.speakers_error is None
+
+
+def test_native_diarize_falls_back_to_computing_when_the_engine_artifact_is_corrupt(
+    tmp_path, monkeypatch
+):
+    import citypods.diarize as diarize_mod
+    import citypods.stages as stages_mod
+    from citypods.diarize import DiarizeArtifacts
+
+    city = _pilot_city()
+    ctx = _private_ctx(tmp_path)
+    ep = _diarize_episode(ctx, tmp_path, "corrupt", seconds=120.0)
+    keys = _engine_keys_for(city, ep, "tpu-jax")
+    ctx.private_storage.put_file(
+        keys.artifact, _write_temp(tmp_path, "bad.json", b'{"schema": 99}'), "application/json"
+    )
+    calls = []
+
+    def _fake_job(audio_path, **_kwargs):
+        calls.append(audio_path)
+        return DiarizeArtifacts(
+            turns=[{"start": 0.0, "end": 1.0, "cluster": "0", "overlap": False}],
+            clusters=[{"cluster": "0", "turn_count": 1}],
+            engine="sherpa-onnx",
+            model="m",
+        )
+
+    monkeypatch.setattr(diarize_mod, "run_diarize_job", _fake_job)
+    monkeypatch.setattr(
+        stages_mod, "_diarize_executor", lambda workers: stages_mod._InlineExecutor()
+    )
+    _stub_diarize_io(monkeypatch, tmp_path)
+
+    stats = NativeDiarizeStage().process(FakeProvider(), city, [ep], ctx)
+
+    assert len(calls) == 1 and stats.ran == 1 and ep.speakers_synced is True
+
+
+def test_native_diarize_writes_its_engine_artifact_before_the_transcript_join(
+    tmp_path, monkeypatch
+):
+    import citypods.diarize as diarize_mod
+    import citypods.stages as stages_mod
+    from citypods.diarize import DiarizeArtifacts
+    from citypods.diarize_store import EngineStore
+
+    city = _pilot_city()
+    ctx = _private_ctx(tmp_path)
+    ep = _diarize_episode(ctx, tmp_path, "write", seconds=120.0)
+
+    def _fake_job(audio_path, **_kwargs):
+        return DiarizeArtifacts(
+            turns=[
+                {"start": 0.0, "end": 1.0, "cluster": "0", "overlap": False, "embedding": [1.0]}
+            ],
+            clusters=[{"cluster": "0", "turn_count": 1}],
+            engine="sherpa-onnx",
+            model="m",
+        )
+
+    monkeypatch.setattr(diarize_mod, "run_diarize_job", _fake_job)
+    monkeypatch.setattr(
+        stages_mod, "_diarize_executor", lambda workers: stages_mod._InlineExecutor()
+    )
+    _stub_diarize_io(monkeypatch, tmp_path)
+
+    NativeDiarizeStage().process(FakeProvider(), city, [ep], ctx)
+
+    stored = EngineStore(ctx.private_storage).get(_engine_keys_for(city, ep, "sherpa-onnx"))
+    assert stored is not None and stored.engine == "sherpa-onnx"
+    assert stored.turns[0]["embedding"] == [1.0]  # the private artifact keeps the voiceprint
+    assert "transcript_text_hash" not in stored.turns[0]  # and none of the transcript join
+
+
+def test_native_diarize_without_a_private_store_computes_exactly_as_before(tmp_path, monkeypatch):
+    import citypods.diarize as diarize_mod
+    import citypods.stages as stages_mod
+    from citypods.diarize import DiarizeArtifacts
+
+    city = _pilot_city()
+    ctx = _ctx(tmp_path)  # private_storage is None
+    ctx.speaker_config = _pilot_speaker_config(workers=1)
+    ctx.speaker_turn_evidence_path = tmp_path / "evidence.json"
+    ep = _diarize_episode(ctx, tmp_path, "plain", seconds=120.0)
+    assert ctx.private_storage is None
+
+    monkeypatch.setattr(
+        diarize_mod,
+        "run_diarize_job",
+        lambda *_a, **_k: DiarizeArtifacts(
+            turns=[{"start": 0.0, "end": 1.0, "cluster": "0", "overlap": False}],
+            clusters=[{"cluster": "0", "turn_count": 1}],
+            engine="sherpa-onnx",
+            model="m",
+        ),
+    )
+    monkeypatch.setattr(
+        stages_mod, "_diarize_executor", lambda workers: stages_mod._InlineExecutor()
+    )
+    _stub_diarize_io(monkeypatch, tmp_path)
+
+    stats = NativeDiarizeStage().process(FakeProvider(), city, [ep], ctx)
+
+    assert stats.ran == 1 and ep.speakers_synced is True

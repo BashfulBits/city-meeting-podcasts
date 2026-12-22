@@ -279,6 +279,10 @@ class S3CompatibleStorage:
                 str(local_path), self.bucket, key, ExtraArgs={"ContentType": content_type}
             )
         )
+        return self._object_ref(key)
+
+    def _object_ref(self, key: str) -> str:
+        """What ``put_file`` returns for an uploaded key (a private bucket overrides this)."""
         return self.public_url(key)
 
     def public_url(self, key: str) -> str:
@@ -520,6 +524,43 @@ def b2_from_env() -> S3CompatibleStorage | None:
             secret_access_key=os.environ["B2_APP_KEY"],
             bucket=os.environ["B2_BUCKET"],
             public_base_url=os.environ["B2_PUBLIC_BASE_URL"],
+            region=_region_from_b2_endpoint(endpoint),
+        )
+    except KeyError:
+        return None
+
+
+class PrivateB2Storage(S3CompatibleStorage):
+    """A B2 bucket that is never served publicly (voiceprints, sidecars; review/73 §6.0).
+
+    The main bucket is fronted by the CDN and serves *every* key, so private data must live in a
+    separate bucket. ``put_file`` returns a bucket-scoped reference, never a URL, and
+    ``public_url`` refuses outright so a caller cannot publish a link to a private object by
+    accident (the engine artifact holds voiceprints of members of the public).
+    """
+
+    def _object_ref(self, key: str) -> str:
+        return f"private://{self.bucket}/{key}"
+
+    def public_url(self, key: str) -> str:
+        raise RuntimeError(f"private object {key!r} has no public URL")
+
+
+def private_b2_from_env() -> PrivateB2Storage | None:
+    """The private B2 bucket, or None when it is not configured.
+
+    Env: B2_PRIVATE_BUCKET, B2_PRIVATE_KEY_ID, B2_PRIVATE_APP_KEY (an application key scoped to
+    that bucket only) and, optionally, B2_PRIVATE_ENDPOINT (default: B2_ENDPOINT).
+    """
+    try:
+        endpoint = os.environ.get("B2_PRIVATE_ENDPOINT") or os.environ["B2_ENDPOINT"]
+        return PrivateB2Storage(
+            name="b2-private",
+            endpoint_url=endpoint,
+            access_key_id=os.environ["B2_PRIVATE_KEY_ID"],
+            secret_access_key=os.environ["B2_PRIVATE_APP_KEY"],
+            bucket=os.environ["B2_PRIVATE_BUCKET"],
+            public_base_url="private://not-served",
             region=_region_from_b2_endpoint(endpoint),
         )
     except KeyError:
