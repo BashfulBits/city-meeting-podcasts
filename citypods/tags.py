@@ -488,17 +488,30 @@ def _fits_size_tier(
 
 
 def _tag_size_tiers(backend: Any, models: Any) -> tuple[SizeTier, ...]:
-    """The Worker's packing tiers for the tagger's models; empty when it cannot be read."""
+    """The Worker's packing tiers for the tagger's models; empty when it cannot be read.
+
+    Every countable model is packed in its own tokenizer tokens with the output budget
+    reserved; a model with no tokenizer (or counting disabled) keeps its raw tier.
+    """
     if not hasattr(backend, "dispatch_v2_pack_ceiling"):
         return ()
     from citypods.compute.llm import dispatch_v2_pack_routes
 
-    routes = dispatch_v2_pack_routes(models, TAG_PROMPT_FAMILY, backend=backend)
-    # Pack in real tokens when the Worker states token limits and every model can be counted.
-    counted = size_tiers(routes, counted=True)
-    if counted and all(count_input_tokens(tier.model, [{"content": "x"}]) for tier in counted):
-        return counted
-    return size_tiers(routes)
+    routes = dispatch_v2_pack_routes(
+        models, TAG_PROMPT_FAMILY, backend=backend, output_budget=TAG_OUTPUT_TOKEN_BUDGET
+    )
+    counted = tuple(
+        tier
+        for tier in size_tiers(routes, counted=True)
+        if count_input_tokens(tier.model, [{"content": "x"}]) is not None
+    )
+    if not counted:
+        return size_tiers(routes)
+    counted_models = {tier.model for tier in counted}
+    uncounted_routes = [
+        route for route in routes if str(route.get("model") or "") not in counted_models
+    ]
+    return counted + size_tiers(uncounted_routes)
 
 
 def _tag_recipe_unadmissible(storage: Any, recipe_hash: str) -> bool:

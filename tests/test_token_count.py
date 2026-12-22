@@ -87,9 +87,12 @@ def test_a_judge_packet_is_sized_by_the_models_own_count(counting):
     backend = KarpoBackend(None)
     by_estimate = backend.max_total_tokens
     backend.use_token_counts("karpo-9b-fp8")
-    # base 80 comes off the ceiling once; the estimate path had divided it by a ratio instead.
-    assert backend.max_total_tokens == int(64_000 * 0.98) - 80
+    # The output reservation and base 80 come off once; the estimate path divided by a ratio.
+    assert backend.max_total_tokens == int((64_000 - 1) * 0.98) - 80
     assert backend.max_total_tokens != by_estimate
+    capped = KarpoBackend(None)
+    capped.use_token_counts("karpo-9b-fp8", token_limit=50_000)
+    assert capped.max_total_tokens == int(50_000 * 0.98) - 80
     uncounted = KarpoBackend(None)
     uncounted.use_token_counts("typesafe/jev-1.13")
     assert uncounted.max_total_tokens == by_estimate and uncounted.counting_model is None

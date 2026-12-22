@@ -137,11 +137,16 @@ def plan_split(
 
 
 def worker_part_tier(backend: Any) -> SizeTier | None:
-    """The Worker's largest packing tier for the overflow model, preferring real token counts."""
+    """The Worker's largest packing tier for the overflow model, in real tokens when countable."""
     if not hasattr(backend, "dispatch_v2_pack_ceiling"):
         return None
+    from citypods.chapter_locator import LOCATOR_DISPATCH_OUTPUT_RESERVATION
+
     rows = dispatch_v2_pack_routes(
-        [chapter_locator.MINIMAX_LOCATOR_MODEL], "agenda-chapter-locate", backend=backend
+        [chapter_locator.MINIMAX_LOCATOR_MODEL],
+        "agenda-chapter-locate",
+        backend=backend,
+        output_budget=LOCATOR_DISPATCH_OUTPUT_RESERVATION,
     )
     counted = size_tiers(rows, counted=True)
     if counted:

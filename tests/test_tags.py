@@ -1740,7 +1740,7 @@ def test_chapter_tagger_sizes_batches_from_the_workers_limits_and_splits_an_over
         def __init__(self):
             self.jobs = []
 
-        def dispatch_v2_pack_ceiling(self, model, prompt_family):
+        def dispatch_v2_pack_ceiling(self, model, prompt_family, **_kwargs):
             assert prompt_family == "tag"
             return {
                 "routes": [{"route_id": "r", "input_estimate_limit": 20_000, "daily_requests": 500}]
@@ -1882,7 +1882,7 @@ def test_chapter_tagger_packs_by_the_models_own_token_count(monkeypatch):
         config = Config()
         jobs: list = []
 
-        def dispatch_v2_pack_ceiling(self, model, prompt_family):
+        def dispatch_v2_pack_ceiling(self, model, prompt_family, **_kwargs):
             return {
                 "routes": [
                     {

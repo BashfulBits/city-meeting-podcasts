@@ -335,7 +335,7 @@ def test_worker_part_tier_shrinks_parts_to_counted_token_limit(tmp_path, monkeyp
 
     backend = FakeBackend(outcomes=[_handle(i) for i in range(64)])
     backend.config = SimpleNamespace(dispatch_v2_url="https://worker.test")
-    backend.dispatch_v2_pack_ceiling = lambda model, purpose: {
+    backend.dispatch_v2_pack_ceiling = lambda model, purpose, **_kwargs: {
         "routes": [
             {
                 "route_id": "minimax-r",

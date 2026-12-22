@@ -1286,12 +1286,15 @@ Queued v2 jobs carry real token counts. For every model a job may run on (primar
 backup), `citypods/compute/token_count.py` counts the messages and output contract with that
 model's own tokenizer (`config/tokenizers.yml`: pinned public files, the Gemma 4 tokenizer for
 Gemini) plus a measured per-model wrapper, and sends `policy.input_tokens_by_model` (marked
-`policy.input_token_count_source: "tokenizer-v1"`). Since review/69 (PR #3243), once the Worker
-gate `COUNTED_ADMISSION` is on (compiled 0 at ship), a counted job's size at every gate is that
-count itself, compared in provider tokens; the learned prompt cap for counted jobs is the
-provider-token `prompt_cap_tokens`, while the raw chars/4 `prompt_cap_estimate` and the calibrated
-ratio remain only the uncounted fallback. The preflight also states each route's `token_limit`
-(and, gate on, `token_cap`), which the tagger packs against.
+`policy.input_token_count_source: "tokenizer-v1"`). Since review/69 (PR #3243), with the Worker
+gate `COUNTED_ADMISSION` on (compiled 1), a counted job's size at every gate is that count itself,
+compared in provider tokens; the learned prompt cap for counted jobs is the provider-token
+`prompt_cap_tokens`, while the raw chars/4 `prompt_cap_estimate` and the calibrated ratio remain
+only the uncounted fallback. The preflight also states each route's `token_limit` (and, gate on,
+`token_cap`), with an optional `output_budget` reserved inside the route's context and burst
+limits; every packing producer (tagger, moments, locator split, judge anchor and sibling) packs
+against those counted token limits and falls back to raw limits only when a model has no
+tokenizer or counting is disabled.
 
 Variable-size producers read the same preflight (`GET /v2/calibration?model=`, per route: input
 limit and daily request allowance). The chapter tagger mixes batch sizes across size tiers in
@@ -1301,8 +1304,9 @@ and re-splits a packet the Worker failed `unadmissible` (behind `CITYPODS_LOCATO
 ranks routes of the same cost and tier smallest size class first (classes about 1.5x apart), then by
 remaining capacity, so larger routes' calls stay free for the packets only they can take. A retired
 route lowers the tiers on the next run; queued jobs no remaining route fits fail `unadmissible`.
-Chat judge packing sizes the complete serialized messages and structured contract in the same
-raw units as enqueue. Google Gemma packing preflight also returns a separate model/prompt-family
+Chat judge packing sizes the complete serialized messages and resolved structured-output contract
+with the model's tokenizer when available, and reserves the sibling output budget in the Worker's
+packing ceiling. Google Gemma packing preflight also returns a separate model/prompt-family
 feedback target: Google successes and same-generation NVIDIA recoveries form a bounded 128-packet
 resolved window. Per maintainer policy, a Google TPM refusal followed by NVIDIA input plus output
 above 16k is correlated budget-overflow evidence, not a reclassification of Google's input quota.

@@ -809,14 +809,23 @@ export async function handleRequest(request, env) {
 
   // Producer preflight: the input ratio the claim applies to a route and prompt family.
   if (request.method === "GET" && path === "/v2/calibration" && url.searchParams.has("model")) {
-    // Packing preflight: the largest input a packet may carry for the smallest route of a model.
+    // Packing preflight: the largest input a packet may carry for the smallest route of a model,
+    // with an optional output budget reserved inside its context and burst limits.
     const model = url.searchParams.get("model") || "";
     const promptFamily = url.searchParams.get("prompt_family") || "";
     if (!/^[A-Za-z0-9_.:\/-]{1,128}$/.test(model) || promptFamily.length > 128) {
       return errorResponse(400, "bad_request", "model and prompt_family are required");
     }
+    const outputRaw = url.searchParams.get("output_budget");
+    let outputBudget = 0;
+    if (outputRaw !== null && outputRaw !== "") {
+      if (!/^\d{1,7}$/.test(outputRaw)) {
+        return errorResponse(400, "bad_request", "output_budget must be a non-negative integer");
+      }
+      outputBudget = Number(outputRaw);
+    }
     try {
-      const status = await coordinator.packingCeiling(model, promptFamily);
+      const status = await coordinator.packingCeiling(model, promptFamily, outputBudget);
       if (!status) return errorResponse(404, "unknown_model", `Unknown model ${model}`);
       return jsonResponse(status, 200);
     } catch (err) {
