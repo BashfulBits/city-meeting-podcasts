@@ -5554,6 +5554,50 @@ test("COUNTED_ADMISSION on: a stored implausible offset does not strand counted 
   assert.deepEqual(plan.jobs.map((job) => job.reserved_input_estimate), [9000]);
 });
 
+test("unblockRoute can also drop a wrongly learned input-size refusal", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  const now = Date.now();
+  sql.exec("INSERT INTO routes (route_id, input_rejected_min, input_rejected_at) " +
+    "VALUES ('route-a', 106034, ?)", now);
+  const stored = () => [...sql.exec(
+    "SELECT input_rejected_min AS n FROM routes WHERE route_id = 'route-a'")][0].n;
+  const kept = await coordinator.unblockRoute("route-a", now);
+  assert.equal(kept.cleared_input_rejected_min, null);
+  assert.equal(stored(), 106034);
+  const cleared = await coordinator.unblockRoute("route-a", now, { clearInputLimit: true });
+  assert.equal(cleared.cleared_input_rejected_min, 106034);
+  assert.equal(stored(), 0);
+});
+
+test("a queued job that no route will take is reported in the claim diagnostics", async () => {
+  const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "1" });
+  const model = "gemini/gemini-flash-lite";
+  const now = Date.now();
+  coordinator._insertEstimate(`tokenizer-offset:${model}`, 0, 1,
+    JSON.stringify({ samples: [[20_000, now]] }), now);
+  await coordinator.enqueueBatch([
+    makeJob("fits"),
+    // Its own count indexes it; with the learned offset it is over every route's context window.
+    makeJob("no-route", {
+      input_token_estimate: 150_000,
+      policy_json: JSON.stringify({
+        allowed_models: [model],
+        allow_paid: false,
+        input_tokens_by_model: { [model]: 1_040_000 },
+        input_token_count_source: "tokenizer-v1",
+      }),
+    }),
+  ]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 25);
+  assert.equal(plan.jobs.length, 1);
+  const skipped = plan.claim_diagnostics.no_eligible_route;
+  assert.equal(skipped.jobs, 1);
+  assert.deepEqual(skipped.by_model, { "gemini/gemini-flash-lite": 1 });
+  assert.equal(skipped.sample_job_ids.length, 1);
+  const states = [...sql.exec("SELECT state FROM jobs ORDER BY state")].map((row) => row.state);
+  assert.deepEqual(states, ["leased", "queued"]);
+});
+
 test("COUNTED_ADMISSION off: counted job still uses the raw prompt cap (review/69 gate-off parity)", async () => {
   const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "0" });
   const now = Date.now();

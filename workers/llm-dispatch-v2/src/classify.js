@@ -65,7 +65,9 @@ export function googleQuotaDiagnostics(rawBody) {
 // remain retryable.
 export const GEMINI_OVERSIZE_FRACTION = 1.0;
 
-export function isGeminiOversizeInput({ msg, quotaText, route, inputTokens }) {
+export function isGeminiOversizeInput({
+  msg, quotaText, route, inputTokens, providerInputTokens = null,
+}) {
   const isInputTokenQuota =
     msg.includes("input_token_count") ||
     msg.includes("inputtokensperminute") ||
@@ -89,10 +91,14 @@ export function isGeminiOversizeInput({ msg, quotaText, route, inputTokens }) {
     reportedLimit ?? (Number.isFinite(tpm) && tpm > 0 ? tpm : null);
   if (!quotaAllowance) return false;
 
+  // The claim's own provider-unit size (counted, or the learned ratio) when the caller has it. The
+  // static route ratio is only a fallback: it overstated Flash Lite sizes about twofold.
   const scaled =
-    Number.isFinite(Number(inputTokens)) && Number(inputTokens) > 0
-      ? scaledInputTokens(Number(inputTokens), routeInputTokenRatio(route))
-      : 0;
+    Number(providerInputTokens) > 0
+      ? Number(providerInputTokens)
+      : Number.isFinite(Number(inputTokens)) && Number(inputTokens) > 0
+        ? scaledInputTokens(Number(inputTokens), routeInputTokenRatio(route))
+        : 0;
   return scaled > GEMINI_OVERSIZE_FRACTION * quotaAllowance;
 }
 
@@ -189,8 +195,8 @@ export const FAILURE_SIGNATURES = [
     rule_id: "gemini-input-quota-oversize",
     provider: "gemini",
     failure_class: "route_input_limit",
-    match: ({ msg, quotaText, route, inputTokens }) =>
-      isGeminiOversizeInput({ msg, quotaText, route, inputTokens }),
+    match: ({ msg, quotaText, route, inputTokens, providerInputTokens }) =>
+      isGeminiOversizeInput({ msg, quotaText, route, inputTokens, providerInputTokens }),
   },
   {
     rule_id: "gemini-tpm",
@@ -691,7 +697,7 @@ export function classifyDecisions400(body) {
 }
 
 export function classifyProviderFailure({
-  status, body, headers, route, inputTokens = null, now = Date.now(),
+  status, body, headers, route, inputTokens = null, providerInputTokens = null, now = Date.now(),
 }) {
   // Gemini's OpenAI-compatible endpoint wraps its error body in a JSON ARRAY -- `[{"error": {...}}]`
   // -- not a bare object. Every check below (`body.error`, upstreamCapacityFailure, the
@@ -888,6 +894,7 @@ export function classifyProviderFailure({
       quotaText: providerQuotaText(body),
       route,
       inputTokens,
+      providerInputTokens,
       retryAfterSeconds,
       now,
     };

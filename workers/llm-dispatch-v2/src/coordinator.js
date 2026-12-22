@@ -2517,17 +2517,29 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * half-open probe and its first success resets the ladder and every backoff signal. No job,
    * quota or config changes.
    */
-  async unblockRoute(routeId, now = Date.now()) {
+  async unblockRoute(routeId, now = Date.now(), { clearInputLimit = false } = {}) {
     const invalid = this._validatePauseTarget("route", routeId);
     if (invalid) return { ok: false, error: "unknown_target", detail: invalid };
     return this._transactionSync(() => {
       const previous = Number(this._routeRow(routeId)?.blocked_until) || 0;
       if (previous !== 0) this._updateRoute(routeId, { blocked_until: 0 });
+      // A learned size refusal that was wrong (a misread quota 429) otherwise lasts 7 days.
+      const rejectedMin = Number(this._routeRow(routeId)?.input_rejected_min) || 0;
+      if (clearInputLimit && rejectedMin > 0) {
+        this._mutateRoute(routeId, (row) => {
+          row.input_rejected_min = 0;
+          row.input_rejected_at = 0;
+        }, () => this._getSql().exec(
+          "UPDATE routes SET input_rejected_min = 0, input_rejected_at = 0 WHERE route_id = ?",
+          routeId
+        ));
+      }
       const result = {
         ok: true,
         route_id: routeId,
         cleared: previous > now,
         previous_blocked_until: previous || null,
+        cleared_input_rejected_min: clearInputLimit && rejectedMin > 0 ? rejectedMin : null,
       };
       console.info(JSON.stringify({ event: "route_unblock", ...result, now }));
       return result;
@@ -7816,6 +7828,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // Jobs too large for every route that can serve them now, even with the ceiling tolerance.
       const oversizeJobs = [];
       const oversizeJobIds = new Set();
+      // Queued jobs this claim read that no route would take at all: job id -> the model index it
+      // was read under. No rejection counter sees them, so they are reported on their own.
+      const noRouteJobs = new Map();
       const modelPlans = this._rankModelsByCapacity(now, windowSeconds, dispatchLimits);
       // Route health ladder (review/58 WP3b): its map came with this claim's authority read.
       const routeHealth = this._routeHealthConfig().enabled ? this._routeHealth() : null;
@@ -7966,6 +7981,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
                 (leftPlan?.routeScores.get(left.route_id) || 0)
             );
           });
+          if (eligibleRoutes.length === 0) noRouteJobs.set(job.id, modelPlan.model);
           // Spread over lanes only within one cost, tier and size class: an unused larger route
           // must not jump ahead of a smaller one that still has capacity.
           const routeOrder = [...eligibleRoutes].sort((left, right) =>
@@ -8156,6 +8172,18 @@ export class LLMSchedulerDO extends DurableObjectBase {
         if (extra.length === 0) break;
         candidates = extra;
         }
+      }
+
+      // Jobs failed as oversize below are reported by their own counter.
+      for (const jobId of oversizeJobIds) noRouteJobs.delete(jobId);
+      if (noRouteJobs.size > 0) {
+        const byModel = {};
+        for (const model of noRouteJobs.values()) byModel[model] = (byModel[model] || 0) + 1;
+        diagnostics.no_eligible_route = {
+          jobs: noRouteJobs.size,
+          by_model: byModel,
+          sample_job_ids: [...noRouteJobs.keys()].slice(0, 5),
+        };
       }
 
       // A job over every live route's ceiling even with its tolerance can never be claimed while

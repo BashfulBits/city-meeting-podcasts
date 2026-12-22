@@ -1266,3 +1266,20 @@ test("HTTP 400 with PROHIBITED_CONTENT details is content_policy_violation", () 
   assert.equal(result.rule_id, "google-prohibited-content");
 });
 
+
+test("a Gemini input quota 429 is sized by the claim's estimate, not the static ratio", () => {
+  const route = { provider: "gemini", tpm: 225000, input_token_ratio: 2.15 };
+  const body = {
+    error: {
+      status: "RESOURCE_EXHAUSTED",
+      message: "Quota exceeded for metric: generativelanguage.googleapis.com/" +
+        "generate_content_free_tier_input_token_count, limit: 250000, model: gemini-x",
+    },
+  };
+  const classify = (providerInputTokens) => classifyProviderFailure({
+    status: 429, body, headers: {}, route, inputTokens: 120000, providerInputTokens,
+  }).failure_class;
+  assert.equal(classify(null), "route_input_limit");
+  assert.equal(classify(118000), "own_tpm");
+  assert.equal(classify(260000), "route_input_limit");
+});
