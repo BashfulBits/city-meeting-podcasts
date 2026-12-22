@@ -2094,3 +2094,24 @@ def test_audit_workflow_scopes_repairs_and_never_cancels_a_running_audit():
     assert "issue" in workflow[True]["workflow_dispatch"]["inputs"]
     assert workflow["concurrency"]["cancel-in-progress"] is False
     assert 'args+=(--issue "$ISSUE_INPUT")' in text
+
+
+def test_reconcile_grouped_scoped_run_keeps_and_adds_provider_keyed_rows():
+    rows = {"granicus": _FeedRow(slug="granicus", count=1, severity=WARN, example="all feeds")}
+    existing = _grouped_issue(
+        "view-cap",
+        number=43,
+        first_seen={"granicus": _NOW.isoformat()},
+        rows=rows,
+        now=_NOW,
+        labels=["signal:feed-health", "type:operations", "severity:warn"],
+    )
+    partial = _finding(slug="granicus", check="view-cap", msg="only cityA")
+    calls = _run_reconcile([partial], existing, now=_NOW, audited_slugs={"cityA"}, city_of={})
+    assert not calls, "a partial view must not rewrite or close the provider row"
+
+    added = _finding(slug="swagit", check="view-cap", msg="cityA")
+    calls = _run_reconcile([added], existing, now=_NOW, audited_slugs={"cityA"}, city_of={})
+    body = next(a for a in calls if a[1] == "edit" and "--body" in a)
+    body = body[body.index("--body") + 1]
+    assert "granicus" in body and "all feeds" in body and "swagit" in body

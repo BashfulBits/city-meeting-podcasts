@@ -1350,6 +1350,14 @@ def _reconcile_grouped(
             audited_slugs=audited_slugs,
             now=now,
         )
+        # Provider rows are not feed slugs, so a scoped run's feed scope would discard them. It
+        # also only saw some of that provider's feeds: keep every prior row as it was, and add
+        # a provider it newly observed.
+        partial_provider_view = audited_slugs is not None and check in _PROVIDER_KEYED_CHECKS
+        if partial_provider_view:
+            keep_slugs = prior_slugs | set(rows)
+            first_seen = {s: prior_first_seen.get(s, now.isoformat()) for s in keep_slugs}
+            rows = {s: row for s, row in rows.items() if s not in prior_slugs}
         # A feed that could not be fetched was not re-checked, so its prior row is neither
         # cleared nor closed: otherwise one provider outage resolves every open issue and the
         # next healthy run files them all again (#3302-#3304 -> #3322-#3324).
