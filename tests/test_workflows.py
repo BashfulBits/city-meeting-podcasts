@@ -147,6 +147,7 @@ def test_stale_commands_are_authorized_review_prs_from_fresh_main():
     assert "pytest -q tests/test_config.py tests/test_stale_commands.py" in run
     assert "gh pr list --head" in run
     assert "gh pr create --head" in run
+    assert "git add --pathspec-from-file=stale-command-paths.txt" in run
     assert "git push --force-with-lease" in run
     assert "HEAD:$BRANCH" in run
     assert "HEAD:main" not in run
