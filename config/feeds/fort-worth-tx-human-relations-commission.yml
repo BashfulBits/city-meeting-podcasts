@@ -9,8 +9,8 @@ source:
   - https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=11&mode=vpodcast
   - https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=12&mode=vpodcast
   body_exact:
-  - Fort Worth Human Relations Commission Fort Worth Human Relations Commission
-  - Human Relations Commission Human Relations Commission
+  - "Fort Worth Human Relations Commission"
+  - "Human Relations Commission"
   - >-
     Human Relations Commission - Mayor's Committee on Persons with Disabilities Human Relations
     Commission - Mayor's Committee on Persons with Disabilities
