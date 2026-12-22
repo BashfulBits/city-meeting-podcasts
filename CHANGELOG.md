@@ -15,6 +15,26 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Keep recent stale rosters in the normal minutes loop.** Recent materialized episodes with an
+  older roster parser version now stay in the normal loop, so unusable or changed-URL stored
+  minutes are re-fetched or OCR'd instead of clearing the roster and votes and marking them
+  `unverified`. Only episodes outside the materialize window use the stored-text-only reparse
+  path (#3268).
+
+- **Audio that keeps failing is now reported as settled.** After 16 failed attempts an episode is
+  retried monthly and listed in the audit log, and no longer holds the `deferred-audio` issue
+  open (#2781).
+
+- **Holiday notices are no longer rejected as broken agendas.** A one-line "No Bid Reading
+  Scheduled" document is accepted as a notice, and earlier rejections are reassessed once
+  (#3322).
+
+- **Cached source audio no longer gains about a second.** The source cache copied MP4 audio into
+  Matroska, which dropped the instruction to skip packets before time zero. On some 2016-17
+  Granicus recordings the silence planner then measured 1.012s more than the recording holds,
+  and audit reported a rendered-duration mismatch. No pipeline version changes: affected
+  episodes are corrected when they are replanned.
+
 - **Transcript title fallback enabled.** Set
   `provider_chapter_titles_transcript_fallback_enabled: true` so provider chapter titles that
   remain fallback or position-only can be retitled from their transcript window (GH#3270,

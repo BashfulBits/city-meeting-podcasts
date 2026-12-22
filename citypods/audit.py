@@ -85,6 +85,7 @@ from citypods.integrity import (
 from citypods.media import AudioDurationProbe
 from citypods.models import City, Episode
 from citypods.providers.base import MEDIA_DEAD, MEDIA_DEFERRED, ProviderError
+from citypods.records import SETTLED_MATERIALIZE_ATTEMPTS
 from citypods.security import MediaSourceTooLargeError, redact_subprocess_text
 from citypods.stale_hints import (
     collect_stale_hints,
@@ -645,12 +646,44 @@ def check_meetings_url(
 # any count at all can never close, so a single straggler re-filed it indefinitely (#2781).
 DEFERRED_AUDIO_ALERT_THRESHOLD = 5
 DEFERRED_AUDIO_STUCK_ATTEMPTS = 8
+AUDIO_SETTLED_CHECK = "deferred-audio-settled"
 
 
 # Transient fetch codes are recoverable like MEDIA_DEFERRED: the episode sits in backoff and
 # retries. Counting them here keeps a stuck truncated backlog visible to feed health instead
 # of invisible (issue #3037). Must stay in sync with records.TRANSIENT_MATERIALIZE_CODES.
 TRANSIENT_AUDIO_CODES = frozenset({"truncated", "rate_limited", "timeout"})
+
+
+def count_settled_deferred(records: dict) -> int:
+    """Deferred records past :data:`SETTLED_MATERIALIZE_ATTEMPTS`: retried monthly, not backlog."""
+    return sum(
+        1
+        for rec in records.values()
+        if (rec.get("audio") or {}).get("error") in TRANSIENT_AUDIO_CODES | {MEDIA_DEFERRED}
+        and int((rec.get("audio") or {}).get("attempts") or 0) >= SETTLED_MATERIALIZE_ATTEMPTS
+    )
+
+
+def check_settled_audio(settled: list[tuple[str, int]]) -> Finding | None:
+    """Name the settled audio failures the ``deferred-audio`` tracker leaves out (#2781).
+
+    Reported under :data:`AUDIO_SETTLED_CHECK`, which the audit script prints without filing an
+    issue, so the population stays visible without holding a tracker open forever.
+    """
+    total = sum(count for _, count in settled)
+    if not total:
+        return None
+    top = sorted(settled, key=lambda kv: kv[1], reverse=True)[:5]
+    return Finding(
+        "(all)",
+        AUDIO_SETTLED_CHECK,
+        WARN,
+        f"{total} episode(s) have failed audio materialization "
+        f"{SETTLED_MATERIALIZE_ATTEMPTS}+ times and are now retried monthly: "
+        + ", ".join(f"{slug} ({count})" for slug, count in top if count)
+        + ".",
+    )
 
 
 def count_stuck_deferred(records: dict, *, attempts: int = DEFERRED_AUDIO_STUCK_ATTEMPTS) -> int:
@@ -2739,6 +2772,7 @@ def audit_all(
     failures_by_source: dict[str, tuple[int, int]] = {}
     # Per source, how many of those deferred episodes have exhausted their retries (#2781).
     stuck_by_source: dict[str, int] = {}
+    settled_by_source: dict[str, int] = {}
     slug_by_source: dict[str, str] = {}
     media_too_large_sources: set[str] = set()
     view_cap_contexts: dict[str, tuple[str, str]] = {}
@@ -2811,6 +2845,7 @@ def audit_all(
                 view_counts = None  # an unreachable source is caught by audit_city's fetch
         failures_by_source.setdefault(src_key, count_audio_failures(records))
         stuck_by_source.setdefault(src_key, count_stuck_deferred(records))
+        settled_by_source.setdefault(src_key, count_settled_deferred(records))
         slug_by_source.setdefault(src_key, city.slug)
         # Per-body feeds share one record store (issue #120's dedup shape); only scan a given
         # source once so a shared media-too-large rejection doesn't file once per body.
@@ -2895,15 +2930,20 @@ def audit_all(
     dead = check_dead_audio_aggregate(deferred_total, dead_total, threshold=dead_threshold)
     if dead:
         findings.append(dead)
-    deferred_examples = [
-        (slug_by_source[k], d) for k, (d, _) in failures_by_source.items() if d > 0
-    ]
-    deferred_stuck = sum(stuck_by_source.values())
+    # Settled episodes are reported on their own and are not open backlog.
+    open_by_source = {k: d - settled_by_source[k] for k, (d, _) in failures_by_source.items()}
+    deferred_examples = [(slug_by_source[k], n) for k, n in open_by_source.items() if n > 0]
+    deferred_stuck = sum(stuck_by_source.values()) - sum(settled_by_source.values())
     deferred = check_deferred_audio_aggregate(
-        deferred_total, examples=deferred_examples, stuck=deferred_stuck
+        sum(open_by_source.values()), examples=deferred_examples, stuck=deferred_stuck
     )
     if deferred:
         findings.append(deferred)
+    settled_audio = check_settled_audio(
+        [(slug_by_source[k], n) for k, n in settled_by_source.items() if n]
+    )
+    if settled_audio:
+        findings.append(settled_audio)
 
     findings.extend(check_provider_error_rates(run_history))
 

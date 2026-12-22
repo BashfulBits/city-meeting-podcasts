@@ -44,7 +44,7 @@ AGENDA_TEXT_QUALITY_VERSION = "3"
 # ``placeholder-or-low-quality-html`` rejections skip their remaining backoff once, so a shipped
 # parser fix heals them on the next run instead of up to 30 days later (GH#3322).
 # 2: DOCX/PPTX packages served as HTML (GH#2989).
-AGENDA_TEXT_EXTRACTOR_REVISION = "2"
+AGENDA_TEXT_EXTRACTOR_REVISION = "3"
 OCR_MAX_PAGES = 120
 OCR_MAX_OUTPUT_CHARS = AGENDA_TEXT_MAX_CHARS
 OCR_PROBE_TIMEOUT_SECONDS = 15
@@ -218,7 +218,9 @@ _PLACEHOLDER_RE = re.compile(
 _RAW_PDF_HEADER_RE = re.compile(r"^\s*%PDF-\d")
 _NOTICE_RE = re.compile(
     r"\b(?:cancel(?:led|ed)?|no meeting|meeting (?:is )?(?:postponed|rescheduled)|"
-    r"meeting notice|meeting has been canceled)\b",
+    r"meeting notice|meeting has been canceled|"
+    r"no (?:bid reading|meeting)s? (?:is |are )?scheduled|"
+    r"will not (?:conduct|hold) (?:a |the )?(?:bid reading|meeting))\b",
     re.I,
 )
 # "No action will be taken" is the one-page quorum notice Austin posts when members attend an

@@ -46,6 +46,7 @@ from pathlib import Path
 
 from citypods.audit import (
     AGENDA_SETTLED_CHECK,
+    AUDIO_SETTLED_CHECK,
     ERROR,
     WARN,
     Finding,
@@ -107,7 +108,7 @@ _LONG_EXAMPLE_CHECKS = frozenset({"agenda-quality", "roster-quality"})
 # `agenda-quality-settled` is report-only on purpose: it names the agenda rejections the
 # `agenda-quality` check excludes as settled (#2779), so that population stays in the run's
 # findings without an issue that could never close.
-_NON_ISSUE_CHECKS = frozenset({"empty", AGENDA_SETTLED_CHECK})
+_NON_ISSUE_CHECKS = frozenset({"empty", AGENDA_SETTLED_CHECK, AUDIO_SETTLED_CHECK})
 _AUDIT_WORKFLOW_URL = (
     "https://github.com/BashfulBits/city-meeting-podcasts/actions/workflows/audit.yml"
 )

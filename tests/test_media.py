@@ -3021,6 +3021,9 @@ def test_download_audio_cmd_sends_browser_user_agent(monkeypatch):
     assert cmd[cmd.index("-user_agent") + 1] == USER_AGENT
     assert "-f" in cmd and cmd[cmd.index("-f") + 1] == "matroska"
     assert "-movflags" not in cmd
+    # An output option (after -i): packets an MP4 edit list skips must not reach the cache.
+    assert cmd[cmd.index("-ss") + 1] == "0"
+    assert cmd.index("-ss") > cmd.index("-i")
 
 
 def test_download_audio_removes_partial_destination_on_failure(monkeypatch, tmp_path):
@@ -4121,3 +4124,16 @@ class TestMediaProbeCache:
         probe2 = _probe_audio_duration_details(test_file)
         assert probe2.container_duration == 45.6
         assert len(calls) == 1
+
+
+@pytest.mark.parametrize("error", ["rate_limited", "deferred"])
+def test_settled_failures_retry_monthly(tmp_path, error):
+    """#2781: past two transient cycles the curve stops restarting and stays at 30 days."""
+    for age_days, attempted in ((29, False), (31, True)):
+        ep = _ep("bad", url="https://src/FAIL.m3u8")
+        ep.materialize_attempts = 17  # would be a 1-day wait if the cycle restarted
+        ep.materialize_error = error
+        ep.materialize_last_attempt = (datetime.now(UTC) - timedelta(days=age_days)).isoformat()
+        ff = _FailUrls()
+        _materialize(_city(), [ep], _store(tmp_path), ff)
+        assert bool(ff.calls) is attempted

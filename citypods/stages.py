@@ -6200,12 +6200,16 @@ class MinutesTextStage:
             policy=ctx.backlog_policy,
             city_slug=city.slug,
         )
-        # Explicit older parser versions are archive repairs: re-parse them only from stored text,
-        # never through the provider fetch/OCR path, even when the dirty-only input list makes
-        # `_materialize_set` select one of them (#2782).
-        stale_reparse = [ep for ep in episodes if _minutes_roster_needs_reparse(ep)]
-        stale_ids = {id(ep) for ep in stale_reparse}
-        materialized = [ep for ep in materialized if id(ep) not in stale_ids]
+        # Explicit older parser versions outside the materialize window are archive repairs:
+        # re-parse them only from stored text, never through the provider fetch/OCR path (#2782).
+        # Episodes still in `materialized` stay in the normal loop, which re-reads stored text
+        # and re-fetches or OCRs when that text is unusable or for a changed URL.
+        materialized_ids = {id(ep) for ep in materialized}
+        stale_reparse = [
+            ep
+            for ep in episodes
+            if id(ep) not in materialized_ids and _minutes_roster_needs_reparse(ep)
+        ]
 
         def persist(
             ep: Episode,
@@ -6348,7 +6352,11 @@ class MinutesTextStage:
                 # extracted and stored. That is what makes a bump cheap -- no provider fetch and,
                 # for a scanned PDF, no second OCR pass over the whole archive. Falling through
                 # to `None` re-fetches, which is correct when the sidecar is unreadable.
-                stored = _stored_minutes(ctx, ep)
+                try:
+                    stored = _stored_minutes(ctx, ep, expected_url=minutes_url)
+                except Exception as exc:
+                    stats.errors.append(f"{ep.uid or ep.guid}: {exc}")
+                    continue
                 if stored is not None:
                     cached_text, page_count, stored_method = stored
             now = datetime.now(UTC)
