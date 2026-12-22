@@ -321,8 +321,8 @@ test("a route serving several pools reports its primary model, not the first poo
 });
 
 test("the compiled catalog has one pool per DeepSeek version (2026-09-24)", () => {
-  // Providers serving the same version share a pool (BeatAPI joined 2026-10-07); V4 Pro is
-  // BeatAPI's own pool, not the retired alias for NVIDIA's v4.1.
+  // Providers serving the same version share a pool (BeatAPI joined 2026-10-07); V4 Pro has
+  // had no route since BeatAPI dropped it from its free tier (2026-12-22).
   const map = DISPATCH_LIMITS.model_routes_map;
   // NVIDIA's v4.1 leg was removed 2026-11-19: the model reached end of life (HTTP 410).
   assert.deepEqual(map["deepseek/deepseek-v4.1-flash"], [
@@ -333,7 +333,8 @@ test("the compiled catalog has one pool per DeepSeek version (2026-09-24)", () =
   // V4 Flash is retired and aliases to the V4.1 pool.
   assert.equal(map["deepseek/deepseek-v4-flash"], undefined);
   assert.equal(DISPATCH_LIMITS.model_aliases["deepseek/deepseek-v4-flash"], "deepseek/deepseek-v4.1-flash");
-  assert.deepEqual(map["deepseek/deepseek-v4-pro"], ["beatapi_deepseek_v4_pro_free"]);
+  assert.equal(map["deepseek/deepseek-v4-pro"], undefined);
+  assert.equal(DISPATCH_LIMITS.model_aliases["deepseek/deepseek-v4-pro"], undefined);
   assert.equal(
     modelForRouteId("beatapi_deepseek_v4_1_flash_free", DISPATCH_LIMITS),
     "deepseek/deepseek-v4.1-flash"

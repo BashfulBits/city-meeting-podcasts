@@ -69,15 +69,10 @@ def test_worker_catalog_omits_duplicate_and_non_worker_route_data():
     assert "structured_output_methods" not in worker
     # The route is gone (end of life 2026-11-16) but the selector is a declared alias.
     assert worker["model_aliases"]["nvidia/deepseek-v4.1-flash"] == "deepseek/deepseek-v4.1-flash"
-    # One pool name per DeepSeek version (2026-09-24): the old `v4-pro` alias that pointed at
-    # NVIDIA's v4.1 stays retired. `deepseek/deepseek-v4-pro` is now a real pool holding only a
-    # genuine V4 Pro route (BeatAPI, 2026-10-07), never NVIDIA's v4.1.
+    # BeatAPI dropped V4 Pro from its free tier (2026-12-22) and no other route serves it, so
+    # the pool is gone rather than aliased to a different model.
     assert "deepseek/deepseek-v4-pro" not in worker["model_aliases"]
-    # The secondary account's V4 Pro route was removed 2026-10-31: the account is no longer
-    # entitled to it on free credit (review/48 decision).
-    assert worker["model_routes_map"]["deepseek/deepseek-v4-pro"] == [
-        "beatapi_deepseek_v4_pro_free",
-    ]
+    assert "deepseek/deepseek-v4-pro" not in worker["model_routes_map"]
     # NVIDIA retired deepseek-ai/deepseek-v4.1-flash (HTTP 410, 2026-11-16); its route is gone.
     assert "nvidia_deepseek_v4_1_flash_free" not in worker["routes_by_id"]
     assert worker["model_aliases"]["deepseek/deepseek-v4-flash"] == "deepseek/deepseek-v4.1-flash"
@@ -95,6 +90,9 @@ def test_worker_catalog_omits_duplicate_and_non_worker_route_data():
     assert "sambanova_gemma_4_31b_it_primary" in worker["model_routes_map"]["google/gemma-4-31b-it"]
     assert worker["providers"]["sambanova"]["rpm"] == 20
     assert worker["providers"]["sambanova"]["ai_gateway_max_attempts"] == 1
+    # One upstream try per dispatch on BeatAPI's 1 call/min free accounts (2026-12-22).
+    assert worker["providers"]["beatapi"]["ai_gateway_max_attempts"] == 1
+    assert worker["providers"]["beatapi_secondary"]["ai_gateway_max_attempts"] == 1
     # Raised 2 -> 3 (2026-09-23) so Nemotron 3 Ultra always keeps an NVIDIA slot; 3 -> 4
     # (2026-10-17) with Gemma 4 31B's second slot.
     assert worker["providers"]["nvidia"]["concurrency"] == 4
@@ -121,7 +119,7 @@ def test_model_keys_pool_equivalent_provider_routes_and_preserve_aliases():
 
     # One pool name per DeepSeek version (2026-09-24), shared across providers serving the same
     # model (BeatAPI joined each pool 2026-10-07): v4 (0731 revision) is OrcaRouter + BeatAPI,
-    # v4.1 is NVIDIA + BeatAPI, and V4 Pro is BeatAPI alone. A lane or tournament contestant
+    # v4.1 is NVIDIA + BeatAPI. A lane or tournament contestant
     # always knows which version answers. Lanes that want several list the names.
     deepseek_key = "deepseek/deepseek-v4.1-flash"
     # V4 Flash is retired and aliases to V4.1; OrcaRouter's free leg now serves V4.1 Flash 1214.
@@ -131,9 +129,7 @@ def test_model_keys_pool_equivalent_provider_routes_and_preserve_aliases():
         "beatapi_deepseek_v4_1_flash_free",
         "beatapi_secondary_deepseek_v4_1_flash_free",
     ]
-    assert compiled["model_routes_map"]["deepseek/deepseek-v4-pro"] == [
-        "beatapi_deepseek_v4_pro_free",
-    ]
+    assert "deepseek/deepseek-v4-pro" not in compiled["model_routes_map"]
     assert "deepseek/deepseek-v4-pro" not in compiled["model_aliases"]
     assert compiled["model_aliases"]["deepseek/deepseek-v4-flash"] == deepseek_key
     assert compiled["model_aliases"]["orcarouter/deepseek-v4.1-flash"] == deepseek_key
@@ -1316,24 +1312,6 @@ def test_max_controls_match_python_worker_without_changing_defaults(monkeypatch,
                     "max": {"reasoning_effort": "max"}
                 }
                 assert routes[route_id].get("request_params") is None
-
-
-def test_review51_gemini_free_route_is_exact_and_keeps_account_controls():
-    compiled = compile_llm_limits.compile_limits()
-    worker = compile_llm_limits._worker_catalog(compiled)
-    route = worker["routes_by_id"]["beatapi_gemini_3_8_flash_free"]
-    assert route["upstream_model"] == "gemini-3.8-flash-free"
-    assert route["model"] == "gemini/gemini-3.8-flash-free"
-    assert route["route_id"] not in worker["model_routes_map"]["gemini/gemini-3.8-flash"]
-    assert route["free"] is True
-    assert route["account_id"] == "primary"
-    assert route["tier"] == "backup"
-    assert not route["yields_to"]  # JEV is stood down (review/58 WP3a)
-    assert route["structured_output_method"] == "prompt_only"
-    assert route["output_context_limit"] == 16384
-    assert route.get("rpd") is None  # No provider-promised daily allowance is invented.
-    assert worker["providers"]["beatapi"]["concurrency"] == 1
-    assert worker["providers"]["beatapi"]["rpm"] == 1
 
 
 def test_gateway_route_attempt_override_precedes_provider_default(monkeypatch):

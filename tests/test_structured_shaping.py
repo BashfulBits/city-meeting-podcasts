@@ -74,7 +74,7 @@ def test_a_queued_job_carries_only_its_schema_never_a_pre_shaped_request():
                     "llm_policy": LLMRequestPolicy(
                         allowed_models=(
                             "gemini/gemini-3.1-flash-lite",
-                            "deepseek/deepseek-v4.1-flash",
+                            "zai/glm-5.3-flash",
                         ),
                         queue_only=True,
                     ),
@@ -96,10 +96,10 @@ def test_a_queued_job_carries_only_its_schema_never_a_pre_shaped_request():
 def test_a_direct_call_on_a_prompt_only_route_sends_no_response_format(monkeypatch):
     from citypods.compute import llm as llm_module
 
-    pool = llm_module.ROUTE_CANDIDATES["deepseek/deepseek-v4-pro"]
-    pinned = tuple(r for r in pool if r.route_id == "beatapi_deepseek_v4_pro_free")
+    pool = llm_module.ROUTE_CANDIDATES["zai/glm-5.3-flash"]
+    pinned = tuple(r for r in pool if r.route_id == "beatapi_secondary_glm_5_3_flash_free")
     assert pinned and pinned[0].structured_output_method == "prompt_only"
-    monkeypatch.setitem(llm_module.ROUTE_CANDIDATES, "deepseek/deepseek-v4-pro", pinned)
+    monkeypatch.setitem(llm_module.ROUTE_CANDIDATES, "zai/glm-5.3-flash", pinned)
     calls = []
 
     def completion(**kwargs):
@@ -112,9 +112,7 @@ def test_a_direct_call_on_a_prompt_only_route_sends_no_response_format(monkeypat
             },
         )
 
-    backend = LiteLLMBackend(
-        LLMBackendConfig(model="deepseek/deepseek-v4-pro"), completion=completion
-    )
+    backend = LiteLLMBackend(LLMBackendConfig(model="zai/glm-5.3-flash"), completion=completion)
     backend.run_inference(
         InferenceJob(
             task="tag",
