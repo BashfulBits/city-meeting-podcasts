@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Nemotron 3.5 Super routes get 720 s.** The NVIDIA, Kilo and OpenRouter legs were held to 420 s
+  (review/58 WP2) and were timing out calls, with successful ones close to the limit. A hung call
+  now holds its slot longer. Also records the design for streamed long replies (review/75).
+
 - **Fast routes take several jobs per dispatch tick.** A route may set `max_jobs_per_bundle`
   (1-6) in `config/provider_limits.yml`; its jobs run concurrently at the coordinator's planned
   spacing. Flash Lite routes use 3, OrcaRouter GLM 2. The six-call limit per tick is unchanged.
