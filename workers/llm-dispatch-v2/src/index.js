@@ -729,7 +729,10 @@ export async function handleRequest(request, env) {
     const counterOnly = url.searchParams.get("rate_failures") === "1";
     const availabilityOnly = url.searchParams.get("availability_failures") === "1";
     const routesOnly = url.searchParams.get("routes") === "1";
-    if (Number(counterOnly) + Number(availabilityOnly) + Number(detailed) + Number(routesOnly) > 1) {
+    // Reads every queued job: for the daily no-route report only.
+    const noRouteOnly = url.searchParams.get("no_route") === "1";
+    const modes = [counterOnly, availabilityOnly, detailed, routesOnly, noRouteOnly];
+    if (modes.filter(Boolean).length > 1) {
       return errorResponse(400, "invalid_request", "stats modes conflict");
     }
     // `failure_class=a,b` restricts route_failures to those classes (at most 10 names).
@@ -745,6 +748,8 @@ export async function handleRequest(request, env) {
         ? await coordinator.availabilityFailureStats(Date.now())
         : routesOnly
         ? await coordinator.routeInventoryStats(Date.now(), limit)
+        : noRouteOnly
+        ? await coordinator.noRouteReport(Date.now())
         : detailed
         ? await coordinator.detailedStatsGuarded(Date.now(), limit, { failureClasses })
         : await coordinator.stats(Date.now());

@@ -2189,6 +2189,91 @@ export class LLMSchedulerDO extends DurableObjectBase {
     };
   }
 
+  /** Whether the cron claim never dispatches this job: every route of every model it may use is a
+   * cloud batch route, which its own executor claims. */
+  _isCloudBatchOnly(job, catalog) {
+    const routeIds = modelsForJob(job, jobPolicy(job), catalog).flatMap(
+      (model) => catalog.model_routes_map?.[canonicalModelName(model, catalog)] || []
+    );
+    return routeIds.length > 0 && routeIds.every(
+      (routeId) => catalog.routes_by_id?.[routeId]?.dispatch_mode === "cloud_run_batch"
+    );
+  }
+
+  /** Why `route` cannot take `job` at all, ignoring capacity, health and pauses. */
+  _noRouteReason(route, job, sizing) {
+    const policy = jobPolicy(job);
+    if (sizeExcludedRoutes(job).has(route.route_id)) return "excluded_after_size_refusal";
+    if (quotaExcludedRoutes(job).has(route.route_id)) return "excluded_after_quota_refusal";
+    if (timeoutExcludedRoutes(job).has(route.route_id)) return "excluded_after_timeouts";
+    if (policy.allowed_route_ids && !policy.allowed_route_ids.includes(route.route_id)) {
+      return "not_in_allowed_route_ids";
+    }
+    if (route.rpd != null && Number(route.rpd) === 0) return "route_paused";
+    if (!policy.allow_paid && !route.free) return "paid_not_allowed";
+    const merged = sizing.route;
+    const counted = sizing.tokenCountAdmission ? sizing.countedTokens : null;
+    const refusal = inputSizeRefusal(merged, counted ?? job.input_token_estimate, {
+      inputRatio: counted != null ? 1 : sizing.inputRatio,
+      admitRatio: counted != null ? 1 : sizing.admitRatio,
+      now: sizing.now,
+      tolerant: true,
+      reasoningLevel: sizing.reasoningLevel,
+      counted: counted != null,
+      outputReserve: job.max_output_token_estimate || 0,
+    });
+    return refusal || "over_prompt_cap_context_or_output_limit";
+  }
+
+  /**
+   * Every queued job that no route would take, grouped by purpose and models, with each route's
+   * reason. The claim only sees the jobs it happens to read; this reads them all, so it is for
+   * the daily report, not for every tick. Read-only: it writes no row.
+   */
+  async noRouteReport(now) {
+    const catalog = this._dispatchLimits();
+    const calibrationCache = new Map();
+    const merged = (route) => ({
+      ...route, ...(this._routeRow(route.route_id) || {}), route_id: route.route_id,
+    });
+    const sizingFor = this._sizingResolver(now, merged, calibrationCache);
+    const groups = new Map();
+    let scanned = 0;
+    for (const job of this._getSql().exec("SELECT * FROM jobs WHERE state = 'queued'")) {
+      scanned += 1;
+      if (this._isCloudBatchOnly(job, catalog)) continue;
+      if (routesEligibleFor(job, catalog, catalog, sizingFor).length > 0) continue;
+      const models = modelsForJob(job, jobPolicy(job), catalog, sizingFor);
+      const purpose = this._purposeForJob(job) || "unspecified";
+      const reasons = {};
+      for (const model of models) {
+        const canonical = canonicalModelName(model, catalog);
+        for (const routeId of catalog.model_routes_map?.[canonical] || []) {
+          const route = { ...catalog.routes_by_id[routeId], route_id: routeId };
+          reasons[routeId] = this._noRouteReason(route, job, sizingFor(route, job));
+        }
+      }
+      // Jobs refused for different reasons stay in separate groups.
+      const key = JSON.stringify([purpose, models, reasons]);
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          purpose, models, jobs: 0, oldest_created_at: job.created_at,
+          sample_job_ids: [], reasons,
+        };
+        groups.set(key, group);
+      }
+      group.jobs += 1;
+      group.oldest_created_at = Math.min(group.oldest_created_at, job.created_at);
+      if (group.sample_job_ids.length < 3) group.sample_job_ids.push(job.id);
+    }
+    return {
+      now,
+      queued_scanned: scanned,
+      groups: [...groups.values()].sort((left, right) => right.jobs - left.jobs),
+    };
+  }
+
   /** The class of input size a route takes, as a log-scale band of its largest raw (chars/4)
    * input: routes within about 1.5x of each other share a band and are ranked by capacity. A route
    * stating no limit ranks as the largest. */
@@ -7981,7 +8066,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
                 (leftPlan?.routeScores.get(left.route_id) || 0)
             );
           });
-          if (eligibleRoutes.length === 0) noRouteJobs.set(job.id, modelPlan.model);
+          if (eligibleRoutes.length === 0 && !this._isCloudBatchOnly(job, structuralCatalog)) {
+            noRouteJobs.set(job.id, modelPlan.model);
+          }
           // Spread over lanes only within one cost, tier and size class: an unused larger route
           // must not jump ahead of a smaller one that still has capacity.
           const routeOrder = [...eligibleRoutes].sort((left, right) =>
