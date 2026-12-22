@@ -110,6 +110,7 @@ def plan_removals(
     *,
     include_mismatched: bool = True,
     include_orphaned_dups: bool = True,
+    protected: frozenset[str] = frozenset(),
 ) -> list[PlannedRemoval]:
     """Identify stale mismatched records and orphaned duplicate-GUID UIDs (pure, no I/O)."""
     removals: dict[str, PlannedRemoval] = {}
@@ -159,7 +160,10 @@ def plan_removals(
                 live_guid = live_guids_by_uid.get(uid)
                 if live_guid is None:
                     continue
-                if _record_recording_identity(rec) == _recording_identity(live_guid):
+                # An exact GUID match covers providers whose GUID is opaque (Swagit's "701").
+                if rec.get("provider_guid") == live_guid or (
+                    _record_recording_identity(rec) == _recording_identity(live_guid)
+                ):
                     live_hits.append(uid)
             if len(live_hits) != 1:
                 continue
@@ -180,15 +184,17 @@ def plan_removals(
                     body=str(rec.get("body") or ""),
                 )
 
-    return [removals[uid] for uid in sorted(removals)]
+    # A UID that feeds disagree about may still be in use, so it is never removed.
+    return [removals[uid] for uid in sorted(removals) if uid not in protected]
 
 
-def _live_uids_for_cities(cities: list, persisted: dict) -> dict[str, str]:
+def _live_uids_for_cities(cities: list, persisted: dict) -> tuple[dict[str, str], frozenset[str]]:
     """Map live UIDs to provider GUIDs for every feed that shares a source key.
 
     Feeds can share one source key while assigning different UIDs (author, ``uid_overrides``),
     so one feed cannot speak for the whole store. Fetch each distinct provider source once,
-    then map it per feed; omit any UID the feeds map to different GUIDs instead of guessing.
+    then map it per feed. Returns ``(live, ambiguous)``: a UID the feeds map to different GUIDs
+    is left out of ``live`` and named in ``ambiguous``.
     """
     fetched: dict[tuple[str, str], list] = {}
     live: dict[str, str] = {}
@@ -217,7 +223,7 @@ def _live_uids_for_cities(cities: list, persisted: dict) -> dict[str, str]:
                 live[ep.uid] = ep.guid
     for uid in ambiguous:
         live.pop(uid, None)
-    return live
+    return live, frozenset(ambiguous)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -262,12 +268,17 @@ def main(argv: list[str] | None = None) -> int:
             if not persisted or not has_duplicate_candidates(persisted):
                 continue
 
-            live_uids = _live_uids_for_cities(sk_cities, persisted) if include_orphaned else None
+            live_uids, ambiguous = (
+                _live_uids_for_cities(sk_cities, persisted)
+                if include_orphaned
+                else (None, frozenset())
+            )
             planned = plan_removals(
                 persisted,
                 live_uids,
                 include_mismatched=include_mismatched,
                 include_orphaned_dups=include_orphaned,
+                protected=ambiguous,
             )
             if not planned:
                 continue
@@ -289,12 +300,17 @@ def main(argv: list[str] | None = None) -> int:
                 if remote is None:
                     print(f"WARNING: remote record unreadable for {sk}; skipping", file=sys.stderr)
                     continue
-                fresh_live = _live_uids_for_cities(sk_cities, remote) if include_orphaned else None
+                fresh_live, fresh_ambiguous = (
+                    _live_uids_for_cities(sk_cities, remote)
+                    if include_orphaned
+                    else (None, frozenset())
+                )
                 fresh_plan = plan_removals(
                     remote,
                     fresh_live,
                     include_mismatched=include_mismatched,
                     include_orphaned_dups=include_orphaned,
+                    protected=fresh_ambiguous,
                 )
                 if not fresh_plan:
                     print(f"source {sk}: nothing left to remove under lock")

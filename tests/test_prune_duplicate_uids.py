@@ -161,7 +161,7 @@ def test_live_uids_cover_every_feed_sharing_one_source_key(monkeypatch) -> None:
         )
 
     monkeypatch.setattr(prune, "get_provider", lambda name: FakeProvider())
-    live = prune._live_uids_for_cities(
+    live, ambiguous = prune._live_uids_for_cities(
         [
             city("fort-worth-tx-bid-opening", "City of Fort Worth, TX"),
             city("fort-worth-tx-city-council", "Fort Worth Council"),
@@ -171,6 +171,7 @@ def test_live_uids_cover_every_feed_sharing_one_source_key(monkeypatch) -> None:
 
     assert FakeProvider.calls == 1
     assert len(live) == 2
+    assert not ambiguous
     assert set(live.values()) == {guid}
 
 
@@ -220,3 +221,19 @@ def test_publish_manifest_entries_updates_cas(tmp_path) -> None:
     assert updated["objects"][rel]["size"] == target.stat().st_size
     assert updated["objects"][rel]["digest"] != "stale"
     assert rel not in updated["tombstones"]
+
+
+def test_plan_removals_never_removes_a_uid_the_feeds_disagree_about() -> None:
+    view = "https://x.granicus.com/MediaPlayer.php?view_id={}&clip_id=701"
+    records = {
+        "a": {"provider_guid": view.format(5)},
+        "b": {"provider_guid": view.format(9)},
+    }
+    planned = plan_removals(records, {"b": view.format(9)}, protected=frozenset({"a"}))
+    assert planned == []
+
+
+def test_plan_removals_matches_an_opaque_guid_exactly() -> None:
+    record = {"provider_guid": "701", "video_url": "https://x.swagit.com/videos/701/download"}
+    planned = plan_removals({"live": record, "old": dict(record)}, {"live": "701"})
+    assert [item.uid for item in planned] == ["old"]
