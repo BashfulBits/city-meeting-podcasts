@@ -15,6 +15,34 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A provider outage no longer resolves open feed-health issues.** When a feed's fetch fails,
+  every other per-feed check is skipped, and the reconciler now treats those feeds as not
+  evaluated: their rows, `first_seen` dates and confirm-before-open timers are carried forward
+  instead of being closed as "Resolved" and re-filed on the next healthy run.
+- **Feed-health repairs can be scoped to one issue.** `audit.yml` takes an `issue` input, the
+  issue guidance points at it (an unscoped repair probes the whole catalog and does not finish),
+  and a queued audit no longer cancels a running one. An `--issue` run now only updates or closes
+  rows for the feeds it audited.
+
+- **Catalog and moments review follow-ups.** Preserve explicit lane run caps that do not track the
+  reservation, and reject chapterless moments split parts that omit `episode_summary` while
+  discarding the cached result so retries can run.
+
+- Karpo canaries can run again after an image rebuild: `karpo-canary` takes an optional
+  `--variant` label (workflow input `karpo_variant`) that gives the same pinned fixtures fresh job
+  ids. Without it the ids are unchanged, so a finished canary still replays as a no-op. Needs the
+  `llm-dispatch-v2` Worker deployed before use; no backfill or pipeline-version change.
+
+- **Fix judge:sibling Qwen packing and use counted sizing for every producer (#3296).** The
+  Worker packing preflight now accepts an `output_budget` and subtracts it from the route's
+  context and burst/tpm limits, and returns a per-model `pack_ceiling_token_limit`. Judge sibling
+  packets count the resolved structured-output contract and pack in the model's own tokens with
+  that output reserve, so a packet near the Qwen ceiling still fits Worker admission. Tagger,
+  moments, locator split, judge anchor and sibling producers now pack against counted token limits
+  whenever the Worker reports counted admission and a tokenizer is available; the raw chars/4
+  estimate stays as the uncounted fallback. `COUNTED_ADMISSION` is enabled by default in the
+  Worker tuning.
+
 - **Provider catalog `/apply` and retirement repairs.** Recompute ratio-derived lane run caps when
   a lane repair changes write units, and compare reviewed route caps and bursts against
   `config/provider_limits.yml` in the compiler tests so approved raises and retirements pass.

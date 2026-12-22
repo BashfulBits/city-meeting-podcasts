@@ -1799,14 +1799,15 @@ class MomentsStage(LLMProducerStage):
             preflight = MomentPackingPreflight()
         tiers = preflight.tiers
         tier_models = tuple(dict.fromkeys(tier.model for tier in tiers))
+        counted_tiers = any(tier.counted for tier in tiers)
         counted_sizes = (
             counted_moment_inputs(
                 messages, tier_models, structured_output=moment_contract_payload()
             )
-            if tiers and preflight.counted_admission
+            if counted_tiers
             else {}
         )
-        live_tiers = bool(tiers) and (not preflight.counted_admission or bool(counted_sizes))
+        live_tiers = bool(tiers) and (not counted_tiers or bool(counted_sizes))
         if not live_tiers:
             tiers = ()
         budget = part_budget_tokens(mains, tiers=tiers)
@@ -1820,10 +1821,10 @@ class MomentsStage(LLMProducerStage):
                 messages,
                 input_tokens,
                 tiers,
-                counted_admission=preflight.counted_admission,
+                counted_admission=counted_tiers,
             ):
                 return False
-            counted_unit = preflight.counted_admission
+            counted_unit = counted_tiers
             oversize_limit = max(tier.limit for tier in tiers)
         else:
             # Fallback when the Worker preflight is unreadable or uncountable.
@@ -1977,6 +1978,7 @@ class MomentsStage(LLMProducerStage):
         counted: bool = False,
     ) -> bool:
         from citypods.compute.base import InferenceJob, JobHandle, JobResult
+        from citypods.compute.llm_deferred import discard_completed_result
         from citypods.compute.llm_policy import LLMRequestPolicy, estimate_tokens
         from citypods.moments import (
             MOMENTS_CONTRACT,
@@ -2106,6 +2108,28 @@ class MomentsStage(LLMProducerStage):
                 stats.errors.append(f"{uid}: moment extraction deferred ({exc})")
                 stats.defer("llm-error", sample=uid)
                 return True
+            if not chapters and not str(payload.get("episode_summary") or "").strip():
+                error = ValueError("chapterless split part has no episode_summary")
+                try:
+                    discard_completed_result(ctx.storage, part_recipe, outcome, error=error)
+                except Exception as cleanup_exc:  # noqa: BLE001 - cleanup must not abort the feed.
+                    stats.errors.append(
+                        f"{uid}: moment extraction deferred (discard failed: {cleanup_exc})"
+                    )
+                ep.moments_llm_call_attempts.append(
+                    {
+                        "purpose": "r6-moments",
+                        "status": "rejected",
+                        "reason": "episode-summary-missing",
+                        "provider_model": model,
+                        "returned": _moments_returned_counts(payload, set()),
+                        "recipe_hash": part_recipe,
+                        "split": MOMENTS_SPLIT_VERSION,
+                    }
+                )
+                work.defer("errored")
+                stats.quality("episode-summary-missing")
+                return True
             required = {str(row.get("chapter_id")) for row in chapters[window.first : window.last]}
             summary_by_chapter = {
                 str(row.get("chapter_id")): row
@@ -2212,7 +2236,6 @@ class MomentsStage(LLMProducerStage):
                     "confidence": 0.0,
                 }
                 for answer in answers
-                if str(answer.payload.get("episode_summary") or "").strip()
             ]
         # Merge call 1: final episode summary over the per-part summaries.
         summary_model, summary_text = self._moments_merge_call(
@@ -2634,14 +2657,32 @@ class JudgeStage(LLMProducerStage):
         from citypods.compute.llm import (
             dispatch_v2_learned_input_ratio,
             dispatch_v2_model_headroom,
-            dispatch_v2_pack_ceilings,
+            dispatch_v2_pack_limits,
         )
-        from citypods.judging.backends import ANCHOR_BACKENDS, anchor_backend_class
+        from citypods.judging.backends import (
+            ANCHOR_BACKENDS,
+            CHAT_JUDGE_OUTPUT_RESERVATION,
+            anchor_backend_class,
+        )
 
         anchor_backend = anchor_backend_class(anchor.primary_model)
         anchor_ratio = dispatch_v2_learned_input_ratio(
             anchor_backend.route_id, "judge", backend=getattr(backend, "_backend", backend)
         )
+        anchor_pack_details = dispatch_v2_pack_limits(
+            [anchor.primary_model],
+            "judge",
+            backend=getattr(backend, "_backend", backend),
+            output_budget=anchor_backend.output_reservation,
+        )
+        anchor_details = anchor_pack_details.get(anchor.primary_model, {})
+        anchor_pack_token_limit = (
+            anchor_details.get("pack_ceiling_token_limit")
+            if anchor_details.get("counted_admission") is True
+            else None
+        )
+        if not isinstance(anchor_pack_token_limit, int):
+            anchor_pack_token_limit = None
         print(
             f"[judge] anchor {anchor.primary_model} input ratio="
             f"{anchor_ratio if anchor_ratio else 'unread'} "
@@ -2662,10 +2703,28 @@ class JudgeStage(LLMProducerStage):
         )
         print(f"[judge] sibling route headroom={sibling_headroom or 'unread'}", flush=True)
         # Packet sizes follow what the Worker will admit on each model's smallest route.
-        sibling_pack_ceilings = dispatch_v2_pack_ceilings(
-            sibling.models, "judge", backend=getattr(backend, "_backend", backend)
+        sibling_pack_details = dispatch_v2_pack_limits(
+            sibling.models,
+            "judge",
+            backend=getattr(backend, "_backend", backend),
+            output_budget=CHAT_JUDGE_OUTPUT_RESERVATION,
         )
+        sibling_pack_ceilings = {
+            model: info["pack_ceiling_input_estimate"]
+            for model, info in sibling_pack_details.items()
+            if isinstance(info.get("pack_ceiling_input_estimate"), int)
+        }
+        sibling_pack_token_limits = {
+            model: info["pack_ceiling_token_limit"]
+            for model, info in sibling_pack_details.items()
+            if info.get("counted_admission") is True
+            and isinstance(info.get("pack_ceiling_token_limit"), int)
+        }
         print(f"[judge] sibling packing ceilings={sibling_pack_ceilings or 'unread'}", flush=True)
+        print(
+            f"[judge] sibling packing token limits={sibling_pack_token_limits or 'unread'}",
+            flush=True,
+        )
         with ctx.judge_run_caps_lock:
             ctx.judge_run_caps.setdefault("judge:anchor", anchor.max_dispatches_per_run)
             ctx.judge_run_caps.setdefault("judge:sibling", sibling.max_dispatches_per_run)
@@ -2694,6 +2753,8 @@ class JudgeStage(LLMProducerStage):
             anchor_input_ratio=anchor_ratio,
             sibling_headroom=sibling_headroom,
             sibling_pack_ceilings=sibling_pack_ceilings,
+            sibling_pack_token_limits=sibling_pack_token_limits,
+            anchor_pack_token_limit=anchor_pack_token_limit,
             max_outstanding={
                 f"judge:{role}": int(limit)
                 for role, limit in (config.get("max_outstanding_packets") or {}).items()

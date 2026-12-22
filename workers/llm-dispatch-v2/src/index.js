@@ -474,7 +474,11 @@ export async function handleRequest(request, env) {
         return errorResponse(503, "canary_disabled", "Decision batch canary is disabled");
       }
       if (!body || typeof body !== "object" || Array.isArray(body) ||
-          Object.keys(body).sort().join(",") !== "digests,model,offset,packets,schema_version,stage" ||
+          !["digests,model,offset,packets,schema_version,stage",
+            "digests,model,offset,packets,schema_version,stage,variant"]
+            .includes(Object.keys(body).sort().join(",")) ||
+          (Object.hasOwn(body, "variant") &&
+            (typeof body.variant !== "string" || !/^[a-z0-9]{1,16}$/.test(body.variant))) ||
           body.schema_version !== 1 || !Object.hasOwn(KARPO_CANARY_DIGESTS, body.model) ||
           !["smoke", "envelope"].includes(body.stage) || !Array.isArray(body.packets) ||
           !Array.isArray(body.digests) || !Number.isInteger(body.offset) || body.offset < 0 || body.offset % 16) {
@@ -498,7 +502,11 @@ export async function handleRequest(request, env) {
         const jobs = [];
         for (let index = 0; index < body.packets.length; index++) {
           const payload = body.packets[index];
-          const id = `karpo-canary-${(await sha256Hex(`${body.model}:${body.stage}:${body.offset + index}`)).slice(0, 32)}`;
+          // A variant gives a repeat run of the same fixtures its own job ids; without one the ids
+          // are unchanged, so earlier canary rows keep replaying as no-ops.
+          const seedName = `${body.model}:${body.stage}:${body.offset + index}` +
+            (body.variant ? `:${body.variant}` : "");
+          const id = `karpo-canary-${(await sha256Hex(seedName)).slice(0, 32)}`;
           const key = `payloads/${id}/request.json`;
           await b2.putJson(key, canonicalJson(payload));
           jobs.push({ id, idempotency_key: id, request_digest: await decisionBatchRequestDigest(payload, route),
@@ -809,14 +817,23 @@ export async function handleRequest(request, env) {
 
   // Producer preflight: the input ratio the claim applies to a route and prompt family.
   if (request.method === "GET" && path === "/v2/calibration" && url.searchParams.has("model")) {
-    // Packing preflight: the largest input a packet may carry for the smallest route of a model.
+    // Packing preflight: the largest input a packet may carry for the smallest route of a model,
+    // with an optional output budget reserved inside its context and burst limits.
     const model = url.searchParams.get("model") || "";
     const promptFamily = url.searchParams.get("prompt_family") || "";
     if (!/^[A-Za-z0-9_.:\/-]{1,128}$/.test(model) || promptFamily.length > 128) {
       return errorResponse(400, "bad_request", "model and prompt_family are required");
     }
+    const outputRaw = url.searchParams.get("output_budget");
+    let outputBudget = 0;
+    if (outputRaw !== null && outputRaw !== "") {
+      if (!/^\d{1,7}$/.test(outputRaw)) {
+        return errorResponse(400, "bad_request", "output_budget must be a non-negative integer");
+      }
+      outputBudget = Number(outputRaw);
+    }
     try {
-      const status = await coordinator.packingCeiling(model, promptFamily);
+      const status = await coordinator.packingCeiling(model, promptFamily, outputBudget);
       if (!status) return errorResponse(404, "unknown_model", `Unknown model ${model}`);
       return jsonResponse(status, 200);
     } catch (err) {

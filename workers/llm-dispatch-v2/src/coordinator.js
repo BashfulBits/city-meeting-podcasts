@@ -7136,7 +7136,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
    * window) over its p95 packing ratio. Null `pack_ceiling_input_estimate` when no route states a
    * limit. Selects only (no ledger row is created for a route that has none).
    */
-  async packingCeiling(model, promptFamily) {
+  async packingCeiling(model, promptFamily, outputBudget = 0) {
     const limits = this._dispatchLimits();
     const canonical = canonicalModelName(String(model || ""), limits);
     const routeIds = limits?.model_routes_map?.[canonical];
@@ -7144,18 +7144,21 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const sql = this._getSql();
     const now = Date.now();
     const family = String(promptFamily || "");
+    const output = Number.isFinite(Number(outputBudget)) && Number(outputBudget) > 0
+      ? Math.round(Number(outputBudget)) : 0;
     const routes = [];
     const countedAdmission = this._tokenCountAdmissionEnabled();
     const feedback = String(canonical).startsWith("google/gemma-4-")
       ? gemmaPackingStatus(this._estimateRow(`gemma-size:${canonical}:${family}`)?.recent_observed_summary)
       : null;
     let ceiling = null;
+    let tokenCeiling = null;
     for (const routeId of routeIds) {
       const stored = limits.routes_by_id?.[routeId];
       // Only an explicit zero daily quota pauses a route; null means unspecified (unlimited).
       if (!stored || !stored.free || (stored.rpd != null && Number(stored.rpd) === 0)) continue;
       const { route, calibration, limit: normalLimit } = this._packingRouteLimit(
-        routeId, canonical, family, now
+        routeId, canonical, family, now, output
       );
       let limit = normalLimit;
       if (stored.provider === "gemini" && feedback?.input_estimate_target != null) {
@@ -7163,6 +7166,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
           : Math.min(limit, feedback.input_estimate_target);
       }
       const rawCap = effectivePromptCap(route, now);
+      const tokenLimit = packingInputLimit(route, 1, now,
+        countedAdmission ? effectiveTokenPromptCap(route, now) || null : null,
+        output);
       routes.push({
         route_id: routeId,
         model: canonical,
@@ -7170,11 +7176,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
         input_estimate_limit: limit,
         // The same limit in the provider's tokens, for a producer that counts with the model's
         // tokenizer. `raw_estimate_cap` is a learned cap on the chars/4 estimate, if any.
-        token_limit: packingInputLimit(route, 1, now,
-          this._tokenCountAdmissionEnabled()
-            ? effectiveTokenPromptCap(route, now) || null : null),
-        token_cap: this._tokenCountAdmissionEnabled()
-          ? (effectiveTokenPromptCap(route, now) || null) : null,
+        token_limit: tokenLimit,
+        token_cap: countedAdmission ? (effectiveTokenPromptCap(route, now) || null) : null,
         raw_estimate_cap: rawCap > 0 ? rawCap : null,
         input_context_limit: Number(route.input_context_limit) || null,
         output_context_limit: Number(route.output_context_limit) || null,
@@ -7184,19 +7187,24 @@ export class LLMSchedulerDO extends DurableObjectBase {
           (configuredLimit(stored.rpm) !== null ? configuredLimit(stored.rpm) * 1440 : null),
       });
       if (limit != null) ceiling = ceiling == null ? limit : Math.min(ceiling, limit);
+      if (tokenLimit != null) {
+        tokenCeiling = tokenCeiling == null ? tokenLimit : Math.min(tokenCeiling, tokenLimit);
+      }
     }
     return {
       model: canonical,
       prompt_family: family,
+      output_budget: output,
       counted_admission: countedAdmission,
       pack_ceiling_input_estimate: ceiling,
+      pack_ceiling_token_limit: tokenCeiling,
       tokenizer_offset: this._tokenizerOffsetForModel(canonical, now),
       ...(feedback ? { size_feedback: feedback } : {}),
       routes,
     };
   }
 
-  _packingRouteLimit(routeId, model, family, now) {
+  _packingRouteLimit(routeId, model, family, now, outputBudget = 0) {
     const stored = this._dispatchLimits().routes_by_id[routeId];
     const full = this._routeRow(routeId) || {};
     const row = {
@@ -7207,7 +7215,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     };
     const route = { ...stored, ...row, route_id: routeId, model };
     const calibration = this._calibration(route, family);
-    let limit = packingInputLimit(route, calibration.packRatio, now);
+    let limit = packingInputLimit(route, calibration.packRatio, now, null, outputBudget);
     const promptCap = effectivePromptCap(route, now);
     if (promptCap > 0) limit = limit == null ? promptCap : Math.min(limit, promptCap);
     return { route, calibration, limit };

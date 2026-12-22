@@ -245,6 +245,25 @@ test("packingInputLimit is the tightest known size limit over the packing ratio"
   assert.equal(packingInputLimit({}, 1.2, now), null);
 });
 
+test("packingInputLimit reserves the output budget inside context and burst limits", () => {
+  const now = 1_000_000;
+  const qwen = {
+    hard_input_ceiling: 7000,
+    burst_tokens: 7000,
+    tpm: 6300,
+    input_context_limit: 131072,
+  };
+  // 7,000 burst - 2,048 output = 4,952 provider tokens, over the packing ratio.
+  assert.equal(packingInputLimit(qwen, 1.25, now, null, 2048), Math.floor(4952 / 1.25));
+  // Without an output budget the limit stays the input-only ceiling.
+  assert.equal(packingInputLimit(qwen, 1.25, now), Math.floor(7000 / 1.25));
+  // The output budget also reduces the context room; tpm is the burst fallback.
+  assert.equal(
+    packingInputLimit({ input_context_limit: 10000, tpm: 9000 }, 1.0, now, null, 2000),
+    7000
+  );
+});
+
 test("hardInputCeilingLimit and inputSizeRefusal honor per-reasoning input ceilings", () => {
   const route = {
     hard_input_ceiling: 934464,

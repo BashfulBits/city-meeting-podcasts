@@ -72,6 +72,7 @@ def apply_confirmation(
     checks_with_open_issue: Collection[str] = (),
     audited_slugs: Collection[str] | None = None,
     skipped_checks: Collection[str] = (),
+    unevaluated_slugs: Collection[str] = (),
 ) -> tuple[list[Finding], dict[str, str], list[Finding]]:
     """Return ``(findings_to_file, new_pending, held)``.
 
@@ -79,8 +80,10 @@ def apply_confirmation(
     first-seen time) and forgets the ones that cleared, so a recurring blip restarts its clock.
 
     Entries this run could not have observed are carried over untouched: checks in
-    ``skipped_checks`` (e.g. ``dead-enclosure`` on a run without ``--enclosures``) and feeds
-    outside ``audited_slugs`` (a ``--city`` scoped run). An unparseable stored timestamp is
+    ``skipped_checks`` (e.g. ``dead-enclosure`` on a run without ``--enclosures``), feeds
+    outside ``audited_slugs`` (a ``--city`` scoped run) and ``unevaluated_slugs`` (the provider
+    fetch failed, so no other check ran; ``view-cap`` rows are keyed by provider and are carried
+    whenever any fetch failed). An unparseable stored timestamp is
     replaced with ``now`` rather than kept forever."""
     passed: list[Finding] = []
     held: list[Finding] = []
@@ -88,7 +91,12 @@ def apply_confirmation(
     new_pending: dict[str, str] = {}
     for key, value in pending.items():
         check, _, slug = key.partition("|")
-        if check in skipped or (audited_slugs is not None and slug not in audited_slugs):
+        unevaluated = slug in unevaluated_slugs or (check == "view-cap" and unevaluated_slugs)
+        if (
+            check in skipped
+            or unevaluated
+            or (audited_slugs is not None and slug not in audited_slugs)
+        ):
             new_pending[key] = value
     for f in findings:
         if f.check not in CONFIRM_CHECKS:
