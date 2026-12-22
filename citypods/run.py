@@ -664,11 +664,9 @@ class SourcePipeline:
             # The aggregate may carry links absent from a dedicated view. Persist those link-only
             # enrichments back to the canonical source store without changing its UID or audio key.
             for key, archive in canonical_by_key.items():
-                save_records(
-                    self.state_dir,
-                    key,
-                    {episode.uid: episode_to_record(episode) for episode in archive if episode.uid},
-                )
+                # The cached archive omits cross-view duplicates, so merge over the store.
+                fresh = {ep.uid: episode_to_record(ep) for ep in archive if ep.uid}
+                save_records(self.state_dir, key, {**load_records(self.state_dir, key), **fresh})
         return unique, complete, reconciled
 
     def fetch_merge_from_records(

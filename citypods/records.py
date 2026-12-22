@@ -387,15 +387,20 @@ def assign_uids(city: City, episodes: list[AgendaSource]) -> None:
         by_uid[ep.uid] = provider_guid
 
 
+# Derived work that is expensive to redo; the copy holding more of it represents the meeting.
+_DUPLICATE_RANK_ARTIFACTS = ("transcript", "generated_chapters", "moments", "tags")
+
+
 def cross_view_duplicate_uids(records: Mapping[str, dict]) -> frozenset[str]:
     """UIDs of records that repeat a meeting another record already holds.
 
     Granicus lists one clip under several ``view_id`` URLs, and each listing row once got its own
     record. Records sharing a video id, body and date are one meeting: the copy with hosted audio,
-    then the lowest ``view_id``, then the lowest UID stands for it. The others stay in the store
+    then the most derived work, then the lowest ``view_id``, then the lowest UID stands for it.
+    Hidden copies get no further work, so the choice does not flip. The others stay in the store
     (append-only, audio still referenced) and are only left out when records are read.
     """
-    groups: dict[tuple[object, str, str], list[tuple[bool, int, str]]] = {}
+    groups: dict[tuple[object, str, str], list[tuple[bool, int, int, str]]] = {}
     for uid, rec in records.items():
         guid = rec.get("provider_guid")
         video = _video_identity(guid)
@@ -412,7 +417,12 @@ def cross_view_duplicate_uids(records: Mapping[str, dict]) -> frozenset[str]:
         )
         view = re.search(r"(?:^|&)view_id=(\d+)", urlsplit(str(guid)).query)
         groups.setdefault(key, []).append(
-            (not (rec.get("audio") or {}).get("url"), int(view[1]) if view else 0, uid)
+            (
+                not (rec.get("audio") or {}).get("url"),
+                -sum(bool(rec.get(name)) for name in _DUPLICATE_RANK_ARTIFACTS),
+                int(view[1]) if view else 0,
+                uid,
+            )
         )
     return frozenset(uid for group in groups.values() for *_, uid in sorted(group)[1:])
 

@@ -68,3 +68,8 @@ def test_fetch_lists_a_clip_once_and_keeps_every_views_links(monkeypatch):
 
     assert episode.guid.endswith("view_id=5&clip_id=7")
     assert episode.links["minutes"].endswith("view_id=9&clip_id=7")
+
+
+def test_copy_with_the_transcript_stands_for_the_meeting():
+    richer = {**_rec(12), "transcript": {"key": "t"}}
+    assert cross_view_duplicate_uids({"a": _rec(9), "b": richer}) == {"a"}

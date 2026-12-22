@@ -687,9 +687,8 @@ def build_search_index(
     candidates_by_source = _shard_cities(all_cities)
     selection_index = load_selection_index(all_cities)
     archive_index = load_archive_index(all_cities)
-    records_by_source = {
-        src_key: visible_records(load_records(state_dir, src_key)) for src_key in representatives
-    }
+    stored_by_source = {src_key: load_records(state_dir, src_key) for src_key in representatives}
+    records_by_source = {k: visible_records(v) for k, v in stored_by_source.items()}
     plans = {
         src_key: select_search_publication(selection_index, src_key, records)
         for src_key, records in records_by_source.items()
@@ -712,12 +711,13 @@ def build_search_index(
     ledger_dir = Path(participants_dir) if participants_dir is not None else None
     participants_by_source: dict[str, dict[str, tuple[joint_participants.Participant, ...]]] = {}
     try:
-        for src_key, records in records_by_source.items():
+        for src_key in records_by_source:
             rows = joint_participants.load_source_ledger(
                 src_key,
                 ledger_dir or joint_participants.LEDGER_DIR,
                 body_ids={city.slug for city in candidates_by_source[src_key]},
-                known_uids={str(uid) for uid in records},
+                # A ledger row may name a hidden duplicate; that is not an unknown UID.
+                known_uids={str(uid) for uid in stored_by_source[src_key]},
             )
             participants_by_source[src_key] = joint_participants.proven_participants(rows)
     except joint_participants.LedgerError as exc:
