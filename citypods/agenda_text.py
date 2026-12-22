@@ -1418,9 +1418,15 @@ def _pptx_slide_order(
     for node in presentation.iter():
         if _xml_local_name(node.tag) != "sldId":
             continue
-        for key, relation_id in node.attrib.items():
-            if key.endswith("}id") or key == "r:id":
-                slide_ids.append(relation_id)
+        relation_id = next(
+            (value for key, value in node.attrib.items() if key.endswith("}id") or key == "r:id"),
+            None,
+        )
+        if not relation_id:
+            # A declared slide without a relationship ID makes the order incomplete or
+            # ambiguous; reject it instead of omitting it or falling back to filenames.
+            return None
+        slide_ids.append(relation_id)
     if not slide_ids:
         # No presentation ordering is declared: fall back to numeric slide filenames.
         return sorted(
@@ -1465,6 +1471,9 @@ def _extract_pptx_text(archive: zipfile.ZipFile, names: set[str], budget: list[i
         root = _parse_ooxml_part(archive, slide_name, budget)
         if root is None:
             return None
+        if total >= MAX_TEXT_CHARS:
+            # Keep validating later referenced slides, but stop retaining their text.
+            continue
         lines: list[str] = []
         for node in root.iter():
             if _xml_local_name(node.tag) != "p":
@@ -1476,8 +1485,6 @@ def _extract_pptx_text(archive: zipfile.ZipFile, names: set[str], budget: list[i
             slide_text = "\n".join(lines)
             slides.append(slide_text)
             total += len(slide_text) + 1
-            if total >= MAX_TEXT_CHARS:
-                break
     return "\n".join(slides)
 
 
