@@ -1279,11 +1279,22 @@ def test_reconcile_grouped_unreachable_feed_is_not_cleared_or_closed():
     """A failed fetch skips every other check, so it cannot resolve them (#3302-#3304)."""
     rows = {"cityA": _FeedRow(slug="cityA", count=1, severity=ERROR, example="x")}
     first_seen = {"cityA": _NOW.isoformat()}
-    existing = _grouped_issue("timeline-gap", number=40, first_seen=first_seen, rows=rows, now=_NOW)
+    existing = _grouped_issue("drift", number=40, first_seen=first_seen, rows=rows, now=_NOW)
     outage = _finding(slug="cityA", check="unreachable", sev=ERROR, msg="connect failed")
     calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
     assert not [a for a in calls if a[1] == "close"]
     assert not [a for a in calls if a[1] == "comment" and a[2] == "40"]  # no "cleared"
+
+
+def test_reconcile_grouped_stored_data_check_clears_during_an_outage():
+    """Stored-data checks still run when a fetch fails, so their rows can resolve."""
+    rows = {"cityA": _FeedRow(slug="cityA", count=1, severity=ERROR, example="x")}
+    existing = _grouped_issue(
+        "timeline-gap", number=43, first_seen={"cityA": _NOW.isoformat()}, rows=rows, now=_NOW
+    )
+    outage = _finding(slug="cityA", check="unreachable", sev=ERROR, msg="connect failed")
+    calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
+    assert [a for a in calls if a[1] == "close" and a[2] == "43"]
 
 
 def test_reconcile_grouped_unreachable_does_not_hold_other_feeds_open():

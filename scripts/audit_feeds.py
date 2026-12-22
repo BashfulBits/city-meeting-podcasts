@@ -44,7 +44,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from citypods.audit import AGENDA_SETTLED_CHECK, ERROR, WARN, Finding, audit_all
+from citypods.audit import (
+    AGENDA_SETTLED_CHECK,
+    ERROR,
+    WARN,
+    Finding,
+    audit_all,
+    is_stored_data_check,
+)
 from citypods.audit_confirm import apply_confirmation, load_pending, save_pending
 from citypods.bodies import source_body_filter, source_body_inclusions
 from citypods.config import load_city_configs, load_site_config
@@ -1292,7 +1299,7 @@ _PROVIDER_KEYED_CHECKS = frozenset({"view-cap"})
 
 
 def _unevaluated_slugs(findings: list[Finding]) -> set[str]:
-    """Feeds whose provider fetch failed: ``audit_city`` returned before running any other check."""
+    """Feeds whose provider fetch failed: only the stored-data checks ran for them."""
     return {finding.slug for finding in findings if finding.check == "unreachable"}
 
 
@@ -1361,7 +1368,7 @@ def _reconcile_grouped(
         # A feed that could not be fetched was not re-checked, so its prior row is neither
         # cleared nor closed: otherwise one provider outage resolves every open issue and the
         # next healthy run files them all again (#3302-#3304 -> #3322-#3324).
-        if unevaluated and check != "unreachable":
+        if unevaluated and check != "unreachable" and not is_stored_data_check(check):
             not_checked = (
                 prior_slugs if check in _PROVIDER_KEYED_CHECKS else prior_slugs & unevaluated
             ) - set(rows)

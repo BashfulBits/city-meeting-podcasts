@@ -1640,3 +1640,23 @@ def test_check_agenda_quality_skips_archival_meetings_but_keeps_recent_ones():
     finding = check_agenda_quality("c", mixed, body="City Council", now=now)
     assert finding is not None and "1 of 3" in finding.message
     assert "2 rejected agenda(s) for meetings older than 730d" in finding.message
+
+
+def test_stored_checks_still_run_when_the_provider_is_unreachable():
+    class Down:
+        def fetch_episodes(self, source):
+            raise ProviderError("connect failed")
+
+    city = _city()
+    records = {
+        uid: _agenda_quality_record("low-quality-html", 3, uid=uid) for uid in ("u1", "u2", "u3")
+    }
+    for record in records.values():
+        record.update(body="City Council", title="Council", provider_guid=record["uid"])
+        # The agenda check measures recency against the real clock.
+        recent = datetime.now(UTC).isoformat()
+        record["published"] = record["agenda_text"]["quality"]["last_seen"] = recent
+
+    checks = [f.check for f in audit_city(city, provider=Down(), now=NOW, records=records)]
+
+    assert checks == ["unreachable", "agenda-quality"]
