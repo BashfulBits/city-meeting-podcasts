@@ -261,12 +261,46 @@ def test_an_unloadable_slide_does_not_reupload_an_unchanged_mp3(tmp_path):
     stats = _materialize(
         storage, [ep], _Runner(), art_for=ec.slide_art_refs, art_data=_loader(storage)
     )
-    assert stats.errors and ep.embedded_audio["key"] == first["key"]
-    assert ep.embedded_audio["failed"]["target"] != first["key"]
+    assert not stats.errors and ep.embedded_audio["key"] == first["key"]
+    assert "failed" not in ep.embedded_audio
+    assert stats.deferred == {"art-unavailable": 1}
     again = _materialize(
         storage, [ep], _Runner(), art_for=ec.slide_art_refs, art_data=_loader(storage)
     )
-    assert again.deferred == {"recent-failure": 1}
+    assert not again.errors
+    assert again.deferred == {"art-unavailable": 1}
+
+
+def test_an_unloadable_slide_returns_its_metered_upload_slot(tmp_path):
+    blocked = _finish(_episode())
+    ready = _finish(_episode("ready", published=datetime(2026, 7, 1, tzinfo=UTC)))
+    storage = _storage(tmp_path, blocked, ready)
+    _materialize(storage, [blocked], _Runner())
+    _with_slides(blocked, [("a", 0, 70)])  # the slide's file never reached storage
+    held = []
+
+    def reserve():
+        if held:
+            return False
+        held.append(1)
+        return True
+
+    def release():
+        held.pop()
+
+    stats = _materialize(
+        storage,
+        [blocked, ready],
+        _Runner(),
+        art_for=ec.slide_art_refs,
+        art_data=_loader(storage),
+        reserve=reserve,
+        release=release,
+    )
+    assert not stats.errors
+    assert stats.deferred == {"art-unavailable": 1}
+    assert stats.transcoded == 1 and ready.embedded_audio["key"]
+    assert held == [1]  # the no-op returned its slot; the real upload kept the one slot
 
 
 def test_art_of_the_embedded_plan_stays_referenced(tmp_path):

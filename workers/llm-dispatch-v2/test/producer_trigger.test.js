@@ -51,6 +51,7 @@ test("each table entry fires exactly on its minutes and hours across a simulated
     judge: Array.from({ length: 12 }, (_, i) => i * 120 + 33),
     moments: Array.from({ length: 12 }, (_, i) => (2 * i + 1) * 60 + 23),
     "chapter-titles": Array.from({ length: 12 }, (_, i) => (2 * i + 1) * 60 + 41),
+    audio: Array.from({ length: 6 }, (_, i) => i * 240 + 43),
     "karpo-tick": Array.from({ length: 12 }, (_, i) => i * 120 + 47),
   };
   assert.deepEqual(Object.fromEntries(fired), expected);
@@ -80,6 +81,9 @@ test("UTC boundaries: midnight and day rollover use UTC hours, not local time", 
   // Moments every two hours on odd hours at :23.
   assert.deepEqual(dueTriggers(at(1, 23)).map((e) => e.event_type), ["moments"]);
   assert.equal(dueTriggers(at(2, 23)).length, 0);
+  // Audio every four hours at :43.
+  assert.deepEqual(dueTriggers(at(0, 43)).map((e) => e.event_type), ["audio"]);
+  assert.deepEqual(dueTriggers(at(2, 43)), []);
 });
 
 test("seconds inside the minute do not matter; a missing scheduledTime fires nothing", () => {

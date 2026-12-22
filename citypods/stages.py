@@ -654,6 +654,12 @@ class StageContext:
             self.embedded_chapters_uploads += 1
             return True
 
+    def release_embedded_chapters_upload(self) -> None:
+        """Return a reserved chaptered-MP3 upload slot when no upload was needed."""
+        with self.embedded_chapters_lock:
+            if self.embedded_chapters_uploads > 0:
+                self.embedded_chapters_uploads -= 1
+
     def chapter_titles_dispatch_capped(self) -> bool:
         """Return whether the per-run chapter-titles cap can admit no more new dispatches."""
         with self.chapter_titles_dispatches_lock:
@@ -5141,6 +5147,7 @@ def _embed_chapters(
         probe=lambda path: _probe_served_duration_secs(path, binary),
         stop=ctx.stop,
         reserve=ctx.reserve_embedded_chapters_upload,
+        release=ctx.release_embedded_chapters_upload,
         m4a_current=m4a_current,
         present=present,
         art_for=slide_art_refs,

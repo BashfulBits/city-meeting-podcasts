@@ -2423,3 +2423,21 @@ about 79 per run (71-100), about 35-40 days for 16-17k episodes; at 50/shard the
 clean shard times and zero `embedded-mp3` errors; then consider 100/shard (about 7-8 days). The
 first FLAME run (scheduled 21:47 UTC, delayed by Actions cron) had not completed at decision time.
 Rollback is the previous value, 25.
+
+**Update 2026-12-22 (cap-50 runs, slide-art no-op).** Two cap-50 runs completed: run 51053380484
+(scheduled 12:07 UTC) transcoded 196 MP3s and logged 4 errors; run 51004922704 (manual 07:54
+UTC) transcoded 195 and logged 5. All errors were
+`slide art unavailable; the stored MP3 already has this plan`: a slide's art was still missing
+after an earlier MP3 was written without it, so the next run rewrote the same plan and raised
+instead of being a no-op. Each error consumed one of the 200 upload slots and set a 24-hour
+`failed` backoff, which is why both runs stopped just short of 200. The audio lane now returns
+the slot, records no failure marker, and defers as `art-unavailable` until the art exists. Shard
+times in those runs were 22-42 min and 18-37 min (vs the 204-minute stop budget), with no other
+errors. With that failure path fixed, 100 uploads per shard is safe: doubling the cap adds about
+one more batch of 50 sequential FLAME 64 kbps encodes per shard, still far inside the stop
+budget, and removes the only observed source of cap-slot waste. Expected throughput is up to
+400/run and about 2,400/day at six runs per day; at the current ~16-17k backlog that is about
+7-8 days instead of 14-17. The Worker trigger for `audio.yml` (`config/producer_triggers.yml`,
+:43 every four hours) was added the same day because the observed cadence was 2-4 runs/day vs
+the planned six. Keep watching shard minutes and `embedded-mp3` errors; roll back to 50 if either
+regresses. The config value stays 50 until that clean observation window is confirmed.
