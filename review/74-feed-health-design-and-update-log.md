@@ -479,7 +479,8 @@ Operational notes:
   flagged, so their question stays open.
 - Fort Worth holds duplicate records from clips listed under several views, which also
   double-count some record-based findings. The 2026-12-22 prune dry run planned 1,744 removals;
-  135 of the removed copies hold the only transcript of their meeting, so apply has not been run.
+  135 of the removed copies hold the only transcript of their meeting. #3439 (open) moves such
+  work to the kept record and archives every removed record; apply has not been run.
 - Fort Worth's archive repeats each name in a hidden link, so stored titles and bodies read "A A"
   until refreshed (#3416, open). Match them with `bodies.undoubled` / `body_key`, never raw strings.
 - A full local `--dry-run` audit is impractical for the same reason; read the latest `audit.yml`
@@ -524,3 +525,4 @@ Rules for entries:
 | 2026-12-22 | `deferred-audio` counts every retried error code (except `dead`, `media-too-large`, withheld) and lists them | Check | #3410 (open) | More failures reported, including `timeline-cache` and `corrupt-segment`. Thresholds unchanged. No stored data change |
 | 2026-12-22 | Granicus hidden-link copies of meeting names are skipped; Fort Worth selectors use single names | Provider fetch, feed selection, UID pinning | #3416 (open) | Body labels in findings stop doubling. IDs and audio unchanged; stored labels refresh on the next discovery |
 | 2026-12-22 | A size-verified Granicus download keeps short audio, judged against the declared duration | Source cache, silence planner | #3417 (open) | Replaces a permanent `timeline-cache` retry with a confirmed-partial verdict after two runs. No version bump |
+| 2026-12-22 | The duplicate prune moves a duplicate's work to the kept record before removing it and archives the record | Prune script, orphan GC live set | #3439 (open) | Record-based findings stop counting copies once applied. Archived non-audio files stay referenced; no version bump |
