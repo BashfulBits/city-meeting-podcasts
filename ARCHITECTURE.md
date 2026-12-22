@@ -668,8 +668,9 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   + operator override). It rides the audio lane's `SilencePlanner` decode (no extra ffmpeg pass);
   withheld verdicts drop the episode from both feeds (`feeds.enclosure_url`) and from `AudioStage`,
   so an empty/missing source is never published while metadata stages keep flowing to the meeting
-  page. Confirmation needs two independent successful silent fetches — a transport failure never
-  confirms — and re-evaluation (detector version / source fingerprint / detect profile / operator
+  page. A source the publisher removed (404/410 on a repeat attempt, no hosted audio) is `missing`
+  rather than an endless `timeline-cache` retry. Confirmation of silence needs two independent
+  successful silent fetches — a transport failure never confirms — and re-evaluation (detector version / source fingerprint / detect profile / operator
   override) is decoupled from `AUDIO_PIPELINE_VERSION`, so re-classifying never re-encodes (H16 PR3).
   A **confirmed-dead** verdict (`confirmed_empty`/`missing`/`invalid`) polls on a flat 30-day cadence
   (`records.confirmed_dead_recheck_due`) rather than the exponential #120 backoff, and the audit
