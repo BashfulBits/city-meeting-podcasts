@@ -502,3 +502,4 @@ Rules for entries:
 | 2026-12-22 | Granicus clips listed under several views are one meeting; extra stored records are left out on read | Provider fetch, record readers | #3403 | Record-based counts and findings no longer count both copies. Records and audio are kept |
 | 2026-12-22 | Audio failing 16+ times is `deferred-audio-settled` (report only) and retried monthly | Check, backoff | #3404 | Settled episodes no longer hold `deferred-audio` open. No stored data change |
 | 2026-12-22 | Stored-data checks run for unreachable feeds, and their rows can update and close | Audit, reconcile, gate | #3405 | Agenda, roster, timeline and embedded-chapter checks continue through outages. No stored data change |
+| 2026-12-22 | Holiday notices ("No Bid Reading Scheduled") are accepted short notices; extractor revision 3 | Agenda extraction | #3408 | Stops a recurring `agenda-quality` rejection. Stored placeholder rejections reassess once |
