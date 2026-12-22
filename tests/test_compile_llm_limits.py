@@ -1460,6 +1460,7 @@ RESPONSE_TIMEOUT_ROUTES = {
         "gemini_3_1_flash_lite_secondary",
     ],
     420: [
+        "nvidia_minimaxai_minimax_m3_1_flash",  # 2026-12-22: every call ran to 720 s
         "kilo_nemotron_3_5_super_vl_free",
         "openrouter_nvidia_nemotron_3_5_super_vl_free",
         "nvidia_nemotron_3_5_super_vl_120b_a12b_free",

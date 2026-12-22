@@ -52,8 +52,7 @@
       "max_queued_jobs": 1394,
       "models": [
         "zai/glm-5.3-flash",
-        "openrouter/nvidia/nemotron-3.5-super-vl:free",
-        "minimaxai/minimax-m3.1-flash"
+        "openrouter/nvidia/nemotron-3.5-super-vl:free"
       ],
       "backup_models": [],
       "backup_after_attempts": null,
