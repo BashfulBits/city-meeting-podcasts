@@ -2423,3 +2423,10 @@ about 79 per run (71-100), about 35-40 days for 16-17k episodes; at 50/shard the
 clean shard times and zero `embedded-mp3` errors; then consider 100/shard (about 7-8 days). The
 first FLAME run (scheduled 21:47 UTC, delayed by Actions cron) had not completed at decision time.
 Rollback is the previous value, 25.
+
+### 15.2 MiniMax stays third, with a fallback while it is unavailable (2026-12-22)
+
+On 2026-12-22 every MiniMax M3.1 flash call on its one NVIDIA route ran out of time, and a direct
+16-token request returned a gateway 504. NVIDIA's Nemotron answered normally, so this is read as a
+passing backend fault: MiniMax stays in the chain and the route health ladder backs it off. A
+MiniMax title job now also names GLM and Nemotron, used only while MiniMax is unavailable.
