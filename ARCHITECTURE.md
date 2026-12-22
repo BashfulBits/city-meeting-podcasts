@@ -1373,7 +1373,8 @@ route's primary `model` so labels and calibration keys never depend on which poo
 A retired model ID can stay callable through a declared `model_aliases` entry in `config/provider_limits.yml`
 (`to`, `reason`, `decided_on`): it resolves to a newer pool with at least one route, so queued and future jobs
 naming it are served instead of failing as `route_retired` (review/48).
-BeatAPI's free chat routes (2026-10-07) join the DeepSeek pools by `model_key` and share one account-wide
+BeatAPI's free chat routes (2026-10-07) join pools by `model_key`, send one AI Gateway attempt per dispatch
+(`ai_gateway_max_attempts: 1`) and share one account-wide
 1-request-a-minute window with its `jev-1.13-free` judge, so the limit is declared on the `beatapi` provider.
 Static catalog quotas are candidate capacity:
 production routing records observed RPM, burst tolerance, input ceilings, and recovery timing
@@ -1853,7 +1854,7 @@ transport in the Python catalog. JEV's misleading `503 processing_failed` near t
 makes a route step aside while a named route's model has queued work; it is an ordering rule in the
 claim, like `tier: backup`, never part of the structural fit, so a held job stays queued. The first
 `systemone` route is `beatapi_jev_1_13_free` (logical model `typesafe/jev-1.13`), stood down since
-review/58 WP3a (`rpd: 0`); the five BeatAPI chat routes yield to it. `remedy:p3`'s adjudicator slot
+review/58 WP3a (`rpd: 0`); the BeatAPI chat routes yield to it. `remedy:p3`'s adjudicator slot
 moved to Gemini Decision 1 (`decisions` shape, `gemini_decision_1_primary`) on 2026-11-30, so no
 lane names the JEV route any more. Chat-only tooling skips non-chat routes through
 `citypods/compute/api_shape.py:route_speaks_chat`: the provider-catalog health canary, review/48's

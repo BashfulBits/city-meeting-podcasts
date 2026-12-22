@@ -67,8 +67,7 @@ def test_generated_catalog_unifies_deepseek_and_nemotron_provider_aliases():
     # mismatch in Cloudflare AI Gateway (see config/provider_limits.yml's `nvidia` block). Restored
     # once the path fix was verified end-to-end against the live gateway. Paid routes are absent.
     # DeepSeek V4 Flash is retired (both upstream ids return model_not_found) and aliases to the
-    # V4.1 pool. V4.1 is now OrcaRouter's free V4.1 Flash 1214 leg plus BeatAPI's two legs;
-    # V4 Pro stays BeatAPI's own pool.
+    # V4.1 pool. V4.1 is now OrcaRouter's free V4.1 Flash 1214 leg plus BeatAPI's two legs.
     assert "deepseek/deepseek-v4-flash" not in ROUTE_CANDIDATES
     deepseek_v41 = ROUTE_CANDIDATES["deepseek/deepseek-v4.1-flash"]
     assert {candidate.provider for candidate in deepseek_v41} == {
@@ -81,9 +80,7 @@ def test_generated_catalog_unifies_deepseek_and_nemotron_provider_aliases():
     assert canonical_model("orcarouter/deepseek-v4-flash") == "deepseek/deepseek-v4.1-flash"
     assert canonical_model("beatapi/deepseek-v4-flash") == "deepseek/deepseek-v4.1-flash"
     assert MODEL_ALIASES["nvidia/deepseek-v4.1-flash"] == "deepseek/deepseek-v4.1-flash"
-    assert [route.route_id for route in ROUTE_CANDIDATES["deepseek/deepseek-v4-pro"]] == [
-        "beatapi_deepseek_v4_pro_free",
-    ]
+    assert "deepseek/deepseek-v4-pro" not in ROUTE_CANDIDATES
     assert [route.route_id for route in deepseek_v41] == [
         "orcarouter_deepseek_v4_flash_free",
         "beatapi_deepseek_v4_1_flash_free",

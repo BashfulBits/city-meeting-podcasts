@@ -213,6 +213,9 @@ providers:
     rpm: 1
     concurrency: 1
     structured_output_method: prompt_only
+    # One upstream try per dispatch (2026-12-22). The gateway's default of 3 re-sent every
+    # failed call, so one 524 cost three generations against a 1 call/min free account.
+    ai_gateway_max_attempts: 1
     accounts:
       - id: primary
         api_key_env: BEATAPI_API_KEY
@@ -238,6 +241,9 @@ providers:
     rpm: 1
     concurrency: 1
     structured_output_method: prompt_only
+    # One upstream try per dispatch (2026-12-22). The gateway's default of 3 re-sent every
+    # failed call, so one 524 cost three generations against a 1 call/min free account.
+    ai_gateway_max_attempts: 1
     accounts:
       - id: primary
         api_key_env: BEATAPI_API_KEY_SECONDARY
@@ -1564,28 +1570,9 @@ routes:
   # tokens and a smaller limit would drop the routes from those lanes. Yielding to JEV while it
   # has queued work shipped with the JEV route (review/49 P1) and is off while JEV is stood down.
   # ==========================================
-  # Local registration for review/51; deployment/admission remain separately gated.
-  # Exact free ID verified by 60 original-prompt answers and 7 adjudication answers (Oct24).
-  # Provider publishes no free-route context limit:128k is a conservative placeholder, not
-  # a measured guarantee. Keep the evaluated16k output profile; do not inherit paid limits.
-  - route_id: beatapi_gemini_3_8_flash_free
-    model: beatapi/gemini-3.8-flash-free
-    model_key: gemini/gemini-3.8-flash-free
-    provider: beatapi
-    tier: backup
-    upstream_model: gemini-3.8-flash-free
-    response_timeout_seconds: 720
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-24"
-    upstream_429_default: upstream_capacity
-    structured_output_method: prompt_only
+  # Removed 2026-12-22: BeatAPI's free tier no longer lists gemini-3.8-flash-free,
+  # deepseek-v4-pro-free, gpt-6-astra-free or minimax-m3.1-flash-free (GET /v1/models, both
+  # accounts).
 
   # Removed 2026-12-21: BeatAPI's free deepseek-v4-flash-0731-free returns 404 model_not_found.
   # The logical model deepseek/deepseek-v4-flash is retired and aliases to
@@ -1611,47 +1598,7 @@ routes:
     observed_on: "2026-10-07"
     upstream_429_default: upstream_capacity
 
-  - route_id: beatapi_deepseek_v4_pro_free
-    model: beatapi/deepseek-v4-pro
-    model_key: deepseek/deepseek-v4-pro
-    provider: beatapi
-    tier: backup
-    upstream_model: deepseek-v4-pro-free
-    response_timeout_seconds: 720
-    # No other route serves V4 Pro today (NVIDIA retired v4-pro-0813). Reasoning model.
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
-    rpd: 1000
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-07"
-    upstream_429_default: upstream_capacity
-
-  - route_id: beatapi_gpt_6_astra_free
-    model: beatapi/gpt-6-astra
-    model_key: openai/gpt-6-astra
-    provider: beatapi
-    tier: backup
-    upstream_model: gpt-6-astra-free
-    response_timeout_seconds: 720
-    # Response metadata says usage_source=anthropic / billing source claude_messages, so the serving family is unverified; do not treat it as an independent OpenAI family for judge selection.
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
-    rpd: 1000
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-07"
-    upstream_429_default: upstream_capacity
-
-  # Second-account copies of the five BeatAPI chat routes above: same models, limits and `backup`
+  # Second-account copies of the BeatAPI chat routes above: same models, limits and `backup`
   # tier, on their own account window. No `yields_to`: JEV runs on the primary account, so these
   # never compete with it (moving chat load here also frees the primary window for JEV).
   - route_id: beatapi_secondary_deepseek_v4_1_flash_free
@@ -1763,26 +1710,6 @@ routes:
         reasoning_effort: "low"
       high:
         reasoning_effort: "high"
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-31"
-    upstream_429_default: upstream_capacity
-
-  - route_id: beatapi_minimax_m3_1_flash_free
-    model: beatapi/minimax-m3.1-flash
-    model_key: minimax/minimax-m3.1-flash
-    provider: beatapi
-    tier: backup
-    upstream_model: minimax-m3.1-flash-free
-    response_timeout_seconds: 720
-    # Pools by model_key; BeatAPI's /models lists no context sizes, so these are the conservative
-    # values every BeatAPI route here uses until a measurement replaces them.
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
     concurrency: 1
     free: true
     input_per_token: 0.0
