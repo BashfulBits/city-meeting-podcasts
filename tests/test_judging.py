@@ -3205,6 +3205,19 @@ def test_a_decision_siblings_packets_stay_under_the_workers_ceiling(worker, expe
     assert backend.max_question_tokens <= backend.max_total_tokens
 
 
+def test_a_decision_sibling_counts_tokens_only_against_a_limit_in_tokens(monkeypatch):
+    from citypods.judging import backends
+
+    monkeypatch.setattr(backends, "typed_fixed_tokens", lambda *_a, **_k: 100)
+    estimate_only = runner._sibling_backend(DECIDER_SIBLING, {DECIDER_SIBLING: 20_000})
+    assert estimate_only.counting_model is None
+    assert estimate_only.max_total_tokens == 18_000
+    with_limit = runner._sibling_backend(
+        DECIDER_SIBLING, {DECIDER_SIBLING: 20_000}, {DECIDER_SIBLING: 30_000}
+    )
+    assert with_limit.counting_model == DECIDER_SIBLING
+
+
 def test_a_per_model_limit_caps_one_siblings_room_only():
     ctx = _repo_sibling_ctx(
         FakeDispatch(),
