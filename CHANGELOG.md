@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Keep recent stale rosters in the normal minutes loop.** Recent materialized episodes with an
+  older roster parser version now stay in the normal loop, so unusable or changed-URL stored
+  minutes are re-fetched or OCR'd instead of clearing the roster and votes and marking them
+  `unverified`. Only episodes outside the materialize window use the stored-text-only reparse
+  path (#3268).
+
 - **Audio that keeps failing is now reported as settled.** After 16 failed attempts an episode is
   retried monthly and listed in the audit log, and no longer holds the `deferred-audio` issue
   open (#2781).
