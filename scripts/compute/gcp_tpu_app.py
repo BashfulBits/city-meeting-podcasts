@@ -1,4 +1,4 @@
-"""On-VM entry point for one Spot TPU v5e run of the ``gcp-tpu`` diarize worker (review/73 §6.2).
+"""On-VM entry point for one Spot TPU v5e run of the ``gcp-tpu`` diarize worker (review/76 §6.2).
 
 Storage credentials (including the private B2 bucket) arrive as environment variables loaded from
 Secret Manager by ``gcp_tpu.py``.  One invocation is one worker run: pull state, claim up to the

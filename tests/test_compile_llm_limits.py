@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,10 @@ def _raw_provider_limits() -> dict:
     return pyyaml.safe_load(PROVIDER_LIMITS_YAML.read_text(encoding="utf-8"))
 
 
+def _raw_routes_by_id() -> dict[str, dict]:
+    return {route["route_id"]: route for route in _raw_provider_limits()["routes"]}
+
+
 def test_default_compile_never_touches_the_network(monkeypatch):
     """The deploy workflow calls compile_limits() with no discovery flag -- it must be pure
     YAML-to-JSON, no network call, or the deployed artifact stops being reproducible (review/41)."""
@@ -64,18 +69,18 @@ def test_worker_catalog_omits_duplicate_and_non_worker_route_data():
     assert "structured_output_methods" not in worker
     # The route is gone (end of life 2026-11-16) but the selector is a declared alias.
     assert worker["model_aliases"]["nvidia/deepseek-v4.1-flash"] == "deepseek/deepseek-v4.1-flash"
-    # One pool name per DeepSeek version (2026-09-24): the old `v4-pro` alias that pointed at
-    # NVIDIA's v4.1 stays retired. `deepseek/deepseek-v4-pro` is now a real pool holding only a
-    # genuine V4 Pro route (BeatAPI, 2026-10-07), never NVIDIA's v4.1.
+    # BeatAPI dropped V4 Pro from its free tier (2026-12-22) and no other route serves it, so
+    # the pool is gone rather than aliased to a different model.
     assert "deepseek/deepseek-v4-pro" not in worker["model_aliases"]
-    # The secondary account's V4 Pro route was removed 2026-10-31: the account is no longer
-    # entitled to it on free credit (review/48 decision).
-    assert worker["model_routes_map"]["deepseek/deepseek-v4-pro"] == [
-        "beatapi_deepseek_v4_pro_free",
-    ]
+    assert "deepseek/deepseek-v4-pro" not in worker["model_routes_map"]
     # NVIDIA retired deepseek-ai/deepseek-v4.1-flash (HTTP 410, 2026-11-16); its route is gone.
     assert "nvidia_deepseek_v4_1_flash_free" not in worker["routes_by_id"]
-    assert worker["model_aliases"]["orcarouter/deepseek-v4-flash"] == "deepseek/deepseek-v4-flash"
+    assert worker["model_aliases"]["deepseek/deepseek-v4-flash"] == "deepseek/deepseek-v4.1-flash"
+    assert (
+        worker["model_aliases"]["orcarouter/deepseek-v4.1-flash"] == "deepseek/deepseek-v4.1-flash"
+    )
+    assert worker["model_aliases"]["orcarouter/deepseek-v4-flash"] == "deepseek/deepseek-v4.1-flash"
+    assert worker["model_aliases"]["beatapi/deepseek-v4-flash"] == "deepseek/deepseek-v4.1-flash"
     gemma = worker["routes_by_id"]["gemma_4_31b_primary"]
     assert isinstance(gemma, dict)
     assert set(gemma) == set(compile_llm_limits._WORKER_ROUTE_FIELDS)
@@ -85,6 +90,9 @@ def test_worker_catalog_omits_duplicate_and_non_worker_route_data():
     assert "sambanova_gemma_4_31b_it_primary" in worker["model_routes_map"]["google/gemma-4-31b-it"]
     assert worker["providers"]["sambanova"]["rpm"] == 20
     assert worker["providers"]["sambanova"]["ai_gateway_max_attempts"] == 1
+    # One upstream try per dispatch on BeatAPI's 1 call/min free accounts (2026-12-22).
+    assert worker["providers"]["beatapi"]["ai_gateway_max_attempts"] == 1
+    assert worker["providers"]["beatapi_secondary"]["ai_gateway_max_attempts"] == 1
     # Raised 2 -> 3 (2026-09-23) so Nemotron 3 Ultra always keeps an NVIDIA slot; 3 -> 4
     # (2026-10-17) with Gemma 4 31B's second slot.
     assert worker["providers"]["nvidia"]["concurrency"] == 4
@@ -111,24 +119,22 @@ def test_model_keys_pool_equivalent_provider_routes_and_preserve_aliases():
 
     # One pool name per DeepSeek version (2026-09-24), shared across providers serving the same
     # model (BeatAPI joined each pool 2026-10-07): v4 (0731 revision) is OrcaRouter + BeatAPI,
-    # v4.1 is NVIDIA + BeatAPI, and V4 Pro is BeatAPI alone. A lane or tournament contestant
+    # v4.1 is NVIDIA + BeatAPI. A lane or tournament contestant
     # always knows which version answers. Lanes that want several list the names.
-    deepseek_key = "deepseek/deepseek-v4-flash"
-    # The secondary account lost its free V4 Flash and V4 Pro routes 2026-10-31 (403 "not available
-    # on free credit"); both pools keep their primary-account routes.
+    deepseek_key = "deepseek/deepseek-v4.1-flash"
+    # V4 Flash is retired and aliases to V4.1; OrcaRouter's free leg now serves V4.1 Flash 1214.
+    assert "deepseek/deepseek-v4-flash" not in compiled["model_routes_map"]
     assert compiled["model_routes_map"][deepseek_key] == [
         "orcarouter_deepseek_v4_flash_free",
-        "beatapi_deepseek_v4_flash_free",
-    ]
-    assert compiled["model_routes_map"]["deepseek/deepseek-v4.1-flash"] == [
         "beatapi_deepseek_v4_1_flash_free",
         "beatapi_secondary_deepseek_v4_1_flash_free",
     ]
-    assert compiled["model_routes_map"]["deepseek/deepseek-v4-pro"] == [
-        "beatapi_deepseek_v4_pro_free",
-    ]
+    assert "deepseek/deepseek-v4-pro" not in compiled["model_routes_map"]
     assert "deepseek/deepseek-v4-pro" not in compiled["model_aliases"]
+    assert compiled["model_aliases"]["deepseek/deepseek-v4-flash"] == deepseek_key
+    assert compiled["model_aliases"]["orcarouter/deepseek-v4.1-flash"] == deepseek_key
     assert compiled["model_aliases"]["orcarouter/deepseek-v4-flash"] == deepseek_key
+    assert compiled["model_aliases"]["beatapi/deepseek-v4-flash"] == deepseek_key
 
     nemotron_key = "nvidia/nemotron-3-ultra-550b-a55b:free"
     # OpenRouter + Kilo (broker legs) + NVIDIA build direct (added 2026-08-29).
@@ -158,6 +164,43 @@ def test_model_keys_pool_equivalent_provider_routes_and_preserve_aliases():
         compiled["model_aliases"]["openrouter/nvidia/nemotron-3.5-super-vl"]
         == nemotron_35_super_key
     )
+
+
+def test_gemini_helium_and_hydrogen_routes_cover_both_keys_with_owner_limits():
+    compiled = compile_llm_limits.compile_limits()
+    routes = compiled["routes_by_id"]
+    raw_routes = _raw_routes_by_id()
+    for route_id in (
+        "gemini_gemini_helium_primary",
+        "gemini_gemini_helium_secondary",
+        "gemini_gemini_4_hydrogen",
+        "gemini_gemini_4_hydrogen_secondary",
+    ):
+        route = routes[route_id]
+        assert route["rpm"] == 5
+        assert route["rpd"] == 20
+        assert route["tpm"] == 225000  # 250k bounded by token_estimate_buffer 0.90
+        assert route["free"] is True
+        assert route["input_context_limit"] == 1048576
+        assert route["output_context_limit"] == 65536
+        assert route["hard_input_ceiling"] == raw_routes[route_id]["hard_input_ceiling"]
+    assert routes["gemini_gemini_helium_primary"]["structured_output_method"] == (
+        "json_schema_relaxed"
+    )
+    assert routes["gemini_gemini_helium_primary"]["structured_output_verified_on"] == "2026-12-21"
+    assert routes["gemini_gemini_4_hydrogen"]["structured_output_method"] == "json_schema"
+    assert routes["gemini_gemini_helium_primary"]["account_id"] == "project_primary"
+    assert routes["gemini_gemini_helium_secondary"]["account_id"] == "project_secondary"
+    assert routes["gemini_gemini_4_hydrogen"]["account_id"] == "project_primary"
+    assert routes["gemini_gemini_4_hydrogen_secondary"]["account_id"] == "project_secondary"
+    assert compiled["model_routes_map"]["gemini/gemini-helium"] == [
+        "gemini_gemini_helium_primary",
+        "gemini_gemini_helium_secondary",
+    ]
+    assert compiled["model_routes_map"]["gemini/gemini-4-hydrogen"] == [
+        "gemini_gemini_4_hydrogen",
+        "gemini_gemini_4_hydrogen_secondary",
+    ]
 
 
 def test_compiled_routes_materialize_route_specific_input_and_output_limits():
@@ -219,6 +262,7 @@ def test_hard_input_ceiling_tolerance_is_bounded_and_needs_a_ceiling(route_extra
 
 def test_gemma_ai_studio_routes_use_reviewed_ceiling_and_burst_without_tolerance():
     routes = compile_llm_limits.compile_limits()["routes_by_id"]
+    raw_routes = _raw_routes_by_id()
     for route_id in (
         "gemma_4_31b_primary",
         "gemma_4_31b_secondary",
@@ -226,30 +270,34 @@ def test_gemma_ai_studio_routes_use_reviewed_ceiling_and_burst_without_tolerance
         "gemma_4_26b_secondary",
     ):
         route = routes[route_id]
+        raw = raw_routes[route_id]
         assert not route.get("hard_input_ceiling_tolerance")
         assert route["tpm"] == 14400
-        assert route["hard_input_ceiling"] == 16000
-        assert route["burst_tokens"] == 16000
+        assert route["hard_input_ceiling"] == raw["hard_input_ceiling"]
+        expected_burst = raw.get("burst_tokens")
+        assert route["burst_tokens"] == (
+            int(expected_burst) if expected_burst is not None else route["tpm"]
+        )
         assert route["quota_accounting"] == "rolling"
 
 
 def test_reviewed_burst_and_quota_accounting_compile_into_both_catalogs():
     compiled = compile_llm_limits.compile_limits()
     worker = compile_llm_limits._worker_catalog(compiled)
+    raw_routes = _raw_routes_by_id()
     for routes in (compiled["routes_by_id"], worker["routes_by_id"]):
-        for route in routes.values():
-            assert route["quota_accounting"] in {"rolling", "refill"}
+        for route_id, route in routes.items():
+            raw = raw_routes[route_id]
+            assert route["quota_accounting"] == (raw.get("quota_accounting") or "refill")
             tpm = route.get("tpm")
             if isinstance(tpm, (int, float)) and not isinstance(tpm, bool) and tpm > 0:
+                expected_burst = raw.get("burst_tokens")
+                assert route["burst_tokens"] == (
+                    int(expected_burst) if expected_burst is not None else math.ceil(tpm)
+                )
                 assert route["burst_tokens"] >= tpm
             else:
                 assert route["burst_tokens"] is None
-        assert routes["gemma_4_31b_primary"]["burst_tokens"] == 16000
-        assert routes["gemini_3_flash_preview_primary"]["burst_tokens"] == 234437
-        assert routes["gemini_3_5_flash_secondary"]["burst_tokens"] == 317565
-        assert routes["gemini_3_5_flash_secondary"]["quota_accounting"] == "rolling"
-        assert routes["groq_qwen_3_8_27b_primary"]["burst_tokens"] == 7000
-        assert routes["sambanova_gemma_4_31b_it_primary"]["burst_tokens"] == 131072
 
 
 def test_compiled_routes_resolve_a_structured_output_method_per_route():
@@ -269,7 +317,7 @@ def test_compiled_routes_resolve_a_structured_output_method_per_route():
         "json_object",
         "route",
     )
-    assert orca["structured_output_verified_on"] == "2026-09-24"
+    assert orca["structured_output_verified_on"] == "2026-12-21"
     assert orca["structured_output_response_format"] == "json_object"
     assert orca["structured_output_include_schema_in_prompt"] is True
     assert (nemotron["structured_output_method"], nemotron["structured_output_method_source"]) == (
@@ -393,9 +441,6 @@ def test_model_routing_compiles_from_the_committed_yaml_and_resolves_aliases():
             "gemini/gemini-3.6-flash",
             "gemini/gemini-3.8-flash",
             "gemini/gemini-3.5-flash",
-        ],
-        "deepseek/deepseek-v4-flash": [
-            "deepseek/deepseek-v4.1-flash",
         ],
     }
     worker = compile_llm_limits._worker_catalog(compiled)
@@ -1269,24 +1314,6 @@ def test_max_controls_match_python_worker_without_changing_defaults(monkeypatch,
                 assert routes[route_id].get("request_params") is None
 
 
-def test_review51_gemini_free_route_is_exact_and_keeps_account_controls():
-    compiled = compile_llm_limits.compile_limits()
-    worker = compile_llm_limits._worker_catalog(compiled)
-    route = worker["routes_by_id"]["beatapi_gemini_3_8_flash_free"]
-    assert route["upstream_model"] == "gemini-3.8-flash-free"
-    assert route["model"] == "gemini/gemini-3.8-flash-free"
-    assert route["route_id"] not in worker["model_routes_map"]["gemini/gemini-3.8-flash"]
-    assert route["free"] is True
-    assert route["account_id"] == "primary"
-    assert route["tier"] == "backup"
-    assert not route["yields_to"]  # JEV is stood down (review/58 WP3a)
-    assert route["structured_output_method"] == "prompt_only"
-    assert route["output_context_limit"] == 16384
-    assert route.get("rpd") is None  # No provider-promised daily allowance is invented.
-    assert worker["providers"]["beatapi"]["concurrency"] == 1
-    assert worker["providers"]["beatapi"]["rpm"] == 1
-
-
 def test_gateway_route_attempt_override_precedes_provider_default(monkeypatch):
     raw = compile_llm_limits.yaml.safe_load(compile_llm_limits.INPUT_YAML.read_text())
     raw["providers"]["gemini"]["ai_gateway_max_attempts"] = 3
@@ -1410,14 +1437,15 @@ RESPONSE_TIMEOUT_ROUTES = {
         "gemini_3_1_flash_lite_primary",
         "gemini_3_1_flash_lite_secondary",
     ],
-    420: [
-        "kilo_nemotron_3_5_super_vl_free",
-        "openrouter_nvidia_nemotron_3_5_super_vl_free",
-        "nvidia_nemotron_3_5_super_vl_120b_a12b_free",
-        "orcarouter_deepseek_v4_flash_free",
-        "beatapi_deepseek_v4_flash_free",
+    420: ["orcarouter_deepseek_v4_flash_free"],
+    # review/75: the streamed BeatAPI routes.
+    780: [
+        *SLOW_REASONING_ROUTES,
+        "beatapi_deepseek_v4_1_flash_free",
+        "beatapi_secondary_deepseek_v4_1_flash_free",
+        "beatapi_glm_5_3_flash_free",
+        "beatapi_secondary_glm_5_3_flash_free",
     ],
-    780: SLOW_REASONING_ROUTES,
 }
 
 

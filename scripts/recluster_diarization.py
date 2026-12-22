@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Re-cut a stored diarization at a new threshold with no audio or models (review/73 §5).
+"""Re-cut a stored diarization at a new threshold with no audio or models (review/76 §5).
 
     python scripts/recluster_diarization.py ENGINE.json SIDECAR.npz --threshold 0.9 -o OUT.json
     python scripts/recluster_diarization.py ENGINE.json SIDECAR.npz --threshold 0.7 \\
@@ -11,7 +11,7 @@ turn's voiceprint over, and flags every turn whose span changed with ``needs_emb
 step that still needs audio and a model).  Writes a NEW engine artifact; it never modifies the
 inputs and never uploads anything.  Prints a one-screen diff so an operator can judge the change.
 
-Nothing in the pipeline consumes the output until a person promotes it (review/73 §5.3).
+Nothing in the pipeline consumes the output until a person promotes it (review/76 §5.3).
 """
 
 from __future__ import annotations

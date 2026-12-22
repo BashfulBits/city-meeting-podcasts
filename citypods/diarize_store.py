@@ -1,4 +1,4 @@
-"""Read/write engine artifacts and sidecars in the private store (review/73 §2, §6).
+"""Read/write engine artifacts and sidecars in the private store (review/76 §2, §6).
 
 A thin layer over any ``StorageBackend``: the production target is the private B2 bucket
 (`citypods.storage.private_b2_from_env`), tests use `LocalStorage`.  The sidecar is written first

@@ -57,9 +57,9 @@ from typing import Any
 from citypods.asr import AlignmentQualityError, transcribe
 from citypods.compute.base import InferenceJob
 from citypods.compute.budget import (
-    cycle_key,
     load_budget_cas,
     observe_runtime_estimate,
+    policy_cycle_key,
     reserve_if_available,
     settle_reservation,
 )
@@ -665,7 +665,7 @@ def config_from_env(backend: str, *, site_config: dict | None = None) -> Externa
 
 
 class ExternalTranscribeWorker:
-    # Hooks a work-class subclass overrides (review/73 §6.2). The defaults are the transcript
+    # Hooks a work-class subclass overrides (review/76 §6.2). The defaults are the transcript
     # behaviour, so nothing changes for the transcribe, align and comparison classes.
     _supported_work_classes = SUPPORTED_WORK_CLASSES
     _reserved_work_classes = RESERVED_WORK_CLASSES
@@ -725,12 +725,7 @@ class ExternalTranscribeWorker:
 
     def _budget_cycle_key(self, policy=None, *, now: datetime | None = None) -> str:
         policy = policy or self._budget_policy()
-        if policy.budget.campaign:
-            return f"campaign:{policy.budget.campaign}"
-        return cycle_key(
-            now,
-            rollover_day_of_month=policy.budget.rollover_day_of_month,
-        )
+        return policy_cycle_key(policy.budget, now)
 
     def _estimated_dollars_per_runtime_second(self, policy=None) -> float:
         policy = policy or self._budget_policy()

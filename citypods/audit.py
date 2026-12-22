@@ -16,8 +16,8 @@ the audit catches the next instance automatically instead of by manual investiga
   * ``dead-enclosure`` — expiring Swagit presigned URLs / dead Granicus DownloadFile links.
   * ``dead-audio``     — one project-wide alert when too many episodes can't be materialized at
                          all (keyless Swagit source with no usable page media, issue #120).
-  * ``deferred-audio`` — one project-wide tracker of episodes parked in materialization backoff
-                         (MEDIA_DEFERRED), so any recoverable backlog stays visible.
+  * ``deferred-audio`` — one project-wide tracker of episodes failing audio and waiting to
+                         retry (any error code), so no failing population stays invisible.
   * ``media-too-large`` — the source-media size guard (issue #497) rejected an episode before
                          ffmpeg started; rare by design, so each is its own visible finding
                          rather than aggregate/backoff noise.
@@ -41,6 +41,7 @@ Counts and the inferred cause appear in every filed finding's message.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -52,6 +53,7 @@ from citypods.agenda_text import (
     is_terminal_agenda_rejection,
     is_unpublished_agenda,
 )
+from citypods.availability import WITHHELD_STATES
 from citypods.bodies import (
     BodyInclusion,
     BodySelector,
@@ -84,7 +86,8 @@ from citypods.integrity import (
 )
 from citypods.media import AudioDurationProbe
 from citypods.models import City, Episode
-from citypods.providers.base import MEDIA_DEAD, MEDIA_DEFERRED, ProviderError
+from citypods.providers.base import MEDIA_DEAD, ProviderError
+from citypods.records import SETTLED_MATERIALIZE_ATTEMPTS
 from citypods.security import MediaSourceTooLargeError, redact_subprocess_text
 from citypods.stale_hints import (
     collect_stale_hints,
@@ -116,6 +119,8 @@ class Finding:
     check: str
     severity: str
     message: str
+    # Set on ``unreachable`` when the stored-data checks still had records to read.
+    stored_checked: bool = False
 
 
 @dataclass(frozen=True)
@@ -550,18 +555,44 @@ def aggregate_view_cap_findings(
 def count_audio_failures(records: dict) -> tuple[int, int]:
     """Count records currently failing materialization, as ``(deferred, dead)`` (issue #120).
 
-    ``deferred`` = recoverable and in backoff (``MEDIA_DEFERRED`` plus the transient fetch
-    codes ``truncated`` / ``rate_limited`` / ``timeout``, issue #3037); ``dead`` = no usable
-    media exists (``MEDIA_DEAD``). Reads the persisted record store, so it reflects every
+    ``deferred`` = failing and still being retried (:func:`open_audio_failure`); ``dead`` = no
+    usable media exists (``MEDIA_DEAD``). Reads the persisted record store, so it reflects every
     parked episode regardless of whether it's in this run's fetch window."""
     deferred = dead = 0
     for rec in records.values():
-        code = (rec.get("audio") or {}).get("error")
-        if code == MEDIA_DEFERRED or code in TRANSIENT_AUDIO_CODES:
+        if open_audio_failure(rec):
             deferred += 1
-        elif code == MEDIA_DEAD:
+        elif (rec.get("audio") or {}).get("error") == MEDIA_DEAD:
             dead += 1
     return deferred, dead
+
+
+def open_audio_failure(rec: dict) -> str | None:
+    """The error code of a record that is failing audio and will be retried, else ``None``.
+
+    Every code counts except the ones with their own finding (``MEDIA_DEAD``, media too large) and
+    records whose media is withheld. An allow-list of codes hid 500+ ``timeline-cache`` failures
+    that no check reported.
+    """
+    code = (rec.get("audio") or {}).get("error")
+    if not code or code in {MEDIA_DEAD, MediaSourceTooLargeError.code}:
+        return None
+    availability = rec.get("media_availability") or {}
+    state = availability.get("operator_override") or availability.get("state")
+    return None if state in WITHHELD_STATES else str(code)
+
+
+def count_audio_failure_codes(records: dict) -> Counter[str]:
+    """Open audio failures per error code, for the ``deferred-audio`` breakdown.
+
+    Settled records are left out, matching the backlog count the breakdown explains.
+    """
+    return Counter(
+        code
+        for rec in records.values()
+        if (code := open_audio_failure(rec))
+        and int((rec.get("audio") or {}).get("attempts") or 0) < SETTLED_MATERIALIZE_ATTEMPTS
+    )
 
 
 def check_dead_audio_aggregate(
@@ -579,9 +610,7 @@ def check_dead_audio_aggregate(
         f"(keyless source with no usable page media — issue #120)."
     )
     if deferred_total:
-        msg += (
-            f" Separately, {deferred_total} episode(s) are in materialization backoff (will retry)."
-        )
+        msg += f" Separately, {deferred_total} episode(s) are failing audio and will retry."
     return Finding("(all)", "dead-audio", ERROR, msg)
 
 
@@ -643,12 +672,38 @@ def check_meetings_url(
 # any count at all can never close, so a single straggler re-filed it indefinitely (#2781).
 DEFERRED_AUDIO_ALERT_THRESHOLD = 5
 DEFERRED_AUDIO_STUCK_ATTEMPTS = 8
+AUDIO_SETTLED_CHECK = "deferred-audio-settled"
 
 
-# Transient fetch codes are recoverable like MEDIA_DEFERRED: the episode sits in backoff and
-# retries. Counting them here keeps a stuck truncated backlog visible to feed health instead
-# of invisible (issue #3037). Must stay in sync with records.TRANSIENT_MATERIALIZE_CODES.
-TRANSIENT_AUDIO_CODES = frozenset({"truncated", "rate_limited", "timeout"})
+def count_settled_deferred(records: dict) -> int:
+    """Deferred records past :data:`SETTLED_MATERIALIZE_ATTEMPTS`: retried monthly, not backlog."""
+    return sum(
+        1
+        for rec in records.values()
+        if open_audio_failure(rec)
+        and int((rec.get("audio") or {}).get("attempts") or 0) >= SETTLED_MATERIALIZE_ATTEMPTS
+    )
+
+
+def check_settled_audio(settled: list[tuple[str, int]]) -> Finding | None:
+    """Name the settled audio failures the ``deferred-audio`` tracker leaves out (#2781).
+
+    Reported under :data:`AUDIO_SETTLED_CHECK`, which the audit script prints without filing an
+    issue, so the population stays visible without holding a tracker open forever.
+    """
+    total = sum(count for _, count in settled)
+    if not total:
+        return None
+    top = sorted(settled, key=lambda kv: kv[1], reverse=True)[:5]
+    return Finding(
+        "(all)",
+        AUDIO_SETTLED_CHECK,
+        WARN,
+        f"{total} episode(s) have failed audio materialization "
+        f"{SETTLED_MATERIALIZE_ATTEMPTS}+ times and are now retried monthly: "
+        + ", ".join(f"{slug} ({count})" for slug, count in top if count)
+        + ".",
+    )
 
 
 def count_stuck_deferred(records: dict, *, attempts: int = DEFERRED_AUDIO_STUCK_ATTEMPTS) -> int:
@@ -661,7 +716,7 @@ def count_stuck_deferred(records: dict, *, attempts: int = DEFERRED_AUDIO_STUCK_
     return sum(
         1
         for rec in records.values()
-        if (rec.get("audio") or {}).get("error") in TRANSIENT_AUDIO_CODES | {MEDIA_DEFERRED}
+        if open_audio_failure(rec)
         and int((rec.get("audio") or {}).get("attempts") or 0) >= attempts
     )
 
@@ -671,6 +726,7 @@ def check_deferred_audio_aggregate(
     *,
     examples: list[tuple[str, int]] | None = None,
     stuck: int = 0,
+    codes: Mapping[str, int] | None = None,
     threshold: int = DEFERRED_AUDIO_ALERT_THRESHOLD,
     issue: int = 122,
 ) -> Finding | None:
@@ -686,9 +742,12 @@ def check_deferred_audio_aggregate(
     if deferred_total < threshold and stuck <= 0:
         return None
     msg = (
-        f"{deferred_total} episode(s) across all feeds are in materialization backoff "
-        f"(MEDIA_DEFERRED plus transient truncated/rate_limited/timeout; will retry)."
+        f"{deferred_total} episode(s) across all feeds are failing audio materialization "
+        f"and waiting to retry."
     )
+    if codes:
+        ranked = sorted(codes.items(), key=lambda kv: (-kv[1], kv[0]))
+        msg += " By error code: " + ", ".join(f"{c} ({n})" for c, n in ranked) + "."
     if examples:
         top = sorted(examples, key=lambda kv: kv[1], reverse=True)[:3]
         msg += " Most affected sources: " + ", ".join(f"{s} ({n})" for s, n in top) + "."
@@ -2112,7 +2171,26 @@ def audit_city(
                     ("provider-unavailable:" + error,),
                 )
             )
-        return [] if body_coverage_only else [Finding(city.slug, "unreachable", ERROR, error)]
+        if body_coverage_only:
+            return []
+        # An empty store may simply not have been restored, which proves nothing has cleared.
+        stored = bool(records) and not unexpected_evidence_only
+        findings = [Finding(city.slug, "unreachable", ERROR, error, stored_checked=stored)]
+        if stored:
+            findings += _check_unreachable_feed(
+                city,
+                records,
+                embedded_storage=embedded_storage,
+                probe_audio=probe_timeline_audio,
+                probe_audio_full=probe_timeline_audio_full,
+                diagnostics=timeline_diagnostics,
+                mutate_integrity=mutate_timeline_integrity,
+                max_kbps=max_kbps,
+                repair_min_delta=timeline_repair_min_delta,
+                repair_cohort=timeline_repair_cohort,
+                finding_min_delta=timeline_finding_min_delta,
+            )
+        return findings
 
     if body_coverage_evidence is not None:
         body_coverage_evidence.append(
@@ -2228,30 +2306,7 @@ def audit_city(
             if cap:
                 findings.append(cap)
         if records is not None:
-            agenda_quality = check_agenda_quality(
-                city.slug,
-                records,
-                body=body,
-                inclusions=body_inclusions,
-            )
-            if agenda_quality:
-                findings.append(agenda_quality)
-            settled_agenda = check_settled_agenda(
-                city.slug,
-                records,
-                body=body,
-                inclusions=body_inclusions,
-            )
-            if settled_agenda:
-                findings.append(settled_agenda)
-            roster_quality = check_roster_quality(
-                city.slug,
-                records,
-                body=body,
-                inclusions=body_inclusions,
-            )
-            if roster_quality:
-                findings.append(roster_quality)
+            findings.extend(_check_stored_documents(city, records))
             backlog = check_rehost_backlog(city.slug, episodes, run_history=run_history)
             if backlog:
                 findings.append(backlog)
@@ -2259,14 +2314,11 @@ def audit_city(
             findings.extend(check_enclosures(city.slug, episodes, head, resolve=resolve))
         if records is not None:
             findings.extend(
-                check_embedded_chapters_sync(city.slug, episodes, storage=embedded_storage)
-            )
-        # Timeline integrity: offline, always runs when records are present.
-        if records is not None:
-            findings.extend(
-                check_timeline_integrity(
-                    city.slug,
+                _check_stored_artifacts(
+                    city,
                     episodes,
+                    records,
+                    embedded_storage=embedded_storage,
                     probe_audio=probe_timeline_audio,
                     probe_audio_full=probe_timeline_audio_full,
                     diagnostics=timeline_diagnostics,
@@ -2277,9 +2329,68 @@ def audit_city(
                     finding_min_delta=timeline_finding_min_delta,
                 )
             )
-            if mutate_timeline_integrity:
-                sync_timeline_integrity_mutations(episodes, records)
     return findings
+
+
+def is_stored_data_check(check: str) -> bool:
+    """True for checks that read only stored records, so they also run when a fetch fails.
+
+    Checks that need an audio probe are left out: without one they cannot clear a finding.
+    """
+    if check == "timeline-audio-probe-divergence":
+        return False
+    return check in {"agenda-quality", "roster-quality", "embedded-chapter-sync"} or (
+        check.startswith("timeline-")
+    )
+
+
+def _check_stored_documents(city: City, records: dict) -> list[Finding]:
+    """Agenda and roster checks over this feed's records."""
+    body = source_body_filter(city.source)
+    inclusions = source_body_inclusions(city.source)
+    checks = (check_agenda_quality, check_settled_agenda, check_roster_quality)
+    found = (check(city.slug, records, body=body, inclusions=inclusions) for check in checks)
+    return [finding for finding in found if finding]
+
+
+def _check_stored_artifacts(
+    city: City,
+    episodes: list[Episode],
+    records: dict,
+    *,
+    embedded_storage: object | None,
+    mutate_integrity: bool,
+    **timeline_options,
+) -> list[Finding]:
+    """Checks on the hosted audio and timelines of ``episodes``."""
+    findings = list(check_embedded_chapters_sync(city.slug, episodes, storage=embedded_storage))
+    findings.extend(
+        check_timeline_integrity(
+            city.slug, episodes, mutate_integrity=mutate_integrity, **timeline_options
+        )
+    )
+    if mutate_integrity:
+        sync_timeline_integrity_mutations(episodes, records)
+    return findings
+
+
+def _check_unreachable_feed(city: City, records: dict, **artifact_options) -> list[Finding]:
+    """Everything that can still be checked for a feed whose provider could not be fetched."""
+    from citypods.records import record_to_episode
+
+    episodes = filter_by_body(
+        [
+            record_to_episode(rec)
+            for rec in records.values()
+            if not (rec.get("integrity") or {}).get("aggregate_suppressed")
+        ],
+        source_body_filter(city.source),
+        source_body_inclusions(city.source),
+    )
+    episodes.sort(key=lambda e: e.published, reverse=True)
+    return _check_stored_documents(city, records) + _check_stored_artifacts(
+        city, episodes[: city.max_episodes], records, **artifact_options
+    )
 
 
 def sync_timeline_integrity_mutations(episodes: list[Episode], records: dict) -> None:
@@ -2685,6 +2796,8 @@ def audit_all(
     failures_by_source: dict[str, tuple[int, int]] = {}
     # Per source, how many of those deferred episodes have exhausted their retries (#2781).
     stuck_by_source: dict[str, int] = {}
+    settled_by_source: dict[str, int] = {}
+    codes_by_source: dict[str, Counter[str]] = {}
     slug_by_source: dict[str, str] = {}
     media_too_large_sources: set[str] = set()
     view_cap_contexts: dict[str, tuple[str, str]] = {}
@@ -2757,6 +2870,8 @@ def audit_all(
                 view_counts = None  # an unreachable source is caught by audit_city's fetch
         failures_by_source.setdefault(src_key, count_audio_failures(records))
         stuck_by_source.setdefault(src_key, count_stuck_deferred(records))
+        settled_by_source.setdefault(src_key, count_settled_deferred(records))
+        codes_by_source.setdefault(src_key, count_audio_failure_codes(records))
         slug_by_source.setdefault(src_key, city.slug)
         # Per-body feeds share one record store (issue #120's dedup shape); only scan a given
         # source once so a shared media-too-large rejection doesn't file once per body.
@@ -2841,15 +2956,23 @@ def audit_all(
     dead = check_dead_audio_aggregate(deferred_total, dead_total, threshold=dead_threshold)
     if dead:
         findings.append(dead)
-    deferred_examples = [
-        (slug_by_source[k], d) for k, (d, _) in failures_by_source.items() if d > 0
-    ]
-    deferred_stuck = sum(stuck_by_source.values())
+    # Settled episodes are reported on their own and are not open backlog.
+    open_by_source = {k: d - settled_by_source[k] for k, (d, _) in failures_by_source.items()}
+    deferred_examples = [(slug_by_source[k], n) for k, n in open_by_source.items() if n > 0]
+    deferred_stuck = sum(stuck_by_source.values()) - sum(settled_by_source.values())
     deferred = check_deferred_audio_aggregate(
-        deferred_total, examples=deferred_examples, stuck=deferred_stuck
+        sum(open_by_source.values()),
+        examples=deferred_examples,
+        stuck=deferred_stuck,
+        codes=sum(codes_by_source.values(), Counter()),
     )
     if deferred:
         findings.append(deferred)
+    settled_audio = check_settled_audio(
+        [(slug_by_source[k], n) for k, n in settled_by_source.items() if n]
+    )
+    if settled_audio:
+        findings.append(settled_audio)
 
     findings.extend(check_provider_error_rates(run_history))
 

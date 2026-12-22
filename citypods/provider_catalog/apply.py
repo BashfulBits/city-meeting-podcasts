@@ -974,8 +974,16 @@ def proposal_body(plan: EditPlan) -> str:
 
 
 def parse_context_choice(value):
-    """Strict exact syntax; a parsed choice is advisory until trusted history rebuilds it."""
+    """Strict exact syntax; a parsed choice is advisory until trusted history rebuilds it.
+
+    Accepts the older visible `(context <digest>)` wording so existing ticks still parse; the
+    current wording keeps the digest in a hidden HTML comment for readability.
+    """
     match = re.fullmatch(
+        r"`([A-Za-z0-9_.:-]{1,128})`: set `(hard_input_ceiling|output_context_limit)` "
+        r"from (null|[1-9][0-9]*) to ([1-9][0-9]*) <!-- context ([a-f0-9]{64}) -->",
+        value,
+    ) or re.fullmatch(
         r"([A-Za-z0-9_.:-]{1,128}): set (hard_input_ceiling|output_context_limit) "
         r"from (null|[1-9][0-9]*) to ([1-9][0-9]*) \(context ([a-f0-9]{64})\)",
         value,

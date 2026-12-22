@@ -1115,6 +1115,24 @@ class TestSilencePlannerAvailability:
         assert result.partial_confirmations == 1
         assert not result.is_withheld()  # real content — never excluded like empty/dead
 
+    def test_verified_short_audio_only_copy_is_compared_with_the_declared_length(self):
+        """The cached copy is audio only, so its container is as short as its audio."""
+        from citypods.availability import SUSPECTED_PARTIAL
+
+        planner = SilencePlanner()
+        ctx = _make_ctx()
+        ctx.source_cache.is_verified_short.return_value = True
+        provider = MagicMock()
+        provider.resolve_media_url.return_value = "http://x.com/video.mp4"
+        ep = _make_episode(duration=14460)
+        with (
+            patch("citypods.silence.shutil.which", return_value="ffmpeg"),
+            patch("citypods.silence.detect_silences") as mock_detect,
+        ):
+            mock_detect.return_value = ([], 79.0, 79.0)
+            planner.plan(provider, _make_city(), ep, ctx, None)
+        assert ep.media_availability.state == SUSPECTED_PARTIAL
+
     def test_suspected_partial_defers_without_committing_a_timeline(self):
         """Mirrors the degenerate/near-silent case: an unconfirmed short-source observation must
         not settle into a "done" timeline, so the episode stays on the normal retry cadence and
@@ -1158,6 +1176,31 @@ class TestSilencePlannerAvailability:
         # deferring — this is what "publish the partial audio" requires.
         assert second is not None
         assert ep.sources[0].duration == 1000.0
+
+    def test_recheck_of_a_hosted_episode_leaves_its_audio_and_timeline_until_confirmed(self):
+        from citypods.availability import CONFIRMED_PARTIAL, SUSPECTED_PARTIAL
+
+        planner = SilencePlanner()
+        ctx = _make_ctx()
+        ctx.source_cache.is_verified_short.return_value = True
+        provider = MagicMock()
+        provider.resolve_media_url.return_value = "http://x.com/video.mp4"
+        ep = _make_episode(duration=3600)
+        ep.hosted_audio_url = "https://cdn.example/a.m4a"
+        previous = Timeline(version="silence-3", segments=[])
+        ep.timeline = previous
+        with (
+            patch("citypods.silence.shutil.which", return_value="ffmpeg"),
+            patch("citypods.silence.detect_silences") as mock_detect,
+        ):
+            mock_detect.return_value = ([], 1000.0, 1000.0)
+            assert planner.plan(provider, _make_city(), ep, ctx, previous) is None
+            assert ep.media_availability.state == SUSPECTED_PARTIAL
+            assert not ep.media_availability.is_withheld()
+            assert ep.hosted_audio_url == "https://cdn.example/a.m4a"
+            assert ep.timeline is previous
+            assert planner.plan(provider, _make_city(), ep, ctx, previous) is not None
+        assert ep.media_availability.state == CONFIRMED_PARTIAL
 
     def test_confirmed_partial_forces_a_chapters_remap_reset(self):
         """A confirmed transition must force RemapStage to re-run against the (short) confirmed
@@ -1261,3 +1304,36 @@ class TestIsDegenerateServedDuration:
         assert tl is not None  # 10s kept of 100s
         assert is_degenerate_served_duration(tl, 100.0, min_seconds=1.0, min_fraction=0.5)
         assert not is_degenerate_served_duration(tl, 100.0, min_seconds=1.0, min_fraction=0.05)
+
+
+class TestSilencePlannerRemovedSource:
+    """A source the publisher removed is withheld as missing, not retried forever."""
+
+    @staticmethod
+    def _plan(*, gone, attempts=1, hosted=None):
+        ctx = _make_ctx()
+        ctx.source_cache.get_or_fetch.return_value = None
+        provider = MagicMock()
+        provider.resolve_media_url.return_value = "http://x.com/video.mp4"
+        ep = _make_episode(duration=3600)
+        ep.materialize_attempts = attempts
+        ep.hosted_audio_url = hosted
+        with (
+            patch("citypods.silence.shutil.which", return_value="ffmpeg"),
+            patch("citypods.silence.source_media_is_gone", return_value=gone),
+        ):
+            SilencePlanner().plan(provider, _make_city(), ep, ctx, None)
+        return ep
+
+    def test_removed_source_becomes_missing_and_withheld(self):
+        ep = self._plan(gone=True)
+        assert ep.media_availability.state == "missing"
+        assert ep.media_availability.is_withheld()
+        assert ep.materialize_error == "timeline-cache"
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [{"gone": False}, {"gone": True, "attempts": 0}, {"gone": True, "hosted": "https://a/b"}],
+    )
+    def test_no_verdict_without_repeat_removal_of_unhosted_media(self, kwargs):
+        assert self._plan(**kwargs).media_availability is None

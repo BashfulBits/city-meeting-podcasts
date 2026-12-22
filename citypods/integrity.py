@@ -19,6 +19,9 @@ REPAIR_TIMELINE_REPLAN = "timeline-replan"
 REPAIR_AUDIO_REMATERIALIZE = "audio-rematerialize"
 REPAIR_TRANSCRIPT_REGENERATE = "transcript-regenerate"
 
+# Status of a request to re-read a hosted recording against its declared length (GH#851).
+SOURCE_SHORT_RECHECK = "source-short-recheck"
+
 REPAIR_ACTIONS = frozenset(
     {
         REPAIR_TIMELINE_REPLAN,
@@ -37,10 +40,29 @@ def timeline_audio_repair_actions(ep: Episode) -> frozenset[str]:
     block = timeline_audio_integrity(ep)
     if block.get("status") == "ok":
         return frozenset()
+    if block.get("status") == SOURCE_SHORT_RECHECK and _short_recheck_done(ep, block):
+        return frozenset()
     repair = block.get("repair")
     if not isinstance(repair, list):
         return frozenset()
     return frozenset(str(action) for action in repair if str(action) in REPAIR_ACTIONS)
+
+
+def _short_recheck_done(ep: Episode, block: dict) -> bool:
+    """Whether a verdict newer than the request has settled a short-recording recheck.
+
+    The audio lane cannot persist changes to this audit-owned block, so the request expires by
+    comparison rather than being cleared. A suspected result keeps it active, so the next run
+    makes the second fetch without waiting out the backoff. A failed fetch is not a verdict.
+    """
+    av = ep.media_availability
+    if av is None:
+        return False
+    if av.is_confirmed_partial():
+        return True
+    if av.is_suspected_partial() or not av.last_verdict:
+        return False
+    return av.last_verdict > str(block.get("checked_at") or "")
 
 
 def needs_timeline_audio_repair(ep: Episode, action: str) -> bool:
@@ -136,6 +158,9 @@ def clear_resolved_timeline_audio_integrity(ep: Episode, status: str) -> bool:
     if status != "ok" or not timeline_audio_integrity(ep):
         return False
     block = timeline_audio_integrity(ep)
+    # A healthy rendered file says nothing about whether the source recording is complete.
+    if block.get("status") == SOURCE_SHORT_RECHECK and timeline_audio_repair_actions(ep):
+        return False
     if "repair" not in block:
         return False
     _write_cleared_timeline_audio_block(ep, block, status="ok")

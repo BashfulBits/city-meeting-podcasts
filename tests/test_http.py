@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 import requests
@@ -16,6 +17,7 @@ from citypods.http import (
     StopRequested,
     _ClampedRetry,
     preflight_media_size,
+    source_media_is_gone,
 )
 
 
@@ -1024,3 +1026,16 @@ def test_a_non_granicus_viewer_cannot_reach_a_granicus_host():
     )
     session = _DocSession({start: _DocResponse(wrapped, b"shell")})
     assert fetch_document_bytes(session, start)[0] == b"shell"
+
+
+@pytest.mark.parametrize(("status", "gone"), [(404, True), (410, True), (403, False), (206, False)])
+def test_source_media_is_gone_only_on_not_found(status, gone):
+    session = MagicMock()
+    session.get.return_value.status_code = status
+    assert source_media_is_gone("https://x.example/v.mp4", session=session) is gone
+
+
+def test_source_media_is_not_gone_when_unreachable():
+    session = MagicMock()
+    session.get.side_effect = requests.ConnectionError("down")
+    assert source_media_is_gone("https://x.example/v.mp4", session=session) is False

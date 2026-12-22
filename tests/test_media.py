@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import shutil
 import subprocess
 import threading
@@ -2852,6 +2853,50 @@ def test_truncation_guard_uses_planned_served_duration_when_timeline_trims_long_
     assert excinfo.value.declared_seconds == 5334.0
 
 
+def _ep_with_planned_audio(basis):
+    ep = _ep_with_duration(660)
+    ep.sources = [SourceMedia("s0", "granicus", "u", "direct", 790.0, None, duration_basis=basis)]
+    ep.timeline = Timeline(
+        basis="served",
+        version="silence:3",
+        segments=(
+            Segment(
+                served_start=0.0,
+                served_end=223.55,
+                kind="source",
+                source_id="s0",
+                source_start=58.5,
+                source_end=282.05,
+            ),
+        ),
+    )
+    return ep
+
+
+def test_truncation_guard_holds_decoded_timelines_to_the_planned_length():
+    import citypods.media as media
+
+    ep = _ep_with_planned_audio("decoded")
+    with pytest.raises(media.TruncatedAudioError) as excinfo:
+        media._guard_against_truncated_audio(ep, probed=183.06)  # 82% of plan (GH#3323)
+    assert excinfo.value.declared_seconds == 223.55
+    media._guard_against_truncated_audio(ep, probed=222.54)  # ~1s tail: tolerated
+
+
+def test_truncation_guard_keeps_the_ratio_for_container_estimated_timelines():
+    import citypods.media as media
+
+    media._guard_against_truncated_audio(_ep_with_planned_audio("stream-sample"), probed=183.06)
+
+
+def test_truncation_guard_keeps_the_ratio_for_multi_source_timelines():
+    import citypods.media as media
+
+    ep = _ep_with_planned_audio("decoded")
+    ep.sources = [ep.sources[0], dataclasses.replace(ep.sources[0], id="s1")]
+    media._guard_against_truncated_audio(ep, probed=183.06)
+
+
 def test_truncation_guard_is_noop_without_a_declared_duration_or_probe():
     import citypods.media as media
 
@@ -2976,6 +3021,9 @@ def test_download_audio_cmd_sends_browser_user_agent(monkeypatch):
     assert cmd[cmd.index("-user_agent") + 1] == USER_AGENT
     assert "-f" in cmd and cmd[cmd.index("-f") + 1] == "matroska"
     assert "-movflags" not in cmd
+    # An output option (after -i): packets an MP4 edit list skips must not reach the cache.
+    assert cmd[cmd.index("-ss") + 1] == "0"
+    assert cmd.index("-ss") > cmd.index("-i")
 
 
 def test_download_audio_removes_partial_destination_on_failure(monkeypatch, tmp_path):
@@ -3095,6 +3143,64 @@ def test_granicus_short_zero_exit_is_retried_through_chunked_worker(monkeypatch,
     assert media._download_audio(source, dest, expected_duration=expected) is True
     assert len(calls) == 2
     assert dest.read_bytes() == b"complete"
+
+
+@pytest.mark.parametrize("size_verified", [True, False])
+def test_granicus_partly_short_copy_is_verified_or_kept(monkeypatch, tmp_path, size_verified):
+    """Under 90% but over 50%: prove the file is whole if possible, never reject it."""
+    import citypods.media as media
+
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
+    monkeypatch.setattr("citypods.granicus_proxy.validate_source_url", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        media,
+        "_run_ffmpeg_guarded",
+        lambda cmd, **_kwargs: Path(cmd[-1]).write_bytes(
+            b"worker" if cmd[-1].endswith(".verify.mka") else b"direct"
+        ),
+    )
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_args: 70.0)
+
+    def _download(_url, _token, raw_dest, *, on_size_verified, **_kwargs):
+        if not size_verified:
+            raise media.ChunkedDownloadError("unavailable")
+        raw_dest.write_bytes(b"video")
+        on_size_verified()
+        return 5
+
+    monkeypatch.setattr(media, "download_verified", _download)
+    verified: list[bool] = []
+    dest = tmp_path / "source.mka"
+    source = "https://archive-video.granicus.com/fortworthgov/fortworthgov_test.mp4"
+
+    assert media._download_audio(
+        source, dest, expected_duration=100.0, on_verified_short=lambda: verified.append(True)
+    )
+    assert verified == ([True] if size_verified else [])
+    assert dest.read_bytes() == (b"worker" if size_verified else b"direct")
+    assert list(tmp_path.iterdir()) == [dest]
+
+
+def test_an_unverified_shorter_worker_copy_does_not_replace_the_direct_one(monkeypatch, tmp_path):
+    import citypods.media as media
+
+    def _fallback(_url, candidate, **_kwargs):
+        candidate.write_bytes(b"worker")
+        return True
+
+    monkeypatch.setattr(media, "_download_granicus_audio_fallback", _fallback)
+    monkeypatch.setattr(
+        media, "_probe_duration_secs", lambda path, _bin: 60.0 if "verify" in path.name else 80.0
+    )
+    dest = tmp_path / "source.mka"
+    dest.write_bytes(b"direct")
+
+    media._replace_with_verified_copy(
+        "u", dest, ffmpeg_binary="ffmpeg", on_verified_short=lambda: pytest.fail("unverified")
+    )
+    assert dest.read_bytes() == b"direct"
+    assert list(tmp_path.iterdir()) == [dest]
 
 
 def test_granicus_truncated_probe_streams_through_worker_without_prefix_download(
@@ -4076,3 +4182,46 @@ class TestMediaProbeCache:
         probe2 = _probe_audio_duration_details(test_file)
         assert probe2.container_duration == 45.6
         assert len(calls) == 1
+
+
+@pytest.mark.parametrize("error", ["rate_limited", "deferred"])
+def test_settled_failures_retry_monthly(tmp_path, error):
+    """#2781: past two transient cycles the curve stops restarting and stays at 30 days."""
+    for age_days, attempted in ((29, False), (31, True)):
+        ep = _ep("bad", url="https://src/FAIL.m3u8")
+        ep.materialize_attempts = 17  # would be a 1-day wait if the cycle restarted
+        ep.materialize_error = error
+        ep.materialize_last_attempt = (datetime.now(UTC) - timedelta(days=age_days)).isoformat()
+        ff = _FailUrls()
+        _materialize(_city(), [ep], _store(tmp_path), ff)
+        assert bool(ff.calls) is attempted
+
+
+@pytest.mark.parametrize("size_verified", [True, False])
+def test_granicus_short_recording_is_kept_only_when_its_size_was_verified(
+    monkeypatch, tmp_path, size_verified
+):
+    import citypods.media as media
+
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
+    monkeypatch.setattr("citypods.granicus_proxy.validate_source_url", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"audio")
+    )
+    # 79s of audio under a four-hour video, on both the direct read and the Worker download.
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_args: 79.0)
+
+    def _download(_url, _token, raw_dest, *, on_size_verified, **_kwargs):
+        raw_dest.write_bytes(b"video")
+        if size_verified:
+            on_size_verified()
+        return 5
+
+    monkeypatch.setattr(media, "download_verified", _download)
+    source = "https://archive-video.granicus.com/fortworthgov/fortworthgov_test.mp4"
+
+    with media.SourceCache() as cache:
+        local = cache.get_or_fetch("uid", source, expected_duration=14460.0)
+        assert (local is not None) is size_verified
+        assert cache.is_verified_short("uid") is size_verified

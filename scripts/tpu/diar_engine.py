@@ -1,4 +1,4 @@
-"""``DiarizeEngine`` adapter over :class:`TpuDiarizer` for ``ExternalDiarizeWorker`` (review/73 §6.2).
+"""``DiarizeEngine`` adapter over :class:`TpuDiarizer` for ``ExternalDiarizeWorker`` (review/76 §6.2).
 
 Loaded by ``citypods.compute.diarize_worker.engine_from_env`` with ``scripts/tpu`` on ``sys.path``
 (the TPU modules import each other by bare name).  The models load and compile once, on first use;

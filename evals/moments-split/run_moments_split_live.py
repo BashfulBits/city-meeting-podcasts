@@ -16,7 +16,7 @@ unsplit reference, and of U against the same reference (the noise floor: the
 same model run twice differs by itself). Judge checks are not run here.
 
 Writes ``<out>/scores.json`` and ``<out>/calls.jsonl`` (every call, success or not).
-Run under: /usr/local/bin/citypods-env python3 scripts/run_moments_split_live.py
+Run under: /usr/local/bin/citypods-env python3 evals/moments-split/run_moments_split_live.py
 """
 
 from __future__ import annotations
@@ -30,12 +30,18 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
 
-from citypods.compute.base import InferenceJob, JobHandle, JobResult
-from citypods.compute.llm import LiteLLMBackend, LLMBackendConfig, LLMStructuredOutputError
-from citypods.compute.llm_policy import estimate_tokens
-from citypods.moments import (
+from citypods.compute.base import InferenceJob, JobHandle, JobResult  # noqa: E402
+from citypods.compute.llm import (  # noqa: E402
+    LiteLLMBackend,
+    LLMBackendConfig,
+    LLMStructuredOutputError,
+)
+from citypods.compute.llm_policy import estimate_tokens  # noqa: E402
+from citypods.moments import (  # noqa: E402
     MOMENTS_CONTRACT,
     MOMENTS_OUTPUT_TOKEN_BUDGET,
     MOMENTS_SYSTEM_PROMPT,
@@ -44,7 +50,7 @@ from citypods.moments import (
     normalize_quote_candidate,
     response_payload,
 )
-from citypods.moments_split import (
+from citypods.moments_split import (  # noqa: E402
     DEFAULT_OVERLAP_S,
     RANKING_CONTRACT,
     SUMMARY_MERGE_CONTRACT,
@@ -65,10 +71,10 @@ from citypods.moments_split import (
     plan_moment_windows,
     validate_ranking,
 )
-from citypods.moments_split_scorer import score_run
+from citypods.moments_split_scorer import score_run  # noqa: E402
 
-GOLDEN = Path("evals/moments-split/golden/episodes.json")
-SETS = Path("evals/moments-split/sets.json")
+GOLDEN = HERE / "golden/episodes.json"
+SETS = HERE / "sets.json"
 OVERHEAD_TOKENS = 4_000
 
 
@@ -115,7 +121,7 @@ class Caller:
             from citypods.config import load_site_config
             from citypods.storage import make_storage
 
-            site = load_site_config("config/site_config.yml")
+            site = load_site_config(ROOT / "config/site_config.yml")
             storage = make_storage(site, site.get("base_url", ""), log_path.parent / "storage")
         self.backend = LiteLLMBackend(cfg, storage=storage)
 
@@ -408,7 +414,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="zai/glm-5.3-flash")
     ap.add_argument("--cap", type=int, default=200)
-    ap.add_argument("--out", type=Path, default=Path("evals/moments-split/runs/round1-dev"))
+    ap.add_argument("--out", type=Path, default=HERE / "runs/round1-dev")
     ap.add_argument("--overlap-s", type=float, default=DEFAULT_OVERLAP_S)
     ap.add_argument("--small-parts", type=int, default=3)
     ap.add_argument("--budget", type=int, default=None, help="Part budget tokens (override)")

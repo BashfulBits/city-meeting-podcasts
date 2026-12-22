@@ -1,0 +1,66 @@
+name: LLM no-route report
+
+# Once a day, lists the queued v2 dispatch jobs that no route would take, with each route's reason,
+# in one rolling issue. Separate from the token-budget monitor: those are failed calls, these are
+# jobs that are never called. The issue closes itself when none are found.
+on:
+  schedule:
+    - cron: "23 23 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: llm-no-route-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      LLM_DISPATCH_V2_URL: ${{ secrets.LLM_DISPATCH_V2_URL }}
+      LLM_DISPATCH_V2_AUTH_TOKEN: ${{ secrets.LLM_DISPATCH_V2_AUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install pinned gh CLI
+        uses: ./.github/actions/setup-gh-cli
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - name: Install
+        run: pip install -e . -c constraints/prod.txt
+
+      - name: Build report
+        id: report
+        run: |
+          python scripts/llm_no_route_report.py --out no-route | tee "$GITHUB_STEP_SUMMARY"
+          echo "has_findings=$(cat no-route/has_findings)" >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the rolling issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_FINDINGS: ${{ steps.report.outputs.has_findings }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          TITLE="LLM jobs with no route"
+          existing=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n1)
+          if [ "$HAS_FINDINGS" = "true" ]; then
+            { cat no-route/report.md; echo; echo "Run: $RUN_URL"; } > body.md
+            if [ -n "$existing" ]; then
+              gh issue edit "$existing" --body-file body.md
+            else
+              gh issue create --title "$TITLE" --body-file body.md
+            fi
+          elif [ -n "$existing" ]; then
+            gh issue close "$existing" --comment "Every queued job has a route. Run: $RUN_URL"
+          fi

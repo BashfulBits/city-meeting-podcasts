@@ -1,4 +1,4 @@
-# review/73 — Diarization engine artifact, sidecar, and the re-cut operation
+# review/76 — Diarization engine artifact, sidecar, and the re-cut operation
 
 **Status: L2 — shared CPU stages, sidecar, engine artifact, snapping, the re-cut command, the private
 storage helper and the stage's adopt-or-compute path are built and tested; the producer (§6.2) is not.** `DIARIZE_PIPELINE_VERSION` is bumped to `"4"`.

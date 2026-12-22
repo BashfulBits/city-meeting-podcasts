@@ -151,6 +151,19 @@
       ]
     },
     {
+      "event_type": "audio",
+      "workflow": "audio.yml",
+      "minute": 43,
+      "hours": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ]
+    },
+    {
       "event_type": "karpo-tick",
       "workflow": "decision-batch.yml",
       "minute": 47,

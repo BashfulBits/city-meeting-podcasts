@@ -1917,7 +1917,7 @@ class _PackCeilingBackend:
     def __init__(self, by_model):
         self.by_model = by_model
 
-    def dispatch_v2_pack_ceiling(self, model, prompt_family):
+    def dispatch_v2_pack_ceiling(self, model, prompt_family, **_kwargs):
         value = self.by_model[model]
         if isinstance(value, Exception):
             raise value

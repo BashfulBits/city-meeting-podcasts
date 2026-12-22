@@ -37,11 +37,11 @@ provider_chapter_titles_enabled: true
 provider_chapter_titles_bundle_meetings: true
 # review/62 §14.30 (GH#2859): a transcript-window tier for chapters the agenda chain left as provider
 # fallbacks or position-only titles, from the chapter's full [start, next start) transcript section.
-# Off until the §14.30 item 5 eval passes; that eval passed 2026-12-10 (review/62 §14.32) and
-# enabling it is a separate decision. Turning it on reopens every finished meeting with a
-# transcript and such a chapter once (one extra title job per ~60k transcript characters); turning
-# it off retires its pending jobs, so no meeting waits on it.
-provider_chapter_titles_transcript_fallback_enabled: false
+# Enabled 2026-12-22 by maintainer decision (GH#3270) after the §14.30 item 5 eval passed
+# 2026-12-10 (review/62 §14.32). Turning it on reopens every finished meeting with a transcript
+# and such a chapter once (one extra title job per ~60k transcript characters); turning it off
+# retires its pending jobs, so no meeting waits on it.
+provider_chapter_titles_transcript_fallback_enabled: true
 # review/62 §13.5 (GH#2859): the one chapter renderer. When true, the audio lane transcodes each
 # episode whose title lane has FINISHED to an MP3 with ID3 chapters (C4 layout); a chapter every
 # model failed uses its provider title, title-cased and cut to 45 chars (review/62 §14.19).
@@ -53,9 +53,31 @@ provider_chapter_titles_transcript_fallback_enabled: false
 # 2026-12-17 (step (f)): the throwaway-feed app check was clean, the daily sync audit had no
 # embedded-chapter-sync findings, and /admin/status showed 17,957 gate-finished episodes with 0
 # awaiting titles and 0.87% provider-title fallback chapters. Episodes without an MP3 keep the
-# M4A while the backfill continues at 25 uploads per audio shard (100 per run with four shards).
+# M4A while the backfill continues.
+# 2026-12-21 (GH#3348): cap raised 25 -> 50 uploads per audio shard (up to 200 per run) after
+# measured runs showed the cap, not the stop window, was limiting: 25/shard shards finished in
+# 4-22 min inside 27-28 min runs (stop budget 204 min) and transcoded 71-100 MP3s per run while
+# ~16-17k episodes needed (re)encoding after the FLAME 64 kbps switch.
+# 2026-12-22: cap raised 50 -> 200 uploads per audio shard (up to 800 per run) after the
+# slide-art no-op fix stopped wasting slots. At 50/shard the slowest shard took 42 min in run
+# 51053380484; 4x that is about 168 min, inside the 204-min stop budget and the 4-hour trigger
+# interval, with ~36 min margin. Up to ~4,800 MP3s/day drains the ~16-17k backlog in ~3.5 days.
+# Watch shard minutes and `embedded-mp3` errors; roll back to 50 if either regresses (review/62
+# §15.1).
 embedded_chapter_overlays_enabled: true
-embedded_chapters_per_run: 25
+embedded_chapters_per_run: 200
+# Chaptered-MP3 bitrate (mono CBR kbps). Separate from `defaults.audio_max_kbps` so the hosted
+# M4A recipe and audio_spec_hash do not change. Non-96 values fold into the MP3 key, so old
+# MP3s keep serving until their replacement is uploaded and are then left to audio-gc.
+# 2026-12-21: moved to 64 kbps with FLAME (GH#3348) after the 64 kbps four-episode check passed.
+# Existing 96 kbps LAME MP3s become stale and are replaced newest first, bounded by
+# `embedded_chapters_per_run` per audio shard; weekly audio-gc deletes old ones after the
+# orphan quarantine. Turning FLAME off starts a paced re-encode back to LAME at this bitrate.
+embedded_chapters_mp3_kbps: 64
+# FLAME switch (GH#3348): pass ffmpeg's opt-in `-flame 1` when encoding chaptered MP3s. Needs the
+# pinned Clang FLAME bundle (constraints/ffmpeg.env). FLAME MP3s use their own versioned keys and
+# never overwrite LAME ones.
+embedded_chapters_flame_enabled: true
 # GH#2859 step (f): serve chaptered MP3s (enclosure, chapters JSON, notes TOC) and validated
 # provider-chapter title overlays in feeds and meeting pages. Enabled 2026-12-17 after the checks
 # above. Turning it off returns feeds to the M4A with no re-encoding.
@@ -259,14 +281,15 @@ llm_lanes:
     # a meeting takes ceil(chapters / 10) jobs, 2.23 on the eval's 35 provider-chapter meetings,
     # plus about one more round for the chapters a first model fails (agent estimate).
     reservation_ratio: 25
-    # 2026-12-03: one run may plan at most a day of this lane's reserved jobs (698 = its 2,792
-    # reserved write units / 4 per job). A manual catalogue-wide run on 2026-12-02 planned 6,280
-    # jobs (42 sources, 10,753 candidate episodes) in 37 minutes; the queue took 1,415 and the
-    # other 4,865 became purpose_queue_full refusals that stayed in the deferred registry. This is
-    # a deliberate, lane-scoped exception to review/58 §12.1 (no client-side per-pass counter):
-    # sized to the lane's own reservation, not unbounded, and only the title lane needs it because
-    # its per-meeting recipe is cheap enough to plan the whole catalogue at once.
-    max_dispatches_per_run: 698
+    # 2026-12-03: one run may plan at most a day of this lane's reserved jobs (697 = its 2,788
+    # reserved write units / 4 per job; 2026-12-21: interactive-classify grew to six models). A
+    # manual catalogue-wide run on 2026-12-02 planned 6,280 jobs (42 sources, 10,753 candidate
+    # episodes) in 37 minutes; the queue took 1,415 and the other 4,865 became purpose_queue_full
+    # refusals that stayed in the deferred registry. This is a deliberate, lane-scoped exception
+    # to review/58 §12.1 (no client-side per-pass counter): sized to the lane's own reservation,
+    # not unbounded, and only the title lane needs it because its per-meeting recipe is cheap
+    # enough to plan the whole catalogue at once.
+    max_dispatches_per_run: 697
   topic-tags:tagger:
     telemetry: {producer: tags, unit: episode, completion: consumed, scope: retained_catalog}
     # Primary recipe route is Gemini 3.5 Flash Lite (AA 11.7, 1000/day, unshared quota).
@@ -290,7 +313,7 @@ llm_lanes:
     # backup. Gemini 3.1 Flash Lite is removed to eliminate contention with chapter-agenda.
     # Ingress write units are 5 per job (3 base + the 2 indexed `models`; backups are not indexed).
     models:
-      [zai/glm-5.3-flash, deepseek/deepseek-v4-flash]
+      [zai/glm-5.3-flash, deepseek/deepseek-v4.1-flash]
     backup_models:
       - "gemini/gemini-3.5-flash-lite"
       - "gemini/gemini-3.8-flash"
@@ -373,12 +396,14 @@ llm_lanes:
   # triggered workflow is waiting on it. Routes are the union of the two callers' allowlists.
   interactive-classify:
     telemetry: {producer: interactive, unit: request, completion: consumed, scope: sample}
+    # Remedy uses Helium with Hydrogen fallback; discovery keeps its own Google allowlist.
     models:
+      - "gemini/gemini-helium"
+      - "gemini/gemini-4-hydrogen"
       - "gemini/gemini-3.6-flash"
       - "gemini/gemini-3.7-flash"
       - "gemini/gemini-3.8-flash"
       - "gemini/gemini-3.5-flash"
-      - "gemini/gemini-3.5-flash-lite"
     live: true
     # 50 of the 150 live jobs a day (remedy:p3 keeps its 100).
     reservation_ratio: 0.5
@@ -420,6 +445,8 @@ llm_families:
   "gemini/gemini-3.6-flash": google
   "gemini/gemini-3.7-flash": google
   "gemini/gemini-3.8-flash": google
+  "gemini/gemini-4-hydrogen": google
+  "gemini/gemini-helium": google
   "gemini/gemini-decision-1": google
   "google/gemma-4-26b-a4b-it": gemma
   "google/gemma-4-31b-it": gemma
@@ -804,7 +831,7 @@ defaults:
   # Local/in-process faster-whisper memory-safety ceiling. This is independent from the rolling
   # runtime estimator above: external dispatch may accept recordings of any duration, but a known
   # recording longer than this is never allowed to overflow onto the GitHub runner. It remains
-  # queued for Modal/Beam instead. Forks with larger self-hosted machines may raise it; <=0 disables.
+  # queued for Modal instead. Forks with larger self-hosted machines may raise it; <=0 disables.
   asr_local_max_duration_hours: 4
   # GPU/ASR execution backend (H13 — the pre-1.0 "compute is pluggable" lock). Selects where
   # transcribe/align inference runs. "local" runs faster-whisper/WhisperX in-process on the runner;
@@ -828,7 +855,7 @@ defaults:
     github-actions:
       tasks:
         transcript-asr:
-          # Seed only — same units as the modal/beam entries below (runtime seconds per audio
+          # Seed only — same units as the modal entry below (runtime seconds per audio
           # second), learned/overwritten per-completion by the runtime-estimate ledger
           # (`observe_runtime_estimate`, compute/budget.py) once real claims land. Was `1.8`, which
           # read as *slower* than real time and contradicted this file's own `asr_timeout_*`
@@ -849,6 +876,37 @@ defaults:
           min_runtime_seconds: 60
           fixed_runtime_seconds_per_run: 0
           fixed_runtime_seconds_per_claim: 0
+    kaggle:                             # Kaggle GPU T4 x2 weekly free quota (review/73)
+      hardware:
+        gpu_type: T4x2
+      budget:
+        cycle: weekly                   # `kaggle quota` is the second, authoritative cap
+        rollover_weekday: 5             # Saturday, UTC
+        weekly_units: 108000            # 30 h of quota seconds (the allowance is dynamic upward)
+        reserve_units: 7200             # keep 2 h unplanned
+        estimated_dollars_per_runtime_second: 1.0   # one unit per wall second
+        unit_label: quota_second
+      dispatch:
+        max_inflight: 1                 # one kernel at a time
+        min_claims_per_run: 1
+        max_claims_per_run: 400
+        max_wall_hours_per_run: 6
+        max_items_per_run: 400
+        lease_ttl_seconds: 10800
+        preferred_days: all
+      ingest:
+        url: ""                         # set to the deployed kaggle-ingest Worker URL
+        token_ttl_hours: 24
+      tasks:
+        transcript-asr:
+          prefer_min_duration_hours: 4
+          batch_size: 8                 # batched GPU decode, no names list (review/67 §5.11)
+          estimated_runtime_seconds_per_audio_second: 0.017   # ~60x aggregate seed; learned later
+          min_runtime_seconds: 180
+          fixed_runtime_seconds_per_run: 0
+          fixed_runtime_seconds_per_claim: 0
+    # SUPERSEDED 2026-12-22 by gcp-tpu (review/72, GH#3334). gcp-batch never ran: do not submit
+    # it. It stays until the cutover removes it.
     gcp-batch:                          # one-off GCP credit, Cloud Batch Spot L4 (review/67)
       hardware:
         gpu_type: L4
@@ -870,7 +928,7 @@ defaults:
           fresh_within_days: 7
           estimated_runtime_seconds_per_audio_second: 0.015
           min_runtime_seconds: 240
-    gcp-tpu:                            # one-off GCP credit, Spot v5litepod-1 (review/72, review/73)
+    gcp-tpu:                            # one-off GCP credit, Spot v5litepod-1 (review/72, review/76)
       hardware:
         gpu_type: tpu-v5e
       budget:
@@ -924,39 +982,9 @@ defaults:
           min_runtime_seconds: 60
           fixed_runtime_seconds_per_run: 0
           fixed_runtime_seconds_per_claim: 0
-    beam:
-      hardware:
-        gpu_type: RTX4090
-      budget:
-        monthly_dollars: 24.0           # conservatively below free credit to absorb CPU/RAM billing
-        reserve_dollars: 0.7
-        rollover_day_of_month: 18       # confirmed against Beam's actual free-credit reset date
-        # RTX4090 GPU ($0.000192) + 1 CPU ($0.0000528) + 4 GiB RAM ($0.0000056/GiB-sec).
-        # Keep this all-in rate aligned with scripts/compute/beam_app.py's explicit resources;
-        # Beam settlement is runtime-rate based because this worker has no per-call billing API.
-        estimated_dollars_per_runtime_second: 0.0002672
-        unit_label: dollar
-      dispatch:
-        max_inflight: 100
-        min_claims_per_run: 1
-        max_claims_per_run: 32
-        preferred_days: odd
-      tasks:
-        transcript-asr:
-          prefer_min_duration_hours: 4
-          fresh_within_days: 7
-          batch_size: 8                 # batched GPU decode, no names list (review/67 §5.11)
-          estimated_runtime_seconds_per_audio_second: 0.0175
-          min_runtime_seconds: 180
-          fixed_runtime_seconds_per_run: 0
-          fixed_runtime_seconds_per_claim: 0
-        provider-transcript-align:
-          prefer_min_duration_hours: 4
-          fresh_within_days: 7
-          estimated_runtime_seconds_per_audio_second: 0.008
-          min_runtime_seconds: 60
-          fixed_runtime_seconds_per_run: 0
-          fixed_runtime_seconds_per_claim: 0
+    # Beam Cloud is decommissioned (2026-12-18; the free tier was discontinued). Its Beam
+    # deployment was stopped, `beam-deploy.yml` was removed, and this backend entry was removed
+    # so no worker or dispatcher can route work to it.
   # Stage-2 work-lease reaper (H17 / review/18 §4.2). The per-item R2 lease ledger external pull
   # workers (H14b/H14c) claim against was DORMANT until those workers existed, so `compute reconcile`
   # skipped its sweep by default — otherwise it spends one R2 GET per pending transcript item only to

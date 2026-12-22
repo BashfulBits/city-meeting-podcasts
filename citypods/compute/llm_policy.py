@@ -195,6 +195,8 @@ class LLMRoute:
     ai_gateway_slug: str = ""
     ai_gateway_chat_path: str = ""
     ai_gateway_max_attempts: int | None = None
+    stream_response: bool = False
+    response_timeout_seconds: int | None = None
     chat_path: str = "/v1/chat/completions"
     api_key_env: str = ""
     account_id: str = ""
@@ -431,6 +433,12 @@ def _load_generated_catalog() -> tuple[list[LLMRoute], dict[str, str], dict[str,
                 upstream_429_default=(
                     str(item["upstream_429_default"])
                     if item.get("upstream_429_default") is not None
+                    else None
+                ),
+                stream_response=bool(item.get("stream_response", False)),
+                response_timeout_seconds=(
+                    int(item["response_timeout_seconds"])
+                    if item.get("response_timeout_seconds") is not None
                     else None
                 ),
             )

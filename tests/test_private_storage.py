@@ -1,4 +1,4 @@
-"""The private B2 bucket helper: env-configured, never hands out a public URL (review/73)."""
+"""The private B2 bucket helper: env-configured, never hands out a public URL (review/76)."""
 
 from __future__ import annotations
 

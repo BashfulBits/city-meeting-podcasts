@@ -2,13 +2,15 @@
 """Validate a maintainer ``/stale`` command and prepare its feed-lifecycle YAML edit.
 
 The GitHub workflow owns git and pull-request mutations. This module treats the event payload as
-untrusted data, resolves the target only from a generated stale-incident marker, updates exactly one
-feed YAML, validates the full catalog, and emits a declarative PR plan for the workflow to apply.
+untrusted data, resolves targets only from the incidents a generated stale-batch issue records,
+updates those feeds' YAML, validates the full catalog, and emits a declarative PR plan for the
+workflow to apply.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import shlex
@@ -20,21 +22,18 @@ from typing import Any
 import yaml
 from yaml.nodes import MappingNode, ScalarNode
 
+from citypods import stale_batch
 from citypods.config import load_city_configs, load_site_config
 from citypods.github_permissions import require_repository_write
 from citypods.security import SecurityError, validate_source_url
 
-INCIDENT_RE = re.compile(
-    r"<!-- citypods:stale-incident:v1 check=(stale|dormant-resumed) "
-    r"slug=([a-z0-9]+(?:-[a-z0-9]+)*) incident=(\S+) parent=(\d+) -->"
-)
 ALLOWED_ACTIONS = frozenset({"activate", "pause", "dormant", "retire"})
 MAX_REASON_CHARS = 500
 MAX_EVIDENCE_CHARS = 2048
 
 
 class CommandError(ValueError):
-    """The event or command is unauthorized, malformed, or not a generated stale incident."""
+    """The event or command is unauthorized, malformed, or not on a generated stale batch."""
 
 
 @dataclass(frozen=True)
@@ -43,6 +42,7 @@ class StaleCommand:
     reason: str
     recheck_after: date | None = None
     evidence_url: str | None = None
+    targets: tuple[str, ...] = ()  # feed slugs, or ("all",)
 
 
 def _clean_text(value: str, *, name: str, limit: int) -> str:
@@ -67,6 +67,16 @@ def parse_command(command_text: str, *, today: date | None = None) -> StaleComma
     action = parts[1]
     values: dict[str, str] = {}
     index = 2
+    while index < len(parts) and not parts[index].startswith("--"):
+        index += 1
+    targets = tuple(dict.fromkeys(t for part in parts[2:index] for t in part.split(",") if t))
+    if not targets:
+        raise CommandError("name the feeds to change, or `all`")
+    if "all" in targets and len(targets) > 1:
+        raise CommandError("use either `all` or feed names, not both")
+    bad = [t for t in targets if not stale_batch.SLUG_RE.fullmatch(t)]
+    if bad:
+        raise CommandError(f"not a feed name: {bad[0][:80]!r}")
     while index < len(parts):
         flag = parts[index]
         if flag not in {"--until", "--reason", "--evidence"}:
@@ -117,7 +127,7 @@ def parse_command(command_text: str, *, today: date | None = None) -> StaleComma
         "dormant": "dormant",
         "retire": "retired",
     }[action]
-    return StaleCommand(status, reason, recheck_after, evidence_url)
+    return StaleCommand(status, reason, recheck_after, evidence_url, targets)
 
 
 def _label_names(issue: dict[str, Any]) -> set[str]:
@@ -129,27 +139,50 @@ def _label_names(issue: dict[str, Any]) -> set[str]:
     return names
 
 
-def _resolve_incident(event: dict[str, Any]) -> tuple[int, str, str]:
+def _resolve_batch(event: dict[str, Any]) -> tuple[int, dict[str, str]]:
+    """The batch issue's number and its open incidents, as ``{slug: check}``."""
     issue = event.get("issue") or {}
     comment = event.get("comment") or {}
     if not isinstance(issue, dict) or not isinstance(comment, dict):
         raise CommandError("the event has no valid issue or comment payload")
     if issue.get("pull_request") is not None:
-        raise CommandError("/stale commands apply only to generated child issues")
+        raise CommandError("/stale commands apply only to generated stale-feed issues")
     if str(issue.get("state") or "").lower() != "open":
-        raise CommandError("the stale-feed child issue is not open")
+        raise CommandError("the stale-feed issue is not open")
     if "signal:feed-health" not in _label_names(issue):
-        raise CommandError("the issue is not a generated feed-health incident")
-    match = INCIDENT_RE.search(str(issue.get("body") or ""))
-    if not match:
-        raise CommandError("the issue has no valid stale-incident marker")
+        raise CommandError("the issue is not a generated feed-health issue")
+    body = str(issue.get("body") or "")
+    open_rows = {
+        row["slug"]: row["check"]
+        for row in stale_batch.parse_incidents(body)
+        if not row.get("resolved")
+    }
+    if not open_rows:
+        raise CommandError("the issue records no open stale feed")
     try:
         issue_number = int(issue["number"])
     except (KeyError, TypeError, ValueError) as exc:
         raise CommandError("the event has no valid issue number") from exc
     if issue_number < 1:
         raise CommandError("the event has no valid issue number")
-    return issue_number, match.group(2), match.group(1)
+    return issue_number, open_rows
+
+
+def _select(command: StaleCommand, open_rows: dict[str, str]) -> list[str]:
+    activating = command.status == "active"
+    if command.targets == ("all",):
+        # A resumed feed is not stale, so `all` leaves it out of a pause, dormant or retire.
+        wanted_check = "dormant-resumed" if activating else "stale"
+        slugs = sorted(s for s, check in open_rows.items() if check == wanted_check)
+        if not slugs:
+            raise CommandError(f"the issue has no open {wanted_check} feed")
+        return slugs
+    missing = sorted(set(command.targets) - set(open_rows))
+    if missing:
+        raise CommandError(f"not an open feed on this issue: {', '.join(missing)}")
+    if activating and any(open_rows[s] != "dormant-resumed" for s in command.targets):
+        raise CommandError("`/stale activate` applies only to dormant-resumed incidents")
+    return sorted(command.targets)
 
 
 def _lifecycle_block(command: StaleCommand) -> str:
@@ -209,20 +242,22 @@ def process_event(
 ) -> dict[str, Any]:
     """Validate an issue-comment event, edit its feed YAML, and return the PR plan."""
     require_repository_write(permission)
-    issue_number, slug, check = _resolve_incident(event)
+    issue_number, open_rows = _resolve_batch(event)
     comment = event.get("comment") or {}
     actor = str((comment.get("user") or {}).get("login") or "")
     if not actor or not re.fullmatch(r"[A-Za-z0-9-]+", actor):
         raise CommandError("the event has no valid comment author")
     command = parse_command(str(comment.get("body") or ""), today=today)
-    if command.status == "active" and check != "dormant-resumed":
-        raise CommandError("`/stale activate` applies only to dormant-resumed incidents")
-    config_path = Path("config") / "feeds" / f"{slug}.yml"
-    target = (repo_root / config_path).resolve()
+    slugs = _select(command, open_rows)
+
     feeds_root = (repo_root / "config" / "feeds").resolve()
-    if target.parent != feeds_root or not target.is_file():
-        raise CommandError(f"feed config does not exist: {config_path}")
-    apply_lifecycle(target, command)
+    config_paths = [Path("config") / "feeds" / f"{slug}.yml" for slug in slugs]
+    targets = [(repo_root / path).resolve() for path in config_paths]
+    for path, target in zip(config_paths, targets, strict=True):
+        if target.parent != feeds_root or not target.is_file():
+            raise CommandError(f"feed config does not exist: {path}")
+    for target in targets:
+        apply_lifecycle(target, command)
 
     site_config = load_site_config(repo_root / "config" / "site_config.yml")
     load_city_configs(repo_root / "config", site_config.get("defaults", {}))
@@ -233,9 +268,12 @@ def process_event(
         "dormant": "dormant",
         "retired": "retire",
     }[command.status]
-    marker = f"<!-- citypods:stale-disposition:v1 issue={issue_number} slug={slug} -->"
+    # One branch per action and feed set, so a second command never overwrites the first's PR.
+    digest = hashlib.sha256(" ".join([command_name, *slugs]).encode()).hexdigest()[:8]
+    subject = f"feed {slugs[0]}" if len(slugs) == 1 else f"{len(slugs)} feeds"
+    marker = f"<!-- citypods:stale-disposition:v2 issue={issue_number} set={digest} -->"
     details = [
-        f"- Feed: `{slug}`",
+        *(f"- Feed: `{slug}`" for slug in slugs),
         f"- Requested lifecycle: `{command.status}`",
         f"- Reason: {command.reason}",
     ]
@@ -245,12 +283,12 @@ def process_event(
         details.append(f"- Evidence: {command.evidence_url}")
     pr_body = "\n".join(
         [
-            f"Requested by @{actor} from stale-feed incident #{issue_number}.",
+            f"Requested by @{actor} from stale-feed issue #{issue_number}.",
             "",
             *details,
             "",
-            "Merging this PR is the durable maintainer approval. The incident remains open until "
-            "a later feed-health audit observes the committed lifecycle disposition.",
+            "Merging this PR is the durable maintainer approval. Each feed stays open on the "
+            "issue until a later feed-health audit observes the committed lifecycle disposition.",
             "",
             "No pipeline version changes and no audio/ASR backfill.",
             "",
@@ -260,17 +298,17 @@ def process_event(
     return {
         "ok": True,
         "issue_number": issue_number,
-        "slug": slug,
+        "slugs": slugs,
         "status": command.status,
-        "config_path": config_path.as_posix(),
-        "branch": f"chore/stale-{issue_number}-lifecycle",
-        "commit_message": f"config: {command_name} stale feed {slug}",
-        "pr_title": f"Set {slug} feed lifecycle to {command.status}",
+        "config_paths": [path.as_posix() for path in config_paths],
+        "branch": f"chore/stale-{issue_number}-lifecycle-{digest}",
+        "commit_message": f"config: {command_name} stale {subject}",
+        "pr_title": f"Set {subject} lifecycle to {command.status}",
         "pr_body": pr_body,
         "issue_comment": (
-            f"Lifecycle `{command.status}` requested by @{actor}. A reviewable YAML PR is "
-            "being created or updated; this incident remains open until that PR merges and a "
-            "later audit observes the committed disposition."
+            f"Lifecycle `{command.status}` requested by @{actor} for {subject}. A reviewable "
+            "YAML PR is being created or updated; each feed stays open here until that PR merges "
+            "and a later audit observes the committed disposition."
         ),
     }
 

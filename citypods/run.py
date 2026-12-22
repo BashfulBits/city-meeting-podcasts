@@ -178,6 +178,7 @@ from citypods.stages import (
     resources_stages,
     run_judge_across_sources,
     run_stages,
+    slides_repair_pending,
     slides_stages,
     stage_is_dirty,
 )
@@ -233,6 +234,23 @@ _RECORD_BACKED_LANES = frozenset(
         "chapter-titles",
         "judge",
         "slides",
+    }
+)
+
+# Lanes whose GitHub workflow the dispatch Worker triggers while keeping its own schedule as a
+# fallback guarded by scripts/producer_schedule_guard.sh. A schedule run queued behind the
+# dispatched run is that fallback waiting for its turn: yielding to it makes the guard see the
+# yielded dispatched run as a recent success and skip the fallback too, so these lanes ignore
+# queued schedule runs when deciding to yield. A newer push or manual run still supersedes.
+_SCHEDULE_FALLBACK_LANES = frozenset(
+    {
+        "audio",
+        "chapter-agenda",
+        "chapter-locator",
+        "chapter-titles",
+        "judge",
+        "moments",
+        "tag",
     }
 )
 
@@ -466,6 +484,8 @@ class SourcePipeline:
                     judge_audit_rows=self.ctx.judge_audit_rows,
                     tag_llm_enabled=bool(self.ctx.tag_backend),
                     embedded_chapters_enabled=self.ctx.embedded_chapter_overlays_enabled,
+                    embedded_chapters_flame_enabled=self.ctx.embedded_chapters_flame_enabled,
+                    embedded_chapters_mp3_kbps=self.ctx.embedded_chapters_mp3_kbps,
                     chapter_titles_transcript_fallback=self.ctx.chapter_titles_transcript_fallback,
                 ):
                     result.append((uid, f"{stage.name}_incomplete"))
@@ -1909,6 +1929,13 @@ def _order_global_candidates(
     return candidates
 
 
+def _prioritize_slides_repairs(
+    candidates: list[tuple[str, Episode]],
+) -> list[tuple[str, Episode]]:
+    """Put pending slide-art repairs first, keeping policy order inside each group."""
+    return sorted(candidates, key=lambda item: 0 if slides_repair_pending(item[1]) else 1)
+
+
 def _run_enrich_global_queue(
     pipeline: SourcePipeline,
     cities: list[City],
@@ -2233,6 +2260,8 @@ def _run_enrich_global_queue(
     # 2) Global candidate queue: each source's materialized set, ordered across sources by policy.
     family_priority = moments_family_priority if ctx.lane == "moments" else None
     candidates = _order_global_candidates(prepared, policy, family_priority=family_priority)
+    if ctx.lane == "slides":
+        candidates = _prioritize_slides_repairs(candidates)
     if ctx.lane == "tag" and ctx.tag_backend is not None:
         tag_caps = [cap for cap in (ctx.tag_max_dispatches,) if cap is not None]
         if tag_caps and max(tag_caps) > 0:
@@ -3416,6 +3445,7 @@ def _build_impl(
     if time_bounded:
         safety = float(defaults.get("budget_safety", 0.8))
         window_min = float(defaults.get("run_time_budget_minutes", 0))
+        superseded = _superseded_for_lane(lane)
         if lane in {"transcribe", "align"}:
             start_cutoff_min = float(defaults.get("asr_start_cutoff_minutes", 285))
             backstop_min = float(defaults.get("asr_backstop_minutes", 350))
@@ -3423,7 +3453,7 @@ def _build_impl(
             asr_start_deadline = now + start_cutoff_min * 60 if start_cutoff_min > 0 else None
             asr_backstop_deadline = now + backstop_min * 60 if backstop_min > 0 else None
             deadline = asr_start_deadline
-            stop = StopSignal(deadline=deadline, superseded=_newer_run_queued)
+            stop = StopSignal(deadline=deadline, superseded=superseded)
             print(
                 f"budget: {lane} start cutoff {start_cutoff_min:.0f}m, "
                 f"backstop {backstop_min:.0f}m (+ yield before new starts if superseded)"
@@ -3447,7 +3477,7 @@ def _build_impl(
                 enrich_phase_start + backstop_min * 60 if backstop_min > 0 else None
             )
             deadline = diarize_start_deadline
-            stop = StopSignal(deadline=deadline, superseded=_newer_run_queued)
+            stop = StopSignal(deadline=deadline, superseded=superseded)
             print(
                 f"budget: diarize start cutoff {start_cutoff_min:.0f}m, "
                 f"backstop {backstop_min:.0f}m "
@@ -3466,7 +3496,7 @@ def _build_impl(
 
             stop = StopSignal(
                 deadline=deadline,
-                superseded=_newer_run_queued,
+                superseded=superseded,
                 exhausted=_tag_quotas_exhausted,
                 exhausted_reason="tagging quota achieved",
             )
@@ -3485,7 +3515,7 @@ def _build_impl(
             judge_deadline_secs = judge_window_min * 60 * safety
             remaining_secs = max(0.0, judge_deadline_secs - (time.monotonic() - enrich_phase_start))
             deadline = (time.monotonic() + remaining_secs) if judge_window_min > 0 else None
-            stop = StopSignal(deadline=deadline, superseded=_newer_run_queued)
+            stop = StopSignal(deadline=deadline, superseded=superseded)
             print(
                 f"budget: {lane} window {judge_window_min:.0f}m x {safety} (+ yield if superseded)"
             )
@@ -3493,7 +3523,7 @@ def _build_impl(
         elif lane == "moments":
             # Moments lane only prepares queue-only v2 requests. It has no per-pass slot budget
             # (review/58 section 12.1): the dispatch Worker's admission gates bound what it takes.
-            stop = StopSignal(superseded=_newer_run_queued)
+            stop = StopSignal(superseded=superseded)
             print(f"budget: {lane} Worker-admission-bounded (+ yield if superseded)")
             tag_llm_deadline = None
         elif lane == "slides":
@@ -3503,7 +3533,7 @@ def _build_impl(
             slides_elapsed = time.monotonic() - enrich_phase_start
             remaining_secs = max(0.0, slides_deadline_secs - slides_elapsed)
             deadline = (time.monotonic() + remaining_secs) if slides_window_min > 0 else None
-            stop = StopSignal(deadline=deadline, superseded=_newer_run_queued)
+            stop = StopSignal(deadline=deadline, superseded=superseded)
             if slides_window_min > 0:
                 print(
                     f"budget: {lane} window {slides_window_min:.0f}m × {safety} "
@@ -3518,7 +3548,7 @@ def _build_impl(
                 0.0, chapter_deadline_secs - (time.monotonic() - enrich_phase_start)
             )
             deadline = (time.monotonic() + remaining_secs) if chapter_window_min > 0 else None
-            stop = StopSignal(deadline=deadline, superseded=_newer_run_queued)
+            stop = StopSignal(deadline=deadline, superseded=superseded)
             if chapter_window_min > 0:
                 print(
                     f"budget: {lane} window {chapter_window_min:.0f}m × {safety} "
@@ -3526,10 +3556,7 @@ def _build_impl(
                 )
         else:
             deadline = (time.monotonic() + window_min * 60 * safety) if window_min > 0 else None
-            stop = StopSignal(
-                deadline=deadline,
-                superseded=_newer_run_queued,
-            )
+            stop = StopSignal(deadline=deadline, superseded=superseded)
             if window_min > 0:
                 print(
                     f"budget: wall-clock window {window_min:.0f}m × {safety} "
@@ -3691,6 +3718,10 @@ def _build_impl(
         embedded_chapter_overlays_enabled=bool(
             site_config.get("embedded_chapter_overlays_enabled", False)
         ),
+        embedded_chapters_flame_enabled=bool(
+            site_config.get("embedded_chapters_flame_enabled", False)
+        ),
+        embedded_chapters_mp3_kbps=int(site_config.get("embedded_chapters_mp3_kbps", 96)),
         embedded_chapters_per_run=(
             int(site_config["embedded_chapters_per_run"])
             if site_config.get("embedded_chapters_per_run") is not None
@@ -5239,15 +5270,15 @@ def _abandoned_asr_exit() -> None:
     _os._exit(0)
 
 
-def _newer_run_queued() -> str | None:
+def _newer_run_queued(ignored_events: frozenset[str] = frozenset()) -> str | None:
     """Event name if a newer run is queued behind this run (GitHub Actions).
 
     Reads the standard ``GITHUB_*`` env + ``GITHUB_TOKEN``; a run waiting on the ``pages``
     concurrency group shows up with status ``queued``/``waiting``/``pending``. Any newer run should
     make expensive work stop starting new items so GitHub does not externally terminate a long ASR
     job while the next run waits. Only push/manual runs trigger the immediate fast-exit path; cron
-    runs use normal graceful stop/persist behavior. Returns None outside CI or on any error
-    (fail-open — never block a run on this)."""
+    runs use normal graceful stop/persist behavior. Runs whose event name is in ``ignored_events``
+    are skipped. Returns None outside CI or on any error (fail-open — never block a run on this)."""
     import os
     import urllib.request
 
@@ -5293,6 +5324,7 @@ def _newer_run_queued() -> str | None:
             str(run.get("id")) != run_id
             and run.get("status") != "completed"
             and int(run.get("run_number", 0)) > me
+            and event not in ignored_events
         ):
             print(
                 f"yield: {event} run #{run.get('run_number')} is queued behind this run (#{me}) — "
@@ -5301,6 +5333,29 @@ def _newer_run_queued() -> str | None:
             )
             return event
     return None
+
+
+def _schedule_fallback_newer_run_queued() -> str | None:
+    """Ignore a queued GitHub schedule fallback as a superseding run.
+
+    For Worker-triggered producer workflows, the schedule is the fallback for the Worker's
+    repository_dispatch. A queued fallback must wait behind the dispatched run and skip itself via
+    ``producer_schedule_guard.sh``; treating it as superseding makes the dispatched run yield
+    early, after which the guard sees that yielded run as a recent success and skips the fallback
+    too. A newer push or manual run still supersedes.
+    """
+    return _newer_run_queued(ignored_events=frozenset({"schedule"}))
+
+
+def _superseded_for_lane(lane: str | None) -> Callable[[], str | None]:
+    """Pick the graceful-yield predicate for ``lane``.
+
+    Worker-triggered lanes with a guarded schedule fallback ignore queued schedule runs; every
+    other lane keeps the standard behavior (a newer scheduled run supersedes it).
+    """
+    if lane in _SCHEDULE_FALLBACK_LANES:
+        return _schedule_fallback_newer_run_queued
+    return _newer_run_queued
 
 
 def _resolve_base_url(base_url: str | None, site_config: dict) -> str:

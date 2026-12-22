@@ -16,6 +16,7 @@ import {
   outputReserveFor,
   packingInputLimit,
   parseCalibrationSummary,
+  MAX_TOKENIZER_OFFSET,
   parseProviderInputFacts,
   parseTokenizerOffsetSummary,
   recordCalibrationSample,
@@ -245,6 +246,25 @@ test("packingInputLimit is the tightest known size limit over the packing ratio"
   assert.equal(packingInputLimit({}, 1.2, now), null);
 });
 
+test("packingInputLimit reserves the output budget inside context and burst limits", () => {
+  const now = 1_000_000;
+  const qwen = {
+    hard_input_ceiling: 7000,
+    burst_tokens: 7000,
+    tpm: 6300,
+    input_context_limit: 131072,
+  };
+  // 7,000 burst - 2,048 output = 4,952 provider tokens, over the packing ratio.
+  assert.equal(packingInputLimit(qwen, 1.25, now, null, 2048), Math.floor(4952 / 1.25));
+  // Without an output budget the limit stays the input-only ceiling.
+  assert.equal(packingInputLimit(qwen, 1.25, now), Math.floor(7000 / 1.25));
+  // The output budget also reduces the context room; tpm is the burst fallback.
+  assert.equal(
+    packingInputLimit({ input_context_limit: 10000, tpm: 9000 }, 1.0, now, null, 2000),
+    7000
+  );
+});
+
 test("hardInputCeilingLimit and inputSizeRefusal honor per-reasoning input ceilings", () => {
   const route = {
     hard_input_ceiling: 934464,
@@ -257,4 +277,44 @@ test("hardInputCeilingLimit and inputSizeRefusal honor per-reasoning input ceili
   assert.equal(inputSizeRefusal(route, 200000, { reasoningLevel: "on" }), null);
   assert.equal(inputSizeRefusal(route, 200001, { reasoningLevel: "on" }), "over_input_ceiling");
   assert.equal(inputSizeRefusal(route, 300000, { reasoningLevel: "off" }), null);
+});
+
+test("request IDs and rate-quota limits are never read as request sizes", () => {
+  const none = { requested_input_tokens: null, limit_input_tokens: null };
+  for (const message of [
+    "free_rate_limited: err_free_prompt_cap (request id: 2026122206090573049284712345)",
+    "Quota exceeded for metric: generativelanguage.googleapis.com/" +
+      "generate_content_free_tier_input_token_count, limit: 250000, model: gemini-x",
+    "Resource exhausted: InputTokensPerMinute exceeded, limit: 10000",
+  ]) {
+    assert.deepEqual(parseProviderInputFacts(message), none, message);
+  }
+  assert.deepEqual(
+    parseProviderInputFacts("Quota exceeded for input tokens per minute. limit: 45000, " +
+      "requested: 46000"),
+    { requested_input_tokens: 46000, limit_input_tokens: null }
+  );
+});
+
+test("real request-size phrasings still parse", () => {
+  for (const message of [
+    "Limit 8000, Requested 9500, please reduce your message size and try again.",
+    "prompt is too long: 9500 tokens > 8000 maximum",
+    "you requested about 9500 tokens",
+    "input length: 9500",
+    "The input token count (9500) exceeds the maximum number of tokens allowed (8000).",
+    "9500 input tokens requested",
+  ]) {
+    assert.equal(parseProviderInputFacts(message).requested_input_tokens, 9500, message);
+  }
+});
+
+test("an implausible tokenizer offset is neither recorded nor read back", () => {
+  const now = Date.now();
+  // Values seen in production on 2026-12-22.
+  for (const bad of [143_966, 2.026122206090573e24, MAX_TOKENIZER_OFFSET + 1]) {
+    const stored = JSON.stringify({ samples: [[120, now], [bad, now]] });
+    assert.equal(tokenizerOffsetFor(stored, now), 120);
+    assert.equal(tokenizerOffsetFor(recordTokenizerOffsetSample(null, bad, now), now), 0);
+  }
 });

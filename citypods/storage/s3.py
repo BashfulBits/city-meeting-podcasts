@@ -531,7 +531,7 @@ def b2_from_env() -> S3CompatibleStorage | None:
 
 
 class PrivateB2Storage(S3CompatibleStorage):
-    """A B2 bucket that is never served publicly (voiceprints, sidecars; review/73 §6.0).
+    """A B2 bucket that is never served publicly (voiceprints, sidecars; review/76 §6.0).
 
     The main bucket is fronted by the CDN and serves *every* key, so private data must live in a
     separate bucket. ``put_file`` returns a bucket-scoped reference, never a URL, and

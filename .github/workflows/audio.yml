@@ -9,11 +9,14 @@ on:
   schedule:
     # Stagger after the deploy cron so audio backfill trails each render.
     - cron: "47 */4 * * *"
+  repository_dispatch:
+    types: [audio]
   workflow_dispatch:
 
 # Own concurrency group, distinct from `pages` and `asr`: one audio run at a time (its shards run
 # in parallel), and a deploy is never canceled by it. Let a running one finish — shards yield
-# gracefully when a newer audio run is queued behind them (citypods/run.py _newer_run_queued).
+# gracefully when a newer manual or push audio run is queued behind them, and ignore the queued
+# GitHub schedule fallback (citypods/run.py _schedule_fallback_newer_run_queued).
 concurrency:
   group: audio
   cancel-in-progress: false
@@ -26,6 +29,27 @@ permissions:
   packages: read
 
 jobs:
+  # review/58 WP6b: the Worker cron (config/producer_triggers.yml) fires audio.yml as the primary
+  # trigger; on schedule runs, skip the workflow (green) when a dispatched run already succeeded.
+  schedule-guard:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.schedule_guard.outputs.skip || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Skip scheduled run when the Worker trigger already ran
+        id: schedule_guard
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_FILE: audio.yml
+          WINDOW_MINUTES: "230"
+        run: bash scripts/producer_schedule_guard.sh
+
   # Ensure the weekly endpoint-contracts check (contracts.yml) is never racing an active audio
   # run. contracts.yml already waits for audio to finish before probing; this job is the reverse
   # guard: if contracts is mid-run when a new audio cycle starts, audio defers so contracts can
@@ -33,6 +57,8 @@ jobs:
   # Polls for up to 20 minutes; always exits 0 so a stuck contracts run never permanently blocks
   # audio. The matrix shards depend on this job so they don't start until the coast is clear.
   wait-for-contracts:
+    needs: schedule-guard
+    if: needs.schedule-guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Wait for active endpoint contract runs to finish
@@ -314,8 +340,8 @@ jobs:
           retention-days: 14
 
   validate-h16:
-    if: always()
-    needs: [plan, audio, audio-no-op]
+    if: always() && needs.schedule-guard.outputs.skip != 'true'
+    needs: [schedule-guard, plan, audio, audio-no-op]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

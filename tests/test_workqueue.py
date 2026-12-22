@@ -1106,7 +1106,7 @@ def test_build_manifest_marks_only_older_version_fresh_asr_for_refresh():
 
 
 # ---------------------------------------------------------------------------------------------
-# review/73 §6.2: transcript-diarize work items (gated; absent unless the flag passes a version)
+# review/76 §6.2: transcript-diarize work items (gated; absent unless the flag passes a version)
 # ---------------------------------------------------------------------------------------------
 def test_manifest_emits_no_diarize_items_unless_enabled():
     recs = {"u": _rec(1, hosted=True)}

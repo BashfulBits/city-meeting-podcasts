@@ -106,6 +106,10 @@ jobs:
         working-directory: workers/city-request-intake
         run: npm test
 
+      - name: Test Kaggle Ingest Worker
+        working-directory: workers/kaggle-ingest
+        run: npm test
+
       - name: Test LLM Provider Shim Worker
         working-directory: workers/llm-provider-shim
         run: npm test

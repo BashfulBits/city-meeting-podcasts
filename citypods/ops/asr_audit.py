@@ -53,6 +53,11 @@ class AuditSummary:
     needs_review: int = 0
     superseded: int = 0
     errors: int = 0
+    # Unintelligible-audio flag (GH#3215): transcripts scanned this run with at least one
+    # low-confidence stretch, and transcripts already audited for repair that were only re-scored
+    # for the flag (the sidecar is read; nothing is decoded or changed).
+    low_confidence: int = 0
+    rescored: int = 0
     recorded: int = 0  # ledger entries written this run
     eligible: int = 0  # ASR transcripts in the sources examined
     audited: int = 0  # of those, audited at the current version (after this run)
@@ -94,6 +99,17 @@ def _audited(ledger: dict, sk: str, episode: str, key: str) -> bool:
         and entry.get("v") == asr_repair.REPAIR_VERSION
         and entry.get("outcome") != "error"
     )
+
+
+def _flagged(ledger: dict, sk: str, episode: str, policy: asr_repair.LowConfidencePolicy) -> bool:
+    """The entry carries a low-confidence score at the current detection version and settings."""
+    entry = ledger["entries"].get(f"{sk}/{episode}")
+    lc = entry.get("lc") if isinstance(entry, dict) else None
+    return isinstance(lc, dict) and lc.get("v") == policy.version
+
+
+def _unscored(reason: object, policy: asr_repair.LowConfidencePolicy) -> dict:
+    return {"v": policy.version, "scored_words": 0, "reason": reason}
 
 
 def _candidates(records: dict, uid_filter: str | None) -> list[tuple[str, dict]]:
@@ -317,12 +333,60 @@ def audit_episode(
     *,
     write: bool,
     redecode_factory: RedecodeFactory,
+    policy: asr_repair.LowConfidencePolicy = asr_repair.DEFAULT_LOW_CONFIDENCE_POLICY,
 ) -> dict:
-    """Audit one episode; returns ``{"outcome": ..., ...}``. Never raises for data problems."""
-    tr = rec["transcript"]
+    """Audit one episode; returns ``{"outcome": ..., ...}``. Never raises for data problems.
+
+    Every outcome after the sidecar has been read carries a ``low_confidence`` score (GH#3215),
+    whatever the repair decided; a repair is scored on its repaired text."""
+    doc, segs, failure = _read_sidecar(storage, rec["transcript"])
+    if failure is not None:
+        return failure
+    low_confidence = _score(doc, rec["transcript"], segs, policy)
+    outcome = _audit_segments(
+        storage,
+        state_dir,
+        city,
+        sk,
+        episode,
+        rec,
+        doc,
+        segs,
+        write=write,
+        redecode_factory=redecode_factory,
+        policy=policy,
+    )
+    # A repaired outcome keeps its own score, of the repaired text its entry vouches for.
+    return {"low_confidence": low_confidence, **outcome}
+
+
+def rescore_episode(
+    storage,
+    rec: dict,
+    policy: asr_repair.LowConfidencePolicy = asr_repair.DEFAULT_LOW_CONFIDENCE_POLICY,
+) -> dict:
+    """Only the low-confidence score, for a transcript already audited for repair at the current
+    version: reads the sidecar, decodes nothing, changes nothing."""
+    doc, segs, failure = _read_sidecar(storage, rec["transcript"])
+    if failure is not None:
+        return failure
+    return {"outcome": "rescored", "low_confidence": _score(doc, rec["transcript"], segs, policy)}
+
+
+def _score(doc: dict, tr: dict, segs: list, policy: asr_repair.LowConfidencePolicy) -> dict:
+    """The low-confidence score, or unscored for a sidecar not in served time: its spans would be
+    times in a source asset that no reader of the report could place."""
+    basis = doc.get("basis")
+    if basis != "served" or tr.get("basis", "served") != "served":
+        return _unscored(f"sidecar basis {basis!r} is not served", policy)
+    return asr_repair.find_low_confidence(segs, policy).as_dict()
+
+
+def _read_sidecar(storage, tr: dict) -> tuple[dict | None, list | None, dict | None]:
+    """``(doc, segments, None)``, or ``(None, None, outcome)`` when the sidecar cannot be used."""
     raw = _read_bytes(storage, tr["words_key"])
     if raw is None:
-        return {"outcome": "error", "reason": "word sidecar missing"}
+        return None, None, {"outcome": "error", "reason": "word sidecar missing"}
     # Deterministic problems with the stored transcript will not fix themselves on a retry, so they
     # are terminal "needs-review" (kept, with the reason, in the ledger); a missing object or a
     # storage error above stays a retryable "error".
@@ -330,10 +394,31 @@ def audit_episode(
         doc = json.loads(raw)
         segs = doc["segments"]
     except (ValueError, KeyError, TypeError):
-        return {"outcome": "needs-review", "reason": "word sidecar unreadable"}
+        return None, None, {"outcome": "needs-review", "reason": "word sidecar unreadable"}
+    if not isinstance(doc, dict):
+        return None, None, {"outcome": "needs-review", "reason": "word sidecar unreadable"}
     problem = asr_repair.validate_segments(segs)
     if problem:
-        return {"outcome": "needs-review", "reason": f"word sidecar malformed: {problem}"}
+        reason = f"word sidecar malformed: {problem}"
+        return None, None, {"outcome": "needs-review", "reason": reason}
+    return doc, segs, None
+
+
+def _audit_segments(
+    storage,
+    state_dir: Path,
+    city,
+    sk: str,
+    episode: str,
+    rec: dict,
+    doc: dict,
+    segs: list,
+    *,
+    write: bool,
+    redecode_factory: RedecodeFactory,
+    policy: asr_repair.LowConfidencePolicy,
+) -> dict:
+    tr = rec["transcript"]
     if doc.get("basis") != "served" or tr.get("basis", "served") != "served":
         # The audio we would re-decode is the served rendition; a sidecar timed against a source
         # asset would be cut at the wrong places.
@@ -380,7 +465,13 @@ def audit_episode(
             )
         except _Superseded:
             return {"outcome": "superseded", **detail}
-    return {"outcome": "repaired", "new_key": new_vtt, **detail, "notes": result.notes}
+    return {
+        "outcome": "repaired",
+        "new_key": new_vtt,
+        **detail,
+        "notes": result.notes,
+        "low_confidence": asr_repair.find_low_confidence(result.segments, policy).as_dict(),
+    }
 
 
 _OUTCOME_FIELD = {
@@ -392,6 +483,7 @@ _OUTCOME_FIELD = {
     "needs-review": "needs_review",
     "superseded": "superseded",
     "error": "errors",
+    "rescored": "rescored",
 }
 
 
@@ -411,6 +503,7 @@ def run_audit(
     progress_every: int = 25,
     time_budget_seconds: float | None = None,
     clock: Callable[[], float] = time.monotonic,
+    policy: asr_repair.LowConfidencePolicy = asr_repair.DEFAULT_LOW_CONFIDENCE_POLICY,
 ) -> AuditSummary:
     from citypods.records import load_records
     from citypods.records import source_key as city_source_key
@@ -423,7 +516,8 @@ def run_audit(
         cities_by_source.setdefault(city_source_key(city), city)
     # Newest first across every source, so a bounded run covers the most recent transcripts
     # (where the batched decoder was used) rather than whichever source sorts first.
-    queue: list[tuple[str, str, str, dict]] = []
+    # (published, source, episode, record, rescore_only)
+    queue: list[tuple[str, str, str, dict, bool]] = []
     current: dict[str, str] = {}
     for sk in sorted(cities_by_source):
         if source_key and sk != source_key:
@@ -431,10 +525,15 @@ def run_audit(
         for episode, rec in _candidates(load_records(state_dir, sk), episode_uid):
             summary.eligible += 1
             current[f"{sk}/{episode}"] = rec["transcript"]["key"]
-            if not force and _audited(ledger, sk, episode, rec["transcript"]["key"]):
-                summary.skipped_audited += 1
+            published = str(rec.get("published") or "")
+            if force or not _audited(ledger, sk, episode, rec["transcript"]["key"]):
+                queue.append((published, sk, episode, rec, False))
+            elif not _flagged(ledger, sk, episode, policy):
+                # Audited for repair before the low-confidence flag existed (or at an older
+                # detection version): score it without running the repair again.
+                queue.append((published, sk, episode, rec, True))
             else:
-                queue.append((str(rec.get("published") or ""), sk, episode, rec))
+                summary.skipped_audited += 1
     if write and not source_key and not episode_uid:
         # An entry for a transcript that was replaced (a refresh, a re-decode) or whose episode is
         # gone no longer vouches for anything; drop it so the ledger tracks the catalog, not its
@@ -447,11 +546,13 @@ def run_audit(
             save_ledger(state_dir, ledger)
     # Newest first, but a transcript that errored last time goes behind everything not yet
     # attempted, so a few persistent errors cannot use up the whole per-run bound.
-    errored = {k for k, e in ledger["entries"].items() if e.get("outcome") == "error"}
+    errored = {
+        k for k, e in ledger["entries"].items() if e.get("outcome") == "error" or e.get("lc_error")
+    }
     queue.sort(key=lambda item: item[0], reverse=True)
     queue.sort(key=lambda item: f"{item[1]}/{item[2]}" in errored)
     started = clock()
-    for _, sk, episode, rec in queue[:max_episodes]:
+    for _, sk, episode, rec, rescore_only in queue[:max_episodes]:
         if time_budget_seconds is not None and clock() - started > time_budget_seconds:
             summary.out_of_time = True  # the rest are untouched and picked up by the next run
             break
@@ -459,30 +560,68 @@ def run_audit(
         key = rec["transcript"]["key"]
         summary.scanned += 1
         try:
-            outcome = audit_episode(
-                storage,
-                state_dir,
-                city,
-                sk,
-                episode,
-                rec,
-                write=write,
-                redecode_factory=redecode_factory,
-            )
+            if rescore_only:
+                outcome = rescore_episode(storage, rec, policy)
+            else:
+                outcome = audit_episode(
+                    storage,
+                    state_dir,
+                    city,
+                    sk,
+                    episode,
+                    rec,
+                    write=write,
+                    redecode_factory=redecode_factory,
+                    policy=policy,
+                )
         except Exception as exc:  # noqa: BLE001 - one bad episode must not stop the audit
             outcome = {"outcome": "error", "reason": f"{type(exc).__name__}: {exc}"[:300]}
         name = outcome["outcome"]
+        if rescore_only and name == "needs-review":
+            # The repair already ran on this transcript and stands; record that it cannot be
+            # scored rather than overwrite its repair outcome.
+            outcome = {
+                "outcome": "rescored",
+                "low_confidence": _unscored(outcome.get("reason"), policy),
+            }
+            name = "rescored"
         setattr(summary, _OUTCOME_FIELD[name], getattr(summary, _OUTCOME_FIELD[name]) + 1)
-        if name != "clean":
+        low_confidence = outcome.get("low_confidence") or {}
+        flagged = bool(low_confidence.get("spans"))
+        if flagged:
+            summary.low_confidence += 1
+        if name not in ("clean", "rescored") or flagged:
             summary.episodes.append({"source_key": sk, "uid": episode, **outcome})
-            log(f"asr-audit: {sk}/{episode} {name}")
-        if write and name not in ("would-repair", "superseded"):
+            seconds = low_confidence.get("flagged_seconds")
+            note = f" (low confidence: {seconds} s)" if flagged else ""
+            log(f"asr-audit: {sk}/{episode} {name}{note}")
+        if write and rescore_only and name == "rescored":
+            # Kept apart from the repair fields: the entry still vouches for the same key and
+            # repair version, it only gains the flag.
+            ledger["entries"][f"{sk}/{episode}"]["lc"] = low_confidence
+            ledger["entries"][f"{sk}/{episode}"].pop("lc_error", None)
+            summary.recorded += 1
+            save_ledger(state_dir, ledger)
+            if progress and summary.scanned % progress_every == 0:
+                progress()
+        elif write and rescore_only and name == "error":
+            # The repair entry stands; only the score is retried, behind work not yet attempted
+            # (like a repair error), so a few broken sidecars cannot use up every run.
+            ledger["entries"][f"{sk}/{episode}"]["lc_error"] = str(outcome.get("reason"))[:300]
+            save_ledger(state_dir, ledger)
+        elif write and not rescore_only and name not in ("would-repair", "superseded"):
             entry = {
                 "key": outcome.get("new_key", key),
                 "v": asr_repair.REPAIR_VERSION,
                 "at": _utc_now(),
                 "outcome": name,
             }
+            if low_confidence:
+                entry["lc"] = low_confidence
+            elif name == "needs-review":
+                # A sidecar that cannot be read cannot be scored either; say so, so the next run
+                # does not read it again only to find that out.
+                entry["lc"] = _unscored(outcome.get("reason"), policy)
             if name == "repaired":
                 # Originals stay in storage until reclaim collects them, so a bad repair can be
                 # undone by pointing the record back at this key.

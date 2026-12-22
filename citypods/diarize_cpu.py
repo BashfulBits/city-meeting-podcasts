@@ -1,4 +1,4 @@
-"""Backend-neutral CPU stages of speaker diarization (review/72 §12, review/73).
+"""Backend-neutral CPU stages of speaker diarization (review/72 §12, review/76).
 
 Diarization is two neural stages (segmentation windows; one embedding per window-speaker) plus
 the stages in this module: choose which audio each embedding covers, cluster the embeddings,

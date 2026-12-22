@@ -15,6 +15,585 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The Google TPU worker replaces the `gcp-batch` GPU campaign (docs).** `review/72` (Whisper and
+  diarization on Spot TPU) is now in the repository and records `gcp-tpu` as the Google Cloud path,
+  because it is cheaper per audio-hour. `review/67` is marked superseded (the campaign never ran);
+  its decode recipe, transcript audit and refresh policy stay in force. The TPU worker is not
+  running yet, and no code or production behaviour changes (GH#3334).
+
+- **Short hosted recordings can be rechecked (GH#851).** A Granicus copy holding 50-90% of the
+  declared length is now size-verified, so the silence planner can compare it with the declared
+  length (before, only copies under 50% were). The new **Flag short recordings** workflow asks the
+  next Audio runs to re-read already-hosted episodes. Two confirmations add the "appears incomplete"
+  notice; the episode stays published. No pipeline version bump: stored episodes change only when
+  flagged, but any newly planned Granicus episode under 90% is now checked this way.
+
+- **BeatAPI DeepSeek and GLM replies are streamed (`review/75`).** The four free chat routes on both
+  accounts set `stream_response: true`, `output_context_limit: 65536` and
+  `response_timeout_seconds: 780`, so a long reply is no longer cut off at BeatAPI's ~125 s
+  non-streaming limit. HY4 and other BeatAPI routes are unchanged. To revert a route, set
+  `stream_response: false` and recompile.
+
+- **Every retried audio failure is reported.** `deferred-audio` counts all of them, not a fixed
+  list of codes, and names the codes. `timeline-cache`, `corrupt-segment` and other failures were
+  previously unreported.
+
+- **Removed recordings are marked missing.** When a source URL answers 404/410 on a repeat
+  attempt, the episode leaves the feeds and is rechecked every 30 days, instead of being retried
+  as `timeline-cache` forever with a dead enclosure published. Applies only to episodes with no
+  hosted audio; records are kept.
+
+- **Feed health.** A batch of stale feeds is now one issue with a line per feed, not a parent plus
+  one sub-issue each. `/stale dormant|pause|retire|activate <feeds|all>` on that issue opens one
+  PR for all the named feeds. Open per-feed issues are folded in and closed by the next audit.
+
+- **Streamed long replies, Phase 1 (`review/75`).** When a chat route sets `stream_response: true`,
+  the `llm-dispatch-v2` Worker buffers the raw SSE stream, parses only its trailing 8 KB
+  (`parseChatStreamTail`/`readChatStreamTail`) for `finish_reason`, `usage`, `[DONE]`, and `error`
+  frames, and stores unmodified bytes at `results/{job}/{lease}.sse` via `B2Client.putBytes`
+  (skipping the Worker's `replyProblem` check). When `PLACED_EGRESS` and `BEARER_TOKEN` are set,
+  each streamed call runs through an isolated self-binding fetch hop (`/__stream_call`,
+  `src/stream_hop.js`) with a `STREAM_HOP_ENABLED` fallback switch (in `config/dispatch_tuning.yml`,
+  overridable via secret/var) so tail parsing and the B2 `PUT` run in their own CPU budget while
+  returning a compact JSON summary for normal cron error handling and retry/backoff. Added
+  `POST /v2/jobs:reject-result` and `coordinator.rejectResult` so the Python consumer reports empty
+  or invalid structured JSON replies back for requeueing and route failure accounting while keeping
+  the job payload intact.
+- **Shared Python SSE assembler.** Added `citypods/compute/sse.py` (`assemble_chat_stream`,
+  `assemble_chat_stream_chunks`, `structured_reply_problem`, `stream_request_timeout`), wired into
+  `_poll_batch_chunk` for `.sse` results, direct chat calls, `llm_rate_probe`, `llm_route_probe`,
+  and `provider_catalog.probe`, and compiled `stream_response` into `llm_routes.json` / `LLMRoute`
+  when enabled. BeatAPI limits are not raised yet; wait for end-to-end 64k verification.
+
+- **Nemotron 3.5 Super routes get 720 s.** The NVIDIA, Kilo and OpenRouter legs were held to 420 s
+  (review/58 WP2) and were timing out calls, with successful ones close to the limit. A hung call
+  now holds its slot longer. Also records the design for streamed long replies (review/75).
+
+- **Fast routes take several jobs per dispatch tick.** A route may set `max_jobs_per_bundle`
+  (1-6) in `config/provider_limits.yml`; its jobs run concurrently at the coordinator's planned
+  spacing. Flash Lite routes use 3, OrcaRouter GLM 2. The six-call limit per tick is unchanged.
+
+- **Jobs near a route's burst limit no longer stay queued forever.** The claim's eligibility check
+  reserved the job's full `max_tokens` while dispatch reserves the measured output forecast. Both
+  now reserve the forecast, so such a job runs, or fails back to its producer if it is too large.
+
+- **December 2026 Karpo gross cap raised to $20.** Raises the one-time `2026-12` override in
+  `KARPO_MONTHLY_CAP_OVERRIDES` from `$10` to `$20` gross (`20_000_000` microdollars; `$16.76`
+  execution headroom after the `$3.24` ancillary reserve) so Karpo can clear the queued judge-eval
+  moment jobs and live backlog after hitting `budget_hold`. `2027-01` and every other month keep
+  the recurring `$8/month` gross cap. No pipeline-version bump or backfill.
+
+- **Chapter titles no longer wait on an unavailable MiniMax.** Its title jobs may run on GLM or
+  Nemotron while its only route is cooling or has timed out, and return to it once it recovers.
+
+- **17 inactive Fort Worth feeds are marked dormant.** Their episodes stay, and the audit reports
+  one that starts publishing again. The Race and Culture interim report joins its task-force feed.
+
+- **Judge evaluation cohort never re-asks a question that already has an answer.** When a
+  packing rule changes a packet's recipe (as #3296's counted sizing did for the chat judges),
+  the harness cut the packet to its unanswered questions instead of resending it whole, so stored
+  answers are not asked, or overwritten, again. Evaluation harness only; no pipeline-version
+  bump, no stored record or audio invalidation, nothing written to the judging ledger.
+
+- **Pruning duplicate records no longer loses their work.** Transcripts, tags, judgments, chapters
+  and other blocks only the duplicate holds move to the kept record, a record that cannot be moved
+  safely stays, and every removed record is archived so cleanup keeps its files.
+
+- **Slide-art repair path.** When the audio lane defers `art-unavailable` because a ready slides
+  block's stored JPEG is missing, it records an `art_unavailable` marker keyed to the current
+  slides block. The slides lane sees that request, prioritizes the episode, runs detection again
+  and re-uploads the missing content-addressed JPEGs; the audio lane then retags the MP3 and clears
+  the marker. A failed repair keeps the ready slides block and retries up to three times before it
+  stops re-running detection.
+- **Queued schedule fallback yield bug in the other Worker-triggered lanes.** The CodeRabbit issue
+  fixed for `audio` also affected `chapter-agenda`, `chapter-locator`, `chapter-titles`, `judge`,
+  `moments` and `tag`: a GitHub schedule run queued behind the Worker-dispatched run made that run
+  yield early, after which the schedule guard saw a recent success and skipped the fallback too.
+  All seven enriched producer lanes now ignore queued `schedule` runs in the yield check;
+  `llm-deferred-sweep` and `decision-batch` have no graceful-yield check.
+
+- **Daily report of jobs no route will take.** A new workflow keeps one rolling issue listing
+  queued LLM jobs that no route accepts, with each route's reason. Cloud batch jobs are no longer
+  counted as unroutable by the dispatch Worker.
+
+- **FLAME MP3 slide-art no-op.** When the stored MP3 already matches the best plan available
+  because a slide's art is still missing, the audio lane now returns its upload slot and defers
+  as `art-unavailable` instead of setting a 24-hour failure and consuming one of
+  `embedded_chapters_per_run`.
+- **Worker cron trigger for `audio.yml`.** Added `audio` at :43 every four hours to
+  `config/producer_triggers.yml` and wired `repository_dispatch` plus `producer_schedule_guard.sh`
+  in `audio.yml`, so the Cloudflare Worker starts audio runs like the other crons. The audio lane
+  ignores a queued schedule fallback when deciding to yield, and the guard window is 230 minutes,
+  so a long dispatched run is not cut short and then skipped.
+- **FLAME rollout cap raised to 200 per shard.** `embedded_chapters_per_run` moves from 50 to
+  200 uploads per audio shard (up to 800 per run); measured 50/shard shard time was 42 minutes on
+  the slowest shard, so 200/shard is expected to finish near 168 minutes, inside the 204-minute
+  stop budget and the 4-hour trigger interval.
+
+- **BeatAPI: one attempt per dispatch, dead free routes removed.** Both BeatAPI providers set
+  `ai_gateway_max_attempts: 1`; the AI Gateway default of 3 re-sent each failed call, so one 524
+  cost three generations on a 1 call/min free account. A call that only succeeded on a gateway
+  retry now fails once and is re-queued by the dispatcher. Removes the
+  `gemini-3.8-flash-free`, `deepseek-v4-pro-free`, `gpt-6-astra-free` and
+  `minimax-m3.1-flash-free` routes, which BeatAPI's free tier no longer lists. No other route
+  serves DeepSeek V4 Pro or GPT-6 Astra, so those logical models now have no pool. The retired
+  `flash-deepseek-v2` remedy plan can no longer run live (its Gemini route is gone); saved votes
+  still replay, and the active `flash-deepseek-human-v3` plan is unaffected.
+
+- **Recordings with much less audio than video are no longer refetched forever.** When a Granicus
+  archive file arrives through the Worker at exactly its declared size, audio under half the
+  declared length is kept and judged by the partial-recording check, instead of being treated as a
+  cut-off download.
+
+- **Fort Worth meeting names are no longer doubled** ("Zoning Commission Zoning Commission"). The
+  Granicus archive parser skips the hidden "video only" link that repeats each name, the Fort Worth
+  feed selectors use single names, and recordings keep the IDs their feeds already serve.
+
+- **Gemini quota errors are no longer read as "request too large" from an outdated estimate.** The
+  classification now uses the claim's provider-unit size estimate, when available.
+- **A wrongly learned size limit can be cleared.** `POST /v2/routes:unblock` accepts
+  `clear_input_limit` instead of leaving the limit in place for 7 days.
+- **Jobs no route will take are now reported.** Each claim lists how many queued jobs it read that
+  had no eligible route, by model.
+
+- **Tokenizer offsets can no longer be poisoned.** LLM dispatch no longer strands queued jobs after
+  misreading a provider error as a token count. A request ID or a per-minute quota limit could
+  become a model's learned tokenizer offset, after which no route would accept that model's counted
+  jobs. Offsets above 20,000 tokens are now dropped when read, so the bad stored values stop
+  applying as soon as the Worker deploys.
+
+- **Granicus clips listed under several views dedupe by clip identity (GH#3399).**
+  `GranicusProvider.fetch_episodes` now dedupes archive rows across views by recording
+  identity (`host`, `clip_id`), not only by the full `MediaPlayer.php` GUID, and keeps the
+  first view's row. `scripts/prune_duplicate_uids.py` now finds records whose provider GUIDs
+  name the same clip under different `view_id`s, keeps the live UID, removes the stale twin,
+  and maps live UIDs across every feed that shares one source key (Fort Worth board feeds).
+  No pipeline-version bump and no automatic backfill; the already-persisted Fort Worth
+  duplicates are removed by running the prune script on `main`.
+
+- **Feed health keeps checking stored data during a provider outage.** Agenda, roster, timeline
+  and embedded-chapter checks now run from the stored records when a listing cannot be fetched,
+  so their issues can still update and close.
+
+- **Reject malformed PPTX slide metadata and validate slides after the text cap.** A declared
+  slide ID without a relationship ID now rejects the package, and numeric filename order is used
+  only when the presentation declares no slide IDs. Slides after the 3,000,000-character cap are
+  still validated under the package budget, so malformed referenced slides reject the package
+  instead of returning partial text (#3269).
+
+- **Keep recent stale rosters in the normal minutes loop.** Recent materialized episodes with an
+  older roster parser version now stay in the normal loop, so unusable or changed-URL stored
+  minutes are re-fetched or OCR'd instead of clearing the roster and votes and marking them
+  `unverified`. Only episodes outside the materialize window use the stored-text-only reparse
+  path (#3268).
+
+- **Audio that keeps failing is now reported as settled.** After 16 failed attempts an episode is
+  retried monthly and listed in the audit log, and no longer holds the `deferred-audio` issue
+  open (#2781).
+
+- **Holiday notices are no longer rejected as broken agendas.** A one-line "No Bid Reading
+  Scheduled" document is accepted as a notice, and earlier rejections are reassessed once
+  (#3322).
+
+- **Cached source audio no longer gains about a second.** The source cache copied MP4 audio into
+  Matroska, which dropped the instruction to skip packets before time zero. On some 2016-17
+  Granicus recordings the silence planner then measured 1.012s more than the recording holds,
+  and audit reported a rendered-duration mismatch. No pipeline version changes: affected
+  episodes are corrected when they are replanned.
+
+- **Transcript title fallback enabled.** Set
+  `provider_chapter_titles_transcript_fallback_enabled: true` so provider chapter titles that
+  remain fallback or position-only can be retitled from their transcript window (GH#3270,
+  review/62 §14.32).
+
+- **Agenda parser fixes now heal stored rejections immediately.** A rejected agenda stayed in
+  backoff for up to 30 days after the parser learned to read it (DOCX/PPTX served as HTML,
+  GH#2989), so the `agenda-quality` finding outlived its fix. Format rejections stamped by an older
+  extractor revision are retried on the next run; accepted agenda artifacts are not reprocessed.
+
+- **Audio cut short of its plan is no longer published.** The encode guard accepted anything over
+  50% of the planned length, so a source fetched short produced audio 40s short of a 224s timeline,
+  which feed health then reported as `timeline-duration-mismatch`. Timelines planned against a
+  single decoded source are now held to within 2s; a shortfall refetches once and then backs off
+  as `truncated`. Already-stored audio is left as-is (no pipeline-version or spec-hash change).
+
+- **Provider catalog context test drift.** LLM policy, scheduler, and tag-capacity tests now
+  derive route limits, fit boundaries, and batch targets from `config/provider_limits.yml` and the
+  compiled catalog instead of pinning old probe values. Catalog publication validation runs those
+  consumer tests, so context-cap calibration PRs stay green when route ceilings move.
+
+- **A provider outage no longer resolves open feed-health issues.** When a feed's fetch fails,
+  every other per-feed check is skipped, and the reconciler now treats those feeds as not
+  evaluated: their rows, `first_seen` dates and confirm-before-open timers are carried forward
+  instead of being closed as "Resolved" and re-filed on the next healthy run.
+- **Feed-health repairs can be scoped to one issue.** `audit.yml` takes an `issue` input, the
+  issue guidance points at it (an unscoped repair probes the whole catalog and does not finish),
+  and a queued audit no longer cancels a running one. An `--issue` run now only updates or closes
+  rows for the feeds it audited.
+
+- **Catalog and moments review follow-ups.** Preserve explicit lane run caps that do not track the
+  reservation, and reject chapterless moments split parts that omit `episode_summary` while
+  discarding the cached result so retries can run.
+
+- Karpo canaries can run again after an image rebuild: `karpo-canary` takes an optional
+  `--variant` label (workflow input `karpo_variant`) that gives the same pinned fixtures fresh job
+  ids. Without it the ids are unchanged, so a finished canary still replays as a no-op. Needs the
+  `llm-dispatch-v2` Worker deployed before use; no backfill or pipeline-version change.
+
+- **Fix judge:sibling Qwen packing and use counted sizing for every producer (#3296).** The
+  Worker packing preflight now accepts an `output_budget` and subtracts it from the route's
+  context and burst/tpm limits, and returns a per-model `pack_ceiling_token_limit`. Judge sibling
+  packets count the resolved structured-output contract and pack in the model's own tokens with
+  that output reserve, so a packet near the Qwen ceiling still fits Worker admission. Tagger,
+  moments, locator split, judge anchor and sibling producers now pack against counted token limits
+  whenever the Worker reports counted admission and a tokenizer is available; the raw chars/4
+  estimate stays as the uncounted fallback. `COUNTED_ADMISSION` is enabled by default in the
+  Worker tuning.
+
+- **Provider catalog `/apply` and retirement repairs.** Recompute ratio-derived lane run caps when
+  a lane repair changes write units, and compare reviewed route caps and bursts against
+  `config/provider_limits.yml` in the compiler tests so approved raises and retirements pass.
+
+- **Fort Worth Business Plan Competition pins.** Pin the two remaining Fort Worth
+  Business Plan Competition Finals provider GUIDs in the city feed's `body_includes`,
+  clearing the unexpected-body finding and removing the misleading stale-feed hint.
+
+- **Chapterless oversize moments split.** Split chapterless episodes at transcript segment windows
+  instead of holding them as `over_input_cap`, and pass their per-part summaries to the summary
+  merge call.
+
+- **Moments split enabled for oversize packets (GH#3223).** The moments workflow now sets
+  `CITYPODS_MOMENTS_SPLIT=1`; only packets that fit no usable primary route split, while
+  `CITYPODS_MOMENTS_FIT_SMALLEST` stays off. After the split is confirmed, a pending unsplit
+  v2 job is cancelled and its deferred record discarded; fitting packets keep it. If
+  cancellation is not confirmed the episode waits. `BatchingDispatchBackend.cancel_batch`
+  passes cancellation through, and legacy unsubmitted capsules replan before splitting.
+- **Moments split eval scripts (GH#3223).** Moved the golden builder, offline scorer, live runner,
+  and ratings server to `evals/moments-split/`; added `validate_moments_split.py` and
+  `results-validation.json` for a six-case offline validation (3 positive pass, 3 negative controls
+  caught). Recorded review/70 summary-merge evidence and the GLM dev rerun in the round log.
+
+- **FFmpeg bump runbook and CI guard.** Documented the FFmpeg bump steps in the
+  `build-ffmpeg.yml` header, `constraints/ffmpeg.env`, `ARCHITECTURE.md`, `review/22`, and the
+  Renovate config: dispatch the Clang FLAME bundle build, then set `FFMPEG_BUNDLE_VERSION` and
+  `FFMPEG_SHA256` alongside the Renovate `FFMPEG_VERSION` bump. `tests/test_workflows.py` keeps
+  Renovate on the numeric version and checks the runbook and pin invariants.
+
+- **Chaptered-MP3 rollout cap raised to 50 per audio shard.** After measured 4-hourly audio
+  runs showed the per-shard cap, not the stop window, limited the FLAME 64 kbps re-encode
+  backlog, `embedded_chapters_per_run` moves from 25 to 50 uploads per shard (up to 200 per
+  run). The decision, timing data, and the later 100-per-shard check are in review/62 §15.1.
+
+- **Served MP3 encoder/bitrate mix on `/admin/status`.** `embedded_chapters.status_counts` now
+  reports `mp3_by_format` (for example `flame:64` and `lame:96`) over episodes serving a
+  chaptered MP3, and the status page shows the mix beside the `on_mp3` count. Legacy records
+  without stored `encoder`/`kbps` count as `lame:96`, matching their existing keys. This makes
+  the FLAME 64 kbps rollout visible without scanning episode records.
+
+- **OrcaRouter concurrency 2 -> 4**: `config/provider_limits.yml` now gives the OrcaRouter provider
+  and its three free routes four shared concurrent slots instead of two, so slow GLM 5.3 Flash
+  calls can overlap. OrcaRouter publishes no concurrency limit; the shared 800 RPD pool and 10 RPM
+  cap are unchanged.
+
+- **Chaptered MP3s move to FLAME at 64 kbps (GH#3348).** Production sets
+  `embedded_chapters_flame_enabled: true` and `embedded_chapters_mp3_kbps: 64` against the pinned
+  Clang FLAME bundle (`FFMPEG_BUNDLE_VERSION=7.1.6-flame2`). The encoder and bitrate fold into
+  `chapter_set_hash`, so every existing 96 kbps LAME MP3 becomes stale and is replaced under a
+  new key; the old MP3 keeps serving until its replacement is uploaded. Replacement runs newest
+  first at `embedded_chapters_per_run` (25 uploads per audio shard, 100 per 4-hourly run), and
+  weekly `audio-gc` removes old LAME objects after the 21-day orphan quarantine. The hosted M4A
+  recipe and `audio_spec_hash` are unchanged. The sync audit validates the stored encoder and
+  bitrate.
+
+- **FFmpeg bundle pin moves to the Clang FLAME build (`7.1.6-flame2`).** `constraints/ffmpeg.env`
+  adds `FFMPEG_BUNDLE_VERSION=7.1.6-flame2` (Renovate keeps tracking the numeric
+  `FFMPEG_VERSION=7.1.6`) and pins the new `FFMPEG_SHA256`; `scripts/ci/ffmpeg_pin.sh` derives
+  `FFMPEG_URL` from `FFMPEG_BUNDLE_VERSION`, falling back to `FFMPEG_VERSION` when it is unset.
+  The bundle includes FLAME built with Clang, but `-flame` defaults to off, so output stays stock
+  LAME until `embedded_chapters_flame_enabled` is turned on.
+
+- **Chaptered-MP3 encoder and bitrate switch (off by default).** `citypods/embedded_chapters.py`
+  now records `encoder` (`lame` or `flame`) and `kbps` in `embedded_audio`, and folds a
+  non-default encoder or bitrate into `chapter_set_hash` so FLAME and resized MP3s get their own
+  keys; default LAME at 96 kbps keeps the existing payload and every existing key stays valid.
+  `embedded_chapters_flame_enabled` (default false) passes FLAME's `-flame 1` flag, and
+  `embedded_chapters_mp3_kbps` (default 96) sets the MP3 bitrate separately from
+  `audio_max_kbps`, so the hosted M4A recipe and `audio_spec_hash` do not change. A changed
+  encoder or bitrate re-encodes from the M4A, keeps the old MP3 serving until the new one is
+  uploaded, and leaves the old object for `audio-gc`; the sync audit validates the stored
+  encoder and bitrate. Both values are wired from `config/site_config.yml` into the audio stage
+  and its dirtiness check.
+
+- **Operator route unblock endpoint** (`workers/llm-dispatch-v2/src/index.js`,
+  `workers/llm-dispatch-v2/src/coordinator.js`). An authenticated
+  `POST /v2/routes:unblock` with `{route_id, confirm: "unblock-<route_id>"}` clears one route's
+  stored `blocked_until` cooldown in the route ledger (legacy and packed authority), for example
+  after a dead upstream or a corrected route. The route health ladder entry is left in place, so
+  a laddered route still takes its single half-open probe and its first success resets the
+  ladder. No job state, quota, or config changes. Tested in
+  `workers/llm-dispatch-v2/test/index.test.js` and
+  `workers/llm-dispatch-v2/test/route-health.test.js`.
+
+- **FLAME MP3 encoder build (pre-validation).** `constraints/ffmpeg.env` now pins the FLAME
+  commit (`FLAME_COMMIT`), and `scripts/build_ffmpeg_static.sh` builds that libmp3lame statically
+  and applies `scripts/patches/ffmpeg-libmp3lame-flame.patch`: the patch sizes ffmpeg's output
+  buffer for FLAME's lookahead flush (the upstream issue #7 128+ kbps failure) and adds an opt-in
+  `-flame` encoder option (default off). FLAME is built with Clang (`FLAME_CC=clang`, from the
+  pinned `clang` apt package) so its portable x86_64 vector quantizer is selected instead of the
+  scalar fallback; the build checks `quantize.c` macros and fails if `FQ_NEON` is not active. The
+  FFmpeg build workflow also files/refreshes a GitHub issue when a bundle build fails, so failed
+  FLAME builds stay visible in the issue tracker. Production stays on stock LAME and the existing
+  bundle pin (`FFMPEG_VERSION=7.1.6`); no pipeline version or stored artifact changes.
+
+- **Karpo moment questions pass the dispatch payload check, and the evaluation cohort packs
+  Karpo's tag and moment questions apart.** `LiteLLMBackend._payload` still required tag rows
+  (`invalid Karpo question or row`); it now uses the same `KARPO_QUESTIONS` set as `KarpoBackend`.
+  The cohort harness packs a Karpo judge's tags and moments separately so tag packets keep the
+  recipes they were answered under. Evaluation harness and a client-side check only; no
+  pipeline-version bump, no stored record or audio invalidation.
+
+- **Karpo packets may hold moment `supported` and `publishable` questions.** `KarpoBackend` and
+  the batch worker's binding check (`workers/decision-batch/cloud_batch.py`) accept T1 yes/no
+  moment questions as well as tag `supported`, so the judge evaluation cohort can ask both Karpo
+  models its 140 moment questions. Nothing routes production moments to Karpo; the adapter recipe
+  name `karpo-tag-v1` and every deployment pin are unchanged. The worker change takes effect only
+  after the Karpo image is rebuilt and both jobs and pins are redeployed (workers/decision-batch
+  README). No pipeline-version bump, no stored record or audio invalidation.
+
+- **Fort Worth public training routing; bundled recordings deferred (#3325).** Route the 2021
+  public redistricting software training to the Public Info Meetings feed. The remedy flow now
+  defers any label that names several separate bodies (`bundled_label_feeds`) instead of
+  proposing it as a joint meeting, and the 2024-05-21 five-body recording is recorded `excluded`
+  because it is five back-to-back meetings that cannot yet be split. Config and remedy
+  validation only; no pipeline version change, and stored records or audio are unaffected.
+
+- **Judge evaluation cohort re-asks a dropped question once, never twice, and varies a stuck
+  one-item request.** A re-ask no longer repeats a question that an old packet held twice (every
+  judge's response model rejects a repeated answer id, which had exhausted one Nemotron recipe),
+  and a one-item packet whose answer was garbled is asked once more beside two other questions,
+  storing only its own answer. Evaluation harness only; no pipeline-version bump, no stored record
+  or audio invalidation, and nothing written to the judging ledger.
+
+- **Moments split uses live Worker ceilings; DeepSeek V4 Flash moves to V4.1.** The moments
+  planner now sizes packets from live Worker route limits, admission basis, and output
+  filtering. OrcaRouter's free DeepSeek route now serves `deepseek/deepseek-v4.1-flash-1214-free`
+  with measured 1,048,576 input / 384,000 output context and a 95,000 hard input ceiling.
+  `deepseek/deepseek-v4-flash` and the old OrcaRouter and BeatAPI route selectors alias to
+  `deepseek/deepseek-v4.1-flash`, and new moments dispatch to V4.1 while historical recipe
+  identity stays unchanged.
+
+- **Unexpected-body remedy uses Gemini Helium with Gemini Hydrogen fallback.** Set
+  `REMEDY_MODELS` to `gemini/gemini-helium` followed by `gemini/gemini-4-hydrogen`, add both
+  to the `interactive-classify` lane, and configure Gemini Helium and Gemini 4 Hydrogen routes
+  on both Gemini keys with 20 RPD, 250k TPM and 5 RPM each. Recompile `llm_routes.json`,
+  `dispatch_limits.json` and `ingress_reservations.json`. This changes model routing only; no
+  pipeline-version bump and no stored record or audio invalidation.
+
+- **Remedy proposal flow honors prior maintainer dispositions.** Add
+  `config/remedy_dispositions.yml` and `citypods/remedy_dispositions.py` to record
+  source-scoped decisions for unexpected provider labels. The classifier skips labels whose
+  latest decision is `excluded`, `not_pursued` or `archive_only`; proposal validation rejects
+  them; the evidence bundle and PR body show the prior decision and date. This is tooling
+  only and does not change feed configuration or stored records.
+
+- **Gold-set A/B on the Kaggle T4s (review/73 §4.5).** `scripts/kaggle_gold_ab.py` and
+  `workers/kaggle-asr/gold_ab.py` decode the 109 human gold clips and two one-hour recordings under
+  each compute type, batch size and token cap, and score them with the maintainer's `score.py`;
+  only audio goes to a private Kaggle dataset, never the transcripts. `transcribe()` gains
+  `max_new_tokens` (unset changes nothing). Result: `int8_float16` is identical to `int8` in output
+  and speed, `float16` is no faster and slightly worse, batch 16 is 2.4% faster than 8 with the
+  same WER, and a 256-token cap loses words. No production change.
+  Follow-up: greedy decoding (beam 1) scored better on the gold set (4.03% against 4.41%) and cut
+  decode by an estimated 38% (about 9 to 10% of total GPU time), but it changes the recipe hash;
+  CTranslate2 4.9.4 is 3% slower than 4.8.1; flash attention does not run on a T4.
+
+- **Remedy classifier sends `max_tokens_mode: "route_max"` and fails loud on context limits.**
+  Hidden Gemini thinking tokens were consuming `max_tokens: 8192`, truncating 12-label JSON replies
+  to 311–1,425 tokens and forcing repeated retries on the `interactive-classify` lane.
+  `classify_unexpected_bodies` now keeps `max_tokens: 16_384` as its scheduling reservation and sets
+  `max_tokens_mode: "route_max"` so the Worker sends each route's full `output_context_limit`
+  (65,536 on Gemini 3.5/3.6), matching the other classifiers. If a reply is still truncated
+  (`finish_reason: "length"` or Worker `output_budget_exhausted`), it raises
+  `RemedyContextLimitError` without retrying and reports the context limit explicitly on the GitHub
+  issue. Live `interactive-classify` calls in `submit_and_wait` also stop retrying
+  `LLMDispatchTerminalError` when `failure_class == "output_budget_exhausted"`; non-live callers
+  are unchanged.
+
+- **Kaggle dispatch follows the same work policy as the other pull workers.** It used to take only
+  untranscribed episodes in the preferred durations. It now takes candidates in the phases
+  `ExternalTranscribeWorker.run()` uses: untranscribed in the preferred durations, then the other
+  durations (known lengths under `prefer_min_duration_hours`, 4 h on Kaggle), then older-version
+  transcripts to refresh newest first (`defaults.asr_refresh_stale_transcripts`, review/67 §7.6),
+  each phase only after the previous one drained (not cut short by the item cap, the probe cap, or
+  an item held back for the wall budget). Lease probes are now bounded like the pull workers'.
+  Today the refresh phase is empty (no stored transcript is older than the current version) and the
+  other-duration phase opens up shorter known-length episodes once the long and unknown ones are
+  done; a later `ASR_PIPELINE_VERSION` bump makes the stored transcripts refresh candidates here
+  too, with no further change. No recipe or artifact change.
+
+- **Weekly review calibrates the unintelligible-audio threshold (GH#3215).** One rolling issue a
+  week (`asr-low-confidence-review.yml`) offers up to 12 flagged and near-miss stretches with a
+  listen link, "should hide" / "should keep" boxes and an editable "Hide only" range. `/apply`
+  (or the next weekly run) records the ticks as per-minute labels, and a PR changing
+  `max_mean_p` in the new `config/asr_low_confidence.yml` opens only once at least 40 labels give
+  a confident, better threshold. Details in review/67 §5.14.
+
+- **Remedy no longer refuses every finding from large sources (GH#3326).** The compact evidence
+  budget rose from 12k to 40k tokens. Fort Worth's 52-feed catalog alone is ~13k tokens, so every
+  unexpected-body finding there failed on its own as `single_finding_over_evidence_budget`, and
+  the 12 one-label batches used up the whole pass. Findings now pack into shared batches. The
+  remedy models admit ~218k input tokens.
+- **Remedy passes run up to 24 classification batches by default (was 12).** The 30-minute
+  classification deadline is still the time guard.
+
+- **Unintelligible audio is flagged by word confidence (GH#3215).** The stored-transcript audit
+  (`asr-audit.yml`) now scores each ASR transcript in 60 s windows and flags stretches whose mean
+  word probability is below 0.7, in the report, the log counts and the audit ledger (`lc`).
+  It flags only and changes nothing. Transcripts already audited are re-scored from their word
+  sidecar without a re-decode. Details in review/67 §5.14.
+
+- **Kaggle kernel keeps decoded audio in RAM and uses the real recording length.** Precompute
+  (VAD and mel features in the prefetch threads) is now the default for batched decoding;
+  `kaggle-dispatch --no-precompute` turns it off. The first precompute canary cut GPU seconds per
+  audio-hour by 14%. The decoded-audio budget rises from 8 to 16 GiB, capped at 90% of free tmpfs
+  and half of available RAM, and the kernel tries to remount `/dev/shm` larger first (the profile
+  records the outcome). Compressed downloads that outgrow the in-memory spool (now 256 MiB) roll
+  over into tmpfs, not `/tmp` on the disk. When the manifest has no `duration_s` (dispatch lacks
+  it for some episodes) the kernel reads the container's length to size its memory reservation,
+  and after decoding it uses the decoded length for the per-item watchdog, the receipt's
+  `audio_s` and the profile; before, such items got a 15-minute watchdog, `audio_s: 0` and a
+  256 MiB guess that long recordings outgrew and spilled to disk. The profile now reports disk
+  read/write MiB and CPU iowait during the run, so a disk in the critical path shows up. No
+  recipe, artifact or pipeline-version change.
+
+- **Kaggle kernel can prepare VAD and features ahead of the GPU (experimental, off by default).**
+  `kaggle-dispatch --precompute` (canary input `precompute`) makes the kernel run Silero VAD, chunk
+  collection and mel-feature extraction in its prefetch threads and hand the GPU worker the
+  features, which it replays into the unchanged `BatchedInferencePipeline.transcribe`. The
+  25-item canary showed that step was about 20% of GPU time with the GPU waiting. Output was
+  byte-identical (words JSON and VTT) to the unsplit path on the production turbo model, with the
+  language given and detected, on a meeting and a dead-air clip. The profile gains `prepare_s`.
+  Decoded-audio memory is reserved at 2.8x while a recording is prepared and 0.8x after. Not
+  enabled in scheduled runs until a canary A/B shows a net win on the 4 vCPUs. No recipe,
+  artifact or pipeline-version change.
+- **Kaggle kernel profile shows whether the GPU is really busy.** The `_run` profile and the
+  canary job summary gain `resources`: per-GPU `nvidia-smi` utilization and peak memory (overall
+  and while a worker held an item) and CPU busy share of the vCPUs, sampled once a second. Each
+  item row also reports the time inside CTranslate2's `encode`, `generate`, `align` (a GPU decoder
+  pass plus the DTW on the CPU) and `detect_language` calls across the whole `transcribe` call
+  (setup and generate), so what is left of `setup_s + generate_s` is serial Python. Timing only;
+  output is unchanged.
+
+- **Kaggle canary harvest loop finishes (review/73 §8).** `kaggle-harvest` now keeps its adoption
+  log lines on stderr, so stdout is only the JSON summary. The canary's "harvest until done" step
+  read that file, failed to parse it on the pass where the run finished, and then waited for
+  `runs == harvested_runs` with `runs >= 1`, which can never hold again once the run leaves the
+  active list; it would have polled for the full 170 passes. It now stops when nothing is pending.
+
+- **Kaggle kernel keeps both GPUs fed (review/73 §4.4).** Download and decode now run on their own
+  threads (4 and 3, more than the 2 GPUs), ahead of the GPU processes, and the next free GPU takes
+  whichever item finished decoding first instead of the next one in claim order, so a long
+  recording no longer stalls the cards behind it. Decoded audio is streamed straight into tmpfs
+  (about 350 MB peak per decode instead of 2.5x the recording), mapped without a copy by the GPU
+  process, and capped by a decoded-audio budget (8 GiB by default) that is enforced while a file
+  grows, with a re-decode to disk if a recording outgrows its estimate or tmpfs fills; the
+  compressed download stays in memory unless it exceeds 128 MiB. Models load while the first files
+  download. The `_run` summary and a `KAGGLE_PROFILE` log line now report per-GPU occupancy, time
+  starved waiting on the CPU side, VAD/feature setup, generate and post-processing time per item.
+  `kaggle-canary.yml` gains a `shuffle` input (and `kaggle-dispatch --shuffle`) for a random-order
+  profiling batch and prints the profile into the job summary. `kaggle-dispatch` diagnostics moved
+  to stderr so its stdout is only the JSON result. `transcribe()` also accepts an already decoded
+  array. Receipt `wall_s` now covers GPU-side work only (download and decode are no longer inside
+  it). No recipe, artifact or pipeline-version change; decoded samples are bit-identical to
+  `decode_audio`.
+
+- **Kaggle scheduling and report (review/73 PR 5).** `kaggle-asr.yml` harvests every hour and
+  dispatches a run every six hours (one concurrency group with the canary, harvest always before
+  dispatch). Scheduled runs do nothing until the repository variable `KAGGLE_ENABLED` is `true`,
+  which is set only after the manual canary passes. `scripts/compute/report_kaggle.py` prints the
+  weekly quota ledger and recent runs into each run's summary. No recipe, artifact or
+  pipeline-version change.
+
+- **Kaggle kernel and manual canary (review/73 PR 4).** `workers/kaggle-asr/run.py` is the private
+  T4 x2 script kernel: two GPU processes decode with the production batched recipe and send each
+  result to the ingest Worker as it finishes, with a local spool and a single-file `spool.tar`
+  fallback. `probe.py` plus the manual `kaggle-canary.yml` workflow (`preflight`, `probe`,
+  `small-run`) learn Kaggle's image and quota metering before any scheduled run;
+  `kaggle-dispatch --max-items N` caps canary runs. Nothing is scheduled; no recipe, artifact or
+  pipeline-version change.
+
+- **Judge eval cohort regroups unanswered questions.** A question a finished one-item packet left
+  unanswered could not be re-asked: its re-ask was the same request. `run` now packs such
+  leftovers together per judge into a new packet, and counts them `unanswered` only once that
+  same set has been asked and is still unanswered. Existing answers are untouched.
+
+- **Kaggle harvester (review/73 PR 3c).** `citypods compute kaggle-harvest` reads what the
+  `kaggle-ingest` Worker staged in R2 (and, only when the run summary reports unsent items, the
+  kernel's single `spool.tar`), treats it all as untrusted (identity, provenance, pinned versions,
+  sizes, SHA-256, timed words), writes validated artifacts to their final content-addressed keys and
+  adopts them through the existing worker path, so records land before leases settle.
+  Kernel-reported failures map to the existing quarantine/timeout/invalid-words backoff; items that
+  never reported are requeued without a failure count. Quota is settled from the kernel's wall time
+  in the run's own weekly cycle. Untrusted results block the next dispatch until a human allows it
+  (`KAGGLE_ALLOW_AFTER_REJECTION=1`). No recipe, artifact or pipeline-version change.
+
+- **Judge eval cohort re-asks unanswered questions.** A judge reply that skipped or garbled some
+  answers still marked its packet done, so those questions stayed missing from `results.json`
+  (nemotron: 40 of 609, plus 25 of 97 chapter-start copies; qwen: 2). `run` now sends the
+  unanswered items of a finished packet again as a new packet, and counts one that stays
+  unanswered as `unanswered` instead of repeating it. Existing answers are untouched.
+
+- **ASR audit installs its own pinned ffmpeg.** Scheduled ASR audit runs failed with
+  `FileNotFoundError: 'ffmpeg'` (23-29 per run) after `ubuntu-latest` stopped shipping
+  ffmpeg, because the repair step re-decodes looped spans through a bare `ffmpeg` on PATH.
+  The workflow now runs on `ubuntu-24.04`, installs the checksum-pinned static ffmpeg bundle
+  used by `asr.yml`, puts it on `PATH`, and the `Check ffmpeg` step fails loudly if it is
+  missing. The ledger is unchanged; the errored transcripts are retried on the next run.
+
+- **Kaggle dispatcher (review/73 PR 3b).** `citypods compute kaggle-dispatch` selects the next
+  long-first items with the pull worker's own ordering and admission, claims them under one
+  `kaggle:<run_id>` owner, reserves the planned wall seconds in the weekly quota ledger (also capped
+  by `kaggle quota`), writes the run manifest to R2 and pushes a private T4 x2 kernel. Any failure
+  after a claim abandons the leases, releases the reservation and marks the run `error`.
+  `citypods compute kaggle-quota` prints this week's GPU quota. A `kaggle` backend block is added to
+  `site_config.yml`; nothing schedules it yet, and no recipe, artifact or pipeline version changes.
+
+- **Provider catalog context choices use readable ticket text.** Generated issue checkboxes and PR
+  bullets now backtick the route ID and field and hide the evidence digest in an HTML comment, so
+  `/apply` tickets no longer show raw hashes. Older `(context <digest>)` ticks still parse and are
+  migrated automatically.
+
+- **Beam Cloud decommissioned.** Beam discontinued its free tier, so the active Beam ASR pull
+  worker deployment was stopped and its scheduled execution is inactive. The path-scoped
+  `beam-deploy.yml` workflow and the `compute_backends.beam` configuration block were removed.
+  Modal external ASR dispatch and GitHub Actions workers are unchanged.
+
+- **Kaggle control-plane primitives (review/73 PR 3a).** New `citypods.compute.kaggle`: the ingest
+  token (same HMAC format and literal test vector as the Worker), run/manifest models, a CAS-backed
+  run ledger (`state/kaggle_runs.json`), a `kaggle` CLI wrapper (quota, push, status, output) with
+  quota arithmetic, and the kernel-directory writer. `state/kaggle_runs.json` and `kaggle-runs/`
+  are routed to R2 and declared ephemeral. Nothing dispatches yet; no recipe, artifact or
+  pipeline-version change.
+
+- **Kaggle ingest Worker (review/73 PR 2).** New `workers/kaggle-ingest` Cloudflare Worker with its
+  deploy workflow and CI test step. A Kaggle kernel will PUT each finished transcript to it; the
+  Worker checks a run-scoped HMAC token and the run manifest, derives the R2 staging key itself,
+  verifies SHA-256 while storing, and never overwrites an existing object. Nothing calls it yet and
+  no artifact, recipe or pipeline version changes. Setup needs the `INGEST_SECRET` Worker secret
+  and the `R2_BUCKET` Actions secret (see the Worker README).
+
+- **Weekly compute-budget cycle (review/73 PR 1).** `compute_backends.<name>.budget` accepts
+  `cycle: weekly` with `rollover_weekday` (default Saturday, 00:00 UTC) and `weekly_units`, backed
+  by `citypods.compute.budget.weekly_cycle_key`. Groundwork for the Kaggle T4 x2 backend; no
+  backend uses it yet. Monthly and `campaign` budgets are unchanged, so there is no pipeline-version
+  bump and no backfill.
+
+- **Workflow health report noise and deploy retries.** The health report now groups failures by
+  workflow and branch, excludes merged/closed pull request branches, marks rows recovered after a
+  later success, and marks runs past the job-lookup cap as unchecked. `Build & Deploy` uses the
+  real 10-minute `deploy-pages` timeout ceiling and a fourth attempt; `Deploy Beam Worker` retries
+  four times with longer backoff for apt mirror outages.
+
 - **Recompiled LLM dispatch limits.** `dispatch_limits.json` and `llm_routes.json` now include the
   `burst_tokens` and `quota_accounting` fields for the affected route, so the Deploy LLM dispatch v2
   Worker drift check passes on `main`.

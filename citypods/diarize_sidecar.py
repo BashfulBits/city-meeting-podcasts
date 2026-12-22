@@ -3,7 +3,7 @@
 The sidecar holds the neural stages' outputs (per-window speaker activity and one float16
 embedding per window-speaker), the complete-linkage merge tree over those embeddings, and the
 recipe that produced them.  A threshold change or a split of one suspect cluster is then a CPU
-operation of well under a second (`recut`), documented in review/73; only the *turn* embeddings
+operation of well under a second (`recut`), documented in review/76; only the *turn* embeddings
 (voiceprints) of turns whose span changed need audio and a model again.
 
 It is private data: window embeddings are voiceprints of members of the public.  Store it in the

@@ -633,3 +633,44 @@ def test_committed_fla_configs_parse_and_cover_the_expected_kernels():
             for name in ("num_warps", "num_stages", "num_ctas", "kwargs"):
                 assert name in document["default_config"]
             assert document["autotune_entries"]
+
+
+@pytest.mark.parametrize(
+    ("task", "question_id", "kind", "ok"),
+    [
+        ("moment", "supported", "noul", True),
+        ("moment", "publishable", "noul", True),
+        ("moment", "usefulness", "noul", False),
+        ("tag", "publishable", "noul", False),
+        ("moment", "supported", "score", False),
+    ],
+)
+def test_karpo_settings_bind_tag_and_moment_yes_no_rows_only(
+    monkeypatch, task, question_id, kind, ok
+):
+    cloud = _cloud_module(monkeypatch)
+    question = {"type": kind, "instructions": "q?"}
+    if kind == "score":
+        question["criteria"] = ["low", "high"]
+    row = make_row(question, task=task, question_id=question_id)
+    settings = {
+        "schema_version": 1,
+        "claim_id": "claim",
+        "utc_day": "2026-12-03",
+        "model": "karpo-9b-fp8",
+        "mode": "canary",
+        "recipe": "karpo-tag-v1",
+        "weights_sha256": "a" * 64,
+        "bindings": [
+            {
+                "job_id": "job",
+                "request_digest": "b" * 64,
+                "questions": {"qid": {"item_id": row["item_id"], "evidence_digest": "digest"}},
+            }
+        ],
+    }
+    if ok:
+        cloud._validate_karpo_settings(settings, [row])
+    else:
+        with pytest.raises(ValueError, match="evidence mismatch"):
+            cloud._validate_karpo_settings(settings, [row])

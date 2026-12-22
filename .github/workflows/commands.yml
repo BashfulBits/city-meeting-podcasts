@@ -127,7 +127,6 @@ jobs:
           echo "accepted=true" >> "$GITHUB_OUTPUT"
           jq -r '"issue_number=" + (.issue_number | tostring),
             "branch=" + .branch,
-            "config_path=" + .config_path,
             "commit_message=" + .commit_message,
             "pr_title=" + .pr_title' stale-command.json >> "$GITHUB_OUTPUT"
 
@@ -137,12 +136,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ steps.command.outputs.issue_number }}
           BRANCH: ${{ steps.command.outputs.branch }}
-          CONFIG_PATH: ${{ steps.command.outputs.config_path }}
           COMMIT_MESSAGE: ${{ steps.command.outputs.commit_message }}
           PR_TITLE: ${{ steps.command.outputs.pr_title }}
         run: |
           git switch --create "$BRANCH"
-          git add -- "$CONFIG_PATH"
+          jq -r '.config_paths[]' stale-command.json > stale-command-paths.txt
+          git add --pathspec-from-file=stale-command-paths.txt
           git diff --cached --check
           pytest -q tests/test_config.py tests/test_stale_commands.py
 
@@ -670,6 +669,76 @@ jobs:
             echo "::warning title=Route removals deferred::Nothing was published; see the log above."
             exit 0
           fi
+          exit "$code"
+
+  asr-low-confidence-apply:
+    # `/apply` on the weekly low-confidence audio review issue (GH#3215): records the ticked
+    # hide/keep labels and opens or updates a threshold PR only when the labels are confident.
+    # Shares the weekly workflow's group so labels have one writer at a time.
+    if: >-
+      ${{ github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request == null &&
+        github.event.comment.body == '/apply' &&
+        github.event.issue.user.login == 'github-actions[bot]' &&
+        contains(github.event.issue.body, '<!-- citypods:asr-low-confidence v=1 -->') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: asr-low-confidence-review
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned gh CLI
+        uses: ./.github/actions/setup-gh-cli
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - name: Install
+        run: pip install -e ".[storage]" -c constraints/prod.txt
+      - name: Record labels and propose the threshold
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PATH: ${{ github.event_path }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ACTOR: ${{ github.event.comment.user.login }}
+          REPOSITORY: ${{ github.repository }}
+          AUDIO_STORAGE_BACKEND: routing
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+        run: |
+          if ! gh api "repos/$REPOSITORY/collaborators/$ACTOR/permission" > actor-permission.json; then
+            echo '{"permission":"none"}' > actor-permission.json
+          fi
+          gh auth setup-git
+          set +e
+          python scripts/asr_low_confidence_review.py apply --event "$EVENT_PATH" \
+            --permission actor-permission.json --out lc-apply.json --open-pr
+          code=$?
+          set -e
+          if [ -s lc-apply.json ]; then
+            jq -r '.comment' lc-apply.json > lc-apply.md
+          else
+            echo "❌ The /apply run failed before it could record anything; see the workflow log." > lc-apply.md
+          fi
+          gh issue comment "$ISSUE_NUMBER" --body-file lc-apply.md
           exit "$code"
 
   review-debounce:

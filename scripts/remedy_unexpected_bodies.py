@@ -52,6 +52,11 @@ from citypods.audit_remedy import (
     verify_remedy_mutations,
 )
 from citypods.config import load_city_configs, load_site_config
+from citypods.remedy_dispositions import (
+    blocking_disposition,
+    load_dispositions,
+    split_blocked_findings,
+)
 from citypods.storage import make_storage
 
 
@@ -154,6 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     cities = load_city_configs(repo_root / "config", {})
     cities_by_slug = {city.slug: city for city in cities}
     feed_paths = feed_paths_by_slug(repo_root)
+    dispositions = load_dispositions(repo_root)
 
     # Leave ten minutes for verification/PR/reporting inside the workflow's outer timeout.
     deadline = datetime.now(UTC) + timedelta(minutes=30)
@@ -168,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     accepted_all: list[BodyProposal] = []
     unresolved_all: list[tuple[str, str]] = []
     bundle_by_source: dict[str, dict[str, Any]] = {}
-    accepted_total = rejected_total = deferred_total = 0
+    accepted_total = rejected_total = deferred_total = blocked_total = 0
 
     failed_total = unresolved_total = 0
     if args.max_batches < 1:
@@ -176,6 +182,26 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     processed_batches = deferred_batches = 0
     for source in bundles:
+        source_key = source.get("source_key", "")
+        city_slug = source.get("city", {}).get("slug", source_key)
+        open_findings, blocked_findings = split_blocked_findings(
+            source.get("unexpected_findings", []), dispositions, source_key
+        )
+        if blocked_findings:
+            blocked_total += len(blocked_findings)
+            reports.append(
+                f"#### `{city_slug}` — recorded maintainer dispositions (no proposal)\n\n"
+                + "\n".join(
+                    f"- {_markdown_table_cell(str(finding.get('unexpected_body', '')))}: "
+                    f"{entry.disposition} ({entry.decided_at.isoformat()}) — "
+                    f"{_markdown_table_cell(entry.rationale)}"
+                    for finding, entry in blocked_findings
+                )
+            )
+            _write_report(args.output, reports)
+        if not open_findings:
+            continue
+        source = {**source, "unexpected_findings": open_findings}
         for batch_number, bundle in enumerate(remedy_batches(source), 1):
             if processed_batches >= args.max_batches:
                 deferred_batches += 1
@@ -201,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
                 _write_report(args.output, reports)
                 continue
 
-            plan = validate_proposals(remedy, bundle, feed_paths)
+            plan = validate_proposals(remedy, bundle, feed_paths, dispositions)
             accepted_total += len(plan.accepted)
             deferred_count = sum(item.reason.startswith("deferred:") for item in plan.rejected)
             deferred_total += deferred_count
@@ -250,6 +276,27 @@ def main(argv: list[str] | None = None) -> int:
     # Batches are classified independently, so a respelling of an accepted body can sit in manual
     # review. Route it onto the same target now rather than leave the audit to flag it again.
     variants = reconcile_spelling_variants(accepted_all, unresolved_all)
+    blocked_variants = []
+    open_variants = []
+    for variant in variants:
+        blocked = blocking_disposition(dispositions, variant.source_key, variant.unexpected_body)
+        if blocked is None:
+            open_variants.append(variant)
+        else:
+            blocked_variants.append((variant, blocked))
+    variants = open_variants
+    if blocked_variants:
+        unresolved_total -= len(blocked_variants)
+        blocked_total += len(blocked_variants)
+        reports.append(
+            "Recorded maintainer dispositions for spelling variants (no proposal):\n\n"
+            + "\n".join(
+                f"- {_markdown_table_cell(v.unexpected_body)}: {entry.disposition} "
+                f"({entry.decided_at.isoformat()}) — {_markdown_table_cell(entry.rationale)}"
+                for v, entry in blocked_variants
+            )
+        )
+        _write_report(args.output, reports)
     if variants:
         unresolved_total -= len(variants)
         accepted_total += len(variants)
@@ -301,6 +348,7 @@ def main(argv: list[str] | None = None) -> int:
 
     report_md = (
         f"{accepted_total} accepted; {rejected_total} rejected; {deferred_total} deferred; "
+        f"{blocked_total} skipped by prior disposition; "
         f"{unresolved_total} need manual review; {failed_total} classification/apply failures.\n\n"
         + report_md
     )
@@ -374,8 +422,19 @@ def main(argv: list[str] | None = None) -> int:
     report_md += "\n\nLifecycle impact:\n\n" + (
         "\n".join(f"- {line}" for line in impacts) if impacts else "- none"
     )
+    prior_dispositions = []
+    for proposal in applied:
+        history = dispositions.history(proposal.source_key, proposal.unexpected_body)
+        if history:
+            prior_dispositions.append(
+                f"{proposal.unexpected_body}: "
+                + ", ".join(
+                    f"{entry.disposition} ({entry.decided_at.isoformat()})" for entry in history
+                )
+            )
     (repo_root / "remedy-summary.md").write_text(
-        _pr_summary(args.issue, accepted_total, left, impacts), encoding="utf-8"
+        _pr_summary(args.issue, accepted_total, left, impacts, prior_dispositions),
+        encoding="utf-8",
     )
 
     _log(f"Modified {len(modified)} file(s); verifying…")
@@ -422,7 +481,13 @@ def _revert_edits(repo_root: Path) -> None:
         _run(["git", "clean", "-fd", pathspec], cwd=repo_root, check=False)
 
 
-def _pr_summary(issue: str | None, applied: int, left: int, impacts: list[str]) -> str:
+def _pr_summary(
+    issue: str | None,
+    applied: int,
+    left: int,
+    impacts: list[str],
+    prior_dispositions: list[str] | None = None,
+) -> str:
     """The reviewer-facing head of the PR body: state of the fix and what to check.
 
     Checks are tiered so a reviewer knows what must hold before merging (Tier 1) versus
@@ -432,7 +497,7 @@ def _pr_summary(issue: str | None, applied: int, left: int, impacts: list[str]) 
         "### Status",
         "",
         f"- {applied} rule(s) applied; after applying them the audit's matcher still sees "
-        f"{left} unmatched label(s) (manual review or deferred).",
+        f"{left} unmatched label(s) (recorded disposition, manual review or deferred).",
         f"- #{issue} stays open until a later audit observes zero unmatched rows."
         if issue
         else "- No issue linked.",
@@ -444,7 +509,10 @@ def _pr_summary(issue: str | None, applied: int, left: int, impacts: list[str]) 
         "Tier 1 — must verify (correctness):",
         "",
         "- [ ] Each rule's row count, date range and GUIDs (see the table) match expectations",
-        "- [ ] Every `union` is a genuine alias: it applies to all future rows with that label",
+        "- [ ] Every `body_any` title rule is a genuine alias: it applies to all future rows "
+        "with that label",
+        "- [ ] Any prior maintainer disposition listed below is superseded by evidence in this "
+        "table",
         "",
         "Tier 2 — policy judgement:",
         "",
@@ -453,6 +521,9 @@ def _pr_summary(issue: str | None, applied: int, left: int, impacts: list[str]) 
     if impacts:
         lines += ["- [ ] Lifecycle impact below is acceptable, or the feed status is updated", ""]
         lines += [f"> {line}" for line in impacts]
+    if prior_dispositions:
+        lines += ["", "### Prior dispositions", ""]
+        lines += [f"- {line}" for line in prior_dispositions]
     return "\n".join(lines) + "\n"
 
 

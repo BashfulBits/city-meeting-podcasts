@@ -10,8 +10,24 @@ name: Build ffmpeg from source
 # runtime dependency at all.
 #
 # Dispatch from the Actions tab -> "Build ffmpeg from source" -> Run workflow, giving it the
-# version to build (e.g. 7.1.5 -> git tag n7.1.5). Read the reported URL/SHA256 back from the job
-# summary and update FFMPEG_VERSION/FFMPEG_SHA256 in constraints/ffmpeg.env.
+# FFmpeg version to build (e.g. 7.1.5 -> git tag n7.1.5) and, when the recipe changed (the bundle
+# now includes the pinned FLAME libmp3lame), a distinct bundle version such as 7.1.6-flame2.
+# FLAME is built with Clang (FLAME_CC=clang) so its x86_64 vector quantizer is active instead of
+# the scalar fallback; scripts/build_ffmpeg_static.sh fails the build if that path is not selected.
+# Read the reported URL/SHA256 back from the job summary and update
+# FFMPEG_BUNDLE_VERSION/FFMPEG_SHA256 in constraints/ffmpeg.env (FFMPEG_VERSION stays the numeric
+# upstream tag that Renovate tracks).
+#
+# FFmpeg bump runbook (Renovate PR or security update):
+# 1. Dispatch this workflow with version=<new numeric FFMPEG_VERSION> and a bundle_version whose
+#    numeric base equals it (the new version, or <version>-flameN when the recipe changed). The
+#    build always runs with FLAME_CC=clang and fails unless FLAME's vector path is active.
+# 2. Read the archive name and SHA-256 from the job summary; set FFMPEG_BUNDLE_VERSION and
+#    FFMPEG_SHA256 in constraints/ffmpeg.env (keep FFMPEG_VERSION numeric; update FLAME_COMMIT if
+#    FLAME moved).
+# 3. Merge the bump with the updated constraints/ffmpeg.env. tests/test_workflows.py rejects a
+#    mismatch between the bundle version's numeric base and FFMPEG_VERSION, so a bare Renovate
+#    bump fails CI until the Clang FLAME bundle is rebuilt and both values are updated.
 #
 # Apt build packages and the Dockerfile/host OCR tools are pinned in
 # constraints/ubuntu-noble-apt.txt (Renovate-tracked), and the build script derives the bundled
@@ -24,6 +40,10 @@ on:
       version:
         description: "FFmpeg version to build, e.g. 7.1.5 (clones git tag n7.1.5)"
         required: true
+        type: string
+      bundle_version:
+        description: "Archive/bundle identity, e.g. 7.1.6-flame1 (defaults to version)"
+        required: false
         type: string
 
 permissions:
@@ -50,9 +70,12 @@ jobs:
       - name: Build ffmpeg
         env:
           VERSION: ${{ inputs.version }}
+          BUNDLE_VERSION: ${{ inputs.bundle_version || inputs.version }}
+          # FLAME's portable x86 vector path requires Clang; the build script rejects scalar.
+          FLAME_CC: clang
         run: |
-          OUT="/tmp/ffmpeg-build/ffmpeg-${VERSION}-linux64-static-bundled.tar.xz"
-          scripts/build_ffmpeg_static.sh "$VERSION" "$OUT"
+          OUT="/tmp/ffmpeg-build/ffmpeg-${BUNDLE_VERSION}-linux64-static-bundled.tar.xz"
+          scripts/build_ffmpeg_static.sh "$VERSION" "$OUT" "$BUNDLE_VERSION"
           echo "BUILT_ARCHIVE=$OUT" >> "$GITHUB_ENV"
 
       - name: Vendor to B2
@@ -64,9 +87,70 @@ jobs:
           B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
           B2_BUCKET: ${{ secrets.B2_BUCKET }}
           B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
-          VERSION: ${{ inputs.version }}
+          BUNDLE_VERSION: ${{ inputs.bundle_version || inputs.version }}
         run: |
           PYTHONPATH=. python scripts/vendor_pinned_binary.py \
-            --name ffmpeg --version "$VERSION" \
-            --filename "ffmpeg-${VERSION}-linux64-static-bundled.tar.xz" \
+            --name ffmpeg --version "$BUNDLE_VERSION" \
+            --filename "ffmpeg-${BUNDLE_VERSION}-linux64-static-bundled.tar.xz" \
             --local-file "$BUILT_ARCHIVE"
+
+  # A failed build must be visible in the issue tracker, not only in the Actions list. One rolling
+  # issue per bundle version keeps repeated failures from spawning duplicates (and captures a
+  # failed FLAME build alongside the stock bundle). This job has its own issues: write scope so
+  # the build job's token stays read-only.
+  report-failure:
+    needs: build
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # Full checkout: setup-gh-cli reads constraints/gh-cli.txt, and scripts/python_lanes.py
+      # reads a sparse-checkout path list as a constraint install (same as workflow-health.yml).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-gh-cli
+
+      - name: File or refresh build failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          BUNDLE_VERSION: ${{ inputs.bundle_version || inputs.version }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          . constraints/ffmpeg.env
+          TITLE="FFmpeg bundle build failed: ${BUNDLE_VERSION}"
+          BODY="$(mktemp)"
+          {
+            echo "The **Build ffmpeg from source** workflow failed for FFmpeg \`${VERSION}\`"
+            echo "(bundle \`${BUNDLE_VERSION}\`, build result \`${BUILD_RESULT}\`)."
+            echo
+            echo "- Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Ref: \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA}\`"
+            echo "- FLAME commit: \`${FLAME_COMMIT:-not pinned}\`"
+            echo
+            echo "Open the run link for the failing step and log. This issue refreshes on"
+            echo "later failures for the same bundle version so it stays visible in the tracker."
+          } > "$BODY"
+          EXISTING=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "in:title $TITLE" --json number,title \
+            | jq -r --arg title "$TITLE" '[.[] | select(.title == $title)] | .[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue edit "$EXISTING" --repo "$GITHUB_REPOSITORY" --body-file "$BODY"
+            echo "Updated build failure issue #$EXISTING"
+          else
+            URL=$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" \
+              --body-file "$BODY")
+            echo "Opened build failure issue: $URL"
+            gh issue edit "$URL" --repo "$GITHUB_REPOSITORY" \
+              --add-label "area:audio" --add-label "area:ops" \
+              --add-label "type:infrastructure" \
+              || echo "::warning title=Build failure issue label::labels not added; issue created"
+          fi
+          rm -f "$BODY"

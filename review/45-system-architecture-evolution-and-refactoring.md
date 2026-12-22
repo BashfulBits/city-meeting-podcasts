@@ -276,8 +276,7 @@ procedure; the implementation must supply pagination-safe `gh run list`/`cancel`
 paginates at 30 results by default).
 
 **CLI flag convention — match house style, do not invent `--execute`/`--dry-run`.** Every existing
-migration/reset script in this repo (`scripts/migrate_stale_issue.py`,
-`scripts/reset_agenda_chapter_state.py`, `scripts/reset_materialize_backoff.py`,
+migration/reset script in this repo (`scripts/reset_agenda_chapter_state.py`, `scripts/reset_materialize_backoff.py`,
 `scripts/apply_bucket_lifecycle.py`) uses **`--apply` (`action="store_true"`), dry-run
 unconditionally by default when the flag is absent**, plus a printed trailer reminding the operator
 to pass `--apply`. None uses a literal `--dry-run` flag. The commands below use `--apply` for that

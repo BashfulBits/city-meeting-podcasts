@@ -44,7 +44,16 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from citypods.audit import AGENDA_SETTLED_CHECK, ERROR, WARN, Finding, audit_all
+from citypods import stale_batch
+from citypods.audit import (
+    AGENDA_SETTLED_CHECK,
+    AUDIO_SETTLED_CHECK,
+    ERROR,
+    WARN,
+    Finding,
+    audit_all,
+    is_stored_data_check,
+)
 from citypods.audit_confirm import apply_confirmation, load_pending, save_pending
 from citypods.bodies import source_body_filter, source_body_inclusions
 from citypods.config import load_city_configs, load_site_config
@@ -77,7 +86,6 @@ _GENERATED_END = "<!-- citypods:generated:end -->"
 # consolidated into one issue per check, covering every affected feed. See the module docstring.
 _PER_SLUG_CHECKS = frozenset({"meetings-url-dead", "meetings-url-changed"})
 _LIFECYCLE_INCIDENT_CHECKS = frozenset({"stale", "dormant-resumed"})
-_STALE_COHORT_CAP = 50
 _DEAD_MEETINGS_URL_STATUSES = frozenset({404, 410, 451})
 
 # How many affected feeds get a full row before the table is truncated with a "+N more" note.
@@ -100,7 +108,7 @@ _LONG_EXAMPLE_CHECKS = frozenset({"agenda-quality", "roster-quality"})
 # `agenda-quality-settled` is report-only on purpose: it names the agenda rejections the
 # `agenda-quality` check excludes as settled (#2779), so that population stays in the run's
 # findings without an issue that could never close.
-_NON_ISSUE_CHECKS = frozenset({"empty", AGENDA_SETTLED_CHECK})
+_NON_ISSUE_CHECKS = frozenset({"empty", AGENDA_SETTLED_CHECK, AUDIO_SETTLED_CHECK})
 _AUDIT_WORKFLOW_URL = (
     "https://github.com/BashfulBits/city-meeting-podcasts/actions/workflows/audit.yml"
 )
@@ -110,7 +118,9 @@ def _timeline_repair_workflow_guidance(*, default_min_delta: str = "1.0") -> str
     return (
         f"\n\n**Repair action:** open the "
         f"[Feed health audit workflow]({_AUDIT_WORKFLOW_URL}), choose **Run workflow** on "
-        "`main`, and set `timeline_repair=true`. Leave "
+        "`main`, set `timeline_repair=true` and set `issue` to this issue's number, which "
+        "limits the run to the affected sources (an unscoped repair probes the whole catalog "
+        "and does not finish in time). Leave "
         f"`timeline_repair_min_delta={default_min_delta}` unless you intentionally want a "
         "different repair threshold, and set `timeline_repair_cohort` to a short label such as "
         "`issue-<number>-YYYYMMDD`. That dispatch stamps targeted repair flags; the normal "
@@ -375,8 +385,8 @@ _GUIDANCE: dict[str, str] = {
         "accepted legacy gaps."
     ),
     "deferred-audio": (
-        "**What this means:** episodes across feeds are in materialization backoff "
-        "(`MEDIA_DEFERRED`) and will retry automatically. This finding is filed only when the "
+        "**What this means:** episodes across feeds are failing audio materialization "
+        "(any error code) and will retry automatically. This finding is filed only when the "
         "backlog reaches the alert threshold or an episode has exhausted its retries, so a "
         "handful of ordinary retries no longer files an issue.\n\n"
         "**Common causes:** transient fetch failures, rate limiting, a temporarily unreachable "
@@ -644,12 +654,12 @@ def _label_names(issue: dict) -> set[str]:
 
 @dataclass
 class _StaleCatalog:
-    """All lifecycle cohort/incident issues, including closed history for rollover links."""
+    """Stale-feed batch issues, the per-feed issues they replace, and each feed's history."""
 
-    open_parents: list[dict]
-    open_children: dict[tuple[str, str], dict]
-    history: dict[tuple[str, str], list[dict]]
-    children_by_parent: dict[int, list[dict]]
+    batches: list[dict]  # open batch issues, oldest first, each with its parsed "incidents"
+    legacy_open: dict[tuple[str, str], dict]  # per-feed child issues not yet folded into a batch
+    legacy_parents: list[dict]  # open parents of those children
+    history: dict[tuple[str, str], list[int]]  # issue numbers that reported this feed before
 
 
 def _open_stale_catalog() -> _StaleCatalog:
@@ -666,38 +676,32 @@ def _open_stale_catalog() -> _StaleCatalog:
         "--limit",
         "1000",
     )
-    issues = json.loads(out or "[]")
-    open_parents: list[dict] = []
-    open_children: dict[tuple[str, str], dict] = {}
-    history: dict[tuple[str, str], list[dict]] = {}
-    children_by_parent: dict[int, list[dict]] = {}
-    for issue in issues:
+    catalog = _StaleCatalog([], {}, [], {})
+    for issue in sorted(json.loads(out or "[]"), key=lambda item: int(item["number"])):
         body = issue.get("body") or ""
+        number = int(issue["number"])
         is_open = str(issue.get("state") or "").lower() == "open"
+        if stale_batch.MARKER in body:
+            incidents = stale_batch.parse_incidents(body)
+            for row in incidents:
+                if row.get("resolved") or not is_open:
+                    catalog.history.setdefault((row["check"], row["slug"]), []).append(number)
+            if is_open:
+                catalog.batches.append({**issue, "incidents": incidents})
+            continue
         if _STALE_COHORT_MARKER in body:
             if is_open:
-                open_parents.append(issue)
+                catalog.legacy_parents.append(issue)
             continue
         match = _STALE_INCIDENT_RE.search(body)
         if not match:
             continue
-        check, slug, incident_id, parent_raw = match.groups()
-        item = {
-            **issue,
-            "check": check,
-            "slug": slug,
-            "incident_id": incident_id,
-            "parent": int(parent_raw),
-        }
-        key = (check, slug)
-        history.setdefault(key, []).append(item)
-        children_by_parent.setdefault(int(parent_raw), []).append(item)
+        check, slug, incident_id, _parent = match.groups()
         if is_open:
-            open_children[key] = item
-    open_parents.sort(key=lambda issue: int(issue["number"]))
-    for issues_for_key in history.values():
-        issues_for_key.sort(key=lambda issue: int(issue["number"]))
-    return _StaleCatalog(open_parents, open_children, history, children_by_parent)
+            catalog.legacy_open[(check, slug)] = {**issue, "incident_id": incident_id}
+        else:
+            catalog.history.setdefault((check, slug), []).append(number)
+    return catalog
 
 
 def _parse_stale_state(body: str) -> dict:
@@ -926,163 +930,91 @@ def _feed_context(city, *, github_repo: str | None, now: datetime | None = None)
     )
 
 
-def _incident_title(check: str, slug: str, incident_id: str) -> str:
-    label = "stale feed" if check == "stale" else "dormant feed resumed"
-    return f"{TITLE_PREFIX} {label}: {slug} ({incident_id})"
+def _batch_title(opened: str, incidents: list[dict]) -> str:
+    open_count = sum(not row.get("resolved") for row in incidents)
+    return f"{TITLE_PREFIX} stale feeds {opened}: {open_count} open / {len(incidents)} total"
 
 
-def _cohort_title(now: datetime, *, total: int, open_count: int) -> str:
-    return f"{TITLE_PREFIX} stale review cohort {now:%Y-%m-%d}: {open_count} open / {total} total"
+def _batch_date(issue: dict, now: datetime) -> str:
+    match = re.search(r"stale feeds (\d{4}-\d{2}-\d{2})", issue.get("title") or "")
+    return match.group(1) if match else f"{now:%Y-%m-%d}"
 
 
-def _lifecycle_command_guidance(check: str | None = None) -> str:
-    commands = (
-        ['/stale activate --reason "..." [--evidence URL]']
-        if check == "dormant-resumed"
-        else [
-            '/stale pause --until YYYY-MM-DD --reason "..." [--evidence URL]',
-            '/stale dormant --reason "..." [--evidence URL]',
-            '/stale retire --reason "..." [--evidence URL]',
-        ]
-    )
-    if check is None:
-        commands.append('/stale activate --reason "..." [--evidence URL]  # dormant-resumed only')
-    lines = [
-        "## Maintainer lifecycle commands",
-        "",
-        "Comment on the affected child issue with exactly one command:",
-        "",
-        "```text",
-        *commands,
-        "```",
-        "",
-        "Only users with repository write, maintain, or admin permission may invoke these "
-        "commands. An accepted command creates or updates a validated lifecycle YAML review PR; "
-        "it does not directly change the feed or close the incident. Merging that PR is the human "
-        "approval, and a later audit closes the child after observing the committed disposition.",
-    ]
-    if check == "dormant-resumed":
-        lines += [
+def _lifecycle_command_guidance() -> str:
+    return "\n".join(
+        [
+            "## Maintainer lifecycle commands",
             "",
-            "`/stale activate` removes the dormant lifecycle block so the feed returns to normal "
-            "freshness monitoring. If no action is taken and publishing stops again, this "
-            "low-noise resumption incident may close after the recent-publication window expires.",
-        ]
-    else:
-        lines += [
+            "Comment on this issue. Name one or more feeds, or `all` for every open one "
+            "(`activate` applies only to dormant-resumed feeds):",
+            "",
+            "```text",
+            '/stale pause <feed|all> --until YYYY-MM-DD --reason "..." [--evidence URL]',
+            '/stale dormant <feed|all> --reason "..." [--evidence URL]',
+            '/stale retire <feed|all> --reason "..." [--evidence URL]',
+            '/stale activate <feed|all> --reason "..."',
+            "```",
+            "",
+            "Only users with repository write, maintain, or admin permission may invoke these "
+            "commands. One command creates or updates one validated lifecycle YAML review PR for "
+            "every feed it names; it does not directly change a feed or close this issue. Merging "
+            "that PR is the human approval, and a later audit ticks each feed off after observing "
+            "the committed disposition.",
             "",
             "For a broken filter, source repair, or provider migration, open a manual PR from the "
-            "child's **applicable feed YAML** link instead. If the feed publishes again without a "
-            "config change, the audit closes the child automatically after a conclusive check.",
-        ]
-    return "\n".join(lines)
-
-
-def _render_cohort_body(*, total: int, open_count: int) -> str:
-    generated = "\n".join(
-        [
-            _GENERATED_START,
-            "## Review progress",
-            "",
-            f"- **Open incidents:** {open_count}",
-            f"- **Total incidents:** {total} / {_STALE_COHORT_CAP}",
-            "",
-            "Each native sub-issue represents one feed incident. Resolve it through observed "
-            "recovery, a linked source repair/migration PR, or a merged lifecycle YAML PR.",
-            "",
-            _lifecycle_command_guidance(),
-            _GENERATED_END,
+            "feed's YAML link instead. A feed that publishes again is ticked off after a "
+            "conclusive check.",
         ]
     )
-    return f"{_STALE_COHORT_MARKER}\n\n{generated}\n\n### Maintainer notes\n\n"
 
 
-def _render_incident_body(
-    *,
-    check: str,
-    slug: str,
-    incident_id: str,
-    parent: int,
-    row: _FeedRow,
-    context: _FeedContext | None,
-    prior_state: dict,
-    prior_incidents: list[dict],
-    now: datetime,
-    provider_responded: bool = True,
-) -> str:
-    first_seen = prior_state.get("first_seen") or now.isoformat()
-    evidence_changed = any(
-        prior_state.get(key) != value
-        for key, value in {
-            "severity": row.severity,
-            "count": row.count,
-            "example": row.example,
-        }.items()
-    )
-    last_observed = (
-        now.isoformat()
-        if evidence_changed or not prior_state.get("last_observed")
-        else prior_state["last_observed"]
-    )
-    state = json.dumps(
-        {
-            "check": check,
-            "slug": slug,
-            "incident_id": incident_id,
-            "first_seen": first_seen,
-            "last_observed": last_observed,
-            "severity": row.severity,
-            "count": row.count,
-            "example": row.example,
-        },
-        sort_keys=True,
-    ).replace("-->", "--\\u003e")
-    marker = (
-        f"<!-- citypods:stale-incident:v1 check={check} slug={slug} "
-        f"incident={incident_id} parent={parent} -->"
-    )
-    generated = [
-        _GENERATED_START,
-        "## Current audit evidence",
-        "",
-        f"- **Feed:** `{slug}`",
-        f"- **Check:** `{check}`",
-        f"- **First observed:** {first_seen[:10]}",
-        f"- **Last material observation:** {last_observed[:10]}",
-        f"- **Severity:** `{row.severity}`",
-        f"- **Finding count:** {row.count}",
-        f"- **Provider source responded:** {'yes' if provider_responded else 'no'}",
-        f"- **Evidence:** {row.example}",
-        "",
-        _guidance_for(check),
-        "",
-        "## Investigation links",
-        "",
-    ]
+def _incident_line(row: dict, context: _FeedContext | None) -> str:
+    slug = row["slug"]
+    if row.get("resolved"):
+        return f"- [x] `{slug}`: resolved {row['resolved']}"
     links: list[str] = []
     if context and context.feed_config_url:
-        links.append(f"[applicable feed YAML]({context.feed_config_url})")
+        links.append(f"[feed YAML]({context.feed_config_url})")
     else:
         links.append(f"`config/feeds/{slug}.yml`")
     if context and context.city_config_url:
         links.append(f"[city YAML]({context.city_config_url})")
     if context and context.meetings_url:
-        links.append(f"[city meetings page]({context.meetings_url})")
+        links.append(f"[meetings page]({context.meetings_url})")
     if context and context.source_url:
         links.append(f"[provider source]({context.source_url})")
-    generated.append("- " + ", ".join(links))
-    prior_urls = [issue.get("url") for issue in prior_incidents if issue.get("url")]
-    if prior_urls:
-        generated += ["", "## Prior incidents", ""]
-        generated.extend(f"- {url}" for url in prior_urls)
-    generated += [
-        "",
-        _lifecycle_command_guidance(check),
-        "",
-        f"<!-- citypods:stale-state\n{state}\n-->",
-        _GENERATED_END,
-    ]
-    return f"{marker}\n\n" + "\n".join(generated) + "\n\n### Maintainer notes\n\n"
+    if row.get("prior"):
+        links.append("reported before in " + ", ".join(f"#{n}" for n in row["prior"]))
+    silent = "" if row.get("provider_responded", True) else " **Provider did not respond.**"
+    kind = "dormant feed resumed" if row["check"] == "dormant-resumed" else "stale"
+    example = str(row["example"]).replace("\n", " ")
+    return (
+        f"- [ ] `{slug}` ({kind}, since {row['first_seen'][:10]}): {example}{silent}<br>"
+        + ", ".join(links)
+    )
+
+
+def _render_batch_body(
+    incidents: list[dict], feed_context: Mapping[str, _FeedContext] | None
+) -> str:
+    open_count = sum(not row.get("resolved") for row in incidents)
+    ordered = sorted(incidents, key=lambda row: (bool(row.get("resolved")), row["slug"]))
+    generated = "\n".join(
+        [
+            _GENERATED_START,
+            f"**{open_count} open** of {len(incidents)} (up to {stale_batch.CAPACITY} per issue)",
+            "",
+            *(_incident_line(row, (feed_context or {}).get(row["slug"])) for row in ordered),
+            "",
+            _guidance_for("stale"),
+            "",
+            _lifecycle_command_guidance(),
+            "",
+            stale_batch.state_block(incidents),
+            _GENERATED_END,
+        ]
+    )
+    return f"{stale_batch.MARKER}\n\n{generated}\n\n### Maintainer notes\n\n"
 
 
 def _created_issue_number(output: str) -> int:
@@ -1090,20 +1022,6 @@ def _created_issue_number(output: str) -> int:
     if not match:
         raise RuntimeError(f"could not parse created issue URL: {output!r}")
     return int(match.group(1))
-
-
-def _attach_sub_issue(*, github_repo: str, parent: int, child: int) -> None:
-    database_id = _gh("api", f"repos/{github_repo}/issues/{child}", "--jq", ".id").strip()
-    if not database_id.isdigit():
-        raise RuntimeError(f"could not resolve database id for issue #{child}")
-    _gh(
-        "api",
-        "--method",
-        "POST",
-        f"repos/{github_repo}/issues/{parent}/sub_issues",
-        "-F",
-        f"sub_issue_id={database_id}",
-    )
 
 
 def _merge_first_seen(
@@ -1284,6 +1202,21 @@ def _sources_with_record_store(state_dir: Path) -> set[str]:
         return set()
 
 
+# Checks whose rows are keyed by something other than the feed that was fetched (``view-cap`` rows
+# are per provider), so any failed fetch leaves every prior row unverified.
+_PROVIDER_KEYED_CHECKS = frozenset({"view-cap"})
+
+
+def _unevaluated_slugs(findings: list[Finding]) -> set[str]:
+    """Feeds whose provider fetch failed: only the stored-data checks ran for them."""
+    return {finding.slug for finding in findings if finding.check == "unreachable"}
+
+
+def _stored_checked_slugs(findings: list[Finding]) -> set[str]:
+    """Unreachable feeds whose stored-data checks still ran."""
+    return {f.slug for f in findings if f.check == "unreachable" and f.stored_checked}
+
+
 def _reconcile_grouped(
     findings: list[Finding],
     *,
@@ -1314,6 +1247,7 @@ def _reconcile_grouped(
         for check, rows in _group_by_check(findings).items()
         if check not in _NON_ISSUE_CHECKS
     }
+    unevaluated = _unevaluated_slugs(findings)
     created = updated = closed = 0
 
     all_checks = set(wanted) | {
@@ -1337,6 +1271,26 @@ def _reconcile_grouped(
             audited_slugs=audited_slugs,
             now=now,
         )
+        # Provider rows are not feed slugs, so a scoped run's feed scope would discard them. It
+        # also only saw some of that provider's feeds: keep every prior row as it was, and add
+        # a provider it newly observed.
+        partial_provider_view = audited_slugs is not None and check in _PROVIDER_KEYED_CHECKS
+        if partial_provider_view:
+            keep_slugs = prior_slugs | set(rows)
+            first_seen = {s: prior_first_seen.get(s, now.isoformat()) for s in keep_slugs}
+            rows = {s: row for s, row in rows.items() if s not in prior_slugs}
+        # A feed that could not be fetched was not re-checked, so its prior row is neither
+        # cleared nor closed: otherwise one provider outage resolves every open issue and the
+        # next healthy run files them all again (#3302-#3304 -> #3322-#3324).
+        if unevaluated and check != "unreachable":
+            missed = unevaluated
+            if is_stored_data_check(check):
+                missed = unevaluated - _stored_checked_slugs(findings)
+            not_checked = (
+                prior_slugs if check in _PROVIDER_KEYED_CHECKS else prior_slugs & missed
+            ) - set(rows)
+            keep_slugs |= not_checked
+            first_seen.update({s: prior_first_seen[s] for s in not_checked})
         # Rows for out-of-scope slugs that are being carried forward have no fresh Finding this
         # run (their source feed wasn't evaluated) — reuse the prior example/count/severity from
         # the hidden state block (full detail, unaffected by the visible table's _MAX_ROWS cap),
@@ -1500,16 +1454,6 @@ def _group_lifecycle_incidents(findings: list[Finding]) -> dict[tuple[str, str],
     return rows
 
 
-def _cohort_date(issue: dict, fallback: datetime) -> datetime:
-    match = re.search(r"stale review cohort (\d{4}-\d{2}-\d{2})", issue.get("title") or "")
-    if not match:
-        return fallback
-    try:
-        return datetime.fromisoformat(match.group(1)).replace(tzinfo=UTC)
-    except ValueError:
-        return fallback
-
-
 def _reconcile_stale_incidents(
     findings: list[Finding],
     *,
@@ -1518,294 +1462,201 @@ def _reconcile_stale_incidents(
     feed_context: Mapping[str, _FeedContext] | None,
     catalog: _StaleCatalog,
     now: datetime,
-    github_repo: str | None,
     suppressed_checks: set[str] | None = None,
     close_allowed: bool = True,
 ) -> tuple[int, int, int]:
-    """Reconcile lifecycle findings as capped cohort parents with native child issues.
+    """Reconcile lifecycle findings into batch issues, one checklist line per feed.
 
     ``close_allowed=False`` (no record store was restored) reports ``SKIP-CLOSE`` instead of
-    closing a child: these checks read records too, so an empty pull is not a recovery.
+    resolving a line: these checks read records too, so an empty pull is not a recovery.
     """
-    wanted = _group_lifecycle_incidents(findings)
     suppressed_checks = suppressed_checks or set()
-    wanted = {key: row for key, row in wanted.items() if key[0] not in suppressed_checks}
+    wanted = {
+        key: row
+        for key, row in _group_lifecycle_incidents(findings).items()
+        if key[0] not in suppressed_checks
+    }
     findings_by_slug: dict[str, list[Finding]] = {}
     for finding in findings:
         findings_by_slug.setdefault(finding.slug, []).append(finding)
-
-    def _provider_responded(slug: str) -> bool:
-        return not any(finding.check == "unreachable" for finding in findings_by_slug.get(slug, []))
-
+    today = f"{now:%Y-%m-%d}"
     created = updated = closed = 0
 
-    # Recovery or a committed lifecycle disposition removes the finding. Unlike meetings-url
-    # issues, lifecycle children auto-close even though they begin with human-verification.
-    for key, issue in list(catalog.open_children.items()):
+    def _responded(slug: str) -> bool:
+        return not any(f.check == "unreachable" for f in findings_by_slug.get(slug, []))
+
+    def _recovered(check: str, slug: str) -> bool:
+        """Whether an incident that produced no finding this run is really over."""
+        if audited_slugs is not None and slug not in audited_slugs:
+            return False
+        context = (feed_context or {}).get(slug)
+        if check == "stale":
+            suppressed_by_config = context is not None and not context.checks_staleness
+        else:
+            suppressed_by_config = context is not None and context.lifecycle_status != "dormant"
+        inconclusive = any(
+            f.check == "unreachable" or (f.check == "empty" and f.severity == ERROR)
+            for f in findings_by_slug.get(slug, [])
+        )
+        if inconclusive and not suppressed_by_config:
+            return False
+        if not close_allowed:
+            print(f"SKIP-CLOSE {slug}: no record store for the audited feeds")
+            return False
+        return True
+
+    def _refreshed(row: dict) -> dict:
+        key = (row["check"], row["slug"])
+        fresh = wanted.get(key)
+        if fresh is None and _recovered(*key):
+            return {**row, "resolved": today}
+        if audited_slugs is not None and key[1] not in audited_slugs:
+            return row
+        update = {**row, "provider_responded": _responded(key[1])}
+        if fresh is not None:
+            evidence = {"severity": fresh.severity, "count": fresh.count, "example": fresh.example}
+            if any(row.get(name) != value for name, value in evidence.items()):
+                update.update(evidence, last_observed=now.isoformat())
+        return update
+
+    for batch in catalog.batches:
+        batch["incidents"] = [
+            row if row.get("resolved") or row["check"] in suppressed_checks else _refreshed(row)
+            for row in batch["incidents"]
+        ]
+
+    listed = {
+        (row["check"], row["slug"])
+        for batch in catalog.batches
+        for row in batch["incidents"]
+        if not row.get("resolved")
+    }
+
+    def _place(incident: dict) -> None:
+        for batch in reversed(catalog.batches):
+            if len(batch["incidents"]) < stale_batch.CAPACITY:
+                batch["incidents"].append(incident)
+                return
+        catalog.batches.append({"number": None, "title": "", "body": "", "incidents": [incident]})
+
+    def _new_incident(key: tuple[str, str], row: _FeedRow, first_seen: str) -> dict:
+        return {
+            "check": key[0],
+            "slug": key[1],
+            "first_seen": first_seen,
+            "last_observed": now.isoformat(),
+            "severity": row.severity,
+            "count": row.count,
+            "example": row.example,
+            "provider_responded": _responded(key[1]),
+            "prior": catalog.history.get(key, []),
+        }
+
+    # Per-feed issues from before batches: fold each open one into a batch, then close it.
+    folded: list[dict] = []
+    skipped_parents: set[int] = set()
+    for key, issue in sorted(catalog.legacy_open.items()):
         if key[0] in suppressed_checks:
             continue
         if audited_slugs is not None and key[1] not in audited_slugs:
+            match = _STALE_INCIDENT_RE.search(str(issue.get("body") or ""))
+            if match:
+                skipped_parents.add(int(match.group(4)))
             continue
-        if key in wanted:
-            continue
-        context = (feed_context or {}).get(key[1])
-        slug_findings = findings_by_slug.get(key[1], [])
-        audit_inconclusive = any(
-            finding.check == "unreachable"
-            or (finding.check == "empty" and finding.severity == ERROR)
-            for finding in slug_findings
-        )
-        if key[0] == "stale":
-            disposition_suppresses = context is not None and not context.checks_staleness
-        else:
-            disposition_suppresses = context is not None and context.lifecycle_status != "dormant"
-        if audit_inconclusive and not disposition_suppresses:
-            continue
-        if not close_allowed:
-            print(f"SKIP-CLOSE {issue.get('title', key)}: no record store for the audited feeds")
-            continue
-        if dry_run:
-            print(f"CLOSE   {issue.get('title', key)}")
-        else:
-            _gh(
-                "issue",
-                "close",
-                str(issue["number"]),
-                "--comment",
-                "✅ Resolved — the feed recovered or its committed lifecycle now suppresses "
-                "this incident.",
+        state = _parse_stale_state(issue.get("body") or "")
+        row = wanted.get(key)
+        if row is None and not _recovered(*key):
+            row = _FeedRow(
+                slug=key[1],
+                count=int(state.get("count") or 1),
+                severity=str(state.get("severity") or WARN),
+                example=str(state.get("example") or "(not re-evaluated this run)"),
             )
-        issue["state"] = "CLOSED"
-        del catalog.open_children[key]
-        closed += 1
+        if row is None:
+            folded.append({**issue, "reason": "✅ Resolved — the feed no longer fails this check."})
+            continue
+        if key not in listed:
+            _place(_new_incident(key, row, str(state.get("first_seen") or now.isoformat())))
+            listed.add(key)
+        folded.append({**issue, "reason": "Folded into the stale-feed batch issue."})
 
-    # Refresh material evidence on existing incidents without touching maintainer notes. Preserve
-    # the prior stale evidence during an inconclusive provider fetch so the child can explicitly
-    # report that the source did not respond instead of disappearing or looking healthy.
-    refresh_rows = dict(wanted)
-    for key, issue in catalog.open_children.items():
-        if key in refresh_rows or key[0] in suppressed_checks:
-            continue
-        if audited_slugs is not None and key[1] not in audited_slugs:
-            continue
-        slug_findings = findings_by_slug.get(key[1], [])
-        if not any(
-            finding.check == "unreachable"
-            or (finding.check == "empty" and finding.severity == ERROR)
-            for finding in slug_findings
-        ):
-            continue
-        prior_state = _parse_stale_state(issue.get("body") or "")
-        if not all(
-            prior_state.get(field) is not None for field in ("count", "severity", "example")
-        ):
-            continue
-        refresh_rows[key] = _FeedRow(
-            slug=key[1],
-            count=int(prior_state["count"]),
-            severity=str(prior_state["severity"]),
-            example=str(prior_state["example"]),
-        )
+    for key, row in sorted(wanted.items()):
+        if key not in listed and key not in catalog.legacy_open:
+            _place(_new_incident(key, row, now.isoformat()))
 
-    for key, row in refresh_rows.items():
-        issue = catalog.open_children.get(key)
-        if issue is None:
+    for batch in catalog.batches:
+        incidents = batch["incidents"]
+        if not incidents:
             continue
-        prior_body = issue.get("body") or ""
-        prior_state = _parse_stale_state(prior_body)
-        prior_incidents = [
-            prior
-            for prior in catalog.history.get(key, [])
-            if int(prior["number"]) != int(issue["number"])
-        ]
-        fresh = _render_incident_body(
-            check=key[0],
-            slug=key[1],
-            incident_id=issue["incident_id"],
-            parent=int(issue["parent"]),
-            row=row,
-            context=(feed_context or {}).get(key[1]),
-            prior_state=prior_state,
-            prior_incidents=prior_incidents,
-            now=now,
-            provider_responded=_provider_responded(key[1]),
-        )
-        start = fresh.index(_GENERATED_START)
-        end = fresh.index(_GENERATED_END) + len(_GENERATED_END)
-        body = _replace_generated(prior_body, fresh[start:end])
-        desired_labels = {
+        opened = _batch_date(batch, now)
+        title = _batch_title(opened, incidents)
+        body = _render_batch_body(incidents, feed_context)
+        open_rows = [row for row in incidents if not row.get("resolved")]
+        severity = ERROR if any(r["severity"] == ERROR for r in open_rows) else WARN
+        labels = {
             "signal:feed-health",
             "type:operations",
-            f"severity:{row.severity}",
+            f"severity:{severity}",
             "needs:human-verification",
         }
-        current_labels = _label_names(issue)
-        to_add = desired_labels - current_labels
-        to_remove = {
-            label
-            for label in current_labels
-            if label.startswith("severity:") and label not in desired_labels
-        }
-        if body.strip() == prior_body.strip() and not (to_add or to_remove):
-            continue
-        if dry_run:
-            print(f"UPDATE  {issue.get('title', key)}{_label_note(to_add, to_remove)}")
-        else:
-            args = ["issue", "edit", str(issue["number"])]
-            if body.strip() != prior_body.strip():
-                args += ["--body", body]
-            for label in sorted(to_add):
-                args += ["--add-label", label]
-            for label in sorted(to_remove):
-                args += ["--remove-label", label]
-            _gh(*args)
-        issue["body"] = body
-        updated += 1
-
-    def _parent_with_capacity() -> dict | None:
-        for parent in reversed(catalog.open_parents):
-            if len(catalog.children_by_parent.get(int(parent["number"]), [])) < _STALE_COHORT_CAP:
-                return parent
-        return None
-
-    # New finding after recovery becomes a new incident; closed children remain immutable history.
-    for key, row in sorted(wanted.items()):
-        if key in catalog.open_children:
-            continue
-        parent = _parent_with_capacity()
-        if parent is None:
+        if batch["number"] is None:
+            if not open_rows:
+                continue
             if dry_run:
-                parent_num = -(len(catalog.open_parents) + 1)
-                print(f"CREATE  {_cohort_title(now, total=0, open_count=0)}")
+                print(f"CREATE  {title}")
             else:
-                if not github_repo:
-                    raise RuntimeError("github_repo is required to attach native stale sub-issues")
                 output = _gh(
                     "issue",
                     "create",
                     "--title",
-                    _cohort_title(now, total=0, open_count=0),
+                    title,
                     "--body",
-                    _render_cohort_body(total=0, open_count=0),
-                    "--label",
-                    "signal:feed-health",
-                    "--label",
-                    "type:operations",
-                    "--label",
-                    "severity:warn",
+                    body,
+                    *(arg for label in sorted(labels) for arg in ("--label", label)),
                 )
-                parent_num = _created_issue_number(output)
-            parent = {
-                "number": parent_num,
-                "title": _cohort_title(now, total=0, open_count=0),
-                "body": _render_cohort_body(total=0, open_count=0),
-                "state": "OPEN",
-            }
-            catalog.open_parents.append(parent)
-            catalog.children_by_parent[parent_num] = []
+                batch["number"] = _created_issue_number(output)
             created += 1
-
-        prior_incidents = catalog.history.get(key, [])
-        incident_id = f"{now:%Y%m%d}-{len(prior_incidents) + 1}"
-        body = _render_incident_body(
-            check=key[0],
-            slug=key[1],
-            incident_id=incident_id,
-            parent=int(parent["number"]),
-            row=row,
-            context=(feed_context or {}).get(key[1]),
-            prior_state={},
-            prior_incidents=prior_incidents,
-            now=now,
-            provider_responded=_provider_responded(key[1]),
-        )
-        title = _incident_title(key[0], key[1], incident_id)
-        if dry_run:
-            child_num = -(1000 + created)
-            print(f"CREATE  {title}  [native child of #{parent['number']}]")
-        elif not github_repo:
-            # Validate before creating anything: otherwise an existing parent with capacity can
-            # leave behind a child that failed before its native relationship was attached.
-            raise RuntimeError("github_repo is required to attach native stale sub-issues")
-        else:
-            output = _gh(
-                "issue",
-                "create",
-                "--title",
-                title,
-                "--body",
-                body,
-                "--label",
-                "signal:feed-health",
-                "--label",
-                "type:operations",
-                "--label",
-                f"severity:{row.severity}",
-                "--label",
-                "needs:human-verification",
-            )
-            child_num = _created_issue_number(output)
-            _attach_sub_issue(
-                github_repo=github_repo, parent=int(parent["number"]), child=child_num
-            )
-        child = {
-            "number": child_num,
-            "title": title,
-            "body": body,
-            "state": "OPEN",
-            "url": f"https://github.com/{github_repo}/issues/{child_num}" if github_repo else "",
-            "check": key[0],
-            "slug": key[1],
-            "incident_id": incident_id,
-            "parent": int(parent["number"]),
-            "labels": [
-                {"name": "signal:feed-health"},
-                {"name": "type:operations"},
-                {"name": f"severity:{row.severity}"},
-                {"name": "needs:human-verification"},
-            ],
-        }
-        catalog.open_children[key] = child
-        catalog.history.setdefault(key, []).append(child)
-        catalog.children_by_parent[int(parent["number"])].append(child)
-        created += 1
-
-    # Parent progress derives from marker-owned children, and the parent closes only after every
-    # child is closed. Closed parents remain immutable; later incidents use a fresh cohort.
-    for parent in list(catalog.open_parents):
-        parent_num = int(parent["number"])
-        children = catalog.children_by_parent.get(parent_num, [])
-        total = len(children)
-        open_count = sum(str(child.get("state") or "").lower() == "open" for child in children)
-        if total and open_count == 0:
+            continue
+        prior_body = batch.get("body") or ""
+        start = body.index(_GENERATED_START)
+        end = body.index(_GENERATED_END) + len(_GENERATED_END)
+        body = _replace_generated(prior_body, body[start:end])
+        current = _label_names(batch)
+        to_add = labels - current
+        to_remove = {x for x in current if x.startswith("severity:") and x not in labels}
+        changed = body.strip() != prior_body.strip() or batch.get("title") != title
+        number = str(batch["number"])
+        if changed or to_add or to_remove:
             if dry_run:
-                print(f"CLOSE   {parent.get('title', parent_num)}")
+                print(f"UPDATE  {title}{_label_note(to_add, to_remove)}")
             else:
-                _gh(
-                    "issue",
-                    "close",
-                    str(parent_num),
-                    "--comment",
-                    "✅ Cohort complete — every native stale-feed sub-issue is resolved.",
-                )
-            parent["state"] = "CLOSED"
-            catalog.open_parents.remove(parent)
+                args = ["issue", "edit", number]
+                if changed:
+                    args += ["--title", title, "--body", body]
+                for label in sorted(to_add):
+                    args += ["--add-label", label]
+                for label in sorted(to_remove):
+                    args += ["--remove-label", label]
+                _gh(*args)
+            updated += 1
+        if not open_rows:
+            if dry_run:
+                print(f"CLOSE   {title}")
+            else:
+                _gh("issue", "close", number, "--comment", "✅ Every feed here is resolved.")
             closed += 1
-            continue
-        title = _cohort_title(_cohort_date(parent, now), total=total, open_count=open_count)
-        fresh_body = _render_cohort_body(total=total, open_count=open_count)
-        start = fresh_body.index(_GENERATED_START)
-        end = fresh_body.index(_GENERATED_END) + len(_GENERATED_END)
-        body = _replace_generated(parent.get("body") or "", fresh_body[start:end])
-        if title == parent.get("title") and body.strip() == (parent.get("body") or "").strip():
-            continue
+
+    # Only after the batch holds them, so a failed write never drops an incident.
+    for issue in folded + [
+        {**parent, "reason": "Replaced by the single stale-feed batch issue."}
+        for parent in (catalog.legacy_parents if not suppressed_checks else [])
+        if int(parent["number"]) not in skipped_parents
+    ]:
         if dry_run:
-            print(f"UPDATE  {title}")
+            print(f"CLOSE   {issue.get('title', issue['number'])}")
         else:
-            _gh("issue", "edit", str(parent_num), "--title", title, "--body", body)
-        parent["title"] = title
-        parent["body"] = body
-        updated += 1
+            _gh("issue", "close", str(issue["number"]), "--comment", issue["reason"])
+        closed += 1
 
     return created, updated, closed
 
@@ -1985,6 +1836,8 @@ def reconcile(
             checks_with_open_issue=open_checks,
             audited_slugs=audited_slugs,
             skipped_checks=skipped_checks,
+            unevaluated_slugs=_unevaluated_slugs(findings),
+            stored_checked_slugs=_stored_checked_slugs(findings),
         )
         for f in held:
             print(f"  HOLD  {f.slug} [{f.check}] awaiting a second bad run before opening")
@@ -1998,7 +1851,6 @@ def reconcile(
         feed_context=feed_context,
         catalog=stale_catalog,
         now=now,
-        github_repo=github_repo,
         # GH#975 performs the one-time conversion of legacy GH#774 with its historical
         # first-seen values. Until that open marker-owned issue is converted/closed, do not
         # create a duplicate native stale cohort. Dormant-resumed incidents can proceed now.
@@ -2351,7 +2203,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.dry_run:
         _ensure_labels()
-    audited_slugs = {c.slug for c in cities} if args.city else None
+    # Any run that audited only part of the catalog may only touch that part's rows: without this
+    # an ``--issue`` run reads every unaudited feed as "clear" and closes its findings.
+    audited_slugs = {c.slug for c in cities} if (args.city or args.issue) else None
     city_of = {c.slug: (c.city_entity or c.slug) for c in cities}
     github_repo = site_config.get("github_repo")
     feed_context = {c.slug: _feed_context(c, github_repo=github_repo, now=now) for c in cities}

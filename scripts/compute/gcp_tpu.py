@@ -1,4 +1,4 @@
-"""Set up, provision and run the ``gcp-tpu`` Spot v5e diarize worker (review/72, review/73 §6.2).
+"""Set up, provision and run the ``gcp-tpu`` Spot v5e diarize worker (review/72, review/76 §6.2).
 
     python scripts/compute/gcp_tpu.py spec              # print VM plan and worker env JSON
     python scripts/compute/gcp_tpu.py setup   [--yes]   # APIs and worker service account

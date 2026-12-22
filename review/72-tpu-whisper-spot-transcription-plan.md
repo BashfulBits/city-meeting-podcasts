@@ -1,10 +1,26 @@
 # review/72 — Whisper on Spot TPU (v5e / v6e): evaluation and rollout plan
 
-**Status: L1 — evaluation plan for maintainer decision. Nothing is built, nothing in production
-changes.** The measurements below come from a throwaway benchmark (2026-12-17/18); the harness
-and raw outputs are not in the repository yet (§9, step 0 fixes that). The question this document
-answers: *should transcription move from Spot L4 (review/67) to Spot TPU, and what must be true
-first?*
+**Status: L2. Adopted 2026-12-22 as the Google Cloud path; not running yet.** The `gcp-tpu`
+worker takes over the Google Cloud transcription and diarization work from the `gcp-batch` Spot L4
+campaign ([review/67](67-gcp-credit-asr-diarization-backfill.md)), which never ran. The TPU is
+cheaper per audio-hour (§13, compute only: $1.75 per 1,000 audio-hours for transcription with
+diarization, against $4.33 for the L4 transcription path alone).
+
+| Item | State on 2026-12-22 |
+|---|---|
+| Step 1, `transcript-diarize` (§14.1) | Built and benchmarked; pushed on `feat/review-73-diarize-tpu-worker`, not yet merged |
+| Step 2, `transcript-asr` (§14.1) | Not built |
+| `gcp-tpu` code, config and `scripts/tpu/` | Pushed on `feat/review-73-diarize-tpu-worker`, not yet on `main` |
+| Cutover and `gcp-batch` removal (§15) | Tracked in GH#3334; not started |
+| `gcp-batch` code and config on `main` | Still present; **do not submit it** |
+
+The Google Cloud credit has a stop-new-work date of 2027-01-02 (review/67).
+
+**How to read this document.** §14 and §15 are the current decisions. §0–§13 are the dated record
+of the evaluation that led to them, so statements there such as "nothing is built" or "no
+production backend" describe that day, not today. References to `review/76` §2, §6 and later mean
+the diarization sidecar note that lands with the TPU code (`review/73` on `main` is the Kaggle
+design, which is what §15's `review/73` §4.5 means).
 
 Related: review/67 (GCP Spot L4 campaign, recipe §5.10–5.13), review/18 (work distribution and
 leases), review/31 (diarization), H13/H14 (`citypods/compute/`), `citypods/asr.py`.
@@ -515,7 +531,7 @@ numbers are still pending. The earlier v6e figures in §1 (16.7 s decode, 429x) 
 
 ---
 
-**Update after the review/73 refactor (real TPU run, 109 gold clips, 2026-12-18 late):** against `sherpa-onnx`
+**Update after the review/76 refactor (real TPU run, 109 gold clips, 2026-12-18 late):** against `sherpa-onnx`
 the refactored path now has the same speaker count on **105/109** clips (the first row of the table above,
 sherpa against itself, is 101), within one on 109/109, the same turn count on 104/109, speech IoU 0.9997 and
 label agreement 0.993; WER stays 4.52%; 109/109 real sidecars re-cut to the published turns exactly.
@@ -567,7 +583,7 @@ Stored next to the diarization artifact, keyed by the same spec hash plus a `sid
 
 Total is about 4 MB (~6% of a 64 kbps 2 h file) before compression. **Privacy:** window embeddings are
 voiceprints of members of the public speaking at hearings; they live in the same private tier as today's
-per-turn embeddings and are never published. **Decided 2026-12-18: B2** (durable). R2 is for coordination and cache only. **Correction (review/73 §6.0):** the
+per-turn embeddings and are never published. **Decided 2026-12-18: B2** (durable). R2 is for coordination and cache only. **Correction (review/76 §6.0):** the
 existing bucket is served publicly through the CDN for every key, so a private prefix is not private; a separate
 private bucket (or a CDN block) is required first.
 
@@ -914,7 +930,7 @@ between steps.
 
 | Step | Adds to the same worker | Gate |
 |---|---|---|
-| 1 | `transcript-diarize` (review/73 §6.2, this branch). | Human-label comparison; then flip `speakers.diarize_work_enabled`. |
+| 1 | `transcript-diarize` (review/76 §6.2, this branch). | Human-label comparison; then flip `speakers.diarize_work_enabled`. |
 | 2 | `transcript-asr`: Whisper (greedy, word timing, production word-sidecar shape) and public-B2 upload. Needs a **write-capable key for `city-meeting-podcasts-audio`**, a new secret set separate from the `citypods-tpu` key, which is scoped to `citypods-private` and cannot write there (the read-only key returns 403 "not entitled", which botocore reports as `ConnectionClosedError`). | Open Whisper checks (§13: dead air, Spanish, hallucination guard). |
 | 3 | The **same-episode pairing** of the two classes (one fetch, one decode, one commit). No new worker. | Step 2 passes. |
 
@@ -926,10 +942,10 @@ Each step turns on by listing the class under `compute_backends.gcp-tpu.tasks`.
 1. **Load every model the enabled classes need once per VM session** (diarization models at step 1;
    Whisper added at step 2), then warm and compile. Load plus compile was 25 to 280 s per session, so a
    second session repeats it unless the compile cache persists; one session is the point.
-2. **Claim a small batch from the ledger**, each item with its own lease (review/18, review/73 §2).
+2. **Claim a small batch from the ledger**, each item with its own lease (review/18, review/76 §2).
    Keep the batch small enough to settle quickly: a Spot preemption must lose only unfinished claims.
 3. **Pair by episode.** If both a `transcript-asr` and a `transcript-diarize` item exist for the same
-   uid, win both leases and run them as one job (one download, one decode, one commit, review/73 §6.2
+   uid, win both leases and run them as one job (one download, one decode, one commit, review/76 §6.2
    item 5). If only one lease is won, do only that one. Items needing one class run alone.
 4. **Chip work is serial by default.** Measured on v5e, transcription and diarization on one chip
    slow each other (Whisper decode 15.4 s to 20.7 s with diarization alongside; combined wall time only
@@ -945,7 +961,7 @@ Each step turns on by listing the class under `compute_backends.gcp-tpu.tasks`.
    speculative and lease-free: it is never a claim, an item lost to another worker or never reached just
    has its file discarded, and an item that would be adopted is not fetched at all.
 6. **Preemption:** unsettled leases lapse and re-queue only their own class; completed episodes are
-   already committed (review/73 §2).
+   already committed (review/76 §2).
 
 ### 14.2a Step 2 profiling task: speculative decoding is conditional (2026-12-20)
 
@@ -1093,8 +1109,8 @@ Maintainer decision: these five changes ship **at the same time**, tracked in GH
 a draft held for this: BashfulBits/city-meeting-podcasts#3335 (`feat/asr-recipe-v6-beam1`).
 
 1. Turn off and retire the Google GPU transcription path (`gcp-batch`, Cloud Batch Spot L4,
-   review/67). Cloud Run in this repo runs the Karpo decision batches (review/59), which stay; no
-   Cloud Run transcription path was found, so confirm `gcp-batch` is what is meant.
+   review/67). Cloud Run in this repo runs the Karpo decision batches (review/59), which stay.
+   The maintainer confirmed on 2026-12-22 that the TPU worker takes over the `gcp-batch` work.
 2. Turn on this worker's `transcript-asr` (§14.1 step 2).
 3. Move Kaggle to beam 1. 4. Move Modal to beam 1. Neither has its own setting: both read
    `defaults.asr_beam_size` (via `city.asr_beam_size`), which is part of `asr_spec_hash`, so beam 1 is
@@ -1112,7 +1128,7 @@ so v6 makes TPU transcripts hash-compatible with the other lanes.
   `pipeline_version` "6"; for the same episode its recipe hash must equal the CPU lane's and Modal's
   (`_asr_recipe_hash`). Add a test that compares them.
 * `compute_type` stays `int8` in the hash although this worker computes in BF16. Different arithmetic
-  under one label has precedent (review/67 §5.11, review/73 §4.5) but needs its own gold-set WER
+  under one label has precedent (review/67 §5.11, review/76 §4.5) but needs its own gold-set WER
   result here (§4.3) and the open Whisper checks (§13: dead air, Spanish, hallucination guard).
 * The public-bucket write key for `city-meeting-podcasts-audio` exists (§14.1) and the words sidecar
   has the production shape.

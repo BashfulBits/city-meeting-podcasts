@@ -278,7 +278,7 @@ class Worker:
             "words_sidecar": to_words_payload(rw["segments"]),
             "meta": rec,
         }
-        if rd:  # engine artifact: keyed on audio + recipe only; the transcript is joined later (review/73)
+        if rd:  # engine artifact: keyed on audio + recipe only; the transcript is joined later (review/76)
             from citypods.diarize_cpu import cluster_summary
 
             sc = rd["sidecar"]

@@ -1156,7 +1156,7 @@ def test_deleted_artifact_leaves_every_other_lease_state_alone():
 
 
 # ---------------------------------------------------------------------------------------------
-# review/73 §6.2: the diarize class has its own lease namespace on the same ledger
+# review/76 §6.2: the diarize class has its own lease namespace on the same ledger
 # ---------------------------------------------------------------------------------------------
 def test_lease_source_key_namespaces_only_the_diarize_class():
     assert wl.lease_source_key("src") == "src"

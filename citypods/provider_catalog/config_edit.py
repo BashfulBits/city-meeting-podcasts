@@ -298,8 +298,11 @@ def _set_lane_field(text, lane, field, value):
     indent = key.start_mark.column
     if value is None:
         replacement = "".join(" " * indent + comment + "\n" for comment in comments)
-    else:
+    elif isinstance(value, (list, tuple, dict)):
         replacement = yaml.safe_dump(value, default_flow_style=True, width=100000).strip()
+    else:
+        replacement = str(value)
+    if value is not None:
         if isinstance(node, SequenceNode) and not node.flow_style:
             # YAML permits indentless block lists; flow lists require a deeper value indent.
             replacement = " " * max(0, indent + 2 - node.start_mark.column) + replacement
@@ -593,6 +596,41 @@ def apply_config_edits(texts, plan: EditPlan):
         decisions.setdefault("acknowledged", []).append(entry)
         additions.append(entry)
     output[SOURCE_PATHS[2]] = _append(output[SOURCE_PATHS[2]], ("acknowledged",), additions)
+    if plan.lane_repairs:
+        from citypods.compute.llm_lanes import (
+            DEFAULT_SITE_CONFIG_PATH,
+            parse_site_lanes,
+            tuning_path_for,
+        )
+
+        tuning_path = tuning_path_for(DEFAULT_SITE_CONFIG_PATH)
+
+        def _reserved_jobs(config):
+            probe = copy.deepcopy(config)
+            for block in probe["llm_lanes"].values():
+                if isinstance(block, dict) and "reservation_ratio" in block:
+                    block.pop("max_dispatches_per_run", None)
+            lanes = parse_site_lanes(probe, tuning_path=tuning_path)
+            return {
+                purpose: lane.reserved_write_units // lane.ingress_write_units_per_job
+                for purpose, lane in lanes.items()
+                if lane.reservation_ratio is not None
+            }
+
+        old_jobs = _reserved_jobs(load_config(texts[SOURCE_PATHS[1]]))
+        new_jobs = _reserved_jobs(site)
+        for purpose, reserved in new_jobs.items():
+            block = site["llm_lanes"][purpose]
+            cap = block.get("max_dispatches_per_run")
+            if cap is None or cap != old_jobs[purpose] or cap == reserved:
+                continue
+            output[SOURCE_PATHS[1]] = _set_lane_field(
+                output[SOURCE_PATHS[1]],
+                purpose,
+                "max_dispatches_per_run",
+                reserved,
+            )
+            block["max_dispatches_per_run"] = reserved
     for path in SOURCE_PATHS:
         if load_config(output[path]) != expected[path]:
             raise ValueError(f"unexpected semantic change in {path}")

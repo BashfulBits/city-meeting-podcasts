@@ -85,8 +85,12 @@ def submit_and_wait(
             return _wait_for(
                 backend, attempt_job, started, timeout_seconds, poll_seconds, sleep, clock
             )
-        except LLMDispatchTerminalError:
-            if attempt >= terminal_retries or not job.recipe_hash:
+        except LLMDispatchTerminalError as exc:
+            if (
+                exc.failure_class == "output_budget_exhausted"
+                or attempt >= terminal_retries
+                or not job.recipe_hash
+            ):
                 raise
             attempt += 1
 

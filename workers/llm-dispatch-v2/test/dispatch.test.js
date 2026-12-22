@@ -1175,6 +1175,8 @@ test("packingCeiling is the smallest free route's limit over the p95 packing rat
   assert.equal(ceilinged.input_estimate_limit, Math.floor(10000 / 1.26));
   assert.ok(roomy.input_estimate_limit > ceilinged.input_estimate_limit);
   assert.equal(status.pack_ceiling_input_estimate, ceilinged.input_estimate_limit);
+  assert.equal(status.counted_admission, true);
+  assert.equal(ceilinged.output_context_limit, 32768);
   // It only reads: no ledger row is created for a route that has none.
   assert.equal([...sql.exec("SELECT COUNT(*) AS n FROM routes WHERE route_id='gemma-roomy'")][0].n, 0);
   assert.equal(await coordinator.packingCeiling("no/such-model", "judge"), null);
@@ -1196,6 +1198,38 @@ test("packingCeiling is the smallest free route's limit over the p95 packing rat
   const other = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: nullRpd });
   const uncapped = await other.coordinator.packingCeiling("google/gemma-4-31b-it", "judge");
   assert.ok(uncapped.routes.some((r) => r.route_id === "gemma-roomy"));
+});
+
+test("packingCeiling reserves the output budget in the counted token limit", async () => {
+  const catalog = {
+    ...CEILING_CATALOG,
+    model_routes_map: { "qwen/qwen3.8-27b": ["groq-qwen"] },
+    routes_by_id: {
+      ...CEILING_CATALOG.routes_by_id,
+      "groq-qwen": {
+        provider: "groq",
+        upstream_model: "qwen/qwen3.8-27b",
+        model: "qwen/qwen3.8-27b",
+        rpm: 30,
+        rpd: 1000,
+        tpm: 6300,
+        burst_tokens: 7000,
+        hard_input_ceiling: 7000,
+        free: true,
+        input_context_limit: 131072,
+        output_context_limit: 16384,
+      },
+    },
+  };
+  const { coordinator } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const status = await coordinator.packingCeiling("qwen/qwen3.8-27b", "judge", 2048);
+  assert.equal(status.output_budget, 2048);
+  assert.equal(status.routes[0].token_limit, 4952);
+  assert.equal(status.pack_ceiling_token_limit, 4952);
+  assert.equal(status.pack_ceiling_input_estimate, 4952);
+  // Without an output budget the same route keeps its full 7,000-token input limit.
+  const uncounted = await coordinator.packingCeiling("qwen/qwen3.8-27b", "judge");
+  assert.equal(uncounted.pack_ceiling_token_limit, 7000);
 });
 
 test("a job over a route's configured ceiling is not failed once the route has served that size", async () => {
@@ -5262,7 +5296,10 @@ test("_modelsForQueuedJob indexes backup models when live prompt_cap_estimate re
     model_routes_map: { "prim-m": ["prim-r"], "back-m": ["back-r"] },
     providers: { p1: { rpm: 100, tpm: 1_000_000 }, p2: { rpm: 100, tpm: 1_000_000 } },
   };
-  const { coordinator, sql } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  const { coordinator, sql } = makeCoordinator({
+    DISPATCH_LIMITS_OVERRIDE: catalog,
+    COUNTED_ADMISSION: "0",
+  });
   const now = Date.now();
   coordinator._getOrCreateRouteLedger("prim-r", now, catalog.routes_by_id["prim-r"]);
   coordinator._mutateRoute("prim-r", (row) => {
@@ -5498,6 +5535,113 @@ test("COUNTED_ADMISSION on: limit-only refusal learns a verified offset lower bo
   assert.deepEqual(JSON.parse(row.recent_observed_summary).samples[0][0], 201);
 });
 
+test("COUNTED_ADMISSION on: a stored implausible offset does not strand counted jobs", async () => {
+  const { coordinator } = makeCoordinator({ COUNTED_ADMISSION: "1" });
+  const now = Date.now();
+  const model = "gemini/gemini-flash-lite";
+  coordinator._insertEstimate(`tokenizer-offset:${model}`, 0, 1,
+    JSON.stringify({ samples: [[2.026122206090573e24, now]] }), now);
+  await coordinator.enqueueBatch([makeJob("offset-poisoned", {
+    input_token_estimate: 5000,
+    policy_json: JSON.stringify({
+      allowed_models: [model],
+      allow_paid: false,
+      input_tokens_by_model: { [model]: 9000 },
+      input_token_count_source: "tokenizer-v1",
+    }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(now, 25);
+  assert.deepEqual(plan.jobs.map((job) => job.reserved_input_estimate), [9000]);
+});
+
+test("unblockRoute can also drop a wrongly learned input-size refusal", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  const now = Date.now();
+  sql.exec("INSERT INTO routes (route_id, input_rejected_min, input_rejected_at) " +
+    "VALUES ('route-a', 106034, ?)", now);
+  const stored = () => [...sql.exec(
+    "SELECT input_rejected_min AS n FROM routes WHERE route_id = 'route-a'")][0].n;
+  const kept = await coordinator.unblockRoute("route-a", now);
+  assert.equal(kept.cleared_input_rejected_min, null);
+  assert.equal(stored(), 106034);
+  const cleared = await coordinator.unblockRoute("route-a", now, { clearInputLimit: true });
+  assert.equal(cleared.cleared_input_rejected_min, 106034);
+  assert.equal(stored(), 0);
+});
+
+test("a queued job that no route will take is reported in the claim diagnostics", async () => {
+  const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "1" });
+  const model = "gemini/gemini-flash-lite";
+  const now = Date.now();
+  coordinator._insertEstimate(`tokenizer-offset:${model}`, 0, 1,
+    JSON.stringify({ samples: [[20_000, now]] }), now);
+  await coordinator.enqueueBatch([
+    makeJob("fits"),
+    // Its own count indexes it; with the learned offset it is over every route's context window.
+    makeJob("no-route", {
+      input_token_estimate: 150_000,
+      policy_json: JSON.stringify({
+        allowed_models: [model],
+        allow_paid: false,
+        input_tokens_by_model: { [model]: 1_040_000 },
+        input_token_count_source: "tokenizer-v1",
+      }),
+    }),
+  ]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 25);
+  assert.equal(plan.jobs.length, 1);
+  const skipped = plan.claim_diagnostics.no_eligible_route;
+  assert.equal(skipped.jobs, 1);
+  assert.deepEqual(skipped.by_model, { "gemini/gemini-flash-lite": 1 });
+  assert.equal(skipped.sample_job_ids.length, 1);
+  const states = [...sql.exec("SELECT state FROM jobs ORDER BY state")].map((row) => row.state);
+  assert.deepEqual(states, ["leased", "queued"]);
+});
+
+test("noRouteReport groups unroutable queued jobs with each route's reason", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  const catalog = coordinator._dispatchLimits();
+  await coordinator.enqueueBatch([makeJob("fits"), makeJob("too-big")]);
+  sql.exec("UPDATE jobs SET input_token_estimate = 50000000 WHERE id = 'too-big'");
+  const before = [...sql.exec("SELECT * FROM jobs ORDER BY id")];
+  const report = await coordinator.noRouteReport(Date.now());
+  assert.equal(report.queued_scanned, 2);
+  assert.equal(report.groups.length, 1);
+  const [group] = report.groups;
+  assert.equal(group.jobs, 1);
+  assert.deepEqual(group.sample_job_ids, ["too-big"]);
+  assert.deepEqual(Object.keys(group.reasons), catalog.model_routes_map[group.models[0]]);
+  assert.deepEqual([...sql.exec("SELECT * FROM jobs ORDER BY id")], before);
+});
+
+test("noRouteReport keeps jobs refused for different reasons apart", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  await coordinator.enqueueBatch([makeJob("too-big"), makeJob("pinned-away")]);
+  sql.exec("UPDATE jobs SET input_token_estimate = 50000000 WHERE id = 'too-big'");
+  const row = [...sql.exec("SELECT policy_json FROM jobs WHERE id = 'pinned-away'")][0];
+  sql.exec("UPDATE jobs SET policy_json = ? WHERE id = 'pinned-away'",
+    JSON.stringify({ ...JSON.parse(row.policy_json), allowed_route_ids: [] }));
+  const report = await coordinator.noRouteReport(Date.now());
+  assert.equal(report.groups.length, 2);
+  assert.notDeepEqual(report.groups[0].reasons, report.groups[1].reasons);
+});
+
+test("cloud batch jobs are not reported as having no route", async () => {
+  const catalog = structuredClone(TEST_CATALOG);
+  catalog.model_routes_map.batch = ["route-batch"];
+  catalog.routes_by_id["route-batch"] = {
+    provider: "cloud_run", dispatch_mode: "cloud_run_batch", free: false,
+    input_context_limit: 64000, output_context_limit: 8000,
+  };
+  const { coordinator } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  await coordinator.enqueueBatch([makeJob("batch-job", {
+    policy_json: JSON.stringify({ allowed_models: ["batch"], allow_paid: true }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 25);
+  assert.equal(plan.claim_diagnostics.no_eligible_route, undefined);
+  assert.deepEqual((await coordinator.noRouteReport(Date.now())).groups, []);
+});
+
 test("COUNTED_ADMISSION off: counted job still uses the raw prompt cap (review/69 gate-off parity)", async () => {
   const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "0" });
   const now = Date.now();
@@ -5550,4 +5694,112 @@ test("COUNTED_ADMISSION on: route_input_limit refusal learns the count itself (r
   const rows = [...sql.exec("SELECT input_rejected_min FROM routes WHERE route_id = ?", job.route_id)];
   assert.equal(rows[0].input_rejected_min, 150000,
     "refusal learning must record the counted size in provider tokens");
+});
+
+// A route whose burst (7000) is close to a packet's size, so the output reserve decides the fit.
+const BURST_CATALOG = {
+  model_aliases: {},
+  model_routes_map: { "vendor/burst-model": ["burst-route"] },
+  routes_by_id: {
+    "burst-route": {
+      provider: "gemini", upstream_model: "burst-model", rpm: 30, rpd: 1000, tpm: 6300,
+      burst_tokens: 7000, hard_input_ceiling: 7000, input_token_ratio: 1, free: true,
+      input_context_limit: 131072, output_context_limit: 16384,
+    },
+  },
+};
+
+function burstCoordinator({ forecast }) {
+  const made = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: BURST_CATALOG });
+  if (forecast) {
+    made.sql.exec(
+      `INSERT INTO estimates (key, margin_tokens, sample_count, recent_observed_summary, updated_at)
+       VALUES ('pool:vendor/burst-model:tags', 0, 64, ?, 0)`,
+      JSON.stringify({ r: Array(64).fill(1.0), o: Array(64).fill(forecast) })
+    );
+  }
+  return made;
+}
+
+const burstJob = (id, input) => makeJob(id, {
+  policy_json: JSON.stringify({ allowed_models: ["vendor/burst-model"], allow_paid: false }),
+  input_token_estimate: input,
+  max_output_token_estimate: 2048,
+});
+
+test("eligibility reserves the measured output forecast, as pacing does, not max_tokens", async () => {
+  // 5500 + 2048 is over the 7000 burst; 5500 plus the forecast is under it.
+  const { coordinator } = burstCoordinator({ forecast: 200 });
+  await coordinator.enqueueBatch([burstJob("fits", 5500)]);
+  assert.deepEqual((await coordinator.noRouteReport(Date.now())).groups, []);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+  assert.deepEqual(plan.jobs.map((job) => job.id), ["fits"]);
+});
+
+test("without measured outputs eligibility still reserves max_tokens", async () => {
+  const { coordinator } = burstCoordinator({ forecast: null });
+  await coordinator.enqueueBatch([burstJob("unmeasured", 5500)]);
+  const report = await coordinator.noRouteReport(Date.now());
+  assert.equal(report.groups[0].reasons["burst-route"], "reservation_over_burst");
+});
+
+test("a job over the burst even with the forecast is failed, not left queued", async () => {
+  const { coordinator, sql } = burstCoordinator({ forecast: 1200 });
+  await coordinator.enqueueBatch([burstJob("too-big", 6100)]);
+  await coordinator.claimDispatchWindow(Date.now(), 30);
+  const [row] = [...sql.exec("SELECT state, terminal_reason FROM jobs WHERE id = 'too-big'")];
+  assert.deepEqual({ ...row }, { state: "failed", terminal_reason: "unadmissible" });
+});
+
+// A per_model job that names fallbacks: the first model's route is the only one of its own.
+const FALLBACK_CATALOG = {
+  model_aliases: {},
+  model_routes_map: { "vendor/first": ["first-route"], "vendor/other": ["other-route"] },
+  routes_by_id: Object.fromEntries(["first", "other"].map((name) => [`${name}-route`, {
+    provider: "gemini", upstream_model: name, rpm: 30, rpd: name === "first" ? 100 : 10000,
+    free: true, input_context_limit: 131072, output_context_limit: 16384,
+  }])),
+};
+
+function fallbackCoordinator(shape = "per_model") {
+  return makeCoordinator({
+    DISPATCH_LIMITS_OVERRIDE: FALLBACK_CATALOG,
+    INGRESS_PURPOSE_RESERVATIONS: JSON.stringify({
+      titles: { reserved_write_units: 0, daily_write_units: 1000000, dispatch_shape: shape },
+    }),
+  });
+}
+
+const fallbackJob = (id) => makeJob(id, {
+  policy_json: JSON.stringify({
+    allowed_models: ["vendor/first", "vendor/other"], allow_paid: false, purpose: "titles",
+  }),
+});
+
+async function claimedRoute(coordinator, health) {
+  const sql = coordinator._getSql();
+  await coordinator.enqueueBatch([fallbackJob("f1")]);
+  if (health) {
+    sql.exec("UPDATE scheduler SET route_health_json = ? WHERE id = 1",
+      JSON.stringify({ "first-route": health }));
+  }
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 30);
+  return plan.jobs.map((job) => job.route_id);
+}
+
+test("a per_model job stays on its first model while that model is healthy", async () => {
+  const { coordinator } = fallbackCoordinator();
+  assert.deepEqual(await claimedRoute(coordinator), ["first-route"]);
+});
+
+test("a per_model job moves to its fallback while the first model's route cools", async () => {
+  const { coordinator } = fallbackCoordinator();
+  const cooling = { rung: 1, class: "timeout", until: Date.now() + 600000, timeout: 3, capacity: 0, defect: 0 };
+  assert.deepEqual(await claimedRoute(coordinator, cooling), ["other-route"]);
+});
+
+test("the first model takes the job back once its cooldown has passed", async () => {
+  const { coordinator } = fallbackCoordinator();
+  const probe = { rung: 1, class: "timeout", until: Date.now() - 1000, timeout: 3, capacity: 0, defect: 0 };
+  assert.deepEqual(await claimedRoute(coordinator, probe), ["first-route"]);
 });

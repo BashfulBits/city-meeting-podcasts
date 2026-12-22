@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import contextlib
 import json
 import os
 import sys
@@ -376,6 +377,11 @@ def main(argv: list[str] | None = None) -> int:
     caud.add_argument("--force", action="store_true", help="re-audit already-audited transcripts")
     caud.add_argument("--write", action="store_true", help="upload repairs and update records")
     caud.add_argument("--report", metavar="PATH", help="write the findings as JSON")
+    caud.add_argument(
+        "--low-confidence-config",
+        default="config/asr_low_confidence.yml",
+        help="unintelligible-audio flag settings (GH#3215)",
+    )
     caud.add_argument("--site-config", default="config/site_config.yml")
     caud.add_argument("--config-dir", default="config")
     caud.add_argument("--output-dir", default="docs")
@@ -422,6 +428,42 @@ def main(argv: list[str] | None = None) -> int:
         metavar="N",
         help="maximum lease probes, including denials (default: 256; env/policy override; 0: none)",
     )
+
+    kd = cp_sub.add_parser(
+        "kaggle-dispatch",
+        help="claim items and push one Kaggle T4 x2 kernel run (review/73)",
+    )
+    kd.add_argument("--site-config", default="config/site_config.yml")
+    kd.add_argument("--config-dir", default="config")
+    kd.add_argument("--output-dir", default="docs")
+    kd.add_argument("--base-url", help="base URL (for resolving cloud storage)")
+    kd.add_argument("--kernel-id", help="<owner>/<slug> (default: $KAGGLE_KERNEL_ID)")
+    kd.add_argument("--script", default="workers/kaggle-asr/run.py")
+    kd.add_argument("--max-items", type=int, metavar="N", help="cap the run (canaries)")
+    kd.add_argument(
+        "--shuffle",
+        action="store_true",
+        help="randomize the item order and keep it in the kernel (profiling batches)",
+    )
+    kd.add_argument(
+        "--precompute",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="run VAD and mel features in the kernel's prefetch threads "
+        "(default: on when decoding is batched)",
+    )
+    kd.add_argument(
+        "--dry-run", action="store_true", help="plan the run; claim, reserve and push nothing"
+    )
+    kh = cp_sub.add_parser(
+        "kaggle-harvest",
+        help="verify, promote and adopt staged Kaggle results; settle leases and quota",
+    )
+    kh.add_argument("--site-config", default="config/site_config.yml")
+    kh.add_argument("--config-dir", default="config")
+    kh.add_argument("--output-dir", default="docs")
+    kh.add_argument("--base-url", help="base URL (for resolving cloud storage)")
+    cp_sub.add_parser("kaggle-quota", help="print this week's Kaggle GPU quota (review/73)")
 
     tq = sub.add_parser(
         "transcript-quality",
@@ -510,6 +552,12 @@ def main(argv: list[str] | None = None) -> int:
             return _compute_requeue_failed_work_leases(args)
         if args.compute_command == "run-internal-worker":
             return _compute_run_internal_worker(args)
+        if args.compute_command == "kaggle-dispatch":
+            return _compute_kaggle_dispatch(args)
+        if args.compute_command == "kaggle-harvest":
+            return _compute_kaggle_harvest(args)
+        if args.compute_command == "kaggle-quota":
+            return _compute_kaggle_quota()
     if args.command == "transcript-quality":
         return _transcript_quality(args)
     if args.command == "judge-audit":
@@ -1218,6 +1266,53 @@ def _compute_requeue_failed_work_leases(args) -> int:
     return 0
 
 
+def _compute_kaggle_dispatch(args) -> int:
+    from citypods.compute.kaggle_dispatch import run_kaggle_dispatch
+
+    summary = run_kaggle_dispatch(
+        site_config_path=args.site_config,
+        config_dir=args.config_dir,
+        output_dir=args.output_dir,
+        base_url=args.base_url,
+        kernel_id=args.kernel_id,
+        script_path=args.script,
+        dry_run=args.dry_run,
+        max_items=args.max_items,
+        shuffle=args.shuffle,
+        precompute=args.precompute,
+    )
+    print(json.dumps(summary, indent=2))
+    return 1 if summary.get("status") == "push-failed" else 0
+
+
+def _compute_kaggle_harvest(args) -> int:
+    from citypods.compute.kaggle_harvest import run_kaggle_harvest
+
+    # The adoption path logs with print(); those lines belong on stderr so stdout is only the JSON
+    # summary the workflows parse (the canary's completion check read harvest.json and missed the
+    # pass where the run finished because log lines preceded the JSON).
+    with contextlib.redirect_stdout(sys.stderr):
+        summary = run_kaggle_harvest(
+            site_config_path=args.site_config,
+            config_dir=args.config_dir,
+            output_dir=args.output_dir,
+            base_url=args.base_url,
+        )
+    print(json.dumps(summary, indent=2))
+    # Untrusted results and unexpected errors fail the run so workflow-health reports them.
+    return 1 if summary.get("rejected") or summary.get("errors") else 0
+
+
+def _compute_kaggle_quota() -> int:
+    from dataclasses import asdict
+
+    from citypods.compute.kaggle import KaggleCli
+
+    quota = KaggleCli().quota()
+    print(json.dumps(asdict(quota) if quota else {"quota": None}, indent=2))
+    return 0 if quota else 1
+
+
 def _compute_run_internal_worker(args) -> int:
     from citypods.compute.external_worker import run_internal_worker
 
@@ -1387,6 +1482,9 @@ def _run_asr_audit(args, storage, state_dir, cities) -> int:
             force=args.force,
             progress=publish_ledger,
             time_budget_seconds=(args.time_budget_minutes * 60) or None,
+            policy=asr_repair.load_low_confidence_policy(
+                getattr(args, "low_confidence_config", asr_repair.LOW_CONFIDENCE_POLICY_PATH)
+            ),
         )
     finally:
         # Also when the run dies: repairs are already in the records, and the marks are what keep

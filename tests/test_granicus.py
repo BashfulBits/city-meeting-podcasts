@@ -9,6 +9,7 @@ from citypods.providers.base import ProviderError
 from citypods.providers.granicus import (
     GranicusProvider,
     _archive_urls,
+    _ArchivePageParser,
     parse_archive_page,
     parse_feed,
 )
@@ -106,6 +107,54 @@ def test_parse_native_archive_page_retains_official_document_links():
         "agenda": "https://city.granicus.com/AgendaViewer.php?view_id=9&clip_id=701",
         "minutes": "https://city.granicus.com/MinutesViewer.php?view_id=9&clip_id=701&doc_id=abc",
     }
+
+
+def test_fetch_episodes_dedupes_same_clip_across_views_keeping_first(monkeypatch):
+    import citypods.providers.granicus as granicus
+
+    def page(view_id: int) -> bytes:
+        return (
+            "<table><tr>"
+            '<td headers="Name">City Council</td>'
+            '<td headers="Date">Jul 7, 2026</td>'
+            '<td headers="VideoLink">'
+            f'<a href="//city.granicus.com/MediaPlayer.php?view_id={view_id}'
+            '&amp;clip_id=701">Video</a>'
+            "</td></tr></table>"
+        ).encode()
+
+    content = {
+        "https://city.granicus.com/ViewPublisher.php?view_id=5": page(5),
+        "https://city.granicus.com/ViewPublisher.php?view_id=9": page(9),
+    }
+
+    class Response:
+        status_code = 200
+
+        def __init__(self, body):
+            self.content = body
+
+    class Session:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url, timeout=None, allow_redirects=False):
+            return Response(content[url])
+
+    monkeypatch.setattr(granicus, "make_session", Session)
+    source = {
+        "feed_urls": [
+            "https://city.granicus.com/ViewPublisherRSS.php?view_id=5&mode=vpodcast",
+            "https://city.granicus.com/ViewPublisherRSS.php?view_id=9&mode=vpodcast",
+        ]
+    }
+    episodes = granicus.GranicusProvider().fetch_episodes(source)
+    assert [ep.guid for ep in episodes] == [
+        "https://city.granicus.com/MediaPlayer.php?view_id=5&clip_id=701"
+    ]
 
 
 def test_fetch_episodes_wraps_network_errors(monkeypatch):
@@ -362,3 +411,14 @@ def test_fetch_chapters_uses_clip_id(monkeypatch):
     monkeypatch.setattr(g, "make_session", lambda: Sess())
     chapters, transcript = g.GranicusProvider().fetch_chapters(ep, {})
     assert chapters == [{"start": 10, "title": "Item"}] and transcript is None
+
+
+def test_hidden_link_copy_of_the_name_is_not_read_twice():
+    parser = _ArchivePageParser()
+    parser.feed(
+        "<table><tr><td><a href='#'>Zoning Commission</a> "
+        '<a style="display: none;" href="x.asx">Zoning Commission</a></td></tr></table>'
+    )
+    row = parser.rows[0]
+    assert row.links[0].text.strip() == "Zoning Commission"
+    assert " ".join(row.cells[0][1].split()) == "Zoning Commission"

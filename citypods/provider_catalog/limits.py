@@ -754,7 +754,7 @@ def context_history_states(history, *, now):
 def context_choice(change):
     rid, field, old, new, stamp = change
     before = "null" if old is None else str(old)
-    return f"{rid}: set {field} from {before} to {new} (context {stamp})"
+    return f"`{rid}`: set `{field}` from {before} to {new} <!-- context {stamp} -->"
 
 
 def context_cap_changes(history, config, *, now):

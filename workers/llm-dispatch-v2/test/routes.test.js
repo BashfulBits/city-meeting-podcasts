@@ -275,6 +275,19 @@ test("the OpenRouter shared pool admits free-policy jobs for its pooled Gemma ro
   }
 });
 
+test("OrcaRouter runs four shared slots across its free routes", () => {
+  assert.equal(DISPATCH_LIMITS.providers.orcarouter.rpm, 10);
+  assert.equal(DISPATCH_LIMITS.providers.orcarouter.rpd, 800);
+  assert.equal(DISPATCH_LIMITS.providers.orcarouter.concurrency, 4);
+  for (const id of [
+    "orcarouter_deepseek_v4_flash_free",
+    "orcarouter_tencent_hy3_free",
+    "orcarouter_zai_glm_5_3_flash_free",
+  ]) {
+    assert.equal(DISPATCH_LIMITS.routes_by_id[id].concurrency, 4, id);
+  }
+});
+
 test("OrcaRouter free route is eligible for deepseek-v4-flash without paid permission", () => {
   const job = {
     policy_json: JSON.stringify({
@@ -308,20 +321,20 @@ test("a route serving several pools reports its primary model, not the first poo
 });
 
 test("the compiled catalog has one pool per DeepSeek version (2026-09-24)", () => {
-  // Providers serving the same version share a pool (BeatAPI joined 2026-10-07); V4 Pro is
-  // BeatAPI's own pool, not the retired alias for NVIDIA's v4.1.
+  // Providers serving the same version share a pool (BeatAPI joined 2026-10-07); V4 Pro has
+  // had no route since BeatAPI dropped it from its free tier (2026-12-22).
   const map = DISPATCH_LIMITS.model_routes_map;
   // NVIDIA's v4.1 leg was removed 2026-11-19: the model reached end of life (HTTP 410).
   assert.deepEqual(map["deepseek/deepseek-v4.1-flash"], [
+    "orcarouter_deepseek_v4_flash_free",
     "beatapi_deepseek_v4_1_flash_free",
     "beatapi_secondary_deepseek_v4_1_flash_free",
   ]);
-  // The secondary BeatAPI account lost its free V4 Flash and V4 Pro routes 2026-10-31.
-  assert.deepEqual(map["deepseek/deepseek-v4-flash"], [
-    "orcarouter_deepseek_v4_flash_free",
-    "beatapi_deepseek_v4_flash_free",
-  ]);
-  assert.deepEqual(map["deepseek/deepseek-v4-pro"], ["beatapi_deepseek_v4_pro_free"]);
+  // V4 Flash is retired and aliases to the V4.1 pool.
+  assert.equal(map["deepseek/deepseek-v4-flash"], undefined);
+  assert.equal(DISPATCH_LIMITS.model_aliases["deepseek/deepseek-v4-flash"], "deepseek/deepseek-v4.1-flash");
+  assert.equal(map["deepseek/deepseek-v4-pro"], undefined);
+  assert.equal(DISPATCH_LIMITS.model_aliases["deepseek/deepseek-v4-pro"], undefined);
   assert.equal(
     modelForRouteId("beatapi_deepseek_v4_1_flash_free", DISPATCH_LIMITS),
     "deepseek/deepseek-v4.1-flash"
@@ -334,7 +347,11 @@ test("the compiled catalog has one pool per DeepSeek version (2026-09-24)", () =
   };
   assert.deepEqual(
     routesEligibleFor(job, DISPATCH_LIMITS).map((route) => route.route_id),
-    ["beatapi_deepseek_v4_1_flash_free", "beatapi_secondary_deepseek_v4_1_flash_free"]
+    [
+      "orcarouter_deepseek_v4_flash_free",
+      "beatapi_deepseek_v4_1_flash_free",
+      "beatapi_secondary_deepseek_v4_1_flash_free",
+    ]
   );
 });
 
@@ -407,7 +424,7 @@ test("primary route in size_excluded_routes unlocks declared backup", () => {
 });
 
 test("locator refusal unlocks size-eligible backups in the configured catalog", () => {
-  const primary = "deepseek/deepseek-v4-flash";
+  const primary = "deepseek/deepseek-v4.1-flash";
   const policy = {
     allowed_models: [primary],
     backup_models: ["minimaxai/minimax-m3.1-flash", "moonshotai/kimi-k3.1-pro"],
@@ -592,7 +609,7 @@ test("a declared alias keeps a job naming a retired model routable to the newer 
   assert.deepEqual(routesEligibleFor(job, { ...catalog, model_aliases: {} }), []);
 });
 
-test("modelsForJob and routesEligibleFor expand model_routing overflow targets", () => {
+test("modelsForJob and routesEligibleFor resolve the retired DeepSeek V4 Flash alias", () => {
   const job = {
     input_token_estimate: 40_000,
     max_output_token_estimate: 6_144,
@@ -604,8 +621,9 @@ test("modelsForJob and routesEligibleFor expand model_routing overflow targets",
     }),
   };
   const models = modelsForJob(job, JSON.parse(job.policy_json), DISPATCH_LIMITS);
-  assert.deepEqual(models, ["deepseek/deepseek-v4-flash", "deepseek/deepseek-v4.1-flash"]);
+  assert.deepEqual(models, ["deepseek/deepseek-v4-flash"]);
   const routes = routesEligibleFor(job, DISPATCH_LIMITS);
+  assert.ok(routes.some((route) => route.route_id === "orcarouter_deepseek_v4_flash_free"));
   assert.ok(routes.some((route) => route.route_id === "beatapi_deepseek_v4_1_flash_free"));
   assert.ok(routes.some((route) => route.route_id === "beatapi_secondary_deepseek_v4_1_flash_free"));
 });

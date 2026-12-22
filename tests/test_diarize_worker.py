@@ -1,4 +1,4 @@
-"""ExternalDiarizeWorker: adopt-or-compute against the private store (review/73 §6.2)."""
+"""ExternalDiarizeWorker: adopt-or-compute against the private store (review/76 §6.2)."""
 
 from __future__ import annotations
 

@@ -103,9 +103,22 @@ _UNSET = _Unset()
 # the absolute byte floor below catches an empty/near-empty encode for ANY provider — including
 # Swagit, which declares no duration (the first sharded cron run hosted 27 such 258-byte stubs).
 _TRUNCATION_MIN_RATIO = 0.5
+# When a single-source timeline was measured on the decoded sample clock, the render is
+# expected to reproduce the planned EDL to within a frame or two, so a larger shortfall means the
+# fetched bytes ran out early. The ratio above cannot see that: a meeting cut 40s short of a 224s
+# plan is 82% of it, was hosted, and then filed ``timeline-duration-mismatch`` (GH#3323/#3324).
+# Kept above the ~1.0s tail shortfall seen on a few damaged 2016-17 Fort Worth recordings, which
+# reproduces on every fetch and would otherwise back off forever.
+_EDL_SHORTFALL_TOLERANCE_S = 2.0
 # No real meeting encodes to fewer than this many bytes (a 1-minute 96kbps mono AAC is ~700 KB; the
 # observed empties were 258 B). A floor this low can only ever reject a broken/empty container.
 _MIN_PLAUSIBLE_AUDIO_BYTES = 4096
+
+# Output options for every stream copy into the Matroska source cache. An MP4 source can carry
+# AAC packets before time zero that its edit list says to skip (about 1s on some 2016-17 Granicus
+# recordings). Matroska loses that instruction, so the cached copy played them: the planner measured
+# 1s more than a render read from the source itself (GH#3323). Drop those packets while copying.
+_DROP_PRIMING = ("-ss", "0")
 
 # ffmpeg/ffprobe read the (remote) source directly, so a server that accepts the connection then
 # stalls would block a worker forever — and the shared ``stop()`` can't preempt a thread parked in
@@ -419,6 +432,15 @@ def _record_direct_fetch_outcome(
         telemetry.record_direct_fetch(rate_limit_urls, outcome=outcome)
 
 
+def _has_single_decoded_source(ep: Episode) -> bool:
+    """Whether the render must reproduce the plan: one source, measured by decoding it.
+
+    Multi-source concat trims on source timestamps, not the decoded sample clock its durations were
+    measured on, so a complete recording with a timestamp gap can legitimately render short.
+    """
+    return len(ep.sources or ()) == 1 and (ep.sources[0].duration_basis or "").startswith("decoded")
+
+
 def _guard_against_truncated_audio(
     ep: Episode, probed: float | None, *, size_bytes: int | None = None
 ) -> None:
@@ -426,7 +448,8 @@ def _guard_against_truncated_audio(
     rather than the real meeting: either an empty/near-empty output (``size_bytes`` below
     :data:`_MIN_PLAUSIBLE_AUDIO_BYTES` — works for any provider, incl. duration-less Swagit) or
     an output under :data:`_TRUNCATION_MIN_RATIO` of the planned served duration when a timeline
-    exists, otherwise of the feed-declared source duration."""
+    exists, otherwise of the feed-declared source duration. A timeline planned against one decoded
+    source is held to :data:`_EDL_SHORTFALL_TOLERANCE_S` instead."""
     # A silence-trimmed timeline can legitimately serve much less than the raw source length
     # (issue #3037: a long silence gap removed a ~4.5h span from a 6h recording), so judge the
     # encode against the planned served length, not the untrimmed source duration.
@@ -442,6 +465,18 @@ def _guard_against_truncated_audio(
     expected = planned if planned is not None else episode_source_duration_seconds(ep)
     if not expected or expected <= 0 or probed is None:
         return
+    if (
+        planned is not None
+        and planned - probed > _EDL_SHORTFALL_TOLERANCE_S
+        and _has_single_decoded_source(ep)
+    ):
+        raise TruncatedAudioError(
+            f"encoded audio {probed:.1f}s is {planned - probed:.1f}s short of the planned "
+            f"{planned:.1f}s — source fetch likely throttled/truncated; backing off",
+            probed_seconds=probed,
+            declared_seconds=planned,
+            size_bytes=size_bytes,
+        )
     if probed < _TRUNCATION_MIN_RATIO * expected:
         raise TruncatedAudioError(
             f"encoded audio {probed:.0f}s is under {_TRUNCATION_MIN_RATIO:.0%} of the planned "
@@ -833,6 +868,7 @@ def _download_audio(
     stop: Callable[[], bool] | None = None,
     max_media_bytes: int | None = None,
     expected_duration: float | None = None,
+    on_verified_short: Callable[[], None] | None = None,
 ) -> bool:
     """Copy the source audio stream from *url* to *dest* without re-encoding.
 
@@ -880,6 +916,7 @@ def _download_audio(
         "-vn",
         "-c:a",
         "copy",
+        *_DROP_PRIMING,
         *(["-t", str(max_seconds)] if max_seconds else []),
         "-f",
         "matroska",
@@ -917,6 +954,26 @@ def _download_audio(
                     "strategy=cloudflare-worker-chunked",
                 )
                 succeeded = False
+            elif on_verified_short is not None and _is_partial_length(
+                actual_duration, expected_duration
+            ):
+                # Long enough to keep, short enough to question. The silence planner may only
+                # compare it with the declared length once the whole file is known to have
+                # arrived, so try to prove that; the direct copy stands if the proof fails.
+                _replace_with_verified_copy(
+                    url,
+                    dest,
+                    ffmpeg_binary=ffmpeg_binary,
+                    timeout=timeout,
+                    memory_floor_bytes=memory_floor_bytes,
+                    max_media_bytes=max_media_bytes,
+                    expected_duration=expected_duration,
+                    transport_telemetry=transport_telemetry,
+                    rate_limit_urls=(url,),
+                    stop=stop,
+                    log=log,
+                    on_verified_short=on_verified_short,
+                )
     except subprocess.CalledProcessError as exc:
         direct_rate_limit_status = _rate_limited_status(exc.stderr)
         succeeded = False
@@ -938,6 +995,7 @@ def _download_audio(
                 stop=stop,
                 log=log,
                 max_seconds=max_seconds,
+                on_verified_short=on_verified_short,
             )
             if worker_result:
                 succeeded = True
@@ -959,6 +1017,41 @@ def _download_audio(
                 pass
 
 
+def _is_partial_length(actual: float, expected: float) -> bool:
+    """Whether audio is short enough for the silence planner's partial-recording check."""
+    from citypods.silence import _SOURCE_TRUNCATION_MIN_RATIO
+
+    return actual < _SOURCE_TRUNCATION_MIN_RATIO * expected
+
+
+def _replace_with_verified_copy(url: str, dest: Path, **options) -> None:
+    """Swap ``dest`` for a size-verified Worker copy, leaving it alone if none can be had."""
+    on_verified_short = options.pop("on_verified_short")
+    verified_short: list[bool] = []
+    candidate = dest.with_name(f"{dest.stem}.verify{dest.suffix}")
+    try:
+        ok = _download_granicus_audio_fallback(
+            url,
+            candidate,
+            on_verified_short=lambda: verified_short.append(True),
+            **options,
+        )
+        if not ok:
+            return
+        if verified_short:
+            candidate.replace(dest)
+            on_verified_short()
+            return
+        # Without size proof the copy wins only by being longer: the direct read was cut off.
+        ffmpeg_binary = options["ffmpeg_binary"]
+        longer = _probe_duration_secs(candidate, ffmpeg_binary)
+        direct = _probe_duration_secs(dest, ffmpeg_binary)
+        if longer is not None and direct is not None and longer > direct:
+            candidate.replace(dest)
+    finally:
+        candidate.unlink(missing_ok=True)
+
+
 def _download_granicus_audio_fallback(
     url: str,
     dest: Path,
@@ -973,6 +1066,7 @@ def _download_granicus_audio_fallback(
     stop: Callable[[], bool] | None,
     log: Callable[[str], None] | None,
     max_seconds: int | None = None,
+    on_verified_short: Callable[[], None] | None = None,
 ) -> bool | None:
     """Fetch only failed Granicus archive audio through the Worker, with exact byte checks.
 
@@ -1022,6 +1116,7 @@ def _download_granicus_audio_fallback(
                 "-vn",
                 "-c:a",
                 "copy",
+                *_DROP_PRIMING,
                 "-t",
                 str(max_seconds),
                 "-f",
@@ -1070,6 +1165,7 @@ def _download_granicus_audio_fallback(
             HOST_LIMITER.slots(rate_limit_urls, stop=stop),
             DISTRIBUTED_PROVIDER_LEASES.slots(rate_limit_urls, stop=stop),
         ):
+            size_verified: list[bool] = []
             raw_bytes = download_verified(
                 proxy_url,
                 fallback.token,
@@ -1077,6 +1173,7 @@ def _download_granicus_audio_fallback(
                 max_bytes=effective_max_bytes,
                 max_download_bytes=max_download_bytes,
                 stop=stop,
+                on_size_verified=lambda: size_verified.append(True),
             )
             _log_ffmpeg_event(
                 log,
@@ -1095,6 +1192,7 @@ def _download_granicus_audio_fallback(
                 "-vn",
                 "-c:a",
                 "copy",
+                *_DROP_PRIMING,
                 *(["-t", str(max_seconds)] if max_seconds else []),
                 "-f",
                 "matroska",
@@ -1113,10 +1211,26 @@ def _download_granicus_audio_fallback(
         worker_ok = dest.exists() and dest.stat().st_size > 0
         if worker_ok and expected_duration and not max_seconds:
             actual_duration = _probe_duration_secs(dest, ffmpeg_binary)
-            worker_ok = (
-                actual_duration is not None
-                and actual_duration >= _TRUNCATION_MIN_RATIO * expected_duration
+            short = (
+                actual_duration is None
+                or actual_duration < _TRUNCATION_MIN_RATIO * expected_duration
             )
+            # Every byte of the archive file arrived, so short audio is how the recording is, not
+            # a cut-off fetch. Hand it to the silence planner's partial-recording check.
+            worker_ok = not short or (actual_duration is not None and bool(size_verified))
+            verified_short = (
+                actual_duration is not None
+                and bool(size_verified)
+                and _is_partial_length(actual_duration, expected_duration)
+            )
+            if verified_short:
+                if on_verified_short is not None:
+                    on_verified_short()
+                _log_ffmpeg_event(
+                    log,
+                    f"[enrich] granicus transport fallback short recording, size verified "
+                    f"actual_seconds={actual_duration} expected_seconds={expected_duration:.0f}",
+                )
             if not worker_ok:
                 _log_ffmpeg_event(
                     log,
@@ -1338,6 +1452,7 @@ class SourceCache:
     ):
         self._tmpdir = tempfile.TemporaryDirectory(prefix="citypods_src_")
         self._paths: dict[str, Path] = {}
+        self._verified_short: set[str] = set()
         self._locks: dict[str, threading.Lock] = collections.defaultdict(threading.Lock)
         self._guard = threading.Lock()
         self.ffmpeg_binary = ffmpeg_binary
@@ -1381,6 +1496,11 @@ class SourceCache:
         """Return the cached local path for *uid*, or None if not yet downloaded."""
         with self._guard:
             return self._paths.get(uid)
+
+    def is_verified_short(self, uid: str) -> bool:
+        """Whether *uid*'s whole file arrived and still holds less audio than declared."""
+        with self._guard:
+            return uid in self._verified_short
 
     def release(self, uid: str) -> None:
         """Release all temporary source files owned by *uid*.
@@ -1436,6 +1556,7 @@ class SourceCache:
                 stop=self._stop,
                 max_media_bytes=self.max_media_bytes,
                 expected_duration=expected_duration,
+                on_verified_short=lambda: self._verified_short.add(uid),
             ):
                 with self._guard:
                     self._paths[uid] = dest

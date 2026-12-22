@@ -22,6 +22,7 @@ import requests
 
 from citypods.compute.api_shape import route_speaks_chat
 from citypods.compute.llm_failure_class import classify_provider_failure
+from citypods.compute.sse import assemble_chat_stream_response, stream_request_timeout
 
 FIXED_PROMPT = "Ping"
 HEADER_REGEX = re.compile(
@@ -131,9 +132,11 @@ class RateProbeRunner:
             self.check_budgets(route_id)
 
         url = direct_chat_url(route)
+        streaming = route.get("stream_response") is True and route_speaks_chat(route)
+        timeout = stream_request_timeout(route, self.request_timeout_seconds)
 
         headers = {
-            "Accept": "application/json",
+            "Accept": "text/event-stream, application/json" if streaming else "application/json",
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}",
         }
@@ -141,8 +144,10 @@ class RateProbeRunner:
             "model": route.get("upstream_model"),
             "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens,
-            "stream": False,
+            "stream": streaming,
         }
+        if streaming:
+            payload["stream_options"] = {"include_usage": True}
         if extra_body:
             payload.update(extra_body)
 
@@ -152,17 +157,38 @@ class RateProbeRunner:
         started = time.monotonic()
         try:
             resp = self.session.post(
-                url, headers=headers, json=payload, timeout=self.request_timeout_seconds
+                url,
+                headers=headers,
+                json=payload,
+                timeout=timeout,
+                stream=streaming,
             )
-            elapsed = round(time.monotonic() - started, 2)
             status = resp.status_code
             captured_headers = {
                 k.lower(): v for k, v in resp.headers.items() if HEADER_REGEX.search(k)
             }
             try:
-                body = resp.json()
+                if streaming:
+                    try:
+                        body = assemble_chat_stream_response(resp)
+                    finally:
+                        resp.close()
+                else:
+                    body = resp.json()
+            except ValueError as exc:
+                if streaming and str(exc) in ("stream_ended_early", "stream_too_large"):
+                    return {
+                        "exception": type(exc).__name__,
+                        "error": str(exc),
+                        "status": status,
+                        "headers": captured_headers,
+                        "body": None,
+                        "elapsed_seconds": round(time.monotonic() - started, 2),
+                    }
+                body = resp.text
             except Exception:
                 body = resp.text
+            elapsed = round(time.monotonic() - started, 2)
             return {
                 "status": status,
                 "headers": captured_headers,

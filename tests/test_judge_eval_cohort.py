@@ -129,3 +129,72 @@ def test_two_questions_about_one_moment_keep_distinct_ids():
         for name in ("supported", "publishable")
     }
     assert len(qids) == 2
+
+
+def test_unanswered_items_are_resent_as_a_new_packet():
+    from dataclasses import replace
+
+    from scripts.judge_eval_cohort import unanswered
+
+    first, other = _row(600.0), _row(900.0)
+    model, _, packet = next(p for p in packets([first, other]) if len(p[2].items) == 2)
+    key = f"{packet.items[0].subjects[0].subject_id}|{packet.items[0].question_id}"
+    assert unanswered(packet, {}) == packet.items
+    assert unanswered(packet, {key: {}}) == packet.items[1:]
+    resent = replace(packet, items=packet.items[1:])
+    assert resent.recipe_hash != packet.recipe_hash, model
+
+
+def test_regrouped_leftovers_are_a_new_request_unlike_their_one_item_packets():
+    from scripts.judge_eval_cohort import regroup
+
+    rows = [_row(600.0), _row(900.0), _row(1200.0)]
+    sent = [(m, j, p) for m, j, p in packets(rows) if m == "qwen/qwen3.8-27b"]
+    model, judge, packet = sent[0]
+    items = list(packet.items)
+    assert len(items) >= 2
+    # Only the last item was dropped: its one-item packet is a new recipe vs the full packet,
+    # and asking for the same set again is the same recipe (so the caller can detect a repeat).
+    single = list(regroup({("answers", model): (judge, items[-1:] * 2)}))
+    assert len(single) == 1 and single[0][2] is True
+    assert [i.qid for i in single[0][1][2].items] == [items[-1].qid]
+    again = list(regroup({("answers", model): (judge, items[-1:])}))
+    assert again[0][1][2].recipe_hash == single[0][1][2].recipe_hash
+
+
+def test_unanswered_asks_each_question_once_even_if_the_old_packet_repeated_it():
+    from dataclasses import replace
+
+    from scripts.judge_eval_cohort import unanswered
+
+    _, _, packet = next(p for p in packets([_row(600.0), _row(900.0)]) if len(p[2].items) == 2)
+    twice = replace(packet, items=(*packet.items, packet.items[0]))
+    assert unanswered(twice, {}) == packet.items
+
+
+def test_a_stuck_one_item_packet_is_asked_again_beside_companions():
+    from scripts.judge_eval_cohort import with_companions
+
+    model, _, packet = next(p for p in packets([_row(600.0), _row(900.0)]) if len(p[2].items) == 2)
+    one, other = packet.items
+    from dataclasses import replace
+
+    single = replace(packet, items=(one,))
+    padded = with_companions(single, [one, other])
+    assert [i.qid for i in padded.items] == [one.qid, other.qid]
+    assert padded.recipe_hash != single.recipe_hash, model
+    assert with_companions(single, [one]) is None
+
+
+def test_karpo_tag_packets_do_not_change_when_moments_are_added():
+    tags = [_row(600.0), _row(900.0), _row(1200.0)]
+    moments = [{**_row(300.0), "task": "moment"}]
+
+    def karpo(rows):
+        return {p.recipe_hash for m, _, p in packets(rows) if m == "karpo-9b-fp8"}
+
+    before = karpo(tags)
+    after = karpo(tags + moments)
+    assert before <= after and len(after) == len(before) + 1
+    # Other judges still pack every question together.
+    assert {m for m, _, _ in packets(tags + moments)} >= {"qwen/qwen3.8-27b", "karpo-9b-fp8"}

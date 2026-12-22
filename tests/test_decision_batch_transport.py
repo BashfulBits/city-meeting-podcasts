@@ -274,10 +274,10 @@ def karpo_setup():
     return store, manifest, karpo, reservations, allowances
 
 
-def test_karpo_december_2026_has_a_one_time_ten_dollar_cap():
+def test_karpo_december_2026_has_a_one_time_twenty_dollar_cap():
     from citypods.judging.decision_batch_transport import monthly_cap_microdollars
 
-    assert monthly_cap_microdollars("2026-12") == 10_000_000
+    assert monthly_cap_microdollars("2026-12") == 20_000_000
     assert monthly_cap_microdollars("2027-01") == 8_000_000
 
 

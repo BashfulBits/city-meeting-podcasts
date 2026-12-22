@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import types
 import unittest.mock as mock
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -230,7 +232,7 @@ def _per_slug_issue(
 
 
 def _empty_stale_catalog():
-    return _StaleCatalog(open_parents=[], open_children={}, history={}, children_by_parent={})
+    return _StaleCatalog(batches=[], legacy_open={}, legacy_parents=[], history={})
 
 
 def _run_reconcile(findings, existing_issues, *, stale_catalog=None, **kwargs):
@@ -703,220 +705,343 @@ def test_reconcile_dry_run_no_issues_prints_summary(capsys):
 
 
 # ---------------------------------------------------------------------------
-# reconcile — lifecycle incidents as bounded native sub-issue cohorts
+# reconcile — lifecycle incidents as bounded batch issues
 # ---------------------------------------------------------------------------
 
 
-def _stale_parent(number=90, *, children=1, open_count=1, now=_NOW):
-    return {
-        "number": number,
-        "title": _mod._cohort_title(now, total=children, open_count=open_count),
-        "body": _mod._render_cohort_body(total=children, open_count=open_count),
-        "state": "OPEN",
-    }
+_OLD_EXAMPLE = "newest episode is 90d old; typical cadence ~14d"
 
 
-def _stale_child(
-    *,
-    slug="cityA",
-    check="stale",
-    number=91,
-    parent=90,
-    incident_id="20260630-1",
-    message="newest episode is 90d old; typical cadence ~14d",
-    state="OPEN",
-    notes="",
-    context=None,
-):
-    row = _FeedRow(slug=slug, count=1, severity=WARN, example=message)
-    body = _mod._render_incident_body(
-        check=check,
-        slug=slug,
-        incident_id=incident_id,
-        parent=parent,
-        row=row,
-        context=context,
-        prior_state={},
-        prior_incidents=[],
-        now=_NOW,
-    )
-    if notes:
-        body += notes
+def _incident(slug="cityA", check="stale", **over):
     return {
-        "number": number,
-        "title": _mod._incident_title(check, slug, incident_id),
-        "body": body,
-        "labels": [
-            {"name": "signal:feed-health"},
-            {"name": "type:operations"},
-            {"name": "severity:warn"},
-            {"name": "needs:human-verification"},
-        ],
-        "state": state,
-        "url": f"https://github.com/test/repo/issues/{number}",
         "check": check,
         "slug": slug,
-        "incident_id": incident_id,
-        "parent": parent,
+        "first_seen": "2026-06-30T12:00:00+00:00",
+        "last_observed": "2026-06-30T12:00:00+00:00",
+        "severity": WARN,
+        "count": 1,
+        "example": _OLD_EXAMPLE,
+        "provider_responded": True,
+        "prior": [],
+        **over,
     }
 
 
-def _stale_catalog(parent, children):
-    history = {}
-    by_parent = {int(parent["number"]): list(children)}
-    open_children = {}
-    for child in children:
-        key = (child["check"], child["slug"])
-        history.setdefault(key, []).append(child)
-        if str(child["state"]).lower() == "open":
-            open_children[key] = child
-    return _StaleCatalog(
-        open_parents=[parent],
-        open_children=open_children,
-        history=history,
-        children_by_parent=by_parent,
+def _batch(*incidents, number=90, notes="", context=None):
+    rows = list(incidents) or [_incident()]
+    return {
+        "number": number,
+        "title": _mod._batch_title("2026-06-30", rows),
+        "body": _mod._render_batch_body(rows, context) + notes,
+        "labels": [
+            {"name": name}
+            for name in (
+                "signal:feed-health",
+                "type:operations",
+                "severity:warn",
+                "needs:human-verification",
+            )
+        ],
+        "state": "OPEN",
+        "incidents": rows,
+    }
+
+
+def _catalog(*batches, legacy_open=None, legacy_parents=None, history=None):
+    return _StaleCatalog(list(batches), legacy_open or {}, legacy_parents or [], history or {})
+
+
+def _legacy_child(slug="cityA", number=91, parent=90, check="stale"):
+    body = (
+        f"<!-- citypods:stale-incident:v1 check={check} slug={slug} "
+        f"incident=20260630-1 parent={parent} -->\n"
+        "<!-- citypods:stale-state\n"
+        + json.dumps({"first_seen": "2026-06-30T12:00:00+00:00", "example": _OLD_EXAMPLE})
+        + "\n-->"
     )
+    return {"number": number, "title": f"stale feed: {slug}", "body": body, "incident_id": "x"}
 
 
-def test_stale_cohort_documents_exact_resolution_commands_and_approval_flow():
-    body = _mod._render_cohort_body(total=3, open_count=2)
+def _bodies(calls, verb):
+    return [
+        call[call.index("--body") + 1]
+        for call in calls
+        if call[:2] == ("issue", verb) and "--body" in call
+    ]
 
-    assert '/stale pause --until YYYY-MM-DD --reason "..." [--evidence URL]' in body
-    assert '/stale dormant --reason "..." [--evidence URL]' in body
-    assert '/stale retire --reason "..." [--evidence URL]' in body
-    assert '/stale activate --reason "..." [--evidence URL]' in body
+
+def _finding_for(slug="cityA", msg=_OLD_EXAMPLE, check="stale"):
+    return _finding(slug=slug, check=check, msg=msg)
+
+
+def test_stale_batch_documents_commands_and_approval_flow():
+    body = _batch()["body"]
+
+    assert '/stale pause <feed|all> --until YYYY-MM-DD --reason "..." [--evidence URL]' in body
+    assert '/stale dormant <feed|all> --reason "..." [--evidence URL]' in body
+    assert '/stale retire <feed|all> --reason "..." [--evidence URL]' in body
+    assert '/stale activate <feed|all> --reason "..."' in body
     assert "repository write, maintain, or admin permission" in body
-    assert "creates or updates a validated lifecycle YAML review PR" in body
+    assert "one validated lifecycle YAML review PR for every feed it names" in body
     assert "Merging that PR is the human approval" in body
-    assert "applicable feed YAML" in body
-    assert "closes the child automatically" in body
 
 
-def test_stale_child_documents_exact_resolution_commands():
+def test_a_full_batch_fits_in_a_github_issue():
+    slugs = [f"{'long-feed-name-' * 6}{index}" for index in range(_mod.stale_batch.CAPACITY)]
+    url = "https://github.com/test/repo/blob/main/config/feeds/" + slugs[0] + ".yml"
     context = _FeedContext(
-        city="cityA",
-        feed_config_url="https://github.com/test/repo/blob/main/config/feeds/cityA.yml",
+        city="x", feed_config_url=url, city_config_url=url, meetings_url=url, source_url=url
     )
-    body = _stale_child(context=context)["body"]
+    rows = [
+        _incident(slug, example="x" * _mod._MAX_EXAMPLE_CHARS, prior=[1234, 2345]) for slug in slugs
+    ]
 
-    assert '/stale pause --until YYYY-MM-DD --reason "..." [--evidence URL]' in body
-    assert '/stale dormant --reason "..." [--evidence URL]' in body
-    assert '/stale retire --reason "..." [--evidence URL]' in body
-    assert '/stale activate --reason "..." [--evidence URL]' not in body
-    assert "repository write, maintain, or admin permission" in body
-    assert "creates or updates a validated lifecycle YAML review PR" in body
-    assert "Merging that PR is the human approval" in body
-    assert "applicable feed YAML" in body
-    assert "config/feeds/cityA.yml" in body
-    assert "closes the child automatically" in body
-    assert "Provider source responded:** yes" in body
+    body = _mod._render_batch_body(rows, dict.fromkeys(slugs, context))
+
+    assert len(body) < 65536
 
 
-def test_dormant_resumed_child_offers_actionable_activate_pr_command():
-    body = _stale_child(check="dormant-resumed")["body"]
-
-    assert '/stale activate --reason "..." [--evidence URL]' in body
-    assert "/stale pause" not in body
-    assert "removes the dormant lifecycle block" in body
-    assert "may close after the recent-publication window expires" in body
-
-
-def test_stale_cohort_refreshes_guidance_and_preserves_maintainer_notes():
-    parent = _stale_parent()
-    parent["body"] = """<!-- citypods:stale-cohort:v1 -->
-
-<!-- citypods:generated:start -->
-## Review progress
-
-- **Open incidents:** 1
-- **Cohort capacity used:** 1 / 50
-<!-- citypods:generated:end -->
-
-## Maintainer notes
-
-Keep this migration note.
-"""
-    child = _stale_child()
-    finding = _finding(
-        slug="cityA",
-        check="stale",
-        msg="newest episode is 90d old; typical cadence ~14d",
-    )
-
-    calls = _run_reconcile([finding], {}, stale_catalog=_stale_catalog(parent, [child]), now=_NOW)
-
-    edit = next(call for call in calls if call[:3] == ("issue", "edit", "90"))
-    body = edit[edit.index("--body") + 1]
-    assert '/stale pause --until YYYY-MM-DD --reason "..." [--evidence URL]' in body
-    assert "Keep this migration note." in body
-
-
-def test_open_stale_catalog_indexes_open_children_and_closed_history():
-    parent = _stale_parent()
-    open_child = _stale_child()
-    closed_child = _stale_child(number=88, state="CLOSED", incident_id="20260501-1")
-    payload = _mod.json.dumps([parent, closed_child, open_child])
-
-    with mock.patch.object(_mod, "_gh", return_value=payload):
-        catalog = _mod._open_stale_catalog()
-
-    assert [issue["number"] for issue in catalog.open_parents] == [90]
-    assert catalog.open_children[("stale", "cityA")]["number"] == 91
-    assert [issue["number"] for issue in catalog.history[("stale", "cityA")]] == [88, 91]
-    assert [issue["number"] for issue in catalog.children_by_parent[90]] == [88, 91]
-
-
-def test_stale_incident_creates_parent_child_and_native_relationship():
-    finding = _finding(
-        slug="cityA",
-        check="stale",
-        msg="newest episode is 90d old; typical cadence ~14d",
-    )
+def test_many_stale_feeds_share_one_issue():
+    findings = [_finding_for(f"feed-{index}") for index in range(17)]
     context = _FeedContext(
-        city="cityA",
-        feed_config_url="https://github.com/test/repo/blob/main/config/feeds/cityA.yml",
+        city="feed-0",
+        feed_config_url="https://github.com/test/repo/blob/main/config/feeds/feed-0.yml",
         meetings_url="https://city.example/meetings",
         source_url="https://provider.example/archive",
     )
 
+    calls = _run_reconcile(findings, {}, now=_NOW, feed_context={"feed-0": context})
+
+    (body,) = _bodies(calls, "create")
+    assert body.count("- [ ] `feed-") == 17
+    assert "[feed YAML](https://github.com/test/repo/blob/main/config/feeds/feed-0.yml)" in body
+    assert "[provider source](https://provider.example/archive)" in body
+    assert not any(call and call[0] == "api" for call in calls), "no sub-issues are attached"
+    rows = _mod.stale_batch.parse_incidents(body)
+    assert [row["slug"] for row in rows] == sorted(f"feed-{index}" for index in range(17))
+
+
+def test_parse_incidents_drops_malformed_rows_and_keeps_valid():
+    valid = _incident("cityA")
+    resolved = {**_incident("cityB"), "resolved": "2026-07-01"}
+    rows = [
+        valid,
+        resolved,
+        {"check": "stale", "slug": "missing-fields"},
+        {**valid, "slug": 123},
+        {**valid, "slug": "bad slug"},
+        {**valid, "first_seen": 123},
+        {**valid, "example": None},
+        {**valid, "severity": None},
+        {**valid, "resolved": 123},
+        {**valid, "check": "other"},
+    ]
+    body = f"{_mod.stale_batch.MARKER}\n{_mod.stale_batch.state_block(rows)}\n"
+
+    assert _mod.stale_batch.parse_incidents(body) == [valid, resolved]
+
+
+def test_stale_batch_unchanged_is_idempotent():
+    calls = _run_reconcile([_finding_for()], {}, stale_catalog=_catalog(_batch()), now=_NOW)
+
+    assert not calls
+
+
+def test_stale_batch_update_preserves_maintainer_notes():
+    batch = _batch(notes="Human note: verified calendar manually.\n")
+    finding = _finding_for(msg="newest episode is 120d old; typical cadence ~14d")
+
+    calls = _run_reconcile([finding], {}, stale_catalog=_catalog(batch), now=_NOW)
+
+    (body,) = _bodies(calls, "edit")
+    assert "120d old" in body
+    assert "Human note: verified calendar manually." in body
+
+
+def test_recovered_feed_is_ticked_and_the_last_one_closes_the_issue():
+    two = _batch(_incident(), _incident("cityB"))
+
+    calls = _run_reconcile([_finding_for("cityB")], {}, stale_catalog=_catalog(two), now=_NOW)
+
+    (body,) = _bodies(calls, "edit")
+    assert "- [x] `cityA`: resolved" in body
+    assert "- [ ] `cityB`" in body
+    assert not any(call[:2] == ("issue", "close") for call in calls)
+
+    calls = _run_reconcile([], {}, stale_catalog=_catalog(_batch()), now=_NOW)
+
+    assert [call[2] for call in calls if call[:2] == ("issue", "close")] == ["90"]
+
+
+def test_stale_feed_stays_open_when_provider_audit_is_inconclusive():
+    context = _FeedContext(city="cityA", lifecycle_status="active", checks_staleness=True)
+
     calls = _run_reconcile(
-        [finding],
+        [_finding(slug="cityA", check="unreachable", sev=ERROR, msg="provider timed out")],
         {},
-        stale_catalog=_empty_stale_catalog(),
+        stale_catalog=_catalog(_batch()),
         now=_NOW,
         feed_context={"cityA": context},
     )
 
-    creates = [call for call in calls if call[:2] == ("issue", "create")]
-    assert len(creates) == 2
-    child_create = creates[1]
-    body = child_create[child_create.index("--body") + 1]
-    assert "applicable feed YAML" in body
-    assert "config/feeds/cityA.yml" in body
-    assert any(call[:3] == ("api", "--method", "POST") for call in calls)
+    assert not any(call[:2] == ("issue", "close") for call in calls)
+    (body,) = _bodies(calls, "edit")
+    assert "Provider did not respond" in body
+    assert "- [ ] `cityA`" in body and _OLD_EXAMPLE in body
 
 
-def test_stale_child_requires_repository_before_issue_creation():
-    parent = _stale_parent(children=0, open_count=0)
-    catalog = _stale_catalog(parent, [])
-    finding = _finding(slug="cityA", check="stale", msg="newest episode is 90d old")
+def test_lifecycle_disposition_resolves_a_feed_despite_failed_poll():
+    context = _FeedContext(city="cityA", lifecycle_status="dormant", checks_staleness=False)
 
-    with mock.patch.object(_mod, "_gh") as gh:
-        with pytest.raises(RuntimeError, match="github_repo is required"):
-            _mod._reconcile_stale_incidents(
-                [finding],
-                dry_run=False,
-                audited_slugs=None,
-                feed_context=None,
-                catalog=catalog,
-                now=_NOW,
-                github_repo=None,
-            )
+    calls = _run_reconcile(
+        [_finding(slug="cityA", check="unreachable", sev=ERROR, msg="provider timed out")],
+        {},
+        stale_catalog=_catalog(_batch()),
+        now=_NOW,
+        feed_context={"cityA": context},
+    )
 
-    gh.assert_not_called()
+    assert [call[2] for call in calls if call[:2] == ("issue", "close")] == ["90"]
 
 
-def test_open_legacy_stale_issue_defers_native_cohort_until_rollout_slice():
+def test_dormant_resumed_stays_open_when_recheck_is_inconclusive():
+    context = _FeedContext(city="cityA", lifecycle_status="dormant", checks_staleness=False)
+
+    calls = _run_reconcile(
+        [_finding(slug="cityA", check="unreachable", sev=ERROR, msg="provider timed out")],
+        {},
+        stale_catalog=_catalog(_batch(_incident(check="dormant-resumed"))),
+        now=_NOW,
+        feed_context={"cityA": context},
+    )
+
+    assert not any(call[:2] == ("issue", "close") for call in calls)
+
+
+def test_full_batch_rolls_over_to_a_new_issue():
+    full = _batch(*(_incident(f"old-{index}") for index in range(_mod.stale_batch.CAPACITY)))
+
+    calls = _run_reconcile(
+        [_finding_for()],
+        {},
+        stale_catalog=_catalog(full),
+        audited_slugs={"cityA"},
+        now=_NOW,
+    )
+
+    (body,) = _bodies(calls, "create")
+    assert "- [ ] `cityA`" in body
+    assert not _bodies(calls, "edit")
+
+
+def test_scoped_run_does_not_resolve_an_out_of_scope_feed():
+    calls = _run_reconcile(
+        [],
+        {},
+        stale_catalog=_catalog(_batch(_incident("other-city"))),
+        audited_slugs={"cityA"},
+        now=_NOW,
+    )
+
+    assert not calls
+
+
+def test_scoped_run_keeps_out_of_scope_legacy_issues_and_their_parent_open():
+    catalog = _catalog(
+        legacy_open={
+            ("stale", "cityA"): _legacy_child("cityA", number=91, parent=90),
+            ("stale", "cityB"): _legacy_child("cityB", number=92, parent=90),
+        },
+        legacy_parents=[{"number": 90, "title": "stale review cohort"}],
+    )
+
+    calls = _run_reconcile(
+        [_finding_for("cityA")],
+        {},
+        stale_catalog=catalog,
+        audited_slugs={"cityA"},
+        now=_NOW,
+    )
+
+    (body,) = _bodies(calls, "create")
+    assert "- [ ] `cityA`" in body
+    assert "cityB" not in body
+    assert [call[2] for call in calls if call[:2] == ("issue", "close")] == ["91"]
+
+
+def test_scoped_run_closes_parent_when_all_open_children_are_in_scope():
+    catalog = _catalog(
+        legacy_open={("stale", "cityA"): _legacy_child("cityA", number=91, parent=90)},
+        legacy_parents=[{"number": 90, "title": "stale review cohort"}],
+    )
+
+    calls = _run_reconcile(
+        [_finding_for("cityA")],
+        {},
+        stale_catalog=catalog,
+        audited_slugs={"cityA"},
+        now=_NOW,
+    )
+
+    assert [call[2] for call in calls if call[:2] == ("issue", "close")] == ["91", "90"]
+
+
+def test_recurrence_names_the_issue_that_reported_it_before():
+    calls = _run_reconcile(
+        [_finding_for(msg="stale again")],
+        {},
+        stale_catalog=_catalog(history={("stale", "cityA"): [91]}),
+        now=_NOW,
+    )
+
+    (body,) = _bodies(calls, "create")
+    assert "reported before in #91" in body
+
+
+def test_per_feed_issues_are_folded_into_the_batch_and_closed():
+    catalog = _catalog(
+        legacy_open={
+            ("stale", "cityA"): _legacy_child(),
+            ("stale", "cityB"): _legacy_child("cityB", number=92),
+        },
+        legacy_parents=[{"number": 90, "title": "stale review cohort"}],
+    )
+
+    calls = _run_reconcile(
+        [_finding_for("cityA"), _finding_for("cityB")], {}, stale_catalog=catalog, now=_NOW
+    )
+
+    (body,) = _bodies(calls, "create")
+    assert "(stale, since 2026-06-30)" in body
+    assert "- [ ] `cityA`" in body and "- [ ] `cityB`" in body
+    assert [call[2] for call in calls if call[:2] == ("issue", "close")] == ["91", "92", "90"]
+    create = next(i for i, call in enumerate(calls) if call[:2] == ("issue", "create"))
+    assert all(i > create for i, call in enumerate(calls) if call[:2] == ("issue", "close"))
+
+
+def test_open_stale_catalog_reads_batches_legacy_issues_and_history():
+    open_batch = _batch(_incident(), _incident("cityB", resolved="2026-07-01"), number=95)
+    closed_batch = {**_batch(_incident("cityC"), number=80), "state": "CLOSED"}
+    parent = {"number": 90, "state": "OPEN", "body": "<!-- citypods:stale-cohort:v1 -->"}
+    child = {**_legacy_child("cityD"), "state": "OPEN"}
+    done = {**_legacy_child("cityE", number=70), "state": "CLOSED"}
+    issues = [open_batch, closed_batch, parent, child, done]
+
+    with mock.patch.object(_mod, "_gh", return_value=json.dumps(issues)):
+        catalog = _mod._open_stale_catalog()
+
+    assert [batch["number"] for batch in catalog.batches] == [95]
+    assert [row["slug"] for row in catalog.batches[0]["incidents"]] == ["cityA", "cityB"]
+    assert list(catalog.legacy_open) == [("stale", "cityD")]
+    assert [issue["number"] for issue in catalog.legacy_parents] == [90]
+    assert catalog.history == {
+        ("stale", "cityB"): [95],
+        ("stale", "cityC"): [80],
+        ("stale", "cityE"): [70],
+    }
+
+
+def test_open_legacy_stale_issue_defers_batches():
     finding = _finding(slug="cityA", check="stale", msg="newest episode is 90d old")
     legacy = _grouped_issue(
         "stale",
@@ -924,169 +1049,9 @@ def test_open_legacy_stale_issue_defers_native_cohort_until_rollout_slice():
         rows={"cityA": _FeedRow("cityA", 1, WARN, finding.message)},
     )
 
-    calls = _run_reconcile(
-        [finding],
-        {"stale": legacy},
-        stale_catalog=_empty_stale_catalog(),
-        now=_NOW,
-    )
-
-    assert not calls, "GH#975 owns conversion of the open legacy stale issue"
-
-
-def test_stale_incident_unchanged_is_idempotent():
-    parent = _stale_parent()
-    child = _stale_child()
-    finding = _finding(
-        slug="cityA",
-        check="stale",
-        msg="newest episode is 90d old; typical cadence ~14d",
-    )
-
-    calls = _run_reconcile([finding], {}, stale_catalog=_stale_catalog(parent, [child]), now=_NOW)
+    calls = _run_reconcile([finding], {"stale": legacy}, now=_NOW)
 
     assert not calls
-
-
-def test_stale_incident_material_update_preserves_maintainer_notes():
-    parent = _stale_parent()
-    child = _stale_child(notes="Human note: verified calendar manually.\n")
-    finding = _finding(
-        slug="cityA",
-        check="stale",
-        msg="newest episode is 120d old; typical cadence ~14d",
-    )
-
-    calls = _run_reconcile([finding], {}, stale_catalog=_stale_catalog(parent, [child]), now=_NOW)
-
-    edit = next(call for call in calls if call[:2] == ("issue", "edit") and "--body" in call)
-    body = edit[edit.index("--body") + 1]
-    assert "120d old" in body
-    assert "Human note: verified calendar manually." in body
-
-
-def test_stale_recovery_closes_child_and_completed_parent_despite_human_label():
-    parent = _stale_parent()
-    child = _stale_child()
-
-    calls = _run_reconcile([], {}, stale_catalog=_stale_catalog(parent, [child]), now=_NOW)
-
-    closes = [call for call in calls if call[:2] == ("issue", "close")]
-    assert [call[2] for call in closes] == ["91", "90"]
-
-
-def test_stale_incident_stays_open_when_provider_audit_is_inconclusive():
-    parent = _stale_parent()
-    child = _stale_child()
-    context = _FeedContext(city="cityA", lifecycle_status="active", checks_staleness=True)
-
-    calls = _run_reconcile(
-        [_finding(slug="cityA", check="unreachable", sev=ERROR, msg="provider timed out")],
-        {},
-        stale_catalog=_stale_catalog(parent, [child]),
-        now=_NOW,
-        feed_context={"cityA": context},
-    )
-
-    assert not any(call[:2] == ("issue", "close") for call in calls)
-    edit = next(call for call in calls if call[:3] == ("issue", "edit", "91"))
-    body = edit[edit.index("--body") + 1]
-    assert "Provider source responded:** no" in body
-    assert "newest episode is 90d old" in body
-
-
-def test_lifecycle_disposition_closes_stale_incident_despite_failed_poll():
-    parent = _stale_parent()
-    child = _stale_child()
-    context = _FeedContext(city="cityA", lifecycle_status="dormant", checks_staleness=False)
-
-    calls = _run_reconcile(
-        [_finding(slug="cityA", check="unreachable", sev=ERROR, msg="provider timed out")],
-        {},
-        stale_catalog=_stale_catalog(parent, [child]),
-        now=_NOW,
-        feed_context={"cityA": context},
-    )
-
-    closes = [call for call in calls if call[:2] == ("issue", "close")]
-    assert [call[2] for call in closes] == ["91", "90"]
-
-
-def test_dormant_resumed_incident_stays_open_when_recheck_is_inconclusive():
-    parent = _stale_parent()
-    child = _stale_child(check="dormant-resumed")
-    context = _FeedContext(city="cityA", lifecycle_status="dormant", checks_staleness=False)
-
-    calls = _run_reconcile(
-        [_finding(slug="cityA", check="unreachable", sev=ERROR, msg="provider timed out")],
-        {},
-        stale_catalog=_stale_catalog(parent, [child]),
-        now=_NOW,
-        feed_context={"cityA": context},
-    )
-
-    assert not any(call[:2] == ("issue", "close") for call in calls)
-
-
-def test_stale_cohort_rolls_over_after_fifty_total_children():
-    parent = _stale_parent(number=90, children=50, open_count=1)
-    children = [
-        _stale_child(
-            slug=f"old-{index}",
-            number=100 + index,
-            parent=90,
-            state="OPEN" if index == 0 else "CLOSED",
-        )
-        for index in range(50)
-    ]
-    finding = _finding(slug="cityA", check="stale", msg="new stale feed")
-
-    calls = _run_reconcile(
-        [finding],
-        {},
-        stale_catalog=_stale_catalog(parent, children),
-        audited_slugs={"cityA"},
-        now=_NOW,
-    )
-
-    creates = [call for call in calls if call[:2] == ("issue", "create")]
-    assert len(creates) == 2, "full cohort requires one new parent and one child"
-
-
-def test_stale_scoped_run_does_not_close_out_of_scope_child():
-    parent = _stale_parent()
-    child = _stale_child(slug="other-city")
-
-    calls = _run_reconcile(
-        [],
-        {},
-        stale_catalog=_stale_catalog(parent, [child]),
-        audited_slugs={"cityA"},
-        now=_NOW,
-    )
-
-    assert not calls
-
-
-def test_stale_recurrence_links_prior_closed_incident():
-    parent = _stale_parent(number=90, children=2, open_count=1)
-    closed_prior = _stale_child(state="CLOSED", number=91)
-    open_other = _stale_child(slug="other-city", number=92)
-    catalog = _stale_catalog(parent, [closed_prior, open_other])
-    finding = _finding(slug="cityA", check="stale", msg="stale again")
-
-    calls = _run_reconcile(
-        [finding],
-        {},
-        stale_catalog=catalog,
-        audited_slugs={"cityA"},
-        now=_NOW,
-    )
-
-    child_create = [call for call in calls if call[:2] == ("issue", "create")][0]
-    body = child_create[child_create.index("--body") + 1]
-    assert "Prior incidents" in body
-    assert "https://github.com/test/repo/issues/91" in body
 
 
 # ---------------------------------------------------------------------------
@@ -1233,24 +1198,21 @@ def test_reconcile_grouped_does_not_close_when_the_run_had_no_record_store():
     assert not calls, "a run that read no records must not claim the check is resolved"
 
 
-def test_stale_child_is_not_closed_when_the_run_had_no_record_store():
-    """Stale-cohort checks read records too, so an empty pull cannot report a recovery (#2779)."""
-    parent = _stale_parent()
-    child = _stale_child()
-    catalog = _stale_catalog(parent, [child])
+def test_stale_feed_is_not_resolved_when_the_run_had_no_record_store():
+    """Lifecycle checks read records too, so an empty pull cannot report a recovery (#2779)."""
+    batch = _batch()
     with mock.patch.object(_mod, "_gh") as gh:
         _mod._reconcile_stale_incidents(
             [],
             dry_run=False,
             audited_slugs=None,
             feed_context=None,
-            catalog=catalog,
+            catalog=_catalog(batch),
             now=_NOW,
-            github_repo="test/repo",
             close_allowed=False,
         )
-    assert not [call for call in gh.call_args_list if "close" in call.args]
-    assert (child["check"], child["slug"]) in catalog.open_children
+    assert not gh.called
+    assert "resolved" not in batch["incidents"][0]
 
 
 def test_sources_with_record_store_lists_only_sources_that_were_written(tmp_path):
@@ -1273,6 +1235,51 @@ def test_reconcile_grouped_does_not_close_when_only_some_feeds_clear():
     comment_calls = [a for a in calls if len(a) >= 2 and a[1] == "comment"]
     assert not close_calls
     assert any("cleared" in " ".join(c) and "cityB" in " ".join(c) for c in comment_calls)
+
+
+def test_reconcile_grouped_unreachable_feed_is_not_cleared_or_closed():
+    """A failed fetch skips every other check, so it cannot resolve them (#3302-#3304)."""
+    rows = {"cityA": _FeedRow(slug="cityA", count=1, severity=ERROR, example="x")}
+    first_seen = {"cityA": _NOW.isoformat()}
+    existing = _grouped_issue("drift", number=40, first_seen=first_seen, rows=rows, now=_NOW)
+    outage = _finding(slug="cityA", check="unreachable", sev=ERROR, msg="connect failed")
+    calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
+    assert not [a for a in calls if a[1] == "close"]
+    assert not [a for a in calls if a[1] == "comment" and a[2] == "40"]  # no "cleared"
+
+
+def test_reconcile_grouped_stored_data_check_clears_during_an_outage():
+    """Stored-data checks still run when a fetch fails, so their rows can resolve."""
+    rows = {"cityA": _FeedRow(slug="cityA", count=1, severity=ERROR, example="x")}
+    existing = _grouped_issue(
+        "timeline-gap", number=43, first_seen={"cityA": _NOW.isoformat()}, rows=rows, now=_NOW
+    )
+    outage = _finding(slug="cityA", check="unreachable", sev=ERROR, msg="connect failed")
+    calls = _run_reconcile([replace(outage, stored_checked=True)], existing, now=_NOW, city_of={})
+    assert [a for a in calls if a[1] == "close" and a[2] == "43"]
+    # Without a restored record store nothing was re-checked.
+    calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
+    assert not [a for a in calls if a[1] == "close"]
+
+
+def test_reconcile_grouped_unreachable_does_not_hold_other_feeds_open():
+    rows = {"cityA": _FeedRow(slug="cityA", count=1, severity=WARN, example="x")}
+    existing = _grouped_issue(
+        "drift", number=41, first_seen={"cityA": _NOW.isoformat()}, rows=rows, now=_NOW
+    )
+    outage = _finding(slug="cityB", check="unreachable", sev=ERROR, msg="connect failed")
+    calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
+    assert [a for a in calls if a[1] == "close" and a[2] == "41"]
+
+
+def test_reconcile_grouped_provider_keyed_rows_survive_any_failed_fetch():
+    rows = {"granicus": _FeedRow(slug="granicus", count=1, severity=WARN, example="x")}
+    existing = _grouped_issue(
+        "view-cap", number=42, first_seen={"granicus": _NOW.isoformat()}, rows=rows, now=_NOW
+    )
+    outage = _finding(slug="cityA", check="unreachable", sev=ERROR, msg="connect failed")
+    calls = _run_reconcile([outage], existing, now=_NOW, city_of={})
+    assert not [a for a in calls if a[1] == "close"]
 
 
 def test_reconcile_grouped_scoped_run_preserves_out_of_scope_feed():
@@ -1814,9 +1821,12 @@ def test_main_issue_without_evidence_scopes_cities(monkeypatch):
         "audit_all",
         lambda cities, **kwargs: audited_cities.extend(cities) or [],
     )
-    monkeypatch.setattr(_mod, "reconcile", lambda *args, **kwargs: 0)
+    reconciled: dict = {}
+    monkeypatch.setattr(_mod, "reconcile", lambda *args, **kwargs: reconciled.update(kwargs))
 
     res = _mod.main(["--issue", "1238", "--dry-run"])
+    # Only the audited feeds' rows may be updated or closed.
+    assert reconciled["audited_slugs"] == {"dallas-city-council"}
     assert res == 0
     assert len(audited_cities) == 1
     assert audited_cities[0].slug == "dallas-city-council"
@@ -2036,3 +2046,48 @@ def test_confirmation_gate_preserves_unobserved_entries_and_fixes_bad_stamps():
     assert new["dead-enclosure|a"] == prior["dead-enclosure|a"]
     assert new["drift|b"] == prior["drift|b"]
     assert new["drift|c"] == now.isoformat() and held == [f]
+
+
+def test_confirmation_keeps_pending_clock_for_unreachable_feeds():
+    pending = {
+        "drift|cityA": "2026-07-01T00:00:00+00:00",
+        "view-cap|granicus": "2026-07-01T00:00:00+00:00",
+        "drift|cityB": "2026-07-01T00:00:00+00:00",
+    }
+    outage = _finding(slug="cityA", check="unreachable", sev=ERROR, msg="connect failed")
+    _, new_pending, _ = _mod.apply_confirmation(
+        [outage], pending, now=_NOW, unevaluated_slugs={"cityA"}
+    )
+    assert set(new_pending) == {"drift|cityA", "view-cap|granicus"}
+
+
+def test_audit_workflow_scopes_repairs_and_never_cancels_a_running_audit():
+    import yaml
+
+    path = Path(__file__).resolve().parents[1] / ".github/workflows/audit.yml"
+    text = path.read_text()
+    workflow = yaml.safe_load(text)
+    assert "issue" in workflow[True]["workflow_dispatch"]["inputs"]
+    assert workflow["concurrency"]["cancel-in-progress"] is False
+    assert 'args+=(--issue "$ISSUE_INPUT")' in text
+
+
+def test_reconcile_grouped_scoped_run_keeps_and_adds_provider_keyed_rows():
+    rows = {"granicus": _FeedRow(slug="granicus", count=1, severity=WARN, example="all feeds")}
+    existing = _grouped_issue(
+        "view-cap",
+        number=43,
+        first_seen={"granicus": _NOW.isoformat()},
+        rows=rows,
+        now=_NOW,
+        labels=["signal:feed-health", "type:operations", "severity:warn"],
+    )
+    partial = _finding(slug="granicus", check="view-cap", msg="only cityA")
+    calls = _run_reconcile([partial], existing, now=_NOW, audited_slugs={"cityA"}, city_of={})
+    assert not calls, "a partial view must not rewrite or close the provider row"
+
+    added = _finding(slug="swagit", check="view-cap", msg="cityA")
+    calls = _run_reconcile([added], existing, now=_NOW, audited_slugs={"cityA"}, city_of={})
+    body = next(a for a in calls if a[1] == "edit" and "--body" in a)
+    body = body[body.index("--body") + 1]
+    assert "granicus" in body and "all feeds" in body and "swagit" in body

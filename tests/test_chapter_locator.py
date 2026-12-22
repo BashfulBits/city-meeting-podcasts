@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
+import yaml
 
 import citypods.chapter_locator as chapter_locator
 from citypods.chapter_locator import (
@@ -383,10 +385,15 @@ def test_production_locator_pins_small_packets_to_v4_flash_primary():
     assert request.max_output_tokens == chapter_locator.LOCATOR_DISPATCH_OUTPUT_RESERVATION
 
 
+def _configured_minimax_route(route_id):
+    limits = yaml.safe_load(Path("config/provider_limits.yml").read_text())
+    return next(route for route in limits["routes"] if route["route_id"] == route_id)
+
+
 def test_overflow_cap_is_derived_from_the_minimax_route():
     # The cap follows config/provider_limits.yml, not a constant: the largest admitted input
     # (hard_input_ceiling, inside the context window less the output reserve) divided by the
-    # worst measured provider/estimate ratio. 2026-11-19 probe: 1,034,675 / 1.59 = 650,738.
+    # worst measured provider/estimate ratio. Re-probing may update those values.
     from citypods.chapter_locator import (
         locator_max_output_tokens,
         locator_overflow_max_input_tokens,
@@ -401,7 +408,7 @@ def test_overflow_cap_is_derived_from_the_minimax_route():
     )
     assert LOCATOR_OVERFLOW_MAX_INPUT_TOKENS == locator_overflow_max_input_tokens()
     assert LOCATOR_OVERFLOW_MAX_INPUT_TOKENS == int(room / route.input_token_ratio)
-    assert LOCATOR_OVERFLOW_MAX_INPUT_TOKENS == 650_738
+    assert LOCATOR_OVERFLOW_MAX_INPUT_TOKENS > 0
 
 
 def test_overflow_cap_moves_with_the_route_and_is_zero_without_one(monkeypatch):
@@ -477,7 +484,8 @@ def test_minimax_request_output_fits_its_route():
     request = _production_request(1200)
     (route,) = ROUTE_CANDIDATES[MINIMAX_LOCATOR_MODEL]
     assert route.route_id == "nvidia_minimaxai_minimax_m3_1_flash"
-    assert route.output_context_limit == 12_800
+    configured = _configured_minimax_route(route.route_id)
+    assert route.output_context_limit == configured["output_context_limit"]
     assert request.max_output_tokens == chapter_locator.LOCATOR_DISPATCH_OUTPUT_RESERVATION
     assert request.max_output_tokens <= route.output_context_limit
 
@@ -514,10 +522,14 @@ def test_minimax_route_admits_a_cap_sized_packet():
     from citypods.compute.llm_policy import ROUTE_CANDIDATES, route_input_tokens
 
     (route,) = ROUTE_CANDIDATES[MINIMAX_LOCATOR_MODEL]
+    configured = _configured_minimax_route(route.route_id)
     scaled = route_input_tokens(LOCATOR_OVERFLOW_MAX_INPUT_TOKENS, route)
-    assert route.input_token_ratio == pytest.approx(1.59)
-    assert route.hard_input_ceiling == 1_034_675  # 2026-11-19 probe
-    assert route.input_context_limit == 1_048_576  # NVIDIA's reported window
+    assert route.input_token_ratio == pytest.approx(configured["input_token_ratio"])
+    assert route.hard_input_ceiling == configured["hard_input_ceiling"]
+    assert route.hard_input_ceiling is not None
+    assert route.input_context_limit == configured["input_context_limit"]
+    assert route.output_context_limit == configured["output_context_limit"]
+    assert route.input_context_limit > 0
     assert scaled <= route.hard_input_ceiling
     assert scaled + route.output_context_limit <= route.input_context_limit
 

@@ -290,6 +290,49 @@ class TestBudget:
         assert b.backends["modal"].used_gpu_seconds == 0
         assert b.backends["modal"].inflight == {}
 
+    def test_weekly_cycle_key_boundaries(self):
+        from citypods.compute.budget import weekly_cycle_key
+
+        def key(*args, **kw):
+            return weekly_cycle_key(datetime(*args, tzinfo=UTC), **kw)
+
+        # Saturday 00:00 UTC is the default rollover: the instant before belongs to last week.
+        assert key(2026, 12, 18, 23, 59, 59) == "2026-12-12"
+        assert key(2026, 12, 19, 0, 0, 0) == "2026-12-19"
+        assert key(2026, 12, 19, 12) == "2026-12-19"
+        assert key(2026, 12, 25, 23, 59) == "2026-12-19"
+        assert key(2026, 12, 26, 0, 0) == "2026-12-26"
+        # Year wrap, and a different weekday/hour.
+        assert key(2027, 1, 1) == "2026-12-26"
+        assert key(2027, 1, 4, 5, rollover_weekday=0, rollover_hour_utc=6) == "2026-12-28"
+        assert key(2027, 1, 4, 7, rollover_weekday=0, rollover_hour_utc=6) == "2027-01-04"
+
+    def test_weekly_cycle_resets_ledger_on_rollover_only(self):
+        from citypods.compute.budget import weekly_cycle_key
+
+        b = Budget(month="2026-12")
+        this_week = weekly_cycle_key(datetime(2026, 12, 18, tzinfo=UTC))
+        b.reserve("kaggle:1", "kaggle", 3600, cycle=this_week)
+        same_week = weekly_cycle_key(datetime(2026, 12, 18, 23, 59, tzinfo=UTC))
+        assert b.current_ledger("kaggle", cycle=same_week).used_units == 3600
+
+        next_week = weekly_cycle_key(datetime(2026, 12, 19, tzinfo=UTC))
+        led = b.current_ledger("kaggle", cycle=next_week)
+        assert led.used_units == 0
+        assert led.inflight == {}
+
+    def test_policy_cycle_key_is_the_one_mapping_from_policy_to_ledger_key(self):
+        from citypods.compute.budget import policy_cycle_key
+        from citypods.compute.policy import BackendBudgetPolicy
+
+        now = datetime(2026, 12, 18, 12, tzinfo=UTC)
+        assert policy_cycle_key(BackendBudgetPolicy(rollover_day_of_month=15), now) == "2026-12-15"
+        assert policy_cycle_key(BackendBudgetPolicy(cycle="weekly"), now) == "2026-12-12"
+        assert (
+            policy_cycle_key(BackendBudgetPolicy(cycle="weekly", campaign="c1"), now)
+            == "campaign:c1"
+        )
+
     def test_current_ledger_resets_stale_cycle_without_reserving(self):
         # Diagnostics (the ASR worker report) load a Budget straight off storage and never call
         # available/reserve/settle, so a rarely-touched backend's stale total would otherwise be

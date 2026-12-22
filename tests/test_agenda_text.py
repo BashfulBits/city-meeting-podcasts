@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from citypods.agenda_text import (
+    AGENDA_TEXT_EXTRACTOR_REVISION,
     OCR_FULL_SECONDS_PER_PAGE,
     AgendaTitleCandidate,
     OcrUnavailableError,
@@ -23,10 +24,12 @@ from citypods.agenda_text import (
     extract_document,
     extract_html,
     extract_pdf_layout_text,
+    is_rejected_by_older_extractor,
     item_identifiers,
     parse_roster,
     parse_votes,
     resolve_chapter_spans,
+    with_extractor_retry_consumed,
 )
 from citypods.models import Episode
 from citypods.records import (
@@ -868,6 +871,20 @@ def test_pptx_agenda_served_as_html_is_extracted_and_accepted():
     assert misleading.source_type == "pptx"
 
 
+def test_pptx_without_declared_slide_ids_falls_back_to_numeric_order():
+    parts = _pptx_parts()
+    parts["ppt/presentation.xml"] = (
+        f'<?xml version="1.0"?><p:presentation {_PPTX_NS}><p:sldIdLst/></p:presentation>'
+    )
+    text, links = extract_document(_ooxml_zip(parts), content_type="text/html")
+    assert links == []
+    assert (
+        text.index("Call to Order")
+        < text.index("Bid Opening")
+        < text.index("Unreferenced appendix")
+    )
+
+
 def _docx_agenda() -> bytes:
     document = (
         '<?xml version="1.0"?>'
@@ -939,16 +956,31 @@ def test_ooxml_entity_declarations_fail_closed_in_utf16(kind):
 
 
 @pytest.mark.parametrize(
-    "mutation", ["malformed-slide", "missing-slide", "invalid-presentation", "missing-rels"]
+    "mutation",
+    [
+        "malformed-slide",
+        "missing-slide",
+        "invalid-presentation",
+        "missing-rels",
+        "missing-slide-rid",
+        "missing-all-slide-rids",
+    ],
 )
 def test_pptx_referenced_part_failures_reject_the_package(mutation):
     parts = _pptx_parts()
+    presentation = parts["ppt/presentation.xml"]
     if mutation == "malformed-slide":
         parts["ppt/slides/slide2.xml"] = parts["ppt/slides/slide2.xml"].replace("</p:sld>", "")
     elif mutation == "missing-slide":
         del parts["ppt/slides/slide2.xml"]
     elif mutation == "invalid-presentation":
         parts["ppt/presentation.xml"] = "<p:presentation"
+    elif mutation == "missing-slide-rid":
+        parts["ppt/presentation.xml"] = presentation.replace(' r:id="rId2"', "")
+    elif mutation == "missing-all-slide-rids":
+        parts["ppt/presentation.xml"] = presentation.replace(' r:id="rId2"', "").replace(
+            ' r:id="rId3"', ""
+        )
     else:
         del parts["ppt/_rels/presentation.xml.rels"]
     content = _ooxml_zip(parts)
@@ -959,6 +991,18 @@ def test_pptx_referenced_part_failures_reject_the_package(mutation):
     )
     assert assessment.status == "rejected"
     assert assessment.source_type == "pptx"
+
+
+def test_pptx_text_cap_still_validates_later_referenced_slides(monkeypatch):
+    import citypods.agenda_text as agenda_text
+
+    monkeypatch.setattr(agenda_text, "MAX_TEXT_CHARS", 100)
+    parts = _pptx_parts()
+    parts["ppt/slides/slide2.xml"] = _pptx_slide(["x" * 200])
+    text, links = extract_document(_ooxml_zip(parts), content_type="text/html")
+    assert text == "x" * 100 and links == []
+    parts["ppt/slides/slide1.xml"] = parts["ppt/slides/slide1.xml"].replace("</p:sld>", "")
+    assert extract_document(_ooxml_zip(parts), content_type="text/html") == ("", [])
 
 
 _GRANICUS_UNPUBLISHED = (
@@ -2322,3 +2366,33 @@ def test_agenda_text_cap_accepts_long_documents_without_truncating():
     assert assessment.status == "accepted"
     assert len(assessment.text) > 50_000
     assert assessment.truncated is False
+
+
+def test_only_older_extractor_format_rejections_skip_backoff():
+    rejected = {"status": "rejected", "reason": "placeholder-or-low-quality-html"}
+    assert is_rejected_by_older_extractor(rejected)  # stored before revisions existed
+    assert is_rejected_by_older_extractor({"status": "accepted", "last_assessment": rejected})
+    current = {**rejected, "extractor_revision": AGENDA_TEXT_EXTRACTOR_REVISION}
+    assert not is_rejected_by_older_extractor(current)
+    assert not is_rejected_by_older_extractor({**rejected, "reason": "corrupted-native-text"})
+    assert not is_rejected_by_older_extractor(None)
+    for stored in (rejected, {"status": "accepted", "last_assessment": rejected}):
+        consumed = with_extractor_retry_consumed(stored)
+        assert not is_rejected_by_older_extractor(consumed)
+        assert consumed is not stored and "extractor_revision" not in rejected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "No Bid Reading Scheduled The city will not conduct a bid reading today due to the "
+        "city-observed holiday.",
+        "The commission will not hold a meeting this week.",
+    ],
+)
+def test_holiday_notice_is_a_short_notice_not_a_rejection(text):
+    """A publisher's "nothing is happening" notice is the agenda for that date (#3322)."""
+    assessment, _ = assess_agenda_document(
+        text.encode(), content_type="text/plain", source_url="https://example.com/a.txt"
+    )
+    assert assessment.status == "accepted"

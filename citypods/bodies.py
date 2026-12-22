@@ -80,11 +80,32 @@ def body_key(body: str | None) -> str:
     lowercase, ``&``->``and``, drop punctuation, singularize words, collapse spaces.
     So "Historic & Cultural Landmarks Commission" and
     "Historic and Cultural Landmark Commission" share one key.
+
+    A doubled label (see :func:`undoubled`) keys as the single name.
     """
+    return " ".join(body_words(undoubled(body or "")))
+
+
+def undoubled(label: str) -> str:
+    """``label`` without the repeat Granicus's hidden duplicate link used to add.
+
+    "City Council City Council" reads "City Council". A dated name had its date stripped from
+    the second copy only, so "Town Hall - May 1, 2020 Town Hall" reads "Town Hall". Stored
+    records and maintainer decisions still carry such labels. Single words are left alone.
+    """
+    words = label.split()
+    for i in range(1, len(words)):
+        head, tail = " ".join(words[:i]), " ".join(words[i:])
+        if len(words) - i >= 2 and (head == tail or granicus_body(head) == tail):
+            return tail
+    return label
+
+
+def body_words(body: str | None) -> list[str]:
+    """The normalized words of ``body``, repeated names included."""
     s = (body or "").lower().replace("&", " and ")
     s = re.sub(r"[^a-z0-9\s]", " ", s)
-    words = [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in s.split()]
-    return " ".join(words)
+    return [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in s.split()]
 
 
 @dataclass(frozen=True)
@@ -205,7 +226,11 @@ def matches(body: str | None, needle: BodySelector) -> bool:
             .replace("globone", "?")
         )
         if "*" in selector or "?" in selector:
-            if fnmatch.fnmatchcase(body_key_value, normalized):
+            # "*Town Hall*" normalizes to "* town hall *"; padding lets it match a label that
+            # starts or ends with the phrase.
+            contains = normalized.startswith("* ") and normalized.endswith(" *")
+            value = f" {body_key_value} " if contains else body_key_value
+            if fnmatch.fnmatchcase(value, normalized):
                 return True
         elif normalized in body_key_value:
             return True

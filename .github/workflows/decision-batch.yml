@@ -25,6 +25,10 @@ on:
         type: choice
         default: smoke
         options: [smoke, envelope]
+      karpo_variant:
+        description: Canary run label for a repeat run (a-z0-9, up to 16; blank for the first run)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -70,7 +74,7 @@ jobs:
       - name: Install
         if: steps.schedule_guard.outputs.skip != 'true'
         run: pip install -e ".[storage,llm]" -c constraints/prod.txt
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         if: steps.schedule_guard.outputs.skip != 'true'
         with:
           workload_identity_provider: ${{ vars.DECISION_BATCH_WIF_PROVIDER }}
@@ -99,11 +103,14 @@ jobs:
           ACTION: ${{ github.event_name != 'workflow_dispatch' && 'karpo-tick' || inputs.action }}
           KARPO_MODEL: ${{ inputs.karpo_model }}
           KARPO_STAGE: ${{ inputs.karpo_stage }}
+          KARPO_VARIANT: ${{ inputs.karpo_variant }}
         run: |
           case "$ACTION" in
             status) args=() ;;
             karpo-tick|karpo-inspect) args=() ;;
-            karpo-canary) args=(--model "$KARPO_MODEL" --stage "$KARPO_STAGE") ;;
+            karpo-canary)
+              args=(--model "$KARPO_MODEL" --stage "$KARPO_STAGE")
+              if [ -n "$KARPO_VARIANT" ]; then args+=(--variant "$KARPO_VARIANT"); fi ;;
             *) exit 2 ;;
           esac
           python -m scripts.decision_batch_pilot "$ACTION" "${args[@]}"

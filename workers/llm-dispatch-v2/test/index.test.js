@@ -615,6 +615,36 @@ test("dispatch pause endpoints: auth, validation, pause, status and resume", asy
   assert.deepEqual(statsBody.dispatch_pauses, []);
 });
 
+test("route unblock requires authentication, matching confirm, and an unknown route is refused", async () => {
+  const env = createMockEnv();
+  const coordinator = env.LLM_SCHEDULER.getByName();
+  const routeId = "orcarouter_zai_glm_5_3_flash_free";
+  const now = Date.now();
+  coordinator._transactionSync(() => {
+    coordinator._getOrCreateRouteLedger(routeId, now, {});
+    coordinator._updateRoute(routeId, { blocked_until: now + 3_600_000 });
+  });
+  const call = (body, auth = true) => handleRequest(new Request("https://worker/v2/routes:unblock", {
+    method: "POST", headers: auth ? { Authorization: "Bearer secret-token" } : {},
+    body: JSON.stringify(body),
+  }), env);
+  assert.equal((await call({ route_id: routeId, confirm: `unblock-${routeId}` }, false)).status, 401);
+  for (const bad of [null, [], {}, { route_id: routeId }, { route_id: routeId, confirm: "unblock-other" },
+    { route_id: "../../x", confirm: "unblock-../../x" }]) {
+    assert.equal((await call(bad)).status, 400, JSON.stringify(bad));
+  }
+  const unknown = await call({ route_id: "nope", confirm: "unblock-nope" });
+  assert.equal(unknown.status, 400);
+  assert.equal((await unknown.json()).error, "unknown_target");
+  const ok = await call({ route_id: routeId, confirm: `unblock-${routeId}` });
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.cleared, true);
+  assert.equal(body.previous_blocked_until, now + 3_600_000);
+  assert.equal(coordinator._routeRow(routeId).blocked_until, 0);
+});
+
+
 test("row-budget repair requires authentication and a valid same-day observation", async () => {
   const env = createMockEnv();
   const now = Date.now();

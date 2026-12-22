@@ -181,7 +181,7 @@ class Episode:
     # ({"status", "recipe", "detect_fingerprint", "items": [...], ...}). Owned only by the `slides`
     # lane; merged into the chapters JSON at render time and never into the M4A chapter atoms.
     slides: dict = field(default_factory=dict)
-    # review/73 §6.2: where this episode's private diarization engine artifact lives
+    # review/76 §6.2: where this episode's private diarization engine artifact lives
     # ({"key", "sidecar", "spec", "engine", "pipeline_version", "embedding_version", "at"}). Holds
     # storage keys and versions only, never voiceprints; written only by the `diarize-engine`
     # lane (a pull worker) and read by the diarize stage and the work manifest.

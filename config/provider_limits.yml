@@ -97,6 +97,22 @@ model_aliases:
     reason: "Same model: NVIDIA's V4.1 leg reached end of life (HTTP 410) and was removed; the
       selector stays so stored judge identities and old jobs resolve to the BeatAPI V4.1 pool"
     decided_on: "2026-11-19"
+  deepseek/deepseek-v4-flash:
+    to: deepseek/deepseek-v4.1-flash
+    reason: "Retired V4 Flash: OrcaRouter's deepseek-v4-flash-free and BeatAPI's
+      deepseek-v4-flash-0731-free both return model_not_found. The OrcaRouter free route now
+      serves DeepSeek V4.1 Flash 1214, so old jobs and lanes naming V4 Flash resolve to V4.1."
+    decided_on: "2026-12-21"
+  orcarouter/deepseek-v4-flash:
+    to: deepseek/deepseek-v4.1-flash
+    reason: "Old OrcaRouter route selector for retired V4 Flash; the route now serves V4.1
+      Flash 1214, so old jobs and policies naming this selector stay callable."
+    decided_on: "2026-12-21"
+  beatapi/deepseek-v4-flash:
+    to: deepseek/deepseek-v4.1-flash
+    reason: "Old BeatAPI route selector for retired V4 Flash; its upstream id returns
+      model_not_found, so old jobs and policies naming this selector resolve to V4.1."
+    decided_on: "2026-12-21"
 
 # Optional cross-model overflow routing. A key names a model whose callers may also be satisfied
 # by any of its listed target models once its own routes are exhausted/unavailable -- extra daily
@@ -110,8 +126,6 @@ model_routing:
     - gemini/gemini-3.6-flash
     - gemini/gemini-3.8-flash
     - gemini/gemini-3.5-flash
-  deepseek/deepseek-v4-flash:
-    - deepseek/deepseek-v4.1-flash
 
 
 # `api_base`/`chat_path` are the OpenAI-shaped upstream every account of that provider is called
@@ -186,6 +200,8 @@ providers:
     # false) and run scripts/compile_llm_limits.py.
     # DISABLED 2026-11-02: assembling a 400 s stream used 2050 ms of Worker CPU and the cron
     # invocation was killed (exceededCpu) with its other jobs; the Worker budget is ~10 ms.
+    # 2026-12-22 (review/75): the DeepSeek and GLM chat routes stream again, opted in per route:
+    # the Worker now stores the raw stream and reads only its tail. Other routes stay off here.
     stream_response: false
     api_base: https://api.beatapi.io/v1
     chat_path: /chat/completions
@@ -199,6 +215,9 @@ providers:
     rpm: 1
     concurrency: 1
     structured_output_method: prompt_only
+    # One upstream try per dispatch (2026-12-22). The gateway's default of 3 re-sent every
+    # failed call, so one 524 cost three generations against a 1 call/min free account.
+    ai_gateway_max_attempts: 1
     accounts:
       - id: primary
         api_key_env: BEATAPI_API_KEY
@@ -215,6 +234,8 @@ providers:
     # false) and run scripts/compile_llm_limits.py.
     # DISABLED 2026-11-02: assembling a 400 s stream used 2050 ms of Worker CPU and the cron
     # invocation was killed (exceededCpu) with its other jobs; the Worker budget is ~10 ms.
+    # 2026-12-22 (review/75): the DeepSeek and GLM chat routes stream again, opted in per route:
+    # the Worker now stores the raw stream and reads only its tail. Other routes stay off here.
     stream_response: false
     api_base: https://api.beatapi.io/v1
     chat_path: /chat/completions
@@ -224,6 +245,9 @@ providers:
     rpm: 1
     concurrency: 1
     structured_output_method: prompt_only
+    # One upstream try per dispatch (2026-12-22). The gateway's default of 3 re-sent every
+    # failed call, so one 524 cost three generations against a 1 call/min free account.
+    ai_gateway_max_attempts: 1
     accounts:
       - id: primary
         api_key_env: BEATAPI_API_KEY_SECONDARY
@@ -391,8 +415,10 @@ providers:
     # per-request prompt cap; >= $20 -> 20 rpm / 800 rpd. This account is on the $20 tier (topped
     # up; confirmed by the maintainer 2026-09-25). No concurrency or in-flight limit is published
     # anywhere (docs, pricing, model pages, the endpoint), and free traffic carries no
-    # X-RateLimit-* headers. rpm 10 and concurrency 2 are deliberate choices below the tier, not
-    # provider limits.
+    # X-RateLimit-* headers. rpm 10 and concurrency 2 were deliberate choices below the tier, not
+    # provider limits. 2026-12-21: concurrency raised 2 -> 4 (provider and each route) so slow GLM
+    # 5.3 Flash calls can overlap; rpm stays 10, below the 20 rpm tier. Watch own_rpm 429s and
+    # provider latency.
     #
     # THE 800/day IS ONE POOL FOR ALL OF ORCAROUTER'S FREE MODELS, NOT 800 PER MODEL (the public
     # endpoint lists one account-level `free_tier.tiers`; the maintainer confirmed it 2026-11-09).
@@ -404,7 +430,7 @@ providers:
     # (no route may exceed the pool); lanes can borrow the whole pool from each other.
     rpm: 10
     rpd: 800
-    concurrency: 2
+    concurrency: 4
     structured_output_method: json_object
     accounts:
       - id: primary
@@ -415,6 +441,7 @@ routes:
   # ==========================================
   # High-Capacity Workhorses (500 RPD / 15 RPM each)
   - route_id: gemini_3_5_flash_lite_primary
+    burst_tokens: 321533
     quota_accounting: rolling
     model: gemini/gemini-3.5-flash-lite
     provider: gemini
@@ -422,6 +449,8 @@ routes:
     # review/58 B2 (2026-11-11): initial value for the Flash Lite family; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
     response_timeout_seconds: 300
+    # Short calls (under 30 s) with 15 RPM: up to 3 per tick, started concurrently.
+    max_jobs_per_bundle: 3
     input_context_limit: 1048576
     output_context_limit: 65536
     # Gemini 3.5 Flash Lite vs chars/4: p50 1.70 / p95 2.15 over 106 paired jobs (2026-09-23).
@@ -430,7 +459,7 @@ routes:
     rpm: 15
     rpd: 500
     tpm: 250000
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 321533
     free: true
     observed_on: "2026-09-12"
     observed_burst: 10
@@ -442,6 +471,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_5_flash_lite_secondary
+    burst_tokens: 323532
     quota_accounting: rolling
     model: gemini/gemini-3.5-flash-lite
     provider: gemini
@@ -449,6 +479,8 @@ routes:
     # review/58 B2 (2026-11-11): initial value for the Flash Lite family; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
     response_timeout_seconds: 300
+    # Short calls (under 30 s) with 15 RPM: up to 3 per tick, started concurrently.
+    max_jobs_per_bundle: 3
     input_context_limit: 1048576
     output_context_limit: 65536
     # Gemini 3.5 Flash Lite vs chars/4: p50 1.70 / p95 2.15 over 106 paired jobs (2026-09-23).
@@ -457,7 +489,7 @@ routes:
     rpm: 15
     rpd: 500
     tpm: 250000
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 323532
     free: true
     observed_on: "2026-09-12"
     observed_burst: 10
@@ -469,6 +501,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_1_flash_lite_primary
+    burst_tokens: 338413
     quota_accounting: rolling
     model: gemini/gemini-3.1-flash-lite
     provider: gemini
@@ -476,6 +509,8 @@ routes:
     # review/58 B2 (2026-11-11): initial value for the Flash Lite family; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
     response_timeout_seconds: 300
+    # Short calls (under 30 s) with 15 RPM: up to 3 per tick, started concurrently.
+    max_jobs_per_bundle: 3
     input_context_limit: 1048576
     output_context_limit: 65536
     # Gemini 3.1 Flash Lite vs chars/4: p50 1.06 / p95 1.59 over 339 paired jobs (2026-09-23).
@@ -484,7 +519,7 @@ routes:
     rpm: 15
     rpd: 500
     tpm: 250000
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 338413
     free: true
     observed_on: "2026-09-12"
     observed_burst: 1
@@ -498,6 +533,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemini_3_1_flash_lite_secondary
+    burst_tokens: 338420
     quota_accounting: rolling
     model: gemini/gemini-3.1-flash-lite
     provider: gemini
@@ -505,6 +541,8 @@ routes:
     # review/58 B2 (2026-11-11): initial value for the Flash Lite family; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
     response_timeout_seconds: 300
+    # Short calls (under 30 s) with 15 RPM: up to 3 per tick, started concurrently.
+    max_jobs_per_bundle: 3
     input_context_limit: 1048576
     output_context_limit: 65536
     # Gemini 3.1 Flash Lite vs chars/4: p50 1.06 / p95 1.59 over 339 paired jobs (2026-09-23).
@@ -513,7 +551,7 @@ routes:
     rpm: 15
     rpd: 500
     tpm: 250000
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 338420
     free: true
     observed_on: "2026-09-12"
     observed_burst: 1
@@ -564,7 +602,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemma_4_26b_secondary
-    burst_tokens: 16000
+    burst_tokens: 21357
     quota_accounting: rolling
     model: google/gemma-4-26b-a4b-it
     provider: gemini
@@ -579,7 +617,7 @@ routes:
     rpm: 30
     rpd: 14400
     tpm: 16000
-    hard_input_ceiling: 16000
+    hard_input_ceiling: 21357
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
@@ -624,7 +662,7 @@ routes:
         reasoning_effort: "high"
 
   - route_id: gemma_4_31b_secondary
-    burst_tokens: 16000
+    burst_tokens: 20349
     quota_accounting: rolling
     model: google/gemma-4-31b-it
     provider: gemini
@@ -645,7 +683,7 @@ routes:
     tpm: 16000
     # Free-tier rate limit is 16,000 input tokens per minute (anchored to arrival time).
     # Reviewed ceiling and burst credit are 16,000; no artificial window margin needed.
-    hard_input_ceiling: 16000
+    hard_input_ceiling: 20349
     free: true
     observed_on: "2026-09-12"
     observed_input_ceiling: 10000
@@ -659,7 +697,7 @@ routes:
         reasoning_effort: "high"
   - route_id: gemini_3_flash_preview_primary
     quota_accounting: rolling
-    burst_tokens: 234437
+    burst_tokens: 338417
     model: gemini/gemini-3-flash-preview
     provider: gemini
     upstream_model: gemini-3-flash-preview
@@ -670,7 +708,7 @@ routes:
     rpm: 5
     rpd: 20
     tpm: 250000
-    hard_input_ceiling: 234437
+    hard_input_ceiling: 338417
     free: true
     observed_on: "2026-09-12"
     observed_burst: 6
@@ -685,7 +723,7 @@ routes:
 
   - route_id: gemini_3_flash_preview_secondary
     quota_accounting: rolling
-    burst_tokens: 234437
+    burst_tokens: 338417
     model: gemini/gemini-3-flash-preview
     provider: gemini
     upstream_model: gemini-3-flash-preview
@@ -696,7 +734,7 @@ routes:
     rpm: 5
     rpd: 20
     tpm: 250000
-    hard_input_ceiling: 234437
+    hard_input_ceiling: 338417
     free: true
     observed_on: "2026-09-12"
     observed_burst: 6
@@ -765,7 +803,7 @@ routes:
 
   - route_id: gemini_3_7_flash_primary
     quota_accounting: rolling
-    burst_tokens: 234437
+    burst_tokens: 317565
     model: gemini/gemini-3.7-flash
     provider: gemini
     upstream_model: gemini-3.7-flash
@@ -776,7 +814,7 @@ routes:
     rpm: 5
     rpd: 20
     tpm: 250000
-    hard_input_ceiling: 234437
+    hard_input_ceiling: 317565
     free: true
     # Explicit evaluation requests only; production lane defaults are unchanged.
     reasoning_controls:
@@ -818,6 +856,7 @@ routes:
     observed_input_ceiling: 234437
 
   - route_id: gemini_3_6_flash_primary
+    burst_tokens: 338415
     quota_accounting: rolling
     model: gemini/gemini-3.6-flash
     provider: gemini
@@ -829,7 +868,7 @@ routes:
     rpm: 5
     rpd: 20
     tpm: 250000
-    hard_input_ceiling: 218875
+    hard_input_ceiling: 338415
     free: true
     observed_on: "2026-09-12"
     observed_burst: 0
@@ -1001,6 +1040,7 @@ routes:
   # rpm/rpd/tpm and context limits from Groq free plan table (2026-08-31).
   # ==========================================
   - route_id: groq_gpt_oss_120b_primary
+    burst_tokens: 7684
     model: openai/gpt-oss-120b
     provider: groq
     upstream_model: openai/gpt-oss-120b
@@ -1011,7 +1051,7 @@ routes:
     rpm: 30
     rpd: 1000
     tpm: 8000
-    hard_input_ceiling: 7125
+    hard_input_ceiling: 7684
     free: true
     observed_on: "2026-09-12"
     observed_burst: 30
@@ -1194,7 +1234,7 @@ routes:
     upstream_model: nvidia/nemotron-3.5-super-vl:free
     # review/58 B2 (2026-11-11): initial value for Nemotron 3.5 Super; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
-    response_timeout_seconds: 420
+    response_timeout_seconds: 720  # 420 cut live replies (review/75 §5)
     # Kilo lists 1,000,000; the sibling legs measured 249,027 input tokens, so stay at their window.
     input_context_limit: 262144
     output_context_limit: 131072
@@ -1268,7 +1308,7 @@ routes:
     upstream_model: nvidia/nemotron-3.5-super-vl:free
     # review/58 B2 (2026-11-11): initial value for Nemotron 3.5 Super; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
-    response_timeout_seconds: 420
+    response_timeout_seconds: 720  # 420 cut live replies (review/75 §5)
     input_context_limit: 262144
     output_context_limit: 262144
     account_id: primary
@@ -1405,7 +1445,7 @@ routes:
     upstream_model: nvidia/nemotron-3.5-super-vl-120b-a12b
     # review/58 B2 (2026-11-11): initial value for Nemotron 3.5 Super; 2,122 timeouts in 7 days
     # held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
-    response_timeout_seconds: 420
+    response_timeout_seconds: 720  # 420 cut live replies (review/75 §5)
     input_context_limit: 262144
     output_context_limit: 262144
     account_id: primary
@@ -1442,17 +1482,21 @@ routes:
 
 
   - route_id: orcarouter_deepseek_v4_flash_free
-    model: orcarouter/deepseek-v4-flash
-    model_key: deepseek/deepseek-v4-flash
+    model: orcarouter/deepseek-v4.1-flash
+    model_key: deepseek/deepseek-v4.1-flash
     provider: orcarouter
-    upstream_model: deepseek/deepseek-v4-flash-free
-    # review/58 B2 (2026-11-11): initial value for DeepSeek V4 Flash (not V4.1); 2,122 timeouts in 7
-    # days held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
+    upstream_model: deepseek/deepseek-v4.1-flash-1214-free
+    # The old free V4 Flash id (deepseek/deepseek-v4-flash-free) is gone: OrcaRouter returns
+    # model_not_found. The key now serves DeepSeek V4.1 Flash 1214 (free), verified 2026-12-21.
+    # The model exposes 1,048,576 input / 384,000 output per /api/pricing, but the free tier caps
+    # one request's prompt at about 95k tokens (95,161 tokens accepted, the next size refused with
+    # err_free_prompt_cap). Keep that measured free cap as the route's input ceiling.
     response_timeout_seconds: 420
-    input_context_limit: 1000000
-    output_context_limit: 128000
+    input_context_limit: 1048576
+    output_context_limit: 384000
+    hard_input_ceiling: 116770
     account_id: primary
-    concurrency: 2
+    concurrency: 4
     rpm: 10
     rpd: 800
     free: true
@@ -1461,9 +1505,10 @@ routes:
     observed_on: "2026-09-14"
     retry_after_trustworthy: true
     upstream_429_default: upstream_capacity
-    # Verified 2026-09-24: json_object and json_schema both return valid JSON (5-14 s).
+    # Verified 2026-12-21 on the V4.1 Flash 1214 free alias: json_object returns valid JSON and
+    # reasoning_effort "none" returns content with no reasoning tokens.
     structured_output_method: json_object
-    structured_output_verified_on: "2026-09-24"
+    structured_output_verified_on: "2026-12-21"
 
   - route_id: orcarouter_tencent_hy3_free
     model: orcarouter/tencent-hy3
@@ -1474,7 +1519,7 @@ routes:
     input_context_limit: 256000
     output_context_limit: 65536
     account_id: primary
-    concurrency: 2
+    concurrency: 4
     rpm: 10
     rpd: 800
     free: true
@@ -1506,7 +1551,9 @@ routes:
     input_context_limit: 1000000
     output_context_limit: 131072
     account_id: primary
-    concurrency: 2
+    # 2026-12-22: the main GLM route, with over 1,000 title jobs queued behind it.
+    max_jobs_per_bundle: 2
+    concurrency: 4
     rpm: 10
     rpd: 800
     free: true
@@ -1537,50 +1584,13 @@ routes:
   # tokens and a smaller limit would drop the routes from those lanes. Yielding to JEV while it
   # has queued work shipped with the JEV route (review/49 P1) and is off while JEV is stood down.
   # ==========================================
-  # Local registration for review/51; deployment/admission remain separately gated.
-  # Exact free ID verified by 60 original-prompt answers and 7 adjudication answers (Oct24).
-  # Provider publishes no free-route context limit:128k is a conservative placeholder, not
-  # a measured guarantee. Keep the evaluated16k output profile; do not inherit paid limits.
-  - route_id: beatapi_gemini_3_8_flash_free
-    model: beatapi/gemini-3.8-flash-free
-    model_key: gemini/gemini-3.8-flash-free
-    provider: beatapi
-    tier: backup
-    upstream_model: gemini-3.8-flash-free
-    response_timeout_seconds: 720
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-24"
-    upstream_429_default: upstream_capacity
-    structured_output_method: prompt_only
+  # Removed 2026-12-22: BeatAPI's free tier no longer lists gemini-3.8-flash-free,
+  # deepseek-v4-pro-free, gpt-6-astra-free or minimax-m3.1-flash-free (GET /v1/models, both
+  # accounts).
 
-  - route_id: beatapi_deepseek_v4_flash_free
-    model: beatapi/deepseek-v4-flash
-    model_key: deepseek/deepseek-v4-flash
-    provider: beatapi
-    tier: backup
-    upstream_model: deepseek-v4-flash-0731-free
-    # review/58 B2 (2026-11-11): initial value for DeepSeek V4 Flash (not V4.1); 2,122 timeouts in 7
-    # days held 1.53M slot-seconds at 720 s. No per-route latency table yet: tune from bundle_completed.
-    response_timeout_seconds: 420
-    # The 0731 revision of V4 Flash; pools with OrcaRouter's `deepseek-v4-flash-free`. Reasoning model: spends output tokens on reasoning_content.
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
-    rpd: 1000
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-07"
-    upstream_429_default: upstream_capacity
+  # Removed 2026-12-21: BeatAPI's free deepseek-v4-flash-0731-free returns 404 model_not_found.
+  # The logical model deepseek/deepseek-v4-flash is retired and aliases to
+  # deepseek/deepseek-v4.1-flash (see model_aliases).
 
   - route_id: beatapi_deepseek_v4_1_flash_free
     model: beatapi/deepseek-v4.1-flash
@@ -1588,10 +1598,12 @@ routes:
     provider: beatapi
     tier: backup
     upstream_model: deepseek-v4.1-flash-free
-    response_timeout_seconds: 720
+    response_timeout_seconds: 780
+    # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff.
+    stream_response: true
     # Pools with NVIDIA's deepseek-v4.1-flash. Reasoning model.
     input_context_limit: 128000
-    output_context_limit: 16384
+    output_context_limit: 65536
     account_id: primary
     rpm: 1
     rpd: 1000
@@ -1602,47 +1614,7 @@ routes:
     observed_on: "2026-10-07"
     upstream_429_default: upstream_capacity
 
-  - route_id: beatapi_deepseek_v4_pro_free
-    model: beatapi/deepseek-v4-pro
-    model_key: deepseek/deepseek-v4-pro
-    provider: beatapi
-    tier: backup
-    upstream_model: deepseek-v4-pro-free
-    response_timeout_seconds: 720
-    # No other route serves V4 Pro today (NVIDIA retired v4-pro-0813). Reasoning model.
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
-    rpd: 1000
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-07"
-    upstream_429_default: upstream_capacity
-
-  - route_id: beatapi_gpt_6_astra_free
-    model: beatapi/gpt-6-astra
-    model_key: openai/gpt-6-astra
-    provider: beatapi
-    tier: backup
-    upstream_model: gpt-6-astra-free
-    response_timeout_seconds: 720
-    # Response metadata says usage_source=anthropic / billing source claude_messages, so the serving family is unverified; do not treat it as an independent OpenAI family for judge selection.
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
-    rpd: 1000
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-07"
-    upstream_429_default: upstream_capacity
-
-  # Second-account copies of the five BeatAPI chat routes above: same models, limits and `backup`
+  # Second-account copies of the BeatAPI chat routes above: same models, limits and `backup`
   # tier, on their own account window. No `yields_to`: JEV runs on the primary account, so these
   # never compete with it (moving chat load here also frees the primary window for JEV).
   - route_id: beatapi_secondary_deepseek_v4_1_flash_free
@@ -1651,10 +1623,12 @@ routes:
     provider: beatapi_secondary
     tier: backup
     upstream_model: deepseek-v4.1-flash-free
-    response_timeout_seconds: 720
+    response_timeout_seconds: 780
+    # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff.
+    stream_response: true
     # Pools with NVIDIA's deepseek-v4.1-flash. Reasoning model.
     input_context_limit: 128000
-    output_context_limit: 16384
+    output_context_limit: 65536
     account_id: primary
     rpm: 1
     rpd: 1000
@@ -1680,11 +1654,13 @@ routes:
     provider: beatapi_secondary
     tier: backup
     upstream_model: glm-5.3-flash-free
-    response_timeout_seconds: 720
+    response_timeout_seconds: 780
+    # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff.
+    stream_response: true
     # Pools by model_key; BeatAPI's /models lists no context sizes, so these are the conservative
     # values every BeatAPI route here uses until a measurement replaces them.
     input_context_limit: 128000
-    output_context_limit: 16384
+    output_context_limit: 65536
     account_id: primary
     rpm: 1
     # Un-paused 2026-12-03 after proving `reasoning_effort: low` cuts BeatAPI GLM calls well
@@ -1733,16 +1709,19 @@ routes:
     upstream_429_default: own_rpm
     retry_after_trustworthy: true
   - route_id: beatapi_glm_5_3_flash_free
+    hard_input_ceiling: 111616
     model: beatapi/glm-5.3-flash
     model_key: zai/glm-5.3-flash
     provider: beatapi
     tier: backup
     upstream_model: glm-5.3-flash-free
-    response_timeout_seconds: 720
+    response_timeout_seconds: 780
+    # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff.
+    stream_response: true
     # Pools by model_key; BeatAPI's /models lists no context sizes, so these are the conservative
     # values every BeatAPI route here uses until a measurement replaces them.
     input_context_limit: 128000
-    output_context_limit: 16384
+    output_context_limit: 65536
     account_id: primary
     rpm: 1
     # Un-paused 2026-12-03 after proving `reasoning_effort: low` cuts BeatAPI GLM calls well
@@ -1753,26 +1732,6 @@ routes:
         reasoning_effort: "low"
       high:
         reasoning_effort: "high"
-    concurrency: 1
-    free: true
-    input_per_token: 0.0
-    output_per_token: 0.0
-    observed_on: "2026-10-31"
-    upstream_429_default: upstream_capacity
-
-  - route_id: beatapi_minimax_m3_1_flash_free
-    model: beatapi/minimax-m3.1-flash
-    model_key: minimax/minimax-m3.1-flash
-    provider: beatapi
-    tier: backup
-    upstream_model: minimax-m3.1-flash-free
-    response_timeout_seconds: 720
-    # Pools by model_key; BeatAPI's /models lists no context sizes, so these are the conservative
-    # values every BeatAPI route here uses until a measurement replaces them.
-    input_context_limit: 128000
-    output_context_limit: 16384
-    account_id: primary
-    rpm: 1
     concurrency: 1
     free: true
     input_per_token: 0.0
@@ -1812,7 +1771,7 @@ routes:
     rpm: 1
     concurrency: 1
     free: true
-    output_context_limit: 12800
+    output_context_limit: 13901
     # A bare 429 from NVIDIA is pool capacity (as on every other NVIDIA route), retried without
     # limit by the Worker; without this it classed as unknown_429 and failed after one retry.
     upstream_429_default: upstream_capacity
@@ -2113,10 +2072,12 @@ routes:
     upstream_model: gemini-4-hydrogen
     account_id: project_primary
     input_context_limit: 1048576
-    hard_input_ceiling: 16304
+    hard_input_ceiling: 218875
     structured_output_method: json_schema
     structured_output_verified_on: '2026-11-29'
-    rpm: 1
+    rpm: 5
+    rpd: 20
+    tpm: 250000
     concurrency: 1
     free: true
     response_timeout_seconds: 720
@@ -2137,6 +2098,63 @@ routes:
         reasoning_effort: "low"
       high:
         reasoning_effort: "high"
+  # Gemini 4 Hydrogen fallback on the second Gemini key (owner limits 2026-12-21: 20 RPD,
+  # 250k TPM, 5 RPM per key).
+  - route_id: gemini_gemini_4_hydrogen_secondary
+    quota_accounting: rolling
+    model: gemini/gemini-4-hydrogen
+    provider: gemini
+    upstream_model: gemini-4-hydrogen
+    account_id: project_secondary
+    input_context_limit: 1048576
+    hard_input_ceiling: 218875
+    structured_output_method: json_schema
+    structured_output_verified_on: '2026-11-29'
+    rpm: 5
+    rpd: 20
+    tpm: 250000
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    output_context_limit: 65536
+  # Gemini Helium (GA 2026-12-18) is the primary remedy model; both Gemini keys carry the same
+  # 20 RPD, 250k TPM and 5 RPM limit. Probe 2026-12-21: simple schema passed, full R5 schema
+  # rejected 400 (too many constraint states), so use the provider's json_schema_relaxed method.
+  - route_id: gemini_gemini_helium_primary
+    quota_accounting: rolling
+    model: gemini/gemini-helium
+    provider: gemini
+    upstream_model: gemini-helium
+    account_id: project_primary
+    input_context_limit: 1048576
+    hard_input_ceiling: 218875
+    structured_output_method: json_schema_relaxed
+    structured_output_verified_on: '2026-12-21'
+    rpm: 5
+    rpd: 20
+    tpm: 250000
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    output_context_limit: 65536
+  - route_id: gemini_gemini_helium_secondary
+    burst_tokens: 338445
+    quota_accounting: rolling
+    model: gemini/gemini-helium
+    provider: gemini
+    upstream_model: gemini-helium
+    account_id: project_secondary
+    input_context_limit: 1048576
+    hard_input_ceiling: 338445
+    structured_output_method: json_schema_relaxed
+    structured_output_verified_on: '2026-12-21'
+    rpm: 5
+    rpd: 20
+    tpm: 250000
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    output_context_limit: 65536
   - route_id: beatapi_secondary_hy4_flash_free
     model: hy4-flash
     provider: beatapi_secondary
@@ -2230,3 +2248,53 @@ routes:
     free: true
     response_timeout_seconds: 720
     output_context_limit: 7052
+  # Added on the stored test result from 2026-12-19: today's re-check was rate-limited (HTTP 429
+  # or spent quota) after retries.
+  # Input cap evidence: 483906 provider-counted input tokens admitted; 268 output tokens
+  # generated in the same request (control input:v2).
+  # The hard_input_ceiling is the admitted input lower bound; the estimated rejection is not
+  # used as a cap.
+  # Provider/catalog input_context_limit claim: 1048576; source:
+  # https://api.kilo.ai/api/gateway/models. Operational context is at least the empirically
+  # observed input plus generated output.
+  # Output context: configured value 131072 is sourced from the provider catalog and is subject
+  # to this PR's review.
+  - route_id: kilo_prime_intellect_intellect_4_free
+    model: prime-intellect/intellect-4
+    provider: kilo
+    upstream_model: prime-intellect/intellect-4:free
+    account_id: primary
+    input_context_limit: 1048576
+    hard_input_ceiling: 483906
+    structured_output_method: json_schema
+    structured_output_verified_on: '2026-12-19'
+    rpm: 1
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    output_context_limit: 131072
+  # Added on the stored test result from 2026-12-20: today's re-check was rate-limited (HTTP 429
+  # or spent quota) after retries.
+  # Input cap evidence: 16304 provider-counted input tokens admitted; 666 output tokens
+  # generated in the same request (control input:v2).
+  # The hard_input_ceiling is the admitted input lower bound; the estimated rejection is not
+  # used as a cap.
+  # Provider/catalog input_context_limit claim: 1048576; source:
+  # https://generativelanguage.googleapis.com/v1beta/models. Operational context is at least the
+  # empirically observed input plus generated output.
+  # Output context: configured value 65536 is sourced from the provider catalog and is subject
+  # to this PR's review.
+  - route_id: gemini_gemini_4_helium
+    model: gemini/gemini-4-helium
+    provider: gemini
+    upstream_model: gemini-4-helium
+    account_id: project_primary
+    input_context_limit: 1048576
+    hard_input_ceiling: 16304
+    structured_output_method: json_schema
+    structured_output_verified_on: '2026-12-20'
+    rpm: 1
+    concurrency: 1
+    free: true
+    response_timeout_seconds: 720
+    output_context_limit: 65536

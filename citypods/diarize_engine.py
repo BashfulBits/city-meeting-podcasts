@@ -1,4 +1,4 @@
-"""The diarization *engine artifact*: output keyed on (audio, recipe) only (review/73).
+"""The diarization *engine artifact*: output keyed on (audio, recipe) only (review/76).
 
 A diarization is computed from the audio alone.  Transcript words only matter afterwards, when
 they are joined onto the turns (`attach_for_publish`: snap edges to word boundaries, per-turn
@@ -159,7 +159,7 @@ def engine_block(
     """The record's ``diarization`` block: what the discovery manifest and the stage read.
 
     Committed by a pull worker through its own ``diarize-engine`` lane once the private artifact is
-    uploaded (review/73 §6.2): the record, not the artifact's mere existence, decides that the work
+    uploaded (review/76 §6.2): the record, not the artifact's mere existence, decides that the work
     is done, and the stage adopts from ``key`` without a storage lookup. It is a block of its own
     (not part of ``speakers``) so a diarize-stage run with a stale snapshot cannot overwrite it.
     """
@@ -187,7 +187,7 @@ def engine_done(rec: dict[str, Any], pipeline_version: str) -> bool:
 def attach_for_publish(
     artifact: EngineArtifact, words: dict[str, Any], *, snap: bool = True, max_shift: float = 1.0
 ) -> list[dict[str, Any]]:
-    """Join the transcript onto engine turns: the only transcript-dependent step (review/73 §4).
+    """Join the transcript onto engine turns: the only transcript-dependent step (review/76 §4).
 
     Returns new turns (the artifact is untouched): edges snapped to word boundaries (at most
     ``max_shift`` seconds), plus ``transcript_word_count`` / ``transcript_text_hash`` per turn.

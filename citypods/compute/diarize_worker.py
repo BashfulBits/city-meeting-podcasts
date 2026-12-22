@@ -1,4 +1,4 @@
-"""Pull worker for the ``transcript-diarize`` work class (review/73 §6.2).
+"""Pull worker for the ``transcript-diarize`` work class (review/76 §6.2).
 
 The same claim/lease/budget/record framework as transcription (`ExternalTranscribeWorker`); only
 the item runner, the lease namespace (``<source>@diarize``) and the record lane differ.  The runner
@@ -141,7 +141,7 @@ class _Deferred:
     """An item whose chip phase is done and whose host phase/upload is running in the background.
 
     Its record is queued (and its lease eventually settled) only after the future succeeds, so the
-    record, not the object, still marks the work done (review/73 §2)."""
+    record, not the object, still marks the work done (review/76 §2)."""
 
     item: WorkItem
     engine_name: str

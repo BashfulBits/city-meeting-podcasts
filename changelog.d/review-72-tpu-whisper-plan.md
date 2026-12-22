@@ -13,7 +13,7 @@
   (diarization-only about 850x; Whisper greedy decode plus TPU word timing plus diarization 215x at
   4.52% gold WER), the sherpa-faithful diarization port and the TPU-precision finding, the gate
   status, costs, and a diarization-first revised plan. Docs and prototype tooling only.
-- **Diarization engine artifact, sidecar and re-cut (review/73).** New backend-neutral modules:
+- **Diarization engine artifact, sidecar and re-cut (review/76).** New backend-neutral modules:
   `citypods/diarize_cpu.py` (sherpa-faithful item selection, clustering, turn assembly and
   word-boundary snapping), `citypods/diarize_sidecar.py` (private float16 embeddings plus
   clustering-tree sidecar, `recut`, transcript join) and `citypods/diarize_engine.py` (engine
@@ -21,7 +21,7 @@
   and the TPU prototype under `scripts/tpu/`. `DIARIZE_PIPELINE_VERSION` is bumped 3 -> 4, so the
   next diarize-stage run re-diarizes the Denton pilot once on the CPU path; nothing reads the new
   objects yet. Hold the merge until the TPU worker is ready or accept that one-time re-diarization.
-- **Diarization on the existing work ledger (review/73 §6).** A private B2 bucket helper
+- **Diarization on the existing work ledger (review/76 §6).** A private B2 bucket helper
   (`private_b2_from_env`, `PrivateB2Storage`: no public URL), `EngineStore`, and the diarize stage
   adopting stored engine artifacts, or writing its own, when `StageContext.private_storage` is set
   (off when unconfigured). `build_manifest` can emit `transcript-diarize` work items
@@ -33,5 +33,5 @@
   loaded once per session, serial chip work, overlapped fetch/decode/upload, same-episode pairing),
   and that TPU transcription needs its own write-capable key for the public audio bucket. Docs only.
 - **Speculative decoding is conditional (review/72 §14.2a).** A step 2 profiling gate (encoder vs
-  decoder vs host time, per-token time) decides whether a TPU-resident draft model is worth building.
-  Docs only.
+  decoder vs host time, per-token time) decides whether a TPU-resident draft model is worth
+  building. Docs only.

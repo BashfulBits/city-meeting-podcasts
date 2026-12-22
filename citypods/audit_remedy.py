@@ -40,12 +40,22 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from citypods.bodies import body_key, matches_exact_body_label
 from citypods.compute.base import InferenceJob
 from citypods.compute.interactive import interactive_policy, submit_and_wait
-from citypods.compute.llm import LiteLLMBackend, LLMBackendConfig, LLMStructuredOutputError
+from citypods.compute.llm import (
+    LiteLLMBackend,
+    LLMBackendConfig,
+    LLMDispatchTerminalError,
+    LLMStructuredOutputError,
+)
 from citypods.compute.llm_policy import estimate_tokens
 from citypods.compute.oversize_report import record_oversize
 from citypods.compute.structured import register_response_model
 from citypods.feed_yaml_edit import add_body_any, add_body_include, assert_only_addition
 from citypods.models import City, Episode
+from citypods.remedy_dispositions import (
+    DispositionIndex,
+    blocking_disposition,
+    load_dispositions,
+)
 from citypods.remedy_policy import (
     PolicyIndex,
     _declaration_instance,
@@ -59,25 +69,30 @@ REMEDY_CONTRACT = "unexpected-body-remedy"
 
 # Free, high-context routes suitable for a low-volume classification run. These are catalog
 # `model` keys from citypods/compute/llm_routes.json -- the scheduler matches `allowed_models`
-# against those keys, so an unqualified name (e.g. "gemini-3.6-flash") silently matches nothing
-# and defers every request.
+# against those keys, so an unqualified name (e.g. "gemini-helium") silently matches nothing
+# and defers every request. Helium is the primary remedy model; Hydrogen is the fallback.
 REMEDY_MODELS = (
-    "gemini/gemini-3.6-flash",
-    "gemini/gemini-3.5-flash",
-    "gemini/gemini-3.5-flash-lite",
+    "gemini/gemini-helium",
+    "gemini/gemini-4-hydrogen",
 )
 
 # Full evidence remains local. Only compact batches enter the model; no findings are dropped.
 MAX_ARCHIVED_BODIES = 60
 MAX_SAMPLE_TITLES = 10
 MAX_BATCH_FINDINGS = 12
-EVIDENCE_TOKEN_BUDGET = 12_000
-MAX_BATCHES_PER_RUN = 12
+# Packing target per classification call, counted on the whole compact payload. The fixed
+# existing-feed catalog rides in every batch, so a source with many feeds (Fort Worth: 52, ~13k
+# tokens) needs headroom beyond it; at 12k every Fort Worth finding was refused on its own
+# (GH#3326). The REMEDY_MODELS routes admit ~218k input tokens, so this stays well inside them.
+EVIDENCE_TOKEN_BUDGET = 40_000
+# Per-pass batch cap (CLI default and the workflow's max_batches input). The run's 30-minute
+# classification deadline remains the real time guard.
+MAX_BATCHES_PER_RUN = 24
 MIN_RECURRING_EPISODES = 3
 STALE_FEED_DORMANT_DAYS = 365
 STALE_FEED_RETIRED_DAYS = 730
 INCONSISTENT_GAP_DAYS = 365
-REMEDY_VERSION = "direct-v7-evidence-pack"
+REMEDY_VERSION = "direct-v8-evidence-pack"
 DECISION_CONTRACT = "unexpected-body-decisions-v2"
 
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -576,6 +591,11 @@ Actions:
   needs its own feed or manual_review.
 - episode_samples carry duration_seconds, a short description snippet, and has_video_url: use
   them to tell a full meeting from a clip, promo, or training video.
+- recorded_dispositions (present only when prior maintainer decisions exist for this source and
+  label, with dates) is binding history. If the newest entry is excluded, not_pursued or
+  archive_only, do not assign the label: use manual_review and cite that decision and date.
+  A newer assigned entry supersedes an older blocking entry when the evidence supports it; never
+  override a newer blocking entry with older reasoning.
 Configured remedy_policy is a binding source-scoped subscription policy. Respect approved city
 aggregates for TIF, PID, bond, charter, redistricting, public input and public briefings. Never
 recreate separate district, year, program or project feeds within those families. identity_names
@@ -586,6 +606,9 @@ merely because they mention the topic. Unknown ownership requires manual_review 
 needed. Named-body identity policies also forbid duplicate feeds or assignment to another parent.
 Prefer existing feeds. An independent board is not a Council session. For a joint meeting, select
 both bodies' feeds if configured; otherwise select the configured one and explain the missing body.
+A label that lists several separate bodies (commas, "and", abbreviations) is normally several
+meetings recorded back to back with no joint agenda, not a joint meeting: use manual_review and
+never assign it to several feeds. Local validation defers such labels regardless.
 Only use target slugs and evidence IDs supplied here. Do not invent GUIDs, labels, or source keys.
 Rationales must cite evidence (dates, frequency, taxonomy).
 When a target feed's taxonomy is ambiguous, use manual_review rather than guessing. Local
@@ -667,10 +690,12 @@ def gather_unexpected_body_evidence(
         rec.get("title") for rec in itertools.islice(records.values(), MAX_SAMPLE_TITLES)
     ]
 
+    dispositions = load_dispositions(root)
     unexpected_findings = []
     for row in unexpected_rows.values():
         episodes: list[Episode] = row["episodes"]
         dates = sorted(ep.published.isoformat() for ep in episodes if ep.published)
+        label_history = dispositions.history(source_key, str(row["body"]))
         unexpected_findings.append(
             {
                 "unexpected_body": row["body"],
@@ -695,6 +720,11 @@ def gather_unexpected_body_evidence(
                     for ep in episodes
                 ],
                 "existing_one_off_labels": [inc.body for inc in row.get("one_offs", [])],
+                **(
+                    {"recorded_dispositions": [entry.as_evidence() for entry in label_history]}
+                    if label_history
+                    else {}
+                ),
                 # Present only when this label resembles a stale / soon-stale feed (GH#2982).
                 **({"stale_hint": row["stale_hint"]} if row.get("stale_hint") else {}),
             }
@@ -820,6 +850,11 @@ def _compact_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
                 "token_overlap_slugs": overlap,
                 "no_overlap_slugs": sorted(no_overlap),
                 "existing_one_off_labels": finding.get("existing_one_off_labels", []),
+                **(
+                    {"recorded_dispositions": finding["recorded_dispositions"]}
+                    if finding.get("recorded_dispositions")
+                    else {}
+                ),
                 **({"stale_hint": finding["stale_hint"]} if finding.get("stale_hint") else {}),
                 "episode_samples": [
                     {
@@ -866,6 +901,62 @@ def _meaningful_body_tokens(value: str) -> set[str]:
     return {
         token for token in body_key(value).split() if token and token not in _GENERIC_BODY_TOKENS
     }
+
+
+_LABEL_LIST_SPLIT_RE = re.compile(r",|&|\band\b", re.I)
+_ACRONYM_RE = re.compile(r"\b[A-Z]{2,7}\b")
+
+
+def _feed_body_name(path: Path) -> str:
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    body = (data.get("source") or {}).get("body")
+    return body if isinstance(body, str) else ""
+
+
+def _acronym_names_body(acronym: str, body: str) -> bool:
+    """True when ``acronym`` is the initialism of ``body`` (``CCLGC`` for Central City Local
+    Government Corporation), with or without a leading city name (``LDC`` for Fort Worth LDC)."""
+    words = [w for w in body_key(body).split() if w not in {"and", "of", "the", "for"}]
+    initials = "".join(w[0] for w in words).upper()
+    return len(acronym) >= 3 and (initials == acronym or initials.endswith(acronym))
+
+
+def bundled_label_feeds(
+    label: str, feeds_on_source: set[str], feed_paths: dict[str, Path]
+) -> list[str]:
+    """Feeds whose body a label names as separate list items; two or more means a bundle.
+
+    A recording titled with several bodies (``CCPD, LDC, CCLGC, RILGC and HFC``) is usually
+    several separately convened meetings recorded back to back, with no joint agenda. Joint
+    ownership must not be inferred from the title. A body whose own name contains ``and``
+    resolves to one feed, and a comma list that names only one configured body resolves to one
+    feed, so neither is flagged. Needs a list separator and two *different* feeds.
+    """
+    segments = [seg.strip() for seg in _LABEL_LIST_SPLIT_RE.split(label) if seg.strip()]
+    if len(segments) < 2:
+        return []
+    bodies = {
+        slug: _feed_body_name(feed_paths[slug])
+        for slug in sorted(feeds_on_source)
+        if slug in feed_paths
+    }
+    matched: set[str] = set()
+    for segment in segments:
+        tokens = _meaningful_body_tokens(segment)
+        acronyms = _ACRONYM_RE.findall(segment)
+        for slug, body in bodies.items():
+            if not body:
+                continue
+            body_tokens = _meaningful_body_tokens(body)
+            by_words = (
+                len(tokens) >= 2
+                and tokens <= body_tokens | {"fort", "worth"}
+                and (len(tokens & body_tokens) >= 2)
+            )
+            by_acronym = any(_acronym_names_body(a, body) for a in acronyms)
+            if by_words or by_acronym:
+                matched.add(slug)
+    return sorted(matched) if len(matched) >= 2 else []
 
 
 def _configured_body_selectors(path: Path) -> list[str]:
@@ -1081,9 +1172,19 @@ class RemedyEvidenceError(ValueError):
     """Fixed, safe-to-report evidence-contract feedback (never provider text)."""
 
 
+class RemedyContextLimitError(RuntimeError):
+    """Raised when the model reply is truncated by the output/context token limit."""
+
+
 def safe_classification_error(exc: Exception) -> str:
     """Allowlisted diagnostics only: never include provider response text or credentials."""
+    if isinstance(exc, RemedyContextLimitError):
+        return str(exc)
+    if isinstance(exc, LLMDispatchTerminalError) and exc.failure_class == "output_budget_exhausted":
+        return "context limit reached (Worker reported output_budget_exhausted)"
     if isinstance(exc, LLMStructuredOutputError):
+        if isinstance(exc.diagnostic, dict) and exc.diagnostic.get("finish_reason") == "length":
+            return "context limit reached (structured output truncated with finish_reason=length)"
         return "structured response failed after local retry: " + json.dumps(exc.diagnostic)
     if isinstance(exc, RemedyEvidenceError):
         return str(exc)
@@ -1252,14 +1353,20 @@ def classify_unexpected_bodies(
                 "messages": messages,
                 "structured_output": DECISION_CONTRACT,
                 "llm_policy": policy,
-                "max_tokens": 8192,
+                "max_tokens": 16_384,
+                "max_tokens_mode": "route_max",
             },
             recipe_hash=f"{evidence_recipe_hash(evidence)}-repair-{attempt}",
         )
         # The Worker owns schema parsing/retry and quota accounting; this waits for the result.
         result = submit_and_wait(backend, job, timeout_seconds=remaining)
         try:
-            content = result.output["choices"][0]["message"]["content"]
+            choice = result.output["choices"][0]
+            if isinstance(choice, dict) and choice.get("finish_reason") == "length":
+                raise RemedyContextLimitError(
+                    "context limit reached (output truncated with finish_reason=length)"
+                )
+            content = choice["message"]["content"]
             decisions = BodyDecisions.model_validate_json(_strip_code_fence(content))
             resolved = _resolve_decisions(decisions, evidence, compact)
             resolved.model = result.model or "unknown"
@@ -1295,6 +1402,7 @@ def validate_proposals(
     remedy: RemedyOutput,
     evidence: dict[str, Any],
     feed_paths: dict[str, Path],
+    dispositions: DispositionIndex | None = None,
 ) -> RemedyPlan:
     """Re-derive every model-supplied value from the evidence; drop whatever does not check out."""
     plan = RemedyPlan()
@@ -1318,6 +1426,7 @@ def validate_proposals(
             feeds_on_source,
             feed_paths,
             family_episode_counts,
+            dispositions,
         )
         if reason:
             plan.rejected.append(RejectedProposal(proposal=proposal, reason=reason))
@@ -1334,11 +1443,27 @@ def _rejection_reason(
     feeds_on_source: set[str],
     feed_paths: dict[str, Path],
     family_episode_counts: dict[str, int],
+    dispositions: DispositionIndex | None = None,
 ) -> str:
     if proposal.source_key != source_key:
         return f"source_key {proposal.source_key!r} does not match this bundle ({source_key!r})"
     if proposal.unexpected_body not in labels:
         return f"unexpected_body {proposal.unexpected_body!r} was not observed for this source"
+
+    blocked = blocking_disposition(dispositions, source_key, proposal.unexpected_body)
+    if blocked is not None:
+        return (
+            f"prior maintainer disposition on {blocked.decided_at.isoformat()}: "
+            f"{blocked.disposition} — {blocked.rationale} ({blocked.approval_ref})"
+        )
+
+    bundled = bundled_label_feeds(proposal.unexpected_body, feeds_on_source, feed_paths)
+    if bundled:
+        return (
+            f"deferred: label names {len(bundled)} separate bodies {bundled}; a bundled "
+            "multi-body recording is not a joint meeting and cannot be split, so a maintainer "
+            "must record a disposition (review/51)"
+        )
 
     policy_reason = _aggregate_policy_reason(proposal, feeds_on_source, feed_paths)
     if policy_reason:
@@ -1652,9 +1777,16 @@ def proposal_evidence(proposal: BodyProposal, evidence: dict[str, Any]) -> str:
             evidence.get("unexpected_findings", [])
         )
         family_count = family_counts.get(_body_family_key(proposal.unexpected_body), len(guids))
+        history = finding.get("recorded_dispositions") or []
+        prior = (
+            "; prior disposition(s): "
+            + ", ".join(f"{item.get('disposition')} ({item.get('decided_at')})" for item in history)
+            if history
+            else ""
+        )
         return (
             f"evidence: {finding.get('count', len(guids))} row(s), {span}; GUIDs {shown}; "
-            f"family: {family_count} meeting(s)"
+            f"family: {family_count} meeting(s){prior}"
         )
     return "evidence: none found for this label"
 

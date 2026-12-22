@@ -18,7 +18,7 @@ _spec.loader.exec_module(_mod)
 
 def test_issue_number_accepts_only_ascii_decimal_values():
     assert _mod.parse_args(["--evidence-file", "evidence.json", "--issue", "123"]).issue == "123"
-    assert _mod.parse_args(["--evidence-file", "evidence.json"]).max_batches == 12
+    assert _mod.parse_args(["--evidence-file", "evidence.json"]).max_batches == 24
     with pytest.raises(SystemExit):
         _mod.parse_args(["--evidence-file", "evidence.json", "--issue", "--repo"])
     with pytest.raises(SystemExit):
@@ -365,3 +365,178 @@ def test_main_reverts_when_applied_label_remains_unmatched(tmp_path, monkeypatch
     assert comments[0]["pr_url"] is None
     assert comments[0]["verification_failed"] is True
     assert "Accepted labels still unmatched after applying" in comments[0]["report_md"]
+
+
+def test_main_skips_findings_with_blocking_recorded_disposition(tmp_path, monkeypatch):
+    import json
+
+    import yaml
+
+    from citypods.audit_remedy import RemedyOutput
+
+    bundle = {
+        "source_key": "test-source",
+        "city": {"slug": "test-city"},
+        "existing_feeds": [],
+        "unexpected_findings": [
+            {"unexpected_body": "Excluded Label", "episodes": []},
+            {"unexpected_body": "Open Label", "episodes": []},
+        ],
+    }
+    evidence = tmp_path / "evidence.json"
+    evidence.write_text(json.dumps({"sources": [bundle]}), encoding="utf-8")
+    config = tmp_path / "config" / "remedy_dispositions.yml"
+    config.parent.mkdir(parents=True)
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "dispositions": [
+                    {
+                        "source_key": "test-source",
+                        "body": "Excluded Label",
+                        "disposition": "excluded",
+                        "decided_at": "2026-12-21",
+                        "rationale": "Not a meeting",
+                        "approval_ref": "https://example.test/pr/3",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(_mod, "load_site_config", lambda path: {})
+    monkeypatch.setattr(_mod, "make_storage", lambda *args: None)
+    monkeypatch.setattr(_mod, "load_city_configs", lambda *args: [])
+    monkeypatch.setattr(_mod, "feed_paths_by_slug", lambda *args: {})
+    classified: list[str] = []
+
+    def fake_classify(source, **kwargs):
+        classified.extend(f["unexpected_body"] for f in source["unexpected_findings"])
+        return RemedyOutput(proposals=[], model="test-model")
+
+    monkeypatch.setattr(_mod, "classify_unexpected_bodies", fake_classify)
+    output = tmp_path / "report.md"
+    code = _mod.main(
+        [
+            "--evidence-file",
+            str(evidence),
+            "--repo-root",
+            str(tmp_path),
+            "--output",
+            str(output),
+        ]
+    )
+    assert code == 0
+    assert classified == ["Open Label"]
+    report = output.read_text(encoding="utf-8")
+    assert "1 skipped by prior disposition" in report
+    assert "recorded maintainer dispositions (no proposal)" in report
+    assert "Excluded Label: excluded (2026-12-21)" in report
+
+
+def test_main_does_not_reconcile_spelling_variant_with_blocking_disposition(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import yaml
+
+    from citypods.audit_remedy import BodyProposal, RemedyOutput, RemedyPlan
+
+    feed_file = tmp_path / "config" / "feeds" / "council.yml"
+    feed_file.parent.mkdir(parents=True)
+    feed_file.write_text("lifecycle:\n  status: active\n", encoding="utf-8")
+    bundle = {
+        "source_key": "test-source",
+        "city": {"slug": "test-city"},
+        "existing_feeds": [{"slug": "council"}],
+        "unexpected_findings": [
+            {
+                "unexpected_body": "Joint Education Task Force",
+                "episodes": [{"provider_guid": "g1"}],
+            },
+            {
+                "unexpected_body": "Joint Education Taskforce",
+                "episodes": [{"provider_guid": "g2"}],
+            },
+        ],
+    }
+    evidence = tmp_path / "evidence.json"
+    evidence.write_text(json.dumps({"sources": [bundle]}), encoding="utf-8")
+    config = tmp_path / "config" / "remedy_dispositions.yml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "dispositions": [
+                    {
+                        "source_key": "test-source",
+                        "body": "Joint Education Taskforce",
+                        "disposition": "not_pursued",
+                        "decided_at": "2026-10-07",
+                        "rationale": "Prior decision",
+                        "approval_ref": "review/evidence/old.csv",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(_mod, "load_site_config", lambda path: {})
+    monkeypatch.setattr(_mod, "make_storage", lambda *args: None)
+    monkeypatch.setattr(_mod, "load_city_configs", lambda *args: [SimpleNamespace(slug="council")])
+    monkeypatch.setattr(_mod, "feed_paths_by_slug", lambda *args: {"council": feed_file})
+    monkeypatch.setattr(_mod.SourceContext, "from_city", lambda *args: None)
+
+    proposal = BodyProposal(
+        source_key="test-source",
+        unexpected_body="Joint Education Task Force",
+        action="union",
+        target_feeds=["council"],
+        rationale="Council task force",
+    )
+    monkeypatch.setattr(
+        _mod,
+        "classify_unexpected_bodies",
+        lambda *args, **kwargs: RemedyOutput(
+            proposals=[proposal],
+            unresolved={"Joint Education Taskforce": "spelling variant"},
+            model="test-model",
+        ),
+    )
+    monkeypatch.setattr(
+        _mod, "validate_proposals", lambda remedy, *args: RemedyPlan(accepted=remedy.proposals)
+    )
+    applied_labels: list[str] = []
+
+    def fake_apply(plan, **kwargs):
+        applied_labels.extend(p.unexpected_body for p in plan.accepted)
+        return [feed_file]
+
+    monkeypatch.setattr(_mod, "apply_remedy_plan", fake_apply)
+    monkeypatch.setattr(_mod, "unmatched_after_apply", lambda *args: {"test-source": []})
+    monkeypatch.setattr(_mod, "verify_remedy_mutations", lambda **kwargs: (True, "passed"))
+    monkeypatch.setattr(_mod, "_open_pull_request", lambda *args: "https://example.test/pr/4")
+    comments = []
+    monkeypatch.setattr(
+        _mod, "_post_final_comment", lambda *args, **kwargs: comments.append(kwargs)
+    )
+    output = tmp_path / "report.md"
+    code = _mod.main(
+        [
+            "--evidence-file",
+            str(evidence),
+            "--repo-root",
+            str(tmp_path),
+            "--output",
+            str(output),
+            "--issue",
+            "1234",
+            "--apply",
+        ]
+    )
+    assert code == 0
+    assert applied_labels == ["Joint Education Task Force"]
+    report = comments[0]["report_md"]
+    assert "Recorded maintainer dispositions for spelling variants (no proposal)" in report
+    assert "Joint Education Taskforce: not_pursued (2026-10-07)" in report

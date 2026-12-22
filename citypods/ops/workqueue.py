@@ -60,7 +60,7 @@ WORK_CLASSES = (
 # ``transcript-diarize`` is the future diarize-only queue for episodes whose transcript was
 # produced by the GitHub ASR lane; external GPU workers will claim it once diarization is enabled.
 RESERVED_WORK_CLASSES = ("transcript-merge", "transcript-diarize")
-# ``transcript-diarize`` is now emitted when ``speakers.diarize_work_enabled`` is on (review/73
+# ``transcript-diarize`` is now emitted when ``speakers.diarize_work_enabled`` is on (review/76
 # §6.2)
 # but it deliberately stays OUT of ``WORK_CLASSES``: ``REAPABLE_WORK_CLASSES`` (dispatch) feeds the
 # transcript lease reaper, which would otherwise probe transcript leases for diarize items and apply
@@ -571,7 +571,7 @@ def _episode_work_items(
         # no longer runs. The work class stays in WORK_CLASSES/REAPABLE_WORK_CLASSES so any
         # pre-retirement manifest entries still reap normally.
     if diarize_pipeline_version and audio_done:
-        # review/73 §6.2: diarization needs the audio only (no transcript, no ASR), so it is queued
+        # review/76 §6.2: diarization needs the audio only (no transcript, no ASR), so it is queued
         # for every hosted episode, done once the record carries an engine block at this version.
         from citypods.diarize_engine import engine_done
 

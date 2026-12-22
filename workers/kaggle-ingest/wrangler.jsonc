@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "citypods-kaggle-ingest",
+  "main": "src/index.js",
+  "compatibility_date": "2026-06-20",
+  "workers_dev": true,
+  // The bucket name is infrastructure config kept out of this public repo: the deploy workflow
+  // substitutes __R2_BUCKET__ from the R2_BUCKET Actions secret before `wrangler deploy`.
+  "r2_buckets": [{ "binding": "STAGING", "bucket_name": "__R2_BUCKET__" }],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1
+  }
+}

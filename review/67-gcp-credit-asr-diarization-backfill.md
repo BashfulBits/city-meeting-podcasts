@@ -1,12 +1,16 @@
 # review/67 — GCP credit-backed transcription + diarization backfill (Dec 2026–Jan 2027)
 
-**Status: L2 — design for maintainer decision, plus an opt-in batching canary.** This is a
-time-boxed capacity campaign, not a new steady-state backend. It uses the existing pull-worker,
-work-lease, budget-ledger and diarization code paths; the only new runtime surface is a GCP
-container/job wrapper plus configuration. The batching canary is implemented behind
-`CITYPODS_ASR_BATCH_SIZE` (default `0`, sequential); it does not change the production recipe or
-any existing artifact. The steady-state posture after the campaign remains the current one
-(GitHub Actions local lanes + Modal/Beam free tiers, **$0**), with the `gcp-batch` block removed.
+**Status: Superseded 2026-12-22 by the Google TPU worker
+([review/72](72-tpu-whisper-spot-transcription-plan.md) §14–§15, GH#3334). The `gcp-batch`
+campaign never ran: no Cloud Batch job was submitted.** Do not follow §7 or run
+`scripts/compute/gcp_batch.py submit`. The `gcp-batch` code and config stay in the tree until the
+GH#3334 cutover removes them.
+
+**Still in force, because later code and documents rely on them:** the production decode recipe and
+its evidence (§5.9–§5.12), the stored-transcript audit and low-confidence flagging (§5.13–§5.14),
+and the backlog-first-then-refresh policy (§7.6). The rest is the historical campaign design. It
+was written as a time-boxed capacity campaign using the existing pull-worker, work-lease,
+budget-ledger and diarization code paths, with a `CITYPODS_ASR_BATCH_SIZE` batching canary.
 
 Related: H13/H14 (`citypods/compute/`), H17/H19 (`work_leases`, internal pull workers),
 review/18 (work distribution), review/31 (R7 diarization), review/59 (Cloud Run L4 staging).
@@ -1009,6 +1013,66 @@ a repeat to detect would not be found. A later check could re-decode every roll-
 sequentially and compare. (3) The batched path still cannot use `hallucination_silence_threshold`.
 
 ---
+
+### 5.14 Flagging unintelligible audio by word confidence (2026-12-20, GH#3215)
+
+Hum with ducked or garbled speech still gets decoded, VAD cannot skip it, and Whisper invents
+sentences for it (State of the City 2024). Mean word probability separates it (§5.10): 0.52 over
+that recording, single phrases 0.05 to 0.16, against 0.96 on real speech and at least 0.87 in the
+worst of the 109 real gold windows.
+
+**What runs.** The stored-transcript audit (§5.13, `asr-audit.yml`) also scores every transcript
+it reads: `asr_repair.find_low_confidence` buckets words into fixed 60 s windows of audio time by
+word midpoint and flags a window holding at least 8 scored words whose mean probability (rounded
+to the sidecar's 4 places) is below 0.7; touching flagged windows merge into one span. The score
+uses the `p` already stored in the word sidecar, so there is no re-transcription and no ASR version
+bump. A repaired transcript is scored on its repaired text. Words without `p` (schema v1 sidecars)
+are ignored, and a sidecar with none reports `scored_words: 0`. A sidecar not in served time is
+left unscored with that reason, since its spans would be times in a source asset.
+
+**Flag only.** Nothing is hidden or changed. Heavily accented or poor-quality real speech may also
+score low, so the flag is reported first: per transcript in the audit report (`low_confidence`:
+spans with start, end, word count and mean, flagged seconds and words; at most 20 spans listed), as
+a `low_confidence` count in the run's log line, and under `lc` in the transcript's ledger entry.
+
+**Rollout without re-decoding.** The flag has its own `LOW_CONFIDENCE_VERSION`. A transcript
+already audited for repair whose entry has no flag at that version is *re-scored*: the sidecar is
+read, nothing is planned or decoded, and the entry only gains `lc` (counted as `rescored`). So the
+existing catalog gains the flag at the audit's normal pace (400 per scheduled run) without
+repeating any re-decode, and a later threshold change re-scores the same way. A sidecar that cannot
+be read is recorded as unscored with its reason, so it is not read again for this. A missing
+sidecar on a re-score leaves the repair entry as it was, adds `lc_error`, and is retried behind
+transcripts not yet attempted, like a repair error.
+
+**Weekly review and calibration (2026-12-21).** The settings now live in
+`config/asr_low_confidence.yml` (window 60 s, at least 8 words, `max_mean_p` 0.70); changing any of
+them changes the score version, so the audit re-scores the catalog (sidecar reads only). Each
+Monday `asr-low-confidence-review.yml` publishes one rolling issue (label
+`asr-low-confidence-review`) with up to 12 segments: up to 8 flagged stretches (at most 5 minutes
+each) and near-misses scoring between the threshold and 0.15 above it, at most 2 per transcript,
+read from at most 60 sidecars, rotating through the catalog by week. Each segment has a link to the
+served audio at that time, per-minute scores, a transcript excerpt (escaped: ASR text is
+untrusted), a **should hide** and a **should keep** box, and a **Hide only** range the reviewer can
+narrow to the part that is unintelligible.
+
+`/apply` on the issue (commands.yml `asr-low-confidence-apply`, repository write required), and the
+next weekly run before it closes the issue, turn the ticks into one label per minute: hide when at
+least half of that minute is inside the hidden range, keep otherwise. The body supplies only the
+boxes and the range; segment times and scores come from the durable review state
+(`state/asr_low_confidence_review.json`, last 4 batches), and labels go to
+`state/asr_low_confidence_labels.json` (latest decision wins). Labelled minutes are never offered
+again.
+
+After each ingest the threshold is re-fitted: the grid value from 0.30 to 0.95 with the fewest
+misclassified labels (ties go to the current value), bootstrapped 400 times. A PR editing
+`max_mean_p` (branch `chore/asr-low-confidence-threshold`) is opened or updated only with at least
+40 labels, 10 of each kind, a 90% bootstrap interval that excludes the current value, and at least
+3 fewer errors; otherwise the issue and the `/apply` reply report how far the labels are from a
+suggestion. The labels sit near the threshold by design, so they locate the line rather than
+estimate the flag's accuracy over the catalog.
+
+**Next.** Whether to hide flagged stretches from the served transcript, the search index or LLM
+inputs stays the maintainer's decision, now informed by the labels.
 
 ## 6. How much of the backlog can ~$250 clear?
 

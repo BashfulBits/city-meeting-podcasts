@@ -442,7 +442,7 @@ def reconcile_compute(
         # item's own queue could no longer reopen (claim refuses a terminal lease at its recipe, and
         # adoption only runs inside a claimed run), which is what needed an operator requeue.
         pending_keys = set(candidates)
-        # Diarize items live in their own `<source>@diarize` lease namespace (review/73 §6.2) and
+        # Diarize items live in their own `<source>@diarize` lease namespace (review/76 §6.2) and
         # stay out of REAPABLE_WORK_CLASSES so they never mix with transcript candidates. The
         # manifest (rebuilt from records) decides whether a diarize item is done or still pending.
         diarize_candidates = [
