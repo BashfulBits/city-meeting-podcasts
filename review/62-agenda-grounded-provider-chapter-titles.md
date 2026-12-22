@@ -2451,6 +2451,19 @@ finish in about 3.5 days. Rollback is 50. The slide-art deferral keeps missing-a
 using a slot; episodes whose slides lane finishes later are picked up again because their plan
 key changes.
 
+**Update 2026-12-22 (slide-art repair path and producer yield audit).** A ready slides block
+whose stored JPEG is missing is now repaired without waiting for manual regeneration: when audio
+defers `art-unavailable`, it records an `art_unavailable` marker keyed to the current slides block
+token. The slides lane treats that as pending work, puts the episode ahead of the regular backlog,
+re-runs detection and re-uploads the missing content-addressed JPEGs; the audio lane then retags
+the MP3 and clears the marker. A failed repair keeps the ready block and its marker, records its
+attempt count on the block, and stops retrying after three attempts. The CodeRabbit queued-schedule finding fixed for audio was audited
+across the other Worker-triggered workflows in `config/producer_triggers.yml`: the same
+early-yield/guard-skip bug affected `chapter-agenda`, `chapter-locator`, `chapter-titles`,
+`judge`, `moments` and `tag`, and all seven enriched lanes now ignore queued `schedule` runs when
+deciding to yield. `llm-deferred-sweep` (bounded script, no yield predicate) and `decision-batch`
+(short shell control job) are not affected.
+
 ### 15.2 MiniMax stays third, with a fallback while it is unavailable (2026-12-22)
 
 On 2026-12-22 every MiniMax M3.1 flash call on its one NVIDIA route ran out of time, and a direct

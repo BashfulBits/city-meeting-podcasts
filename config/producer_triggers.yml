@@ -7,7 +7,10 @@
 # sends one `repository_dispatch` per due entry to GitHub. Each workflow keeps its `schedule:`
 # as a fallback; a schedule-triggered run skips itself (green, with a log line) when a
 # repository_dispatch or workflow_dispatch run of the same workflow succeeded and started less
-# than `schedule_guard_minutes` ago (scripts/producer_schedule_guard.sh).
+# than `schedule_guard_minutes` ago (scripts/producer_schedule_guard.sh). The enriched producer
+# workflows also ignore a queued schedule run when deciding whether to yield: the fallback waits
+# behind the dispatched run and then skips itself, instead of making the dispatched run stop
+# early and then being skipped by the guard too (citypods/run.py _SCHEDULE_FALLBACK_LANES).
 #
 # Compiled to workers/llm-dispatch-v2/src/producer_triggers.json by
 # scripts/compile_producer_triggers.py (drift-checked in llm-dispatch-v2-worker-deploy.yml).
