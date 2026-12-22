@@ -884,6 +884,7 @@ def test_the_upload_cap_is_shared_across_stage_calls(tmp_path):
 
     def fake(episodes, **kw):
         calls.append(kw["reserve"]())
+        assert callable(kw["release"])
         return module.EmbedStats()
 
     original = module.materialize_embedded_audio
@@ -894,6 +895,9 @@ def test_the_upload_cap_is_shared_across_stage_calls(tmp_path):
     finally:
         module.materialize_embedded_audio = original
     assert calls == [True, False]
+    assert ctx.embedded_chapters_uploads == 1
+    ctx.release_embedded_chapters_upload()
+    assert ctx.embedded_chapters_uploads == 0
 
 
 def test_a_missing_mp3_with_unchanged_titles_is_not_current(tmp_path):

@@ -519,9 +519,9 @@ def test_production_chapter_mp3_encoder_and_bitrate_are_enabled():
     assert config["embedded_chapters_mp3_kbps"] == 64
 
 
-def test_production_embedded_chapters_rollout_cap_is_50():
+def test_production_embedded_chapters_rollout_cap_is_200():
     config = load_site_config(Path(__file__).resolve().parents[1] / "config" / "site_config.yml")
-    assert config["embedded_chapters_per_run"] == 50
+    assert config["embedded_chapters_per_run"] == 200
 
 
 def test_template_file_skipped(tmp_path):

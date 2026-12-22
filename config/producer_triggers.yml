@@ -1,13 +1,16 @@
-# Producer workflow triggers fired by the LLM dispatch v2 Worker's own cron (review/58 B5,
-# owner decision 1, WP6 part B).
+# Scheduled workflow triggers fired by the LLM dispatch v2 Worker's own cron (review/58 B5,
+# owner decision 1, WP6 part B). The table covers the LLM producer workflows and the audio lane.
 #
-# GitHub drops most scheduled runs of the LLM producer workflows (7-day measurement: 3.9 of 12
-# a day for agenda, locator and judge, 14 of 21 for tag, 21 of 28 for the sweep, median start
-# delay 201 minutes). The Worker's cron fires every minute and does, so on the minutes below it
+# GitHub drops most scheduled runs of the LLM producer workflows, and the audio lane's four-hour
+# cron also drifts or skips (7-day measurement: 3.9 of 12 a day for agenda, locator and judge,
+# 14 of 21 for tag, 21 of 28 for the sweep, median start delay 201 minutes). The Worker's cron fires every minute and does, so on the minutes below it
 # sends one `repository_dispatch` per due entry to GitHub. Each workflow keeps its `schedule:`
 # as a fallback; a schedule-triggered run skips itself (green, with a log line) when a
 # repository_dispatch or workflow_dispatch run of the same workflow succeeded and started less
-# than `schedule_guard_minutes` ago (scripts/producer_schedule_guard.sh).
+# than `schedule_guard_minutes` ago (scripts/producer_schedule_guard.sh). The enriched producer
+# workflows also ignore a queued schedule run when deciding whether to yield: the fallback waits
+# behind the dispatched run and then skips itself, instead of making the dispatched run stop
+# early and then being skipped by the guard too (citypods/run.py _SCHEDULE_FALLBACK_LANES).
 #
 # Compiled to workers/llm-dispatch-v2/src/producer_triggers.json by
 # scripts/compile_producer_triggers.py (drift-checked in llm-dispatch-v2-worker-deploy.yml).
@@ -85,6 +88,15 @@ triggers:
     every_n_hours: 2
     hour_offset: 1
     schedule_guard_minutes: 90
+  # Audio materialization lane (H6b) for the FLAME 64 kbps rollout (review/62 §15); GitHub cron
+  # "47 */4 * * *". Every four hours; the 230-minute guard (below the 240-minute cadence) covers a
+  # long dispatched run plus the queued schedule fallback, while a missed Worker trigger still
+  # lets the fallback run.
+  - event_type: audio
+    workflow: audio.yml
+    minute: 43
+    every_n_hours: 4
+    schedule_guard_minutes: 230
   # review/59: reconcile finished Karpo executions and admit the day's launch; GitHub cron
   # "50 */2 * * *". GitHub ran the old hourly cron about twice a day, which delayed results.
   - event_type: karpo-tick

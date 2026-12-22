@@ -9,6 +9,7 @@ from citypods.providers.base import ProviderError
 from citypods.providers.granicus import (
     GranicusProvider,
     _archive_urls,
+    _ArchivePageParser,
     parse_archive_page,
     parse_feed,
 )
@@ -410,3 +411,14 @@ def test_fetch_chapters_uses_clip_id(monkeypatch):
     monkeypatch.setattr(g, "make_session", lambda: Sess())
     chapters, transcript = g.GranicusProvider().fetch_chapters(ep, {})
     assert chapters == [{"start": 10, "title": "Item"}] and transcript is None
+
+
+def test_hidden_link_copy_of_the_name_is_not_read_twice():
+    parser = _ArchivePageParser()
+    parser.feed(
+        "<table><tr><td><a href='#'>Zoning Commission</a> "
+        '<a style="display: none;" href="x.asx">Zoning Commission</a></td></tr></table>'
+    )
+    row = parser.rows[0]
+    assert row.links[0].text.strip() == "Zoning Commission"
+    assert " ".join(row.cells[0][1].split()) == "Zoning Commission"

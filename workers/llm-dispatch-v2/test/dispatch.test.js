@@ -5598,6 +5598,50 @@ test("a queued job that no route will take is reported in the claim diagnostics"
   assert.deepEqual(states, ["leased", "queued"]);
 });
 
+test("noRouteReport groups unroutable queued jobs with each route's reason", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  const catalog = coordinator._dispatchLimits();
+  await coordinator.enqueueBatch([makeJob("fits"), makeJob("too-big")]);
+  sql.exec("UPDATE jobs SET input_token_estimate = 50000000 WHERE id = 'too-big'");
+  const before = [...sql.exec("SELECT * FROM jobs ORDER BY id")];
+  const report = await coordinator.noRouteReport(Date.now());
+  assert.equal(report.queued_scanned, 2);
+  assert.equal(report.groups.length, 1);
+  const [group] = report.groups;
+  assert.equal(group.jobs, 1);
+  assert.deepEqual(group.sample_job_ids, ["too-big"]);
+  assert.deepEqual(Object.keys(group.reasons), catalog.model_routes_map[group.models[0]]);
+  assert.deepEqual([...sql.exec("SELECT * FROM jobs ORDER BY id")], before);
+});
+
+test("noRouteReport keeps jobs refused for different reasons apart", async () => {
+  const { coordinator, sql } = makeCoordinator();
+  await coordinator.enqueueBatch([makeJob("too-big"), makeJob("pinned-away")]);
+  sql.exec("UPDATE jobs SET input_token_estimate = 50000000 WHERE id = 'too-big'");
+  const row = [...sql.exec("SELECT policy_json FROM jobs WHERE id = 'pinned-away'")][0];
+  sql.exec("UPDATE jobs SET policy_json = ? WHERE id = 'pinned-away'",
+    JSON.stringify({ ...JSON.parse(row.policy_json), allowed_route_ids: [] }));
+  const report = await coordinator.noRouteReport(Date.now());
+  assert.equal(report.groups.length, 2);
+  assert.notDeepEqual(report.groups[0].reasons, report.groups[1].reasons);
+});
+
+test("cloud batch jobs are not reported as having no route", async () => {
+  const catalog = structuredClone(TEST_CATALOG);
+  catalog.model_routes_map.batch = ["route-batch"];
+  catalog.routes_by_id["route-batch"] = {
+    provider: "cloud_run", dispatch_mode: "cloud_run_batch", free: false,
+    input_context_limit: 64000, output_context_limit: 8000,
+  };
+  const { coordinator } = makeCoordinator({ DISPATCH_LIMITS_OVERRIDE: catalog });
+  await coordinator.enqueueBatch([makeJob("batch-job", {
+    policy_json: JSON.stringify({ allowed_models: ["batch"], allow_paid: true }),
+  })]);
+  const plan = await coordinator.claimDispatchWindow(Date.now(), 25);
+  assert.equal(plan.claim_diagnostics.no_eligible_route, undefined);
+  assert.deepEqual((await coordinator.noRouteReport(Date.now())).groups, []);
+});
+
 test("COUNTED_ADMISSION off: counted job still uses the raw prompt cap (review/69 gate-off parity)", async () => {
   const { coordinator, sql } = makeCoordinator({ COUNTED_ADMISSION: "0" });
   const now = Date.now();

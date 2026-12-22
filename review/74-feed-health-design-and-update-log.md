@@ -448,7 +448,7 @@ PR numbers marked "open" in this section and in the update log were not merged w
 |---|---|---|
 | 515 Pflugerville recordings failing as `timeline-cache` for months, in no ticket | The publisher deleted them (404; Legistar says "Unable to get URL for archive"). A permanent 404 shared a code with transient fetch failures, so it retried forever and the dead URL stayed in the feed (283 of 448 City Council enclosures) | #3409 (open): `missing` verdict, withheld, 30-day recheck |
 | The same failures reached no ticket | `deferred-audio` counted an allow-list of codes | #3410 (open, on #3404): every retried code counts |
-| #3406, #3407 (`a94cc20d5cd0e5bb`, `7bf73314d5f7927b`; one clip under two views) | The recording holds 79s of audio for a 4h video. The source cache rejects a copy under 50% of the declared duration, so it cannot be replanned | Open maintainer question. #3402 does not close these two |
+| #3406, #3407 (`a94cc20d5cd0e5bb`, `7bf73314d5f7927b`; one clip under two views) | The recording holds 79s of audio for a 4h video. The source cache rejects a copy under 50% of the declared duration, so it cannot be replanned | Decided 2026-12-22: keep short audio from a size-verified download and judge it against the declared duration (#3417, open) |
 | 35 hosted episodes marked `available` with decoded audio under 90% of the declared duration (20 under 50%) | The planner's partial-source check (GH#851) takes `min(container, declared)`. On the audio-only cached copy the container length is the audio length, so the check compares the audio with itself and cannot fire | Open maintainer question. Accepting short downloads alone would plan them as playable |
 
 To find silent failures, group every record's `audio.error` across the catalog
@@ -473,12 +473,16 @@ Operational notes:
 - Granicus media returns CloudFront 403 to a maintainer laptop, and the Worker proxy credentials
   exist only as Actions secrets. To probe source files, run a script in Actions through the proxy
   (a temporary push-triggered branch works), or read run logs and stored records.
-- Open: the three damaged recordings behind the 1.0s findings hold far less audio than their video
-  (for example 79s of 4h). The source cache rejects a copy under 50% of the declared duration,
-  even a byte-verified Worker download, so they cannot be replanned (`timeline-cache`) and never
-  reach the partial-source verdict that is meant to judge them.
-- Fort Worth held 1,474 duplicate records from clips listed under several views (#3403), which also
-  double-counted some record-based findings.
+- Three damaged recordings behind the 1.0s findings hold far less audio than their video (for
+  example 79s of 4h). #3417 keeps a size-verified copy and compares it with the declared duration;
+  two such runs publish it marked partial. The older hosted episodes in the table above are not
+  flagged, so their question stays open.
+- Fort Worth holds duplicate records from clips listed under several views, which also
+  double-count some record-based findings. The 2026-12-22 prune dry run planned 1,744 removals;
+  135 of the removed copies hold the only transcript of their meeting. #3439 (open) moves such
+  work to the kept record and archives every removed record; apply has not been run.
+- Fort Worth's archive repeats each name in a hidden link, so stored titles and bodies read "A A"
+  until refreshed (#3416, open). Match them with `bodies.undoubled` / `body_key`, never raw strings.
 - A full local `--dry-run` audit is impractical for the same reason; read the latest `audit.yml`
   run log instead.
 
@@ -512,10 +516,13 @@ Rules for entries:
 | 2026-12-22 | `audit.yml` gains an `issue` input and queues instead of cancelling a running audit; repair guidance names the input | Workflow, issue body | #3394 | Repairs finish in scope. No stored data change |
 | 2026-12-22 | Encode guard holds decoded-basis timelines to within 2s of plan | Audio materialization | #3395 | Short renders back off as `truncated` (counts toward `deferred-audio`) instead of filing `timeline-*`. Existing audio left as-is |
 | 2026-12-22 | `AGENDA_TEXT_EXTRACTOR_REVISION`: format rejections from an older extractor skip backoff once | Agenda extraction | #3398 | Stored HTML-format rejections reassess on the next run; accepted artifacts left as-is |
-| 2026-12-22 | Source-cache copies drop packets before time zero (MP4 priming) | Audio materialization, silence planning | #3402 (open) | Stops false ~1s `rendered-duration-mismatch`. No version bump; affected plans are corrected on replan |
-| 2026-12-22 | Granicus clips listed under several views are one meeting; extra stored records are left out on read | Provider fetch, record readers | #3403 (open) | Record-based counts and findings no longer count both copies. Records and audio are kept |
-| 2026-12-22 | Audio failing 16+ times is `deferred-audio-settled` (report only) and retried monthly | Check, backoff | #3404 (open) | Settled episodes no longer hold `deferred-audio` open. No stored data change |
-| 2026-12-22 | Stored-data checks run for unreachable feeds, and their rows can update and close | Audit, reconcile, gate | #3405 (open) | Agenda, roster, timeline and embedded-chapter checks continue through outages. No stored data change |
-| 2026-12-22 | Holiday notices ("No Bid Reading Scheduled") are accepted short notices; extractor revision 3 | Agenda extraction | #3408 (open) | Stops a recurring `agenda-quality` rejection. Stored placeholder rejections reassess once |
+| 2026-12-22 | Source-cache copies drop packets before time zero (MP4 priming) | Audio materialization, silence planning | #3402 | Stops false ~1s `rendered-duration-mismatch`. No version bump; affected plans are corrected on replan |
+| 2026-12-22 | Granicus clips listed under several views are fetched as one meeting, keeping the first view's row | Provider fetch, duplicate prune | #3413 (replaces #3403, closes #3399) | No new duplicate records. Stored duplicates stay, and record-based findings can still count both, until `prune-duplicate-uids.yml` is run with apply |
+| 2026-12-22 | Audio failing 16+ times is `deferred-audio-settled` (report only) and retried monthly | Check, backoff | #3404 | Settled episodes no longer hold `deferred-audio` open. No stored data change |
+| 2026-12-22 | Stored-data checks run for unreachable feeds, and their rows can update and close | Audit, reconcile, gate | #3405 | Agenda, roster, timeline and embedded-chapter checks continue through outages. No stored data change |
+| 2026-12-22 | Holiday notices ("No Bid Reading Scheduled") are accepted short notices; extractor revision 3 | Agenda extraction | #3408 | Stops a recurring `agenda-quality` rejection. Stored placeholder rejections reassess once |
 | 2026-12-22 | A source answering 404/410 on a repeat attempt, with no hosted audio, is `missing` | Audio materialization, availability | #3409 (open) | Removed recordings leave the feeds and the failing population. No version bump; stuck records reclassify when their backoff expires or is reset |
 | 2026-12-22 | `deferred-audio` counts every retried error code (except `dead`, `media-too-large`, withheld) and lists them | Check | #3410 (open) | More failures reported, including `timeline-cache` and `corrupt-segment`. Thresholds unchanged. No stored data change |
+| 2026-12-22 | Granicus hidden-link copies of meeting names are skipped; Fort Worth selectors use single names | Provider fetch, feed selection, UID pinning | #3416 (open) | Body labels in findings stop doubling. IDs and audio unchanged; stored labels refresh on the next discovery |
+| 2026-12-22 | A size-verified Granicus download keeps short audio, judged against the declared duration | Source cache, silence planner | #3417 (open) | Replaces a permanent `timeline-cache` retry with a confirmed-partial verdict after two runs. No version bump |
+| 2026-12-22 | The duplicate prune moves a duplicate's work to the kept record before removing it and archives the record | Prune script, orphan GC live set | #3439 (open) | Record-based findings stop counting copies once applied. Archived non-audio files stay referenced; no version bump |

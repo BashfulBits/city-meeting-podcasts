@@ -998,3 +998,203 @@ test("scheduled() runs a fan-out route's jobs concurrently", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("scheduled() enforces start spacing across concurrent fan-out jobs", async () => {
+  const catalog = structuredClone(CATALOG);
+  // rpm=300 => min_inter_request_gap_ms = 200ms between actual provider-call starts.
+  Object.assign(catalog.routes_by_id["route-a"], { rpm: 300, max_jobs_per_bundle: 3 });
+  const store = new Map();
+  const originalFetch = globalThis.fetch;
+  const inner = fakeFetch(store);
+  const startTimes = [];
+  let inFlight = 0;
+  let peak = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (new URL(url).host !== B2_HOST) {
+      startTimes.push(Date.now());
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, 350));
+      inFlight -= 1;
+    }
+    return inner(input, init);
+  };
+  try {
+    const env = makeEnv({ DISPATCH_LIMITS_OVERRIDE: catalog },
+      { DISPATCH_LIMITS_OVERRIDE: catalog, MAX_JOBS_PER_ROUTE_PER_BUNDLE: "1" });
+    for (const id of ["gap-1", "gap-2", "gap-3"]) await enqueueOneJob(env, id, store);
+    const pending = [];
+    await worker.scheduled({}, env, { waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+    assert.equal(startTimes.length, 3);
+    // Allow a small timer jitter margin while still proving spacing was enforced.
+    assert.ok(startTimes[1] - startTimes[0] >= 180, `gap 1->0 was ${startTimes[1] - startTimes[0]}ms`);
+    assert.ok(startTimes[2] - startTimes[1] >= 180, `gap 2->1 was ${startTimes[2] - startTimes[1]}ms`);
+    assert.ok(peak >= 2, `expected concurrent responses, got peak=${peak}`);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("scheduled() keeps Google 5xx retries within the shared route TPM budget", async () => {
+  const catalog = structuredClone(CATALOG);
+  Object.assign(catalog.routes_by_id["route-a"], {
+    rpm: 6000,
+    tpm: 225000,
+    max_jobs_per_bundle: 3,
+  });
+  const store = new Map();
+  const originalFetch = globalThis.fetch;
+  const inner = fakeFetch(store);
+  let providerCalls = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (new URL(url).host !== B2_HOST) {
+      providerCalls += 1;
+      return new Response(JSON.stringify({ error: { message: "unavailable" } }), {
+        status: 503,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return inner(input, init);
+  };
+  try {
+    const env = makeEnv({ DISPATCH_LIMITS_OVERRIDE: catalog },
+      { DISPATCH_LIMITS_OVERRIDE: catalog, MAX_JOBS_PER_ROUTE_PER_BUNDLE: "1" });
+    const jobs = ["tpm-1", "tpm-2", "tpm-3"].map((id) => {
+      store.set(`payloads/${id}/request.json`, JSON.stringify({
+        model: "gemini/gemini-flash-lite",
+        messages: [{ role: "user", content: "hi" }],
+      }));
+      return {
+        id,
+        idempotency_key: `key-${id}`,
+        request_digest: `digest-${id}`,
+        policy_json: JSON.stringify({ allowed_models: ["gemini/gemini-flash-lite"], allow_paid: false }),
+        prompt_family: "tags",
+        input_token_estimate: 70000,
+        max_output_token_estimate: 200,
+        payload_key: `payloads/${id}/request.json`,
+      };
+    });
+    const req = new Request("http://localhost/v2/jobs:enqueue-batch", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer secret-token" },
+      body: JSON.stringify({ jobs }),
+    });
+    const res = await worker.fetch(req, env);
+    assert.equal(res.status, 200);
+    const pending = [];
+    await worker.scheduled({}, env, { waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+    // 3 * 70k = 210k fits in 225k TPM; any single retry would reach 280k and must be skipped.
+    assert.equal(providerCalls, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("scheduled() never shortens a shared retry barrier and rechecks it before retry", async () => {
+  const catalog = structuredClone(CATALOG);
+  Object.assign(catalog.routes_by_id["route-a"], { rpm: 6000, max_jobs_per_bundle: 3 });
+  const store = new Map();
+  const originalFetch = globalThis.fetch;
+  const inner = fakeFetch(store);
+  const startTimes = new Map();
+  const seen = new Set();
+  const t0 = Date.now();
+  let setFirstBarrier;
+  const firstBarrierSet = new Promise((resolve) => { setFirstBarrier = resolve; });
+  const stubDo = {
+    async claimDispatchWindow() {
+      return {
+        bundle_id: "b-barrier",
+        execution_token: "tok",
+        jobs: ["br-1", "br-2", "br-3"].map((id) => ({
+          id,
+          route_id: "route-a",
+          lease_token: `lease-${id}`,
+          payload_key: `payloads/${id}/request.json`,
+          wait_ms: 0,
+          min_inter_request_gap_ms: 0,
+          input_token_estimate: 100,
+          max_output_token_estimate: 50,
+          attempt_ordinal: 1,
+        })),
+      };
+    },
+    async authorizeRetry(jobId) {
+      // First 429 sets a 1200ms barrier; wait until it has returned before giving the second 429
+      // an earlier 200ms deadline so the shorter authorization must not overwrite the longer one.
+      if (jobId === "br-1") {
+        const res = { authorized: true, retry_not_before: t0 + 1200 };
+        setTimeout(setFirstBarrier, 0);
+        return res;
+      }
+      if (jobId === "br-2") {
+        await firstBarrierSet;
+        return { authorized: true, retry_not_before: t0 + 200 };
+      }
+      return { authorized: false };
+    },
+    async completePartial() { return { ok: true }; },
+    async completeBatch() { return { ok: true }; },
+  };
+  const env = {
+    ...makeEnv({ DISPATCH_LIMITS_OVERRIDE: catalog },
+      { DISPATCH_LIMITS_OVERRIDE: catalog, MAX_JOBS_PER_ROUTE_PER_BUNDLE: "1" }),
+    LLM_SCHEDULER: { getByName: () => stubDo },
+  };
+  globalThis.fetch = async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (new URL(url).host !== B2_HOST) {
+      const body = JSON.parse(init.body);
+      const id = body.messages[0].content;
+      const list = startTimes.get(id) || [];
+      list.push(Date.now());
+      startTimes.set(id, list);
+      if (!seen.has(id) && (id === "br-1" || id === "br-2")) {
+        seen.add(id);
+        return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+          status: 429,
+          headers: { "content-type": "application/json", "retry-after": "1" },
+        });
+      }
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "ok" }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 10, completion_tokens: 2 },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return inner(input, init);
+  };
+  try {
+    for (const id of ["br-1", "br-2", "br-3"]) {
+      store.set(`payloads/${id}/request.json`, JSON.stringify({
+        model: "gemini/gemini-flash-lite",
+        messages: [{ role: "user", content: id }],
+      }));
+    }
+    const pending = [];
+    await worker.scheduled({}, env, { waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+    for (const id of ["br-1", "br-2"]) {
+      const attempts = startTimes.get(id);
+      assert.equal(attempts.length, 2, `${id} should have retried once`);
+      assert.ok(attempts[1] >= t0 + 1150,
+        `${id} retried too early at +${attempts[1] - t0}ms (expected >= 1150ms)`);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("stats refuses no_route combined with another mode", async () => {
+  const env = makeEnv();
+  for (const other of ["detail", "routes"]) {
+    const response = await handleRequest(new Request(
+      `https://worker/v2/stats?no_route=1&${other}=1`,
+      { headers: { authorization: "Bearer secret-token" } }), env);
+    assert.equal(response.status, 400);
+  }
+});

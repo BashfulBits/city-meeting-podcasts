@@ -450,14 +450,16 @@ def run(args) -> int:
         destination, (model, judge, packet), regrouped = queue[index]
         index += 1
         only: set[str] | None = None  # the questions whose answers are stored from this reply
-        if packet.recipe_hash in results["done_packets"]:
+        have = results.get(destination, {}).get(model, {})
+        missing = unanswered(packet, have)
+        if not missing:
+            counts[(model, "done")] += len(packet.items)
+            continue
+        if packet.recipe_hash in results["done_packets"] or len(missing) < len(packet.items):
             # A judge can reply without answering every question; parse() drops those, yet the
-            # packet is finished. Ask again for just the unanswered ones, as a new packet.
-            have = results.get(destination, {}).get(model, {})
-            missing = unanswered(packet, have)
-            if not missing:
-                counts[(model, "done")] += len(packet.items)
-                continue
+            # packet is finished. Ask again for just the unanswered ones, as a new packet. A
+            # packet whose recipe changed (a new packing rule) is cut the same way, so questions
+            # already answered are never asked, or overwritten, again.
             if not regrouped:
                 counts[(model, "done")] += len(packet.items) - len(missing)
             packet = replace(packet, items=missing)

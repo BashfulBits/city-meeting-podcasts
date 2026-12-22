@@ -36,7 +36,13 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from citypods.availability import SUSPECTED_EMPTY, SUSPECTED_PARTIAL, MediaAvailability
-from citypods.bodies import body_key, canonical_body, rank_by_body
+from citypods.bodies import (
+    body_key,
+    body_words,
+    canonical_body,
+    granicus_body,
+    rank_by_body,
+)
 from citypods.chapters import episode_public_chapters, episode_served_chapters
 from citypods.durations import (
     episode_duration_hours,
@@ -349,7 +355,10 @@ def _author_key(city: City) -> str:
 
 
 def _uid(author: str, body: str | None, date: str, seq: int) -> str:
-    key = body_key(canonical_body(body or ""))
+    return _key_uid(author, body_key(canonical_body(body or "")), date, seq)
+
+
+def _key_uid(author: str, key: str, date: str, seq: int) -> str:
     raw = f"{author}|{key}|{date}|{seq}"
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
@@ -407,6 +416,19 @@ def pin_persisted_uids(city: City, episodes: list[Episode], persisted: Mapping[s
     def recording(guid: str) -> object:
         return _video_identity(guid) or guid
 
+    author = _author_key(city)
+
+    def doubled_name_uid(episode: Episode, uids: list[str]) -> str | None:
+        # Until the parser skipped Granicus's hidden duplicate link, "A" was read as "A A". Where
+        # one row also has an older record under "A", the doubled one is what feeds serve.
+        body = granicus_body(f"{episode.title} {episode.title}")
+        if not body:
+            return None
+        key = " ".join(body_words(canonical_body(body)))
+        date = episode.published.date().isoformat()
+        was = (_key_uid(author, key, date, seq) for seq in range(8))  # lowest sequence first
+        return next((u for u in was if u in uids and u not in kept), None)
+
     stored: dict[object, list[str]] = {}
     for uid, rec in persisted.items():
         guid = rec.get("provider_guid")
@@ -423,7 +445,10 @@ def pin_persisted_uids(city: City, episodes: list[Episode], persisted: Mapping[s
             episode.uid = placed[episode.guid]
             continue
         uids = stored.get(recording(episode.guid), [])
-        if episode.uid in uids and episode.uid not in kept:
+        if len(uids) > 1 and (served := doubled_name_uid(episode, uids)) is not None:
+            episode.uid = served
+            kept.add(served)
+        elif episode.uid in uids and episode.uid not in kept:
             kept.add(episode.uid)
         elif len(uids) == 1 and uids[0] not in kept:
             episode.uid = uids[0]
@@ -1394,6 +1419,10 @@ def pending_transcribe_items(
     return items
 
 
+# Records removed as duplicates, kept whole (scripts/prune_duplicate_uids.py).
+PRUNED_ARCHIVE_PREFIX = "archive/pruned-duplicates"
+
+
 def referenced_audio_keys(state_dir: Path) -> set[str]:
     """Every *managed* object key currently referenced by any source's records — the live set
     an orphan GC keeps; anything in storage outside this set is a candidate for deletion.
@@ -1408,18 +1437,23 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
     The name is kept for its callers (gc_audio, report, statesync); read it as
     "referenced object keys.\""""
     keys: set[str] = set()
-    for path in Path(state_dir).glob("sources/*/episodes.json"):
+    live = [(path, False) for path in Path(state_dir).glob("sources/*/episodes.json")]
+    archived = [(p, True) for p in Path(state_dir).glob(f"{PRUNED_ARCHIVE_PREFIX}/*/*.json")]
+    for path, is_archive in live + archived:
         try:
             data = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
         for rec in (data.get("episodes") or {}).values():
+            # An archived duplicate's audio files are second copies and may be reclaimed; the
+            # art and text listed under them are not.
             audio_key = (rec.get("audio") or {}).get("key")
-            if audio_key:
+            if audio_key and not is_archive:
                 keys.add(audio_key)
             embedded = (rec.get("audio") or {}).get("embedded") or {}
             if isinstance(embedded, dict) and embedded.get("key"):
-                keys.add(embedded["key"])  # review/62 §13.5: the chaptered MP3 is live too
+                if not is_archive:
+                    keys.add(embedded["key"])  # review/62 §13.5: the chaptered MP3 is live too
                 for entry in embedded.get("chapters") or []:
                     # Art in the live MP3's plan stays live until a new plan replaces it.
                     img = entry.get("img") if isinstance(entry, dict) else None

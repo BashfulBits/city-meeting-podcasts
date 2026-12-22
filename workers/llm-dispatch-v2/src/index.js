@@ -729,7 +729,10 @@ export async function handleRequest(request, env) {
     const counterOnly = url.searchParams.get("rate_failures") === "1";
     const availabilityOnly = url.searchParams.get("availability_failures") === "1";
     const routesOnly = url.searchParams.get("routes") === "1";
-    if (Number(counterOnly) + Number(availabilityOnly) + Number(detailed) + Number(routesOnly) > 1) {
+    // Reads every queued job: for the daily no-route report only.
+    const noRouteOnly = url.searchParams.get("no_route") === "1";
+    const modes = [counterOnly, availabilityOnly, detailed, routesOnly, noRouteOnly];
+    if (modes.filter(Boolean).length > 1) {
       return errorResponse(400, "invalid_request", "stats modes conflict");
     }
     // `failure_class=a,b` restricts route_failures to those classes (at most 10 names).
@@ -745,6 +748,8 @@ export async function handleRequest(request, env) {
         ? await coordinator.availabilityFailureStats(Date.now())
         : routesOnly
         ? await coordinator.routeInventoryStats(Date.now(), limit)
+        : noRouteOnly
+        ? await coordinator.noRouteReport(Date.now())
         : detailed
         ? await coordinator.detailedStatsGuarded(Date.now(), limit, { failureClasses })
         : await coordinator.stats(Date.now());
@@ -1622,6 +1627,81 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
   };
 }
 
+function estimatedInputTokens(job) {
+  return Number(
+    job.reserved_input_estimate || job.token_reservation || job.input_token_estimate || 0
+  );
+}
+
+function recordActualStart(laneState, ts) {
+  if (!Number.isFinite(ts)) return;
+  laneState.predecessorActualStart =
+    laneState.predecessorActualStart === null
+      ? ts
+      : Math.max(laneState.predecessorActualStart, ts);
+}
+
+function extendRetryBarrier(laneState, ts) {
+  if (!Number.isFinite(ts)) return;
+  laneState.retryBarrier =
+    laneState.retryBarrier === null
+      ? ts
+      : Math.max(laneState.retryBarrier, ts);
+}
+
+function startTargetTime(laneState, minTargetTime, gapMs) {
+  let targetTime = minTargetTime;
+  if (laneState.predecessorActualStart !== null && gapMs > 0) {
+    targetTime = Math.max(targetTime, laneState.predecessorActualStart + gapMs);
+  }
+  if (laneState.retryBarrier !== null) {
+    targetTime = Math.max(targetTime, laneState.retryBarrier);
+  }
+  return targetTime;
+}
+
+/**
+ * Barrier-aware wait used before payload loading (does not hold the route's start lock so a slow
+ * B2 read cannot stall sibling fan-out jobs).
+ */
+async function waitForStartWindow({ laneState, minTargetTime, gapMs, bundleDeadline }) {
+  for (;;) {
+    const targetTime = startTargetTime(laneState, minTargetTime, gapMs);
+    if (targetTime > bundleDeadline) return false;
+    if (targetTime <= Date.now()) return true;
+    await sleepUntil(targetTime);
+  }
+}
+
+/**
+ * Serialize start admission per route so concurrent fan-out jobs and retries honor both the
+ * latest shared retryBarrier and min_inter_request_gap_ms between actual provider-call starts,
+ * while leaving HTTP response handling concurrent.
+ */
+async function admitAttemptStart({ laneState, minTargetTime, gapMs, bundleDeadline }) {
+  const previous = laneState.admissionChain;
+  let release;
+  laneState.admissionChain = new Promise((resolve) => { release = resolve; });
+  await previous;
+  try {
+    for (;;) {
+      const targetTime = startTargetTime(laneState, minTargetTime, gapMs);
+      if (targetTime > bundleDeadline) return false;
+      const now = Date.now();
+      if (targetTime > now) {
+        await sleepUntil(targetTime);
+        // Re-read retryBarrier and predecessorActualStart in case a sibling updated them while
+        // we slept.
+        continue;
+      }
+      recordActualStart(laneState, now);
+      return true;
+    }
+  } finally {
+    release();
+  }
+}
+
 /**
  * One job's full lifecycle within its lane: pace, read its payload, then attempt/retry until a
  * terminal AttemptResult exists. Every 429 loops back through authorizeRetry, which itself
@@ -1629,23 +1709,19 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
  * it simply keeps retrying for as long as the DO keeps authorizing.
  */
 async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneState, bundleDeadline, maxResponseMs, attemptLog = [] }) {
-  let targetTime = laneState.receivedAt + job.wait_ms;
-  if (laneState.predecessorActualStart !== null) {
-    targetTime = Math.max(targetTime, laneState.predecessorActualStart + job.min_inter_request_gap_ms);
-  }
-  if (laneState.retryBarrier !== null) targetTime = Math.max(targetTime, laneState.retryBarrier);
+  const gapMs = Number(job.min_inter_request_gap_ms || 0);
+  const estimatedInput = estimatedInputTokens(job);
+  let initialBudgetHeld = true;
+  const releaseInitialBudget = () => {
+    if (!initialBudgetHeld) return;
+    initialBudgetHeld = false;
+    laneState.reservedInputTokens = Math.max(0, laneState.reservedInputTokens - estimatedInput);
+  };
 
-  if (targetTime > bundleDeadline) {
+  let nextMinTarget = laneState.receivedAt + job.wait_ms;
+  if (!(await waitForStartWindow({ laneState, minTargetTime: nextMinTarget, gapMs, bundleDeadline }))) {
+    releaseInitialBudget();
     return baseAttemptResult(job, crypto.randomUUID(), null, null, "deferred_late");
-  }
-
-  await sleepUntil(targetTime);
-  // A fan-out sibling can be refused while this job sleeps, so read the shared barrier again.
-  if (laneState.retryBarrier !== null && laneState.retryBarrier > Date.now()) {
-    if (laneState.retryBarrier > bundleDeadline) {
-      return baseAttemptResult(job, crypto.randomUUID(), null, null, "deferred_late");
-    }
-    await sleepUntil(laneState.retryBarrier);
   }
 
   let payload;
@@ -1653,24 +1729,28 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
     payload = await b2.getJson(job.payload_key);
   } catch (err) {
     console.error(`scheduled: failed to read payload for job ${job.id}`, err);
-    laneState.predecessorActualStart = Date.now();
+    releaseInitialBudget();
+    recordActualStart(laneState, Date.now());
     return baseAttemptResult(job, crypto.randomUUID(), null, null, "retryable_error");
   }
   if (payload === null) {
     console.error(`scheduled: payload missing for job ${job.id} at ${job.payload_key}`);
-    laneState.predecessorActualStart = Date.now();
+    releaseInitialBudget();
+    recordActualStart(laneState, Date.now());
     return baseAttemptResult(job, crypto.randomUUID(), null, null, "terminal_error");
   }
 
   const route = routeForId(job.route_id, dispatchLimits);
   if (!route) {
     console.error(`scheduled: unknown route ${job.route_id} for job ${job.id}`);
-    laneState.predecessorActualStart = Date.now();
+    releaseInitialBudget();
+    recordActualStart(laneState, Date.now());
     return baseAttemptResult(job, crypto.randomUUID(), null, null, "terminal_error");
   }
   if (route.dispatch_mode === "cloud_run_batch") {
     console.error(`scheduled: batch route ${job.route_id} cannot use hosted execution`);
-    laneState.predecessorActualStart = Date.now();
+    releaseInitialBudget();
+    recordActualStart(laneState, Date.now());
     return baseAttemptResult(job, crypto.randomUUID(), null, null, "retryable_error");
   }
   const idempotencyKey = routeSupportsProviderIdempotency(route, dispatchLimits)
@@ -1679,10 +1759,31 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
   const jobWithPayload = { ...job, payload };
   // Same bound for every attempt of this job, including in-window 429/5xx retries.
   const routeMaxResponseMs = effectiveResponseMs(route, maxResponseMs);
+  const routeTpm = Number(route?.tpm || 0);
   let inWindow5xxRetries = 0;
   const max5xxInWindowRetries = 4;
+  let lastFailureResult = null;
+  let pendingRetryTokens = 0;
 
   for (;;) {
+    const admitted = await admitAttemptStart({
+      laneState,
+      minTargetTime: nextMinTarget,
+      gapMs,
+      bundleDeadline,
+    });
+    if (!admitted) {
+      if (pendingRetryTokens > 0) {
+        laneState.reservedInputTokens = Math.max(0, laneState.reservedInputTokens - pendingRetryTokens);
+        pendingRetryTokens = 0;
+      }
+      if (lastFailureResult) return lastFailureResult;
+      releaseInitialBudget();
+      return baseAttemptResult(job, crypto.randomUUID(), null, null, "deferred_late");
+    }
+    initialBudgetHeld = false;
+    pendingRetryTokens = 0;
+
     const attemptId = crypto.randomUUID();
     const outcome = await attemptProviderCall({
       env,
@@ -1702,15 +1803,11 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
         Number.isInteger(outcome.result.provider_status_code) &&
         [500, 503].includes(outcome.result.provider_status_code);
 
-      const routeTpm = Number(route?.tpm || 0);
-      const estimatedInput = Number(
-        job.reserved_input_estimate || job.token_reservation || job.input_token_estimate || 0
-      );
       // An in-window retry consumes another prompt reservation in the provider's rolling 60s
-      // arrival window. If repeated attempts would exceed the route's TPM allowance, retrying
-      // within the bundle deadline guarantees an immediate HTTP 429 rate limit refusal.
+      // arrival window. Count sibling jobs on the same route too so concurrent retries cannot
+      // collectively exceed the route's TPM allowance and trigger a 429 refusal.
       const canFitInTpmWindow =
-        routeTpm <= 0 || (inWindow5xxRetries + 2) * estimatedInput <= routeTpm;
+        routeTpm <= 0 || laneState.reservedInputTokens + estimatedInput <= routeTpm;
 
       if (isGoogle5xx && inWindow5xxRetries < max5xxInWindowRetries && canFitInTpmWindow) {
         // Paced backoff capped at 5 seconds per maintainer contract
@@ -1719,19 +1816,41 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
         if (Date.now() + backoffMs + 2000 < bundleDeadline) {
           inWindow5xxRetries += 1;
           if (jobWithPayload.attempt_ordinal != null) jobWithPayload.attempt_ordinal += 1;
-          laneState.predecessorActualStart = outcome.result.actual_start_at;
+          recordActualStart(laneState, outcome.result.actual_start_at);
           attemptLog.push({ job, result: outcome.result }); // superseded attempt, telemetry only
-          await sleepUntil(Date.now() + backoffMs);
+          lastFailureResult = outcome.result;
+          // Reserve synchronously before sleeping so siblings cannot double-book the remaining TPM.
+          if (routeTpm > 0) {
+            laneState.reservedInputTokens += estimatedInput;
+            pendingRetryTokens = estimatedInput;
+          }
+          nextMinTarget = Date.now() + backoffMs;
+          await sleepUntil(nextMinTarget);
           continue;
         }
       }
 
-      laneState.predecessorActualStart = outcome.result.actual_start_at;
+      recordActualStart(laneState, outcome.result.actual_start_at);
       return outcome.result;
     }
 
     // 429: ask the DO whether (and when) a retry is authorized.
-    laneState.predecessorActualStart = outcome.actualStartAt;
+    recordActualStart(laneState, outcome.actualStartAt);
+    const failureResult = {
+      ...baseAttemptResult(
+        job,
+        attemptId,
+        outcome.actualStartAt,
+        outcome.actualEndAt,
+        "terminal_error"
+      ),
+      provider_status_code: 429,
+      gateway_correlation_id: outcome.correlationId,
+      failure_class: outcome.failureClass,
+      rule_id: outcome.ruleId,
+      requested_input_tokens: outcome.requested_input_tokens ?? null,
+      limit_input_tokens: outcome.limit_input_tokens ?? null,
+    };
     const auth = await coordinator.authorizeRetry(
       job.id,
       job.lease_token,
@@ -1742,21 +1861,7 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
       outcome.tokenQuota
     );
     if (!auth.authorized || auth.retry_not_before > bundleDeadline) {
-      return {
-        ...baseAttemptResult(
-          job,
-          attemptId,
-          outcome.actualStartAt,
-          outcome.actualEndAt,
-          "terminal_error"
-        ),
-        provider_status_code: 429,
-        gateway_correlation_id: outcome.correlationId,
-        failure_class: outcome.failureClass,
-        rule_id: outcome.ruleId,
-        requested_input_tokens: outcome.requested_input_tokens ?? null,
-        limit_input_tokens: outcome.limit_input_tokens ?? null,
-      };
+      return failureResult;
     }
     if (jobWithPayload.attempt_ordinal != null) jobWithPayload.attempt_ordinal += 1;
     attemptLog.push({
@@ -1767,8 +1872,14 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
         failure_class: outcome.failureClass,
       },
     }); // superseded attempt, telemetry only
-    laneState.retryBarrier = auth.retry_not_before;
-    await sleepUntil(auth.retry_not_before);
+    lastFailureResult = failureResult;
+    extendRetryBarrier(laneState, auth.retry_not_before);
+    if (routeTpm > 0) {
+      laneState.reservedInputTokens += estimatedInput;
+      pendingRetryTokens = estimatedInput;
+    }
+    nextMinTarget = auth.retry_not_before;
+    await sleepUntil(nextMinTarget);
     // Loop: re-attempt with a fresh attempt_id, still bounded by the DO's own retry count.
   }
 }
@@ -1854,8 +1965,23 @@ async function runScheduledDispatch(env, scheduledTime, releaseCleanup = () => {
     lanes.get(lane).push({ ...job, diagnostic_bundle_id: plan.bundle_id });
   }
   if (lanes.size < MAX_INVOCATION_CONNECTIONS) releaseSlot();
-  // Shared by a route's lanes, so a 429 retry barrier holds back its siblings too.
+  // Shared by a route's lanes, so a 429 retry barrier, start spacing, and TPM budget cover all
+  // concurrent siblings on that route.
   const laneStates = new Map();
+  for (const laneJobs of lanes.values()) {
+    const routeId = laneJobs[0].route_id;
+    if (!laneStates.has(routeId)) {
+      laneStates.set(routeId, {
+        receivedAt,
+        predecessorActualStart: null,
+        retryBarrier: null,
+        admissionChain: Promise.resolve(),
+        reservedInputTokens: 0,
+      });
+    }
+    const state = laneStates.get(routeId);
+    for (const job of laneJobs) state.reservedInputTokens += estimatedInputTokens(job);
+  }
 
   const results = [];
   const attemptLog = []; // superseded attempts (in-window retries), for bundle_completed only
@@ -1883,11 +2009,7 @@ async function runScheduledDispatch(env, scheduledTime, releaseCleanup = () => {
   // Unit 4/Unit 6's own guardrail on why this constant exists).
   await Promise.allSettled(
     [...lanes.entries()].map(async ([, laneJobs]) => {
-      const routeId = laneJobs[0].route_id;
-      if (!laneStates.has(routeId)) {
-        laneStates.set(routeId, { receivedAt, predecessorActualStart: null, retryBarrier: null });
-      }
-      const laneState = laneStates.get(routeId);
+      const laneState = laneStates.get(laneJobs[0].route_id);
       try {
       for (const job of laneJobs) {
         let result;
@@ -1910,7 +2032,7 @@ async function runScheduledDispatch(env, scheduledTime, releaseCleanup = () => {
           // trace until the lease-expiry sweep eventually reaps it.
           console.error(`scheduled: unexpected error dispatching job ${job.id}`, err);
           result = baseAttemptResult(job, crypto.randomUUID(), null, null, "retryable_error");
-          laneState.predecessorActualStart = Date.now();
+          recordActualStart(laneState, Date.now());
         }
         if (result !== null) {
           results.push(result);

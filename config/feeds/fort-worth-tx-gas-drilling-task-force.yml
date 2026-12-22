@@ -9,7 +9,7 @@ source:
   - https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=11&mode=vpodcast
   - https://fortworthgov.granicus.com/ViewPublisherRSS.php?view_id=12&mode=vpodcast
   body_exact:
-  - City Council - Gas Drilling Task Force Workshop City Council - Gas Drilling Task Force Workshop
+  - "City Council - Gas Drilling Task Force Workshop"
   - City Council - Gas Drilling Task Force Workshop of October 14 City Council - Gas Drilling Task Force
     Workshop of October 14
 podcast_title: 'Fort Worth: Gas Drilling Task Force'

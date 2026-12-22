@@ -11,6 +11,10 @@ source:
   body: AllianceAirport Authority, Inc.
   body_any:
     - Alliance Airport Authority January 12, 2021
+lifecycle:
+  status: dormant
+  reason: "newest meeting was 2129 days old on 2026-12-22"
+  evidence_url: "https://github.com/BashfulBits/city-meeting-podcasts/issues/3421"
 podcast_title: 'Fort Worth: Alliance Airport Authority'
 podcast_author: City of Fort Worth, TX
 podcast_email: ''

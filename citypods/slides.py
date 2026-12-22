@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -584,6 +585,25 @@ def encode_slide(image: Image.Image, *, max_kb: int = 150) -> bytes:
 def slide_key(uid: str, data: bytes) -> str:
     """Content-addressed storage key for one encoded slide."""
     return f"slides/{uid}/{hashlib.sha256(data).hexdigest()[:24]}.jpg"
+
+
+def slides_repair_token(episode: object) -> str:
+    """Token for the current slides block, used to clear an audio-lane repair request.
+
+    The audio lane records the token with a missing-art request. Re-running the slides stage
+    updates the block (new timestamp, and possibly new keys or byte count), so the recorded
+    token no longer matches and the request is not repeated after the JPEGs are regenerated.
+    """
+    block = getattr(episode, "slides", None)
+    if not isinstance(block, Mapping):
+        return ""
+    items = block.get("items") if isinstance(block.get("items"), list) else []
+    payload = {
+        "status": block.get("status"),
+        "detected_at": block.get("detected_at"),
+        "keys": [str(item.get("key") or "") for item in items if isinstance(item, Mapping)],
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
 
 # ---------------------------------------------------------------------------

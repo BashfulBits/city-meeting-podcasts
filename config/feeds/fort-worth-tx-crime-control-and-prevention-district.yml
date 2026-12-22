@@ -6,15 +6,16 @@ source:
   body: "Crime Control and Prevention District"
   body_includes:
     - provider_guid: "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=4060"
-      body: "CCPD CCPD"
+      body: "CCPD"
     - provider_guid: "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=4060"
-      body: "CCPD CCPD"
+      body: "CCPD"
     - provider_guid: "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=10&clip_id=2170"
-      body: "Public Input Meeting for CCPD FY2016 Budget Public Input Meeting for CCPD FY2016 Budget"
+      body: "Public Input Meeting for CCPD FY2016 Budget"
     - provider_guid: "https://fortworthgov.granicus.com/MediaPlayer.php?view_id=11&clip_id=2170"
-      body: "Public Input Meeting for CCPD FY2016 Budget Public Input Meeting for CCPD FY2016 Budget"
+      body: "Public Input Meeting for CCPD FY2016 Budget"
+  body_exact:
+    - "Crime Control and Prevention Board"
   body_any:
-    - "Crime Control and Prevention Board Crime Control and Prevention Board"
 lifecycle:
   status: paused
   recheck_after: 2026-12-12
