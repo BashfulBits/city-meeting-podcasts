@@ -3247,6 +3247,44 @@ def test_minutes_stage_recent_stale_roster_refetches_a_changed_minutes_document(
     assert set(stored) == {"minutes-votes", "minutes-roster", "minutes-text"}
 
 
+def test_minutes_stage_keeps_roster_when_stored_read_fails_and_later_episode_runs(monkeypatch):
+    import citypods.http as http
+    import citypods.stages as stages
+
+    monkeypatch.setattr(http, "make_session", lambda: object())
+    stored = {}
+    monkeypatch.setattr(
+        stages,
+        "_store_document",
+        lambda ctx, src, uid, kind, payload, mime: (
+            stored.update({kind: payload}) or f"https://cdn/{kind}"
+        ),
+    )
+    first = _archived_minutes_episode()
+    second = _archived_minutes_episode()
+    second.uid = "uid-second"
+    for ep in (first, second):
+        ep.minutes_text_url = ep.links["minutes"]
+        ep.minutes_votes_url = "https://cdn/old-votes"
+        ep.minutes_roster_url = "https://cdn/old-roster"
+
+    def fake_stored(_ctx, ep, *, expected_url=None):
+        if ep.uid == first.uid:
+            raise RuntimeError("storage read failed")
+        return "PRESENT: Mayor Ann Lee, Bob Roe", 1, "native"
+
+    monkeypatch.setattr(stages, "_stored_minutes", fake_stored)
+    ctx = StageContext(
+        storage=object(), ffmpeg=None, max_kbps=96, dry_run=False, stop=lambda: False
+    )
+    stats = stages.MinutesTextStage().process(None, _city(), [first, second], ctx)
+    assert stats.ran == 1 and len(stats.errors) == 1
+    assert first.minutes_roster == [{"name": "Wrong Person", "status": "present"}]
+    assert first.minutes_roster_status == "parsed@4"
+    assert [row["name"] for row in second.minutes_roster] == ["Ann Lee", "Bob Roe"]
+    assert set(stored) == {"minutes-votes", "minutes-roster", "minutes-text"}
+
+
 def test_minutes_stage_archive_reparse_respects_the_run_budget(monkeypatch):
     import citypods.stages as stages
 

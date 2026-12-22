@@ -6352,7 +6352,11 @@ class MinutesTextStage:
                 # extracted and stored. That is what makes a bump cheap -- no provider fetch and,
                 # for a scanned PDF, no second OCR pass over the whole archive. Falling through
                 # to `None` re-fetches, which is correct when the sidecar is unreadable.
-                stored = _stored_minutes(ctx, ep, expected_url=minutes_url)
+                try:
+                    stored = _stored_minutes(ctx, ep, expected_url=minutes_url)
+                except Exception as exc:
+                    stats.errors.append(f"{ep.uid or ep.guid}: {exc}")
+                    continue
                 if stored is not None:
                     cached_text, page_count, stored_method = stored
             now = datetime.now(UTC)
