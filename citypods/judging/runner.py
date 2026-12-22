@@ -271,7 +271,17 @@ def _sibling_backend(
     if model in DECISION_SIBLING_MODELS:
         # A decision model takes the anchor's typed questions and is sized as a later anchor is.
         decision = anchor_backend_class(model)()
-        decision.use_token_counts(model, token_limit=(token_limits or {}).get(model))
+        counted_limit = (token_limits or {}).get(model)
+        decision.use_token_counts(model, token_limit=counted_limit)
+        worker = (pack_ceilings or {}).get(model)
+        if worker and not (decision.counting_model and counted_limit):
+            # Without the Worker's figure in the model's own tokens, stay under its estimate.
+            decision.max_total_tokens = min(
+                decision.max_total_tokens, max(1, int(worker * PACK_CEILING_SAFETY))
+            )
+            decision.max_question_tokens = min(
+                decision.max_question_tokens, decision.max_total_tokens
+            )
         return decision
     total, items = SIBLING_CEILINGS.get(model, DEFAULT_SIBLING_CEILING)
     worker = (pack_ceilings or {}).get(model)

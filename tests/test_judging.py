@@ -3196,6 +3196,15 @@ def test_a_decision_siblings_vote_threshold(task_name, question_id, probability,
     assert row["value"] is vote and row["probability"] == probability
 
 
+@pytest.mark.parametrize(("worker", "expected"), [(None, None), (20_000, 18_000), (90_000, None)])
+def test_a_decision_siblings_packets_stay_under_the_workers_ceiling(worker, expected):
+    default = runner._sibling_backend(DECIDER_SIBLING).max_total_tokens
+    ceilings = {DECIDER_SIBLING: worker} if worker else {}
+    backend = runner._sibling_backend(DECIDER_SIBLING, ceilings)
+    assert backend.max_total_tokens == (expected or default)
+    assert backend.max_question_tokens <= backend.max_total_tokens
+
+
 def test_a_per_model_limit_caps_one_siblings_room_only():
     ctx = _repo_sibling_ctx(
         FakeDispatch(),
