@@ -200,6 +200,8 @@ providers:
     # false) and run scripts/compile_llm_limits.py.
     # DISABLED 2026-11-02: assembling a 400 s stream used 2050 ms of Worker CPU and the cron
     # invocation was killed (exceededCpu) with its other jobs; the Worker budget is ~10 ms.
+    # 2026-12-22 (review/75): the DeepSeek and GLM chat routes stream again, opted in per route:
+    # the Worker now stores the raw stream and reads only its tail. Other routes stay off here.
     stream_response: false
     api_base: https://api.beatapi.io/v1
     chat_path: /chat/completions
@@ -232,6 +234,8 @@ providers:
     # false) and run scripts/compile_llm_limits.py.
     # DISABLED 2026-11-02: assembling a 400 s stream used 2050 ms of Worker CPU and the cron
     # invocation was killed (exceededCpu) with its other jobs; the Worker budget is ~10 ms.
+    # 2026-12-22 (review/75): the DeepSeek and GLM chat routes stream again, opted in per route:
+    # the Worker now stores the raw stream and reads only its tail. Other routes stay off here.
     stream_response: false
     api_base: https://api.beatapi.io/v1
     chat_path: /chat/completions
@@ -1594,10 +1598,12 @@ routes:
     provider: beatapi
     tier: backup
     upstream_model: deepseek-v4.1-flash-free
-    response_timeout_seconds: 720
+    response_timeout_seconds: 780
+    # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff.
+    stream_response: true
     # Pools with NVIDIA's deepseek-v4.1-flash. Reasoning model.
     input_context_limit: 128000
-    output_context_limit: 16384
+    output_context_limit: 65536
     account_id: primary
     rpm: 1
     rpd: 1000
@@ -1617,10 +1623,12 @@ routes:
     provider: beatapi_secondary
     tier: backup
     upstream_model: deepseek-v4.1-flash-free
-    response_timeout_seconds: 720
+    response_timeout_seconds: 780
+    # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff.
+    stream_response: true
     # Pools with NVIDIA's deepseek-v4.1-flash. Reasoning model.
     input_context_limit: 128000
-    output_context_limit: 16384
+    output_context_limit: 65536
     account_id: primary
     rpm: 1
     rpd: 1000
@@ -1646,11 +1654,13 @@ routes:
     provider: beatapi_secondary
     tier: backup
     upstream_model: glm-5.3-flash-free
-    response_timeout_seconds: 720
+    response_timeout_seconds: 780
+    # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff.
+    stream_response: true
     # Pools by model_key; BeatAPI's /models lists no context sizes, so these are the conservative
     # values every BeatAPI route here uses until a measurement replaces them.
     input_context_limit: 128000
-    output_context_limit: 16384
+    output_context_limit: 65536
     account_id: primary
     rpm: 1
     # Un-paused 2026-12-03 after proving `reasoning_effort: low` cuts BeatAPI GLM calls well
@@ -1705,11 +1715,13 @@ routes:
     provider: beatapi
     tier: backup
     upstream_model: glm-5.3-flash-free
-    response_timeout_seconds: 720
+    response_timeout_seconds: 780
+    # review/75: streamed past BeatAPI's ~125 s non-streaming edge cutoff.
+    stream_response: true
     # Pools by model_key; BeatAPI's /models lists no context sizes, so these are the conservative
     # values every BeatAPI route here uses until a measurement replaces them.
     input_context_limit: 128000
-    output_context_limit: 16384
+    output_context_limit: 65536
     account_id: primary
     rpm: 1
     # Un-paused 2026-12-03 after proving `reasoning_effort: low` cuts BeatAPI GLM calls well

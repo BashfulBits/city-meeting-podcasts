@@ -20,6 +20,11 @@ const SLOW_ROUTES = [
   "nvidia_nemotron_3_ultra_550b_a55b_free",
   "kilo_nvidia_nemotron_3_ultra_550b_a55b_free",
   "openrouter_nvidia_nemotron_3_ultra_550b_a55b_free",
+  // review/75: streamed BeatAPI routes.
+  "beatapi_deepseek_v4_1_flash_free",
+  "beatapi_secondary_deepseek_v4_1_flash_free",
+  "beatapi_glm_5_3_flash_free",
+  "beatapi_secondary_glm_5_3_flash_free",
 ];
 
 test("the compiled tuning passes validateConfig with the 780 / 45 / 870 timing set", () => {

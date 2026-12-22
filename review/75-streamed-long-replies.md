@@ -1,6 +1,7 @@
 # review/75 — Streamed long replies on time-out-prone LLM routes
 
-**Status: L2 — approach chosen by the maintainer 2026-12-22; not yet built.** The goal is larger
+**Status: Phase 1 built and merged 2026-12-22 (PR #3452); enabled the same day on the BeatAPI
+DeepSeek and GLM routes. Production acceptance (§2) is being measured after enablement.** The goal is larger
 output budgets on routes whose provider cuts off a slow non-streaming reply. Target: replies of at
 least 64k output tokens (BeatAPI first). Related: [`review/58`](58-llm-pipeline-throughput-balance.md)
 §12.5 (780 s ceiling and lease arithmetic), [`review/44`](44-bounded-bundled-llm-dispatch.md)
@@ -14,6 +15,7 @@ least 64k output tokens (BeatAPI first). Related: [`review/58`](58-llm-pipeline-
 | `direct.beatapi.io`, non-streaming | BeatAPI's own `503 upstream_timeout`: GLM 5.3 Flash about 126 s, DeepSeek V4.1 Flash about 251 s (one run 279 s) |
 | Streamed, direct | DeepSeek 100,000 tokens in 574 s (`length`); GLM 93,862 tokens in 909 s (`stop`) |
 | Streamed, `api.beatapi.io` **through AI Gateway** | GLM 65,536 tokens in 645 s, first byte 2.9 s, largest gap 2.9 s, 4.45 MB |
+| Streamed through AI Gateway | DeepSeek 65,536 tokens in 244 s, first byte 3.1 s, largest gap 3.1 s, 4.52 MB |
 
 Streaming through the existing gateway provider works, so no new host or gateway provider is needed.
 Each row is one run unless stated; contents were not checked, only token counts and finish reasons.
