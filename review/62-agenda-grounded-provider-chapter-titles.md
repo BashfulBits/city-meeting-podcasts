@@ -2441,3 +2441,12 @@ budget, and removes the only observed source of cap-slot waste. Expected through
 :43 every four hours) was added the same day because the observed cadence was 2-4 runs/day vs
 the planned six. Keep watching shard minutes and `embedded-mp3` errors; roll back to 50 if either
 regresses. The config value stays 50 until that clean observation window is confirmed.
+
+**Update 2026-12-22 (cap raised to 200 per shard).** Maintainer decision raised
+`embedded_chapters_per_run` from 50 to 200 per audio shard (up to 800 per 4-hourly run). At the
+50/shard cap, the slowest shard in run 51053380484 took 42 minutes for 50 uploads; four times
+that is about 168 minutes, inside the 204-minute stop budget and the 240-minute trigger interval,
+with about 36 minutes of margin. At up to ~4,800 MP3s/day, the ~16-17k FLAME backfill should
+finish in about 3.5 days. Rollback is 50. The slide-art deferral keeps missing-art episodes from
+using a slot; episodes whose slides lane finishes later are picked up again because their plan
+key changes.

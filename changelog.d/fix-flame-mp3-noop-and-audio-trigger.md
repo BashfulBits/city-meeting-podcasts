@@ -5,3 +5,7 @@
 - **Worker cron trigger for `audio.yml`.** Added `audio` at :43 every four hours to
   `config/producer_triggers.yml` and wired `repository_dispatch` plus `producer_schedule_guard.sh`
   in `audio.yml`, so the Cloudflare Worker starts audio runs like the other crons.
+- **FLAME rollout cap raised to 200 per shard.** `embedded_chapters_per_run` moves from 50 to
+  200 uploads per audio shard (up to 800 per run); measured 50/shard shard time was 42 minutes on
+  the slowest shard, so 200/shard is expected to finish near 168 minutes, inside the 204-minute
+  stop budget and the 4-hour trigger interval.
