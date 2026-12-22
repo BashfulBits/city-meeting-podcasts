@@ -668,6 +668,11 @@ class SilencePlanner:
             # one individually overstating cannot manufacture a false positive.
             candidates = [d for d in (container_duration, ep.duration) if d and d > 0]
             expected_duration = min(candidates) if candidates else None
+            # The cached copy holds audio only, so its container is as short as the audio. Where
+            # the whole file is known to have arrived, the declared length is the comparison.
+            is_short = getattr(ctx.source_cache, "is_verified_short", None)
+            if ep.duration and is_short is not None and is_short(uid) is True:
+                expected_duration = ep.duration
             is_partial = (
                 expected_duration is not None
                 and probed_duration < _SOURCE_TRUNCATION_MIN_RATIO * expected_duration

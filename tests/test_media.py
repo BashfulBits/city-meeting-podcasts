@@ -4137,3 +4137,33 @@ def test_settled_failures_retry_monthly(tmp_path, error):
         ff = _FailUrls()
         _materialize(_city(), [ep], _store(tmp_path), ff)
         assert bool(ff.calls) is attempted
+
+
+@pytest.mark.parametrize("size_verified", [True, False])
+def test_granicus_short_recording_is_kept_only_when_its_size_was_verified(
+    monkeypatch, tmp_path, size_verified
+):
+    import citypods.media as media
+
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
+    monkeypatch.setattr("citypods.granicus_proxy.validate_source_url", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"audio")
+    )
+    # 79s of audio under a four-hour video, on both the direct read and the Worker download.
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_args: 79.0)
+
+    def _download(_url, _token, raw_dest, *, on_size_verified, **_kwargs):
+        raw_dest.write_bytes(b"video")
+        if size_verified:
+            on_size_verified()
+        return 5
+
+    monkeypatch.setattr(media, "download_verified", _download)
+    source = "https://archive-video.granicus.com/fortworthgov/fortworthgov_test.mp4"
+
+    with media.SourceCache() as cache:
+        local = cache.get_or_fetch("uid", source, expected_duration=14460.0)
+        assert (local is not None) is size_verified
+        assert cache.is_verified_short("uid") is size_verified
