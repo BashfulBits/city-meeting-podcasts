@@ -295,7 +295,7 @@ export function parseProviderInputFacts(message) {
   // Only known connecting words may sit between the label and the number. "Any non-digits" read
   // "request id: 2026..." and "input_token_count, limit: 250000" as request sizes.
   const reqPatterns = [
-    /\b(?:requested|input|prompt)(?:\s+(?:input|prompt|tokens?|count|length|size|is|was|of|about|too|long|requested)\b|\s*[:=,])*\s*([0-9][0-9,]*)(?![\w-])/i,
+    /\b(?:requested|input|prompt)(?:\s+(?:input|prompt|tokens?|count|length|size|is|was|of|about|too|long|requested)\b|\s*[:=,])*\s*\(?\s*([0-9][0-9,]*)(?![\w-])/i,
     /([0-9][0-9,]*)\s+(?:input\s+|prompt\s+)?tokens?\s+(?:requested|in\s+request|were\s+requested)/i,
   ];
   for (const pattern of reqPatterns) {

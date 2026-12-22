@@ -302,6 +302,7 @@ test("real request-size phrasings still parse", () => {
     "prompt is too long: 9500 tokens > 8000 maximum",
     "you requested about 9500 tokens",
     "input length: 9500",
+    "The input token count (9500) exceeds the maximum number of tokens allowed (8000).",
     "9500 input tokens requested",
   ]) {
     assert.equal(parseProviderInputFacts(message).requested_input_tokens, 9500, message);
