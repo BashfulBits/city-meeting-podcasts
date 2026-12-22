@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Cached source audio no longer gains about a second.** The source cache copied MP4 audio into
+  Matroska, which dropped the instruction to skip packets before time zero. On some 2016-17
+  Granicus recordings the silence planner then measured 1.012s more than the recording holds,
+  and audit reported a rendered-duration mismatch. No pipeline version changes: affected
+  episodes are corrected when they are replanned.
+
 - **Transcript title fallback enabled.** Set
   `provider_chapter_titles_transcript_fallback_enabled: true` so provider chapter titles that
   remain fallback or position-only can be retitled from their transcript window (GH#3270,
