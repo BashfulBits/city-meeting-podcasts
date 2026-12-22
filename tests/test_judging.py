@@ -751,8 +751,11 @@ class FakeDispatch:
         ``bad_quotes`` names roles whose reasons quote text that is not in the evidence."""
         for recipe, (packet, job) in self.submitted.items():
             verdict = (verdicts or {}).get(packet.role, sibling)
+            p = anchor_p
+            if packet.role == "sibling" and "systemone" in job.inputs:
+                p = 0.9 if verdict else 0.1  # a decision model in the sibling seat
             output = answer_job(
-                job, anchor_p=anchor_p, sibling=verdict, bad_quote=packet.role in bad_quotes
+                job, anchor_p=p, sibling=verdict, bad_quote=packet.role in bad_quotes
             )
             self.records[recipe] = JobResult(task="judge", recipe_hash=recipe, output=output)
         self.submitted.clear()
@@ -3115,9 +3118,8 @@ def test_the_report_pairs_each_anchor_with_its_own_independent_sibling():
 # ---- sibling roster after Gemma (review/58 12.6) ----
 
 QWEN = "qwen/qwen3.8-27b"
-GLM = "zai/glm-5.3-flash"
-DEEPSEEK = "deepseek/deepseek-v4.1-flash"
-SECOND_POOL = (GLM, QWEN, DEEPSEEK)
+DECIDER_SIBLING = "perplexity/pplx-decider-v1.3"
+SECOND_POOL = (DECIDER_SIBLING, QWEN)
 
 
 def _repo_sibling_ctx(dispatch, **extra):
@@ -3142,7 +3144,56 @@ def test_a_nemotron_produced_entry_gets_a_second_slot_sibling():
     ep = _episode(tags=[], llm=[_llm_tag(provider_model=NEMOTRON)])
     stats = runner.run([ep], _repo_sibling_ctx(dispatch))
     assert stats.counts["no_independent_sibling"] == 0
-    assert {p.judge_model for p, _j in dispatch.submitted.values() if p.role == "sibling"} == {GLM}
+    chosen = {p.judge_model for p, _j in dispatch.submitted.values() if p.role == "sibling"}
+    assert chosen == {DECIDER_SIBLING}
+
+
+def test_a_decision_siblings_disagreement_is_stored_as_a_vote_and_contested():
+    from citypods.judging import adjudication
+
+    dispatch = FakeDispatch()
+    ep = _episode(tags=[], llm=[_llm_tag(provider_model=NEMOTRON)])
+    runner.run([ep], _repo_sibling_ctx(dispatch))
+    [(packet, job)] = [v for v in dispatch.submitted.values() if v[0].role == "sibling"]
+    assert packet.judge_model == DECIDER_SIBLING
+    assert job.inputs["llm_policy"].purpose == "judge:sibling"
+    assert "systemone" in job.inputs and "messages" not in job.inputs
+    dispatch.answer(anchor_p=0.9, sibling=False)
+    stats = runner.run([ep], _repo_sibling_ctx(dispatch))
+    [subject] = _subjects(ep)
+    [row] = [r for r in ledger.judgments(subject) if r["judge_role"] == "sibling"]
+    assert row["value"] is False and row["probability"] == 0.1
+    assert row["quote_valid"] is None
+    assert stats.counts["quote_invalid"] == stats.counts["quote_unchecked"] == 0
+    [due] = adjudication.due_questions(
+        subject,
+        task("tag"),
+        anchor_model=DECISION,
+        calibration_rate=0.0,
+        families=FAMILIES,
+    )
+    assert due.sample == adjudication.CONTESTED
+
+
+@pytest.mark.parametrize(
+    ("task_name", "question_id", "probability", "vote"),
+    [
+        ("tag", "supported", 0.22, True),
+        ("tag", "supported", 0.21, False),
+        ("moment", "supported", 0.3, False),
+        ("moment", "publishable", 0.3, False),
+    ],
+)
+def test_a_decision_siblings_vote_threshold(task_name, question_id, probability, vote):
+    from citypods.judging.tasks import Evidence
+
+    question = task(task_name).question(question_id)
+    subject = Subject(task_name, "s", "ep", None, None, {})
+    item = Item(question, "T1", Evidence("T1", "text", "d"), (subject,), "routine")
+    packet = Packet("judge:sibling", "sibling", DECIDER_SIBLING, (item,))
+    output = {"answers": {item.qid: {"noul": probability}}}
+    [(_, row)] = runner._sibling_backend(DECIDER_SIBLING).parse(packet, output)
+    assert row["value"] is vote and row["probability"] == probability
 
 
 def test_a_per_model_limit_caps_one_siblings_room_only():
@@ -3153,7 +3204,7 @@ def test_a_per_model_limit_caps_one_siblings_room_only():
     )
     ctx.sibling_recipes[QWEN] = {f"r{i}" for i in range(30)}
     runner._apply_backpressure(ctx, runner.JudgingStats())
-    assert ctx.sibling_room == {NEMOTRON: 800, GLM: 800, QWEN: 10, DEEPSEEK: 800}
+    assert ctx.sibling_room == {NEMOTRON: 800, DECIDER_SIBLING: 800, QWEN: 10}
 
 
 def test_queued_packets_of_a_removed_sibling_are_let_go_and_its_answers_stay():
@@ -3302,7 +3353,7 @@ def test_adjudication_of_a_decider_anchored_entry_excludes_all_three_families():
 
 def test_rule_subjects_stay_out_of_the_second_slot():
     """Rule subjects (94% of all) once balanced into Qwen's slot and filled its per-model room,
-    leaving the Nemotron-produced entries only the second slot may judge waiting."""
+    leaving the Nemotron-produced entries only Qwen may judge waiting."""
     dispatch = FakeDispatch()
     rules = [_rule_tag(id=f"rule-{i}") for i in range(30)]
     ep = _episode(tags=rules, llm=[_llm_tag(provider_model=NEMOTRON)])
@@ -3318,7 +3369,7 @@ def test_rule_subjects_stay_out_of_the_second_slot():
     assert NEMOTRON not in by_model[NEMOTRON]
 
 
-def test_a_rule_subject_keeps_the_qwen_sibling_it_already_has():
+def test_a_rule_subject_keeps_the_second_slot_sibling_it_already_has():
     """CodeRabbit (R2-H): a rule subject Qwen took under the old balancing is not re-asked of
     Nemotron; the first-slot rule applies only to a subject with no sibling yet."""
     ctx = _repo_sibling_ctx(FakeDispatch())

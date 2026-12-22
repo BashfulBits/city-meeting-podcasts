@@ -604,8 +604,6 @@ class TestJudgePools:
             parse_families({"m1": "a"}, lanes)
 
     def test_repository_judge_lanes(self):
-        from citypods.judging.families import adjudicator_for, sibling_for
-
         lanes = load_lanes()
         # review/58 WP9: Gemini Decision 1 replaced JEV (retired from BeatAPI's free tier).
         # review/58 12.9: Perplexity Decider is the second anchor (enabled 2026-11-14).
@@ -617,20 +615,15 @@ class TestJudgePools:
         # The anchor is Google, so a non-Google sibling slot must exist for its subjects.
         assert load_families()["gemini/gemini-decision-1"] == "google"
         # review/58 12.6: Gemma left (a Google sibling can never judge beside a Google anchor);
-        # Nemotron is the primary sibling; GLM, Qwen and DeepSeek judge what Nemotron produced.
+        # Nemotron is the primary sibling; the Decider and Qwen3.8 judge what Nemotron produced.
         assert sibling.models == (
             "openrouter/nvidia/nemotron-3.5-super-vl:free",
-            "zai/glm-5.3-flash",
+            "perplexity/pplx-decider-v1.3",
             "qwen/qwen3.8-27b",
-            "deepseek/deepseek-v4.1-flash",
         )
         assert sibling.slot_models == {
             "primary": ("openrouter/nvidia/nemotron-3.5-super-vl:free",),
-            "secondary": (
-                "zai/glm-5.3-flash",
-                "qwen/qwen3.8-27b",
-                "deepseek/deepseek-v4.1-flash",
-            ),
+            "secondary": ("perplexity/pplx-decider-v1.3", "qwen/qwen3.8-27b"),
         }
         assert set(lanes["judge:adjudicator"].models) == {
             "zai/glm-5.3-flash",
@@ -642,26 +635,11 @@ class TestJudgePools:
             assert lanes[purpose].backup_models == ()
         families = load_families()
         sibling_families = {families[m] for m in sibling.models}
-        assert sibling_families == {"nvidia", "zai", "qwen", "deepseek"}  # none Google
+        assert sibling_families == {"nvidia", "qwen"}  # two families, neither Google
         adjudicators = {families[m] for m in lanes["judge:adjudicator"].models}
-        assert len(adjudicators) == 2
-        # GLM and DeepSeek are siblings and adjudicators, so check independence per entry: every
-        # producer family still has an adjudicator apart from itself and from its sibling.
-        anchor_family = frozenset({"google"})
-        for producer in (
-            "gemini/gemini-3.6-flash",
-            "zai/glm-5.3-flash",
-            "deepseek/deepseek-v4.1-flash",
-            "openrouter/nvidia/nemotron-3.5-super-vl:free",
-        ):
-            second = sibling_for(producer, sibling, families, exclude_families=anchor_family)
-            assert adjudicator_for(
-                producer,
-                second,
-                lanes["judge:adjudicator"],
-                families,
-                exclude_families=anchor_family,
-            )
+        assert len(adjudicators) == 2 and not adjudicators & {
+            families[m] for m in (*sibling.models, *sibling.eligible_models)
+        }
 
 
 def test_load_families_parses_the_site_config_once_per_path(monkeypatch):

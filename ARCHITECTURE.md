@@ -1931,13 +1931,16 @@ from every producer's, and siblings and adjudicators exclude the anchor's family
 candidates' siblings move from Gemma to Nemotron). A pending anchor marker for a retired anchor
 model is dropped, and `report.py` keys anchor agreement, escalation and audit cells by anchor model
 so JEV and Gemini telemetry never pool.
-**Sibling roster (review/58 12.6; GLM and DeepSeek added 2026-12-22).** `judge:sibling` is Nemotron 3.5 Super
-(slot `primary`, family `nvidia`) plus a `secondary` pool of DeepSeek V4.1 Flash (family `deepseek`), GLM 5.3 Flash at `reasoning: low`
-(family `zai`) and Qwen3.8-27B on Groq (family `qwen`). Slots are tried in sorted name order, so
-the pool judges only the entries Nemotron cannot judge, such as Nemotron-produced ones; rule
-subjects stay in the first slot too (review/58 12.9). GLM and DeepSeek are also the
-adjudicators, so the entries one judges as sibling are adjudicated by the other. Gemma 4 31B left the lane
-because a Google sibling can never sit beside the Google anchor. A pending sibling
+**Sibling roster (review/58 12.6; Decider added 2026-12-22).** `judge:sibling` is Nemotron 3.5
+Super (slot `primary`, family `nvidia`) plus a `secondary` pool of Perplexity Decider V1.3 and
+Qwen3.8-27B on Groq (both family `qwen`). Slots are tried in sorted name order, so the pool judges
+only the entries Nemotron cannot judge, such as Nemotron-produced ones; rule subjects stay in the
+first slot too (review/58 12.9). The Decider is a decision model: as a sibling it is sent the
+anchor's typed questions through `DeciderBackend`, its yes/no probability is stored as a vote
+(tag threshold 0.22, moments 0.5, with the probability kept on the row), and there is no quote to
+check. Karpo answers the same questions but is wired as an anchor only; review/58 lists what adding
+it as a sibling would take. Gemma 4 31B
+left the lane because a Google sibling can never sit beside the Google anchor. A pending sibling
 marker for a model the lane no longer lists is dropped in the same way as a retired anchor's
 (`_retired_role`, counter `retired_sibling_pending_dropped`); its stored judgments keep their own
 identity. `judging.max_outstanding_per_sibling` caps the outstanding packets of one sibling model
