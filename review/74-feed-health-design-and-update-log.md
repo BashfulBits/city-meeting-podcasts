@@ -88,9 +88,10 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
 ### 3.1 Feed, archive, and provider checks
 
 - **`unreachable` (error).** The provider fetch raised `ProviderError` (message redacted). The
-  city's other checks are skipped this run, and the reconciler keeps that feed's existing rows
-  and confirm-gate timers (#3394). For stale-lifecycle incidents this is inconclusive,
-  not recovery.
+  checks that need the listing are skipped this run, and the reconciler keeps their existing rows
+  and confirm-gate timers (#3394). Agenda, roster, embedded-chapter and timeline checks read
+  stored records, so they still run and their rows update or close (#3405). For stale-lifecycle
+  incidents this is inconclusive, not recovery.
 - **`drift` (error).** `check_empty` found zero episodes after archive-diff triage, e.g. the source
   is empty or the parser broke. Archive-diff triage suppresses a finding when the archive already
   has materialized episodes (provider window shifted) or enough archived history
