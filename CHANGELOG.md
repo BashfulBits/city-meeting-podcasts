@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Chapterless oversize moments split.** Split chapterless episodes at transcript segment windows
+  instead of holding them as `over_input_cap`, and pass their per-part summaries to the summary
+  merge call.
+
 - **Moments split enabled for oversize packets (GH#3223).** The moments workflow now sets
   `CITYPODS_MOMENTS_SPLIT=1`; only packets that fit no usable primary route split, while
   `CITYPODS_MOMENTS_FIT_SMALLEST` stays off. After the split is confirmed, a pending unsplit
