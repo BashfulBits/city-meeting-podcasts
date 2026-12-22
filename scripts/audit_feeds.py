@@ -110,7 +110,9 @@ def _timeline_repair_workflow_guidance(*, default_min_delta: str = "1.0") -> str
     return (
         f"\n\n**Repair action:** open the "
         f"[Feed health audit workflow]({_AUDIT_WORKFLOW_URL}), choose **Run workflow** on "
-        "`main`, and set `timeline_repair=true`. Leave "
+        "`main`, set `timeline_repair=true` and set `issue` to this issue's number, which "
+        "limits the run to the affected sources (an unscoped repair probes the whole catalog "
+        "and does not finish in time). Leave "
         f"`timeline_repair_min_delta={default_min_delta}` unless you intentionally want a "
         "different repair threshold, and set `timeline_repair_cohort` to a short label such as "
         "`issue-<number>-YYYYMMDD`. That dispatch stamps targeted repair flags; the normal "
@@ -1284,6 +1286,16 @@ def _sources_with_record_store(state_dir: Path) -> set[str]:
         return set()
 
 
+# Checks whose rows are keyed by something other than the feed that was fetched (``view-cap`` rows
+# are per provider), so any failed fetch leaves every prior row unverified.
+_PROVIDER_KEYED_CHECKS = frozenset({"view-cap"})
+
+
+def _unevaluated_slugs(findings: list[Finding]) -> set[str]:
+    """Feeds whose provider fetch failed: ``audit_city`` returned before running any other check."""
+    return {finding.slug for finding in findings if finding.check == "unreachable"}
+
+
 def _reconcile_grouped(
     findings: list[Finding],
     *,
@@ -1314,6 +1326,7 @@ def _reconcile_grouped(
         for check, rows in _group_by_check(findings).items()
         if check not in _NON_ISSUE_CHECKS
     }
+    unevaluated = _unevaluated_slugs(findings)
     created = updated = closed = 0
 
     all_checks = set(wanted) | {
@@ -1337,6 +1350,23 @@ def _reconcile_grouped(
             audited_slugs=audited_slugs,
             now=now,
         )
+        # Provider rows are not feed slugs, so a scoped run's feed scope would discard them. It
+        # also only saw some of that provider's feeds: keep every prior row as it was, and add
+        # a provider it newly observed.
+        partial_provider_view = audited_slugs is not None and check in _PROVIDER_KEYED_CHECKS
+        if partial_provider_view:
+            keep_slugs = prior_slugs | set(rows)
+            first_seen = {s: prior_first_seen.get(s, now.isoformat()) for s in keep_slugs}
+            rows = {s: row for s, row in rows.items() if s not in prior_slugs}
+        # A feed that could not be fetched was not re-checked, so its prior row is neither
+        # cleared nor closed: otherwise one provider outage resolves every open issue and the
+        # next healthy run files them all again (#3302-#3304 -> #3322-#3324).
+        if unevaluated and check != "unreachable":
+            not_checked = (
+                prior_slugs if check in _PROVIDER_KEYED_CHECKS else prior_slugs & unevaluated
+            ) - set(rows)
+            keep_slugs |= not_checked
+            first_seen.update({s: prior_first_seen[s] for s in not_checked})
         # Rows for out-of-scope slugs that are being carried forward have no fresh Finding this
         # run (their source feed wasn't evaluated) — reuse the prior example/count/severity from
         # the hidden state block (full detail, unaffected by the visible table's _MAX_ROWS cap),
@@ -1985,6 +2015,7 @@ def reconcile(
             checks_with_open_issue=open_checks,
             audited_slugs=audited_slugs,
             skipped_checks=skipped_checks,
+            unevaluated_slugs=_unevaluated_slugs(findings),
         )
         for f in held:
             print(f"  HOLD  {f.slug} [{f.check}] awaiting a second bad run before opening")
@@ -2351,7 +2382,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.dry_run:
         _ensure_labels()
-    audited_slugs = {c.slug for c in cities} if args.city else None
+    # Any run that audited only part of the catalog may only touch that part's rows: without this
+    # an ``--issue`` run reads every unaudited feed as "clear" and closes its findings.
+    audited_slugs = {c.slug for c in cities} if (args.city or args.issue) else None
     city_of = {c.slug: (c.city_entity or c.slug) for c in cities}
     github_repo = site_config.get("github_repo")
     feed_context = {c.slug: _feed_context(c, github_repo=github_repo, now=now) for c in cities}
