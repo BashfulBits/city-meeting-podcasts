@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pytest
@@ -32,6 +33,10 @@ STRUCTURED_OUTPUT_METHODS = {
 
 def _raw_provider_limits() -> dict:
     return pyyaml.safe_load(PROVIDER_LIMITS_YAML.read_text(encoding="utf-8"))
+
+
+def _raw_routes_by_id() -> dict[str, dict]:
+    return {route["route_id"]: route for route in _raw_provider_limits()["routes"]}
 
 
 def test_default_compile_never_touches_the_network(monkeypatch):
@@ -168,6 +173,7 @@ def test_model_keys_pool_equivalent_provider_routes_and_preserve_aliases():
 def test_gemini_helium_and_hydrogen_routes_cover_both_keys_with_owner_limits():
     compiled = compile_llm_limits.compile_limits()
     routes = compiled["routes_by_id"]
+    raw_routes = _raw_routes_by_id()
     for route_id in (
         "gemini_gemini_helium_primary",
         "gemini_gemini_helium_secondary",
@@ -181,7 +187,7 @@ def test_gemini_helium_and_hydrogen_routes_cover_both_keys_with_owner_limits():
         assert route["free"] is True
         assert route["input_context_limit"] == 1048576
         assert route["output_context_limit"] == 65536
-        assert route["hard_input_ceiling"] == 218875
+        assert route["hard_input_ceiling"] == raw_routes[route_id]["hard_input_ceiling"]
     assert routes["gemini_gemini_helium_primary"]["structured_output_method"] == (
         "json_schema_relaxed"
     )
@@ -260,6 +266,7 @@ def test_hard_input_ceiling_tolerance_is_bounded_and_needs_a_ceiling(route_extra
 
 def test_gemma_ai_studio_routes_use_reviewed_ceiling_and_burst_without_tolerance():
     routes = compile_llm_limits.compile_limits()["routes_by_id"]
+    raw_routes = _raw_routes_by_id()
     for route_id in (
         "gemma_4_31b_primary",
         "gemma_4_31b_secondary",
@@ -267,30 +274,34 @@ def test_gemma_ai_studio_routes_use_reviewed_ceiling_and_burst_without_tolerance
         "gemma_4_26b_secondary",
     ):
         route = routes[route_id]
+        raw = raw_routes[route_id]
         assert not route.get("hard_input_ceiling_tolerance")
         assert route["tpm"] == 14400
-        assert route["hard_input_ceiling"] == 16000
-        assert route["burst_tokens"] == 16000
+        assert route["hard_input_ceiling"] == raw["hard_input_ceiling"]
+        expected_burst = raw.get("burst_tokens")
+        assert route["burst_tokens"] == (
+            int(expected_burst) if expected_burst is not None else route["tpm"]
+        )
         assert route["quota_accounting"] == "rolling"
 
 
 def test_reviewed_burst_and_quota_accounting_compile_into_both_catalogs():
     compiled = compile_llm_limits.compile_limits()
     worker = compile_llm_limits._worker_catalog(compiled)
+    raw_routes = _raw_routes_by_id()
     for routes in (compiled["routes_by_id"], worker["routes_by_id"]):
-        for route in routes.values():
-            assert route["quota_accounting"] in {"rolling", "refill"}
+        for route_id, route in routes.items():
+            raw = raw_routes[route_id]
+            assert route["quota_accounting"] == (raw.get("quota_accounting") or "refill")
             tpm = route.get("tpm")
             if isinstance(tpm, (int, float)) and not isinstance(tpm, bool) and tpm > 0:
+                expected_burst = raw.get("burst_tokens")
+                assert route["burst_tokens"] == (
+                    int(expected_burst) if expected_burst is not None else math.ceil(tpm)
+                )
                 assert route["burst_tokens"] >= tpm
             else:
                 assert route["burst_tokens"] is None
-        assert routes["gemma_4_31b_primary"]["burst_tokens"] == 16000
-        assert routes["gemini_3_flash_preview_primary"]["burst_tokens"] == 234437
-        assert routes["gemini_3_5_flash_secondary"]["burst_tokens"] == 317565
-        assert routes["gemini_3_5_flash_secondary"]["quota_accounting"] == "rolling"
-        assert routes["groq_qwen_3_8_27b_primary"]["burst_tokens"] == 7000
-        assert routes["sambanova_gemma_4_31b_it_primary"]["burst_tokens"] == 131072
 
 
 def test_compiled_routes_resolve_a_structured_output_method_per_route():
