@@ -8,6 +8,10 @@
 operational hardening · umbrella
 [GH#970](https://github.com/BashfulBits/city-meeting-podcasts/issues/970)**
 
+> **Issue layout replaced 2026-12-22.** Each batch is now one issue with a line per feed, and
+> `/stale` commands name the feeds. The lifecycle model and source identity below still hold; for
+> the GitHub flow in §4 see [review/74](74-feed-health-design-and-update-log.md) §4.2.
+
 ## 1. Problem and outcome
 
 The shipped H4 feed-health reconciler intentionally consolidated all stale findings into one rolling

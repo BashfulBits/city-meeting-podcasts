@@ -270,39 +270,40 @@ non-empty), using persisted records even when no live audio probe is available.
   issues whose recorded status is no longer a dead status); once verified, the human removes the
   label so a later clean run can close it.
 
-### 4.2 Lifecycle incident cohorts (`stale` / `dormant-resumed`)
+### 4.2 Lifecycle incident batches (`stale` / `dormant-resumed`)
 
 The four lifecycle states are committed in feed YAML (`active`, `paused`, `dormant`, `retired`) with
 mandatory reasons for non-active states, and optional evidence URL validated through the SSRF gate.
 See [`review/37`](37-stale-feed-lifecycle-and-provider-migration.md) for the locked model and
 provider-migration identity contract.
 
-- **Cohort parents.** Stale and dormant-resumed findings do not use consolidated rows. The audit
-  creates a dated cohort parent (`<!-- citypods:stale-cohort:v1 -->`, title
-  `[feed-health] stale review cohort YYYY-MM-DD: X open / Y total`) only when no open cohort has
-  capacity. Each parent has at most 50 native GitHub sub-issues. A closed cohort remains immutable.
-- **Incident children.** One child per `(check, feed, incident-id)`, with hidden marker
-  `<!-- citypods:stale-incident:v1 check=... slug=... incident=... parent=... -->` and hidden state
-  block carrying first/last observation, severity, count, and example. Generated evidence, official
-  provider/config links, prior-incident links, and lifecycle command guidance sit between
-  `<!-- citypods:generated:start -->` / `<!-- citypods:generated:end -->` markers; maintainer notes
-  outside those markers are preserved verbatim. Evidence/label refreshes edit the child without
-  posting a comment; visible comments accompany closure (child resolved and cohort complete).
-  Child title is `[feed-health] stale feed: <slug> (<incident>)` or
-  `[feed-health] dormant feed resumed: <slug> (<incident>)`.
-- **Recurrence and closure.** A recovered incident closes when a later conclusive audit sees the
-  finding gone (a provider-unreachable or hard-empty active audit is inconclusive and keeps it
-  open), or when a committed lifecycle disposition suppresses the check. A new finding after
-  recovery starts a new incident in the current cohort with links to prior incidents. A parent
-  closes when every child closes. While the legacy GH#774 marker-owned `stale` issue remains open,
-  all `stale` incident reconciliation (new incidents, refreshes, and closures) is suppressed so
-  migration does not duplicate history; `dormant-resumed` proceeds.
-- **Lifecycle commands.** Maintainers with repository write/maintain/admin permission may comment
-  on a stale child: `/stale pause --until YYYY-MM-DD --reason "..." [--evidence URL]`,
-  `/stale dormant --reason "..." [--evidence URL]`, or
-  `/stale retire --reason "..." [--evidence URL]`.
-  On a dormant-resumed child: `/stale activate --reason "..." [--evidence URL]`. The command runner
-  parses strictly, resolves the exact feed YAML from the child marker, recreates the edit from fresh
+- **One issue per batch.** Stale and dormant-resumed findings use neither consolidated rows nor one
+  issue per feed. A batch issue (`<!-- citypods:stale-batch:v2 -->`, title
+  `[feed-health] stale feeds YYYY-MM-DD: X open / Y total`) has one checklist line per feed with its
+  evidence and provider/config links. A new one is opened only when no open batch has room; the cap
+  is 40 feeds, which keeps the body under GitHub's size limit (`citypods/stale_batch.py`). State is
+  one hidden JSON block, read by both the audit and `/stale`. Generated text sits between
+  `<!-- citypods:generated:start -->` / `<!-- citypods:generated:end -->`; maintainer notes outside
+  them are preserved. Updates edit the body without a comment; closing comments.
+- **Recurrence and closure.** A line is ticked when a later conclusive audit sees the finding gone
+  (a provider-unreachable or hard-empty active audit is inconclusive and keeps it open), or when a
+  committed lifecycle disposition suppresses the check. A new finding after that is a new line that
+  names the earlier issues. The issue closes when every line is ticked. While the legacy GH#774
+  marker-owned `stale` issue is open, all `stale` reconciliation is suppressed.
+- **Replaced layout (2026-12-22).** The first design used a cohort parent with one native sub-issue
+  per feed, so one upstream change filed many issues at once (GH#3418 and 17 children). The audit
+  folds any open child into a batch, keeping its `first_seen`, then closes the child and its parent.
+  `scripts/migrate_stale_issue.py`, the finished one-time GH#774 conversion, was removed.
+- **Lifecycle commands.** Maintainers with repository write/maintain/admin permission comment on
+  the batch issue, naming one or more feeds (space or comma separated) or `all`:
+  `/stale pause <feeds> --until YYYY-MM-DD --reason "..." [--evidence URL]`,
+  `/stale dormant <feeds> --reason "..." [--evidence URL]`,
+  `/stale retire <feeds> --reason "..." [--evidence URL]`, or
+  `/stale activate <feeds> --reason "..."` for dormant-resumed lines. `all` means every open stale
+  line (for `activate`, every open dormant-resumed line). One command makes one PR covering all the
+  named feeds, on branch `chore/stale-<issue>-lifecycle-<hash of action and feeds>`, so a second
+  command for other feeds does not overwrite the first. The command runner
+  parses strictly, resolves each feed YAML from the issue's recorded lines, recreates the edit from fresh
   `main`, validates the full catalog plus focused tests, and opens or updates one deterministic
   review PR (`chore/stale-<issue>-lifecycle`). It never pushes to `main`; merging the PR is the
   human approval, and a later audit observes the committed state and closes the child. Equivalent
@@ -526,3 +527,4 @@ Rules for entries:
 | 2026-12-22 | Granicus hidden-link copies of meeting names are skipped; Fort Worth selectors use single names | Provider fetch, feed selection, UID pinning | #3416 (open) | Body labels in findings stop doubling. IDs and audio unchanged; stored labels refresh on the next discovery |
 | 2026-12-22 | A size-verified Granicus download keeps short audio, judged against the declared duration | Source cache, silence planner | #3417 (open) | Replaces a permanent `timeline-cache` retry with a confirmed-partial verdict after two runs. No version bump |
 | 2026-12-22 | The duplicate prune moves a duplicate's work to the kept record before removing it and archives the record | Prune script, orphan GC live set | #3439 (open) | Record-based findings stop counting copies once applied. Archived non-audio files stay referenced; no version bump |
+| 2026-12-22 | Each stale batch is one issue with a line per feed; `/stale` names feeds or `all` and makes one PR | Audit reconciliation, `/stale` command and workflow | this PR | The sub-issue layout filed one issue per feed, so a shared cause (GH#3418) arrived as 18 issues |

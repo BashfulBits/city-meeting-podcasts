@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from citypods import stale_batch
+
 _script = Path(__file__).parent.parent / "scripts" / "stale_commands.py"
 _spec = importlib.util.spec_from_file_location("stale_commands", _script)
 _mod = importlib.util.module_from_spec(_spec)
@@ -39,6 +41,11 @@ state: TX
 """
 
 
+def _batch_body(rows: list[tuple[str, str]]) -> str:
+    incidents = [{"slug": slug, "check": check} for slug, check in rows]
+    return f"{stale_batch.MARKER}\n{stale_batch.state_block(incidents)}\n"
+
+
 def _event(
     command: str,
     *,
@@ -52,11 +59,7 @@ def _event(
         "issue": {
             "number": 123,
             "state": state,
-            "body": body
-            or (
-                f"<!-- citypods:stale-incident:v1 check={check} slug=sample-tx "
-                "incident=20260722-1 parent=100 -->"
-            ),
+            "body": body or _batch_body([("sample-tx", check)]),
             "labels": [{"name": name} for name in (labels or ["signal:feed-health"])],
         },
         "comment": {
@@ -78,7 +81,7 @@ def _repo(tmp_path: Path, feed: str = VALID_FEED) -> Path:
 
 def test_parse_pause_requires_future_date_and_preserves_quoted_reason():
     command = parse_command(
-        '/stale pause --until 2026-09-15 --reason "summer recess" '
+        '/stale pause sample-tx --until 2026-09-15 --reason "summer recess" '
         "--evidence https://example.gov/calendar",
         today=TODAY,
     )
@@ -87,6 +90,7 @@ def test_parse_pause_requires_future_date_and_preserves_quoted_reason():
         reason="summer recess",
         recheck_after=date(2026, 9, 15),
         evidence_url="https://example.gov/calendar",
+        targets=("sample-tx",),
     )
 
 
@@ -94,7 +98,7 @@ def test_parse_pause_requires_future_date_and_preserves_quoted_reason():
     "action,status", [("activate", "active"), ("dormant", "dormant"), ("retire", "retired")]
 )
 def test_parse_indefinite_lifecycle_actions(action, status):
-    command = parse_command(f'/stale {action} --reason "irregular body"', today=TODAY)
+    command = parse_command(f'/stale {action} all --reason "irregular body"', today=TODAY)
     assert command.status == status
     assert command.reason == "irregular body"
     assert command.recheck_after is None
@@ -103,14 +107,17 @@ def test_parse_indefinite_lifecycle_actions(action, status):
 @pytest.mark.parametrize(
     "command,match",
     [
-        ("/stale pause --reason recess", "requires --until"),
-        ('/stale pause --until nope --reason "x"', "valid YYYY-MM-DD"),
-        ('/stale pause --until 2026-07-22 --reason "x"', "future date"),
-        ('/stale dormant --until 2026-09-01 --reason "x"', "does not accept"),
-        ('/stale dormant --reason "x" --reason "y"', "duplicate argument"),
-        ("/stale retire", "non-empty value"),
-        ('/stale dormant --reason "unterminated', "invalid command quoting"),
-        ('/stale dormant --reason "x" extra', "unknown argument"),
+        ("/stale pause a-tx --reason recess", "requires --until"),
+        ('/stale pause a-tx --until nope --reason "x"', "valid YYYY-MM-DD"),
+        ('/stale pause a-tx --until 2026-07-22 --reason "x"', "future date"),
+        ('/stale dormant a-tx --until 2026-09-01 --reason "x"', "does not accept"),
+        ('/stale dormant a-tx --reason "x" --reason "y"', "duplicate argument"),
+        ("/stale retire a-tx", "non-empty value"),
+        ('/stale dormant a-tx --reason "unterminated', "invalid command quoting"),
+        ('/stale dormant a-tx --reason "x" extra', "unknown argument"),
+        ('/stale dormant --reason "x"', "name the feeds"),
+        ('/stale dormant all a-tx --reason "x"', "either `all` or feed names"),
+        ('/stale dormant ../etc --reason "x"', "not a feed name"),
     ],
 )
 def test_parse_rejects_invalid_or_ambiguous_commands(command, match):
@@ -121,7 +128,7 @@ def test_parse_rejects_invalid_or_ambiguous_commands(command, match):
 def test_parse_rejects_unsafe_evidence_url():
     with pytest.raises(CommandError, match="valid HTTPS URL"):
         parse_command(
-            '/stale dormant --reason "x" --evidence http://127.0.0.1/private',
+            '/stale dormant all --reason "x" --evidence http://127.0.0.1/private',
             today=TODAY,
         )
 
@@ -130,7 +137,7 @@ def test_parse_rejects_unsafe_evidence_url():
 def test_process_event_rejects_actors_without_write_permission(tmp_path, permission):
     with pytest.raises(ValueError, match="repository write"):
         process_event(
-            _event('/stale dormant --reason "x"'),
+            _event('/stale dormant sample-tx --reason "x"'),
             repo_root=_repo(tmp_path),
             permission={"permission": permission, "role_name": permission},
             today=TODAY,
@@ -141,14 +148,14 @@ def test_process_event_requires_trusted_generated_issue_marker(tmp_path):
     repo = _repo(tmp_path)
     with pytest.raises(CommandError, match="not a generated feed-health"):
         process_event(
-            _event('/stale dormant --reason "x"', labels=["type:operations"]),
+            _event('/stale dormant sample-tx --reason "x"', labels=["type:operations"]),
             repo_root=repo,
             permission=WRITE_PERMISSION,
             today=TODAY,
         )
-    with pytest.raises(CommandError, match="no valid stale-incident marker"):
+    with pytest.raises(CommandError, match="no open stale feed"):
         process_event(
-            _event('/stale dormant --reason "x"', body="ordinary issue"),
+            _event('/stale dormant sample-tx --reason "x"', body="ordinary issue"),
             repo_root=repo,
             permission=WRITE_PERMISSION,
             today=TODAY,
@@ -212,7 +219,7 @@ def test_process_event_edits_exact_feed_and_emits_idempotent_pr_plan(tmp_path):
 
     result = process_event(
         _event(
-            '/stale pause --until 2026-10-01 --reason "fall recess" '
+            '/stale pause sample-tx --until 2026-10-01 --reason "fall recess" '
             "--evidence https://example.gov/calendar"
         ),
         repo_root=repo,
@@ -220,12 +227,12 @@ def test_process_event_edits_exact_feed_and_emits_idempotent_pr_plan(tmp_path):
         today=TODAY,
     )
 
-    assert result["config_path"] == "config/feeds/sample-tx.yml"
-    assert result["branch"] == "chore/stale-123-lifecycle"
+    assert result["config_paths"] == ["config/feeds/sample-tx.yml"]
+    assert result["branch"].startswith("chore/stale-123-lifecycle-")
     assert result["status"] == "paused"
-    assert "incident #123" in result["pr_body"]
-    assert "remains open" in result["pr_body"]
-    lifecycle = yaml.safe_load((repo / result["config_path"]).read_text())["lifecycle"]
+    assert "issue #123" in result["pr_body"]
+    assert "stays open" in result["pr_body"]
+    lifecycle = yaml.safe_load((repo / result["config_paths"][0]).read_text())["lifecycle"]
     assert lifecycle == {
         "status": "paused",
         "recheck_after": date(2026, 10, 1),
@@ -245,7 +252,7 @@ def test_dormant_resumed_activate_emits_pr_that_removes_lifecycle(tmp_path):
 
     result = process_event(
         _event(
-            '/stale activate --reason "regular meetings resumed"',
+            '/stale activate all --reason "regular meetings resumed"',
             check="dormant-resumed",
         ),
         repo_root=repo,
@@ -254,25 +261,72 @@ def test_dormant_resumed_activate_emits_pr_that_removes_lifecycle(tmp_path):
     )
 
     assert result["status"] == "active"
-    assert "lifecycle:" not in (repo / result["config_path"]).read_text()
+    assert "lifecycle:" not in (repo / result["config_paths"][0]).read_text()
     assert "Requested lifecycle: `active`" in result["pr_body"]
 
 
 def test_activate_is_rejected_on_an_ordinary_stale_incident(tmp_path):
     with pytest.raises(CommandError, match="dormant-resumed"):
         process_event(
-            _event('/stale activate --reason "not applicable"'),
+            _event('/stale activate sample-tx --reason "not applicable"'),
             repo_root=_repo(tmp_path),
             permission=WRITE_PERMISSION,
             today=TODAY,
         )
 
 
+def _two_feed_repo(tmp_path: Path) -> Path:
+    repo = _repo(tmp_path)
+    (repo / "config" / "feeds" / "other-tx.yml").write_text(
+        VALID_FEED.replace("sample-tx", "other-tx").replace("view_id=2", "view_id=3")
+    )
+    return repo
+
+
+def _run(repo: Path, command: str, rows: list[tuple[str, str]]):
+    return process_event(
+        _event(command, body=_batch_body(rows)),
+        repo_root=repo,
+        permission=WRITE_PERMISSION,
+        today=TODAY,
+    )
+
+
+def test_all_edits_every_open_stale_feed_in_one_plan(tmp_path):
+    repo = _two_feed_repo(tmp_path)
+    rows = [("sample-tx", "stale"), ("other-tx", "stale"), ("gone-tx", "dormant-resumed")]
+
+    result = _run(repo, '/stale dormant all --reason "x"', rows)
+
+    assert result["slugs"] == ["other-tx", "sample-tx"]
+    assert result["pr_title"] == "Set 2 feeds lifecycle to dormant"
+    for path in result["config_paths"]:
+        assert yaml.safe_load((repo / path).read_text())["lifecycle"]["status"] == "dormant"
+
+
+def test_different_feed_sets_get_different_branches(tmp_path):
+    rows = [("sample-tx", "stale"), ("other-tx", "stale")]
+
+    first = _run(_two_feed_repo(tmp_path / "a"), '/stale dormant sample-tx --reason "x"', rows)
+    second = _run(_two_feed_repo(tmp_path / "b"), '/stale dormant other-tx --reason "x"', rows)
+
+    assert first["branch"] != second["branch"]
+
+
+def test_a_feed_not_listed_on_the_issue_is_refused_without_edits(tmp_path):
+    repo = _two_feed_repo(tmp_path)
+
+    with pytest.raises(CommandError, match="not an open feed on this issue: other-tx"):
+        _run(repo, '/stale dormant sample-tx,other-tx --reason "x"', [("sample-tx", "stale")])
+
+    assert "lifecycle:" not in (repo / "config" / "feeds" / "sample-tx.yml").read_text()
+
+
 def test_cli_rejection_emits_safe_issue_feedback(tmp_path):
     event_path = tmp_path / "event.json"
     permission_path = tmp_path / "permission.json"
     out = tmp_path / "result.json"
-    event_path.write_text(json.dumps(_event("/stale retire", association="CONTRIBUTOR")))
+    event_path.write_text(json.dumps(_event("/stale retire sample-tx", association="CONTRIBUTOR")))
     permission_path.write_text(json.dumps({"permission": "read", "role_name": "read"}))
 
     code = _mod.main(
@@ -302,7 +356,7 @@ def test_cli_yaml_parser_failure_still_emits_rejection_feedback(tmp_path):
     permission_path = tmp_path / "permission.json"
     out = tmp_path / "result.json"
     event_path.write_text(
-        json.dumps(_event('/stale dormant --reason "irregular meeting schedule"'))
+        json.dumps(_event('/stale dormant sample-tx --reason "irregular meeting schedule"'))
     )
     permission_path.write_text(json.dumps(WRITE_PERMISSION))
 
