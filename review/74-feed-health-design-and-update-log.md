@@ -1,0 +1,459 @@
+# review/74 — Feed-health design and update log
+
+**Status: LIVING reference — started 2026-12-21.** This is not a development breakout and does not
+introduce work. It records the as-built feed-health system for operators and agents, and owns the
+[update log](#8-update-log) that tracks future changes to the feed-health process and to the
+processing tasks whose persisted output its checks inspect.
+
+Related design and history: [`review/11`](11-technical-design-roadmap.md) H4 (canonical catalog
+entry), [`review/12`](12-hardening-and-efficiency.md) §H4,
+[`review/37`](37-stale-feed-lifecycle-and-provider-migration.md) (stale-feed lifecycle),
+[`review/20`](20-timeline-audio-integrity-repair.md) (timeline/audio integrity and repair),
+[`review/29`](29-agenda-text-extraction.md) §8 (terminal agenda rejections),
+[`review/51`](51-unexpected-body-remedy-flow.md) (unexpected-body remedy), and
+[`review/62`](62-agenda-grounded-provider-chapter-titles.md) §13 (embedded chapter sync).
+Runtime behavior is authoritative in the source listed in §1; if this summary and the code
+disagree, the code and the owning design docs win, and this document should be corrected.
+
+---
+
+## 1. Source files
+
+- `scripts/audit_feeds.py` — CLI entrypoint, canonical-state pull, finding gate, and GitHub issue
+  reconciliation for the consolidated, per-slug, and stale-cohort models.
+- `citypods/audit.py` — pure check functions, orchestration (`audit_city`, `audit_all`),
+  archive-diff triage, timeline diagnostics/classification, and cross-source audio reconciliation.
+- `citypods/audit_confirm.py` — confirm-before-open gate for transient-prone checks.
+- `citypods/stale_hints.py` — no-extra-network hints linking a stale/soon-stale feed to unmatched
+  provider rows that probably replaced it.
+- `citypods/embedded_chapters.py` — `audit_episode_sync` for MP3/ID3, JSON, notes-TOC, plan sync.
+- `scripts/remedy_commands.py`, `scripts/remedy_unexpected_bodies.py`,
+  `citypods/audit_remedy.py`, `citypods/remedy_dispositions.py`, and
+  `citypods/feed_yaml_edit.py` — `/remedy` validation and automated unexpected-body remediation.
+- `scripts/stale_commands.py` — `/stale` command validation and lifecycle YAML edit planning.
+- `.github/workflows/audit.yml` — daily/manual feed-health workflow.
+- `.github/workflows/commands.yml` — `/stale` and `/remedy` slash-command jobs.
+- `.github/workflows/remedy-unexpected-bodies.yml` — workflow-dispatch-only remediation worker.
+- `ARCHITECTURE.md` — ops/QA and remedy architecture notes.
+
+Run locally without writes (still reads local/canonical state as configured):
+
+```bash
+PYTHONPATH=. python scripts/audit_feeds.py --dry-run --city arlington-tx
+```
+
+Useful flags: `--enclosures` (HEAD-probe newest enclosures; slower), `--meetings-urls` (one HEAD
+per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timeline-integrity`
+(with `--timeline-repair-min-delta` and `--timeline-repair-cohort`), `--timeline-finding-min-delta`,
+`--unexpected-body-evidence <path>`, and `--issue <number>` (scope to sources affected by an issue).
+
+---
+
+## 2. End-to-end run
+
+1. **Workflow setup.** `audit.yml` checks out the repo, installs pinned Python dependencies and the
+   pinned static FFmpeg/ffprobe bundle, and restores the `audit-pending.json` cache used by the
+   confirm-before-open gate.
+2. **State and scope.** `audit_feeds.py` loads site/city config. A `--city` run filters to that
+   city/entity and sets `audited_slugs`; an unscoped run evaluates every configured feed. It pulls
+   the canonical append-only record store from storage (`pull_canonical_state`). If the pull
+   restores no `sources/<source_key>/episodes.json` for an audited source, `close_allowed` is false
+   and closing checks that read records is skipped (`SKIP-CLOSE`) instead of reading an empty state
+   as "all clear".
+3. **Audit.** `audit_all` loads records and `run_history.jsonl` per unique source key and invokes
+   `audit_city` with one provider fetch per city. Most checks are pure functions over the fetched
+   episodes and persisted records; `--meetings-urls` enables live meetings-page probes,
+   `--enclosures` enables live enclosure probes, and `--timeline-diagnostics` enables the live
+   audio-duration probes. Without a diagnostic/manual flag the scheduled run still does offline
+   structural and stored-field checks. Findings carry `(slug, check, severity, message)`; synthetic
+   slugs such as `(all)` or a provider name are used by aggregate checks.
+4. **Aggregate pass.** After `audit_city`, `audit_all` runs cross-source audio reconciliation, folds
+   `view-cap` findings to one finding per provider, emits project-wide `dead-audio` and
+   `deferred-audio` findings, appends `provider-errors:<provider>` findings from `run_history`,
+   and (when `--meetings-urls` is set) probes each unique meetings URL once.
+5. **Gate.** With `--pending-file` (the workflow always passes `--pending-file audit-pending.json`),
+   transient-prone checks must have been bad on an earlier run at least 12 hours before a *new*
+   issue opens. Existing open issues keep updating and are not held by the gate.
+6. **Reconcile.** Findings are matched to open GitHub issues by hidden markers, not titles, and
+   grouped into consolidated issues, per-slug issues, or stale-lifecycle cohorts (§4). New
+   `unexpected-body` issues/new rows trigger the remedy dispatch (§5.1).
+7. **Artifacts.** `--timeline-diagnostics` writes JSONL (the workflow uploads it as the
+   `timeline-audio-integrity` artifact, `if: always()`, ignoring a missing file).
+   `--unexpected-body-evidence` writes a remedy evidence bundle without another provider fetch.
+
+---
+
+## 3. Check inventory
+
+### 3.1 Feed, archive, and provider checks
+
+- **`unreachable` (error).** The provider fetch raised `ProviderError` (message redacted). The
+  city's other checks are skipped this run. For stale-lifecycle incidents this is inconclusive,
+  not recovery.
+- **`drift` (error).** `check_empty` found zero episodes after archive-diff triage, e.g. the source
+  is empty or the parser broke. Archive-diff triage suppresses a finding when the archive already
+  has materialized episodes (provider window shifted) or enough archived history
+  (backlog/windowing).
+- **`empty` (warn, report-only).** Fewer than `min_meetings_per_body` (default 3) but at least one
+  episode, and the archive does not meet the bar. `empty` is in `_NON_ISSUE_CHECKS`: it is printed
+  with the run's findings but never opens/refreshes an issue; legacy open `empty` issues close.
+  Operator-stamped legacy `audit.lifecycle.status` of `inactive` or `superseded` suppresses
+  `empty`/`stale` findings for verified retired feeds.
+- **`stale` (warn).** Newest episode older than 5× the feed's median inter-meeting gap, with at
+  least 4 samples and a 45-day floor; `archive_newest` corrects for a provider window that dropped
+  a recent archived episode. Suppressed by lifecycle states that do not check staleness (`dormant`,
+  `retired`, `paused` before `recheck_after`; `paused` resumes staleness checks on/after the date).
+  A stale-feed hint may append a likely replacement provider label (from `stale_hints.py`, no
+  extra network). Stale findings reconcile as lifecycle incident children (§4.2), not grouped rows.
+- **`dormant-resumed` (warn).** A feed with committed `dormant` lifecycle published within the last
+  30 days, asking whether regular monitoring should resume. Reconciles as a lifecycle incident
+  child.
+- **`view-cap` (warn).** Any provider view count reached the 100-item cap. Findings are aggregated
+  to one finding per provider, naming every affected city/feed, because the cap says the provider
+  window may be truncated until the feed moves to a full-history source.
+- **`unexpected-body` (warn).** Provider returned body/title labels not covered by any configured
+  body selector or exact one-off `source.body_includes` entry. A label already in the archive is
+  normally ignored to avoid re-filing known historical labels; a configured one-off label with a
+  new GUID is reported, and a stale-feed hint can resurface an otherwise-archived label. This check
+  feeds automated remediation (§5.1).
+- **`rehost-backlog` (warn).** An HLS feed has episodes but none hosted, while the pipeline encoded
+  something in at least 3 of the last 5 runs (`run_history.jsonl`). Suppressed when any episode is
+  hosted or there is not enough run history to distinguish a new city from a stalled feed.
+- **`provider-errors:<provider>` (warn).** Provider had source-fetch failures in at least 2 of the
+  last 5 `run_history.jsonl` rows (`provider_errors` map). Emitted against pseudo-slug `(all)` so
+  each provider gets a stable consolidated issue.
+
+### 3.2 Audio availability and enclosure checks
+
+- **`dead-audio` (error).** Project-wide finding on `(all)` when episodes with `MEDIA_DEAD` reach
+  `dead_audio_alert_threshold` (default 10; configurable in defaults). Counted per unique source
+  from persisted records, so archived episodes count; deferred episodes are mentioned for context.
+- **`deferred-audio` (warn).** Project-wide finding on `(all)` when episodes in materialization
+  backoff (`MEDIA_DEFERRED` plus transient `truncated` / `rate_limited` / `timeout`) reach 5, or
+  any deferred episode has reached 8 attempts without recovering. Ordinary below-threshold transient
+  backoff stays silent.
+- **`media-too-large` (error).** One finding per episode rejected before ffmpeg by the
+  `source_media_max_bytes` guard (error code `MediaSourceTooLargeError`). Record-only, so archived
+  rejections remain visible; scans are deduplicated per source key.
+- **`dead-enclosure` (error).** Only runs with `--enclosures` (manual dispatch input). HEAD-probes
+  up to 3 newest hosted enclosures per feed; withheld media is skipped. A transient failure
+  (network/exception, 429, or 5xx) is re-probed once; a dead probe may attempt the provider's
+  `resolve_media_url` and is suppressed if the fresh URL is healthy. Remaining dead URLs are filed
+  with the redacted probe detail. Subject to the confirm-before-open gate.
+
+### 3.3 Timeline, audio integrity, and chapter checks
+
+Timeline checks run on episodes with a non-identity timeline (one whose digest over its sources is
+non-empty), using persisted records even when no live audio probe is available.
+
+- **Structural EDL checks (error):**
+  - `timeline-empty` — non-identity timeline has zero segments.
+  - `timeline-overlap` — a segment starts before the previous segment end by more than 0.1 s.
+  - `timeline-gap` — an internal gap between consecutive segments exceeds 0.1 s.
+  - `timeline-gap-start` — first segment starts after 0.1 s instead of 0.
+  - `timeline-source-underrun` / `timeline-source-overrun` — a source segment's `source_start` is
+    below 0 or `source_end` exceeds `SourceMedia.duration` by more than 0.1 s.
+  - `timeline-chapter-out-of-range` (warn) — served-basis chapters fall outside
+    `[0, audio_duration_served]` beyond tolerance, or their `served:<plan-signature>@<edl-digest>`
+    stamp no longer matches the current plan. Withheld media is skipped; guidance distinguishes a
+    write-once generated served-only set (re-plan + rematerialize) from a stale projection with
+    retained source-time originals (recompute from originals).
+- **Stored-duration checks (error), when no live stream clock is available:**
+  `timeline-duration-mismatch` (segment total vs `audio_duration_served`, tolerance
+  max(0.1 s, `timeline_finding_min_delta`), default 1.0 s) and `timeline-short-coverage` (last
+  segment end vs `audio_duration_served`, same threshold). Suppressed for withheld or
+  confirmed-partial media.
+- **Live-probe checks (manual diagnostic/repair dispatch only):**
+  - `rendered-duration-mismatch` (error) — first audio stream sample-clock duration differs from
+    the EDL duration by >0.5 s and ≥ `timeline_finding_min_delta`; withheld and confirmed-partial
+    media are terminal/no-finding, and container-only drift is a non-finding diagnostic.
+  - `timeline-source-duration-mismatch` (error) — the stream mismatch is accompanied by a
+    source-span duration delta beyond 0.1 s.
+  - `timeline-audio-probe-divergence` (error) — the cheap header-only MP4 probe and the
+    full-download probe disagree beyond 0.02 s, flagging a broken moov-only assumption.
+  - Diagnostic rows also record timeline/stream/container durations, deltas, source telemetry,
+    timeline digest, probe errors, availability state, and repair selection. Inconclusive probes
+    emit no issue finding.
+- **`cross-source-audio-divergence` (error in dry run, warn when repair persistence is enabled).**
+  Runs across source-key stores sharing a `city_entity`. For a uid present in multiple stores, it
+  compares audio-owned fields, integrity, and planning fields (`chapters`, `chapters_basis`,
+  `timeline`, etc.); distinct upstream media groups are compared separately, and aggregate-feed
+  suppressed rows are ignored. Canonical copy prefers the unique live-probe `ok` source, else the
+  newest `encode_time`; unresolved ties still report but do not mutate. With
+  `--persist-timeline-integrity`, differing copies are converged to the canonical copy.
+- **`embedded-chapter-sync` (error).** For chaptered MP3 artifacts, `audit_episode_sync` verifies
+  the ID3 `CTOC`/`CHAP`/`APIC` frames, `<podcast:chapters>` JSON sidecar, notes TOC, and stored plan
+  agree.
+- **Repair flags.** Timeline/audio findings can stamp `timeline-replan`, `audio-rematerialize`, and
+  `transcript-regenerate` into `integrity.timeline_audio` when `--persist-timeline-integrity` is
+  used (requires `--timeline-diagnostics`, `--timeline-repair-min-delta`, and
+  `--timeline-repair-cohort`; workflow restricts this to `main`). A later audit clears the flags
+  once the probed duration matches. `TimelineStage`, `AudioStage`, and ASR/provider-align recipes
+  consume the flags. The scheduled daily run does not pass `--persist-timeline-integrity`; stamping
+  is a manual workflow dispatch. Probe self-heal also refreshes stale `audio_duration_served` /
+  `served_duration_seconds` during a mutating run.
+
+### 3.4 Extraction-quality checks
+
+- **`agenda-quality` (warn, record-only).** Reads stored agenda quality assessments from
+  `agenda_text.quality`; does no fetch or OCR. A finding fires when one episode has at least 3
+  rejected assessment attempts, or a feed has at least 3 affected episodes, or at least 20% of at
+  least 5 assessed episodes remain rejected, within the 90-day assessment window. Unpublished
+  agendas are ignored; terminal rejections and rejections for meetings older than 730 days are
+  counted as assessed but excluded from the actionable set (with an "Excluded" note in the finding).
+  New issues get `needs:human-verification`; body guidance names affected document URLs and the
+  rendered remedy. A changed document hash or agenda-quality pipeline version bump reopens an
+  excluded assessment.
+- **`agenda-quality-settled` (warn, report-only).** Names the terminal agenda rejections
+  (`ambiguous-native-and-ocr` / `corrupted-native-text` on unchanged bytes) excluded above, by
+  reason, uid, date, and source. It has no recency cutoff and is in `_NON_ISSUE_CHECKS`, so it is
+  reported but never filed.
+- **`roster-quality` (warn, record-only).** Reads `minutes_roster` statuses from records; statuses
+  stamped with an older `MINUTES_ROSTER_PARSER_VERSION` or `unverified` are left to the parser
+  backfill, and `empty` statuses are considered only within 90 days. Only `disjoint` rosters
+  (parsed names share nobody with the same body's prior roster baseline) are reported on sight;
+  empty/unusable rosters fire only in aggregate when at least 3 of the considered rosters are
+  empty and they are at least 50% of assessed rosters. Baselines require at least 3 members,
+  look back 730 days, compare within the same body (combined feeds compare per body), skip joint
+  meetings, and quarantine suspect rosters until a later roster corroborates turnover. Guidance
+  includes affected uids and resolution steps.
+- **`embedded-chapter-sync`** is covered in §3.3 because it is also an artifact-consistency check.
+
+### 3.5 City meetings-page checks
+
+- **`meetings-url-dead` (error)** and **`meetings-url-changed` (warn).** Per-slug checks (§4.1),
+  run only with `--meetings-urls` (always set by `audit.yml`). One probe per unique city meetings
+  URL is attributed to the shortest city slug to avoid dozens of duplicate issues per
+  multi-board city. 404/410/451 is dead; a redirect from a configured path depth ≥3 to a final
+  depth ≤1 (with a changed URL) is "changed"; 403/429, other statuses, and probe exceptions are
+  inconclusive. These issues carry `needs:human-verification` and intentionally do not auto-close
+  while that label is present; the footer tells the maintainer to verify/update the city YAML
+  and remove the label.
+
+---
+
+## 4. Reconciliation to GitHub
+
+### 4.1 Consolidated and per-slug issues
+
+- **Grouping.** Every check except `meetings-url-dead`, `meetings-url-changed`, `stale`, and
+  `dormant-resumed` uses one consolidated issue per check (`key=check`). The per-slug checks use one
+  issue per `(slug, check)` (`key=slug::check`). `empty` and `agenda-quality-settled` are
+  report-only (`_NON_ISSUE_CHECKS`).
+- **Matching and title.** Open issues are discovered by `signal:feed-health` label and matched by
+  the hidden `<!-- citypods:feed-health:key=... -->` marker in the body, never by title. The
+  consolidated title is `[feed-health] <check>: N feed(s)`, adding
+  `across M city(ies)` when the city count differs from the feed count, so it can refresh every
+  run without breaking matching.
+- **Body structure.** Consolidated bodies contain a hidden marker, key marker, severity, current
+  summary, check-specific guidance, an `### Affected feeds` table (`Feed | City | Since | Severity |
+  Count | Example`), an optional capped `### Documents` section with per-uid agenda/minutes URLs,
+  the common footer, and a hidden JSON state block (`check`, `first_seen`, and per-slug
+  severity/count/example/documents). The state block is the persistent `first_seen` ledger; there is
+  no external state file for per-feed history. Bodies are kept under GitHub's limit with caps:
+  60 rows, 8,000 document characters, 60,000 body characters, 180-character examples (500 for
+  `agenda-quality` and `roster-quality`). The renderer progressively sheds state detail, examples,
+  rows, and document links until the body fits.
+- **Comments and edits.** Body edits happen when state/detail or title changes. A visible activity
+  comment posts only when the affected-feed set changes (a feed newly fails or clears), not on
+  cosmetic day-count refreshes or changed detail on an existing row. This keeps the tracker quiet.
+- **Labels.** New consolidated issues get `signal:feed-health`, `type:operations`, and the current
+  severity label (`severity:error` or `severity:warn`); new `agenda-quality` issues also get
+  `needs:human-verification`. Existing issues have their severity label swapped as needed (and
+  `agenda-quality` keeps the human-verification label). Per-slug and lifecycle-child issues always
+  get `needs:human-verification`. Labels are ensured by the script before reconciliation.
+- **Per-slug updates.** A changed body edits the issue and posts an activity comment. Closing a
+  per-slug issue is skipped while `needs:human-verification` is present (except obsolete dead-URL
+  issues whose recorded status is no longer a dead status); once verified, the human removes the
+  label so a later clean run can close it.
+
+### 4.2 Lifecycle incident cohorts (`stale` / `dormant-resumed`)
+
+The four lifecycle states are committed in feed YAML (`active`, `paused`, `dormant`, `retired`) with
+mandatory reasons for non-active states, and optional evidence URL validated through the SSRF gate.
+See [`review/37`](37-stale-feed-lifecycle-and-provider-migration.md) for the locked model and
+provider-migration identity contract.
+
+- **Cohort parents.** Stale and dormant-resumed findings do not use consolidated rows. The audit
+  creates a dated cohort parent (`<!-- citypods:stale-cohort:v1 -->`, title
+  `[feed-health] stale review cohort YYYY-MM-DD: X open / Y total`) only when no open cohort has
+  capacity. Each parent has at most 50 native GitHub sub-issues. A closed cohort remains immutable.
+- **Incident children.** One child per `(check, feed, incident-id)`, with hidden marker
+  `<!-- citypods:stale-incident:v1 check=... slug=... incident=... parent=... -->` and hidden state
+  block carrying first/last observation, severity, count, and example. Generated evidence, official
+  provider/config links, prior-incident links, and lifecycle command guidance sit between
+  `<!-- citypods:generated:start -->` / `<!-- citypods:generated:end -->` markers; maintainer notes
+  outside those markers are preserved verbatim. Evidence/label refreshes edit the child without
+  posting a comment; visible comments accompany closure (child resolved and cohort complete).
+  Child title is `[feed-health] stale feed: <slug> (<incident>)` or
+  `[feed-health] dormant feed resumed: <slug> (<incident>)`.
+- **Recurrence and closure.** A recovered incident closes when a later conclusive audit sees the
+  finding gone (a provider-unreachable or hard-empty active audit is inconclusive and keeps it
+  open), or when a committed lifecycle disposition suppresses the check. A new finding after
+  recovery starts a new incident in the current cohort with links to prior incidents. A parent
+  closes when every child closes. While the legacy GH#774 marker-owned `stale` issue remains open,
+  all `stale` incident reconciliation (new incidents, refreshes, and closures) is suppressed so
+  migration does not duplicate history; `dormant-resumed` proceeds.
+- **Lifecycle commands.** Maintainers with repository write/maintain/admin permission may comment
+  on a stale child: `/stale pause --until YYYY-MM-DD --reason "..." [--evidence URL]`,
+  `/stale dormant --reason "..." [--evidence URL]`, or
+  `/stale retire --reason "..." [--evidence URL]`.
+  On a dormant-resumed child: `/stale activate --reason "..." [--evidence URL]`. The command runner
+  parses strictly, resolves the exact feed YAML from the child marker, recreates the edit from fresh
+  `main`, validates the full catalog plus focused tests, and opens or updates one deterministic
+  review PR (`chore/stale-<issue>-lifecycle`). It never pushes to `main`; merging the PR is the
+  human approval, and a later audit observes the committed state and closes the child. Equivalent
+  reruns reuse the same PR.
+- **Config state semantics.** `active` polls and checks staleness; `paused` polls and skips
+  staleness until `recheck_after`, then checks again; `dormant` polls but skips staleness and emits
+  `dormant-resumed` on recent publication; `retired` does not poll/report findings and renders
+  archived records only, never deleting records or artifacts. Legacy `audit.lifecycle.status` of
+  `inactive`/`superseded` is a compatibility suppression for old configs.
+
+### 4.3 Confirm-before-open gate
+
+`citypods/audit_confirm.py` holds **new** issues for transient-prone checks:
+`dead-enclosure`, `drift`, `view-cap`, `media-too-large`, `roster-quality`, and `meetings-url-dead`.
+
+- Enabled by `--pending-file` (`audit-pending.json` in the workflow, restored via `actions/cache`).
+- A gated finding passes when the same `(check, feed)` was also bad on an earlier run at least
+  `MIN_AGE_HOURS` (12) ago, or when that check already has an open issue (existing issues keep
+  updating; no row is held/closed by the gate).
+- State is a JSON map `"<check>|<slug>" -> first_bad_iso`; cleared findings are forgotten, skipped
+  checks (e.g. `dead-enclosure` when `--enclosures` was not passed) and out-of-scope feeds carry
+  their entries forward, and unparseable timestamps reset to now. A missing/corrupt file fails
+  quiet (at worst one run's delay). Held findings are printed as `HOLD` lines.
+
+### 4.4 Closing and scoping rules
+
+- A consolidated check with zero affected feeds closes its open issue with
+  `✅ Resolved — no feed currently fails this check.` only when `close_allowed` is true;
+  otherwise it prints `SKIP-CLOSE` and leaves the issue open. Stale/lifecycle children apply the
+  same `close_allowed` guard plus their inconclusive-audit guard. Per-slug checks close with
+  `✅ Resolved — the feed-health check now passes.` once the label is removed (or the dead-URL
+  issue is obsolete).
+- `--city` restricts both findings and allowed issue mutations to that city's feeds. Prior rows and
+  `first_seen` values for out-of-scope feeds are carried forward unchanged so a scoped run never
+  appears to clear them; out-of-scope issues are not edited or closed.
+- `--dry-run` reads open issues and state to print `CREATE`/`UPDATE`/`CLOSE`/`SKIP-CLOSE` actions
+  without mutating GitHub. `--issue` scopes the audit to sources named in that issue's embedded
+  state (falling back to body-selector sources for unexpected-body evidence when state cannot be
+  resolved); `--unexpected-body-evidence` alone scopes to sources with a body filter or exact
+  inclusion.
+
+---
+
+## 5. Remediation and repair integrations
+
+### 5.1 Unexpected-body remedy
+
+`remedy-unexpected-bodies.yml` is `workflow_dispatch`-only (it requires `main`), deliberately not an
+`issues: opened` listener, to avoid an attacker-controlled trigger surface. `audit.yml` holds
+scoped `actions: write` and dispatches it best-effort when reconciliation *creates* a new
+consolidated `unexpected-body` issue or adds newly affected feed rows to an existing one; cosmetic
+refreshes do not re-dispatch. A dispatch failure only warns; the issue remains correctly filed.
+
+The workflow re-fetches evidence through
+`scripts/audit_feeds.py --dry-run --unexpected-body-evidence` (same detection rules, no separate
+fetch), classifies findings in bounded batches with an LLM (model proposes only; schema/size/
+reference checks reject bad proposals), and, with `apply=true`, applies accepted additions through
+`citypods/feed_yaml_edit.py` (line insertion preserving comments; re-parse and diff check),
+re-runs the audit's own matcher on the evidence against the edited config
+(`unmatched_after_apply`) to confirm accepted labels no longer show as unexpected (reverting on a
+broken claim), records routing regressions, runs config load, Ruff lint/format, and the full
+pytest suite within a 540 s budget, and opens a PR containing accepted/rejected reports without a
+closing keyword. A merged PR does not close the feed-health issue; a later audit must observe
+zero unmatched rows. If rows appear later, maintainers comment `/remedy` on the issue to
+re-dispatch. `/remedy` checks live repository write permission, requires the
+`<!-- citypods:feed-health:key=unexpected-body -->` marker on the issue, and runs from
+`commands.yml`. Full policy and evidence boundaries live in
+[`review/51`](51-unexpected-body-remedy-flow.md).
+
+### 5.2 Commands summary
+
+- `/stale ...` (on stale/dormant-resumed children) → lifecycle YAML PR created/updated by
+  `scripts/stale_commands.py`; see §4.2.
+- `/remedy` (on an unexpected-body consolidated issue) → re-dispatch
+  `remedy-unexpected-bodies.yml`; see §5.1. Other remedy commands (`/remedy reopen <decision_id>`
+  etc.) are owned by the remedy design in `review/51`.
+
+---
+
+## 6. Workflows and scheduling
+
+- **`audit.yml`**: daily cron `32 12 * * *` (UTC) plus `workflow_dispatch` inputs `enclosures`,
+  `timeline_repair`, `timeline_repair_min_delta` (default `"1.0"`), `timeline_repair_cohort`,
+  `timeline_diagnostics`, `timeline_finding_min_delta` (default `"1.0"`). Permissions are
+  `contents: read`, `issues: write`, and narrowly scoped `actions: write` for remedy dispatch.
+  Concurrency group `feed-audit`, cancel in progress. The run always passes `--meetings-urls
+  --pending-file audit-pending.json --timeline-finding-min-delta`; `--enclosures` is added only on
+  manual `enclosures=true`; `timeline_repair=true` requires `main` and a non-empty cohort label and
+  adds `--persist-timeline-integrity` plus the repair flags; `--timeline-diagnostics` is added for
+  either diagnostic request or repair. The diagnostic artifact is uploaded as
+  `timeline-audio-integrity`.
+- **`commands.yml`**: `issue_comment`-driven jobs validate `/stale` lifecycle commands and `/remedy`
+  (both re-check live repository permission, not just comment association), and handle remedy
+  feedback commands.
+- **`remedy-unexpected-bodies.yml`**: manual/audit-dispatched remediation worker; requires `main`
+  and uses its own tightly scoped write permissions only on the apply path.
+
+---
+
+## 7. Underlying producers and persisted fields the audit inspects
+
+Changes here can change feed-health outcomes even when `citypods/audit.py` is untouched. Record
+them in the update log.
+
+- **Provider adapters and fetch path** — produce fetched episodes, body labels/one-offs, provider
+  error codes, `provider_errors` in `run_history.jsonl`, and `meetings_url` probe behavior. Affects
+  `unreachable`, `provider-errors:*`, `unexpected-body`, `empty`/`drift`, `view-cap`, and
+  `meetings-url-*`.
+- **Record store and archive** — append-only `sources/<source_key>/episodes.json`, stable UIDs,
+  `merge_persisted`, `source_id`/provider migration, and `run_history.jsonl`. Affects every
+  record-based check, archive-diff suppression, and `close_allowed`.
+- **Audio materialization and availability** — `audio.error` / `attempts` / hosted URL,
+  `media_availability` (`withheld`, `confirmed_partial`), `source_media_max_bytes`, transient codes
+  (`truncated`, `rate_limited`, `timeout`), enclosure resolution. Affects `dead-audio`,
+  `deferred-audio`, `media-too-large`, `dead-enclosure`, `rehost-backlog`, and timeline/audio check
+  suppression rules.
+- **Timeline, audio, transcript, and chapter stages** — EDL/segment structure, `timeline.version`
+  and digest, source `duration`/`duration_basis`, served-duration fields
+  (`audio_duration_served`, top-level `served_duration_seconds`), repair flag consumption
+  (`timeline-replan`, `audio-rematerialize`, `transcript-regenerate`), chapter basis stamps
+  (`served:<plan-signature>@<edl-digest>`), `RemapStage`/`ChaptersStage` behavior, and embedded MP3
+  ID3/JSON/TOC packaging. Affects all `timeline-*`, `rendered-duration-mismatch`,
+  `timeline-audio-probe-divergence`, `cross-source-audio-divergence`, and `embedded-chapter-sync`.
+- **Agenda/OCR/minutes extraction** — agenda quality assessment schema and attempts, terminal
+  assessment rules and pipeline version `AGENDA_TEXT_QUALITY_VERSION`, OCR/native extraction
+  outcomes, roster parser statuses and `MINUTES_ROSTER_PARSER_VERSION`, and published minutes
+  timestamps. Affects `agenda-quality`, `agenda-quality-settled`, and `roster-quality`.
+- **Storage and state plumbing** — canonical state pull/restore, R2/B2 routing, storage range-read
+  probes for the header-only audio check, the `audit-pending.json` cache, and the timeline
+  diagnostics artifact. Affects `close_allowed`, probe results, and confirm-gate behavior.
+
+---
+
+## 8. Update log
+
+This log records merged changes to the feed-health process (audit code, checks, thresholds,
+reconciliation/issue format, labels, gates, workflows, commands, artifacts) **and** changes to the
+underlying tasks whose persisted output those checks inspect (provider fetch/error classification,
+record/state schema, audio materialization/availability, timeline/audio/chapter stages, agenda/OCR/
+roster extraction). Add a new row at the bottom for every such change, in the same PR that changes
+the behavior; if the change also alters the design described above, update that section too.
+
+Rules for entries:
+
+- Date is UTC; use the PR that actually introduced the behavior, and link the relevant doc/review
+  when one owns the design.
+- State the **feed-health effect** (new/changed/removed check or field, threshold/severity, issue
+  behavior) and the **backfill story** if a pipeline version or stored artifact changed: whether
+  existing records/artifacts are auto-invalidated/reprocessed or left as-is. Follow the repo's
+  pipeline-version-bump contract in `AGENTS.md` / `CONTRIBUTING.md`.
+- If the change is internal but still touches a producer the audit reads, say explicitly that
+  feed-health was verified unaffected (or name the new effect). Do not backfill historical entries;
+  use `CHANGELOG.md` and the linked `review/` docs for history before this log.
+
+| Date (UTC) | Change | Surface | Reference | Feed-health effect / backfill |
+|---|---|---|---|---|
+| 2026-12-21 | Created reference + update log | Docs | `review/74` | None; as-built summary |
