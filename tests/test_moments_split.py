@@ -324,13 +324,24 @@ def test_fixed_parts_forces_exact_count():
     assert windows[0].first == 0 and windows[1].last == 3
 
 
+def test_window_plan_splits_episode_without_chapters():
+    windows = plan_moment_windows([], _segments(), budget=600, overhead_tokens=400, overlap_s=60.0)
+    assert len(windows) >= 2
+    assert all(window.first == 0 and window.last == 0 for window in windows)
+    assert windows[0].seg_first == 0 and windows[-1].seg_last == 60
+    for left, right in zip(windows, windows[1:], strict=False):
+        assert right.seg_first < left.seg_last
+
+
 def test_window_plan_rejects_empty_input():
-    with pytest.raises(ValueError):
-        plan_moment_windows([], _segments(), budget=1000, overhead_tokens=0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="no transcript segments"):
+        plan_moment_windows([], [], budget=1000, overhead_tokens=0)
+    with pytest.raises(ValueError, match="no transcript segments"):
         plan_moment_windows(_chapters(), [], budget=1000, overhead_tokens=0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="no room"):
         plan_moment_windows(_chapters(), _segments(), budget=100, overhead_tokens=500)
+    with pytest.raises(ValueError, match="no room"):
+        plan_moment_windows([], _segments(), budget=100, overhead_tokens=500)
 
 
 def test_summary_points_union_prefers_fully_containing_part():
@@ -448,6 +459,19 @@ def test_part_messages_carry_note_and_owned_chapters_only():
     body = json.loads(messages[1]["content"])
     assert [row["chapter_id"] for row in body["chapters"]] == ["c1"]
     assert body["agenda_text"] == "agenda"
+
+
+def test_part_messages_for_chapterless_episode_carry_transcript_scope():
+    window = _window(first=0, last=0, part=1, parts=2, seg_first=0, seg_last=30)
+    messages = build_split_part_messages(
+        window,
+        chapter_rows=[],
+        transcript_text="hello",
+        agenda_text="agenda",
+    )
+    assert "part 1 of 2, covering the transcript shown" in messages[0]["content"]
+    body = json.loads(messages[1]["content"])
+    assert body["chapters"] == []
 
 
 def test_merge_messages_have_expected_shapes():
@@ -1049,6 +1073,28 @@ def test_stage_split_summary_points_keep_each_parts_model_and_hide_metadata_from
     body = json.loads(backend.summary_user_messages[0])
     assert body["part_summaries"]
     assert all(set(row) == {"chapter_id", "text", "confidence"} for row in body["part_summaries"])
+
+
+def test_stage_split_runs_for_episode_without_chapters(monkeypatch, tmp_path):
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    backend = _SplitBackend()
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    ep.chapters = []
+    ep.source_chapters = []
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 1
+    assert stats.defer_reasons.get("over-input-cap") is None
+    assert ep.moment_episode_summary["text"] == "Merged summary."
+    assert ep.moment_summary_candidates == []
+    assert backend.calls.count("moment-summary-merge") == 1
+    body = json.loads(backend.summary_user_messages[0])
+    assert len(body["part_summaries"]) >= 2
+    assert all(row["chapter_id"] is None for row in body["part_summaries"])
 
 
 def test_stage_split_summary_merge_retries_once_when_too_long(monkeypatch, tmp_path):
