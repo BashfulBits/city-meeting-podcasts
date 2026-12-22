@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Daily report of jobs no route will take.** A new workflow keeps one rolling issue listing
+  queued LLM jobs that no route accepts, with each route's reason. Cloud batch jobs are no longer
+  counted as unroutable by the dispatch Worker.
+
 - **FLAME MP3 slide-art no-op.** When the stored MP3 already matches the best plan available
   because a slide's art is still missing, the audio lane now returns its upload slot and defers
   as `art-unavailable` instead of setting a 24-hour failure and consuming one of
