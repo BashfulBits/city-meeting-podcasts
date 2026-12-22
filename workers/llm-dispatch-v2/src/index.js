@@ -1764,6 +1764,8 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
   const max5xxInWindowRetries = 4;
   let lastFailureResult = null;
   let pendingRetryTokens = 0;
+  let pendingSupersededAttempt = null;
+  let pendingUnusedRetryAuth = false;
 
   for (;;) {
     const admitted = await admitAttemptStart({
@@ -1777,12 +1779,21 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
         laneState.reservedInputTokens = Math.max(0, laneState.reservedInputTokens - pendingRetryTokens);
         pendingRetryTokens = 0;
       }
-      if (lastFailureResult) return lastFailureResult;
+      if (lastFailureResult) {
+        return pendingUnusedRetryAuth
+          ? { ...lastFailureResult, unused_retry_authorization: true }
+          : lastFailureResult;
+      }
       releaseInitialBudget();
       return baseAttemptResult(job, crypto.randomUUID(), null, null, "deferred_late");
     }
+    if (pendingSupersededAttempt) {
+      attemptLog.push(pendingSupersededAttempt); // superseded attempt, telemetry only
+      pendingSupersededAttempt = null;
+    }
     initialBudgetHeld = false;
     pendingRetryTokens = 0;
+    pendingUnusedRetryAuth = false;
 
     const attemptId = crypto.randomUUID();
     const outcome = await attemptProviderCall({
@@ -1796,6 +1807,9 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
       maxResponseMs: routeMaxResponseMs,
     });
 
+    const canFitInTpmWindow =
+      routeTpm <= 0 || laneState.reservedInputTokens + estimatedInput <= routeTpm;
+
     if (outcome.result) {
       const isGoogle5xx =
         route?.provider === "gemini" &&
@@ -1806,9 +1820,6 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
       // An in-window retry consumes another prompt reservation in the provider's rolling 60s
       // arrival window. Count sibling jobs on the same route too so concurrent retries cannot
       // collectively exceed the route's TPM allowance and trigger a 429 refusal.
-      const canFitInTpmWindow =
-        routeTpm <= 0 || laneState.reservedInputTokens + estimatedInput <= routeTpm;
-
       if (isGoogle5xx && inWindow5xxRetries < max5xxInWindowRetries && canFitInTpmWindow) {
         // Paced backoff capped at 5 seconds per maintainer contract
         const baseMs = Math.min(5000, 1000 * 2 ** inWindow5xxRetries);
@@ -1817,7 +1828,7 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
           inWindow5xxRetries += 1;
           if (jobWithPayload.attempt_ordinal != null) jobWithPayload.attempt_ordinal += 1;
           recordActualStart(laneState, outcome.result.actual_start_at);
-          attemptLog.push({ job, result: outcome.result }); // superseded attempt, telemetry only
+          pendingSupersededAttempt = { job, result: outcome.result };
           lastFailureResult = outcome.result;
           // Reserve synchronously before sleeping so siblings cannot double-book the remaining TPM.
           if (routeTpm > 0) {
@@ -1860,19 +1871,27 @@ async function dispatchOneJob({ env, coordinator, b2, dispatchLimits, job, laneS
       outcome.failureClass,
       outcome.tokenQuota
     );
-    if (!auth.authorized || auth.retry_not_before > bundleDeadline) {
+    if (!auth.authorized) {
       return failureResult;
     }
+    // authorizeRetry already incremented jobs.attempts for this granted retry; if the deadline or
+    // shared TPM budget prevents starting it, mark it unused so completeBatch refunds the increment.
+    const canFit429Retry =
+      routeTpm <= 0 || laneState.reservedInputTokens + estimatedInput <= routeTpm;
+    if (auth.retry_not_before > bundleDeadline || !canFit429Retry) {
+      return { ...failureResult, unused_retry_authorization: true };
+    }
     if (jobWithPayload.attempt_ordinal != null) jobWithPayload.attempt_ordinal += 1;
-    attemptLog.push({
+    pendingSupersededAttempt = {
       job,
       result: {
         ...baseAttemptResult(job, attemptId, outcome.actualStartAt, outcome.actualEndAt, "retryable_error"),
         provider_status_code: 429,
         failure_class: outcome.failureClass,
       },
-    }); // superseded attempt, telemetry only
+    };
     lastFailureResult = failureResult;
+    pendingUnusedRetryAuth = true;
     extendRetryBarrier(laneState, auth.retry_not_before);
     if (routeTpm > 0) {
       laneState.reservedInputTokens += estimatedInput;

@@ -1189,6 +1189,163 @@ test("scheduled() never shortens a shared retry barrier and rechecks it before r
   }
 });
 
+test("scheduled() skips 429 retry over shared TPM budget and refunds attempt increment", async () => {
+  const catalog = structuredClone(CATALOG);
+  Object.assign(catalog.routes_by_id["route-a"], {
+    rpm: 6000,
+    tpm: 225000,
+    max_jobs_per_bundle: 3,
+  });
+  const store = new Map();
+  const originalFetch = globalThis.fetch;
+  const inner = fakeFetch(store);
+  let providerCalls = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (new URL(url).host !== B2_HOST) {
+      providerCalls += 1;
+      return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+        status: 429,
+        headers: { "content-type": "application/json", "retry-after": "1" },
+      });
+    }
+    return inner(input, init);
+  };
+  try {
+    const env = makeEnv({ DISPATCH_LIMITS_OVERRIDE: catalog },
+      { DISPATCH_LIMITS_OVERRIDE: catalog, MAX_JOBS_PER_ROUTE_PER_BUNDLE: "1" });
+    const jobs = ["r429-1", "r429-2", "r429-3"].map((id) => {
+      store.set(`payloads/${id}/request.json`, JSON.stringify({
+        model: "gemini/gemini-flash-lite",
+        messages: [{ role: "user", content: "hi" }],
+      }));
+      return {
+        id,
+        idempotency_key: `key-${id}`,
+        request_digest: `digest-${id}`,
+        policy_json: JSON.stringify({ allowed_models: ["gemini/gemini-flash-lite"], allow_paid: false }),
+        prompt_family: "tags",
+        input_token_estimate: 70000,
+        max_output_token_estimate: 200,
+        payload_key: `payloads/${id}/request.json`,
+      };
+    });
+    const req = new Request("http://localhost/v2/jobs:enqueue-batch", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer secret-token" },
+      body: JSON.stringify({ jobs }),
+    });
+    const res = await worker.fetch(req, env);
+    assert.equal(res.status, 200);
+    const pending = [];
+    await worker.scheduled({}, env, { waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+    // 3 * 70k = 210k fits in 225k TPM; any 429 retry would reach 280k and must not start.
+    assert.equal(providerCalls, 3);
+    const sql = env.LLM_SCHEDULER.getByName()._getSql();
+    const rows = [...sql.exec(
+      "SELECT id, attempts FROM jobs WHERE id IN ('r429-1', 'r429-2', 'r429-3') ORDER BY id"
+    )];
+    // Each job started once; authorizeRetry's unused attempt increment must be refunded.
+    assert.deepEqual(rows.map((r) => ({ id: r.id, attempts: r.attempts })), [
+      { id: "r429-1", attempts: 1 },
+      { id: "r429-2", attempts: 1 },
+      { id: "r429-3", attempts: 1 },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("scheduled() refunds unused retry authorization when shared barrier exceeds deadline", async () => {
+  const catalog = structuredClone(CATALOG);
+  Object.assign(catalog.routes_by_id["route-a"], { rpm: 6000, max_jobs_per_bundle: 2 });
+  const store = new Map();
+  const originalFetch = globalThis.fetch;
+  const inner = fakeFetch(store);
+  const completedResults = [];
+  const t0 = Date.now();
+  let setFirstBarrier;
+  const firstBarrierSet = new Promise((resolve) => { setFirstBarrier = resolve; });
+  let rf1AuthCalls = 0;
+  let rf2AuthCalls = 0;
+  const stubDo = {
+    async claimDispatchWindow() {
+      return {
+        bundle_id: "b-refund",
+        execution_token: "tok",
+        jobs: ["rf-1", "rf-2"].map((id) => ({
+          id,
+          route_id: "route-a",
+          lease_token: `lease-${id}`,
+          payload_key: `payloads/${id}/request.json`,
+          wait_ms: 0,
+          // Gap of 600ms means once rf-2 starts its authorized retry at +2600ms, rf-1's next
+          // permitted start (+3200ms) is past the 3000ms bundle deadline.
+          min_inter_request_gap_ms: 600,
+          input_token_estimate: 100,
+          max_output_token_estimate: 50,
+          attempt_ordinal: 1,
+        })),
+      };
+    },
+    async authorizeRetry(jobId) {
+      if (jobId === "rf-1") {
+        rf1AuthCalls += 1;
+        if (rf1AuthCalls > 1) return { authorized: false };
+        const res = { authorized: true, retry_not_before: t0 + 100 };
+        setTimeout(setFirstBarrier, 0);
+        return res;
+      }
+      rf2AuthCalls += 1;
+      if (rf2AuthCalls > 1) return { authorized: false };
+      await firstBarrierSet;
+      return { authorized: true, retry_not_before: t0 + 2600 };
+    },
+    async completePartial(_b, _t, results) { completedResults.push(...results); return { ok: true }; },
+    async completeBatch(_b, _t, results) { completedResults.push(...results); return { ok: true }; },
+  };
+  const env = {
+    ...makeEnv({
+      DISPATCH_LIMITS_OVERRIDE: catalog,
+      DISPATCH_WINDOW_SECONDS: "3",
+      ESTIMATED_CALL_DURATION_CEILING_SECONDS: "1",
+    }, { DISPATCH_LIMITS_OVERRIDE: catalog, MAX_JOBS_PER_ROUTE_PER_BUNDLE: "1" }),
+    LLM_SCHEDULER: { getByName: () => stubDo },
+  };
+  let providerCalls = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (new URL(url).host !== B2_HOST) {
+      providerCalls += 1;
+      return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+        status: 429,
+        headers: { "content-type": "application/json", "retry-after": "1" },
+      });
+    }
+    return inner(input, init);
+  };
+  try {
+    for (const id of ["rf-1", "rf-2"]) {
+      store.set(`payloads/${id}/request.json`, JSON.stringify({
+        model: "gemini/gemini-flash-lite",
+        messages: [{ role: "user", content: id }],
+      }));
+    }
+    const pending = [];
+    await worker.scheduled({}, env, { waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+    // Initial 2 calls + exactly 1 retry inside the window; the other job's authorized retry is
+    // pushed past the bundle deadline by the 600ms spacing gap and must report unused auth.
+    assert.equal(providerCalls, 3);
+    const refunded = completedResults.filter((r) => r.unused_retry_authorization === true);
+    assert.equal(refunded.length, 1);
+    assert.equal(refunded[0].provider_status_code, 429);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("stats refuses no_route combined with another mode", async () => {
   const env = makeEnv();
   for (const other of ["detail", "routes"]) {
