@@ -333,6 +333,12 @@ class StageContext:
     # are finished (site_config `embedded_chapter_overlays_enabled`, default false). Serving it
     # also needs `reference_chapter_overlays_enabled`.
     embedded_chapter_overlays_enabled: bool = False
+    # Pre-validation switch: encode chaptered MP3s with FLAME (ffmpeg `-flame 1`). Requires the
+    # FLAME-built ffmpeg bundle; default false keeps stock LAME and production keys unchanged.
+    embedded_chapters_flame_enabled: bool = False
+    # Chaptered-MP3 bitrate (site_config `embedded_chapters_mp3_kbps`, default 96). Separate from
+    # `max_kbps` (`audio_max_kbps`) so the M4A recipe and audio_spec_hash do not change.
+    embedded_chapters_mp3_kbps: int = 96
     # Uploads (transcodes and tag rewrites) per run, shared by every AudioStage call of the run
     # (the global queue calls it once per episode); None = bounded only by ``stop``.
     embedded_chapters_per_run: int | None = None
@@ -1138,6 +1144,8 @@ def stage_is_dirty(
     judge_audit_rows: Mapping[str, Any] | None = None,
     tag_llm_enabled: bool = False,
     embedded_chapters_enabled: bool = False,
+    embedded_chapters_flame_enabled: bool = False,
+    embedded_chapters_mp3_kbps: int = 96,
     chapter_titles_transcript_fallback: bool = False,
 ) -> bool:
     # review/62 §13.5: the MP3 step runs inside the audio stage, whose marker covers only the
@@ -1145,7 +1153,10 @@ def stage_is_dirty(
     if stage.name == "audio" and embedded_chapters_enabled:
         from citypods.embedded_chapters import episode_needs_embedded_audio, slide_art_refs
 
-        if episode_needs_embedded_audio(ep, slide_art_refs):
+        encoder = "flame" if embedded_chapters_flame_enabled else "lame"
+        if episode_needs_embedded_audio(
+            ep, slide_art_refs, encoder=encoder, kbps=embedded_chapters_mp3_kbps
+        ):
             return True
     # review/53: the judge stage's state is its candidates' judgments, not an input fingerprint.
     # A completion marker would stop it after one visit and strand every in-flight answer, so it
@@ -1768,9 +1779,15 @@ class MomentsStage(LLMProducerStage):
 
         if not moments_split_enabled():
             return False
-        from citypods.compute.base import JobResult
-        from citypods.compute.llm_deferred import look_up_deferred
+        from citypods.compute.base import JobHandle, JobResult
+        from citypods.compute.llm_deferred import (
+            discard_deferred,
+            discard_legacy_moments_request,
+            look_up_deferred,
+            needs_moments_replan,
+        )
 
+        uid = ep.uid or ep.guid
         if isinstance(look_up_deferred(ctx.storage, moments_recipe), JobResult):
             return False
         mains = moment_main_models()
@@ -1871,6 +1888,61 @@ class MomentsStage(LLMProducerStage):
             return True
         if len(windows) < 2:
             return False
+        # Only a packet confirmed oversize and split may replace its pending unsplit job.
+        existing = look_up_deferred(ctx.storage, moments_recipe)
+        if isinstance(existing, JobResult):
+            return False
+        if isinstance(existing, JobHandle):
+            waiting = False
+            ref = existing.ref if isinstance(existing.ref, str) else ""
+            if existing.deferred_request is not None:
+                # Unsubmitted capsules have no Worker job to cancel; remove the exact pending
+                # record so the split parts can queue instead of retrying the old unsplit work.
+                if needs_moments_replan(existing):
+                    try:
+                        if discard_legacy_moments_request(ctx.storage, existing):
+                            stats.quality("legacy-request-replanned")
+                        else:
+                            waiting = True
+                    except Exception as exc:  # noqa: BLE001 - keep pending record untouched
+                        stats.errors.append(f"{uid}: unsplit moment replan failed ({exc})")
+                        waiting = True
+                else:
+                    try:
+                        waiting = not (
+                            ref and discard_deferred(ctx.storage, moments_recipe, expected_ref=ref)
+                        )
+                    except Exception as exc:  # noqa: BLE001 - keep pending record untouched
+                        stats.errors.append(f"{uid}: unsplit moment discard failed ({exc})")
+                        waiting = True
+            else:
+                cancel = getattr(work.backend(ctx.moment_backend), "cancel_batch", None)
+                gone: set[str] = set()
+                if ref and callable(cancel):
+                    try:
+                        result = cancel([ref])
+                        if isinstance(result, Mapping):
+                            # ``not_found`` lets a retry recover when the Worker purged a job
+                            # after a lost cancel response, instead of waiting forever.
+                            gone = set(result.get("cancelled", ())) | set(
+                                result.get("not_found", ())
+                            )
+                    except Exception as exc:  # noqa: BLE001 - leave old job authoritative
+                        stats.errors.append(f"{uid}: unsplit moment cancellation failed ({exc})")
+                if ref and ref in gone:
+                    try:
+                        waiting = not discard_deferred(
+                            ctx.storage, moments_recipe, expected_ref=ref
+                        )
+                    except Exception as exc:  # noqa: BLE001 - keep pending record untouched
+                        stats.errors.append(f"{uid}: unsplit moment discard failed ({exc})")
+                        waiting = True
+                else:
+                    waiting = True
+            if waiting:
+                work.defer("queued")
+                stats.defer("llm-pending", sample=uid)
+                return True
         return self._moments_split_run(
             ep=ep,
             work=work,
@@ -4993,7 +5065,7 @@ def _embed_chapters(
         episodes,
         storage=ctx.storage,
         ffmpeg_binary=binary,
-        kbps=ctx.max_kbps,
+        kbps=ctx.embedded_chapters_mp3_kbps,
         probe=lambda path: _probe_served_duration_secs(path, binary),
         stop=ctx.stop,
         reserve=ctx.reserve_embedded_chapters_upload,
@@ -5001,6 +5073,7 @@ def _embed_chapters(
         present=present,
         art_for=slide_art_refs,
         art_data=lambda slide, workdir: load_art(ctx.storage, slide.ref, workdir),
+        encoder="flame" if ctx.embedded_chapters_flame_enabled else "lame",
     )
     stats.bytes_written += es.bytes_written
     stats.errors.extend(es.errors)
@@ -13347,6 +13420,8 @@ def run_stages(
                 # is "clean" here and never reaches the MP3 step, so only episodes that needed
                 # M4A work this run would ever get a chaptered MP3.
                 embedded_chapters_enabled=ctx.embedded_chapter_overlays_enabled,
+                embedded_chapters_flame_enabled=ctx.embedded_chapters_flame_enabled,
+                embedded_chapters_mp3_kbps=ctx.embedded_chapters_mp3_kbps,
                 chapter_titles_transcript_fallback=ctx.chapter_titles_transcript_fallback,
             )
         ]

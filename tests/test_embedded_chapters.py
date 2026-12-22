@@ -378,9 +378,11 @@ FAKE_MP3 = b"\xff\xfb\x90\x00" * 64
 class _Runner:
     def __init__(self):
         self.calls = 0
+        self.cmds: list[list[str]] = []
 
     def __call__(self, cmd):
         self.calls += 1
+        self.cmds.append(list(cmd))
         assert "libmp3lame" in cmd
         Path(cmd[-1]).write_bytes(FAKE_MP3)
 
@@ -404,6 +406,136 @@ def _materialize(storage, eps, runner, **kw):
         run=runner,
         **kw,
     )
+
+
+def test_chapter_set_hash_keeps_the_lame_96_keys_unchanged():
+    import hashlib
+
+    plan = _plan()
+    legacy_payload = [ec.RENDERER_VERSION, [entry.to_dict() for entry in plan]]
+    expected = hashlib.sha256(json.dumps(legacy_payload, sort_keys=True).encode()).hexdigest()[:16]
+    assert ec.chapter_set_hash(plan) == expected
+    assert ec.chapter_set_hash(plan, "lame", 96) == expected
+    assert ec.chapter_set_hash(plan, "flame") != expected
+    assert ec.chapter_set_hash(plan, kbps=64) != expected
+    assert ec.chapter_set_hash(plan, "flame", 64) not in {
+        ec.chapter_set_hash(plan, "flame"),
+        ec.chapter_set_hash(plan, kbps=64),
+    }
+    with pytest.raises(ValueError, match="invalid MP3 bitrate"):
+        ec.chapter_set_hash(plan, kbps=0)
+
+
+def test_transcode_args_flame_switch_only_adds_flag_when_enabled(tmp_path):
+    src, dest = tmp_path / "in.m4a", tmp_path / "out.mp3"
+    lame = ec.transcode_args("ffmpeg", src, dest, 96)
+    assert "-flame" not in lame and lame[-1] == str(dest)
+    flame = ec.transcode_args("ffmpeg", src, dest, 64, encoder="flame")
+    assert flame[flame.index("-flame") + 1] == "1" and flame[-1] == str(dest)
+    assert flame[flame.index("-b:a") + 1] == "64k"
+    with pytest.raises(ValueError, match="unknown MP3 encoder"):
+        ec.transcode_args("ffmpeg", src, dest, 96, encoder="bogus")
+
+
+def test_flame_mp3_gets_its_own_key_and_record(tmp_path):
+    from citypods.stages import AudioStage, stage_is_dirty
+
+    ep = _finish(_episode())
+    city = _city()
+    storage = _storage(tmp_path, ep)
+    runner = _Runner()
+    _materialize(storage, [ep], runner)
+    lame = dict(ep.embedded_audio)
+    assert lame["encoder"] == "lame" and lame["kbps"] == 96
+    assert not ec.episode_needs_embedded_audio(ep)
+    assert ec.episode_needs_embedded_audio(ep, encoder="flame")
+    stage = AudioStage()
+    assert not stage_is_dirty(stage, ep, city, embedded_chapters_enabled=True)
+    assert stage_is_dirty(
+        stage, ep, city, embedded_chapters_enabled=True, embedded_chapters_flame_enabled=True
+    )
+
+    stats = _materialize(storage, [ep], runner, encoder="flame")
+    assert stats.transcoded == 1 and not stats.errors and runner.calls == 2
+    flame = dict(ep.embedded_audio)
+    assert flame["encoder"] == "flame" and flame["kbps"] == 96
+    assert flame["key"] != lame["key"] and flame["chapter_set"] != lame["chapter_set"]
+    assert runner.cmds[-1][runner.cmds[-1].index("-flame") + 1] == "1"
+    assert ec.audit_episode_sync(ep, storage._path(flame["key"]).read_bytes()) == []
+    assert storage._path(lame["key"]).exists()  # the stock-LAME object is untouched
+    assert not ec.episode_needs_embedded_audio(ep, encoder="flame")
+    assert ec.episode_needs_embedded_audio(ep, encoder="lame")
+
+
+def test_kbps_change_gets_its_own_key_and_retranscodes(tmp_path):
+    from citypods.stages import AudioStage, stage_is_dirty
+
+    ep = _finish(_episode())
+    storage = _storage(tmp_path, ep)
+    runner = _Runner()
+    _materialize(storage, [ep], runner)
+    first = dict(ep.embedded_audio)
+    assert ec.audit_episode_sync(ep, storage._path(first["key"]).read_bytes()) == []
+
+    assert ec.episode_needs_embedded_audio(ep, kbps=64)
+    assert stage_is_dirty(
+        AudioStage(), ep, _city(), embedded_chapters_enabled=True, embedded_chapters_mp3_kbps=64
+    )
+    stats = ec.materialize_embedded_audio(
+        [ep],
+        storage=storage,
+        ffmpeg_binary="ffmpeg",
+        kbps=64,
+        probe=lambda _p: DURATION,
+        run=runner,
+    )
+    assert stats.transcoded == 1 and stats.retagged == 0 and not stats.errors
+    second = dict(ep.embedded_audio)
+    assert second["kbps"] == 64 and second["key"] != first["key"]
+    cmd = runner.cmds[-1]
+    assert cmd[cmd.index("-b:a") + 1] == "64k" and "-flame" not in cmd
+    assert ec.audit_episode_sync(ep, storage._path(second["key"]).read_bytes()) == []
+    assert storage._path(first["key"]).exists()  # old MP3 keeps serving until replaced, then GC
+    assert not ec.episode_needs_embedded_audio(ep, kbps=64)
+    assert ec.episode_needs_embedded_audio(ep, kbps=96)
+
+
+def test_embed_chapters_passes_encoder_and_kbps_from_context(tmp_path):
+    from citypods.stages import StageContext, StageStats, _embed_chapters
+
+    ep = _finish(_episode())
+    storage = _storage(tmp_path, ep)
+    ctx = StageContext(storage=storage, ffmpeg=None, max_kbps=96, dry_run=False)
+    ctx.embedded_chapters_flame_enabled = True
+    ctx.embedded_chapters_mp3_kbps = 64
+    captured = {}
+    import citypods.embedded_chapters as module
+
+    def fake(_episodes, **kw):
+        captured.update(kw)
+        return module.EmbedStats()
+
+    original = module.materialize_embedded_audio
+    module.materialize_embedded_audio = fake
+    try:
+        _embed_chapters(_city(), [ep], ctx, StageStats("audio"))
+    finally:
+        module.materialize_embedded_audio = original
+    assert captured["kbps"] == 64 and captured["encoder"] == "flame"
+
+
+def test_audit_rejects_an_unknown_stored_encoder(tmp_path):
+    ep = _served(tmp_path)
+    ep.embedded_audio["encoder"] = "bogus"
+    issues = ec.audit_episode_sync(ep)
+    assert any("encoder/bitrate" in issue for issue in issues)
+
+
+def test_audit_rejects_an_explicit_zero_bitrate(tmp_path):
+    ep = _served(tmp_path)
+    ep.embedded_audio["kbps"] = 0
+    issues = ec.audit_episode_sync(ep)
+    assert any("encoder/bitrate" in issue for issue in issues)
 
 
 def _fallback_episode(uid: str) -> Episode:
@@ -559,6 +691,7 @@ def test_status_counts():
     assert counts["by_gate"] == {"finished": 2, "pending": 1}
     assert counts["by_reason"] == {"finished:provider-fallbacks": 1, "pending:not-started": 1}
     assert counts["on_mp3"] == 0
+    assert counts["mp3_by_format"] == {}
     # Chapter-level sources cover the two finished episodes only (3 chapters each).
     assert counts["chapter_titles"] == {
         "chapters": 6,
@@ -566,6 +699,30 @@ def test_status_counts():
         "fallback_share": round(1 / 6, 4),
         "position_only_share": 0.0,
     }
+
+
+def test_status_counts_reports_served_mp3_format_mix(tmp_path):
+    lame = _finish(_episode("a"))
+    flame = _finish(_episode("b"))
+    legacy = _finish(_episode("c"))
+    storage = _storage(tmp_path, lame, flame, legacy)
+    runner = _Runner()
+    _materialize(storage, [lame, legacy], runner)
+    stats = ec.materialize_embedded_audio(
+        [flame],
+        storage=storage,
+        ffmpeg_binary="ffmpeg",
+        kbps=64,
+        probe=lambda _p: DURATION,
+        run=runner,
+        encoder="flame",
+    )
+    assert stats.transcoded == 1 and not stats.errors
+    legacy.embedded_audio.pop("encoder")
+    legacy.embedded_audio.pop("kbps")
+    counts = ec.status_counts([lame, flame, legacy])
+    assert counts["on_mp3"] == 3
+    assert counts["mp3_by_format"] == {"flame:64": 1, "lame:96": 2}
 
 
 def test_gate_records_each_chapters_title_source():
@@ -667,6 +824,7 @@ def test_real_transcode_has_probeable_chapters(tmp_path):
         art_for=lambda _ep: _slides(),
     )
     assert stats.transcoded == 1, stats.errors
+    assert ep.embedded_audio["kbps"] == 64 and ep.embedded_audio["encoder"] == "lame"
     out = storage._path(ep.embedded_audio["key"])
     probe = json.loads(
         subprocess.run(

@@ -513,6 +513,17 @@ def test_production_local_asr_duration_limit_is_four_hours():
     assert config["defaults"]["asr_local_max_duration_hours"] == 4
 
 
+def test_production_chapter_mp3_encoder_and_bitrate_are_enabled():
+    config = load_site_config(Path(__file__).resolve().parents[1] / "config" / "site_config.yml")
+    assert config["embedded_chapters_flame_enabled"] is True
+    assert config["embedded_chapters_mp3_kbps"] == 64
+
+
+def test_production_embedded_chapters_rollout_cap_is_50():
+    config = load_site_config(Path(__file__).resolve().parents[1] / "config" / "site_config.yml")
+    assert config["embedded_chapters_per_run"] == 50
+
+
 def test_template_file_skipped(tmp_path):
     _write(tmp_path, "_template.yml", VALID)
     assert load_city_configs(tmp_path, DEFAULTS) == []

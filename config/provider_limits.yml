@@ -405,8 +405,10 @@ providers:
     # per-request prompt cap; >= $20 -> 20 rpm / 800 rpd. This account is on the $20 tier (topped
     # up; confirmed by the maintainer 2026-09-25). No concurrency or in-flight limit is published
     # anywhere (docs, pricing, model pages, the endpoint), and free traffic carries no
-    # X-RateLimit-* headers. rpm 10 and concurrency 2 are deliberate choices below the tier, not
-    # provider limits.
+    # X-RateLimit-* headers. rpm 10 and concurrency 2 were deliberate choices below the tier, not
+    # provider limits. 2026-12-21: concurrency raised 2 -> 4 (provider and each route) so slow GLM
+    # 5.3 Flash calls can overlap; rpm stays 10, below the 20 rpm tier. Watch own_rpm 429s and
+    # provider latency.
     #
     # THE 800/day IS ONE POOL FOR ALL OF ORCAROUTER'S FREE MODELS, NOT 800 PER MODEL (the public
     # endpoint lists one account-level `free_tier.tiers`; the maintainer confirmed it 2026-11-09).
@@ -418,7 +420,7 @@ providers:
     # (no route may exceed the pool); lanes can borrow the whole pool from each other.
     rpm: 10
     rpd: 800
-    concurrency: 2
+    concurrency: 4
     structured_output_method: json_object
     accounts:
       - id: primary
@@ -1471,7 +1473,7 @@ routes:
     output_context_limit: 384000
     hard_input_ceiling: 95000
     account_id: primary
-    concurrency: 2
+    concurrency: 4
     rpm: 10
     rpd: 800
     free: true
@@ -1494,7 +1496,7 @@ routes:
     input_context_limit: 256000
     output_context_limit: 65536
     account_id: primary
-    concurrency: 2
+    concurrency: 4
     rpm: 10
     rpd: 800
     free: true
@@ -1526,7 +1528,7 @@ routes:
     input_context_limit: 1000000
     output_context_limit: 131072
     account_id: primary
-    concurrency: 2
+    concurrency: 4
     rpm: 10
     rpd: 800
     free: true

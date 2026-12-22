@@ -15,6 +15,89 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Moments split enabled for oversize packets (GH#3223).** The moments workflow now sets
+  `CITYPODS_MOMENTS_SPLIT=1`; only packets that fit no usable primary route split, while
+  `CITYPODS_MOMENTS_FIT_SMALLEST` stays off. After the split is confirmed, a pending unsplit
+  v2 job is cancelled and its deferred record discarded; fitting packets keep it. If
+  cancellation is not confirmed the episode waits. `BatchingDispatchBackend.cancel_batch`
+  passes cancellation through, and legacy unsubmitted capsules replan before splitting.
+- **Moments split eval scripts (GH#3223).** Moved the golden builder, offline scorer, live runner,
+  and ratings server to `evals/moments-split/`; added `validate_moments_split.py` and
+  `results-validation.json` for a six-case offline validation (3 positive pass, 3 negative controls
+  caught). Recorded review/70 summary-merge evidence and the GLM dev rerun in the round log.
+
+- **FFmpeg bump runbook and CI guard.** Documented the FFmpeg bump steps in the
+  `build-ffmpeg.yml` header, `constraints/ffmpeg.env`, `ARCHITECTURE.md`, `review/22`, and the
+  Renovate config: dispatch the Clang FLAME bundle build, then set `FFMPEG_BUNDLE_VERSION` and
+  `FFMPEG_SHA256` alongside the Renovate `FFMPEG_VERSION` bump. `tests/test_workflows.py` keeps
+  Renovate on the numeric version and checks the runbook and pin invariants.
+
+- **Chaptered-MP3 rollout cap raised to 50 per audio shard.** After measured 4-hourly audio
+  runs showed the per-shard cap, not the stop window, limited the FLAME 64 kbps re-encode
+  backlog, `embedded_chapters_per_run` moves from 25 to 50 uploads per shard (up to 200 per
+  run). The decision, timing data, and the later 100-per-shard check are in review/62 §15.1.
+
+- **Served MP3 encoder/bitrate mix on `/admin/status`.** `embedded_chapters.status_counts` now
+  reports `mp3_by_format` (for example `flame:64` and `lame:96`) over episodes serving a
+  chaptered MP3, and the status page shows the mix beside the `on_mp3` count. Legacy records
+  without stored `encoder`/`kbps` count as `lame:96`, matching their existing keys. This makes
+  the FLAME 64 kbps rollout visible without scanning episode records.
+
+- **OrcaRouter concurrency 2 -> 4**: `config/provider_limits.yml` now gives the OrcaRouter provider
+  and its three free routes four shared concurrent slots instead of two, so slow GLM 5.3 Flash
+  calls can overlap. OrcaRouter publishes no concurrency limit; the shared 800 RPD pool and 10 RPM
+  cap are unchanged.
+
+- **Chaptered MP3s move to FLAME at 64 kbps (GH#3348).** Production sets
+  `embedded_chapters_flame_enabled: true` and `embedded_chapters_mp3_kbps: 64` against the pinned
+  Clang FLAME bundle (`FFMPEG_BUNDLE_VERSION=7.1.6-flame2`). The encoder and bitrate fold into
+  `chapter_set_hash`, so every existing 96 kbps LAME MP3 becomes stale and is replaced under a
+  new key; the old MP3 keeps serving until its replacement is uploaded. Replacement runs newest
+  first at `embedded_chapters_per_run` (25 uploads per audio shard, 100 per 4-hourly run), and
+  weekly `audio-gc` removes old LAME objects after the 21-day orphan quarantine. The hosted M4A
+  recipe and `audio_spec_hash` are unchanged. The sync audit validates the stored encoder and
+  bitrate.
+
+- **FFmpeg bundle pin moves to the Clang FLAME build (`7.1.6-flame2`).** `constraints/ffmpeg.env`
+  adds `FFMPEG_BUNDLE_VERSION=7.1.6-flame2` (Renovate keeps tracking the numeric
+  `FFMPEG_VERSION=7.1.6`) and pins the new `FFMPEG_SHA256`; `scripts/ci/ffmpeg_pin.sh` derives
+  `FFMPEG_URL` from `FFMPEG_BUNDLE_VERSION`, falling back to `FFMPEG_VERSION` when it is unset.
+  The bundle includes FLAME built with Clang, but `-flame` defaults to off, so output stays stock
+  LAME until `embedded_chapters_flame_enabled` is turned on.
+
+- **Chaptered-MP3 encoder and bitrate switch (off by default).** `citypods/embedded_chapters.py`
+  now records `encoder` (`lame` or `flame`) and `kbps` in `embedded_audio`, and folds a
+  non-default encoder or bitrate into `chapter_set_hash` so FLAME and resized MP3s get their own
+  keys; default LAME at 96 kbps keeps the existing payload and every existing key stays valid.
+  `embedded_chapters_flame_enabled` (default false) passes FLAME's `-flame 1` flag, and
+  `embedded_chapters_mp3_kbps` (default 96) sets the MP3 bitrate separately from
+  `audio_max_kbps`, so the hosted M4A recipe and `audio_spec_hash` do not change. A changed
+  encoder or bitrate re-encodes from the M4A, keeps the old MP3 serving until the new one is
+  uploaded, and leaves the old object for `audio-gc`; the sync audit validates the stored
+  encoder and bitrate. Both values are wired from `config/site_config.yml` into the audio stage
+  and its dirtiness check.
+
+- **Operator route unblock endpoint** (`workers/llm-dispatch-v2/src/index.js`,
+  `workers/llm-dispatch-v2/src/coordinator.js`). An authenticated
+  `POST /v2/routes:unblock` with `{route_id, confirm: "unblock-<route_id>"}` clears one route's
+  stored `blocked_until` cooldown in the route ledger (legacy and packed authority), for example
+  after a dead upstream or a corrected route. The route health ladder entry is left in place, so
+  a laddered route still takes its single half-open probe and its first success resets the
+  ladder. No job state, quota, or config changes. Tested in
+  `workers/llm-dispatch-v2/test/index.test.js` and
+  `workers/llm-dispatch-v2/test/route-health.test.js`.
+
+- **FLAME MP3 encoder build (pre-validation).** `constraints/ffmpeg.env` now pins the FLAME
+  commit (`FLAME_COMMIT`), and `scripts/build_ffmpeg_static.sh` builds that libmp3lame statically
+  and applies `scripts/patches/ffmpeg-libmp3lame-flame.patch`: the patch sizes ffmpeg's output
+  buffer for FLAME's lookahead flush (the upstream issue #7 128+ kbps failure) and adds an opt-in
+  `-flame` encoder option (default off). FLAME is built with Clang (`FLAME_CC=clang`, from the
+  pinned `clang` apt package) so its portable x86_64 vector quantizer is selected instead of the
+  scalar fallback; the build checks `quantize.c` macros and fails if `FQ_NEON` is not active. The
+  FFmpeg build workflow also files/refreshes a GitHub issue when a bundle build fails, so failed
+  FLAME builds stay visible in the issue tracker. Production stays on stock LAME and the existing
+  bundle pin (`FFMPEG_VERSION=7.1.6`); no pipeline version or stored artifact changes.
+
 - **Karpo moment questions pass the dispatch payload check, and the evaluation cohort packs
   Karpo's tag and moment questions apart.** `LiteLLMBackend._payload` still required tag rows
   (`invalid Karpo question or row`); it now uses the same `KARPO_QUESTIONS` set as `KarpoBackend`.

@@ -53,9 +53,26 @@ provider_chapter_titles_transcript_fallback_enabled: false
 # 2026-12-17 (step (f)): the throwaway-feed app check was clean, the daily sync audit had no
 # embedded-chapter-sync findings, and /admin/status showed 17,957 gate-finished episodes with 0
 # awaiting titles and 0.87% provider-title fallback chapters. Episodes without an MP3 keep the
-# M4A while the backfill continues at 25 uploads per audio shard (100 per run with four shards).
+# M4A while the backfill continues.
+# 2026-12-21 (GH#3348): cap raised 25 -> 50 uploads per audio shard (up to 200 per run) after
+# measured runs showed the cap, not the stop window, was limiting: 25/shard shards finished in
+# 4-22 min inside 27-28 min runs (stop budget 204 min) and transcoded 71-100 MP3s per run while
+# ~16-17k episodes needed (re)encoding after the FLAME 64 kbps switch. Watch shard minutes and
+# errors over clean days, then consider 100/shard (review/62 §15.1).
 embedded_chapter_overlays_enabled: true
-embedded_chapters_per_run: 25
+embedded_chapters_per_run: 50
+# Chaptered-MP3 bitrate (mono CBR kbps). Separate from `defaults.audio_max_kbps` so the hosted
+# M4A recipe and audio_spec_hash do not change. Non-96 values fold into the MP3 key, so old
+# MP3s keep serving until their replacement is uploaded and are then left to audio-gc.
+# 2026-12-21: moved to 64 kbps with FLAME (GH#3348) after the 64 kbps four-episode check passed.
+# Existing 96 kbps LAME MP3s become stale and are replaced newest first, bounded by
+# `embedded_chapters_per_run` per audio shard; weekly audio-gc deletes old ones after the
+# orphan quarantine. Turning FLAME off starts a paced re-encode back to LAME at this bitrate.
+embedded_chapters_mp3_kbps: 64
+# FLAME switch (GH#3348): pass ffmpeg's opt-in `-flame 1` when encoding chaptered MP3s. Needs the
+# pinned Clang FLAME bundle (constraints/ffmpeg.env). FLAME MP3s use their own versioned keys and
+# never overwrite LAME ones.
+embedded_chapters_flame_enabled: true
 # GH#2859 step (f): serve chaptered MP3s (enclosure, chapters JSON, notes TOC) and validated
 # provider-chapter title overlays in feeds and meeting pages. Enabled 2026-12-17 after the checks
 # above. Turning it off returns feeds to the M4A with no re-encoding.

@@ -1424,6 +1424,8 @@ def test_moments_workflow_is_bounded_and_uses_v2_dispatch():
     }
     assert job["timeout-minutes"] == 180
     assert "python -m citypods.cli enrich --lane moments" in step["run"]
+    assert step["env"]["CITYPODS_MOMENTS_SPLIT"] == "1"
+    assert "CITYPODS_MOMENTS_FIT_SMALLEST" not in step["env"]
     assert "video" in next(item for item in job["steps"] if item.get("name") == "Install")["run"]
     for name in ("LLM_DISPATCH_V2_URL", "LLM_DISPATCH_V2_AUTH_TOKEN", "B2_ENDPOINT"):
         assert step["env"][name] == f"${{{{ secrets.{name} }}}}"
@@ -2486,14 +2488,33 @@ def test_ocr_install_uses_the_shared_hardened_pinned_apt_script_everywhere():
 def test_ffmpeg_bundle_pin_is_single_source_and_renovate_tracked():
     pin_text = (REPO_ROOT / "constraints" / "ffmpeg.env").read_text()
     assert re.search(r"^FFMPEG_VERSION=\d+\.\d+(?:\.\d+)?$", pin_text, re.M)
+    bundle = re.search(
+        r"^FFMPEG_BUNDLE_VERSION=(\d+\.\d+(?:\.\d+)?)(?:-[0-9a-z.]+)?$", pin_text, re.M
+    )
+    assert bundle
+    version = re.search(r"^FFMPEG_VERSION=(\d+\.\d+(?:\.\d+)?)$", pin_text, re.M)
+    assert version and bundle.group(1) == version.group(1)
     assert re.search(r"^FFMPEG_SHA256=[0-9a-f]{64}$", pin_text, re.M)
     helper = (REPO_ROOT / "scripts" / "ci" / "ffmpeg_pin.sh").read_text()
     assert "constraints/ffmpeg.env" in helper
-    assert "${FFMPEG_VERSION}-linux64-static-bundled.tar.xz" in helper
+    assert "${FFMPEG_BUNDLE_VERSION:-${FFMPEG_VERSION}}" in helper
+    assert "${FFMPEG_BUNDLE_VERSION}-linux64-static-bundled.tar.xz" in helper
 
     renovate = (REPO_ROOT / ".github" / "renovate.json5").read_text()
     assert "/^constraints/ffmpeg\\\\.env$/" in renovate
     assert 'depNameTemplate: "FFmpeg/FFmpeg"' in renovate
+    assert 'matchStrings: ["FFMPEG_VERSION=(?<currentValue>' in renovate
+    assert "FFMPEG_BUNDLE_VERSION" in renovate
+    assert "FFMPEG_BUNDLE_VERSION" in pin_text
+    build_wf_text = (WORKFLOWS / "build-ffmpeg.yml").read_text()
+    assert "FFmpeg bump runbook" in build_wf_text
+    assert "bundle_version whose" in build_wf_text
+    assert "FFMPEG_BUNDLE_VERSION and" in build_wf_text
+    assert "FFMPEG_SHA256 in constraints/ffmpeg.env" in build_wf_text
+    assert "numeric base" in build_wf_text
+    assert "always runs with FLAME_CC=clang" in build_wf_text
+    assert "bundle_version:" in build_wf_text
+    assert "BUNDLE_VERSION: ${{ inputs.bundle_version || inputs.version }}" in build_wf_text
     assert 'versioningTemplate: "semver-coerced"' in renovate
     assert "/^constraints/ubuntu-noble-apt\\\\.txt$/" in renovate
     assert 'matchDatasources: ["deb"]' in renovate
@@ -2540,13 +2561,29 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
         "SYSTEM_LIB_RE",
         "licenses",
         "-linux64-static",
+        "constraints/ffmpeg.env",
+        "FLAME_COMMIT",
+        "https://github.com/marcoarment/flame.git",
+        "scripts/patches/ffmpeg-libmp3lame-flame.patch",
+        "-flame",
     ):
         assert needle in script
     assert "python scripts/install_static_ffmpeg.py" not in script
+    assert 'FLAME_CC="${FLAME_CC:-clang}"' in script
+    assert 'CC="${FLAME_CC}" sh configure' in script
+    assert "-E -dM" in script
+    assert "#define FQ_NEON 1" in script
+    assert "quantize.c" in script
+
+    patch = (REPO_ROOT / "scripts" / "patches" / "ffmpeg-libmp3lame-flame.patch").read_text()
+    assert "LAME_FLAME_FLUSH_BUFFER_SIZE" in patch
+    assert "lame_set_flame_option" in patch
+    assert '"flame"' in patch
 
     pins = _apt_pins()
     for pkg in (
         "build-essential",
+        "clang",
         "yasm",
         "nasm",
         "pkg-config",
@@ -2557,7 +2594,6 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
         "libopus-dev",
         "libvpx-dev",
         "libdav1d-dev",
-        "libmp3lame-dev",
         "patchelf",
         "python3.12",
         "python3-pip",
@@ -2571,8 +2607,19 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
     assert len(pins) == 19
 
     build_wf = (WORKFLOWS / "build-ffmpeg.yml").read_text()
-    assert "ffmpeg-${VERSION}-linux64-static-bundled.tar.xz" in build_wf
+    assert "ffmpeg-${BUNDLE_VERSION}-linux64-static-bundled.tar.xz" in build_wf
     assert "constraints/ffmpeg.env" in build_wf
+
+    _wf, job = _job("build-ffmpeg.yml", job_name="build")
+    build_step = next(s for s in job["steps"] if s.get("name") == "Build ffmpeg")
+    assert build_step["env"]["FLAME_CC"] == "clang"
+
+    _wf, report_job = _job("build-ffmpeg.yml", job_name="report-failure")
+    checkout = next(s for s in report_job["steps"] if "actions/checkout@" in str(s.get("uses", "")))
+    assert checkout["with"]["persist-credentials"] is False
+    # A sparse-checkout list containing constraints/gh-cli.txt trips python_lanes.py (it reads
+    # every constraints/*.txt in the job as a pip lane), so keep the full checkout.
+    assert "sparse-checkout" not in checkout["with"]
 
 
 def test_constraints_drift_gate_is_bounded_and_never_skips_silently():

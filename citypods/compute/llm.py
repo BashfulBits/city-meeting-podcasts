@@ -3814,6 +3814,10 @@ class BatchingDispatchBackend:
     def dispatch_v2_pack_ceiling(self, model: str, prompt_family: str) -> Mapping[str, Any]:
         return self._backend.dispatch_v2_pack_ceiling(model, prompt_family)
 
+    def cancel_batch(self, refs: Sequence[str]) -> Mapping[str, tuple[str, ...]]:
+        """Pass through cancellation for obsolete jobs before split parts are queued."""
+        return self._backend.cancel_batch(refs)
+
     def _can_batch(self, job: InferenceJob) -> bool:
         policy = job.inputs.get("llm_policy") if isinstance(job.inputs, Mapping) else None
         return bool(

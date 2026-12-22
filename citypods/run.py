@@ -466,6 +466,8 @@ class SourcePipeline:
                     judge_audit_rows=self.ctx.judge_audit_rows,
                     tag_llm_enabled=bool(self.ctx.tag_backend),
                     embedded_chapters_enabled=self.ctx.embedded_chapter_overlays_enabled,
+                    embedded_chapters_flame_enabled=self.ctx.embedded_chapters_flame_enabled,
+                    embedded_chapters_mp3_kbps=self.ctx.embedded_chapters_mp3_kbps,
                     chapter_titles_transcript_fallback=self.ctx.chapter_titles_transcript_fallback,
                 ):
                     result.append((uid, f"{stage.name}_incomplete"))
@@ -3691,6 +3693,10 @@ def _build_impl(
         embedded_chapter_overlays_enabled=bool(
             site_config.get("embedded_chapter_overlays_enabled", False)
         ),
+        embedded_chapters_flame_enabled=bool(
+            site_config.get("embedded_chapters_flame_enabled", False)
+        ),
+        embedded_chapters_mp3_kbps=int(site_config.get("embedded_chapters_mp3_kbps", 96)),
         embedded_chapters_per_run=(
             int(site_config["embedded_chapters_per_run"])
             if site_config.get("embedded_chapters_per_run") is not None
