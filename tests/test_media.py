@@ -4162,7 +4162,8 @@ def test_granicus_short_recording_is_kept_only_when_its_size_was_verified(
 
     monkeypatch.setattr(media, "download_verified", _download)
     source = "https://archive-video.granicus.com/fortworthgov/fortworthgov_test.mp4"
-    dest = tmp_path / "source.mka"
 
-    assert media._download_audio(source, dest, expected_duration=14460.0) is size_verified
-    assert dest.exists() is size_verified
+    with media.SourceCache() as cache:
+        local = cache.get_or_fetch("uid", source, expected_duration=14460.0)
+        assert (local is not None) is size_verified
+        assert cache.is_verified_short("uid") is size_verified

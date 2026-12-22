@@ -868,6 +868,7 @@ def _download_audio(
     stop: Callable[[], bool] | None = None,
     max_media_bytes: int | None = None,
     expected_duration: float | None = None,
+    on_verified_short: Callable[[], None] | None = None,
 ) -> bool:
     """Copy the source audio stream from *url* to *dest* without re-encoding.
 
@@ -974,6 +975,7 @@ def _download_audio(
                 stop=stop,
                 log=log,
                 max_seconds=max_seconds,
+                on_verified_short=on_verified_short,
             )
             if worker_result:
                 succeeded = True
@@ -1009,6 +1011,7 @@ def _download_granicus_audio_fallback(
     stop: Callable[[], bool] | None,
     log: Callable[[str], None] | None,
     max_seconds: int | None = None,
+    on_verified_short: Callable[[], None] | None = None,
 ) -> bool | None:
     """Fetch only failed Granicus archive audio through the Worker, with exact byte checks.
 
@@ -1161,6 +1164,8 @@ def _download_granicus_audio_fallback(
             # a cut-off fetch. Hand it to the silence planner's partial-recording check.
             worker_ok = not short or (actual_duration is not None and bool(size_verified))
             if short and worker_ok:
+                if on_verified_short is not None:
+                    on_verified_short()
                 _log_ffmpeg_event(
                     log,
                     f"[enrich] granicus transport fallback short recording, size verified "
@@ -1387,6 +1392,7 @@ class SourceCache:
     ):
         self._tmpdir = tempfile.TemporaryDirectory(prefix="citypods_src_")
         self._paths: dict[str, Path] = {}
+        self._verified_short: set[str] = set()
         self._locks: dict[str, threading.Lock] = collections.defaultdict(threading.Lock)
         self._guard = threading.Lock()
         self.ffmpeg_binary = ffmpeg_binary
@@ -1430,6 +1436,11 @@ class SourceCache:
         """Return the cached local path for *uid*, or None if not yet downloaded."""
         with self._guard:
             return self._paths.get(uid)
+
+    def is_verified_short(self, uid: str) -> bool:
+        """Whether *uid*'s whole file arrived and still holds far less audio than declared."""
+        with self._guard:
+            return uid in self._verified_short
 
     def release(self, uid: str) -> None:
         """Release all temporary source files owned by *uid*.
@@ -1485,6 +1496,7 @@ class SourceCache:
                 stop=self._stop,
                 max_media_bytes=self.max_media_bytes,
                 expected_duration=expected_duration,
+                on_verified_short=lambda: self._verified_short.add(uid),
             ):
                 with self._guard:
                     self._paths[uid] = dest
