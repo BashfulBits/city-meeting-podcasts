@@ -1203,6 +1203,16 @@ as Gemini is, and it is a qualified candidate. This measures agreement, not accu
 
 Qwen still has to re-qualify in shadow; review/49 lists the steps.
 
+**Update 2026-12-22: GLM 5.3 Flash replaced Qwen as the second sibling.** Qwen's Groq quota is about
+200k tokens a day. Both were scored against the 146 usable human labels of the #3246 cohort,
+stratum-reweighted. Tags (n=102): lenient accuracy 0.74 for GLM against 0.76 for Qwen, strict 0.77
+each; no difference is separable (GLM minus Qwen, lenient: -0.01, 95% interval -0.10 to +0.07).
+Nemotron-produced tags (n=17): 0.62 against 0.63. Moments, all labelled acceptable or better: GLM
+accepted 22 of 23 as supported and 18 of 21 as publishable, against 17 and 14 for Qwen. GLM's
+requests went directly to its OrcaRouter route with the sibling lane's prompt, contract and
+`reasoning: low`, packed in one batch, not through the Worker. `max_outstanding_per_sibling` no longer
+names a model.
+
 **Second anchor (recommendation, issue
 [#2674](https://github.com/BashfulBits/city-meeting-podcasts/issues/2674)).** Perplexity Decider
 V1.3 would cover the Google-produced entries. The Worker cannot reach it today, for two reasons:

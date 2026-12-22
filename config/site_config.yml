@@ -354,19 +354,25 @@ llm_lanes:
   judge:sibling:
     telemetry: {producer: judge, unit: episode, completion: consumed, scope: retained_catalog}
     # Slots are tried in sorted name order. Nemotron (``primary``) judges every entry it is
-    # independent of; Qwen3.8 (``secondary``, family qwen) judges only what Nemotron cannot: the
-    # entries Nemotron produced (review/58 12.6). With the Gemini Decision anchor no `google`-family
-    # model may be a sibling, so Gemma 4 31B was removed (owner decision, 2026-11-13: 4% of its
-    # sibling calls succeeded on 2026-11-12/13). Gemma is now family `gemma`, so the family rule no
-    # longer bars it; it stays out of this lane for its measured success rate, not for its family. Its recorded judgments stay under its own identity.
+    # independent of; GLM 5.3 Flash (``secondary``, family zai) judges only what Nemotron cannot:
+    # the entries Nemotron produced. It replaced Qwen3.8 on Groq (about 200k tokens a day) on
+    # 2026-12-22. GLM is also the first adjudicator, so the entries it judges as sibling are
+    # adjudicated by DeepSeek V4.1 Flash. With the Gemini Decision anchor no `google`-family model
+    # may be a sibling, so Gemma 4 31B was removed (owner decision, 2026-11-13: 4% of its sibling
+    # calls succeeded on 2026-11-12/13). Gemma is now family `gemma`, so the family rule no longer
+    # bars it; it stays out of this lane for its measured success rate, not for its family. Recorded
+    # judgments of removed siblings stay under their own identity.
     models:
       - "openrouter/nvidia/nemotron-3.5-super-vl:free"
-      - "qwen/qwen3.8-27b"
+      - "zai/glm-5.3-flash"
     # Gemma 4 26B was removed: under 40% of its judge replies parsed (2026-10-17; it loops to the
     # output limit on mixed-kind packets, see PR #2476). Re-add it only after a fix is verified.
     slots:
       primary: ["openrouter/nvidia/nemotron-3.5-super-vl:free"]
-      secondary: ["qwen/qwen3.8-27b"]
+      secondary: ["zai/glm-5.3-flash"]
+    # As on the adjudicator lane: `low` cut GLM from 10k-56k reasoning tokens a packet to about 1.7k.
+    reasoning:
+      "zai/glm-5.3-flash": "low"
     dispatch_shape: per_model
     # Reservation ratio (review/58 section 12.11) = the jobs/day reserved and tested in #2677.
     # ~1.5 packets per judged meeting, per role, both slots together.
@@ -502,10 +508,6 @@ judging:
   # day; was anchor 240, sibling 800): room above a lane's daily ceiling only produces ingress
   # refusals. The sibling figure applies per model.
   max_outstanding_packets: {anchor: 120, sibling: 130, adjudicator: 66}
-  # A tighter per-model sibling limit (review/58 12.6): Qwen3.8 on Groq has about 200k tokens/day
-  # (about 33 packets). Rule subjects no longer spill into its slot (review/58 12.9), so its room
-  # holds only the Nemotron-produced entries no other sibling may judge.
-  max_outstanding_per_sibling: {"qwen/qwen3.8-27b": 40}
   # Transcripts one pass may read to quote-check answers it collects; an answer past the limit waits
   # for a later pass. The old fixed 400 deferred 15,390 answers on 2026-11-09 (all 400 reads used),
   # which kept their markers pending and their packets counted against the room above.

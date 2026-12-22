@@ -1931,16 +1931,17 @@ from every producer's, and siblings and adjudicators exclude the anchor's family
 candidates' siblings move from Gemma to Nemotron). A pending anchor marker for a retired anchor
 model is dropped, and `report.py` keys anchor agreement, escalation and audit cells by anchor model
 so JEV and Gemini telemetry never pool.
-**Sibling roster after Gemma (review/58 12.6, 2026-11-13).** `judge:sibling` is
-Nemotron 3.5 Super (slot `primary`, family `nvidia`) plus Qwen3.8-27B on Groq (slot `secondary`,
-family `qwen`). Slots are tried in sorted name order, so Qwen judges only the entries Nemotron cannot
-judge, such as Nemotron-produced ones; rule subjects stay in the first slot too (review/58 12.9),
-so Qwen's room holds only entries Nemotron may not judge. Gemma 4 31B
+**Sibling roster (review/58 12.6; Qwen replaced 2026-12-22).** `judge:sibling` is Nemotron 3.5
+Super (slot `primary`, family `nvidia`) plus GLM 5.3 Flash at `reasoning: low` (slot `secondary`,
+family `zai`). Slots are tried in sorted name order, so GLM judges only the entries Nemotron cannot
+judge, such as Nemotron-produced ones; rule subjects stay in the first slot too (review/58 12.9).
+GLM is also the first adjudicator, so the entries it judges as sibling are adjudicated by DeepSeek
+V4.1 Flash. It replaced Qwen3.8-27B on Groq, whose quota is about 200k tokens a day. Gemma 4 31B
 left the lane because a Google sibling can never sit beside the Google anchor. A pending sibling
 marker for a model the lane no longer lists is dropped in the same way as a retired anchor's
 (`_retired_role`, counter `retired_sibling_pending_dropped`); its stored judgments keep their own
-identity. `judging.max_outstanding_per_sibling` caps the outstanding packets of one sibling model
-below the purpose limit, set to 40 for Qwen, whose Groq quota is about 200k tokens a day. On
+identity. `judging.max_outstanding_per_sibling` can cap one sibling model's
+outstanding packets below the purpose limit; none is set now. On
 DeepSeek V4.1 Flash for `judge:adjudicator`, the NVIDIA leg is stood down (`rpd: 0`) and the two
 BeatAPI legs serve the model.
 **Second anchor (review/58 12.9).** `judge:anchor` is an ordered list: each entry's anchor is the
