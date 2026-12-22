@@ -5696,6 +5696,7 @@ class AgendaTextStage:
             is_rejected_by_older_extractor,
             is_terminal_agenda_rejection,
             minutes_links,
+            with_extractor_retry_consumed,
         )
         from citypods.chapters import episode_served_chapters
         from citypods.http import fetch_document_bytes, make_session
@@ -6128,6 +6129,8 @@ class AgendaTextStage:
                 ep.agenda_backup_last_attempt = now.isoformat()
                 stats.ran += 1
             except Exception as exc:  # one malformed document must not stop the source
+                if ep.agenda_text_quality:
+                    ep.agenda_text_quality = with_extractor_retry_consumed(ep.agenda_text_quality)
                 ep.agenda_text_attempts += 1
                 ep.agenda_text_last_attempt = now.isoformat()
                 ep.agenda_backup_attempts += 1

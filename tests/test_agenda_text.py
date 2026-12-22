@@ -29,6 +29,7 @@ from citypods.agenda_text import (
     parse_roster,
     parse_votes,
     resolve_chapter_spans,
+    with_extractor_retry_consumed,
 )
 from citypods.models import Episode
 from citypods.records import (
@@ -2334,3 +2335,7 @@ def test_only_older_extractor_format_rejections_skip_backoff():
     assert not is_rejected_by_older_extractor(current)
     assert not is_rejected_by_older_extractor({**rejected, "reason": "corrupted-native-text"})
     assert not is_rejected_by_older_extractor(None)
+    for stored in (rejected, {"status": "accepted", "last_assessment": rejected}):
+        consumed = with_extractor_retry_consumed(stored)
+        assert not is_rejected_by_older_extractor(consumed)
+        assert consumed is not stored and "extractor_revision" not in rejected

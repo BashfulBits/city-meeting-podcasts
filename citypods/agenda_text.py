@@ -411,6 +411,19 @@ def is_rejected_by_older_extractor(quality: dict | None) -> bool:
     )
 
 
+def with_extractor_retry_consumed(quality: dict) -> dict:
+    """Mark the current extractor as having tried, so a failed refetch backs off normally."""
+    if not is_rejected_by_older_extractor(quality):
+        return quality
+    updated = dict(quality)
+    if isinstance(updated.get("last_assessment"), dict):
+        latest = updated["last_assessment"] = dict(updated["last_assessment"])
+    else:
+        latest = updated
+    latest["extractor_revision"] = AGENDA_TEXT_EXTRACTOR_REVISION
+    return updated
+
+
 def classify_agenda_text(text: str) -> str:
     """Return the shared coarse class used by production and chapter research."""
     normalized = _normalize_ws(text)
