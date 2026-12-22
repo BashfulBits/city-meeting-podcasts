@@ -972,7 +972,7 @@ test("scheduled() runs a fan-out route's jobs concurrently", async () => {
   let peak = 0;
   globalThis.fetch = async (input, init) => {
     const url = String(input?.url ?? input);
-    if (!url.includes(B2_HOST)) {
+    if (new URL(url).host !== B2_HOST) {
       started += 1;
       peak = Math.max(peak, started);
       const timer = setTimeout(release, 2000);
