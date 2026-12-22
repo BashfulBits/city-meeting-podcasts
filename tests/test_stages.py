@@ -3097,6 +3097,8 @@ def test_minutes_stage_reparses_an_archived_stale_roster_from_stored_text(monkey
     import citypods.http as http
     import citypods.stages as stages
 
+    monkeypatch.setattr(stages, "_materialize_set", lambda *a, **k: [])
+
     real = (
         "City Council Meeting MINUTES\nPRESENT: Mayor Ann Lee, Bob Roe, Cara Poe, Dan Moe, "
         "Eve Low, Finn Toe, Gus Row, Hal Coe\n"
@@ -3142,6 +3144,8 @@ def test_minutes_stage_marks_an_archived_stale_roster_unverified_without_fetch(m
     import citypods.http as http
     import citypods.stages as stages
 
+    monkeypatch.setattr(stages, "_materialize_set", lambda *a, **k: [])
+
     real = "PRESENT: Mayor Ann Lee, Bob Roe\n"
     ctx = StageContext(
         storage=_MinutesTextStorage(_minutes_payload(real, version="1")),
@@ -3167,6 +3171,8 @@ def test_minutes_stage_refuses_archived_text_for_a_changed_minutes_url(monkeypat
     import citypods.http as http
     import citypods.stages as stages
 
+    monkeypatch.setattr(stages, "_materialize_set", lambda *a, **k: [])
+
     real = "PRESENT: Mayor Ann Lee, Bob Roe\n"
     ep = _archived_minutes_episode()
     ctx = StageContext(
@@ -3186,6 +3192,59 @@ def test_minutes_stage_refuses_archived_text_for_a_changed_minutes_url(monkeypat
     assert stats.quality_counts["minutes-archive-text-unavailable"] == 1
     assert ep.minutes_roster == []
     assert ep.minutes_roster_status == (f"unverified@{stages.MINUTES_ROSTER_PARSER_VERSION}")
+
+
+def test_minutes_stage_recent_stale_roster_refetches_a_changed_minutes_document(monkeypatch):
+    import citypods.agenda_text as agenda_text
+    import citypods.http as http
+    import citypods.stages as stages
+
+    monkeypatch.setattr(http, "make_session", lambda: object())
+    fetched = []
+
+    def fake_fetch(*args, **kwargs):
+        fetched.append(args[1])
+        return b"%PDF-1.4", "application/pdf"
+
+    monkeypatch.setattr(http, "fetch_document_bytes", fake_fetch)
+    monkeypatch.setattr(stages, "_validated_document_url", lambda city, url: url)
+    monkeypatch.setattr(
+        agenda_text,
+        "extract_minutes_document",
+        lambda *a, **k: ("PRESENT: Mayor Ann Lee, Bob Roe", [], "native"),
+    )
+    stored = {}
+    monkeypatch.setattr(
+        stages,
+        "_store_document",
+        lambda ctx, src, uid, kind, payload, mime: (
+            stored.update({kind: payload}) or f"https://cdn/{kind}"
+        ),
+    )
+    minutes_url = "https://city.granicus.com/MinutesViewer.php?view_id=1&clip_id=2"
+    ep = _archived_minutes_episode()
+    ep.minutes_roster_status = "parsed@4"
+    ep.minutes_roster = [{"name": "Wrong Person", "status": "present"}]
+    ep.minutes_votes = [{"member": "Wrong Person", "vote": "yes"}]
+    ep.minutes_text_url = minutes_url
+    ep.minutes_votes_url = "https://cdn/old-votes"
+    ep.minutes_roster_url = "https://cdn/old-roster"
+    ctx = StageContext(
+        storage=_MinutesTextStorage(
+            _minutes_payload("PRESENT: Mayor Stale", source_url="https://city.granicus.com/old.pdf")
+        ),
+        ffmpeg=None,
+        max_kbps=96,
+        dry_run=False,
+        stop=lambda: False,
+    )
+    stats = stages.MinutesTextStage().process(None, _city(), [ep], ctx)
+    assert fetched == [minutes_url]
+    assert stats.ran == 1 and stats.errors == []
+    assert ep.minutes_roster_status == f"parsed@{stages.MINUTES_ROSTER_PARSER_VERSION}"
+    assert [row["name"] for row in ep.minutes_roster] == ["Ann Lee", "Bob Roe"]
+    assert ep.minutes_votes == []
+    assert set(stored) == {"minutes-votes", "minutes-roster", "minutes-text"}
 
 
 def test_minutes_stage_archive_reparse_respects_the_run_budget(monkeypatch):
