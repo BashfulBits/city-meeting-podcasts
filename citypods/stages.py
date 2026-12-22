@@ -2109,7 +2109,12 @@ class MomentsStage(LLMProducerStage):
                 return True
             if not chapters and not str(payload.get("episode_summary") or "").strip():
                 error = ValueError("chapterless split part has no episode_summary")
-                discard_completed_result(ctx.storage, part_recipe, outcome, error=error)
+                try:
+                    discard_completed_result(ctx.storage, part_recipe, outcome, error=error)
+                except Exception as cleanup_exc:  # noqa: BLE001 - cleanup must not abort the feed.
+                    stats.errors.append(
+                        f"{uid}: moment extraction deferred (discard failed: {cleanup_exc})"
+                    )
                 ep.moments_llm_call_attempts.append(
                     {
                         "purpose": "r6-moments",

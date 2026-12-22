@@ -1142,6 +1142,31 @@ def test_stage_split_chapterless_part_requires_episode_summary(monkeypatch, tmp_
     assert llm_deferred.look_up_deferred(storage, recipe) is None
 
 
+def test_stage_split_chapterless_part_cleanup_failure_stays_deferred(monkeypatch, tmp_path):
+    import citypods.compute.llm_deferred as llm_deferred
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+
+    def fail_discard(*_args, **_kwargs):
+        raise RuntimeError("storage unavailable")
+
+    monkeypatch.setattr(llm_deferred, "discard_completed_result", fail_discard)
+    backend = _SplitBackend(omit_summary_parts={0})
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    ep.chapters = []
+    ep.source_chapters = []
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 0
+    assert any("discard failed: storage unavailable" in error for error in stats.errors)
+    assert ep.moments_llm_call_attempts[-1]["reason"] == "episode-summary-missing"
+    assert ep.moment_episode_summary == {}
+
+
 def test_stage_split_summary_merge_retries_once_when_too_long(monkeypatch, tmp_path):
     storage = MemStorage()
     storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
