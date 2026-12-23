@@ -260,7 +260,8 @@ claim available work asynchronously. Diarization should be one more work class o
    implements `_run_diarize_item` (adopt-or-compute against `EngineStore`, upload sidecar + artifact to the
    private bucket, queue `ep.diarization` on `diarize-engine`), with `SherpaEngine` and `TpuEngine`
    (`scripts/tpu/diar_engine.py`), plus `compute_backends.gcp-tpu` in `config/site_config.yml` (carving
-   $50 out of `gcp-batch`'s $250 `gcp-credit-2026-12` cap). *Built and tested.*
+   $120 out of `gcp-batch`'s $250 `gcp-credit-2026-12` cap; raised from $50 on 2026-12-23 to cover
+   both backlogs and re-doing work done with earlier versions). *Built and tested.*
 5. **"Both" in one pass is a worker behaviour on this ledger, not a new concept** (the single-worker shape and build order are fixed in review/72 §14). The manifest already carries a
    `transcript-asr` item and a `transcript-diarize` item for the same episode as independent entries with
    independent leases (§2 above), so a worker that can do both claims the transcript item and then tries the
