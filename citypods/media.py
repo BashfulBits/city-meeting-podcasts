@@ -928,6 +928,8 @@ def _download_audio(
     ]
     succeeded = False
     direct_rate_limit_status: str | None = None
+    # Set when the direct copy is cut off: a re-fetch without size proof must be at least this long.
+    full_length_floor: float | None = None
     try:
         _run_ffmpeg_guarded(
             cmd,
@@ -958,9 +960,12 @@ def _download_audio(
                     "strategy=cloudflare-worker-chunked",
                 )
                 succeeded = False
-            elif actual_duration is not None and _is_cut_off(
-                url, actual_duration, ffmpeg_binary=ffmpeg_binary, stop=stop, log=log
+            elif actual_duration is not None and (
+                floor := _cut_off_floor(
+                    url, actual_duration, ffmpeg_binary=ffmpeg_binary, stop=stop, log=log
+                )
             ):
+                full_length_floor = floor
                 succeeded = False
             elif (
                 on_verified_short is not None
@@ -1007,6 +1012,7 @@ def _download_audio(
                 log=log,
                 max_seconds=max_seconds,
                 on_verified_short=on_verified_short,
+                full_length_floor=full_length_floor,
             )
             if worker_result:
                 succeeded = True
@@ -1074,38 +1080,38 @@ def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
         return None
 
 
-def _is_cut_off(
+def _cut_off_floor(
     url: str,
     actual: float,
     *,
     ffmpeg_binary: str,
     stop: Callable[[], bool] | None,
     log: Callable[[str], None] | None,
-) -> bool:
-    """Whether a direct copy of a Granicus archive file lost part of its audio track.
+) -> float | None:
+    """The length a cut-off direct copy of a Granicus archive file should have had, else ``None``.
 
     ffmpeg can exit 0 on a dropped connection. The declared meeting length cannot show a small
     loss, so this compares the copy with the source file itself. An unreadable header proves
     nothing and keeps the copy.
     """
     if not _granicus_archive_url(url):
-        return False
+        return None
     with (
         HOST_LIMITER.slots((url,), stop=stop),
         DISTRIBUTED_PROVIDER_LEASES.slots((url,), stop=stop),
     ):
         source = _probe_remote_audio_secs(url, ffmpeg_binary)
     if source is None:
-        return False
+        return None
     margin = max(_CUT_OFF_MIN_SECONDS, source * _CUT_OFF_MIN_FRACTION)
     if actual >= source - margin:
-        return False
+        return None
     _log_ffmpeg_event(
         log,
         f"[enrich] source-cache direct audio cut off actual_seconds={actual:.0f} "
         f"source_seconds={source:.0f} strategy=cloudflare-worker-chunked",
     )
-    return True
+    return source - margin
 
 
 def _is_partial_length(actual: float, expected: float) -> bool:
@@ -1158,6 +1164,7 @@ def _download_granicus_audio_fallback(
     log: Callable[[str], None] | None,
     max_seconds: int | None = None,
     on_verified_short: Callable[[], None] | None = None,
+    full_length_floor: float | None = None,
 ) -> bool | None:
     """Fetch only failed Granicus archive audio through the Worker, with exact byte checks.
 
@@ -1328,6 +1335,9 @@ def _download_granicus_audio_fallback(
                     f"[enrich] granicus transport fallback incomplete actual_seconds="
                     f"{actual_duration} expected_seconds={expected_duration:.0f}",
                 )
+        if worker_ok and full_length_floor and not size_verified:
+            refetched = _probe_duration_secs(dest, ffmpeg_binary)
+            worker_ok = refetched is not None and refetched >= full_length_floor
         resolved = True
         return worker_ok
     except StopRequested:
