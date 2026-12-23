@@ -1,7 +1,11 @@
 from citypods.judging.tag_task import _evidence
 from citypods.judging.tasks import EpisodeTexts
 from scripts.judge_eval_cohort import (
+    ADJUDICATORS,
+    ADJUDICATORS_SINCE,
+    ANCHORS,
     PER_EPISODE,
+    SIBLINGS,
     _subject,
     duplicate_keys,
     llm_tag_rows,
@@ -198,3 +202,14 @@ def test_karpo_tag_packets_do_not_change_when_moments_are_added():
     assert before <= after and len(after) == len(before) + 1
     # Other judges still pack every question together.
     assert {m for m, _, _ in packets(tags + moments)} >= {"qwen/qwen3.8-27b", "karpo-9b-fp8"}
+
+
+def test_adjudicators_are_asked_only_about_batches_since_the_second_set():
+    def asked(batch):
+        return {model: packet for model, _, packet in packets([_row(600.0, batch=batch)])}
+
+    old = asked("2026-12-14T00:00:00+00:00")
+    assert set(old) == {*ANCHORS, *SIBLINGS}
+    new = asked(ADJUDICATORS_SINCE)
+    assert set(new) == {*ANCHORS, *SIBLINGS, *ADJUDICATORS}
+    assert {new[model].purpose for model in ADJUDICATORS} == {"judge:adjudicator"}

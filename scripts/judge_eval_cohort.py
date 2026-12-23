@@ -1,4 +1,4 @@
-"""Ask every anchor and sibling judge the same frozen questions, for scoring against human labels.
+"""Ask every anchor, sibling and adjudicator judge the same frozen questions, to score them.
 
     citypods-env python scripts/judge_eval_cohort.py freeze --state-dir <pulled state> --since DATE
     citypods-env python scripts/judge_eval_cohort.py run      # submit, or collect what finished
@@ -34,6 +34,10 @@ ANCHORS = (
     "karpo-12b-fp8",
 )
 SIBLINGS = ("openrouter/nvidia/nemotron-3.5-super-vl:free", "qwen/qwen3.8-27b")
+ADJUDICATORS = ("zai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash")
+# Adjudicators answer only batches frozen since the second labelled set: set 1 was scored for them
+# directly, and their daily quota is shared with live adjudication.
+ADJUDICATORS_SINCE = "2026-12-22T21:14:49+00:00"
 # Yes/no questions only; "usefulness" (a grade) and "best" (a choice) are not labelled this way.
 QUESTIONS = {"tag": ("supported",), "moment": ("supported", "publishable")}
 PER_EPISODE = 6
@@ -319,12 +323,18 @@ def with_companions(packet, companions: Sequence[Any]):
     return replace(packet, items=(*packet.items, *extra)) if extra else None
 
 
+def judge_role(model: str) -> str:
+    if model in ANCHORS:
+        return "anchor"
+    return "adjudicator" if model in ADJUDICATORS else "sibling"
+
+
 def regroup(leftover: Mapping[tuple[str, str], tuple[Any, list]]):
     """New packets of the items left unanswered, per (destination, judge), as queue entries."""
     from citypods.judging.packing import pack
 
     for (destination, model), (judge, items) in sorted(leftover.items()):
-        role = "anchor" if model in ANCHORS else "sibling"
+        role = judge_role(model)
         # A question can be left over twice (the cohort repeats a few); ask each once.
         unique = list({(i.subjects[0].subject_id, i.qid): i for i in items}.values())
         result = pack(
@@ -347,7 +357,7 @@ def packets(cohort: Sequence[Mapping[str, Any]], done: Collection[str] = ()):
 
     from citypods.judging.backends import Item, anchor_backend_class
     from citypods.judging.packing import pack
-    from citypods.judging.runner import _sibling_backend
+    from citypods.judging.runner import _adjudicator_backend, _sibling_backend
     from citypods.judging.tasks import Evidence, task
 
     for batch in sorted({row["batch"] for row in cohort}):
@@ -362,11 +372,15 @@ def packets(cohort: Sequence[Mapping[str, Any]], done: Collection[str] = ()):
             for row in cohort
             if row["batch"] == batch
         ]
-        for model in (*ANCHORS, *SIBLINGS):
-            role = "anchor" if model in ANCHORS else "sibling"
-            backend = (
-                anchor_backend_class(model)(None) if role == "anchor" else _sibling_backend(model)
-            )
+        later = ADJUDICATORS if batch >= ADJUDICATORS_SINCE else ()
+        for model in (*ANCHORS, *SIBLINGS, *later):
+            role = judge_role(model)
+            if role == "anchor":
+                backend = anchor_backend_class(model)(None)
+            elif role == "adjudicator":
+                backend = _adjudicator_backend()
+            else:
+                backend = _sibling_backend(model)
             # Karpo packs tags and moments apart: its tag packets keep the recipes they were
             # answered under, instead of being repacked beside the moment questions. Every other
             # judge keeps its single packing.
