@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Judges grade pull quotes on whether they grab attention.** The moment `usefulness` question now
+  asks how attention-grabbing and self-explanatory a quote is, on levels taken from the
+  maintainer's own ranking. It agreed with 215 hand-scored quotes far better than the old wording.
+
 - **Cut-off Granicus downloads are no longer accepted.** ffmpeg could exit cleanly after a dropped
   connection, and the shortened copy was published. A direct copy is now compared with the audio
   length in the source file's own header and fetched again through the Worker if it falls short.
