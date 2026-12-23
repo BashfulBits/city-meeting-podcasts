@@ -19,6 +19,7 @@ REGION = "us-east4"
 JOBS = ("citypods-karpo-9b-fp8-l4", "citypods-karpo-12b-fp8-l4")
 LABEL = "citypods-inputs"
 LOCK = "constraints/decision-gpu.txt"
+RUNNER = "workers/decision-batch/run_batch.py"
 # What the Dockerfile builds from, apart from the frequently edited citypods package: a change to
 # any of these rebuilds the image.
 INPUTS = (
@@ -58,7 +59,16 @@ def update_args(job: dict, image: str, root: Path = ROOT) -> list[str]:
     pin["lock_sha256"] = hashlib.sha256((root / LOCK).read_bytes()).hexdigest()
     encoded = json.dumps(pin, sort_keys=True, separators=(",", ":"))
     # "^~^" swaps gcloud's list delimiter: the pin is JSON and full of commas.
-    env = f"^~^CITYPODS_IMAGE_DIGEST={match.group(1)}~CITYPODS_KARPO_DEPLOYMENT_PIN={encoded}"
+    ceiling = re.search(r"^MAX_ROWS = (\d+)$", (root / RUNNER).read_text(), re.MULTILINE)
+    if not ceiling:
+        raise ValueError("the worker's question ceiling is missing")
+    env = "~".join(
+        (
+            f"^~^CITYPODS_IMAGE_DIGEST={match.group(1)}",
+            f"CITYPODS_MAX_QUESTIONS={ceiling.group(1)}",
+            f"CITYPODS_KARPO_DEPLOYMENT_PIN={encoded}",
+        )
+    )
     return [
         f"--image={image}",
         f"--update-env-vars={env}",

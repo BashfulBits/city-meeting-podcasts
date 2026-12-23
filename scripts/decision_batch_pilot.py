@@ -359,7 +359,7 @@ def _karpo_deployment(model: str) -> tuple[CloudRunLauncher, dict]:
     return launcher, pin
 
 
-def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
+def _plan_karpo_claim(claim: dict, weights_sha256: str, *, max_questions: int = 5000) -> dict:
     """Validate packet identities and retain the largest bounded FIFO prefix."""
     from citypods.compute.llm import _dispatch_request_digest
     from citypods.compute.llm_policy import LLMRequestPolicy
@@ -462,7 +462,7 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
                 len(canonical_json(native_request(row))) for row in combined.values()
             )
             if (
-                used_questions + len(questions) > 5000
+                used_questions + len(questions) > max_questions
                 or used_bytes + len(raw) > KARPO_LAUNCH_MAX_BYTES
                 or estimate > 8_000_000
             ):
@@ -499,7 +499,13 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
     }
 
 
-def _fit_karpo_claim(claim: dict, weights_sha256: str, *, reservation_limit: int | None = None):
+def _fit_karpo_claim(
+    claim: dict,
+    weights_sha256: str,
+    *,
+    reservation_limit: int | None = None,
+    max_questions: int = 5000,
+):
     """Find the largest validated FIFO prefix that fits one qualified L4 launch."""
     from citypods.gpu_launch.planner import NoFeasibleGpu, estimate_padded_tokens, plan_launch
     from citypods.gpu_launch.profiles import load_profiles
@@ -531,7 +537,7 @@ def _fit_karpo_claim(claim: dict, weights_sha256: str, *, reservation_limit: int
             pass
         return None
 
-    planned = _plan_karpo_claim(claim, weights_sha256)
+    planned = _plan_karpo_claim(claim, weights_sha256, max_questions=max_questions)
     launch = candidate(planned)
     if launch or not planned["retain"]:
         return planned, launch
@@ -542,7 +548,9 @@ def _fit_karpo_claim(claim: dict, weights_sha256: str, *, reservation_limit: int
     low, best = 1, None
     while low <= high:
         count = (low + high) // 2
-        prefix = _plan_karpo_claim({**claim, "packets": original[:count]}, weights_sha256)
+        prefix = _plan_karpo_claim(
+            {**claim, "packets": original[:count]}, weights_sha256, max_questions=max_questions
+        )
         if not prefix["retain"]:
             low = count + 1
             continue
@@ -896,7 +904,11 @@ def _karpo_admit(store, model: str, mode: str) -> str:
             raise ValueError("stale Karpo claim is already submitted")
         return "day_changed"
     headroom, allowances = _karpo_budget_headroom(store, mode, datetime.now(UTC), ancillary)
-    batch, plan = _fit_karpo_claim(claim, pin["manifest_sha256"], reservation_limit=headroom)
+    # An image built before the ceiling was raised (a failed rebuild) still stops at 1,000.
+    max_questions = launcher.max_questions()
+    batch, plan = _fit_karpo_claim(
+        claim, pin["manifest_sha256"], reservation_limit=headroom, max_questions=max_questions
+    )
     if header.get("phase") == "claimed":
         retain = batch["retain"] if plan else []
         if len(retain) != len(claim["packets"]) or batch["rejected"]:
@@ -913,7 +925,9 @@ def _karpo_admit(store, model: str, mode: str) -> str:
             if released.get("status") not in ("applied", "replay"):
                 raise ValueError("Karpo claim split was not applied")
         if not retain:
-            _, unrestricted = _fit_karpo_claim(claim, pin["manifest_sha256"])
+            _, unrestricted = _fit_karpo_claim(
+                claim, pin["manifest_sha256"], max_questions=max_questions
+            )
             return "budget_hold" if unrestricted else "no_feasible_work"
         attempt_id = uuid4().hex
     elif header.get("phase") == "bound":

@@ -178,6 +178,14 @@ class CloudRunLauncher:
         if not set(required).issubset(allowed):
             raise PermissionError("dispatcher lacks Cloud Run launch permissions")
 
+    def max_questions(self) -> int:
+        """The per-execution question ceiling the Job's image was deployed with."""
+        job = json.loads(_read(_authorized(f"{RUN}/{self.job}", self.access_token())))
+        containers = job.get("template", {}).get("template", {}).get("containers") or [{}]
+        env = {entry["name"]: entry.get("value") for entry in containers[0].get("env", [])}
+        value = env.get("CITYPODS_MAX_QUESTIONS", "")
+        return int(value) if value.isdecimal() else 1000
+
     def deployment_pin(self) -> dict:
         """The Karpo deployment pin stored in the Job's own environment."""
         job = json.loads(_read(_authorized(f"{RUN}/{self.job}", self.access_token())))

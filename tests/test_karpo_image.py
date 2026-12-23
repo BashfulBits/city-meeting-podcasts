@@ -18,7 +18,8 @@ def test_update_moves_the_job_and_its_pin_together():
     old = {"model": "karpo-9b-fp8", "image_digest": "sha256:" + "a" * 64, "lock_sha256": "c" * 64}
     image, env, label = karpo_image.update_args(_job(old), f"registry/image@{DIGEST}")
     assert image == f"--image=registry/image@{DIGEST}"
-    digest_part, pin_part = env.removeprefix("--update-env-vars=^~^").split("~")
+    digest_part, ceiling_part, pin_part = env.removeprefix("--update-env-vars=^~^").split("~")
+    assert ceiling_part == "CITYPODS_MAX_QUESTIONS=5000"
     assert digest_part == f"CITYPODS_IMAGE_DIGEST={DIGEST}"
     pin = json.loads(pin_part.split("=", 1)[1])
     lock = (karpo_image.ROOT / karpo_image.LOCK).read_bytes()

@@ -459,6 +459,10 @@ def test_bridge_admission_binds_before_reserving_and_submits_once(monkeypatch):
             ]
 
     class Launcher:
+        def max_questions(self):
+
+            return 5000
+
         job = "projects/test/locations/us-east4/jobs/citypods-karpo-9b-fp8-l4"
 
         def verify_job(self, *args, **kwargs):
@@ -547,6 +551,10 @@ def test_bridge_budget_hold_releases_unbound_claim(monkeypatch):
     operations = []
 
     class Launcher:
+        def max_questions(self):
+
+            return 5000
+
         job = "projects/test/locations/us-east4/jobs/citypods-karpo-9b-fp8-l4"
 
         def verify_job(self, *args, **kwargs):
