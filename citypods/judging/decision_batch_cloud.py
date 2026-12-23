@@ -178,6 +178,16 @@ class CloudRunLauncher:
         if not set(required).issubset(allowed):
             raise PermissionError("dispatcher lacks Cloud Run launch permissions")
 
+    def deployment_pin(self) -> dict:
+        """The Karpo deployment pin stored in the Job's own environment."""
+        job = json.loads(_read(_authorized(f"{RUN}/{self.job}", self.access_token())))
+        try:
+            containers = job["template"]["template"]["containers"]
+            env = {entry["name"]: entry.get("value") for entry in containers[0]["env"]}
+            return json.loads(env["CITYPODS_KARPO_DEPLOYMENT_PIN"])
+        except (KeyError, IndexError, TypeError, ValueError):
+            raise ValueError("trusted Karpo deployment pin is missing or invalid") from None
+
     def verify_job(
         self,
         image_digest: str,
