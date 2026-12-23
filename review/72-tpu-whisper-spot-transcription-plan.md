@@ -984,7 +984,7 @@ decided by a measurement at the start of step 2:
 ### 14.3 What is built today
 
 Step 2 (2026-12-23, branch `feat/tpu-transcript-asr`, unit-tested with a fake model and chip,
-**not yet run on a TPU**):
+first run on a TPU the same day, results below):
 
 * `citypods/compute/tpu_asr.py` `TpuAsrEngine`: VAD (0.3 / 2000 ms / 400 ms), 30 s chunk packing,
   `TpuWhisper` (greedy, 256 tokens, batch 4), words assigned to segments and mapped back to recording
@@ -1005,17 +1005,42 @@ for the §1 benchmarks was lost from `/tmp`. Install
 `github.com/engineerbharath12/whisper-tpu-google` at `e2bf707deb8c54af1ed8f17238142aadd3cfb2a3`
 (Python 3.11, `jax[tpu]==0.7.2`), plus `faster-whisper` and `numba`. That commit has the module and
 `_execute_model` signature the engine imports. It has **not** been checked to be byte-identical to
-the benchmarked copy, so the live run must reproduce the §11 gold-set WER before it is trusted.
+the benchmarked copy; the live run below reproduces the §11 gold-set WER, which is the check that
+matters. The package was read before use (commands run are `ffmpeg`/`ffprobe` in pipelines the engine
+does not call; network use is Hugging Face model lookup). `setup.py` was not run: the `whisper_jax/`
+directory plus `config.yml` go on `PYTHONPATH`. `transformers` 4.57.0 is marked yanked on PyPI.
+
+**Step 2 live run (2026-12-23, Spot v5e, 24 vCPU; public audio and local gold clips, in-memory
+claims, local-disk storage; no storage credentials on the VM).**
+
+| Check | Result |
+|---|---|
+| Gold set (109 windows, `tools/score.py`) | **4.52% WER** (production `seq_v4` 4.42%, +0.10 [-0.7, +0.8]); deletions 2.0%. Identical to the §11.7 prototype. |
+| Dead air (10 clips) | Pure dead-air clips output 1-2 words; speech clips match §11.8; the known looping clip 283 words. |
+| Spanish (35 windows) | 35/35 Spanish; no replacement characters. Word accuracy still unmeasured (no gold text). |
+| ASR audit on the output (`find_loops`, `find_fragments`) | 1 loop in gold (the known one), 1 in the 12-recording run, 0 elsewhere; 0 fragments. |
+| Word probability `p` | mean 0.939, p10 0.780, 4.2% below 0.6; `seq_v4`: 0.960, 0.898, 3.1%. Close enough that `FRAGMENT_MAX_MEAN_P` is not changed; not separately re-tuned. |
+| Real claim loop, 12 recordings, 24.2 audio-hours | 12 completed, 0 failed or deferred, 278 s (about **310x** realtime) after a 60 s load and warm; claim thread waited 6.6 s on the host. |
+
+At 310x and $0.377/h this is about $1.2 per 1,000 audio-hours (compute only, excluding load, VM
+start and preemption), about $23 and 60 VM-hours for an 18,700 h backlog.
+
+**§14.2a profile, one 7.37 h recording (957 chunks, 82k tokens).** Decode 47.5 s, of which encoder
+23.1 s and decoder about 24 s; word alignment 26.9 s; tokenizing 2 s; host PCM 31 s and VAD about
+55 s (on prefetch threads). The decoder is about a third of chip time and about 15% of chip plus host
+work, so **speculative decoding is dropped**. Two larger costs, neither built: word alignment encodes
+each chunk again (reusing the decode pass's encoder output could save up to about 23 s of 74 s of chip
+time, if HBM allows), and VAD is the biggest single host cost.
 
 **Status (shared between the two agents working this plan):**
 
 | Item | Owner | State |
 |---|---|---|
 | Step 1 diarization: finish, PR, rollout | diarization agent | waits on maintainer gold labels |
-| Step 2 code | transcription agent | built, unit-tested |
-| Public-bucket write key | maintainer | not created |
-| Step 2 live smoke test on Spot v5e | transcription agent | waits on the write key |
-| Step 2 gates: own gold-set WER, dead air, Spanish, hallucination guard, §14.2a profile | transcription agent | not started |
+| Step 2 code | transcription agent | built, unit-tested, run on a v5e |
+| Public-bucket write key | maintainer | exists as `B2_DEV_KEY_ID`/`_APP_KEY`; not yet in Secret Manager |
+| Step 2 upload test to the public bucket, real ledger | transcription agent | waits on the maintainer's OK to use that key |
+| Step 2 gates: own gold-set WER, dead air, Spanish, hallucination guard, §14.2a profile | transcription agent | measured (above); Spanish word accuracy unmeasured |
 | §15 cutover (#3335, Modal, listing the class) | both, maintainer decides | not started |
 
 Step 1: `ExternalDiarizeWorker` (`citypods/compute/diarize_worker.py`) with `TpuEngine`, the launcher
