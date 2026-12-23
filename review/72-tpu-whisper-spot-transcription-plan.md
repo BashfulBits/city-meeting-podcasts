@@ -1032,8 +1032,8 @@ two transcriptions passed; all four artifacts were readable at their public URLs
 memory and no records or coordination objects were written. **`pull_state` took 234 s**, a fixed
 cost per run that the throughput figures above do not include.
 
-The private-bucket key (`citypods-tpu`) needs the same four capabilities only; narrowing it is
-open (maintainer).
+The private-bucket key was narrowed to the same four capabilities on `citypods-private` and both
+`citypods-diarize-B2_PRIVATE_*` secrets are at version 2 (2026-12-23).
 
 **§14.2a profile, one 7.37 h recording (957 chunks, 82k tokens).** Decode 47.5 s, of which encoder
 23.1 s and decoder about 24 s; word alignment 26.9 s; tokenizing 2 s; host PCM 31 s and VAD about
