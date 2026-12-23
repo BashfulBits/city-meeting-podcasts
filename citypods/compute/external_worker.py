@@ -98,6 +98,7 @@ from citypods.records import (
 from citypods.security import redact_subprocess_text, validate_source_url
 from citypods.stages import (
     ASR_PIPELINE_VERSION,
+    DIARIZE_PIPELINE_VERSION,
     PROVIDER_ALIGN_PIPELINE_VERSION,
     PROVIDER_NATIVE_PIPELINE_VERSION,
     TRANSCRIPT_MIME,
@@ -183,6 +184,8 @@ def _lease_pipeline_version(work_class: str) -> str:
     """
     if work_class == "provider-transcript-align":
         return f"provider-align:{PROVIDER_ALIGN_PIPELINE_VERSION}"
+    if work_class == "transcript-diarize":
+        return f"diarize:{DIARIZE_PIPELINE_VERSION}"
     return ASR_PIPELINE_VERSION
 
 
@@ -455,6 +458,24 @@ def _is_storage_infrastructure_error(exc: BaseException) -> bool:
     return False
 
 
+def _unparseable_refusal_hint(exc: BaseException) -> str:
+    """Backblaze answers a refused PUT (403 "not entitled") with a response Python's HTTP client
+    cannot parse, so botocore reports ``ConnectionClosedError``/``BadStatusLine`` instead of
+    ``AccessDenied``. Name the likely cause rather than leaving a transport error."""
+    seen: set[int] = set()
+    err: BaseException | None = exc
+    while err is not None and id(err) not in seen:
+        seen.add(id(err))
+        if type(err).__name__ in {"ConnectionClosedError", "BadStatusLine"}:
+            return (
+                " (Backblaze sends a refused PUT as an unparseable response: the application key "
+                "most likely lacks write access to this bucket; confirm with a presigned PUT via "
+                "curl, which shows the real 403)"
+            )
+        err = err.__cause__ or err.__context__
+    return ""
+
+
 def preflight_storage_write(storage, backend: str) -> None:
     """Prove this worker can write to transcript storage before it claims anything.
 
@@ -472,7 +493,7 @@ def preflight_storage_write(storage, backend: str) -> None:
     except Exception as exc:  # noqa: BLE001 - any failure means the worker cannot save work
         raise RuntimeError(
             f"storage write preflight failed for {backend}: {type(exc).__name__}: "
-            f"{redact_subprocess_text(str(exc))}"
+            f"{redact_subprocess_text(str(exc))}{_unparseable_refusal_hint(exc)}"
         ) from exc
 
 
@@ -567,7 +588,8 @@ def _float_env(name: str, default: float) -> float:
 
 def config_from_env(backend: str, *, site_config: dict | None = None) -> ExternalWorkerConfig:
     site_config = site_config or {}
-    policy = backend_policy(site_config, backend)
+    work_class = os.environ.get("CITYPODS_WORKER_WORK_CLASS", "transcript-asr")
+    policy = backend_policy(site_config, backend, work_class=work_class)
     owner = os.environ.get("CITYPODS_WORKER_OWNER") or f"{backend}:{uuid.uuid4().hex}"
     if not owner.startswith(f"{backend}:"):
         owner = f"{backend}:{owner}"
@@ -586,7 +608,7 @@ def config_from_env(backend: str, *, site_config: dict | None = None) -> Externa
         max_claims=_int_env("CITYPODS_WORKER_MAX_CLAIMS", policy.dispatch.max_claims_per_run),
         max_scan=max_scan,
         lease_ttl_seconds=_float_env("CITYPODS_WORKER_LEASE_TTL_SECONDS", 20 * 3600),
-        work_class=os.environ.get("CITYPODS_WORKER_WORK_CLASS", "transcript-asr"),
+        work_class=work_class,
         preferred_days=os.environ.get(
             "CITYPODS_WORKER_PREFERRED_DAYS",
             policy.dispatch.preferred_days,
@@ -643,6 +665,22 @@ def config_from_env(backend: str, *, site_config: dict | None = None) -> Externa
 
 
 class ExternalTranscribeWorker:
+    # Hooks a work-class subclass overrides (review/76 §6.2). The defaults are the transcript
+    # behaviour, so nothing changes for the transcribe, align and comparison classes.
+    _supported_work_classes = SUPPORTED_WORK_CLASSES
+    _reserved_work_classes = RESERVED_WORK_CLASSES
+    _record_lane = "transcribe"
+
+    def _lease_sk(self, source_key: str) -> str:
+        """The ledger ``source_key`` this worker's class claims under (bare for transcript classes,
+        a ``<source>@diarize`` namespace for diarization; see ``work_leases.lease_source_key``)."""
+        return work_leases.lease_source_key(source_key, self.config.work_class)
+
+    def _run_item(self, item: WorkItem, tracker: ResourceTracker) -> bool:
+        if item.work_class in {"transcript-align", "provider-transcript-align"}:
+            return self._run_align_item(item, tracker)
+        return self._run_transcribe_item(item, tracker)
+
     def __init__(
         self,
         *,
@@ -845,10 +883,10 @@ class ExternalTranscribeWorker:
         run_started = time.monotonic()
         settled_claims: list[CompletedClaim] = []
         try:
-            if self.config.work_class in RESERVED_WORK_CLASSES:
+            if self.config.work_class in self._reserved_work_classes:
                 summary.unsupported = 1
                 return summary
-            if self.config.work_class not in SUPPORTED_WORK_CLASSES:
+            if self.config.work_class not in self._supported_work_classes:
                 raise ValueError(f"unsupported external worker class: {self.config.work_class!r}")
 
             base_candidates = self._base_candidates()
@@ -1167,7 +1205,7 @@ class ExternalTranscribeWorker:
             claim_owner = f"{self.config.owner}:{claim_offset + summary.claimed}"
             held = work_leases.claim(
                 self.storage,
-                item.source_key,
+                self._lease_sk(item.source_key),
                 item.episode_uid,
                 owner=claim_owner,
                 ttl_seconds=self.config.lease_ttl_seconds,
@@ -1210,7 +1248,7 @@ class ExternalTranscribeWorker:
                 self._claim_owner_by_uid.pop((item.source_key, item.episode_uid), None)
                 work_leases.abandon(
                     self.storage,
-                    item.source_key,
+                    self._lease_sk(item.source_key),
                     item.episode_uid,
                     owner=claim_owner,
                     update_index=True,
@@ -1255,7 +1293,7 @@ class ExternalTranscribeWorker:
                     self._claim_owner_by_uid.pop((item.source_key, item.episode_uid), None)
                     work_leases.abandon(
                         self.storage,
-                        item.source_key,
+                        self._lease_sk(item.source_key),
                         item.episode_uid,
                         owner=claim_owner,
                         update_index=True,
@@ -1284,7 +1322,7 @@ class ExternalTranscribeWorker:
                     self._record_invalid_words_backoff(item)
                 work_leases.abandon(
                     self.storage,
-                    item.source_key,
+                    self._lease_sk(item.source_key),
                     item.episode_uid,
                     owner=claim_owner,
                     update_index=True,
@@ -1301,7 +1339,7 @@ class ExternalTranscribeWorker:
                 storage_failures = 0
                 work_leases.release(
                     self.storage,
-                    item.source_key,
+                    self._lease_sk(item.source_key),
                     item.episode_uid,
                     owner=claim_owner,
                     state="failed",
@@ -1396,7 +1434,7 @@ class ExternalTranscribeWorker:
                 try:
                     renewed = work_leases.renew(
                         self.storage,
-                        item.source_key,
+                        self._lease_sk(item.source_key),
                         item.episode_uid,
                         owner=owner,
                         ttl_seconds=self.config.lease_ttl_seconds,
@@ -1421,9 +1459,7 @@ class ExternalTranscribeWorker:
         t = threading.Thread(target=_renew, name="citypods-worker-lease-renew", daemon=True)
         t.start()
         try:
-            if item.work_class in {"transcript-align", "provider-transcript-align"}:
-                return self._run_align_item(item, tracker)
-            return self._run_transcribe_item(item, tracker)
+            return self._run_item(item, tracker)
         finally:
             stop.set()
             t.join(timeout=1)
@@ -1528,7 +1564,11 @@ class ExternalTranscribeWorker:
             return candidates, 0
         if not suppressed:
             return candidates, 0
-        kept = [wi for wi in candidates if (wi.source_key, wi.episode_uid) not in suppressed]
+        kept = [
+            wi
+            for wi in candidates
+            if (self._lease_sk(wi.source_key), wi.episode_uid) not in suppressed
+        ]
         dropped = len(candidates) - len(kept)
         if not dropped:
             return candidates, 0
@@ -1788,8 +1828,8 @@ class ExternalTranscribeWorker:
             self.storage,
             self.state_dir,
             [item.source_key],
-            protected_blocks=protected_blocks_for_lane("transcribe"),
-            lane="transcribe",
+            protected_blocks=protected_blocks_for_lane(self._record_lane),
+            lane=self._record_lane,
             owned_uids={item.source_key: frozenset({item.episode_uid})},
             raise_on_transient=True,
         )
@@ -1844,8 +1884,8 @@ class ExternalTranscribeWorker:
                 self.storage,
                 self.state_dir,
                 source_keys,
-                protected_blocks=protected_blocks_for_lane("transcribe"),
-                lane="transcribe",
+                protected_blocks=protected_blocks_for_lane(self._record_lane),
+                lane=self._record_lane,
                 owned_uids=owned_uids,
                 raise_on_transient=raise_on_transient,
             )
@@ -1903,7 +1943,7 @@ class ExternalTranscribeWorker:
         try:
             work_leases.release(
                 self.storage,
-                source_key,
+                self._lease_sk(source_key),
                 uid,
                 owner=owner,
                 state="done",
@@ -2237,7 +2277,7 @@ class ExternalTranscribeWorker:
         else:
             with tempfile.TemporaryDirectory() as td:
                 audio_path = Path(td) / "audio.m4a"
-                _download_audio_file(ep.hosted_audio_url, audio_path)
+                self._fetch_audio(item, ep, audio_path)
                 tracker.record("after-audio-download")
                 artifacts = self._transcribe_fresh(
                     item,
@@ -2277,6 +2317,10 @@ class ExternalTranscribeWorker:
         # whatever remains at end of run, so this still lands durably even for a batch of one.
         self._queue_transcript_record(item, ep, records, ref_uid=uid)
         return adopted
+
+    def _fetch_audio(self, item: WorkItem, ep: Episode, audio_path: Path) -> None:
+        """Put *item*'s hosted audio at *audio_path* (a subclass may have fetched it already)."""
+        _download_audio_file(ep.hosted_audio_url, audio_path)
 
     def _store_asr_comparison(
         self,
@@ -2687,18 +2731,62 @@ def run_worker(
     if not getattr(storage, "cas_capable", False):
         raise RuntimeError("external worker requires CAS-capable routing storage for work leases")
 
-    preflight_storage_write(storage, backend)
+    work_class = (
+        worker_config.work_class
+        if worker_config
+        else os.environ.get("CITYPODS_WORKER_WORK_CLASS", "transcript-asr")
+    )
+    private_storage = None
+    if work_class == "transcript-diarize":
+        from citypods.storage import private_b2_from_env
+
+        # A diarize worker writes engine artifacts to the private bucket, record commits
+        # (``state/``) to the public one and leases to coordination: probe all three.
+        private_storage = private_b2_from_env()
+        for target in (storage, getattr(storage, "coordination", None), private_storage):
+            if target is not None:
+                preflight_storage_write(target, backend)
+    else:
+        preflight_storage_write(storage, backend)
     cfg = worker_config or config_from_env(backend, site_config=site_config)
+    asr_engine = os.environ.get("CITYPODS_ASR_ENGINE", "")
+    if asr_engine not in ("", "faster-whisper", "tpu-jax"):
+        raise ValueError(f"unknown CITYPODS_ASR_ENGINE {asr_engine!r}")
     cities = load_city_configs(config_dir, site_config.get("defaults", {}))
     state_dir = resolve_state_dir(site_config, output)
     pull_state(storage, state_dir)
-    worker = ExternalTranscribeWorker(
-        config=cfg,
-        site_config=site_config,
-        cities=cities,
-        state_dir=state_dir,
-        storage=storage,
-    )
+    if cfg.work_class == "transcript-diarize":
+        from citypods.compute.diarize_worker import ExternalDiarizeWorker, engine_from_env
+
+        worker: ExternalTranscribeWorker = ExternalDiarizeWorker(
+            config=cfg,
+            site_config=site_config,
+            cities=cities,
+            state_dir=state_dir,
+            storage=storage,
+            engine=engine_from_env(),
+            private_storage=private_storage,
+        )
+    elif asr_engine == "tpu-jax":
+        from citypods.compute.tpu_asr import TpuAsrEngine
+        from citypods.compute.tpu_asr_worker import ExternalTpuAsrWorker
+
+        worker = ExternalTpuAsrWorker(
+            config=cfg,
+            site_config=site_config,
+            cities=cities,
+            state_dir=state_dir,
+            storage=storage,
+            engine=TpuAsrEngine(),
+        )
+    else:
+        worker = ExternalTranscribeWorker(
+            config=cfg,
+            site_config=site_config,
+            cities=cities,
+            state_dir=state_dir,
+            storage=storage,
+        )
     summary = worker.run().to_dict()
     summary["finished_at"] = datetime.now(UTC).isoformat()
     return summary
@@ -2956,7 +3044,7 @@ def _run_characterization(
             if not benchmark_only:
                 held = work_leases.claim(
                     worker.storage,
-                    item.source_key,
+                    worker._lease_sk(item.source_key),
                     item.episode_uid,
                     owner=owner,
                     ttl_seconds=worker.config.lease_ttl_seconds,
@@ -2988,7 +3076,7 @@ def _run_characterization(
                 ):
                     work_leases.abandon(
                         worker.storage,
-                        item.source_key,
+                        worker._lease_sk(item.source_key),
                         item.episode_uid,
                         owner=owner,
                         update_index=True,
@@ -3067,7 +3155,7 @@ def _run_characterization(
                 if lease_claimed:
                     work_leases.release(
                         worker.storage,
-                        item.source_key,
+                        worker._lease_sk(item.source_key),
                         item.episode_uid,
                         owner=owner,
                         state="failed",

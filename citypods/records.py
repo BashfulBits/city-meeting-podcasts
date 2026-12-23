@@ -1583,6 +1583,7 @@ def episode_to_record(ep: Episode) -> dict:
         else None,
         "judging": ep.judging or None,
         "slides": ep.slides or None,
+        "diarization": ep.diarization or None,
         "tags": ep.tags or None,
         "chapter_tags": ep.chapter_tags or None,
         "llm_tag_candidates": ep.llm_tag_candidates or None,
@@ -1959,6 +1960,7 @@ def record_to_episode(rec: dict) -> Episode:
         **_resources_fields_from_rec(rec),
         judging=rec.get("judging") if isinstance(rec.get("judging"), dict) else {},
         slides=rec.get("slides") if isinstance(rec.get("slides"), dict) else {},
+        diarization=rec.get("diarization") if isinstance(rec.get("diarization"), dict) else {},
         tags=rec.get("tags") if isinstance(rec.get("tags"), list) else [],
         chapter_tags=rec.get("chapter_tags") if isinstance(rec.get("chapter_tags"), list) else [],
         llm_tag_candidates=(
@@ -2143,6 +2145,7 @@ ARTIFACT_BLOCKS: frozenset[str] = frozenset(
         "resources",
         "judging",
         "slides",
+        "diarization",
     }
 )
 PLANNING_FIELDS: frozenset[str] = frozenset(
@@ -2191,6 +2194,10 @@ _LANE_OWNED_BLOCKS: dict[str, frozenset[str]] = {
     "judge": frozenset({"judging"}),
     # review/61: the slides lane writes only its own block.
     "slides": frozenset({"slides"}),
+    # review/76: a pull worker records where it put the private diarization engine artifact. The
+    # diarize stage (lane "diarize", which owns `speakers`) only reads this block, so a stale
+    # snapshot there can never overwrite a worker's commit.
+    "diarize-engine": frozenset({"diarization"}),
     "chapter-agenda": frozenset({"generated_agenda_candidates"}),
     "chapter-locator": frozenset(
         {"generated_agenda_candidates", "generated_chapters", "generated_chapters_spec_hash"}
@@ -2219,6 +2226,7 @@ _LANE_OWNED_STAGE_STATUS: dict[str, frozenset[str]] = {
     "moments": frozenset({"moments", "moment-admission", "video-clips", "resources"}),
     "judge": frozenset({"judge"}),
     "slides": frozenset({"slides"}),
+    "diarize-engine": frozenset(),
     "chapter-agenda": frozenset({"chapter_agenda"}),
     "chapter-locator": frozenset({"chapter_locator", "generated_chapters"}),
     "chapter": frozenset({"chapter_agenda", "chapter_locator", "generated_chapters"}),
@@ -2782,6 +2790,9 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
             ep.provider_chapter_titles = titles if isinstance(titles, dict) else {}
         ep.judging = rec.get("judging") if isinstance(rec.get("judging"), dict) else ep.judging
         ep.slides = rec.get("slides") if isinstance(rec.get("slides"), dict) else ep.slides
+        ep.diarization = (
+            rec.get("diarization") if isinstance(rec.get("diarization"), dict) else ep.diarization
+        )
         ep.tags = rec.get("tags") or ep.tags
         ep.chapter_tags = rec.get("chapter_tags") or ep.chapter_tags
         ep.llm_tag_candidates = rec.get("llm_tag_candidates") or ep.llm_tag_candidates
