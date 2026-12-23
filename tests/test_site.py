@@ -345,6 +345,31 @@ def test_meeting_page_renders_escaped_publication_note_separately(sample_city):
     assert "Official description." in html
 
 
+def test_meeting_page_shows_the_reason_for_an_admitted_quote(sample_city):
+    from datetime import UTC, datetime
+
+    from citypods.models import Episode
+    from citypods.records import meeting_page_hash
+    from citypods.site import render_meeting_page
+
+    ep = Episode(
+        guid="g",
+        uid="why-1",
+        title="Council meeting",
+        published=datetime(2026, 5, 1, tzinfo=UTC),
+        video_url="https://media.example/x.mp4",
+    )
+    ep.moment_pullquote_candidates = [
+        {"admission": "admitted", "quote": "A quote.", "start": 1, "end": 9}
+    ]
+    without_reason = meeting_page_hash(ep)
+    ep.moment_pullquote_candidates[0]["why"] = "Fees <double>."
+    html = render_meeting_page(sample_city, ep, "https://e.test")
+    assert "Fees &lt;double&gt;." in html
+    assert "AI-written context" in html
+    assert meeting_page_hash(ep) != without_reason
+
+
 def test_meeting_page_keeps_unavailable_recording_discoverable(sample_city):
     from datetime import UTC, datetime
 

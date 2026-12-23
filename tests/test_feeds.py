@@ -108,6 +108,20 @@ def test_r6_admitted_quote_emits_bounded_podcasting_soundbite(sample_city, sampl
     assert '<podcast:soundbite startTime="10" duration="12"/>' in xml
 
 
+def test_admitted_quote_shows_its_escaped_reason_in_episode_notes(sample_city, sample_episodes):
+    sample_episodes[0].moment_pullquote_candidates = [
+        {
+            "admission": "admitted",
+            "quote": "A grounded quote.",
+            "why": "Residents <pay> more.",
+            "start": 10,
+            "end": 22,
+        }
+    ]
+    xml = build_rss(sample_city, sample_episodes, "video", "https://x")
+    assert "<em>AI-written context:</em> Residents &lt;pay&gt; more." in xml
+
+
 def test_r6_shadow_quote_does_not_emit_a_podcasting_soundbite(sample_city, sample_episodes):
     sample_episodes[0].moment_pullquote_candidates = [
         {"admission": "shadow", "quality_score": 1.0, "start": 10, "end": 22}

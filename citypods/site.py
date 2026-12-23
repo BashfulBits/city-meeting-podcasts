@@ -296,6 +296,7 @@ def speaker_page_rows(city: City, episodes: list[Episode], base_url: str) -> dic
             person["quotes"].append(
                 {
                     "quote": candidate.get("quote"),
+                    "why": candidate.get("why"),
                     "start": candidate.get("start"),
                     "status": attribution.get("status"),
                     "meeting_title": episode.title,
