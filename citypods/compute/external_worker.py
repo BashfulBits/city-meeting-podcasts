@@ -2277,7 +2277,7 @@ class ExternalTranscribeWorker:
         else:
             with tempfile.TemporaryDirectory() as td:
                 audio_path = Path(td) / "audio.m4a"
-                _download_audio_file(ep.hosted_audio_url, audio_path)
+                self._fetch_audio(item, ep, audio_path)
                 tracker.record("after-audio-download")
                 artifacts = self._transcribe_fresh(
                     item,
@@ -2317,6 +2317,10 @@ class ExternalTranscribeWorker:
         # whatever remains at end of run, so this still lands durably even for a batch of one.
         self._queue_transcript_record(item, ep, records, ref_uid=uid)
         return adopted
+
+    def _fetch_audio(self, item: WorkItem, ep: Episode, audio_path: Path) -> None:
+        """Put *item*'s hosted audio at *audio_path* (a subclass may have fetched it already)."""
+        _download_audio_file(ep.hosted_audio_url, audio_path)
 
     def _store_asr_comparison(
         self,
@@ -2745,6 +2749,9 @@ def run_worker(
     else:
         preflight_storage_write(storage, backend)
     cfg = worker_config or config_from_env(backend, site_config=site_config)
+    asr_engine = os.environ.get("CITYPODS_ASR_ENGINE", "")
+    if asr_engine not in ("", "faster-whisper", "tpu-jax"):
+        raise ValueError(f"unknown CITYPODS_ASR_ENGINE {asr_engine!r}")
     cities = load_city_configs(config_dir, site_config.get("defaults", {}))
     state_dir = resolve_state_dir(site_config, output)
     pull_state(storage, state_dir)
@@ -2759,6 +2766,18 @@ def run_worker(
             storage=storage,
             engine=engine_from_env(),
             private_storage=private_storage,
+        )
+    elif asr_engine == "tpu-jax":
+        from citypods.compute.tpu_asr import TpuAsrEngine
+        from citypods.compute.tpu_asr_worker import ExternalTpuAsrWorker
+
+        worker = ExternalTpuAsrWorker(
+            config=cfg,
+            site_config=site_config,
+            cities=cities,
+            state_dir=state_dir,
+            storage=storage,
+            engine=TpuAsrEngine(),
         )
     else:
         worker = ExternalTranscribeWorker(

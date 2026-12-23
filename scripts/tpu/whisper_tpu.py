@@ -75,8 +75,8 @@ class TpuWhisper:
         *,
         dtype=jnp.bfloat16,
         batch=4,
-        max_length=448,
-        num_beams=5,
+        max_length=256,
+        num_beams=1,
         attn="original",
         checkpoint="openai/whisper-large-v3-turbo",
     ):
@@ -270,23 +270,19 @@ class TpuWhisper:
         jt = tj[jumps] / TOKENS_PER_SECOND
         if len(jt) < n + 1:
             jt = np.pad(jt, (0, n + 1 - len(jt)), mode="edge")
-        words, cur, start = [], "", 0
+        # A word starts at a token whose text begins with a space.  Its text is decoded from all of
+        # its tokens together: a non-ASCII letter (Spanish accents) can span two byte tokens, which
+        # decode to replacement characters one at a time.
+        bounds = [0] + [k for k in range(1, n) if self.tok.decode([ids[k]]).startswith(" ")] + [n]
 
         def prob(a, b):  # mean probability of the word's tokens (text token k sits at index 4 + k)
             if tokp is None:
                 return None
             return round(float(np.mean(tokp[4 + a : 4 + b])), 4)
 
-        for k, t in enumerate(ids):
-            piece = self.tok.decode([t])
-            if piece.startswith(" ") or k == 0:
-                if cur.strip():
-                    words.append((cur.strip(), float(jt[start]), float(jt[k]), prob(start, k)))
-                cur, start = piece, k
-            else:
-                cur += piece
-        if cur.strip():
-            words.append(
-                (cur.strip(), float(jt[start]), float(jt[min(n, len(jt) - 1)]), prob(start, n))
-            )
+        words = []
+        for a, b in zip(bounds[:-1], bounds[1:]):
+            text = self.tok.decode(list(ids[a:b])).strip()
+            if text:
+                words.append((text, float(jt[a]), float(jt[min(b, len(jt) - 1)]), prob(a, b)))
         return words

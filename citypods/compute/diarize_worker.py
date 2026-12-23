@@ -15,9 +15,7 @@ Voiceprints never touch the public bucket: the store is always the private one.
 from __future__ import annotations
 
 import os
-import shutil
 import tempfile
-import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
@@ -31,6 +29,17 @@ from citypods.compute.external_worker import (
     _download_audio_file,
     _is_storage_infrastructure_error,
     redact_subprocess_text,
+)
+from citypods.compute.prefetch import (
+    DEFAULT_PREFETCH_DEPTH,
+    DEFAULT_PREFETCH_GB,
+    PCM_BYTES_PER_SECOND,
+    UNKNOWN_DURATION_SECONDS,
+    Prefetched,
+    PrefetchingWorker,
+    env_flag,
+    env_gb_bytes,
+    env_int,
 )
 from citypods.compute.worker_telemetry import ResourceTracker
 from citypods.diarize_engine import build_engine_artifact, engine_block
@@ -48,19 +57,10 @@ from citypods.stages import (
 
 DIARIZE_WORK_CLASS = "transcript-diarize"
 
-# How far ahead the worker fetches and decodes while the current item is on the chip (review/72
-# §14.2 items 4-5).  The lookahead is bounded by item count *and* by the decoded PCM it would hold
-# (float32 mono 16 kHz is 230 MB per audio-hour: 2.76 GB for a 12 h meeting), because
-# recordings range from 20 minutes to 12 hours and a count alone either starves the chip behind a
-# long meeting or exhausts memory on several of them.
-DEFAULT_PREFETCH_DEPTH = 8
-DEFAULT_PREFETCH_GB = 12.0
 # Decoded audio held by items whose chip phase is done and whose host phase is still running.  Each
 # such item keeps one device copy (HBM; a v5e has 16 GB, shared with the models and the item on the
 # chip) and one host copy, so this is bounded separately from, and also counted in, the host budget.
 DEFAULT_FINISH_GB = 6.0
-_PCM_BYTES_PER_SECOND = 16000 * 4
-_UNKNOWN_DURATION_SECONDS = 2 * 3600.0
 
 
 @dataclass
@@ -111,32 +111,6 @@ def engine_from_env() -> DiarizeEngine:
 
 
 @dataclass
-class _Prefetched:
-    """Audio already on local disk (and, for an engine with ``prepare``, already decoded)."""
-
-    path: Path
-    prepared: Any = None
-
-    def cleanup(self) -> None:
-        self.path.unlink(missing_ok=True)
-
-
-def _prefetch_depth() -> int:
-    raw = os.environ.get("CITYPODS_DIARIZE_PREFETCH")
-    try:
-        return max(0, int(raw)) if raw is not None else DEFAULT_PREFETCH_DEPTH
-    except ValueError:
-        return DEFAULT_PREFETCH_DEPTH
-
-
-def _flag(name: str, default: bool) -> bool:
-    raw = os.environ.get(name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in {"1", "true", "yes", "on"}
-
-
-@dataclass
 class _Deferred:
     """An item whose chip phase is done and whose host phase/upload is running in the background.
 
@@ -152,24 +126,10 @@ class _Deferred:
 
 
 def _finish_budget_bytes() -> int:
-    raw = os.environ.get("CITYPODS_DIARIZE_FINISH_GB")
-    try:
-        gb = float(raw) if raw is not None else DEFAULT_FINISH_GB
-    except ValueError:
-        gb = DEFAULT_FINISH_GB
-    return int(max(0.0, gb) * 1024**3)
+    return env_gb_bytes("CITYPODS_DIARIZE_FINISH_GB", DEFAULT_FINISH_GB)
 
 
-def _prefetch_budget_bytes() -> int:
-    raw = os.environ.get("CITYPODS_DIARIZE_PREFETCH_GB")
-    try:
-        gb = float(raw) if raw is not None else DEFAULT_PREFETCH_GB
-    except ValueError:
-        gb = DEFAULT_PREFETCH_GB
-    return int(max(0.0, gb) * 1024**3)
-
-
-class ExternalDiarizeWorker(ExternalTranscribeWorker):
+class ExternalDiarizeWorker(PrefetchingWorker, ExternalTranscribeWorker):
     _supported_work_classes = frozenset({DIARIZE_WORK_CLASS})
     _reserved_work_classes = frozenset()
     _record_lane = "diarize-engine"
@@ -182,20 +142,15 @@ class ExternalDiarizeWorker(ExternalTranscribeWorker):
             raise RuntimeError("diarize worker requires the private store")
         self.engine = engine
         self.store = EngineStore(private_storage)
-        self._prefetch_depth = _prefetch_depth()
-        self._prefetch_budget = _prefetch_budget_bytes()
-        self._prefetch_bytes: dict[tuple[str, str], int] = {}
-        self._prefetch_lock = threading.Lock()
-        self._prefetch_futures: dict[tuple[str, str], Future] = {}
-        self._prefetch_plan: list[WorkItem] = []
-        self._prefetch_dir: Path | None = None
-        self._prefetch_pool: ThreadPoolExecutor | None = None
-        self._prefetch_seq = 0
         # Overlap switches (review/72 §14.4), default on; set to 0 to fall back to the serial path.
-        self._endgame = _flag("CITYPODS_DIARIZE_ENDGAME_LONGEST_FIRST", True)
-        self._out_of_order = _flag("CITYPODS_DIARIZE_OUT_OF_ORDER", True)
-        self._async_upload = _flag("CITYPODS_DIARIZE_ASYNC_UPLOAD", True)
-        self._overlap_cluster = _flag("CITYPODS_DIARIZE_OVERLAP_CLUSTER", True)
+        self._init_prefetch(
+            depth=env_int("CITYPODS_DIARIZE_PREFETCH", DEFAULT_PREFETCH_DEPTH),
+            budget_bytes=env_gb_bytes("CITYPODS_DIARIZE_PREFETCH_GB", DEFAULT_PREFETCH_GB),
+            out_of_order=env_flag("CITYPODS_DIARIZE_OUT_OF_ORDER", True),
+            endgame=env_flag("CITYPODS_DIARIZE_ENDGAME_LONGEST_FIRST", True),
+        )
+        self._async_upload = env_flag("CITYPODS_DIARIZE_ASYNC_UPLOAD", True)
+        self._overlap_cluster = env_flag("CITYPODS_DIARIZE_OVERLAP_CLUSTER", True)
         self._finish_budget = _finish_budget_bytes()
         # Outcomes of deferred items, which the claim loop already counted as completed.
         self._deferred_failed = 0  # terminal failures (lease released failed)
@@ -206,17 +161,13 @@ class ExternalDiarizeWorker(ExternalTranscribeWorker):
         self._finisher: ThreadPoolExecutor | None = None
         self._deferred: list[_Deferred] = []
         self._draining = False
-        self._yielded: tuple[str, str] | None = None
-        # Seconds the claim thread (the chip's owner) spent blocked on the host side.
-        self.timings = {"wait_s": 0.0, "deferred_wait_s": 0.0}
+        self.timings["deferred_wait_s"] = 0.0
 
-    # --- prefetch: keep the host busy while the chip works (review/72 §14.2) -----------------
-    #
-    # The claim loop is unchanged and strictly serial: claim, run, commit, settle.  All that runs
-    # ahead is the *speculative, lease-free* fetch and decode of the next items in the loop's own
-    # order.  A prefetch is never a claim: if the next item is lost to another worker or never
-    # reached, its file is discarded and nothing was committed.  Adoption is checked first so an
-    # already-diarized recording is not downloaded for nothing.
+    def _prefetch_held_elsewhere(self) -> int:
+        return sum(d.nbytes for d in self._deferred)
+
+    def _prefetch_stopped(self) -> bool:
+        return bool(self._abort_reason)
 
     def run(self):
         try:
@@ -244,123 +195,7 @@ class ExternalDiarizeWorker(ExternalTranscribeWorker):
             f"deferred_wait_s={self.timings['deferred_wait_s']:.1f}",
             flush=True,
         )
-        pool, self._prefetch_pool = self._prefetch_pool, None
-        if pool is not None:
-            pool.shutdown(wait=True, cancel_futures=True)
-        if self._prefetch_dir is not None:
-            shutil.rmtree(self._prefetch_dir, ignore_errors=True)
-            self._prefetch_dir = None
-
-    def _ordered(self, items: list[WorkItem]):
-        """The claim loop's iteration order, as a lazy iterator.
-
-        In order by default.  With ``CITYPODS_DIARIZE_OUT_OF_ORDER`` it yields the first item (in
-        plan order) among the prefetch window whose fetch/decode has finished, and blocks on the
-        window only when none is ready, so one slow download or a long decode no longer idles the
-        chip while later items are ready.  Nothing is claimed here; the loop claims whichever
-        item it is handed, exactly as before."""
-        ordered = super()._ordered(items)
-        self._drop_prefetch()
-        self._prefetch_plan = list(ordered)
-        self._yielded = None
-        self._prefetch_ahead()
-        return self._iter_plan()
-
-    def _iter_plan(self):
-        while self._prefetch_plan and not self._abort_reason:
-            self._release_unrun()
-            item = self._pick_next()
-            self._prefetch_plan.remove(item)
-            self._yielded = (item.source_key, item.episode_uid)
-            self._prefetch_ahead()  # the window slides: queue the next fetches before the chip runs
-            yield item
-        self._release_unrun()
-
-    def _pick_next(self) -> WorkItem:
-        plan = self._prefetch_plan
-        if not self._out_of_order or self._prefetch_depth <= 0:
-            return plan[0]
-        window = plan[: self._prefetch_depth]
-        while True:
-            with self._prefetch_lock:
-                inflight = dict(self._prefetch_futures)
-            cands = [
-                (it, inflight[(it.source_key, it.episode_uid)])
-                for it in window
-                if (it.source_key, it.episode_uid) in inflight
-            ]
-            if not cands:
-                return plan[0]
-            ready = [it for it, fut in cands if fut.done()]
-            if ready:
-                if self._endgame and len(plan) <= self._prefetch_depth:
-                    # End game: everything left is in the window.  Work the longest first so the
-                    # item whose host phase and upload run after the last chip pass is a short one.
-                    return max(ready, key=self._item_seconds)
-                return ready[0]
-            started = time.monotonic()
-            wait([fut for _it, fut in cands], return_when=FIRST_COMPLETED)
-            self.timings["wait_s"] += time.monotonic() - started
-
-    def _item_seconds(self, item: WorkItem) -> float:
-        try:
-            return self._audio_seconds(item)
-        except Exception:  # noqa: BLE001 - an ordering hint must never stop the run
-            return 0.0
-
-    def _release_unrun(self) -> None:
-        """Drop the prefetch of the item last handed out if it never ran (its claim was lost)."""
-        key, self._yielded = self._yielded, None
-        if key is None:
-            return
-        with self._prefetch_lock:
-            fut = self._prefetch_futures.pop(key, None)
-            self._prefetch_bytes.pop(key, None)
-        if fut is not None and not fut.cancel():
-            try:
-                res = fut.result()
-            except Exception:  # noqa: BLE001 - discarded work
-                return
-            if res is not None:
-                res.cleanup()
-
-    def _drop_prefetch(self) -> None:
-        with self._prefetch_lock:
-            futures, self._prefetch_futures = self._prefetch_futures, {}
-            self._prefetch_bytes = {}
-        for fut in futures.values():
-            if not fut.cancel():
-                try:
-                    res = fut.result()
-                except Exception:  # noqa: BLE001 - discarded work
-                    continue
-                if res is not None:
-                    res.cleanup()
-
-    def _prefetch_ahead(self) -> None:
-        """Make sure the first ``depth`` items still to run have their fetch in flight."""
-        if self._prefetch_depth <= 0 or not self._prefetch_plan:
-            return
-        start = 0
-        if self._prefetch_pool is None:
-            self._prefetch_dir = Path(tempfile.mkdtemp(prefix="citypods-diarize-prefetch-"))
-            self._prefetch_pool = ThreadPoolExecutor(
-                max_workers=self._prefetch_depth, thread_name_prefix="citypods-diarize-prefetch"
-            )
-        for it in self._prefetch_plan[start : start + self._prefetch_depth]:
-            key = (it.source_key, it.episode_uid)
-            with self._prefetch_lock:
-                if key in self._prefetch_futures:
-                    continue
-                est = self._prefetch_estimate(it)
-                held = sum(self._prefetch_bytes.values()) + sum(d.nbytes for d in self._deferred)
-                # Stop at the first item that would not fit (in order, never skipping past a long
-                # meeting to fetch later ones), but always let one item through so a single huge
-                # recording is never starved by the budget.
-                if self._prefetch_futures and held + est > self._prefetch_budget:
-                    break
-                self._prefetch_bytes[key] = est
-                self._prefetch_futures[key] = self._prefetch_pool.submit(self._prefetch_one, it)
+        self._close_prefetch()
 
     def _prefetch_estimate(self, item: WorkItem) -> int:
         """Decoded-PCM bytes held while this item waits (0 if the engine cannot decode)."""
@@ -370,41 +205,24 @@ class ExternalDiarizeWorker(ExternalTranscribeWorker):
             seconds = self._audio_seconds(item)
         except Exception:  # noqa: BLE001 - an estimate must never stop the run
             seconds = 0.0
-        return int((seconds or _UNKNOWN_DURATION_SECONDS) * _PCM_BYTES_PER_SECOND)
+        return int((seconds or UNKNOWN_DURATION_SECONDS) * PCM_BYTES_PER_SECOND)
 
-    def _prefetch_one(self, item: WorkItem) -> _Prefetched | None:
+    def _prefetch_one(self, item: WorkItem) -> Prefetched | None:
         _city, ep, _records = self._episode_for(item)
         model, embedding_model = self._diar_models()
         uid = ep.uid or ep.guid
         if self._stored(ep, item, str(uid), model, embedding_model) is not None:
             return None  # the adoption path needs no audio
-        if not ep.hosted_audio_url or self._prefetch_dir is None:
+        path = self._prefetch_path()
+        if not ep.hosted_audio_url or path is None:
             return None
-        with self._prefetch_lock:
-            self._prefetch_seq += 1
-            path = self._prefetch_dir / f"{self._prefetch_seq}.m4a"
         try:
             _download_audio_file(ep.hosted_audio_url, path)
             prepare = getattr(self.engine, "prepare", None)
-            return _Prefetched(path, prepare(path) if prepare else None)
+            return Prefetched(path, prepare(path) if prepare else None)
         except BaseException:
             path.unlink(missing_ok=True)
             raise
-
-    def _take_prefetched(self, item: WorkItem) -> _Prefetched | None:
-        """The prefetched audio for ``item``, or None (the caller then fetches inline)."""
-        with self._prefetch_lock:
-            fut = self._prefetch_futures.pop((item.source_key, item.episode_uid), None)
-            self._prefetch_bytes.pop((item.source_key, item.episode_uid), None)
-        if fut is None:
-            return None
-        started = time.monotonic()
-        try:
-            return fut.result()
-        except Exception:  # noqa: BLE001 - the inline path re-raises with full retry handling
-            return None
-        finally:
-            self.timings["wait_s"] += time.monotonic() - started
 
     def _stored(self, ep, item: WorkItem, uid: str, model: str, embedding_model: str):
         """(engine name, spec, keys) of an engine artifact already stored for this audio+recipe."""

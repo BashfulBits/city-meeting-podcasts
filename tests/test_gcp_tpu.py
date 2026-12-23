@@ -162,3 +162,28 @@ def test_tpu_engine_uses_ffmpeg_loader_and_respects_zero_threshold(monkeypatch, 
     assert seen["began"] == ("dev", 16000) and seen["finished"]["n"] == 16000
     assert res.sidecar == b"npz-bytes"
     assert res.clusters and res.clusters[0]["cluster"] == "0"
+
+
+def test_transcription_swaps_in_the_public_write_key_and_diarization_never_does():
+    kwargs = {"repo_dir": "~/r", "vm_name": "vm", "task_index": 0}
+    asr = gcp_tpu.remote_run_command(work_class="transcript-asr", **kwargs)
+    diar = gcp_tpu.remote_run_command(**kwargs)
+    assert 'export B2_KEY_ID="$(gcloud secrets versions access latest' in asr
+    assert "--secret=citypods-diarize-B2_PUBLIC_WRITE_KEY_ID " in asr
+    assert "--secret=citypods-diarize-B2_PUBLIC_WRITE_APP_KEY " in asr
+    assert "export CITYPODS_ASR_ENGINE=tpu-jax" in asr
+    assert "PUBLIC_WRITE" not in diar
+
+
+def test_gcp_tpu_app_refuses_transcription_until_the_class_is_listed(monkeypatch, capsys):
+    import citypods.compute.external_worker as ew
+
+    monkeypatch.setitem(sys.modules, "jax", SimpleNamespace(devices=lambda kind: ["tpu0"]))
+    monkeypatch.setenv("CITYPODS_WORKER_WORK_CLASS", "transcript-asr")
+    monkeypatch.setenv("CITYPODS_ASR_ENGINE", "tpu-jax")
+    monkeypatch.setattr(ew, "run_worker", lambda **k: {"aborted": False})
+    monkeypatch.setattr(gcp_tpu_app, "_enabled_tasks", lambda: {"transcript-diarize"})
+    assert gcp_tpu_app.main() == 1
+    assert "not listed" in capsys.readouterr().out
+    monkeypatch.setattr(gcp_tpu_app, "_enabled_tasks", lambda: {"transcript-asr"})
+    assert gcp_tpu_app.main() == 0

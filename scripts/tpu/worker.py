@@ -1,7 +1,7 @@
 """Single-process TPU worker: VAD (CPU pool) -> Whisper decode + word timestamps || diarization.
 
     python worker.py AUDIO... --out DIR [--telemetry-url URL] [--vad-workers 2] [--no-diar]
-        [--no-words] [--chunk-s 30] [--dtype bf16|f32] [--batch 4] [--beams 5] [--max-length 448]
+        [--no-words] [--chunk-s 30] [--dtype bf16|f32] [--batch 4] [--beams 1] [--max-length 256]
 
 * Audio decodes once into POSIX shared memory (no pickling of waveforms, no temp files).
 * The main process owns the TPU. Two driver threads share it: `whisper` (decode + alignment) and
@@ -339,8 +339,8 @@ def main():
     ap.add_argument("--speech-pad-ms", type=int, default=400)
     ap.add_argument("--dtype", default="bf16", choices=["bf16", "f32"])
     ap.add_argument("--batch", type=int, default=4)
-    ap.add_argument("--beams", type=int, default=5)
-    ap.add_argument("--max-length", type=int, default=448)
+    ap.add_argument("--beams", type=int, default=1)
+    ap.add_argument("--max-length", type=int, default=256)
     ap.add_argument("--attn", default="original")
     ap.add_argument("--seg-onnx", default=os.path.expanduser("~/models/seg.onnx"))
     ap.add_argument("--titanet-onnx", default=os.path.expanduser("~/models/titanet.onnx"))

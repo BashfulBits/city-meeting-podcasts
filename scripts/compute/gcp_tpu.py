@@ -1,10 +1,10 @@
-"""Set up, provision and run the ``gcp-tpu`` Spot v5e diarize worker (review/72, review/76 §6.2).
+"""Set up, provision and run the ``gcp-tpu`` Spot v5e worker (review/72 §14, review/76 §6.2).
 
     python scripts/compute/gcp_tpu.py spec              # print VM plan and worker env JSON
     python scripts/compute/gcp_tpu.py setup   [--yes]   # APIs and worker service account
     python scripts/compute/gcp_tpu.py secrets [--yes]   # copy credentials from this shell
     python scripts/compute/gcp_tpu.py create  [--yes]   # create Spot v5litepod-1 (zone fallback)
-    python scripts/compute/gcp_tpu.py run     [--yes]   # run worker task(s) over SSH
+    python scripts/compute/gcp_tpu.py run     [--yes]   # worker task(s); --work-class picks one
     python scripts/compute/gcp_tpu.py delete  [--yes]   # delete the TPU VM
 
 Without ``--yes`` every step only prints the commands it would run. Spend is capped by the
@@ -52,11 +52,28 @@ SECRETS = (
 )
 # Optional override; private_b2_from_env() falls back to B2_ENDPOINT when unset.
 OPTIONAL_SECRETS = ("B2_PRIVATE_ENDPOINT",)
-WORKER_ENV = {
-    "CITYPODS_WORKER_WORK_CLASS": "transcript-diarize",
-    "CITYPODS_DIARIZE_ENGINE": "tpu-jax",
-    # Longer than one task: finished leases settle when the run ends.
-    "CITYPODS_WORKER_LEASE_TTL_SECONDS": "43200",
+# Transcription uploads to the public audio bucket, which the read-only ``B2_KEY_ID`` above cannot
+# do, so it swaps in a separate write-capable key (review/72 §14.1).  Diarization never gets it.
+PUBLIC_WRITE_SECRETS = {
+    "B2_KEY_ID": "B2_PUBLIC_WRITE_KEY_ID",
+    "B2_APP_KEY": "B2_PUBLIC_WRITE_APP_KEY",
+}
+DEFAULT_WORK_CLASS = "transcript-diarize"
+# Longer than one task: finished leases settle when the run ends.
+_LEASE_ENV = {"CITYPODS_WORKER_LEASE_TTL_SECONDS": "43200"}
+WORKER_ENVS = {
+    "transcript-diarize": {
+        "CITYPODS_WORKER_WORK_CLASS": "transcript-diarize",
+        "CITYPODS_DIARIZE_ENGINE": "tpu-jax",
+        **_LEASE_ENV,
+    },
+    "transcript-asr": {
+        "CITYPODS_WORKER_WORK_CLASS": "transcript-asr",
+        "CITYPODS_ASR_ENGINE": "tpu-jax",
+        "CITYPODS_WORKER_ASR_DEVICE": "tpu",
+        "CITYPODS_WORKER_GPU_TYPE": "tpu-v5e",
+        **_LEASE_ENV,
+    },
 }
 
 
@@ -95,6 +112,7 @@ def vm_spec(
     zones: tuple[str, ...] = DEFAULT_ZONES,
     runtime_version: str = DEFAULT_RUNTIME_VERSION,
     jax_cache_dir: str = DEFAULT_JAX_CACHE_DIR,
+    work_class: str = DEFAULT_WORK_CLASS,
 ) -> dict:
     """Declarative summary of the Spot v5e worker VM and its runtime environment."""
     return {
@@ -107,11 +125,14 @@ def vm_spec(
         "service_account": service_account(),
         "labels": {"campaign": CAMPAIGN_LABEL},
         "environment": {
-            **WORKER_ENV,
+            **WORKER_ENVS[work_class],
             "JAX_COMPILATION_CACHE_DIR": jax_cache_dir,
         },
         "secrets": list(SECRETS),
         "optional_secrets": list(OPTIONAL_SECRETS),
+        "public_write_secrets": (
+            list(PUBLIC_WRITE_SECRETS.values()) if work_class == "transcript-asr" else []
+        ),
     }
 
 
@@ -131,6 +152,7 @@ def remote_run_command(
     jax_cache_dir: str = DEFAULT_JAX_CACHE_DIR,
     python_bin: str = DEFAULT_PYTHON,
     include_optional_endpoint: bool = False,
+    work_class: str = DEFAULT_WORK_CLASS,
 ) -> str:
     """Build the remote shell command that loads secrets into env and runs one worker task.
 
@@ -139,14 +161,15 @@ def remote_run_command(
     """
     secret_names = (*SECRETS, *OPTIONAL_SECRETS) if include_optional_endpoint else SECRETS
     lines = ["set -euo pipefail", "set +x"]
+    sources = PUBLIC_WRITE_SECRETS if work_class == "transcript-asr" else {}
     for name in secret_names:
-        secret = shlex.quote(f"{SECRET_PREFIX}{name}")
+        secret = shlex.quote(f"{SECRET_PREFIX}{sources.get(name, name)}")
         project = shlex.quote(PROJECT)
         lines.append(
             f'export {name}="$(gcloud secrets versions access latest'
             f' --secret={secret} --project={project})"'
         )
-    for key, val in WORKER_ENV.items():
+    for key, val in WORKER_ENVS[work_class].items():
         lines.append(f"export {key}={shlex.quote(val)}")
     cache_expr = _shell_path(jax_cache_dir)
     lines.append(f"export JAX_COMPILATION_CACHE_DIR={cache_expr}")
@@ -188,17 +211,18 @@ def setup(*, yes: bool) -> None:
     )
 
 
-def secrets(*, yes: bool) -> None:
+def secrets(*, yes: bool, only: tuple[str, ...] = ()) -> None:
     """Create each secret from this shell's environment, readable only by the worker account.
-    Values are sent on stdin and never printed."""
-    missing = [name for name in SECRETS if not os.environ.get(name)]
+    Values are sent on stdin and never printed. ``only`` creates just those names, for adding to
+    a project that already has the others."""
+    missing = [name for name in (only or SECRETS) if not os.environ.get(name)]
     if missing and yes:
         sys.exit(f"set these environment variables first: {', '.join(missing)}")
     names = list(SECRETS)
-    for opt in OPTIONAL_SECRETS:
+    for opt in (*OPTIONAL_SECRETS, *PUBLIC_WRITE_SECRETS.values()):
         if os.environ.get(opt):
             names.append(opt)
-    for name in names:
+    for name in only or names:
         secret = f"{SECRET_PREFIX}{name}"
         run(
             gcloud("secrets", "create", secret, "--data-file=-"),
@@ -251,6 +275,7 @@ def run_tasks(
     jax_cache_dir: str,
     python_bin: str,
     include_optional_endpoint: bool,
+    work_class: str = DEFAULT_WORK_CLASS,
     yes: bool,
 ) -> None:
     for index in range(tasks):
@@ -261,6 +286,7 @@ def run_tasks(
             jax_cache_dir=jax_cache_dir,
             python_bin=python_bin,
             include_optional_endpoint=include_optional_endpoint,
+            work_class=work_class,
         )
         command = gcloud(
             "compute",
@@ -304,11 +330,18 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_REPO_DIR,
         help="repo checkout path on the TPU VM",
     )
+    parser.add_argument("--work-class", choices=sorted(WORKER_ENVS), default=DEFAULT_WORK_CLASS)
     parser.add_argument("--tasks", type=int, default=1, help="worker runs, one after another")
     parser.add_argument(
         "--with-private-endpoint",
         action="store_true",
         help="also fetch optional B2_PRIVATE_ENDPOINT secret on the VM",
+    )
+    parser.add_argument(
+        "--only",
+        type=lambda raw: tuple(n.strip() for n in raw.split(",") if n.strip()),
+        default=(),
+        help="secrets step: comma-separated names to create, leaving the others alone",
     )
     parser.add_argument("--yes", action="store_true", help="actually run the gcloud commands")
     args = parser.parse_args(argv)
@@ -322,6 +355,7 @@ def main(argv: list[str] | None = None) -> int:
                     zones=args.zones,
                     runtime_version=args.runtime_version,
                     jax_cache_dir=args.jax_cache_dir,
+                    work_class=args.work_class,
                 ),
                 indent=2,
             )
@@ -329,7 +363,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.step == "setup":
         setup(yes=args.yes)
     elif args.step == "secrets":
-        secrets(yes=args.yes)
+        secrets(yes=args.yes, only=args.only)
     elif args.step == "create":
         create(args.name, args.zones, runtime_version=args.runtime_version, yes=args.yes)
     elif args.step == "run":
@@ -341,6 +375,7 @@ def main(argv: list[str] | None = None) -> int:
             jax_cache_dir=args.jax_cache_dir,
             python_bin=args.python_bin,
             include_optional_endpoint=args.with_private_endpoint,
+            work_class=args.work_class,
             yes=args.yes,
         )
     elif args.step == "delete":
