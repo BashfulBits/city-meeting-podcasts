@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       uids:
-        description: "Comma-separated record UIDs; blank = every short hosted recording"
+        description: "UIDs, comma-separated (any length, clears a partial verdict); blank = all short"
         required: false
         type: string
         default: ""

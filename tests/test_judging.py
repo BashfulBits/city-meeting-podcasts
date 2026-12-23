@@ -751,8 +751,11 @@ class FakeDispatch:
         ``bad_quotes`` names roles whose reasons quote text that is not in the evidence."""
         for recipe, (packet, job) in self.submitted.items():
             verdict = (verdicts or {}).get(packet.role, sibling)
+            p = anchor_p
+            if packet.role == "sibling" and "systemone" in job.inputs:
+                p = 0.9 if verdict else 0.1  # a decision model in the sibling seat
             output = answer_job(
-                job, anchor_p=anchor_p, sibling=verdict, bad_quote=packet.role in bad_quotes
+                job, anchor_p=p, sibling=verdict, bad_quote=packet.role in bad_quotes
             )
             self.records[recipe] = JobResult(task="judge", recipe_hash=recipe, output=output)
         self.submitted.clear()
@@ -3115,31 +3118,104 @@ def test_the_report_pairs_each_anchor_with_its_own_independent_sibling():
 # ---- sibling roster after Gemma (review/58 12.6) ----
 
 QWEN = "qwen/qwen3.8-27b"
+DECIDER_SIBLING = "perplexity/pplx-decider-v1.3"
+SECOND_POOL = (DECIDER_SIBLING, QWEN)
 
 
 def _repo_sibling_ctx(dispatch, **extra):
     return dataclasses.replace(_decision_ctx(dispatch, **extra), sibling=REPO_SIBLING_LANE)
 
 
-def test_the_repository_sibling_lane_has_no_google_judge_and_a_qwen_fallback():
-    """Nemotron judges every entry it is independent of; Qwen only what Nemotron cannot."""
+def test_the_repository_sibling_lane_has_no_google_judge_and_a_fallback_pool():
+    """Nemotron judges every entry it is independent of; the second pool only what it cannot."""
     from citypods.judging.families import sibling_candidates
 
     lane = REPO_SIBLING_LANE
-    assert lane.models == (NEMOTRON, QWEN)
+    assert lane.models == (NEMOTRON, *SECOND_POOL)
     assert not {FAMILIES[m] for m in lane.models} & {"google"}
     google = frozenset({"google"})
     assert sibling_candidates(GEMINI, lane, FAMILIES, exclude_families=google) == (NEMOTRON,)
-    assert sibling_candidates(NEMOTRON, lane, FAMILIES, exclude_families=google) == (QWEN,)
+    assert sibling_candidates(NEMOTRON, lane, FAMILIES, exclude_families=google) == SECOND_POOL
     assert sibling_candidates("rule:7", lane, FAMILIES, exclude_families=google) == (NEMOTRON,)
 
 
-def test_a_nemotron_produced_entry_gets_the_qwen_sibling():
+def test_a_nemotron_produced_entry_gets_a_second_slot_sibling():
     dispatch = FakeDispatch()
     ep = _episode(tags=[], llm=[_llm_tag(provider_model=NEMOTRON)])
     stats = runner.run([ep], _repo_sibling_ctx(dispatch))
     assert stats.counts["no_independent_sibling"] == 0
-    assert {p.judge_model for p, _j in dispatch.submitted.values() if p.role == "sibling"} == {QWEN}
+    chosen = {p.judge_model for p, _j in dispatch.submitted.values() if p.role == "sibling"}
+    assert chosen == {DECIDER_SIBLING}
+
+
+def test_a_decision_siblings_disagreement_is_stored_as_a_vote_and_contested():
+    from citypods.judging import adjudication
+
+    dispatch = FakeDispatch()
+    ep = _episode(tags=[], llm=[_llm_tag(provider_model=NEMOTRON)])
+    runner.run([ep], _repo_sibling_ctx(dispatch))
+    [(packet, job)] = [v for v in dispatch.submitted.values() if v[0].role == "sibling"]
+    assert packet.judge_model == DECIDER_SIBLING
+    assert job.inputs["llm_policy"].purpose == "judge:sibling"
+    assert "systemone" in job.inputs and "messages" not in job.inputs
+    dispatch.answer(anchor_p=0.9, sibling=False)
+    stats = runner.run([ep], _repo_sibling_ctx(dispatch))
+    [subject] = _subjects(ep)
+    [row] = [r for r in ledger.judgments(subject) if r["judge_role"] == "sibling"]
+    assert row["value"] is False and row["probability"] == 0.1
+    assert row["quote_valid"] is None
+    assert stats.counts["quote_invalid"] == stats.counts["quote_unchecked"] == 0
+    [due] = adjudication.due_questions(
+        subject,
+        task("tag"),
+        anchor_model=DECISION,
+        calibration_rate=0.0,
+        families=FAMILIES,
+    )
+    assert due.sample == adjudication.CONTESTED
+
+
+@pytest.mark.parametrize(
+    ("task_name", "question_id", "probability", "vote"),
+    [
+        ("tag", "supported", 0.22, True),
+        ("tag", "supported", 0.21, False),
+        ("moment", "supported", 0.3, False),
+        ("moment", "publishable", 0.3, False),
+    ],
+)
+def test_a_decision_siblings_vote_threshold(task_name, question_id, probability, vote):
+    from citypods.judging.tasks import Evidence
+
+    question = task(task_name).question(question_id)
+    subject = Subject(task_name, "s", "ep", None, None, {})
+    item = Item(question, "T1", Evidence("T1", "text", "d"), (subject,), "routine")
+    packet = Packet("judge:sibling", "sibling", DECIDER_SIBLING, (item,))
+    output = {"answers": {item.qid: {"noul": probability}}}
+    [(_, row)] = runner._sibling_backend(DECIDER_SIBLING).parse(packet, output)
+    assert row["value"] is vote and row["probability"] == probability
+
+
+@pytest.mark.parametrize(("worker", "expected"), [(None, None), (20_000, 18_000), (90_000, None)])
+def test_a_decision_siblings_packets_stay_under_the_workers_ceiling(worker, expected):
+    default = runner._sibling_backend(DECIDER_SIBLING).max_total_tokens
+    ceilings = {DECIDER_SIBLING: worker} if worker else {}
+    backend = runner._sibling_backend(DECIDER_SIBLING, ceilings)
+    assert backend.max_total_tokens == (expected or default)
+    assert backend.max_question_tokens <= backend.max_total_tokens
+
+
+def test_a_decision_sibling_counts_tokens_only_against_a_limit_in_tokens(monkeypatch):
+    from citypods.judging import backends
+
+    monkeypatch.setattr(backends, "typed_fixed_tokens", lambda *_a, **_k: 100)
+    estimate_only = runner._sibling_backend(DECIDER_SIBLING, {DECIDER_SIBLING: 20_000})
+    assert estimate_only.counting_model is None
+    assert estimate_only.max_total_tokens == 18_000
+    with_limit = runner._sibling_backend(
+        DECIDER_SIBLING, {DECIDER_SIBLING: 20_000}, {DECIDER_SIBLING: 30_000}
+    )
+    assert with_limit.counting_model == DECIDER_SIBLING
 
 
 def test_a_per_model_limit_caps_one_siblings_room_only():
@@ -3150,7 +3226,7 @@ def test_a_per_model_limit_caps_one_siblings_room_only():
     )
     ctx.sibling_recipes[QWEN] = {f"r{i}" for i in range(30)}
     runner._apply_backpressure(ctx, runner.JudgingStats())
-    assert ctx.sibling_room == {NEMOTRON: 800, QWEN: 10}
+    assert ctx.sibling_room == {NEMOTRON: 800, DECIDER_SIBLING: 800, QWEN: 10}
 
 
 def test_queued_packets_of_a_removed_sibling_are_let_go_and_its_answers_stay():
@@ -3297,7 +3373,7 @@ def test_adjudication_of_a_decider_anchored_entry_excludes_all_three_families():
     assert FAMILIES[model] not in {"google", "qwen", "nvidia"}
 
 
-def test_rule_subjects_stay_out_of_the_qwen_slot():
+def test_rule_subjects_stay_out_of_the_second_slot():
     """Rule subjects (94% of all) once balanced into Qwen's slot and filled its per-model room,
     leaving the Nemotron-produced entries only Qwen may judge waiting."""
     dispatch = FakeDispatch()
@@ -3311,18 +3387,18 @@ def test_rule_subjects_stay_out_of_the_qwen_slot():
             for item in packet.items:
                 for subject in item.subjects:
                     by_model.setdefault(packet.judge_model, set()).add(subject.producer_model)
-    assert by_model[QWEN] == {NEMOTRON}
+    assert set().union(*(by_model.get(m, set()) for m in SECOND_POOL)) == {NEMOTRON}
     assert NEMOTRON not in by_model[NEMOTRON]
 
 
-def test_a_rule_subject_keeps_the_qwen_sibling_it_already_has():
+def test_a_rule_subject_keeps_the_second_slot_sibling_it_already_has():
     """CodeRabbit (R2-H): a rule subject Qwen took under the old balancing is not re-asked of
     Nemotron; the first-slot rule applies only to a subject with no sibling yet."""
     ctx = _repo_sibling_ctx(FakeDispatch())
     assert runner._sibling_pool(ctx, "rule:7", DECISION, {QWEN}) == (QWEN,)
     assert runner._sibling_pool(ctx, "rule:7", DECISION, set()) == (NEMOTRON,)
     assert runner._sibling_pool(ctx, "rule:7", DECISION, {GEMMA_31B}) == (NEMOTRON,)
-    assert runner._sibling_pool(ctx, NEMOTRON, DECISION, {NEMOTRON}) == (QWEN,)
+    assert runner._sibling_pool(ctx, NEMOTRON, DECISION, {NEMOTRON}) == SECOND_POOL
 
 
 def test_a_later_anchor_packs_first_but_takes_only_its_share_of_the_run_cap(monkeypatch):

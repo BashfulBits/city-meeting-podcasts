@@ -10,6 +10,9 @@ flag on them.
 If the size proof fails for a copy holding 50-90% of the declared length, the planner passes it and
 the flag expires. Run the dry run again after the Audio runs to see what is still unmarked.
 
+Named ``--uid`` records are flagged whatever their length, and a confirmed-partial verdict on one
+is cleared so the recording is judged again.
+
 The flag expires by itself once a successful fetch gives a verdict (see
 ``citypods.integrity``). A confirmation needs two Audio runs. Nothing is re-encoded here.
 
@@ -42,8 +45,12 @@ from citypods.statesync import pull_state, push_record_changes, snapshot_records
 from citypods.storage import make_storage
 
 
-def short_ratio(rec: dict) -> float | None:
-    """Decoded/declared length for a hosted, published record that is short, else ``None``."""
+def short_ratio(rec: dict, *, named: bool = False) -> float | None:
+    """Decoded/declared length for a hosted, published record to recheck, else ``None``.
+
+    A record the operator names is rechecked whatever its length, and even when already confirmed
+    partial: a cut-off copy can lose less than the planner's ratio, or be confirmed by mistake.
+    """
     declared = rec.get("duration")
     sources = rec.get("sources") or []
     # The silence planner only re-reads single-file recordings.
@@ -54,9 +61,13 @@ def short_ratio(rec: dict) -> float | None:
         return None
     availability = rec.get("media_availability") or {}
     state = availability.get("operator_override") or availability.get("state")
-    if state == CONFIRMED_PARTIAL or state in WITHHELD_STATES:
+    if state in WITHHELD_STATES or availability.get("operator_override"):
         return None
     ratio = source["duration"] / declared
+    if named:
+        return ratio
+    if state == CONFIRMED_PARTIAL:
+        return None
     return ratio if ratio < _SOURCE_TRUNCATION_MIN_RATIO else None
 
 
@@ -67,7 +78,7 @@ def flag_records(records: dict, *, uids: set[str] | None, cohort: str) -> list[t
         uid = str(rec.get("uid") or key)
         if uids is not None and uid not in uids:
             continue
-        ratio = short_ratio(rec)
+        ratio = short_ratio(rec, named=uids is not None)
         if ratio is None:
             continue
         integrity = dict(rec.get("integrity") or {})
@@ -85,7 +96,13 @@ def flag_records(records: dict, *, uids: set[str] | None, cohort: str) -> list[t
         block["repair_cohort"] = cohort
         integrity[TIMELINE_AUDIO] = block
         records[key] = {**rec, "integrity": integrity}
-        rows.append((uid, ratio, "flagged"))
+        # A confirmed verdict waits out a 30-day recheck that no repair flag bypasses, so drop it
+        # and let the recording be judged again.
+        if (rec.get("media_availability") or {}).get("state") == CONFIRMED_PARTIAL:
+            records[key]["media_availability"] = None
+            rows.append((uid, ratio, "flagged, partial verdict cleared"))
+        else:
+            rows.append((uid, ratio, "flagged"))
     return rows
 
 
@@ -127,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         for uid, ratio, outcome in rows:
             print(f"  {key} uid={uid} decoded/declared={ratio:.2f} {outcome}")
             seen.add(uid)
-        count = sum(outcome == "flagged" for *_, outcome in rows)
+        count = sum(outcome.startswith("flagged") for *_, outcome in rows)
         if count:
             flagged += count
             touched.add(key)
@@ -135,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
                 save_records(state_dir, key, records)
 
     for uid in sorted(uids - seen):
-        print(f"  uid={uid} not a hosted short recording awaiting a verdict")
+        print(f"  uid={uid} not a hosted single-file recording that can be rechecked")
     if not flagged:
         print("nothing to flag")
         return 1

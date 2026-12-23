@@ -615,14 +615,15 @@ class TestJudgePools:
         # The anchor is Google, so a non-Google sibling slot must exist for its subjects.
         assert load_families()["gemini/gemini-decision-1"] == "google"
         # review/58 12.6: Gemma left (a Google sibling can never judge beside a Google anchor);
-        # Nemotron is the primary sibling and Qwen3.8 judges what Nemotron produced.
+        # Nemotron is the primary sibling; the Decider and Qwen3.8 judge what Nemotron produced.
         assert sibling.models == (
             "openrouter/nvidia/nemotron-3.5-super-vl:free",
+            "perplexity/pplx-decider-v1.3",
             "qwen/qwen3.8-27b",
         )
         assert sibling.slot_models == {
             "primary": ("openrouter/nvidia/nemotron-3.5-super-vl:free",),
-            "secondary": ("qwen/qwen3.8-27b",),
+            "secondary": ("perplexity/pplx-decider-v1.3", "qwen/qwen3.8-27b"),
         }
         assert set(lanes["judge:adjudicator"].models) == {
             "zai/glm-5.3-flash",

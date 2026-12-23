@@ -118,6 +118,7 @@
       "max_queued_jobs": 1674,
       "models": [
         "openrouter/nvidia/nemotron-3.5-super-vl:free",
+        "perplexity/pplx-decider-v1.3",
         "qwen/qwen3.8-27b"
       ],
       "backup_models": [],

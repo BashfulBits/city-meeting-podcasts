@@ -3117,6 +3117,7 @@ def test_granicus_short_zero_exit_is_retried_through_chunked_worker(monkeypatch,
     monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
     monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
     monkeypatch.setattr("citypods.granicus_proxy.validate_source_url", lambda *_a, **_k: None)
+    monkeypatch.setattr(media, "_probe_remote_audio_secs", lambda *_args: None)
     calls: list[list[str]] = []
 
     def _run(cmd, **_kwargs):
@@ -3145,6 +3146,87 @@ def test_granicus_short_zero_exit_is_retried_through_chunked_worker(monkeypatch,
     assert dest.read_bytes() == b"complete"
 
 
+@pytest.mark.parametrize(
+    ("source_secs", "refetched"), [(1000.0, True), (975.0, False), (None, False)]
+)
+@pytest.mark.parametrize("declared", [1000.0, None])
+def test_granicus_direct_copy_shorter_than_its_source_is_fetched_again(
+    monkeypatch, tmp_path, source_secs, refetched, declared
+):
+    """A loss too small for the declared-length checks still shows against the source file."""
+    import citypods.media as media
+
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
+    monkeypatch.setattr("citypods.granicus_proxy.validate_source_url", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"direct")
+    )
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_args: 960.0)
+    monkeypatch.setattr(media, "_probe_remote_audio_secs", lambda *_args: source_secs)
+    worker: list[str] = []
+
+    def _fallback(url, _dest, **_kwargs):
+        worker.append(url)
+        return True
+
+    monkeypatch.setattr(media, "_download_granicus_audio_fallback", _fallback)
+    source = "https://archive-video.granicus.com/fortworthgov/fortworthgov_test.mp4"
+
+    assert media._download_audio(source, tmp_path / "source.mka", expected_duration=declared)
+    assert bool(worker) is refetched
+
+
+@pytest.mark.parametrize(
+    ("size_verified", "refetched_secs", "accepted"),
+    [(True, 700.0, True), (False, 700.0, False), (False, 1000.0, True)],
+)
+def test_a_refetch_of_a_cut_off_copy_needs_size_proof_or_full_length(
+    monkeypatch, tmp_path, size_verified, refetched_secs, accepted
+):
+    import citypods.media as media
+
+    monkeypatch.setenv("GRANICUS_PROXY_BASE_URL", "https://worker.example")
+    monkeypatch.setenv("GRANICUS_PROXY_TOKEN", "secret")
+    monkeypatch.setattr("citypods.granicus_proxy.validate_source_url", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"audio")
+    )
+    durations = iter((960.0,))
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_a: next(durations, refetched_secs))
+    monkeypatch.setattr(media, "_probe_remote_audio_secs", lambda *_args: 1000.0)
+
+    def _download(_url, _token, raw_dest, *, on_size_verified, **_kwargs):
+        raw_dest.write_bytes(b"video")
+        if size_verified:
+            on_size_verified()
+        return 5
+
+    monkeypatch.setattr(media, "download_verified", _download)
+    source = "https://archive-video.granicus.com/fortworthgov/fortworthgov_test.mp4"
+
+    ok = media._download_audio(source, tmp_path / "source.mka", expected_duration=1000.0)
+    assert ok is accepted
+
+
+def test_a_stop_during_the_source_check_leaves_no_copy_behind(monkeypatch, tmp_path):
+    import citypods.media as media
+
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"direct")
+    )
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_a: 960.0)
+
+    def _stopped(*_a, **_k):
+        raise media.StopRequested("out of budget")
+
+    monkeypatch.setattr(media, "_cut_off_floor", _stopped)
+
+    with pytest.raises(media.StopRequested):
+        media._download_audio("https://example.com/a.mp4", tmp_path / "source.mka")
+    assert list(tmp_path.iterdir()) == []
+
+
 @pytest.mark.parametrize("size_verified", [True, False])
 def test_granicus_partly_short_copy_is_verified_or_kept(monkeypatch, tmp_path, size_verified):
     """Under 90% but over 50%: prove the file is whole if possible, never reject it."""
@@ -3160,6 +3242,7 @@ def test_granicus_partly_short_copy_is_verified_or_kept(monkeypatch, tmp_path, s
             b"worker" if cmd[-1].endswith(".verify.mka") else b"direct"
         ),
     )
+    monkeypatch.setattr(media, "_probe_remote_audio_secs", lambda *_args: None)
     monkeypatch.setattr(media, "_probe_duration_secs", lambda *_args: 70.0)
 
     def _download(_url, _token, raw_dest, *, on_size_verified, **_kwargs):

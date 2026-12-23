@@ -354,19 +354,25 @@ llm_lanes:
   judge:sibling:
     telemetry: {producer: judge, unit: episode, completion: consumed, scope: retained_catalog}
     # Slots are tried in sorted name order. Nemotron (``primary``) judges every entry it is
-    # independent of; Qwen3.8 (``secondary``, family qwen) judges only what Nemotron cannot: the
-    # entries Nemotron produced (review/58 12.6). With the Gemini Decision anchor no `google`-family
+    # independent of; the ``secondary`` pool judges only what Nemotron cannot, which is the entries
+    # Nemotron produced: Perplexity Decider V1.3 and Qwen3.8 on Groq (both family qwen). The pool
+    # takes whichever has room. The Decider joined on 2026-12-22 because Qwen's quota (about 200k
+    # tokens a day) left its 40-packet queue full; it answers the anchor's typed questions, and its
+    # yes/no probability is stored as a vote (citypods/judging/backends.py). Karpo could join later
+    # if more capacity is needed (review/58). With the Gemini Decision anchor no `google`-family
     # model may be a sibling, so Gemma 4 31B was removed (owner decision, 2026-11-13: 4% of its
     # sibling calls succeeded on 2026-11-12/13). Gemma is now family `gemma`, so the family rule no
-    # longer bars it; it stays out of this lane for its measured success rate, not for its family. Its recorded judgments stay under its own identity.
+    # longer bars it; it stays out of this lane for its measured success rate, not for its family.
+    # Recorded judgments of removed siblings stay under their own identity.
     models:
       - "openrouter/nvidia/nemotron-3.5-super-vl:free"
+      - "perplexity/pplx-decider-v1.3"
       - "qwen/qwen3.8-27b"
     # Gemma 4 26B was removed: under 40% of its judge replies parsed (2026-10-17; it loops to the
     # output limit on mixed-kind packets, see PR #2476). Re-add it only after a fix is verified.
     slots:
       primary: ["openrouter/nvidia/nemotron-3.5-super-vl:free"]
-      secondary: ["qwen/qwen3.8-27b"]
+      secondary: ["perplexity/pplx-decider-v1.3", "qwen/qwen3.8-27b"]
     dispatch_shape: per_model
     # Reservation ratio (review/58 section 12.11) = the jobs/day reserved and tested in #2677.
     # ~1.5 packets per judged meeting, per role, both slots together.

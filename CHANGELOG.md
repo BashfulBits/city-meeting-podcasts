@@ -15,6 +15,26 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Docs: compute-worker state restore cost.** review/16 §5.7 records the measured 234 s state
+  restore on a TPU worker, when to act on it, and the options with their drift risk.
+
+- **Judges grade pull quotes on whether they grab attention.** The moment `usefulness` question now
+  asks how attention-grabbing and self-explanatory a quote is, on levels taken from the
+  maintainer's own ranking. It agreed with 215 hand-scored quotes far better than the old wording.
+
+- **Cut-off Granicus downloads are no longer accepted.** ffmpeg could exit cleanly after a dropped
+  connection, and the shortened copy was published. A direct copy is now compared with the audio
+  length in the source file's own header and fetched again through the Worker if it falls short.
+- **Flag short recordings** takes named episodes of any length, and clears a mistaken partial
+  verdict on them. No pipeline version bump; hosted episodes change only when flagged.
+
+- **The judge evaluation cohort also asks the adjudicators.** GLM 5.3 Flash and DeepSeek V4.1 Flash
+  now answer batches frozen since the second labelled set, so every judge is scored on it.
+
+- **Judge sibling.** Perplexity Decider V1.3 joins Qwen3.8-27B as a sibling for Nemotron-produced
+  entries, because Qwen's Groq quota (about 200k tokens a day) left its queue full. Decision
+  models can now sit in the sibling lane, their probability stored as a yes/no vote (review/58).
+
 - **The Google TPU worker replaces the `gcp-batch` GPU campaign (docs).** `review/72` (Whisper and
   diarization on Spot TPU) is now in the repository and records `gcp-tpu` as the Google Cloud path,
   because it is cheaper per audio-hour. `review/67` is marked superseded (the campaign never ran);
