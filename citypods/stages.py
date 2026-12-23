@@ -6778,13 +6778,11 @@ PROVIDER_NATIVE_PIPELINE_VERSION = "1"
 # either succeed cleanly or now correctly fail loud, at the cost of also re-diarizing episodes
 # that were already fine.
 #
-# Bumped "3"->"4", 2026-12-18 (review/72 §12.8, review/76): diarization now also stores a private
-# sidecar (window embeddings in float16 plus the clustering tree) so a threshold change is a
-# CPU re-cut instead of a re-diarization, and the voiceprint geometry gets an explicit name
-# (`citypods.diarize_sidecar.embedding_version`). Every episode is re-diarized once so the
-# sidecars exist; the engine output itself is keyed on audio + recipe only
-# (`citypods.diarize_engine`), so a later re-transcription never repeats this.
-DIARIZE_PIPELINE_VERSION = "4"
+# A "3"->"4" bump is planned (review/76 §3) so every episode is re-diarized once and gets its
+# private sidecar. Do NOT make it until the voice-splitting parameters have been tuned against
+# the human-labeled gold set (maintainer, 2026-12-23): bumping earlier re-diarizes with untuned
+# settings.
+DIARIZE_PIPELINE_VERSION = "3"
 
 # Bumped 1 -> 2: chapter-agenda's model swapped from Mistral Medium to NVIDIA Nemotron 3 Ultra
 # (plus Gemini Flash Lite backups), and finalize_agenda_job now runs the GH#1078 recovery-shadow

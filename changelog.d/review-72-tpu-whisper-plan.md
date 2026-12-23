@@ -17,10 +17,10 @@
   `citypods/diarize_cpu.py` (sherpa-faithful item selection, clustering, turn assembly and
   word-boundary snapping), `citypods/diarize_sidecar.py` (private float16 embeddings plus
   clustering-tree sidecar, `recut`, transcript join) and `citypods/diarize_engine.py` (engine
-  artifact keyed on audio and recipe, never the transcript), plus `scripts/recluster_diarization.py`
-  and the TPU prototype under `scripts/tpu/`. `DIARIZE_PIPELINE_VERSION` is bumped 3 -> 4, so the
-  next diarize-stage run re-diarizes the Denton pilot once on the CPU path; nothing reads the new
-  objects yet. Hold the merge until the TPU worker is ready or accept that one-time re-diarization.
+  artifact keyed on audio and recipe, never the transcript), plus
+  `scripts/recluster_diarization.py` and the TPU prototype under `scripts/tpu/`.
+  `DIARIZE_PIPELINE_VERSION` stays 3; the bump waits until the voice-splitting parameters are
+  tuned, so nothing already diarized is redone on merge.
 - **Diarization on the existing work ledger (review/76 §6).** A private B2 bucket helper
   (`private_b2_from_env`, `PrivateB2Storage`: no public URL), `EngineStore`, and the diarize stage
   adopting stored engine artifacts, or writing its own, when `StageContext.private_storage` is set
