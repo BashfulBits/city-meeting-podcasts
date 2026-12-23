@@ -15,6 +15,13 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The judge evaluation cohort also asks the adjudicators.** GLM 5.3 Flash and DeepSeek V4.1 Flash
+  now answer batches frozen since the second labelled set, so every judge is scored on it.
+
+- **Judge sibling.** Perplexity Decider V1.3 joins Qwen3.8-27B as a sibling for Nemotron-produced
+  entries, because Qwen's Groq quota (about 200k tokens a day) left its queue full. Decision
+  models can now sit in the sibling lane, their probability stored as a yes/no vote (review/58).
+
 - **The Google TPU worker replaces the `gcp-batch` GPU campaign (docs).** `review/72` (Whisper and
   diarization on Spot TPU) is now in the repository and records `gcp-tpu` as the Google Cloud path,
   because it is cheaper per audio-hour. `review/67` is marked superseded (the campaign never ran);
