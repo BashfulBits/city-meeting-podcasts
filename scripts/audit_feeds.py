@@ -2040,6 +2040,8 @@ def main(argv: list[str] | None = None) -> int:
         or args.meetings_urls
     ):
         ap.error("--body-coverage-report cannot combine with other audit/action modes")
+    if args.enclosure_budget and args.enclosure_budget < 10:
+        ap.error("--enclosure-budget must be 0 or at least 10 so the rotation can advance")
     if args.persist_timeline_integrity and not args.timeline_diagnostics:
         ap.error("--persist-timeline-integrity requires --timeline-diagnostics")
     if args.persist_timeline_integrity and args.timeline_repair_min_delta is None:

@@ -127,3 +127,17 @@ def test_a_budget_of_one_still_rechecks_a_known_failure():
     (url,) = state["failing"]
     state, _ = _run(served, state, lambda _: 404, budget=1, now=NOW + timedelta(days=1))
     assert url in [u for u, _ in rotation.confirmed_failures(state)["src"]]
+
+
+def test_unconfirmed_failures_do_not_read_as_a_clean_audit(tmp_path, monkeypatch):
+    from citypods import audit
+
+    served = _served(publisher=1)
+    storage = LocalStorage(tmp_path, "https://example.test")
+    monkeypatch.setattr(audit, "_net_head", lambda: lambda _: 404)
+    monkeypatch.setattr(rotation, "served_enclosures", lambda _, **__: served)
+    monkeypatch.setattr(rotation.time, "sleep", lambda _: None)
+    found = audit._check_dead_enclosures(
+        {}, {}, storage, budget=10, newest=False, persist=True, now=NOW
+    )
+    assert found is None

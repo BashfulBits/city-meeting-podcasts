@@ -2639,6 +2639,7 @@ def _check_dead_enclosures(
     newest: bool,
     persist: bool,
     now: datetime,
+    embedded_chapters: bool = False,
 ) -> list[Finding] | None:
     """One ``dead-enclosure`` finding per source with confirmed failures, or ``None`` if the
     probe state could not be read."""
@@ -2653,9 +2654,11 @@ def _check_dead_enclosures(
     for key, _city, episodes in _published_episodes(records_by_source, cities_by_source):
         published.update({(key, e.uid): e for e in episodes})
         if newest:
-            urls = (enclosure_url(e, "audio") for e in episodes)
+            urls = (rotation.served_url(e, embedded_chapters=embedded_chapters) for e in episodes)
             extra.extend(itertools.islice((url for url in urls if url), 3))
-    served = rotation.served_enclosures((key, e) for (key, _), e in published.items())
+    served = rotation.served_enclosures(
+        ((key, e) for (key, _), e in published.items()), embedded_chapters=embedded_chapters
+    )
     # A source whose feeds are all retired is audited too, so its old entries are dropped. One
     # with no restored records is not: that says nothing about what it serves.
     audited = {key for key, records in records_by_source.items() if records}
@@ -2674,7 +2677,7 @@ def _check_dead_enclosures(
         f"enclosure rotation: {probes} probe(s) of {len(served)} served link(s), "
         f"{len(state['failing'])} remembered as failing"
     )
-    return [
+    findings = [
         Finding(
             min((c.slug for c in cities_by_source[key]), key=lambda s: (len(s), s)),
             "dead-enclosure",
@@ -2685,6 +2688,11 @@ def _check_dead_enclosures(
         # A source whose records did not restore keeps reporting what it last confirmed.
         if any(c.lifecycle.polls_provider() for c in cities_by_source.get(key, []))
     ]
+    # Failures still awaiting their second run are not a clean result: an open issue must not
+    # close on them, for instance after the stored state was lost.
+    if state["failing"] and not findings:
+        return None
+    return findings
 
 
 def audit_all(
@@ -2959,6 +2967,7 @@ def audit_all(
             newest=check_enclosures_net,
             persist=persist_enclosure_state,
             now=now,
+            embedded_chapters=bool(site_config.get("embedded_chapter_overlays_enabled", False)),
         )
     if enclosure_findings is None:
         if skipped_checks is not None:

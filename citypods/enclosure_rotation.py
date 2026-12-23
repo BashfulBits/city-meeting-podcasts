@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from citypods.feeds import enclosure_url
+from citypods.feeds import audio_enclosure
 from citypods.models import Episode
 from citypods.security import redact_subprocess_text
 
@@ -45,16 +45,24 @@ class Enclosure:
     owners: Mapping[str, str]
 
 
-def served_enclosures(episodes: Iterable[tuple[str, Episode]]) -> dict[str, Enclosure]:
+def served_url(episode: Episode, *, embedded_chapters: bool = False) -> str | None:
+    """The link the audio feed publishes for ``episode``, which may be its chaptered MP3."""
+    enclosure = audio_enclosure(episode, embedded_chapters=embedded_chapters)
+    return enclosure[0] if enclosure else None
+
+
+def served_enclosures(
+    episodes: Iterable[tuple[str, Episode]], *, embedded_chapters: bool = False
+) -> dict[str, Enclosure]:
     """The audio enclosure URLs of ``(source_key, episode)`` pairs that a feed publishes."""
     served: dict[str, Enclosure] = {}
     for source_key, episode in episodes:
-        url = enclosure_url(episode, "audio")
+        url = served_url(episode, embedded_chapters=embedded_chapters)
         if not url:
             continue
         owners = dict(served[url].owners) if url in served else {}
         owners.setdefault(source_key, episode.uid or episode.guid)
-        served[url] = Enclosure(url == episode.hosted_audio_url, owners)
+        served[url] = Enclosure(bool(episode.hosted_audio_url), owners)
     return served
 
 
