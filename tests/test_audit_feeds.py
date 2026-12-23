@@ -2091,3 +2091,14 @@ def test_reconcile_grouped_scoped_run_keeps_and_adds_provider_keyed_rows():
     body = next(a for a in calls if a[1] == "edit" and "--body" in a)
     body = body[body.index("--body") + 1]
     assert "granicus" in body and "all feeds" in body and "swagit" in body
+
+
+@pytest.mark.parametrize("check", ["deferred-audio", "dead-audio"])
+def test_reconcile_grouped_scoped_run_leaves_catalog_totals(check):
+    rows = {"(all)": _FeedRow(slug="(all)", count=1, severity=WARN, example="658 episodes")}
+    existing = _grouped_issue(
+        check, number=44, first_seen={"(all)": _NOW.isoformat()}, rows=rows, now=_NOW
+    )
+    partial = _finding(slug="(all)", check=check, msg="23 episodes")
+    calls = _run_reconcile([partial], existing, now=_NOW, audited_slugs={"cityA"}, city_of={})
+    assert not [a for a in calls if "23 episodes" in " ".join(a) or a[1] == "close"]

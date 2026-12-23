@@ -1205,6 +1205,8 @@ def _sources_with_record_store(state_dir: Path) -> set[str]:
 # Checks whose rows are keyed by something other than the feed that was fetched (``view-cap`` rows
 # are per provider), so any failed fetch leaves every prior row unverified.
 _PROVIDER_KEYED_CHECKS = frozenset({"view-cap"})
+# One "(all)" row counted across every source, so a scoped run only ever sees part of it.
+_CATALOG_TOTAL_CHECKS = frozenset({"deferred-audio", "dead-audio"})
 
 
 def _unevaluated_slugs(findings: list[Finding]) -> set[str]:
@@ -1271,11 +1273,13 @@ def _reconcile_grouped(
             audited_slugs=audited_slugs,
             now=now,
         )
-        # Provider rows are not feed slugs, so a scoped run's feed scope would discard them. It
-        # also only saw some of that provider's feeds: keep every prior row as it was, and add
-        # a provider it newly observed.
-        partial_provider_view = audited_slugs is not None and check in _PROVIDER_KEYED_CHECKS
-        if partial_provider_view:
+        # Provider rows and catalog totals are not feed slugs, so a scoped run's feed scope would
+        # discard them. It also only saw part of what they count: keep every prior row as it was,
+        # and add only a row it newly observed.
+        partial_view = audited_slugs is not None and check in (
+            _PROVIDER_KEYED_CHECKS | _CATALOG_TOTAL_CHECKS
+        )
+        if partial_view:
             keep_slugs = prior_slugs | set(rows)
             first_seen = {s: prior_first_seen.get(s, now.isoformat()) for s in keep_slugs}
             rows = {s: row for s, row in rows.items() if s not in prior_slugs}
