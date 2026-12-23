@@ -1671,3 +1671,17 @@ sibling/adjudicator behavior, chapter or moment transport, publication policy, A
 historical decisions, the GLiDE pilot resource envelope, or existing model profiles for
 unrelated GPU callers. No new DO namespace, credential type, Python dependency outside the
 decision-gpu lane, or cloud service.
+
+## Automatic image rebuild and larger daily capacity (2026-12-23)
+
+A dependency update to `constraints/decision-gpu.txt` stopped every launch: `karpo-tick` compared
+the checkout's lock hash with a pin kept in a GitHub variable, and only a manual rebuild could
+reconcile them. Now the `image` job rebuilds and redeploys on a change to the image inputs, the pin
+is read from the Cloud Run job itself (the `DECISION_BATCH_KARPO_*_PIN` variables are unused), and
+an old lock only warns. A new WIF-bound account, `decision-deployer`, does the push and update.
+
+To clear a queue in a day, a model may start four executions per UTC day (still one at a time and
+under the monthly cap), and one execution takes up to 5,000 questions, 32 MiB and whatever fits the
+one-hour task timeout. Loads above the measured 512 rows are unqualified: watch the first large
+execution's memory and runtime. The automatic rebuild runs no canary, because Karpo answers are
+still shadow-only; run the exact-verdict gate before anything relies on them.

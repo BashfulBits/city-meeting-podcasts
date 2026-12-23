@@ -1,6 +1,19 @@
 name: Karpo decision batches
 
 on:
+  # A change to anything the Karpo image is built from rebuilds and redeploys it (the `image` job).
+  # Keep in step with INPUTS in scripts/karpo_image.py.
+  push:
+    branches: [main]
+    paths:
+      - constraints/decision-gpu.in
+      - constraints/decision-gpu.txt
+      - workers/decision-batch/karpo.Dockerfile
+      - workers/decision-batch/cloud_batch.py
+      - workers/decision-batch/run_batch.py
+      - workers/decision-batch/karpo_batch.py
+      - workers/decision-batch/karpo_cloud_batch.py
+      - citypods/judging/karpo_stream.py
   # review/58 WP6b: the dispatch Worker's cron fires the repository_dispatch below
   # (config/producer_triggers.yml); this schedule is the fallback. client_payload is unused.
   schedule:
@@ -40,8 +53,11 @@ concurrency:
 
 jobs:
   cloud-run:
-    # review/59. The repository variable switches every cloud action off.
+    # review/59. The repository variable switches every cloud action off. A failed rebuild does
+    # not stop launches: the jobs keep their previous pinned image.
+    needs: image
     if: >-
+      !cancelled() &&
       github.ref == 'refs/heads/main' &&
       vars.DECISION_BATCH_CLOUD_ENABLED == 'true'
     runs-on: ubuntu-latest
@@ -93,8 +109,6 @@ jobs:
           CITYPODS_BATCH_BUCKET: ${{ vars.DECISION_BATCH_BUCKET }}
           CITYPODS_BATCH_JOB: ${{ vars.DECISION_BATCH_JOB }}
           DECISION_BATCH_ANCILLARY_MICRODOLLARS: ${{ vars.DECISION_BATCH_ANCILLARY_MICRODOLLARS }}
-          DECISION_BATCH_KARPO_9B_PIN: ${{ vars.DECISION_BATCH_KARPO_9B_PIN }}
-          DECISION_BATCH_KARPO_12B_PIN: ${{ vars.DECISION_BATCH_KARPO_12B_PIN }}
           DECISION_BATCH_KARPO_RUNTIME_SA: ${{ vars.DECISION_BATCH_KARPO_RUNTIME_SA }}
           DECISION_BATCH_KARPO_CANARY_ENABLED: ${{ vars.DECISION_BATCH_KARPO_CANARY_ENABLED }}
           DECISION_BATCH_KARPO_LIVE_ENABLED: ${{ vars.DECISION_BATCH_KARPO_LIVE_ENABLED }}
@@ -114,3 +128,43 @@ jobs:
             *) exit 2 ;;
           esac
           python -m scripts.decision_batch_pilot "$ACTION" "${args[@]}"
+
+  # Rebuilds the image when the jobs' inputs label differs from this checkout. It runs on every
+  # tick as well as on push, so a missed or failed push run heals itself.
+  image:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.DECISION_BATCH_CLOUD_ENABLED == 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.action == 'karpo-tick')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: decision-batch-canary
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REPOSITORY: us-central1-docker.pkg.dev/citypods-decisions/decision-worker/karpo-review59
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.DECISION_BATCH_WIF_PROVIDER }}
+          service_account: ${{ vars.DECISION_BATCH_DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+        with:
+          version: '593.0.0'
+      - name: Compare the deployed image with this checkout
+        id: check
+        run: python3 -m scripts.karpo_image check >> "$GITHUB_OUTPUT"
+      - name: Build, push and redeploy
+        if: steps.check.outputs.stale == 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
+          tag="$REPOSITORY:${GITHUB_SHA}"
+          docker build --platform linux/amd64 -f workers/decision-batch/karpo.Dockerfile -t "$tag" .
+          docker push "$tag"
+          digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$tag")"
+          python3 -m scripts.karpo_image deploy --image "$digest"
