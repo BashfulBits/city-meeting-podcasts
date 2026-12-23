@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Karpo moment questions are sent again.** The packets rejected at launch stayed failed in the
+  dispatcher, so Karpo moment packets have a new request hash.
+
 - **Karpo answers moment questions again.** The launch planner rejected every packet of moment
   questions, so those jobs failed without running.
 
