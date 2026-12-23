@@ -15,13 +15,18 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path.home() / ".cache/citypods/diar-gold"
-TOKEN_FILE = ROOT / ".page_token"
-if not TOKEN_FILE.exists():
-    TOKEN_FILE.write_text(secrets.token_urlsafe(18))
-    TOKEN_FILE.chmod(0o600)
-TOKEN = TOKEN_FILE.read_text().strip()
+TOKEN = ""  # set by load_token() at startup; importing this module touches no files
 SID = re.compile(r"^[0-9a-f]{12}$")
 PAGE = Path(__file__).with_name("diar_gold_page.html")
+
+
+def load_token() -> str:
+    path = ROOT / ".page_token"
+    if not path.exists():
+        ROOT.mkdir(parents=True, exist_ok=True)
+        path.write_text(secrets.token_urlsafe(18))
+        path.chmod(0o600)
+    return path.read_text().strip()
 
 
 class H(SimpleHTTPRequestHandler):
@@ -29,7 +34,7 @@ class H(SimpleHTTPRequestHandler):
         super().__init__(*a, directory=str(ROOT), **k)
 
     def _ok(self):
-        return self.headers.get("x-token") == TOKEN or f"t={TOKEN}" in self.path
+        return bool(TOKEN) and (self.headers.get("x-token") == TOKEN or f"t={TOKEN}" in self.path)
 
     def _json(self, obj, code=200):
         b = json.dumps(obj).encode()
@@ -89,6 +94,7 @@ class H(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8766
+    TOKEN = load_token()
     (ROOT / "labels").mkdir(exist_ok=True)
     print(f"http://127.0.0.1:{port}/?t={TOKEN}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
