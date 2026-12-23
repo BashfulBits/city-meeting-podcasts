@@ -1025,6 +1025,16 @@ claims, local-disk storage; no storage credentials on the VM).**
 At 310x and $0.377/h this is about $1.2 per 1,000 audio-hours (compute only, excluding load, VM
 start and preemption), about $23 and 60 VM-hours for an 18,700 h backlog.
 
+**Upload test (2026-12-23, Spot v5e).** Secrets loaded exactly as `remote_run_command` does; the
+loaded public key had only `listBuckets`, `listFiles`, `readFiles`, `writeFiles` (a new-style key:
+`b2_authorize_account` needs API v4; the S3 API is unaffected). Storage preflight, `pull_state` and
+two transcriptions passed; all four artifacts were readable at their public URLs. Claims were in
+memory and no records or coordination objects were written. **`pull_state` took 234 s**, a fixed
+cost per run that the throughput figures above do not include.
+
+The private-bucket key (`citypods-tpu`) needs the same four capabilities only; narrowing it is
+open (maintainer).
+
 **§14.2a profile, one 7.37 h recording (957 chunks, 82k tokens).** Decode 47.5 s, of which encoder
 23.1 s and decoder about 24 s; word alignment 26.9 s; tokenizing 2 s; host PCM 31 s and VAD about
 55 s (on prefetch threads). The decoder is about a third of chip time and about 15% of chip plus host
@@ -1038,8 +1048,9 @@ time, if HBM allows), and VAD is the biggest single host cost.
 |---|---|---|
 | Step 1 diarization: finish, PR, rollout | diarization agent | waits on maintainer gold labels |
 | Step 2 code | transcription agent | built, unit-tested, run on a v5e |
-| Public-bucket write key | maintainer | `B2_GC_KEY_ID`/`_APP_KEY` chosen for testing (still has delete rights; narrow before production); not yet in Secret Manager |
-| Step 2 upload test to the public bucket, real ledger | transcription agent | waits on the Secret Manager secrets |
+| Public-bucket write key | maintainer | done: `B2_TPU_KEY_ID`/`_APP_KEY` (list, read, write only), in Secret Manager as `B2_PUBLIC_WRITE_*`; used by every work class |
+| Step 2 upload test to the public bucket | transcription agent | passed 2026-12-23 (below); test objects removed |
+| First run against the real work ledger and records | transcription agent | waits on the §15 cutover |
 | Step 2 gates: own gold-set WER, dead air, Spanish, hallucination guard, §14.2a profile | transcription agent | measured (above); Spanish word accuracy unmeasured |
 | §15 cutover (#3335, Modal, listing the class) | both, maintainer decides | not started |
 
