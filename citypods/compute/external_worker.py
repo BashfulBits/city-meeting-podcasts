@@ -2740,10 +2740,10 @@ def run_worker(
     if work_class == "transcript-diarize":
         from citypods.storage import private_b2_from_env
 
-        # A diarize worker writes only to coordination (R2) and the private bucket, never to the
-        # public audio bucket, so probe exactly those (the public B2 PUT is not its concern).
+        # A diarize worker writes engine artifacts to the private bucket, record commits
+        # (``state/``) to the public one and leases to coordination: probe all three.
         private_storage = private_b2_from_env()
-        for target in (getattr(storage, "coordination", None) or storage, private_storage):
+        for target in (storage, getattr(storage, "coordination", None), private_storage):
             if target is not None:
                 preflight_storage_write(target, backend)
     else:

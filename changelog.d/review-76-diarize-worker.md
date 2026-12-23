@@ -4,8 +4,8 @@
   namespace reaping in `reconcile_compute` and `compute reconcile --dry-run`, zero-HEAD-check
   adoption from `ep.diarization` in `NativeDiarizeStage`, and the `gcp-tpu` backend policy in
   `config/site_config.yml` (sharing the `$250` `gcp-credit-2026-12` cap with `gcp-batch`).
-- **Diarize worker storage preflight**: a `transcript-diarize` worker now probes only R2 and the
-  private B2 bucket (it never writes to public audio storage), and a refused Backblaze PUT, which
+- **Diarize worker storage preflight**: a `transcript-diarize` worker probes the public B2
+  bucket (record commits), R2 and the private B2 bucket, and a refused Backblaze PUT, which
   botocore surfaces as `ConnectionClosedError`, is reported as a likely missing write permission.
 - **Diarize worker prefetch**: `ExternalDiarizeWorker` fetches (and, for `TpuEngine`, PCM-decodes)
   the next few planned items on background threads while the current one is on the chip

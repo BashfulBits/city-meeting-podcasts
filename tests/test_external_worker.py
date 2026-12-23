@@ -2568,7 +2568,7 @@ def test_run_worker_checks_storage_writes_before_building_the_worker(tmp_path, m
         ew.run_worker(backend="gcp-batch", output_dir=str(tmp_path))
 
 
-def test_diarize_run_worker_preflights_coordination_and_private_not_public(tmp_path, monkeypatch):
+def test_diarize_run_worker_preflights_public_coordination_and_private(tmp_path, monkeypatch):
     probed = []
 
     class Target:
@@ -2586,7 +2586,10 @@ def test_diarize_run_worker_preflights_coordination_and_private_not_public(tmp_p
         coordination = Target("r2")
 
         def put_file(self, key, path, content_type):
-            raise AssertionError("public storage must not be probed for diarize")
+            probed.append("public")  # record commits (state/) are written here
+
+        def exists(self, key):
+            return True
 
     monkeypatch.setattr(ew, "load_site_config", lambda path: {})
     monkeypatch.setattr(ew, "make_storage", lambda *a, **k: Routing())
@@ -2602,7 +2605,7 @@ def test_diarize_run_worker_preflights_coordination_and_private_not_public(tmp_p
     monkeypatch.setenv("CITYPODS_WORKER_WORK_CLASS", "transcript-diarize")
     with pytest.raises(Stop):
         ew.run_worker(backend="gcp-tpu", output_dir=str(tmp_path))
-    assert probed == ["r2", "private"]
+    assert probed == ["public", "r2", "private"]
 
 
 def test_gcp_task_exits_nonzero_when_the_run_stopped_on_storage_failures(monkeypatch):

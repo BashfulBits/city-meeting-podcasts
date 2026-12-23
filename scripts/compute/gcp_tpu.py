@@ -52,8 +52,9 @@ SECRETS = (
 )
 # Optional override; private_b2_from_env() falls back to B2_ENDPOINT when unset.
 OPTIONAL_SECRETS = ("B2_PRIVATE_ENDPOINT",)
-# Transcription uploads to the public audio bucket, which the read-only ``B2_KEY_ID`` above cannot
-# do, so it swaps in a separate write-capable key (review/72 §14.1).  Diarization never gets it.
+# Every work class writes to the public bucket: record commits (``state/``) live there, and
+# transcription also uploads transcripts.  The read-only ``B2_KEY_ID`` above cannot, so the VM loads
+# a separate write-capable key in its place (review/72 §14.1).
 PUBLIC_WRITE_SECRETS = {
     "B2_KEY_ID": "B2_PUBLIC_WRITE_KEY_ID",
     "B2_APP_KEY": "B2_PUBLIC_WRITE_APP_KEY",
@@ -130,9 +131,7 @@ def vm_spec(
         },
         "secrets": list(SECRETS),
         "optional_secrets": list(OPTIONAL_SECRETS),
-        "public_write_secrets": (
-            list(PUBLIC_WRITE_SECRETS.values()) if work_class == "transcript-asr" else []
-        ),
+        "public_write_secrets": list(PUBLIC_WRITE_SECRETS.values()),
     }
 
 
@@ -161,9 +160,8 @@ def remote_run_command(
     """
     secret_names = (*SECRETS, *OPTIONAL_SECRETS) if include_optional_endpoint else SECRETS
     lines = ["set -euo pipefail", "set +x"]
-    sources = PUBLIC_WRITE_SECRETS if work_class == "transcript-asr" else {}
     for name in secret_names:
-        secret = shlex.quote(f"{SECRET_PREFIX}{sources.get(name, name)}")
+        secret = shlex.quote(f"{SECRET_PREFIX}{PUBLIC_WRITE_SECRETS.get(name, name)}")
         project = shlex.quote(PROJECT)
         lines.append(
             f'export {name}="$(gcloud secrets versions access latest'
