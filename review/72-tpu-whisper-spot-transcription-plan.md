@@ -1038,8 +1038,8 @@ time, if HBM allows), and VAD is the biggest single host cost.
 |---|---|---|
 | Step 1 diarization: finish, PR, rollout | diarization agent | waits on maintainer gold labels |
 | Step 2 code | transcription agent | built, unit-tested, run on a v5e |
-| Public-bucket write key | maintainer | exists as `B2_DEV_KEY_ID`/`_APP_KEY`; not yet in Secret Manager |
-| Step 2 upload test to the public bucket, real ledger | transcription agent | waits on the maintainer's OK to use that key |
+| Public-bucket write key | maintainer | `B2_GC_KEY_ID`/`_APP_KEY` chosen for testing (still has delete rights; narrow before production); not yet in Secret Manager |
+| Step 2 upload test to the public bucket, real ledger | transcription agent | waits on the Secret Manager secrets |
 | Step 2 gates: own gold-set WER, dead air, Spanish, hallucination guard, §14.2a profile | transcription agent | measured (above); Spanish word accuracy unmeasured |
 | §15 cutover (#3335, Modal, listing the class) | both, maintainer decides | not started |
 
