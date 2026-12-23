@@ -822,6 +822,12 @@ endpoint is admitted the same way: evaluate it over its own era first, then fit 
 
 ### Graduation (PR8 tags, PR9 moments)
 
+**Status (2026-12-23):** not built. No code reads `judging.tasks.<task>.mode`, so both tasks are
+shadow whatever it says. The remaining grading, decisions and build steps are tracked in
+[#3467](https://github.com/BashfulBits/city-meeting-podcasts/issues/3467). The moment policy
+fingerprint covers the question prompt versions, so the `usefulness` change needs a fresh
+calibration run before PR9.
+
 The review/49 rule, applied per task on the same sample of adjudicated items:
 1. the stack's decisions agree with the adjudicator at least as often as the current gate's (tags:
    the 12/90 matrix plus pre-labeler overlay; moments: the manual R6 gate), and
