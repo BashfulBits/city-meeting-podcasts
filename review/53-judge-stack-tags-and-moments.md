@@ -370,7 +370,10 @@ the T1 passage followed by context around the first evidence
 `Episode.moment_pullquote_candidates` that pass the deterministic verbatim-and-timing check;
 questions `supported` (validate: the quote says what its reason claims), `publishable` (gate: PII,
 mocking or embarrassing a person, procedural; any judge above the flag level holds the subject),
-`usefulness` (grade, levels from `PULL_QUOTE_CRITERIA`, the tie-break), `best` (choose among the
+`usefulness` (grade, the tie-break; since 2026-12-23, prompt version 2, it asks how
+attention-grabbing and self-explanatory the quote is, on four levels written from the maintainer's
+own ranking: on 215 hand-scored quotes Spearman 0.45 for Gemini and 0.38 for Perplexity, against
+0.10 and 0.17 for the earlier "how useful" wording), `best` (choose among the
 meeting's survivors, asked in two shuffled orders; an order flip is contested); evidence: the quote
 plus 60 s either side at T1, plus the agenda item at T2; `group` = meeting uid;
 `selection_policy="top_k_per_group"`, `top_k` from the new `judging.tasks.moment.top_k` (default
