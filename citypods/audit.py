@@ -76,7 +76,6 @@ from citypods.chapters import (
     served_chapters_plan_label,
 )
 from citypods.durations import set_served_duration_seconds
-from citypods.feeds import enclosure_url
 from citypods.integrity import (
     REPAIR_AUDIO_REMATERIALIZE,
     REPAIR_TIMELINE_REPLAN,
