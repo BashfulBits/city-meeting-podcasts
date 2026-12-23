@@ -20,13 +20,13 @@ import math
 import tempfile
 import time
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from citypods.feeds import enclosure_url
-from citypods.records import record_to_episode
+from citypods.models import Episode
 from citypods.security import redact_subprocess_text
 
 # Outside the managed audio and ``state/`` trees, so no reclaim or reconcile job deletes it.
@@ -40,22 +40,21 @@ PUBLISHER_PAUSE_SECONDS = 0.5
 
 @dataclass(frozen=True)
 class Enclosure:
-    source_key: str
-    uid: str
     hosted: bool
+    # source_key -> uid. Two sources can serve one hosted file.
+    owners: Mapping[str, str]
 
 
-def served_enclosures(records_by_source: Mapping[str, Mapping[str, dict]]) -> dict[str, Enclosure]:
-    """Every audio enclosure URL the given sources currently serve."""
+def served_enclosures(episodes: Iterable[tuple[str, Episode]]) -> dict[str, Enclosure]:
+    """The audio enclosure URLs of ``(source_key, episode)`` pairs that a feed publishes."""
     served: dict[str, Enclosure] = {}
-    for source_key, records in records_by_source.items():
-        for uid, record in records.items():
-            if (record.get("integrity") or {}).get("aggregate_suppressed"):
-                continue
-            episode = record_to_episode(record)
-            url = enclosure_url(episode, "audio")
-            if url:
-                served[url] = Enclosure(source_key, uid, url == episode.hosted_audio_url)
+    for source_key, episode in episodes:
+        url = enclosure_url(episode, "audio")
+        if not url:
+            continue
+        owners = dict(served[url].owners) if url in served else {}
+        owners.setdefault(source_key, episode.uid or episode.guid)
+        served[url] = Enclosure(url == episode.hosted_audio_url, owners)
     return served
 
 
@@ -102,17 +101,20 @@ def run_rotation(
     ``extra`` URLs are probed on top of ``budget``. Entries of sources outside ``audited_sources``
     are carried over untouched; an audited source's entry is dropped once no feed serves it.
     """
-    failing = {
-        url: entry
-        for url, entry in (state.get("failing") or {}).items()
-        if url in served or entry.get("source_key") not in audited_sources
-    }
+    failing = {}
+    for url, entry in (state.get("failing") or {}).items():
+        # Owners this run did not read are kept; the ones it read are replaced by what it saw.
+        owners = {k: v for k, v in entry["owners"].items() if k not in audited_sources}
+        if url in served:
+            owners.update(served[url].owners)
+        if owners:
+            failing[url] = {**entry, "owners": owners}
     cursors = dict(state.get("cursors") or {})
 
     known = sorted(
         (url for url in failing if url in served),
         key=lambda url: failing[url].get("last_probe", ""),
-    )[: budget // 2]
+    )[: max(1, budget // 2) if budget > 0 else 0]
     remaining = budget - len(known)
     publisher = [url for url, item in served.items() if not item.hosted and url not in failing]
     hosted = [url for url, item in served.items() if item.hosted and url not in failing]
@@ -142,8 +144,7 @@ def run_rotation(
             failing.pop(url, None)
         else:
             failing[url] = {
-                "source_key": item.source_key,
-                "uid": item.uid,
+                "owners": {**(entry["owners"] if entry else {}), **item.owners},
                 "status": status,
                 "first_seen": entry["first_seen"] if entry else stamp,
                 "last_seen": stamp,
@@ -160,7 +161,8 @@ def confirmed_failures(state: Mapping) -> dict[str, list[tuple[str, dict]]]:
             entry["first_seen"]
         )
         if age >= CONFIRM_AFTER:
-            grouped.setdefault(entry["source_key"], []).append((url, entry))
+            for source_key, uid in entry["owners"].items():
+                grouped.setdefault(source_key, []).append((url, {**entry, "uid": uid}))
     return grouped
 
 

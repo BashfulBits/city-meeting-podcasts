@@ -12,12 +12,12 @@ NOW = datetime(2026, 12, 23, tzinfo=UTC)
 
 def _served(hosted: int = 0, publisher: int = 0) -> dict[str, rotation.Enclosure]:
     served = {
-        f"https://audio.example/{i}.m4a": rotation.Enclosure("src", f"h{i}", True)
+        f"https://audio.example/{i}.m4a": rotation.Enclosure(True, {"src": f"h{i}"})
         for i in range(hosted)
     }
     served.update(
         {
-            f"https://publisher.example/{i}.mp4": rotation.Enclosure("src", f"p{i}", False)
+            f"https://publisher.example/{i}.mp4": rotation.Enclosure(False, {"src": f"p{i}"})
             for i in range(publisher)
         }
     )
@@ -76,7 +76,7 @@ def test_throttling_neither_reports_nor_clears_a_link():
 
 
 def test_entries_are_dropped_only_when_their_source_was_read():
-    entry = {"source_key": "src", "uid": "u", "status": 404}
+    entry = {"owners": {"src": "u"}, "status": 404}
     entry |= dict.fromkeys(("first_seen", "last_seen", "last_probe"), NOW.isoformat())
     state = {"failing": {"https://gone.example/a.m4a": entry}}
     kept, _ = _run({}, state, lambda _: 200, sources=("other",))
@@ -104,3 +104,26 @@ def test_audit_marks_dead_enclosure_unevaluated_without_readable_state():
 
     found = _check_dead_enclosures({}, {}, None, budget=1, newest=False, persist=True, now=NOW)
     assert found is None
+
+
+def test_a_shared_link_is_probed_once_and_reported_for_each_source():
+    url = "https://audio.example/shared.m4a"
+    served = {url: rotation.Enclosure(True, {"a": "u1", "b": "u2"})}
+    calls: list[str] = []
+
+    def head(link):
+        calls.append(link)
+        return 404
+
+    state, _ = _run(served, {}, head, sources=("a", "b"))
+    state, _ = _run(served, state, head, now=NOW + timedelta(days=1), sources=("a", "b"))
+    assert calls == [url, url]
+    assert set(rotation.confirmed_failures(state)) == {"a", "b"}
+
+
+def test_a_budget_of_one_still_rechecks_a_known_failure():
+    served = _served(publisher=3)
+    state, _ = _run(served, {}, lambda _: 404, budget=1)
+    (url,) = state["failing"]
+    state, _ = _run(served, state, lambda _: 404, budget=1, now=NOW + timedelta(days=1))
+    assert url in [u for u, _ in rotation.confirmed_failures(state)["src"]]

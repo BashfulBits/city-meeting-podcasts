@@ -44,7 +44,7 @@ from __future__ import annotations
 import itertools
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -2605,20 +2605,29 @@ def reconcile_cross_source_audio(
     return findings, touched
 
 
-def _newest_enclosures(
-    records: dict, city: City, served: Mapping[str, object], *, sample: int = 3
-) -> list[str]:
-    """The served links of one feed's newest ``sample`` episodes."""
+def _published_episodes(
+    records_by_source: Mapping[str, dict], cities_by_source: Mapping[str, list[City]]
+) -> Iterator[tuple[str, City, list[Episode]]]:
+    """Per polled feed, the episodes its RSS publishes: body-filtered, newest ``max_episodes``."""
     from citypods.records import record_to_episode
 
-    episodes = filter_by_body(
-        [record_to_episode(rec) for rec in records.values()],
-        source_body_filter(city.source),
-        source_body_inclusions(city.source),
-    )
-    episodes.sort(key=lambda e: e.published, reverse=True)
-    urls = (enclosure_url(e, "audio") for e in episodes)
-    return list(itertools.islice((url for url in urls if url in served), sample))
+    for key, records in records_by_source.items():
+        cities = [c for c in cities_by_source[key] if c.lifecycle.polls_provider()]
+        if not cities or not records:
+            continue
+        episodes = []
+        for uid, record in records.items():
+            if (record.get("integrity") or {}).get("aggregate_suppressed"):
+                continue
+            episode = record_to_episode(record)
+            episode.uid = uid
+            episodes.append(episode)
+        episodes.sort(key=lambda e: e.published, reverse=True)
+        for city in cities:
+            selected = filter_by_body(
+                episodes, source_body_filter(city.source), source_body_inclusions(city.source)
+            )
+            yield key, city, selected[: city.max_episodes]
 
 
 def _check_dead_enclosures(
@@ -2639,19 +2648,14 @@ def _check_dead_enclosures(
     if state is None:
         print("enclosure rotation: skipped, probe state unavailable")
         return None
-    polled = {
-        key: records
-        for key, records in records_by_source.items()
-        if records and any(c.lifecycle.polls_provider() for c in cities_by_source[key])
-    }
-    served = rotation.served_enclosures(polled)
-    extra = [
-        url
-        for key, records in polled.items()
-        if newest
-        for city in cities_by_source[key]
-        for url in _newest_enclosures(records, city, served)
-    ]
+    published: dict[tuple[str, str], Episode] = {}
+    extra: list[str] = []
+    for key, _city, episodes in _published_episodes(records_by_source, cities_by_source):
+        published.update({(key, e.uid): e for e in episodes})
+        if newest:
+            urls = (enclosure_url(e, "audio") for e in episodes)
+            extra.extend(itertools.islice((url for url in urls if url), 3))
+    served = rotation.served_enclosures((key, e) for (key, _), e in published.items())
     # A source whose feeds are all retired is audited too, so its old entries are dropped. One
     # with no restored records is not: that says nothing about what it serves.
     audited = {key for key, records in records_by_source.items() if records}
@@ -2678,7 +2682,8 @@ def _check_dead_enclosures(
             rotation.describe_failures(rows),
         )
         for key, rows in rotation.confirmed_failures(state).items()
-        if key in polled
+        # A source whose records did not restore keeps reporting what it last confirmed.
+        if any(c.lifecycle.polls_provider() for c in cities_by_source.get(key, []))
     ]
 
 
