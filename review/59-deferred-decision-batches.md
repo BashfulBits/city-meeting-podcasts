@@ -1633,7 +1633,9 @@ Collection of these verdicts by a later judge run had not been checked at this p
 sibling judge, Karpo included, the same frozen questions. A Paseo schedule tops the cohort up on
 **2026-12-14 09:00 CT**, and a second runs the human-label evaluation on **2026-12-17 09:00 CT**.
 That evaluation ends the open-ended shadow comparison: it recommends primary and backup anchors,
-and the maintainer decides. Remove `judging.shadow_anchors` to stop the sample. The harness also
+and the maintainer decides. Remove `judging.shadow_anchors` to stop the sample. Since the second
+labelled set (2026-12-22) it also asks the two adjudicators (GLM 5.3 Flash and DeepSeek V4.1
+Flash), about batches frozen from then on. The harness also
 records old-window copies of LLM-produced tag questions. Production now judges those tags on the
 quote-centred passage: `tag_task._evidence` reads the quote `start` ([#2995](https://github.com/BashfulBits/city-meeting-podcasts/issues/2995)).
 Answers stored before that fix are not re-asked; [#3247](https://github.com/BashfulBits/city-meeting-podcasts/issues/3247)

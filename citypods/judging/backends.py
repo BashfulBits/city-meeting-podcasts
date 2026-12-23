@@ -293,6 +293,12 @@ def _jev_question(item: Item) -> dict[str, Any]:
     }
 
 
+# The probability at which a Decider sibling's tag reading counts as "supported": the best fit
+# against the strict human labels of the #3246 cohort (review/58). Moment questions use 0.5; the
+# labelled moments held no bad clip to fit against.
+DECIDER_SIBLING_TAG_THRESHOLD = 0.22
+
+
 class JevBackend:
     """The anchor's typed questions (noul / score / choice), as JEV's systemone endpoint takes them.
 
@@ -441,6 +447,28 @@ class DeciderBackend(JevBackend):
     output_reservation = 1
     hard_input_ceiling = DECIDER_HARD_INPUT_CEILING
     route_id = DECIDER_ROUTE_ID
+
+    def parse(self, packet: Packet, output: Any) -> list[tuple[Subject, dict[str, Any]]]:
+        """As a sibling, a yes/no reading is stored as a vote, like a chat sibling's.
+
+        Agreement and contested checks compare a sibling's verdict, not a probability. The raw
+        probability stays on the row, so a later threshold can be applied to stored answers."""
+        rows = super().parse(packet, output)
+        if packet.role != "sibling":
+            return rows
+        for subject, row in rows:
+            if row["kind"] in ("validate", "gate"):
+                tag = subject.task == "tag" and row["kind"] == "validate"
+                threshold = DECIDER_SIBLING_TAG_THRESHOLD if tag else 0.5
+                row["probability"] = row["value"]
+                row["value"] = row["value"] >= threshold
+        return rows
+
+
+# Models that answer typed questions and can sit in the sibling lane beside chat judges. Karpo
+# answers the same questions but only as an anchor (KarpoBackend.build); see review/58 for what
+# adding it as a sibling would take.
+DECISION_SIBLING_MODELS = frozenset({DECIDER_MODEL})
 
 
 # The questions a Karpo packet may hold: yes/no (``noul``) questions on a T1 passage. Tags came

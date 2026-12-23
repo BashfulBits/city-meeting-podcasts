@@ -1203,6 +1203,32 @@ as Gemini is, and it is a qualified candidate. This measures agreement, not accu
 
 Qwen still has to re-qualify in shadow; review/49 lists the steps.
 
+**Update 2026-12-22: Perplexity Decider V1.3 joined Qwen as a second sibling.** Qwen's Groq quota is
+about 200k tokens a day, and its queue stood at 42 against its 40-packet limit in every `judge` run
+checked from 2026-12-21 05:04Z to 2026-12-22 18:33Z, while the adjudicator queue stood at 9 to 15 of
+66. Capacity still needs profiling: how many Nemotron-produced entries arrive a day, how many each
+pool member finishes, and how close the lane runs to its daily job limit (806 of 837 at 18:33Z).
+
+The Decider was scored against the 146 usable human labels of the #3246 cohort, stratum-reweighted.
+At a tag vote threshold of 0.22 (the best fit on the strict labels, so optimistic): tags (n=102) 0.80
+strict and 0.76 lenient, against 0.77 and 0.76 for Qwen; Nemotron-produced tags (n=17) 0.71 and 0.79,
+against 0.63 and 0.63. At 0.5 the lenient figure falls to 0.67. Moments (threshold 0.5, all labelled
+acceptable or better): 21 of 23 supported and 21 of 21 publishable, against 17 and 14 for Qwen. The
+labels held no bad moment, so no moment threshold could be fitted. Recheck the tag threshold on new
+labels.
+
+GLM 5.3 Flash and DeepSeek V4.1 Flash also tied Qwen on tags, but they are the two adjudicators, so
+using them as siblings would leave such an entry only one adjudicator. Gemini Decision 1 has the most
+spare capacity but cannot be a sibling under the current anchor order: it is the first anchor, and
+where it is not, the producer is a Google model.
+
+**If more sibling capacity is needed, add Karpo (9B or 12B).** Both are independent of Nemotron and
+Gemini (9B is family `qwen`, 12B `gemma`) and answer the same typed questions. It takes code:
+`KarpoBackend.build`, the queued path's Karpo check in `compute/llm.py` and `explicit_batch_route`
+all accept `judge:anchor` only, and it needs a vote threshold of its own. It runs as a delayed batch
+(one launch per model per UTC day), answers only first-tier yes/no tag and moment questions, and
+draws on the Karpo monthly budget (review/59).
+
 **Second anchor (recommendation, issue
 [#2674](https://github.com/BashfulBits/city-meeting-podcasts/issues/2674)).** Perplexity Decider
 V1.3 would cover the Google-produced entries. The Worker cannot reach it today, for two reasons:
