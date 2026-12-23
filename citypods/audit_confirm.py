@@ -25,7 +25,6 @@ from citypods.audit import Finding, is_stored_data_check
 # Checks that fire on a single bad observation and routinely clear by themselves.
 CONFIRM_CHECKS = frozenset(
     {
-        "dead-enclosure",
         "drift",
         "view-cap",
         "media-too-large",
@@ -81,7 +80,7 @@ def apply_confirmation(
     first-seen time) and forgets the ones that cleared, so a recurring blip restarts its clock.
 
     Entries this run could not have observed are carried over untouched: checks in
-    ``skipped_checks`` (e.g. ``dead-enclosure`` on a run without ``--enclosures``), feeds
+    ``skipped_checks`` (ones this run did not evaluate), feeds
     outside ``audited_slugs`` (a ``--city`` scoped run) and ``unevaluated_slugs`` (the provider
     fetch failed). Stored-data checks did run for ``stored_checked_slugs``, so theirs are not
     carried; ``view-cap`` rows are keyed by provider and are carried whenever any fetch failed.

@@ -16,7 +16,7 @@ on:
         type: string
         default: ""
       enclosures:
-        description: "Also HEAD-probe enclosures (slower)"
+        description: "Also probe each feed's newest enclosures (slower)"
         type: boolean
         default: false
       timeline_repair:
@@ -128,11 +128,13 @@ jobs:
           TIMELINE_FINDING_MIN_DELTA: ${{ inputs.timeline_finding_min_delta }}
           TIMELINE_REPAIR_MIN_DELTA: ${{ inputs.timeline_repair_min_delta }}
           TIMELINE_REPAIR_COHORT: ${{ inputs.timeline_repair_cohort }}
-        # --meetings-urls runs every time: it's one HEAD per unique meetings_url (a handful),
-        # so it's cheap enough for the daily cron (unlike --enclosures, which probes per-episode).
+        # --meetings-urls and --enclosure-budget run every time: one HEAD per unique meetings_url,
+        # and a fixed 200 enclosure probes rotating through the catalog. --enclosures, which adds
+        # three probes per feed, stays manual.
         run: |
           args=(
             --meetings-urls
+            --enclosure-budget 200
             --pending-file audit-pending.json
             --timeline-finding-min-delta "${TIMELINE_FINDING_MIN_DELTA:-1.0}"
           )

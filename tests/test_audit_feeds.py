@@ -2005,7 +2005,7 @@ def test_confirmation_gate_holds_first_bad_run_then_passes():
     from citypods.audit_confirm import apply_confirmation
 
     now = datetime(2026, 12, 13, tzinfo=UTC)
-    f = Finding("a", "dead-enclosure", ERROR, "x")
+    f = Finding("a", "media-too-large", ERROR, "x")
     other = Finding("a", "stale", ERROR, "y")
     passed, pending, held = apply_confirmation([f, other], {}, now=now)
     assert passed == [other] and held == [f]
@@ -2091,3 +2091,12 @@ def test_reconcile_grouped_scoped_run_keeps_and_adds_provider_keyed_rows():
     body = next(a for a in calls if a[1] == "edit" and "--body" in a)
     body = body[body.index("--body") + 1]
     assert "granicus" in body and "all feeds" in body and "swagit" in body
+
+
+def test_reconcile_grouped_leaves_a_check_this_run_did_not_evaluate():
+    rows = {"cityA": _FeedRow(slug="cityA", count=1, severity=ERROR, example="x")}
+    existing = _grouped_issue(
+        "dead-enclosure", number=45, first_seen={"cityA": _NOW.isoformat()}, rows=rows, now=_NOW
+    )
+    calls = _run_reconcile([], existing, now=_NOW, city_of={}, skipped_checks={"dead-enclosure"})
+    assert not calls

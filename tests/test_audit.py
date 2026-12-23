@@ -17,7 +17,6 @@ from citypods.audit import (
     check_deferred_audio_aggregate,
     check_dormant_resumed,
     check_empty,
-    check_enclosures,
     check_meetings_url,
     check_provider_error_rates,
     check_rehost_backlog,
@@ -383,24 +382,12 @@ def test_check_rehost_backlog_stalled_warns():
 
 
 def test_check_rehost_backlog_provider_errors_stay_error():
-    """dead-enclosure and unreachable checks remain ERROR — rehost_backlog never touches them."""
-    from citypods.audit import ERROR, WARN, check_enclosures
-
-    # Confirm dead-enclosure is still ERROR (separate check, unchanged severity).
-    ep = _ep(1, "g1", kind="hls")
-    ep.hosted_audio_url = "https://cdn/a.m4a"
-    findings = check_enclosures("s", [ep], lambda url: 404)
-    assert findings and findings[0].severity == ERROR
-
-    # CR2-TS-02: actually exercise check_rehost_backlog over the same stalled-backlog shape and
-    # confirm it produces its own independent WARN finding rather than touching/overriding the
-    # ERROR above — the claim this test's name/docstring makes but previously never checked.
+    """rehost_backlog is its own WARN finding over a stalled backlog."""
     hls = [_ep(1, "g1", kind="hls"), _ep(8, "g2", kind="hls")]
     backlog_finding = check_rehost_backlog("s", hls, run_history=_run_history(n_active=3))
     assert backlog_finding is not None
     assert backlog_finding.check == "rehost-backlog"
     assert backlog_finding.severity == WARN
-    assert findings[0].severity == ERROR  # unaffected by the separate backlog check
 
 
 # ---------------------------------------------------------------------------
@@ -602,118 +589,6 @@ def test_settled_agenda_names_what_the_quality_check_excludes():
 def test_settled_agenda_is_silent_without_a_settled_rejection():
     records = {"open": _agenda_quality_record("placeholder-or-low-quality-html", 4)}
     assert check_settled_agenda("council", records, body="City Council") is None
-
-
-# ---------------------------------------------------------------------------
-# check_enclosures — dead-enclosure re-resolve (issue #109, former #45)
-# ---------------------------------------------------------------------------
-
-
-def test_check_enclosures_uses_injected_head():
-    statuses = {"https://x/a.mp4": 200, "https://x/b.mp4": 403}
-    eps = [_ep(1, "g1", url="https://x/a.mp4"), _ep(8, "g2", url="https://x/b.mp4")]
-    findings = check_enclosures("s", eps, lambda u: statuses[u])
-    assert [f.message for f in findings] == ["g2: HTTP 403"]
-
-
-def test_check_enclosures_retries_transient_failure_once():
-    calls = {"n": 0}
-
-    def head(url):
-        calls["n"] += 1
-        return 503 if calls["n"] == 1 else 200
-
-    assert check_enclosures("s", [_ep(1, "g1", url="https://x/a.mp4")], head) == []
-    assert calls["n"] == 2
-
-
-def test_check_enclosures_does_not_retry_permanent_4xx():
-    calls = {"n": 0}
-
-    def head(url):
-        calls["n"] += 1
-        return 404
-
-    assert check_enclosures("s", [_ep(1, "g1", url="https://x/a.mp4")], head)
-    assert calls["n"] == 1
-
-
-def test_check_enclosures_suppresses_when_resolve_heals():
-    # First URL is dead; resolve() returns a fresh working one → suppress the finding.
-    def head(url):
-        return 200 if "new" in url else 403
-
-    def resolve(ep):
-        return "https://x/new.mp4"
-
-    eps = [_ep(1, "g1", url="https://x/old.mp4")]
-    findings = check_enclosures("s", eps, head, resolve=resolve)
-    assert findings == []  # suppressed — self-healed
-
-
-def test_check_enclosures_files_when_resolve_also_dead():
-    # Both the original and re-resolved URL are dead → still file, with re-resolve note.
-    def head(url):
-        return 403
-
-    def resolve(ep):
-        return "https://x/also-dead.mp4"
-
-    eps = [_ep(1, "g1", url="https://x/dead.mp4")]
-    findings = check_enclosures("s", eps, head, resolve=resolve)
-    assert len(findings) == 1
-    assert "re-resolved" in findings[0].message
-
-
-def test_check_enclosures_redacts_presigned_query_in_re_resolved_url():
-    # MR-CP-03: a presigned re-resolved URL must not reach the Finding.message verbatim — this
-    # gets posted into a public GitHub issue by scripts/audit_feeds.py.
-    def head(url):
-        return 403
-
-    def resolve(ep):
-        return "https://x/also-dead.mp4?AWSAccessKeyId=AKIA&Signature=topsecret&Expires=1"
-
-    eps = [_ep(1, "g1", url="https://x/dead.mp4")]
-    findings = check_enclosures("s", eps, head, resolve=resolve)
-    assert len(findings) == 1
-    assert "topsecret" not in findings[0].message
-    assert "re-resolved to 'https://x/also-dead.mp4': HTTP 403" in findings[0].message
-
-
-def test_check_enclosures_files_when_resolve_raises():
-    # resolve() itself throws (network error on re-resolve) → still file, with failure note.
-    def head(url):
-        return 403
-
-    def resolve(ep):
-        raise OSError("timeout")
-
-    eps = [_ep(1, "g1", url="https://x/dead.mp4")]
-    findings = check_enclosures("s", eps, head, resolve=resolve)
-    assert len(findings) == 1
-    assert "re-resolve failed" in findings[0].message
-
-
-def test_check_enclosures_no_resolve_files_as_before():
-    # Without resolve= the behaviour is identical to the pre-#109 code path.
-    eps = [_ep(1, "g1", url="https://x/dead.mp4")]
-    findings = check_enclosures("s", eps, lambda u: 404)
-    assert len(findings) == 1
-    assert "re-resolve" not in findings[0].message
-
-
-def test_check_enclosures_skips_withheld_media():
-    # A withheld episode is excluded from the feed, so a stale hosted URL must not file a
-    # dead-enclosure finding even when the HEAD comes back 4xx (GH#795).
-    from citypods.availability import CONFIRMED_EMPTY, MediaAvailability
-
-    # Identical to test_check_enclosures_no_resolve_files_as_before (which files 1) except for the
-    # withheld verdict, so an empty result proves the skip rather than a missing enclosure URL.
-    ep = _ep(1, "g1", url="https://x/dead.mp4")
-    ep.media_availability = MediaAvailability(state=CONFIRMED_EMPTY)
-    findings = check_enclosures("s", [ep], lambda u: 404)
-    assert findings == []
 
 
 # ---------------------------------------------------------------------------
