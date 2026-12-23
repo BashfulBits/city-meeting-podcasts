@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Cut-off downloads are caught for every provider with a readable source header.** The check that
+  compared a Granicus copy with its source now also covers direct MP4 sources elsewhere (a Travis
+  County budget hearing had lost its last 27 minutes). With no Worker route, the source is read a
+  second time; two reads that agree are kept. HLS playlists are not covered. No pipeline version
+  bump.
+
 - **Spot TPU transcription evaluation plan.** `review/72` records the v5e/v6e Whisper benchmark
   against the Spot L4 path (cost per audio-hour, VAD overlap model, INT8 result), the four gaps
   that block production use, and a phased, gated evaluation plan. A new section records the
