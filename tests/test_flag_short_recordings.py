@@ -23,6 +23,7 @@ from citypods.integrity import (
 )
 from citypods.models import Episode, SourceMedia
 from citypods.records import episode_to_record
+from citypods.statesync import _apply_changes
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "flag_short_recordings.py"
 SPEC = importlib.util.spec_from_file_location("flag_short_recordings", SCRIPT)
@@ -136,3 +137,14 @@ def test_a_named_record_that_is_withheld_or_overridden_is_left_alone():
     assert flags.short_ratio(_record(state="confirmed_empty"), named=True) is None
     overridden = _record(media_availability={"state": AVAILABLE, "operator_override": AVAILABLE})
     assert flags.short_ratio(overridden, named=True) is None
+
+
+def test_a_cleared_verdict_survives_the_durable_state_merge():
+    before = _record(state=CONFIRMED_PARTIAL)
+    records = {"u1": dict(before)}
+    flags.flag_records(records, uids={"u1"}, cohort="c")
+    remote = dict(before)
+
+    _apply_changes(remote, before, records["u1"])
+
+    assert remote["media_availability"] is None

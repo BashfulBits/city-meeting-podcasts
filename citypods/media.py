@@ -990,6 +990,11 @@ def _download_audio(
                     log=log,
                     on_verified_short=on_verified_short,
                 )
+    except StopRequested:
+        # A follow-up check can run out of budget after the copy was written. Nothing has
+        # registered the file yet, so it would be stranded.
+        dest.unlink(missing_ok=True)
+        raise
     except subprocess.CalledProcessError as exc:
         direct_rate_limit_status = _rate_limited_status(exc.stderr)
         succeeded = False

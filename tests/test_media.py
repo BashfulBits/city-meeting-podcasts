@@ -3209,6 +3209,24 @@ def test_a_refetch_of_a_cut_off_copy_needs_size_proof_or_full_length(
     assert ok is accepted
 
 
+def test_a_stop_during_the_source_check_leaves_no_copy_behind(monkeypatch, tmp_path):
+    import citypods.media as media
+
+    monkeypatch.setattr(
+        media, "_run_ffmpeg_guarded", lambda cmd, **_k: Path(cmd[-1]).write_bytes(b"direct")
+    )
+    monkeypatch.setattr(media, "_probe_duration_secs", lambda *_a: 960.0)
+
+    def _stopped(*_a, **_k):
+        raise media.StopRequested("out of budget")
+
+    monkeypatch.setattr(media, "_cut_off_floor", _stopped)
+
+    with pytest.raises(media.StopRequested):
+        media._download_audio("https://example.com/a.mp4", tmp_path / "source.mka")
+    assert list(tmp_path.iterdir()) == []
+
+
 @pytest.mark.parametrize("size_verified", [True, False])
 def test_granicus_partly_short_copy_is_verified_or_kept(monkeypatch, tmp_path, size_verified):
     """Under 90% but over 50%: prove the file is whole if possible, never reject it."""
