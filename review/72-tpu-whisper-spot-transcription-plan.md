@@ -934,6 +934,10 @@ between steps.
 | 2 | `transcript-asr`: Whisper (greedy, word timing, production word-sidecar shape) and public-B2 upload. Needs a **write-capable key for `city-meeting-podcasts-audio`**, a new secret set separate from the `citypods-tpu` key, which is scoped to `citypods-private` and cannot write there (the read-only key returns 403 "not entitled", which botocore reports as `ConnectionClosedError`). | Open Whisper checks (§13: dead air, Spanish, hallucination guard). |
 | 3 | The **same-episode pairing** of the two classes (one fetch, one decode, one commit). No new worker. | Step 2 passes. |
 
+**Order change (maintainer, 2026-12-23):** step 2 is built and validated in parallel with step 1,
+ahead of it where the 2027-01-02 date requires. Step 1's rollout waits on gold labels; step 2 does
+not. Step 3 still needs both.
+
 Transcribe-only on TPU is a step here (earlier text said transcription-only stays on Modal/CPU).
 Each step turns on by listing the class under `compute_backends.gcp-tpu.tasks`.
 
@@ -978,6 +982,41 @@ decided by a measurement at the start of step 2:
    the multilingual vocabulary) before building the verify step with a KV cache in JAX.
 
 ### 14.3 What is built today
+
+Step 2 (2026-12-23, branch `feat/tpu-transcript-asr`, unit-tested with a fake model and chip,
+**not yet run on a TPU**):
+
+* `citypods/compute/tpu_asr.py` `TpuAsrEngine`: VAD (0.3 / 2000 ms / 400 ms), 30 s chunk packing,
+  `TpuWhisper` (greedy, 256 tokens, batch 4), words assigned to segments and mapped back to recording
+  time, then the same sentence cues, VTT and word sidecar builders as the batched GPU lane.
+* `citypods/compute/tpu_asr_worker.py` `ExternalTpuAsrWorker`: only the engine and the prefetch
+  differ from `ExternalTranscribeWorker`. The beam width comes from `city.asr_beam_size`, so the
+  recipe hash equals the other lanes' by construction (version and beam follow §15).
+* `citypods/compute/prefetch.py`: the §14.2 item 5 prefetch, moved out of the diarize worker and
+  shared. Switches: `CITYPODS_ASR_PREFETCH`, `_PREFETCH_GB`, `_OUT_OF_ORDER`,
+  `_ENDGAME_LONGEST_FIRST`. Here the prefetch also runs VAD ahead of the chip.
+* Launcher: `gcp_tpu.py run --work-class transcript-asr` swaps `B2_KEY_ID`/`B2_APP_KEY` for the
+  `B2_PUBLIC_WRITE_*` secrets (`secrets --only` adds them). `gcp_tpu_app.py` refuses the class until
+  it is listed under `compute_backends.gcp-tpu.tasks`.
+* Not overlapped: word alignment and upload stay inline. Measure before changing.
+
+**VM dependency pin.** `whisper_jax` comes from a third-party Apache-2.0 tree, and the local copy used
+for the §1 benchmarks was lost from `/tmp`. Install
+`github.com/engineerbharath12/whisper-tpu-google` at `e2bf707deb8c54af1ed8f17238142aadd3cfb2a3`
+(Python 3.11, `jax[tpu]==0.7.2`), plus `faster-whisper` and `numba`. That commit has the module and
+`_execute_model` signature the engine imports. It has **not** been checked to be byte-identical to
+the benchmarked copy, so the live run must reproduce the §11 gold-set WER before it is trusted.
+
+**Status (shared between the two agents working this plan):**
+
+| Item | Owner | State |
+|---|---|---|
+| Step 1 diarization: finish, PR, rollout | diarization agent | waits on maintainer gold labels |
+| Step 2 code | transcription agent | built, unit-tested |
+| Public-bucket write key | maintainer | not created |
+| Step 2 live smoke test on Spot v5e | transcription agent | waits on the write key |
+| Step 2 gates: own gold-set WER, dead air, Spanish, hallucination guard, §14.2a profile | transcription agent | not started |
+| §15 cutover (#3335, Modal, listing the class) | both, maintainer decides | not started |
 
 Step 1: `ExternalDiarizeWorker` (`citypods/compute/diarize_worker.py`) with `TpuEngine`, the launcher
 `scripts/compute/gcp_tpu.py` and `gcp_tpu_app.py`, and the prefetch of item 5 (fetch plus, via an
