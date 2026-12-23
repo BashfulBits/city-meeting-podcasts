@@ -114,7 +114,9 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
   to one finding per provider, naming every affected city/feed, because the cap says the provider
   window may be truncated until the feed moves to a full-history source.
 - **`unexpected-body` (warn).** Provider returned body/title labels not covered by any configured
-  body selector or exact one-off `source.body_includes` entry. A label already in the archive is
+  body selector or exact one-off `source.body_includes` entry. With #3465, a
+  blocking decision in `config/remedy_dispositions.yml` also drops recordings published on or
+  before its `decided_at`. A label already in the archive is
   normally ignored to avoid re-filing known historical labels; a configured one-off label with a
   new GUID is reported, and a stale-feed hint can resurface an otherwise-archived label. This check
   feeds automated remediation (§5.1).
@@ -133,12 +135,17 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
 - **`deferred-audio` (warn).** Project-wide finding on `(all)` when episodes in materialization
   backoff (`MEDIA_DEFERRED` plus transient `truncated` / `rate_limited` / `timeout`) reach 5, or
   any deferred episode has reached 8 attempts without recovering. Episodes at 16 or more attempts
-  are left out, retried monthly, and printed as `deferred-audio-settled` (no issue). Ordinary below-threshold transient
+  are left out, retried monthly, and printed as `deferred-audio-settled` (no issue). With
+  #3466 the limit is 8 for every code except `rate_limited`, `timeout` and `truncated`. Ordinary below-threshold transient
   backoff stays silent.
 - **`media-too-large` (error).** One finding per episode rejected before ffmpeg by the
   `source_media_max_bytes` guard (error code `MediaSourceTooLargeError`). Record-only, so archived
   rejections remain visible; scans are deduplicated per source key.
-- **`dead-enclosure` (error).** Only runs with `--enclosures` (manual dispatch input). HEAD-probes
+- **`dead-enclosure` (error).** *With #3470 this is replaced:* `audit.yml` probes 200 served
+  links a day (`citypods/enclosure_rotation.py`): known failures, publisher links about weekly,
+  then hosted files. A link is reported after failing on two runs; 403/429 are inconclusive; state
+  is `feed-health/enclosure_probes.json` in the bucket; a run that did not probe leaves the issue
+  alone. `--enclosures` adds each feed's newest three. The behavior before #3470: only runs with `--enclosures` (manual dispatch input). HEAD-probes
   up to 3 newest hosted enclosures per feed; withheld media is skipped. A transient failure
   (network/exception, 429, or 5xx) is re-probed once; a dead probe may attempt the provider's
   `resolve_media_url` and is suppressed if the fresh URL is healthy. Remaining dead URLs are filed
@@ -318,6 +325,7 @@ provider-migration identity contract.
 
 `citypods/audit_confirm.py` holds **new** issues for transient-prone checks:
 `dead-enclosure`, `drift`, `view-cap`, `media-too-large`, `roster-quality`, and `meetings-url-dead`.
+With #3470 `dead-enclosure` leaves this list: the rotation confirms each link itself.
 
 - Enabled by `--pending-file` (`audit-pending.json` in the workflow, restored via `actions/cache`).
 - A gated finding passes when the same `(check, feed)` was also bad on an earlier run at least
@@ -336,7 +344,8 @@ provider-migration identity contract.
   same `close_allowed` guard plus their inconclusive-audit guard. Per-slug checks close with
   `✅ Resolved — the feed-health check now passes.` once the label is removed (or the dead-URL
   issue is obsolete).
-- `--city` restricts both findings and allowed issue mutations to that city's feeds. Prior rows and
+- `--city` restricts both findings and allowed issue mutations to that city's feeds. With #3465
+  neither it nor `--issue` files or rewrites the catalog-wide `deferred-audio` / `dead-audio` rows. Prior rows and
   `first_seen` values for out-of-scope feeds are carried forward unchanged so a scoped run never
   appears to clear them; out-of-scope issues are not edited or closed.
 - `--dry-run` reads open issues and state to print `CREATE`/`UPDATE`/`CLOSE`/`SKIP-CLOSE` actions
@@ -393,7 +402,7 @@ re-dispatch. `/remedy` checks live repository write permission, requires the
   --pending-file audit-pending.json --timeline-finding-min-delta`; `--enclosures` is added only on
   manual `enclosures=true`; `timeline_repair=true` requires `main` and a non-empty cohort label and
   adds `--persist-timeline-integrity` plus the repair flags; `--timeline-diagnostics` is added for
-  either diagnostic request or repair. The diagnostic artifact is uploaded as
+  either diagnostic request or repair. With #3470 every run also passes `--enclosure-budget 200`. The diagnostic artifact is uploaded as
   `timeline-audio-integrity`.
 - **`commands.yml`**: `issue_comment`-driven jobs validate `/stale` lifecycle commands and `/remedy`
   (both re-check live repository permission, not just comment association), and handle remedy
@@ -440,6 +449,25 @@ them in the update log.
 ## Triage findings
 
 What recurring tickets traced back to, so the next pass can start from here. Newest first.
+
+### 2026-12-23 (#3437, #3322, #2781, #3457)
+
+The PRs in this section were open when written.
+
+| Ticket | Root cause | Outcome |
+|---|---|---|
+| `unexpected-body` on three Fort Worth recordings (#3437), all already `not_pursued` | Only the remedy flow read `config/remedy_dispositions.yml`, so a decided label stayed a finding forever. Two also looked new because the archive holds the old doubled one-word label | #3465. Decided 2026-12-23: a decision covers recordings published on or before `decided_at`; newer ones are still reported |
+| `deferred-audio` (#2781) showed 23 episodes while the store held 658 open failures | A manual run with `issue=3453` audited one source and overwrote the catalog-wide total | #3465: a scoped run never files or rewrites `deferred-audio` or `dead-audio` |
+| #2781 could not close for about a year | A non-transient failure waits 30 days between tries and was settled only after 16. Example: Austin `videos/45376` answers HTTP 500 every time | #3466. Decided 2026-12-23: settle non-transient codes after 8. Recordings at 4 attempts still count until about March 2027 |
+| Dead links on older episodes found only by hand (#3457) | The probe was manual and looked at the newest three per feed; a daily run without it would also have closed the issue | #3470. Decided 2026-12-23: 200 probes a day |
+| `agenda-quality` on Bid Opening (#3322) | Two duplicate view-9 records; the kept copies are accepted | Decided 2026-12-23: apply the duplicate prune after a matching dry run |
+
+Operational notes:
+
+- GitHub keeps one pending run per concurrency group. Dispatching a maintenance workflow in the
+  `audio` group cancels whichever run is already waiting, so wait for the group to be idle.
+- `issue=<n>` on `audit.yml` scopes the audit to that issue's sources; do not read its aggregate
+  counts as catalog totals.
 
 ### 2026-12-22, second pass (#3406, #3407, and failures no check reported)
 
@@ -530,3 +558,7 @@ Rules for entries:
 | 2026-12-22 | Each stale batch is one issue with a line per feed; `/stale` names feeds or `all` and makes one PR | Audit reconciliation, `/stale` command and workflow | this PR | The sub-issue layout filed one issue per feed, so a shared cause (GH#3418) arrived as 18 issues |
 | 2026-12-22 | Granicus copies under 90% of the declared length are size-verified, and hosted short recordings can be flagged for a replan | Source cache, repair flags | this PR | Short recordings gain the partial notice after two runs; silence inside the audio track does not count against them. No version bump |
 | 2026-12-23 | A direct Granicus copy shorter than the source file's audio track is fetched again through the Worker | Source cache | this PR | Stops publishing cut-off downloads. Of 13 copies 1-10% under the listed length, 9 were cut off; repair them by UID. No version bump |
+| 2026-12-23 | Recorded dispositions suppress `unexpected-body` for recordings up to the decision date; doubled one-word archive labels match | Check | #3465 (open) | #3437 closes on the next audit. No stored data change |
+| 2026-12-23 | Scoped runs never file or rewrite `deferred-audio` / `dead-audio` | Reconcile | #3465 (open) | Catalog totals survive `--city` and `--issue` runs. No stored data change |
+| 2026-12-23 | Non-transient audio failures settle after 8 attempts instead of 16 | Check, backoff | #3466 (open) | Fewer recordings hold `deferred-audio` open. No version bump; records at 8+ settle on the next audit |
+| 2026-12-23 | Daily 200-link enclosure rotation with stored probe state; `dead-enclosure` is one row per source and leaves the confirm gate | Check, workflow, storage | #3470 (open) | New findings for dead links on old episodes, starting with removed Pflugerville files. The provider re-resolve step is removed |
