@@ -3149,8 +3149,9 @@ def test_granicus_short_zero_exit_is_retried_through_chunked_worker(monkeypatch,
 @pytest.mark.parametrize(
     ("source_secs", "refetched"), [(1000.0, True), (975.0, False), (None, False)]
 )
+@pytest.mark.parametrize("declared", [1000.0, None])
 def test_granicus_direct_copy_shorter_than_its_source_is_fetched_again(
-    monkeypatch, tmp_path, source_secs, refetched
+    monkeypatch, tmp_path, source_secs, refetched, declared
 ):
     """A loss too small for the declared-length checks still shows against the source file."""
     import citypods.media as media
@@ -3172,7 +3173,7 @@ def test_granicus_direct_copy_shorter_than_its_source_is_fetched_again(
     monkeypatch.setattr(media, "_download_granicus_audio_fallback", _fallback)
     source = "https://archive-video.granicus.com/fortworthgov/fortworthgov_test.mp4"
 
-    assert media._download_audio(source, tmp_path / "source.mka", expected_duration=1000.0)
+    assert media._download_audio(source, tmp_path / "source.mka", expected_duration=declared)
     assert bool(worker) is refetched
 
 

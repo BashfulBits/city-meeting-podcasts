@@ -945,9 +945,9 @@ def _download_audio(
             raise_rate_limited=False,
         )
         succeeded = dest.exists() and dest.stat().st_size > 0
-        if succeeded and expected_duration and not max_seconds:
+        if succeeded and not max_seconds:
             actual_duration = _probe_duration_secs(dest, ffmpeg_binary)
-            if (
+            if expected_duration and (
                 actual_duration is None
                 or actual_duration < _TRUNCATION_MIN_RATIO * expected_duration
             ):
@@ -958,10 +958,15 @@ def _download_audio(
                     "strategy=cloudflare-worker-chunked",
                 )
                 succeeded = False
-            elif _is_cut_off(url, actual_duration, ffmpeg_binary=ffmpeg_binary, stop=stop, log=log):
+            elif actual_duration is not None and _is_cut_off(
+                url, actual_duration, ffmpeg_binary=ffmpeg_binary, stop=stop, log=log
+            ):
                 succeeded = False
-            elif on_verified_short is not None and _is_partial_length(
-                actual_duration, expected_duration
+            elif (
+                on_verified_short is not None
+                and actual_duration is not None
+                and expected_duration
+                and _is_partial_length(actual_duration, expected_duration)
             ):
                 # Long enough to keep, short enough to question. The silence planner may only
                 # compare it with the declared length once the whole file is known to have
