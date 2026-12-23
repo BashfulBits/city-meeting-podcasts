@@ -2102,3 +2102,5 @@ def test_reconcile_grouped_scoped_run_leaves_catalog_totals(check):
     partial = _finding(slug="(all)", check=check, msg="23 episodes")
     calls = _run_reconcile([partial], existing, now=_NOW, audited_slugs={"cityA"}, city_of={})
     assert not [a for a in calls if "23 episodes" in " ".join(a) or a[1] == "close"]
+    calls = _run_reconcile([partial], {}, now=_NOW, audited_slugs={"cityA"}, city_of={})
+    assert not [a for a in calls if a[1] == "create"], "a partial total must not be filed"

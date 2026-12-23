@@ -1275,11 +1275,13 @@ def _reconcile_grouped(
         )
         # Provider rows and catalog totals are not feed slugs, so a scoped run's feed scope would
         # discard them. It also only saw part of what they count: keep every prior row as it was,
-        # and add only a row it newly observed.
+        # and add only a provider it newly observed. A partial catalog total is never filed.
         partial_view = audited_slugs is not None and check in (
             _PROVIDER_KEYED_CHECKS | _CATALOG_TOTAL_CHECKS
         )
         if partial_view:
+            if check in _CATALOG_TOTAL_CHECKS:
+                rows = {}
             keep_slugs = prior_slugs | set(rows)
             first_seen = {s: prior_first_seen.get(s, now.isoformat()) for s in keep_slugs}
             rows = {s: row for s, row in rows.items() if s not in prior_slugs}
