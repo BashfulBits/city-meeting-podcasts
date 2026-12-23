@@ -116,6 +116,30 @@ def test_karpo_claim_checks_digest_and_preserves_duplicate_row_bindings():
         _plan_karpo_claim(broken, "a" * 64)
 
 
+@pytest.mark.parametrize("question_id", ["supported", "publishable"])
+def test_karpo_claim_accepts_moment_packets(question_id):
+    """The producer packs moment questions for Karpo; the planner once rejected them all."""
+    from citypods.compute.llm import _dispatch_request_digest
+    from citypods.compute.llm_policy import LLMRequestPolicy
+    from scripts.decision_batch_pilot import _karpo_canary_packets, _plan_karpo_claim
+
+    payload = _karpo_canary_packets("karpo-9b-fp8", "smoke")[0]
+    for row in payload["karpo"]["rows_by_qid"].values():
+        row.update(task="moment", question_id=question_id)
+    digest = _dispatch_request_digest(
+        payload, LLMRequestPolicy(allowed_route_ids=("cloud_run_karpo_9b_fp8",))
+    )
+    claim = {
+        "model": "karpo-9b-fp8",
+        "mode": "live",
+        "claim_id": "claim",
+        "utc_day": "2026-12-23",
+        "packets": [{"job_id": "moment", "request_digest": digest, "payload": payload}],
+    }
+    plan = _plan_karpo_claim(claim, "a" * 64)
+    assert plan["retain"] == ["moment"] and plan["rejected"] == []
+
+
 def test_karpo_claim_accepts_256_two_question_jobs():
     from citypods.compute.llm import _dispatch_request_digest
     from citypods.compute.llm_policy import LLMRequestPolicy

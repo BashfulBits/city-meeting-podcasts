@@ -364,6 +364,7 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str, *, max_questions: int = 
     from citypods.compute.llm import _dispatch_request_digest
     from citypods.compute.llm_policy import LLMRequestPolicy
     from citypods.gpu_launch.planner import estimate_padded_tokens
+    from citypods.judging.backends import KARPO_QUESTIONS
     from citypods.judging.decision_batch import canonical_json, native_request
 
     model = claim.get("model")
@@ -441,9 +442,8 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str, *, max_questions: int = 
                     "criteria": {},
                 }
                 if (
-                    row.get("task") != "tag"
+                    (row.get("task"), row.get("question_id")) not in KARPO_QUESTIONS
                     or row.get("tier") != "T1"
-                    or row.get("question_id") != "supported"
                     or question.get("type") != "noul"
                     or typed["questions"][qid] != expected
                 ):
