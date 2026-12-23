@@ -121,11 +121,22 @@ def test_karpo_claim_accepts_moment_packets(question_id):
     """The producer packs moment questions for Karpo; the planner once rejected them all."""
     from citypods.compute.llm import _dispatch_request_digest
     from citypods.compute.llm_policy import LLMRequestPolicy
-    from scripts.decision_batch_pilot import _karpo_canary_packets, _plan_karpo_claim
+    from citypods.judging import moment_task
+    from citypods.judging.backends import Item, KarpoBackend, Packet
+    from citypods.judging.tasks import Subject, make_evidence
+    from scripts.decision_batch_pilot import _plan_karpo_claim
 
-    payload = _karpo_canary_packets("karpo-9b-fp8", "smoke")[0]
-    for row in payload["karpo"]["rows_by_qid"].values():
-        row.update(task="moment", question_id=question_id)
+    spec = {"supported": moment_task.SUPPORTED, "publishable": moment_task.PUBLISHABLE}[question_id]
+    subject = Subject("moment", "m1", "uid", None, None, {})
+    item = Item(spec, "T1", make_evidence("T1", "A quote and its transcript."), (subject,))
+    job = KarpoBackend().build(Packet("judge:anchor", "anchor", "karpo-9b-fp8", (item,)))
+    payload = {
+        "model": "karpo-9b-fp8",
+        "systemone": job.inputs["systemone"],
+        "stream": False,
+        "karpo": job.inputs["karpo"],
+        "max_tokens": job.inputs["max_tokens"],
+    }
     digest = _dispatch_request_digest(
         payload, LLMRequestPolicy(allowed_route_ids=("cloud_run_karpo_9b_fp8",))
     )
