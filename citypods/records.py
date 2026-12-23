@@ -87,10 +87,13 @@ TRANSIENT_MATERIALIZE_CODES = frozenset({"truncated", "rate_limited", "timeout"}
 # had time to recover, without anyone running the reset script. Stateless (derived from the
 # stored attempt count) and bounded: it can never retry faster than daily.
 TRANSIENT_BACKOFF_CYCLE = 8
-# A recording that has failed this often across two full cycles is not going to clear on its own:
-# it is retried on the flat ``BACKOFF_MAX`` cadence and reported as settled rather than as open
-# backlog (#2781). A successful host still resets the counter.
-SETTLED_MATERIALIZE_ATTEMPTS = 2 * TRANSIENT_BACKOFF_CYCLE
+# A recording that keeps failing is not going to clear on its own: it is retried on the flat
+# ``BACKOFF_MAX`` cadence and reported as settled rather than as open backlog (#2781). A transient
+# code gets two full cycles. Any other code gets 8 attempts, about three months of retries; at 16
+# its 30-day waits would hold the tracker open for about a year. A successful host still resets
+# the counter.
+SETTLED_TRANSIENT_ATTEMPTS = 2 * TRANSIENT_BACKOFF_CYCLE
+SETTLED_PERSISTENT_ATTEMPTS = 8
 TRANSCRIPT_TIMEOUT_BACKOFF_BASE = timedelta(days=1)
 TRANSCRIPT_TIMEOUT_BACKOFF_MAX = timedelta(days=30)
 TRANSCRIPT_INVALID_WORDS_BACKOFF_BASE = timedelta(days=1)
@@ -178,6 +181,16 @@ def minutes_text_backoff_until(ep: Episode) -> datetime | None:
     )
 
 
+def materialize_settled(code: str | None, attempts: int) -> bool:
+    """True once a failing recording has been retried often enough to stop counting as backlog."""
+    limit = (
+        SETTLED_TRANSIENT_ATTEMPTS
+        if code in TRANSIENT_MATERIALIZE_CODES
+        else SETTLED_PERSISTENT_ATTEMPTS
+    )
+    return attempts >= limit
+
+
 def _in_backoff(ep: Episode, now: datetime) -> bool:
     """True if ``ep`` failed recently enough to still be inside its materialization backoff."""
     if ep.materialize_attempts <= 0:
@@ -194,7 +207,7 @@ def _in_backoff(ep: Episode, now: datetime) -> bool:
     if ep.materialize_error in TRANSIENT_MATERIALIZE_CODES:
         attempts = (attempts - 1) % TRANSIENT_BACKOFF_CYCLE + 1
     delay = _capped_exponential_backoff(BACKOFF_BASE, cap, attempts)
-    if ep.materialize_attempts >= SETTLED_MATERIALIZE_ATTEMPTS:
+    if materialize_settled(ep.materialize_error, ep.materialize_attempts):
         delay = BACKOFF_MAX
     return now < last + delay
 

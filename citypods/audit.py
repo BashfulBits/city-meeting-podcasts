@@ -87,7 +87,11 @@ from citypods.integrity import (
 from citypods.media import AudioDurationProbe
 from citypods.models import City, Episode
 from citypods.providers.base import MEDIA_DEAD, ProviderError
-from citypods.records import SETTLED_MATERIALIZE_ATTEMPTS
+from citypods.records import (
+    SETTLED_PERSISTENT_ATTEMPTS,
+    SETTLED_TRANSIENT_ATTEMPTS,
+    materialize_settled,
+)
 from citypods.security import MediaSourceTooLargeError, redact_subprocess_text
 from citypods.stale_hints import (
     collect_stale_hints,
@@ -591,7 +595,7 @@ def count_audio_failure_codes(records: dict) -> Counter[str]:
         code
         for rec in records.values()
         if (code := open_audio_failure(rec))
-        and int((rec.get("audio") or {}).get("attempts") or 0) < SETTLED_MATERIALIZE_ATTEMPTS
+        and not materialize_settled(code, int((rec.get("audio") or {}).get("attempts") or 0))
     )
 
 
@@ -676,12 +680,12 @@ AUDIO_SETTLED_CHECK = "deferred-audio-settled"
 
 
 def count_settled_deferred(records: dict) -> int:
-    """Deferred records past :data:`SETTLED_MATERIALIZE_ATTEMPTS`: retried monthly, not backlog."""
+    """Failing records that are settled (:func:`materialize_settled`): not open backlog."""
     return sum(
         1
         for rec in records.values()
-        if open_audio_failure(rec)
-        and int((rec.get("audio") or {}).get("attempts") or 0) >= SETTLED_MATERIALIZE_ATTEMPTS
+        if (code := open_audio_failure(rec))
+        and materialize_settled(code, int((rec.get("audio") or {}).get("attempts") or 0))
     )
 
 
@@ -699,8 +703,9 @@ def check_settled_audio(settled: list[tuple[str, int]]) -> Finding | None:
         "(all)",
         AUDIO_SETTLED_CHECK,
         WARN,
-        f"{total} episode(s) have failed audio materialization "
-        f"{SETTLED_MATERIALIZE_ATTEMPTS}+ times and are now retried monthly: "
+        f"{total} episode(s) keep failing audio materialization "
+        f"({SETTLED_PERSISTENT_ATTEMPTS}+ attempts, or {SETTLED_TRANSIENT_ATTEMPTS}+ for "
+        "rate limits, timeouts and truncations) and are now retried monthly: "
         + ", ".join(f"{slug} ({count})" for slug, count in top if count)
         + ".",
     )
