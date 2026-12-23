@@ -3209,6 +3209,43 @@ def test_a_refetch_of_a_cut_off_copy_needs_size_proof_or_full_length(
     assert ok is accepted
 
 
+@pytest.mark.parametrize(
+    ("second_secs", "accepted", "kept"),
+    [
+        (1000.0, True, b"second"),  # the first read was cut off
+        (700.0, True, b"first"),  # two reads agree: the header overstates
+        (850.0, False, None),  # cut off twice, at different points
+    ],
+)
+def test_a_cut_off_copy_without_a_worker_route_is_read_again(
+    monkeypatch, tmp_path, second_secs, accepted, kept
+):
+    import citypods.media as media
+
+    reads: list[str] = []
+
+    def _run(cmd, **_kwargs):
+        reads.append(cmd[-1])
+        Path(cmd[-1]).write_bytes(b"first" if len(reads) == 1 else b"second")
+
+    monkeypatch.setattr(media, "_run_ffmpeg_guarded", _run)
+    monkeypatch.setattr(
+        media,
+        "_probe_duration_secs",
+        lambda path, _bin: second_secs if ".retry" in path.name else 700.0,
+    )
+    monkeypatch.setattr(media, "_probe_remote_audio_secs", lambda *_args: 1000.0)
+    dest = tmp_path / "source.mka"
+
+    ok = media._download_audio("https://cpmedia.example/a.mp4", dest)
+
+    assert ok is accepted
+    assert len(reads) == 2
+    assert list(tmp_path.iterdir()) == ([dest] if accepted else [])
+    if accepted:
+        assert dest.read_bytes() == kept
+
+
 def test_a_stop_during_the_source_check_leaves_no_copy_behind(monkeypatch, tmp_path):
     import citypods.media as media
 
