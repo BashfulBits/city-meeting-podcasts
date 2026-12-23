@@ -23,6 +23,7 @@ from citypods.integrity import (
 )
 from citypods.models import Episode, SourceMedia
 from citypods.records import episode_to_record
+from citypods.statesync import _apply_changes
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "flag_short_recordings.py"
 SPEC = importlib.util.spec_from_file_location("flag_short_recordings", SCRIPT)
@@ -30,9 +31,11 @@ flags = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(flags)
 
 
-def _record(decoded: float = 600.0, *, state: str | None = AVAILABLE, **extra) -> dict:
+def _record(
+    decoded: float = 600.0, *, state: str | None = AVAILABLE, uid: str = "u1", **extra
+) -> dict:
     return {
-        "uid": "u1",
+        "uid": uid,
         "duration": 1000,
         "audio": {"url": "https://cdn.example/u1.m4a"},
         "sources": [{"duration": decoded, "duration_basis": "decoded"}],
@@ -114,3 +117,34 @@ def test_a_failed_fetch_does_not_end_a_pending_recheck():
     assert needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN)
     ep.media_availability = classify(ep.media_availability, Observation(kind=PLAYABLE))
     assert not needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN)
+
+
+def test_a_named_record_is_rechecked_whatever_its_length_or_verdict():
+    records = {
+        "u1": _record(950.0),
+        "u2": _record(uid="u2", state=CONFIRMED_PARTIAL),
+    }
+    assert flags.flag_records(dict(records), uids=None, cohort="c") == []
+
+    rows = flags.flag_records(records, uids={"u1", "u2"}, cohort="c")
+
+    assert [outcome for *_, outcome in rows] == ["flagged", "flagged, partial verdict cleared"]
+    assert records["u1"]["media_availability"] == {"state": AVAILABLE}
+    assert records["u2"]["media_availability"] is None
+
+
+def test_a_named_record_that_is_withheld_or_overridden_is_left_alone():
+    assert flags.short_ratio(_record(state="confirmed_empty"), named=True) is None
+    overridden = _record(media_availability={"state": AVAILABLE, "operator_override": AVAILABLE})
+    assert flags.short_ratio(overridden, named=True) is None
+
+
+def test_a_cleared_verdict_survives_the_durable_state_merge():
+    before = _record(state=CONFIRMED_PARTIAL)
+    records = {"u1": dict(before)}
+    flags.flag_records(records, uids={"u1"}, cohort="c")
+    remote = dict(before)
+
+    _apply_changes(remote, before, records["u1"])
+
+    assert remote["media_availability"] is None
