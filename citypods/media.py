@@ -103,6 +103,10 @@ _UNSET = _Unset()
 # the absolute byte floor below catches an empty/near-empty encode for ANY provider — including
 # Swagit, which declares no duration (the first sharded cron run hosted 27 such 258-byte stubs).
 _TRUNCATION_MIN_RATIO = 0.5
+# A copy this far under its own source's audio track was cut off in transit. The margin covers
+# priming packets and header rounding.
+_CUT_OFF_MIN_SECONDS = 30.0
+_CUT_OFF_MIN_FRACTION = 0.005
 # When a single-source timeline was measured on the decoded sample clock, the render is
 # expected to reproduce the planned EDL to within a frame or two, so a larger shortfall means the
 # fetched bytes ran out early. The ratio above cannot see that: a meeting cut 40s short of a 224s
@@ -954,6 +958,8 @@ def _download_audio(
                     "strategy=cloudflare-worker-chunked",
                 )
                 succeeded = False
+            elif _is_cut_off(url, actual_duration, ffmpeg_binary=ffmpeg_binary, stop=stop, log=log):
+                succeeded = False
             elif on_verified_short is not None and _is_partial_length(
                 actual_duration, expected_duration
             ):
@@ -1015,6 +1021,86 @@ def _download_audio(
                 dest.unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+def _granicus_archive_url(url: str) -> bool:
+    """Whether the Worker can re-fetch ``url``, i.e. it is a Granicus archive object."""
+    try:
+        from citypods.granicus_proxy import GranicusWorkerFallback
+
+        fallback = GranicusWorkerFallback.from_env()
+    except ValueError:
+        return False
+    if fallback is None:
+        return False
+    proxy_url = fallback.proxy_url(url)
+    return proxy_url is not None and proxy_url.startswith(f"{fallback.base_url}/v1/archive/")
+
+
+def _probe_remote_audio_secs(url: str, ffmpeg_binary: str) -> float | None:
+    """The duration the source's header gives its first audio stream, or ``None``."""
+    ffprobe = "ffprobe".join(ffmpeg_binary.rsplit("ffmpeg", 1))
+    try:
+        out = subprocess.run(
+            [
+                ffprobe,
+                "-v",
+                "error",
+                *_ua_args(url),
+                "-protocol_whitelist",
+                "file,crypto,data,http,https,tcp,tls",
+                "-rw_timeout",
+                str(_STALL_TIMEOUT_US),
+                "-select_streams",
+                "a:0",
+                "-show_entries",
+                "stream=duration",
+                "-of",
+                "default=nw=1:nk=1",
+                url,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=_PROBE_TIMEOUT_S,
+        ).stdout.strip()
+        return float(out) if out else None
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError, ValueError):
+        return None
+
+
+def _is_cut_off(
+    url: str,
+    actual: float,
+    *,
+    ffmpeg_binary: str,
+    stop: Callable[[], bool] | None,
+    log: Callable[[str], None] | None,
+) -> bool:
+    """Whether a direct copy of a Granicus archive file lost part of its audio track.
+
+    ffmpeg can exit 0 on a dropped connection. The declared meeting length cannot show a small
+    loss, so this compares the copy with the source file itself. An unreadable header proves
+    nothing and keeps the copy.
+    """
+    if not _granicus_archive_url(url):
+        return False
+    with (
+        HOST_LIMITER.slots((url,), stop=stop),
+        DISTRIBUTED_PROVIDER_LEASES.slots((url,), stop=stop),
+    ):
+        source = _probe_remote_audio_secs(url, ffmpeg_binary)
+    if source is None:
+        return False
+    margin = max(_CUT_OFF_MIN_SECONDS, source * _CUT_OFF_MIN_FRACTION)
+    if actual >= source - margin:
+        return False
+    _log_ffmpeg_event(
+        log,
+        f"[enrich] source-cache direct audio cut off actual_seconds={actual:.0f} "
+        f"source_seconds={source:.0f} strategy=cloudflare-worker-chunked",
+    )
+    return True
 
 
 def _is_partial_length(actual: float, expected: float) -> bool:
