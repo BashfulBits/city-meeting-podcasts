@@ -121,6 +121,9 @@ def run_rotation(
     publisher_size = min(remaining, math.ceil(len(publisher) / PUBLISHER_CYCLE_DAYS))
     if not hosted:
         publisher_size = remaining
+    else:
+        # A small budget must still reach the hosted files.
+        publisher_size = min(publisher_size, math.ceil(remaining / 2))
     publisher_slice, cursors["publisher"] = _next_slice(
         publisher, cursors.get("publisher", ""), publisher_size
     )
