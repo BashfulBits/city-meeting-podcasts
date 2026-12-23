@@ -1,7 +1,8 @@
 # review/76 — Diarization engine artifact, sidecar, and the re-cut operation
 
 **Status: L2 — shared CPU stages, sidecar, engine artifact, snapping, the re-cut command, the private
-storage helper and the stage's adopt-or-compute path are built and tested; the producer (§6.2) is not.** `DIARIZE_PIPELINE_VERSION` is bumped to `"4"`.
+storage helper and the stage's adopt-or-compute path are built and tested; the producer (§6.2) is not.** `DIARIZE_PIPELINE_VERSION` stays `"3"` until the
+voice-splitting parameters are tuned (§3).
 The producer that fills the private store (§6.2, a design that replaces the reserved `transcript-diarize`
 work class) is designed here and not built. The private bucket now exists and is verified (§6.0). Evidence for every number quoted below is in
 [review/72](72-tpu-whisper-spot-transcription-plan.md) §11–§13.
@@ -19,7 +20,7 @@ review/72 (TPU evaluation, §12 is the design this document implements).
 3. Store the **full float16 embeddings and the clustering tree** (the sidecar). Consumers do not read it
    until someone runs the documented re-cluster operation (§5).
 4. **B2** for the sidecar. R2 is for coordination and cache only.
-5. Bump the pipeline version so every episode is re-diarized once and gets a sidecar; give the voiceprint
+5. Bump the pipeline version (after tuning, §3) so every episode is re-diarized once and gets a sidecar; give the voiceprint
    geometry an explicit name (the *diarization embedding version*, §3). No speaker reviews or naming
    calibrations exist yet, so identity strings can be redefined cleanly.
 
@@ -74,16 +75,17 @@ transcript join (§4).
 
 | Name | Value / rule | Why |
 |---|---|---|
-| `DIARIZE_PIPELINE_VERSION` | `"3"` → **`"4"`** (`citypods/stages.py`) | forces one re-diarization so every episode gets a sidecar; part of the engine and published spec hashes |
+| `DIARIZE_PIPELINE_VERSION` | `"3"` today; bump to **`"4"`** only after tuning (`citypods/stages.py`) | forces one re-diarization so every episode gets a sidecar; part of the engine and published spec hashes |
 | diarization embedding version | `embedding_version()` = `nemo-titanet-small/fe-<hash of the front-end parameters>` | names the voiceprint geometry; a front-end change changes it, so incompatible vectors cannot mix silently |
 | front end (`FRONT_END`) | 80 slaney mels to 7,600 Hz, 25 ms periodic Hann / 10 ms, 512-pt FFT, 0.97 pre-emphasis, ln with 1.19e-7 floor, per-feature normalisation with unbiased std, input scale 1.0 | calibrated to cosine ≥ 0.99996 against sherpa's own extractor |
 | `engine` | `sherpa-onnx` (CPU path) or `tpu-jax` | part of the recipe and of `calibration_cell` (`citypods/speakers.py`); naming-admission calibration is per engine, which is acceptable because none exists yet |
 | `model` string | unchanged: `sherpa-onnx/pyannote-segmentation-3.0+nemo-titanet-small` | profiles key on it; numerically compatible voiceprints stay comparable |
 
-**Merge-time consequence of the bump:** the next diarize-stage run re-diarizes the pilot (Denton City Council
-only, `config/site_config.yml` `speakers.pilot`) on the existing CPU path, bounded by the stage's own start
-cutoff and budget, until the TPU worker (§6.2) takes over. Either accept that or hold the merge until the TPU
-path is ready.
+**The bump is deferred (maintainer, 2026-12-23).** Do not make it until the splitting parameters have been
+tuned against the human-labeled gold set, so no episode is re-diarized with untuned settings. Until then,
+episodes already diarized at `"3"` stay as they are and get no sidecar. Newly diarized episodes get word-boundary
+snapping (`speakers.snap_turns_to_words`, default on). When the bump is made, the next diarize-stage run
+re-diarizes the pilot (Denton City Council only, `speakers.pilot_bodies`).
 
 ## 4. The transcript join and snapping
 
