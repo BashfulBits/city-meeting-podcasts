@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Docs: compute-worker state restore cost.** review/16 §5.7 records the measured 234 s state
+  restore on a TPU worker, when to act on it, and the options with their drift risk.
+
 - **Judges grade pull quotes on whether they grab attention.** The moment `usefulness` question now
   asks how attention-grabbing and self-explanatory a quote is, on levels taken from the
   maintainer's own ranking. It agreed with 215 hand-scored quotes far better than the old wording.
