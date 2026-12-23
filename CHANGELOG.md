@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Karpo jobs redeploy themselves.** They rebuild when their dependency lock or worker
+  files change, so a dependency update no longer stops launches. Each model may run four times a
+  day, with up to 5,000 questions per run.
+
 - **Cut-off downloads are caught for every provider with a readable source header.** The check that
   compared a Granicus copy with its source now also covers direct MP4 sources elsewhere (a Travis
   County budget hearing had lost its last 27 minutes). With no Worker route, the source is read a
