@@ -1222,3 +1222,42 @@ untranscribed episodes. Changing the beam without the version bump must not be d
 re-transcribe and the `enrich` migration path would relabel old beam-5 output.
 
 Rollback: revert #3335 (beam 5, version 5); v6 transcripts already written become `refresh` items.
+
+## 16. Unattended TPU dispatcher (design, 2026-12-23; not built)
+
+Today a person creates the VM, sets it up and starts each run with `gcp_tpu.py`. This runs
+`transcript-asr` unattended and starts VMs when the chip is likely to be less contended.
+
+**What time of day can and cannot buy.** Google publishes no preemption rate by hour. Its Compute
+Engine view is a daily rate per zone over 30 days, and says rates vary by day and zone
+([view preemption rate](https://docs.cloud.google.com/compute/docs/instances/view-spot-preemption-price));
+we have not confirmed it covers TPU VMs. So the night/weekend window below is a starting guess. A
+restart is also cheap: model load about 60 s, state restore 234 s (review/16 §5.7) and VM setup, at
+$0.38/hour. Finished artifacts survive a preemption and are adopted by the next run. The dispatcher's
+main value is running unattended.
+
+**Shape**
+
+* A GitHub Actions workflow, `tpu-dispatch.yml`, on a 30-minute cron with one concurrency group,
+  authenticating by Workload Identity Federation (as `decision-batch.yml` does).
+* Each tick is stateless. Delete any campaign VM that is past a maximum age or has finished. If none
+  is left and every gate passes, create one Spot `v5litepod-1`, trying the zones in order.
+* **Gates:** a repository variable `TPU_DISPATCH_ENABLED` (kill switch); `transcript-asr` listed;
+  date before 2027-01-02; budget left in the `gcp-tpu` ledger; claimable work; inside the window.
+* **Window:** start VMs 20:00-06:00 America/Chicago on weekdays and at any hour at weekends. A
+  running VM is never stopped because the window ends: that would be a self-inflicted cancel.
+* **Catch-up:** ignore the window once the remaining VM-hours exceed 70% of the window hours left
+  before the deadline. The estimate is about 60 VM-hours for the 18,700-hour backlog, before
+  preemptions (§14.3).
+* **The VM runs itself:** a startup script installs the pinned environment (§14.3 "VM dependency
+  pin"), checks out the dispatching commit, runs `gcp_tpu_app` repeatedly (each run claims up to 32)
+  until a run claims nothing or the budget ends, then deletes its own VM.
+* **Learning:** append one row per VM (zone, start, end, how it ended, items completed) to a state
+  object. After about 20 preemptions, reorder zones and move the window by preemptions per VM-hour.
+* **One VM at a time** to start.
+
+**Needed to build it:** the startup script (setup is by hand today); a WIF binding allowing GitHub to
+create and delete TPU VMs (maintainer); permission for the worker account to delete its own VM;
+confirmation that TPU VM startup scripts behave as assumed; tests of the gate logic. Until then, run
+by hand in the evening.
+
