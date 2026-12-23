@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Cut-off Granicus downloads are no longer accepted.** ffmpeg could exit cleanly after a dropped
+  connection, and the shortened copy was published. A direct copy is now compared with the audio
+  length in the source file's own header and fetched again through the Worker if it falls short.
+- **Flag short recordings** takes named episodes of any length, and clears a mistaken partial
+  verdict on them. No pipeline version bump; hosted episodes change only when flagged.
+
 - **The judge evaluation cohort also asks the adjudicators.** GLM 5.3 Flash and DeepSeek V4.1 Flash
   now answer batches frozen since the second labelled set, so every judge is scored on it.
 
