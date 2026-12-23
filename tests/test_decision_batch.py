@@ -151,6 +151,20 @@ def test_karpo_claim_accepts_moment_packets(question_id):
     assert plan["retain"] == ["moment"] and plan["rejected"] == []
 
 
+def test_karpo_moment_packets_are_keyed_apart_from_the_rejected_ones():
+    from citypods.judging import moment_task
+    from citypods.judging.backends import Item, Packet
+    from citypods.judging.tasks import Subject, make_evidence
+
+    def digest(task, model):
+        subject = Subject(task, "s", "uid", None, None, {})
+        item = Item(moment_task.SUPPORTED, "T1", make_evidence("T1", "text"), (subject,))
+        return Packet("judge:anchor", "anchor", model, (item,)).recipe_hash
+
+    assert digest("moment", "karpo-9b-fp8") != digest("tag", "karpo-9b-fp8")
+    assert digest("moment", "gemini/gemini-decision-1") == digest("tag", "gemini/gemini-decision-1")
+
+
 def test_karpo_claim_accepts_256_two_question_jobs():
     from citypods.compute.llm import _dispatch_request_digest
     from citypods.compute.llm_policy import LLMRequestPolicy
