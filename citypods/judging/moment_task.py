@@ -38,11 +38,23 @@ PUBLISHABLE = QuestionSpec(
         "depends on context the listener will not have."
     ),
 )
+# The maintainer's own ranking rubric: it agreed with 215 hand-scored quotes far better (Spearman
+# 0.45 Gemini, 0.38 Perplexity) than "how useful is this to a resident" did (0.10, 0.17). The id
+# stays; the version bump keeps the old question's grades apart.
 USEFULNESS = QuestionSpec(
     id="usefulness",
     kind="grade",
-    instruction="How useful is this quote to a resident who sees only the clip?",
-    levels=("not useful", "somewhat useful", "useful", "very useful"),
+    instruction=(
+        "How attention-grabbing is this quote to someone scrolling social media, and can they "
+        "understand it from the quote alone, without a lot of explanation?"
+    ),
+    levels=(
+        "needs a lot of complex explanation; a quick scroller would not stick around to read it",
+        "informative, but needs a good deal of context to be useful",
+        "a good attention-grabbing quote that needs some context",
+        "attention-grabbing and clearly understandable",
+    ),
+    prompt_version="2",
 )
 BEST = QuestionSpec(
     id="best",
