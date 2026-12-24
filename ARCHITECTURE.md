@@ -2337,6 +2337,10 @@ Hard-won facts that bite anyone adding/debugging providers:
   `RateLimitedMediaFetchError` so the materialization caller records the normal exponential backoff
   (#120) and the episode retries next run. (A Granicus 403 normally never reaches here — the
   direct-first fetch falls back to the Worker first.)
+- **A stored failure is retried once after audio handling changes.** Each failure records
+  `records.AUDIO_HANDLING_REVISION`. One stored under an older revision ignores its backoff for one
+  attempt, so a shipped fix does not wait up to 30 days. Bump it with any change that could let a
+  failing recording succeed.
 - **`403` is retried as a rate-limit signal** by the shared session (`403` in `_ClampedRetry`'s
   `status_forcelist`): media bytes never go through `requests`, so a `403` a `requests` call sees is a
   provider throttle, not auth — retrying with backoff generalizes the old bespoke Granicus loop.

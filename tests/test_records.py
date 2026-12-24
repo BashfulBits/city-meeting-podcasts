@@ -3252,3 +3252,24 @@ def test_pin_keeps_the_record_served_under_the_old_doubled_name():
     pin_persisted_uids(city, [fresh], persisted)
 
     assert fresh.uid == old.uid
+
+
+def test_failure_stored_under_older_audio_handling_is_retried_once():
+    """A shipped fetch fix left failures waiting up to 30 days for their next try."""
+    from citypods.media import record_materialize_failure
+    from citypods.records import AUDIO_HANDLING_REVISION
+
+    now = datetime(2026, 12, 24, tzinfo=UTC)
+    ep = _ep("g1")
+    ep.uid = "u1"
+    record_materialize_failure(ep, "timeline-cache", now=now)
+    assert _in_backoff(ep, now) is True
+    stored = episode_to_record(ep)
+    assert stored["audio"]["error_revision"] == AUDIO_HANDLING_REVISION
+
+    del stored["audio"]["error_revision"]  # written before the stamp existed
+    old = record_to_episode(stored)
+    assert _in_backoff(old, now) is False
+
+    record_materialize_failure(old, "timeline-cache", now=now)
+    assert _in_backoff(old, now) is True
