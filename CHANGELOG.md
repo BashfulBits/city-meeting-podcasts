@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU dispatcher runs on time.** GitHub ran its schedule hours late, so the dispatch Worker's cron
+  now fires it hourly, with the GitHub schedule as the fallback.
+
 - **A fixed audio bug takes effect at once.** A recording that failed to materialize waited out its
   backoff (up to 30 days) even after the code that failed it was fixed. Each failure now records
   `AUDIO_HANDLING_REVISION`; a failure from an older revision gets one retry right away. Backfill:
