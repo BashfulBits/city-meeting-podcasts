@@ -317,6 +317,19 @@ class CorruptSourceSegmentError(ProviderError):
     code = "corrupt-segment"
 
 
+def _failure_code(exc: BaseException) -> str:
+    """The stored error code for a failed encode.
+
+    A publisher answering 5xx is named, so feed health does not report it as a bare ``error``.
+    """
+    status = getattr(exc, "status_code", None)
+    if code := getattr(exc, "code", None):
+        return code
+    if isinstance(status, int) and 500 <= status < 600:
+        return f"source-http-{status}"
+    return "error"
+
+
 def record_materialize_failure(
     ep: Episode,
     code: str,
@@ -4138,9 +4151,7 @@ def materialize_audio(
             # source is distinguishable from other failures on the record.
             record_materialize_failure(
                 ep,
-                "timeout"
-                if isinstance(exc, subprocess.TimeoutExpired)
-                else getattr(exc, "code", None) or "error",
+                "timeout" if isinstance(exc, subprocess.TimeoutExpired) else _failure_code(exc),
                 now=now,
                 spec_hash=spec,
                 probed_seconds=getattr(exc, "probed_seconds", None),
