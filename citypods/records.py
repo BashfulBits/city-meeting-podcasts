@@ -2455,19 +2455,6 @@ def _preserve_remote_served_duration_if_protected(
     set_served_duration_seconds(rec, remote_served)
 
 
-def _fill_gaps(rec: Mapping, extra: Mapping) -> dict:
-    """``rec`` plus whatever ``extra`` has and ``rec`` does not. ``rec`` wins every conflict."""
-    empty = (None, "", [], {})
-    filled = dict(rec)
-    for key, value in extra.items():
-        if value not in empty and filled.get(key) in empty:
-            filled[key] = value
-    for key in ("links", "stage_completion"):
-        if isinstance(extra.get(key), dict) and isinstance(rec.get(key), dict):
-            filled[key] = {**extra[key], **rec[key]}
-    return filled
-
-
 def merge_preserving_foreign(
     remote: dict,
     local: dict,
@@ -2528,10 +2515,10 @@ def merge_preserving_foreign(
         if remote_rec and set(remote_rec.get("absorbed_uids") or ()) - set(
             local_rec.get("absorbed_uids") or ()
         ):
-            # Loaded before a prune moved a duplicate's work here: it may only fill gaps.
-            print(f"[records] filled gaps only from a pre-prune snapshot uid={uid}")
-            if not _different_videos(local_rec.get("video_url"), remote_rec.get("video_url")):
-                merged[uid] = _fill_gaps(remote_rec, local_rec)
+            # Loaded before a prune moved a duplicate's work here. Keep the stored record whole:
+            # mixing the two can pair chapters with other audio or take another video's text.
+            # Anything this run made for it is still missing afterwards, so a later run redoes it.
+            print(f"[records] kept remote record over a pre-prune snapshot uid={uid}")
             continue
         if remote_rec and "audio" not in protected:
             # This run owns audio, so its listing says which video this is. Artifacts built from
