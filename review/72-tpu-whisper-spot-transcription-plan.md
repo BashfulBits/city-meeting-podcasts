@@ -1052,7 +1052,7 @@ time, if HBM allows), and VAD is the biggest single host cost.
 | Step 2 upload test to the public bucket | transcription agent | passed 2026-12-23 (below); test objects removed |
 | First run against the real work ledger and records | transcription agent | waits on the §15 cutover |
 | Step 2 gates: own gold-set WER, dead air, Spanish, hallucination guard, §14.2a profile | transcription agent | measured (above); Spanish word accuracy unmeasured |
-| §15 cutover (#3335, Modal, listing the class) | both, maintainer decides | not started |
+| §15 cutover (#3335, Modal, listing the class) | both, maintainer decides | #3335 lists the class (2026-12-23); first live batch follows the merge |
 
 Step 1: `ExternalDiarizeWorker` (`citypods/compute/diarize_worker.py`) with `TpuEngine`, the launcher
 `scripts/compute/gcp_tpu.py` and `gcp_tpu_app.py`, and the prefetch of item 5 (fetch plus, via an

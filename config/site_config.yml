@@ -955,6 +955,11 @@ defaults:
           fresh_within_days: 7
           estimated_runtime_seconds_per_audio_second: 0.004  # ~3s/hr TPU + ~6s/hr decode
           min_runtime_seconds: 60
+        transcript-asr:                 # on from the recipe v6 cutover (review/72 §15)
+          prefer_min_duration_hours: 0
+          fresh_within_days: 7
+          estimated_runtime_seconds_per_audio_second: 0.004  # ~310x measured, plus margin
+          min_runtime_seconds: 60
     modal:
       hardware:
         gpu_type: L4
