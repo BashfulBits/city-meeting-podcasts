@@ -741,6 +741,16 @@ def audio_object_key(city: City, ep: Episode, spec: str) -> str:
     return f"{city.provider}/{source_key(city)}/{ep.uid}-{spec}.m4a"
 
 
+def _shows_moment_reason(ep: Episode) -> bool:
+    """True when a page or feed renders a quote's stated reason, so it re-renders once."""
+    return any(
+        isinstance(row, dict)
+        and row.get("why")
+        and row.get("admission") in {"admitted", "admitted_text_only"}
+        for row in ep.moment_pullquote_candidates
+    )
+
+
 def feed_content_hash(
     episodes: list[Episode],
     fingerprint: str,
@@ -766,6 +776,7 @@ def feed_content_hash(
             e.summary,
             e.moment_pullquote_candidates,
             e.moment_video_clip,
+            *(["moment-why"] if _shows_moment_reason(e) else []),
             e.slides,
             e.tags,
             e.transcript_hosted_url,
@@ -822,6 +833,7 @@ def meeting_page_hash(ep: Episode, *, include_resource_links: bool = False) -> s
         "summary": ep.summary,
         "moment_pullquote_candidates": ep.moment_pullquote_candidates,
         "moment_video_clip": ep.moment_video_clip,
+        **({"moment_why": True} if _shows_moment_reason(ep) else {}),
         "tags": ep.tags,
         "chapter_tags": ep.chapter_tags,
         "links": sorted((ep.links or {}).items()),

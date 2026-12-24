@@ -26,6 +26,7 @@
   <article style="padding:1rem;border:1px solid var(--border);border-radius:12px;margin:.7rem 0;background:var(--card);">
     {% if moment.title %}<h3 style="margin:0 0 .5rem;font-size:1rem;">{{ moment.title }}</h3>{% endif %}
     <blockquote style="margin:0 0 .7rem;font-size:1.05rem;">“{{ moment.quote }}”</blockquote>
+    {% if moment.why %}<p style="margin:0 0 .7rem;">{{ moment.why }} <span class="muted" style="font-size:.85rem;">(AI-written context)</span></p>{% endif %}
     <div class="muted" style="font-size:.85rem;">AI-assisted quote · {{ moment.start | round | int }}–{{ moment.end | round | int }} seconds</div>
     {% if moment.speaker_attribution %}
     <div class="muted" style="font-size:.85rem;margin-top:.35rem;">
