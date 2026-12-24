@@ -460,7 +460,18 @@ The PRs in this section were open when written.
 | `deferred-audio` (#2781) showed 23 episodes while the store held 658 open failures | A manual run with `issue=3453` audited one source and overwrote the catalog-wide total | #3465: a scoped run never files or rewrites `deferred-audio` or `dead-audio` |
 | #2781 could not close for about a year | A non-transient failure waits 30 days between tries and was settled only after 16. Example: Austin `videos/45376` answers HTTP 500 every time | #3466. Decided 2026-12-23: settle non-transient codes after 8. Recordings at 4 attempts still count until about March 2027 |
 | Dead links on older episodes found only by hand (#3457) | The probe was manual and looked at the newest three per feed; a daily run without it would also have closed the issue | #3470. Decided 2026-12-23: 200 probes a day |
-| `agenda-quality` on Bid Opening (#3322) | Two duplicate view-9 records; the kept copies are accepted | Decided 2026-12-23: apply the duplicate prune after a matching dry run |
+| `agenda-quality` on Bid Opening (#3322) | Two duplicate view-9 records; the kept copies are accepted | Decided 2026-12-23: apply the duplicate prune after a matching dry run. Every apply attempt timed out waiting for writers; #3480 (open) |
+
+The first full audit with these changes (run 51517772244, 2026-12-24) closed #3437, showed 104
+episodes under `deferred-audio` (658 before) with 36 settled, probed 200 of 19,510 served links,
+and filed #3482 (`fort-worth-tx-public-info-meetings` stale: no matching recording listed since
+2026-11-09).
+
+**Prune safety (#3480, open).** The prune workflow waited for every record-writing workflow to be
+idle, which never happened. The wait could not simply be dropped: the merged record push re-adds
+any record a run still holds, so a run that pulled before a prune restored what it removed. #3480
+lists removed UIDs for the push to drop, marks each kept record with what it absorbed so an older
+copy cannot overwrite it, and then removes the wait. Only code with #3480 honours either.
 
 Operational notes:
 
@@ -559,8 +570,8 @@ Rules for entries:
 | 2026-12-22 | Granicus copies under 90% of the declared length are size-verified, and hosted short recordings can be flagged for a replan | Source cache, repair flags | this PR | Short recordings gain the partial notice after two runs; silence inside the audio track does not count against them. No version bump |
 | 2026-12-23 | A direct Granicus copy shorter than the source file's audio track is fetched again through the Worker | Source cache | this PR | Stops publishing cut-off downloads. Of 13 copies 1-10% under the listed length, 9 looked cut off against the source header. A later re-read showed 1 was; 7 have gaps in the source (the header counts timestamps, the planner counts samples; one confirmed by frame count, six inferred); 1 is unchecked. No version bump |
 | 2026-12-23 | The source-length check covers direct files from every provider, with a second read where there is no Worker | Source cache | this PR | Sampled 310 Swagit and all CivicPlus/CivicClerk copies with a source duration: one CivicClerk copy was cut off. No version bump |
-| 2026-12-23 | Recorded dispositions suppress `unexpected-body` for recordings up to the decision date; doubled one-word archive labels match | Check | #3465 (open) | #3437 closes on the next audit. No stored data change |
-| 2026-12-23 | Scoped runs never file or rewrite `deferred-audio` / `dead-audio` | Reconcile | #3465 (open) | Catalog totals survive `--city` and `--issue` runs. No stored data change |
-| 2026-12-23 | Non-transient audio failures settle after 8 attempts instead of 16 | Check, backoff | #3466 (open) | Fewer recordings hold `deferred-audio` open. No version bump; records at 8+ settle on the next audit |
-| 2026-12-23 | Daily 200-link enclosure rotation with stored probe state; `dead-enclosure` is one row per source and leaves the confirm gate | Check, workflow, storage | #3470 (open) | New findings for dead links on old episodes, starting with removed Pflugerville files. The provider re-resolve step is removed |
+| 2026-12-23 | Recorded dispositions suppress `unexpected-body` for recordings up to the decision date; doubled one-word archive labels match | Check | #3465 | #3437 closes on the next audit. No stored data change |
+| 2026-12-23 | Scoped runs never file or rewrite `deferred-audio` / `dead-audio` | Reconcile | #3465 | Catalog totals survive `--city` and `--issue` runs. No stored data change |
+| 2026-12-23 | Non-transient audio failures settle after 8 attempts instead of 16 | Check, backoff | #3466 | Fewer recordings hold `deferred-audio` open. No version bump; records at 8+ settle on the next audit |
+| 2026-12-23 | Daily 200-link enclosure rotation with stored probe state; `dead-enclosure` is one row per source and leaves the confirm gate | Check, workflow, storage | #3470 | New findings for dead links on old episodes, starting with removed Pflugerville files. The provider re-resolve step is removed |
 | 2026-12-23 | A meeting with an open audio repair is processed even after it leaves the provider listing | Audio candidate selection | this PR | Repair flags on delisted meetings were silently ignored (one Travis County copy, 27 min short). No stored data change |
