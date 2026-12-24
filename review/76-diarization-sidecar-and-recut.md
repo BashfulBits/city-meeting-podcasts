@@ -333,3 +333,38 @@ entry, set only after the labeled set (review/72 §12.7) supports it.
   the gold set; calibrate it on real music/crowd-noise examples before relying on it for TPU transcripts.
 - A first validation attempt exposed a start-up bug (a warm-up call on a function that now returns a tuple);
   fixed and re-run.
+
+## 8. CPU-era voiceprints and the upgrade path (checked 2026-12-23)
+
+**Answer: voiceprints from the CPU (sherpa) path stay usable. No conversion or re-enrollment is
+needed.** The models are the same, and the stored identity of a voiceprint did not change.
+
+| Check | Finding |
+|---|---|
+| Embedding model | TitaNet-Small on both engines; segmentation pyannote 3.0 on both (§3). |
+| Matching key | `speakers.profile_matches` compares only references with the same `embedding_recipe`. The live registry reference and all 43,460 reference candidates say `nemo-titanet-small`, which is what both engines publish. |
+| Numbers | Front end matched to sherpa's extractor at cosine ≥ 0.99996 with highest precision forced (review/72 §12.8). BF16 gives 0.9996 and must not be used for diarization. |
+| Not identical | Turn boundaries and cluster counts differ slightly between engines (review/72 §11.7, §12.8). |
+| Not carried over | Naming-admission calibration is keyed on engine and pipeline version, so `tpu-jax` results fall in new cells. None exist yet, so nothing is lost. |
+| Not available | CPU-era results have no sidecar, so they cannot be re-cut (§5) until re-diarized. |
+
+State at the check: 5,103 people in the registry, 1 voiceprint reference, 4 candidate reviews.
+The limit of this check: parity was measured on gold clips and two full hearings, not by matching a
+registry reference against TPU turns.
+
+### 8.1 Recommended upgrade path
+
+1. Keep the `"3"` results, the registry, the candidates and the reviews. Migrate nothing.
+2. Compare both engines with human labels and tune the thresholds (review/72 §12.7).
+3. Turn on `speakers.diarize_work_enabled`. This queues **every hosted episode in every city**, not
+   only the pilot: TPU artifacts for other cities are stored privately and not published, because the
+   publishing stage runs for `pilot_bodies` only. They contain voiceprints of members of the public.
+4. Bump `DIARIZE_PIPELINE_VERSION` to `"4"` once, with the tuned settings. Do it before the bulk run
+   if tuning is ready in time, so the backlog is processed once; a bump later repeats it.
+5. Start naming calibration only after that, on `tpu-jax` results, so it is done once.
+
+**Re-transcription (recipe v6).** The published speakers key still includes the transcript (§1). A
+re-transcribed pilot episode (Denton City Council) is re-joined from an engine artifact when one
+exists, and otherwise re-diarized on CPU. That is a one-time cost for the pilot, not a compatibility
+problem.
+
