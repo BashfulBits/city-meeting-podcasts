@@ -200,6 +200,10 @@ def test_run_command_sets_the_paths_the_vm_needs_and_an_optional_claim_cap():
     assert plain.index("/snap/bin") < plain.index("gcloud secrets")
     capped = gcp_tpu.remote_run_command(max_claims=3, **kwargs)
     assert "export CITYPODS_WORKER_MAX_CLAIMS=3" in capped
+    # The shared prefetch defaults overrun the VM's memory on long recordings.
+    assert (
+        "export CITYPODS_ASR_PREFETCH=2" in plain and "export CITYPODS_ASR_PREFETCH_GB=3" in plain
+    )
 
 
 def test_run_rejects_a_claim_cap_below_one():

@@ -82,6 +82,11 @@ WORKER_ENVS = {
         "CITYPODS_ASR_ENGINE": "tpu-jax",
         "CITYPODS_WORKER_ASR_DEVICE": "tpu",
         "CITYPODS_WORKER_GPU_TYPE": "tpu-v5e",
+        # The VM has 47 GB. Transcribing takes about 22 GB after the first item, and each prefetched
+        # recording takes several times its decoded size while it is decoded and scanned for speech.
+        # The shared defaults (8 items, 12 GB decoded) ran out of memory on 4 h recordings.
+        "CITYPODS_ASR_PREFETCH": "2",
+        "CITYPODS_ASR_PREFETCH_GB": "3",
         **_LEASE_ENV,
     },
 }

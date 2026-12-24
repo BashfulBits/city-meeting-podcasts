@@ -1012,6 +1012,25 @@ directory plus `config.yml` go on `PYTHONPATH`. `transformers` 4.57.0 is marked 
 `gcp_tpu.py provision` (`scripts/compute/tpu_vm_setup.sh`) now does this setup, fetching that commit by
 hash; on 2026-12-23 it matched the reviewed copy byte for byte.
 
+**First batches on real records (2026-12-24 UTC, after the cutover).**
+
+| Run | Result | Peak memory (of 47 GB) |
+|---|---|---|
+| 3 items, default prefetch (8 items, 12 GB decoded) | 3 completed | 40 GB |
+| 32-item run, default prefetch | **killed, out of memory**, on the first 4 h recording | 47 GB |
+| 4 items, prefetch 2 / 3 GB | 4 completed | 36 GB |
+| 32 items, prefetch 2 / 3 GB (longest recordings) | 32 completed, 0 failed | 32 GB |
+
+The launcher now sets prefetch 2 / 3 GB for `transcript-asr`. The 32-item run covered 182 audio-hours
+in 4,703 s including state restore (**139x** realtime, $0.52). At that rate the 18,700 h backlog is
+about **134 VM-hours, $53**, not the 60 VM-hours of the chip-only estimate, so one VM has to run
+nearly continuously to finish by 2027-01-02. All 32 records are version 6 and reach the end of their
+audio. The audit functions found 14 repeat loops in 10 of them, 135 s in all (0.02% of the audio),
+for `asr-audit.yml` to repair.
+
+A killed run leaves its leases held until they expire (12 h). `gcloud` also re-runs the remote command
+if SSH drops (exit 255), which starts the worker again.
+
 **Step 2 live run (2026-12-23, Spot v5e, 24 vCPU; public audio and local gold clips, in-memory
 claims, local-disk storage; no storage credentials on the VM).**
 
