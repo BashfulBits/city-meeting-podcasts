@@ -1317,5 +1317,18 @@ with the run log's preemptions per zone and hour.
 **Stop it** by setting `TPU_DISPATCH_ENABLED` to anything else. A running VM finishes by itself; to
 stop it now, delete `citypods-auto-v5e` with `gcp_tpu.py delete --name citypods-auto-v5e --zone ... --yes`.
 
+**Live test, 2026-12-24** (ticks run from a laptop, VMs in `us-east1-c`):
+
+| Check | Result |
+|---|---|
+| Startup script runs on a TPU VM | yes; working 4.6 min after creation |
+| Two runs capped at 4 items | 8 claimed, 8 completed, 0 failed; 30 min in all |
+| The VM deletes itself and ends its row | yes |
+| VM deleted mid-run | next tick records it `lost`, creates nothing with the switch off |
+
+Not tested: a real Spot preemption, and the workflow's Workload Identity login, which only works
+from `main`. A killed VM's claims stay leased for up to 12 h before another run can take them, so
+`max_inflight` is 500.
+
 **After the campaign,** remove the workflow, the dispatcher account, the WIF provider and the role
 (GH#3334).
