@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Repair delisted meetings.** Audio repair flags now work on meetings that have left the
+  provider's current listing. They were previously ignored, so a flagged recording was never
+  re-read.
+
 - **Daily dead-enclosure rotation (GH#3457).** The audit probes 200 served audio links a day:
   every link that failed before, publisher links about weekly, then a slice of hosted files. A
   link is reported after failing on two runs, stays reported until it answers again or stops being
