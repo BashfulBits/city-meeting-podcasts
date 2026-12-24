@@ -92,6 +92,12 @@ from citypods.records import (
     SETTLED_TRANSIENT_ATTEMPTS,
     materialize_settled,
 )
+from citypods.remedy_dispositions import (
+    DispositionIndex,
+    blocking_disposition,
+    load_dispositions,
+)
+from citypods.remedy_dispositions import label_key as disposition_label_key
 from citypods.security import MediaSourceTooLargeError, redact_subprocess_text
 from citypods.stale_hints import (
     collect_stale_hints,
@@ -436,6 +442,10 @@ def collect_unexpected_bodies(
         return {}
 
     archived_labels = {body_key(record.get("body")) for record in records.values()}
+    # A one-word name the old hidden link doubled ("Foo Foo") keys as two words under body_key.
+    archived_labels |= {
+        disposition_label_key(record.get("body") or "") for record in records.values()
+    }
     unexpected: dict[str, dict[str, object]] = {}
     for episode in episodes:
         if any(
@@ -461,6 +471,29 @@ def collect_unexpected_bodies(
         row["episodes"].append(episode)
 
     return unexpected
+
+
+def drop_decided_rows(
+    rows: dict[str, dict[str, object]],
+    dispositions: DispositionIndex | None,
+    source_key: str,
+) -> dict[str, dict[str, object]]:
+    """Drop recordings a maintainer already decided not to assign to a feed.
+
+    A blocking decision in ``config/remedy_dispositions.yml`` covers recordings published on or
+    before ``decided_at``. A newer recording under the same label is still reported, so a body
+    that starts meeting again is not missed.
+    """
+    kept: dict[str, dict[str, object]] = {}
+    for key, row in rows.items():
+        decision = blocking_disposition(dispositions, source_key, str(row["body"]))
+        if decision is None:
+            kept[key] = row
+            continue
+        newer = [ep for ep in row["episodes"] if ep.published.date() > decision.decided_at]
+        if newer:
+            kept[key] = {**row, "episodes": newer}
+    return kept
 
 
 def check_unexpected_bodies(
@@ -2152,6 +2185,7 @@ def audit_city(
     body_coverage_only: bool = False,
     embedded_storage: object | None = None,
     stale_notes: dict[str, str] | None = None,
+    dispositions: DispositionIndex | None = None,
 ) -> list[Finding]:
     """Fetch a city once and run every applicable check, returning all findings.
 
@@ -2159,7 +2193,7 @@ def audit_city(
     (backlog / dropped / regression) and the archive_newest staleness correction.
     ``resolve`` is the provider's media-URL re-resolver for dead-enclosure self-healing.
     """
-    from citypods.records import assign_uids, merge_persisted, pin_persisted_uids
+    from citypods.records import assign_uids, merge_persisted, pin_persisted_uids, source_key
     from citypods.seeds import merge_seed_episodes
 
     try:
@@ -2227,6 +2261,9 @@ def audit_city(
             now=now,
             exclude_target=lambda c: _legacy_lifecycle_status(c) in {"inactive", "superseded"},
         )
+        decided_key = source_key(city)
+        rows = drop_decided_rows(rows, dispositions, decided_key)
+        hint_rows = drop_decided_rows(hint_rows, dispositions, decided_key)
         for hint_key, hint_row in hint_rows.items():
             if hint_key in rows:
                 rows[hint_key]["stale_hint"] = hint_row["stale_hint"]
@@ -2817,6 +2854,7 @@ def audit_all(
         cities_by_source.setdefault(source_key(city), []).append(city)
     unexpected_checked_sources: set[str] = set()
     stale_notes: dict[str, str] = {}
+    dispositions = load_dispositions()
     for city in cities:
         src_key = source_key(city)
         if (
@@ -2916,6 +2954,7 @@ def audit_all(
             ),
             embedded_storage=embedded_storage,
             stale_notes=stale_notes,
+            dispositions=dispositions,
         )
         findings.extend(city_findings)
         if unexpected_evidence_only or body_coverage_evidence is not None:

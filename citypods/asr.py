@@ -236,6 +236,26 @@ def _to_words_json(segments, basis: str = "served") -> bytes:
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
+def artifacts_from_segments(segments: list) -> TranscriptArtifacts:
+    """The served VTT, word sidecar and fit stats for already-decoded segments.
+
+    Shared by :func:`transcribe` and engines that decode elsewhere (the TPU worker), so every
+    lane writes the same artifact shape."""
+    fit = _word_fit_stats(segments)
+    return TranscriptArtifacts(
+        vtt=_to_vtt(segments),
+        words=_to_words_json(segments),
+        coverage=fit["coverage"],
+        word_logprob_mean=fit["word_logprob_mean"],
+        word_logprob_p10=fit["word_logprob_p10"],
+    )
+
+
+def sentence_cues(segments: list) -> list:
+    """Caption-sized cues from word timings (the batched GPU and TPU lanes' segmentation)."""
+    return _sentence_cues(segments)
+
+
 # ── Public API ───────────────────────────────────────────────────────────────
 
 
@@ -800,14 +820,7 @@ def transcribe(
     t_post = time.perf_counter()
     if resolved_batch_size > 0:
         segs = _sentence_cues(segs)
-    fit = _word_fit_stats(segs)
-    artifacts = TranscriptArtifacts(
-        vtt=_to_vtt(segs),
-        words=_to_words_json(segs),
-        coverage=fit["coverage"],
-        word_logprob_mean=fit["word_logprob_mean"],
-        word_logprob_p10=fit["word_logprob_p10"],
-    )
+    artifacts = artifacts_from_segments(segs)
     if timings is not None:
         timings["setup_s"] = t_generate - t_setup
         timings["generate_s"] = t_post - t_generate

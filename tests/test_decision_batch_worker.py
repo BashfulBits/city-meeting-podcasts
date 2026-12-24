@@ -341,7 +341,7 @@ def test_karpo_settings_allow_256_jobs_and_reject_more(monkeypatch):
         "weights_sha256": "a" * 64,
         "bindings": [
             {
-                "job_id": f"job-{i:03d}",
+                "job_id": f"job-{i:04d}",
                 "request_digest": "b" * 64,
                 "questions": {"qid": {"item_id": row["item_id"], "evidence_digest": "digest"}},
             }
@@ -354,11 +354,11 @@ def test_karpo_settings_allow_256_jobs_and_reject_more(monkeypatch):
         cloud._validate_karpo_settings(settings, [row])
 
 
-def test_karpo_settings_allow_multiple_questions_per_job_up_to_1000(monkeypatch):
+def test_karpo_settings_allow_multiple_questions_per_job_up_to_5000(monkeypatch):
     cloud = _cloud_module(monkeypatch)
     row = make_row({"type": "noul", "instructions": "yes?"}, task="tag", question_id="supported")
     questions = {
-        f"qid-{i}": {"item_id": row["item_id"], "evidence_digest": "digest"} for i in range(4)
+        f"qid-{i}": {"item_id": row["item_id"], "evidence_digest": "digest"} for i in range(32)
     }
     settings = {
         "schema_version": 1,
@@ -369,13 +369,13 @@ def test_karpo_settings_allow_multiple_questions_per_job_up_to_1000(monkeypatch)
         "recipe": "karpo-tag-v1",
         "weights_sha256": "a" * 64,
         "bindings": [
-            {"job_id": f"job-{i:03d}", "request_digest": "b" * 64, "questions": questions}
-            for i in range(250)
+            {"job_id": f"job-{i:04d}", "request_digest": "b" * 64, "questions": questions}
+            for i in range(156)
         ],
     }
     cloud._validate_karpo_settings(settings, [row])
     settings["bindings"].append(
-        {"job_id": "job-250", "request_digest": "b" * 64, "questions": questions}
+        {"job_id": "job-0156", "request_digest": "b" * 64, "questions": questions}
     )
     with pytest.raises(ValueError, match="coverage"):
         cloud._validate_karpo_settings(settings, [row])

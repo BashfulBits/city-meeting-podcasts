@@ -21,15 +21,15 @@ batch bucket (admission ledger, manifests, requests, attempts and receipts). Job
 with all egress through the private network and a dedicated runtime service account.
 
 Each job's `CITYPODS_KARPO_DEPLOYMENT_PIN` fixes the model, checkpoint, image digest, dependency
-lock hash and weight manifest generation and SHA-256. The same pins are stored as
-`DECISION_BATCH_KARPO_{9B,12B}_PIN` in the `decision-batch-canary` GitHub environment, and
-`karpo-tick` refuses to launch if the job, lock or manifest differ.
+lock hash and weight manifest generation and SHA-256. The job itself is the only copy:
+`karpo-tick` reads the pin from it, and refuses to launch if the job or weight manifest differ.
 
 ## Operating it
 
 The dispatch Worker's cron starts `karpo-tick` every two hours (`config/producer_triggers.yml`);
 the workflow's own schedule is the fallback. Each tick it reconciles finished executions, then
-admits at most one launch per model per UTC day under the $8 gross monthly cap.
+starts at most one execution per model at a time, up to four a UTC day, under the monthly cap. One
+execution takes up to 5,000 questions, as many as fit the one-hour task timeout.
 `DECISION_BATCH_KARPO_LIVE_ENABLED` (both the environment variable and the Worker secret) turns
 live admission off. The environment has no required reviewers so reconciliation runs unattended;
 its `main`-only branch rule, WIF scoping and the budget fences stay in place. Manual actions:
@@ -37,11 +37,18 @@ its `main`-only branch rule, WIF scoping and the budget fences stay in place. Ma
 
 ## Rebuilding
 
-Build with `docker build --platform linux/amd64 -f workers/decision-batch/karpo.Dockerfile .`,
-push to the private registry, redeploy both jobs with the new digest, and update both pins. A
-regenerated `constraints/decision-gpu.txt` changes the lock hash, so it needs the same steps. Run
-`karpo-canary` and the review/59 exact-verdict gate before trusting a new image. Canary job ids derive from model, stage and packet index, so a finished canary never reruns: pass a new `karpo_variant` (for example `r2`) to seed a fresh set. Derived FP8 weights
-and their manifests are covered in review/59.
+Nothing to do by hand. The `image` job in `decision-batch.yml` compares each job's
+`citypods-inputs` label with a hash of the image inputs (`scripts/karpo_image.py`: the lock, the
+Dockerfile, the worker files and `karpo_stream.py`). When they differ, on a push that touches them
+or on any tick, it builds, pushes and redeploys both jobs, pin included. It runs as
+`decision-deployer`, which may only push to the `decision-worker` repository, update the two jobs
+and act as their runtime account. A failed rebuild leaves the previous image running.
+
+The automatic rebuild runs no canary (the outputs are shadow-only). Run `karpo-canary` and the
+review/59 exact-verdict gate before anything relies on Karpo answers, or after a change to the
+runtime such as torch or CUDA. Canary job ids derive from model, stage and packet index, so a
+finished canary never reruns: pass a new `karpo_variant` (for example `r2`) to seed a fresh set.
+Other `citypods/` changes reach the image at its next rebuild.
 
 ## Diagnosing a stuck Karpo queue
 

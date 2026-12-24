@@ -262,6 +262,9 @@ truncated fetch. The only safe comparison is **pre-trim**: the decoded audio-str
 - **Cut-off downloads.** A direct Granicus copy shorter than the audio stream in the source
   file's header (by more than the larger of 30 s and 0.5%) is discarded and fetched through the Worker. A short
   recording and a lost download otherwise look alike once only the copy remains.
+  Sources with no Worker route are read a second time: the copy is kept if it reaches that length
+  or matches the first read, and otherwise the fetch fails. An HLS playlist gives no stream
+  duration, so it is not checked.
 - **Audio-only copies and hosted episodes.** The source cache's copy has no video, so its container
   is as short as its audio. A Granicus copy under 90% of the declared length is therefore
   size-verified through the Worker, and the planner compares a verified copy with `ep.duration`.

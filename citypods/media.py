@@ -965,8 +965,23 @@ def _download_audio(
                     url, actual_duration, ffmpeg_binary=ffmpeg_binary, stop=stop, log=log
                 )
             ):
-                full_length_floor = floor
-                succeeded = False
+                if _granicus_archive_url(url):
+                    full_length_floor = floor
+                    succeeded = False
+                else:
+                    succeeded = _retry_cut_off_copy(
+                        cmd,
+                        dest,
+                        actual_duration,
+                        floor,
+                        ffmpeg_binary=ffmpeg_binary,
+                        log=log,
+                        timeout=timeout,
+                        memory_floor_bytes=memory_floor_bytes,
+                        rate_limit_urls=(url,),
+                        transport_telemetry=transport_telemetry,
+                        stop=stop,
+                    )
             elif (
                 on_verified_short is not None
                 and actual_duration is not None
@@ -1093,13 +1108,13 @@ def _cut_off_floor(
     stop: Callable[[], bool] | None,
     log: Callable[[str], None] | None,
 ) -> float | None:
-    """The length a cut-off direct copy of a Granicus archive file should have had, else ``None``.
+    """The length a cut-off direct copy should have had, else ``None``.
 
     ffmpeg can exit 0 on a dropped connection. The declared meeting length cannot show a small
     loss, so this compares the copy with the source file itself. An unreadable header proves
     nothing and keeps the copy.
     """
-    if not _granicus_archive_url(url):
+    if not url.startswith(("http://", "https://")):
         return None
     with (
         HOST_LIMITER.slots((url,), stop=stop),
@@ -1117,6 +1132,47 @@ def _cut_off_floor(
         f"source_seconds={source:.0f} strategy=cloudflare-worker-chunked",
     )
     return source - margin
+
+
+def _retry_cut_off_copy(
+    cmd: list[str],
+    dest: Path,
+    actual: float,
+    floor: float,
+    *,
+    ffmpeg_binary: str,
+    log: Callable[[str], None] | None,
+    **run_options,
+) -> bool:
+    """Read a source with no Worker route a second time; return whether ``dest`` can be kept.
+
+    A dropped connection lands somewhere different each time. Two reads that agree show the header
+    overstates the audio, so that length is all there is.
+    """
+    candidate = dest.with_name(f"{dest.stem}.retry{dest.suffix}")
+    try:
+        _run_ffmpeg_guarded(
+            [*cmd[:-1], str(candidate)],
+            phase="source-cache",
+            log=log,
+            allow_worker_fallback=False,
+            raise_rate_limited=False,
+            **run_options,
+        )
+        again = _probe_duration_secs(candidate, ffmpeg_binary)
+        if again is None:
+            return False
+        keep = again >= floor or abs(again - actual) <= 1.0
+        if keep and again > actual:
+            candidate.replace(dest)
+        _log_ffmpeg_event(
+            log,
+            f"[enrich] source-cache second read actual_seconds={again:.0f} "
+            f"accepted={str(keep).lower()}",
+        )
+        return keep
+    finally:
+        candidate.unlink(missing_ok=True)
 
 
 def _is_partial_length(actual: float, expected: float) -> bool:

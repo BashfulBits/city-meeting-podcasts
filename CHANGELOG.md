@@ -15,6 +15,112 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Recorded body decisions are honoured.** Feed health no longer reports `unexpected-body` for
+  recordings published on or before a `not_pursued`, `excluded` or `archive_only` decision in
+  `config/remedy_dispositions.yml`. Newer recordings under the same label are still reported.
+- **Doubled one-word labels.** A one-word provider label that used to be stored doubled is no
+  longer reported as new.
+- **Scoped audits keep catalog totals.** A `--city` or `--issue` audit no longer files or
+  overwrites the `deferred-audio` and `dead-audio` counts from the sources it looked at.
+
+- **Karpo moment questions are sent again.** The packets rejected at launch stayed failed in the
+  dispatcher, so Karpo moment packets have a new request hash.
+
+- **Karpo answers moment questions again.** The launch planner rejected every packet of moment
+  questions, so those jobs failed without running.
+
+- **Karpo jobs redeploy themselves.** They rebuild when their dependency lock or worker
+  files change, so a dependency update no longer stops launches. Each model may run four times a
+  day, with up to 5,000 questions per run.
+
+- **Cut-off downloads are caught for every provider with a readable source header.** The check that
+  compared a Granicus copy with its source now also covers direct MP4 sources elsewhere (a Travis
+  County budget hearing had lost its last 27 minutes). With no Worker route, the source is read a
+  second time; two reads that agree are kept. HLS playlists are not covered. No pipeline version
+  bump.
+
+- **Spot TPU transcription evaluation plan.** `review/72` records the v5e/v6e Whisper benchmark
+  against the Spot L4 path (cost per audio-hour, VAD overlap model, INT8 result), the four gaps
+  that block production use, and a phased, gated evaluation plan. A new section records the
+  JAX/TPU port of the diarization models (parity, device time, HBM and host-CPU needs, cost per
+  1,000 audio-hours) and what is still unmeasured. Docs only; no code or production behaviour
+  changes.
+- **Diarization-only TPU path and sidecar design.** `review/72` §12 adds job kinds (`transcribe`,
+  `diarize`, `both`), a private float16 embeddings and clustering-tree sidecar (re-cut a threshold
+  in milliseconds instead of re-diarizing), a threshold policy, and a human-labeled gold-set gate.
+  Adds prototype tooling under `scripts/tpu/` and `scripts/build_diar_gold.py`. No production
+  behaviour changes.
+- **TPU prototype results and revised plan.** `review/72` §11.6-§13 record the v5e measurements
+  (diarization-only about 850x; Whisper greedy decode plus TPU word timing plus diarization 215x at
+  4.52% gold WER), the sherpa-faithful diarization port and the TPU-precision finding, the gate
+  status, costs, and a diarization-first revised plan. Docs and prototype tooling only.
+- **Diarization engine artifact, sidecar and re-cut (review/76).** New backend-neutral modules:
+  `citypods/diarize_cpu.py` (sherpa-faithful item selection, clustering, turn assembly and
+  word-boundary snapping), `citypods/diarize_sidecar.py` (private float16 embeddings plus
+  clustering-tree sidecar, `recut`, transcript join) and `citypods/diarize_engine.py` (engine
+  artifact keyed on audio and recipe, never the transcript), plus
+  `scripts/recluster_diarization.py` and the TPU prototype under `scripts/tpu/`.
+  `DIARIZE_PIPELINE_VERSION` stays 3; the bump waits until the voice-splitting parameters are
+  tuned, so nothing already diarized is redone on merge.
+- **Diarization on the existing work ledger (review/76 §6).** A private B2 bucket helper
+  (`private_b2_from_env`, `PrivateB2Storage`: no public URL), `EngineStore`, and the diarize stage
+  adopting stored engine artifacts, or writing its own, when `StageContext.private_storage` is set
+  (off when unconfigured). `build_manifest` can emit `transcript-diarize` work items
+  (`speakers.diarize_work_enabled`, default off), and `lease_source_key` gives that class its own
+  lease namespace so it neither blocks nor is reaped by transcription leases. The class is not yet
+  claimable: the worker handler is not built.
+- **One TPU worker, three build steps (review/72 §14).** Records the decision that diarize-only,
+  transcribe-only and transcribe+diarize are one `gcp-tpu` worker enabled step by step (models
+  loaded once per session, serial chip work, overlapped fetch/decode/upload, same-episode pairing),
+  and that TPU transcription needs its own write-capable key for the public audio bucket. Docs only.
+- **Speculative decoding is conditional (review/72 §14.2a).** A step 2 profiling gate (encoder vs
+  decoder vs host time, per-token time) decides whether a TPU-resident draft model is worth
+  building. Docs only.
+
+- **External diarize pull worker (`review/76 §6.2`)**: Added `ExternalDiarizeWorker`
+  (`citypods/compute/diarize_worker.py`) with `SherpaEngine` and `TpuEngine`
+  (`scripts/tpu/diar_engine.py`), `diarize-engine` record lane isolation, `@diarize` lease
+  namespace reaping in `reconcile_compute` and `compute reconcile --dry-run`, zero-HEAD-check
+  adoption from `ep.diarization` in `NativeDiarizeStage`, and the `gcp-tpu` backend policy in
+  `config/site_config.yml` (sharing the `$250` `gcp-credit-2026-12` cap with `gcp-batch`).
+- **Diarize worker storage preflight**: a `transcript-diarize` worker probes the public B2
+  bucket (record commits), R2 and the private B2 bucket, and a refused Backblaze PUT, which
+  botocore surfaces as `ConnectionClosedError`, is reported as a likely missing write permission.
+- **Diarize worker prefetch**: `ExternalDiarizeWorker` fetches (and, for `TpuEngine`, PCM-decodes)
+  the next few planned items on background threads while the current one is on the chip
+  (`CITYPODS_DIARIZE_PREFETCH`, default 8, 0 disables, bounded by decoded memory,
+  `CITYPODS_DIARIZE_PREFETCH_GB`, default 12). Speculative and lease-free: the claim loop, leases
+  and commits are unchanged, adopted items are not fetched, and a failed prefetch falls back to an
+  inline fetch. - **Diarize worker host/chip overlap (default on; set a switch to 0 to disable)**:
+  out-of-order consumption of the prefetch window (`CITYPODS_DIARIZE_OUT_OF_ORDER`), background
+  artifact upload (`CITYPODS_DIARIZE_ASYNC_UPLOAD`) and an overlapped host phase for the TPU engine
+  (`CITYPODS_DIARIZE_OVERLAP_CLUSTER`, `TpuDiarizer.begin`/`finish`). Measured on a Spot v5e over 24
+  audio-hours: 645x to 1,160x realtime wall (about 1,500x steady-state), outputs byte-identical.
+  Records are queued only after the background work succeeds. See review/72 §14.4.
+- **Deferred-work failure accounting and memory bound**: a failed background host phase or upload
+  now releases the lease (`failed`) or abandons it (storage failure, retried later) and moves the
+  item out of `completed` in the run summary; three consecutive storage failures abort the run
+  (non-zero exit). Items in background work are capped by decoded bytes
+  (`CITYPODS_DIARIZE_FINISH_GB`, default 6) as well as count, and count against the prefetch cap.
+- **End-game ordering** (`CITYPODS_DIARIZE_ENDGAME_LONGEST_FIRST`, default on): once the remaining
+  items all fit the prefetch window, the longest ready one runs first so the last item in flight is
+  a short one. Measured gain 2-4 s per 12-item run, within noise; the end-of-run tail on that mix is
+  the one 7 h recording's host phase (12-15 s). See review/72 §14.4.
+
+- **TPU transcription worker (review/72 §14 step 2)**: `gcp-tpu` can run
+  `transcript-asr` with greedy Whisper large-v3-turbo, writing the same VTT and word sidecar as the
+  other lanes under the same recipe hash. It reuses the external worker's claims and record commit,
+  shares the lease-free prefetch with the diarize worker, and needs a separate public-bucket write
+  key. It stays off until listed under `compute_backends.gcp-tpu.tasks` (§15 cutover).
+  A Spot v5e run measured 4.52% gold-set WER and about 310x realtime.
+
+- **Docs: compute-worker state restore cost.** review/16 §5.7 records the measured 234 s state
+  restore on a TPU worker, when to act on it, and the options with their drift risk.
+
+- **Judges grade pull quotes on whether they grab attention.** The moment `usefulness` question now
+  asks how attention-grabbing and self-explanatory a quote is, on levels taken from the
+  maintainer's own ranking. It agreed with 215 hand-scored quotes far better than the old wording.
+
 - **Cut-off Granicus downloads are no longer accepted.** ffmpeg could exit cleanly after a dropped
   connection, and the shortened copy was published. A direct copy is now compared with the audio
   length in the source file's own header and fetched again through the Worker if it falls short.

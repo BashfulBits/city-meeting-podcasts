@@ -111,6 +111,16 @@ from citypods.diarize import (
     attach_transcript_words,
     has_valid_timed_words,
 )
+from citypods.diarize_engine import (
+    EngineKeys,
+    attach_for_publish,
+    build_engine_artifact,
+    engine_keys,
+    engine_recipe,
+    engine_spec_hash,
+)
+from citypods.diarize_sidecar import attach_transcript
+from citypods.diarize_store import EngineStore
 from citypods.durations import (
     episode_duration_hours,
     episode_served_duration_seconds,
@@ -329,6 +339,10 @@ class StageContext:
     # `provider_chapter_titles_transcript_fallback_enabled`, default false). Off: no transcript is
     # read, nothing reopens, and any pending transcript job is retired so the episode settles.
     chapter_titles_transcript_fallback: bool = False
+    # review/76 §6: the private (never publicly served) store for diarization engine artifacts and
+    # sidecars, or None when it is not configured (CI, forks): then every diarization is computed
+    # in-run exactly as before.
+    private_storage: object | None = None
     # review/62 §13.5 (GH#2859): make a chaptered MP3 for each episode whose LLM chapter titles
     # are finished (site_config `embedded_chapter_overlays_enabled`, default false). Serving it
     # also needs `reference_chapter_overlays_enabled`.
@@ -4728,6 +4742,11 @@ class _DiarizeCandidate:
     # it is effectively running with the pool's spare CPU otherwise sitting idle behind it (see
     # `claim()`'s own comment). `_run_one` reads this instead of a pool-wide constant.
     threads: int = 1
+    # review/76: an engine artifact already in the private store for this audio + recipe. When set,
+    # the stage joins the transcript and publishes without audio, a model or a memory reservation.
+    adopt: EngineKeys | None = None
+    # Where to write this run's own engine artifact after a CPU compute (None: no private store).
+    engine_write: EngineKeys | None = None
 
 
 class _DiarizeAdmission:
@@ -6758,6 +6777,11 @@ PROVIDER_NATIVE_PIPELINE_VERSION = "1"
 # here) is what actually guarantees every historically-affected episode gets a chance to
 # either succeed cleanly or now correctly fail loud, at the cost of also re-diarizing episodes
 # that were already fine.
+#
+# A "3"->"4" bump is planned (review/76 §3) so every episode is re-diarized once and gets its
+# private sidecar. Do NOT make it until the voice-splitting parameters have been tuned against
+# the human-labeled gold set (maintainer, 2026-12-23): bumping earlier re-diarizes with untuned
+# settings.
 DIARIZE_PIPELINE_VERSION = "3"
 
 # Bumped 1 -> 2: chapter-agenda's model swapped from Mistral Medium to NVIDIA Nemotron 3 Ultra
@@ -9612,6 +9636,36 @@ def _diarize_spec_hash(ep: Episode, model: str, embedding_model: str) -> str:
     return hashlib.sha1(blob.encode()).hexdigest()[:12]
 
 
+# Engines whose artifacts the stage will adopt, preferred first. An artifact is addressed by
+# audio + recipe (never the transcript), and the engine name is part of the recipe, so each
+# producer's output has its own key and the stage looks for them in this order.
+_DIARIZE_ENGINES = ("tpu-jax", "sherpa-onnx")
+
+
+def _diarize_engine_identity(
+    ep: Episode, src_key: str, uid: str, model: str, embedding_model: str, engine: str
+) -> tuple[str, EngineKeys, dict]:
+    """``(spec, keys, recipe)`` of one engine's artifact for this episode: audio + recipe only."""
+    from citypods.diarize import _EMBEDDING_RECIPES
+
+    recipe = engine_recipe(
+        model=model,
+        embedding_model=embedding_model,
+        threshold=_EMBEDDING_RECIPES[embedding_model]["clustering_threshold"],
+        engine=engine,
+    )
+    spec = engine_spec_hash(
+        ep.audio_key or ep.hosted_audio_url or "", recipe, pipeline_version=DIARIZE_PIPELINE_VERSION
+    )
+    return spec, engine_keys(src_key, uid, spec), recipe
+
+
+def _diarize_engine_keys(
+    ep: Episode, src_key: str, uid: str, model: str, embedding_model: str, engine: str
+) -> EngineKeys:
+    return _diarize_engine_identity(ep, src_key, uid, model, embedding_model, engine)[1]
+
+
 def _diarize_runtime_recipe(model: str, embedding_model: str) -> str:
     """Identify a runtime profile without mixing content-addressed episode inputs into it."""
     return f"{DIARIZE_PIPELINE_VERSION}:{model}:{embedding_model}"
@@ -9766,7 +9820,57 @@ class NativeDiarizeStage:
                 ep.speakers_url = ctx.storage.public_url(key)
                 stats.reused += 1
                 continue
+            adopt = engine_write = None
+            private = getattr(ctx, "private_storage", None)
+            if private is not None:
+                # review/76 §6.2: when the record already carries a matching engine block from an
+                # external worker, adopt its key directly with no storage HEAD lookup.
+                rec_block = ep.diarization if isinstance(ep.diarization, dict) else None
+                if (
+                    rec_block is not None
+                    and rec_block.get("key")
+                    and str(rec_block.get("pipeline_version") or "")
+                    == str(DIARIZE_PIPELINE_VERSION)
+                ):
+                    adopt = EngineKeys(
+                        artifact=str(rec_block["key"]),
+                        sidecar=str(rec_block.get("sidecar") or ""),
+                    )
+                else:
+                    store = EngineStore(private)
+                    for engine in _DIARIZE_ENGINES:
+                        found = _diarize_engine_keys(
+                            ep, src_key, str(uid), model, embedding_model, engine
+                        )
+                        try:
+                            if store.exists(found):
+                                adopt = found
+                                break
+                        except Exception as exc:  # noqa: BLE001 - a store outage falls back to computing
+                            print(
+                                f"[enrich] diarize engine-store lookup failed uid={uid}: {exc}",
+                                flush=True,
+                            )
+                            break
+                    engine_write = _diarize_engine_keys(
+                        ep, src_key, str(uid), model, embedding_model, "sherpa-onnx"
+                    )
             recording_seconds = max(0.0, episode_served_duration_seconds(ep) or 0.0)
+            if (
+                adopt is not None
+            ):  # adoption needs no audio, so an unknown duration is not a blocker
+                candidates.append(
+                    _DiarizeCandidate(
+                        ep=ep,
+                        uid=str(uid),
+                        spec=spec,
+                        key=key,
+                        words_key=str(ep.transcript_words_key),
+                        recording_seconds=recording_seconds,
+                        adopt=adopt,
+                    )
+                )
+                continue
             if recording_seconds <= 0:
                 # An unknown-length episode estimates at 0s, so it "fits" any remaining budget and
                 # reserves only the base memory footprint -- and because best-fit-decreasing sorts
@@ -9784,6 +9888,7 @@ class NativeDiarizeStage:
                     key=key,
                     words_key=str(ep.transcript_words_key),
                     recording_seconds=recording_seconds,
+                    engine_write=engine_write,
                 )
             )
         return candidates
@@ -9803,6 +9908,18 @@ class NativeDiarizeStage:
     ) -> None:
         from citypods.diarize import prepare_models
 
+        candidates = self._adopt_pass(
+            candidates,
+            ctx,
+            stats,
+            turn_evidence=turn_evidence,
+            runtime_log=runtime_log,
+            runtime_recipe=runtime_recipe,
+            model=model,
+            embedding_model=embedding_model,
+        )
+        if not candidates:
+            return
         workers = _diarize_worker_count(ctx)
         # One thread per worker slot, each claiming and then blocking on its own subprocess.
         # Threads (not a bare future-juggling loop) so every in-flight item gets its own
@@ -9882,6 +9999,149 @@ class NativeDiarizeStage:
             executor.shutdown(wait=False, cancel_futures=True)
         for candidate, reason in admission.deferred:
             stats.defer(reason, sample=candidate.uid)
+
+    def _adopt_pass(
+        self,
+        candidates: list[_DiarizeCandidate],
+        ctx: StageContext,
+        stats: StageStats,
+        *,
+        turn_evidence: dict,
+        runtime_log: DiarizeRuntimeLog,
+        runtime_recipe: str,
+        model: str,
+        embedding_model: str,
+    ) -> list[_DiarizeCandidate]:
+        """Publish every candidate whose engine artifact is already in the private store.
+
+        No audio, no model, no memory reservation: just the transcript join (review/76 §4). A
+        candidate whose artifact cannot be loaded or validated falls back to being computed.
+        """
+        remaining: list[_DiarizeCandidate] = []
+        lock = threading.Lock()
+        for candidate in candidates:
+            if candidate.adopt is None:
+                remaining.append(candidate)
+                continue
+            try:
+                self._adopt_one(
+                    candidate,
+                    ctx,
+                    stats,
+                    finalize_lock=lock,
+                    turn_evidence=turn_evidence,
+                    runtime_log=runtime_log,
+                    runtime_recipe=runtime_recipe,
+                    model=model,
+                    embedding_model=embedding_model,
+                )
+            except Exception as exc:  # noqa: BLE001 - never lose an episode to a bad artifact
+                print(
+                    f"[enrich] diarize adopt failed uid={candidate.uid}: {exc}; computing instead",
+                    flush=True,
+                )
+                stats.quality("diarize-adopt-failed")
+                candidate.adopt = None
+                if candidate.recording_seconds <= 0:
+                    stats.defer("unknown-duration", sample=candidate.uid)
+                else:
+                    remaining.append(candidate)
+        return remaining
+
+    def _adopt_one(
+        self,
+        candidate: _DiarizeCandidate,
+        ctx: StageContext,
+        stats: StageStats,
+        *,
+        finalize_lock: threading.Lock,
+        turn_evidence: dict,
+        runtime_log: DiarizeRuntimeLog,
+        runtime_recipe: str,
+        model: str,
+        embedding_model: str,
+    ) -> None:
+        from citypods.diarize import DiarizeArtifacts
+
+        store = EngineStore(ctx.private_storage)
+        engine_artifact = store.get(candidate.adopt)
+        if engine_artifact is None:
+            raise ValueError("engine artifact disappeared between lookup and read")
+        words_raw = _read_storage_bytes(ctx.storage, candidate.words_key)
+        if words_raw is None:
+            raise ValueError(f"timed words {candidate.words_key!r} unreadable at adoption")
+        words = json.loads(words_raw.decode())
+        if not isinstance(words, dict):
+            raise ValueError("timed transcript words must be a JSON object")
+        snap = bool((ctx.speaker_config or {}).get("snap_turns_to_words", True))
+        turns = attach_for_publish(engine_artifact, words, snap=snap)
+        artifact = DiarizeArtifacts(
+            turns=turns,
+            clusters=engine_artifact.clusters,
+            engine=engine_artifact.engine,
+            model=engine_artifact.model or model,
+        )
+        speakers_url = _upload_speakers_artifact(
+            candidate, artifact, ctx, model=model, embedding_model=embedding_model
+        )
+        with finalize_lock:
+            self._finalize(
+                candidate,
+                artifact,
+                words,
+                ctx,
+                stats,
+                speakers_url=speakers_url,
+                turn_evidence=turn_evidence,
+                runtime_log=runtime_log,
+                runtime_recipe=runtime_recipe,
+                model=model,
+                embedding_model=embedding_model,
+                elapsed=0.0,
+                record_runtime=False,
+            )
+        stats.quality("diarize-adopted-engine-artifact")
+        print(
+            f"[enrich] diarize adopted engine artifact uid={candidate.uid} "
+            f"engine={engine_artifact.engine}",
+            flush=True,
+        )
+
+    def _write_engine_artifact(
+        self,
+        candidate: _DiarizeCandidate,
+        artifact: Any,
+        ctx: StageContext,
+        *,
+        model: str,
+        embedding_model: str,
+    ) -> None:
+        """Best-effort: keep this CPU run's output so a re-transcription adopts, not recomputes.
+
+        Written *before* the transcript join, so it holds engine output only (no word hashes).
+        """
+        if candidate.engine_write is None or getattr(ctx, "private_storage", None) is None:
+            return
+        try:
+            from citypods.diarize import _EMBEDDING_RECIPES
+
+            recipe = engine_recipe(
+                model=model,
+                embedding_model=embedding_model,
+                threshold=_EMBEDDING_RECIPES[embedding_model]["clustering_threshold"],
+                engine="sherpa-onnx",
+            )
+            obj = build_engine_artifact(
+                [dict(t) for t in artifact.turns],
+                recipe=recipe,
+                clusters=list(getattr(artifact, "clusters", []) or []),
+            )
+            EngineStore(ctx.private_storage).put(candidate.engine_write, obj, None)
+        except Exception as exc:  # noqa: BLE001 - a failed cache write must never fail the diarization
+            print(
+                f"[enrich] diarize engine-artifact write failed uid={candidate.uid}: {exc}",
+                flush=True,
+            )
 
     def _worker_loop(
         self,
@@ -9990,7 +10250,13 @@ class NativeDiarizeStage:
                 # The audio temp file must outlive the call, so the wait stays inside the
                 # download context.
                 artifact = future.result(timeout=_diarize_job_timeout_seconds(ctx))
-            attach_transcript_words(artifact.turns, words)
+            self._write_engine_artifact(
+                candidate, artifact, ctx, model=model, embedding_model=embedding_model
+            )
+            if (ctx.speaker_config or {}).get("snap_turns_to_words", True):
+                artifact.turns[:] = attach_transcript(artifact.turns, words, snap=True)
+            else:
+                attach_transcript_words(artifact.turns, words)
             # Outside `finalize_lock`: the object is content-addressed by `candidate.key`, so two
             # workers can never contend for the same one, and holding the lock across a network
             # write would serialize every worker's completion behind one upload -- spending
@@ -10083,6 +10349,7 @@ class NativeDiarizeStage:
         embedding_model: str,
         speakers_url: str,
         elapsed: float,
+        record_runtime: bool = True,
     ) -> None:
         """Record one completed artifact. Called under `finalize_lock`: every mutation here
         touches state shared across worker threads (episode fields, the turn-evidence map, the
@@ -10104,11 +10371,14 @@ class NativeDiarizeStage:
         ep.speakers_pipeline_version = DIARIZE_PIPELINE_VERSION
         ep.speakers_error = None
         ep.speakers_source = "native"
-        runtime_log.append(
-            diarize_seconds=elapsed,
-            recording_seconds=candidate.recording_seconds,
-            recipe=runtime_recipe,
-        )
+        if (
+            record_runtime
+        ):  # an adopted artifact took no diarization time: keep it out of the estimator
+            runtime_log.append(
+                diarize_seconds=elapsed,
+                recording_seconds=candidate.recording_seconds,
+                recipe=runtime_recipe,
+            )
         stats.ran += 1
         ratio = elapsed / candidate.recording_seconds if candidate.recording_seconds > 0 else nan
         print(
