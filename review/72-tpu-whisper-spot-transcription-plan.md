@@ -1292,12 +1292,14 @@ Runs `transcript-asr` on Spot v5e without a person. `transcript-diarize` is stil
 | Kill switch | repository variable `TPU_DISPATCH_ENABLED` is `true` (finished VMs are reaped either way) |
 | Class | `transcript-asr` listed under `compute_backends.gcp-tpu.tasks` |
 | Date | before 2027-01-05 18:00 UTC; every VM stops by 23:00 UTC |
-| Budget | the larger of the ledger and logged VM-hours times the hourly rate is under `gcp-tpu`'s cap |
+| Budget | the ledger plus the dispatcher VMs' overhead leaves at least 30 min under `gcp-tpu`'s cap |
 | Drained | 6 h since a VM found nothing to claim |
 | Failures | three failed VMs in a row hold creation for 24 h and turn the workflow run red |
 
-The run log counts whole VM-hours, including install and state restore, which the per-claim ledger
-does not. Losing the log restarts that count; the ledger still caps claims.
+The ledger is charged per claim, by dispatcher and hand-launched VMs alike. The run log adds what
+the dispatcher's VMs cost on top (install, state restore, idle and interrupted runs), and each VM's
+deadline is set so it cannot outrun what is left. Losing the log loses that overhead; the ledger
+still caps claims.
 
 **No time-of-day window.** The design of 2026-12-23 started VMs at night and weekends. The measured
 rate (§14.3) needs about 134 VM-hours for the backlog, so a VM has to run most of the time. Revisit
@@ -1313,7 +1315,7 @@ with the run log's preemptions per zone and hour.
   not map `attribute.repository_id`, which the decision-batch accounts trust.
 
 **Stop it** by setting `TPU_DISPATCH_ENABLED` to anything else. A running VM finishes by itself; to
-stop it now, delete `citypods-auto-v5e` with `gcp_tpu.py delete --name citypods-auto-v5e --zone ...`.
+stop it now, delete `citypods-auto-v5e` with `gcp_tpu.py delete --name citypods-auto-v5e --zone ... --yes`.
 
 **After the campaign,** remove the workflow, the dispatcher account, the WIF provider and the role
 (GH#3334).

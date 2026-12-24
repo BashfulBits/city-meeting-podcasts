@@ -82,23 +82,37 @@ class TpuRun:
         return self.end_reason in (LOST, TIMEOUT) and self.started_at is None
 
 
-def total_hours(runs: dict[str, TpuRun], now: datetime) -> float:
-    return sum(run.hours(now) for run in runs.values())
+@dataclass
+class Dropped:
+    """Totals of the rows removed to keep the log bounded."""
+
+    hours: float = 0.0
+    spend_dollars: float = 0.0
 
 
-def _load(storage) -> tuple[dict[str, TpuRun], float, str | None]:
+def overhead_dollars(
+    runs: dict[str, TpuRun], dropped: Dropped, now: datetime, hourly_rate: float
+) -> float:
+    """What the VMs cost beyond what their workers charged the budget ledger: install, state
+    restore, idle time and interrupted runs."""
+    hours = dropped.hours + sum(run.hours(now) for run in runs.values())
+    charged = dropped.spend_dollars + sum(run.spend_dollars for run in runs.values())
+    return max(0.0, hours * hourly_rate - charged)
+
+
+def _load(storage) -> tuple[dict[str, TpuRun], Dropped, str | None]:
     got = storage.get_bytes(RUN_LOG_KEY)
     if got is None:
-        return {}, 0.0, None
+        return {}, Dropped(), None
     data, etag = got
     # An unreadable log must stop the dispatcher rather than reset the hours it has spent.
     parsed = json.loads(data)
     runs = {run_id: TpuRun.from_dict(raw) for run_id, raw in parsed["runs"].items()}
-    return runs, float(parsed.get("dropped_hours", 0.0)), etag
+    return runs, Dropped(**parsed.get("dropped", {})), etag
 
 
-def load_runs(storage) -> tuple[dict[str, TpuRun], float]:
-    """The rows, and the VM-hours of rows old enough to have been dropped."""
+def load_runs(storage) -> tuple[dict[str, TpuRun], Dropped]:
+    """The rows, and the totals of rows old enough to have been dropped."""
     runs, dropped, _etag = _load(storage)
     return runs, dropped
 
@@ -124,13 +138,14 @@ def mutate_runs(
         mutate(runs)
         ordered = sorted(runs.values(), key=lambda r: (r.created_at, r.run_id))
         excess = ordered[: max(0, len(ordered) - MAX_ROWS)]
-        dropped += sum(run.hours(now) for run in excess)
+        dropped.hours += sum(run.hours(now) for run in excess)
+        dropped.spend_dollars += sum(run.spend_dollars for run in excess)
         kept = {run.run_id: run for run in ordered[len(excess) :]}
         body = (
             json.dumps(
                 {
                     "schema": RUN_LOG_SCHEMA,
-                    "dropped_hours": dropped,
+                    "dropped": asdict(dropped),
                     "runs": {run_id: run.to_dict() for run_id, run in kept.items()},
                 },
                 indent=2,

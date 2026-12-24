@@ -21,7 +21,8 @@ import shlex
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+import time
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -51,6 +52,8 @@ CREATE_GRACE = timedelta(minutes=20)
 REAP_GRACE = timedelta(hours=2)
 # After a VM finds nothing to claim, wait before paying for another install and state restore.
 DRAINED_BACKOFF = timedelta(hours=6)
+# Do not start a VM the remaining budget could not run for this long.
+MIN_VM_HOURS = 0.5
 # This many failed VMs in a row stops creation for a day, so a broken boot cannot spend all night.
 FAILURE_LIMIT = 3
 FAILURE_HOLD = timedelta(hours=24)
@@ -107,9 +110,7 @@ def list_vms(zones: tuple[str, ...]) -> list[Vm]:
 
 
 def delete_vm(vm: Vm) -> None:
-    done = _gcloud(
-        ["compute", "tpus", "tpu-vm", "delete", vm.name, f"--zone={vm.zone}", "--quiet", "--async"]
-    )
+    done = _gcloud(["compute", "tpus", "tpu-vm", "delete", vm.name, f"--zone={vm.zone}", "--quiet"])
     if done.returncode and "NOT_FOUND" not in done.stderr:
         raise DispatchError(f"delete {vm.name} in {vm.zone} failed: {done.stderr.strip()[-500:]}")
 
@@ -172,6 +173,7 @@ def hold_reason(
     runs: dict[str, TpuRun],
     committed_dollars: float,
     cap_dollars: float,
+    hourly_rate: float,
 ) -> str | None:
     """Why no VM may be created now, or ``None`` to create one."""
     if not enabled:
@@ -180,11 +182,9 @@ def hold_reason(
         return f"{WORK_CLASS} is not listed under compute_backends.gcp-tpu.tasks"
     if now >= STOP_CREATING_AT:
         return f"past {STOP_CREATING_AT:%Y-%m-%d %H:%M} UTC, the last start before the credit ends"
-    if committed_dollars >= cap_dollars:
+    if cap_dollars - committed_dollars < MIN_VM_HOURS * hourly_rate:
         return f"budget spent: ${committed_dollars:.2f} of ${cap_dollars:.2f}"
-    ended = sorted(
-        (run for run in runs.values() if not run.open), key=lambda run: run.ended_at or ""
-    )
+    ended = _ended(runs)
     if ended:
         last = ended[-1]
         since = now - datetime.fromisoformat(last.ended_at)
@@ -202,11 +202,16 @@ def hold_reason(
     return None
 
 
-def is_failing(runs: dict[str, TpuRun]) -> bool:
-    ended = sorted(
-        (run for run in runs.values() if not run.open), key=lambda run: run.ended_at or ""
+def _ended(runs: dict[str, TpuRun]) -> list[TpuRun]:
+    """Finished VMs, oldest first. A failed creation says nothing about how VMs behave."""
+    return sorted(
+        (r for r in runs.values() if not r.open and r.end_reason != tpu_runs.CREATE_FAILED),
+        key=lambda run: run.ended_at or "",
     )
-    recent = ended[-FAILURE_LIMIT:]
+
+
+def is_failing(runs: dict[str, TpuRun]) -> bool:
+    recent = _ended(runs)[-FAILURE_LIMIT:]
     return len(recent) == FAILURE_LIMIT and all(run.is_failure for run in recent)
 
 
@@ -223,11 +228,13 @@ def create_vm(
     zones: tuple[str, ...],
     sha: str,
     now: datetime,
+    budget_hours: float,
     max_claims: int | None = None,
     max_iterations: int | None = None,
 ) -> str | None:
     """Create one Spot VM in the first zone with capacity. Returns its zone, or ``None``."""
-    deadline = min(now + timedelta(hours=VM_MAX_HOURS), CAMPAIGN_END_AT)
+    hours = min(VM_MAX_HOURS, budget_hours)
+    deadline = min(now + timedelta(hours=hours), CAMPAIGN_END_AT)
     for index, zone in enumerate(zones):
         run_id = f"auto-{now:%Y%m%dt%H%M%S}z-{index}"
         env = {
@@ -246,6 +253,7 @@ def create_vm(
         row = TpuRun(run_id, VM_NAME, zone, sha, now.isoformat())
         # Recorded before the VM exists, so no VM can run unrecorded.
         tpu_runs.mutate_runs(storage, lambda rows, row=row: rows.update({row.run_id: row}), now=now)
+        attempted = time.monotonic()
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "startup.sh"
             script.write_text(startup_script(env))
@@ -268,12 +276,28 @@ def create_vm(
             print(f"[tpu-dispatch] created {VM_NAME} in {zone} as {run_id}", flush=True)
             return zone
         print(f"[tpu-dispatch] create in {zone} failed: {error[-500:]}", flush=True)
-        # A half-made node bills and blocks the name; delete it whether or not it exists.
-        delete_vm(Vm(VM_NAME, zone, "", run_id, None))
-        tpu_runs.mutate_runs(storage, lambda rows, run_id=run_id: rows.pop(run_id, None), now=now)
+        ended_at = now + timedelta(seconds=time.monotonic() - attempted)
+        _discard_failed(storage, run_id, zone, now=ended_at)
         if "PERMISSION_DENIED" in error:
             raise DispatchError(f"create in {zone} was refused: {error[-500:]}")
     return None
+
+
+def _discard_failed(storage, run_id: str, zone: str, *, now: datetime) -> None:
+    """Clean up after a failed creation. A half-made node bills, so it is deleted and its row
+    kept. Only a node carrying this run's label counts: a same-named VM made by someone else is
+    left alone."""
+    half_made = [vm for vm in list_vms((zone,)) if vm.run_id == run_id]
+    for vm in half_made:
+        delete_vm(vm)
+
+    def settle(rows: dict[str, TpuRun]) -> None:
+        if half_made and run_id in rows:
+            rows[run_id].end(now, tpu_runs.CREATE_FAILED)
+        else:
+            rows.pop(run_id, None)
+
+    tpu_runs.mutate_runs(storage, settle, now=now)
 
 
 def _site_config() -> dict:
@@ -304,7 +328,7 @@ def tick(
     dry_run: bool = False,
 ) -> int:
     live = reap(storage, list_vms(zones), now=now, dry_run=dry_run)
-    runs, dropped_hours = tpu_runs.load_runs(storage)
+    runs, dropped = tpu_runs.load_runs(storage)
     if live:
         for vm in live:
             print(f"[tpu-dispatch] {vm.name} in {vm.zone} is {vm.state}; nothing to do")
@@ -312,14 +336,13 @@ def tick(
     policy = backend_policy(site_config, "gcp-tpu")
     budget, _etag = load_budget_cas(storage)
     ledger = budget.current_ledger("gcp-tpu", cycle=policy_cycle_key(policy.budget, now))
-    # The ledger is charged per claim; the run log also covers install, restore and idle time.
-    # Whichever is larger counts.
-    vm_hours = tpu_runs.total_hours(runs, now) + dropped_hours
+    # The ledger is charged per claim, by dispatcher and hand-launched VMs alike. The run log adds
+    # what the dispatcher's VMs cost on top of their claims.
     rate = policy.budget.estimated_dollars_per_runtime_second * 3600
-    committed = max(ledger.used_units, vm_hours * rate)
+    committed = ledger.used_units + tpu_runs.overhead_dollars(runs, dropped, now, rate)
     cap = policy.budget.monthly_dollars - policy.budget.reserve_dollars
     tasks = backend_settings(site_config, "gcp-tpu").get("tasks") or {}
-    print(f"[tpu-dispatch] {vm_hours:.1f} VM-hours logged; ${committed:.2f} of ${cap:.2f}")
+    print(f"[tpu-dispatch] ${committed:.2f} of ${cap:.2f} committed")
     reason = hold_reason(
         now=now,
         enabled=enabled,
@@ -327,6 +350,7 @@ def tick(
         runs=runs,
         committed_dollars=committed,
         cap_dollars=cap,
+        hourly_rate=rate,
     )
     if reason:
         print(f"[tpu-dispatch] not creating a VM: {reason}")
@@ -340,6 +364,7 @@ def tick(
         zones=zones,
         sha=sha,
         now=now,
+        budget_hours=(cap - committed) / rate,
         max_claims=max_claims,
         max_iterations=max_iterations,
     )
@@ -370,11 +395,11 @@ def main(argv: list[str] | None = None) -> int:
     site_config = _site_config()
     storage = _storage(site_config)
     if args.step == "log":
-        runs, dropped_hours = tpu_runs.load_runs(storage)
+        runs, dropped = tpu_runs.load_runs(storage)
         print(
             json.dumps(
                 {
-                    "dropped_hours": dropped_hours,
+                    "dropped": asdict(dropped),
                     "runs": [run.to_dict() for _id, run in sorted(runs.items())],
                 },
                 indent=2,

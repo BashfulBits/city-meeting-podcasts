@@ -109,7 +109,7 @@ def test_hours_of_dropped_rows_are_kept(monkeypatch):
     storage = _store(_row("old", age_hours=4, reason="drained"), _row("new", reason="drained"))
     runs, dropped = tpu_runs.load_runs(storage)
     assert list(runs) == ["new"]
-    assert dropped == pytest.approx(2.0)
+    assert dropped.hours == pytest.approx(2.0)
 
 
 def test_tick_creates_one_labelled_vm_with_a_startup_script(monkeypatch):
@@ -133,9 +133,46 @@ def test_tick_falls_back_to_the_next_zone(monkeypatch):
     storage = _store()
     gcloud = FakeGcloud(create_errors=["no capacity"])
     assert _tick(monkeypatch, storage, gcloud) == 0
-    assert gcloud.verbs().count("create") == 2 and "delete" in gcloud.verbs()
+    # Nothing was allocated, so there is nothing to delete or account for.
+    assert gcloud.verbs().count("create") == 2 and "delete" not in gcloud.verbs()
     runs, _ = tpu_runs.load_runs(storage)
     assert [r.zone for r in runs.values()] == ["zone-b"]
+
+
+@pytest.mark.parametrize("ours", [True, False])
+def test_failed_create_deletes_only_its_own_half_made_vm(monkeypatch, ours):
+    storage, gcloud = _store(), FakeGcloud(create_errors=["create operation failed"])
+    run_id = f"auto-{NOW:%Y%m%dt%H%M%S}z-0"
+    node = _node(run_id) if ours else _node("", owner="someone")
+    fake = gcloud.__call__
+
+    def call(args, *, timeout=900):
+        done = fake(args, timeout=timeout)
+        if args[3] == "create" and "--zone=zone-a" in args:
+            gcloud.nodes["zone-a"] = [node]
+        return done
+
+    _tick(monkeypatch, storage, call, zones=("zone-a",))
+    assert ("delete" in gcloud.verbs()) == ours
+    rows = tpu_runs.load_runs(storage)[0]
+    assert (run_id in rows) == ours
+    if ours:
+        assert rows[run_id].end_reason == "create-failed"
+
+
+def test_vm_deadline_is_bounded_by_the_remaining_budget(monkeypatch):
+    # $118 spendable at $0.396/h is 298 VM-hours; 296 spent leaves about two.
+    storage, gcloud = _store(_row("a", age_hours=592, reason="preempted")), FakeGcloud()
+    _tick(monkeypatch, storage, gcloud)
+    line = next(ln for ln in gcloud.scripts[0].splitlines() if "TPU_DEADLINE=" in ln)
+    deadline = datetime.fromisoformat(line.split("=", 1)[1].strip("'"))
+    assert timedelta(hours=1) < deadline - NOW < timedelta(hours=3)
+
+
+def test_hand_launched_spend_and_vm_overhead_add_up():
+    row = _row("a", age_hours=20, reason="drained")  # ten VM-hours
+    row.spend_dollars = 3.0
+    assert tpu_runs.overhead_dollars({"a": row}, tpu_runs.Dropped(), NOW, 0.4) == pytest.approx(1.0)
 
 
 def test_tick_raises_when_creation_is_refused(monkeypatch):
@@ -226,6 +263,7 @@ def _hold(**kwargs):
         "runs": {},
         "committed_dollars": 0.0,
         "cap_dollars": 100.0,
+        "hourly_rate": 0.4,
         **kwargs,
     }
     return tpu_dispatch.hold_reason(**options)
@@ -236,7 +274,7 @@ def test_gates():
     assert "TPU_DISPATCH_ENABLED" in _hold(enabled=False)
     assert "not listed" in _hold(listed=False)
     assert "last start" in _hold(now=datetime(2027, 1, 5, 18, tzinfo=UTC))
-    assert "budget" in _hold(committed_dollars=100.0)
+    assert "budget" in _hold(committed_dollars=99.9)
     assert "drained" in _hold(runs={"a": _row("a", reason="drained")})
     assert _hold(runs={"a": _row("a", age_hours=20, reason="drained")}) is None
     # Preemption is normal: go again at once.
