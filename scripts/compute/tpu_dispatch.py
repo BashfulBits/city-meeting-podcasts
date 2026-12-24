@@ -46,7 +46,8 @@ ENABLED_ENV = "TPU_DISPATCH_ENABLED"
 STOP_CREATING_AT = datetime(2027, 1, 5, 18, tzinfo=UTC)
 CAMPAIGN_END_AT = datetime(2027, 1, 5, 23, tzinfo=UTC)
 VM_MAX_HOURS = 24
-# A row is written just before its VM is created, so a young one may have no VM yet.
+# A row is written just before its VM is created, so a young one that never started may have no VM
+# yet.
 CREATE_GRACE = timedelta(minutes=20)
 # The VM stops itself at its deadline; the dispatcher deletes it this much later if it has not.
 REAP_GRACE = timedelta(hours=2)
@@ -141,7 +142,7 @@ def reap(storage, vms: list[Vm], *, now: datetime, dry_run: bool) -> list[Vm]:
         for run in runs.values()
         if run.open
         and run.run_id not in live_ids
-        and now - datetime.fromisoformat(run.created_at) > CREATE_GRACE
+        and (run.started_at or now - datetime.fromisoformat(run.created_at) > CREATE_GRACE)
     ]
     for vm, reason in doomed.items():
         print(f"[tpu-dispatch] deleting {vm.name} in {vm.zone}: {reason}", flush=True)

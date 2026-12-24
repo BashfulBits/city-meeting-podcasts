@@ -214,6 +214,12 @@ def test_a_vanished_vm_is_recorded_lost(monkeypatch):
     assert tpu_runs.load_runs(storage)[0]["r1"].end_reason == "lost"
 
 
+def test_a_started_vm_that_vanishes_is_lost_at_once(monkeypatch):
+    storage = _store(_row("r1", age_hours=0.1))
+    _tick(monkeypatch, storage, FakeGcloud(), enabled=False)
+    assert tpu_runs.load_runs(storage)[0]["r1"].end_reason == "lost"
+
+
 def test_a_row_still_being_created_is_not_lost(monkeypatch):
     storage = _store(_row("r1", age_hours=0.1, started=False))
     _tick(monkeypatch, storage, FakeGcloud(), enabled=False)
