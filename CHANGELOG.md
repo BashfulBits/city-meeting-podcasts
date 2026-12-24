@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU launcher.** `gcp_tpu.py provision` installs the code and pinned dependencies on a new VM,
+  `run` sets the paths the VM needs, and `--max-claims` caps a run.
+
 - **Karpo can grade quotes.** The moment attention grade is now accepted through launch, the
   worker and result collection, alongside the yes/no questions.
 
