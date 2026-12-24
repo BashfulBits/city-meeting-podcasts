@@ -682,7 +682,9 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   cadences reach the planner through `records.availability_recheck_due`, which re-dirties the
   `timeline` stage-completion marker and bypasses EDL reuse when a recheck is due (`suspected_*`
   one backoff base after `last_check`, so the confirming fetch is independent; confirmed verdicts
-  on the flat cadence). Without it the marker hid unchanged episodes and no verdict ever re-ran.
+  on the flat cadence). Without it the marker hid unchanged episodes and no verdict ever re-ran. The audio lane
+  plans from the current provider listing, plus any full-artifact-tier meeting that has left it while
+  holding an open `timeline-replan` or `audio-rematerialize` flag (`run._delisted_repair_episodes`).
 - **Timeline served↔source EDL** — silence-trim/concat/intro/transcripts/clips all reduce to one
   served-vs-source time map (see [`review/08`](review/08-timeline-and-content-transforms.md)).
 - **Bucket-as-truth state** — derived artifacts survive Actions cache eviction.

@@ -4893,3 +4893,56 @@ def test_source_pipeline_release_cached_records_clears_memory_caches(
     events.clear()
     _build_phase(tmp_path, cities, "enrich", ff, lane="tag")
     assert events.index("release") < events.index("push")
+
+
+def test_global_queue_processes_a_flagged_meeting_the_provider_no_longer_lists(monkeypatch):
+    """A repair flag must reach a meeting that has aged out of the listing, and be written back."""
+    city = _retention_city()
+    listed = _retention_episodes(1)[0]
+
+    def _stored(guid, integrity):
+        ep = _ep(guid)
+        ep.integrity = integrity
+        return ep.uid, episode_to_record(ep)
+
+    flag = {"timeline_audio": {"status": "flagged", "repair": ["timeline-replan"]}}
+    resolved = {"timeline_audio": {**flag["timeline_audio"], "status": "ok"}}
+    persisted = dict(
+        [
+            _stored("gone-flagged", flag),
+            _stored("gone-clean", {}),
+            _stored("gone-resolved", resolved),
+        ]
+    )
+    processed: list[str] = []
+    saved: list[str] = []
+
+    class _AudioStage:
+        name = "audio"
+
+    class _Pipeline:
+        def __init__(self):
+            self.ctx = StageContext(
+                storage=None, ffmpeg=None, max_kbps=96, dry_run=False, lane="audio"
+            )
+            self.stages = [_AudioStage()]
+
+        def fetch_merge(self, _city, _key):
+            return object(), [listed], persisted, 0
+
+        def accumulate_stats(self, _stats):
+            pass
+
+        def persist_source(self, _key, eps, _persisted, *, notes):
+            saved[:] = [ep.uid for ep in eps]
+
+    def _run_stages(_p, _c, batch, stages, _ctx, *, quiet):
+        processed.append(batch[0].uid)
+        return [StageStats(stages[0].name, ran=1)]
+
+    monkeypatch.setattr(run, "run_stages", _run_stages)
+
+    run._run_enrich_global_queue(_Pipeline(), [city], source_cache=None, max_workers=1, policy=None)
+
+    assert sorted(processed) == sorted([listed.uid, "uid-gone-flagged"])
+    assert sorted(saved) == sorted([listed.uid, "uid-gone-flagged"])
