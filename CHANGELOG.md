@@ -15,6 +15,14 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Recorded body decisions are honoured.** Feed health no longer reports `unexpected-body` for
+  recordings published on or before a `not_pursued`, `excluded` or `archive_only` decision in
+  `config/remedy_dispositions.yml`. Newer recordings under the same label are still reported.
+- **Doubled one-word labels.** A one-word provider label that used to be stored doubled is no
+  longer reported as new.
+- **Scoped audits keep catalog totals.** A `--city` or `--issue` audit no longer files or
+  overwrites the `deferred-audio` and `dead-audio` counts from the sources it looked at.
+
 - **Karpo moment questions are sent again.** The packets rejected at launch stayed failed in the
   dispatcher, so Karpo moment packets have a new request hash.
 
