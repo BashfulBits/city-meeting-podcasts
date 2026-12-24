@@ -488,7 +488,7 @@ The PRs in this section were open when written.
 | `deferred-audio` (#2781) showed 23 episodes while the store held 658 open failures | A manual run with `issue=3453` audited one source and overwrote the catalog-wide total | #3465: a scoped run never files or rewrites `deferred-audio` or `dead-audio` |
 | #2781 could not close for about a year | A non-transient failure waits 30 days between tries and was settled only after 16. Example: Austin `videos/45376` answers HTTP 500 every time | #3466. Decided 2026-12-23: settle non-transient codes after 8. Recordings at 4 attempts still count until about March 2027 |
 | Dead links on older episodes found only by hand (#3457) | The probe was manual and looked at the newest three per feed; a daily run without it would also have closed the issue | #3470. Decided 2026-12-23: 200 probes a day |
-| `agenda-quality` on Bid Opening (#3322) | Two duplicate view-9 records; the kept copies are accepted | Decided 2026-12-23: apply the duplicate prune after a matching dry run. Every apply attempt timed out waiting for writers; #3480 (open) |
+| `agenda-quality` on Bid Opening (#3322) | Two duplicate view-9 records; the kept copies are accepted | Decided 2026-12-23: apply the duplicate prune after a matching dry run. Every apply attempt timed out waiting for writers; fixed in #3480 and applied 2026-12-24 |
 
 The first full audit with these changes (run 51517772244, 2026-12-24) closed #3437, showed 104
 episodes under `deferred-audio` (658 before) with 36 settled, probed 200 of 19,510 served links,
@@ -500,6 +500,12 @@ idle, which never happened. The wait could not simply be dropped: the merged rec
 any record a run still holds, so a run that pulled before a prune restored what it removed. #3480
 lists removed UIDs for the push to drop, marks each kept record with what it absorbed so an older
 copy cannot overwrite it, and then removes the wait. Only code with #3480 honours either.
+
+The prune was applied on 2026-12-24 (run 51603126950), about seven hours after #3480 merged:
+1,765 records removed (1,742 Fort Worth, 3 Arlington, 20 Pflugerville), 2 Fort Worth kept because
+their transcripts fit a different cut. A follow-up dry run planned none. The next audit (run
+51616069180) closed #3322 and #3482 (that feed paused until 2027-02-01, #3484), leaving only
+#2781 open, with 93 episodes waiting to retry.
 
 Operational notes:
 
