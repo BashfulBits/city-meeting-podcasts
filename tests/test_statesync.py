@@ -16,6 +16,7 @@ from citypods.records import (
     calendar_records_path,
     load_calendar_records,
     load_records,
+    merge_preserving_foreign,
     protected_blocks_for_lane,
     save_calendar_records,
     save_records,
@@ -2011,3 +2012,14 @@ def test_bulk_push_never_uploads_a_pruned_uid_list(tmp_path):
     push_state(bucket, tmp_path / "state", only_paths=["archive/pruned-uids/src.json"])
 
     assert not bucket.exists("state/archive/pruned-uids/src.json")
+
+
+def test_pre_prune_snapshot_still_adds_work_the_stored_record_lacks(tmp_path):
+    remote = {"uid": "kept", "tags": ["moved"], "absorbed_uids": ["pruned"], "transcript": None}
+    local = {"uid": "kept", "tags": [], "transcript": {"key": "new.vtt"}}
+
+    merged = merge_preserving_foreign({"kept": remote}, {"kept": local}, frozenset())["kept"]
+
+    assert merged["tags"] == ["moved"]
+    assert merged["transcript"] == {"key": "new.vtt"}
+    assert merged["absorbed_uids"] == ["pruned"]
