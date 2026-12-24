@@ -179,6 +179,9 @@ export function applyOutputTimeout(route, {
   const cap = Number(configuredCap) || 0;
   const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
   const occurred = Number(occurredAtMs) > 0 ? Math.min(now, Number(occurredAtMs)) : now;
+  if (now - occurred > OUTPUT_CAP_WINDOW_MS) {
+    return { changed: false, counted: false, lowered: false, reason: "stale", fields: {} };
+  }
   const evidence = parseOutputCapEvidence(route?.output_cap_evidence_json)
     .filter(item => now - item.at <= OUTPUT_CAP_WINDOW_MS);
   const seen = recentOutputSeen(route, now);
@@ -281,11 +284,13 @@ export function applyOutputSuccess(route, {
   }
   let raised = false;
   const deadline = Number(deadlineMs);
+  const lastChange = Number(route?.output_cap_at) || 0;
+  const inCooldown = lastChange > 0 && nowMs - lastChange < OUTPUT_CAP_COOLDOWN_MS;
   if (active > 0 && Number.isFinite(output) && Number.isFinite(duration) && deadline > 0 &&
       output >= OUTPUT_CAP_RECOVERY_FULL_FRACTION * Math.min(cap, active) &&
       duration <= OUTPUT_CAP_RECOVERY_DEADLINE_FRACTION * deadline) {
     const streak = (Number(route?.output_cap_ok_streak) || 0) + 1;
-    if (streak >= OUTPUT_CAP_RECOVERY_SUCCESSES) {
+    if (streak >= OUTPUT_CAP_RECOVERY_SUCCESSES && !inCooldown) {
       const next = Math.min(cap, Math.round(Math.min(cap, active) * (1 + OUTPUT_CAP_STEP)));
       fields.output_cap_learned = next >= cap ? 0 : next;
       fields.output_cap_at = nowMs;

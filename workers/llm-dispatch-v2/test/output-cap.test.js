@@ -203,9 +203,52 @@ test("learned output cap: processed event ids stay deduplicated after a drop", (
   assert.equal(parseOutputCapEvidence(fresh.fields.output_cap_evidence_json).length, 1);
 });
 
+test("learned output cap: an incoming timeout older than 72 h is ignored", () => {
+  const now = 10 * 24 * HOUR;
+  let route = seededRoute({ output_cap_speed_json: speedJson(SLOW_TPS, 10, now) });
+  const base = { configuredCap: CONFIGURED_CAP, deadlineMs: DEADLINE_MS, durationMs: 380_000 };
+  for (let i = 1; i <= 2; i++) {
+    const verdict = applyOutputTimeout(route, {
+      ...base, nowMs: now, occurredAtMs: now - i * HOUR, eventId: `recent:${i}`,
+    });
+    assert.equal(verdict.counted, true);
+    route = { ...route, ...verdict.fields };
+  }
+  const stale = applyOutputTimeout(route, {
+    ...base, nowMs: now, occurredAtMs: now - OUTPUT_CAP_WINDOW_MS - 1, eventId: "stale:1",
+  });
+  assert.equal(stale.counted, false);
+  assert.equal(stale.changed, false);
+  assert.equal(stale.reason, "stale");
+  assert.equal(stale.lowered, false);
+  assert.equal(parseOutputCapEvidence(route.output_cap_evidence_json).length, 2);
+});
+
+test("learned output cap: recovery waits for the 24 h cooldown", () => {
+  const now = 10 * HOUR;
+  let route = seededRoute({ output_cap_learned: 55705, output_cap_at: now });
+  const sample = { configuredCap: CONFIGURED_CAP, deadlineMs: DEADLINE_MS,
+    outputTokens: 52_000, durationMs: 200_000 };
+  for (let i = 1; i <= 3; i++) {
+    const verdict = applyOutputSuccess(route, { ...sample, nowMs: now + i * HOUR });
+    assert.equal(verdict.raised, false);
+    route = { ...route, ...verdict.fields };
+  }
+  assert.equal(route.output_cap_ok_streak, 3);
+  assert.equal(route.output_cap_learned, 55705);
+  assert.equal(parseOutputSpeeds(route.output_cap_speed_json).length >= 3, true);
+  const raised = applyOutputSuccess(route, {
+    ...sample, nowMs: now + OUTPUT_CAP_COOLDOWN_MS + 1,
+  });
+  assert.equal(raised.raised, true);
+  assert.equal(raised.fields.output_cap_learned, Math.round(55705 * 1.15));
+});
+
 test("learned output cap: 3 fast full-cap successes raise 15%, then clear at configured", () => {
   const now = 20 * HOUR;
-  let route = seededRoute({ output_cap_learned: 55705, output_cap_at: now - HOUR });
+  let route = seededRoute({
+    output_cap_learned: 55705, output_cap_at: now - OUTPUT_CAP_COOLDOWN_MS - HOUR,
+  });
   const sample = { configuredCap: CONFIGURED_CAP, deadlineMs: DEADLINE_MS,
     outputTokens: 52_000, durationMs: 200_000, nowMs: now };
   let verdict = applyOutputSuccess(route, sample);
@@ -228,7 +271,7 @@ test("learned output cap: 3 fast full-cap successes raise 15%, then clear at con
   // Three more qualifying successes clear the learned cap at the configured cap.
   for (let i = 0; i < 3; i++) {
     verdict = applyOutputSuccess(route, {
-      ...sample, outputTokens: 60_000, nowMs: now + i + 1,
+      ...sample, outputTokens: 60_000, nowMs: now + OUTPUT_CAP_COOLDOWN_MS + HOUR + i,
     });
     route = { ...route, ...verdict.fields };
   }
@@ -452,7 +495,15 @@ test("Worker settlements: 3 fast full-cap successes raise a learned cap one step
       actual_start_at: f.clock.value, actual_end_at: f.clock.value + 200_000,
       observed_output_tokens: 52_000,
     });
+    assert.equal(routeRow(f).output_cap_learned, 55705, "cooldown blocks the raise");
   }
+  assert.equal(routeRow(f).output_cap_ok_streak, 3);
+  f.clock.value = routeRow(f).output_cap_at + OUTPUT_CAP_COOLDOWN_MS + 1000;
+  const plan = await claimOne(f);
+  await settleOne(f, plan, {
+    actual_start_at: f.clock.value, actual_end_at: f.clock.value + 200_000,
+    observed_output_tokens: 52_000,
+  });
   const row = routeRow(f);
   assert.equal(row.output_cap_learned, Math.round(55705 * 1.15));
   assert.equal(row.output_cap_ok_streak, 0);

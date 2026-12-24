@@ -27,10 +27,10 @@ cap.
 | Timeout classes | Executor deadline abort (`provider_response_timeout` with no status) or gateway `504`/`524`. |
 | Near-deadline gate | Count only when `duration >= 80%` of the route deadline (or an explicit probe `timeout_ms`). |
 | Speed check | Median successful output tokens/s from the prior 7 days (minimum 10 samples); count only when `effective_cap / median_tps > 0.9 * route_deadline_seconds`. A fast route's rare stall is ignored. |
-| Sustained gate | 3 counted timeouts inside 72 h. |
-| Cooldown | At least 24 h between cap changes. |
+| Sustained gate | 3 counted timeouts inside 72 h. Stored or incoming events older than 72 h are ignored. |
+| Cooldown | At least 24 h between cap changes; recovery successes during the cooldown are counted but do not raise until it ends. |
 | Evidence reset | Pending evidence is cleared when a step is applied, so each step needs 3 new sustained timeouts; processed event IDs stay deduplicated for 72 h. |
-| Recovery | Raise 15% (toward the configured cap; clear when it reaches the configured cap) after 3 successes filling >= 90% of the learned cap and finishing in <= 60% of the deadline. |
+| Recovery | Raise 15% (toward the configured cap; clear when it reaches the configured cap) after 3 successes filling >= 90% of the learned cap and finishing in <= 60% of the deadline, once the 24 h cooldown has ended. |
 | Expiry | A learned cap with 7 quiet days is treated as unset on read and cleared on the next success/timeout write. |
 | Idempotency | Probe events carry `event_id`; processed IDs are kept in `output_cap_seen_json` for 72 h and duplicates are ignored across steps and recovery. |
 
