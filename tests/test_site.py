@@ -370,6 +370,28 @@ def test_meeting_page_shows_the_reason_for_an_admitted_quote(sample_city):
     assert meeting_page_hash(ep) != without_reason
 
 
+def test_stored_quote_reasons_invalidate_pages_and_feeds_once(monkeypatch):
+    """An archived quote that already had a reason must re-render without any data change."""
+    from datetime import UTC, datetime
+
+    from citypods import records
+    from citypods.models import Episode
+
+    ep = Episode(
+        guid="g",
+        uid="why-2",
+        title="Council meeting",
+        published=datetime(2026, 5, 1, tzinfo=UTC),
+        video_url="https://media.example/x.mp4",
+    )
+    ep.moment_pullquote_candidates = [{"admission": "admitted", "quote": "Q.", "why": "Because."}]
+    page = records.meeting_page_hash(ep)
+    feed = records.feed_content_hash([ep], "fp")
+    monkeypatch.setattr(records, "_shows_moment_reason", lambda _: False)
+    assert records.meeting_page_hash(ep) != page
+    assert records.feed_content_hash([ep], "fp") != feed
+
+
 def test_meeting_page_keeps_unavailable_recording_discoverable(sample_city):
     from datetime import UTC, datetime
 
