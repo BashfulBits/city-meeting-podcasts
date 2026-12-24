@@ -53,6 +53,7 @@ test("each table entry fires exactly on its minutes and hours across a simulated
     "chapter-titles": Array.from({ length: 12 }, (_, i) => (2 * i + 1) * 60 + 41),
     audio: Array.from({ length: 6 }, (_, i) => i * 240 + 43),
     "karpo-tick": Array.from({ length: 12 }, (_, i) => i * 120 + 47),
+    "tpu-dispatch": Array.from({ length: 24 }, (_, h) => h * 60 + 27),
   };
   assert.deepEqual(Object.fromEntries(fired), expected);
 });
