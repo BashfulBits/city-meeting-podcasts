@@ -2201,6 +2201,7 @@ _PRODUCER_CONCURRENCY = {
     "chapter-titles.yml": "chapter-titles",
     "decision-batch.yml": "decision-batch-control",
     "audio.yml": "audio",
+    "tpu-dispatch.yml": "tpu-dispatch",
 }
 
 
@@ -2249,7 +2250,9 @@ def test_producer_workflow_accepts_the_worker_dispatch_and_keeps_its_schedule(en
     # audio.yml needs packages: read for its pinned GHCR runner image; the Karpo tick opens no
     # issues (its OIDC grant is on the job, behind the environment).
     expected = {"contents": "read", "actions": "read"}
-    if entry["workflow"] == "audio.yml":
+    if entry["workflow"] == "tpu-dispatch.yml":
+        expected["id-token"] = "write"  # Workload Identity login; it opens no issues
+    elif entry["workflow"] == "audio.yml":
         expected["packages"] = "read"
     elif entry["workflow"] != "decision-batch.yml":
         expected["issues"] = "write"

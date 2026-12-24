@@ -1,5 +1,6 @@
 # Scheduled workflow triggers fired by the LLM dispatch v2 Worker's own cron (review/58 B5,
-# owner decision 1, WP6 part B). The table covers the LLM producer workflows and the audio lane.
+# owner decision 1, WP6 part B). The table covers the LLM producer workflows, the audio lane and
+# the TPU transcription dispatcher.
 #
 # GitHub drops most scheduled runs of the LLM producer workflows, and the audio lane's four-hour
 # cron also drifts or skips (7-day measurement: 3.9 of 12 a day for agenda, locator and judge,
@@ -97,6 +98,13 @@ triggers:
     minute: 43
     every_n_hours: 4
     schedule_guard_minutes: 230
+  # review/72 §16: one tick of the TPU transcription dispatcher; GitHub cron "31 * * * *". A tick
+  # that changes nothing costs one short runner job.
+  - event_type: tpu-dispatch
+    workflow: tpu-dispatch.yml
+    minute: 27
+    every_n_hours: 1
+    schedule_guard_minutes: 45
   # review/59: reconcile finished Karpo executions and admit the day's launch; GitHub cron
   # "50 */2 * * *". GitHub ran the old hourly cron about twice a day, which delayed results.
   - event_type: karpo-tick

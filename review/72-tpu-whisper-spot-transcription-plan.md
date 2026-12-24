@@ -1269,8 +1269,9 @@ Runs `transcript-asr` on Spot v5e without a person. `transcript-diarize` is stil
 
 **Parts**
 
-* `.github/workflows/tpu-dispatch.yml`: every 30 minutes, one concurrency group, authenticating by
-  Workload Identity Federation.
+* `.github/workflows/tpu-dispatch.yml`: hourly, one concurrency group, authenticating by Workload
+  Identity Federation. The dispatch Worker's cron fires it (`config/producer_triggers.yml`); GitHub's
+  own schedule, which ran hours late here, is the fallback.
 * `scripts/compute/tpu_dispatch.py`: one stateless tick. It deletes its VMs that are preempted, too
   old (24 h plus 2 h grace) or finished, and, if none is left and every gate passes, creates one Spot
   `v5litepod-1`, trying `us-east1-c`, `us-central1-a`, `us-west1-c` in order. It only touches VMs
