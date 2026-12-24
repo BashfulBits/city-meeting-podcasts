@@ -633,6 +633,8 @@ def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None,
                 continue
             if _is_cas_managed(storage, f"{STATE_PREFIX}/{rel}"):
                 continue
+            if rel.startswith(f"{PRUNED_UIDS_PREFIX}/"):
+                continue  # written only by record_pruned_uids, under the source's lock
             candidates.append(rel)
     else:
         candidates = []
@@ -643,6 +645,8 @@ def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None,
             if rel in {MANIFEST_REL_PATH, DIRTY_JOURNAL_NAME, TOMBSTONE_JOURNAL_NAME}:
                 continue
             if prefixes is not None and not rel.startswith(prefixes):
+                continue
+            if rel.startswith(f"{PRUNED_UIDS_PREFIX}/"):
                 continue
             if _is_cas_managed(storage, f"{STATE_PREFIX}/{rel}"):
                 continue
@@ -881,6 +885,65 @@ def fetch_remote_records(storage, src_key: str) -> dict | None:
         except (OSError, ValueError):
             return None
     return data.get("episodes", {}) if isinstance(data, dict) else {}
+
+
+# UIDs removed from a source's records on purpose (scripts/prune_duplicate_uids.py). A run that
+# pulled before the removal still holds them, and the merged push would otherwise add them back.
+PRUNED_UIDS_PREFIX = "archive/pruned-uids"
+# Longer than any run can hold a snapshot; after it, a listing may introduce the UID again.
+PRUNED_UIDS_TTL = timedelta(days=14)
+
+
+def _pruned_uids_rel(src_key: str) -> str:
+    return f"{PRUNED_UIDS_PREFIX}/{src_key}.json"
+
+
+def fetch_pruned_uids(storage, src_key: str) -> dict[str, str]:
+    """``{uid: removed_at}`` for one source's unexpired removals.
+
+    Raises :class:`TransientStateSyncError` when the list exists but cannot be read, so a caller
+    never mistakes an unreadable list for an empty one."""
+    key = f"{STATE_PREFIX}/{_pruned_uids_rel(src_key)}"
+    try:
+        if not any(k == key for k, _ in storage.list_objects(key)):
+            return {}
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "pruned.json"
+            if not storage.get_file(key, dest):
+                raise TransientStateSyncError(f"pruned-uid list for source {src_key} unreadable")
+            removed = json.loads(dest.read_text())["removed"]
+        cutoff = datetime.now(UTC) - PRUNED_UIDS_TTL
+        return {uid: at for uid, at in removed.items() if datetime.fromisoformat(at) > cutoff}
+    except TransientStateSyncError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — unreadable must not read as empty
+        raise TransientStateSyncError(
+            f"pruned-uid list for source {src_key} unreadable: {exc}"
+        ) from exc
+
+
+def record_pruned_uids(storage, state_dir: Path, src_key: str, uids) -> str:
+    """Add ``uids`` to the source's removal list and upload it; returns its state-relative path.
+
+    Call it under :func:`record_write_lock`, before uploading the records without them."""
+    removed = fetch_pruned_uids(storage, src_key)
+    now = datetime.now(UTC).isoformat()
+    removed.update(dict.fromkeys(uids, now))
+    rel = _pruned_uids_rel(src_key)
+    path = Path(state_dir) / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"removed": removed}, sort_keys=True), encoding="utf-8")
+    storage.put_file(f"{STATE_PREFIX}/{rel}", path, "application/json")
+    return rel
+
+
+def _without_pruned(storage, src_key: str, remote: dict, local: dict) -> dict:
+    """``local`` minus records deliberately removed from ``remote`` since it was pulled."""
+    missing = local.keys() - remote.keys()
+    if not missing:  # the common case costs no extra read
+        return local
+    gone = missing & fetch_pruned_uids(storage, src_key).keys()
+    return {uid: rec for uid, rec in local.items() if uid not in gone} if gone else local
 
 
 # A record file is shared by every lane and lives on B2, which has no compare-and-swap, so the
@@ -1147,7 +1210,8 @@ def push_records_merged(
             remote = fetch_remote_records(storage, sk)
             if remote is None:
                 return False
-            merged = _merge(sk, remote, load_records(state_dir, sk))
+            local = _without_pruned(storage, sk, remote, load_records(state_dir, sk))
+            merged = _merge(sk, remote, local)
             if merged != remote:
                 return False
         except Exception:  # noqa: BLE001 — let the locked path handle and report it
@@ -1189,7 +1253,13 @@ def push_records_merged(
                 raise TransientStateSyncError(f"remote record for source {sk} unreadable")
             emit(f"state: WARNING remote record for source {sk} unreadable; skipping push")
             return 0
-        local = load_records(state_dir, sk)
+        try:
+            local = _without_pruned(storage, sk, remote, load_records(state_dir, sk))
+        except TransientStateSyncError as exc:
+            if raise_on_transient:
+                raise
+            emit(f"state: WARNING {exc}; skipping push for source {sk}")
+            return 0
         # DIAGNOSTIC (agenda-extraction storage-recall investigation -- see the matching
         # checkpoints in run.py's persist_source and stages.py's _store_document/AgendaTextStage):
         # a fresh links[*_artifact_key] mutation is confirmed present at persist_source's
