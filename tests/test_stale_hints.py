@@ -61,6 +61,25 @@ def test_staleness_metrics_matches_check_staleness():
     assert staleness_metrics(eps[:2], NOW) is None
 
 
+def test_a_past_long_gap_delays_the_stale_verdict_up_to_180_days():
+    def feed(age, long_gap):
+        days_ago = [age + d for d in (0, 4, 8, 8 + long_gap, 12 + long_gap)]
+        return [_ep(f"g{i}", d, OLD) for i, d in enumerate(days_ago)]
+
+    assert staleness_metrics(feed(60, 4), NOW)["threshold_days"] == 45
+    assert staleness_metrics(feed(60, 100), NOW)["threshold_days"] == 125
+    assert not staleness_metrics(feed(60, 100), NOW)["stale"]
+    assert staleness_metrics(feed(181, 323), NOW)["threshold_days"] == 180
+    assert staleness_metrics(feed(181, 323), NOW)["stale"]
+
+
+def test_a_gap_older_than_three_years_is_ignored():
+    days_ago = [60 + 4 * i for i in range(300)]
+    days_ago.append(days_ago[-1] + 100)
+    eps = [_ep(f"g{i}", d, OLD) for i, d in enumerate(days_ago)]
+    assert staleness_metrics(eps, NOW)["threshold_days"] == 45
+
+
 def test_renamed_body_is_linked_to_stale_feed_even_when_label_is_archived():
     cities, episodes = _fixture()
     # The renamed label is already in the archive, so plain unexpected-body suppresses it.

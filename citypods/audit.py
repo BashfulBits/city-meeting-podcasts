@@ -272,6 +272,8 @@ def check_staleness(
     board and a weekly council are each judged against their own rhythm. A ``floor_days``
     absolute minimum suppresses false positives on bursty feeds (e.g. a combined feed with
     several same-day meetings has a near-zero median, so a normal 10-day gap shouldn't flag).
+    A feed that has had a long gap in the last three years also waits 1.25x that gap, up to 180
+    days (:func:`citypods.stale_hints.staleness_metrics`).
 
     ``archive_newest`` (issue #109): when the provider window dropped a recent episode that IS
     in our archive, the most-recently-published date should come from the archive, not just the
