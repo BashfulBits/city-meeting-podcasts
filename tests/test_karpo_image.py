@@ -50,3 +50,12 @@ def test_workflow_push_paths_match_the_image_inputs():
     path = karpo_image.ROOT / ".github/workflows/decision-batch.yml"
     triggers = yaml.safe_load(path.read_text())[True]  # YAML 1.1 reads "on" as True
     assert sorted(triggers["push"]["paths"]) == sorted(karpo_image.INPUTS)
+
+
+def test_launch_and_collection_share_the_worker_ceiling():
+    """Collection once kept a 1,000-row cap, so a larger finished run could never be read."""
+    from scripts.decision_batch_pilot import KARPO_MAX_QUESTIONS, LIMITS
+
+    source = (karpo_image.ROOT / karpo_image.RUNNER).read_text()
+    assert f"\nMAX_ROWS = {KARPO_MAX_QUESTIONS}\n" in source
+    assert LIMITS["max_rows"] == KARPO_MAX_QUESTIONS

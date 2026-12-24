@@ -35,7 +35,13 @@ from citypods.judging.decision_batch_transport import (
 # Per-launch input bytes. Packets are ~160 KB; the planner's one-hour task timeout and the image's
 # 5,000-question ceiling (workers/decision-batch/run_batch.py) are what normally bind.
 KARPO_LAUNCH_MAX_BYTES = 32 * 1024 * 1024
-LIMITS = {"max_rows": 5000, "max_bytes": 32 * 1024 * 1024, "max_estimated_tokens": 8_000_000}
+# Must equal the worker's MAX_ROWS: launch planning and result collection both use it.
+KARPO_MAX_QUESTIONS = 5000
+LIMITS = {
+    "max_rows": KARPO_MAX_QUESTIONS,
+    "max_bytes": 32 * 1024 * 1024,
+    "max_estimated_tokens": 8_000_000,
+}
 KARPO_SMOKE_IDS = (
     "subj-0b32787cf7b78ac0a5b43a3a",
     "subj-0c765cbedee962c4c3f3605c",
@@ -359,7 +365,9 @@ def _karpo_deployment(model: str) -> tuple[CloudRunLauncher, dict]:
     return launcher, pin
 
 
-def _plan_karpo_claim(claim: dict, weights_sha256: str, *, max_questions: int = 5000) -> dict:
+def _plan_karpo_claim(
+    claim: dict, weights_sha256: str, *, max_questions: int = KARPO_MAX_QUESTIONS
+) -> dict:
     """Validate packet identities and retain the largest bounded FIFO prefix."""
     from citypods.compute.llm import _dispatch_request_digest
     from citypods.compute.llm_policy import LLMRequestPolicy
@@ -504,7 +512,7 @@ def _fit_karpo_claim(
     weights_sha256: str,
     *,
     reservation_limit: int | None = None,
-    max_questions: int = 5000,
+    max_questions: int = KARPO_MAX_QUESTIONS,
 ):
     """Find the largest validated FIFO prefix that fits one qualified L4 launch."""
     from citypods.gpu_launch.planner import NoFeasibleGpu, estimate_padded_tokens, plan_launch
@@ -688,7 +696,7 @@ def _karpo_collect_packets(
         or type(output.get("generation")) is not int
         or output["generation"] <= 0
         or type(output.get("count")) is not int
-        or not 1 <= output["count"] <= 1000
+        or not 1 <= output["count"] <= KARPO_MAX_QUESTIONS
         or not isinstance(output.get("sha256"), str)
         or not re.fullmatch(r"[a-f0-9]{64}", output["sha256"])
         or not isinstance(completion_data, dict)
@@ -939,7 +947,7 @@ def _karpo_admit(store, model: str, mode: str) -> str:
         raise ValueError("Karpo claim is not available for admission")
 
     limits = {
-        "max_rows": 5000,
+        "max_rows": KARPO_MAX_QUESTIONS,
         "max_bytes": KARPO_LAUNCH_MAX_BYTES,
         "max_estimated_tokens": 8_000_000,
     }
