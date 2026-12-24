@@ -189,3 +189,30 @@ def test_gcp_tpu_app_refuses_transcription_until_the_class_is_listed(monkeypatch
     assert "not listed" in capsys.readouterr().out
     monkeypatch.setattr(gcp_tpu_app, "_enabled_tasks", lambda: {"transcript-asr"})
     assert gcp_tpu_app.main() == 0
+
+
+def test_run_command_sets_the_paths_the_vm_needs_and_an_optional_claim_cap():
+    kwargs = {"repo_dir": "~/r", "vm_name": "vm", "task_index": 0, "work_class": "transcript-asr"}
+    plain = gcp_tpu.remote_run_command(**kwargs)
+    assert 'export PATH="$PATH:/snap/bin"' in plain
+    assert 'export PYTHONPATH="$HOME/"wj' in plain
+    assert "CITYPODS_WORKER_MAX_CLAIMS" not in plain
+    assert plain.index("/snap/bin") < plain.index("gcloud secrets")
+    capped = gcp_tpu.remote_run_command(max_claims=3, **kwargs)
+    assert "export CITYPODS_WORKER_MAX_CLAIMS=3" in capped
+
+
+def test_run_rejects_a_claim_cap_below_one():
+    with pytest.raises(SystemExit):
+        gcp_tpu.main(["run", "--max-claims", "0"])
+
+
+def test_provision_ships_committed_code_and_runs_the_pinned_setup(capsys):
+    gcp_tpu.main(["provision", "--name", "vm", "--zone", "z"])
+    out = capsys.readouterr().out
+    assert "git -C" in out and "archive" in out and "HEAD citypods scripts config" in out
+    assert "tpu-vm scp" in out and "tpu_vm_setup.sh" in out
+    assert "bash ~/tpu_vm_setup.sh ~/citypods-src.tar.gz" in out
+    setup = gcp_tpu.SETUP_SCRIPT.read_text()
+    assert "WHISPER_JAX_COMMIT=e2bf707deb8c54af1ed8f17238142aadd3cfb2a3" in setup
+    assert "setup.py is never run" in setup

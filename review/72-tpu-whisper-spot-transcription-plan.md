@@ -1009,6 +1009,8 @@ the benchmarked copy; the live run below reproduces the §11 gold-set WER, which
 matters. The package was read before use (commands run are `ffmpeg`/`ffprobe` in pipelines the engine
 does not call; network use is Hugging Face model lookup). `setup.py` was not run: the `whisper_jax/`
 directory plus `config.yml` go on `PYTHONPATH`. `transformers` 4.57.0 is marked yanked on PyPI.
+`gcp_tpu.py provision` (`scripts/compute/tpu_vm_setup.sh`) now does this setup, fetching that commit by
+hash; on 2026-12-23 it matched the reviewed copy byte for byte.
 
 **Step 2 live run (2026-12-23, Spot v5e, 24 vCPU; public audio and local gold clips, in-memory
 claims, local-disk storage; no storage credentials on the VM).**
@@ -1274,7 +1276,7 @@ main value is running unattended.
   object. After about 20 preemptions, reorder zones and move the window by preemptions per VM-hour.
 * **One VM at a time** to start.
 
-**Needed to build it:** the startup script (setup is by hand today); a WIF binding allowing GitHub to
+**Needed to build it:** a startup script (`tpu_vm_setup.sh` covers the installation); a WIF binding allowing GitHub to
 create and delete TPU VMs (maintainer); permission for the worker account to delete its own VM;
 confirmation that TPU VM startup scripts behave as assumed; tests of the gate logic. Until then, run
 by hand in the evening.

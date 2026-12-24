@@ -4,6 +4,7 @@
     python scripts/compute/gcp_tpu.py setup   [--yes]   # APIs and worker service account
     python scripts/compute/gcp_tpu.py secrets [--yes]   # copy credentials from this shell
     python scripts/compute/gcp_tpu.py create  [--yes]   # create Spot v5litepod-1 (zone fallback)
+    python scripts/compute/gcp_tpu.py provision [--yes] # install code and dependencies on the VM
     python scripts/compute/gcp_tpu.py run     [--yes]   # worker task(s); --work-class picks one
     python scripts/compute/gcp_tpu.py delete  [--yes]   # delete the TPU VM
 
@@ -20,6 +21,8 @@ import os
 import shlex
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 PROJECT = os.environ.get("CITYPODS_GCP_PROJECT", "citypods-decisions")
 SERVICE_ACCOUNT = "citypods-diarize-worker"
@@ -36,6 +39,12 @@ DEFAULT_JAX_CACHE_DIR = "$HOME/jaxcache"
 # Default v2-alpha-tpuv5-lite image ships Python 3.10 as `python3`, below requires-python >=3.11.
 DEFAULT_PYTHON = "$HOME/venv/bin/python"
 MAX_TASKS = 100
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SETUP_SCRIPT = Path(__file__).with_name("tpu_vm_setup.sh")
+# What the worker needs from the checkout; no tests, docs or local files.
+SOURCE_PATHS = ("citypods", "scripts", "config", "pyproject.toml", "README.md")
+# Where ``tpu_vm_setup.sh`` puts the pinned ``whisper_jax`` package.
+WHISPER_JAX_DIR = "$HOME/wj"
 SECRETS = (
     "B2_KEY_ID",
     "B2_APP_KEY",
@@ -152,6 +161,7 @@ def remote_run_command(
     python_bin: str = DEFAULT_PYTHON,
     include_optional_endpoint: bool = False,
     work_class: str = DEFAULT_WORK_CLASS,
+    max_claims: int | None = None,
 ) -> str:
     """Build the remote shell command that loads secrets into env and runs one worker task.
 
@@ -159,7 +169,8 @@ def remote_run_command(
     process environment without echoing values or writing them to disk.
     """
     secret_names = (*SECRETS, *OPTIONAL_SECRETS) if include_optional_endpoint else SECRETS
-    lines = ["set -euo pipefail", "set +x"]
+    # A non-login SSH command does not see snap's gcloud.
+    lines = ["set -euo pipefail", "set +x", 'export PATH="$PATH:/snap/bin"']
     for name in secret_names:
         secret = shlex.quote(f"{SECRET_PREFIX}{PUBLIC_WRITE_SECRETS.get(name, name)}")
         project = shlex.quote(PROJECT)
@@ -169,6 +180,9 @@ def remote_run_command(
         )
     for key, val in WORKER_ENVS[work_class].items():
         lines.append(f"export {key}={shlex.quote(val)}")
+    lines.append(f"export PYTHONPATH={_shell_path(WHISPER_JAX_DIR)}")
+    if max_claims is not None:
+        lines.append(f"export CITYPODS_WORKER_MAX_CLAIMS={int(max_claims)}")
     cache_expr = _shell_path(jax_cache_dir)
     lines.append(f"export JAX_COMPILATION_CACHE_DIR={cache_expr}")
     lines.append(f"mkdir -p {cache_expr}")
@@ -264,6 +278,35 @@ def create(
     return None
 
 
+def provision(name: str, zone: str, *, repo_dir: str, yes: bool) -> None:
+    """Copy the committed code to the VM and run ``tpu_vm_setup.sh`` there."""
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "citypods-src.tar.gz"
+        run(
+            ["git", "-C", str(REPO_ROOT), "archive", "--format=tar.gz", "-o", str(source)]
+            + ["HEAD", *SOURCE_PATHS],
+            yes=yes,
+        )
+        run(
+            gcloud(
+                "compute",
+                "tpus",
+                "tpu-vm",
+                "scp",
+                str(source),
+                str(SETUP_SCRIPT),
+                f"{name}:~",
+                f"--zone={zone}",
+            ),
+            yes=yes,
+        )
+    remote = f"bash ~/{SETUP_SCRIPT.name} ~/{source.name} {_shell_path(repo_dir)}"
+    run(
+        gcloud("compute", "tpus", "tpu-vm", "ssh", name, f"--zone={zone}", f"--command={remote}"),
+        yes=yes,
+    )
+
+
 def run_tasks(
     name: str,
     zone: str,
@@ -274,6 +317,7 @@ def run_tasks(
     python_bin: str,
     include_optional_endpoint: bool,
     work_class: str = DEFAULT_WORK_CLASS,
+    max_claims: int | None = None,
     yes: bool,
 ) -> None:
     for index in range(tasks):
@@ -285,6 +329,7 @@ def run_tasks(
             python_bin=python_bin,
             include_optional_endpoint=include_optional_endpoint,
             work_class=work_class,
+            max_claims=max_claims,
         )
         command = gcloud(
             "compute",
@@ -311,9 +356,11 @@ def _parse_zones(raw: str) -> tuple[str, ...]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("step", choices=("spec", "setup", "secrets", "create", "run", "delete"))
+    parser.add_argument(
+        "step", choices=("spec", "setup", "secrets", "create", "provision", "run", "delete")
+    )
     parser.add_argument("--name", default=DEFAULT_VM_NAME)
-    parser.add_argument("--zone", default=DEFAULT_ZONES[0], help="zone for run/delete")
+    parser.add_argument("--zone", default=DEFAULT_ZONES[0], help="zone for provision/run/delete")
     parser.add_argument(
         "--zones",
         type=_parse_zones,
@@ -331,6 +378,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--work-class", choices=sorted(WORKER_ENVS), default=DEFAULT_WORK_CLASS)
     parser.add_argument("--tasks", type=int, default=1, help="worker runs, one after another")
     parser.add_argument(
+        "--max-claims",
+        type=int,
+        help="run step: cap new items per run (default: the backend's max_claims_per_run)",
+    )
+    parser.add_argument(
         "--with-private-endpoint",
         action="store_true",
         help="also fetch optional B2_PRIVATE_ENDPOINT secret on the VM",
@@ -345,6 +397,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not 1 <= args.tasks <= MAX_TASKS:
         sys.exit(f"--tasks must be between 1 and {MAX_TASKS}")
+    if args.max_claims is not None and args.max_claims < 1:
+        sys.exit("--max-claims must be at least 1")
     if args.step == "spec":
         print(
             json.dumps(
@@ -364,6 +418,8 @@ def main(argv: list[str] | None = None) -> int:
         secrets(yes=args.yes, only=args.only)
     elif args.step == "create":
         create(args.name, args.zones, runtime_version=args.runtime_version, yes=args.yes)
+    elif args.step == "provision":
+        provision(args.name, args.zone, repo_dir=args.repo_dir, yes=args.yes)
     elif args.step == "run":
         run_tasks(
             args.name,
@@ -374,6 +430,7 @@ def main(argv: list[str] | None = None) -> int:
             python_bin=args.python_bin,
             include_optional_endpoint=args.with_private_endpoint,
             work_class=args.work_class,
+            max_claims=args.max_claims,
             yes=args.yes,
         )
     elif args.step == "delete":
