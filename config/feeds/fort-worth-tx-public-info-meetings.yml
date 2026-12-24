@@ -124,6 +124,10 @@ source:
     - "State of the City Address 2009"
     # Public resident training session (2021-06-24) for the redistricting software.
     - "ESRI Redistricting Software Training"
+lifecycle:
+  status: paused
+  recheck_after: 2027-02-01
+  reason: "Event-driven feed; the city has listed no matching public meeting since 2026-11-09 (holiday gap). Checked against the live listing 2026-12-24."
 podcast_title: "Fort Worth: Public Info Meetings"
 podcast_author: "City of Fort Worth, TX"
 podcast_email: ''
