@@ -138,6 +138,9 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
   are left out, retried monthly, and printed as `deferred-audio-settled` (no issue). With
   #3466 the limit is 8 for every code except `rate_limited`, `timeout` and `truncated`. Ordinary below-threshold transient
   backoff stays silent.
+  With #3488 `deferred-audio` and `dead-audio` count each recording once across sources, and the
+  issue links example recordings per error code. With #3489 a failure stored under an older
+  `AUDIO_HANDLING_REVISION` is retried once without waiting for its backoff.
 - **`media-too-large` (error).** One finding per episode rejected before ffmpeg by the
   `source_media_max_bytes` guard (error code `MediaSourceTooLargeError`). Record-only, so archived
   rejections remain visible; scans are deduplicated per source key.
@@ -450,6 +453,31 @@ them in the update log.
 
 What recurring tickets traced back to, so the next pass can start from here. Newest first.
 
+### 2026-12-24 (#3482, #3322, #2781)
+
+PR numbers marked "open" were not merged when written.
+
+| Ticket | Root cause | Outcome |
+|---|---|---|
+| `deferred-audio` (#2781) said 104 failing; 70 recordings were | Totals were summed per source, and Austin's combined and City Council stores hold the same 38 recordings | #3488 (open): count unique recordings, and link examples per error code |
+| 39 of the 70 were a bare `error` | Swagit answers HTTP 500 for the video page itself (Austin, 2008-2009). The page is broken at the publisher; nothing to fix here | #3488 (open): stored as `source-http-500`. Whether to stop counting them sooner is undecided |
+| 19 `timeline-cache` recordings still waiting after their fixes merged | A stored failure waits out its backoff (up to 30 days) even when the code that failed it changed. Earlier triage needed manual resets for the same reason | #3489 (open): `AUDIO_HANDLING_REVISION` gives each older failure one retry. **Bump it with any fix that could let a failing recording succeed** |
+| `agenda-quality` (#3322) | Both remaining rows are view-9 duplicates of recordings whose view-5 copy is accepted | Prune applied 2026-12-24 after that wait (run 51603126950: 1,765 records removed, archived under `state/archive/pruned-duplicates/`) |
+| Stale `fort-worth-tx-public-info-meetings` (#3482) | An event-driven feed with a ~4 day median and earlier gaps of up to 323 days | Paused to 2027-02-01 (#3484). The threshold change below is undecided |
+
+**Stale-rule back-test.** Replaying every active feed's stored dates over the last three years
+(a "false alarm" is a gap that would have filed `stale` and later ended with a new meeting):
+
+| Threshold | False alarms | Feeds affected |
+|---|---|---|
+| Current: max(45 d, 5 x median gap) | 57 | 23 |
+| Floor raised to 75 d | 36 | 19 |
+| Also at least min(180 d, 1.25 x longest gap in 3 years) | 19 | 14 |
+| Also at least 1.25 x longest gap in 3 years, no cap | 13 | 12 |
+
+The median feed's threshold moves from 140 to 149 days under the 180-day version. The cost is slower
+detection of a broken filter on feeds that have had long gaps before. No threshold was changed.
+
 ### 2026-12-23 (#3437, #3322, #2781, #3457)
 
 The PRs in this section were open when written.
@@ -467,7 +495,7 @@ episodes under `deferred-audio` (658 before) with 36 settled, probed 200 of 19,5
 and filed #3482 (`fort-worth-tx-public-info-meetings` stale: no matching recording listed since
 2026-11-09).
 
-**Prune safety (#3480, open).** The prune workflow waited for every record-writing workflow to be
+**Prune safety (#3480, merged 2026-12-24).** The prune workflow waited for every record-writing workflow to be
 idle, which never happened. The wait could not simply be dropped: the merged record push re-adds
 any record a run still holds, so a run that pulled before a prune restored what it removed. #3480
 lists removed UIDs for the push to drop, marks each kept record with what it absorbed so an older
@@ -575,3 +603,5 @@ Rules for entries:
 | 2026-12-23 | Non-transient audio failures settle after 8 attempts instead of 16 | Check, backoff | #3466 | Fewer recordings hold `deferred-audio` open. No version bump; records at 8+ settle on the next audit |
 | 2026-12-23 | Daily 200-link enclosure rotation with stored probe state; `dead-enclosure` is one row per source and leaves the confirm gate | Check, workflow, storage | #3470 | New findings for dead links on old episodes, starting with removed Pflugerville files. The provider re-resolve step is removed |
 | 2026-12-23 | A meeting with an open audio repair is processed even after it leaves the provider listing | Audio candidate selection | this PR | Repair flags on delisted meetings were silently ignored (one Travis County copy, 27 min short). No stored data change |
+| 2026-12-24 | `deferred-audio` / `dead-audio` count unique recordings; the issue links examples per code; publisher 5xx is `source-http-<status>` | Check, issue body, error classification | #3488 (open) | Totals drop where two stores hold one recording. No stored data change |
+| 2026-12-24 | A failure stored under an older `AUDIO_HANDLING_REVISION` is retried once | Backoff, record field `audio.error_revision` | #3489 (open) | Existing failures (~140) are retried once after merge. No re-encode or invalidation |
