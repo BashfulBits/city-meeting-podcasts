@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fresh records in site builds.** A build with a cached state snapshot now re-downloads files
+  whose bucket object changed. It had trusted an index that record updates do not refresh, so
+  feeds and pages kept showing old records.
+
 - **TPU transcription turned on (GH#3334).** `transcript-asr` is listed under `gcp-tpu`, in the same
   change as recipe v6 and beam 1.
 - **Unattended TPU dispatcher.** `tpu-dispatch.yml` keeps at most one Spot v5e VM transcribing,
