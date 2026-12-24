@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
+
 from citypods.audit import (
     AGENDA_SETTLED_CHECK,
     WARN,
@@ -1569,12 +1571,13 @@ def test_stored_checks_still_run_when_the_provider_is_unreachable():
 
 
 def test_settled_audio_is_reported_apart_from_the_open_backlog():
-    """#2781: an episode failing 16+ times is named, not held against the tracker."""
+    """#2781: an episode that keeps failing is named, not held against the tracker."""
     from citypods.audit import AUDIO_SETTLED_CHECK, check_settled_audio, count_settled_deferred
 
     records = {
         "settled": {"audio": {"error": "rate_limited", "attempts": 16}},
-        "settled-swagit": {"audio": {"error": "deferred", "attempts": 40}},
+        "settled-swagit": {"audio": {"error": "error", "attempts": 8}},
+        "retrying-swagit": {"audio": {"error": "error", "attempts": 7}},
         "stuck": {"audio": {"error": "truncated", "attempts": 15}},
         "dead": {"audio": {"error": "dead", "attempts": 30}},
     }
@@ -1584,3 +1587,17 @@ def test_settled_audio_is_reported_apart_from_the_open_backlog():
     assert finding.check == AUDIO_SETTLED_CHECK
     assert "2 episode(s)" in finding.message and "fort-worth (2)" in finding.message
     assert check_settled_audio([]) is None
+
+
+@pytest.mark.parametrize(
+    ("code", "attempts", "waits_a_month"),
+    [("error", 8, True), ("rate_limited", 8, False), ("rate_limited", 16, True)],
+)
+def test_settled_audio_retries_monthly(code, attempts, waits_a_month):
+    from citypods.records import _in_backoff
+
+    ep = _ep(1, "g1")
+    ep.materialize_error = code
+    ep.materialize_attempts = attempts
+    ep.materialize_last_attempt = (NOW - timedelta(days=8)).isoformat()
+    assert _in_backoff(ep, NOW) is waits_a_month

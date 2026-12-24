@@ -817,7 +817,8 @@ defaults:
   asr_language: "en"                    # Whisper language hint; clear for auto-detect
   asr_workers: 1                        # episode-level parallelism (1 model per worker);
                                         # 2 = ~1.7× throughput at 2× RAM; see models.py
-  asr_beam_size: 5                      # beam search width; 1 = ~2× faster at quality cost
+  asr_beam_size: 1                      # greedy (review/73 §4.5): 4.03% WER vs 4.41% at beam 5 on the
+                                        # 109 gold windows, ~9-10% less GPU time; part of the recipe hash
   # Temporarily defer known-text alignment of untimed provider transcripts. WhisperX alignment loads a
   # separate model and has been the active exit-143 pressure point when overlapped with ffmpeg work.
   # H5/H6 will re-enable it as an align-only backlog/workflow lane with tighter resource isolation.
@@ -917,7 +918,7 @@ defaults:
       hardware:
         gpu_type: L4
       budget:
-        monthly_dollars: 250.0          # lifetime total because of `campaign`
+        monthly_dollars: 130.0          # $250 campaign minus $120 carved out for gcp-tpu
         campaign: gcp-credit-2026-12    # the ledger never rolls over
         reserve_dollars: 10.0           # absorbs boot/state-pull time that no claim is charged for
         estimated_dollars_per_runtime_second: 0.000111   # $0.3995/h Spot g2-standard-4, all-in
@@ -934,6 +935,31 @@ defaults:
           fresh_within_days: 7
           estimated_runtime_seconds_per_audio_second: 0.015
           min_runtime_seconds: 240
+    gcp-tpu:                            # one-off GCP credit, Spot v5litepod-1 (review/72, review/76)
+      hardware:
+        gpu_type: tpu-v5e
+      budget:
+        monthly_dollars: 120.0          # carved out of the $250 gcp-credit-2026-12 campaign
+        campaign: gcp-credit-2026-12    # the ledger never rolls over
+        reserve_dollars: 2.0
+        estimated_dollars_per_runtime_second: 0.00011    # $0.3773/h Spot v5litepod-1 + ~5% pad
+        unit_label: dollar
+      dispatch:
+        max_inflight: 100
+        min_claims_per_run: 1
+        max_claims_per_run: 32
+        preferred_days: all
+      tasks:
+        transcript-diarize:
+          prefer_min_duration_hours: 0
+          fresh_within_days: 7
+          estimated_runtime_seconds_per_audio_second: 0.004  # ~3s/hr TPU + ~6s/hr decode
+          min_runtime_seconds: 60
+        transcript-asr:                 # on from the recipe v6 cutover (review/72 §15)
+          prefer_min_duration_hours: 0
+          fresh_within_days: 7
+          estimated_runtime_seconds_per_audio_second: 0.004  # ~310x measured, plus margin
+          min_runtime_seconds: 60
     modal:
       hardware:
         gpu_type: L4

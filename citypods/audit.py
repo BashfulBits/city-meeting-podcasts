@@ -88,7 +88,17 @@ from citypods.integrity import (
 from citypods.media import AudioDurationProbe
 from citypods.models import City, Episode
 from citypods.providers.base import MEDIA_DEAD, ProviderError
-from citypods.records import SETTLED_MATERIALIZE_ATTEMPTS
+from citypods.records import (
+    SETTLED_PERSISTENT_ATTEMPTS,
+    SETTLED_TRANSIENT_ATTEMPTS,
+    materialize_settled,
+)
+from citypods.remedy_dispositions import (
+    DispositionIndex,
+    blocking_disposition,
+    load_dispositions,
+)
+from citypods.remedy_dispositions import label_key as disposition_label_key
 from citypods.security import MediaSourceTooLargeError, redact_subprocess_text
 from citypods.stale_hints import (
     collect_stale_hints,
@@ -433,6 +443,10 @@ def collect_unexpected_bodies(
         return {}
 
     archived_labels = {body_key(record.get("body")) for record in records.values()}
+    # A one-word name the old hidden link doubled ("Foo Foo") keys as two words under body_key.
+    archived_labels |= {
+        disposition_label_key(record.get("body") or "") for record in records.values()
+    }
     unexpected: dict[str, dict[str, object]] = {}
     for episode in episodes:
         if any(
@@ -458,6 +472,29 @@ def collect_unexpected_bodies(
         row["episodes"].append(episode)
 
     return unexpected
+
+
+def drop_decided_rows(
+    rows: dict[str, dict[str, object]],
+    dispositions: DispositionIndex | None,
+    source_key: str,
+) -> dict[str, dict[str, object]]:
+    """Drop recordings a maintainer already decided not to assign to a feed.
+
+    A blocking decision in ``config/remedy_dispositions.yml`` covers recordings published on or
+    before ``decided_at``. A newer recording under the same label is still reported, so a body
+    that starts meeting again is not missed.
+    """
+    kept: dict[str, dict[str, object]] = {}
+    for key, row in rows.items():
+        decision = blocking_disposition(dispositions, source_key, str(row["body"]))
+        if decision is None:
+            kept[key] = row
+            continue
+        newer = [ep for ep in row["episodes"] if ep.published.date() > decision.decided_at]
+        if newer:
+            kept[key] = {**row, "episodes": newer}
+    return kept
 
 
 def check_unexpected_bodies(
@@ -592,7 +629,7 @@ def count_audio_failure_codes(records: dict) -> Counter[str]:
         code
         for rec in records.values()
         if (code := open_audio_failure(rec))
-        and int((rec.get("audio") or {}).get("attempts") or 0) < SETTLED_MATERIALIZE_ATTEMPTS
+        and not materialize_settled(code, int((rec.get("audio") or {}).get("attempts") or 0))
     )
 
 
@@ -677,12 +714,12 @@ AUDIO_SETTLED_CHECK = "deferred-audio-settled"
 
 
 def count_settled_deferred(records: dict) -> int:
-    """Deferred records past :data:`SETTLED_MATERIALIZE_ATTEMPTS`: retried monthly, not backlog."""
+    """Failing records that are settled (:func:`materialize_settled`): not open backlog."""
     return sum(
         1
         for rec in records.values()
-        if open_audio_failure(rec)
-        and int((rec.get("audio") or {}).get("attempts") or 0) >= SETTLED_MATERIALIZE_ATTEMPTS
+        if (code := open_audio_failure(rec))
+        and materialize_settled(code, int((rec.get("audio") or {}).get("attempts") or 0))
     )
 
 
@@ -700,8 +737,9 @@ def check_settled_audio(settled: list[tuple[str, int]]) -> Finding | None:
         "(all)",
         AUDIO_SETTLED_CHECK,
         WARN,
-        f"{total} episode(s) have failed audio materialization "
-        f"{SETTLED_MATERIALIZE_ATTEMPTS}+ times and are now retried monthly: "
+        f"{total} episode(s) keep failing audio materialization "
+        f"({SETTLED_PERSISTENT_ATTEMPTS}+ attempts, or {SETTLED_TRANSIENT_ATTEMPTS}+ for "
+        "rate limits, timeouts and truncations) and are now retried monthly: "
         + ", ".join(f"{slug} ({count})" for slug, count in top if count)
         + ".",
     )
@@ -2067,13 +2105,14 @@ def audit_city(
     body_coverage_only: bool = False,
     embedded_storage: object | None = None,
     stale_notes: dict[str, str] | None = None,
+    dispositions: DispositionIndex | None = None,
 ) -> list[Finding]:
     """Fetch a city once and run every applicable check, returning all findings.
 
     ``records`` is the full append-only archive (issue #109): it drives the three-way triage
     (backlog / dropped / regression) and the archive_newest staleness correction.
     """
-    from citypods.records import assign_uids, merge_persisted, pin_persisted_uids
+    from citypods.records import assign_uids, merge_persisted, pin_persisted_uids, source_key
     from citypods.seeds import merge_seed_episodes
 
     try:
@@ -2141,6 +2180,9 @@ def audit_city(
             now=now,
             exclude_target=lambda c: _legacy_lifecycle_status(c) in {"inactive", "superseded"},
         )
+        decided_key = source_key(city)
+        rows = drop_decided_rows(rows, dispositions, decided_key)
+        hint_rows = drop_decided_rows(hint_rows, dispositions, decided_key)
         for hint_key, hint_row in hint_rows.items():
             if hint_key in rows:
                 rows[hint_key]["stale_hint"] = hint_row["stale_hint"]
@@ -2826,6 +2868,7 @@ def audit_all(
         cities_by_source.setdefault(source_key(city), []).append(city)
     unexpected_checked_sources: set[str] = set()
     stale_notes: dict[str, str] = {}
+    dispositions = load_dispositions()
     for city in cities:
         src_key = source_key(city)
         if (
@@ -2916,6 +2959,7 @@ def audit_all(
             ),
             embedded_storage=embedded_storage,
             stale_notes=stale_notes,
+            dispositions=dispositions,
         )
         findings.extend(city_findings)
         if unexpected_evidence_only or body_coverage_evidence is not None:

@@ -2100,3 +2100,16 @@ def test_reconcile_grouped_leaves_a_check_this_run_did_not_evaluate():
     )
     calls = _run_reconcile([], existing, now=_NOW, city_of={}, skipped_checks={"dead-enclosure"})
     assert not calls
+
+
+@pytest.mark.parametrize("check", ["deferred-audio", "dead-audio"])
+def test_reconcile_grouped_scoped_run_leaves_catalog_totals(check):
+    rows = {"(all)": _FeedRow(slug="(all)", count=1, severity=WARN, example="658 episodes")}
+    existing = _grouped_issue(
+        check, number=44, first_seen={"(all)": _NOW.isoformat()}, rows=rows, now=_NOW
+    )
+    partial = _finding(slug="(all)", check=check, msg="23 episodes")
+    calls = _run_reconcile([partial], existing, now=_NOW, audited_slugs={"cityA"}, city_of={})
+    assert not [a for a in calls if "23 episodes" in " ".join(a) or a[1] == "close"]
+    calls = _run_reconcile([partial], {}, now=_NOW, audited_slugs={"cityA"}, city_of={})
+    assert not [a for a in calls if a[1] == "create"], "a partial total must not be filed"

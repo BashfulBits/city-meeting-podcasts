@@ -222,6 +222,20 @@ def migrate_admission_v2(store: ObjectStore) -> None:
     store.put(key, _bytes(state), generation)
 
 
+# Launches each Karpo model may make in one UTC day, one at a time; the monthly cap still binds.
+KARPO_MAX_LAUNCHES_PER_DAY = 4
+
+
+def karpo_launches_on(state: Mapping[str, Any], model: str, day: str) -> int:
+    """Launches the ledger records for ``model`` on ``day``."""
+    last = state.get("last_launch_utc_day")
+    if not isinstance(last, dict) or last.get(model) != day:
+        return 0
+    row = (state.get("launch_count_by_model") or {}).get(model)
+    # A ledger written before the count existed recorded exactly one launch that day.
+    return row["count"] if isinstance(row, dict) and row.get("utc_day") == day else 1
+
+
 def reserve_and_launch(
     store: ObjectStore,
     launcher: Launcher,
@@ -412,7 +426,8 @@ def _reserve_karpo(
             raise ValueError("schema 2 admission ledger is required")
         slots, days = state["outstanding_by_model"], state["last_launch_utc_day"]
         attempts = state["reservations_by_attempt"]
-        if slots.get(model) or days.get(model) == karpo["utc_day"]:
+        launched = karpo_launches_on(state, model, karpo["utc_day"])
+        if slots.get(model) or launched >= KARPO_MAX_LAUNCHES_PER_DAY:
             raise ValueError("Karpo model slot or UTC launch day is already used")
         if attempt_id in attempts or attempt_id in state.get("attempts", []):
             raise ValueError("Karpo attempt ID already used")
@@ -492,6 +507,8 @@ def _reserve_karpo(
         }
         slots[model] = attempt_id
         days[model] = karpo["utc_day"]
+        counts = state.setdefault("launch_count_by_model", {})
+        counts[model] = {"utc_day": karpo["utc_day"], "count": launched + 1}
         try:
             store.put(key, _bytes(state), obj[1])
             break

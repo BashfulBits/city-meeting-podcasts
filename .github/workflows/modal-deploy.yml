@@ -8,6 +8,7 @@ on:
       - "citypods/compute/**"
       - "citypods/ops/work_leases.py"
       - "citypods/asr.py" # image bakes the pinned model by importing this at build
+      - "citypods/transcript_versions.py" # the recipe version the worker stamps and hashes
       - "config/site_config.yml"
       - "constraints/asr.txt" # image installs pinned deps from this
       - "pyproject.toml"

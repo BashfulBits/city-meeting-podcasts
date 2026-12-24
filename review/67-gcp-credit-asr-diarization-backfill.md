@@ -1280,6 +1280,9 @@ length, so it may start refreshing while those still wait for a GPU. An episode 
 at the current recipe does not hold the refresh back. A worker with a bounded scan (internal: 256
 claims) does not refresh while more candidates remain than it can scan.
 
+The next bump (5 to 6, greedy decoding) is held to the Google TPU cutover (GH#3334, review/73
+§4.6).
+
 From the 2026-12-06 snapshot there are 14,936 stored transcripts to refresh, about 18,500
 audio-hours. At §6.2's spot rate that is about $200, so the $250 is expected to cover the
 never-transcribed backlog and little of the refresh; Modal/Beam and the Mac mini finish it.

@@ -2923,6 +2923,7 @@ def test_enrich_lane_threads_protected_blocks_into_push(tmp_path, fake_provider,
         {
             "audio",
             "speakers",
+            "diarization",
             "media_availability",
             "integrity",
             "agenda_text",

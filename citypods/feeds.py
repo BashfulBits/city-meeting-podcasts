@@ -230,10 +230,13 @@ def episode_notes_html(
         )
         parts.append(f"<p>Resources:</p><ul>{lis}</ul>")
     if admitted:
-        quote = max(admitted, key=lambda row: float(row.get("quality_score") or 0)).get("quote")
+        best = max(admitted, key=lambda row: float(row.get("quality_score") or 0))
         parts.append(
-            f"<p><strong>AI-assisted shareable moment:</strong> {escape(str(quote or ''))}</p>"
+            "<p><strong>AI-assisted shareable moment:</strong> "
+            f"{escape(str(best.get('quote') or ''))}</p>"
         )
+        if best.get("why"):
+            parts.append(f"<p><em>AI-written context:</em> {escape(str(best['why']))}</p>")
     # review/64: AI-derived links come last, under their own heading; ``pairs`` is never touched.
     parts.append(mentions)
     return "".join(parts).replace("]]>", "]]&gt;")

@@ -8,9 +8,9 @@ diarization, against $4.33 for the L4 transcription path alone).
 
 | Item | State on 2026-12-22 |
 |---|---|
-| Step 1, `transcript-diarize` (§14.1) | Built and benchmarked on an unmerged branch |
+| Step 1, `transcript-diarize` (§14.1) | Built and benchmarked; pushed on `feat/review-73-diarize-tpu-worker`, not yet merged |
 | Step 2, `transcript-asr` (§14.1) | Not built |
-| `gcp-tpu` code, config and `scripts/tpu/` | Not on `main` (`feat/review-73-diarize-tpu-worker`) |
+| `gcp-tpu` code, config and `scripts/tpu/` | Pushed on `feat/review-73-diarize-tpu-worker`, not yet on `main` |
 | Cutover and `gcp-batch` removal (§15) | Tracked in GH#3334; not started |
 | `gcp-batch` code and config on `main` | Still present; **do not submit it** |
 
@@ -18,9 +18,9 @@ The Google Cloud credit has a stop-new-work date of 2027-01-02 (review/67).
 
 **How to read this document.** §14 and §15 are the current decisions. §0–§13 are the dated record
 of the evaluation that led to them, so statements there such as "nothing is built" or "no
-production backend" describe that day, not today. References to `review/73` §2, §6 and later mean
-the diarization sidecar note that lands with the TPU code (it needs a new number: `review/73` on
-`main` is the Kaggle design, which is what §15's `review/73` §4.5 means).
+production backend" describe that day, not today. References to `review/76` §2, §6 and later mean
+the diarization sidecar note that lands with the TPU code (`review/73` on `main` is the Kaggle
+design, which is what §15's `review/73` §4.5 means).
 
 Related: review/67 (GCP Spot L4 campaign, recipe §5.10–5.13), review/18 (work distribution and
 leases), review/31 (diarization), H13/H14 (`citypods/compute/`), `citypods/asr.py`.
@@ -531,7 +531,7 @@ numbers are still pending. The earlier v6e figures in §1 (16.7 s decode, 429x) 
 
 ---
 
-**Update after the review/73 refactor (real TPU run, 109 gold clips, 2026-12-18 late):** against `sherpa-onnx`
+**Update after the review/76 refactor (real TPU run, 109 gold clips, 2026-12-18 late):** against `sherpa-onnx`
 the refactored path now has the same speaker count on **105/109** clips (the first row of the table above,
 sherpa against itself, is 101), within one on 109/109, the same turn count on 104/109, speech IoU 0.9997 and
 label agreement 0.993; WER stays 4.52%; 109/109 real sidecars re-cut to the published turns exactly.
@@ -583,7 +583,7 @@ Stored next to the diarization artifact, keyed by the same spec hash plus a `sid
 
 Total is about 4 MB (~6% of a 64 kbps 2 h file) before compression. **Privacy:** window embeddings are
 voiceprints of members of the public speaking at hearings; they live in the same private tier as today's
-per-turn embeddings and are never published. **Decided 2026-12-18: B2** (durable). R2 is for coordination and cache only. **Correction (review/73 §6.0):** the
+per-turn embeddings and are never published. **Decided 2026-12-18: B2** (durable). R2 is for coordination and cache only. **Correction (review/76 §6.0):** the
 existing bucket is served publicly through the CDN for every key, so a private prefix is not private; a separate
 private bucket (or a CDN block) is required first.
 
@@ -930,9 +930,13 @@ between steps.
 
 | Step | Adds to the same worker | Gate |
 |---|---|---|
-| 1 | `transcript-diarize` (review/73 §6.2, this branch). | Human-label comparison; then flip `speakers.diarize_work_enabled`. |
+| 1 | `transcript-diarize` (review/76 §6.2, this branch). | Human-label comparison; then flip `speakers.diarize_work_enabled`. |
 | 2 | `transcript-asr`: Whisper (greedy, word timing, production word-sidecar shape) and public-B2 upload. Needs a **write-capable key for `city-meeting-podcasts-audio`**, a new secret set separate from the `citypods-tpu` key, which is scoped to `citypods-private` and cannot write there (the read-only key returns 403 "not entitled", which botocore reports as `ConnectionClosedError`). | Open Whisper checks (§13: dead air, Spanish, hallucination guard). |
 | 3 | The **same-episode pairing** of the two classes (one fetch, one decode, one commit). No new worker. | Step 2 passes. |
+
+**Order change (maintainer, 2026-12-23):** step 2 is built and validated in parallel with step 1,
+ahead of it where the 2027-01-02 date requires. Step 1's rollout waits on gold labels; step 2 does
+not. Step 3 still needs both.
 
 Transcribe-only on TPU is a step here (earlier text said transcription-only stays on Modal/CPU).
 Each step turns on by listing the class under `compute_backends.gcp-tpu.tasks`.
@@ -942,10 +946,10 @@ Each step turns on by listing the class under `compute_backends.gcp-tpu.tasks`.
 1. **Load every model the enabled classes need once per VM session** (diarization models at step 1;
    Whisper added at step 2), then warm and compile. Load plus compile was 25 to 280 s per session, so a
    second session repeats it unless the compile cache persists; one session is the point.
-2. **Claim a small batch from the ledger**, each item with its own lease (review/18, review/73 §2).
+2. **Claim a small batch from the ledger**, each item with its own lease (review/18, review/76 §2).
    Keep the batch small enough to settle quickly: a Spot preemption must lose only unfinished claims.
 3. **Pair by episode.** If both a `transcript-asr` and a `transcript-diarize` item exist for the same
-   uid, win both leases and run them as one job (one download, one decode, one commit, review/73 §6.2
+   uid, win both leases and run them as one job (one download, one decode, one commit, review/76 §6.2
    item 5). If only one lease is won, do only that one. Items needing one class run alone.
 4. **Chip work is serial by default.** Measured on v5e, transcription and diarization on one chip
    slow each other (Whisper decode 15.4 s to 20.7 s with diarization alongside; combined wall time only
@@ -961,7 +965,7 @@ Each step turns on by listing the class under `compute_backends.gcp-tpu.tasks`.
    speculative and lease-free: it is never a claim, an item lost to another worker or never reached just
    has its file discarded, and an item that would be adopted is not fetched at all.
 6. **Preemption:** unsettled leases lapse and re-queue only their own class; completed episodes are
-   already committed (review/73 §2).
+   already committed (review/76 §2).
 
 ### 14.2a Step 2 profiling task: speculative decoding is conditional (2026-12-20)
 
@@ -978,6 +982,77 @@ decided by a measurement at the start of step 2:
    the multilingual vocabulary) before building the verify step with a KV cache in JAX.
 
 ### 14.3 What is built today
+
+Step 2 (2026-12-23, branch `feat/tpu-transcript-asr`, unit-tested with a fake model and chip,
+first run on a TPU the same day, results below):
+
+* `citypods/compute/tpu_asr.py` `TpuAsrEngine`: VAD (0.3 / 2000 ms / 400 ms), 30 s chunk packing,
+  `TpuWhisper` (greedy, 256 tokens, batch 4), words assigned to segments and mapped back to recording
+  time, then the same sentence cues, VTT and word sidecar builders as the batched GPU lane.
+* `citypods/compute/tpu_asr_worker.py` `ExternalTpuAsrWorker`: only the engine and the prefetch
+  differ from `ExternalTranscribeWorker`. The beam width comes from `city.asr_beam_size`, so the
+  recipe hash equals the other lanes' by construction (version and beam follow §15).
+* `citypods/compute/prefetch.py`: the §14.2 item 5 prefetch, moved out of the diarize worker and
+  shared. Switches: `CITYPODS_ASR_PREFETCH`, `_PREFETCH_GB`, `_OUT_OF_ORDER`,
+  `_ENDGAME_LONGEST_FIRST`. Here the prefetch also runs VAD ahead of the chip.
+* Launcher: `gcp_tpu.py run --work-class transcript-asr` swaps `B2_KEY_ID`/`B2_APP_KEY` for the
+  `B2_PUBLIC_WRITE_*` secrets (`secrets --only` adds them). `gcp_tpu_app.py` refuses the class until
+  it is listed under `compute_backends.gcp-tpu.tasks`.
+* Not overlapped: word alignment and upload stay inline. Measure before changing.
+
+**VM dependency pin.** `whisper_jax` comes from a third-party Apache-2.0 tree, and the local copy used
+for the §1 benchmarks was lost from `/tmp`. Install
+`github.com/engineerbharath12/whisper-tpu-google` at `e2bf707deb8c54af1ed8f17238142aadd3cfb2a3`
+(Python 3.11, `jax[tpu]==0.7.2`), plus `faster-whisper` and `numba`. That commit has the module and
+`_execute_model` signature the engine imports. It has **not** been checked to be byte-identical to
+the benchmarked copy; the live run below reproduces the §11 gold-set WER, which is the check that
+matters. The package was read before use (commands run are `ffmpeg`/`ffprobe` in pipelines the engine
+does not call; network use is Hugging Face model lookup). `setup.py` was not run: the `whisper_jax/`
+directory plus `config.yml` go on `PYTHONPATH`. `transformers` 4.57.0 is marked yanked on PyPI.
+
+**Step 2 live run (2026-12-23, Spot v5e, 24 vCPU; public audio and local gold clips, in-memory
+claims, local-disk storage; no storage credentials on the VM).**
+
+| Check | Result |
+|---|---|
+| Gold set (109 windows, `tools/score.py`) | **4.52% WER** (production `seq_v4` 4.42%, +0.10 [-0.7, +0.8]); deletions 2.0%. Identical to the §11.7 prototype. |
+| Dead air (10 clips) | Pure dead-air clips output 1-2 words; speech clips match §11.8; the known looping clip 283 words. |
+| Spanish (35 windows) | 35/35 Spanish; no replacement characters. Word accuracy still unmeasured (no gold text). |
+| ASR audit on the output (`find_loops`, `find_fragments`) | 1 loop in gold (the known one), 1 in the 12-recording run, 0 elsewhere; 0 fragments. |
+| Word probability `p` | mean 0.939, p10 0.780, 4.2% below 0.6; `seq_v4`: 0.960, 0.898, 3.1%. Close enough that `FRAGMENT_MAX_MEAN_P` is not changed; not separately re-tuned. |
+| Real claim loop, 12 recordings, 24.2 audio-hours | 12 completed, 0 failed or deferred, 278 s (about **310x** realtime) after a 60 s load and warm; claim thread waited 6.6 s on the host. |
+
+At 310x and $0.377/h this is about $1.2 per 1,000 audio-hours (compute only, excluding load, VM
+start and preemption), about $23 and 60 VM-hours for an 18,700 h backlog.
+
+**Upload test (2026-12-23, Spot v5e).** Secrets loaded exactly as `remote_run_command` does; the
+loaded public key had only `listBuckets`, `listFiles`, `readFiles`, `writeFiles` (a new-style key:
+`b2_authorize_account` needs API v4; the S3 API is unaffected). Storage preflight, `pull_state` and
+two transcriptions passed; all four artifacts were readable at their public URLs. Claims were in
+memory and no records or coordination objects were written. **`pull_state` took 234 s**, a fixed
+cost per run that the throughput figures above do not include.
+
+The private-bucket key was narrowed to the same four capabilities on `citypods-private` and both
+`citypods-diarize-B2_PRIVATE_*` secrets are at version 2 (2026-12-23).
+
+**§14.2a profile, one 7.37 h recording (957 chunks, 82k tokens).** Decode 47.5 s, of which encoder
+23.1 s and decoder about 24 s; word alignment 26.9 s; tokenizing 2 s; host PCM 31 s and VAD about
+55 s (on prefetch threads). The decoder is about a third of chip time and about 15% of chip plus host
+work, so **speculative decoding is dropped**. Two larger costs, neither built: word alignment encodes
+each chunk again (reusing the decode pass's encoder output could save up to about 23 s of 74 s of chip
+time, if HBM allows), and VAD is the biggest single host cost.
+
+**Status (shared between the two agents working this plan):**
+
+| Item | Owner | State |
+|---|---|---|
+| Step 1 diarization: finish, PR, rollout | diarization agent | waits on maintainer gold labels |
+| Step 2 code | transcription agent | built, unit-tested, run on a v5e |
+| Public-bucket write key | maintainer | done: `B2_TPU_KEY_ID`/`_APP_KEY` (list, read, write only), in Secret Manager as `B2_PUBLIC_WRITE_*`; used by every work class |
+| Step 2 upload test to the public bucket | transcription agent | passed 2026-12-23 (below); test objects removed |
+| First run against the real work ledger and records | transcription agent | waits on the §15 cutover |
+| Step 2 gates: own gold-set WER, dead air, Spanish, hallucination guard, §14.2a profile | transcription agent | measured (above); Spanish word accuracy unmeasured |
+| §15 cutover (#3335, Modal, listing the class) | both, maintainer decides | #3335 lists the class (2026-12-23); first live batch follows the merge |
 
 Step 1: `ExternalDiarizeWorker` (`citypods/compute/diarize_worker.py`) with `TpuEngine`, the launcher
 `scripts/compute/gcp_tpu.py` and `gcp_tpu_app.py`, and the prefetch of item 5 (fetch plus, via an
@@ -1128,7 +1203,7 @@ so v6 makes TPU transcripts hash-compatible with the other lanes.
   `pipeline_version` "6"; for the same episode its recipe hash must equal the CPU lane's and Modal's
   (`_asr_recipe_hash`). Add a test that compares them.
 * `compute_type` stays `int8` in the hash although this worker computes in BF16. Different arithmetic
-  under one label has precedent (review/67 §5.11, review/73 §4.5) but needs its own gold-set WER
+  under one label has precedent (review/67 §5.11, review/76 §4.5) but needs its own gold-set WER
   result here (§4.3) and the open Whisper checks (§13: dead air, Spanish, hallucination guard).
 * The public-bucket write key for `city-meeting-podcasts-audio` exists (§14.1) and the words sidecar
   has the production shape.
@@ -1141,9 +1216,66 @@ redeploy Modal (`modal-deploy.yml` also watches `citypods/transcript_versions.py
 follow-up. Kaggle follows the same phases as every other pull worker (#3336: untranscribed,
 other durations, then refresh), so it takes part in the refresh too.
 
-**Unknowns carried from the ticket:** beam 1 on the sequential (CPU) decode path is unmeasured and
-shares the hash; the `enrich` stage's `redo_stale_asr` branch was not checked for jumping ahead of
-untranscribed episodes. Changing the beam without the version bump must not be done: it would not
+**The ticket's two unknowns, checked 2026-12-23.**
+
+*Beam 1 on the sequential CPU path* (`asr.transcribe`, faster-whisper 1.2.1, int8, on an Apple
+Silicon Mac rather than the x86 runner; same code, inputs and vocabulary for both beams):
+
+| Check | Beam 5 | Beam 1 |
+|---|---|---|
+| Gold set, 109 windows, WER | 4.28% | 4.28% (+0.00, 95% CI -0.5 to +0.5) |
+| Deletions / insertions | 2.0% / 1.1% | 2.0% / 1.1% |
+| Entity recall (146 tokens) | 89.7% | 89.0% |
+| Spanish, 35 windows (no gold text) | 35 Spanish | 35 Spanish; 95.1% word agreement with beam 5 |
+| Dead air, 10 clips: longest repeated phrase | 74 (one looping clip) | 2 |
+
+Beam 1 is no worse here; Spanish word accuracy stays unmeasured.
+
+*Refresh order.* The pull workers offer older-version transcripts only after their other passes are
+exhausted with nothing declined for budget. The `enrich` stage's `redo_stale_asr` branch does redo
+stale episodes in visiting order, but only a manual `citypods enrich` without `--lane` reaches it
+with a Whisper model; no workflow runs that.
+
+Changing the beam without the version bump must not be done: it would not
 re-transcribe and the `enrich` migration path would relabel old beam-5 output.
 
 Rollback: revert #3335 (beam 5, version 5); v6 transcripts already written become `refresh` items.
+
+## 16. Unattended TPU dispatcher (design, 2026-12-23; not built)
+
+Today a person creates the VM, sets it up and starts each run with `gcp_tpu.py`. This runs
+`transcript-asr` unattended and starts VMs when the chip is likely to be less contended.
+
+**What time of day can and cannot buy.** Google publishes no preemption rate by hour. Its Compute
+Engine view is a daily rate per zone over 30 days, and says rates vary by day and zone
+([view preemption rate](https://docs.cloud.google.com/compute/docs/instances/view-spot-preemption-price));
+we have not confirmed it covers TPU VMs. So the night/weekend window below is a starting guess. A
+restart is also cheap: model load about 60 s, state restore 234 s (review/16 §5.7) and VM setup, at
+$0.38/hour. Finished artifacts survive a preemption and are adopted by the next run. The dispatcher's
+main value is running unattended.
+
+**Shape**
+
+* A GitHub Actions workflow, `tpu-dispatch.yml`, on a 30-minute cron with one concurrency group,
+  authenticating by Workload Identity Federation (as `decision-batch.yml` does).
+* Each tick is stateless. Delete any campaign VM that is past a maximum age or has finished. If none
+  is left and every gate passes, create one Spot `v5litepod-1`, trying the zones in order.
+* **Gates:** a repository variable `TPU_DISPATCH_ENABLED` (kill switch); `transcript-asr` listed;
+  date before 2027-01-02; budget left in the `gcp-tpu` ledger; claimable work; inside the window.
+* **Window:** start VMs 20:00-06:00 America/Chicago on weekdays and at any hour at weekends. A
+  running VM is never stopped because the window ends: that would be a self-inflicted cancel.
+* **Catch-up:** ignore the window once the remaining VM-hours exceed 70% of the window hours left
+  before the deadline. The estimate is about 60 VM-hours for the 18,700-hour backlog, before
+  preemptions (§14.3).
+* **The VM runs itself:** a startup script installs the pinned environment (§14.3 "VM dependency
+  pin"), checks out the dispatching commit, runs `gcp_tpu_app` repeatedly (each run claims up to 32)
+  until a run claims nothing or the budget ends, then deletes its own VM.
+* **Learning:** append one row per VM (zone, start, end, how it ended, items completed) to a state
+  object. After about 20 preemptions, reorder zones and move the window by preemptions per VM-hour.
+* **One VM at a time** to start.
+
+**Needed to build it:** the startup script (setup is by hand today); a WIF binding allowing GitHub to
+create and delete TPU VMs (maintainer); permission for the worker account to delete its own VM;
+confirmation that TPU VM startup scripts behave as assumed; tests of the gate logic. Until then, run
+by hand in the evening.
+

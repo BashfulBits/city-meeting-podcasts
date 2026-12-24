@@ -343,6 +343,29 @@ recording follows short ones. So all CPU work is off the GPU path:
     A first beam run that overlapped gold-scoring jobs put the same config 10% apart; the
     pinned-lane suite (`--suite beamspeed`) fixed that.
 
+### 4.6 Recipe cutover: beam 1 and version 6, with the TPU route (GH#3334)
+
+The §4.5 results make beam 1 (greedy) the better recipe: 4.03% WER against 4.41% on the gold set and
+9-10% less T4 generation time. Kaggle has no beam setting of its own: the kernel reads `beam_size`
+from the manifest, which dispatch copies from `city.asr_beam_size`, and the recipe hash includes it.
+Modal and `gcp-batch` read the same setting (their own `batch_size` is separate), and batched and
+sequential decoding share one hash. So the move is one change for every lane, and it is held until
+the Google TPU transcription route (review/72 §14, which already decodes greedy) can start at the
+same time:
+
+* `defaults.asr_beam_size` 5 to 1 and `ASR_PIPELINE_VERSION` "5" to "6" (this branch:
+  `feat/asr-recipe-v6-beam1`, a draft; changing the beam without the version bump would not
+  re-transcribe anything and would let the `enrich` migration path relabel old output);
+* Kaggle: nothing else to change, but pause dispatch and harvest the active run first;
+* Modal: redeploy (`modal-deploy.yml` now also watches `citypods/transcript_versions.py`);
+* retire `gcp-batch` and enable `transcript-asr` on `gcp-tpu`;
+* backfill: untranscribed episodes first, then the v5 refresh, newest first (review/67 §7.6),
+  with extra TPU capacity from its one-time credit. Kaggle takes part like every other pull worker:
+  its dispatcher follows the same phases (#3336).
+
+Not yet established: beam 1 on the sequential (CPU) decode path, which shares the hash but was not
+in the gold-set A/B. The checklist and the order are in GH#3334.
+
 ## 5. Safety and invariants
 
 * **Untrusted executor.** Receipts and artifacts are validated before any record changes; transcript

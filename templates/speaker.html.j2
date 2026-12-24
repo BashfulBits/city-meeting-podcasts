@@ -9,6 +9,7 @@
   {% for quote in person.quotes %}
   <article style="padding:1rem;border:1px solid var(--border);border-radius:12px;margin:.7rem 0;background:var(--card);">
     <blockquote style="margin:0 0 .5rem;">“{{ quote.quote }}”</blockquote>
+    {% if quote.why %}<p style="margin:0 0 .5rem;">{{ quote.why }} <span class="muted" style="font-size:.85rem;">(AI-written context)</span></p>{% endif %}
     <a href="{{ quote.url }}">{{ quote.meeting_title }}</a> · {{ quote.published.strftime("%B %-d, %Y") }}{% if quote.status == 'provisional' %} · provisional{% endif %}
   </article>
   {% endfor %}

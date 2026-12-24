@@ -859,6 +859,7 @@ def test_speaker_pages_only_include_admitted_named_quotes():
         {
             "admission": "admitted",
             "quote": "A grounded quote.",
+            "why": "It names the cost.",
             "start": 12,
             "speaker_attribution": {
                 "speaker_id": "spk-a",
@@ -889,6 +890,7 @@ def test_speaker_pages_only_include_admitted_named_quotes():
     rows = speaker_page_rows(city, [episode], "https://example.test")
     assert list(rows) == ["spk-a"]
     assert rows["spk-a"]["quotes"][0]["url"].endswith("/demo-tx/one/#t=12")
+    assert rows["spk-a"]["quotes"][0]["why"] == "It names the cost."
 
 
 def test_speaker_pages_skip_attribution_without_a_meeting_page_destination():

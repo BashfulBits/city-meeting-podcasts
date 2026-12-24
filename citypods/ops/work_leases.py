@@ -79,6 +79,32 @@ _LEASE_STATES: frozenset[str] = frozenset(("queued", "leased", "done", "failed")
 TerminalLeaseState = Literal["done", "failed"]
 
 
+# Work classes whose leases live in their own ledger namespace. The ledger treats ``source_key`` as
+# an opaque path component, so a class gets its own namespace by qualifying the source key rather
+# than by changing the frozen claim/renew/release/reap functions. Transcript classes keep the bare
+# key
+# (the original layout). Why: ``reap`` decides completion through caller callbacks
+# (``artifact_present`` / ``manifest_pending``) that understand one class, and a diarize claim that
+# shared a transcript lease would block, and be settled by, the transcription of the same episode
+# (review/76 §6.2).
+_NAMESPACED_CLASSES = {"transcript-diarize": "diarize"}
+
+
+def lease_source_key(source_key: str, work_class: str = "") -> str:
+    """The ledger ``source_key`` to claim ``work_class`` under (bare for transcript classes)."""
+    suffix = _NAMESPACED_CLASSES.get(work_class)
+    return f"{source_key}@{suffix}" if suffix else source_key
+
+
+def split_lease_source_key(ledger_key: str) -> tuple[str, str]:
+    """Inverse of :func:`lease_source_key`: ``(source_key, work_class)`` ('' for the bare key)."""
+    base, sep, suffix = ledger_key.rpartition("@")
+    for work_class, name in _NAMESPACED_CLASSES.items():
+        if sep and suffix == name:
+            return base, work_class
+    return ledger_key, ""
+
+
 def lease_key(source_key: str, uid: str) -> str:
     """Deterministic per-item key, derived (never listed) from the discovery index."""
     return f"{LEASE_PREFIX}/{source_key}/{uid}.json"

@@ -18,4 +18,10 @@ PROVIDER_ALIGN_PIPELINE_VERSION = "7"
 # "4"->"5", 2026-12: the GPU (batched) decode path gets VAD threshold 0.3. Its default VAD dropped
 # stretches of clear speech (review/67 §5.12). Finished v3 and v4 transcripts are refreshed after
 # the untranscribed backlog, newest first (review/67 §7.6); the CPU decode itself is unchanged.
-ASR_PIPELINE_VERSION = "5"
+#
+# "5"->"6": greedy decoding (beam 1) for every worker, with the Google TPU worker taking
+# transcripts at the same time (review/72 §14, review/73 §4.5, GH#3334). On the 109 human gold
+# windows beam 1 scored 4.03% WER against 4.41% for beam 5 and cut T4 generation time about 9-10%.
+# `beam_size` is part of the recipe hash, so this is one change for every lane. Finished v5
+# transcripts are replaced after the untranscribed backlog, newest first (review/67 §7.6).
+ASR_PIPELINE_VERSION = "6"

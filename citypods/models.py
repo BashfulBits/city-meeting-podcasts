@@ -181,6 +181,11 @@ class Episode:
     # ({"status", "recipe", "detect_fingerprint", "items": [...], ...}). Owned only by the `slides`
     # lane; merged into the chapters JSON at render time and never into the M4A chapter atoms.
     slides: dict = field(default_factory=dict)
+    # review/76 §6.2: where this episode's private diarization engine artifact lives
+    # ({"key", "sidecar", "spec", "engine", "pipeline_version", "embedding_version", "at"}). Holds
+    # storage keys and versions only, never voiceprints; written only by the `diarize-engine`
+    # lane (a pull worker) and read by the diarize stage and the work manifest.
+    diarization: dict = field(default_factory=dict)
     # Versioned catalog taxonomy output.  ``tags_spec_hash`` prevents an enabled LLM path from
     # repeating the same inference when its inputs and taxonomy have not changed.
     tags: list[dict] = field(default_factory=list)
@@ -449,7 +454,7 @@ class City:
     asr_compute_type: str = "int8"  # int8 = fastest/most mem-efficient on CPU
     asr_language: str = "en"  # Whisper language hint; empty string = auto-detect
     asr_workers: int = 1  # episode-level parallelism (1 model instance per worker)
-    asr_beam_size: int = 5  # Whisper beam size; reduce to 1 for ~2× speed
+    asr_beam_size: int = 1  # greedy; beam 5 was 0.4 pp worse on the gold set and slower
     asr_alignment_model: str = "WAV2VEC2_ASR_BASE_960H"  # WhisperX CTC model
     asr_alignment_interpolate: str = "linear"  # nearest, linear, or ignore after raw gate
     # Temporarily disabled in production while Phase H moves alignment into its own

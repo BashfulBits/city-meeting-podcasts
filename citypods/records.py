@@ -87,10 +87,13 @@ TRANSIENT_MATERIALIZE_CODES = frozenset({"truncated", "rate_limited", "timeout"}
 # had time to recover, without anyone running the reset script. Stateless (derived from the
 # stored attempt count) and bounded: it can never retry faster than daily.
 TRANSIENT_BACKOFF_CYCLE = 8
-# A recording that has failed this often across two full cycles is not going to clear on its own:
-# it is retried on the flat ``BACKOFF_MAX`` cadence and reported as settled rather than as open
-# backlog (#2781). A successful host still resets the counter.
-SETTLED_MATERIALIZE_ATTEMPTS = 2 * TRANSIENT_BACKOFF_CYCLE
+# A recording that keeps failing is not going to clear on its own: it is retried on the flat
+# ``BACKOFF_MAX`` cadence and reported as settled rather than as open backlog (#2781). A transient
+# code gets two full cycles. Any other code gets 8 attempts, about three months of retries; at 16
+# its 30-day waits would hold the tracker open for about a year. A successful host still resets
+# the counter.
+SETTLED_TRANSIENT_ATTEMPTS = 2 * TRANSIENT_BACKOFF_CYCLE
+SETTLED_PERSISTENT_ATTEMPTS = 8
 TRANSCRIPT_TIMEOUT_BACKOFF_BASE = timedelta(days=1)
 TRANSCRIPT_TIMEOUT_BACKOFF_MAX = timedelta(days=30)
 TRANSCRIPT_INVALID_WORDS_BACKOFF_BASE = timedelta(days=1)
@@ -178,6 +181,16 @@ def minutes_text_backoff_until(ep: Episode) -> datetime | None:
     )
 
 
+def materialize_settled(code: str | None, attempts: int) -> bool:
+    """True once a failing recording has been retried often enough to stop counting as backlog."""
+    limit = (
+        SETTLED_TRANSIENT_ATTEMPTS
+        if code in TRANSIENT_MATERIALIZE_CODES
+        else SETTLED_PERSISTENT_ATTEMPTS
+    )
+    return attempts >= limit
+
+
 def _in_backoff(ep: Episode, now: datetime) -> bool:
     """True if ``ep`` failed recently enough to still be inside its materialization backoff."""
     if ep.materialize_attempts <= 0:
@@ -194,7 +207,7 @@ def _in_backoff(ep: Episode, now: datetime) -> bool:
     if ep.materialize_error in TRANSIENT_MATERIALIZE_CODES:
         attempts = (attempts - 1) % TRANSIENT_BACKOFF_CYCLE + 1
     delay = _capped_exponential_backoff(BACKOFF_BASE, cap, attempts)
-    if ep.materialize_attempts >= SETTLED_MATERIALIZE_ATTEMPTS:
+    if materialize_settled(ep.materialize_error, ep.materialize_attempts):
         delay = BACKOFF_MAX
     return now < last + delay
 
@@ -728,6 +741,16 @@ def audio_object_key(city: City, ep: Episode, spec: str) -> str:
     return f"{city.provider}/{source_key(city)}/{ep.uid}-{spec}.m4a"
 
 
+def _shows_moment_reason(ep: Episode) -> bool:
+    """True when a page or feed renders a quote's stated reason, so it re-renders once."""
+    return any(
+        isinstance(row, dict)
+        and row.get("why")
+        and row.get("admission") in {"admitted", "admitted_text_only"}
+        for row in ep.moment_pullquote_candidates
+    )
+
+
 def feed_content_hash(
     episodes: list[Episode],
     fingerprint: str,
@@ -753,6 +776,7 @@ def feed_content_hash(
             e.summary,
             e.moment_pullquote_candidates,
             e.moment_video_clip,
+            *(["moment-why"] if _shows_moment_reason(e) else []),
             e.slides,
             e.tags,
             e.transcript_hosted_url,
@@ -809,6 +833,7 @@ def meeting_page_hash(ep: Episode, *, include_resource_links: bool = False) -> s
         "summary": ep.summary,
         "moment_pullquote_candidates": ep.moment_pullquote_candidates,
         "moment_video_clip": ep.moment_video_clip,
+        **({"moment_why": True} if _shows_moment_reason(ep) else {}),
         "tags": ep.tags,
         "chapter_tags": ep.chapter_tags,
         "links": sorted((ep.links or {}).items()),
@@ -1583,6 +1608,7 @@ def episode_to_record(ep: Episode) -> dict:
         else None,
         "judging": ep.judging or None,
         "slides": ep.slides or None,
+        "diarization": ep.diarization or None,
         "tags": ep.tags or None,
         "chapter_tags": ep.chapter_tags or None,
         "llm_tag_candidates": ep.llm_tag_candidates or None,
@@ -1959,6 +1985,7 @@ def record_to_episode(rec: dict) -> Episode:
         **_resources_fields_from_rec(rec),
         judging=rec.get("judging") if isinstance(rec.get("judging"), dict) else {},
         slides=rec.get("slides") if isinstance(rec.get("slides"), dict) else {},
+        diarization=rec.get("diarization") if isinstance(rec.get("diarization"), dict) else {},
         tags=rec.get("tags") if isinstance(rec.get("tags"), list) else [],
         chapter_tags=rec.get("chapter_tags") if isinstance(rec.get("chapter_tags"), list) else [],
         llm_tag_candidates=(
@@ -2143,6 +2170,7 @@ ARTIFACT_BLOCKS: frozenset[str] = frozenset(
         "resources",
         "judging",
         "slides",
+        "diarization",
     }
 )
 PLANNING_FIELDS: frozenset[str] = frozenset(
@@ -2191,6 +2219,10 @@ _LANE_OWNED_BLOCKS: dict[str, frozenset[str]] = {
     "judge": frozenset({"judging"}),
     # review/61: the slides lane writes only its own block.
     "slides": frozenset({"slides"}),
+    # review/76: a pull worker records where it put the private diarization engine artifact. The
+    # diarize stage (lane "diarize", which owns `speakers`) only reads this block, so a stale
+    # snapshot there can never overwrite a worker's commit.
+    "diarize-engine": frozenset({"diarization"}),
     "chapter-agenda": frozenset({"generated_agenda_candidates"}),
     "chapter-locator": frozenset(
         {"generated_agenda_candidates", "generated_chapters", "generated_chapters_spec_hash"}
@@ -2219,6 +2251,7 @@ _LANE_OWNED_STAGE_STATUS: dict[str, frozenset[str]] = {
     "moments": frozenset({"moments", "moment-admission", "video-clips", "resources"}),
     "judge": frozenset({"judge"}),
     "slides": frozenset({"slides"}),
+    "diarize-engine": frozenset(),
     "chapter-agenda": frozenset({"chapter_agenda"}),
     "chapter-locator": frozenset({"chapter_locator", "generated_chapters"}),
     "chapter": frozenset({"chapter_agenda", "chapter_locator", "generated_chapters"}),
@@ -2782,6 +2815,9 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
             ep.provider_chapter_titles = titles if isinstance(titles, dict) else {}
         ep.judging = rec.get("judging") if isinstance(rec.get("judging"), dict) else ep.judging
         ep.slides = rec.get("slides") if isinstance(rec.get("slides"), dict) else ep.slides
+        ep.diarization = (
+            rec.get("diarization") if isinstance(rec.get("diarization"), dict) else ep.diarization
+        )
         ep.tags = rec.get("tags") or ep.tags
         ep.chapter_tags = rec.get("chapter_tags") or ep.chapter_tags
         ep.llm_tag_candidates = rec.get("llm_tag_candidates") or ep.llm_tag_candidates
