@@ -111,6 +111,16 @@ from citypods.diarize import (
     attach_transcript_words,
     has_valid_timed_words,
 )
+from citypods.diarize_engine import (
+    EngineKeys,
+    attach_for_publish,
+    build_engine_artifact,
+    engine_keys,
+    engine_recipe,
+    engine_spec_hash,
+)
+from citypods.diarize_sidecar import attach_transcript
+from citypods.diarize_store import EngineStore
 from citypods.durations import (
     episode_duration_hours,
     episode_served_duration_seconds,
@@ -329,10 +339,20 @@ class StageContext:
     # `provider_chapter_titles_transcript_fallback_enabled`, default false). Off: no transcript is
     # read, nothing reopens, and any pending transcript job is retired so the episode settles.
     chapter_titles_transcript_fallback: bool = False
+    # review/76 §6: the private (never publicly served) store for diarization engine artifacts and
+    # sidecars, or None when it is not configured (CI, forks): then every diarization is computed
+    # in-run exactly as before.
+    private_storage: object | None = None
     # review/62 §13.5 (GH#2859): make a chaptered MP3 for each episode whose LLM chapter titles
     # are finished (site_config `embedded_chapter_overlays_enabled`, default false). Serving it
     # also needs `reference_chapter_overlays_enabled`.
     embedded_chapter_overlays_enabled: bool = False
+    # Pre-validation switch: encode chaptered MP3s with FLAME (ffmpeg `-flame 1`). Requires the
+    # FLAME-built ffmpeg bundle; default false keeps stock LAME and production keys unchanged.
+    embedded_chapters_flame_enabled: bool = False
+    # Chaptered-MP3 bitrate (site_config `embedded_chapters_mp3_kbps`, default 96). Separate from
+    # `max_kbps` (`audio_max_kbps`) so the M4A recipe and audio_spec_hash do not change.
+    embedded_chapters_mp3_kbps: int = 96
     # Uploads (transcodes and tag rewrites) per run, shared by every AudioStage call of the run
     # (the global queue calls it once per episode); None = bounded only by ``stop``.
     embedded_chapters_per_run: int | None = None
@@ -647,6 +667,12 @@ class StageContext:
                 return False
             self.embedded_chapters_uploads += 1
             return True
+
+    def release_embedded_chapters_upload(self) -> None:
+        """Return a reserved chaptered-MP3 upload slot when no upload was needed."""
+        with self.embedded_chapters_lock:
+            if self.embedded_chapters_uploads > 0:
+                self.embedded_chapters_uploads -= 1
 
     def chapter_titles_dispatch_capped(self) -> bool:
         """Return whether the per-run chapter-titles cap can admit no more new dispatches."""
@@ -1138,6 +1164,8 @@ def stage_is_dirty(
     judge_audit_rows: Mapping[str, Any] | None = None,
     tag_llm_enabled: bool = False,
     embedded_chapters_enabled: bool = False,
+    embedded_chapters_flame_enabled: bool = False,
+    embedded_chapters_mp3_kbps: int = 96,
     chapter_titles_transcript_fallback: bool = False,
 ) -> bool:
     # review/62 §13.5: the MP3 step runs inside the audio stage, whose marker covers only the
@@ -1145,7 +1173,10 @@ def stage_is_dirty(
     if stage.name == "audio" and embedded_chapters_enabled:
         from citypods.embedded_chapters import episode_needs_embedded_audio, slide_art_refs
 
-        if episode_needs_embedded_audio(ep, slide_art_refs):
+        encoder = "flame" if embedded_chapters_flame_enabled else "lame"
+        if episode_needs_embedded_audio(
+            ep, slide_art_refs, encoder=encoder, kbps=embedded_chapters_mp3_kbps
+        ):
             return True
     # review/53: the judge stage's state is its candidates' judgments, not an input fingerprint.
     # A completion marker would stop it after one visit and strand every in-flight answer, so it
@@ -1196,6 +1227,10 @@ def stage_is_dirty(
         # with no speaker artifact.  Revisit those records after the pilot scope/readiness fix.
         if marker.get("state") == "complete" and not marker.get("output"):
             return True
+    if stage.name == "slides" and slides_repair_pending(ep):
+        # The audio lane deferred art for this ready block because a stored slide JPEG is missing.
+        # Re-run detection to re-upload the content-addressed object, then let audio retag the MP3.
+        return True
     if stage.name == "slides" and isinstance(marker, dict):
         # A prior slides run could have marked an episode complete with failed output before the
         # Granicus Worker fallback was wired up. Revisit those records if attempts remain or
@@ -1570,6 +1605,7 @@ class MomentsStage(LLMProducerStage):
                 agenda_text=agenda_text,
                 messages=messages,
                 input_tokens=input_tokens,
+                moments_recipe=moments_recipe,
             ):
                 continue
             inputs: dict[str, Any] = {
@@ -1741,18 +1777,22 @@ class MomentsStage(LLMProducerStage):
         agenda_text,
         messages,
         input_tokens,
+        moments_recipe,
     ) -> bool:
         """Run the split path for one oversize episode. True = handled (skip unsplit)."""
         from citypods.compute.llm_policy import estimate_tokens
         from citypods.compute.token_count import count_input_tokens
         from citypods.moments import (
             MOMENTS_OUTPUT_TOKEN_BUDGET,
+            MomentPackingPreflight,
             _moment_model_counted_cap,
             _moment_model_static_cap,
             counted_moment_inputs,
+            moment_contract_payload,
             moment_main_models,
             moment_packet_counted_fits,
-            moments_pack_tiers,
+            moment_packet_fits_any_tier,
+            moments_pack_preflight,
         )
         from citypods.moments_split import (
             DEFAULT_OVERLAP_S,
@@ -1763,38 +1803,83 @@ class MomentsStage(LLMProducerStage):
 
         if not moments_split_enabled():
             return False
+        from citypods.compute.base import JobHandle, JobResult
+        from citypods.compute.llm_deferred import (
+            discard_deferred,
+            discard_legacy_moments_request,
+            look_up_deferred,
+            needs_moments_replan,
+        )
+
+        uid = ep.uid or ep.guid
+        if isinstance(look_up_deferred(ctx.storage, moments_recipe), JobResult):
+            return False
         mains = moment_main_models()
         try:
-            tiers = moments_pack_tiers(ctx.moment_backend, mains)
+            preflight = moments_pack_preflight(
+                ctx.moment_backend, mains, output_budget=MOMENTS_OUTPUT_TOKEN_BUDGET
+            )
         except Exception:  # noqa: BLE001 - preflight is advisory; catalog caps still apply
+            preflight = MomentPackingPreflight()
+        tiers = preflight.tiers
+        tier_models = tuple(dict.fromkeys(tier.model for tier in tiers))
+        counted_tiers = any(tier.counted for tier in tiers)
+        counted_sizes = (
+            counted_moment_inputs(
+                messages, tier_models, structured_output=moment_contract_payload()
+            )
+            if counted_tiers
+            else {}
+        )
+        live_tiers = bool(tiers) and (not counted_tiers or bool(counted_sizes))
+        if not live_tiers:
             tiers = ()
         budget = part_budget_tokens(mains, tiers=tiers)
         if budget is None:
             return False
-        # Fit test (section 6): unsplit only if the packet fits a main route by count.
-        # A counted fit falls through to the ordinary unsplit path untouched.
-        if moment_packet_counted_fits(messages, mains):
-            return False
-        counted_caps = [
-            cap
-            for model in mains
-            if (cap := _moment_model_counted_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET)) is not None
-        ]
-        counted_sizes = counted_moment_inputs(messages, mains)
-        counted_unit = bool(counted_sizes and counted_caps)
-        if counted_unit:
-            # Counted sizes exist and none fits (checked above): split in counted units.
-            oversize_limit = max(counted_caps)
+        if live_tiers:
+            # Fit trigger (section 6): unsplit if the packet fits ANY usable primary route on
+            # the Worker's active admission basis. Only a packet over every usable primary
+            # route splits. Parts target the smaller usable primary ceiling via part_budget_tokens.
+            if moment_packet_fits_any_tier(
+                messages,
+                input_tokens,
+                tiers,
+                counted_admission=counted_tiers,
+            ):
+                return False
+            counted_unit = counted_tiers
+            oversize_limit = max(tier.limit for tier in tiers)
         else:
-            caps = [
+            # Fallback when the Worker preflight is unreadable or uncountable.
+            if moment_packet_counted_fits(messages, mains):
+                return False
+            counted_caps = [
                 cap
                 for model in mains
-                if (cap := _moment_model_static_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET)) is not None
+                if (cap := _moment_model_counted_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET))
+                is not None
             ]
-            if not caps or input_tokens <= max(caps):
-                return False
-            oversize_limit = max(caps)
-        cost_model = mains[0] if counted_unit else None
+            counted_sizes = counted_moment_inputs(
+                messages, mains, structured_output=moment_contract_payload()
+            )
+            counted_unit = bool(counted_sizes and counted_caps)
+            if counted_unit:
+                oversize_limit = max(counted_caps)
+            else:
+                caps = [
+                    cap
+                    for model in mains
+                    if (cap := _moment_model_static_cap(model, MOMENTS_OUTPUT_TOKEN_BUDGET))
+                    is not None
+                ]
+                if not caps or input_tokens <= max(caps):
+                    return False
+                oversize_limit = max(caps)
+        if counted_unit:
+            cost_model = tier_models[0] if tier_models else mains[0]
+        else:
+            cost_model = None
         overhead = None
         if cost_model:
             head = count_input_tokens(cost_model, messages[:1])
@@ -1828,6 +1913,61 @@ class MomentsStage(LLMProducerStage):
             return True
         if len(windows) < 2:
             return False
+        # Only a packet confirmed oversize and split may replace its pending unsplit job.
+        existing = look_up_deferred(ctx.storage, moments_recipe)
+        if isinstance(existing, JobResult):
+            return False
+        if isinstance(existing, JobHandle):
+            waiting = False
+            ref = existing.ref if isinstance(existing.ref, str) else ""
+            if existing.deferred_request is not None:
+                # Unsubmitted capsules have no Worker job to cancel; remove the exact pending
+                # record so the split parts can queue instead of retrying the old unsplit work.
+                if needs_moments_replan(existing):
+                    try:
+                        if discard_legacy_moments_request(ctx.storage, existing):
+                            stats.quality("legacy-request-replanned")
+                        else:
+                            waiting = True
+                    except Exception as exc:  # noqa: BLE001 - keep pending record untouched
+                        stats.errors.append(f"{uid}: unsplit moment replan failed ({exc})")
+                        waiting = True
+                else:
+                    try:
+                        waiting = not (
+                            ref and discard_deferred(ctx.storage, moments_recipe, expected_ref=ref)
+                        )
+                    except Exception as exc:  # noqa: BLE001 - keep pending record untouched
+                        stats.errors.append(f"{uid}: unsplit moment discard failed ({exc})")
+                        waiting = True
+            else:
+                cancel = getattr(work.backend(ctx.moment_backend), "cancel_batch", None)
+                gone: set[str] = set()
+                if ref and callable(cancel):
+                    try:
+                        result = cancel([ref])
+                        if isinstance(result, Mapping):
+                            # ``not_found`` lets a retry recover when the Worker purged a job
+                            # after a lost cancel response, instead of waiting forever.
+                            gone = set(result.get("cancelled", ())) | set(
+                                result.get("not_found", ())
+                            )
+                    except Exception as exc:  # noqa: BLE001 - leave old job authoritative
+                        stats.errors.append(f"{uid}: unsplit moment cancellation failed ({exc})")
+                if ref and ref in gone:
+                    try:
+                        waiting = not discard_deferred(
+                            ctx.storage, moments_recipe, expected_ref=ref
+                        )
+                    except Exception as exc:  # noqa: BLE001 - keep pending record untouched
+                        stats.errors.append(f"{uid}: unsplit moment discard failed ({exc})")
+                        waiting = True
+                else:
+                    waiting = True
+            if waiting:
+                work.defer("queued")
+                stats.defer("llm-pending", sample=uid)
+                return True
         return self._moments_split_run(
             ep=ep,
             work=work,
@@ -1862,6 +2002,7 @@ class MomentsStage(LLMProducerStage):
         counted: bool = False,
     ) -> bool:
         from citypods.compute.base import InferenceJob, JobHandle, JobResult
+        from citypods.compute.llm_deferred import discard_completed_result
         from citypods.compute.llm_policy import LLMRequestPolicy, estimate_tokens
         from citypods.moments import (
             MOMENTS_CONTRACT,
@@ -1991,6 +2132,28 @@ class MomentsStage(LLMProducerStage):
                 stats.errors.append(f"{uid}: moment extraction deferred ({exc})")
                 stats.defer("llm-error", sample=uid)
                 return True
+            if not chapters and not str(payload.get("episode_summary") or "").strip():
+                error = ValueError("chapterless split part has no episode_summary")
+                try:
+                    discard_completed_result(ctx.storage, part_recipe, outcome, error=error)
+                except Exception as cleanup_exc:  # noqa: BLE001 - cleanup must not abort the feed.
+                    stats.errors.append(
+                        f"{uid}: moment extraction deferred (discard failed: {cleanup_exc})"
+                    )
+                ep.moments_llm_call_attempts.append(
+                    {
+                        "purpose": "r6-moments",
+                        "status": "rejected",
+                        "reason": "episode-summary-missing",
+                        "provider_model": model,
+                        "returned": _moments_returned_counts(payload, set()),
+                        "recipe_hash": part_recipe,
+                        "split": MOMENTS_SPLIT_VERSION,
+                    }
+                )
+                work.defer("errored")
+                stats.quality("episode-summary-missing")
+                return True
             required = {str(row.get("chapter_id")) for row in chapters[window.first : window.last]}
             summary_by_chapter = {
                 str(row.get("chapter_id")): row
@@ -2088,6 +2251,16 @@ class MomentsStage(LLMProducerStage):
             [quote for answer in answers for quote in answer.pull_quotes], segments
         )
         decisions = merge_decisions(answers, segments)
+        summary_merge_rows = summary_points
+        if not chapter_order:
+            summary_merge_rows = [
+                {
+                    "chapter_id": None,
+                    "text": str(answer.payload.get("episode_summary") or "").strip(),
+                    "confidence": 0.0,
+                }
+                for answer in answers
+            ]
         # Merge call 1: final episode summary over the per-part summaries.
         summary_model, summary_text = self._moments_merge_call(
             work=work,
@@ -2100,7 +2273,7 @@ class MomentsStage(LLMProducerStage):
                 prompt_version=SUMMARY_MERGE_PROMPT_VERSION,
             ),
             messages=build_summary_merge_messages(
-                part_summaries=summary_points, agenda_text=agenda_text
+                part_summaries=summary_merge_rows, agenda_text=agenda_text
             ),
             contract=SUMMARY_MERGE_CONTRACT,
             output_budget=SUMMARY_MERGE_OUTPUT_BUDGET,
@@ -2508,14 +2681,32 @@ class JudgeStage(LLMProducerStage):
         from citypods.compute.llm import (
             dispatch_v2_learned_input_ratio,
             dispatch_v2_model_headroom,
-            dispatch_v2_pack_ceilings,
+            dispatch_v2_pack_limits,
         )
-        from citypods.judging.backends import ANCHOR_BACKENDS, anchor_backend_class
+        from citypods.judging.backends import (
+            ANCHOR_BACKENDS,
+            CHAT_JUDGE_OUTPUT_RESERVATION,
+            anchor_backend_class,
+        )
 
         anchor_backend = anchor_backend_class(anchor.primary_model)
         anchor_ratio = dispatch_v2_learned_input_ratio(
             anchor_backend.route_id, "judge", backend=getattr(backend, "_backend", backend)
         )
+        anchor_pack_details = dispatch_v2_pack_limits(
+            [anchor.primary_model],
+            "judge",
+            backend=getattr(backend, "_backend", backend),
+            output_budget=anchor_backend.output_reservation,
+        )
+        anchor_details = anchor_pack_details.get(anchor.primary_model, {})
+        anchor_pack_token_limit = (
+            anchor_details.get("pack_ceiling_token_limit")
+            if anchor_details.get("counted_admission") is True
+            else None
+        )
+        if not isinstance(anchor_pack_token_limit, int):
+            anchor_pack_token_limit = None
         print(
             f"[judge] anchor {anchor.primary_model} input ratio="
             f"{anchor_ratio if anchor_ratio else 'unread'} "
@@ -2536,10 +2727,28 @@ class JudgeStage(LLMProducerStage):
         )
         print(f"[judge] sibling route headroom={sibling_headroom or 'unread'}", flush=True)
         # Packet sizes follow what the Worker will admit on each model's smallest route.
-        sibling_pack_ceilings = dispatch_v2_pack_ceilings(
-            sibling.models, "judge", backend=getattr(backend, "_backend", backend)
+        sibling_pack_details = dispatch_v2_pack_limits(
+            sibling.models,
+            "judge",
+            backend=getattr(backend, "_backend", backend),
+            output_budget=CHAT_JUDGE_OUTPUT_RESERVATION,
         )
+        sibling_pack_ceilings = {
+            model: info["pack_ceiling_input_estimate"]
+            for model, info in sibling_pack_details.items()
+            if isinstance(info.get("pack_ceiling_input_estimate"), int)
+        }
+        sibling_pack_token_limits = {
+            model: info["pack_ceiling_token_limit"]
+            for model, info in sibling_pack_details.items()
+            if info.get("counted_admission") is True
+            and isinstance(info.get("pack_ceiling_token_limit"), int)
+        }
         print(f"[judge] sibling packing ceilings={sibling_pack_ceilings or 'unread'}", flush=True)
+        print(
+            f"[judge] sibling packing token limits={sibling_pack_token_limits or 'unread'}",
+            flush=True,
+        )
         with ctx.judge_run_caps_lock:
             ctx.judge_run_caps.setdefault("judge:anchor", anchor.max_dispatches_per_run)
             ctx.judge_run_caps.setdefault("judge:sibling", sibling.max_dispatches_per_run)
@@ -2568,6 +2777,8 @@ class JudgeStage(LLMProducerStage):
             anchor_input_ratio=anchor_ratio,
             sibling_headroom=sibling_headroom,
             sibling_pack_ceilings=sibling_pack_ceilings,
+            sibling_pack_token_limits=sibling_pack_token_limits,
+            anchor_pack_token_limit=anchor_pack_token_limit,
             max_outstanding={
                 f"judge:{role}": int(limit)
                 for role, limit in (config.get("max_outstanding_packets") or {}).items()
@@ -2943,6 +3154,24 @@ def slides_eligible(ep: Episode) -> bool:
     return bool(ep.video_url or ep.sources)
 
 
+def slides_repair_pending(ep: Episode) -> bool:
+    """Whether the audio lane deferred this ready slides block for missing stored JPEGs."""
+    from citypods.slides import slides_repair_token
+
+    slides = ep.slides if isinstance(ep.slides, dict) else {}
+    if slides.get("status") != "ready":
+        return False
+    embedded = ep.embedded_audio if isinstance(ep.embedded_audio, dict) else {}
+    marker = embedded.get("art_unavailable")
+    if not isinstance(marker, dict):
+        return False
+    repair = slides.get("repair") if isinstance(slides.get("repair"), dict) else {}
+    if int(repair.get("attempts") or 0) >= SLIDES_MAX_ATTEMPTS:
+        return False
+    token = marker.get("slides_token")
+    return isinstance(token, str) and bool(token) and token == slides_repair_token(ep)
+
+
 # Guards the lazy creation of ``ctx.slides_budget`` so concurrent workers share one run budget.
 _SLIDES_BUDGET_LOCK = threading.Lock()
 
@@ -3021,6 +3250,40 @@ class SlidesStage:
             try:
                 outcome = self._detect(provider, city, ep, ctx, config, budget)
             except Exception as exc:  # noqa: BLE001 - one episode's media must not stop the lane.
+                from citypods.security import redact_subprocess_text
+
+                detail = redact_subprocess_text(str(exc))
+                if isinstance(exc, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+                    raw_stderr = getattr(exc, "stderr", None)
+                    if raw_stderr:
+                        stderr_tail = (
+                            raw_stderr.decode("utf-8", errors="replace")
+                            if isinstance(raw_stderr, bytes)
+                            else str(raw_stderr)
+                        ).strip()
+                        if stderr_tail:
+                            detail = f"{detail} stderr={stderr_tail}"
+                slides_before = ep.slides if isinstance(ep.slides, dict) else {}
+                if slides_before.get("status") == "ready":
+                    # A repair failure must not replace the ready block that still serves the
+                    # surviving slides. Keep it and the audio marker; after the attempt cap the
+                    # episode stops re-running detection while the ready block stays usable.
+                    repair = (
+                        dict(slides_before.get("repair"))
+                        if isinstance(slides_before.get("repair"), dict)
+                        else {}
+                    )
+                    attempts = int(repair.get("attempts") or 0) + 1
+                    ep.slides = {
+                        **slides_before,
+                        "repair": {
+                            "attempts": attempts,
+                            "reason": type(exc).__name__,
+                            "detail": detail,
+                        },
+                    }
+                    stats.errors.append(f"slides repair {ep.uid}: {type(exc).__name__}: {detail}")
+                    continue
                 attempts = int((ep.slides or {}).get("attempts") or 0) + 1
                 ep.slides = {
                     "status": "failed",
@@ -3029,19 +3292,6 @@ class SlidesStage:
                     "reason": type(exc).__name__,
                 }
                 if attempts < SLIDES_MAX_ATTEMPTS:
-                    from citypods.security import redact_subprocess_text
-
-                    detail = redact_subprocess_text(str(exc))
-                    if isinstance(exc, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
-                        raw_stderr = getattr(exc, "stderr", None)
-                        if raw_stderr:
-                            stderr_tail = (
-                                raw_stderr.decode("utf-8", errors="replace")
-                                if isinstance(raw_stderr, bytes)
-                                else str(raw_stderr)
-                            ).strip()
-                            if stderr_tail:
-                                detail = f"{detail} stderr={stderr_tail}"
                     stats.errors.append(f"slides {ep.uid}: {type(exc).__name__}: {detail}")
                 else:
                     stats.quality("failed")
@@ -4492,6 +4742,11 @@ class _DiarizeCandidate:
     # it is effectively running with the pool's spare CPU otherwise sitting idle behind it (see
     # `claim()`'s own comment). `_run_one` reads this instead of a pool-wide constant.
     threads: int = 1
+    # review/76: an engine artifact already in the private store for this audio + recipe. When set,
+    # the stage joins the transcript and publishes without audio, a model or a memory reservation.
+    adopt: EngineKeys | None = None
+    # Where to write this run's own engine artifact after a CPU compute (None: no private store).
+    engine_write: EngineKeys | None = None
 
 
 class _DiarizeAdmission:
@@ -4950,14 +5205,16 @@ def _embed_chapters(
         episodes,
         storage=ctx.storage,
         ffmpeg_binary=binary,
-        kbps=ctx.max_kbps,
+        kbps=ctx.embedded_chapters_mp3_kbps,
         probe=lambda path: _probe_served_duration_secs(path, binary),
         stop=ctx.stop,
         reserve=ctx.reserve_embedded_chapters_upload,
+        release=ctx.release_embedded_chapters_upload,
         m4a_current=m4a_current,
         present=present,
         art_for=slide_art_refs,
         art_data=lambda slide, workdir: load_art(ctx.storage, slide.ref, workdir),
+        encoder="flame" if ctx.embedded_chapters_flame_enabled else "lame",
     )
     stats.bytes_written += es.bytes_written
     stats.errors.extend(es.errors)
@@ -5527,8 +5784,10 @@ class AgendaTextStage:
             attribute_links_by_content,
             chapter_text_matches,
             extract_document,
+            is_rejected_by_older_extractor,
             is_terminal_agenda_rejection,
             minutes_links,
+            with_extractor_retry_consumed,
         )
         from citypods.chapters import episode_served_chapters
         from citypods.http import fetch_document_bytes, make_session
@@ -5570,7 +5829,12 @@ class AgendaTextStage:
                 stats.reused += 1
                 continue
             now = datetime.now(UTC)
-            if agenda_text_backoff_until(ep) and agenda_text_backoff_until(ep) > now:
+            backoff_until = agenda_text_backoff_until(ep)
+            if (
+                backoff_until
+                and backoff_until > now
+                and not is_rejected_by_older_extractor(ep.agenda_text_quality)
+            ):
                 stats.defer("agenda-text-backoff")
                 continue
             quality = ep.agenda_text_quality or {}
@@ -5956,6 +6220,8 @@ class AgendaTextStage:
                 ep.agenda_backup_last_attempt = now.isoformat()
                 stats.ran += 1
             except Exception as exc:  # one malformed document must not stop the source
+                if ep.agenda_text_quality:
+                    ep.agenda_text_quality = with_extractor_retry_consumed(ep.agenda_text_quality)
                 ep.agenda_text_attempts += 1
                 ep.agenda_text_last_attempt = now.isoformat()
                 ep.agenda_backup_attempts += 1
@@ -6003,12 +6269,16 @@ class MinutesTextStage:
             policy=ctx.backlog_policy,
             city_slug=city.slug,
         )
-        # Explicit older parser versions are archive repairs: re-parse them only from stored text,
-        # never through the provider fetch/OCR path, even when the dirty-only input list makes
-        # `_materialize_set` select one of them (#2782).
-        stale_reparse = [ep for ep in episodes if _minutes_roster_needs_reparse(ep)]
-        stale_ids = {id(ep) for ep in stale_reparse}
-        materialized = [ep for ep in materialized if id(ep) not in stale_ids]
+        # Explicit older parser versions outside the materialize window are archive repairs:
+        # re-parse them only from stored text, never through the provider fetch/OCR path (#2782).
+        # Episodes still in `materialized` stay in the normal loop, which re-reads stored text
+        # and re-fetches or OCRs when that text is unusable or for a changed URL.
+        materialized_ids = {id(ep) for ep in materialized}
+        stale_reparse = [
+            ep
+            for ep in episodes
+            if id(ep) not in materialized_ids and _minutes_roster_needs_reparse(ep)
+        ]
 
         def persist(
             ep: Episode,
@@ -6151,7 +6421,11 @@ class MinutesTextStage:
                 # extracted and stored. That is what makes a bump cheap -- no provider fetch and,
                 # for a scanned PDF, no second OCR pass over the whole archive. Falling through
                 # to `None` re-fetches, which is correct when the sidecar is unreadable.
-                stored = _stored_minutes(ctx, ep)
+                try:
+                    stored = _stored_minutes(ctx, ep, expected_url=minutes_url)
+                except Exception as exc:
+                    stats.errors.append(f"{ep.uid or ep.guid}: {exc}")
+                    continue
                 if stored is not None:
                     cached_text, page_count, stored_method = stored
             now = datetime.now(UTC)
@@ -6503,6 +6777,11 @@ PROVIDER_NATIVE_PIPELINE_VERSION = "1"
 # here) is what actually guarantees every historically-affected episode gets a chance to
 # either succeed cleanly or now correctly fail loud, at the cost of also re-diarizing episodes
 # that were already fine.
+#
+# A "3"->"4" bump is planned (review/76 §3) so every episode is re-diarized once and gets its
+# private sidecar. Do NOT make it until the voice-splitting parameters have been tuned against
+# the human-labeled gold set (maintainer, 2026-12-23): bumping earlier re-diarizes with untuned
+# settings.
 DIARIZE_PIPELINE_VERSION = "3"
 
 # Bumped 1 -> 2: chapter-agenda's model swapped from Mistral Medium to NVIDIA Nemotron 3 Ultra
@@ -9357,6 +9636,36 @@ def _diarize_spec_hash(ep: Episode, model: str, embedding_model: str) -> str:
     return hashlib.sha1(blob.encode()).hexdigest()[:12]
 
 
+# Engines whose artifacts the stage will adopt, preferred first. An artifact is addressed by
+# audio + recipe (never the transcript), and the engine name is part of the recipe, so each
+# producer's output has its own key and the stage looks for them in this order.
+_DIARIZE_ENGINES = ("tpu-jax", "sherpa-onnx")
+
+
+def _diarize_engine_identity(
+    ep: Episode, src_key: str, uid: str, model: str, embedding_model: str, engine: str
+) -> tuple[str, EngineKeys, dict]:
+    """``(spec, keys, recipe)`` of one engine's artifact for this episode: audio + recipe only."""
+    from citypods.diarize import _EMBEDDING_RECIPES
+
+    recipe = engine_recipe(
+        model=model,
+        embedding_model=embedding_model,
+        threshold=_EMBEDDING_RECIPES[embedding_model]["clustering_threshold"],
+        engine=engine,
+    )
+    spec = engine_spec_hash(
+        ep.audio_key or ep.hosted_audio_url or "", recipe, pipeline_version=DIARIZE_PIPELINE_VERSION
+    )
+    return spec, engine_keys(src_key, uid, spec), recipe
+
+
+def _diarize_engine_keys(
+    ep: Episode, src_key: str, uid: str, model: str, embedding_model: str, engine: str
+) -> EngineKeys:
+    return _diarize_engine_identity(ep, src_key, uid, model, embedding_model, engine)[1]
+
+
 def _diarize_runtime_recipe(model: str, embedding_model: str) -> str:
     """Identify a runtime profile without mixing content-addressed episode inputs into it."""
     return f"{DIARIZE_PIPELINE_VERSION}:{model}:{embedding_model}"
@@ -9511,7 +9820,57 @@ class NativeDiarizeStage:
                 ep.speakers_url = ctx.storage.public_url(key)
                 stats.reused += 1
                 continue
+            adopt = engine_write = None
+            private = getattr(ctx, "private_storage", None)
+            if private is not None:
+                # review/76 §6.2: when the record already carries a matching engine block from an
+                # external worker, adopt its key directly with no storage HEAD lookup.
+                rec_block = ep.diarization if isinstance(ep.diarization, dict) else None
+                if (
+                    rec_block is not None
+                    and rec_block.get("key")
+                    and str(rec_block.get("pipeline_version") or "")
+                    == str(DIARIZE_PIPELINE_VERSION)
+                ):
+                    adopt = EngineKeys(
+                        artifact=str(rec_block["key"]),
+                        sidecar=str(rec_block.get("sidecar") or ""),
+                    )
+                else:
+                    store = EngineStore(private)
+                    for engine in _DIARIZE_ENGINES:
+                        found = _diarize_engine_keys(
+                            ep, src_key, str(uid), model, embedding_model, engine
+                        )
+                        try:
+                            if store.exists(found):
+                                adopt = found
+                                break
+                        except Exception as exc:  # noqa: BLE001 - a store outage falls back to computing
+                            print(
+                                f"[enrich] diarize engine-store lookup failed uid={uid}: {exc}",
+                                flush=True,
+                            )
+                            break
+                    engine_write = _diarize_engine_keys(
+                        ep, src_key, str(uid), model, embedding_model, "sherpa-onnx"
+                    )
             recording_seconds = max(0.0, episode_served_duration_seconds(ep) or 0.0)
+            if (
+                adopt is not None
+            ):  # adoption needs no audio, so an unknown duration is not a blocker
+                candidates.append(
+                    _DiarizeCandidate(
+                        ep=ep,
+                        uid=str(uid),
+                        spec=spec,
+                        key=key,
+                        words_key=str(ep.transcript_words_key),
+                        recording_seconds=recording_seconds,
+                        adopt=adopt,
+                    )
+                )
+                continue
             if recording_seconds <= 0:
                 # An unknown-length episode estimates at 0s, so it "fits" any remaining budget and
                 # reserves only the base memory footprint -- and because best-fit-decreasing sorts
@@ -9529,6 +9888,7 @@ class NativeDiarizeStage:
                     key=key,
                     words_key=str(ep.transcript_words_key),
                     recording_seconds=recording_seconds,
+                    engine_write=engine_write,
                 )
             )
         return candidates
@@ -9548,6 +9908,18 @@ class NativeDiarizeStage:
     ) -> None:
         from citypods.diarize import prepare_models
 
+        candidates = self._adopt_pass(
+            candidates,
+            ctx,
+            stats,
+            turn_evidence=turn_evidence,
+            runtime_log=runtime_log,
+            runtime_recipe=runtime_recipe,
+            model=model,
+            embedding_model=embedding_model,
+        )
+        if not candidates:
+            return
         workers = _diarize_worker_count(ctx)
         # One thread per worker slot, each claiming and then blocking on its own subprocess.
         # Threads (not a bare future-juggling loop) so every in-flight item gets its own
@@ -9627,6 +9999,149 @@ class NativeDiarizeStage:
             executor.shutdown(wait=False, cancel_futures=True)
         for candidate, reason in admission.deferred:
             stats.defer(reason, sample=candidate.uid)
+
+    def _adopt_pass(
+        self,
+        candidates: list[_DiarizeCandidate],
+        ctx: StageContext,
+        stats: StageStats,
+        *,
+        turn_evidence: dict,
+        runtime_log: DiarizeRuntimeLog,
+        runtime_recipe: str,
+        model: str,
+        embedding_model: str,
+    ) -> list[_DiarizeCandidate]:
+        """Publish every candidate whose engine artifact is already in the private store.
+
+        No audio, no model, no memory reservation: just the transcript join (review/76 §4). A
+        candidate whose artifact cannot be loaded or validated falls back to being computed.
+        """
+        remaining: list[_DiarizeCandidate] = []
+        lock = threading.Lock()
+        for candidate in candidates:
+            if candidate.adopt is None:
+                remaining.append(candidate)
+                continue
+            try:
+                self._adopt_one(
+                    candidate,
+                    ctx,
+                    stats,
+                    finalize_lock=lock,
+                    turn_evidence=turn_evidence,
+                    runtime_log=runtime_log,
+                    runtime_recipe=runtime_recipe,
+                    model=model,
+                    embedding_model=embedding_model,
+                )
+            except Exception as exc:  # noqa: BLE001 - never lose an episode to a bad artifact
+                print(
+                    f"[enrich] diarize adopt failed uid={candidate.uid}: {exc}; computing instead",
+                    flush=True,
+                )
+                stats.quality("diarize-adopt-failed")
+                candidate.adopt = None
+                if candidate.recording_seconds <= 0:
+                    stats.defer("unknown-duration", sample=candidate.uid)
+                else:
+                    remaining.append(candidate)
+        return remaining
+
+    def _adopt_one(
+        self,
+        candidate: _DiarizeCandidate,
+        ctx: StageContext,
+        stats: StageStats,
+        *,
+        finalize_lock: threading.Lock,
+        turn_evidence: dict,
+        runtime_log: DiarizeRuntimeLog,
+        runtime_recipe: str,
+        model: str,
+        embedding_model: str,
+    ) -> None:
+        from citypods.diarize import DiarizeArtifacts
+
+        store = EngineStore(ctx.private_storage)
+        engine_artifact = store.get(candidate.adopt)
+        if engine_artifact is None:
+            raise ValueError("engine artifact disappeared between lookup and read")
+        words_raw = _read_storage_bytes(ctx.storage, candidate.words_key)
+        if words_raw is None:
+            raise ValueError(f"timed words {candidate.words_key!r} unreadable at adoption")
+        words = json.loads(words_raw.decode())
+        if not isinstance(words, dict):
+            raise ValueError("timed transcript words must be a JSON object")
+        snap = bool((ctx.speaker_config or {}).get("snap_turns_to_words", True))
+        turns = attach_for_publish(engine_artifact, words, snap=snap)
+        artifact = DiarizeArtifacts(
+            turns=turns,
+            clusters=engine_artifact.clusters,
+            engine=engine_artifact.engine,
+            model=engine_artifact.model or model,
+        )
+        speakers_url = _upload_speakers_artifact(
+            candidate, artifact, ctx, model=model, embedding_model=embedding_model
+        )
+        with finalize_lock:
+            self._finalize(
+                candidate,
+                artifact,
+                words,
+                ctx,
+                stats,
+                speakers_url=speakers_url,
+                turn_evidence=turn_evidence,
+                runtime_log=runtime_log,
+                runtime_recipe=runtime_recipe,
+                model=model,
+                embedding_model=embedding_model,
+                elapsed=0.0,
+                record_runtime=False,
+            )
+        stats.quality("diarize-adopted-engine-artifact")
+        print(
+            f"[enrich] diarize adopted engine artifact uid={candidate.uid} "
+            f"engine={engine_artifact.engine}",
+            flush=True,
+        )
+
+    def _write_engine_artifact(
+        self,
+        candidate: _DiarizeCandidate,
+        artifact: Any,
+        ctx: StageContext,
+        *,
+        model: str,
+        embedding_model: str,
+    ) -> None:
+        """Best-effort: keep this CPU run's output so a re-transcription adopts, not recomputes.
+
+        Written *before* the transcript join, so it holds engine output only (no word hashes).
+        """
+        if candidate.engine_write is None or getattr(ctx, "private_storage", None) is None:
+            return
+        try:
+            from citypods.diarize import _EMBEDDING_RECIPES
+
+            recipe = engine_recipe(
+                model=model,
+                embedding_model=embedding_model,
+                threshold=_EMBEDDING_RECIPES[embedding_model]["clustering_threshold"],
+                engine="sherpa-onnx",
+            )
+            obj = build_engine_artifact(
+                [dict(t) for t in artifact.turns],
+                recipe=recipe,
+                clusters=list(getattr(artifact, "clusters", []) or []),
+            )
+            EngineStore(ctx.private_storage).put(candidate.engine_write, obj, None)
+        except Exception as exc:  # noqa: BLE001 - a failed cache write must never fail the diarization
+            print(
+                f"[enrich] diarize engine-artifact write failed uid={candidate.uid}: {exc}",
+                flush=True,
+            )
 
     def _worker_loop(
         self,
@@ -9735,7 +10250,13 @@ class NativeDiarizeStage:
                 # The audio temp file must outlive the call, so the wait stays inside the
                 # download context.
                 artifact = future.result(timeout=_diarize_job_timeout_seconds(ctx))
-            attach_transcript_words(artifact.turns, words)
+            self._write_engine_artifact(
+                candidate, artifact, ctx, model=model, embedding_model=embedding_model
+            )
+            if (ctx.speaker_config or {}).get("snap_turns_to_words", True):
+                artifact.turns[:] = attach_transcript(artifact.turns, words, snap=True)
+            else:
+                attach_transcript_words(artifact.turns, words)
             # Outside `finalize_lock`: the object is content-addressed by `candidate.key`, so two
             # workers can never contend for the same one, and holding the lock across a network
             # write would serialize every worker's completion behind one upload -- spending
@@ -9828,6 +10349,7 @@ class NativeDiarizeStage:
         embedding_model: str,
         speakers_url: str,
         elapsed: float,
+        record_runtime: bool = True,
     ) -> None:
         """Record one completed artifact. Called under `finalize_lock`: every mutation here
         touches state shared across worker threads (episode fields, the turn-evidence map, the
@@ -9849,11 +10371,14 @@ class NativeDiarizeStage:
         ep.speakers_pipeline_version = DIARIZE_PIPELINE_VERSION
         ep.speakers_error = None
         ep.speakers_source = "native"
-        runtime_log.append(
-            diarize_seconds=elapsed,
-            recording_seconds=candidate.recording_seconds,
-            recipe=runtime_recipe,
-        )
+        if (
+            record_runtime
+        ):  # an adopted artifact took no diarization time: keep it out of the estimator
+            runtime_log.append(
+                diarize_seconds=elapsed,
+                recording_seconds=candidate.recording_seconds,
+                recipe=runtime_recipe,
+            )
         stats.ran += 1
         ratio = elapsed / candidate.recording_seconds if candidate.recording_seconds > 0 else nan
         print(
@@ -11958,6 +12483,12 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     )
             else:
                 accepted, abstained, failed = {}, [], {cid: failure for cid, _ in rows}
+            # A fallback model may have answered (provider_chapter_titles._job_models). Titles
+            # name who wrote them; failures keep the job's model, so the chain still advances.
+            answered_by = getattr(result, "model", None)
+            if answered_by:
+                for title in accepted.values():
+                    title["model"] = answered_by
             state.setdefault("titles", {}).update(accepted)
             if not is_tx_tier:
                 state["abstained"] = sorted({*(state.get("abstained") or ()), *abstained})
@@ -13304,6 +13835,8 @@ def run_stages(
                 # is "clean" here and never reaches the MP3 step, so only episodes that needed
                 # M4A work this run would ever get a chaptered MP3.
                 embedded_chapters_enabled=ctx.embedded_chapter_overlays_enabled,
+                embedded_chapters_flame_enabled=ctx.embedded_chapters_flame_enabled,
+                embedded_chapters_mp3_kbps=ctx.embedded_chapters_mp3_kbps,
                 chapter_titles_transcript_fallback=ctx.chapter_titles_transcript_fallback,
             )
         ]

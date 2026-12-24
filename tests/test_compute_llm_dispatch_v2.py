@@ -3069,3 +3069,54 @@ def test_enqueue_batch_marks_tokenizer_counts_source_when_counted(monkeypatch):
     policy = json.loads(submitted["jobs"][0]["policy_json"])
     assert "input_tokens_by_model" not in policy
     assert "input_token_count_source" not in policy
+
+
+def test_chat_judge_enqueue_sends_counts_with_the_resolved_contract(monkeypatch):
+    from citypods.compute import token_count
+    from citypods.compute.llm import contract_payload
+    from citypods.judging.backends import ChatJudgeBackend, Item, Packet
+    from citypods.judging.tasks import QuestionSpec, Subject, make_evidence
+
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
+    monkeypatch.setattr(token_count, "_ENCODERS", {})
+    monkeypatch.setattr(token_count, "_COUNTS", {})
+    monkeypatch.setattr(token_count, "_LEARNED_OFFSETS", {})
+    monkeypatch.setattr(
+        token_count, "_load", lambda _spec: lambda text: max(1, len(text) * 3 // 10)
+    )
+    qwen = "qwen/qwen3.8-27b"
+    subject = Subject("tag", "counted-subject", "ep", None, None, {})
+    item = Item(
+        QuestionSpec("supported", "validate", "supported?"),
+        "T1",
+        make_evidence("T1", "w" * 800),
+        (subject,),
+    )
+    packet = Packet("judge:sibling", "sibling", qwen, (item,))
+    job = ChatJudgeBackend(max_total_tokens=10_000, max_items=10).build(packet)
+
+    submitted: dict = {}
+
+    def _capture(url, json=None, headers=None, timeout=None):
+        submitted.update(json or {})
+        return _accept_all(url, json=json, headers=headers, timeout=timeout)
+
+    storage = MockStorage()
+    mock_session = MagicMock()
+    mock_session.post.side_effect = _capture
+    config = LLMBackendConfig(
+        model=qwen,
+        dispatch_v2_url="https://dispatch-v2.example.com",
+        dispatch_v2_auth_token="secret-v2",
+    )
+    backend = LiteLLMBackend(config, http_session=mock_session, storage=storage)
+    backend.enqueue_batch([job])
+    policy = json.loads(submitted["jobs"][0]["policy_json"])
+    expected = token_count.count_input_tokens(
+        qwen,
+        job.inputs["messages"],
+        contract_payload("judge-answers-v3"),
+    )
+    assert expected is not None
+    assert policy["input_tokens_by_model"] == {qwen: expected}
+    assert policy["input_token_count_source"] == "tokenizer-v1"

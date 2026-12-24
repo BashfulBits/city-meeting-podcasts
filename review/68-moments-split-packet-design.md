@@ -557,3 +557,56 @@ Still open:
 **Shadow judged tasks:** the `summary` and `decision` task specs, evidence, and the
 decision labeling sheet that measure these candidates are in
 [review/71](71-judged-summary-and-decision-tasks.md).
+
+## Enablement and validation (2026-12-21, GH#3223)
+
+- **Deployment proof.** Cherry-picked `f323028c` and `56dc303b` into `review/70` §6: the
+  summary-merge test table and the GLM split-run follow-up (16 dev meetings). The follow-up
+  recorded merge median 4 s with `reasoning: low` on merge calls only (7 of 11 ok; the rest over
+  the old 2,000-character cap) against default-reasoning median 19 s and max 417 s (27 calls, 15
+  ok); large extraction parts used 30,000 to 35,000 completion tokens. The round log in
+  `evals/moments-split/README.md` records these facts and states where scores are absent:
+  mechanical scores and judge checks (8.2 d/f) are not in this repo copy and the pass bar is not
+  recorded as met (`review/11`). Enablement is limited to oversize packets and monitored, not a
+  claim that the full pass bar passed. **Maintainer decision (2026-12-21):** the maintainer
+  explicitly directed enabling the split for oversize packets now with monitoring and rollback
+  per §8.6, as a recorded exception to the §1/§8 validation and held-out-test gate.
+- **Pending unsplit job cancellation.** After the fit test and window plan confirm the packet is
+  oversize and has at least two split windows, `_moments_split_path` looks up the unsplit
+  recipe's deferred record. A queued v2 `JobHandle` is cancelled with `cancel_batch([ref])` (new
+  pass-through on `BatchingDispatchBackend`) and removed with `discard_deferred(...,
+  expected_ref=ref)`. A Worker `not_found` also counts as removed so a lost cancel response
+  recovers on retry. Unsubmitted capsules have no Worker job: legacy capsules use
+  `discard_legacy_moments_request`, and current ingress-deferred capsules are removed with
+  `discard_deferred` without calling `cancel_batch`. If cancellation or discard is not confirmed,
+  the episode stays deferred as `llm-pending` and no split parts queue. A fitting packet keeps
+  its pending unsplit job and waits on it. Tests cover the fitting-packet no-cancel regression,
+  ingress-deferred capsule discard, Worker-missing recovery, cancel-and-split, and `in_flight`
+  wait paths in `tests/test_moments_split.py`.
+- **Enablement and rollback.** `.github/workflows/moments.yml` sets
+  `CITYPODS_MOMENTS_SPLIT: "1"` on the moments step; `CITYPODS_MOMENTS_FIT_SMALLEST` stays off.
+  The split path runs only for packets that fail the fit test on every usable primary route
+  (section 6); packets that fit any primary route stay unsplit. Rollback is removing the env var
+  (section 8.6). Monitor tracker #3223, refusals, merge failures, and quality; at the last live
+  check the `r6-moments` ingress was closed with `purpose_queue_full` (558/558 queued), so new
+  split parts queue only after capacity frees.
+- **Eval scripts captured.** All CLI eval scripts now live in `evals/moments-split/`:
+  `build_moments_golden.py`, `eval_moments_split.py`, `validate_moments_split.py`,
+  `run_moments_split_live.py`, and `serve_moments_scorer.py`; path defaults resolve from the repo
+  root or script directory. Library helpers stay in `citypods/moments_split_eval.py` and
+  `citypods/moments_split_scorer.py` because tests and scripts import them.
+- **Additional validation/test run (2026-12-21).** Command:
+  `python evals/moments-split/validate_moments_split.py` (Python 3.13). Offline deterministic set,
+  no network or live calls: 6 scenarios, budget 3,000, overhead 300, overlap 60 s, seam threshold
+  2%, set hash `d9693481284e941a215b27c9`; full output in
+  `evals/moments-split/results-validation.json`. Results: 6/6 checks as expected. Positive cases
+  (3/3 pass): `base-three-chapter-split` (3/3 quotes, 2 windows, cut 800 s),
+  `near-cut-quote-and-decision` (1 near-cut quote and 1 near-cut decision, 0 losses),
+  `dedupe-cross-part-quote` (2 unique quotes, 0 duplicate regions). Negative controls (3/3 caught):
+  `missing-chapter-control` returns `summary-chapter-coverage`, `near-cut-loss-control` fails with
+  1 near-cut quote loss and 1 decision loss, `invented-quote-control` fails with
+  `validity_ok=false`. Also ran `pytest -q tests/test_moments_split.py
+  tests/test_workflows.py::test_moments_workflow_is_bounded_and_uses_v2_dispatch` (43 passed) and
+  `ruff check .` + `ruff format --check .` (both pass). Limit: the fake per-chapter model checks
+  the planner, merge, dedupe, gates, and workflow wiring, not live model quality; judge checks d/f
+  and live validation/test arms were not run.

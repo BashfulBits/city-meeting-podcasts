@@ -1,0 +1,11 @@
+{
+  // Scratch Worker: deploy, measure, delete. See README.md.
+  "name": "citypods-stream-cpu-spike",
+  "main": "worker.js",
+  "compatibility_date": "2026-08-17",
+  "observability": { "enabled": true },
+  "vars": {
+    // Set at deploy time: the gateway's BeatAPI chat-completions URL.
+    "GATEWAY_URL": ""
+  }
+}

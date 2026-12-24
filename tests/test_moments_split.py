@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from citypods.compute.base import JobResult
+from citypods.compute.base import JobHandle, JobResult
 from citypods.models import Episode
 from citypods.moments import MOMENTS_PROMPT_VERSION, normalize_quote_candidate
 from citypods.moments_split import (
@@ -92,6 +92,201 @@ def test_part_budget_tier_limit_lowers_budget(monkeypatch):
     assert part_budget_tokens(("zai/glm-5.3-flash",), tiers=tiers) == 4_600
 
 
+class _CalibBackend:
+    """Fake Worker packing preflight backend."""
+
+    name = "calib"
+
+    def __init__(self, responses):
+        from types import SimpleNamespace
+
+        self.config = SimpleNamespace(dispatch_v2_url="https://worker.test")
+        self.responses = responses
+
+    def dispatch_v2_pack_ceiling(self, model, prompt_family, **_kwargs):
+        return self.responses[model]
+
+
+def _preflight_responses(counted_admission=False):
+    return {
+        "zai/glm-5.3-flash": {
+            "model": "zai/glm-5.3-flash",
+            "prompt_family": "moment-extraction",
+            "counted_admission": counted_admission,
+            "pack_ceiling_input_estimate": 88_584,
+            "routes": [
+                {
+                    "route_id": "orcarouter_zai_glm_5_3_flash_free",
+                    "model": "zai/glm-5.3-flash",
+                    "pack_ratio": 1.26,
+                    "input_estimate_limit": 100_777,
+                    "token_limit": 1_000_000,
+                    "token_cap": None,
+                    "raw_estimate_cap": 100_777,
+                    "input_context_limit": 1_000_000,
+                    "output_context_limit": 131_072,
+                    "daily_requests": 800,
+                },
+                {
+                    "route_id": "beatapi_glm_5_3_flash_free",
+                    "model": "zai/glm-5.3-flash",
+                    "pack_ratio": 1.26,
+                    "input_estimate_limit": 88_584,
+                    "token_limit": 128_000,
+                    "token_cap": None,
+                    "raw_estimate_cap": None,
+                    "input_context_limit": 128_000,
+                    "output_context_limit": 16_384,
+                    "daily_requests": 1440,
+                },
+                {
+                    "route_id": "nvidia_z_ai_glm_5_3_flash",
+                    "model": "zai/glm-5.3-flash",
+                    "pack_ratio": 1.26,
+                    "input_estimate_limit": 397_985,
+                    "token_limit": 501_462,
+                    "token_cap": None,
+                    "raw_estimate_cap": None,
+                    "input_context_limit": 501_688,
+                    "output_context_limit": 4_096,
+                    "daily_requests": 1440,
+                },
+            ],
+        },
+        "deepseek/deepseek-v4-flash": {
+            "model": "deepseek/deepseek-v4-flash",
+            "prompt_family": "moment-extraction",
+            "counted_admission": counted_admission,
+            "pack_ceiling_input_estimate": 94_573,
+            "routes": [
+                {
+                    "route_id": "orcarouter_deepseek_v4_flash_free",
+                    "model": "deepseek/deepseek-v4-flash",
+                    "pack_ratio": 1.35345,
+                    "input_estimate_limit": 738_852,
+                    "token_limit": 1_000_000,
+                    "token_cap": None,
+                    "raw_estimate_cap": None,
+                    "input_context_limit": 1_000_000,
+                    "output_context_limit": 128_000,
+                    "daily_requests": 800,
+                },
+                {
+                    "route_id": "beatapi_deepseek_v4_flash_free",
+                    "model": "deepseek/deepseek-v4-flash",
+                    "pack_ratio": 1.35345,
+                    "input_estimate_limit": 94_573,
+                    "token_limit": 128_000,
+                    "token_cap": None,
+                    "raw_estimate_cap": None,
+                    "input_context_limit": 128_000,
+                    "output_context_limit": 16_384,
+                    "daily_requests": 1000,
+                },
+            ],
+        },
+    }
+
+
+def test_live_tiers_use_raw_basis_filter_output_and_target_smaller_primary():
+    from citypods.moments import moment_packet_fits_any_tier, moments_pack_preflight
+
+    mains = ("zai/glm-5.3-flash", "deepseek/deepseek-v4-flash")
+    preflight = moments_pack_preflight(
+        _CalibBackend(_preflight_responses(False)), mains, output_budget=36_864
+    )
+    assert preflight.counted_admission is False
+    route_ids = {tier.route_id for tier in preflight.tiers}
+    # Routes with an output limit below 36,864 are filtered out.
+    assert route_ids == {
+        "orcarouter_zai_glm_5_3_flash_free",
+        "orcarouter_deepseek_v4_flash_free",
+    }
+    glm = next(t.model for t in preflight.tiers if t.route_id.startswith("orcarouter_zai"))
+    assert glm == "zai/glm-5.3-flash"
+    glm_tier = next(t for t in preflight.tiers if t.model == "zai/glm-5.3-flash")
+    assert glm_tier.limit == 100_777 and glm_tier.counted is False
+    # Raw basis uses input_estimate_limit, NOT the 1,000,000 token_limit.
+    assert part_budget_tokens(mains, tiers=preflight.tiers) == 100_777 - 400
+    # Split trigger: any usable primary. 150k fits DeepSeek Orca even though GLM cannot take it.
+    assert moment_packet_fits_any_tier([], 150_000, preflight.tiers, counted_admission=False)
+    assert not moment_packet_fits_any_tier([], 800_000, preflight.tiers, counted_admission=False)
+
+
+def test_live_tiers_use_counted_basis_when_the_worker_gate_is_on(monkeypatch):
+    from citypods.compute import token_count
+    from citypods.moments import moments_pack_preflight
+
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
+    monkeypatch.setattr(token_count, "_ENCODERS", {})
+    monkeypatch.setattr(token_count, "_COUNTS", {})
+    monkeypatch.setattr(token_count, "_load", lambda _spec: len)
+    responses = _preflight_responses(True)
+    glm_orca = responses["zai/glm-5.3-flash"]["routes"][0]
+    glm_orca["token_cap"] = 200_000
+    preflight = moments_pack_preflight(
+        _CalibBackend(responses),
+        ("zai/glm-5.3-flash", "deepseek/deepseek-v4-flash"),
+        output_budget=36_864,
+    )
+    assert preflight.counted_admission is True
+    glm_tier = next(t for t in preflight.tiers if t.model == "zai/glm-5.3-flash")
+    assert glm_tier.counted is True
+    # Counted basis uses token_limit bounded by token_cap, not the raw estimate limit.
+    assert glm_tier.limit == 200_000
+    # With the Worker's counted gate off, admission uses raw limits, so packing keeps them.
+    ungated = moments_pack_preflight(
+        _CalibBackend(_preflight_responses(False)),
+        ("zai/glm-5.3-flash",),
+        output_budget=36_864,
+    )
+    assert ungated.tiers[0].counted is False
+    assert ungated.tiers[0].limit == 100_777
+
+
+def test_counted_fit_counts_contract_and_tokenizer_offset(monkeypatch):
+    from citypods.compute import token_count
+    from citypods.moments import (
+        moment_contract_payload,
+        moment_packet_fits_any_tier,
+        moments_pack_preflight,
+    )
+
+    monkeypatch.setenv("CITYPODS_TOKEN_COUNT", "1")
+    monkeypatch.setattr(token_count, "_ENCODERS", {})
+    monkeypatch.setattr(token_count, "_COUNTS", {})
+    monkeypatch.setattr(token_count, "_LEARNED_OFFSETS", {})
+    monkeypatch.setattr(token_count, "_load", lambda _spec: len)
+    responses = _preflight_responses(True)
+    zai = responses["zai/glm-5.3-flash"]
+    zai["routes"][0]["token_cap"] = 200_000
+    zai["tokenizer_offset"] = 1_000
+    preflight = moments_pack_preflight(
+        _CalibBackend(responses), ("zai/glm-5.3-flash",), output_budget=36_864
+    )
+    assert preflight.counted_admission is True
+    assert token_count.learned_offset("zai/glm-5.3-flash") == 1_000
+    payload = moment_contract_payload()
+    empty = [{"role": "user", "content": ""}]
+    base = token_count.count_input_tokens("zai/glm-5.3-flash", empty, structured_output=payload)
+    without_contract = token_count.count_input_tokens("zai/glm-5.3-flash", empty)
+    assert base is not None and without_contract is not None
+    contract_extra = base - without_contract
+    # Without the contract this packet fits; with contract plus offset it exceeds the cap.
+    target = 200_000 - 1_000 + 1
+    messages = [{"role": "user", "content": "a" * (target - base)}]
+    assert (
+        token_count.count_input_tokens(
+            "zai/glm-5.3-flash", messages, structured_output=payload, include_offset=True
+        )
+        == target + 1_000
+    )
+    assert target - contract_extra + 1_000 <= 200_000
+    assert not moment_packet_fits_any_tier(messages, 0, preflight.tiers, counted_admission=True)
+    token_count.set_learned_offsets({"zai/glm-5.3-flash": 0})
+    assert moment_packet_fits_any_tier(messages, 0, preflight.tiers, counted_admission=True)
+
+
 def test_windows_use_counted_segment_costs(monkeypatch):
     monkeypatch.setattr(
         "citypods.moments_split.count_text",
@@ -142,13 +337,24 @@ def test_fixed_parts_forces_exact_count():
     assert windows[0].first == 0 and windows[1].last == 3
 
 
+def test_window_plan_splits_episode_without_chapters():
+    windows = plan_moment_windows([], _segments(), budget=600, overhead_tokens=400, overlap_s=60.0)
+    assert len(windows) >= 2
+    assert all(window.first == 0 and window.last == 0 for window in windows)
+    assert windows[0].seg_first == 0 and windows[-1].seg_last == 60
+    for left, right in zip(windows, windows[1:], strict=False):
+        assert right.seg_first < left.seg_last
+
+
 def test_window_plan_rejects_empty_input():
-    with pytest.raises(ValueError):
-        plan_moment_windows([], _segments(), budget=1000, overhead_tokens=0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="no transcript segments"):
+        plan_moment_windows([], [], budget=1000, overhead_tokens=0)
+    with pytest.raises(ValueError, match="no transcript segments"):
         plan_moment_windows(_chapters(), [], budget=1000, overhead_tokens=0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="no room"):
         plan_moment_windows(_chapters(), _segments(), budget=100, overhead_tokens=500)
+    with pytest.raises(ValueError, match="no room"):
+        plan_moment_windows([], _segments(), budget=100, overhead_tokens=500)
 
 
 def test_summary_points_union_prefers_fully_containing_part():
@@ -266,6 +472,19 @@ def test_part_messages_carry_note_and_owned_chapters_only():
     body = json.loads(messages[1]["content"])
     assert [row["chapter_id"] for row in body["chapters"]] == ["c1"]
     assert body["agenda_text"] == "agenda"
+
+
+def test_part_messages_for_chapterless_episode_carry_transcript_scope():
+    window = _window(first=0, last=0, part=1, parts=2, seg_first=0, seg_last=30)
+    messages = build_split_part_messages(
+        window,
+        chapter_rows=[],
+        transcript_text="hello",
+        agenda_text="agenda",
+    )
+    assert "part 1 of 2, covering the transcript shown" in messages[0]["content"]
+    body = json.loads(messages[1]["content"])
+    assert body["chapters"] == []
 
 
 def test_merge_messages_have_expected_shapes():
@@ -409,16 +628,27 @@ class _SplitBackend:
         invalid_ranking: bool = False,
         long_summaries: int = 0,
         part_models: dict[int, str] | None = None,
+        cancel_result: dict[str, list[str]] | None = None,
+        omit_summary_parts: set[int] | None = None,
     ) -> None:
         self.calls: list[str] = []
+        self.cancel_calls: list[list[str]] = []
+        self.cancel_result = cancel_result or {}
         self.summary_messages: list[str] = []
         self.summary_user_messages: list[str] = []
         self.chapter_models: dict[str, set[str]] = {}
         self.part_calls = 0
         self.part_models = dict(part_models or {})
+        self.omit_summary_parts = set(omit_summary_parts or ())
+        self.part_recipe_hashes: list[str] = []
+        self.part_results: list[JobResult] = []
         self.invalid_ranking = invalid_ranking
         self.long_summaries = long_summaries
         self._quote_ids: list[str] = []
+
+    def cancel_batch(self, refs):
+        self.cancel_calls.append(list(refs))
+        return self.cancel_result
 
     def run_inference(self, job):
         self.calls.append(str(job.inputs.get("structured_output")))
@@ -458,7 +688,8 @@ class _SplitBackend:
             )
         body = json.loads(job.inputs["messages"][1]["content"])
         chapter_ids = [str(row["chapter_id"]) for row in body["chapters"]]
-        part_model = self.part_models.get(self.part_calls, "fake-model")
+        part_index = self.part_calls
+        part_model = self.part_models.get(part_index, "fake-model")
         self.part_calls += 1
         for chapter_id in chapter_ids:
             self.chapter_models.setdefault(chapter_id, set()).add(part_model)
@@ -499,12 +730,17 @@ class _SplitBackend:
             "pull_quotes": quotes,
             "decisions": decisions,
         }
-        return JobResult(
+        if part_index in self.omit_summary_parts:
+            payload.pop("episode_summary")
+        result = JobResult(
             task=job.task,
             recipe_hash=job.recipe_hash,
             model=part_model,
             output={"choices": [{"message": {"content": json.dumps(payload)}}]},
         )
+        self.part_recipe_hashes.append(job.recipe_hash)
+        self.part_results.append(result)
+        return result
 
 
 def _split_stage_env(monkeypatch, tmp_path):
@@ -516,6 +752,290 @@ def _split_stage_env(monkeypatch, tmp_path):
     monkeypatch.setattr(
         "citypods.moments_split._moment_model_counted_cap", lambda model, budget: 2000
     )
+
+
+def test_stage_split_reuses_completed_unsplit_result(monkeypatch, tmp_path):
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    import citypods.compute.llm_deferred as llm_deferred
+
+    cached = JobResult(
+        task="moment-extraction",
+        recipe_hash="cached",
+        model="cached-model",
+        output={"choices": [{"message": {"content": "{}"}}]},
+    )
+    monkeypatch.setattr(llm_deferred, "look_up_deferred", lambda storage, recipe_hash: cached)
+    backend = _SplitBackend()
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 1
+    assert backend.calls == ["moment-extraction"]
+    assert ep.moments_llm_call_attempts[-1].get("split") is None
+
+
+def _capture_unsplit_recipe(monkeypatch, storage):
+    """Run one split stage call and return its unsplit moments recipe and real lookup."""
+    import citypods.compute.llm_deferred as llm_deferred
+
+    real_lookup = llm_deferred.look_up_deferred
+    seen: list[str] = []
+
+    def recording_lookup(storage_arg, recipe_hash, **kwargs):
+        seen.append(recipe_hash)
+        return real_lookup(storage_arg, recipe_hash, **kwargs)
+
+    monkeypatch.setattr(llm_deferred, "look_up_deferred", recording_lookup)
+    backend = _SplitBackend()
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    MomentsStage().process(None, _city(), [_episode_with_chapters(_segments(60))], ctx)
+    assert seen
+    return seen[0], real_lookup
+
+
+def test_batching_dispatch_backend_passes_cancel_batch_through():
+    from citypods.compute.llm import BatchingDispatchBackend
+
+    backend = _SplitBackend(
+        cancel_result={"cancelled": ["unsplit-ref"], "in_flight": [], "not_found": []}
+    )
+    batcher = BatchingDispatchBackend(backend)
+    assert batcher.cancel_batch(["unsplit-ref"]) == backend.cancel_result
+    assert backend.cancel_calls == [["unsplit-ref"]]
+
+
+class _UnsplitOkBackend:
+    """Fake unsplit backend that returns one valid unsplit payload."""
+
+    name = "fake"
+
+    def run_inference(self, job):
+        return JobResult(
+            task=job.task,
+            recipe_hash=job.recipe_hash,
+            model="fake-model",
+            output={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "episode_summary": "One shot.",
+                                    "summary_points": [
+                                        {
+                                            "chapter_id": "0",
+                                            "text": "Call.",
+                                            "confidence": 0.9,
+                                        }
+                                    ],
+                                    "pull_quotes": [],
+                                    "decisions": [],
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+
+def _fitting_split_env(monkeypatch):
+    monkeypatch.setenv("CITYPODS_MOMENTS_SPLIT", "1")
+    monkeypatch.setattr(
+        "citypods.moments._moment_model_static_cap", lambda model, budget: 1_000_000
+    )
+    monkeypatch.setattr(
+        "citypods.moments._moment_model_counted_cap", lambda model, budget: 1_000_000
+    )
+    monkeypatch.setattr("citypods.moments.counted_moment_inputs", lambda messages, models, **kw: {})
+    monkeypatch.setattr(
+        "citypods.moments_split._moment_model_counted_cap", lambda model, budget: 1_000_000
+    )
+
+
+def test_stage_split_does_not_cancel_pending_unsplit_job_for_fitting_packet(monkeypatch):
+    import citypods.compute.llm_deferred as llm_deferred
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(6)), "text/vtt")
+    _fitting_split_env(monkeypatch)
+    real_lookup = llm_deferred.look_up_deferred
+    seen: list[str] = []
+
+    def recording_lookup(storage_arg, recipe_hash, **kwargs):
+        seen.append(recipe_hash)
+        return real_lookup(storage_arg, recipe_hash, **kwargs)
+
+    monkeypatch.setattr(llm_deferred, "look_up_deferred", recording_lookup)
+    ep = _episode_with_chapters(_segments(6))
+    ep.chapters = [{"start": 0, "end": 120, "title": "Call"}]
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=_UnsplitOkBackend()
+    )
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 1
+    assert seen
+    old_recipe = seen[0]
+    llm_deferred.write_deferred(
+        storage,
+        old_recipe,
+        JobHandle(
+            task="moment-extraction",
+            recipe_hash=old_recipe,
+            backend="llm-dispatch-v2",
+            ref="unsplit-ref",
+        ),
+    )
+    backend = _SplitBackend(
+        cancel_result={"cancelled": ["unsplit-ref"], "in_flight": [], "not_found": []}
+    )
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(6))
+    ep.chapters = [{"start": 0, "end": 120, "title": "Call"}]
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert backend.cancel_calls == []
+    assert backend.calls == []
+    assert stats.ran == 0
+    assert stats.defer_reasons.get("llm-pending") == 1
+    assert real_lookup(storage, old_recipe) is not None
+
+
+def test_stage_split_discards_ingress_deferred_unsplit_capsule(monkeypatch, tmp_path):
+    import citypods.compute.llm_deferred as llm_deferred
+    from citypods.compute.llm_policy import DeferredLLMRequest, LLMRequestPolicy
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    old_recipe, real_lookup = _capture_unsplit_recipe(monkeypatch, storage)
+    ref = f"deferred-daily-cap-{old_recipe}"
+    capsule = JobHandle(
+        task="moment-extraction",
+        recipe_hash=old_recipe,
+        backend="llm-dispatch-v2",
+        ref=ref,
+        deferred_request=DeferredLLMRequest(
+            messages=(), policy=LLMRequestPolicy(), metadata_version=1
+        ),
+    )
+    llm_deferred.write_deferred(storage, old_recipe, capsule)
+    backend = _SplitBackend(cancel_result={"cancelled": [], "in_flight": [], "not_found": [ref]})
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert backend.cancel_calls == []
+    assert real_lookup(storage, old_recipe) is None
+    assert stats.ran == 1
+    assert backend.calls.count("moment-extraction") >= 2
+    assert backend.calls.count("moment-summary-merge") == 1
+
+
+def test_stage_split_cancels_and_discards_pending_unsplit_job(monkeypatch, tmp_path):
+    import citypods.compute.llm_deferred as llm_deferred
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    old_recipe, real_lookup = _capture_unsplit_recipe(monkeypatch, storage)
+    llm_deferred.write_deferred(
+        storage,
+        old_recipe,
+        JobHandle(
+            task="moment-extraction",
+            recipe_hash=old_recipe,
+            backend="llm-dispatch-v2",
+            ref="unsplit-ref",
+        ),
+    )
+    backend = _SplitBackend(
+        cancel_result={"cancelled": ["unsplit-ref"], "in_flight": [], "not_found": []}
+    )
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert backend.cancel_calls == [["unsplit-ref"]]
+    assert real_lookup(storage, old_recipe) is None
+    assert stats.ran == 1
+    assert backend.calls.count("moment-extraction") >= 2
+    assert backend.calls.count("moment-summary-merge") == 1
+
+
+def test_stage_split_discards_pending_unsplit_job_when_worker_reports_missing(
+    monkeypatch, tmp_path
+):
+    import citypods.compute.llm_deferred as llm_deferred
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    old_recipe, real_lookup = _capture_unsplit_recipe(monkeypatch, storage)
+    llm_deferred.write_deferred(
+        storage,
+        old_recipe,
+        JobHandle(
+            task="moment-extraction",
+            recipe_hash=old_recipe,
+            backend="llm-dispatch-v2",
+            ref="unsplit-ref",
+        ),
+    )
+    backend = _SplitBackend(
+        cancel_result={"cancelled": [], "in_flight": [], "not_found": ["unsplit-ref"]}
+    )
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert backend.cancel_calls == [["unsplit-ref"]]
+    assert real_lookup(storage, old_recipe) is None
+    assert stats.ran == 1
+    assert backend.calls.count("moment-extraction") >= 2
+    assert backend.calls.count("moment-summary-merge") == 1
+
+
+def test_stage_split_waits_when_pending_unsplit_job_cannot_be_cancelled(monkeypatch, tmp_path):
+    import citypods.compute.llm_deferred as llm_deferred
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    old_recipe, real_lookup = _capture_unsplit_recipe(monkeypatch, storage)
+    llm_deferred.write_deferred(
+        storage,
+        old_recipe,
+        JobHandle(
+            task="moment-extraction",
+            recipe_hash=old_recipe,
+            backend="llm-dispatch-v2",
+            ref="unsplit-ref",
+        ),
+    )
+    backend = _SplitBackend(
+        cancel_result={"cancelled": [], "in_flight": ["unsplit-ref"], "not_found": []}
+    )
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert backend.cancel_calls == [["unsplit-ref"]]
+    assert backend.calls == []
+    assert stats.ran == 0
+    assert stats.defer_reasons.get("llm-pending") == 1
+    assert real_lookup(storage, old_recipe) is not None
 
 
 def test_stage_split_merges_parts_and_merge_calls(monkeypatch, tmp_path):
@@ -576,6 +1096,88 @@ def test_stage_split_summary_points_keep_each_parts_model_and_hide_metadata_from
     body = json.loads(backend.summary_user_messages[0])
     assert body["part_summaries"]
     assert all(set(row) == {"chapter_id", "text", "confidence"} for row in body["part_summaries"])
+
+
+def test_stage_split_runs_for_episode_without_chapters(monkeypatch, tmp_path):
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    backend = _SplitBackend()
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    ep.chapters = []
+    ep.source_chapters = []
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 1
+    assert stats.defer_reasons.get("over-input-cap") is None
+    assert ep.moment_episode_summary["text"] == "Merged summary."
+    assert ep.moment_summary_candidates == []
+    assert backend.calls.count("moment-summary-merge") == 1
+    body = json.loads(backend.summary_user_messages[0])
+    assert len(body["part_summaries"]) >= 2
+    assert all(row["chapter_id"] is None for row in body["part_summaries"])
+
+
+def test_stage_split_chapterless_part_requires_episode_summary(monkeypatch, tmp_path):
+    import citypods.compute.llm_deferred as llm_deferred
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+    backend = _SplitBackend(omit_summary_parts={0})
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    ep.chapters = []
+    ep.source_chapters = []
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 0
+    attempt = ep.moments_llm_call_attempts[-1]
+    assert attempt["status"] == "rejected" and attempt["reason"] == "episode-summary-missing"
+    assert attempt["split"] == "moments-split-v1"
+    assert attempt["returned"]["episode_summary_chars"] == 0
+    assert backend.calls.count("moment-summary-merge") == 0
+    assert ep.moment_episode_summary == {}
+    recipe = backend.part_recipe_hashes[0]
+    result = backend.part_results[0]
+    llm_deferred.write_deferred(storage, recipe, result)
+    assert llm_deferred.look_up_deferred(storage, recipe) is not None
+    retry = _SplitBackend(omit_summary_parts={0})
+    ctx.moment_backend = retry
+    ep2 = _episode_with_chapters(_segments(60))
+    ep2.chapters = []
+    ep2.source_chapters = []
+    stats = MomentsStage().process(None, _city(), [ep2], ctx)
+    assert stats.ran == 0
+    assert llm_deferred.look_up_deferred(storage, recipe) is None
+
+
+def test_stage_split_chapterless_part_cleanup_failure_stays_deferred(monkeypatch, tmp_path):
+    import citypods.compute.llm_deferred as llm_deferred
+
+    storage = MemStorage()
+    storage.put_cas("transcript.vtt", _vtt(_segments(60)), "text/vtt")
+    _split_stage_env(monkeypatch, tmp_path)
+
+    def fail_discard(*_args, **_kwargs):
+        raise RuntimeError("storage unavailable")
+
+    monkeypatch.setattr(llm_deferred, "discard_completed_result", fail_discard)
+    backend = _SplitBackend(omit_summary_parts={0})
+    ctx = StageContext(
+        storage=storage, ffmpeg=None, max_kbps=96, dry_run=False, moment_backend=backend
+    )
+    ep = _episode_with_chapters(_segments(60))
+    ep.chapters = []
+    ep.source_chapters = []
+    stats = MomentsStage().process(None, _city(), [ep], ctx)
+    assert stats.ran == 0
+    assert any("discard failed: storage unavailable" in error for error in stats.errors)
+    assert ep.moments_llm_call_attempts[-1]["reason"] == "episode-summary-missing"
+    assert ep.moment_episode_summary == {}
 
 
 def test_stage_split_summary_merge_retries_once_when_too_long(monkeypatch, tmp_path):

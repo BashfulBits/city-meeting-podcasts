@@ -11,11 +11,15 @@ source:
   body_exact:
   - Neighborhood Quality And Revitalization of August 9, 2022 Neighborhood Quality And Revitalization
     of August 9, 2022
-  - Neighborhood Quality and Revitalization Committee Neighborhood Quality and Revitalization Committee
+  - "Neighborhood Quality and Revitalization Committee"
   - >-
     Mobility: Infrastructure and Transportation Committee & Neighborhood Quality and Revitalization
     Committee Mobility: Infrastructure and Transportation Committee & Neighborhood Quality and
     Revitalization Committee
+lifecycle:
+  status: dormant
+  reason: "newest meeting was 743 days old on 2026-12-22"
+  evidence_url: "https://github.com/BashfulBits/city-meeting-podcasts/issues/3429"
 podcast_title: 'Fort Worth: Neighborhood Quality and Revitalization Committee'
 podcast_author: City of Fort Worth, TX
 podcast_email: ''

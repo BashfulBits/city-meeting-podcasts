@@ -116,6 +116,55 @@ def test_karpo_claim_checks_digest_and_preserves_duplicate_row_bindings():
         _plan_karpo_claim(broken, "a" * 64)
 
 
+@pytest.mark.parametrize("question_id", ["supported", "publishable"])
+def test_karpo_claim_accepts_moment_packets(question_id):
+    """The producer packs moment questions for Karpo; the planner once rejected them all."""
+    from citypods.compute.llm import _dispatch_request_digest
+    from citypods.compute.llm_policy import LLMRequestPolicy
+    from citypods.judging import moment_task
+    from citypods.judging.backends import Item, KarpoBackend, Packet
+    from citypods.judging.tasks import Subject, make_evidence
+    from scripts.decision_batch_pilot import _plan_karpo_claim
+
+    spec = {"supported": moment_task.SUPPORTED, "publishable": moment_task.PUBLISHABLE}[question_id]
+    subject = Subject("moment", "m1", "uid", None, None, {})
+    item = Item(spec, "T1", make_evidence("T1", "A quote and its transcript."), (subject,))
+    job = KarpoBackend().build(Packet("judge:anchor", "anchor", "karpo-9b-fp8", (item,)))
+    payload = {
+        "model": "karpo-9b-fp8",
+        "systemone": job.inputs["systemone"],
+        "stream": False,
+        "karpo": job.inputs["karpo"],
+        "max_tokens": job.inputs["max_tokens"],
+    }
+    digest = _dispatch_request_digest(
+        payload, LLMRequestPolicy(allowed_route_ids=("cloud_run_karpo_9b_fp8",))
+    )
+    claim = {
+        "model": "karpo-9b-fp8",
+        "mode": "live",
+        "claim_id": "claim",
+        "utc_day": "2026-12-23",
+        "packets": [{"job_id": "moment", "request_digest": digest, "payload": payload}],
+    }
+    plan = _plan_karpo_claim(claim, "a" * 64)
+    assert plan["retain"] == ["moment"] and plan["rejected"] == []
+
+
+def test_karpo_moment_packets_are_keyed_apart_from_the_rejected_ones():
+    from citypods.judging import moment_task
+    from citypods.judging.backends import Item, Packet
+    from citypods.judging.tasks import Subject, make_evidence
+
+    def digest(task, model):
+        subject = Subject(task, "s", "uid", None, None, {})
+        item = Item(moment_task.SUPPORTED, "T1", make_evidence("T1", "text"), (subject,))
+        return Packet("judge:anchor", "anchor", model, (item,)).recipe_hash
+
+    assert digest("moment", "karpo-9b-fp8") != digest("tag", "karpo-9b-fp8")
+    assert digest("moment", "gemini/gemini-decision-1") == digest("tag", "gemini/gemini-decision-1")
+
+
 def test_karpo_claim_accepts_256_two_question_jobs():
     from citypods.compute.llm import _dispatch_request_digest
     from citypods.compute.llm_policy import LLMRequestPolicy
@@ -186,6 +235,26 @@ def test_karpo_envelope_seed_is_paginated_with_stable_fixture_digests(monkeypatc
         len(page["packets"]) == 16 and page["digests"] == calls[0]["digests"] for page in calls
     )
     assert len(calls[0]["digests"]) == 128
+
+
+def test_karpo_canary_variant_is_sent_only_when_given_and_validated(monkeypatch):
+    from scripts import decision_batch_pilot as pilot
+
+    calls = []
+
+    def bridge(action, body):
+        calls.append(body)
+        return {"accepted": [{} for _ in body["packets"]], "rejected": []}
+
+    monkeypatch.setattr(pilot, "_karpo_bridge_post", bridge)
+    pilot._karpo_seed_canary("karpo-9b-fp8", "smoke")
+    assert "variant" not in calls[0]
+    pilot._karpo_seed_canary("karpo-9b-fp8", "smoke", "r2")
+    assert calls[1]["variant"] == "r2"
+    assert calls[1]["digests"] == calls[0]["digests"]
+    for bad in ("", "R2", "a b", "x" * 17):
+        with pytest.raises(ValueError, match="variant"):
+            pilot._karpo_seed_canary("karpo-9b-fp8", "smoke", bad)
 
 
 @pytest.mark.parametrize("model", ["karpo-9b-fp8", "karpo-12b-fp8"])

@@ -1,0 +1,259 @@
+{
+  "config": {
+    "budget": 3000,
+    "live_calls": 0,
+    "note": "Deterministic offline validation; the fake model answers from stored per-chapter rows, so this checks planner/merge/dedupe/gates, not model quality.",
+    "overhead_tokens": 300,
+    "overlap_s": 60.0,
+    "seam_threshold_pct": 2.0
+  },
+  "scenarios": [
+    {
+      "cuts": [
+        800.0
+      ],
+      "expected": "pass",
+      "name": "base-three-chapter-split",
+      "ok": true,
+      "score": {
+        "coverage_ok": true,
+        "decision_losses": 0,
+        "decision_losses_exact": 0,
+        "decision_losses_near_cut": 0,
+        "decisions_near_cut": 0,
+        "decisions_split_rows": 2,
+        "dedupe_ok": true,
+        "duplicate_decisions": 0,
+        "duplicate_regions": 0,
+        "false_quotes_split": 0,
+        "false_quotes_unsplit": 0,
+        "pass": true,
+        "quotes_near_cut": 0,
+        "quotes_split": 3,
+        "quotes_split_rows": 3,
+        "quotes_unsplit": 3,
+        "reference_unaligned": false,
+        "seam_loss_pct": 0.0,
+        "seam_loss_pct_all": 0.0,
+        "seam_losses": 0,
+        "seam_losses_exact": 0,
+        "seam_losses_near_cut": 0,
+        "split_summary_chapters": [
+          "c0",
+          "c1",
+          "c2"
+        ],
+        "unsplit_summary_chapters": [
+          "c0",
+          "c1",
+          "c2"
+        ],
+        "validity_ok": true,
+        "windows": 2
+      },
+      "windows": 2
+    },
+    {
+      "cuts": [
+        800.0
+      ],
+      "expected": "pass",
+      "name": "near-cut-quote-and-decision",
+      "ok": true,
+      "score": {
+        "coverage_ok": true,
+        "decision_losses": 0,
+        "decision_losses_exact": 0,
+        "decision_losses_near_cut": 0,
+        "decisions_near_cut": 1,
+        "decisions_split_rows": 1,
+        "dedupe_ok": true,
+        "duplicate_decisions": 0,
+        "duplicate_regions": 0,
+        "false_quotes_split": 0,
+        "false_quotes_unsplit": 0,
+        "pass": true,
+        "quotes_near_cut": 1,
+        "quotes_split": 3,
+        "quotes_split_rows": 3,
+        "quotes_unsplit": 3,
+        "reference_unaligned": false,
+        "seam_loss_pct": 0.0,
+        "seam_loss_pct_all": 0.0,
+        "seam_losses": 0,
+        "seam_losses_exact": 0,
+        "seam_losses_near_cut": 0,
+        "split_summary_chapters": [
+          "c0",
+          "c1",
+          "c2",
+          "c3"
+        ],
+        "unsplit_summary_chapters": [
+          "c0",
+          "c1",
+          "c2",
+          "c3"
+        ],
+        "validity_ok": true,
+        "windows": 2
+      },
+      "windows": 2
+    },
+    {
+      "cuts": [
+        800.0
+      ],
+      "expected": "pass",
+      "name": "dedupe-cross-part-quote",
+      "ok": true,
+      "score": {
+        "coverage_ok": true,
+        "decision_losses": 0,
+        "decision_losses_exact": 0,
+        "decision_losses_near_cut": 0,
+        "decisions_near_cut": 0,
+        "decisions_split_rows": 2,
+        "dedupe_ok": true,
+        "duplicate_decisions": 0,
+        "duplicate_regions": 0,
+        "false_quotes_split": 0,
+        "false_quotes_unsplit": 0,
+        "pass": true,
+        "quotes_near_cut": 0,
+        "quotes_split": 2,
+        "quotes_split_rows": 2,
+        "quotes_unsplit": 2,
+        "reference_unaligned": false,
+        "seam_loss_pct": 0.0,
+        "seam_loss_pct_all": 0.0,
+        "seam_losses": 0,
+        "seam_losses_exact": 0,
+        "seam_losses_near_cut": 0,
+        "split_summary_chapters": [
+          "c0",
+          "c1",
+          "c2"
+        ],
+        "unsplit_summary_chapters": [
+          "c0",
+          "c1",
+          "c2"
+        ],
+        "validity_ok": true,
+        "windows": 2
+      },
+      "windows": 2
+    },
+    {
+      "cuts": [
+        800.0
+      ],
+      "expected": "error:summary-chapter-coverage",
+      "name": "missing-chapter-control",
+      "ok": true,
+      "score": {
+        "error": "summary-chapter-coverage",
+        "windows": 2
+      },
+      "windows": 2
+    },
+    {
+      "cuts": [
+        800.0
+      ],
+      "expected": "fail",
+      "name": "near-cut-loss-control",
+      "ok": true,
+      "score": {
+        "coverage_ok": true,
+        "decision_losses": 1,
+        "decision_losses_exact": 1,
+        "decision_losses_near_cut": 1,
+        "decisions_near_cut": 1,
+        "decisions_split_rows": 0,
+        "dedupe_ok": true,
+        "duplicate_decisions": 0,
+        "duplicate_regions": 0,
+        "false_quotes_split": 0,
+        "false_quotes_unsplit": 0,
+        "pass": false,
+        "quotes_near_cut": 1,
+        "quotes_split": 2,
+        "quotes_split_rows": 2,
+        "quotes_unsplit": 3,
+        "reference_unaligned": false,
+        "seam_loss_pct": 100.0,
+        "seam_loss_pct_all": 33.333,
+        "seam_losses": 1,
+        "seam_losses_exact": 1,
+        "seam_losses_near_cut": 1,
+        "split_summary_chapters": [
+          "c0",
+          "c1",
+          "c2",
+          "c3"
+        ],
+        "unsplit_summary_chapters": [
+          "c0",
+          "c1",
+          "c2",
+          "c3"
+        ],
+        "validity_ok": true,
+        "windows": 2
+      },
+      "windows": 2
+    },
+    {
+      "cuts": [],
+      "expected": "fail",
+      "name": "invented-quote-control",
+      "ok": true,
+      "score": {
+        "coverage_ok": true,
+        "decision_losses": 0,
+        "decision_losses_exact": 0,
+        "decision_losses_near_cut": 0,
+        "decisions_near_cut": 0,
+        "dedupe_ok": true,
+        "duplicate_decisions": 0,
+        "duplicate_regions": 0,
+        "false_quotes_split": 1,
+        "false_quotes_unsplit": 0,
+        "pass": false,
+        "quotes_near_cut": 0,
+        "quotes_split": 3,
+        "quotes_unsplit": 3,
+        "reference_unaligned": false,
+        "seam_loss_pct": 0.0,
+        "seam_loss_pct_all": 0.0,
+        "seam_losses": 0,
+        "seam_losses_exact": 0,
+        "seam_losses_near_cut": 0,
+        "split_summary_chapters": [
+          "c0",
+          "c1",
+          "c2"
+        ],
+        "unsplit_summary_chapters": [
+          "c0",
+          "c1",
+          "c2"
+        ],
+        "validity_ok": false
+      },
+      "windows": 2
+    }
+  ],
+  "set_hash": "d9693481284e941a215b27c9",
+  "totals": {
+    "all_ok": true,
+    "negative_controls": 3,
+    "negative_controls_caught": 3,
+    "ok": 6,
+    "positive": 3,
+    "positive_passed": 3,
+    "scenarios": 6
+  }
+}

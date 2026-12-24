@@ -12,7 +12,7 @@
  */
 
 import {
-  effectivePromptCap, effectiveTokenPromptCap, inputSizeRefusal,
+  effectivePromptCap, effectiveTokenPromptCap, inputSizeRefusal, outputReserveFor,
   routeInputTokenRatio, scaledInputTokens,
 } from "./calibration.js";
 
@@ -122,7 +122,12 @@ export function routeFitsContext(route, inputTokens, outputTokens, sizing = null
       tolerant: true,
       reasoningLevel: sizing?.reasoningLevel ?? null,
       counted: counted != null,
-      outputReserve: outputTokens,
+      // The same reservation pacing books (the measured forecast, never above max_tokens): the
+      // full max_tokens here refused jobs that pacing and the oversize check both accepted, so
+      // they stayed queued for good.
+      outputReserve: outputReserveFor(
+        { max_output_token_estimate: outputTokens }, sizing?.outputForecast
+      ),
     })
   ) {
     return false;

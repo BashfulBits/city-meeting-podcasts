@@ -707,6 +707,43 @@ For one audio shard owning 5% of a 500-city catalog:
 - A cache miss does not materially change request complexity.
 - Existing cross-lane lost-update tests continue to pass.
 
+### 5.7 Compute-worker state restore
+
+External and GPU/TPU workers call `pull_state` for the whole `state/` snapshot before they can
+claim work. A fresh VM pays this on every start, including each restart after a Spot preemption.
+
+**Measured 2026-12-23** (Spot v5e VM in `us-east1`, B2 bucket in `us-west-002`): **234 s** for 9,188
+files, 5,401 MB. At the worker's $0.38/hour that is about 2.5 cents per start: small today, so
+nothing is built yet. It grows with the catalog and the run history.
+
+| Part of the snapshot | Files | Size |
+|---|---:|---:|
+| Source records (`sources/*/episodes.json`) | 48 | 2,735 MB |
+| `r7_speaker_turn_evidence.json` | 1 | 2,333 MB |
+| Other `r7_speaker_*` files | 2 | 186 MB |
+| `run_events` | 8,976 | 33 MB |
+| Everything else | 161 | 114 MB |
+
+**When to act:** restore time becomes a material share of worker run time (the Phase 2 activation
+rule), for example short or often-preempted runs.
+
+Options, in the order to try them:
+
+1. **Restore only what the worker reads.** The claim list is built from source records, `work.json`
+   and the transcript-quality rollups. Skipping the speaker files and `run_events` would remove about
+   2.5 GB and 9,000 requests while still reading live state. First verify that no worker path reads
+   them, directly or through a stage it calls; the diarization path needs the closest look. The time
+   saved is unmeasured.
+2. **Shrink the records.** They are about half the snapshot and grow with every meeting, so option 1
+   does not bound the cost. §5.5 (partitioning, compaction) applies. A compute worker claims across
+   all sources, so §5.1's assigned-source restore does not help it unless claiming is sharded too.
+3. **Seed from a same-region snapshot** (for example in Cloud Storage), then pull the differences.
+   This **risks state drift**. `pull_state` skips a local file that matches the remote manifest's
+   size and digest, and merge pushes do not update the manifest for record files. An old seeded
+   record can therefore match a stale entry and be kept. A seed must exclude records or compare
+   them with the objects themselves (for example their ETags). The same caveat applies to any
+   state directory reused between runs.
+
 ---
 
 ## 6. Phase 3: Durable cross-run source-media reuse

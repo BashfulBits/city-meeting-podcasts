@@ -1399,3 +1399,10 @@ def test_a_stale_locator_version_sends_the_meeting_back_to_the_lane():
     assert episode_needs_chapter_titles(ep)
     ep.provider_chapter_titles["locator_version"] = pct.LOCATOR_VERSION
     assert not episode_needs_chapter_titles(ep)
+
+
+def test_only_the_single_route_model_names_fallbacks():
+    chain = pct.chain_models()
+    minimax = "minimaxai/minimax-m3.1-flash"
+    assert pct._job_models(minimax) == (minimax, *(m for m in chain if m != minimax))
+    assert pct._job_models(chain[0]) == (chain[0],)

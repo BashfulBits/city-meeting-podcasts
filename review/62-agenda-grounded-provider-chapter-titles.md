@@ -1,6 +1,8 @@
 # 62 — Agenda-grounded titles for provider chapters
 
-Status: **L1 — design + offline eval (this PR); no production change.** Tracks
+Status: **Implemented** — tracked in GH#2859; chaptered-MP3 serving enabled 2026-12-17,
+FLAME 64 kbps rollover shipped 2026-12-21 (§15, GH#3348; PRs #3350, #3360, #3361, #3363).
+Design frozen 2026-11-29 (§12); later dated sections amend it. Tracks
 [GH#2859](https://github.com/BashfulBits/city-meeting-podcasts/issues/2859). Builds on the
 reference-only overlay of [GH#1855](https://github.com/BashfulBits/city-meeting-podcasts/issues/1855)
 (review/11 row "Reference-only provider chapter titles") and reuses the whole-agenda extraction of
@@ -1000,8 +1002,8 @@ health audit run 50120320569 (2026-12-17) had no `embedded-chapter-sync` finding
 `mp3_awaiting_titles`, 1,484 `on_mp3`, and 205,677 chapter titles split 97.3% LLM, 0.87%
 provider fallback and 1.89% position-only. The MP3 backfill continues at 25 uploads per audio
 shard per run; episodes without an MP3 keep the M4A until their MP3 is made. The transcript-window
-tier stays off (`provider_chapter_titles_transcript_fallback_enabled: false`); enabling it is a
-separate decision.
+tier was enabled by maintainer decision on 2026-12-22
+(`provider_chapter_titles_transcript_fallback_enabled: true`, GH#3270).
 
 **Slide fill (amends §13.3 item 6).** The square canvas is filled from the slide's own edges, not a
 fixed background: sample the top and bottom rows separately, and when each is close to one colour,
@@ -2348,7 +2350,123 @@ read 14 accepted GLM titles against their excerpts: all on the subject discussed
 read, not a blind human ranking. Examples: "FY 2019-2020 salary schedules" (was "Item 10"),
 "Lake Austin no-wake zones" ("Item 12"), "612 East 6th Street blade sign" ("Item 3 C8").
 
-**Result.** The tier is ready to enable (`provider_chapter_titles_transcript_fallback_enabled`,
-still false). It only reaches chapters whose episode has a transcript: 2,460 of the 6,923 without
-a useful agenda window on 2026-12-05.
+**Result.** Enabled by maintainer decision on 2026-12-22 (GH#3270). It only reaches chapters whose
+episode has a transcript: 2,460 of the 6,923 without a useful agenda window on 2026-12-05.
 
+## 15. FLAME 64 kbps rollover (2026-12-21)
+
+Status: **Implemented** — tracked in GH#3348. Build PR #3350 (Clang FLAME build and vector-path
+check), runtime switch PR #3360, bundle pin PR #3361, production enable PR #3363. This amends
+§13.9's codec choice.
+
+**Decision.** Chaptered MP3s now use **64 kbps mono CBR FLAME** (`-flame 1 -b:a 64k -ac 1`) on the
+pinned Clang-built bundle: `constraints/ffmpeg.env` sets `FFMPEG_BUNDLE_VERSION=7.1.6-flame2` with
+SHA-256 `02ea96a166ed00fc2a79cf98d184938e3dd039c62441cfe4b07573606f769ecb` and FLAME commit
+`7f495df1fab3872e51bdd28ddcdc6dec3a5777c1`. Production config sets
+`embedded_chapters_flame_enabled: true` and `embedded_chapters_mp3_kbps: 64`; `audio_max_kbps: 96`
+and the hosted M4A recipe (and `audio_spec_hash`) do not change. The default LAME/96 key payload is
+unchanged; a non-default encoder or bitrate folds into `chapter_set_hash`, and `embedded_audio`
+records `encoder` and `kbps`.
+
+**Why.** The GCC-built x86_64 FLAME bundle silently used the scalar quantizer and diverged from
+arm64; building with Clang activates the vector path (`FQ_NEON=1`, checked at build time). 64 kbps
+also cuts MP3 storage by a third vs 96 kbps while keeping mono CBR.
+
+**Validation.** Four real episodes, 138 20-second quality windows, 1,324-word ASR sample;
+`7.1.6-flame2` Clang x86_64 FLAME vs stock `7.1.6` LAME, both 64 kbps mono CBR:
+
+| Metric | LAME 64k | FLAME 64k |
+|---|---|---|
+| SNR (dB) | 19.10 | 21.63 |
+| PESQ-WB | 4.4912 | 4.4908 |
+| STOI | 0.99609 | 0.99645 |
+| log-mel MSE | 0.1866 | 0.1662 |
+| WER vs source | 2.64% | 3.93% |
+
+Switch checks passed on all four (distinct keys, old LAME files untouched, correct dirty flags,
+zero errors, empty sync audits, identical CBR output sizes). The earlier 96 kbps Clang x86_64
+check matched arm64 FLAME quality (SNR 24.963 vs 24.965 dB, PESQ 4.610997 vs 4.611055, STOI
+0.999397 vs 0.999396, log-mel MSE 0.055884 vs 0.055850) and beat x86_64 LAME on WER (2.04% vs
+2.19%). The 64 kbps WER figure is from the same small mixed sample.
+
+**Rollout and rollback.** Every existing 96 kbps LAME MP3 becomes stale under the new key. The
+audio lane processes newest first, capped by `embedded_chapters_per_run` (25 uploads per audio
+shard at rollout; raised to 50 per shard on 2026-12-21, §15.1). Old MP3s keep serving until the
+replacement is uploaded, then weekly `audio-gc` deletes them after the 21-day orphan quarantine
+(about 3-4 weekly runs). `/admin/status` shows the served encoder/bitrate mix (`mp3_by_format`).
+Rollback:
+`embedded_chapters_flame_enabled: false` starts a paced re-encode back to LAME at 64 kbps;
+turning off `reference_chapter_overlays_enabled` returns feeds to M4A immediately with no
+re-encode, and turning off `embedded_chapter_overlays_enabled` stops new MP3 work.
+
+### 15.1 Rollout cap decision (2026-12-21, GH#3270)
+
+Measured 4-hourly `audio.yml` runs before the FLAME switch (cap 25 per audio shard, four shards):
+
+| Run created (UTC) | Run length | Shard minutes (0/1/2/3) | `embedded-mp3:transcoded` |
+|---|---|---|---|
+| 2026-12-20 20:18 | 28 min | 9 / 21 / 19 / 22 | 71 |
+| 2026-12-20 23:51 | 28 min | 21 / 11 / 20 / 4 | 72 |
+| 2026-12-21 06:21 | 27 min | 16 / 20 / 12 / 15 | 100 (25 each) |
+| 2026-12-21 18:13 | 27 min | 16 / 10 / 20 / 4 | 72 (25 / 22 / 25 / 0) |
+
+Each run has a 240-minute timeout (about 204 minutes usable at the stop margin); the longest shard
+was 22 minutes, so the per-shard cap, not the stop window, limits throughput. At 18:13 UTC the
+deduped backfill queue (`embedded-run-cap`) was 7,831 + 2,438 + 3,936 ≈ 14,200, the gate had
+≈ 14,362 finished episodes, and all existing MP3s (1,484 on 2026-12-17) were also stale for
+FLAME 64 kbps, for roughly 16-17k episodes to (re)encode.
+
+**Decision.** Raise `embedded_chapters_per_run` from 25 to 50 uploads per audio shard (up to 200
+per 4-hourly run, about 1,200 per day at six runs per day). The measured mean at 25/shard was
+about 79 per run (71-100), about 35-40 days for 16-17k episodes; at 50/shard the expected
+14-17 days is short enough to watch for a few clean days. Keep 50 until the first FLAME runs show
+clean shard times and zero `embedded-mp3` errors; then consider 100/shard (about 7-8 days). The
+first FLAME run (scheduled 21:47 UTC, delayed by Actions cron) had not completed at decision time.
+Rollback is the previous value, 25.
+
+**Update 2026-12-22 (cap-50 runs, slide-art no-op).** Two cap-50 runs completed: run 51053380484
+(scheduled 12:07 UTC) transcoded 196 MP3s and logged 4 errors; run 51004922704 (manual 07:54
+UTC) transcoded 195 and logged 5. All errors were
+`slide art unavailable; the stored MP3 already has this plan`: a slide's art was still missing
+after an earlier MP3 was written without it, so the next run rewrote the same plan and raised
+instead of being a no-op. Each error consumed one of the 200 upload slots and set a 24-hour
+`failed` backoff, which is why both runs stopped just short of 200. The audio lane now returns
+the slot, records no failure marker, and defers as `art-unavailable` until the art exists. Shard
+times in those runs were 22-42 min and 18-37 min (vs the 204-minute stop budget), with no other
+errors. With that failure path fixed, 100 uploads per shard is safe: doubling the cap adds about
+one more batch of 50 sequential FLAME 64 kbps encodes per shard, still far inside the stop
+budget, and removes the only observed source of cap-slot waste. Expected throughput is up to
+400/run and about 2,400/day at six runs per day; at the current ~16-17k backlog that is about
+7-8 days instead of 14-17. The Worker trigger for `audio.yml` (`config/producer_triggers.yml`,
+:43 every four hours) was added the same day because the observed cadence was 2-4 runs/day vs
+the planned six. Keep watching shard minutes and `embedded-mp3` errors; roll back to 50 if either
+regresses. The config value stays 50 until that clean observation window is confirmed.
+
+**Update 2026-12-22 (cap raised to 200 per shard).** Maintainer decision raised
+`embedded_chapters_per_run` from 50 to 200 per audio shard (up to 800 per 4-hourly run). At the
+50/shard cap, the slowest shard in run 51053380484 took 42 minutes for 50 uploads; four times
+that is about 168 minutes, inside the 204-minute stop budget and the 240-minute trigger interval,
+with about 36 minutes of margin. At up to ~4,800 MP3s/day, the ~16-17k FLAME backfill should
+finish in about 3.5 days. Rollback is 50. The slide-art deferral keeps missing-art episodes from
+using a slot; episodes whose slides lane finishes later are picked up again because their plan
+key changes.
+
+**Update 2026-12-22 (slide-art repair path and producer yield audit).** A ready slides block
+whose stored JPEG is missing is now repaired without waiting for manual regeneration: when audio
+defers `art-unavailable`, it records an `art_unavailable` marker keyed to the current slides block
+token. The slides lane treats that as pending work, puts the episode ahead of the regular backlog,
+re-runs detection and re-uploads the missing content-addressed JPEGs; the audio lane then retags
+the MP3 and clears the marker. A failed repair keeps the ready block and its marker, records its
+attempt count on the block, and stops retrying after three attempts. The CodeRabbit queued-schedule finding fixed for audio was audited
+across the other Worker-triggered workflows in `config/producer_triggers.yml`: the same
+early-yield/guard-skip bug affected `chapter-agenda`, `chapter-locator`, `chapter-titles`,
+`judge`, `moments` and `tag`, and all seven enriched lanes now ignore queued `schedule` runs when
+deciding to yield. `llm-deferred-sweep` (bounded script, no yield predicate) and `decision-batch`
+(short shell control job) are not affected.
+
+### 15.2 MiniMax stays third, with a fallback while it is unavailable (2026-12-22)
+
+On 2026-12-22 every MiniMax M3.1 flash call on its one NVIDIA route ran out of time, and a direct
+16-token request returned a gateway 504. NVIDIA's Nemotron answered normally, so this is read as a
+passing backend fault: MiniMax stays in the chain and the route health ladder backs it off. A
+MiniMax title job now also names GLM and Nemotron, used only while MiniMax is unavailable.

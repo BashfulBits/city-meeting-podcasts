@@ -127,7 +127,6 @@ jobs:
           echo "accepted=true" >> "$GITHUB_OUTPUT"
           jq -r '"issue_number=" + (.issue_number | tostring),
             "branch=" + .branch,
-            "config_path=" + .config_path,
             "commit_message=" + .commit_message,
             "pr_title=" + .pr_title' stale-command.json >> "$GITHUB_OUTPUT"
 
@@ -137,12 +136,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ steps.command.outputs.issue_number }}
           BRANCH: ${{ steps.command.outputs.branch }}
-          CONFIG_PATH: ${{ steps.command.outputs.config_path }}
           COMMIT_MESSAGE: ${{ steps.command.outputs.commit_message }}
           PR_TITLE: ${{ steps.command.outputs.pr_title }}
         run: |
           git switch --create "$BRANCH"
-          git add -- "$CONFIG_PATH"
+          jq -r '.config_paths[]' stale-command.json > stale-command-paths.txt
+          git add --pathspec-from-file=stale-command-paths.txt
           git diff --cached --check
           pytest -q tests/test_config.py tests/test_stale_commands.py
 

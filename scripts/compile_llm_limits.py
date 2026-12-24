@@ -103,6 +103,23 @@ def _validate_response_timeout(route: dict[str, Any], ceiling: int) -> None:
         )
 
 
+def _validate_max_jobs_per_bundle(route: dict[str, Any]) -> None:
+    """Validate the optional per-route `max_jobs_per_bundle`.
+
+    Calls on a route that sets it run concurrently, so it may not exceed the 6 connections one
+    Worker invocation can hold open.
+    """
+    value = route.get("max_jobs_per_bundle")
+    if value is None:
+        route.pop("max_jobs_per_bundle", None)
+        return
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 6:
+        raise ValueError(
+            f"route {route.get('route_id')!r} has an invalid max_jobs_per_bundle: {value!r} "
+            "(expected an integer from 1 to 6)"
+        )
+
+
 def _validate_token_buffer(raw_buffer: Any) -> float:
     """Validate and normalize the global token estimate buffer multiplier.
 
@@ -512,6 +529,15 @@ def _python_routes(compiled: dict[str, Any]) -> dict[str, Any]:
             route["provider_rpd"] = provider_cfg["rpd"]
         if provider_cfg.get("concurrency") is not None:
             route["provider_concurrency"] = provider_cfg["concurrency"]
+        effective_stream = (
+            source["stream_response"]
+            if "stream_response" in source
+            else provider_cfg.get("stream_response")
+        )
+        if effective_stream is True:
+            route["stream_response"] = True
+        else:
+            route.pop("stream_response", None)
         routes.append(route)
     return {
         "_metadata": compiled["_metadata"],
@@ -540,6 +566,9 @@ _WORKER_ROUTE_FIELDS = (
     # Optional per-route response timeout in seconds, never above MAX_RESPONSE_SECONDS; null
     # means the global value (review/58 B2). index.js effectiveResponseMs applies it.
     "response_timeout_seconds",
+    # Jobs one claim may put on this route, run concurrently; absent means the global
+    # MAX_JOBS_PER_ROUTE_PER_BUNDLE.
+    "max_jobs_per_bundle",
     "input_token_ratio",
     "account_id",
     "rpm",
@@ -1172,6 +1201,7 @@ def compile_limits(*, discover: list[str] | None = None) -> dict[str, Any]:
     max_response_seconds = _global_max_response_seconds()
     for route in normalized_routes:
         _validate_response_timeout(route, max_response_seconds)
+        _validate_max_jobs_per_bundle(route)
         _validate_pricing_windows(route)
         if split_cap_multiplier != 1.0:
             if route.get("rpm") is not None:

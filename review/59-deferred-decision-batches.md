@@ -1002,7 +1002,8 @@ any proposal to settle successful reservations downward only against auditable b
   Keep the legacy envelope and callers intact. Validate the selected envelope, fixed runtime
   service account and pins in `CloudRunLauncher.verify_job` before reservation. Launch with
   only manifest ID, attempt ID, delayed execution flag and task timeout overrides.
-- Limits for one packet are 32 supported-tag questions and 256 KiB of canonical UTF-8 request
+- Limits for one packet are 32 yes/no questions (tag `supported`, moment `supported` and
+  `publishable`; moments added 2026-12-21 for the judge evaluation cohort) and 256 KiB of canonical UTF-8 request
   data. On 2026-12-03 the maintainer requested at least 128 LLM jobs per session and approved
   provisional limits of 256 packets, 256 questions, 2.5 MiB canonical input and 163,840
   estimated padded input tokens per launch. On 2026-12-04 the maintainer raised the question
@@ -1632,7 +1633,9 @@ Collection of these verdicts by a later judge run had not been checked at this p
 sibling judge, Karpo included, the same frozen questions. A Paseo schedule tops the cohort up on
 **2026-12-14 09:00 CT**, and a second runs the human-label evaluation on **2026-12-17 09:00 CT**.
 That evaluation ends the open-ended shadow comparison: it recommends primary and backup anchors,
-and the maintainer decides. Remove `judging.shadow_anchors` to stop the sample. The harness also
+and the maintainer decides. Remove `judging.shadow_anchors` to stop the sample. Since the second
+labelled set (2026-12-22) it also asks the two adjudicators (GLM 5.3 Flash and DeepSeek V4.1
+Flash), about batches frozen from then on. The harness also
 records old-window copies of LLM-produced tag questions. Production now judges those tags on the
 quote-centred passage: `tag_task._evidence` reads the quote `start` ([#2995](https://github.com/BashfulBits/city-meeting-podcasts/issues/2995)).
 Answers stored before that fix are not re-asked; [#3247](https://github.com/BashfulBits/city-meeting-podcasts/issues/3247)
@@ -1668,3 +1671,17 @@ sibling/adjudicator behavior, chapter or moment transport, publication policy, A
 historical decisions, the GLiDE pilot resource envelope, or existing model profiles for
 unrelated GPU callers. No new DO namespace, credential type, Python dependency outside the
 decision-gpu lane, or cloud service.
+
+## Automatic image rebuild and larger daily capacity (2026-12-23)
+
+A dependency update to `constraints/decision-gpu.txt` stopped every launch: `karpo-tick` compared
+the checkout's lock hash with a pin kept in a GitHub variable, and only a manual rebuild could
+reconcile them. Now the `image` job rebuilds and redeploys on a change to the image inputs, the pin
+is read from the Cloud Run job itself (the `DECISION_BATCH_KARPO_*_PIN` variables are unused), and
+an old lock only warns. A new WIF-bound account, `decision-deployer`, does the push and update.
+
+To clear a queue in a day, a model may start four executions per UTC day (still one at a time and
+under the monthly cap), and one execution takes up to 5,000 questions, 32 MiB and whatever fits the
+one-hour task timeout. Loads above the measured 512 rows are unqualified: watch the first large
+execution's memory and runtime. The automatic rebuild runs no canary, because Karpo answers are
+still shadow-only; run the exact-verdict gate before anything relies on them.

@@ -122,6 +122,12 @@ def _admitted(
         raise ValueError("attempt is not the outstanding reservation")
 
 
+# Mirrors citypods.judging.backends.KARPO_QUESTIONS: the yes/no questions a packet may bind.
+_KARPO_QUESTIONS = frozenset(
+    {("tag", "supported"), ("moment", "supported"), ("moment", "publishable")}
+)
+
+
 def _validate_karpo_settings(settings: Any, rows: list[dict[str, Any]]) -> None:
     """Bind the packet questions to the exact content-addressed input rows."""
     keys = {
@@ -191,14 +197,13 @@ def _validate_karpo_settings(settings: Any, rows: list[dict[str, Any]]) -> None:
             if (
                 row is None
                 or row.get("evidence_digest") != question["evidence_digest"]
-                or row.get("task") != "tag"
+                or (row.get("task"), row.get("question_id")) not in _KARPO_QUESTIONS
                 or row.get("tier") != "T1"
-                or row.get("question_id") != "supported"
                 or row.get("question", {}).get("type") != "noul"
             ):
                 raise ValueError("Karpo question evidence mismatch")
             referenced.add(question["item_id"])
-    if question_count > 1000 or jobs != sorted(set(jobs)) or referenced != set(rows_by_id):
+    if question_count > MAX_ROWS or jobs != sorted(set(jobs)) or referenced != set(rows_by_id):
         raise ValueError("invalid Karpo binding coverage")
 
 

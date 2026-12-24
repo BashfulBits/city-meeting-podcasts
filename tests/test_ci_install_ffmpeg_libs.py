@@ -233,7 +233,8 @@ def test_ffmpeg_pin_helper_is_the_single_source():
             values[key] = value
     script = (
         ". scripts/ci/ffmpeg_pin.sh\n"
-        'printf "%s\\n%s\\n%s\\n" "$FFMPEG_VERSION" "$FFMPEG_SHA256" "$FFMPEG_URL"\n'
+        'printf "%s\\n%s\\n%s\\n%s\\n" "$FFMPEG_VERSION" "$FFMPEG_BUNDLE_VERSION" '
+        '"$FFMPEG_SHA256" "$FFMPEG_URL"\n'
     )
     environ = dict(os.environ, B2_PUBLIC_BASE_URL="https://cdn.example")
     result = subprocess.run(
@@ -241,10 +242,12 @@ def test_ffmpeg_pin_helper_is_the_single_source():
     )
     assert result.returncode == 0, result.stderr
     version = values["FFMPEG_VERSION"]
+    bundle = values.get("FFMPEG_BUNDLE_VERSION") or version
     assert result.stdout.splitlines() == [
         version,
+        bundle,
         values["FFMPEG_SHA256"],
-        f"https://cdn.example/deps/ffmpeg/{version}/ffmpeg-{version}-linux64-static-bundled.tar.xz",
+        f"https://cdn.example/deps/ffmpeg/{bundle}/ffmpeg-{bundle}-linux64-static-bundled.tar.xz",
     ]
     environ.pop("B2_PUBLIC_BASE_URL")
     missing = subprocess.run(

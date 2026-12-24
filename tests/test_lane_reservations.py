@@ -46,15 +46,15 @@ RATIOS = {
 }
 LIVE = {"remedy:p3", "interactive-classify"}
 # At DO_ROWS_ENQUEUE_STOP 90,000: the live pool (100 remedy jobs x 18 rows plus 50 interactive
-# jobs x 24 rows) comes off the top, then k = 28.08 jobs per ratio point for the other lanes.
+# jobs x 25.5 rows) comes off the top, then k = 27.92 jobs per ratio point for the other lanes.
 RESERVED_JOBS = {
     "chapter-agenda": 279,
     "chapter-locator": 279,
-    "chapter-titles": 698,
-    "topic-tags:tagger": 1117,
+    "chapter-titles": 697,
+    "topic-tags:tagger": 1116,
     "r6-moments": 279,
     "judge:anchor": 558,
-    "judge:sibling": 838,
+    "judge:sibling": 837,
     "judge:adjudicator": 279,
     "interactive-classify": 50,
     "remedy:p3": 100,
@@ -89,10 +89,10 @@ class TestCommittedSplit:
 
     def test_reservations_split_the_row_cap(self):
         lanes = _lanes()
-        assert jobs_per_ratio_point(lanes, _budget()) == pytest.approx(27.941, abs=0.001)
+        assert jobs_per_ratio_point(lanes, _budget()) == pytest.approx(27.917, abs=0.001)
         assert {p: _jobs(lane) for p, lane in lanes.items()} == RESERVED_JOBS
-        assert sum(RESERVED_JOBS.values()) == 4_477
-        assert sum(lane.reserved_write_units for lane in lanes.values()) == 23_133
+        assert sum(RESERVED_JOBS.values()) == 4_474
+        assert sum(lane.reserved_write_units for lane in lanes.values()) == 23_168
         rows = _rows(lanes, _budget())
         # Each lane floors to whole jobs, so ten lanes leave up to one job's rows each unspent.
         assert ROW_CAP - 200 < rows <= ROW_CAP
@@ -114,7 +114,7 @@ class TestCommittedSplit:
         remedy = _lanes()["remedy:p3"]
         assert _jobs(remedy) == 100
         assert SITE["llm_lane_budget"]["live_reservation_jobs"] == 150
-        assert remedy.daily_write_units == 23_133
+        assert remedy.daily_write_units == 23_168
         assert remedy.max_queued_jobs == 200
 
     def test_load_lanes_matches_the_split(self):
@@ -234,8 +234,8 @@ class TestCompileGuards:
             unit_budget=TUNING["MAX_INGRESS_WRITE_UNITS_PER_UTC_DAY"],
             job_budget=TUNING["MAX_JOBS_PER_UTC_DAY"],
         )
-        assert totals["jobs"] == 4_477
-        assert totals["units"] == 23_133
+        assert totals["jobs"] == 4_474
+        assert totals["units"] == 23_168
 
     def test_units_past_the_ingress_guard_fail_the_compile(self):
         from scripts import compile_llm_lanes

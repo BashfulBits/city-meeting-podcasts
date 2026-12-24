@@ -23,7 +23,7 @@ from citypods.judging.decision_profile import FallbackWatch, InferenceProfile
 
 MAX_COMPRESSED_BYTES = 16 * 1024 * 1024
 MAX_EXPANDED_BYTES = 64 * 1024 * 1024
-MAX_ROWS = 1000
+MAX_ROWS = 5000
 # Opt-in diagnostic: re-run the first N forward micro-batches on identical inputs and record the
 # warm time beside the cold one. Costs up to N extra forwards, so size the task timeout for it.
 WARM_REPEATS_ENV = "CITYPODS_DECISION_PROFILE_WARM_REPEATS"
@@ -48,7 +48,7 @@ def _read_requests(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any
         raise ValueError("expanded input exceeds byte limit")
     lines = data.splitlines()
     if not lines or len(lines) > MAX_ROWS:
-        raise ValueError("input must contain between 1 and 1000 rows")
+        raise ValueError("input must contain between 1 and 5000 rows")
     rows = [json.loads(line, object_pairs_hook=_unique_object) for line in lines]
     if any(not isinstance(row, dict) for row in rows):
         raise ValueError("each input row must be an object")

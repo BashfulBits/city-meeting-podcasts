@@ -236,6 +236,26 @@ def _to_words_json(segments, basis: str = "served") -> bytes:
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
+def artifacts_from_segments(segments: list) -> TranscriptArtifacts:
+    """The served VTT, word sidecar and fit stats for already-decoded segments.
+
+    Shared by :func:`transcribe` and engines that decode elsewhere (the TPU worker), so every
+    lane writes the same artifact shape."""
+    fit = _word_fit_stats(segments)
+    return TranscriptArtifacts(
+        vtt=_to_vtt(segments),
+        words=_to_words_json(segments),
+        coverage=fit["coverage"],
+        word_logprob_mean=fit["word_logprob_mean"],
+        word_logprob_p10=fit["word_logprob_p10"],
+    )
+
+
+def sentence_cues(segments: list) -> list:
+    """Caption-sized cues from word timings (the batched GPU and TPU lanes' segmentation)."""
+    return _sentence_cues(segments)
+
+
 # ── Public API ───────────────────────────────────────────────────────────────
 
 
@@ -671,6 +691,7 @@ def transcribe(
     batch_size: int | None = None,
     vocabulary: AsrVocabulary | None = None,
     timings: dict[str, float] | None = None,
+    max_new_tokens: int | None = None,
 ) -> TranscriptArtifacts:
     """Run faster-whisper transcription on *audio_path*; return a ``TranscriptArtifacts``
     (segment WebVTT + word-level JSON sidecar).
@@ -681,7 +702,9 @@ def transcribe(
     it. When *timings* is given it receives elapsed seconds for ``setup_s`` (the call before the
     first segment: VAD, features and, when no language is given, language detection), ``generate_s``
     (consuming the segments, which includes some CPU work) and ``post_s`` (cues, VTT and word
-    JSON). These are phase timings, not device-active time.
+    JSON). These are phase timings, not device-active time. *max_new_tokens* caps the tokens
+    decoded per window (``None``: faster-whisper's default, 448 less the prompt); it exists so the
+    cap can be A/B tested and changes nothing when unset.
 
     *model_or_name* may be a pre-loaded ``WhisperModel`` instance (preferred — avoids
     reloading weights on every call) or a model-name string (loads inline, kept for
@@ -768,6 +791,7 @@ def transcribe(
                 batch_size=resolved_batch_size,
                 multilingual=True,
                 vad_parameters=dict(_BATCHED_VAD_PARAMETERS),
+                max_new_tokens=max_new_tokens,
             )
     else:
         # faster-whisper defaults ``condition_on_previous_text`` to True, carrying the previous
@@ -788,6 +812,7 @@ def transcribe(
             vad_parameters=dict(_VAD_PARAMETERS),
             hallucination_silence_threshold=_HALLUCINATION_SILENCE_S,
             multilingual=True,
+            max_new_tokens=max_new_tokens,
         )
     t_generate = time.perf_counter()
     # Materialize the generator once: both the segment VTT and the word JSON consume it.
@@ -795,14 +820,7 @@ def transcribe(
     t_post = time.perf_counter()
     if resolved_batch_size > 0:
         segs = _sentence_cues(segs)
-    fit = _word_fit_stats(segs)
-    artifacts = TranscriptArtifacts(
-        vtt=_to_vtt(segs),
-        words=_to_words_json(segs),
-        coverage=fit["coverage"],
-        word_logprob_mean=fit["word_logprob_mean"],
-        word_logprob_p10=fit["word_logprob_p10"],
-    )
+    artifacts = artifacts_from_segments(segs)
     if timings is not None:
         timings["setup_s"] = t_generate - t_setup
         timings["generate_s"] = t_post - t_generate

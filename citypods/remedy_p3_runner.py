@@ -52,6 +52,7 @@ from citypods.compute.returned_model_identity import (
 from citypods.compute.structured import register_response_model
 from citypods.judging.backends import Evidence, Item, Packet, anchor_backend_class
 from citypods.judging.tasks import QuestionSpec, Subject
+from citypods.remedy_dispositions import load_dispositions
 from citypods.remedy_evaluation import (
     RemedyConfig,
     config_fingerprint,
@@ -1052,7 +1053,10 @@ def _validator_passed(decision: BodyDecision, evidence: dict[str, Any], repo_roo
     )
     if resolved.unresolved or len(resolved.proposals) != 1:
         return False
-    return len(validate_proposals(resolved, evidence, feed_paths_by_slug(repo_root)).accepted) == 1
+    plan = validate_proposals(
+        resolved, evidence, feed_paths_by_slug(repo_root), load_dispositions(repo_root)
+    )
+    return len(plan.accepted) == 1
 
 
 def build_runtime_report(

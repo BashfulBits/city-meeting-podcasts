@@ -8,7 +8,7 @@ show split output after a live run writes it into the same file shape.
 POST /ratings (JSON {episode_uid, quote_index, score}) appends to
 evals/moments-split/golden/ratings.json.
 
-    python3 scripts/serve_moments_scorer.py --port 8791
+    python3 evals/moments-split/serve_moments_scorer.py --port 8791
     cloudflared tunnel --url http://localhost:8791   # temporary public link
 """
 
@@ -22,10 +22,11 @@ from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
 
-EPISODES = Path("evals/moments-split/golden/episodes.json")
-RATINGS = Path("evals/moments-split/golden/ratings.json")
+EPISODES = HERE / "golden/episodes.json"
+RATINGS = HERE / "golden/ratings.json"
 
 PAGE_HEAD = """<!doctype html>
 <meta charset="utf-8"><title>Moments golden scoring</title>

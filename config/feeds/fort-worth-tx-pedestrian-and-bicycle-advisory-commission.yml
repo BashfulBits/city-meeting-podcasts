@@ -11,6 +11,10 @@ source:
   body: Pedestrian and Bicycle Advisory Commission
   body_any:
     - Pedestrian and Bicycle Advisory Committee
+lifecycle:
+  status: dormant
+  reason: "newest meeting was 2015 days old on 2026-12-22"
+  evidence_url: "https://github.com/BashfulBits/city-meeting-podcasts/issues/3430"
 podcast_title: 'Fort Worth: Tx Pedestrian and Bicycle Advisory Commission'
 podcast_author: City of Fort Worth, TX
 podcast_email: ''

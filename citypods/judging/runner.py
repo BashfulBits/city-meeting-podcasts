@@ -45,11 +45,14 @@ from citypods.judging.adjudication import (
     subject_adjudicator,
 )
 from citypods.judging.backends import (
+    COUNTED_PACK_SHARE,
+    DECISION_SIBLING_MODELS,
     REASON_MAX,
     STABILITY_ORDER,
     AdjudicatorBackend,
     ChatJudgeBackend,
     Item,
+    JevBackend,
     Packet,
     anchor_backend_class,
     choose_options,
@@ -176,6 +179,10 @@ class JudgingContext:
     sibling_max_outstanding: dict[str, int] = field(default_factory=dict)
     # model -> the Worker's packing ceiling (chars/4 estimate) for the model's smallest route.
     sibling_pack_ceilings: dict[str, int] = field(default_factory=dict)
+    # model -> the Worker's provider-token packing limit for the same route, when stated.
+    sibling_pack_token_limits: dict[str, int] = field(default_factory=dict)
+    # Primary anchor model -> the Worker's provider-token packing limit, when stated.
+    anchor_pack_token_limit: int | None = None
     # Shadow anchors (review/59 Karpo): model -> most packets one run may send it. They re-ask only
     # the first-tier "supported" tag question the lane's own anchor already judges, record under
     # their own model identity, and never enter ``anchor.models`` (no calibration, display or
@@ -248,15 +255,36 @@ PACK_CEILING_GROWTH = 1.5
 
 
 def _sibling_backend(
-    model: str, pack_ceilings: Mapping[str, int] | None = None
-) -> ChatJudgeBackend:
+    model: str,
+    pack_ceilings: Mapping[str, int] | None = None,
+    token_limits: Mapping[str, int] | None = None,
+) -> ChatJudgeBackend | JevBackend:
     """The packer for a sibling model (review/55 piece 2).
 
     Without a Worker figure: the configured ceiling. With one: 90% of the largest packet the Worker
     will admit on the model's smallest route (its tightest size limit over the p95 packing ratio),
     at most 1.5x the configured ceiling, applied to the complete serialized request so packets track
-    admission instead of a hard-coded guess in
-    both directions."""
+    admission instead of a hard-coded guess in both directions. When the Worker also states the
+    provider-token limit, and the model's tokenizer can count, packets are sized in those tokens
+    and sent with the same per-model counts for the Worker's own admission.
+    """
+    if model in DECISION_SIBLING_MODELS:
+        # A decision model takes the anchor's typed questions and is sized as a later anchor is.
+        decision = anchor_backend_class(model)()
+        counted_limit = (token_limits or {}).get(model)
+        worker = (pack_ceilings or {}).get(model)
+        # Count in the model's own tokens only against a limit stated in them. With just the
+        # Worker's chars/4 figure, size in that estimate so the two are comparable.
+        if counted_limit or not worker:
+            decision.use_token_counts(model, token_limit=counted_limit)
+        if worker and not decision.counting_model:
+            decision.max_total_tokens = min(
+                decision.max_total_tokens, max(1, int(worker * PACK_CEILING_SAFETY))
+            )
+            decision.max_question_tokens = min(
+                decision.max_question_tokens, decision.max_total_tokens
+            )
+        return decision
     total, items = SIBLING_CEILINGS.get(model, DEFAULT_SIBLING_CEILING)
     worker = (pack_ceilings or {}).get(model)
     if worker:
@@ -274,12 +302,28 @@ def _sibling_backend(
                 capacity = min(capacity, route.hard_input_ceiling)
             overflow_limits.append(math.floor(capacity / route.input_token_ratio))
     overflow_limit = max(overflow_limits, default=0)
-    return ChatJudgeBackend(
+    backend = ChatJudgeBackend(
         max_total_tokens=total,
         max_items=items,
         allow_single_item_overflow=overflow_limit > 0,
         overflow_input_limit=overflow_limit or None,
     )
+    worker_tokens = (token_limits or {}).get(model)
+    if isinstance(worker_tokens, int) and not isinstance(worker_tokens, bool) and worker_tokens > 0:
+        backend.use_token_counts(model)
+        if backend.counting_model:
+            ratio = (
+                worker_tokens / worker
+                if isinstance(worker, int) and not isinstance(worker, bool) and worker > 0
+                else 1.0
+            )
+            token_total = min(
+                int(worker_tokens * COUNTED_PACK_SHARE),
+                int(total * ratio),
+            )
+            backend.max_total_tokens = max(1, token_total)
+            backend.max_question_tokens = backend.max_total_tokens
+    return backend
 
 
 def _marker(packet: Packet, item: Item, subject: Subject) -> dict[str, Any]:
@@ -316,11 +360,20 @@ def _backend_for(role: str, model: str, ctx: JudgingContext | None = None):
             else None
         )
         backend = anchor_backend_class(model)(ratio)
-        backend.use_token_counts(model)
+        token_limit = (
+            ctx.anchor_pack_token_limit
+            if ctx is not None and model == ctx.anchor.primary_model
+            else None
+        )
+        backend.use_token_counts(model, token_limit=token_limit)
         return backend
     if role == "adjudicator":
         return _adjudicator_backend()
-    return _sibling_backend(model, ctx.sibling_pack_ceilings if ctx is not None else None)
+    return _sibling_backend(
+        model,
+        ctx.sibling_pack_ceilings if ctx is not None else None,
+        ctx.sibling_pack_token_limits if ctx is not None else None,
+    )
 
 
 def _base_question_id(question_id: str) -> str:
@@ -654,7 +707,9 @@ def _collect(
             )
             rows = _backend_for(packet.role, packet.judge_model).parse(packet, record.output)
             evidence_text: str | _Defer | None = None
-            if role != "anchor" and rows:
+            # A decision model gives no reason, so there is no quote to check.
+            quoted = role != "anchor" and packet.judge_model not in DECISION_SIBLING_MODELS
+            if quoted and rows:
                 evidence_text = _evidence_text(subject, item, marker, ctx, episodes, read)
                 if evidence_text is DEFER:
                     stats.counts["quote_check_deferred"] += 1
@@ -662,7 +717,7 @@ def _collect(
             ledger.drop_pending(subject, marker)
             for _subject, row in rows:
                 row["packet_id"] = recipe
-                if role != "anchor":
+                if quoted:
                     if isinstance(evidence_text, str):
                         row["quote_valid"] = quote_valid(row.get("reason"), evidence_text)
                         stats.counts[f"quote_{'valid' if row['quote_valid'] else 'invalid'}"] += 1
@@ -1163,7 +1218,7 @@ def _pick_sibling(
         weight = ctx.sibling_headroom.get(model, 1.0)
         if weight <= 0 or ctx.sibling_room.get(model, 1) <= 0:
             return float("inf")
-        per_packet = SIBLING_CEILINGS.get(model, DEFAULT_SIBLING_CEILING)[1]
+        per_packet = _sibling_backend(model).max_items
         waiting = len(ctx.sibling_recipes.get(model, ())) + ctx.sibling_assigned[model] / per_packet
         return waiting / weight
 

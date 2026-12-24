@@ -58,6 +58,12 @@ TIF defaults to a city aggregate. Remedy/onboarding remain outside route leagues
 
 ## Recently shipped (summary)
 
+- **Chaptered MP3s on FLAME at 64 kbps (GH#2859, GH#3348; PRs #3350, #3360, #3361, #3363):**
+  the chaptered-MP3 rollout moved to a Clang-built FLAME bundle pinned as `7.1.6-flame2`
+  and 64 kbps mono CBR. Existing 96 kbps LAME MP3s are replaced newest-first under
+  `embedded_chapters_per_run` and cleaned by weekly `audio-gc` after the 21-day orphan
+  quarantine. See [review/62](review/62-agenda-grounded-provider-chapter-titles.md) §15.
+
 - **Consolidated issue-command workflows:** `stale-commands.yml`, `r12-commands.yml`,
   `remedy-commands.yml`, `provider-catalog-commands.yml` and `review-issue-resolve.yml` are
   now one `commands.yml` ("Issue commands") — one run per comment instead of five. A

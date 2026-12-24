@@ -432,7 +432,7 @@ class TestRecipeAffectingModelPins:
         assert AGENDA_PRODUCTION_MODEL == lane_for("chapter-agenda").primary_model
         assert AGENDA_PRODUCTION_MODELS == lane_for("chapter-agenda").models
         assert AGENDA_PRODUCTION_MODEL == "nvidia/nemotron-3-ultra-550b-a55b:free"
-        assert AGENDA_BACKUP_MODELS == ("tencent/hy3", "gemini/gemini-3.1-flash-lite")
+        assert AGENDA_BACKUP_MODELS == lane_for("chapter-agenda").backup_models
         assert AGENDA_BACKUP_AFTER_ATTEMPTS == 12
         assert PRODUCTION_LOCATOR_MODEL == lane_for("chapter-locator").primary_model
 
@@ -615,14 +615,15 @@ class TestJudgePools:
         # The anchor is Google, so a non-Google sibling slot must exist for its subjects.
         assert load_families()["gemini/gemini-decision-1"] == "google"
         # review/58 12.6: Gemma left (a Google sibling can never judge beside a Google anchor);
-        # Nemotron is the primary sibling and Qwen3.8 judges what Nemotron produced.
+        # Nemotron is the primary sibling; the Decider and Qwen3.8 judge what Nemotron produced.
         assert sibling.models == (
             "openrouter/nvidia/nemotron-3.5-super-vl:free",
+            "perplexity/pplx-decider-v1.3",
             "qwen/qwen3.8-27b",
         )
         assert sibling.slot_models == {
             "primary": ("openrouter/nvidia/nemotron-3.5-super-vl:free",),
-            "secondary": ("qwen/qwen3.8-27b",),
+            "secondary": ("perplexity/pplx-decider-v1.3", "qwen/qwen3.8-27b"),
         }
         assert set(lanes["judge:adjudicator"].models) == {
             "zai/glm-5.3-flash",

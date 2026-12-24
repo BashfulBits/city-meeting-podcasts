@@ -272,9 +272,16 @@ ESTIMATED_CALL_DURATION_CEILING_SECONDS: 2
 # straight on the provider, never through the gateway, so nothing showed up in the AI Gateway
 # dashboard even though dispatch itself was working (see "Why cron pull, not Queue" for why
 # going through the gateway isn't optional here).
-# Review/69 rollout gate (2026-12-14): 1 = counted jobs use provider-token admission
-# (counted size vs token prompt cap / provider ceilings); 0 = legacy ratio + raw prompt
-# cap for every job. Rollback without a deploy: set the Cloudflare var (or secret)
-# COUNTED_ADMISSION=0; the compiled value is the default only. Flip to 1 after the unified
-# provider-token ledger and tokenizer-offset Worker/producer deploy.
-COUNTED_ADMISSION: 0
+# Review/69 rollout gate: 1 = counted jobs use provider-token admission (counted size vs
+# token prompt cap / provider ceilings); 0 = legacy ratio + raw prompt cap for every job.
+# All lane models now have tokenizers and every producer sizes with them, so counted
+# admission is the default for every job and route. Rollback without a deploy: set the
+# Cloudflare var (or secret) COUNTED_ADMISSION=0.
+COUNTED_ADMISSION: 1
+# review/75 Phase 1 kill switch for the isolated streamed-call hop (src/stream_hop.js).
+# 1 = send `stream_response` chat calls through the PLACED_EGRESS self-binding (`/__stream_call`)
+# so tail parsing and the B2 PUT run in their own Worker invocation CPU budget.
+# 0 = fall back to in-process tail parsing and B2 PUT inside the cron invocation (no deploy needed
+# via `wrangler secret put STREAM_HOP_ENABLED` with value 0). To revert a route or provider to plain
+# non-streaming requests, set `stream_response: false` in config/provider_limits.yml.
+STREAM_HOP_ENABLED: 1

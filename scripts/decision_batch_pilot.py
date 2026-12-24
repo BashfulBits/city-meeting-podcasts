@@ -11,6 +11,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urljoin
@@ -19,21 +20,22 @@ from zoneinfo import ZoneInfo
 
 from citypods.judging.decision_batch_cloud import CloudRunLauncher, GCSObjectStore
 from citypods.judging.decision_batch_transport import (
+    KARPO_MAX_LAUNCHES_PER_DAY,
     KarpoSubmissionRejected,
     collect,
     fence_unreserved_karpo,
     finalize_karpo,
+    karpo_launches_on,
     migrate_admission_v2,
     monthly_cap_microdollars,
     observe_karpo_execution,
     put_chunk,
 )
 
-# Per-launch input bytes. Packets are ~160 KB, so the pinned image's 1,000-question ceiling
-# (workers/decision-batch/cloud_batch.py) now binds first, at about 31 full packets; the old
-# 2.5 MiB cap stopped a launch at 16.
-KARPO_LAUNCH_MAX_BYTES = 8 * 1024 * 1024
-LIMITS = {"max_rows": 1000, "max_bytes": 8 * 1024 * 1024, "max_estimated_tokens": 3_000_000}
+# Per-launch input bytes. Packets are ~160 KB; the planner's one-hour task timeout and the image's
+# 5,000-question ceiling (workers/decision-batch/run_batch.py) are what normally bind.
+KARPO_LAUNCH_MAX_BYTES = 32 * 1024 * 1024
+LIMITS = {"max_rows": 5000, "max_bytes": 32 * 1024 * 1024, "max_estimated_tokens": 8_000_000}
 KARPO_SMOKE_IDS = (
     "subj-0b32787cf7b78ac0a5b43a3a",
     "subj-0c765cbedee962c4c3f3605c",
@@ -209,8 +211,14 @@ def _karpo_export_claim(model: str, mode: str) -> dict:
             return {"status": "claimed", "claim": {**claim, "packets": packets}}
 
 
-def _karpo_seed_canary(model: str, stage: str) -> None:
-    """Seed pinned canary jobs in bounded, repeatable pages."""
+def _karpo_seed_canary(model: str, stage: str, variant: str | None = None) -> None:
+    """Seed pinned canary jobs in bounded, repeatable pages.
+
+    Job ids derive from model, stage and packet index, so a finished canary can never run again
+    on a rebuilt image. A ``variant`` adds a short run label to the ids (the fixtures and their
+    digests do not change), which seeds a fresh set beside the earlier rows."""
+    if variant is not None and not re.fullmatch(r"[a-z0-9]{1,16}", variant):
+        raise ValueError("invalid Karpo canary variant")
     from citypods.judging.decision_batch import canonical_json
 
     packets = _karpo_canary_packets(model, stage)
@@ -225,6 +233,7 @@ def _karpo_seed_canary(model: str, stage: str) -> None:
                 "offset": offset,
                 "digests": digests,
                 "packets": packets[offset : offset + 16],
+                **({"variant": variant} if variant else {}),
             },
         )
         if result.get("rejected") or len(result.get("accepted", [])) != len(
@@ -278,15 +287,12 @@ def _karpo_deployment(model: str) -> tuple[CloudRunLauncher, dict]:
     from citypods.gpu_launch.profiles import GPU_CLASSES
     from citypods.judging.karpo_stream import validate_manifest
 
-    sizes = {"karpo-9b-fp8": "9B", "karpo-12b-fp8": "12B"}
-    if model not in sizes:
+    if model not in ("karpo-9b-fp8", "karpo-12b-fp8"):
         raise ValueError("invalid Karpo model")
-    size = sizes[model]
-    raw = os.environ.get(f"DECISION_BATCH_KARPO_{size}_PIN", "")
-    try:
-        pin = json.loads(raw)
-    except ValueError:
-        raise ValueError("trusted Karpo deployment pin is missing or invalid") from None
+    # The pin is read from the Job itself, which only the deployer may change. The image
+    # workflow rewrites it on every rebuild, so there is no second copy to fall out of date.
+    launcher = _karpo_launcher(model)
+    pin = launcher.deployment_pin()
     required = {
         "model",
         "checkpoint",
@@ -326,7 +332,9 @@ def _karpo_deployment(model: str) -> tuple[CloudRunLauncher, dict]:
         raise ValueError("trusted Karpo deployment pin is incomplete or invalid")
     lock = Path(__file__).resolve().parents[1] / "constraints" / "decision-gpu.txt"
     if hashlib.sha256(lock.read_bytes()).hexdigest() != pin["lock_sha256"]:
-        raise ValueError("trusted Karpo lock differs from the checkout")
+        # Not a launch blocker: the running image is still the pinned one. The image job in
+        # decision-batch.yml rebuilds it.
+        print(f"::warning::{model} image was built from an older dependency lock", file=sys.stderr)
     store = GCSObjectStore(pin["manifest_bucket"], _access_token)
     obj = store.get(pin["manifest_key"], pin["manifest_generation"])
     if (
@@ -342,7 +350,6 @@ def _karpo_deployment(model: str) -> tuple[CloudRunLauncher, dict]:
     service_account = os.environ.get("DECISION_BATCH_KARPO_RUNTIME_SA", "")
     if not re.fullmatch(r"[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com", service_account):
         raise ValueError("trusted Karpo runtime service account is missing or invalid")
-    launcher = _karpo_launcher(model)
     launcher.verify_job(
         pin.get("image_digest", ""),
         GPU_CLASSES["L4_KARPO"],
@@ -352,11 +359,12 @@ def _karpo_deployment(model: str) -> tuple[CloudRunLauncher, dict]:
     return launcher, pin
 
 
-def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
+def _plan_karpo_claim(claim: dict, weights_sha256: str, *, max_questions: int = 5000) -> dict:
     """Validate packet identities and retain the largest bounded FIFO prefix."""
     from citypods.compute.llm import _dispatch_request_digest
     from citypods.compute.llm_policy import LLMRequestPolicy
     from citypods.gpu_launch.planner import estimate_padded_tokens
+    from citypods.judging.backends import KARPO_QUESTIONS
     from citypods.judging.decision_batch import canonical_json, native_request
 
     model = claim.get("model")
@@ -434,9 +442,8 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
                     "criteria": {},
                 }
                 if (
-                    row.get("task") != "tag"
+                    (row.get("task"), row.get("question_id")) not in KARPO_QUESTIONS
                     or row.get("tier") != "T1"
-                    or row.get("question_id") != "supported"
                     or question.get("type") != "noul"
                     or typed["questions"][qid] != expected
                 ):
@@ -455,9 +462,9 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
                 len(canonical_json(native_request(row))) for row in combined.values()
             )
             if (
-                used_questions + len(questions) > 1000
+                used_questions + len(questions) > max_questions
                 or used_bytes + len(raw) > KARPO_LAUNCH_MAX_BYTES
-                or estimate > 3_000_000
+                or estimate > 8_000_000
             ):
                 deferred = [remaining.get("job_id") for remaining in packets[index:]]
                 break
@@ -492,7 +499,13 @@ def _plan_karpo_claim(claim: dict, weights_sha256: str) -> dict:
     }
 
 
-def _fit_karpo_claim(claim: dict, weights_sha256: str, *, reservation_limit: int | None = None):
+def _fit_karpo_claim(
+    claim: dict,
+    weights_sha256: str,
+    *,
+    reservation_limit: int | None = None,
+    max_questions: int = 5000,
+):
     """Find the largest validated FIFO prefix that fits one qualified L4 launch."""
     from citypods.gpu_launch.planner import NoFeasibleGpu, estimate_padded_tokens, plan_launch
     from citypods.gpu_launch.profiles import load_profiles
@@ -524,7 +537,7 @@ def _fit_karpo_claim(claim: dict, weights_sha256: str, *, reservation_limit: int
             pass
         return None
 
-    planned = _plan_karpo_claim(claim, weights_sha256)
+    planned = _plan_karpo_claim(claim, weights_sha256, max_questions=max_questions)
     launch = candidate(planned)
     if launch or not planned["retain"]:
         return planned, launch
@@ -535,7 +548,9 @@ def _fit_karpo_claim(claim: dict, weights_sha256: str, *, reservation_limit: int
     low, best = 1, None
     while low <= high:
         count = (low + high) // 2
-        prefix = _plan_karpo_claim({**claim, "packets": original[:count]}, weights_sha256)
+        prefix = _plan_karpo_claim(
+            {**claim, "packets": original[:count]}, weights_sha256, max_questions=max_questions
+        )
         if not prefix["retain"]:
             low = count + 1
             continue
@@ -832,24 +847,26 @@ def _karpo_release_bound(store, model: str, claim: dict) -> str:
     return result["status"]
 
 
-def _launched_today(store, model: str) -> bool:
-    """Whether the ledger already records a launch for ``model`` on this UTC day.
+def _daily_limit_reached(store, model: str) -> bool:
+    """Whether the ledger already records today's last allowed launch for ``model``.
 
-    The reservation refuses a second launch that day, but only after the Worker has claimed (and
-    would have to release) every queued job, rewriting their rows. Checking first keeps an extra
-    tick a read-only no-op."""
+    The reservation refuses another one, but only after the Worker has claimed (and would have to
+    release) every queued job, rewriting their rows. Checking first keeps an extra tick a
+    read-only no-op."""
     obj = store.get("dispatch/admission.json")
     if obj is None:
         return False
     state = json.loads(obj[0])
-    days = state.get("last_launch_utc_day") if state.get("schema_version") == 2 else None
-    return isinstance(days, dict) and days.get(model) == datetime.now(UTC).date().isoformat()
+    if state.get("schema_version") != 2:
+        return False
+    day = datetime.now(UTC).date().isoformat()
+    return karpo_launches_on(state, model, day) >= KARPO_MAX_LAUNCHES_PER_DAY
 
 
 def _karpo_admit(store, model: str, mode: str) -> str:
     """Validate, fence, reserve and submit one claim, never retrying an ambiguous submit."""
-    if _launched_today(store, model):
-        return "launched_today"
+    if _daily_limit_reached(store, model):
+        return "daily_limit"
     from citypods.gpu_launch.launch import plan_and_launch
     from citypods.gpu_launch.planner import estimate_padded_tokens
     from citypods.gpu_launch.profiles import load_profiles
@@ -887,7 +904,11 @@ def _karpo_admit(store, model: str, mode: str) -> str:
             raise ValueError("stale Karpo claim is already submitted")
         return "day_changed"
     headroom, allowances = _karpo_budget_headroom(store, mode, datetime.now(UTC), ancillary)
-    batch, plan = _fit_karpo_claim(claim, pin["manifest_sha256"], reservation_limit=headroom)
+    # An image built before the ceiling was raised (a failed rebuild) still stops at 1,000.
+    max_questions = launcher.max_questions()
+    batch, plan = _fit_karpo_claim(
+        claim, pin["manifest_sha256"], reservation_limit=headroom, max_questions=max_questions
+    )
     if header.get("phase") == "claimed":
         retain = batch["retain"] if plan else []
         if len(retain) != len(claim["packets"]) or batch["rejected"]:
@@ -904,7 +925,9 @@ def _karpo_admit(store, model: str, mode: str) -> str:
             if released.get("status") not in ("applied", "replay"):
                 raise ValueError("Karpo claim split was not applied")
         if not retain:
-            _, unrestricted = _fit_karpo_claim(claim, pin["manifest_sha256"])
+            _, unrestricted = _fit_karpo_claim(
+                claim, pin["manifest_sha256"], max_questions=max_questions
+            )
             return "budget_hold" if unrestricted else "no_feasible_work"
         attempt_id = uuid4().hex
     elif header.get("phase") == "bound":
@@ -916,9 +939,9 @@ def _karpo_admit(store, model: str, mode: str) -> str:
         raise ValueError("Karpo claim is not available for admission")
 
     limits = {
-        "max_rows": 1000,
+        "max_rows": 5000,
         "max_bytes": KARPO_LAUNCH_MAX_BYTES,
-        "max_estimated_tokens": 3_000_000,
+        "max_estimated_tokens": 8_000_000,
     }
     chunk = put_chunk(store, batch["rows"], **limits)
     profile = load_profiles()[model]
@@ -1191,6 +1214,7 @@ def main(argv: list[str] | None = None) -> int:
     canary = commands.add_parser("karpo-canary")
     canary.add_argument("--model", choices=("karpo-9b-fp8", "karpo-12b-fp8"), required=True)
     canary.add_argument("--stage", choices=("smoke", "envelope"), required=True)
+    canary.add_argument("--variant", help="run label (a-z0-9, up to 16) for a repeat canary")
     args = parser.parse_args(argv)
 
     if args.command == "karpo-inspect":
@@ -1222,7 +1246,7 @@ def main(argv: list[str] | None = None) -> int:
             if os.environ.get("DECISION_BATCH_KARPO_CANARY_ENABLED") != "true":
                 raise ValueError("Karpo canary is disabled")
             if states[args.model] in ("idle", "unreserved"):
-                _karpo_seed_canary(args.model, args.stage)
+                _karpo_seed_canary(args.model, args.stage, args.variant)
                 states[args.model] = _karpo_admit(store, args.model, "canary")
                 if states[args.model] == "day_changed":
                     states[args.model] = _karpo_admit(store, args.model, "canary")

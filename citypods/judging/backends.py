@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
@@ -29,6 +28,8 @@ JUDGE_REQUEST_CONTRACT = "judge-answers-v3"
 # one verbose answer cannot discard the 20 others in its packet; the prompts still ask for 300.
 REASON_MAX = 300
 REASON_CONTRACT_MAX = 1_000
+# The output reservation sibling chat packets reserve on their route, in provider tokens.
+CHAT_JUDGE_OUTPUT_RESERVATION = 2048
 CHOICE_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 STABILITY_ORDER = "_s"
 
@@ -98,6 +99,10 @@ class Packet:
         payload: list[Any] = [self.role, self.judge_model, identity]
         if self.role == "anchor" and self.judge_model in ("karpo-9b-fp8", "karpo-12b-fp8"):
             payload.append("karpo-tag-v1")
+            if any(subject.task == "moment" for item in self.items for subject in item.subjects):
+                # Moment packets sent before 2026-12-23 were rejected at launch and stay failed
+                # in the dispatcher under their hash; this makes them new requests.
+                payload.append("karpo-moment-2")
         if self.role != "anchor":
             # The chat request revision is part of a chat judge's identity: a packet of the same
             # items must not be answered from a result recorded under an older request (the
@@ -292,6 +297,12 @@ def _jev_question(item: Item) -> dict[str, Any]:
     }
 
 
+# The probability at which a Decider sibling's tag reading counts as "supported": the best fit
+# against the strict human labels of the #3246 cohort (review/58). Moment questions use 0.5; the
+# labelled moments held no bad clip to fit against.
+DECIDER_SIBLING_TAG_THRESHOLD = 0.22
+
+
 class JevBackend:
     """The anchor's typed questions (noul / score / choice), as JEV's systemone endpoint takes them.
 
@@ -309,19 +320,26 @@ class JevBackend:
     _fixed_tokens = 0
     _base_fixed_tokens = 0
 
-    def use_token_counts(self, model: str) -> None:
+    def use_token_counts(self, model: str, *, token_limit: int | None = None) -> None:
         """Size packets by ``model``'s real token count instead of chars/4 times a ratio.
 
         Karpo reads every question twice, so its real count is far above that estimate. Without
-        a tokenizer for the model nothing changes."""
+        a tokenizer for the model nothing changes. ``token_limit`` is the Worker's counted
+        packing ceiling for the route (output budget already reserved where it applies).
+        """
         fixed = typed_fixed_tokens(model, include_offset=True)
         base_fixed = typed_fixed_tokens(model)
         if fixed is None or base_fixed is None:
             return
+        ceiling = self.hard_input_ceiling - self.output_reservation
+        if isinstance(token_limit, int) and not isinstance(token_limit, bool) and token_limit > 0:
+            ceiling = min(ceiling, token_limit)
+        if ceiling <= 0:
+            return
         self.counting_model = model
         self._fixed_tokens = fixed
         self._base_fixed_tokens = base_fixed
-        self.max_total_tokens = int(self.hard_input_ceiling * COUNTED_PACK_SHARE) - fixed
+        self.max_total_tokens = max(1, int(ceiling * COUNTED_PACK_SHARE) - fixed)
         self.max_question_tokens = min(type(self).max_question_tokens, self.max_total_tokens)
 
     def __init__(self, input_ratio: float | None = None) -> None:
@@ -434,9 +452,38 @@ class DeciderBackend(JevBackend):
     hard_input_ceiling = DECIDER_HARD_INPUT_CEILING
     route_id = DECIDER_ROUTE_ID
 
+    def parse(self, packet: Packet, output: Any) -> list[tuple[Subject, dict[str, Any]]]:
+        """As a sibling, a yes/no reading is stored as a vote, like a chat sibling's.
+
+        Agreement and contested checks compare a sibling's verdict, not a probability. The raw
+        probability stays on the row, so a later threshold can be applied to stored answers."""
+        rows = super().parse(packet, output)
+        if packet.role != "sibling":
+            return rows
+        for subject, row in rows:
+            if row["kind"] in ("validate", "gate"):
+                tag = subject.task == "tag" and row["kind"] == "validate"
+                threshold = DECIDER_SIBLING_TAG_THRESHOLD if tag else 0.5
+                row["probability"] = row["value"]
+                row["value"] = row["value"] >= threshold
+        return rows
+
+
+# Models that answer typed questions and can sit in the sibling lane beside chat judges. Karpo
+# answers the same questions but only as an anchor (KarpoBackend.build); see review/58 for what
+# adding it as a sibling would take.
+DECISION_SIBLING_MODELS = frozenset({DECIDER_MODEL})
+
+
+# The questions a Karpo packet may hold: yes/no (``noul``) questions on a T1 passage. Tags came
+# first; moment ``supported`` and ``publishable`` use the same row shape, which the worker binds.
+KARPO_QUESTIONS = frozenset(
+    {("tag", "supported"), ("moment", "supported"), ("moment", "publishable")}
+)
+
 
 class KarpoBackend(JevBackend):
-    """Explicitly routed T1 tag packets for the deferred Karpo worker."""
+    """Explicitly routed T1 yes/no packets (tag or moment) for the deferred Karpo worker."""
 
     max_items = 32
     output_reservation = 1
@@ -458,12 +505,11 @@ class KarpoBackend(JevBackend):
                 raise ValueError("duplicate Karpo question ID")
             row = build_items([item])[0]
             if (
-                row["task"] != "tag"
+                (row["task"], row["question_id"]) not in KARPO_QUESTIONS
                 or row["tier"] != "T1"
-                or row["question_id"] != "supported"
                 or row["question"]["type"] != "noul"
             ):
-                raise ValueError("Karpo accepts only T1 supported-tag questions")
+                raise ValueError("Karpo accepts only T1 yes/no tag or moment questions")
             rows[item.qid] = row
         job = super().build(packet)
         route_id = {
@@ -512,7 +558,7 @@ class ChatJudgeBackend:
         *,
         max_total_tokens: int,
         max_items: int,
-        output_reservation: int = 2048,
+        output_reservation: int = CHAT_JUDGE_OUTPUT_RESERVATION,
         allow_single_item_overflow: bool = False,
         overflow_input_limit: int | None = None,
     ):
@@ -522,6 +568,29 @@ class ChatJudgeBackend:
         self.output_reservation = output_reservation
         self.allow_single_item_overflow = allow_single_item_overflow
         self.overflow_input_limit = overflow_input_limit
+        # The model whose own tokenizer sizes packets, once ``use_token_counts`` finds one.
+        self.counting_model: str | None = None
+
+    def use_token_counts(self, model: str) -> None:
+        """Size packets by ``model``'s real token count instead of chars/4.
+
+        Without a tokenizer for the model nothing changes; the chars/4 estimate stays the
+        fallback. The count includes the resolved structured-output contract.
+        """
+        ensure_contract()
+        from citypods.compute.llm import contract_payload
+        from citypods.compute.token_count import count_input_tokens
+
+        if (
+            count_input_tokens(
+                model,
+                self._messages(()),
+                contract_payload(JUDGE_REQUEST_CONTRACT),
+                include_offset=True,
+            )
+            is not None
+        ):
+            self.counting_model = model
 
     SYSTEM = (
         "You are an independent judge. Answer every item using only the evidence given with it. "
@@ -562,9 +631,27 @@ class ChatJudgeBackend:
         ]
 
     def packet_input_estimate(self, items: Sequence[Item]) -> int:
-        """Use enqueue's complete-request estimate, including the structured contract."""
-        return estimate_message_tokens(self._messages(items)) + math.ceil(
-            len(json.dumps(JUDGE_REQUEST_CONTRACT)) / 4
+        """Use enqueue's complete-request estimate, including the resolved structured contract.
+
+        With a tokenizer configured by ``use_token_counts`` this is the model's real token count
+        (including any learned offset); otherwise it is the same chars/4 estimate enqueue sends.
+        """
+        ensure_contract()
+        from citypods.compute.llm import contract_payload, contract_tokens
+
+        if self.counting_model:
+            from citypods.compute.token_count import count_input_tokens
+
+            counted = count_input_tokens(
+                self.counting_model,
+                self._messages(items),
+                contract_payload(JUDGE_REQUEST_CONTRACT),
+                include_offset=True,
+            )
+            if counted is not None:
+                return counted
+        return estimate_message_tokens(self._messages(items)) + contract_tokens(
+            JUDGE_REQUEST_CONTRACT
         )
 
     def build(self, packet: Packet) -> InferenceJob:

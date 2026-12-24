@@ -2,7 +2,8 @@
 
 **Status: L3 — implemented in PRs #3295, #3297, #3298 and the follow-ups listed in review/11; awaiting the live canary (§8) before `KAGGLE_ENABLED` is set.** Replaces the retired Beam lane with Kaggle's free weekly GPU
 quota (GPU T4 x2). It adds one *dispatch-style* backend (`kaggle`) next to the pull workers (Modal,
-GCP Batch, GitHub CPU). It does **not** change the ASR recipe, the artifact schema, the lease ledger
+GCP Batch, GitHub CPU).
+(Since 2026-12-22 `gcp-batch` is superseded by the Google TPU worker, review/72.) It does **not** change the ASR recipe, the artifact schema, the lease ledger
 or the owned-block record merge. Maintainer decisions are recorded in §10.
 
 Related: review/18 (leases, owned-block merge), review/67 §5.10–5.13 (production decode recipe and
@@ -306,6 +307,41 @@ recording follows short ones. So all CPU work is off the GPU path:
   incidence. Adopt `int8_float16` when the paired-bootstrap 95% CI of ΔWER has upper bound ≤ +0.3 pp,
   no window regresses by >10 pp, speed gain ≥ 10%, and VRAM allows `batch_size=8`. Otherwise stay on
   `int8`. Either way the result goes in this doc.
+* **Result (2026-12-20, `scripts/kaggle_gold_ab.py`, T4 x2, 109 gold windows, faster-whisper
+  1.2.1).** The gate fails on speed, so production stays on `int8` and `runtime_compute_type` is not
+  built.
+  * `int8_float16` gives the same output as `int8` on all 109 clips (every word and timestamp) and
+    the same speed (57.0 against 57.2 s per audio-hour): on this stack the two labels evidently run
+    the same computation, so there is no gain to gate.
+  * `float16`: WER 4.67% against 4.41% (paired bootstrap 95% CI of the difference -0.0 to +0.6 pp,
+    so not significant but the wrong way), all 109 clips differ, and it is no faster (56.5 s per
+    audio-hour at batch 8, 60.2 at batch 16). It also changes the recipe hash.
+  * Batch size at `int8`: 4 / 8 / 16 run at 61.8 / 57.2 / 55.8 s per audio-hour (two ~1 h
+    recordings, VAD and features precomputed, both GPUs busy; two identical runs differ by 0.1%).
+    WER is the same to 0.01 pp; 24 clips at batch 16 and 32 at batch 4 differ only in timestamps
+    and one word. Batch size is not in `asr_spec_hash`, so moving to 16 invalidates nothing; peak
+    GPU memory at 16 is 6.5 GiB of 15.
+  * `max_new_tokens=256` is not output-neutral and buys 0.5%: three clips lose words (up to 25 in
+    one) because dense windows need more than 256 tokens. CTranslate2 decodes with dynamic shapes,
+    so the cap saves nothing the way it does on a TPU. Leave it unset.
+  * **Beam size (recipe change, not adopted).** Beam 1 scored 4.03% WER against 4.41% for beam 5
+    on the 109 gold windows (-0.39 pp, 95% CI -0.8 to +0.0; the clean-WER difference excludes
+    zero) with fewer deletions (2.2% against 2.8%); beam 3 scored 4.18%. In a clean speed A/B
+    (speed jobs only, each config on both GPUs and in both slots) beam 1 used 9.0% less total
+    generation time on CTranslate2 4.8.1 and 9.6% less on 4.9.4. With decode at about 24% of that
+    time (the 25-item canary), that is a decode cut of about 38% (an estimate: decode was not timed
+    separately in this run), so decode falls from about 24% to about 15% of GPU time and the whole
+    run is about 9 to 10% faster. `beam_size` is in `asr_spec_hash`, so adopting it re-transcribes
+    anything with an old hash; that backfill is a maintainer decision.
+  * **CTranslate2 4.9.4** (the pin is 4.8.1) was 3% slower at both beam sizes. Do not bump for
+    speed.
+  * **Flash attention** (`flash_attention=True`, which faster-whisper 1.2.1 forwards to
+    CTranslate2 and which needs fp16) fails on the T4 with "FlashAttention only supports Ampere
+    GPUs or newer", under `int8_float16` and `float16`, on both GPUs. Not available on this
+    hardware.
+  * Method note: speed numbers are only comparable when no other job competes for the 4 vCPUs.
+    A first beam run that overlapped gold-scoring jobs put the same config 10% apart; the
+    pinned-lane suite (`--suite beamspeed`) fixed that.
 
 ### 4.6 Recipe cutover: beam 1 and version 6, with the TPU route (GH#3334)
 

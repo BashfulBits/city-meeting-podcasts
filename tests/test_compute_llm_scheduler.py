@@ -225,14 +225,17 @@ def test_allowlist_can_select_the_free_deepseek_v41_route():
         now=datetime(2026, 7, 16, 18, tzinfo=UTC),
     )
     assert result.model == model
-    # One pool name per DeepSeek version (2026-09-24); NVIDIA's leg was removed 2026-11-19
-    # (end of life), so v4.1 is served by the BeatAPI routes.
-    assert result.route.route_id.startswith("beatapi_")
+    # v4.1 is served by OrcaRouter's free V4.1 Flash 1214 leg plus BeatAPI's two legs.
+    assert result.route.route_id in {
+        "orcarouter_deepseek_v4_flash_free",
+        "beatapi_deepseek_v4_1_flash_free",
+        "beatapi_secondary_deepseek_v4_1_flash_free",
+    }
     assert result.route.model == model
 
 
 def test_deepseek_peak_waits_for_the_next_cheapest_window():
-    model = "deepseek/deepseek-v4-flash"
+    model = "deepseek/deepseek-v4.1-flash"
     route = _deepseek_direct_route(model)
     routes = {route.route_id or route.model: route}
     peak = datetime(2026, 8, 17, 2, tzinfo=UTC)
@@ -402,8 +405,8 @@ def test_selected_transport_prefers_direct_unless_overflow_is_explicit():
 
 
 def test_select_route_resolves_a_model_alias_to_its_canonical_pool():
-    model = "orcarouter/deepseek-v4-flash"  # an alias of the canonical pool name
-    canonical = "deepseek/deepseek-v4-flash"
+    model = "deepseek/deepseek-v4-flash"  # retired id aliases to the V4.1 pool
+    canonical = "deepseek/deepseek-v4.1-flash"
     direct = select_route(
         LLMRequestPolicy(allowed_models=(model,)),
         routes=ROUTES,
@@ -986,14 +989,18 @@ def test_select_and_reserve_reuses_route_for_an_already_inflight_dispatch_owner(
 
 
 def test_select_route_compares_ceilings_in_the_routes_tokenizer_units():
-    """A Gemma AI Studio route's 16,000-token ceiling is in Gemma tokens. 11,500 chars/4 tokens is
-    16,100 Gemma tokens at its measured 1.4 ratio, so that route must be skipped even though the
-    raw estimate is under the ceiling -- the Worker makes the same call (calibration.js)."""
+    """A Gemma AI Studio route's measured ceiling is in Gemma tokens. An input whose chars/4
+    estimate is under the ceiling can still be over it at the measured 1.4 ratio, so that route
+    must be skipped -- the Worker makes the same call (calibration.js)."""
     from citypods.compute.llm_policy import ROUTE_CANDIDATES
 
     gemini = [r for r in ROUTE_CANDIDATES["google/gemma-4-31b-it"] if r.provider == "gemini"]
     routes = {route.route_id: route for route in gemini}
     assert all(route.input_token_ratio == 1.4 for route in gemini)
+    assert all(route.hard_input_ceiling is not None for route in gemini)
+    ceilings = [route.hard_input_ceiling for route in gemini]
+    highest = max(ceiling for ceiling in ceilings if ceiling is not None)
+    lowest = min(ceiling for ceiling in ceilings if ceiling is not None)
 
     def pick(input_tokens):
         return select_route(
@@ -1007,10 +1014,14 @@ def test_select_route_compares_ceilings_in_the_routes_tokenizer_units():
             now=datetime(2026, 9, 23, 18, tzinfo=UTC),
         )
 
-    assert pick(10_000).route is not None
-    rejected = pick(11_500)
+    # Raw input below the largest ceiling whose Gemma-token count exceeds every ceiling.
+    rejected = pick(int(highest / 1.4) + 1)
     assert rejected.route is None
     assert {reason for _, reason in rejected.rejected} == {"hard input ceiling"}
+    # Raw input whose Gemma-token count fits the smallest ceiling is admitted.
+    fits_raw = int((lowest - 1) / 1.4)
+    assert fits_raw > 0
+    assert pick(fits_raw).route is not None
 
 
 def test_physical_allowlist_precedes_overflow_and_also_serves(monkeypatch):

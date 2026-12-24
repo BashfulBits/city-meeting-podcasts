@@ -147,6 +147,7 @@ def test_stale_commands_are_authorized_review_prs_from_fresh_main():
     assert "pytest -q tests/test_config.py tests/test_stale_commands.py" in run
     assert "gh pr list --head" in run
     assert "gh pr create --head" in run
+    assert "git add --pathspec-from-file=stale-command-paths.txt" in run
     assert "git push --force-with-lease" in run
     assert "HEAD:$BRANCH" in run
     assert "HEAD:main" not in run
@@ -659,8 +660,11 @@ def test_audio_workflow_uploads_shard_evidence_and_builds_h16_report():
     wf, audio = _job("audio.yml", job_name="audio")
     _wf, validate = _job("audio.yml", job_name="validate-h16")
 
-    assert validate["needs"] == ["plan", "audio", "audio-no-op"]
-    assert validate["if"] == "always()"
+    assert validate["needs"] == ["schedule-guard", "plan", "audio", "audio-no-op"]
+    assert validate["if"] == "always() && needs.schedule-guard.outputs.skip != 'true'"
+    wait = wf["jobs"]["wait-for-contracts"]
+    assert wait["needs"] == "schedule-guard"
+    assert wait["if"] == "needs.schedule-guard.outputs.skip != 'true'"
     assert wf["permissions"]["actions"] == "read"
     assert audio["if"] == "needs.plan.outputs.has_work == 'true'"
     plan = wf["jobs"]["plan"]
@@ -1424,6 +1428,8 @@ def test_moments_workflow_is_bounded_and_uses_v2_dispatch():
     }
     assert job["timeout-minutes"] == 180
     assert "python -m citypods.cli enrich --lane moments" in step["run"]
+    assert step["env"]["CITYPODS_MOMENTS_SPLIT"] == "1"
+    assert "CITYPODS_MOMENTS_FIT_SMALLEST" not in step["env"]
     assert "video" in next(item for item in job["steps"] if item.get("name") == "Install")["run"]
     for name in ("LLM_DISPATCH_V2_URL", "LLM_DISPATCH_V2_AUTH_TOKEN", "B2_ENDPOINT"):
         assert step["env"][name] == f"${{{{ secrets.{name} }}}}"
@@ -2194,6 +2200,7 @@ _PRODUCER_CONCURRENCY = {
     "moments.yml": "r7-speaker-evaluation-state",
     "chapter-titles.yml": "chapter-titles",
     "decision-batch.yml": "decision-batch-control",
+    "audio.yml": "audio",
 }
 
 
@@ -2239,9 +2246,12 @@ def test_producer_workflow_accepts_the_worker_dispatch_and_keeps_its_schedule(en
         "group": _PRODUCER_CONCURRENCY[entry["workflow"]],
         "cancel-in-progress": False,
     }
-    # The Karpo tick opens no issues; its OIDC grant is on the job, behind the environment.
+    # audio.yml needs packages: read for its pinned GHCR runner image; the Karpo tick opens no
+    # issues (its OIDC grant is on the job, behind the environment).
     expected = {"contents": "read", "actions": "read"}
-    if entry["workflow"] != "decision-batch.yml":
+    if entry["workflow"] == "audio.yml":
+        expected["packages"] = "read"
+    elif entry["workflow"] != "decision-batch.yml":
         expected["issues"] = "write"
     assert wf["permissions"] == expected
 
@@ -2281,6 +2291,19 @@ def test_moments_has_no_per_pass_slot_budget_text():
     assert "passes/day" not in text
 
 
+def test_producer_workflows_that_run_citypods_enrich_ignore_schedule_fallbacks():
+    from citypods import run as citypods_run
+
+    lanes = {}
+    for entry in _PRODUCER_TRIGGERS:
+        text = (WORKFLOWS / entry["workflow"]).read_text(encoding="utf-8")
+        match = re.search(r"citypods(?:\.cli)? enrich --lane ([a-z-]+)", text)
+        if match:
+            lanes[entry["workflow"]] = match.group(1)
+    assert len(lanes) == 7
+    assert set(lanes.values()) == set(citypods_run._SCHEDULE_FALLBACK_LANES)
+
+
 def test_producer_triggers_are_regular_and_never_share_a_minute():
     """Tag and moments sit on regular two-hourly slots with distinct Worker and fallback minutes."""
     by_workflow = {entry["workflow"]: entry for entry in _PRODUCER_TRIGGERS}
@@ -2293,6 +2316,8 @@ def test_producer_triggers_are_regular_and_never_share_a_minute():
     ):
         assert by_workflow[name]["every_n_hours"] == 2
         assert by_workflow[name]["schedule_guard_minutes"] == 90
+    assert by_workflow["audio.yml"]["every_n_hours"] == 4
+    assert by_workflow["audio.yml"]["schedule_guard_minutes"] == 230
     minutes = [entry["minute"] for entry in _PRODUCER_TRIGGERS]
     assert len(minutes) == len(set(minutes))
     fallback = []
@@ -2486,14 +2511,33 @@ def test_ocr_install_uses_the_shared_hardened_pinned_apt_script_everywhere():
 def test_ffmpeg_bundle_pin_is_single_source_and_renovate_tracked():
     pin_text = (REPO_ROOT / "constraints" / "ffmpeg.env").read_text()
     assert re.search(r"^FFMPEG_VERSION=\d+\.\d+(?:\.\d+)?$", pin_text, re.M)
+    bundle = re.search(
+        r"^FFMPEG_BUNDLE_VERSION=(\d+\.\d+(?:\.\d+)?)(?:-[0-9a-z.]+)?$", pin_text, re.M
+    )
+    assert bundle
+    version = re.search(r"^FFMPEG_VERSION=(\d+\.\d+(?:\.\d+)?)$", pin_text, re.M)
+    assert version and bundle.group(1) == version.group(1)
     assert re.search(r"^FFMPEG_SHA256=[0-9a-f]{64}$", pin_text, re.M)
     helper = (REPO_ROOT / "scripts" / "ci" / "ffmpeg_pin.sh").read_text()
     assert "constraints/ffmpeg.env" in helper
-    assert "${FFMPEG_VERSION}-linux64-static-bundled.tar.xz" in helper
+    assert "${FFMPEG_BUNDLE_VERSION:-${FFMPEG_VERSION}}" in helper
+    assert "${FFMPEG_BUNDLE_VERSION}-linux64-static-bundled.tar.xz" in helper
 
     renovate = (REPO_ROOT / ".github" / "renovate.json5").read_text()
     assert "/^constraints/ffmpeg\\\\.env$/" in renovate
     assert 'depNameTemplate: "FFmpeg/FFmpeg"' in renovate
+    assert 'matchStrings: ["FFMPEG_VERSION=(?<currentValue>' in renovate
+    assert "FFMPEG_BUNDLE_VERSION" in renovate
+    assert "FFMPEG_BUNDLE_VERSION" in pin_text
+    build_wf_text = (WORKFLOWS / "build-ffmpeg.yml").read_text()
+    assert "FFmpeg bump runbook" in build_wf_text
+    assert "bundle_version whose" in build_wf_text
+    assert "FFMPEG_BUNDLE_VERSION and" in build_wf_text
+    assert "FFMPEG_SHA256 in constraints/ffmpeg.env" in build_wf_text
+    assert "numeric base" in build_wf_text
+    assert "always runs with FLAME_CC=clang" in build_wf_text
+    assert "bundle_version:" in build_wf_text
+    assert "BUNDLE_VERSION: ${{ inputs.bundle_version || inputs.version }}" in build_wf_text
     assert 'versioningTemplate: "semver-coerced"' in renovate
     assert "/^constraints/ubuntu-noble-apt\\\\.txt$/" in renovate
     assert 'matchDatasources: ["deb"]' in renovate
@@ -2540,13 +2584,29 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
         "SYSTEM_LIB_RE",
         "licenses",
         "-linux64-static",
+        "constraints/ffmpeg.env",
+        "FLAME_COMMIT",
+        "https://github.com/marcoarment/flame.git",
+        "scripts/patches/ffmpeg-libmp3lame-flame.patch",
+        "-flame",
     ):
         assert needle in script
     assert "python scripts/install_static_ffmpeg.py" not in script
+    assert 'FLAME_CC="${FLAME_CC:-clang}"' in script
+    assert 'CC="${FLAME_CC}" sh configure' in script
+    assert "-E -dM" in script
+    assert "#define FQ_NEON 1" in script
+    assert "quantize.c" in script
+
+    patch = (REPO_ROOT / "scripts" / "patches" / "ffmpeg-libmp3lame-flame.patch").read_text()
+    assert "LAME_FLAME_FLUSH_BUFFER_SIZE" in patch
+    assert "lame_set_flame_option" in patch
+    assert '"flame"' in patch
 
     pins = _apt_pins()
     for pkg in (
         "build-essential",
+        "clang",
         "yasm",
         "nasm",
         "pkg-config",
@@ -2557,7 +2617,6 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
         "libopus-dev",
         "libvpx-dev",
         "libdav1d-dev",
-        "libmp3lame-dev",
         "patchelf",
         "python3.12",
         "python3-pip",
@@ -2571,8 +2630,19 @@ def test_build_ffmpeg_bundles_runtime_closure_and_pins_apt_packages():
     assert len(pins) == 19
 
     build_wf = (WORKFLOWS / "build-ffmpeg.yml").read_text()
-    assert "ffmpeg-${VERSION}-linux64-static-bundled.tar.xz" in build_wf
+    assert "ffmpeg-${BUNDLE_VERSION}-linux64-static-bundled.tar.xz" in build_wf
     assert "constraints/ffmpeg.env" in build_wf
+
+    _wf, job = _job("build-ffmpeg.yml", job_name="build")
+    build_step = next(s for s in job["steps"] if s.get("name") == "Build ffmpeg")
+    assert build_step["env"]["FLAME_CC"] == "clang"
+
+    _wf, report_job = _job("build-ffmpeg.yml", job_name="report-failure")
+    checkout = next(s for s in report_job["steps"] if "actions/checkout@" in str(s.get("uses", "")))
+    assert checkout["with"]["persist-credentials"] is False
+    # A sparse-checkout list containing constraints/gh-cli.txt trips python_lanes.py (it reads
+    # every constraints/*.txt in the job as a pip lane), so keep the full checkout.
+    assert "sparse-checkout" not in checkout["with"]
 
 
 def test_constraints_drift_gate_is_bounded_and_never_skips_silently():

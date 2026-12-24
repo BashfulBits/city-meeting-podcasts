@@ -230,6 +230,15 @@ export function inputSizeRefusal(
 /** Learned tokenizer under-count is kept as bounded recent positive deltas for one model. */
 export const TOKENIZER_OFFSET_SAMPLE_CAP = 64;
 
+/**
+ * Largest believable tokenizer under-count, in tokens. An offset covers what a tokenizer count
+ * misses (chat template, schema wrapping), so anything larger is a misread error message. It is
+ * added to every counted job of the model, so one such sample would block the whole model. A
+ * larger sample is dropped, not clamped, both when stored and when read, which also retires
+ * samples stored before this bound existed.
+ */
+export const MAX_TOKENIZER_OFFSET = 20_000;
+
 /** Parse the stored offset summary into `[delta, at]` pairs. */
 export function parseTokenizerOffsetSummary(raw) {
   let parsed = null;
@@ -246,7 +255,8 @@ export function parseTokenizerOffsetSummary(raw) {
     if (!Array.isArray(item) || item.length < 2) continue;
     const delta = Number(item[0]);
     const at = Number(item[1]);
-    if (Number.isFinite(delta) && delta > 0 && Number.isFinite(at) && at > 0) {
+    if (Number.isFinite(delta) && delta > 0 && delta <= MAX_TOKENIZER_OFFSET &&
+        Number.isFinite(at) && at > 0) {
       clean.push([Math.round(delta), at]);
     }
   }
@@ -265,7 +275,9 @@ export function tokenizerOffsetFor(raw, now = Date.now(), ttlMs = LEARNED_CEILIN
 export function recordTokenizerOffsetSample(raw, delta, now = Date.now(),
                                           ttlMs = LEARNED_CEILING_TTL_MS) {
   const value = Math.round(Number(delta));
-  if (!Number.isFinite(value) || value <= 0) return JSON.stringify({ samples: parseTokenizerOffsetSummary(raw) });
+  if (!Number.isFinite(value) || value <= 0 || value > MAX_TOKENIZER_OFFSET) {
+    return JSON.stringify({ samples: parseTokenizerOffsetSummary(raw) });
+  }
   const samples = parseTokenizerOffsetSummary(raw)
     .filter(([, at]) => now - at <= ttlMs);
   samples.push([value, now]);
@@ -280,8 +292,10 @@ export function parseProviderInputFacts(message) {
     const n = Number(String(raw).replace(/,/g, ""));
     return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
   };
+  // Only known connecting words may sit between the label and the number. "Any non-digits" read
+  // "request id: 2026..." and "input_token_count, limit: 250000" as request sizes.
   const reqPatterns = [
-    /(?:requested|request|input|prompt)[^0-9]{0,24}(?:tokens?)?[^0-9]{0,12}([0-9][0-9,]*)/i,
+    /\b(?:requested|input|prompt)(?:\s+(?:input|prompt|tokens?|count|length|size|is|was|of|about|too|long|requested)\b|\s*[:=,])*\s*\(?\s*([0-9][0-9,]*)(?![\w-])/i,
     /([0-9][0-9,]*)\s+(?:input\s+|prompt\s+)?tokens?\s+(?:requested|in\s+request|were\s+requested)/i,
   ];
   for (const pattern of reqPatterns) {
@@ -295,7 +309,10 @@ export function parseProviderInputFacts(message) {
     /(?:limit|maximum|max|context\s+(?:length|window|size))[^0-9]{0,24}([0-9][0-9,]*)/i,
     /([0-9][0-9,]*)\s+(?:token\s+)?(?:request\s+)?limit/i,
   ];
-  for (const pattern of limitPatterns) {
+  // A rate-quota limit ("tokens per minute", "input_token_count, limit: N") says nothing about
+  // how large this request was, so it must not become the learner's lower bound.
+  const isRateQuota = /quota|per[\s_]*(?:minute|day)|\b[tr]p[md]\b|input_token_count/i.test(text);
+  for (const pattern of isRateQuota ? [] : limitPatterns) {
     const match = text.match(pattern);
     if (match) {
       facts.limit_input_tokens = toInt(match[1]);
@@ -307,20 +324,34 @@ export function parseProviderInputFacts(message) {
 
 /**
  * The largest chars/4 input estimate a packet may carry and still be admissible on this route,
- * from the route's tightest known size limit (configured ceiling, a learned refusal, the Gemini
- * per-minute input quota, the context window) divided by the PACKING ratio. Null when the route
- * states no such limit.
+ * from the route's tightest known size limit (configured ceiling, a learned refusal, the context
+ * window) divided by the PACKING ratio. With ``outputBudget > 0`` the output reservation is also
+ * subtracted from the context window and the burst/tpm limit, matching output-aware admission.
+ * Null when the route states no such limit.
  */
-export function packingInputLimit(route, packRatio, now = Date.now(), tokenPromptCap = null) {
+export function packingInputLimit(
+  route, packRatio, now = Date.now(), tokenPromptCap = null, outputBudget = 0
+) {
   const limits = [];
   const { acceptedMax, rejectedMin } = learnedCeilings(route, now);
+  const output = Number.isFinite(Number(outputBudget)) && Number(outputBudget) > 0
+    ? Math.round(Number(outputBudget)) : 0;
   // The same size admission applies (pacing.js): a route that has served more than its configured
   // ceiling is not limited to it.
   const ceiling = Math.max(hardInputCeilingLimit(route), acceptedMax);
   if (Number.isFinite(ceiling)) limits.push(ceiling);
   if (rejectedMin > 0) limits.push(rejectedMin - 1);
   const context = Number(route?.input_context_limit);
-  if (Number.isFinite(context) && context > 0) limits.push(context);
+  if (Number.isFinite(context) && context > 0) {
+    limits.push(Math.max(0, context - output));
+  }
+  if (output > 0) {
+    const tpm = Number(route?.tpm);
+    const burstRaw = Number(route?.burst_tokens);
+    const burst = Number.isFinite(burstRaw) && burstRaw > 0
+      ? burstRaw : (Number.isFinite(tpm) && tpm > 0 ? tpm : null);
+    if (burst != null) limits.push(Math.max(0, burst - output));
+  }
   if (tokenPromptCap != null && Number(tokenPromptCap) > 0) {
     limits.push(Number(tokenPromptCap));
   }

@@ -274,10 +274,10 @@ def karpo_setup():
     return store, manifest, karpo, reservations, allowances
 
 
-def test_karpo_december_2026_has_a_one_time_ten_dollar_cap():
+def test_karpo_december_2026_has_a_one_time_twenty_dollar_cap():
     from citypods.judging.decision_batch_transport import monthly_cap_microdollars
 
-    assert monthly_cap_microdollars("2026-12") == 10_000_000
+    assert monthly_cap_microdollars("2026-12") == 20_000_000
     assert monthly_cap_microdollars("2027-01") == 8_000_000
 
 
@@ -459,6 +459,10 @@ def test_bridge_admission_binds_before_reserving_and_submits_once(monkeypatch):
             ]
 
     class Launcher:
+        def max_questions(self):
+
+            return 5000
+
         job = "projects/test/locations/us-east4/jobs/citypods-karpo-9b-fp8-l4"
 
         def verify_job(self, *args, **kwargs):
@@ -547,6 +551,10 @@ def test_bridge_budget_hold_releases_unbound_claim(monkeypatch):
     operations = []
 
     class Launcher:
+        def max_questions(self):
+
+            return 5000
+
         job = "projects/test/locations/us-east4/jobs/citypods-karpo-9b-fp8-l4"
 
         def verify_job(self, *args, **kwargs):
@@ -1223,7 +1231,7 @@ def test_finalize_karpo_reconciles_actual_microdollars_when_provided():
     assert cost == 54096  # 205.55 GPU-s, 882.2 vCPU-s, 3,288.8 GiB-s at the delayed us-east4 rates
 
 
-def test_admission_skips_a_model_that_already_launched_today_without_claiming(monkeypatch):
+def test_admission_stops_at_the_daily_launch_limit_without_claiming(monkeypatch):
     """Every extra tick on a launched day used to claim and release the whole queue."""
     from scripts import decision_batch_pilot as pilot
 
@@ -1233,6 +1241,7 @@ def test_admission_skips_a_model_that_already_launched_today_without_claiming(mo
     state = json.loads(store.get("dispatch/admission.json")[0])
     today = datetime.now(UTC).date().isoformat()
     state["last_launch_utc_day"][model] = today
+    state["launch_count_by_model"] = {model: {"utc_day": today, "count": 4}}
     store.put(
         "dispatch/admission.json",
         json.dumps(state).encode(),
@@ -1245,13 +1254,23 @@ def test_admission_skips_a_model_that_already_launched_today_without_claiming(mo
     monkeypatch.setattr(pilot, "_karpo_deployment", forbidden)
     monkeypatch.setattr(pilot, "_karpo_export_claim", forbidden)
     monkeypatch.setattr(pilot, "_karpo_bridge_post", forbidden)
-    assert pilot._karpo_admit(store, model, "live") == "launched_today"
+    assert pilot._karpo_admit(store, model, "live") == "daily_limit"
     # Another model, or yesterday's launch, is not affected.
-    assert not pilot._launched_today(store, "karpo-12b-fp8")
+    assert not pilot._daily_limit_reached(store, "karpo-12b-fp8")
     state["last_launch_utc_day"][model] = "2000-01-01"
     store.put(
         "dispatch/admission.json",
         json.dumps(state).encode(),
         store.get("dispatch/admission.json")[1],
     )
-    assert not pilot._launched_today(store, model)
+    assert not pilot._daily_limit_reached(store, model)
+
+
+def test_launch_count_starts_at_one_for_a_ledger_without_counts():
+    from citypods.judging.decision_batch_transport import karpo_launches_on
+
+    state = {"last_launch_utc_day": {"karpo-9b-fp8": "2026-12-23"}}
+    assert karpo_launches_on(state, "karpo-9b-fp8", "2026-12-23") == 1
+    assert karpo_launches_on(state, "karpo-9b-fp8", "2026-12-24") == 0
+    state["launch_count_by_model"] = {"karpo-9b-fp8": {"utc_day": "2026-12-23", "count": 3}}
+    assert karpo_launches_on(state, "karpo-9b-fp8", "2026-12-23") == 3

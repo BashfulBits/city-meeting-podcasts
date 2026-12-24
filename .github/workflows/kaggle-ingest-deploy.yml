@@ -52,4 +52,4 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: workers/kaggle-ingest
-          wranglerVersion: "4.173.1"
+          wranglerVersion: "4.176.2"

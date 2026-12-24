@@ -119,6 +119,11 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.ruff.lint.per-file-ignores]
+# review/72 prototype harness: benchmark/diagnostic scripts that close over loop variables inside
+# jitted lambdas on purpose, print long result lines, and are run by hand on a TPU VM.
+"scripts/tpu/*.py" = ["B023", "B905", "E501", "E731", "E741", "B007", "UP031", "F841"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

@@ -129,6 +129,14 @@ def count_text(model: str, text: str) -> int | None:
     return None if entry is None else _count(*entry, text)
 
 
+def is_countable(model: str) -> bool:
+    """Whether ``model`` has an enabled, loadable tokenizer for chat requests."""
+    if not enabled():
+        return False
+    entry = _specs().get(model)
+    return entry is not None and _encoder(*entry) is not None
+
+
 def _count(family: str, spec: Mapping[str, Any], text: str) -> int | None:
     if not enabled():
         return None

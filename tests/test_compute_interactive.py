@@ -140,6 +140,18 @@ def test_other_job_errors_are_not_retried():
     assert len(backend.seen) == 1
 
 
+def test_output_budget_exhausted_is_not_retried_for_live_calls():
+    backend = RecordingBackend([HANDLE, HANDLE])
+    backend.polls = [
+        LLMDispatchTerminalError("truncated", terminal_reason="provider_output_budget_exhausted"),
+        RESULT,
+    ]
+    with pytest.raises(LLMDispatchTerminalError) as exc_info:
+        run(backend)
+    assert exc_info.value.failure_class == "output_budget_exhausted"
+    assert len(backend.seen) == 1
+
+
 def test_the_lane_covers_both_callers_routes():
     from citypods.audit_remedy import REMEDY_MODELS
 

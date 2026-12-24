@@ -118,6 +118,7 @@ class _ArchivePageParser(HTMLParser):
         self._cell_text: list[str] | None = None
         self._link: _ArchiveLink | None = None
         self._link_text: list[str] | None = None
+        self._hidden_link = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key: value or "" for key, value in attrs}
@@ -127,17 +128,21 @@ class _ArchivePageParser(HTMLParser):
             self._cell_headers = values.get("headers", "")
             self._cell_text = []
         elif tag in {"a", "option"} and self._row is not None and self._cell_text is not None:
+            # Some tenants repeat the meeting name in a hidden "video only" link.
+            style = values.get("style", "").replace(" ", "").lower()
+            self._hidden_link = "display:none" in style
             self._link = _ArchiveLink(values, self._cell_headers)
             self._link_text = []
 
     def handle_data(self, data: str) -> None:
-        if self._cell_text is not None:
+        if self._cell_text is not None and not self._hidden_link:
             self._cell_text.append(data)
         if self._link_text is not None:
             self._link_text.append(data)
 
     def handle_endtag(self, tag: str) -> None:
         if tag in {"a", "option"} and self._link is not None:
+            self._hidden_link = False
             self._link.text = " ".join("".join(self._link_text or []).split())
             has_url = any(self._link.attrs.get(name) for name in ("href", "onclick", "value"))
             if has_url:
@@ -282,7 +287,7 @@ class GranicusProvider:
 
     def fetch_episodes(self, source: dict) -> list[Episode]:
         episodes: list[Episode] = []
-        seen: set[str] = set()
+        seen: set[object] = set()
         with make_session() as session:
             for url in _archive_urls(source):
                 try:
@@ -294,8 +299,11 @@ class GranicusProvider:
                         f"GET {url} returned {resp.status_code}", status_code=resp.status_code
                     )
                 for ep in parse_archive_page(resp.content, url):
-                    if ep.guid not in seen:  # dedup across views
-                        seen.add(ep.guid)
+                    # One recording can appear under several view_ids with different full GUIDs.
+                    # Key on the recording's clip identity so the first view's row wins.
+                    identity = _recording_identity(ep)
+                    if identity not in seen:
+                        seen.add(identity)
                         episodes.append(ep)
         return episodes
 
@@ -325,6 +333,16 @@ class GranicusProvider:
     def fetch_view_counts(self, source: dict) -> list[int]:
         """Archive pages are uncapped, so the RSS view-cap audit no longer applies."""
         return []
+
+
+def _recording_identity(ep: Episode) -> object:
+    """``(host, clip_id)`` for this Granicus recording, else its full GUID.
+
+    Imported lazily because ``citypods.records`` imports the provider package.
+    """
+    from citypods.records import _video_identity
+
+    return _video_identity(ep.guid) or _video_identity(ep.video_url) or ep.guid
 
 
 def _resolve_download_url(url: str) -> str:

@@ -17,6 +17,7 @@ from citypods.bodies import (
     record_matches_body,
     source_body_filter,
     source_body_inclusions,
+    undoubled,
 )
 from citypods.models import Episode
 
@@ -280,3 +281,18 @@ def test_mixed_selectors_can_be_applied_individually_to_episodes():
         episodes[:2]
     )
     assert filter_by_body(episodes, ExactBodyLabel("")) == []
+
+
+def test_a_doubled_name_keys_as_the_single_name():
+    assert body_key("Zoning Commission Zoning Commission") == body_key("Zoning Commission")
+    assert body_key("Walla Walla") == "walla walla"
+
+
+def test_contains_glob_matches_a_label_ending_in_the_phrase():
+    assert matches("District 2 Town Hall", "*Town Hall*")
+    assert not matches("Virtual Community Meeting", "Virtual Community Meeting -*")
+
+
+def test_a_dated_doubled_label_reads_as_the_single_name():
+    assert undoubled("Town Hall - May 1, 2020 Town Hall") == "Town Hall"
+    assert undoubled("Zoning Commission") == "Zoning Commission"

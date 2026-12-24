@@ -36,7 +36,13 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from citypods.availability import SUSPECTED_EMPTY, SUSPECTED_PARTIAL, MediaAvailability
-from citypods.bodies import body_key, canonical_body, rank_by_body
+from citypods.bodies import (
+    body_key,
+    body_words,
+    canonical_body,
+    granicus_body,
+    rank_by_body,
+)
 from citypods.chapters import episode_public_chapters, episode_served_chapters
 from citypods.durations import (
     episode_duration_hours,
@@ -81,6 +87,10 @@ TRANSIENT_MATERIALIZE_CODES = frozenset({"truncated", "rate_limited", "timeout"}
 # had time to recover, without anyone running the reset script. Stateless (derived from the
 # stored attempt count) and bounded: it can never retry faster than daily.
 TRANSIENT_BACKOFF_CYCLE = 8
+# A recording that has failed this often across two full cycles is not going to clear on its own:
+# it is retried on the flat ``BACKOFF_MAX`` cadence and reported as settled rather than as open
+# backlog (#2781). A successful host still resets the counter.
+SETTLED_MATERIALIZE_ATTEMPTS = 2 * TRANSIENT_BACKOFF_CYCLE
 TRANSCRIPT_TIMEOUT_BACKOFF_BASE = timedelta(days=1)
 TRANSCRIPT_TIMEOUT_BACKOFF_MAX = timedelta(days=30)
 TRANSCRIPT_INVALID_WORDS_BACKOFF_BASE = timedelta(days=1)
@@ -184,6 +194,8 @@ def _in_backoff(ep: Episode, now: datetime) -> bool:
     if ep.materialize_error in TRANSIENT_MATERIALIZE_CODES:
         attempts = (attempts - 1) % TRANSIENT_BACKOFF_CYCLE + 1
     delay = _capped_exponential_backoff(BACKOFF_BASE, cap, attempts)
+    if ep.materialize_attempts >= SETTLED_MATERIALIZE_ATTEMPTS:
+        delay = BACKOFF_MAX
     return now < last + delay
 
 
@@ -343,7 +355,10 @@ def _author_key(city: City) -> str:
 
 
 def _uid(author: str, body: str | None, date: str, seq: int) -> str:
-    key = body_key(canonical_body(body or ""))
+    return _key_uid(author, body_key(canonical_body(body or "")), date, seq)
+
+
+def _key_uid(author: str, key: str, date: str, seq: int) -> str:
     raw = f"{author}|{key}|{date}|{seq}"
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
@@ -401,6 +416,19 @@ def pin_persisted_uids(city: City, episodes: list[Episode], persisted: Mapping[s
     def recording(guid: str) -> object:
         return _video_identity(guid) or guid
 
+    author = _author_key(city)
+
+    def doubled_name_uid(episode: Episode, uids: list[str]) -> str | None:
+        # Until the parser skipped Granicus's hidden duplicate link, "A" was read as "A A". Where
+        # one row also has an older record under "A", the doubled one is what feeds serve.
+        body = granicus_body(f"{episode.title} {episode.title}")
+        if not body:
+            return None
+        key = " ".join(body_words(canonical_body(body)))
+        date = episode.published.date().isoformat()
+        was = (_key_uid(author, key, date, seq) for seq in range(8))  # lowest sequence first
+        return next((u for u in was if u in uids and u not in kept), None)
+
     stored: dict[object, list[str]] = {}
     for uid, rec in persisted.items():
         guid = rec.get("provider_guid")
@@ -417,7 +445,10 @@ def pin_persisted_uids(city: City, episodes: list[Episode], persisted: Mapping[s
             episode.uid = placed[episode.guid]
             continue
         uids = stored.get(recording(episode.guid), [])
-        if episode.uid in uids and episode.uid not in kept:
+        if len(uids) > 1 and (served := doubled_name_uid(episode, uids)) is not None:
+            episode.uid = served
+            kept.add(served)
+        elif episode.uid in uids and episode.uid not in kept:
             kept.add(episode.uid)
         elif len(uids) == 1 and uids[0] not in kept:
             episode.uid = uids[0]
@@ -1388,6 +1419,10 @@ def pending_transcribe_items(
     return items
 
 
+# Records removed as duplicates, kept whole (scripts/prune_duplicate_uids.py).
+PRUNED_ARCHIVE_PREFIX = "archive/pruned-duplicates"
+
+
 def referenced_audio_keys(state_dir: Path) -> set[str]:
     """Every *managed* object key currently referenced by any source's records — the live set
     an orphan GC keeps; anything in storage outside this set is a candidate for deletion.
@@ -1402,18 +1437,23 @@ def referenced_audio_keys(state_dir: Path) -> set[str]:
     The name is kept for its callers (gc_audio, report, statesync); read it as
     "referenced object keys.\""""
     keys: set[str] = set()
-    for path in Path(state_dir).glob("sources/*/episodes.json"):
+    live = [(path, False) for path in Path(state_dir).glob("sources/*/episodes.json")]
+    archived = [(p, True) for p in Path(state_dir).glob(f"{PRUNED_ARCHIVE_PREFIX}/*/*.json")]
+    for path, is_archive in live + archived:
         try:
             data = json.loads(path.read_text())
         except (OSError, ValueError):
             continue
         for rec in (data.get("episodes") or {}).values():
+            # An archived duplicate's audio files are second copies and may be reclaimed; the
+            # art and text listed under them are not.
             audio_key = (rec.get("audio") or {}).get("key")
-            if audio_key:
+            if audio_key and not is_archive:
                 keys.add(audio_key)
             embedded = (rec.get("audio") or {}).get("embedded") or {}
             if isinstance(embedded, dict) and embedded.get("key"):
-                keys.add(embedded["key"])  # review/62 §13.5: the chaptered MP3 is live too
+                if not is_archive:
+                    keys.add(embedded["key"])  # review/62 §13.5: the chaptered MP3 is live too
                 for entry in embedded.get("chapters") or []:
                     # Art in the live MP3's plan stays live until a new plan replaces it.
                     img = entry.get("img") if isinstance(entry, dict) else None
@@ -1543,6 +1583,7 @@ def episode_to_record(ep: Episode) -> dict:
         else None,
         "judging": ep.judging or None,
         "slides": ep.slides or None,
+        "diarization": ep.diarization or None,
         "tags": ep.tags or None,
         "chapter_tags": ep.chapter_tags or None,
         "llm_tag_candidates": ep.llm_tag_candidates or None,
@@ -1919,6 +1960,7 @@ def record_to_episode(rec: dict) -> Episode:
         **_resources_fields_from_rec(rec),
         judging=rec.get("judging") if isinstance(rec.get("judging"), dict) else {},
         slides=rec.get("slides") if isinstance(rec.get("slides"), dict) else {},
+        diarization=rec.get("diarization") if isinstance(rec.get("diarization"), dict) else {},
         tags=rec.get("tags") if isinstance(rec.get("tags"), list) else [],
         chapter_tags=rec.get("chapter_tags") if isinstance(rec.get("chapter_tags"), list) else [],
         llm_tag_candidates=(
@@ -2103,6 +2145,7 @@ ARTIFACT_BLOCKS: frozenset[str] = frozenset(
         "resources",
         "judging",
         "slides",
+        "diarization",
     }
 )
 PLANNING_FIELDS: frozenset[str] = frozenset(
@@ -2151,6 +2194,10 @@ _LANE_OWNED_BLOCKS: dict[str, frozenset[str]] = {
     "judge": frozenset({"judging"}),
     # review/61: the slides lane writes only its own block.
     "slides": frozenset({"slides"}),
+    # review/76: a pull worker records where it put the private diarization engine artifact. The
+    # diarize stage (lane "diarize", which owns `speakers`) only reads this block, so a stale
+    # snapshot there can never overwrite a worker's commit.
+    "diarize-engine": frozenset({"diarization"}),
     "chapter-agenda": frozenset({"generated_agenda_candidates"}),
     "chapter-locator": frozenset(
         {"generated_agenda_candidates", "generated_chapters", "generated_chapters_spec_hash"}
@@ -2179,6 +2226,7 @@ _LANE_OWNED_STAGE_STATUS: dict[str, frozenset[str]] = {
     "moments": frozenset({"moments", "moment-admission", "video-clips", "resources"}),
     "judge": frozenset({"judge"}),
     "slides": frozenset({"slides"}),
+    "diarize-engine": frozenset(),
     "chapter-agenda": frozenset({"chapter_agenda"}),
     "chapter-locator": frozenset({"chapter_locator", "generated_chapters"}),
     "chapter": frozenset({"chapter_agenda", "chapter_locator", "generated_chapters"}),
@@ -2742,6 +2790,9 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
             ep.provider_chapter_titles = titles if isinstance(titles, dict) else {}
         ep.judging = rec.get("judging") if isinstance(rec.get("judging"), dict) else ep.judging
         ep.slides = rec.get("slides") if isinstance(rec.get("slides"), dict) else ep.slides
+        ep.diarization = (
+            rec.get("diarization") if isinstance(rec.get("diarization"), dict) else ep.diarization
+        )
         ep.tags = rec.get("tags") or ep.tags
         ep.chapter_tags = rec.get("chapter_tags") or ep.chapter_tags
         ep.llm_tag_candidates = rec.get("llm_tag_candidates") or ep.llm_tag_candidates

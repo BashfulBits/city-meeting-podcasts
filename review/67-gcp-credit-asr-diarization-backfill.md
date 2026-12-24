@@ -1,12 +1,16 @@
 # review/67 — GCP credit-backed transcription + diarization backfill (Dec 2026–Jan 2027)
 
-**Status: L2 — design for maintainer decision, plus an opt-in batching canary.** This is a
-time-boxed capacity campaign, not a new steady-state backend. It uses the existing pull-worker,
-work-lease, budget-ledger and diarization code paths; the only new runtime surface is a GCP
-container/job wrapper plus configuration. The batching canary is implemented behind
-`CITYPODS_ASR_BATCH_SIZE` (default `0`, sequential); it does not change the production recipe or
-any existing artifact. The steady-state posture after the campaign remains the current one
-(GitHub Actions local lanes + Modal/Beam free tiers, **$0**), with the `gcp-batch` block removed.
+**Status: Superseded 2026-12-22 by the Google TPU worker
+([review/72](72-tpu-whisper-spot-transcription-plan.md) §14–§15, GH#3334). The `gcp-batch`
+campaign never ran: no Cloud Batch job was submitted.** Do not follow §7 or run
+`scripts/compute/gcp_batch.py submit`. The `gcp-batch` code and config stay in the tree until the
+GH#3334 cutover removes them.
+
+**Still in force, because later code and documents rely on them:** the production decode recipe and
+its evidence (§5.9–§5.12), the stored-transcript audit and low-confidence flagging (§5.13–§5.14),
+and the backlog-first-then-refresh policy (§7.6). The rest is the historical campaign design. It
+was written as a time-boxed capacity campaign using the existing pull-worker, work-lease,
+budget-ledger and diarization code paths, with a `CITYPODS_ASR_BATCH_SIZE` batching canary.
 
 Related: H13/H14 (`citypods/compute/`), H17/H19 (`work_leases`, internal pull workers),
 review/18 (work distribution), review/31 (R7 diarization), review/59 (Cloud Run L4 staging).

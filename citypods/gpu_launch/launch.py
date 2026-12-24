@@ -21,7 +21,7 @@ from citypods.judging.decision_batch_transport import (
     seal_manifest,
 )
 
-LIMITS = {"max_rows": 1000, "max_bytes": 8 * 1024 * 1024, "max_estimated_tokens": 3_000_000}
+LIMITS = {"max_rows": 5000, "max_bytes": 32 * 1024 * 1024, "max_estimated_tokens": 8_000_000}
 
 
 class SplitRequired(ValueError):

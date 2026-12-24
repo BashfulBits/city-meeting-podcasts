@@ -17,6 +17,8 @@ from typing import Any
 
 import requests
 
+from citypods.compute.sse import assemble_chat_stream_response, stream_request_timeout
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ROUTES_JSON = REPO_ROOT / "citypods" / "compute" / "llm_routes.json"
 PROMPT = 'Reply with exactly one JSON object containing a single key "ok" with boolean true.'
@@ -81,14 +83,28 @@ def _request(route: dict[str, Any], *, structured: bool) -> dict[str, Any]:
         payload["response_format"] = {"type": "json_object"}
 
     url = f"{str(route['api_base']).rstrip('/')}/{str(route['chat_path']).lstrip('/')}"
+    streaming = route.get("stream_response") is True
+    timeout = stream_request_timeout(route, 30)
+    if streaming:
+        payload["stream"] = True
+        payload["stream_options"] = {"include_usage": True}
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    if streaming:
+        headers["Accept"] = "text/event-stream, application/json"
     if route.get("provider") == "openrouter":
         headers["HTTP-Referer"] = "https://citypodcasts.org"
         headers["X-Title"] = "Citypods route compatibility probe"
     started = time.monotonic()
     try:
-        response = requests.post(url, headers=headers, json=payload, timeout=30)
-    except requests.RequestException as exc:
+        response = requests.post(
+            url, headers=headers, json=payload, timeout=timeout, stream=streaming
+        )
+        if streaming and response.ok:
+            try:
+                assemble_chat_stream_response(response)
+            finally:
+                response.close()
+    except (requests.RequestException, ValueError) as exc:
         return _error(exc=exc)
     result: dict[str, Any] = {
         "ok": response.ok,

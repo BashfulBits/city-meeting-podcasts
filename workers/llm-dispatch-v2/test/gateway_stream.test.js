@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assembleChatStream, callAiGateway } from "../src/gateway.js";
+import {
+  assembleChatStream,
+  callAiGateway,
+  parseChatStreamTail,
+  readChatStreamTail,
+} from "../src/gateway.js";
 
 const enc = new TextEncoder();
 const frame = (obj) => `data: ${typeof obj === "string" ? obj : JSON.stringify(obj)}\n\n`;
@@ -108,13 +113,49 @@ async function run(limits, route, respond) {
   }
 }
 
-test("a provider with stream_response asks for a stream and gets the rebuilt reply", async () => {
-  const text = frame(chunk({ content: "yo" }, "stop")) + "data: [DONE]\n\n";
+test("a provider with stream_response asks for a stream and returns raw bytes plus tail metadata", async () => {
+  const text =
+    frame(chunk({ content: "yo" })) +
+    frame(chunk({}, "stop")) +
+    frame({ id: "c1", choices: [], usage: { prompt_tokens: 4, completion_tokens: 2 } }) +
+    "data: [DONE]\n\n";
   const { result, sent } = await run(LIMITS(true), ROUTE, () => streamResponse([text]));
   assert.equal(sent[0].stream, true);
   assert.deepEqual(sent[0].stream_options, { include_usage: true });
   assert.equal(result.ok, true);
-  assert.equal(result.body.choices[0].message.content, "yo");
+  assert.equal(result.body.choices[0].finish_reason, "stop");
+  assert.deepEqual(result.body.usage, { prompt_tokens: 4, completion_tokens: 2 });
+  assert.equal(new TextDecoder().decode(result.rawStream), text);
+});
+
+test("parseChatStreamTail handles cut first lines, CRLF, length, empty usage, and error frames", () => {
+  const padding = "data: " + JSON.stringify(chunk({ content: "x".repeat(9000) })) + "\n";
+  const full =
+    padding +
+    frame(chunk({}, "length")).replaceAll("\n\n", "\r\n\r\n") +
+    frame({ id: "c1", choices: [], usage: { prompt_tokens: 10, completion_tokens: 0 } }) +
+    "data: [DONE]\r\n\r\n";
+  const bytes = enc.encode(full);
+  const { body, rawStream } = parseChatStreamTail(bytes, { tailBytes: 1024 });
+  assert.equal(body.choices[0].finish_reason, "length");
+  assert.deepEqual(body.usage, { prompt_tokens: 10, completion_tokens: 0 });
+  assert.equal(rawStream, bytes);
+
+  const errored = parseChatStreamTail(
+    enc.encode(frame(chunk({ content: "partial" })) + frame({ error: { message: "boom", code: 500 } }))
+  );
+  assert.deepEqual(errored.body, { error: { message: "boom", code: 500 } });
+  assert.equal(errored.rawStream, null);
+
+  assert.throws(
+    () => parseChatStreamTail(enc.encode(frame(chunk({ content: "cut" })))),
+    /stream_ended_early/
+  );
+});
+
+test("readChatStreamTail rejects an oversized stream", async () => {
+  const huge = streamResponse([frame(chunk({ content: "a".repeat(500) }, "stop"))]);
+  await assert.rejects(readChatStreamTail(huge, { maxBytes: 100 }), /stream_too_large/);
 });
 
 test("without stream_response (or with a route override) the call is plain request/response", async () => {
@@ -127,6 +168,7 @@ test("without stream_response (or with a route override) the call is plain reque
     const { result, sent } = await run(limits, route, plain);
     assert.equal(sent[0].stream, false);
     assert.equal(sent[0].stream_options, undefined);
+    assert.equal(result.rawStream, null);
     assert.equal(result.body.choices[0].message.content, "p");
   }
 });

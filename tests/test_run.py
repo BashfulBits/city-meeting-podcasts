@@ -2325,6 +2325,55 @@ def test_newer_run_queued_detects_newer_scheduled_runs(monkeypatch):
     assert run._newer_run_queued() == "schedule"
 
 
+def test_schedule_fallback_run_ignores_a_queued_schedule_fallback(monkeypatch):
+    _set_actions_env(monkeypatch)
+    _fake_actions_api(
+        monkeypatch,
+        {
+            "workflow_runs": [
+                {"id": 999, "run_number": 64, "status": "queued", "event": "schedule"},
+                {
+                    "id": 100,
+                    "run_number": 63,
+                    "status": "in_progress",
+                    "event": "repository_dispatch",
+                },
+            ]
+        },
+    )
+    assert run._schedule_fallback_newer_run_queued() is None
+    assert run._newer_run_queued() == "schedule"
+
+
+def test_schedule_fallback_run_still_yields_to_a_newer_manual_run(monkeypatch):
+    _set_actions_env(monkeypatch)
+    _fake_actions_api(
+        monkeypatch,
+        {
+            "workflow_runs": [
+                {"id": 999, "run_number": 64, "status": "queued", "event": "workflow_dispatch"},
+                {
+                    "id": 100,
+                    "run_number": 63,
+                    "status": "in_progress",
+                    "event": "repository_dispatch",
+                },
+            ]
+        },
+    )
+    assert run._schedule_fallback_newer_run_queued() == "workflow_dispatch"
+
+
+@pytest.mark.parametrize("lane", sorted(run._SCHEDULE_FALLBACK_LANES))
+def test_schedule_fallback_lanes_ignore_a_queued_schedule_run(lane):
+    assert run._superseded_for_lane(lane) is run._schedule_fallback_newer_run_queued
+
+
+@pytest.mark.parametrize("lane", ["slides", "transcribe", "diarize", "align", None])
+def test_other_lanes_keep_the_standard_yield_predicate(lane):
+    assert run._superseded_for_lane(lane) is run._newer_run_queued
+
+
 def test_newer_run_queued_logs_once_on_error(monkeypatch, capsys):
     # Silent fail-open is what hid the 404 for three fix attempts; assert it now says so — once.
     import urllib.error
@@ -2874,6 +2923,7 @@ def test_enrich_lane_threads_protected_blocks_into_push(tmp_path, fake_provider,
         {
             "audio",
             "speakers",
+            "diarization",
             "media_availability",
             "integrity",
             "agenda_text",
