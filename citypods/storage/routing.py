@@ -63,6 +63,7 @@ COORDINATION_PREFIXES: tuple[str, ...] = (
     "maintenance-leases/",
     "state/kaggle_runs.json",
     "kaggle-runs/",
+    "state/tpu_dispatch.json",
 )
 
 # INVARIANT — R2 holds ONLY ephemeral, derivable objects. Two forces make a canonical record on R2
@@ -105,6 +106,10 @@ _EPHEMERAL_R2_PREFIXES: dict[str, str] = {
     # Kaggle run ledger (review/73): which items a pushed kernel holds. Derived: a lost ledger lets
     # the item leases expire and the reaper requeue them; finished transcripts are already adopted.
     "state/kaggle_runs.json": "Kaggle run ledger; leases expire and requeue if it is lost",
+    # TPU dispatcher run log (review/72 §16): which VMs ran and for how long. If lost, a running VM
+    # is deleted only by itself or by age, and the hour count restarts; the budget ledger still caps
+    # the claims.
+    "state/tpu_dispatch.json": "TPU VM run log; the budget ledger still caps spend if it is lost",
     # Staging for the kaggle-ingest Worker: transient uploads awaiting validated promotion to their
     # final B2 keys. A 7-day lifecycle rule expires them; an unpromoted item is simply re-run.
     "kaggle-runs/": "ingest staging; promoted to B2 after validation, re-run if lost",
