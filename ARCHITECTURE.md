@@ -2132,7 +2132,9 @@ When implementing or tuning LLM pipeline verbs, select candidate models based on
   archives each removed record under `state/archive/pruned-duplicates/`, whose non-audio files the
   orphan GC treats as referenced. It also lists the removed UIDs under `state/archive/pruned-uids/`
   for 14 days: the merged record push drops a listed UID that the remote no longer has, so a run
-  holding an older snapshot cannot restore it, and the prune need not wait for other writers.
+  holding an older snapshot cannot restore it. Each kept record lists the UIDs it absorbed
+  (`absorbed_uids`), and a push whose copy lacks one keeps the stored record whole, so that run
+  cannot undo the moved work either. The prune therefore does not wait for other writers.
   Opens/updates one rolling reclaimable-orphans issue + `orphans.tsv` artifact.
 - **Tests** run fully offline against recorded fixtures; feeds have byte-for-byte snapshot tests.
 

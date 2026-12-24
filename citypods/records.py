@@ -1713,6 +1713,7 @@ def episode_to_record(ep: Episode) -> dict:
         # Audit-owned diagnostic/repair metadata. Kept out of render hashes and preserved across
         # scoped lane pushes so repair intent survives ordinary audio/transcript work.
         "integrity": ep.integrity or None,
+        "absorbed_uids": ep.absorbed_uids or None,
     }
     if ep.embedded_audio:
         # review/62 §13.5 (GH#2859): the chaptered MP3 derived from this M4A, with the chapter
@@ -1989,6 +1990,7 @@ def record_to_episode(rec: dict) -> Episode:
         audio_duration_served=served_duration,
         served_duration_seconds=served_duration,
         integrity=rec.get("integrity") if isinstance(rec.get("integrity"), dict) else {},
+        absorbed_uids=list(rec.get("absorbed_uids") or []),
         media_availability=_availability_from_rec(rec),
     )
 
@@ -2510,6 +2512,13 @@ def merge_preserving_foreign(
             continue
         rec = dict(local_rec)
         remote_rec = remote.get(uid)
+        if remote_rec and set(remote_rec.get("absorbed_uids") or ()) - set(
+            local_rec.get("absorbed_uids") or ()
+        ):
+            # Loaded before a prune moved a duplicate's work here: writing any of it would
+            # undo the move.
+            print(f"[records] kept remote record over a pre-prune snapshot uid={uid}")
+            continue
         if remote_rec and "audio" not in protected:
             # This run owns audio, so its listing says which video this is. Artifacts built from
             # another one are not worth preserving.
@@ -2819,6 +2828,7 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
         integrity = rec.get("integrity")
         if isinstance(integrity, dict):
             ep.integrity = integrity
+        ep.absorbed_uids = list(rec.get("absorbed_uids") or []) or ep.absorbed_uids
         availability = _availability_from_rec(rec)
         if availability is not None:
             ep.media_availability = availability

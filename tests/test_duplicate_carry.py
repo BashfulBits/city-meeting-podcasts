@@ -11,7 +11,13 @@ from pathlib import Path
 import scripts.prune_duplicate_uids as prune
 from citypods.duplicate_carry import carry_over
 from citypods.judging.subjects import tag_subject_id
-from citypods.records import load_records, referenced_audio_keys, save_records
+from citypods.records import (
+    episode_to_record,
+    load_records,
+    record_to_episode,
+    referenced_audio_keys,
+    save_records,
+)
 
 OLD, NEW = "a" * 16, "b" * 16
 CANDIDATE = {"id": "zoning", "episode_uid": OLD, "evidence": [{"where": "agenda", "span": "lot"}]}
@@ -184,6 +190,7 @@ def test_apply_archives_the_removed_record_and_keeps_its_files_referenced(tmp_pa
 
     state = tmp_path / "state"
     assert set(load_records(state, "src")) == {NEW}
+    assert load_records(state, "src")[NEW]["absorbed_uids"] == [OLD]
     listed = json.loads((state / "archive/pruned-uids/src.json").read_text())
     assert set(listed["removed"]) == {OLD}
     (archive,) = (state / "archive/pruned-duplicates/src").glob("*.json")
@@ -224,3 +231,9 @@ def test_archived_records_keep_chapter_art_but_not_audio(tmp_path):
     path.write_text(json.dumps({"episodes": {OLD: record}}))
 
     assert referenced_audio_keys(tmp_path) == {"slides/abc/art.jpg"}
+
+
+def test_absorbed_uids_survive_an_episode_round_trip():
+    record = {"uid": NEW, "published": "2026-01-01T00:00:00+00:00", "absorbed_uids": [OLD]}
+
+    assert episode_to_record(record_to_episode(record))["absorbed_uids"] == [OLD]

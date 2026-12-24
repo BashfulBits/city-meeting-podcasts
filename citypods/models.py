@@ -345,6 +345,9 @@ class Episode:
     # Audit-owned repair/diagnostic metadata.  ``integrity.timeline_audio`` is consumed by
     # timeline/audio/transcript stages as targeted rebuild input; other lanes preserve it.
     integrity: dict = field(default_factory=dict)
+    # UIDs of pruned duplicates whose work was moved onto this record. A pushed record lacking one
+    # the stored record lists was loaded before that prune (records.merge_preserving_foreign).
+    absorbed_uids: list[str] = field(default_factory=list)
 
     # --- durable media-availability projection (H16 PR3, GH#353) -----------------------
     # Versioned verdict on whether this meeting's source media is usable: available / suspected

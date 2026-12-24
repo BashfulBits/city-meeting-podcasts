@@ -1985,3 +1985,29 @@ def test_pruned_uid_entries_expire(tmp_path):
     bucket.put_file("state/archive/pruned-uids/src.json", listed, "application/json")
 
     assert statesync.fetch_pruned_uids(bucket, "src") == {}
+
+
+def test_merged_push_keeps_work_a_prune_moved_onto_the_kept_record(tmp_path):
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    key = "state/sources/src/episodes.json"
+    moved = {"uid": "kept", "llm_tag_candidates": ["a"], "absorbed_uids": ["pruned"]}
+    save_records(tmp_path / "remote", "src", {"kept": moved})
+    bucket.put_file(key, tmp_path / "remote/sources/src/episodes.json", "application/json")
+    save_records(tmp_path / "state", "src", {"kept": {"uid": "kept"}})
+
+    assert push_records_merged(bucket, tmp_path / "state", ["src"], protected_blocks=()) == 1
+
+    bucket.get_file(key, tmp_path / "out/sources/src/episodes.json")
+    assert load_records(tmp_path / "out", "src") == {"kept": moved}
+
+
+def test_bulk_push_never_uploads_a_pruned_uid_list(tmp_path):
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    stale = tmp_path / "state/archive/pruned-uids/src.json"
+    stale.parent.mkdir(parents=True)
+    stale.write_text(json.dumps({"removed": {}}))
+
+    push_state(bucket, tmp_path / "state")
+    push_state(bucket, tmp_path / "state", only_paths=["archive/pruned-uids/src.json"])
+
+    assert not bucket.exists("state/archive/pruned-uids/src.json")

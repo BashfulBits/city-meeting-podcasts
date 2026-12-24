@@ -633,6 +633,8 @@ def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None,
                 continue
             if _is_cas_managed(storage, f"{STATE_PREFIX}/{rel}"):
                 continue
+            if rel.startswith(f"{PRUNED_UIDS_PREFIX}/"):
+                continue  # written only by record_pruned_uids, under the source's lock
             candidates.append(rel)
     else:
         candidates = []
@@ -643,6 +645,8 @@ def push_state(storage, state_dir: Path, *, only_prefixes=None, only_paths=None,
             if rel in {MANIFEST_REL_PATH, DIRTY_JOURNAL_NAME, TOMBSTONE_JOURNAL_NAME}:
                 continue
             if prefixes is not None and not rel.startswith(prefixes):
+                continue
+            if rel.startswith(f"{PRUNED_UIDS_PREFIX}/"):
                 continue
             if _is_cas_managed(storage, f"{STATE_PREFIX}/{rel}"):
                 continue

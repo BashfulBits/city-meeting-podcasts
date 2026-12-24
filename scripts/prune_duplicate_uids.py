@@ -251,6 +251,7 @@ def apply_carry(records: dict, planned: list[PlannedRemoval], storage=None):
         if reason is not None:
             held.append((item.uid, reason))
             continue
+        kept["absorbed_uids"] = sorted({*(kept.get("absorbed_uids") or ()), item.uid})
         records[kept_uid] = kept
         removals.append(item)
         moved.update(fields)
