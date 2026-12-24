@@ -2032,3 +2032,18 @@ def test_warm_pull_restores_an_object_rewritten_without_a_manifest_update(tmp_pa
     assert pull_state(bucket, cache) == 1
     assert load_records(cache, "src")["u1"]["title"] == "changed"
     assert pull_state(bucket, cache) == 0
+
+
+def test_warm_pull_downloads_again_when_the_bucket_cannot_be_listed(tmp_path):
+    class UnlistableBucket(LocalStorage):
+        def iter_objects(self, _prefix=""):
+            raise PermissionError("listing denied")
+
+    bucket = UnlistableBucket(root=tmp_path / "bucket", url_prefix="https://x")
+    source = tmp_path / "source"
+    save_records(source, "src", {"u1": {"uid": "u1"}})
+    push_state(bucket, source)
+    cache = tmp_path / "cache"
+    pull_state(bucket, cache)
+
+    assert pull_state(bucket, cache) == 1

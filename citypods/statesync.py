@@ -398,15 +398,13 @@ def _full_state_keys(storage):
     ]
 
 
-def _remote_stamps(storage, prefixes, *, log) -> dict[str, list]:
+def _remote_stamps(storage, prefixes, *, log) -> dict[str, list] | None:
     """``{rel: [modified, size]}`` for the bucket's state objects under ``prefixes``.
 
     The manifest is not rewritten by the merge pushes that write most record files, so only the
-    object listing says whether a cached copy is current. An object absent from the result (not
-    listed by this backend, or the listing failed) has no stamp.
+    object listing says whether a cached copy is current. ``None`` when the listing fails: the
+    manifest cannot stand in for it, so the caller downloads those files again.
     """
-    from citypods.storage.s3 import is_transient_storage_error
-
     listing = getattr(storage, "iter_objects", None)
     stamps: dict[str, list] = {}
     try:
@@ -415,11 +413,9 @@ def _remote_stamps(storage, prefixes, *, log) -> dict[str, list]:
             rows = listing(full) if callable(listing) else storage.list_objects(full)
             for key, modified, *size in rows:
                 stamps[key[len(STATE_PREFIX) + 1 :]] = [str(modified), size[0] if size else None]
-    except Exception as exc:
-        if not is_transient_storage_error(exc):
-            raise
-        log(f"state: WARNING could not list remote state ({exc}); restoring every file")
-        return {}
+    except Exception as exc:  # noqa: BLE001 — downloading is always a safe substitute
+        log(f"state: WARNING could not list remote state ({exc}); downloading it again")
+        return None
     return stamps
 
 
@@ -560,12 +556,16 @@ def pull_state(
             }
         )
         stamps = _remote_stamps(storage, listed, log=emit)
+        unlistable = stamps is None
+        stamps = stamps or {}
         seen = _read_stamps(state_dir)
         objects = manifest["objects"]
 
         def _needs_restore(rel: str) -> bool:
             local = _safe_state_destination(state_dir, rel)
             if local is None or not local.is_file():
+                return True
+            if unlistable and rel.startswith(_UNINDEXED_PREFIXES):
                 return True
             stamp = stamps.get(rel)
             if stamp is None:
