@@ -62,6 +62,11 @@ from citypods.discovery.refresh import (
 from citypods.feeds import build_rss, chapters_json, chapters_url, has_items
 from citypods.h16_identity import H16IdentityTracker
 from citypods.http import HOST_LIMITER
+from citypods.integrity import (
+    REPAIR_AUDIO_REMATERIALIZE,
+    REPAIR_TIMELINE_REPLAN,
+    needs_timeline_audio_repair,
+)
 from citypods.media import (
     DEFAULT_AUDIO_CONCAT_TIMEOUT_SECONDS,
     DEFAULT_SOURCE_MEDIA_MAX_BYTES,
@@ -1877,6 +1882,46 @@ def _retained_working_set(
     return working
 
 
+def _delisted_repair_episodes(
+    pipeline,
+    city: City,
+    persisted: dict,
+    listed: list[Episode],
+) -> list[Episode]:
+    """Stored meetings with an open audio repair that the provider no longer lists.
+
+    Stage planning is built from the current listing, so without this a repair flag on a meeting
+    that has aged out of it is never acted on. Only the full-artifact tier is returned: an older
+    row keeps no hosted audio to repair.
+    """
+    listed_uids = {ep.uid for ep in listed if ep.uid}
+    flagged = []
+    for uid, record in persisted.items():
+        if uid in listed_uids or not record.get("integrity") or not record.get("video_url"):
+            continue
+        ep = record_to_episode(record)
+        if needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN) or needs_timeline_audio_repair(
+            ep, REPAIR_AUDIO_REMATERIALIZE
+        ):
+            flagged.append(ep)
+    if not flagged:
+        return []
+    full_artifact_episodes = int(
+        getattr(pipeline, "full_artifact_episodes", city.full_artifact_episodes)
+    )
+    full_tier = project_body_retained_archive(
+        persisted,
+        {ep.uid: episode_to_record(ep) for ep in listed if ep.uid},
+        full_artifact_episodes=full_artifact_episodes,
+        metadata_retention_episodes=full_artifact_episodes,
+        max_age_years=float(
+            getattr(pipeline, "max_archive_age_years", DEFAULT_MAX_ARCHIVE_AGE_YEARS)
+        ),
+        now=getattr(pipeline, "retention_now", None),
+    )
+    return [ep for ep in flagged if ep.uid in full_tier]
+
+
 def moments_family_priority(city: City) -> tuple[int, str]:
     """Sort priority for moments: Council first (0), Planning & Zoning second (1), others (2)."""
     fam = str(city.extra.get("meeting_family") or "")
@@ -2131,6 +2176,22 @@ def _run_enrich_global_queue(
             state["persisted"],
             state.get("dirty_uids"),
         )
+    if ctx.lane in (None, "audio"):
+        for state in prepared.values():
+            # Listing and retention are per source: each keeps its own record of a meeting.
+            listed = state.get("persist_episodes", state["episodes"])
+            delisted = _delisted_repair_episodes(
+                pipeline, state["city"], state["persisted"], listed
+            )
+            if not delisted:
+                continue
+            state["candidate_episodes"] = [*state["candidate_episodes"], *delisted]
+            # Persisted too, so the repair's results are written back.
+            state["persist_episodes"] = [*listed, *delisted]
+            print(
+                f"[enrich] delisted repair slug={state['city'].slug} episodes={len(delisted)}",
+                flush=True,
+            )
     # For the dedicated `tag` lane, pre-filter candidate episodes in memory:
     # only episodes that require rule-tag computation, LLM suggestion dispatch, or chapter tagging
     # enter the global queue. Fully resolved/untouched episodes are omitted from the queue up front

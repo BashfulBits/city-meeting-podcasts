@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -4893,3 +4894,64 @@ def test_source_pipeline_release_cached_records_clears_memory_caches(
     events.clear()
     _build_phase(tmp_path, cities, "enrich", ff, lane="tag")
     assert events.index("release") < events.index("push")
+
+
+def test_global_queue_processes_a_flagged_meeting_the_provider_no_longer_lists(monkeypatch):
+    """A repair flag must reach a meeting that has aged out of the listing, and be written back."""
+    city = _retention_city()
+    listed = _retention_episodes(1)[0]
+
+    def _stored(guid, integrity):
+        ep = _ep(guid)
+        ep.integrity = integrity
+        return ep.uid, episode_to_record(ep)
+
+    flag = {"timeline_audio": {"status": "flagged", "repair": ["timeline-replan"]}}
+    resolved = {"timeline_audio": {**flag["timeline_audio"], "status": "ok"}}
+    persisted = dict(
+        [
+            _stored("gone-flagged", flag),
+            _stored("gone-clean", {}),
+            _stored("gone-resolved", resolved),
+        ]
+    )
+    processed: list[str] = []
+    saved: dict[str, list[str]] = {}
+    other = replace(city, slug="other", source={"feed_url": "https://other.granicus.com/f"})
+
+    class _AudioStage:
+        name = "audio"
+
+    class _Pipeline:
+        def __init__(self):
+            self.ctx = StageContext(
+                storage=None, ffmpeg=None, max_kbps=96, dry_run=False, lane="audio"
+            )
+            self.stages = [_AudioStage()]
+
+        def fetch_merge(self, a_city, _key):
+            if a_city.slug == city.slug:
+                return object(), [listed], persisted, 0
+            # Another source still lists the uid; that must not hide this source's repair.
+            return object(), [_ep("gone-flagged")], {}, 0
+
+        def accumulate_stats(self, _stats):
+            pass
+
+        def persist_source(self, key, eps, _persisted, *, notes):
+            saved[key] = sorted(ep.uid for ep in eps)
+
+    def _run_stages(_p, a_city, batch, stages, _ctx, *, quiet):
+        processed.append((a_city.slug, batch[0].uid))
+        return [StageStats(stages[0].name, ran=1)]
+
+    monkeypatch.setattr(run, "run_stages", _run_stages)
+
+    run._run_enrich_global_queue(
+        _Pipeline(), [city, other], source_cache=None, max_workers=1, policy=None
+    )
+
+    assert sorted(processed) == sorted(
+        [(city.slug, listed.uid), (city.slug, "uid-gone-flagged"), ("other", "uid-gone-flagged")]
+    )
+    assert saved[run.source_key(city)] == sorted([listed.uid, "uid-gone-flagged"])
