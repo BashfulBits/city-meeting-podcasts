@@ -445,14 +445,14 @@ def _plan_karpo_claim(
                 native = native_request(row)
                 question = row["question"]
                 expected = {
-                    "type": "noul",
+                    "type": question["type"],
                     "instructions": f"{question['instructions']}\n\n{native['state']}",
-                    "criteria": {},
+                    "criteria": question["criteria"] if question["type"] == "score" else {},
                 }
                 if (
-                    (row.get("task"), row.get("question_id")) not in KARPO_QUESTIONS
+                    KARPO_QUESTIONS.get((row.get("task"), row.get("question_id")))
+                    != question.get("type")
                     or row.get("tier") != "T1"
-                    or question.get("type") != "noul"
                     or typed["questions"][qid] != expected
                 ):
                     raise ValueError("unsupported question")
@@ -623,6 +623,29 @@ def _karpo_budget_headroom(store, mode: str, now: datetime, ancillary: int) -> t
     return min(remaining), allowances
 
 
+def _check_karpo_grade(result: dict, levels: int) -> None:
+    """Validate one successful ``score`` result: a distribution over the levels and its mean."""
+    answer = result.get("answer")
+    keys = {str(index) for index in range(levels)}
+    probabilities = answer.get("probabilities") if isinstance(answer, dict) else None
+    level = answer.get("expected_level") if isinstance(answer, dict) else None
+    if (
+        set(result) - {"input_tokens"} != {"schema_version", "item_id", "status", "answer"}
+        or not isinstance(answer, dict)
+        or answer.get("type") != "score"
+        or not isinstance(probabilities, dict)
+        or set(probabilities) != keys
+        or any(
+            isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1
+            for value in [*probabilities.values()]
+        )
+        or isinstance(level, bool)
+        or not isinstance(level, (int, float))
+        or not 0 <= level <= levels - 1
+    ):
+        raise ValueError("invalid Karpo grade")
+
+
 def _karpo_collect_packets(
     store, receipt_id: str, manifest_id: str, attempt_id: str, execution: str
 ):
@@ -749,7 +772,12 @@ def _karpo_collect_packets(
             or result["item_id"] in by_id
         ):
             raise ValueError("unknown or duplicate Karpo result")
-        if result.get("status") == "ok":
+        if (
+            result.get("status") == "ok"
+            and rows_by_id[result["item_id"]]["question"]["type"] == "score"
+        ):
+            _check_karpo_grade(result, len(rows_by_id[result["item_id"]]["question"]["criteria"]))
+        elif result.get("status") == "ok":
             answer = result.get("answer")
             p = answer.get("noul") if isinstance(answer, dict) else None
             if (
@@ -821,7 +849,15 @@ def _karpo_collect_packets(
             if result["status"] != "ok":
                 failures.append(result["status"])
             else:
-                answers[qid] = {"noul": result["answer"]["noul"]}
+                answer = result["answer"]
+                if answer["type"] == "score":
+                    # The expected level, as the other judges report a grade, not the mode.
+                    answers[qid] = {
+                        "score": answer["expected_level"],
+                        "probabilities": answer["probabilities"],
+                    }
+                else:
+                    answers[qid] = {"noul": answer["noul"]}
         packet = {"job_id": job_id, "request_digest": digest}
         if failures:
             packet["error"] = f"decision_item_{sorted(failures)[0]}"

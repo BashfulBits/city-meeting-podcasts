@@ -53,7 +53,7 @@ from citypods.storage.base import StorageReadUnavailable
 FIXTURE = Path(__file__).parent / "fixtures" / "jev" / "answers_2026_09_30.json"
 
 
-def test_karpo_anchor_binds_original_qids_and_rejects_non_yes_no_packets(monkeypatch):
+def test_karpo_anchor_binds_original_qids_and_only_its_listed_questions(monkeypatch):
     from citypods.compute.llm import LiteLLMBackend, LLMBackendError
 
     question = QuestionSpec("supported", "validate", "supported?")
@@ -91,14 +91,18 @@ def test_karpo_anchor_binds_original_qids_and_rejects_non_yes_no_packets(monkeyp
         asked = Item(QuestionSpec(qid, kind, "q?"), "T1", make_evidence("T1", "text"), (moment,))
         built = KarpoBackend().build(dataclasses.replace(packet, items=(asked,)))
         assert list(built.inputs["karpo"]["rows_by_qid"]) == [asked.qid]
-    graded = Item(
-        QuestionSpec("usefulness", "grade", "q?", levels=("low", "high")),
-        "T1",
-        make_evidence("T1", "text"),
-        (Subject("moment", "moment-id", "episode", None, None, {}),),
-    )
-    with pytest.raises(ValueError, match="yes/no tag or moment"):
-        KarpoBackend().build(dataclasses.replace(packet, items=(graded,)))
+    subject = (Subject("moment", "moment-id", "episode", None, None, {}),)
+    evidence = make_evidence("T1", "text")
+    usefulness = QuestionSpec("usefulness", "grade", "q?", levels=("low", "high"))
+    graded = Item(usefulness, "T1", evidence, subject)
+    built = KarpoBackend().build(dataclasses.replace(packet, items=(graded,)))
+    assert built.inputs["systemone"]["questions"][graded.qid]["criteria"] == ["low", "high"]
+    # The queue-time payload check accepts the grade's shape too.
+    sent = backend._payload(built, resolved_model=packet.judge_model, schema_only=True)
+    assert sent["karpo"] == built.inputs["karpo"]
+    other = Item(QuestionSpec("clarity", "grade", "q?", levels=("a", "b")), "T1", evidence, subject)
+    with pytest.raises(ValueError, match="unsupported task or question"):
+        KarpoBackend().build(dataclasses.replace(packet, items=(other,)))
 
 
 def test_karpo_anchor_preserves_family_exclusion():

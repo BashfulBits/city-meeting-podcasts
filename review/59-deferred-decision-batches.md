@@ -1685,3 +1685,10 @@ under the monthly cap), and one execution takes up to 5,000 questions, 32 MiB an
 one-hour task timeout. Loads above the measured 512 rows are unqualified: watch the first large
 execution's memory and runtime. The automatic rebuild runs no canary, because Karpo answers are
 still shadow-only; run the exact-verdict gate before anything relies on them.
+
+## Karpo grade questions (2026-12-24)
+
+Karpo now also takes the moment `usefulness` grade (`score`), one question per request like the
+yes/no ones. It is collected as the expected level with its distribution. Grouping several questions
+about one passage into one request is not done yet; grouped answers would need their own
+calibration.
