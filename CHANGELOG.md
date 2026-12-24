@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Persistent audio failures settle sooner.** A recording failing with a code other than
+  `rate_limited`, `timeout` or `truncated` is settled after 8 attempts (was 16), about three months
+  of retries. It is still retried monthly and listed by the report-only `deferred-audio-settled`
+  finding, but no longer holds the `deferred-audio` issue open. No stored data change.
+
 - **Recorded body decisions are honoured.** Feed health no longer reports `unexpected-body` for
   recordings published on or before a `not_pursued`, `excluded` or `archive_only` decision in
   `config/remedy_dispositions.yml`. Newer recordings under the same label are still reported.
