@@ -2177,25 +2177,17 @@ def _run_enrich_global_queue(
             state.get("dirty_uids"),
         )
     if ctx.lane in (None, "audio"):
-        # A uid any source still lists is handled there.
-        listed = [
-            ep
-            for state in prepared.values()
-            for ep in state.get("persist_episodes", state["episodes"])
-        ]
         for state in prepared.values():
+            # Listing and retention are per source: each keeps its own record of a meeting.
+            listed = state.get("persist_episodes", state["episodes"])
             delisted = _delisted_repair_episodes(
                 pipeline, state["city"], state["persisted"], listed
             )
             if not delisted:
                 continue
-            listed.extend(delisted)
             state["candidate_episodes"] = [*state["candidate_episodes"], *delisted]
             # Persisted too, so the repair's results are written back.
-            state["persist_episodes"] = [
-                *state.get("persist_episodes", state["episodes"]),
-                *delisted,
-            ]
+            state["persist_episodes"] = [*listed, *delisted]
             print(
                 f"[enrich] delisted repair slug={state['city'].slug} episodes={len(delisted)}",
                 flush=True,

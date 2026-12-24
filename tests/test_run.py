@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -4915,7 +4916,8 @@ def test_global_queue_processes_a_flagged_meeting_the_provider_no_longer_lists(m
         ]
     )
     processed: list[str] = []
-    saved: list[str] = []
+    saved: dict[str, list[str]] = {}
+    other = replace(city, slug="other", source={"feed_url": "https://other.granicus.com/f"})
 
     class _AudioStage:
         name = "audio"
@@ -4927,22 +4929,29 @@ def test_global_queue_processes_a_flagged_meeting_the_provider_no_longer_lists(m
             )
             self.stages = [_AudioStage()]
 
-        def fetch_merge(self, _city, _key):
-            return object(), [listed], persisted, 0
+        def fetch_merge(self, a_city, _key):
+            if a_city.slug == city.slug:
+                return object(), [listed], persisted, 0
+            # Another source still lists the uid; that must not hide this source's repair.
+            return object(), [_ep("gone-flagged")], {}, 0
 
         def accumulate_stats(self, _stats):
             pass
 
-        def persist_source(self, _key, eps, _persisted, *, notes):
-            saved[:] = [ep.uid for ep in eps]
+        def persist_source(self, key, eps, _persisted, *, notes):
+            saved[key] = sorted(ep.uid for ep in eps)
 
-    def _run_stages(_p, _c, batch, stages, _ctx, *, quiet):
-        processed.append(batch[0].uid)
+    def _run_stages(_p, a_city, batch, stages, _ctx, *, quiet):
+        processed.append((a_city.slug, batch[0].uid))
         return [StageStats(stages[0].name, ran=1)]
 
     monkeypatch.setattr(run, "run_stages", _run_stages)
 
-    run._run_enrich_global_queue(_Pipeline(), [city], source_cache=None, max_workers=1, policy=None)
+    run._run_enrich_global_queue(
+        _Pipeline(), [city, other], source_cache=None, max_workers=1, policy=None
+    )
 
-    assert sorted(processed) == sorted([listed.uid, "uid-gone-flagged"])
-    assert sorted(saved) == sorted([listed.uid, "uid-gone-flagged"])
+    assert sorted(processed) == sorted(
+        [(city.slug, listed.uid), (city.slug, "uid-gone-flagged"), ("other", "uid-gone-flagged")]
+    )
+    assert saved[run.source_key(city)] == sorted([listed.uid, "uid-gone-flagged"])
