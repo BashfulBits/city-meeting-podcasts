@@ -226,6 +226,11 @@ def test_a_row_still_being_created_is_not_lost(monkeypatch):
     assert tpu_runs.load_runs(storage)[0]["r1"].open
 
 
+def test_boot_script_enforces_the_deadline_before_installing():
+    script = tpu_dispatch.BOOT_SCRIPT.read_text()
+    assert script.index('date -d "$CITYPODS_TPU_DEADLINE"') < script.index("apt-get update")
+
+
 def test_boot_script_packs_what_the_launcher_packs():
     assert " ".join(gcp_tpu.SOURCE_PATHS) in tpu_dispatch.BOOT_SCRIPT.read_text()
 

@@ -18,17 +18,30 @@ finish() {
     status=$?
     if [ "$status" -ne 0 ]; then
         # The disk goes with the VM; keep the end of the log. Nothing here prints a secret.
-        gcloud logging write citypods-tpu-boot \
+        timeout 120 gcloud logging write citypods-tpu-boot \
             "$CITYPODS_TPU_RUN_ID exit $status: $(tail -c 20000 "$LOG")" \
             --project="$CITYPODS_GCP_PROJECT" --severity=ERROR || true
     fi
+    delete_vm
+}
+
+delete_vm() {
     for attempt in 1 2 3 4 5; do
-        gcloud compute tpus tpu-vm delete "$CITYPODS_TPU_VM_NAME" --zone="$CITYPODS_TPU_ZONE" \
-            --project="$CITYPODS_GCP_PROJECT" --quiet --async && return
+        timeout 120 gcloud compute tpus tpu-vm delete "$CITYPODS_TPU_VM_NAME" \
+            --zone="$CITYPODS_TPU_ZONE" --project="$CITYPODS_GCP_PROJECT" --quiet --async && return
         sleep $((attempt * 30))
     done
 }
 trap finish EXIT
+
+# The agent stops at the deadline. This also covers an install or a call that hangs, with ten minutes
+# over so that a healthy agent reports first.
+deadline=$(date -d "$CITYPODS_TPU_DEADLINE" +%s)
+left=$((deadline - $(date +%s) + 600))
+(
+    sleep "$((left > 0 ? left : 0))"
+    delete_vm
+) >/dev/null 2>&1 &
 
 # A fresh image may still be holding the apt lock.
 for _ in $(seq 60); do
