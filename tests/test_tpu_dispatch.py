@@ -1,0 +1,304 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from citypods.compute import tpu_runs
+from citypods.compute.tpu_runs import TpuRun
+from citypods.config import load_site_config
+from citypods.storage import CASConflict
+from citypods.storage.routing import COORDINATION_PREFIXES
+from scripts.compute import gcp_tpu, tpu_dispatch, tpu_vm_agent
+
+NOW = datetime(2026, 12, 24, 12, tzinfo=UTC)
+ZONES = ("zone-a", "zone-b")
+
+
+class MemoryStorage:
+    def __init__(self):
+        self.objects: dict[str, tuple[bytes, str]] = {}
+        self.writes = 0
+
+    def get_bytes(self, key):
+        return self.objects.get(key)
+
+    def put_cas(self, key, body, content_type, *, if_match=None, if_none_match=None):
+        current = self.objects.get(key)
+        if (if_none_match and current) or (if_match and (not current or current[1] != if_match)):
+            raise CASConflict(key)
+        self.writes += 1
+        self.objects[key] = (body, f"etag-{self.writes}")
+
+
+def _row(run_id, *, age_hours=1.0, reason=None, started=True):
+    created = NOW - timedelta(hours=age_hours)
+    row = TpuRun(run_id, "vm", "zone-a", "abc", created.isoformat())
+    if started:
+        row.started_at = created.isoformat()
+    if reason:
+        row.end(NOW - timedelta(hours=age_hours / 2), reason)
+    return row
+
+
+def _store(*rows):
+    storage = MemoryStorage()
+    if rows:
+        tpu_runs.mutate_runs(storage, lambda d: d.update({r.run_id: r for r in rows}), now=NOW)
+    return storage
+
+
+class FakeGcloud:
+    """Stands in for ``_gcloud``; ``nodes`` maps a zone to the nodes it lists."""
+
+    def __init__(self, nodes=None, create_errors=()):
+        self.nodes = nodes or {}
+        self.create_errors = list(create_errors)
+        self.calls: list[list[str]] = []
+        self.scripts: list[str] = []
+
+    def __call__(self, args, *, timeout=900):
+        self.calls.append(args)
+        verb = args[3]
+        zone = next(a.split("=", 1)[1] for a in args if a.startswith("--zone="))
+        out, err, code = "", "", 0
+        if verb == "list":
+            out = json.dumps(self.nodes.get(zone, []))
+        elif verb == "create":
+            path = next(a.split("startup-script=")[1] for a in args if "startup-script=" in a)
+            self.scripts.append(open(path).read())
+            if self.create_errors:
+                err, code = self.create_errors.pop(0), 1
+        return subprocess.CompletedProcess(args, code, out, err)
+
+    def verbs(self):
+        return [c[3] for c in self.calls]
+
+
+def _node(run_id, *, state="READY", age_hours=1.0, owner="auto"):
+    return {
+        "name": f"projects/p/locations/zone-a/nodes/{tpu_dispatch.VM_NAME}",
+        "state": state,
+        "createTime": (NOW - timedelta(hours=age_hours)).strftime("%Y-%m-%dT%H:%M:%S.123456789Z"),
+        "labels": {"citypods-dispatch": owner, "citypods-run": run_id},
+    }
+
+
+def _tick(monkeypatch, storage, gcloud, **kwargs):
+    monkeypatch.setattr(tpu_dispatch, "_gcloud", gcloud)
+    options = {"now": NOW, "sha": "abc123", "enabled": True, "zones": ZONES, **kwargs}
+    return tpu_dispatch.tick(storage, load_site_config("config/site_config.yml"), **options)
+
+
+def test_run_log_is_a_cas_object_on_the_coordination_backend():
+    assert tpu_runs.RUN_LOG_KEY in COORDINATION_PREFIXES
+
+
+def test_unreadable_run_log_fails_rather_than_forgetting_hours():
+    storage = MemoryStorage()
+    storage.objects[tpu_runs.RUN_LOG_KEY] = (b"not json", "e")
+    with pytest.raises(ValueError):
+        tpu_runs.load_runs(storage)
+
+
+def test_hours_of_dropped_rows_are_kept(monkeypatch):
+    monkeypatch.setattr(tpu_runs, "MAX_ROWS", 1)
+    storage = _store(_row("old", age_hours=4, reason="drained"), _row("new", reason="drained"))
+    runs, dropped = tpu_runs.load_runs(storage)
+    assert list(runs) == ["new"]
+    assert dropped == pytest.approx(2.0)
+
+
+def test_tick_creates_one_labelled_vm_with_a_startup_script(monkeypatch):
+    storage, gcloud = _store(), FakeGcloud()
+    assert _tick(monkeypatch, storage, gcloud) == 0
+    create = next(c for c in gcloud.calls if c[3] == "create")
+    assert "--spot" in create and "--zone=zone-a" in create
+    labels = next(a for a in create if a.startswith("--labels="))
+    assert "citypods-dispatch=auto" in labels
+    runs, _ = tpu_runs.load_runs(storage)
+    (row,) = runs.values()
+    assert row.open and row.zone == "zone-a" and f"citypods-run={row.run_id}" in labels
+    script = gcloud.scripts[0]
+    assert script.startswith("#!/usr/bin/env bash\nexport CITYPODS_SHA=abc123\n")
+    assert "export CITYPODS_TPU_ZONE=zone-a" in script
+    assert "trap finish EXIT" in script
+    assert subprocess.run(["bash", "-n"], input=script, text=True).returncode == 0
+
+
+def test_tick_falls_back_to_the_next_zone(monkeypatch):
+    storage = _store()
+    gcloud = FakeGcloud(create_errors=["no capacity"])
+    assert _tick(monkeypatch, storage, gcloud) == 0
+    assert gcloud.verbs().count("create") == 2 and "delete" in gcloud.verbs()
+    runs, _ = tpu_runs.load_runs(storage)
+    assert [r.zone for r in runs.values()] == ["zone-b"]
+
+
+def test_tick_raises_when_creation_is_refused(monkeypatch):
+    with pytest.raises(tpu_dispatch.DispatchError):
+        _tick(monkeypatch, _store(), FakeGcloud(create_errors=["PERMISSION_DENIED: no"]))
+
+
+def test_tick_leaves_a_running_vm_alone(monkeypatch):
+    storage = _store(_row("r1"))
+    gcloud = FakeGcloud({"zone-a": [_node("r1")]})
+    _tick(monkeypatch, storage, gcloud)
+    assert set(gcloud.verbs()) == {"list"}
+
+
+def test_tick_ignores_vms_it_does_not_own(monkeypatch):
+    gcloud = FakeGcloud({"zone-a": [_node("", owner="someone", state="PREEMPTED")]})
+    _tick(monkeypatch, _store(), gcloud, enabled=False)
+    assert set(gcloud.verbs()) == {"list"}
+
+
+@pytest.mark.parametrize(
+    ("node", "row", "reason"),
+    [
+        (_node("r1", state="PREEMPTED"), _row("r1"), "preempted"),
+        (_node("r1", age_hours=27), _row("r1", age_hours=27), "timeout"),
+        (_node("r1"), _row("r1", reason="drained"), "drained"),
+    ],
+)
+def test_reaps_even_when_disabled(monkeypatch, node, row, reason):
+    storage, gcloud = _store(row), FakeGcloud({"zone-a": [node]})
+    _tick(monkeypatch, storage, gcloud, enabled=False)
+    assert "delete" in gcloud.verbs() and "create" not in gcloud.verbs()
+    assert tpu_runs.load_runs(storage)[0]["r1"].end_reason == reason
+
+
+def test_a_vanished_vm_is_recorded_lost(monkeypatch):
+    storage = _store(_row("r1"))
+    _tick(monkeypatch, storage, FakeGcloud(), enabled=False)
+    assert tpu_runs.load_runs(storage)[0]["r1"].end_reason == "lost"
+
+
+def test_a_row_still_being_created_is_not_lost(monkeypatch):
+    storage = _store(_row("r1", age_hours=0.1, started=False))
+    _tick(monkeypatch, storage, FakeGcloud(), enabled=False)
+    assert tpu_runs.load_runs(storage)[0]["r1"].open
+
+
+def test_boot_script_packs_what_the_launcher_packs():
+    assert " ".join(gcp_tpu.SOURCE_PATHS) in tpu_dispatch.BOOT_SCRIPT.read_text()
+
+
+def test_worker_run_streams_output_and_returns_the_summary(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(tpu_vm_agent, "_state_dir", lambda: tmp_path / "state")
+    real = subprocess.Popen
+    code = """print('working'); print('{"claimed": 2}')"""
+    monkeypatch.setattr(
+        tpu_vm_agent.subprocess,
+        "Popen",
+        lambda args, **kwargs: real([sys.executable, "-c", code], **kwargs),
+    )
+    assert tpu_vm_agent.run_worker_once(60) == (0, {"claimed": 2})
+    assert "working" in capsys.readouterr().out
+
+
+def test_failed_listing_changes_nothing(monkeypatch):
+    storage = _store(_row("r1"))
+
+    def broken(args, *, timeout=900):
+        return subprocess.CompletedProcess(args, 1, "", "boom")
+
+    with pytest.raises(tpu_dispatch.DispatchError):
+        _tick(monkeypatch, storage, broken)
+    assert tpu_runs.load_runs(storage)[0]["r1"].open
+
+
+def test_dry_run_changes_nothing(monkeypatch):
+    storage = _store(_row("r1"))
+    writes, gcloud = storage.writes, FakeGcloud()
+    _tick(monkeypatch, storage, gcloud, dry_run=True)
+    assert storage.writes == writes and set(gcloud.verbs()) == {"list"}
+
+
+def _hold(**kwargs):
+    options = {
+        "now": NOW,
+        "enabled": True,
+        "listed": True,
+        "runs": {},
+        "committed_dollars": 0.0,
+        "cap_dollars": 100.0,
+        **kwargs,
+    }
+    return tpu_dispatch.hold_reason(**options)
+
+
+def test_gates():
+    assert _hold() is None
+    assert "TPU_DISPATCH_ENABLED" in _hold(enabled=False)
+    assert "not listed" in _hold(listed=False)
+    assert "last start" in _hold(now=datetime(2027, 1, 5, 18, tzinfo=UTC))
+    assert "budget" in _hold(committed_dollars=100.0)
+    assert "drained" in _hold(runs={"a": _row("a", reason="drained")})
+    assert _hold(runs={"a": _row("a", age_hours=20, reason="drained")}) is None
+    # Preemption is normal: go again at once.
+    assert _hold(runs={k: _row(k, reason="preempted") for k in "abc"}) is None
+
+
+def test_repeated_boot_failures_hold_for_a_day():
+    failed = {k: _row(k, reason="lost", started=False) for k in "abc"}
+    assert "failed" in _hold(runs=failed)
+    assert tpu_dispatch.is_failing(failed)
+    assert _hold(runs=failed, now=NOW + timedelta(hours=30)) is None
+
+
+def test_spent_vm_hours_stop_creation_before_the_ledger_notices(monkeypatch):
+    storage, gcloud = _store(_row("a", age_hours=800, reason="preempted")), FakeGcloud()
+    _tick(monkeypatch, storage, gcloud)
+    assert "create" not in gcloud.verbs()
+
+
+def _work(results, *, deadline_hours=10, **kwargs):
+    storage = _store(_row("r1", started=False))
+    remaining = list(results)
+    clock = [NOW]
+
+    def run_once(timeout):
+        clock[0] += timedelta(hours=1)
+        return remaining.pop(0)
+
+    reason = tpu_vm_agent.work(
+        storage,
+        run_id="r1",
+        deadline=NOW + timedelta(hours=deadline_hours),
+        run_once=run_once,
+        clock=lambda: clock[0],
+        **kwargs,
+    )
+    return reason, tpu_runs.load_runs(storage)[0]["r1"]
+
+
+def _ok(claimed=32, completed=32, **extra):
+    return 0, {"claimed": claimed, "completed": completed, "actual_spend_dollars": 0.5, **extra}
+
+
+def test_agent_runs_until_drained_and_records_totals():
+    reason, row = _work([_ok(), _ok(), _ok(claimed=0, completed=0)])
+    assert reason == row.end_reason == "drained"
+    assert (row.iterations, row.claimed, row.completed) == (3, 64, 64)
+    assert row.spend_dollars == pytest.approx(1.5)
+    assert row.started_at
+
+
+@pytest.mark.parametrize(
+    ("results", "kwargs", "reason"),
+    [
+        ([(2, {"claimed": 1, "aborted": True})], {}, "error"),
+        ([(1, {})], {}, "error"),
+        ([_ok(completed=0), _ok(completed=0)], {}, "error"),
+        ([_ok(claimed=0, completed=0, budget_declined=3)], {}, "budget"),
+        ([_ok()], {"max_iterations": 1}, "iteration-limit"),
+        # One hour per run: a second run would not fit in the half hour left.
+        ([_ok()], {"deadline_hours": 1.5}, "deadline"),
+    ],
+)
+def test_agent_stop_reasons(results, kwargs, reason):
+    assert _work(results, **kwargs)[0] == reason

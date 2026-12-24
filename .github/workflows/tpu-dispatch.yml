@@ -1,0 +1,61 @@
+name: TPU transcription dispatcher
+
+# Every 30 minutes, delete finished or preempted dispatcher VMs and, if the gates in
+# scripts/compute/tpu_dispatch.py pass, create one Spot v5e VM that transcribes and deletes itself
+# (review/72 §16). Creating needs the repository variable TPU_DISPATCH_ENABLED=true; anything else
+# stops new VMs while finished ones are still cleaned up.
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Report what a tick would do and change nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: tpu-dispatch
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    if: github.repository == 'BashfulBits/city-meeting-podcasts' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - name: Install
+        run: pip install -e ".[storage]" -c constraints/prod.txt
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.TPU_DISPATCH_WIF_PROVIDER }}
+          service_account: ${{ vars.TPU_DISPATCH_SA }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+        with:
+          version: '593.0.0'
+      - name: Tick
+        env:
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          TPU_DISPATCH_ENABLED: ${{ vars.TPU_DISPATCH_ENABLED }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python -m scripts.compute.tpu_dispatch tick --sha "$GITHUB_SHA" $DRY_RUN
