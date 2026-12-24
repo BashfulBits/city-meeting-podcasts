@@ -41,6 +41,21 @@ STATE_PREFIX = "state"
 MANIFEST_REL_PATH = "catalog/manifest.json"
 MANIFEST_KEY = f"{STATE_PREFIX}/{MANIFEST_REL_PATH}"
 MANIFEST_VERSION = 1
+# What each restored file's bucket object looked like when it was downloaded. Not a ``.json``
+# name, so the state sync never treats it as state.
+REMOTE_STAMPS_NAME = ".remote-stamps"
+# State written straight to its object, without a manifest update (the ``push_*_merged`` helpers
+# and the maintenance scripts). Cached copies of these are checked against the bucket listing;
+# listing all of ``state/`` would mean paging through 100k+ unrelated objects.
+_UNINDEXED_PREFIXES = (
+    "archive/",
+    "asr_runtime_log.json",
+    "source_refresh.json",
+    "sources/",
+    "transcript_quality_calibration_trend.json",
+    "transcript_quality_log.json",
+    "transcript_quality_rollups.json",
+)
 DIRTY_JOURNAL_NAME = ".dirty.json"
 TOMBSTONE_JOURNAL_NAME = ".tombstones.json"
 
@@ -383,6 +398,35 @@ def _full_state_keys(storage):
     ]
 
 
+def _remote_stamps(storage, prefixes, *, log) -> dict[str, list] | None:
+    """``{rel: [modified, size]}`` for the bucket's state objects under ``prefixes``.
+
+    The manifest is not rewritten by the merge pushes that write most record files, so only the
+    object listing says whether a cached copy is current. ``None`` when the listing fails: the
+    manifest cannot stand in for it, so the caller downloads those files again.
+    """
+    listing = getattr(storage, "iter_objects", None)
+    stamps: dict[str, list] = {}
+    try:
+        for prefix in prefixes:
+            full = f"{STATE_PREFIX}/{prefix}"
+            rows = listing(full) if callable(listing) else storage.list_objects(full)
+            for key, modified, *size in rows:
+                stamps[key[len(STATE_PREFIX) + 1 :]] = [str(modified), size[0] if size else None]
+    except Exception as exc:  # noqa: BLE001 — downloading is always a safe substitute
+        log(f"state: WARNING could not list remote state ({exc}); downloading it again")
+        return None
+    return stamps
+
+
+def _read_stamps(state_dir: Path) -> dict:
+    try:
+        data = json.loads((state_dir / REMOTE_STAMPS_NAME).read_text())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def pull_state(
     storage,
     state_dir: Path,
@@ -502,16 +546,36 @@ def pull_state(
     # Materialize the key list first (a single paginated LIST on fallback), then fan the per-object
     # GETs out across a bounded pool. Filtering here keeps the pool doing only real work.
     if manifest is not None:
+        scope = requested_paths if requested_paths is not None else prefixes
+        listed = sorted(
+            {
+                max(tracked, wanted, key=len)
+                for tracked in _UNINDEXED_PREFIXES
+                for wanted in (("",) if scope is None else scope)
+                if tracked.startswith(wanted) or wanted.startswith(tracked)
+            }
+        )
+        stamps = _remote_stamps(storage, listed, log=emit)
+        unlistable = stamps is None
+        stamps = stamps or {}
+        seen = _read_stamps(state_dir)
+        objects = manifest["objects"]
 
         def _needs_restore(rel: str) -> bool:
-            entry = manifest["objects"].get(rel, {})
             local = _safe_state_destination(state_dir, rel)
             if local is None or not local.is_file():
                 return True
-            size = entry.get("size")
-            if isinstance(size, int) and local.stat().st_size != size:
+            if unlistable and rel.startswith(_UNINDEXED_PREFIXES):
                 return True
-            return _digest(local) != str(entry.get("digest", ""))
+            stamp = stamps.get(rel)
+            if stamp is None:
+                # Nothing to compare the object with: trust only a matching manifest entry.
+                return _digest(local) != str(objects.get(rel, {}).get("digest", ""))
+            if seen.get(rel) != [*stamp, _digest(local)]:
+                return True
+            # Current: the local bytes, not a possibly stale manifest entry, are the baseline.
+            objects[rel] = _manifest_object(rel, local)
+            return False
 
         keys = [key for key in keys if _needs_restore(key[len(STATE_PREFIX) + 1 :])]
     if not keys:
@@ -552,7 +616,10 @@ def pull_state(
             dest = _safe_state_destination(state_dir, rel)
             if got and dest is not None and dest.is_file():
                 manifest["objects"][rel] = _manifest_object(rel, dest)
+                if rel in stamps:
+                    seen[rel] = [*stamps[rel], manifest["objects"][rel]["digest"]]
         _write_local_manifest(state_dir, manifest)
+        (state_dir / REMOTE_STAMPS_NAME).write_text(json.dumps(seen, sort_keys=True))
     return restored
 
 
