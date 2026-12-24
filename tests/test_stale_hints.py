@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from citypods.audit import (
     _unexpected_body_finding,
     check_staleness,
     collect_unexpected_bodies,
+    drop_decided_rows,
 )
 from citypods.audit_remedy import _compact_evidence, gather_unexpected_body_evidence
 from citypods.models import City, Episode, FeedLifecycle
+from citypods.remedy_dispositions import DispositionIndex, RecordedDisposition
 from citypods.stale_hints import collect_stale_hints, stale_feed_notes, staleness_metrics
 
 NOW = datetime(2026, 12, 13, tzinfo=UTC)
@@ -137,3 +139,32 @@ def test_rows_are_not_duplicated_and_excluded_targets_are_skipped():
         exclude_target=lambda c: c.slug == "a",
     )
     assert {f["slug"] for f in next(iter(rows.values()))["stale_hint"]["feeds"]} == {"b"}
+
+
+def test_decided_labels_are_dropped_until_a_newer_recording_appears():
+    def dropped(published: datetime) -> dict:
+        episode = Episode(
+            guid="g", title="t", published=published, video_url="", body="fortworthfinal"
+        )
+        rows = {"x": {"body": "fortworthfinal", "one_offs": [], "episodes": [episode]}}
+        decision = RecordedDisposition(
+            "src",
+            "fortworthfinal fortworthfinal",
+            "not_pursued",
+            date(2026, 10, 7),
+            "r",
+            "a",
+        )
+        index = DispositionIndex({("src", "fortworthfinal"): (decision,)})
+        return drop_decided_rows(rows, index, "src")
+
+    assert dropped(datetime(2008, 9, 29, tzinfo=UTC)) == {}
+    assert dropped(datetime(2026, 10, 7, 23, tzinfo=UTC)) == {}
+    assert dropped(datetime(2026, 10, 8, tzinfo=UTC))
+
+
+def test_single_word_label_archived_doubled_is_not_new():
+    cities, _ = _fixture()
+    episode = Episode(guid="g", title="t", published=NOW, video_url="", body="fortworthfinal")
+    records = {"u": {"body": "fortworthfinal fortworthfinal"}}
+    assert collect_unexpected_bodies([episode], records, related_cities=cities) == {}
