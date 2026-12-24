@@ -1216,9 +1216,27 @@ redeploy Modal (`modal-deploy.yml` also watches `citypods/transcript_versions.py
 follow-up. Kaggle follows the same phases as every other pull worker (#3336: untranscribed,
 other durations, then refresh), so it takes part in the refresh too.
 
-**Unknowns carried from the ticket:** beam 1 on the sequential (CPU) decode path is unmeasured and
-shares the hash; the `enrich` stage's `redo_stale_asr` branch was not checked for jumping ahead of
-untranscribed episodes. Changing the beam without the version bump must not be done: it would not
+**The ticket's two unknowns, checked 2026-12-23.**
+
+*Beam 1 on the sequential CPU path* (`asr.transcribe`, faster-whisper 1.2.1, int8, on an Apple
+Silicon Mac rather than the x86 runner; same code, inputs and vocabulary for both beams):
+
+| Check | Beam 5 | Beam 1 |
+|---|---|---|
+| Gold set, 109 windows, WER | 4.28% | 4.28% (+0.00, 95% CI -0.5 to +0.5) |
+| Deletions / insertions | 2.0% / 1.1% | 2.0% / 1.1% |
+| Entity recall (146 tokens) | 89.7% | 89.0% |
+| Spanish, 35 windows (no gold text) | 35 Spanish | 35 Spanish; 95.1% word agreement with beam 5 |
+| Dead air, 10 clips: longest repeated phrase | 74 (one looping clip) | 2 |
+
+Beam 1 is no worse here; Spanish word accuracy stays unmeasured.
+
+*Refresh order.* The pull workers offer older-version transcripts only after their other passes are
+exhausted with nothing declined for budget. The `enrich` stage's `redo_stale_asr` branch does redo
+stale episodes in visiting order, but only a manual `citypods enrich` without `--lane` reaches it
+with a Whisper model; no workflow runs that.
+
+Changing the beam without the version bump must not be done: it would not
 re-transcribe and the `enrich` migration path would relabel old beam-5 output.
 
 Rollback: revert #3335 (beam 5, version 5); v6 transcripts already written become `refresh` items.
