@@ -30,6 +30,8 @@ from citypods.audit import (
     compute_archive_diff,
     count_audio_failure_codes,
     count_audio_failures,
+    open_audio_examples,
+    unique_audio_records,
 )
 from citypods.bodies import BodyInclusion
 from citypods.models import Episode, FeedLifecycle
@@ -459,6 +461,43 @@ def test_code_breakdown_leaves_out_settled_records():
 def test_deferred_audio_message_breaks_down_by_code():
     f = check_deferred_audio_aggregate(7, codes={"truncated": 2, "timeline-cache": 5})
     assert "By error code: timeline-cache (5), truncated (2)." in f.message
+
+
+def test_a_recording_held_by_two_sources_is_counted_once():
+    """#2781: the same Austin recordings in two stores doubled the catalog total."""
+    copy = {"video_url": "https://example.test/videos/1/download?token=secret"}
+    records_by_source = {
+        "board": {"a": {**copy, "audio": {"error": "source-http-500", "attempts": 3}}},
+        "all": {
+            "a": {**copy, "audio": {"error": "source-http-500", "attempts": 4}},
+            "b": {"video_url": "https://example.test/2", "audio": {"error": "dead"}},
+        },
+    }
+
+    counted = unique_audio_records(records_by_source)
+
+    assert [count_audio_failures(r) for r in counted.values()] == [(0, 0), (1, 1)]
+    assert open_audio_examples(counted) == {
+        "source-http-500": ["https://example.test/videos/1/download"]
+    }
+
+
+def test_a_stale_suppressed_snapshot_cannot_hide_a_live_failure():
+    live = {"video_url": "https://example.test/1", "audio": {"error": "timeout", "attempts": 1}}
+    snapshot = {
+        "video_url": "https://example.test/1",
+        "audio": {"error": "timeout", "attempts": 40},
+        "integrity": {"aggregate_suppressed": True},
+    }
+
+    counted = unique_audio_records({"all": {"a": snapshot}, "board": {"a": live}})
+
+    assert counted == {"all": {}, "board": {"a": live}}
+
+
+def test_deferred_audio_message_names_recordings_as_documents():
+    f = check_deferred_audio_aggregate(5, links={"error": ["https://example.test/1"]})
+    assert "error source=https://example.test/1;" in f.message
 
 
 def test_dead_audio_aggregate_fires_above_threshold():
