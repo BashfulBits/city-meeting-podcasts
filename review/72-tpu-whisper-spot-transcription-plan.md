@@ -14,7 +14,8 @@ diarization, against $4.33 for the L4 transcription path alone).
 | Cutover and `gcp-batch` removal (§15) | Tracked in GH#3334; not started |
 | `gcp-batch` code and config on `main` | Still present; **do not submit it** |
 
-The Google Cloud credit has a stop-new-work date of 2027-01-02 (review/67).
+The Google Cloud credit expires 2027-01-06 ($234 remained on 2026-12-24). Earlier text that says
+2027-01-02 used an estimate.
 
 **How to read this document.** §14 and §15 are the current decisions. §0–§13 are the dated record
 of the evaluation that led to them, so statements there such as "nothing is built" or "no
@@ -935,7 +936,7 @@ between steps.
 | 3 | The **same-episode pairing** of the two classes (one fetch, one decode, one commit). No new worker. | Step 2 passes. |
 
 **Order change (maintainer, 2026-12-23):** step 2 is built and validated in parallel with step 1,
-ahead of it where the 2027-01-02 date requires. Step 1's rollout waits on gold labels; step 2 does
+ahead of it where the credit's end date requires. Step 1's rollout waits on gold labels; step 2 does
 not. Step 3 still needs both.
 
 Transcribe-only on TPU is a step here (earlier text said transcription-only stays on Modal/CPU).
@@ -1024,7 +1025,7 @@ hash; on 2026-12-23 it matched the reviewed copy byte for byte.
 The launcher now sets prefetch 2 / 3 GB for `transcript-asr`. The 32-item run covered 182 audio-hours
 in 4,703 s including state restore (**139x** realtime, $0.52). At that rate the 18,700 h backlog is
 about **134 VM-hours, $53**, not the 60 VM-hours of the chip-only estimate, so one VM has to run
-nearly continuously to finish by 2027-01-02. All 32 records are version 6 and reach the end of their
+nearly continuously to finish before the credit ends. All 32 records are version 6 and reach the end of their
 audio. The audit functions found 14 repeat loops in 10 of them, 135 s in all (0.02% of the audio),
 for `asr-audit.yml` to repair.
 
@@ -1262,41 +1263,57 @@ re-transcribe and the `enrich` migration path would relabel old beam-5 output.
 
 Rollback: revert #3335 (beam 5, version 5); v6 transcripts already written become `refresh` items.
 
-## 16. Unattended TPU dispatcher (design, 2026-12-23; not built)
+## 16. Unattended TPU dispatcher (built 2026-12-24)
 
-Today a person creates the VM, sets it up and starts each run with `gcp_tpu.py`. This runs
-`transcript-asr` unattended and starts VMs when the chip is likely to be less contended.
+Runs `transcript-asr` on Spot v5e without a person. `transcript-diarize` is still launched by hand.
 
-**What time of day can and cannot buy.** Google publishes no preemption rate by hour. Its Compute
-Engine view is a daily rate per zone over 30 days, and says rates vary by day and zone
-([view preemption rate](https://docs.cloud.google.com/compute/docs/instances/view-spot-preemption-price));
-we have not confirmed it covers TPU VMs. So the night/weekend window below is a starting guess. A
-restart is also cheap: model load about 60 s, state restore 234 s (review/16 §5.7) and VM setup, at
-$0.38/hour. Finished artifacts survive a preemption and are adopted by the next run. The dispatcher's
-main value is running unattended.
+**Parts**
 
-**Shape**
+* `.github/workflows/tpu-dispatch.yml`: every 30 minutes, one concurrency group, authenticating by
+  Workload Identity Federation.
+* `scripts/compute/tpu_dispatch.py`: one stateless tick. It deletes its VMs that are preempted, too
+  old (24 h plus 2 h grace) or finished, and, if none is left and every gate passes, creates one Spot
+  `v5litepod-1`, trying `us-east1-c`, `us-central1-a`, `us-west1-c` in order. It only touches VMs
+  labelled `citypods-dispatch=auto`, never a hand-launched or diarization VM.
+* `scripts/compute/tpu_vm_boot.sh`: the startup script. It installs the dispatching commit with
+  `tpu_vm_setup.sh` and **deletes its own VM on every exit**. A failed boot leaves the end of its log
+  in Cloud Logging (`citypods-tpu-boot`).
+* `scripts/compute/tpu_vm_agent.py`: runs `gcp_tpu_app` again and again, each run with a fresh state
+  directory, until a run claims nothing, the budget declines a claim, the deadline is near, or
+  something is wrong (a failed run, or two runs that complete nothing).
+* `citypods/compute/tpu_runs.py`: the run log, `state/tpu_dispatch.json` on R2. One row per VM: zone,
+  commit, created/started/ended, why it ended, and items claimed, completed and failed.
+  `python -m scripts.compute.tpu_dispatch log` prints it.
 
-* A GitHub Actions workflow, `tpu-dispatch.yml`, on a 30-minute cron with one concurrency group,
-  authenticating by Workload Identity Federation (as `decision-batch.yml` does).
-* Each tick is stateless. Delete any campaign VM that is past a maximum age or has finished. If none
-  is left and every gate passes, create one Spot `v5litepod-1`, trying the zones in order.
-* **Gates:** a repository variable `TPU_DISPATCH_ENABLED` (kill switch); `transcript-asr` listed;
-  date before 2027-01-02; budget left in the `gcp-tpu` ledger; claimable work; inside the window.
-* **Window:** start VMs 20:00-06:00 America/Chicago on weekdays and at any hour at weekends. A
-  running VM is never stopped because the window ends: that would be a self-inflicted cancel.
-* **Catch-up:** ignore the window once the remaining VM-hours exceed 70% of the window hours left
-  before the deadline. The estimate is about 60 VM-hours for the 18,700-hour backlog, before
-  preemptions (§14.3).
-* **The VM runs itself:** a startup script installs the pinned environment (§14.3 "VM dependency
-  pin"), checks out the dispatching commit, runs `gcp_tpu_app` repeatedly (each run claims up to 32)
-  until a run claims nothing or the budget ends, then deletes its own VM.
-* **Learning:** append one row per VM (zone, start, end, how it ended, items completed) to a state
-  object. After about 20 preemptions, reorder zones and move the window by preemptions per VM-hour.
-* **One VM at a time** to start.
+**Gates** for creating a VM:
 
-**Needed to build it:** a startup script (`tpu_vm_setup.sh` covers the installation); a WIF binding allowing GitHub to
-create and delete TPU VMs (maintainer); permission for the worker account to delete its own VM;
-confirmation that TPU VM startup scripts behave as assumed; tests of the gate logic. Until then, run
-by hand in the evening.
+| Gate | Value |
+|---|---|
+| Kill switch | repository variable `TPU_DISPATCH_ENABLED` is `true` (finished VMs are reaped either way) |
+| Class | `transcript-asr` listed under `compute_backends.gcp-tpu.tasks` |
+| Date | before 2027-01-05 18:00 UTC; every VM stops by 23:00 UTC |
+| Budget | the larger of the ledger and logged VM-hours times the hourly rate is under `gcp-tpu`'s cap |
+| Drained | 6 h since a VM found nothing to claim |
+| Failures | three failed VMs in a row hold creation for 24 h and turn the workflow run red |
 
+The run log counts whole VM-hours, including install and state restore, which the per-claim ledger
+does not. Losing the log restarts that count; the ledger still caps claims.
+
+**No time-of-day window.** The design of 2026-12-23 started VMs at night and weekends. The measured
+rate (§14.3) needs about 134 VM-hours for the backlog, so a VM has to run most of the time. Revisit
+with the run log's preemptions per zone and hour.
+
+**Cloud permissions** (project `citypods-decisions`):
+
+* `citypods-tpu-dispatcher`: `roles/tpu.admin`, and `serviceAccountUser` on the worker account.
+* `citypods-diarize-worker`: the custom role `citypodsTpuSelfDelete` (`tpu.nodes.delete`,
+  `tpu.nodes.get`, `tpu.operations.get`). It is a project grant, so a worker VM can delete any TPU VM
+  in the project.
+* WIF provider `tpu-dispatch` in pool `citypods-github`, limited to this workflow on `main`. It does
+  not map `attribute.repository_id`, which the decision-batch accounts trust.
+
+**Stop it** by setting `TPU_DISPATCH_ENABLED` to anything else. A running VM finishes by itself; to
+stop it now, delete `citypods-auto-v5e` with `gcp_tpu.py delete --name citypods-auto-v5e --zone ...`.
+
+**After the campaign,** remove the workflow, the dispatcher account, the WIF provider and the role
+(GH#3334).
