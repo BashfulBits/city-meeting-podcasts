@@ -54,6 +54,21 @@ const KARPO_CANARY_DIGESTS = {
   },
 };
 
+/** One Karpo answer: a yes/no probability, or a grade's expected level with its distribution. */
+function validDecisionAnswer(answer) {
+  const within = (value, max) => typeof value === "number" && Number.isFinite(value) &&
+    value >= 0 && value <= max;
+  if (!answer || typeof answer !== "object" || Array.isArray(answer)) return false;
+  const fields = Object.keys(answer).sort().join(",");
+  if (fields === "noul") return within(answer.noul, 1);
+  const levels = answer.probabilities;
+  if (fields !== "probabilities,score" || !levels || typeof levels !== "object" ||
+      Array.isArray(levels)) return false;
+  const values = Object.values(levels);
+  return values.length > 1 && values.length <= 32 && values.every(value => within(value, 1)) &&
+    within(answer.score, values.length - 1);
+}
+
 function jsonResponse(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -569,9 +584,7 @@ export async function handleRequest(request, env) {
               const answers = packet.output.answers;
               return !answers || typeof answers !== "object" || Array.isArray(answers) ||
                 !Object.keys(answers).length || Object.entries(answers).some(([qid, answer]) =>
-                  !qid || qid.length > 512 || !answer || typeof answer !== "object" || Array.isArray(answer) ||
-                  Object.keys(answer).join(",") !== "noul" || typeof answer.noul !== "number" ||
-                  !Number.isFinite(answer.noul) || answer.noul < 0 || answer.noul > 1);
+                  !qid || qid.length > 512 || !validDecisionAnswer(answer));
             })) return errorResponse(400, "invalid_request", "Invalid decision batch finish");
         const coordinator = getCoordinator(env);
         try {

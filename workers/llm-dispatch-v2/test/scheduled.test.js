@@ -202,7 +202,7 @@ test("decision batch bridge exports and settles 256 jobs in bounded replayable p
   };
   try {
     const model = "karpo-9b-fp8", route = "cloud_run_karpo_9b_fp8";
-    const payload = { karpo: { rows_by_qid: { qid: {} } } };
+    const payload = { karpo: { rows_by_qid: { qid: {}, graded: {} } } };
     const digest = await decisionBatchRequestDigest(payload, route);
     const policy = JSON.stringify({ purpose: "judge:anchor", allowed_models: [model], allowed_route_ids: [route] });
     const jobs = Array.from({ length: 256 }, (_, i) => {
@@ -237,7 +237,8 @@ test("decision batch bridge exports and settles 256 jobs in bounded replayable p
     const execution = "projects/test/locations/us-east4/jobs/citypods-karpo-9b-fp8-l4/executions/run";
     await coordinator.settleDecisionBatch({ ...base, action: "observe_execution", execution });
     const packets = exported.map(packet => ({ job_id: packet.job_id, request_digest: packet.request_digest,
-      output: { answers: { qid: { noul: 0.8 } } } })).sort((a, b) => a.job_id.localeCompare(b.job_id));
+      output: { answers: { qid: { noul: 0.8 },
+        graded: { score: 1.5, probabilities: { "0": 0.25, "1": 0.25, "2": 0.25, "3": 0.25 } } } } })).sort((a, b) => a.job_id.localeCompare(b.job_id));
     const finish = { ...base, execution, receipt_id: "b".repeat(64) };
     for (let offset = 0; offset < packets.length; offset += 16) {
       const page = { ...finish, action: "finish_page", offset, packets: packets.slice(offset, offset + 16) };

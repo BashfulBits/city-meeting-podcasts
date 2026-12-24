@@ -1398,15 +1398,15 @@ class LiteLLMBackend(Backend):
                 try:
                     native = native_request(row)
                     question = row["question"]
+                    kind = question.get("type")
                     expected = {
-                        "type": "noul",
+                        "type": kind,
                         "instructions": f"{question['instructions']}\n\n{native['state']}",
-                        "criteria": {},
+                        "criteria": question["criteria"] if kind == "score" else {},
                     }
                     if (
-                        (row.get("task"), row.get("question_id")) not in KARPO_QUESTIONS
+                        KARPO_QUESTIONS.get((row.get("task"), row.get("question_id"))) != kind
                         or row.get("tier") != "T1"
-                        or question.get("type") != "noul"
                         or questions[qid] != expected
                     ):
                         raise ValueError("question and row differ")

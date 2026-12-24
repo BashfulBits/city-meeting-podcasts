@@ -116,7 +116,7 @@ def test_karpo_claim_checks_digest_and_preserves_duplicate_row_bindings():
         _plan_karpo_claim(broken, "a" * 64)
 
 
-@pytest.mark.parametrize("question_id", ["supported", "publishable"])
+@pytest.mark.parametrize("question_id", ["supported", "publishable", "usefulness"])
 def test_karpo_claim_accepts_moment_packets(question_id):
     """The producer packs moment questions for Karpo; the planner once rejected them all."""
     from citypods.compute.llm import _dispatch_request_digest
@@ -126,7 +126,11 @@ def test_karpo_claim_accepts_moment_packets(question_id):
     from citypods.judging.tasks import Subject, make_evidence
     from scripts.decision_batch_pilot import _plan_karpo_claim
 
-    spec = {"supported": moment_task.SUPPORTED, "publishable": moment_task.PUBLISHABLE}[question_id]
+    spec = {
+        "supported": moment_task.SUPPORTED,
+        "publishable": moment_task.PUBLISHABLE,
+        "usefulness": moment_task.USEFULNESS,
+    }[question_id]
     subject = Subject("moment", "m1", "uid", None, None, {})
     item = Item(spec, "T1", make_evidence("T1", "A quote and its transcript."), (subject,))
     job = KarpoBackend().build(Packet("judge:anchor", "anchor", "karpo-9b-fp8", (item,)))

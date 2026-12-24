@@ -777,6 +777,57 @@ def test_karpo_receipt_maps_original_qids_and_detects_tampering():
         _karpo_collect_packets(store, receipt, manifest, "attempt", execution)
 
 
+def test_karpo_receipt_reports_a_grade_as_its_expected_level():
+    from citypods.judging import moment_task
+    from scripts.decision_batch_pilot import _karpo_collect_packets
+
+    store = Store()
+    subject = Subject("moment", "subject", "episode", None, None, {})
+    item = Item(moment_task.USEFULNESS, "T1", make_evidence("T1", "evidence"), (subject,))
+    row = build_items([item])[0]
+    limits = {"max_rows": 10, "max_bytes": 100000, "max_estimated_tokens": 10000}
+    binding = {
+        "job_id": "job",
+        "request_digest": "b" * 64,
+        "questions": {
+            "qid": {"item_id": row["item_id"], "evidence_digest": row["evidence_digest"]}
+        },
+    }
+    manifest = seal_manifest(
+        store,
+        [put_chunk(store, [row], **limits)],
+        model_revision="revision",
+        image_digest="image",
+        settings={"karpo": {"bindings": [binding]}},
+        **limits,
+    )
+    migrate_admission_v2(store)
+    key = "dispatch/admission.json"
+    data, generation = store.get(key)
+    state = json.loads(data)
+    execution = "projects/t/locations/us-east4/jobs/j/executions/execution"
+    state["outstanding_by_model"]["karpo-9b-fp8"] = "attempt"
+    state["reservations_by_attempt"]["attempt"] = {
+        "model": "karpo-9b-fp8",
+        "manifest_id": manifest,
+        "execution": execution,
+    }
+    store.put(key, canonical_json(state).encode(), generation)
+    probabilities = {"0": 0.1, "1": 0.2, "2": 0.3, "3": 0.4}
+    answer = {"type": "score", "score": 3, "expected_level": 2.0, "probabilities": probabilities}
+    completion(
+        store,
+        manifest,
+        row,
+        result={"schema_version": 1, "item_id": row["item_id"], "status": "ok", "answer": answer},
+    )
+    receipt = collect(store, manifest, "attempt")
+    packets = _karpo_collect_packets(store, receipt, manifest, "attempt", execution)
+    assert packets[0]["output"]["answers"] == {
+        "qid": {"score": 2.0, "probabilities": probabilities}
+    }
+
+
 def test_karpo_models_reserve_independent_slots_against_one_budget():
     store, first_manifest, first, reservations, allowances = karpo_setup()
 
