@@ -104,7 +104,7 @@ _MAX_EXAMPLE_CHARS = 180
 # Checks whose example carries the whole diagnosis (affected rows *and* the resolution steps) get
 # room for it; a 180-char cut left those issues with only a headline and no way to act on it.
 _LONG_MAX_EXAMPLE_CHARS = 500
-_LONG_EXAMPLE_CHECKS = frozenset({"agenda-quality", "roster-quality"})
+_LONG_EXAMPLE_CHECKS = frozenset({"agenda-quality", "deferred-audio", "roster-quality"})
 # `agenda-quality-settled` is report-only on purpose: it names the agenda rejections the
 # `agenda-quality` check excludes as settled (#2779), so that population stays in the run's
 # findings without an issue that could never close.

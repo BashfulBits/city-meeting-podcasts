@@ -302,6 +302,9 @@ class Episode:
     # Audio spec hash that was attempted when ``materialize_error`` was recorded. This lets targeted
     # repair specs get one fresh attempt without disabling backoff for the same broken recipe.
     materialize_error_spec_hash: str | None = None
+    # ``records.AUDIO_HANDLING_REVISION`` when the failure was recorded. A stored failure from an
+    # older revision gets one retry without waiting for its backoff.
+    materialize_error_revision: str | None = None
     # Evidence for a truncated fetch (issue #3037): the probed output length and the declared
     # source length, in seconds, at the moment the truncation guard fired. Persisted so the
     # stuck-episode triage can tell a short fetch from a too-large declared length. ``None``

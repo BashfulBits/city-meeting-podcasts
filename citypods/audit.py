@@ -635,6 +635,61 @@ def count_audio_failure_codes(records: dict) -> Counter[str]:
     )
 
 
+_AUDIO_EXAMPLES_PER_CODE = 2
+
+
+def unique_audio_records(records_by_source: Mapping[str, dict]) -> dict[str, dict]:
+    """The same record stores with every failing or dead recording kept in one of them only.
+
+    Two sources of one city can hold the same recording, and counting both copies doubled the
+    catalog totals (#2781). The copy tried most often is kept. An aggregate-suppressed record is a
+    deliberately stale snapshot of another one and is dropped.
+    """
+    records_by_source = {
+        src_key: {
+            uid: rec
+            for uid, rec in records.items()
+            if not (rec.get("integrity") or {}).get("aggregate_suppressed")
+        }
+        for src_key, records in records_by_source.items()
+    }
+    owner: dict[tuple[str, str], tuple[int, str]] = {}
+    for src_key, records in records_by_source.items():
+        for uid, rec in records.items():
+            audio = rec.get("audio") or {}
+            if not audio.get("error"):
+                continue
+            key = (uid, str(rec.get("video_url") or ""))
+            attempts = int(audio.get("attempts") or 0)
+            if key not in owner or attempts > owner[key][0]:
+                owner[key] = (attempts, src_key)
+    return {
+        src_key: {
+            uid: rec
+            for uid, rec in records.items()
+            if not (rec.get("audio") or {}).get("error")
+            or owner[(uid, str(rec.get("video_url") or ""))][1] == src_key
+        }
+        for src_key, records in records_by_source.items()
+    }
+
+
+def open_audio_examples(records_by_source: Mapping[str, dict]) -> dict[str, list[str]]:
+    """Source links for the most-retried open failures of each error code, for the tracker."""
+    found: dict[str, list[tuple[int, str, str]]] = {}
+    for records in records_by_source.values():
+        for uid, rec in records.items():
+            code = open_audio_failure(rec)
+            attempts = int((rec.get("audio") or {}).get("attempts") or 0)
+            url = _redact_agenda_source_url(rec.get("video_url"))
+            if code and url.startswith("http") and not materialize_settled(code, attempts):
+                found.setdefault(code, []).append((-attempts, uid, url))
+    return {
+        code: [url for _attempts, _uid, url in sorted(rows)[:_AUDIO_EXAMPLES_PER_CODE]]
+        for code, rows in found.items()
+    }
+
+
 def check_dead_audio_aggregate(
     deferred_total: int, dead_total: int, *, threshold: int = DEAD_AUDIO_ALERT_THRESHOLD
 ) -> Finding | None:
@@ -768,6 +823,7 @@ def check_deferred_audio_aggregate(
     examples: list[tuple[str, int]] | None = None,
     stuck: int = 0,
     codes: Mapping[str, int] | None = None,
+    links: Mapping[str, list[str]] | None = None,
     threshold: int = DEFERRED_AUDIO_ALERT_THRESHOLD,
     issue: int = 122,
 ) -> Finding | None:
@@ -796,6 +852,11 @@ def check_deferred_audio_aggregate(
         msg += (
             f" {stuck} of them have already failed {DEFERRED_AUDIO_STUCK_ATTEMPTS}+ attempts "
             "without recovering, so this is not draining on its own -- check the source URLs."
+        )
+    if links:
+        # ``source=`` puts each link in the issue's Documents section.
+        msg += " Examples: " + " ".join(
+            f"{code} source={url};" for code in sorted(links) for url in links[code]
         )
     return Finding("(all)", "deferred-audio", WARN, msg)
 
@@ -2848,14 +2909,8 @@ def audit_all(
             return None
 
     findings: list[Finding] = []
-    # Audio-failure tally is per *source* (per-body feeds share one record store), so accumulate
-    # over unique source keys to avoid double-counting (issue #120). A representative slug per
-    # source labels the prevalence examples.
-    failures_by_source: dict[str, tuple[int, int]] = {}
-    # Per source, how many of those deferred episodes have exhausted their retries (#2781).
-    stuck_by_source: dict[str, int] = {}
-    settled_by_source: dict[str, int] = {}
-    codes_by_source: dict[str, Counter[str]] = {}
+    # A representative slug per source labels the audio-failure examples. Retired sources are not
+    # polled and are left out of the tally (issue #120).
     slug_by_source: dict[str, str] = {}
     media_too_large_sources: set[str] = set()
     view_cap_contexts: dict[str, tuple[str, str]] = {}
@@ -2920,10 +2975,6 @@ def audit_all(
                 view_counts = provider.fetch_view_counts(city.source)
             except ProviderError:
                 view_counts = None  # an unreachable source is caught by audit_city's fetch
-        failures_by_source.setdefault(src_key, count_audio_failures(records))
-        stuck_by_source.setdefault(src_key, count_stuck_deferred(records))
-        settled_by_source.setdefault(src_key, count_settled_deferred(records))
-        codes_by_source.setdefault(src_key, count_audio_failure_codes(records))
         slug_by_source.setdefault(src_key, city.slug)
         # Per-body feeds share one record store (issue #120's dedup shape); only scan a given
         # source once so a shared media-too-large rejection doesn't file once per body.
@@ -3020,6 +3071,11 @@ def audit_all(
     else:
         findings.extend(enclosure_findings)
 
+    # Tallied over unique recordings: per-body feeds share a store, and two stores of one city
+    # can hold the same recording.
+    counted = unique_audio_records({key: records_by_source[key] for key in slug_by_source})
+    failures_by_source = {key: count_audio_failures(records) for key, records in counted.items()}
+    settled_by_source = {key: count_settled_deferred(records) for key, records in counted.items()}
     deferred_total = sum(d for d, _ in failures_by_source.values())
     dead_total = sum(d for _, d in failures_by_source.values())
     dead = check_dead_audio_aggregate(deferred_total, dead_total, threshold=dead_threshold)
@@ -3028,12 +3084,15 @@ def audit_all(
     # Settled episodes are reported on their own and are not open backlog.
     open_by_source = {k: d - settled_by_source[k] for k, (d, _) in failures_by_source.items()}
     deferred_examples = [(slug_by_source[k], n) for k, n in open_by_source.items() if n > 0]
-    deferred_stuck = sum(stuck_by_source.values()) - sum(settled_by_source.values())
+    deferred_stuck = sum(count_stuck_deferred(r) for r in counted.values()) - sum(
+        settled_by_source.values()
+    )
     deferred = check_deferred_audio_aggregate(
         sum(open_by_source.values()),
         examples=deferred_examples,
         stuck=deferred_stuck,
-        codes=sum(codes_by_source.values(), Counter()),
+        codes=sum((count_audio_failure_codes(r) for r in counted.values()), Counter()),
+        links=open_audio_examples(counted),
     )
     if deferred:
         findings.append(deferred)

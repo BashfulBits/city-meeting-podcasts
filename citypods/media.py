@@ -57,6 +57,7 @@ from citypods.provider_leases import DISTRIBUTED_PROVIDER_LEASES
 from citypods.provider_transport import ProviderTransportTelemetry
 from citypods.providers.base import ProviderError
 from citypods.records import (
+    AUDIO_HANDLING_REVISION,
     _in_backoff,
     audio_spec_hash,
     source_key,
@@ -317,6 +318,19 @@ class CorruptSourceSegmentError(ProviderError):
     code = "corrupt-segment"
 
 
+def _failure_code(exc: BaseException) -> str:
+    """The stored error code for a failed encode.
+
+    A publisher answering 5xx is named, so feed health does not report it as a bare ``error``.
+    """
+    status = getattr(exc, "status_code", None)
+    if code := getattr(exc, "code", None):
+        return code
+    if isinstance(status, int) and 500 <= status < 600:
+        return f"source-http-{status}"
+    return "error"
+
+
 def record_materialize_failure(
     ep: Episode,
     code: str,
@@ -336,6 +350,7 @@ def record_materialize_failure(
     ep.materialize_last_attempt = (now or datetime.now(UTC)).isoformat()
     ep.materialize_error = code
     ep.materialize_error_spec_hash = spec_hash
+    ep.materialize_error_revision = AUDIO_HANDLING_REVISION
     ep.materialize_error_probed_seconds = probed_seconds
     ep.materialize_error_declared_seconds = declared_seconds
 
@@ -4138,9 +4153,7 @@ def materialize_audio(
             # source is distinguishable from other failures on the record.
             record_materialize_failure(
                 ep,
-                "timeout"
-                if isinstance(exc, subprocess.TimeoutExpired)
-                else getattr(exc, "code", None) or "error",
+                "timeout" if isinstance(exc, subprocess.TimeoutExpired) else _failure_code(exc),
                 now=now,
                 spec_hash=spec,
                 probed_seconds=getattr(exc, "probed_seconds", None),

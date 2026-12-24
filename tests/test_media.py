@@ -4345,3 +4345,14 @@ def test_granicus_short_recording_is_kept_only_when_its_size_was_verified(
         local = cache.get_or_fetch("uid", source, expected_duration=14460.0)
         assert (local is not None) is size_verified
         assert cache.is_verified_short("uid") is size_verified
+
+
+def test_publisher_5xx_is_named_in_the_stored_error_code():
+    import citypods.media as media
+    from citypods.providers.base import ProviderError
+
+    _failure_code = media._failure_code
+    assert _failure_code(ProviderError("GET returned 500", status_code=500)) == "source-http-500"
+    assert _failure_code(ProviderError("GET returned 404", status_code=404)) == "error"
+    assert _failure_code(ProviderError("boom")) == "error"
+    assert _failure_code(media.TruncatedAudioError("short", probed_seconds=1.0)) == "truncated"
