@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Large Karpo runs are collected.** Result collection still stopped at 1,000 answers, so a bigger
+  finished run could not be read back.
+
 - **Show pull-quote reasons.** Pull quotes now show the stated reason, labelled as AI-written, on
   meeting pages, speaker pages and feed episode notes (GH#3467).
 
