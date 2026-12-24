@@ -131,11 +131,19 @@ def test_karpo_ancillary_projection_fails_closed(monkeypatch):
     assert _karpo_ancillary_projection() == 2_000_000
 
 
-def test_karpo_deployment_rejects_missing_and_mismatched_pins(monkeypatch):
-    monkeypatch.delenv("DECISION_BATCH_KARPO_9B_PIN", raising=False)
+@pytest.mark.parametrize("env", [[], [{"name": "CITYPODS_KARPO_DEPLOYMENT_PIN", "value": "x"}]])
+def test_karpo_deployment_pin_must_be_on_the_job(monkeypatch, env):
+    template = {"template": {"template": {"containers": [{"env": env}]}}}
+    monkeypatch.setattr(cloud, "_read", lambda _: json.dumps(template).encode())
     with pytest.raises(ValueError, match="deployment pin"):
-        _karpo_deployment("karpo-9b-fp8")
-    monkeypatch.setenv("DECISION_BATCH_KARPO_9B_PIN", '{"model":"karpo-12b-fp8"}')
+        cloud.CloudRunLauncher(JOB, lambda: "token").deployment_pin()
+
+
+def test_karpo_deployment_rejects_a_pin_for_the_other_model(monkeypatch):
+    from scripts import decision_batch_pilot as pilot
+
+    launcher = SimpleNamespace(deployment_pin=lambda: {"model": "karpo-12b-fp8"})
+    monkeypatch.setattr(pilot, "_karpo_launcher", lambda _: launcher)
     with pytest.raises(ValueError, match="deployment pin"):
         _karpo_deployment("karpo-9b-fp8")
 

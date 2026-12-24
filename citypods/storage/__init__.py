@@ -18,7 +18,14 @@ from pathlib import Path
 from citypods.storage.base import StorageBackend, StorageReadUnavailable
 from citypods.storage.local import LocalStorage
 from citypods.storage.routing import COORDINATION_PREFIXES, RoutingStorage
-from citypods.storage.s3 import CASConflict, S3CompatibleStorage, b2_from_env, r2_from_env
+from citypods.storage.s3 import (
+    CASConflict,
+    PrivateB2Storage,
+    S3CompatibleStorage,
+    b2_from_env,
+    private_b2_from_env,
+    r2_from_env,
+)
 
 AUDIO_PREFIX = "audio"
 
@@ -57,6 +64,8 @@ __all__ = [
     "StorageReadUnavailable",
     "LocalStorage",
     "S3CompatibleStorage",
+    "PrivateB2Storage",
+    "private_b2_from_env",
     "RoutingStorage",
     "CASConflict",
     "COORDINATION_PREFIXES",

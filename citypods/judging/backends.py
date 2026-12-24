@@ -99,6 +99,10 @@ class Packet:
         payload: list[Any] = [self.role, self.judge_model, identity]
         if self.role == "anchor" and self.judge_model in ("karpo-9b-fp8", "karpo-12b-fp8"):
             payload.append("karpo-tag-v1")
+            if any(subject.task == "moment" for item in self.items for subject in item.subjects):
+                # Moment packets sent before 2026-12-23 were rejected at launch and stay failed
+                # in the dispatcher under their hash; this makes them new requests.
+                payload.append("karpo-moment-2")
         if self.role != "anchor":
             # The chat request revision is part of a chat judge's identity: a packet of the same
             # items must not be answered from a result recorded under an older request (the

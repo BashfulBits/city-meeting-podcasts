@@ -1153,3 +1153,75 @@ def test_deleted_artifact_leaves_every_other_lease_state_alone():
     # A failed attempt and a live claim are not artifact-inferred verdicts — leave them.
     assert wl.reopen_settled_for_deleted_artifact(bucket, "s1", "u1", now=NOW) == "skipped"
     assert wl.read_lease(bucket, "s1", "u1")[0].state == "failed"
+
+
+# ---------------------------------------------------------------------------------------------
+# review/76 §6.2: the diarize class has its own lease namespace on the same ledger
+# ---------------------------------------------------------------------------------------------
+def test_lease_source_key_namespaces_only_the_diarize_class():
+    assert wl.lease_source_key("src") == "src"
+    for transcript_class in ("transcript-asr", "transcript-align", "provider-transcript-align"):
+        assert wl.lease_source_key("src", transcript_class) == "src"
+    assert wl.lease_source_key("src", "transcript-diarize") == "src@diarize"
+    assert wl.lease_key(wl.lease_source_key("src", "transcript-diarize"), "u1") == (
+        "work-leases/src@diarize/u1.json"
+    )
+
+
+def test_split_lease_source_key_round_trips():
+    assert wl.split_lease_source_key("src") == ("src", "")
+    assert wl.split_lease_source_key("src@diarize") == ("src", "transcript-diarize")
+    assert wl.split_lease_source_key(wl.lease_source_key("a@b", "transcript-diarize")) == (
+        "a@b",
+        "transcript-diarize",
+    )
+    # an unrelated '@' in a bare source key is not mistaken for a namespace
+    assert wl.split_lease_source_key("a@b") == ("a@b", "")
+
+
+def test_a_transcript_lease_and_a_diarize_lease_on_one_uid_do_not_block_each_other():
+    store = _MemCAS()
+    asr = wl.claim(store, "src", "u1", owner="modal", ttl_seconds=600, pipeline_version="asr-9")
+    dia = wl.claim(
+        store,
+        wl.lease_source_key("src", "transcript-diarize"),
+        "u1",
+        owner="tpu",
+        ttl_seconds=600,
+        pipeline_version="4",
+    )
+    assert asr is not None and dia is not None  # a shared lease would have refused the second
+    assert wl.read_lease(store, "src", "u1")[0].owner == "modal"
+    assert wl.read_lease(store, "src@diarize", "u1")[0].owner == "tpu"
+    # a second diarize worker (the Mac mini) is refused while the first holds it, with no write
+    writes = store.class_a
+    assert (
+        wl.claim(store, "src@diarize", "u1", owner="mac", ttl_seconds=600, pipeline_version="4")
+        is None
+    )
+    assert store.class_a == writes
+
+
+def test_reaping_one_namespace_never_touches_the_other():
+    """Each class reaps with its own callbacks; a transcript sweep never settles a diarize lease."""
+    store = _MemCAS()
+    wl.claim(store, "src", "u1", owner="modal", ttl_seconds=60, now=NOW, pipeline_version="asr-9")
+    wl.claim(store, "src@diarize", "u1", owner="tpu", ttl_seconds=60, now=NOW, pipeline_version="4")
+    later = NOW + timedelta(seconds=120)  # both expired
+    outcome = wl.reap(
+        store,
+        [("src", "u1")],
+        artifact_present=lambda s, u: False,
+        now=later,
+    )
+    assert outcome["requeued"] == 1
+    assert wl.read_lease(store, "src", "u1")[0].state == "queued"
+    assert wl.read_lease(store, "src@diarize", "u1")[0].state == "leased"  # untouched
+    outcome = wl.reap(
+        store,
+        [("src@diarize", "u1")],
+        artifact_present=lambda s, u: True,  # its own, diarize-aware, callback
+        now=later,
+    )
+    assert outcome["completed"] == 1
+    assert wl.read_lease(store, "src@diarize", "u1")[0].state == "done"

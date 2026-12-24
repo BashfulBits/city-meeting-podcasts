@@ -1081,6 +1081,7 @@ def _compute_reconcile(args) -> int:
             REAPABLE_WORK_CLASSES,
             _transcript_artifact_present,
         )
+        from citypods.ops import work_leases
         from citypods.ops.work_leases import integrity_partition_for
         from citypods.ops.work_leases import reap as reap_work_leases
         from citypods.ops.work_leases import reap_indexed as reap_work_leases_indexed
@@ -1104,17 +1105,45 @@ def _compute_reconcile(args) -> int:
                     for wi in manifest
                     if wi.work_class in REAPABLE_WORK_CLASSES and wi.state != "done"
                 ]
+                pending_keys = set(candidates)
+                diarize_candidates = [
+                    (
+                        work_leases.lease_source_key(wi.source_key, "transcript-diarize"),
+                        wi.episode_uid,
+                    )
+                    for wi in manifest
+                    if wi.work_class == "transcript-diarize" and wi.state != "done"
+                ]
+                diarize_pending_keys = {
+                    (wi.source_key, wi.episode_uid)
+                    for wi in manifest
+                    if wi.work_class == "transcript-diarize" and wi.state != "done"
+                }
+                diarize_done_keys = {
+                    (wi.source_key, wi.episode_uid)
+                    for wi in manifest
+                    if wi.work_class == "transcript-diarize" and wi.state == "done"
+                }
                 work_classes_by_key: dict[tuple[str, str], set[str]] = {}
                 for wi in manifest:
-                    if wi.work_class in REAPABLE_WORK_CLASSES and wi.state != "done":
+                    if wi.work_class in REAPABLE_WORK_CLASSES:
                         work_classes_by_key.setdefault((wi.source_key, wi.episode_uid), set()).add(
                             wi.work_class
                         )
 
                 def artifact_present(source_key: str, uid: str) -> bool:
+                    base_sk, ns_class = work_leases.split_lease_source_key(source_key)
+                    if ns_class == "transcript-diarize":
+                        return (base_sk, uid) in diarize_done_keys
                     return _transcript_artifact_present(
                         storage, source_key, uid, work_classes_by_key.get((source_key, uid))
                     )
+
+                def manifest_pending(source_key: str, uid: str) -> bool:
+                    base_sk, ns_class = work_leases.split_lease_source_key(source_key)
+                    if ns_class == "transcript-diarize":
+                        return (base_sk, uid) in diarize_pending_keys
+                    return (source_key, uid) in pending_keys
 
                 if use_lease_index:
                     lease_preview = reap_work_leases_indexed(
@@ -1122,8 +1151,9 @@ def _compute_reconcile(args) -> int:
                         artifact_present=artifact_present,
                         now=now,
                         dry_run=True,
-                        integrity_candidates=candidates,
+                        integrity_candidates=candidates + diarize_candidates,
                         integrity_partition=integrity_partition_for(now),
+                        manifest_pending=manifest_pending,
                     )
                 else:
                     lease_preview = reap_work_leases(
@@ -1132,7 +1162,19 @@ def _compute_reconcile(args) -> int:
                         artifact_present=artifact_present,
                         now=now,
                         dry_run=True,
+                        manifest_pending=manifest_pending,
                     )
+                    if diarize_candidates:
+                        diar_preview = reap_work_leases(
+                            storage,
+                            diarize_candidates,
+                            artifact_present=artifact_present,
+                            now=now,
+                            dry_run=True,
+                            manifest_pending=manifest_pending,
+                        )
+                        for k in ("completed", "requeued", "in_flight"):
+                            lease_preview[k] = lease_preview.get(k, 0) + diar_preview.get(k, 0)
         expired = sum(1 for wi in leased if not is_leased(wi, now=now))
         reservations = sum(led.inflight_count for led in budget.backends.values())
         print(

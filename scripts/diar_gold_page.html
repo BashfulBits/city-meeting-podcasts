@@ -1,0 +1,102 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Diarization gold labeling</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; display: flex; height: 100vh; color: #222; }
+  #list { width: 300px; overflow: auto; border-right: 1px solid #ccc; padding: 6px; }
+  #main { flex: 1; overflow: auto; padding: 10px 14px; }
+  .task { padding: 5px 6px; border-radius: 5px; cursor: pointer; border: 1px solid transparent; }
+  .task:hover { background: #f1f1f1; } .task.sel { border-color: #36c; background: #eef3ff; }
+  .tag { font-size: 11px; padding: 1px 5px; border-radius: 8px; background: #ddd; margin-right: 4px; }
+  .done { color: #080; } .in-progress { color: #b60; }
+  canvas { width: 100%; height: 190px; border: 1px solid #bbb; cursor: crosshair; background: #fafafa; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; } td, th { border-bottom: 1px solid #e4e4e4; padding: 2px 4px; }
+  input[type=number] { width: 78px; } input.sp { width: 120px; }
+  tr.active { background: #fff6d6; } button { margin-right: 4px; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .help { color: #555; font-size: 12px; max-width: 900px; }
+</style>
+<div id="list"></div>
+<div id="main"><h3>Pick a clip</h3>
+<p class="help">Each clip starts with a deliberately <b>over-split</b> draft (more speakers than probably exist). Your job: listen, then
+<b>merge</b> speakers that are the same person (rename them to the same name), <b>split</b> turns that contain two voices
+(play to the change, press <i>Split at playhead</i>), fix boundaries, and tick <i>overlap</i> where people talk over each other.
+Use consistent names within a clip (Chair, Member-1, Staff-1, Public-1…) and set a role for each. Mark the clip <b>Done</b> when
+every turn is right; <b>Save</b> keeps work in progress.</p></div>
+<script>
+const T = new URLSearchParams(location.search).get('t') || '';
+const H = {'x-token': T};
+const COLORS = ['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#008080','#9a6324','#800000','#808000','#000075','#f032e6','#469990','#aaaaaa'];
+let tasks = [], cur = null, st = null, au = null, raf = 0;
+const $ = s => document.querySelector(s);
+
+async function api(p, opt={}) { const r = await fetch(p, {headers: H, ...opt}); return r.json(); }
+async function loadList() {
+  tasks = await api('/api/tasks');
+  $('#list').innerHTML = tasks.map(t => `<div class="task ${cur&&cur.sid==t.sid?'sel':''}" onclick="openTask('${t.sid}')">
+    <span class="tag">${t.tag}</span><span class="${t.status}">${t.status}</span><br><small>${t.title.slice(0,46)} · ${t.city}<br>
+    draft ${t.speakers_lo} spk / ${t.turns} turns</small></div>`).join('');
+}
+async function openTask(sid) {
+  cur = tasks.find(t => t.sid == sid);
+  const saved = await api('/api/label/' + sid);
+  st = saved || {status: 'todo', notes: '', speakers: {}, turns: cur.draft.map(d => ({start: d.start, end: d.end, speaker: d.cluster, overlap: false}))};
+  st.turns.sort((a,b) => a.start - b.start);
+  render(); loadList();
+}
+function names() { return [...new Set(st.turns.map(t => t.speaker))].sort(); }
+function render() {
+  const t = cur, sp = names();
+  $('#main').innerHTML = `<h3>${t.title} <small>(${t.city}, ${Math.round(t.duration)} s)</small></h3>
+  <audio id="au" controls preload="auto" src="/clips/${t.sid}.mp3" style="width:100%"></audio>
+  <canvas id="cv" width="1400" height="380"></canvas>
+  <div class="bar"><button onclick="splitAt()">Split at playhead</button><button onclick="addTurn()">Add turn at playhead</button>
+    <button onclick="nudge(-1)">◀ -1 s</button><button onclick="nudge(1)">+1 s ▶</button>
+    <span>Speed <select onchange="au.playbackRate=+this.value"><option>1</option><option>0.75</option><option>1.5</option></select></span>
+    <span style="flex:1"></span><button onclick="save('in-progress')">Save</button><button onclick="save('done')"><b>Save as DONE</b></button></div>
+  <div class="bar"><b>Speakers</b> ${sp.map((s,i) => `<span style="border-left:10px solid ${COLORS[i%COLORS.length]};padding-left:4px">
+    <input class="sp" value="${s}" onchange="rename('${s}',this.value)" title="rename; use an existing name to MERGE">
+    <select onchange="role('${s}',this.value)">${['unknown','chair','member','staff','public','other'].map(r=>`<option ${((st.speakers[s]||{}).role||'unknown')==r?'selected':''}>${r}</option>`)}</select></span>`).join('')}</div>
+  <div class="bar">Notes <input id="notes" style="flex:1" value="${(st.notes||'').replace(/"/g,'&quot;')}" onchange="st.notes=this.value"></div>
+  <table><tr><th>#</th><th>start</th><th>end</th><th>speaker</th><th>overlap</th><th></th></tr>
+  ${st.turns.map((u,i) => `<tr id="r${i}"><td>${i+1}</td><td><input type=number step=.1 value="${u.start.toFixed(2)}" onchange="st.turns[${i}].start=+this.value;draw()"></td>
+    <td><input type=number step=.1 value="${u.end.toFixed(2)}" onchange="st.turns[${i}].end=+this.value;draw()"></td>
+    <td><input class="sp" list="spk" value="${u.speaker}" onchange="st.turns[${i}].speaker=this.value;render()"></td>
+    <td><input type=checkbox ${u.overlap?'checked':''} onchange="st.turns[${i}].overlap=this.checked"></td>
+    <td><button onclick="playTurn(${i})">▶</button><button onclick="del(${i})">✕</button></td></tr>`).join('')}</table>
+  <datalist id="spk">${sp.map(s=>`<option value="${s}">`)}</datalist>`;
+  au = $('#au'); const cv = $('#cv');
+  cv.onclick = e => { au.currentTime = (e.offsetX / cv.clientWidth) * cur.duration; };
+  cancelAnimationFrame(raf); tick(); draw();
+}
+function draw() {
+  const cv = $('#cv'); if (!cv) return; const c = cv.getContext('2d'), W = cv.width, Hh = cv.height, sp = names();
+  c.clearRect(0,0,W,Hh); const lane = Hh / Math.max(sp.length, 1);
+  sp.forEach((s,i) => { c.fillStyle = i%2 ? '#f3f3f3' : '#fff'; c.fillRect(0, i*lane, W, lane);
+    c.fillStyle = '#555'; c.font = '16px sans-serif'; c.fillText(s, 4, i*lane + 16); });
+  st.turns.forEach(u => { const i = sp.indexOf(u.speaker); c.fillStyle = COLORS[i%COLORS.length] + (u.overlap ? 'aa' : 'ff');
+    c.fillRect(u.start / cur.duration * W, i*lane + 20, Math.max(2,(u.end-u.start) / cur.duration * W), lane - 24); });
+  const x = au.currentTime / cur.duration * W; c.fillStyle = '#000'; c.fillRect(x, 0, 2, Hh);
+}
+function tick() { if (!au) return; draw(); document.querySelectorAll('tr.active').forEach(r => r.classList.remove('active'));
+  const i = st.turns.findIndex(u => au.currentTime >= u.start && au.currentTime < u.end); if (i >= 0) $('#r'+i)?.classList.add('active');
+  raf = requestAnimationFrame(tick); }
+function splitAt() { const p = au.currentTime, i = st.turns.findIndex(u => p > u.start + .05 && p < u.end - .05); if (i < 0) return alert('Playhead is not inside a turn');
+  const u = st.turns[i]; st.turns.splice(i+1, 0, {start: p, end: u.end, speaker: u.speaker, overlap: u.overlap}); u.end = p; render(); }
+function addTurn() { const p = au.currentTime; st.turns.push({start: p, end: Math.min(p+2, cur.duration), speaker: names()[0] || 'S0', overlap: false}); st.turns.sort((a,b)=>a.start-b.start); render(); }
+function del(i) { st.turns.splice(i, 1); render(); }
+function rename(a, b) { b = b.trim(); if (!b) return; st.turns.forEach(u => { if (u.speaker == a) u.speaker = b; });
+  if (st.speakers[a]) { st.speakers[b] = st.speakers[b] || st.speakers[a]; delete st.speakers[a]; } render(); }
+function role(s, r) { st.speakers[s] = {role: r}; }
+function playTurn(i) { const u = st.turns[i]; au.currentTime = u.start; au.play(); const stop = () => { if (au.currentTime >= u.end) { au.pause(); au.removeEventListener('timeupdate', stop); } }; au.addEventListener('timeupdate', stop); }
+function nudge(d) { au.currentTime = Math.max(0, au.currentTime + d); }
+async function save(status) {
+  if (status == 'done') { const bad = st.turns.filter(u => !(u.end > u.start)); if (bad.length) return alert('Some turns end before they start'); }
+  st.status = status; st.turns.sort((a,b)=>a.start-b.start);
+  await api('/api/label/' + cur.sid, {method: 'POST', body: JSON.stringify(st), headers: {...H, 'content-type': 'application/json'}});
+  await loadList(); if (status == 'done') { const n = tasks.find(t => t.status != 'done'); if (n) openTask(n.sid); }
+}
+document.addEventListener('keydown', e => { if (!au || e.target.tagName == 'INPUT') return;
+  if (e.code == 'Space') { e.preventDefault(); au.paused ? au.play() : au.pause(); } if (e.key == 's') splitAt(); });
+loadList();
+</script>
