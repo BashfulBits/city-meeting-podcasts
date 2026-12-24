@@ -640,8 +640,17 @@ def unique_audio_records(records_by_source: Mapping[str, dict]) -> dict[str, dic
     """The same record stores with every failing or dead recording kept in one of them only.
 
     Two sources of one city can hold the same recording, and counting both copies doubled the
-    catalog totals (#2781). The copy tried most often is kept.
+    catalog totals (#2781). The copy tried most often is kept. An aggregate-suppressed record is a
+    deliberately stale snapshot of another one and is dropped.
     """
+    records_by_source = {
+        src_key: {
+            uid: rec
+            for uid, rec in records.items()
+            if not (rec.get("integrity") or {}).get("aggregate_suppressed")
+        }
+        for src_key, records in records_by_source.items()
+    }
     owner: dict[tuple[str, str], tuple[int, str]] = {}
     for src_key, records in records_by_source.items():
         for uid, rec in records.items():

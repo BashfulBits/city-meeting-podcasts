@@ -482,6 +482,19 @@ def test_a_recording_held_by_two_sources_is_counted_once():
     }
 
 
+def test_a_stale_suppressed_snapshot_cannot_hide_a_live_failure():
+    live = {"video_url": "https://example.test/1", "audio": {"error": "timeout", "attempts": 1}}
+    snapshot = {
+        "video_url": "https://example.test/1",
+        "audio": {"error": "timeout", "attempts": 40},
+        "integrity": {"aggregate_suppressed": True},
+    }
+
+    counted = unique_audio_records({"all": {"a": snapshot}, "board": {"a": live}})
+
+    assert counted == {"all": {}, "board": {"a": live}}
+
+
 def test_deferred_audio_message_names_recordings_as_documents():
     f = check_deferred_audio_aggregate(5, links={"error": ["https://example.test/1"]})
     assert "error source=https://example.test/1;" in f.message
