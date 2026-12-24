@@ -456,13 +456,13 @@ What recurring tickets traced back to, so the next pass can start from here. New
 
 ### 2026-12-24 (#3482, #3322, #2781)
 
-PR numbers marked "open" were not merged when written.
+#3488 and #3489 merged 2026-12-24.
 
 | Ticket | Root cause | Outcome |
 |---|---|---|
-| `deferred-audio` (#2781) said 104 failing; 70 recordings were | Totals were summed per source, and Austin's combined and City Council stores hold the same 38 recordings | #3488 (open): count unique recordings, and link examples per error code |
-| 39 of the 70 were a bare `error` | Swagit answers HTTP 500 for the video page itself (Austin, 2008-2009). The page is broken at the publisher; nothing to fix here | #3488 (open): stored as `source-http-500`. Decided 2026-12-24: keep the 8-try rule |
-| 19 `timeline-cache` recordings still waiting after their fixes merged | A stored failure waits out its backoff (up to 30 days) even when the code that failed it changed. Earlier triage needed manual resets for the same reason | #3489 (open): `AUDIO_HANDLING_REVISION` gives each older failure one retry. **Bump it with any fix that could let a failing recording succeed** |
+| `deferred-audio` (#2781) said 104 failing; 70 recordings were | Totals were summed per source, and Austin's combined and City Council stores hold the same 38 recordings | #3488: count unique recordings, and link examples per error code |
+| 39 of the 70 were a bare `error` | Swagit answers HTTP 500 for the video page itself (Austin, 2008-2009). The page is broken at the publisher; nothing to fix here | #3488: stored as `source-http-500`. Decided 2026-12-24: keep the 8-try rule |
+| 19 `timeline-cache` recordings still waiting after their fixes merged | A stored failure waits out its backoff (up to 30 days) even when the code that failed it changed. Earlier triage needed manual resets for the same reason | #3489: `AUDIO_HANDLING_REVISION` gives each older failure one retry. **Bump it with any fix that could let a failing recording succeed** |
 | `agenda-quality` (#3322) | Both remaining rows are view-9 duplicates of recordings whose view-5 copy is accepted | Prune applied 2026-12-24 after that wait (run 51603126950: 1,765 records removed, archived under `state/archive/pruned-duplicates/`) |
 | Stale `fort-worth-tx-public-info-meetings` (#3482) | An event-driven feed with a ~4 day median and earlier gaps of up to 323 days | Paused to 2027-02-01 (#3484). Threshold changed as below |
 
@@ -614,7 +614,7 @@ Rules for entries:
 | 2026-12-23 | Non-transient audio failures settle after 8 attempts instead of 16 | Check, backoff | #3466 | Fewer recordings hold `deferred-audio` open. No version bump; records at 8+ settle on the next audit |
 | 2026-12-23 | Daily 200-link enclosure rotation with stored probe state; `dead-enclosure` is one row per source and leaves the confirm gate | Check, workflow, storage | #3470 | New findings for dead links on old episodes, starting with removed Pflugerville files. The provider re-resolve step is removed |
 | 2026-12-23 | A meeting with an open audio repair is processed even after it leaves the provider listing | Audio candidate selection | this PR | Repair flags on delisted meetings were silently ignored (one Travis County copy, 27 min short). No stored data change |
-| 2026-12-24 | `deferred-audio` / `dead-audio` count unique recordings; the issue links examples per code; publisher 5xx is `source-http-<status>` | Check, issue body, error classification | #3488 (open) | Totals drop where two stores hold one recording. No stored data change |
-| 2026-12-24 | A failure stored under an older `AUDIO_HANDLING_REVISION` is retried once | Backoff, record field `audio.error_revision` | #3489 (open) | Existing failures (~140) are retried once after merge. No re-encode or invalidation |
+| 2026-12-24 | `deferred-audio` / `dead-audio` count unique recordings; the issue links examples per code; publisher 5xx is `source-http-<status>` | Check, issue body, error classification | #3488 | Totals drop where two stores hold one recording. No stored data change |
+| 2026-12-24 | A failure stored under an older `AUDIO_HANDLING_REVISION` is retried once | Backoff, record field `audio.error_revision` | #3489 | Existing failures (~140) are retried once after merge. No re-encode or invalidation |
 | 2026-12-24 | A cached state file is checked against its bucket object, not only the manifest | State restore | this PR | Site builds had been rendering old records for most sources, so verdicts and repairs did not reach feeds. The first restore after merge downloads the record files again |
 | 2026-12-24 | `stale` waits 1.25× the feed's longest gap of the last three years, up to 180 days | Check, stale hints | this PR | Fewer stale findings on irregular feeds; a broken filter on one is noticed later. Open lines it now clears tick on the next audit. No stored data change |
