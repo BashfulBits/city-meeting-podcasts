@@ -13,7 +13,8 @@ the audit catches the next instance automatically instead of by manual investiga
                            covered by the city's configured body feeds or exact one-off inclusion.
   * ``rehost-backlog`` — the audio pipeline is wholly stalled (bad storage creds / ffmpeg),
                          so an HLS-only feed never gets a playable enclosure.
-  * ``dead-enclosure`` — expiring Swagit presigned URLs / dead Granicus DownloadFile links.
+  * ``dead-enclosure`` — a served audio link that fails; rotates through the whole catalog
+                         (:mod:`citypods.enclosure_rotation`).
   * ``dead-audio``     — one project-wide alert when too many episodes can't be materialized at
                          all (keyless Swagit source with no usable page media, issue #120).
   * ``deferred-audio`` — one project-wide tracker of episodes failing audio and waiting to
@@ -40,9 +41,10 @@ Counts and the inferred cause appear in every filed finding's message.
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -74,7 +76,6 @@ from citypods.chapters import (
     served_chapters_plan_label,
 )
 from citypods.durations import set_served_duration_seconds
-from citypods.feeds import enclosure_url
 from citypods.integrity import (
     REPAIR_AUDIO_REMATERIALIZE,
     REPAIR_TIMELINE_REPLAN,
@@ -1397,85 +1398,6 @@ def check_embedded_chapters_sync(
     return findings
 
 
-def check_enclosures(
-    slug: str,
-    episodes: list[Episode],
-    head: Callable[[str], int],
-    *,
-    sample: int = 3,
-    resolve: Callable[[Episode], str] | None = None,
-) -> list[Finding]:
-    """HEAD the newest few enclosures; a 4xx/5xx means the audio link is dead/expired.
-
-    Self-healing re-resolve (issue #109, former #45): when ``resolve`` is provided and a URL
-    is dead, the provider's ``resolve_media_url`` is called to fetch a fresh URL before filing.
-    If the new URL is healthy the finding is suppressed (the next build will persist it).
-    If still dead, the finding is filed with a note that re-resolve was attempted.
-    The audit stays read-only — persisting the fixed URL is the build's responsibility.
-    """
-    findings: list[Finding] = []
-    checked = 0
-    for e in episodes:
-        # Withheld media (silent/quarantined or unreachable) is excluded from the feed, so a stale
-        # hosted URL left on the record must not file a `dead-enclosure` finding (GH#795).
-        if e.media_availability is not None and e.media_availability.is_withheld():
-            continue
-        url = enclosure_url(e, "audio")
-        if not url:
-            continue
-
-        try:
-            status = head(url)
-            is_dead = status >= 400
-            exc_msg: str | None = None
-        except Exception as exc:  # noqa: BLE001 - network errors are themselves a finding
-            is_dead = True
-            exc_msg = str(exc)
-            status = 0
-        # One immediate re-probe for failures that look transient (network error, 429, 5xx): a
-        # blip on the first HEAD must not reach re-resolve or an issue. 4xx other than 429 is a
-        # real "gone/forbidden" answer and is not retried.
-        if is_dead and (status == 0 or status == 429 or status >= 500):
-            try:
-                status = head(url)
-                is_dead = status >= 400
-                exc_msg = None
-            except Exception as exc:  # noqa: BLE001
-                exc_msg = str(exc)
-
-        if is_dead:
-            if resolve is not None:
-                try:
-                    new_url = resolve(e)
-                    new_status = head(new_url)
-                    if new_status < 400:
-                        # Self-healed — suppress the finding; next build persists the new URL.
-                        checked += 1
-                        if checked >= sample:
-                            break
-                        continue
-                    # redact_subprocess_text strips any presigned query string from new_url
-                    # before this can reach a public GitHub issue (MR-CP-03).
-                    raw_detail = f"re-resolved to {new_url!r}: HTTP {new_status}"
-                    detail = redact_subprocess_text(raw_detail)
-                except Exception as re_exc:  # noqa: BLE001
-                    detail = f"re-resolve failed: {re_exc}"
-            else:
-                detail = None
-
-            if exc_msg:
-                base = f"{e.guid}: {exc_msg}"
-            else:
-                base = f"{e.guid}: HTTP {status}"
-            msg = f"{base} ({detail})" if detail else base
-            findings.append(Finding(slug, "dead-enclosure", ERROR, msg))
-
-        checked += 1
-        if checked >= sample:
-            break
-    return findings
-
-
 # ---------------------------------------------------------------------------
 # Timeline integrity (INFRA-9, #150)
 # ---------------------------------------------------------------------------
@@ -2167,8 +2089,6 @@ def audit_city(
     min_meetings: int = 3,
     records: dict | None = None,
     view_counts: list[int] | None = None,
-    head: Callable[[str], int] | None = None,
-    resolve: Callable[[Episode], str] | None = None,
     run_history: list[dict] | None = None,
     related_cities: Iterable[City] | None = None,
     probe_timeline_audio: Callable[[Episode], AudioDurationProbe | None] | None = None,
@@ -2191,7 +2111,6 @@ def audit_city(
 
     ``records`` is the full append-only archive (issue #109): it drives the three-way triage
     (backlog / dropped / regression) and the archive_newest staleness correction.
-    ``resolve`` is the provider's media-URL re-resolver for dead-enclosure self-healing.
     """
     from citypods.records import assign_uids, merge_persisted, pin_persisted_uids, source_key
     from citypods.seeds import merge_seed_episodes
@@ -2352,8 +2271,6 @@ def audit_city(
             backlog = check_rehost_backlog(city.slug, episodes, run_history=run_history)
             if backlog:
                 findings.append(backlog)
-        if head is not None:
-            findings.extend(check_enclosures(city.slug, episodes, head, resolve=resolve))
         if records is not None:
             findings.extend(
                 _check_stored_artifacts(
@@ -2729,6 +2646,96 @@ def reconcile_cross_source_audio(
     return findings, touched
 
 
+def _published_episodes(
+    records_by_source: Mapping[str, dict], cities_by_source: Mapping[str, list[City]]
+) -> Iterator[tuple[str, City, list[Episode]]]:
+    """Per polled feed, the episodes its RSS publishes: body-filtered, newest ``max_episodes``."""
+    from citypods.records import record_to_episode
+
+    for key, records in records_by_source.items():
+        cities = [c for c in cities_by_source[key] if c.lifecycle.polls_provider()]
+        if not cities or not records:
+            continue
+        episodes = []
+        for uid, record in records.items():
+            if (record.get("integrity") or {}).get("aggregate_suppressed"):
+                continue
+            episode = record_to_episode(record)
+            episode.uid = uid
+            episodes.append(episode)
+        episodes.sort(key=lambda e: e.published, reverse=True)
+        for city in cities:
+            selected = filter_by_body(
+                episodes, source_body_filter(city.source), source_body_inclusions(city.source)
+            )
+            yield key, city, selected[: city.max_episodes]
+
+
+def _check_dead_enclosures(
+    records_by_source: Mapping[str, dict],
+    cities_by_source: Mapping[str, list[City]],
+    storage: object | None,
+    *,
+    budget: int,
+    newest: bool,
+    persist: bool,
+    now: datetime,
+    embedded_chapters: bool = False,
+) -> list[Finding] | None:
+    """One ``dead-enclosure`` finding per source with confirmed failures, or ``None`` if the
+    probe state could not be read."""
+    from citypods import enclosure_rotation as rotation
+
+    state = rotation.load_state(storage)
+    if state is None:
+        print("enclosure rotation: skipped, probe state unavailable")
+        return None
+    published: dict[tuple[str, str], Episode] = {}
+    extra: list[str] = []
+    for key, _city, episodes in _published_episodes(records_by_source, cities_by_source):
+        published.update({(key, e.uid): e for e in episodes})
+        if newest:
+            urls = (rotation.served_url(e, embedded_chapters=embedded_chapters) for e in episodes)
+            extra.extend(itertools.islice((url for url in urls if url), 3))
+    served = rotation.served_enclosures(
+        ((key, e) for (key, _), e in published.items()), embedded_chapters=embedded_chapters
+    )
+    # A source whose feeds are all retired is audited too, so its old entries are dropped. One
+    # with no restored records is not: that says nothing about what it serves.
+    audited = {key for key, records in records_by_source.items() if records}
+    state, probes = rotation.run_rotation(
+        served,
+        state,
+        _net_head(),
+        audited_sources=audited,
+        budget=budget,
+        now=now,
+        extra=extra,
+    )
+    if persist:
+        rotation.save_state(storage, state)
+    print(
+        f"enclosure rotation: {probes} probe(s) of {len(served)} served link(s), "
+        f"{len(state['failing'])} remembered as failing"
+    )
+    findings = [
+        Finding(
+            min((c.slug for c in cities_by_source[key]), key=lambda s: (len(s), s)),
+            "dead-enclosure",
+            ERROR,
+            rotation.describe_failures(rows),
+        )
+        for key, rows in rotation.confirmed_failures(state).items()
+        # A source whose records did not restore keeps reporting what it last confirmed.
+        if any(c.lifecycle.polls_provider() for c in cities_by_source.get(key, []))
+    ]
+    # Failures still awaiting their second run are not a clean result: an open issue must not
+    # close on them, for instance after the stored state was lost.
+    if state["failing"] and not findings:
+        return None
+    return findings
+
+
 def audit_all(
     cities: list[City],
     *,
@@ -2747,12 +2754,20 @@ def audit_all(
     body_coverage_evidence: list[dict] | None = None,
     body_coverage_only: bool = False,
     embedded_storage: object | None = None,
+    enclosure_budget: int = 0,
+    persist_enclosure_state: bool = False,
+    skipped_checks: set[str] | None = None,
 ) -> list[Finding]:
     """Run every check across all cities. One fetch per city; ``view_counts`` and the
     per-source record store are gathered so the provider-specific checks apply.
 
     Passing ``unexpected_evidence`` collects the per-source rows behind each ``unexpected-body``
-    finding for automated remediation, without a second provider fetch."""
+    finding for automated remediation, without a second provider fetch.
+
+    ``enclosure_budget`` probes that many served links (:mod:`citypods.enclosure_rotation`);
+    ``check_enclosures_net`` also probes each feed's newest three. When neither ran, or the probe
+    state could not be read, ``dead-enclosure`` is added to ``skipped_checks`` so the caller does
+    not read the missing findings as "no dead links"."""
     import tempfile
 
     from citypods.media import _probe_audio_duration_details, _probe_audio_duration_header
@@ -2767,7 +2782,6 @@ def audit_all(
     min_meetings = int(defaults.get("min_meetings_per_body", 3))
     max_kbps = int(defaults.get("audio_max_kbps", 96))
     dead_threshold = int(defaults.get("dead_audio_alert_threshold", DEAD_AUDIO_ALERT_THRESHOLD))
-    head = _net_head() if check_enclosures_net and not body_coverage_only else None
     run_history = [] if body_coverage_only else _load_run_history(state_dir)
     timeline_storage = None
     if not body_coverage_only and not unexpected_evidence_only:
@@ -2898,13 +2912,6 @@ def audit_all(
         provider = get_provider(city.provider)
         view_cap_contexts[city.slug] = (city.provider, city.city_entity or city.slug)
 
-        # Build the re-resolve callable for dead-enclosure self-healing (issue #109, former #45).
-        # Only active when we're also HEAD-probing enclosures; keeps the audit read-only otherwise.
-        resolve: Callable[[Episode], str] | None = None
-        if head is not None and hasattr(provider, "resolve_media_url"):
-            src = city.source  # capture for the lambda
-            resolve = lambda ep, _p=provider, _s=src: _p.resolve_media_url(ep, _s)  # noqa: E731
-
         view_counts = None
         if not unexpected_evidence_only and hasattr(provider, "fetch_view_counts"):
             try:
@@ -2929,8 +2936,6 @@ def audit_all(
             min_meetings=min_meetings,
             records=records,
             view_counts=view_counts,
-            head=head,
-            resolve=resolve,
             run_history=run_history,
             probe_timeline_audio=(
                 _probe_timeline_audio_header if timeline_diagnostics is not None else None
@@ -2994,6 +2999,24 @@ def audit_all(
         save_records(state_dir, touched_key, records_by_source[touched_key])
 
     findings = aggregate_view_cap_findings(findings, view_cap_contexts)
+
+    enclosure_findings = None
+    if enclosure_budget > 0 or check_enclosures_net:
+        enclosure_findings = _check_dead_enclosures(
+            records_by_source,
+            cities_by_source,
+            embedded_storage,
+            budget=enclosure_budget,
+            newest=check_enclosures_net,
+            persist=persist_enclosure_state,
+            now=now,
+            embedded_chapters=bool(site_config.get("embedded_chapter_overlays_enabled", False)),
+        )
+    if enclosure_findings is None:
+        if skipped_checks is not None:
+            skipped_checks.add("dead-enclosure")
+    else:
+        findings.extend(enclosure_findings)
 
     deferred_total = sum(d for d, _ in failures_by_source.values())
     dead_total = sum(d for _, d in failures_by_source.values())

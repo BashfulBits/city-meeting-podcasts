@@ -218,13 +218,14 @@ _GUIDANCE: dict[str, str] = {
         "longer rejected."
     ),
     "dead-enclosure": (
-        "**What this means:** a sample of this feed's hosted-audio URLs returned 4xx/5xx.\n\n"
+        "**What this means:** audio links these feeds serve failed on two or more runs. A daily "
+        "run probes a slice of the catalog and re-probes every link that failed before.\n\n"
         "**Common causes:** a signed/presigned URL expired, the object was deleted from storage "
         "(e.g. by orphan-GC before a re-check), or — for directly-hosted, non-rehosted audio — "
         "the provider took the file down.\n\n"
-        "**Resolution:** this usually self-heals automatically (the audit attempts a re-resolve "
-        "before filing). If it persists, check the storage bucket for the expected key and "
-        "re-run `audio.yml` for the affected source."
+        "**Resolution:** the finding clears when the link answers again or the feed stops "
+        "serving it. For a hosted file, check the bucket for the key and re-run `audio.yml` for "
+        "the source; for a publisher link, confirm the publisher removed it."
     ),
     "timeline-empty": (
         "**What this means:** an episode's non-identity timeline has zero segments — this "
@@ -1231,6 +1232,7 @@ def _reconcile_grouped(
     on_issue_created: Callable[[str, int], None] | None = None,
     on_new_rows: Callable[[str, int], None] | None = None,
     close_allowed: bool = True,
+    skipped_checks: Collection[str] = (),
 ) -> tuple[int, int, int]:
     """Reconcile the consolidated (one-issue-per-check) model.
 
@@ -1258,6 +1260,9 @@ def _reconcile_grouped(
         if not _is_per_slug_key(key) and key not in _LIFECYCLE_INCIDENT_CHECKS
     }
     for check in sorted(all_checks):
+        # Not evaluated this run, so its open issue is neither rewritten nor closed.
+        if check in skipped_checks:
+            continue
         key = _issue_key("", check)
         rows = wanted.get(check, {})
         issue = existing.get(key)
@@ -1874,6 +1879,7 @@ def reconcile(
         on_issue_created=on_issue_created,
         on_new_rows=on_new_rows,
         close_allowed=close_allowed,
+        skipped_checks=skipped_checks,
     )
     c2, u2, cl2 = _reconcile_per_slug(
         findings,
@@ -1889,7 +1895,17 @@ def reconcile(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dry-run", action="store_true", help="print actions; touch nothing")
-    ap.add_argument("--enclosures", action="store_true", help="also HEAD-probe enclosures")
+    ap.add_argument(
+        "--enclosures",
+        action="store_true",
+        help="also probe each feed's newest enclosures, on top of the budget",
+    )
+    ap.add_argument(
+        "--enclosure-budget",
+        type=int,
+        default=0,
+        help="served enclosure links to probe this run, rotating through the catalog",
+    )
     ap.add_argument(
         "--meetings-urls",
         action="store_true",
@@ -2030,6 +2046,8 @@ def main(argv: list[str] | None = None) -> int:
         or args.meetings_urls
     ):
         ap.error("--body-coverage-report cannot combine with other audit/action modes")
+    if args.enclosure_budget and args.enclosure_budget < 10:
+        ap.error("--enclosure-budget must be 0 or at least 10 so the rotation can advance")
     if args.persist_timeline_integrity and not args.timeline_diagnostics:
         ap.error("--persist-timeline-integrity requires --timeline-diagnostics")
     if args.persist_timeline_integrity and args.timeline_repair_min_delta is None:
@@ -2152,11 +2170,15 @@ def main(argv: list[str] | None = None) -> int:
             [source_key(city) for city in cities],
             Path(baseline.name),
         )
+    skipped_checks: set[str] = set()
     findings = audit_all(
         cities,
         site_config=site_config,
         output_dir=output_dir,
         check_enclosures_net=args.enclosures,
+        enclosure_budget=args.enclosure_budget,
+        persist_enclosure_state=not args.dry_run,
+        skipped_checks=skipped_checks,
         check_meetings_urls_net=args.meetings_urls,
         timeline_diagnostics=timeline_diagnostics,
         unexpected_evidence=unexpected_evidence,
@@ -2220,8 +2242,7 @@ def main(argv: list[str] | None = None) -> int:
     reconcile(
         findings,
         pending_path=Path(args.pending_file) if args.pending_file else None,
-        # dead-enclosure is only evaluated with --enclosures; other runs must not forget it.
-        skipped_checks=() if args.enclosures else ("dead-enclosure",),
+        skipped_checks=skipped_checks,
         dry_run=args.dry_run,
         audited_slugs=audited_slugs,
         city_of=city_of,
