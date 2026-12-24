@@ -39,6 +39,11 @@ from citypods.models import City, Episode
 # threshold, early enough for a rename to be caught before the stale issue opens.
 APPROACH_RATIO = 0.6
 MAX_HINT_FEEDS = 3
+# A feed that has gone quiet for a long time before gets longer before it is called stale: this
+# much more than its longest recent gap, up to the cap (review/74).
+LONG_GAP_MARGIN = 1.25
+LONG_GAP_CAP_DAYS = 180.0
+LONG_GAP_LOOKBACK_DAYS = 3 * 365
 
 GENERIC_BODY_TOKENS = frozenset(
     {
@@ -72,9 +77,18 @@ def staleness_metrics(
     median = statistics.median(gaps)
     if median <= 0:
         return None
+    longest = max(
+        gap
+        for later, gap in zip(dates, gaps, strict=False)
+        if (dates[0] - later).days <= LONG_GAP_LOOKBACK_DAYS
+    )
     newest = max(archive_newest, dates[0]) if archive_newest else dates[0]
     age = (now - newest).total_seconds()
-    threshold = max(factor * median, floor_days * 86400)
+    threshold = max(
+        factor * median,
+        floor_days * 86400,
+        min(LONG_GAP_MARGIN * longest, LONG_GAP_CAP_DAYS * 86400),
+    )
     return {
         "newest": newest,
         "age_days": age / 86400,
