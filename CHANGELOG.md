@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **A prune can no longer be undone by a run that started before it.** The duplicate prune
+  lists the records it removes, and the merged record push drops them instead of adding them
+  back from an older snapshot. The prune no longer waits for every record-writing workflow to
+  be idle.
+
 - **Repair delisted meetings.** Audio repair flags now work on meetings that have left the
   provider's current listing. They were previously ignored, so a flagged recording was never
   re-read.
