@@ -543,7 +543,7 @@ def _build_city(
         asr_workers=_validate_asr_workers(
             int(_get("asr_workers", defaults.get("asr_workers", 1))), source_file=source_file
         ),
-        asr_beam_size=int(_get("asr_beam_size", defaults.get("asr_beam_size", 5))),
+        asr_beam_size=int(_get("asr_beam_size", defaults.get("asr_beam_size", 1))),
         asr_alignment_enabled=bool(
             _get("asr_alignment_enabled", defaults.get("asr_alignment_enabled", False))
         ),

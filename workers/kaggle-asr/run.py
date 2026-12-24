@@ -55,6 +55,8 @@ RETRY_DELAYS = (5, 15, 45, 120, 300, 600)
 STOP_MARGIN_SECONDS = 1800.0
 MAX_AUDIO_BYTES = 6 * 1024**3
 GIB = 1024**3
+# Only a manifest without a per-item beam falls back to this; it must match the recipe hash.
+DEFAULT_BEAM_SIZE = 1
 SAMPLE_RATE = 16_000
 FLOAT32_BYTES = 4
 # Decoded audio is held in RAM (tmpfs) between the CPU threads that make it and the GPU process that
@@ -1105,7 +1107,7 @@ def gpu_worker(
                 model_for(ctype),
                 item.get("language") or None,
                 ctype,
-                int(item.get("beam_size") or 5),
+                int(item.get("beam_size") or DEFAULT_BEAM_SIZE),
                 None,
                 2,
                 batch_size=batch,
