@@ -2011,3 +2011,24 @@ def test_bulk_push_never_uploads_a_pruned_uid_list(tmp_path):
     push_state(bucket, tmp_path / "state", only_paths=["archive/pruned-uids/src.json"])
 
     assert not bucket.exists("state/archive/pruned-uids/src.json")
+
+
+def test_warm_pull_restores_an_object_rewritten_without_a_manifest_update(tmp_path):
+    """Merge pushes rewrite record files but not the manifest; a cached copy must not freeze."""
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    source = tmp_path / "source"
+    save_records(source, "src", {"u1": {"uid": "u1"}})
+    push_state(bucket, source)
+    cache = tmp_path / "cache"
+    pull_state(bucket, cache)
+
+    save_records(source, "src", {"u1": {"uid": "u1", "title": "changed"}})
+    bucket.put_file(
+        f"{STATE_PREFIX}/sources/src/episodes.json",
+        source / "sources" / "src" / "episodes.json",
+        "application/json",
+    )
+
+    assert pull_state(bucket, cache) == 1
+    assert load_records(cache, "src")["u1"]["title"] == "changed"
+    assert pull_state(bucket, cache) == 0
