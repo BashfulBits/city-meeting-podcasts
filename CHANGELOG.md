@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Show pull-quote reasons.** Pull quotes now show the stated reason, labelled as AI-written, on
+  meeting pages, speaker pages and feed episode notes (GH#3467).
+
 - **ASR recipe v6: greedy decoding (beam 1) for every worker (GH#3334; held for the TPU cutover).**
   `defaults.asr_beam_size` goes from 5 to 1 and `ASR_PIPELINE_VERSION` from "5" to "6". On the 109
   human gold windows beam 1 scored 4.03% WER against 4.41% and cut T4 generation time about 9-10%
