@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Karpo can grade quotes.** The moment attention grade is now accepted through launch, the
+  worker and result collection, alongside the yes/no questions.
+
 - **A prune can no longer be undone by a run that started before it.** The duplicate prune
   lists the records it removes, and the merged record push drops them instead of adding them
   back from an older snapshot. The prune no longer waits for every record-writing workflow to
