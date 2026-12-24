@@ -458,6 +458,30 @@ def test_dispatch_requests_send_connection_close_header():
     assert session.calls[0][3].get("connection") == "close"
 
 
+def test_record_output_timeouts_posts_events_and_requires_an_ok_result():
+    class EvidenceSession(FakeSession):
+        def request(self, method, url, headers=None, json=None, timeout=None):
+            self.calls.append((method, url, json, headers or {}))
+            return FakeResponse(200, {"ok": True, "results": [{"route_id": "r", "counted": True}]})
+
+    session = EvidenceSession([0])
+    client = _client(session)
+    events = [{"route_id": "r", "event_id": "probe:a", "duration_ms": 720_000, "source": "probe"}]
+    assert client.record_output_timeouts(events)["results"][0]["route_id"] == "r"
+    method, url, body, headers = session.calls[0]
+    assert method == "POST" and url.endswith("v2/routes:output-timeout")
+    assert body == {"events": events}
+    assert headers["authorization"] == "Bearer tok"
+    assert client.record_output_timeouts([]) == {"ok": True, "results": []}
+
+    class BadSession(FakeSession):
+        def request(self, *args, **kwargs):
+            return FakeResponse(200, {"ok": True})
+
+    with pytest.raises(DispatchPauseError, match="not accepted"):
+        _client(BadSession([0])).record_output_timeouts(events)
+
+
 def test_read_only_stats_retries_transport_errors():
     import requests
 

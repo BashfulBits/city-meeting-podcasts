@@ -38,10 +38,14 @@ export const ROUTE_DEFAULTS = Object.freeze({
   tpd_updated_at: 0, tpd_used: 0, prompt_cap_estimate: 0, prompt_cap_at: 0,
   prompt_cap_tokens: 0, prompt_cap_tokens_at: 0, input_window_json: "[]",
   input_accepted_max: 0, input_accepted_at: 0, input_rejected_min: 0, input_rejected_at: 0,
+  output_cap_learned: 0, output_cap_at: 0, output_cap_evidence_json: "[]",
+  output_cap_speed_json: "[]", output_cap_ok_streak: 0,
 });
 // Route columns added after packed state went live: an absent key is the default, not corruption.
 const ADDED_ROUTE_COLUMNS = new Set([
   "prompt_cap_at", "prompt_cap_tokens", "prompt_cap_tokens_at",
+  "output_cap_learned", "output_cap_at", "output_cap_evidence_json",
+  "output_cap_speed_json", "output_cap_ok_streak",
 ]);
 export const ROUTE_COLUMNS = Object.freeze(["route_id", ...Object.keys(ROUTE_DEFAULTS)]);
 

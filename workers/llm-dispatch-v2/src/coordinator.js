@@ -106,6 +106,14 @@ import {
   scaledInputTokens,
   tokenizerOffsetFor,
 } from "./calibration.js";
+import {
+  activeLearnedOutputCap,
+  applyOutputSuccess,
+  applyOutputTimeout,
+  configuredOutputCap,
+  OUTPUT_CAP_FIELDS,
+  parseOutputCapEvidence,
+} from "./output_cap.js";
 
 /** Persist calibration for 1 in this many completions once a key's window is full. */
 const CALIBRATION_SAMPLE_EVERY = 4;
@@ -361,6 +369,12 @@ const ROUTE_QUOTA_COLUMNS = {
   input_accepted_at: "INTEGER NOT NULL DEFAULT 0",
   input_rejected_min: "INTEGER NOT NULL DEFAULT 0",
   input_rejected_at: "INTEGER NOT NULL DEFAULT 0",
+  // Learned output-token cap (GH#3459, output_cap.js); 0 means the configured cap applies.
+  output_cap_learned: "INTEGER NOT NULL DEFAULT 0",
+  output_cap_at: "INTEGER NOT NULL DEFAULT 0",
+  output_cap_evidence_json: "TEXT NOT NULL DEFAULT '[]'",
+  output_cap_speed_json: "TEXT NOT NULL DEFAULT '[]'",
+  output_cap_ok_streak: "INTEGER NOT NULL DEFAULT 0",
 };
 
 // Columns added after the initial table definitions. Keep this list aligned with the
@@ -1825,6 +1839,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
       ["input_rejected_min", "INTEGER NOT NULL DEFAULT 0"],
       ["input_rejected_at", "INTEGER NOT NULL DEFAULT 0"],
       ["input_window_json", "TEXT NOT NULL DEFAULT '[]'"],
+      ["output_cap_learned", "INTEGER NOT NULL DEFAULT 0"],
+      ["output_cap_at", "INTEGER NOT NULL DEFAULT 0"],
+      ["output_cap_evidence_json", "TEXT NOT NULL DEFAULT '[]'"],
+      ["output_cap_speed_json", "TEXT NOT NULL DEFAULT '[]'"],
+      ["output_cap_ok_streak", "INTEGER NOT NULL DEFAULT 0"],
       ["rpd_day_key", "TEXT NOT NULL DEFAULT ''"],
       ["payment_required_streak", "INTEGER NOT NULL DEFAULT 0"],
       ["upstream_capacity_streak", "INTEGER NOT NULL DEFAULT 0"],
@@ -2648,6 +2667,122 @@ export class LLMSchedulerDO extends DurableObjectBase {
       };
       console.info(JSON.stringify({ event: "route_unblock", ...result, now }));
       return result;
+    });
+  }
+
+  /** The response deadline the Worker enforces for a route (ms), mirroring effectiveResponseMs. */
+  _outputDeadlineMs(catalogRoute) {
+    const globalSeconds = Math.max(1, this._envInt("MAX_RESPONSE_SECONDS", 720));
+    const seconds = Number(catalogRoute?.response_timeout_seconds);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(globalSeconds * 1000, Math.round(seconds * 1000));
+    }
+    return globalSeconds * 1000;
+  }
+
+  /** Apply one batch of successful-call speed/recovery samples to a route row. */
+  _outputSuccessFields(current, catalogRoute, samples, now) {
+    const configuredCap = configuredOutputCap(catalogRoute);
+    if (!(configuredCap > 0)) return {};
+    const state = { ...current };
+    for (const sample of samples) {
+      const verdict = applyOutputSuccess(state, {
+        configuredCap,
+        deadlineMs: sample.deadlineMs,
+        outputTokens: sample.outputTokens,
+        durationMs: sample.durationMs,
+        nowMs: now,
+      });
+      Object.assign(state, verdict.fields);
+      if (verdict.raised) {
+        console.info(JSON.stringify({
+          event: "output_cap_recovered",
+          route_id: catalogRoute?.route_id || current.route_id || null,
+          configured_cap: configuredCap,
+          learned_cap: Number(state.output_cap_learned) || 0,
+          now,
+        }));
+      }
+    }
+    const fields = {};
+    for (const key of OUTPUT_CAP_FIELDS) {
+      if (state[key] !== current[key]) fields[key] = state[key];
+    }
+    return fields;
+  }
+
+  /** Record one timeout event against a route's learned output cap (GH#3459). */
+  _recordOutputTimeout(routeId, catalogRoute, event, now) {
+    if (!routeId || !catalogRoute) return { changed: false, counted: false, lowered: false };
+    this._getOrCreateRouteLedger(routeId, now, catalogRoute);
+    const current = this._routeRow(routeId) || {};
+    const configuredCap = configuredOutputCap(catalogRoute);
+    const verdict = applyOutputTimeout(current, {
+      configuredCap,
+      deadlineMs: this._outputDeadlineMs(catalogRoute),
+      durationMs: Number(event.durationMs),
+      timeoutMs: Number(event.timeoutMs) > 0 ? Number(event.timeoutMs) : null,
+      nowMs: now,
+      occurredAtMs: Number(event.occurredAtMs) > 0 ? Number(event.occurredAtMs) : null,
+      source: event.source || "worker",
+      eventId: event.eventId || null,
+    });
+    if (verdict.changed) {
+      this._mutateRoute(routeId, row => {
+        Object.assign(row, verdict.fields);
+      }, () => this._updateRoute(routeId, verdict.fields));
+    }
+    if (verdict.lowered) {
+      console.info(JSON.stringify({
+        event: "output_cap_lowered",
+        route_id: routeId,
+        configured_cap: configuredCap,
+        learned_cap: Number(verdict.learnedCap) || 0,
+        effective_cap: verdict.effectiveCap,
+        reason: verdict.reason,
+        source: event.source || "worker",
+        now,
+      }));
+    }
+    return verdict;
+  }
+
+  /**
+   * Probe evidence endpoint (`POST /v2/routes:output-timeout`): the provider-catalog probe POSTs
+   * output-axis timeout attempts; the Worker applies the same sustained/speed/floor rule as its
+   * own settlements. Events carry an event_id so retries are idempotent inside the 72 h window.
+   */
+  async recordOutputTimeouts(events, now = Date.now()) {
+    const list = Array.isArray(events) ? events : [];
+    return this._transactionSync(() => {
+      const catalog = this._dispatchLimits();
+      const results = [];
+      for (const event of list) {
+        const routeId = String(event?.route_id || "");
+        const catalogRoute = catalog?.routes_by_id?.[routeId];
+        if (!catalogRoute) {
+          results.push({ route_id: routeId, counted: false, changed: false, lowered: false,
+            reason: "unknown_route" });
+          continue;
+        }
+        const verdict = this._recordOutputTimeout(routeId, catalogRoute, {
+          durationMs: Number(event.duration_ms),
+          timeoutMs: Number(event.timeout_ms) > 0 ? Number(event.timeout_ms) : null,
+          occurredAtMs: Number(event.occurred_at_ms) > 0 ? Number(event.occurred_at_ms) : null,
+          source: typeof event.source === "string" && event.source ? event.source : "probe",
+          eventId: typeof event.event_id === "string" && event.event_id ? event.event_id : null,
+        }, now);
+        results.push({
+          route_id: routeId,
+          counted: Boolean(verdict.counted),
+          changed: Boolean(verdict.changed),
+          lowered: Boolean(verdict.lowered),
+          reason: verdict.reason || null,
+          effective_cap: verdict.effectiveCap ?? null,
+          learned_cap: verdict.learnedCap ?? activeLearnedOutputCap(this._routeRow(routeId), now),
+        });
+      }
+      return { ok: true, results };
     });
   }
 
@@ -5084,6 +5219,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
               provisional_reservation, settled_usage, tpd_used, tpd_updated_at,
               prompt_cap_estimate, prompt_cap_at, prompt_cap_tokens, prompt_cap_tokens_at,
               input_accepted_max, input_accepted_at, input_rejected_min, input_rejected_at,
+              output_cap_learned, output_cap_at, output_cap_evidence_json,
+              output_cap_speed_json, output_cap_ok_streak,
               rpm_count, tpm_reserved, full_token_budget,
               token_budget_updated_at, tpm_window_start, rpm_window_start, rpd_window_start
          FROM routes`
@@ -5106,6 +5243,8 @@ export class LLMSchedulerDO extends DurableObjectBase {
       const catalogRoute = catalog?.routes_by_id?.[row.route_id];
       const merged = catalogRoute ? { ...catalogRoute, ...row } : row;
       const providerConfig = catalog?.providers?.[catalogRoute?.provider];
+      const configuredCapForStats = configuredOutputCap(catalogRoute || row);
+      const learnedOutputCap = activeLearnedOutputCap(row, now);
       const routeConcurrency = Number(catalogRoute?.concurrency);
       const providerConcurrency = Number(
         providerConfig?.concurrency ?? catalogRoute?.provider_concurrency
@@ -5152,6 +5291,15 @@ export class LLMSchedulerDO extends DurableObjectBase {
         // Learned input sizes in the provider's tokens (review/55 piece 3); 0 = none/expired.
         input_accepted_max: learnedCeilings(row, now).acceptedMax,
         input_rejected_min: learnedCeilings(row, now).rejectedMin,
+        // Learned output-token cap (GH#3459): configured, learned (0 = none/expired), effective.
+        output_cap_configured: configuredCapForStats,
+        output_cap_learned: learnedOutputCap,
+        output_cap_effective: configuredCapForStats > 0
+          ? (learnedOutputCap > 0
+              ? Math.min(configuredCapForStats, learnedOutputCap) : configuredCapForStats)
+          : null,
+        output_cap_evidence_count: parseOutputCapEvidence(row.output_cap_evidence_json)
+          .filter(item => now - item.at <= 72 * 60 * 60 * 1000).length,
         provisional_reservation: row.provisional_reservation,
         in_catalog: Boolean(catalogRoute),
       };
@@ -8565,6 +8713,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
             wait_ms: waitResult.wait_ms,
             not_before_at: waitResult.not_before_at,
             min_inter_request_gap_ms: waitResult.min_inter_request_gap_ms,
+            // Active learned output cap from the merged ledger (GH#3459); sends use the min
+            // with the configured route limit.
+            output_cap_learned: activeLearnedOutputCap(workingRoute, now),
           });
           laneTime = waitResult.not_before_at + waitResult.min_inter_request_gap_ms;
         }
@@ -9000,6 +9151,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
         }
         const packedRoutes = this._packed();
         const rolling = quotaAccountingMode(catalogRoute) === "rolling";
+        const outputCapFields = pending.outputSamples?.length
+          ? this._outputSuccessFields(current || {}, catalogRoute, pending.outputSamples, now)
+          : {};
         if (packedRoutes) {
           const row = packedRoutes.routes[routeId];
           if (row) {
@@ -9022,6 +9176,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
               input_window_json: rolling ? inputWindowJson : row.input_window_json,
               input_accepted_at: raiseAccepted ? now : row.input_accepted_at,
               input_accepted_max: raiseAccepted ? pending.maxObservedInput : row.input_accepted_max,
+              ...outputCapFields,
             });
             packedRoutes.markDirty("routes");
           }
@@ -9047,7 +9202,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
                ELSE input_accepted_at END,
              input_accepted_max = CASE
                WHEN ? > 0 AND (? > input_accepted_max OR ? - input_accepted_at > ?) THEN ?
-               ELSE input_accepted_max END
+               ELSE input_accepted_max END,
+             output_cap_learned = ?,
+             output_cap_at = ?,
+             output_cap_evidence_json = ?,
+             output_cap_speed_json = ?,
+             output_cap_ok_streak = ?
            WHERE route_id = ?`,
           pending.reservation,
           pending.settledUsage,
@@ -9064,6 +9224,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
           pending.maxObservedInput, pending.maxObservedInput, now, LEARNED_CEILING_TTL_MS / 2, now,
           pending.maxObservedInput, pending.maxObservedInput, now, LEARNED_CEILING_TTL_MS / 2,
           pending.maxObservedInput,
+          outputCapFields.output_cap_learned ?? current?.output_cap_learned ?? 0,
+          outputCapFields.output_cap_at ?? current?.output_cap_at ?? 0,
+          outputCapFields.output_cap_evidence_json ?? current?.output_cap_evidence_json ?? "[]",
+          outputCapFields.output_cap_speed_json ?? current?.output_cap_speed_json ?? "[]",
+          outputCapFields.output_cap_ok_streak ?? current?.output_cap_ok_streak ?? 0,
           routeId
         );
       };
@@ -9683,7 +9848,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
             if (!pending) {
               pending = { reservation: 0, settledUsage: 0, budgetDelta: 0,
                 windowDeltas: new Map(), dailyDelta: 0, maxObservedInput: 0,
-                inputSettlements: [] };
+                inputSettlements: [], outputSamples: [] };
               pendingSuccess.set(job.lease_route_id, pending);
             }
             if (quotaAccountingMode(catalogRoute) === "rolling") {
@@ -9698,6 +9863,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
               pending.maxObservedInput,
               Number(result.observed_input_tokens) || 0
             );
+            // Output-cap speed sample and recovery evidence (GH#3459).
+            pending.outputSamples.push({
+              outputTokens: result.observed_output_tokens,
+              durationMs: Number(result.actual_end_at) - Number(result.actual_start_at),
+              deadlineMs: this._outputDeadlineMs(catalogRoute),
+            });
             if (routeTpm > 0 && delta !== 0) {
               const w = job.reservation_tpm_window_start;
               pending.windowDeltas.set(w, (pending.windowDeltas.get(w) ?? 0) + delta);
@@ -9862,6 +10033,13 @@ export class LLMSchedulerDO extends DurableObjectBase {
             this._updateRoute(job.lease_route_id, {
               maxBlockedUntil: blockedUntil, last_provider_status: result.provider_status_code ?? null,
             });
+            if (isResponseTimeout && leasedRoute) {
+              // GH#3459: a near-deadline timeout feeds the route's learned output cap.
+              this._recordOutputTimeout(job.lease_route_id, leasedRoute, {
+                durationMs: Number(result.actual_end_at) - Number(result.actual_start_at),
+                source: "worker",
+              }, now);
+            }
           } else if (isUpstreamClass) {
             // The 404 function-not-found shape is upstream capacity too, but uses this branch so
             // it gets the upstream-capacity retry budget/cooldown rather than the shorter 5xx

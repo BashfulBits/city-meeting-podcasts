@@ -35,6 +35,9 @@ TPM admission), and calls near the route's own response ceiling. Reservation fin
 reported only for routes that declare a token quota (``tpm`` or ``tpd``): on a request-rate-only
 route the reservation is never charged, so changing it cannot help (GH#2926).
 
+Routes with an active learned output cap (GH#3459) are listed with their configured and current
+effective cap, from ``routes.all`` in the same ``/v2/stats?detail=1`` snapshot.
+
 The report maps each route to the lanes that can send it work (``llm_lanes``), so a finding names
 the lane and the config key to change. It never changes config itself. The workflow runs it near
 the end of each UTC day, because the Worker's counters reset at 00:00 UTC.
@@ -211,6 +214,44 @@ def usage_findings(
     return findings
 
 
+def output_cap_findings(
+    route_inventory: list[Mapping[str, Any]],
+    routes: Mapping[str, Mapping[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Active learned output caps from the Worker's route inventory (GH#3459)."""
+    findings = []
+    for row in route_inventory or []:
+        if not isinstance(row, Mapping):
+            continue
+        learned = int(row.get("output_cap_learned") or 0)
+        if learned <= 0:
+            continue
+        route_id = str(row.get("route_id") or "")
+        configured = row.get("output_cap_configured")
+        effective = row.get("output_cap_effective")
+        if effective is None and configured:
+            effective = min(int(configured), learned)
+        findings.append(
+            {
+                "kind": "output_cap_learned",
+                "route_id": route_id,
+                "model": (routes or {}).get(route_id, {}).get("model"),
+                "configured_cap": configured,
+                "learned_cap": learned,
+                "effective_cap": effective,
+                "counted_timeouts": int(row.get("output_cap_evidence_count") or 0),
+                "suggestion": (
+                    "Sustained near-deadline timeouts lowered this route's output cap "
+                    "(`max_tokens_mode: route_max` sends it; admission uses the min with the "
+                    "configured limit). It recovers after 3 fast full-cap successes or expires "
+                    "after 7 quiet days."
+                ),
+            }
+        )
+    findings.sort(key=lambda f: f["route_id"])
+    return findings
+
+
 def _lanes_for_model(model: str, lanes: Mapping[str, Any]) -> list[str]:
     return sorted(
         purpose for purpose, lane in lanes.items() if model in (*lane.models, *lane.backup_models)
@@ -292,6 +333,7 @@ def build_report(
     routes: Mapping[str, Mapping[str, Any]],
     lanes: Mapping[str, Any],
     usage: list[Mapping[str, Any]] | None = None,
+    route_inventory: list[Mapping[str, Any]] | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
     findings = []
     for row in failures:
@@ -315,10 +357,16 @@ def build_report(
         )
     findings.sort(key=lambda f: (f["failure_class"], -f["count"]))
     usage_rows = usage_findings(usage or [], routes)
-    if not findings and not usage_rows:
+    output_cap_rows = output_cap_findings(route_inventory or [], routes)
+    if not findings and not usage_rows and not output_cap_rows:
         return "No token-budget or request-shape findings today.\n", []
     if not findings:
-        return _usage_section(usage_rows), usage_rows
+        sections = []
+        if usage_rows:
+            sections.append(_usage_section(usage_rows).rstrip("\n"))
+        if output_cap_rows:
+            sections.append(_output_cap_section(output_cap_rows).rstrip("\n"))
+        return "\n\n".join(sections) + "\n", usage_rows + output_cap_rows
     lines = [
         f"Findings for UTC day {findings[0]['utc_day']} from the v2 Worker's `route_failures` "
         "(thresholds: " + ", ".join(f"{k} ≥ {v}" for k, v in THRESHOLDS.items()) + ").",
@@ -333,13 +381,15 @@ def build_report(
         )
     if usage_rows:
         lines += ["", _usage_section(usage_rows)]
+    if output_cap_rows:
+        lines += ["", _output_cap_section(output_cap_rows)]
     lines += [
         "",
         "Evidence for a finding: the AI Gateway logs for the route's model on this day show the "
         "reply's `finish_reason`, output tokens and reasoning tokens. Corrections are config "
         "changes made by a maintainer; this report never edits config.",
     ]
-    return "\n".join(lines) + "\n", findings + usage_rows
+    return "\n".join(lines) + "\n", findings + usage_rows + output_cap_rows
 
 
 def _usage_section(rows: list[Mapping[str, Any]]) -> str:
@@ -353,6 +403,22 @@ def _usage_section(rows: list[Mapping[str, Any]]) -> str:
         lines.append(
             f"| `{f['kind']}` | `{f['lane']}` | `{f['route_id']}` | {f['calls']} | "
             f"{f['detail']} | {f['suggestion']} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _output_cap_section(rows: list[Mapping[str, Any]]) -> str:
+    lines = [
+        "**Learned output caps** (the Worker's route ledger; current effective cap is the min "
+        "with the configured limit):",
+        "",
+        "| Route | Model | Configured cap | Current effective cap | Counted timeouts 72 h | Note |",
+        "|---|---|---|---|---|---|",
+    ]
+    for f in rows:
+        lines.append(
+            f"| `{f['route_id']}` | {f['model'] or '-'} | {f['configured_cap']} | "
+            f"{f['effective_cap']} | {f['counted_timeouts']} | {f['suggestion']} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -371,7 +437,11 @@ def main(argv: list[str] | None = None) -> int:
     failures = list(stats.get("route_failures") or [])
     routes = json.loads(WORKER_CATALOG.read_text())["routes_by_id"]
     report, findings = build_report(
-        failures, routes, load_lanes(), list(stats.get("usage_today") or [])
+        failures,
+        routes,
+        load_lanes(),
+        list(stats.get("usage_today") or []),
+        list((stats.get("routes") or {}).get("all") or []),
     )
     print(report)
     if args.out:

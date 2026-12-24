@@ -12,7 +12,7 @@ import math
 import re
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import asdict, dataclass, field
@@ -40,6 +40,7 @@ from citypods.provider_catalog.discovery import (
     MAX_ARTIFACT_SESSIONS,
     MAX_AUTO_MEASURE_ATTEMPTS,
     MAX_RUN_SESSIONS,
+    TIMEOUT_DIAGNOSTICS,
     TokenLedger,
 )
 from citypods.provider_catalog.evidence import (
@@ -132,6 +133,8 @@ class DispatchControl(Protocol):
 
     def reserve(self, route_id: str) -> None: ...
 
+    def record_output_timeouts(self, events: Sequence[Mapping[str, Any]]) -> Any: ...
+
 
 @dataclass
 class _Unpaused:
@@ -153,6 +156,41 @@ class NoDispatchControl:
 
     def reserve(self, route_id: str) -> None:
         return None
+
+    def record_output_timeouts(self, events: Sequence[Mapping[str, Any]]) -> Any:
+        return None
+
+
+OUTPUT_TIMEOUT_DIAGNOSTICS = TIMEOUT_DIAGNOSTICS | {"http_504", "http_524"}
+
+
+def probe_output_timeout_events(route_id: str, artifact: Mapping[str, Any]) -> list[dict]:
+    """Output-axis timeout attempts from a configured-route re-measure artifact (GH#3459)."""
+    events: list[dict] = []
+    for attempt in artifact.get("attempts") or ():
+        if not isinstance(attempt, Mapping):
+            continue
+        request = attempt.get("request") or {}
+        observation = attempt.get("observation") or {}
+        if request.get("axis") != "output":
+            continue
+        if observation.get("diagnostic") not in OUTPUT_TIMEOUT_DIAGNOSTICS:
+            continue
+        attempt_id = request.get("attempt_id")
+        elapsed = observation.get("elapsed_seconds")
+        if not isinstance(attempt_id, str) or not attempt_id:
+            continue
+        if type(elapsed) is not int or elapsed <= 0:
+            continue
+        events.append(
+            {
+                "route_id": route_id,
+                "event_id": f"probe:{attempt_id}",
+                "duration_ms": elapsed * 1000,
+                "source": "probe",
+            }
+        )
+    return events
 
 
 @dataclass
@@ -1095,6 +1133,21 @@ def reconcile(
             row["admitted"] = bracket.get("admitted")
             row["refused"] = bracket.get("refused")
             row["reason"] = record["summary"].get("reason")
+            timeout_events = probe_output_timeout_events(rid, record["artifact"])
+            if timeout_events:
+                reporter = getattr(control, "record_output_timeouts", None)
+                if callable(reporter):
+                    sent = 0
+                    try:
+                        for start in range(0, len(timeout_events), 50):
+                            reporter(timeout_events[start : start + 50])
+                            sent += len(timeout_events[start : start + 50])
+                        row["output_timeout_events"] = sent
+                    except DispatchPauseError as exc:
+                        row["output_timeout_events"] = sent
+                        report.observations.append(
+                            f"{provider}/{rid}: output timeout evidence report failed ({exc})"
+                        )
 
     def start_remeasure(provider, due, cfg, rules, catalog, pause) -> None:
         """Re-measure now inside this drain, or (concurrent mode) after every provider is done."""
