@@ -1949,3 +1949,39 @@ def test_a_file_whose_download_failed_is_not_trusted_as_the_baseline(tmp_path):
     down = _Down(tmp_path / "bucket", "https://example.invalid")
     pull_state(down, later)
     assert statesync._select_dirty_source_keys(later, ["src"], "episodes.json") == ["src"]
+
+
+def test_merged_push_does_not_restore_a_pruned_record(tmp_path):
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    state = tmp_path / "state"
+    key = "state/sources/src/episodes.json"
+    save_records(tmp_path / "remote", "src", {"kept": {"uid": "kept"}})
+    bucket.put_file(key, tmp_path / "remote/sources/src/episodes.json", "application/json")
+    statesync.record_pruned_uids(bucket, tmp_path / "prune", "src", ["pruned"])
+    save_records(state, "src", {uid: {"uid": uid} for uid in ("kept", "pruned", "new")})
+
+    assert push_records_merged(bucket, state, ["src"], protected_blocks=()) == 1
+
+    bucket.get_file(key, tmp_path / "out/sources/src/episodes.json")
+    assert set(load_records(tmp_path / "out", "src")) == {"kept", "new"}
+    assert set(load_records(state, "src")) == {"kept", "new"}
+
+
+def test_merged_push_skips_a_source_whose_pruned_list_is_unreadable(tmp_path):
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    garbage = tmp_path / "garbage.json"
+    garbage.write_text("not json")
+    bucket.put_file("state/archive/pruned-uids/src.json", garbage, "application/json")
+    save_records(tmp_path / "state", "src", {"new": {"uid": "new"}})
+
+    assert push_records_merged(bucket, tmp_path / "state", ["src"], protected_blocks=()) == 0
+    assert not bucket.exists("state/sources/src/episodes.json")
+
+
+def test_pruned_uid_entries_expire(tmp_path):
+    bucket = LocalStorage(root=tmp_path / "bucket", url_prefix="https://x")
+    listed = tmp_path / "pruned.json"
+    listed.write_text(json.dumps({"removed": {"old": "2000-01-01T00:00:00+00:00"}}))
+    bucket.put_file("state/archive/pruned-uids/src.json", listed, "application/json")
+
+    assert statesync.fetch_pruned_uids(bucket, "src") == {}

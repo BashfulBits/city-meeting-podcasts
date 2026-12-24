@@ -26,6 +26,8 @@ For each affected source, this script:
     which keeps its files out of orphan cleanup.
   * Under ``--apply``, acquires ``record_write_lock`` per source, re-fetches remote records,
     re-computes removals against the fresh snapshot, and uploads the updated ``episodes.json``.
+    The removed UIDs are listed under ``state/archive/pruned-uids/`` first, so a run that pulled
+    before the removal drops them from its push instead of adding them back.
 """
 
 from __future__ import annotations
@@ -62,6 +64,7 @@ from citypods.statesync import (
     fetch_remote_records,
     publish_manifest_entries,
     pull_state,
+    record_pruned_uids,
     record_write_lock,
 )
 from citypods.storage import make_storage
@@ -414,6 +417,10 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"ERROR: could not archive {sk}; nothing removed", file=sys.stderr)
                     manifest_failed = True
                     continue
+                # Before the records upload: a run still holding them must not add them back.
+                pruned_rel = record_pruned_uids(
+                    storage, state_dir, sk, [item.uid for item in fresh_plan]
+                )
                 for item in fresh_plan:
                     remote.pop(item.uid, None)
                 with tempfile.TemporaryDirectory() as scratch:
@@ -427,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
                         "application/json",
                     )
                 save_records(state_dir, sk, remote)
-                if not publish_manifest_entries(storage, state_dir, [rel], log=print):
+                if not publish_manifest_entries(storage, state_dir, [rel, pruned_rel], log=print):
                     manifest_failed = True
                 synced_rels.add(rel)
                 total_removed += len(fresh_plan)

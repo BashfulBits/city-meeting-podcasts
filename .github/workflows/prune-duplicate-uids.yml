@@ -7,6 +7,8 @@ name: Prune duplicate UIDs
 #
 # Dispatch from Actions -> "Prune duplicate UIDs" -> Run workflow. Leave
 # `apply` unchecked first for a dry-run, then run with `apply` checked on main.
+# It does not wait for other writers: record_write_lock serializes the write, and
+# the pruned-uid list stops a run holding an older snapshot from restoring records.
 
 on:
   workflow_dispatch:
@@ -43,7 +45,6 @@ concurrency:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   prune:
@@ -74,45 +75,6 @@ jobs:
 
       - name: Install
         run: pip install -e ".[storage]" -c constraints/prod.txt
-
-      - name: Drain active record-writing workflows
-        if: ${{ inputs.apply && github.ref == 'refs/heads/main' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          SELF_RUN_ID: ${{ github.run_id }}
-        run: |
-          WRITERS=(
-            audio.yml asr.yml tag.yml moments.yml slides.yml judge.yml
-            chapter-agenda.yml chapter-locator.yml chapter-titles.yml
-            reclaim-transcript.yml r7-diarization.yml
-            judge-audit.yml judge-audit-promote.yml
-          )
-          deadline=$(( $(date +%s) + 1200 ))
-          while :; do
-            active=()
-            for wf in "${WRITERS[@]}"; do
-              ids=$(gh run list -R "$GH_REPO" --workflow "$wf" \
-                --status in_progress --json databaseId -q '.[].databaseId' || true)
-              qids=$(gh run list -R "$GH_REPO" --workflow "$wf" \
-                --status queued --json databaseId -q '.[].databaseId' || true)
-              for id in $ids $qids; do
-                if [ -n "$id" ] && [ "$id" != "$SELF_RUN_ID" ]; then
-                  active+=("${wf}:${id}")
-                fi
-              done
-            done
-            if [ "${#active[@]}" -eq 0 ]; then
-              echo "No active record-writing workflows."
-              break
-            fi
-            if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "::error::Timed out waiting for active record writers: ${active[*]}"
-              exit 1
-            fi
-            echo "Waiting for active record writers: ${active[*]}"
-            sleep 30
-          done
 
       - name: Prune duplicate UIDs
         env:

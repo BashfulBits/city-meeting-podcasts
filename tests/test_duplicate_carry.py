@@ -95,6 +95,9 @@ class _Storage:
     def exists(self, key: str) -> bool:
         return (self.root / key).is_file()
 
+    def list_objects(self, prefix: str):
+        return [(prefix, None)] if self.exists(prefix) else []
+
     def get_file(self, key: str, dest: Path) -> bool:
         if not self.exists(key):
             return False
@@ -181,6 +184,8 @@ def test_apply_archives_the_removed_record_and_keeps_its_files_referenced(tmp_pa
 
     state = tmp_path / "state"
     assert set(load_records(state, "src")) == {NEW}
+    listed = json.loads((state / "archive/pruned-uids/src.json").read_text())
+    assert set(listed["removed"]) == {OLD}
     (archive,) = (state / "archive/pruned-duplicates/src").glob("*.json")
     assert set(json.loads(archive.read_text())["episodes"]) == {OLD}
     referenced = referenced_audio_keys(state)

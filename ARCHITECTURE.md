@@ -2130,7 +2130,9 @@ When implementing or tuning LLM pipeline verbs, select candidate models based on
   work only the duplicate holds onto the kept record (`citypods/duplicate_carry.py`, re-filing
   transcripts under the kept UID), keeps any record whose timed work fits a different cut, and
   archives each removed record under `state/archive/pruned-duplicates/`, whose non-audio files the
-  orphan GC treats as referenced.
+  orphan GC treats as referenced. It also lists the removed UIDs under `state/archive/pruned-uids/`
+  for 14 days: the merged record push drops a listed UID that the remote no longer has, so a run
+  holding an older snapshot cannot restore it, and the prune need not wait for other writers.
   Opens/updates one rolling reclaimable-orphans issue + `orphans.tsv` artifact.
 - **Tests** run fully offline against recorded fixtures; feeds have byte-for-byte snapshot tests.
 
