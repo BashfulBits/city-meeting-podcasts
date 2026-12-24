@@ -57,6 +57,7 @@ from citypods.provider_leases import DISTRIBUTED_PROVIDER_LEASES
 from citypods.provider_transport import ProviderTransportTelemetry
 from citypods.providers.base import ProviderError
 from citypods.records import (
+    AUDIO_HANDLING_REVISION,
     _in_backoff,
     audio_spec_hash,
     source_key,
@@ -336,6 +337,7 @@ def record_materialize_failure(
     ep.materialize_last_attempt = (now or datetime.now(UTC)).isoformat()
     ep.materialize_error = code
     ep.materialize_error_spec_hash = spec_hash
+    ep.materialize_error_revision = AUDIO_HANDLING_REVISION
     ep.materialize_error_probed_seconds = probed_seconds
     ep.materialize_error_declared_seconds = declared_seconds
 

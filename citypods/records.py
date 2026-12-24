@@ -94,6 +94,10 @@ TRANSIENT_BACKOFF_CYCLE = 8
 # the counter.
 SETTLED_TRANSIENT_ATTEMPTS = 2 * TRANSIENT_BACKOFF_CYCLE
 SETTLED_PERSISTENT_ATTEMPTS = 8
+# Bump when a change to how audio is fetched, planned or checked could let a failing recording
+# succeed. Each failure stored under an older value then gets one retry at once, instead of
+# waiting out its backoff (up to 30 days) or needing ``reset-backoff.yml``.
+AUDIO_HANDLING_REVISION = "2"
 TRANSCRIPT_TIMEOUT_BACKOFF_BASE = timedelta(days=1)
 TRANSCRIPT_TIMEOUT_BACKOFF_MAX = timedelta(days=30)
 TRANSCRIPT_INVALID_WORDS_BACKOFF_BASE = timedelta(days=1)
@@ -181,6 +185,13 @@ def minutes_text_backoff_until(ep: Episode) -> datetime | None:
     )
 
 
+def _stored_error_revision(audio: Mapping) -> str | None:
+    """The handling revision a stored failure was recorded under; ``"1"`` predates the stamp."""
+    if not audio.get("error"):
+        return None
+    return str(audio.get("error_revision") or "1")
+
+
 def materialize_settled(code: str | None, attempts: int) -> bool:
     """True once a failing recording has been retried often enough to stop counting as backlog."""
     limit = (
@@ -198,6 +209,8 @@ def _in_backoff(ep: Episode, now: datetime) -> bool:
     last = _parse_iso_utc(ep.materialize_last_attempt)
     if last is None:
         return False
+    if ep.materialize_error_revision not in (None, AUDIO_HANDLING_REVISION):
+        return False  # failed under older handling: retry once, which restamps it
     cap = (
         TRANSIENT_BACKOFF_MAX
         if ep.materialize_error in TRANSIENT_MATERIALIZE_CODES
@@ -1720,6 +1733,11 @@ def episode_to_record(ep: Episode) -> dict:
             "last_attempt": ep.materialize_last_attempt,
             "error": ep.materialize_error,
             "error_spec_hash": ep.materialize_error_spec_hash,
+            **(
+                {"error_revision": ep.materialize_error_revision}
+                if ep.materialize_error and ep.materialize_error_revision
+                else {}
+            ),
             # Truncation evidence (#3037): omitted while None so healthy records stay unchanged.
             **(
                 {"error_probed_seconds": ep.materialize_error_probed_seconds}
@@ -1931,6 +1949,7 @@ def record_to_episode(rec: dict) -> Episode:
         materialize_last_attempt=audio.get("last_attempt"),
         materialize_error=audio.get("error"),
         materialize_error_spec_hash=audio.get("error_spec_hash"),
+        materialize_error_revision=_stored_error_revision(audio),
         materialize_error_probed_seconds=audio.get("error_probed_seconds"),
         materialize_error_declared_seconds=audio.get("error_declared_seconds"),
         audio_bytes=audio.get("bytes"),
@@ -2724,6 +2743,7 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
         ep.materialize_last_attempt = audio.get("last_attempt")
         ep.materialize_error = audio.get("error")
         ep.materialize_error_spec_hash = audio.get("error_spec_hash")
+        ep.materialize_error_revision = _stored_error_revision(audio)
         ep.materialize_error_probed_seconds = audio.get("error_probed_seconds")
         ep.materialize_error_declared_seconds = audio.get("error_declared_seconds")
         ep.audio_bytes = audio.get("bytes")
