@@ -725,6 +725,29 @@ def test_output_probe_duration_is_stamped_without_the_input_slow_success_rule():
     assert success.outcome == "admitted" and success.elapsed_seconds == 9999
 
 
+def test_probe_duration_excludes_pacing_before_admission(tmp_path):
+    now = [0.0]
+
+    def measure(req, admit, _timeout):
+        now[0] += 60.0  # RPM pacing before the request starts
+        admit()
+        now[0] += 550.0
+        return DiscoveryObservation(
+            req, STAMP, outcome="inconclusive", diagnostic="worker_response_timeout"
+        )
+
+    result = execute(
+        tmp_path,
+        measure,
+        supported_axes=("output",),
+        seeds={"output": 1024},
+        clock=lambda: now[0],
+        deadline=10_000.0,
+    )
+    assert result.observations
+    assert result.observations[0].elapsed_seconds == 550
+
+
 def test_input_timeout_from_history_starts_the_next_run_below_the_slow_size(tmp_path):
     from datetime import UTC, datetime
 

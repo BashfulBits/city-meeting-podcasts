@@ -373,6 +373,7 @@ const ROUTE_QUOTA_COLUMNS = {
   output_cap_learned: "INTEGER NOT NULL DEFAULT 0",
   output_cap_at: "INTEGER NOT NULL DEFAULT 0",
   output_cap_evidence_json: "TEXT NOT NULL DEFAULT '[]'",
+  output_cap_seen_json: "TEXT NOT NULL DEFAULT '[]'",
   output_cap_speed_json: "TEXT NOT NULL DEFAULT '[]'",
   output_cap_ok_streak: "INTEGER NOT NULL DEFAULT 0",
 };
@@ -1842,6 +1843,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
       ["output_cap_learned", "INTEGER NOT NULL DEFAULT 0"],
       ["output_cap_at", "INTEGER NOT NULL DEFAULT 0"],
       ["output_cap_evidence_json", "TEXT NOT NULL DEFAULT '[]'"],
+      ["output_cap_seen_json", "TEXT NOT NULL DEFAULT '[]'"],
       ["output_cap_speed_json", "TEXT NOT NULL DEFAULT '[]'"],
       ["output_cap_ok_streak", "INTEGER NOT NULL DEFAULT 0"],
       ["rpd_day_key", "TEXT NOT NULL DEFAULT ''"],
@@ -2754,12 +2756,25 @@ export class LLMSchedulerDO extends DurableObjectBase {
    */
   async recordOutputTimeouts(events, now = Date.now()) {
     const list = Array.isArray(events) ? events : [];
+    if (list.length === 0) return { ok: true, results: [] };
+    // Optional probe bookkeeping: refuse a batch that could spend the completion reserve.
+    // Each event may seed a route row and update it; one scheduler accounting row is shared.
+    const estimatedRows = list.length * 3 + 1;
+    if (!this._contextRowBudget(estimatedRows)) {
+      this._logRowBudgetStop("output_timeout_evidence", {
+        events: list.length, estimated_rows: estimatedRows,
+      });
+      return { ok: false, error: "daily_row_budget" };
+    }
     return this._transactionSync(() => {
       const catalog = this._dispatchLimits();
       const results = [];
       for (const event of list) {
         const routeId = String(event?.route_id || "");
-        const catalogRoute = catalog?.routes_by_id?.[routeId];
+        const catalogRoute = catalog?.routes_by_id &&
+          Object.hasOwn(catalog.routes_by_id, routeId)
+          ? catalog.routes_by_id[routeId]
+          : null;
         if (!catalogRoute) {
           results.push({ route_id: routeId, counted: false, changed: false, lowered: false,
             reason: "unknown_route" });

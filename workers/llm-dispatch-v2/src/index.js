@@ -942,7 +942,8 @@ export async function handleRequest(request, env) {
     }
     try {
       const result = await coordinator.recordOutputTimeouts(events, Date.now());
-      return jsonResponse(result, 200);
+      return result.ok ? jsonResponse(result, 200)
+        : errorResponse(400, result.error, result.detail);
     } catch (err) {
       const detail = describeError(err);
       console.error(`output-timeout failed: ${detail}`);

@@ -29,10 +29,10 @@ cap.
 | Speed check | Median successful output tokens/s from the prior 7 days (minimum 10 samples); count only when `effective_cap / median_tps > 0.9 * route_deadline_seconds`. A fast route's rare stall is ignored. |
 | Sustained gate | 3 counted timeouts inside 72 h. |
 | Cooldown | At least 24 h between cap changes. |
-| Evidence reset | Counted evidence is cleared when a step is applied, so each step needs 3 new sustained timeouts. |
+| Evidence reset | Pending evidence is cleared when a step is applied, so each step needs 3 new sustained timeouts; processed event IDs stay deduplicated for 72 h. |
 | Recovery | Raise 15% (toward the configured cap; clear when it reaches the configured cap) after 3 successes filling >= 90% of the learned cap and finishing in <= 60% of the deadline. |
 | Expiry | A learned cap with 7 quiet days is treated as unset on read and cleared on the next success/timeout write. |
-| Idempotency | Probe events carry `event_id`; duplicates already in the pending 72 h evidence are ignored. |
+| Idempotency | Probe events carry `event_id`; processed IDs are kept in `output_cap_seen_json` for 72 h and duplicates are ignored across steps and recovery. |
 
 Why the floor is 16,384: it is a stop for large-cap routes, not a minimum sent cap. The floor is
 `min(16_384, configured)`, so a route configured at or below 16,384 never drops below its own
@@ -48,11 +48,14 @@ configured cap, and a learned cap can never raise a cap above a successful probe
   24 h cooldown, 80% near-deadline, 0.9 speed fraction, 7-day speed window with 10 samples,
   3 recovery successes. `MAX_OUTPUT_CAP` is the Worker twin of `MAX_ROUTE_OUTPUT_TOKENS`.
 - Ledger columns (legacy schema and packed-state route rows): `output_cap_learned`,
-  `output_cap_at`, `output_cap_evidence_json`, `output_cap_speed_json`, `output_cap_ok_streak`.
+  `output_cap_at`, `output_cap_evidence_json`, `output_cap_seen_json`, `output_cap_speed_json`,
+  `output_cap_ok_streak`.
 - `src/coordinator.js`: settlements feed near-deadline timeouts and success speed/recovery samples
   into the route row in the existing success/flush path; the claim response carries
   `output_cap_learned`. `recordOutputTimeouts(events, now)` applies probe evidence under the same
-  rule. `_routeInventory` exposes `output_cap_configured`, `output_cap_learned`,
+  rule, checks the optional row-budget stop before writing, and ignores unknown route IDs. A
+  ledger-only `sizing.route` keeps the configured limits at admission. `_routeInventory` exposes
+  `output_cap_configured`, `output_cap_learned`,
   `output_cap_effective`, and `output_cap_evidence_count` in `/v2/stats` (both detail and
   `?routes=1`).
 - `src/index.js`: `dispatchOneJob` passes the claimed learned cap to the executor;
@@ -64,8 +67,9 @@ configured cap, and a learned cap can never raise a cap above a successful probe
 
 ### Provider-catalog probe
 
-- `citypods/provider_catalog/discovery.py` stamps `elapsed_seconds` for every probe axis; only
-  input-axis slow successes get the existing input-slow classification.
+- `citypods/provider_catalog/discovery.py` stamps `elapsed_seconds` for every probe axis from
+  admission (after any pacing wait) to response; only input-axis slow successes get the existing
+  input-slow classification.
 - `citypods/provider_catalog/reconcile.py`: configured-route re-measurement (daily incremental and
   weekly full) extracts output-axis attempts whose diagnostic is a deadline or gateway timeout
   (`worker_response_timeout`, `transport_timeout`, `http_504`, `http_524`) and reports them as probe events
@@ -107,7 +111,7 @@ visible in the gateway logs, so that route's real evidence needs the Worker-side
 - Probe evidence path is authenticated, best-effort, and covers daily + weekly configured-route
   re-measurement.
 
-Tests: `workers/llm-dispatch-v2/test/output-cap.test.js` (11 tests), endpoint test in
+Tests: `workers/llm-dispatch-v2/test/output-cap.test.js`, endpoint test in
 `workers/llm-dispatch-v2/test/index.test.js`, Python tests in `tests/test_llm_dispatch_pause.py`,
 `tests/test_provider_catalog_discovery.py`, `tests/test_provider_catalog_reconcile.py`, and
 `tests/test_llm_budget_monitor.py`.

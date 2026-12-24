@@ -897,7 +897,8 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   a new payload supersedes the job. Near-deadline timeout attempts (deadline aborts and gateway
   504/524 at >= 80% of the route deadline) also feed the route's learned output cap (review/77);
   configured-route daily and weekly re-measurement reports output-axis timeout evidence to the
-  authenticated `POST /v2/routes:output-timeout` endpoint, which applies the same rule.
+  authenticated `POST /v2/routes:output-timeout` endpoint, which applies the same rule. Probe
+  durations exclude admission pacing, and processed event IDs stay deduplicated for 72 h.
 
 As of the maintainer's 2026-10-09 reopening decision, OpenRouter's Gemma 4 31B/26B free routes
 and NVIDIA's Gemma 4 31B route each had a 20-RPD allowance. On 2026-11-19, OpenRouter's Gemma,

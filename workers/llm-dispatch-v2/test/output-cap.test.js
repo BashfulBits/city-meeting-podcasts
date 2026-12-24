@@ -6,7 +6,7 @@ import { routeFitsContext } from "../src/routes.js";
 import {
   OUTPUT_CAP_FLOOR, OUTPUT_CAP_STEP, OUTPUT_CAP_WINDOW_MS, OUTPUT_CAP_COOLDOWN_MS,
   activeLearnedOutputCap, applyOutputSuccess, applyOutputTimeout, effectiveOutputLimit,
-  outputCapForSend, parseOutputCapEvidence, parseOutputSpeeds,
+  outputCapForSend, parseOutputCapEvidence, parseOutputSeen, parseOutputSpeeds,
 } from "../src/output_cap.js";
 import { newRouteRow, parsePackedRoutes } from "../src/packed_state.js";
 import { createMockSqlStorage, withTestReservations } from "./helpers.js";
@@ -153,6 +153,56 @@ test("learned output cap: speed check, near-deadline gate, dedupe, and window", 
   assert.equal(effectiveOutputLimit(relaxed, now + 7 * 24 * HOUR + 1), CONFIGURED_CAP);
 });
 
+test("learned output cap: an expired cap does not reactivate with fresh evidence", () => {
+  const now = 10 * 24 * HOUR;
+  let route = seededRoute({
+    output_cap_learned: 55705, output_cap_at: now - 8 * 24 * HOUR,
+    output_cap_speed_json: speedJson(SLOW_TPS, 10, now),
+  });
+  assert.equal(activeLearnedOutputCap(route, now), 0);
+  const first = applyOutputTimeout(route, {
+    configuredCap: CONFIGURED_CAP, deadlineMs: DEADLINE_MS, durationMs: 380_000, nowMs: now,
+  });
+  assert.equal(first.counted, true);
+  assert.equal(first.lowered, false);
+  route = { ...route, ...first.fields };
+  assert.equal(route.output_cap_learned, 0, "expired cap is cleared before fresh evidence");
+  assert.equal(route.output_cap_at, 0);
+  assert.equal(activeLearnedOutputCap(route, now), 0);
+  assert.equal(effectiveOutputLimit(route, now), CONFIGURED_CAP);
+  assert.equal(parseOutputCapEvidence(route.output_cap_evidence_json).length, 1);
+});
+
+test("learned output cap: processed event ids stay deduplicated after a drop", () => {
+  const now = 10 * HOUR;
+  let route = seededRoute();
+  const base = { configuredCap: CONFIGURED_CAP, deadlineMs: DEADLINE_MS, durationMs: 380_000 };
+  for (let i = 1; i <= 3; i++) {
+    const verdict = applyOutputTimeout(route, {
+      ...base, nowMs: now + i * 1000, occurredAtMs: now + i * 1000, eventId: `probe:${i}`,
+    });
+    route = { ...route, ...verdict.fields };
+    if (i === 3) assert.equal(verdict.lowered, true);
+  }
+  assert.equal(parseOutputCapEvidence(route.output_cap_evidence_json).length, 0);
+  assert.equal(parseOutputSeen(route.output_cap_seen_json).length, 3);
+  // Replays remain duplicates after the 24 h cooldown and cannot count toward the next step.
+  const later = now + OUTPUT_CAP_COOLDOWN_MS + HOUR;
+  for (let i = 1; i <= 3; i++) {
+    const replay = applyOutputTimeout(route, {
+      ...base, nowMs: later, occurredAtMs: later, eventId: `probe:${i}`,
+    });
+    assert.equal(replay.reason, "duplicate");
+    assert.equal(replay.lowered, false);
+  }
+  const fresh = applyOutputTimeout(route, {
+    ...base, nowMs: later, occurredAtMs: later, eventId: "probe:4",
+  });
+  assert.equal(fresh.lowered, false);
+  assert.equal(fresh.reason, "insufficient_events");
+  assert.equal(parseOutputCapEvidence(fresh.fields.output_cap_evidence_json).length, 1);
+});
+
 test("learned output cap: 3 fast full-cap successes raise 15%, then clear at configured", () => {
   const now = 20 * HOUR;
   let route = seededRoute({ output_cap_learned: 55705, output_cap_at: now - HOUR });
@@ -208,6 +258,10 @@ test("gateway send cap and route admission use the min of configured and learned
     route: { ...limited, output_cap_learned: 30_000, output_cap_at: Date.now() },
     now: Date.now(),
   }), false, "a learned cap rejects an otherwise over-cap job");
+  assert.equal(routeFitsContext(small, 500, 4000, {
+    route: { output_cap_learned: 30_000, output_cap_at: Date.now() },
+    now: Date.now(),
+  }), true, "ledger-only sizing keeps the configured output limit");
 });
 
 test("packed route rows without the new fields default them, and keep valid values", () => {
@@ -218,6 +272,7 @@ test("packed route rows without the new fields default them, and keep valid valu
   const missing = parsePackedRoutes(JSON.stringify({ r: base }));
   assert.equal(missing.r.output_cap_learned, 0);
   assert.equal(missing.r.output_cap_evidence_json, "[]");
+  assert.equal(missing.r.output_cap_seen_json, "[]");
   assert.equal(missing.r.output_cap_speed_json, "[]");
   assert.equal(missing.r.output_cap_ok_streak, 0);
   const present = parsePackedRoutes(JSON.stringify({ r: {
@@ -426,15 +481,44 @@ test("probe evidence endpoint applies the same rule and dedupes event_id", async
   const third = await f.coordinator.recordOutputTimeouts([event("probe:3")], now + 1000);
   assert.equal(third.results[0].lowered, true);
   assert.equal(routeRow(f).output_cap_learned, 55705);
-  // A replay right after the drop stays in cooldown and does not lower again.
+  // A replay after the drop is a duplicate and does not lower again.
   const replay = await f.coordinator.recordOutputTimeouts([
     event("probe:3", { occurred_at_ms: now + 2000 }),
   ], now + 2000);
   assert.equal(replay.results[0].lowered, false);
-  assert.equal(replay.results[0].reason, "cooldown");
+  assert.equal(replay.results[0].reason, "duplicate");
   assert.equal(routeRow(f).output_cap_learned, 55705);
   const unknown = await f.coordinator.recordOutputTimeouts([event("probe:x", { route_id: "nope" })], now);
   assert.equal(unknown.results[0].reason, "unknown_route");
+});
+
+test("probe evidence endpoint refuses at row stop and rejects prototype route ids", async t => {
+  const f = make(t);
+  f.coordinator._transactionSync(() => {
+    f.coordinator._getOrCreateRouteLedger(ROUTE, f.clock.value, CATALOG.routes_by_id[ROUTE]);
+    f.coordinator._updateRoute(ROUTE, {
+      output_cap_speed_json: speedJson(SLOW_TPS, 10, f.clock.value),
+    });
+  });
+  const now = f.clock.value;
+  const proto = await f.coordinator.recordOutputTimeouts([
+    { route_id: "constructor", event_id: "probe:proto", duration_ms: 380_000,
+      timeout_ms: DEADLINE_MS, occurred_at_ms: now },
+  ], now);
+  assert.equal(proto.results[0].reason, "unknown_route");
+  assert.equal(f.coordinator._routeRow("constructor"), undefined);
+
+  const day = new Date(now).toISOString().slice(0, 10);
+  f.coordinator._transactionSync(() => f.sql.exec(
+    "UPDATE scheduler SET rows_written_today = 99000, utc_day = ? WHERE id = 1", day
+  ));
+  const refused = await f.coordinator.recordOutputTimeouts([
+    { route_id: ROUTE, event_id: "probe:budget", duration_ms: 380_000,
+      timeout_ms: DEADLINE_MS, occurred_at_ms: now },
+  ], now);
+  assert.equal(refused.ok, false);
+  assert.equal(refused.error, "daily_row_budget");
+  assert.equal(parseOutputCapEvidence(routeRow(f).output_cap_evidence_json).length, 0);
 });
 
 test("packed ledger: timeout evidence and stats work on the packed route row", async t => {

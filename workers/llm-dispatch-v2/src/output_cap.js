@@ -33,10 +33,11 @@ export const OUTPUT_CAP_RECOVERY_SUCCESSES = 3;
 export const OUTPUT_CAP_RECOVERY_FULL_FRACTION = 0.9;
 export const OUTPUT_CAP_RECOVERY_DEADLINE_FRACTION = 0.6;
 export const OUTPUT_CAP_EVIDENCE_CAP = 24;
+export const OUTPUT_CAP_SEEN_CAP = 64;
 
 export const OUTPUT_CAP_FIELDS = Object.freeze([
   "output_cap_learned", "output_cap_at", "output_cap_evidence_json",
-  "output_cap_speed_json", "output_cap_ok_streak",
+  "output_cap_seen_json", "output_cap_speed_json", "output_cap_ok_streak",
 ]);
 
 /** The cap a route_max job may send from configuration alone, or 0 when it has no cap. */
@@ -70,6 +71,25 @@ export function parseOutputCapEvidence(raw) {
     out.push(id ? { at, source, id } : { at, source });
   }
   return out.sort((a, b) => a.at - b.at).slice(-OUTPUT_CAP_EVIDENCE_CAP);
+}
+
+/** Processed timeout event IDs kept for the 72 h retry window: [[id, atMs], ...]. */
+export function parseOutputSeen(raw) {
+  const out = [];
+  for (const item of parseJsonArray(raw)) {
+    if (!Array.isArray(item) || item.length < 2) continue;
+    const id = typeof item[0] === "string" ? item[0].slice(0, 128) : "";
+    const at = Number(item[1]);
+    if (!id || !Number.isFinite(at) || at <= 0) continue;
+    out.push([id, at]);
+  }
+  return out.sort((a, b) => a[1] - b[1]);
+}
+
+function recentOutputSeen(route, now) {
+  return parseOutputSeen(route?.output_cap_seen_json)
+    .filter(([, at]) => now - at <= OUTPUT_CAP_WINDOW_MS && at <= now)
+    .slice(-OUTPUT_CAP_SEEN_CAP);
 }
 
 /** Success speed samples: [[tokens_per_second, atMs], ...], validated. */
@@ -161,7 +181,10 @@ export function applyOutputTimeout(route, {
   const occurred = Number(occurredAtMs) > 0 ? Math.min(now, Number(occurredAtMs)) : now;
   const evidence = parseOutputCapEvidence(route?.output_cap_evidence_json)
     .filter(item => now - item.at <= OUTPUT_CAP_WINDOW_MS);
-  if (eventId && evidence.some(item => item.id === eventId)) {
+  const seen = recentOutputSeen(route, now);
+  if (eventId && (
+    seen.some(([id]) => id === eventId) || evidence.some(item => item.id === eventId)
+  )) {
     return { changed: false, counted: false, lowered: false, reason: "duplicate", fields: {} };
   }
   const verdict = classifyOutputTimeout(route, {
@@ -181,6 +204,16 @@ export function applyOutputTimeout(route, {
     output_cap_evidence_json: JSON.stringify(evidence),
     output_cap_ok_streak: 0,
   };
+  if (eventId) {
+    seen.push([entry.id, occurred]);
+    while (seen.length > OUTPUT_CAP_SEEN_CAP) seen.shift();
+    fields.output_cap_seen_json = JSON.stringify(seen);
+  }
+  if ((Number(route?.output_cap_learned) || 0) > 0 && active === 0) {
+    // An expired cap must not reactivate when fresh evidence arrives.
+    fields.output_cap_learned = 0;
+    fields.output_cap_at = 0;
+  }
   const lastChange = Number(route?.output_cap_at) || 0;
   if (active > 0 && lastChange > 0 && now - lastChange < OUTPUT_CAP_COOLDOWN_MS) {
     return { changed: true, counted: true, lowered: false, reason: "cooldown", fields,
@@ -242,6 +275,7 @@ export function applyOutputSuccess(route, {
     fields.output_cap_learned = 0;
     fields.output_cap_at = Number(route?.output_cap_at) || 0;
     fields.output_cap_evidence_json = "[]";
+    fields.output_cap_seen_json = "[]";
     fields.output_cap_ok_streak = 0;
     return { changed: true, raised: false, fields };
   }

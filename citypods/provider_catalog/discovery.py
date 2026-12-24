@@ -1089,7 +1089,7 @@ def run_discovery(
             charged = False
 
             def before_call(request=request, deadline=deadline):
-                nonlocal charged
+                nonlocal charged, call_started
                 if charged or clock() >= deadline:
                     raise ValueError("discovery_admission_expired_or_replayed")
                 renew()
@@ -1103,6 +1103,8 @@ def run_discovery(
                     shared_budget.charge(request)
                 journal.charge(request)
                 charged = True
+                # Provider request time starts after admission/pacing, not when measure() began.
+                call_started = clock()
                 return DiscoveryAdmission(
                     session_id,
                     request.attempt_id,
