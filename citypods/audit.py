@@ -819,16 +819,18 @@ def check_deferred_audio_aggregate(
 
     Filed as ``severity:warn`` against pseudo-slug ``(all)``; the feed-health reconciler keeps it a
     single deduplicated issue that auto-closes once the backlog drains. Fires when
-    ``deferred_total`` reaches ``threshold`` or when any episode is ``stuck`` past
-    :data:`DEFERRED_AUDIO_STUCK_ATTEMPTS` retries -- under that bar the backlog is ordinary
+    ``deferred_total`` reaches ``threshold``, when any episode is ``stuck`` past
+    :data:`DEFERRED_AUDIO_STUCK_ATTEMPTS` retries, or when any failure is ``stalled`` (not retried
+    for longer than any backoff, settled ones included) -- under that bar the backlog is ordinary
     transient backoff, not a signal."""
-    if deferred_total <= 0:
+    if not stalled and (deferred_total <= 0 or (deferred_total < threshold and stuck <= 0)):
         return None
-    if deferred_total < threshold and stuck <= 0:
-        return None
+    # ``deferred_total`` leaves settled failures out, so it can be zero while one of those stalls.
     msg = (
         f"{deferred_total} episode(s) across all feeds are failing audio materialization "
         f"and waiting to retry."
+        if deferred_total
+        else "Settled audio failures are no longer being retried."
     )
     if codes:
         ranked = sorted(codes.items(), key=lambda kv: (-kv[1], kv[0]))

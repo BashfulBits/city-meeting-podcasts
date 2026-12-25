@@ -503,6 +503,15 @@ def test_deferred_audio_message_says_when_retries_have_stalled():
     )
 
 
+@pytest.mark.parametrize("deferred_total", [0, 1])
+def test_one_stalled_failure_files_the_tracker_below_the_threshold(deferred_total):
+    f = check_deferred_audio_aggregate(deferred_total, stalled=1)
+
+    assert f is not None
+    assert "1 have not been retried" in f.message
+    assert not f.message.startswith("0 episode")
+
+
 @pytest.mark.parametrize(
     ("age_days", "stalled"),
     [(10, False), (46, True)],
