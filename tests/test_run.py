@@ -4897,13 +4897,17 @@ def test_source_pipeline_release_cached_records_clears_memory_caches(
 
 
 def test_global_queue_processes_a_flagged_meeting_the_provider_no_longer_lists(monkeypatch):
-    """A repair flag must reach a meeting that has aged out of the listing, and be written back."""
+    """A repair flag or a failed encode must reach a delisted meeting, and be written back."""
     city = _retention_city()
     listed = _retention_episodes(1)[0]
 
-    def _stored(guid, integrity):
+    def _stored(guid, integrity, error=None):
         ep = _ep(guid)
         ep.integrity = integrity
+        if error:
+            ep.materialize_error = error
+            ep.materialize_attempts = 1
+            ep.materialize_last_attempt = "2026-06-12T00:00:00+00:00"
         return ep.uid, episode_to_record(ep)
 
     flag = {"timeline_audio": {"status": "flagged", "repair": ["timeline-replan"]}}
@@ -4913,6 +4917,8 @@ def test_global_queue_processes_a_flagged_meeting_the_provider_no_longer_lists(m
             _stored("gone-flagged", flag),
             _stored("gone-clean", {}),
             _stored("gone-resolved", resolved),
+            _stored("gone-failed", {}, "memory"),
+            _stored("gone-suppressed", {"aggregate_suppressed": True}, "memory"),
         ]
     )
     processed: list[str] = []
@@ -4952,6 +4958,13 @@ def test_global_queue_processes_a_flagged_meeting_the_provider_no_longer_lists(m
     )
 
     assert sorted(processed) == sorted(
-        [(city.slug, listed.uid), (city.slug, "uid-gone-flagged"), ("other", "uid-gone-flagged")]
+        [
+            (city.slug, listed.uid),
+            (city.slug, "uid-gone-flagged"),
+            (city.slug, "uid-gone-failed"),
+            ("other", "uid-gone-flagged"),
+        ]
     )
-    assert saved[run.source_key(city)] == sorted([listed.uid, "uid-gone-flagged"])
+    assert saved[run.source_key(city)] == sorted(
+        [listed.uid, "uid-gone-flagged", "uid-gone-failed"]
+    )

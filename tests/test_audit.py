@@ -36,6 +36,7 @@ from citypods.audit import (
 from citypods.bodies import BodyInclusion
 from citypods.models import Episode, FeedLifecycle
 from citypods.providers.base import ProviderError
+from citypods.records import audio_retry_stalled
 from citypods.security import MediaSourceTooLargeError
 
 NOW = datetime(2026, 5, 30, tzinfo=UTC)
@@ -493,6 +494,27 @@ def test_a_stale_suppressed_snapshot_cannot_hide_a_live_failure():
     counted = unique_audio_records({"all": {"a": snapshot}, "board": {"a": live}})
 
     assert counted == {"all": {}, "board": {"a": live}}
+
+
+def test_deferred_audio_message_says_when_retries_have_stalled():
+    assert "not reaching them" not in check_deferred_audio_aggregate(5).message
+    assert "3 have not been retried in over 45 days" in (
+        check_deferred_audio_aggregate(5, stalled=3).message
+    )
+
+
+@pytest.mark.parametrize(
+    ("age_days", "stalled"),
+    [(10, False), (46, True)],
+)
+def test_audio_retry_stalled_needs_an_untouched_open_failure(age_days, stalled):
+    now = datetime(2026, 12, 25, tzinfo=UTC)
+    rec = {
+        "audio": {"error": "memory", "last_attempt": (now - timedelta(days=age_days)).isoformat()}
+    }
+
+    assert audio_retry_stalled(rec, now) is stalled
+    assert not audio_retry_stalled({**rec, "media_availability": {"state": "missing"}}, now)
 
 
 def test_deferred_audio_message_names_recordings_as_documents():

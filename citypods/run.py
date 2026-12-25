@@ -123,6 +123,7 @@ from citypods.records import (
     merge_calendar_records,
     merge_persisted,
     migrate_legacy_manifests,
+    open_audio_failure,
     pin_persisted_uids,
     project_body_retained_archive,
     project_calendar_records,
@@ -1882,29 +1883,39 @@ def _retained_working_set(
     return working
 
 
-def _delisted_repair_episodes(
+def _delisted_unfinished_episodes(
     pipeline,
     city: City,
     persisted: dict,
     listed: list[Episode],
 ) -> list[Episode]:
-    """Stored meetings with an open audio repair that the provider no longer lists.
+    """Stored meetings with unfinished audio work that the provider no longer lists.
 
-    Stage planning is built from the current listing, so without this a repair flag on a meeting
-    that has aged out of it is never acted on. Only the full-artifact tier is returned: an older
-    row keeps no hosted audio to repair.
+    Stage planning is built from the current listing. Without this, a repair flag or a failed
+    encode on a meeting that has left the listing is never acted on: the failure is never retried
+    and never settles, so it stays in the ``deferred-audio`` count for good (#2781). Only the
+    full-artifact tier is returned: an older row keeps no hosted audio to repair.
     """
     listed_uids = {ep.uid for ep in listed if ep.uid}
-    flagged = []
+    unfinished = []
     for uid, record in persisted.items():
-        if uid in listed_uids or not record.get("integrity") or not record.get("video_url"):
+        if uid in listed_uids or not record.get("video_url"):
+            continue
+        integrity = record.get("integrity") or {}
+        # An aggregate feed's suppressed row is a stale copy of a record another source owns.
+        if integrity.get("aggregate_suppressed"):
+            continue
+        failed = open_audio_failure(record) is not None
+        if not failed and not integrity:
             continue
         ep = record_to_episode(record)
-        if needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN) or needs_timeline_audio_repair(
-            ep, REPAIR_AUDIO_REMATERIALIZE
+        if (
+            failed
+            or needs_timeline_audio_repair(ep, REPAIR_TIMELINE_REPLAN)
+            or needs_timeline_audio_repair(ep, REPAIR_AUDIO_REMATERIALIZE)
         ):
-            flagged.append(ep)
-    if not flagged:
+            unfinished.append(ep)
+    if not unfinished:
         return []
     full_artifact_episodes = int(
         getattr(pipeline, "full_artifact_episodes", city.full_artifact_episodes)
@@ -1919,7 +1930,7 @@ def _delisted_repair_episodes(
         ),
         now=getattr(pipeline, "retention_now", None),
     )
-    return [ep for ep in flagged if ep.uid in full_tier]
+    return [ep for ep in unfinished if ep.uid in full_tier]
 
 
 def moments_family_priority(city: City) -> tuple[int, str]:
@@ -2180,16 +2191,16 @@ def _run_enrich_global_queue(
         for state in prepared.values():
             # Listing and retention are per source: each keeps its own record of a meeting.
             listed = state.get("persist_episodes", state["episodes"])
-            delisted = _delisted_repair_episodes(
+            delisted = _delisted_unfinished_episodes(
                 pipeline, state["city"], state["persisted"], listed
             )
             if not delisted:
                 continue
             state["candidate_episodes"] = [*state["candidate_episodes"], *delisted]
-            # Persisted too, so the repair's results are written back.
+            # Persisted too, so the results are written back.
             state["persist_episodes"] = [*listed, *delisted]
             print(
-                f"[enrich] delisted repair slug={state['city'].slug} episodes={len(delisted)}",
+                f"[enrich] delisted unfinished slug={state['city'].slug} episodes={len(delisted)}",
                 flush=True,
             )
     # For the dedicated `tag` lane, pre-filter candidate episodes in memory:

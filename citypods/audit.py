@@ -55,7 +55,6 @@ from citypods.agenda_text import (
     is_terminal_agenda_rejection,
     is_unpublished_agenda,
 )
-from citypods.availability import WITHHELD_STATES
 from citypods.bodies import (
     BodyInclusion,
     BodySelector,
@@ -89,9 +88,12 @@ from citypods.media import AudioDurationProbe
 from citypods.models import City, Episode
 from citypods.providers.base import MEDIA_DEAD, ProviderError
 from citypods.records import (
+    RETRY_STALLED_AFTER,
     SETTLED_PERSISTENT_ATTEMPTS,
     SETTLED_TRANSIENT_ATTEMPTS,
+    audio_retry_stalled,
     materialize_settled,
+    open_audio_failure,
 )
 from citypods.remedy_dispositions import (
     DispositionIndex,
@@ -607,21 +609,6 @@ def count_audio_failures(records: dict) -> tuple[int, int]:
     return deferred, dead
 
 
-def open_audio_failure(rec: dict) -> str | None:
-    """The error code of a record that is failing audio and will be retried, else ``None``.
-
-    Every code counts except the ones with their own finding (``MEDIA_DEAD``, media too large) and
-    records whose media is withheld. An allow-list of codes hid 500+ ``timeline-cache`` failures
-    that no check reported.
-    """
-    code = (rec.get("audio") or {}).get("error")
-    if not code or code in {MEDIA_DEAD, MediaSourceTooLargeError.code}:
-        return None
-    availability = rec.get("media_availability") or {}
-    state = availability.get("operator_override") or availability.get("state")
-    return None if state in WITHHELD_STATES else str(code)
-
-
 def count_audio_failure_codes(records: dict) -> Counter[str]:
     """Open audio failures per error code, for the ``deferred-audio`` breakdown.
 
@@ -822,6 +809,7 @@ def check_deferred_audio_aggregate(
     *,
     examples: list[tuple[str, int]] | None = None,
     stuck: int = 0,
+    stalled: int = 0,
     codes: Mapping[str, int] | None = None,
     links: Mapping[str, list[str]] | None = None,
     threshold: int = DEFERRED_AUDIO_ALERT_THRESHOLD,
@@ -852,6 +840,11 @@ def check_deferred_audio_aggregate(
         msg += (
             f" {stuck} of them have already failed {DEFERRED_AUDIO_STUCK_ATTEMPTS}+ attempts "
             "without recovering, so this is not draining on its own -- check the source URLs."
+        )
+    if stalled:
+        msg += (
+            f" {stalled} have not been retried in over {RETRY_STALLED_AFTER.days} days, longer "
+            "than any backoff: the audio job is not reaching them."
         )
     if links:
         # ``source=`` puts each link in the issue's Documents section.
@@ -3091,6 +3084,7 @@ def audit_all(
         sum(open_by_source.values()),
         examples=deferred_examples,
         stuck=deferred_stuck,
+        stalled=sum(audio_retry_stalled(rec, now) for r in counted.values() for rec in r.values()),
         codes=sum((count_audio_failure_codes(r) for r in counted.values()), Counter()),
         links=open_audio_examples(counted),
     )

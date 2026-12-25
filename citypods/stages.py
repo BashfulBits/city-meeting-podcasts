@@ -1181,6 +1181,12 @@ def stage_is_dirty(
     # review/53: the judge stage's state is its candidates' judgments, not an input fingerprint.
     # A completion marker would stop it after one visit and strand every in-flight answer, so it
     # is dirty exactly while an answer is pending or a judgment is missing (no transcript read).
+    # A stored audio failure is retried on its own backoff, not when an input changes, so a
+    # completion marker left by an earlier successful encode must not hide it (#2781).
+    if stage.name == "audio" and ep.materialize_error:
+        return True
+    if stage.name == "timeline" and ep.materialize_error in _TIMELINE_BACKOFF_ERRORS:
+        return True
     if stage.name == "judge":
         return judge_episode_dirty(ep, judging_config, judge_audit_rows)
     # Admission state is external to episode inputs. The stage is a cheap projection, so always

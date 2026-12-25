@@ -8,6 +8,7 @@ import time
 from collections import Counter
 from concurrent.futures import Future
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -253,6 +254,30 @@ def test_native_diarization_errors_remain_retryable():
     assert stage_output_pointer("native_diarize", episode) is None
     assert stage_is_dirty(stage, episode, city)
     assert "native_diarize" not in episode.stage_completion
+
+
+@pytest.mark.parametrize(
+    ("stage_name", "error", "dirty"),
+    [
+        ("audio", None, False),
+        ("audio", "memory", True),
+        ("timeline", "memory", False),
+        ("timeline", "timeline-cache", True),
+    ],
+)
+def test_completion_marker_does_not_hide_a_stored_audio_failure(stage_name, error, dirty):
+    city = _city()
+    episode = _ep("one")
+    stage = SimpleNamespace(name=stage_name, version="1")
+    episode.stage_completion[stage_name] = {
+        "state": "complete",
+        "version": "1",
+        "input_fingerprint": stage_input_fingerprint(stage, episode, city),
+        "output": stage_output_pointer(stage_name, episode),
+    }
+    episode.materialize_error = error
+
+    assert stage_is_dirty(stage, episode, city) is dirty
 
 
 def test_native_diarization_no_output_marker_remains_dirty():
