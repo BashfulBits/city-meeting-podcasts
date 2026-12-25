@@ -19,6 +19,7 @@ import {
   healthClassFor, parseRouteHealth, recordRouteHealthFailure, recordRouteHealthSuccess,
   routeHealthConfig, routeHealthEvent, routeHealthGate, serializeRouteHealth,
 } from "./route_health.js";
+import { classifyRoute, finalizeHealthReport } from "./health.js";
 import {
   GEMMA_COMBINED_TARGET, gemmaPackingStatus, recordGemmaPacking,
 } from "./gemma-packing.js";
@@ -300,6 +301,8 @@ function parseNumberList(value) {
     return [];
   }
 }
+
+const UNROUTABLE_QUEUE_MODEL = "__unroutable__";
 
 /** A job's recorded job_models keys (jobs.queue_models), or null when it predates the column. */
 function parseQueueModels(value) {
@@ -2618,9 +2621,9 @@ export class LLMSchedulerDO extends DurableObjectBase {
 
   /**
    * Operator repair: clear one route's stored blocked_until cooldown (legacy or packed ledger).
-   * The route health ladder entry is left alone, so a laddered route still takes its single
-   * half-open probe and its first success resets the ladder and every backoff signal. No job,
-   * quota or config changes.
+   * The route health ladder entry keeps its rung and failure counts, but a running cooldown ends
+   * now so the route takes its single half-open probe and its first success resets the ladder
+   * and every backoff signal. No job, quota or config changes.
    */
   async unblockRoute(routeId, now = Date.now(), { clearInputLimit = false } = {}) {
     const invalid = this._validatePauseTarget("route", routeId);
@@ -2639,11 +2642,20 @@ export class LLMSchedulerDO extends DurableObjectBase {
           routeId
         ));
       }
+      let releasedHealthCooldown = false;
+      const health = this._routeHealth();
+      const entry = health[routeId];
+      if (entry && entry.rung > 0 && Number(entry.until) > now) {
+        entry.until = now;
+        this._txRouteHealthDirty = true;
+        releasedHealthCooldown = true;
+      }
       const result = {
         ok: true,
         route_id: routeId,
         cleared: previous > now,
         previous_blocked_until: previous || null,
+        released_health_cooldown: releasedHealthCooldown,
         cleared_input_rejected_min: clearInputLimit && rejectedMin > 0 ? rejectedMin : null,
       };
       console.info(JSON.stringify({ event: "route_unblock", ...result, now }));
@@ -4648,6 +4660,10 @@ export class LLMSchedulerDO extends DurableObjectBase {
       // the total unchanged, and a cached map would keep naming the wrong lane for up to 15 s.
       const queueGeneration = Number(scheduler.rows_written_today) || 0;
       const pendingByPurpose = new Map();
+      const oldestByPurpose = new Map();
+      const modelsByPurpose = new Map();
+      const unknownModelsByPurpose = new Map();
+      const unroutableByPurpose = new Map();
       let pendingComplete = false;
       if (queuedCount > 0) {
         // Reuse a previous read only while the queue counter and its generation are unchanged: a
@@ -4661,15 +4677,62 @@ export class LLMSchedulerDO extends DurableObjectBase {
           for (const [p, c] of this._cachedPendingByPurpose.entries()) {
             pendingByPurpose.set(p, c);
           }
+          for (const [p, at] of (this._cachedOldestByPurpose || new Map()).entries()) {
+            oldestByPurpose.set(p, at);
+          }
+          for (const [p, models] of (this._cachedModelsByPurpose || new Map()).entries()) {
+            modelsByPurpose.set(p, new Map(models));
+          }
+          for (const [p, count] of (this._cachedUnknownModelsByPurpose || new Map()).entries()) {
+            unknownModelsByPurpose.set(p, count);
+          }
+          for (const [p, count] of (this._cachedUnroutableByPurpose || new Map()).entries()) {
+            unroutableByPurpose.set(p, count);
+          }
           pendingComplete = true;
         } else {
           try {
+            // The same queued-row scan `pending` already pays for; MIN(created_at) and the job's
+            // recorded queue_models ride along so the health report can age queued work and name
+            // its required models without a second scan or a retained-history query.
             for (const row of sql.exec(
-              "SELECT purpose, COUNT(*) AS pending FROM jobs WHERE state = 'queued' GROUP BY purpose"
+              "SELECT purpose, queue_models, COUNT(*) AS pending, MIN(created_at) AS oldest " +
+              "FROM jobs WHERE state = 'queued' GROUP BY purpose, queue_models"
             )) {
-              pendingByPurpose.set(row.purpose, Number(row.pending) || 0);
+              const count = Number(row.pending) || 0;
+              pendingByPurpose.set(row.purpose, (pendingByPurpose.get(row.purpose) || 0) + count);
+              if (row.oldest != null) {
+                const oldest = Number(row.oldest);
+                const previous = oldestByPurpose.get(row.purpose);
+                if (previous == null || oldest < previous) oldestByPurpose.set(row.purpose, oldest);
+              }
+              const recorded = parseQueueModels(row.queue_models);
+              const models = recorded
+                ? recorded.filter((model) => model && model !== UNROUTABLE_QUEUE_MODEL)
+                : null;
+              if (!models || models.length === 0) {
+                if (recorded?.includes(UNROUTABLE_QUEUE_MODEL)) {
+                  unroutableByPurpose.set(
+                    row.purpose, (unroutableByPurpose.get(row.purpose) || 0) + count
+                  );
+                } else {
+                  unknownModelsByPurpose.set(
+                    row.purpose, (unknownModelsByPurpose.get(row.purpose) || 0) + count
+                  );
+                }
+              } else {
+                let counts = modelsByPurpose.get(row.purpose);
+                if (!counts) modelsByPurpose.set(row.purpose, counts = new Map());
+                for (const model of models) counts.set(model, (counts.get(model) || 0) + count);
+              }
             }
             this._cachedPendingByPurpose = new Map(pendingByPurpose);
+            this._cachedOldestByPurpose = new Map(oldestByPurpose);
+            this._cachedModelsByPurpose = new Map(
+              [...modelsByPurpose.entries()].map(([p, counts]) => [p, new Map(counts)])
+            );
+            this._cachedUnknownModelsByPurpose = new Map(unknownModelsByPurpose);
+            this._cachedUnroutableByPurpose = new Map(unroutableByPurpose);
             this._cachedPendingCount = queuedCount;
             this._cachedPendingGeneration = queueGeneration;
             this._lastPendingAt = now;
@@ -4706,6 +4769,12 @@ export class LLMSchedulerDO extends DurableObjectBase {
         const writeUnits = Number(row?.write_units) || 0;
         const completed = completedByPurpose.get(p) || 0;
         const pending = pendingByPurpose.get(p) || 0;
+        const oldestPendingAt = oldestByPurpose.get(p) ?? null;
+        const queuedModels = [...(modelsByPurpose.get(p) || new Map()).entries()]
+          .map(([model, queued]) => ({ model, queued }))
+          .sort((left, right) =>
+            (right.queued - left.queued) || left.model.localeCompare(right.model)
+          );
         // Share of the reservation spent, from the units admission actually charged (3 + models
         // per job, which can differ from the planned `write_units_per_job`); over 100% = borrowing.
         const reservedUnits = Number(quotaInfo?.reserved_write_units) || 0;
@@ -4715,6 +4784,11 @@ export class LLMSchedulerDO extends DurableObjectBase {
           jobs_ingested: ingested,
           completed,
           pending,
+          oldest_pending_at: oldestPendingAt,
+          oldest_pending_age_ms: oldestPendingAt == null ? null : Math.max(0, now - oldestPendingAt),
+          queued_models: queuedModels,
+          queued_models_unknown: unknownModelsByPurpose.get(p) || 0,
+          queued_models_unroutable: unroutableByPurpose.get(p) || 0,
           write_units: writeUnits,
           daily_quota: reservedJobs,
           ceiling_jobs: ceilingJobs,
@@ -5104,7 +5178,16 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const routeHealth = this._routeHealth();
     const routes = routeRows.map((row) => {
       const catalogRoute = catalog?.routes_by_id?.[row.route_id];
-      const merged = catalogRoute ? { ...catalogRoute, ...row } : row;
+      const merged = catalogRoute
+        ? {
+          ...catalogRoute,
+          ...row,
+          reset_timezone:
+            catalogRoute.reset_timezone ||
+            catalog?.providers?.[catalogRoute.provider]?.reset_timezone ||
+            "UTC",
+        }
+        : row;
       const providerConfig = catalog?.providers?.[catalogRoute?.provider];
       const routeConcurrency = Number(catalogRoute?.concurrency);
       const providerConcurrency = Number(
@@ -5156,7 +5239,400 @@ export class LLMSchedulerDO extends DurableObjectBase {
         in_catalog: Boolean(catalogRoute),
       };
     });
-    return { routes, leasedByRoute, leasedByProvider };
+    return {
+      routes, leasedByRoute, leasedByProvider,
+      providerDailyFractions: poolFractions,
+      ledgerRows: routeRows,
+    };
+  }
+
+  /** Expired leased jobs still sitting in the lease registry (bounded by active leases). */
+  _expiredLeaseCount(now) {
+    const packed = this._packed();
+    if (packed) {
+      let count = 0;
+      for (const lease of Object.values(packed.leases)) {
+        if (DECISION_BATCH_ROUTES.has(lease.lease_route_id)) continue;
+        if (lease.lease_expires_at <= now) count += 1;
+      }
+      return count;
+    }
+    return Number([...this._getSql().exec(
+      `SELECT COUNT(*) AS n FROM jobs
+        WHERE state = 'leased' AND ${HOSTED_LEASE_SQL} AND lease_expires_at <= ?`,
+      now
+    )][0]?.n) || 0;
+  }
+
+  /** Today's bounded route-failure cells (route x class; never per-job history). */
+  _todayFailureRows(sql, now, limit = 100) {
+    const today = new Date(now).toISOString().slice(0, 10);
+    const packed = this._packed();
+    let rows;
+    if (packed) {
+      rows = [];
+      for (let index = 0; index < TELEMETRY_SHARDS; index++) {
+        const shard = packed.shard(index);
+        for (const cell of Object.values(shard?.failures || {})) {
+          if (cell.utc_day !== today) continue;
+          rows.push({
+            utc_day: cell.utc_day,
+            route_id: cell.route_id,
+            failure_class: cell.failure_class,
+            count: Number(cell.count) || 0,
+            last_status: cell.last_status ?? null,
+            last_seen_at: cell.last_seen_at ?? null,
+          });
+        }
+      }
+    } else {
+      rows = [...sql.exec(
+        `SELECT utc_day, route_id, failure_class, count, last_status, last_seen_at
+           FROM route_failures WHERE utc_day = ? ORDER BY count DESC LIMIT ?`,
+        today, limit + 1
+      )];
+    }
+    rows.sort((left, right) =>
+      (Number(right.count) || 0) - (Number(left.count) || 0) ||
+      left.route_id.localeCompare(right.route_id) ||
+      left.failure_class.localeCompare(right.failure_class)
+    );
+    return {
+      utc_day: today,
+      rows: rows.slice(0, limit).map((row) => ({
+        utc_day: row.utc_day,
+        route_id: row.route_id,
+        failure_class: row.failure_class,
+        count: Number(row.count) || 0,
+        last_status: row.last_status ?? null,
+        last_seen_at: row.last_seen_at ?? null,
+      })),
+      truncated: rows.length > limit,
+    };
+  }
+
+  /**
+   * Categorized health report (`GET /v2/stats?health=1`) for a scheduled remediation agent.
+   * Read-only and bounded: it reuses the lightweight `stats()` snapshot, the fixed-size route
+   * ledger and today's bounded failure cells; it never scans retained job history.
+   */
+  async healthStats(now, limit = 20) {
+    const base = await this.stats(now);
+    const sql = this._getSql();
+    const catalog = this._dispatchLimits();
+    const inventory = this._routeInventory(sql, now);
+    const windowSeconds = this._dispatchWindowSecondsForStats();
+    const routeHealth = this._routeHealthConfig().enabled ? this._routeHealth() : {};
+    const pauses = base.dispatch_pauses || [];
+    const globalPause = pauses.find((pause) => pause.scope === "global") || null;
+    const pausedByRoute = new Map();
+    const pausedByProvider = new Map();
+    for (const pause of pauses) {
+      if (pause.scope.startsWith("route:")) pausedByRoute.set(pause.scope.slice(6), pause);
+      else if (pause.scope.startsWith("provider:")) pausedByProvider.set(pause.scope.slice(9), pause);
+    }
+    const ledgerById = new Map((inventory.ledgerRows || []).map((row) => [row.route_id, row]));
+    const inventoryById = new Map(inventory.routes.map((row) => [row.route_id, row]));
+    const poolFractions = inventory.providerDailyFractions || new Map();
+    const providerPools = new Map();
+    for (const [providerName, providerConfig] of Object.entries(catalog.providers || {})) {
+      const pool = this._providerDailyPool(providerName, now, catalog, (catalogRoute) =>
+        ledgerById.get(catalogRoute.route_id) || null
+      );
+      if (pool) {
+        providerPools.set(providerName, {
+          limit: pool.limit,
+          used: pool.used,
+          remaining: Math.max(0, pool.limit - pool.used),
+          rpd_resets_at: nextZonedMidnightMs(now, providerConfig?.reset_timezone || "UTC"),
+        });
+      }
+    }
+    const catalogRoutes = catalog.routes_by_id || {};
+    const routeEntries = [];
+    for (const [routeId, catalogRoute] of Object.entries(catalogRoutes)) {
+      const inv = inventoryById.get(routeId);
+      const ledger = ledgerById.get(routeId) || null;
+      const provider = catalogRoute.provider || null;
+      // A global pause holds claims for every route but is not a route fault, so each route
+      // still reports its own backoff/exhausted/healthy state while the global pause finding
+      // explains why work is waiting.
+      const paused = pausedByRoute.get(routeId) || pausedByProvider.get(provider) || null;
+      const merged = {
+        ...catalogRoute,
+        ...(ledger || this._freshRouteLedger(catalogRoute, now)),
+        route_id: routeId,
+        reset_timezone:
+          catalogRoute.reset_timezone ||
+          catalog.providers?.[provider]?.reset_timezone ||
+          "UTC",
+      };
+      const routeConfig = { ...catalogRoute, reset_timezone: merged.reset_timezone };
+      const capacity = inv
+        ? inv.capacity
+        : this._capacityFraction(merged, now, windowSeconds, poolFractions.get(provider) ?? 1);
+      const routeConcurrency = Number(catalogRoute.concurrency);
+      const providerConcurrency = Number(
+        catalog.providers?.[provider]?.concurrency ?? catalogRoute.provider_concurrency
+      );
+      routeEntries.push(classifyRoute({
+        routeId,
+        catalogRoute: routeConfig,
+        model: catalogRoute.model || modelForRouteId(routeId, catalog),
+        ledger,
+        health: routeHealth[routeId] || null,
+        capacity,
+        inFlight: inv?.in_flight ?? inventory.leasedByRoute.get(routeId) ?? 0,
+        providerPool: providerPools.get(provider) || null,
+        providerFraction: poolFractions.get(provider) ?? 1,
+        paused,
+        credentialOk: this._routeCredentialConfigured(catalogRoute, catalog),
+        routeConcurrency: Number.isFinite(routeConcurrency) ? routeConcurrency : null,
+        providerInFlight: inv?.provider_in_flight ?? 0,
+        providerConcurrency: Number.isFinite(providerConcurrency) ? providerConcurrency : null,
+        windowSeconds,
+        now,
+      }));
+    }
+    const groups = {
+      healthy: [], backoff: [], exhausted: [], paused: [], stood_down: [],
+      misconfigured: [], half_open: [],
+    };
+    for (const entry of routeEntries) {
+      if (groups[entry.category]) groups[entry.category].push(entry);
+    }
+    groups.backoff.sort((left, right) =>
+      (Number(right.blocked_remaining_seconds) || 0) -
+        (Number(left.blocked_remaining_seconds) || 0) ||
+      left.route_id.localeCompare(right.route_id)
+    );
+    for (const key of Object.keys(groups)) {
+      if (key === "backoff") continue;
+      groups[key].sort((left, right) => left.route_id.localeCompare(right.route_id));
+    }
+    const counts = {
+      total: routeEntries.length,
+      healthy: groups.healthy.length,
+      backoff: groups.backoff.length,
+      exhausted: groups.exhausted.length,
+      paused: groups.paused.length,
+      stood_down: groups.stood_down.length,
+      misconfigured: groups.misconfigured.length,
+      half_open: groups.half_open.length,
+    };
+    const retired = inventory.routes
+      .filter((row) => !catalogRoutes[row.route_id])
+      .map((row) => ({
+        route_id: row.route_id,
+        blocked_until: row.blocked_until ?? null,
+        last_provider_status: row.last_provider_status ?? null,
+        health_rung: row.health_rung ?? 0,
+        health_class: row.health_class || null,
+        in_flight: row.in_flight ?? 0,
+      }))
+      .sort((left, right) => left.route_id.localeCompare(right.route_id));
+    const recoveryTimes = routeEntries
+      .map((entry) => Number(entry.next_auto_recovery_at))
+      .filter((value) => Number.isFinite(value) && value > now);
+    const limitSize = Math.min(Math.max(Number(limit) || 20, 1), 100);
+    const healthyRouteIds = new Set(groups.healthy.map((entry) => entry.route_id));
+    const healthyByModel = new Map();
+    const addHealthyRoute = (model, routeId) => {
+      if (!model) return;
+      const canonical = canonicalModelName(model, catalog) || model;
+      if (!healthyByModel.has(canonical)) healthyByModel.set(canonical, []);
+      const list = healthyByModel.get(canonical);
+      if (!list.includes(routeId)) list.push(routeId);
+    };
+    // A route can serve more than one model pool (`also_serves`), so cover every model pool
+    // that lists a healthy route, then fall back to the route's own primary model.
+    for (const [model, routeIds] of Object.entries(catalog.model_routes_map || {})) {
+      for (const routeId of routeIds || []) {
+        if (healthyRouteIds.has(routeId)) addHealthyRoute(model, routeId);
+      }
+    }
+    for (const entry of groups.healthy) addHealthyRoute(entry.model, entry.route_id);
+    const lanes = (base.ingress?.by_purpose || [])
+      .filter((lane) => Number(lane.pending) > 0)
+      .map((lane) => ({
+        purpose: lane.purpose,
+        queued: Number(lane.pending) || 0,
+        oldest_pending_at: lane.oldest_pending_at ?? null,
+        oldest_pending_age_ms: lane.oldest_pending_age_ms ?? null,
+        daily_quota: lane.daily_quota ?? null,
+        percent_used: lane.percent_used ?? 0,
+        models: (lane.queued_models || []).map((item) => {
+          const model = String(item.model || "");
+          const canonical = canonicalModelName(model, catalog) || model;
+          const healthyRoutes = [...(healthyByModel.get(canonical) || [])].sort();
+          return {
+            model,
+            canonical_model: canonical,
+            queued: Number(item.queued) || 0,
+            healthy_route_serves: healthyRoutes.length > 0,
+            healthy_routes: healthyRoutes,
+          };
+        }),
+        models_unknown_jobs: Number(lane.queued_models_unknown) || 0,
+        unroutable_jobs: Number(lane.queued_models_unroutable) || 0,
+      }))
+      .sort((left, right) =>
+        (Number(right.oldest_pending_age_ms ?? -1) - Number(left.oldest_pending_age_ms ?? -1)) ||
+        (right.queued - left.queued)
+      );
+    const queuedTotal = Number(base.jobs?.by_state?.queued) || 0;
+    const oldestAges = lanes
+      .map((lane) => lane.oldest_pending_age_ms)
+      .filter((value) => value != null);
+    const oldestQueuedAgeMs = oldestAges.length ? Math.max(...oldestAges) : null;
+    const maxQueued = this._maxQueuedJobs();
+    const maxJobs = this._maxJobsPerUtcDay();
+    const today = this._currentUtcDay(now);
+    const sameDay = base.scheduler?.utc_day === today;
+    const jobsToday = sameDay ? Number(base.scheduler?.jobs_ingested_today) || 0 : 0;
+    const unitsToday = sameDay ? Number(base.scheduler?.ingress_write_units_today) || 0 : 0;
+    const reservations = this._ingressPurposeReservations();
+    const usageToday = new Map(
+      (sameDay ? base.ingress?.by_purpose || [] : []).map((lane) => [
+        lane.purpose,
+        Number(lane.write_units) || 0,
+      ])
+    );
+    const unspentByPurpose = new Map();
+    let unspentReservations = 0;
+    for (const [purpose, config] of Object.entries(reservations)) {
+      if (purpose.startsWith("_")) continue;
+      const reserved = Number(config?.reserved_write_units);
+      if (!Number.isFinite(reserved) || reserved <= 0) continue;
+      const unspent = Math.max(0, reserved - (usageToday.get(purpose) || 0));
+      unspentByPurpose.set(purpose, unspent);
+      unspentReservations += unspent;
+    }
+    const ingressReasons = [];
+    if (!base.row_budget?.enqueue_open) ingressReasons.push("daily_row_budget");
+    if (queuedTotal >= maxQueued) ingressReasons.push("queue_full");
+    if (jobsToday >= maxJobs) ingressReasons.push("daily_cap_exceeded");
+    let globalReservedReason = false;
+    for (const lane of base.ingress?.by_purpose || []) {
+      const maxLaneQueued = Number(lane.max_queued_jobs);
+      if (Number.isFinite(maxLaneQueued) && maxLaneQueued > 0 &&
+          Number(lane.pending) >= maxLaneQueued) {
+        ingressReasons.push(`purpose_queue_full:${lane.purpose}`);
+      }
+      const config = Object.hasOwn(reservations, lane.purpose)
+        ? reservations[lane.purpose]
+        : null;
+      if (!config) continue;
+      const daily = Number(config.daily_write_units);
+      const used = usageToday.get(lane.purpose) || 0;
+      const laneAvailable = Number.isFinite(daily) && daily >= 0 ? daily - used : Infinity;
+      const minUnits = Number(config.write_units_per_job) || 4;
+      if (laneAvailable < minUnits) {
+        ingressReasons.push(`purpose_write_budget_exhausted:${lane.purpose}`);
+      }
+      const otherUnspent = unspentReservations - (unspentByPurpose.get(lane.purpose) || 0);
+      const globalAvailable =
+        this._maxIngressWriteUnitsPerUtcDay() -
+        this._withheldReservationUnits(otherUnspent, now) -
+        unitsToday;
+      if (!globalReservedReason && globalAvailable < minUnits) {
+        ingressReasons.push("ingress_write_budget_reserved");
+        globalReservedReason = true;
+      }
+    }
+    const unconfiguredMap = new Map();
+    for (const [providerName, providerConfig] of Object.entries(catalog.providers || {})) {
+      for (const account of providerConfig?.accounts || []) {
+        if (account?.api_key_env && !this.env?.[account.api_key_env]) {
+          unconfiguredMap.set(`${providerName}:${account.id}`, {
+            provider: providerName,
+            account_id: account.id,
+            api_key_env: account.api_key_env,
+            routes: [],
+          });
+        }
+      }
+    }
+    for (const [routeId, catalogRoute] of Object.entries(catalogRoutes)) {
+      if (catalogRoute.rpd != null && Number(catalogRoute.rpd) === 0) continue;
+      if (this._routeCredentialConfigured(catalogRoute, catalog)) continue;
+      const providerConfig = catalog.providers?.[catalogRoute.provider];
+      const accounts = providerConfig?.accounts || [];
+      const account = catalogRoute.account_id
+        ? accounts.find((candidate) => candidate.id === catalogRoute.account_id)
+        : accounts[0];
+      const key = `${catalogRoute.provider}:${account?.id ?? catalogRoute.account_id ?? "unknown"}`;
+      const record = unconfiguredMap.get(key);
+      if (record) record.routes.push(routeId);
+    }
+    const unconfiguredAccounts = [...unconfiguredMap.values()]
+      .filter((record) => record.routes.length > 0)
+      .map((record) => ({ ...record, routes: record.routes.sort() }))
+      .sort((left, right) =>
+        `${left.provider}:${left.account_id}`.localeCompare(`${right.provider}:${right.account_id}`)
+      );
+    const report = finalizeHealthReport({
+      now,
+      queued: {
+        total: queuedTotal,
+        oldest_age_ms: oldestQueuedAgeMs,
+        lanes: lanes.slice(0, limitSize),
+      },
+      decision_batches: base.decision_batches || {},
+      claim: base.claim || {},
+      leases: {
+        active_bundles: base.bundles?.active ?? 0,
+        active_calls: base.bundles?.active_call_count ?? 0,
+        expired_bundles: base.bundles?.active_expired ?? 0,
+        expired_leases: this._expiredLeaseCount(now),
+        in_flight_by_route: base.in_flight?.by_route || {},
+        in_flight_by_provider: base.in_flight?.by_provider || {},
+      },
+      recovery: base.recovery || {},
+      routes: {
+        total: counts.total,
+        counts,
+        next_auto_recovery_at: recoveryTimes.length ? Math.min(...recoveryTimes) : null,
+        healthy: groups.healthy,
+        backoff: groups.backoff,
+        exhausted: groups.exhausted,
+        paused: groups.paused,
+        stood_down: groups.stood_down,
+        misconfigured: groups.misconfigured,
+        half_open: groups.half_open,
+        retired,
+      },
+      failures_today: this._todayFailureRows(sql, now, 1000),
+      unconfigured_accounts: unconfiguredAccounts,
+      dispatch_pauses: pauses,
+      row_budget: base.row_budget || {},
+      ingress: {
+        open: ingressReasons.length === 0,
+        enqueue_open: base.row_budget?.enqueue_open ?? false,
+        reasons: ingressReasons,
+        reserved_jobs_total: base.ingress?.reserved_jobs_total ?? null,
+        lanes: (base.ingress?.by_purpose || []).map((lane) => ({
+          purpose: lane.purpose,
+          jobs_ingested: sameDay ? lane.jobs_ingested : 0,
+          completed: sameDay ? lane.completed : 0,
+          pending: lane.pending,
+          daily_quota: lane.daily_quota,
+          percent_used: sameDay ? lane.percent_used : 0,
+          write_units: usageToday.get(lane.purpose) || 0,
+          max_queued_jobs: lane.max_queued_jobs ?? null,
+        })),
+      },
+      scheduler: base.scheduler || {},
+      authority: base.authority || {},
+      catalog_rescue: base.catalog_rescue || {},
+    });
+    for (const key of [
+      "healthy", "backoff", "exhausted", "paused", "stood_down",
+      "misconfigured", "half_open", "retired",
+    ]) {
+      report.routes[key] = report.routes[key].slice(0, limitSize);
+    }
+    return report;
   }
 
   /**
@@ -6052,7 +6528,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
 
   _modelsToIndex(job) {
     const models = this._modelsForQueuedJob(job);
-    return models.length > 0 ? models : ["__unroutable__"];
+    return models.length > 0 ? models : [UNROUTABLE_QUEUE_MODEL];
   }
 
   /** The queue format is selected durably, and cached only within the current transaction. */

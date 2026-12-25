@@ -394,6 +394,29 @@ test("GET /v2/stats?pending=1 returns lane pending metrics", async () => {
   assert.ok(body.ingress.by_purpose.every((lane) => typeof lane.pending === "number"));
 });
 
+test("GET /v2/stats?health=1 returns the categorized health report and is exclusive", async () => {
+  const env = createMockEnv();
+  const request = (query, auth = true) => new Request(`https://worker.test/v2/stats?${query}`, {
+    headers: auth ? { authorization: "Bearer secret-token" } : {},
+  });
+  assert.equal((await handleRequest(request("health=1", false), env)).status, 401);
+  assert.equal((await handleRequest(request("health=1&routes=1"), env)).status, 400);
+  assert.equal((await handleRequest(request("health=1&detail=1"), env)).status, 400);
+  const coordinator = env.LLM_SCHEDULER.getByName();
+  coordinator.healthStats = async (now, limit) => ({
+    health_version: 1, now, status: "healthy", findings: [], limit,
+    routes: { counts: { total: 0, healthy: 0 } },
+  });
+  const response = await handleRequest(request("health=1"), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.health_version, 1);
+  assert.equal(body.status, "healthy");
+  assert.equal(body.limit, 100, "health defaults to the full catalog listing");
+  const limited = await handleRequest(request("health=1&limit=7"), env);
+  assert.equal((await limited.json()).limit, 7);
+});
+
 test("GET /v2/ingress-status requires auth and reports the admission preflight", async () => {
   const env = createMockEnv();
   const unauthRes = await worker.fetch(

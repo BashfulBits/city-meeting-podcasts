@@ -2870,3 +2870,10 @@ def test_asr_audit_workflow_is_scheduled_and_writes_only_from_main():
     assert "constraints/asr.txt" in next(
         s["run"] for s in job["steps"] if s.get("name") == "Install"
     )
+
+
+def test_llm_worker_health_report_runs_once_daily():
+    wf, _ = _job("llm-worker-health-report.yml")
+    schedules = _on(wf).get("schedule", [])
+    assert {item.get("cron") for item in schedules} == {"17 6 * * *"}
+    assert "workflow_dispatch" in _on(wf)
