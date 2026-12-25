@@ -684,7 +684,10 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   one backoff base after `last_check`, so the confirming fetch is independent; confirmed verdicts
   on the flat cadence). Without it the marker hid unchanged episodes and no verdict ever re-ran. The audio lane
   plans from the current provider listing, plus any full-artifact-tier meeting that has left it while
-  holding an open `timeline-replan` or `audio-rematerialize` flag (`run._delisted_repair_episodes`).
+  holding an open audio failure or a `timeline-replan` / `audio-rematerialize` flag
+  (`run._delisted_unfinished_episodes`). A stored failure also re-dirties the `audio` stage (and
+  `timeline` for planning failures), so a completion marker cannot hide it; backoff alone decides
+  when it is tried (GH#2781).
 - **Timeline served↔source EDL** — silence-trim/concat/intro/transcripts/clips all reduce to one
   served-vs-source time map (see [`review/08`](review/08-timeline-and-content-transforms.md)).
 - **Bucket-as-truth state** — derived artifacts survive Actions cache eviction.
