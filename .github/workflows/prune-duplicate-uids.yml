@@ -9,6 +9,8 @@ name: Prune duplicate UIDs
 # `apply` unchecked first for a dry-run, then run with `apply` checked on main.
 # It does not wait for other writers: record_write_lock serializes the write, and
 # the pruned-uid list stops a run holding an older snapshot from restoring records.
+# So it has its own concurrency group: in `audio` it queued behind long Audio runs,
+# and dispatching it cancelled whichever `audio` run was already waiting.
 
 on:
   workflow_dispatch:
@@ -40,7 +42,7 @@ on:
         default: false
 
 concurrency:
-  group: audio
+  group: prune-duplicate-uids
   cancel-in-progress: false
 
 permissions:

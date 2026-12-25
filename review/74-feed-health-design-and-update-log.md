@@ -516,6 +516,7 @@ Operational notes:
 
 - GitHub keeps one pending run per concurrency group. Dispatching a maintenance workflow in the
   `audio` group cancels whichever run is already waiting, so wait for the group to be idle.
+  `prune-duplicate-uids.yml` has its own group and can be dispatched at any time.
 - `issue=<n>` on `audit.yml` scopes the audit to that issue's sources; do not read its aggregate
   counts as catalog totals.
 
@@ -615,6 +616,7 @@ Rules for entries:
 | 2026-12-23 | Daily 200-link enclosure rotation with stored probe state; `dead-enclosure` is one row per source and leaves the confirm gate | Check, workflow, storage | #3470 | New findings for dead links on old episodes, starting with removed Pflugerville files. The provider re-resolve step is removed |
 | 2026-12-23 | A meeting with an open audio repair is processed even after it leaves the provider listing | Audio candidate selection | this PR | Repair flags on delisted meetings were silently ignored (one Travis County copy, 27 min short). No stored data change |
 | 2026-12-24 | `deferred-audio` / `dead-audio` count unique recordings; the issue links examples per code; publisher 5xx is `source-http-<status>` | Check, issue body, error classification | #3488 | Totals drop where two stores hold one recording. No stored data change |
+| 2026-12-24 | The duplicate prune leaves the `audio` concurrency group | Workflow | this PR | Applying a prune no longer waits for Audio or cancels a waiting run. No stored data change |
 | 2026-12-24 | A failure stored under an older `AUDIO_HANDLING_REVISION` is retried once | Backoff, record field `audio.error_revision` | #3489 | Existing failures (~140) are retried once after merge. No re-encode or invalidation |
 | 2026-12-24 | A cached state file is checked against its bucket object, not only the manifest | State restore | this PR | Site builds had been rendering old records for most sources, so verdicts and repairs did not reach feeds. The first restore after merge downloads the record files again |
 | 2026-12-24 | `stale` waits 1.25× the feed's longest gap of the last three years, up to 180 days | Check, stale hints | this PR | Fewer stale findings on irregular feeds; a broken filter on one is noticed later. Open lines it now clears tick on the next audit. No stored data change |

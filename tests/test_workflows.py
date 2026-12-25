@@ -885,6 +885,14 @@ def test_asr_uses_verified_static_ffmpeg_without_baking_whisper_weights():
     assert 'pip install -e ".[asr-align,storage]"' in install["run"]
 
 
+def test_prune_duplicate_uids_does_not_queue_with_audio():
+    """The prune is safe beside writers (record lock, pruned-uid list), so it must not wait
+    behind Audio runs or cancel the one already waiting."""
+    wf, _job_ = _job("prune-duplicate-uids.yml")
+
+    assert wf["concurrency"] == {"group": "prune-duplicate-uids", "cancel-in-progress": False}
+
+
 def test_granicus_sustained_probe_is_manual_isolated_and_archived():
     wf, job = _job("granicus-probe.yml", job_name="probe")
 

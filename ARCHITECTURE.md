@@ -2136,7 +2136,8 @@ When implementing or tuning LLM pipeline verbs, select candidate models based on
   for 14 days: the merged record push drops a listed UID that the remote no longer has, so a run
   holding an older snapshot cannot restore it. Each kept record lists the UIDs it absorbed
   (`absorbed_uids`), and a push whose copy lacks one keeps the stored record whole, so that run
-  cannot undo the moved work either (anything it made for that record is redone later). The prune therefore does not wait for other writers.
+  cannot undo the moved work either (anything it made for that record is redone later). The prune therefore does not wait for other writers,
+  and runs in its own concurrency group rather than `audio`.
   Opens/updates one rolling reclaimable-orphans issue + `orphans.tsv` artifact.
 - **Tests** run fully offline against recorded fixtures; feeds have byte-for-byte snapshot tests.
 
