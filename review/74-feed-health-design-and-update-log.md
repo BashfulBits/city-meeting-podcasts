@@ -133,7 +133,10 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
 - **`dead-audio` (error).** Project-wide finding on `(all)` when episodes with `MEDIA_DEAD` reach
   `dead_audio_alert_threshold` (default 10; configurable in defaults). Counted per unique source
   from persisted records, so archived episodes count; deferred episodes are mentioned for context.
-- **`deferred-audio` (warn).** Project-wide finding on `(all)` when episodes in materialization
+- **`deferred-audio` (warn).** With #3498 the message also says how many open failures have not been tried
+  for more than 45 days (`records.audio_retry_stalled`). No backoff is longer than 30 days, so a
+  non-zero count means the audio job is not reaching them: treat it as a bug. It does not file the
+  issue by itself. Project-wide finding on `(all)` when episodes in materialization
   backoff (`MEDIA_DEFERRED` plus transient `truncated` / `rate_limited` / `timeout`) reach 5, or
   any deferred episode has reached 8 attempts without recovering. Episodes at 16 or more attempts
   are left out, retried monthly, and printed as `deferred-audio-settled` (no issue). With
@@ -454,6 +457,20 @@ them in the update log.
 
 What recurring tickets traced back to, so the next pass can start from here. Newest first.
 
+### 2026-12-25 (#2781, #3496)
+
+| Ticket | Root cause | Outcome |
+|---|---|---|
+| `deferred-audio` (#2781): 16 of 55 failures were not being retried, some since June | Two ways to drop out of the audio queue. A meeting that had left the provider listing was only processed for a repair flag, not for a failed encode. A record with a hosted file kept a `complete` stage marker, so a later failure never made it a candidate. Attempts never rose, so these never settled. #3489's one retry could not reach them either | #3498 (open when written): delisted meetings with an open failure are processed, and a stored failure re-dirties its stage |
+| `dead-enclosure` (#3496): two publisher links answering 404 | Publisher removed the files | Self-resolved: the audio job marked both `missing` (#3409) and the feeds stopped serving them. Nothing changed |
+
+The other open failures are retrying as designed: 27 Austin `source-http-500` (keep the 8-try rule,
+decided 2026-12-24) and 10 Fort Worth `rate_limited` (settle at 16 tries). The Austin ones settle
+around March 2027, and #2781 stays open until then.
+
+To find failures that are not being retried, compare `audio.last_attempt` across the stored
+records; the attempt count alone does not show it.
+
 ### 2026-12-24 (#3482, #3322, #2781)
 
 #3488 and #3489 merged 2026-12-24.
@@ -620,3 +637,4 @@ Rules for entries:
 | 2026-12-24 | A failure stored under an older `AUDIO_HANDLING_REVISION` is retried once | Backoff, record field `audio.error_revision` | #3489 | Existing failures (~140) are retried once after merge. No re-encode or invalidation |
 | 2026-12-24 | A cached state file is checked against its bucket object, not only the manifest | State restore | this PR | Site builds had been rendering old records for most sources, so verdicts and repairs did not reach feeds. The first restore after merge downloads the record files again |
 | 2026-12-24 | `stale` waits 1.25× the feed's longest gap of the last three years, up to 180 days | Check, stale hints | this PR | Fewer stale findings on irregular feeds; a broken filter on one is noticed later. Open lines it now clears tick on the next audit. No stored data change |
+| 2026-12-25 | Stored audio failures are retried for delisted meetings and past a `complete` stage marker; `deferred-audio` reports failures untried for 45+ days | Audio candidate selection, stage dirtiness, message | #3498 (open) | Stranded failures (16 on 2026-12-25) are retried on the next Audio run. No version bump or stored data change |
