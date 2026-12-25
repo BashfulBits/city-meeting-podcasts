@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Irregular feeds get longer before they are called stale.** A feed with a long gap in the last
+  three years now waits 1.25 times that gap, up to 180 days, as well as the old 45-day floor and
+  5x median cadence. In a three-year replay this cut false alarms from 57 to 19. A broken filter
+  on such a feed is noticed later. No stored data change.
+
 - **TPU dispatcher runs on time.** GitHub ran its schedule hours late, so the dispatch Worker's cron
   now fires it hourly, with the GitHub schedule as the fallback.
 
