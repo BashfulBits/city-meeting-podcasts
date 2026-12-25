@@ -8,6 +8,7 @@ import time
 from collections import Counter
 from concurrent.futures import Future
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -253,6 +254,30 @@ def test_native_diarization_errors_remain_retryable():
     assert stage_output_pointer("native_diarize", episode) is None
     assert stage_is_dirty(stage, episode, city)
     assert "native_diarize" not in episode.stage_completion
+
+
+@pytest.mark.parametrize(
+    ("stage_name", "error", "dirty"),
+    [
+        ("audio", None, False),
+        ("audio", "memory", True),
+        ("timeline", "memory", False),
+        ("timeline", "timeline-cache", True),
+    ],
+)
+def test_completion_marker_does_not_hide_a_stored_audio_failure(stage_name, error, dirty):
+    city = _city()
+    episode = _ep("one")
+    stage = SimpleNamespace(name=stage_name, version="1")
+    episode.stage_completion[stage_name] = {
+        "state": "complete",
+        "version": "1",
+        "input_fingerprint": stage_input_fingerprint(stage, episode, city),
+        "output": stage_output_pointer(stage_name, episode),
+    }
+    episode.materialize_error = error
+
+    assert stage_is_dirty(stage, episode, city) is dirty
 
 
 def test_native_diarization_no_output_marker_remains_dirty():
@@ -1232,6 +1257,23 @@ def test_audio_stage_stops_when_signalled(tmp_path):
     stats = AudioStage().process(FakeProvider(), _city(), eps, ctx)
     assert stats.ran == 2 and stats.skipped == 1
     assert sum(e.hosted_audio_url is not None for e in eps) == 2
+
+
+def test_hosted_episode_with_a_stored_failure_is_retried_and_cleared(tmp_path):
+    city = _city()
+    episode = _ep("one")
+    ctx = _ctx(tmp_path)
+    run_stages(FakeProvider(), city, [episode], [AudioStage()], ctx)
+    assert episode.hosted_audio_url and episode.stage_completion["audio"]
+    episode.materialize_error = "memory"
+    episode.materialize_attempts = 1
+    episode.materialize_last_attempt = "2026-06-12T00:00:00+00:00"
+
+    later = _ctx(tmp_path)  # a later run: no in-run artifact cache to adopt from
+    run_stages(FakeProvider(), city, [episode], [AudioStage()], later)
+
+    assert len(later.ffmpeg.calls) == 1
+    assert episode.materialize_error is None and episode.materialize_attempts == 0
 
 
 def test_audio_stage_noop_in_dry_run(tmp_path):

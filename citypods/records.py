@@ -35,7 +35,12 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from citypods.availability import SUSPECTED_EMPTY, SUSPECTED_PARTIAL, MediaAvailability
+from citypods.availability import (
+    SUSPECTED_EMPTY,
+    SUSPECTED_PARTIAL,
+    WITHHELD_STATES,
+    MediaAvailability,
+)
 from citypods.bodies import (
     body_key,
     body_words,
@@ -60,7 +65,8 @@ from citypods.integrity import (
 )
 from citypods.meeting_dates import title_meeting_date
 from citypods.models import AgendaRecord, City, Episode
-from citypods.providers.base import AgendaSource
+from citypods.providers.base import MEDIA_DEAD, AgendaSource
+from citypods.security import MediaSourceTooLargeError
 from citypods.slide_art import square_key
 from citypods.timeline import Segment, SourceMedia, Timeline, timeline_digest
 
@@ -200,6 +206,34 @@ def materialize_settled(code: str | None, attempts: int) -> bool:
         else SETTLED_PERSISTENT_ATTEMPTS
     )
     return attempts >= limit
+
+
+def open_audio_failure(rec: dict) -> str | None:
+    """The error code of a record that is failing audio and will be retried, else ``None``.
+
+    Every code counts except the ones with their own finding (``MEDIA_DEAD``, media too large) and
+    records whose media is withheld. An allow-list of codes hid 500+ ``timeline-cache`` failures
+    that no check reported.
+    """
+    code = (rec.get("audio") or {}).get("error")
+    if not code or code in {MEDIA_DEAD, MediaSourceTooLargeError.code}:
+        return None
+    availability = rec.get("media_availability") or {}
+    state = availability.get("operator_override") or availability.get("state")
+    return None if state in WITHHELD_STATES else str(code)
+
+
+# No open failure waits longer than BACKOFF_MAX between tries. One untouched for much longer than
+# that is not being reached by the audio job at all.
+RETRY_STALLED_AFTER = BACKOFF_MAX + timedelta(days=15)
+
+
+def audio_retry_stalled(rec: dict, now: datetime) -> bool:
+    """True when an open failure has not been retried for longer than any backoff allows."""
+    if not open_audio_failure(rec):
+        return False
+    last = _parse_iso_utc((rec.get("audio") or {}).get("last_attempt"))
+    return last is not None and now - last > RETRY_STALLED_AFTER
 
 
 def _in_backoff(ep: Episode, now: datetime) -> bool:
