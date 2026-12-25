@@ -1587,6 +1587,21 @@ class ExternalTranscribeWorker:
             raise KeyError(f"no city config found for source {item.source_key}")
         return city
 
+    def _record_invalid_words_backoff(self, item: WorkItem) -> None:
+        """Persist a cooldown after fresh ASR returns no usable timed words."""
+        city, ep, records = self._episode_for(item)
+        del city
+        ep.transcript_invalid_words_attempts += 1
+        ep.transcript_invalid_words_last_attempt = datetime.now(UTC).isoformat()
+        try:
+            self._push_owned_transcript_record(item, ep, records, ref_uid=ep.uid or ep.guid)
+        except Exception as exc:  # noqa: BLE001 - preserve the retryable deferred outcome
+            print(
+                f"[{self.config.backend}-worker] warning: failed to push invalid-word-sidecar "
+                f"backoff for {item.source_key}/{item.episode_uid}: {exc}",
+                flush=True,
+            )
+
     def _episode_for(self, item: WorkItem) -> tuple[City, Episode, dict]:
         city = self._city_for(item)
         records = load_records(self.state_dir, item.source_key)
@@ -2694,21 +2709,6 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
             print(
                 f"[github-actions-worker] warning: failed to push timeout backoff for "
                 f"{item.source_key}/{item.episode_uid}: {exc}",
-                flush=True,
-            )
-
-    def _record_invalid_words_backoff(self, item: WorkItem) -> None:
-        """Persist a cooldown after fresh ASR returns no usable timed words."""
-        city, ep, records = self._episode_for(item)
-        del city
-        ep.transcript_invalid_words_attempts += 1
-        ep.transcript_invalid_words_last_attempt = datetime.now(UTC).isoformat()
-        try:
-            self._push_owned_transcript_record(item, ep, records, ref_uid=ep.uid or ep.guid)
-        except Exception as exc:  # noqa: BLE001 - preserve the retryable deferred outcome
-            print(
-                f"[{self.config.backend}-worker] warning: failed to push invalid-word-sidecar "
-                f"backoff for {item.source_key}/{item.episode_uid}: {exc}",
                 flush=True,
             )
 

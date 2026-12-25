@@ -2622,3 +2622,31 @@ def test_gcp_task_exits_nonzero_when_the_run_stopped_on_storage_failures(monkeyp
     assert gcp_batch_app.main() == 2
     monkeypatch.setattr(ew, "run_worker", lambda **kw: {"completed": 4, "aborted": ""})
     assert gcp_batch_app.main() == 0
+
+
+def test_every_worker_class_can_record_an_invalid_words_backoff():
+    """The claim loop calls it for all backends. It once lived on the internal worker only, so the
+    first wordless recording crashed a TPU run."""
+    from citypods.compute.tpu_asr_worker import ExternalTpuAsrWorker
+
+    for worker in (ew.ExternalTranscribeWorker, ExternalTpuAsrWorker, InternalTranscribeWorker):
+        assert callable(getattr(worker, "_record_invalid_words_backoff", None))
+
+
+def test_invalid_words_backoff_is_persisted_by_the_base_worker(monkeypatch):
+    worker = ew.ExternalTranscribeWorker.__new__(ew.ExternalTranscribeWorker)
+    worker.config = SimpleNamespace(backend="gcp-tpu")
+    ep = SimpleNamespace(uid="a", guid="a", transcript_invalid_words_attempts=0)
+    pushed: list[str] = []
+    monkeypatch.setattr(worker, "_episode_for", lambda item: (None, ep, {}))
+    monkeypatch.setattr(
+        worker,
+        "_push_owned_transcript_record",
+        lambda item, episode, records, ref_uid: pushed.append(ref_uid),
+    )
+
+    worker._record_invalid_words_backoff(_queued("a"))
+
+    assert ep.transcript_invalid_words_attempts == 1
+    assert ep.transcript_invalid_words_last_attempt
+    assert pushed == ["a"]
