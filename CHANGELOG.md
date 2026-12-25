@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Failed audio is retried even when nothing else about the meeting changes.** A recording that had
+  left the publisher's listing, or that already had a hosted file when a later step failed, was
+  never picked up again and held the `deferred-audio` ticket open. A failure that has not been
+  retried for over 45 days now opens that ticket by itself.
+
 - **A wordless recording no longer crashes pull workers.** TPU, Modal and Beam workers called a
   cooldown method that only the GitHub worker had, so the run died instead of deferring the item.
 
