@@ -2772,7 +2772,10 @@ repeats are skipped; art identity comes from the slide's content address, so a n
 the MP3 without a re-encode.
 A passing episode's hosted M4A is transcoded once to MP3 (`<m4a key stem>-ch<chapter set>.mp3`,
 stored in `audio.embedded` with the chapter plan, encoder (`lame` or `flame`) and bitrate (`kbps`)
-it embeds, and kept live by `referenced_audio_keys`). The bitrate is
+it embeds, and kept live by `referenced_audio_keys`). Each transcode is limited to a twelfth of
+the recording's length, between 20 and 100 minutes (`transcode_timeout_seconds`), so a hung
+encoder cannot outlast the audio step's tail; a timeout is recorded and retried after 24 hours.
+The bitrate is
 `embedded_chapters_mp3_kbps` (64 in production since 2026-12-21, default 96; separate from
 `audio_max_kbps` so the M4A recipe does not change); the default LAME/96 key payload is
 unchanged, while a different encoder or bitrate folds into the chapter-set hash so old MP3s
