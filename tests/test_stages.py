@@ -1259,6 +1259,23 @@ def test_audio_stage_stops_when_signalled(tmp_path):
     assert sum(e.hosted_audio_url is not None for e in eps) == 2
 
 
+def test_hosted_episode_with_a_stored_failure_is_retried_and_cleared(tmp_path):
+    city = _city()
+    episode = _ep("one")
+    ctx = _ctx(tmp_path)
+    run_stages(FakeProvider(), city, [episode], [AudioStage()], ctx)
+    assert episode.hosted_audio_url and episode.stage_completion["audio"]
+    episode.materialize_error = "memory"
+    episode.materialize_attempts = 1
+    episode.materialize_last_attempt = "2026-06-12T00:00:00+00:00"
+
+    later = _ctx(tmp_path)  # a later run: no in-run artifact cache to adopt from
+    run_stages(FakeProvider(), city, [episode], [AudioStage()], later)
+
+    assert len(later.ffmpeg.calls) == 1
+    assert episode.materialize_error is None and episode.materialize_attempts == 0
+
+
 def test_audio_stage_noop_in_dry_run(tmp_path):
     eps = [_ep("g1")]
     stats = AudioStage().process(FakeProvider(), _city(), eps, _ctx(tmp_path, dry_run=True))
