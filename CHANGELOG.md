@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+fix: find higher-resolution logos at the 400 px boundary
+
+Treat 400 px logos as small enough for a similar-image search. Detect white
+background cards with a feathered semi-transparent edge, so they fill the
+cover with white instead of placing the logo on a brand-color tile.
+
 fix: strip resize query controls to get original city logo files
 
 Image URLs with width, height, or crop query controls now produce a variant
