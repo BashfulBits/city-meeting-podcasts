@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Retry refused budget claims.** A dispatcher VM retries a refused first budget claim before it
+  stops, so one lost ledger write no longer ends the VM and delays the next one by six hours.
+
 - **Packet outcome record (review/78 phase 1, #3513).** Each settled LLM dispatch job now leaves a
   payload-free row under `llm_packing/`: what was packed, how it ended, which route answered, and
   the Worker time it used. The Worker's poll answer carries the facts, including a new per-job
