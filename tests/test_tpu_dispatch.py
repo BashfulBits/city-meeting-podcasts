@@ -391,3 +391,8 @@ def test_agent_claims_more_per_run_unless_capped(monkeypatch, tmp_path, given, e
     tpu_vm_agent.load_environment()
 
     assert tpu_vm_agent.os.environ["CITYPODS_WORKER_MAX_CLAIMS"] == expected
+    # The environment beats the backend's configured max_claims_per_run.
+    from citypods.compute.external_worker import config_from_env
+
+    config = config_from_env("gcp-tpu", site_config=load_site_config("config/site_config.yml"))
+    assert config.max_claims == int(expected)
