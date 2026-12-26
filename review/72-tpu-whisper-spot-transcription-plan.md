@@ -1280,8 +1280,9 @@ Runs `transcript-asr` on Spot v5e without a person. `transcript-diarize` is stil
   `tpu_vm_setup.sh` and **deletes its own VM on every exit**. A failed boot leaves the end of its log
   in Cloud Logging (`citypods-tpu-boot`).
 * `scripts/compute/tpu_vm_agent.py`: runs `gcp_tpu_app` again and again, each run with a fresh state
-  directory, until a run claims nothing, the budget declines a claim, the deadline is near, or
-  something is wrong (a failed run, or two runs that complete nothing).
+  directory, until a run claims nothing, the deadline is near, or something is wrong (a failed run,
+  or two runs that complete nothing). A run refused its first claim for budget is retried three
+  times, a minute apart, before the VM stops: the ledger write can also lose to another writer.
 * `citypods/compute/tpu_runs.py`: the run log, `state/tpu_dispatch.json` on R2. One row per VM: zone,
   commit, created/started/ended, why it ended, and items claimed, completed and failed.
   `python -m scripts.compute.tpu_dispatch log` prints it.

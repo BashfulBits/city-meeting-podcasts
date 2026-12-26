@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,6 +27,10 @@ WORK_CLASS = "transcript-asr"
 CLAIMS_PER_RUN = 128
 # Two runs in a row that claim work and finish none of it mean something is wrong with this VM.
 BARREN_LIMIT = 2
+# A refused first claim is not proof the budget is spent: the ledger write can also lose to another
+# writer. Try again this many times before ending the VM.
+BUDGET_RETRIES = 3
+BUDGET_RETRY_SECONDS = 60
 
 
 def load_environment() -> None:
@@ -94,6 +99,7 @@ def work(
     max_iterations: int | None = None,
     run_once: Callable[[float], tuple[int, dict]] = run_worker_once,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    sleep: Callable[[float], None] = time.sleep,
 ) -> str:
     """Run the worker repeatedly, record each run, and return why it stopped."""
 
@@ -106,6 +112,7 @@ def work(
 
     update(lambda row: setattr(row, "started_at", clock().isoformat()))
     barren = 0
+    refused = 0
     iterations = 0
     longest = 0.0
     reason, detail = tpu_runs.ERROR, ""
@@ -135,13 +142,21 @@ def work(
             if status or not summary or summary.get("aborted"):
                 reason, detail = tpu_runs.ERROR, f"worker exit {status}"
                 break
-            if not summary.get("claimed"):
-                reason = tpu_runs.BUDGET if summary.get("budget_declined") else tpu_runs.DRAINED
+            if summary.get("claimed"):
+                refused = 0
+                barren = 0 if summary.get("completed") else barren + 1
+                if barren >= BARREN_LIMIT:
+                    reason, detail = tpu_runs.ERROR, f"{barren} runs completed nothing"
+                    break
+            elif not summary.get("budget_declined"):
+                reason = tpu_runs.DRAINED
                 break
-            barren = 0 if summary.get("completed") else barren + 1
-            if barren >= BARREN_LIMIT:
-                reason, detail = tpu_runs.ERROR, f"{barren} runs completed nothing"
+            elif refused >= BUDGET_RETRIES:
+                reason = tpu_runs.BUDGET
                 break
+            else:
+                refused += 1
+                sleep(BUDGET_RETRY_SECONDS)
             if max_iterations and iterations >= max_iterations:
                 reason = tpu_runs.ITERATIONS
                 break

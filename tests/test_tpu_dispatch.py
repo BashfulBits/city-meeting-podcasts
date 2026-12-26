@@ -343,6 +343,7 @@ def _work(results, *, deadline_hours=10, **kwargs):
         deadline=NOW + timedelta(hours=deadline_hours),
         run_once=run_once,
         clock=lambda: clock[0],
+        sleep=lambda seconds: None,
         **kwargs,
     )
     return reason, tpu_runs.load_runs(storage)[0]["r1"]
@@ -366,7 +367,7 @@ def test_agent_runs_until_drained_and_records_totals():
         ([(2, {"claimed": 1, "aborted": True})], {}, "error"),
         ([(1, {})], {}, "error"),
         ([_ok(completed=0), _ok(completed=0)], {}, "error"),
-        ([_ok(claimed=0, completed=0, budget_declined=3)], {}, "budget"),
+        ([_ok(claimed=0, completed=0, budget_declined=1)] * 4, {}, "budget"),
         ([_ok()], {"max_iterations": 1}, "iteration-limit"),
         # One hour per run: a second run would not fit in the half hour left.
         ([_ok()], {"deadline_hours": 1.5}, "deadline"),
@@ -374,6 +375,15 @@ def test_agent_runs_until_drained_and_records_totals():
 )
 def test_agent_stop_reasons(results, kwargs, reason):
     assert _work(results, **kwargs)[0] == reason
+
+
+def test_agent_retries_a_refused_first_claim():
+    refused = _ok(claimed=0, completed=0, budget_declined=1)
+    empty = _ok(claimed=0, completed=0)
+    # The count starts over once a run claims something.
+    reason, row = _work([refused] * 3 + [_ok()] + [refused] * 3 + [empty])
+    assert reason == "drained"
+    assert (row.iterations, row.completed) == (8, 32)
 
 
 @pytest.mark.parametrize(("given", "expected"), [(None, "128"), ("4", "4")])
