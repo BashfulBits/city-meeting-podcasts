@@ -41,7 +41,9 @@ Counts and the inferred cause appear in every filed finding's message.
 
 from __future__ import annotations
 
+import copy
 import itertools
+import json
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -2794,6 +2796,36 @@ def _check_dead_enclosures(
     return findings
 
 
+# Providers whose listing fetch ignores the per-feed body selectors, so feeds that differ only by
+# them download the same pages.
+_SHARED_LISTING_PROVIDERS = frozenset({"granicus", "swagit"})
+_BODY_SELECTOR_KEYS = frozenset({"body", "body_any", "body_exact", "body_includes"})
+
+
+class _SharedListing:
+    """A provider that downloads each shared listing once per audit run.
+
+    The audit walks feeds, and one city can have 70 on the same listing: fetching it per feed was
+    most of a 90-minute run. Callers get their own copies, and a failed fetch is not remembered, so
+    one bad response does not make every feed on the listing unreachable.
+    """
+
+    def __init__(self, provider, name: str, cache: dict) -> None:
+        self._provider = provider
+        self._name = name
+        self._cache = cache
+
+    def __getattr__(self, attr: str):
+        return getattr(self._provider, attr)
+
+    def fetch_episodes(self, source: dict) -> list:
+        listing = {k: v for k, v in source.items() if k not in _BODY_SELECTOR_KEYS}
+        key = (self._name, json.dumps(listing, sort_keys=True, default=str))
+        if key not in self._cache:
+            self._cache[key] = self._provider.fetch_episodes(source)
+        return copy.deepcopy(self._cache[key])
+
+
 def audit_all(
     cities: list[City],
     *,
@@ -2921,6 +2953,7 @@ def audit_all(
     unexpected_checked_sources: set[str] = set()
     stale_notes: dict[str, str] = {}
     dispositions = load_dispositions()
+    listings: dict = {}
     for city in cities:
         src_key = source_key(city)
         if (
@@ -2962,6 +2995,8 @@ def audit_all(
             continue
 
         provider = get_provider(city.provider)
+        if city.provider in _SHARED_LISTING_PROVIDERS:
+            provider = _SharedListing(provider, city.provider, listings)
         view_cap_contexts[city.slug] = (city.provider, city.city_entity or city.slug)
 
         view_counts = None
