@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **The second judge anchor gets more work.** Perplexity Decider now takes up to 36 packets a run
+  (was a quarter of the run's anchor room, about 19), and up to 160 anchor packets may wait at the
+  Worker (was 120).
+
 fix: use Waco's current navy and yellow brand colors
 
 Update Waco's configured colors to match its website style (#070353 navy and
