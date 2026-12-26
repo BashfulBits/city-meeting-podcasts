@@ -2221,6 +2221,14 @@ export class LLMSchedulerDO extends DurableObjectBase {
     return live > 0;
   }
 
+  /** Whether the provider answered that this route is missing or forbidden, and it is still
+   * blocked for it. Read only: it must not seed ledger rows for routes nothing has tried. */
+  _routeGone(routeId, now) {
+    const ledger = this._routeRow(routeId);
+    return Number(ledger?.blocked_until) > now &&
+      DOWN_ROUTE_STATUSES.has(Number(ledger.last_provider_status));
+  }
+
   /**
    * In a `per_model` lane a job is meant for one model. When it names more, the first is that model
    * and the rest answer only while none of its routes can: every eligible one is cooling (route
@@ -7104,10 +7112,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
     const health = this._routeHealth();
     const isDown = (routeId) => {
       if ((health[routeId]?.rung || 0) >= DOWN_ROUTE_RUNG) return true;
-      // Read only: the sweep must not seed ledger rows for routes nothing has tried.
-      const ledger = this._routeRow(routeId);
-      return Number(ledger?.blocked_until) > now &&
-        DOWN_ROUTE_STATUSES.has(Number(ledger.last_provider_status));
+      return this._routeGone(routeId, now);
     };
     const routesOf = (source, model) => source.model_routes_map?.[canonicalModelName(model, catalog)] || [];
     const downModel = (model) => {
@@ -8748,6 +8753,7 @@ export class LLMSchedulerDO extends DurableObjectBase {
           }
           const asGated = (route) => (unlearned ? withoutLearnedCeilings(route) : route);
           const eligibleRoutes = this._preferredModelRoutes(job, jobRoutes, dispatchLimits, (route) =>
+            this._routeGone(route.route_id, now) ||
             Boolean(healthGate(route, chosen.filter((c) => c.route.route_id === route.route_id).length))
           ).sort((left, right) => {
             const leftPlan = modelPlansByModel.get(left.model);
