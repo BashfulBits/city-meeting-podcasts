@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Unexpected-body remedy verification no longer fails on its own environment.** The test run
+  inherited the job's response deadline, so six tests failed every time and no pull request
+  opened. It no longer receives the job's credentials either.
+
 - **The second judge anchor gets more work.** Perplexity Decider now takes up to 36 packets a run
   (was a quarter of the run's anchor room, about 19), and up to 160 anchor packets may wait at the
   Worker (was 120).
