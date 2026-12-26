@@ -1219,20 +1219,31 @@ def similar_image_search(
             matches.append(("url_variant", cand))
     if not matches:
         results = _bing_image_results(subject, fetcher)
+        info["web_results"] = len(results)
         official = [
             item
             for item in results
             if _same_site(item[1], subject.website) or _same_site(item[0], subject.website)
         ]
         others = [item for item in results if item not in official]
+        checked: list[dict] = []
         for url, page_url in (official + others)[:16]:
             if url == seed.source_url:
                 continue
             cand = _download_candidate(fetcher, url, method=seed.method, source_page_url=page_url)
-            if cand is not None and cand.max_dim > seed.max_dim and _is_similar(seed, cand):
+            if cand is None:
+                status = "download_failed"
+            elif cand.max_dim <= seed.max_dim:
+                status = "not_larger"
+            elif not _is_similar(seed, cand):
+                status = "not_similar"
+            else:
+                status = "matched"
                 matches.append(("web_image_search", cand))
+            checked.append({"url": url[:200], "status": status})
             if len(matches) >= 3:
                 break
+        info["web_checked"] = checked
     if not matches:
         return None, info
     origin, best = max(matches, key=lambda pair: (pair[1].kind == "svg", pair[1].max_dim))
