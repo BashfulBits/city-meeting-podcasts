@@ -1459,6 +1459,11 @@ export async function attemptProviderCall({ env, b2, route, dispatchLimits, job,
       dispatchLimits,
       idempotencyKey,
       signal: controller.signal,
+      metadata: {
+        job_id: job.id ?? null,
+        purpose: job.purpose ?? null,
+        attempt: job.attempt_ordinal ?? null,
+      },
       streamResultKey:
         job.id && job.lease_token ? `results/${job.id}/${job.lease_token}.sse` : null,
       streamPutTimeoutMs: settleTimeoutMs,
