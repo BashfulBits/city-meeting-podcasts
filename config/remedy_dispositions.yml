@@ -2,6 +2,14 @@
 # Generated from review/evidence/p0-final-unmatched-records-2026-10-07.csv plus the
 # PR #3337 review decisions. See citypods/remedy_dispositions.py for the schema.
 version: 1
+rules:
+# San Antonio publishes a Spanish copy of each meeting. The feeds carry English only.
+- source_key: 9a896aa4d045
+  pattern: '\b(spanish|espa[nñ]ol)\b|^(junta|comisi[oó]n|comit[eé]|sesi[oó]n|reuni[oó]n|servicios p[uú]blicos|ayuntamiento)\b'
+  disposition: excluded
+  decided_at: '2026-12-26'
+  rationale: Spanish-language copies are kept out of the English feeds by maintainer decision.
+  approval_ref: review/san-antonio-coverage-2026-12.md
 dispositions:
 - source_key: 3b7588310856
   body: Animal Shelter Advisory Committee on 2020-07-23 2:00 PM
