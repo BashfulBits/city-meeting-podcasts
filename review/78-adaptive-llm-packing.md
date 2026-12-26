@@ -112,6 +112,11 @@ eligible route is left.
 | Server error (5xx) | after 3 on that route |
 | Capacity, rate limit, gateway limit, payment, route unavailable | never; the job waits |
 
+A content block also splits a packet of more than one item, since one item's words refuse all of
+it. A judge question the anchor still refuses on its own moves to the next independent anchor
+(maintainer decision 2026-12-26). About 25 poison questions explained nearly all of the 309
+Gemini-refused packets seen 2026-12-24 to 26.
+
 Server errors are limited (three per route, decided by the maintainer 2026-12-25) so that a job which
 always draws one cannot loop for ever. Waiting never fails a job: there is no age limit, because it could end a job that no route has
 tried. Long waits are reported by the Worker health report (`llm-worker-health-report.yml`), which

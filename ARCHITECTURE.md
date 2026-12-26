@@ -1996,7 +1996,10 @@ BeatAPI legs serve the model.
 **Second anchor (review/58 12.9).** `judge:anchor` is an ordered list: each entry's anchor is the
 first active model independent of its producers (`families.anchor_for`), and the runner,
 adjudication and the dirtiness check use that per-entry anchor and exclude its family from the
-sibling and adjudicator. `perplexity/pplx-decider-v1.3` (family `qwen`) is listed after Gemini as
+sibling and adjudicator. A content block is one item's words refusing a whole packet, so the
+packet is split; when a one-item packet is still refused, the subject records that anchor
+(`anchor_refused` in the judging ledger) and takes the next independent one, or waits unjudged if
+there is none (added 2026-12-26). `perplexity/pplx-decider-v1.3` (family `qwen`) is listed after Gemini as
 an eligible model, for Google-produced entries, with `DeciderBackend`. The Worker speaks it through
 the `openrouter_decisions` API shape (`POST /api/alpha/decisions`: JEV's body with the decisions
 key map, Bearer auth) on provider `openrouter`, with route-level gateway slug
