@@ -13,7 +13,7 @@ A re-run or a cleared marker without a fix is not a result.
 | Source | Answers | Where | Limits |
 |---|---|---|---|
 | Worker health report | What is stuck **now**, and why can it not move? | `GET /v2/stats?health=1`, `scripts/llm_worker_health.py`, issue "LLM dispatch Worker health" (daily 06:17 UTC) | Snapshot only |
-| Budget monitor | Which budgets and request shapes waste calls **over a day**? | `/v2/stats?detail=1&utc_day=…`, `scripts/llm_budget_monitor.py`, issue #3280 | `utc_day` is ignored until the follow-up to #3531 merges, so the monitor fails on a day mismatch |
+| Budget monitor | Which budgets and request shapes waste calls **over a day**? | `/v2/stats?detail=1&utc_day=…`, `scripts/llm_budget_monitor.py`, issue #3280 | The gateway and Worker counts differ where the Worker aborts a call |
 | AI Gateway logs | What happened on **one call**? | gateway `citypods-dispatch` | Job id and purpose only after #3531 deploys (`cf-aig-metadata`); omits calls the Worker aborts on some providers |
 | Packet outcome record | Did **the work** get done, at what size and cost? | `llm_packing/<utc day>/` in the bucket | No report yet; no valid-item counts yet |
 
@@ -64,19 +64,20 @@ First seen 2026-12-26. Numbers are from that day.
 
 | # | Observation | State on 2026-12-26 |
 |---|---|---|
-| 1 | `chapter-locator`: 429 queued, oldest about 62 h, only on MiniMax M3.1 Flash and Nemotron 3 Ultra | #3529 deployed but did not help: Ultra's routes are blocked as not found, which it did not count as down. 549 queued, oldest 66 h. Follow-up in `fix/backups-when-routes-missing` |
-| 2 | `chapter-titles`: 154 queued only on MiniMax, which has one route (NVIDIA, hanging) | DeepSeek V4.1 Flash added as a fourth model (`feat/chapter-titles-fourth-model`). Transcript title jobs named only MiniMax (`fix/transcript-title-fallback`) |
+| 1 | `chapter-locator`: 429 queued, oldest about 62 h, only on MiniMax M3.1 Flash and Nemotron 3 Ultra | #3529 deployed but did not help: Ultra's routes are blocked as not found, which it did not count as down. 549 queued, oldest 66 h. #3554 merged: 304 of 546 queued list a DeepSeek backup shortly after deploy, up from 206. Check the queue falls |
+| 2 | `chapter-titles`: 154 queued only on MiniMax, which has one route (NVIDIA, hanging) | DeepSeek V4.1 Flash added as a fourth model (#3603). Transcript title jobs named only MiniMax (#3585) |
 | 3 | `judge:sibling`: oldest queued about 174 h (66 jobs pinned to Qwen on Groq) | Groq's daily token quota, about 21 calls a day. The producer is submitting no new Qwen packets and the queue fell 66 to 59; leave it to drain. Check 2027-01-02 |
-| 4 | Gemini Decision 400s (92 that day) | Content blocks on about 25 questions. #3528 merged; #3533 sends a refused question to the next anchor |
-| 5 | Coordination changes in §2.2 | 1 and 2: #3531 (deployed) plus the `utc_day` follow-up. 3: not built |
+| 4 | Gemini Decision 400s (92 that day) | Content blocks on about 25 questions. #3528 and #3533 merged: #3533 sends a refused question to the next anchor |
+| 5 | Coordination changes in §2.2 | 1 and 2: #3531 (deployed) plus #3552 (`utc_day`, verified live). 3: not built |
 | 6 | review/78 Phase 1 (§8) | Merged (#3514, #3516, #3520). §8.4 check due 2027-01-02 |
 | 7 | NVIDIA slots look about a third busy in gateway logs while work is queued | Partly explained: aborted hung calls hold slots and are not logged |
 | 8 | `judge:sibling`: 57 of 364 replies failed validation | Repeated answer ids, #3530 merged. Re-measure |
 | 9 | Gemini moment calls hit 250k input tokens a minute; refusals for 3.5 and 3.7 Flash name the 3.6 and 3.8 quotas | Not investigated: the four may share two quotas |
 | 10 | Invalid replies: locator 16 of 219 (mostly OrcaRouter DeepSeek), moments 4 of 45 | Not investigated |
-| 11 | Nemotron answered no quote-choice (`choose`) question in judge packets; chat replies covered about 55 to 70% of items | Cause found: NVIDIA guided decoding does not produce the fourth branch of the answer union. `fix/judge-chat-flat-schema` |
+| 11 | Nemotron answered no quote-choice (`choose`) question in judge packets; chat replies covered about 55 to 70% of items | Cause found: NVIDIA guided decoding does not produce the fourth branch of the answer union. #3553 merged. Re-measure `choose` answers |
 | 12 | About 99 `validate` items in the sample came back without an id | Not investigated; re-measure after row 11 |
 | 13 | Queued judge jobs the producer no longer tracks (superseded) still wait for quota | Not investigated: whether the producer should cancel them |
+| 14 | `judge:anchor`: thousands of items marked for the second anchor (Decider) each run | `LATER_ANCHOR_SHARE` gives it a quarter of a run's anchor slots, about 19 packets. 262 calls on 12-25, with OpenRouter's shared 1,000 a day about half used. Proposed: 36 packets a run, anchor waiting limit 160 |
 
 ## 5. Log
 
@@ -111,3 +112,6 @@ First seen 2026-12-26. Numbers are from that day.
     and 0.743 (review/62 §14.33). Gemma 4 31B and GLM 4.7 Flash failed on the route.
   - Route removal already requires a model to be gone from the provider's list; only the catalog
     issue's wording promised otherwise (`fix/catalog-listed-route-message`).
+- **2026-12-26 (evening)** — #3533, #3552, #3553, #3554 merged and deployed. `utc_day` returns the
+  asked day. Opened #3584 (catalog wording), #3585 (transcript title fallback), #3603 (DeepSeek
+  title model).
