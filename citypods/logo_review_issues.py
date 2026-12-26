@@ -194,7 +194,11 @@ def render_issue_body(
             f"#### {_choice(opt)}" + (" (recommended)" if opt.get("recommended") else ""),
             "",
         ]
-        logo_url = urls.get(str(opt.get("image") or "")) or str(opt.get("image") or "")
+        covers = opt.get("covers") or {}
+        logo_rel = (str(covers.get("logo") or "") if isinstance(covers, dict) else "") or str(
+            opt.get("image") or ""
+        )
+        logo_url = urls.get(logo_rel) or logo_rel
         if logo_url:
             lines += [f"![Option {opt.get('id')} logo]({_raw_url(logo_url)})", ""]
         size = (
@@ -218,7 +222,6 @@ def render_issue_body(
         source = _raw_url(str(opt.get("source_url") or ""))
         if source:
             lines.append(f"- Source: <{source}>")
-        covers = opt.get("covers") or {}
         if isinstance(covers, dict) and covers:
             normal = _raw_url(urls.get(str(covers.get("normal") or "")) or covers.get("normal"))
             duotone = _raw_url(urls.get(str(covers.get("duotone") or "")) or covers.get("duotone"))

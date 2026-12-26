@@ -233,7 +233,7 @@ def is_light_logo(logo: Image.Image) -> bool:
     for y in range(0, rgba.height, step):
         for x in range(0, rgba.width, step):
             r, g, b, a = px[x, y]
-            if a < 128:
+            if a < 16:
                 continue
             total += 0.299 * r + 0.587 * g + 0.114 * b
             weight += 1
@@ -244,6 +244,22 @@ def _fit_logo(logo: Image.Image, box: int) -> Image.Image:
     scale = min(box / logo.width, box / logo.height)
     size = (max(1, round(logo.width * scale)), max(1, round(logo.height * scale)))
     return logo.resize(size, Image.Resampling.LANCZOS)
+
+
+def logo_tile_color(palette: Palette) -> tuple[int, int, int]:
+    """Return the brand tile color behind a light logo."""
+    primary = palette["primary"]
+    return primary if _luma(primary) < 0.5 else palette["duotone_dark"]
+
+
+def light_logo_preview(
+    logo: Image.Image, color: tuple[int, int, int], size: int = 720
+) -> Image.Image:
+    """Composite a light logo on a solid brand-color tile so it stays visible on white."""
+    img = Image.new("RGB", (size, size), color)
+    fitted = _fit_logo(logo.convert("RGBA"), int(size * 0.82))
+    img.paste(fitted, ((size - fitted.width) // 2, (size - fitted.height) // 2), fitted)
+    return img
 
 
 def _draw_band(draw, primary, accent, author, main, wordmark, band_h):
@@ -352,9 +368,7 @@ def render_logo_cover(
         if duotone:
             tile_color = palette["duotone_dark"]
         else:
-            tile_color = (
-                palette["primary"] if _luma(palette["primary"]) < 0.5 else palette["duotone_dark"]
-            )
+            tile_color = logo_tile_color(palette)
         x0 = (SIZE - tile) // 2
         y0 = (region - tile) // 2
         draw.rounded_rectangle([x0, y0, x0 + tile, y0 + tile], radius=48, fill=tile_color)
