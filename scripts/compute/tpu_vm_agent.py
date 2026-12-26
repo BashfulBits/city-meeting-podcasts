@@ -156,7 +156,8 @@ def work(
                 break
             else:
                 refused += 1
-                sleep(BUDGET_RETRY_SECONDS)
+                left = (deadline - clock()).total_seconds()
+                sleep(min(BUDGET_RETRY_SECONDS, max(left, 0)))
             if max_iterations and iterations >= max_iterations:
                 reason = tpu_runs.ITERATIONS
                 break

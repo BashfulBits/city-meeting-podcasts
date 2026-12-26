@@ -328,7 +328,7 @@ def test_spent_vm_hours_stop_creation_before_the_ledger_notices(monkeypatch):
     assert "create" not in gcloud.verbs()
 
 
-def _work(results, *, deadline_hours=10, **kwargs):
+def _work(results, *, deadline_hours=10, slept=None, **kwargs):
     storage = _store(_row("r1", started=False))
     remaining = list(results)
     clock = [NOW]
@@ -343,7 +343,7 @@ def _work(results, *, deadline_hours=10, **kwargs):
         deadline=NOW + timedelta(hours=deadline_hours),
         run_once=run_once,
         clock=lambda: clock[0],
-        sleep=lambda seconds: None,
+        sleep=slept.append if slept is not None else lambda seconds: None,
         **kwargs,
     )
     return reason, tpu_runs.load_runs(storage)[0]["r1"]
@@ -384,6 +384,17 @@ def test_agent_retries_a_refused_first_claim():
     reason, row = _work([refused] * 3 + [_ok()] + [refused] * 3 + [empty])
     assert reason == "drained"
     assert (row.iterations, row.completed) == (8, 32)
+
+
+def test_agent_retry_wait_stops_at_the_deadline():
+    slept = []
+    # The run takes one hour, leaving 20 seconds.
+    _work(
+        [_ok(claimed=0, completed=0, budget_declined=1)],
+        deadline_hours=1 + 20 / 3600,
+        slept=slept,
+    )
+    assert slept == [pytest.approx(20)]
 
 
 @pytest.mark.parametrize(("given", "expected"), [(None, "128"), ("4", "4")])
