@@ -1072,7 +1072,7 @@ def test_roster_reads_a_prose_attendance_sentence_and_the_presiding_member():
         "City Attorney.\n"
     )
     rows = parse_roster(text)
-    assert _names(rows) == ["Ann Lee", "Bob Roe", "Cy Poe", "Di Moe", "Jane Doe"]
+    assert _names(rows) == ["Ann Lee", "Bob Roe", "Cy Poe", "Di Moe", "Ed Foe", "Jane Doe"]
     assert all(row.get("section") != "staff" for row in rows)
 
 
@@ -2202,6 +2202,230 @@ def test_roster_keeps_the_presider_a_titled_list_omits():
 def test_roster_ignores_one_titled_sentence_after_a_present_heading():
     text = "Present\nMayor Ann Lee welcomed everyone.\nCALL TO ORDER\n"
     assert parse_roster(text) == []
+
+
+def test_roster_reads_a_waco_agenda_cover_roster_with_name_then_title():
+    text = (
+        "City of Waco Page 1 Updated 8/1/2025 2:45 PM\n"
+        "Jim Holmes – Mayor\n\n"
+        "Andrea J. Barefield – Mayor Pro Tem, District I\n\n"
+        "Isabel Lozano – Council Member, District II\n\n"
+        "Docusign Envelope ID: 32D85F86\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == ["Jim Holmes", "Andrea J. Barefield", "Isabel Lozano"]
+    assert {row["section"] for row in rows} == {"members"}
+
+
+def test_roster_reads_an_austin_agenda_cover_roster_with_title_first():
+    text = (
+        "Thursday, December 3, 2026\n"
+        "Mayor Kirk Watson\n"
+        "Mayor Pro Tem José ''Chito'' Vela, District 4\n"
+        "Council Member Natasha Harper-Madison, District 1\n"
+        "The City Council will convene at 10:00 AM\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == ["Kirk Watson", "José ''Chito'' Vela", "Natasha Harper-Madison"]
+    assert {row["section"] for row in rows} == {"members"}
+
+
+def test_roster_does_not_treat_an_attendance_block_as_an_agenda_cover_roster():
+    text = (
+        "Present\n"
+        "Mayor Ann Lee\n"
+        "Council Member Bob Roe, District 1\n"
+        "Absent\n"
+        "Council Member Cy Poe, District 2\n"
+        "Council Member Di Moe, District 3\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == ["Ann Lee", "Bob Roe"]
+    assert _names(rows, "absent") == ["Cy Poe", "Di Moe"]
+
+
+def test_roster_reads_a_waco_iqm2_attendee_table_and_keeps_the_table_status():
+    text = (
+        "CALL TO ORDER\n"
+        "Attendee Name Organization Title Status Arrived\n"
+        "Jim Holmes City of Waco Mayor Present\n"
+        "Andrea Barefield City of Waco Mayor Pro Tem, District I Absent\n"
+        "Isabel Lozano City of Waco Council Member, District II Present\n"
+        "Darius Ewing City of Waco Council Member, District IV Present\n"
+        "Sam Jones Travis County Council Member Present\n"
+        "Sarah Staff City of Waco City Manager Present\n"
+        "Pat Doe Waco ISD Council Member Present\n"
+        "WORK SESSION\n"
+        "ABSENT: Barefield, Ewing\n"
+    )
+    rows = parse_roster(text)
+    assert [(row["name"], row["status"]) for row in rows] == [
+        ("Jim Holmes", "present"),
+        ("Andrea Barefield", "absent"),
+        ("Isabel Lozano", "present"),
+        ("Darius Ewing", "present"),
+        ("Sam Jones", "present"),
+    ]
+    assert {row["section"] for row in rows} == {"members"}
+
+
+def test_prose_roster_reads_pflugerville_absent_and_late_join_sentences():
+    text = (
+        "Mayor Doug Weiss called the meeting to order at 6:04pm. Mayor Pro Tem Kimberly "
+        "Holiday and Councilmembers Rudy Metayer, Melody Ryan, and David Rogers were in "
+        "attendance. Councilmember Jonathan Coffman joined the meeting at 6:13pm. "
+        "Councilmember Ceasar Ruiz was not in attendance.\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == [
+        "Kimberly Holiday",
+        "Rudy Metayer",
+        "Melody Ryan",
+        "David Rogers",
+        "Jonathan Coffman",
+        "Doug Weiss",
+    ]
+    assert _names(rows, "absent") == ["Ceasar Ruiz"]
+
+
+def test_roster_reads_a_travis_county_vertical_agenda_roster():
+    text = (
+        "TRAVIS COUNTY\nCOMMISSIONERS COURT\n"
+        "Andy Brown\nCounty Judge\n"
+        "Jeffrey W. Travillion, Sr.\nCommissioner\nPrecinct 1\n"
+        "Brigid Shea\nCommissioner\nPrecinct 2\n"
+        "Ann Howard\nCommissioner\nPrecinct 3\n"
+        "George Morales III\nCommissioner\nPrecinct 4\n\n"
+        "AGENDA\nVOTING SESSION\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == [
+        "Andy Brown",
+        "Jeffrey W. Travillion, Sr",
+        "Brigid Shea",
+        "Ann Howard",
+        "George Morales III",
+    ]
+    assert {row["section"] for row in rows} == {"members"}
+
+
+def test_roster_reads_travis_county_precinct_attendance_and_ignores_vote_absentees():
+    text = (
+        "Minutes for the Travis County Commissioners Court\n"
+        "Present: County Judge Andy Brown\n"
+        "Commissioner Precinct 1 Jeffrey Travillion\n"
+        "Commissioner Precinct 2 Brigid Shea\n"
+        "Commissioner Precinct 3 Ann Howard\n"
+        "Commissioner Precinct 4 George Morales\n\n"
+        "Consent Motion\n"
+        "AYES: Andy Brown, Jeffrey Travillion, Ann Howard, George Morales\n"
+        "ABSENT: Brigid Shea\n"
+        "AYES: Jeffrey Travillion, Brigid Shea, Ann Howard, George Morales\n"
+        "ABSENT: Andy Brown\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == [
+        "Andy Brown",
+        "Jeffrey Travillion",
+        "Brigid Shea",
+        "Ann Howard",
+        "George Morales",
+    ]
+    assert _names(rows, "absent") == []
+
+
+def test_roster_joins_a_staff_title_wrapped_across_a_pdf_line():
+    text = (
+        "MEMBERS PRESENT: Mayor Ann Lee, Blair Brown.\n"
+        "STAFF PRESENT: Barry Sullivan, City Manager; Andrew Holley, Airport\n"
+        "Director; Jason James, Assistant Fire Chief.\n"
+    )
+    rows = parse_roster(text)
+    members = [row["name"] for row in rows if row.get("section") != "staff"]
+    assert members == ["Ann Lee", "Blair Brown"]
+    staff = [row["name"] for row in rows if row.get("section") == "staff"]
+    assert staff == ["Barry Sullivan", "Andrew Holley", "Jason James"]
+
+
+def test_roster_adds_a_late_joiner_who_arrived_for_the_meeting():
+    text = (
+        "PRESENT: Mayor Ann Lee, Council Member Bob Roe.\n"
+        "Council Member Cy Poe arrived for the meeting at 7:05pm.\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == ["Ann Lee", "Bob Roe", "Cy Poe"]
+
+
+def test_roster_reads_a_roll_call_block_as_an_agenda_cover_roster():
+    text = "ROLL CALL\nMayor Ann Lee\nCouncil Member Bob Roe, District 1\n"
+    rows = parse_roster(text)
+    assert _names(rows) == ["Ann Lee", "Bob Roe"]
+
+
+def test_roster_reads_an_agenda_cover_roster_after_a_long_header():
+    text = "City of Waco\n" * 160 + "Mayor Ann Lee\nCouncil Member Bob Roe, District 1\n"
+    rows = parse_roster(text)
+    assert _names(rows) == ["Ann Lee", "Bob Roe"]
+
+
+def test_roster_reads_iqm2_rows_without_an_org_or_comma_district():
+    text = (
+        "Attendee Name Organization Title Status Arrived\n"
+        "Jane Roe Council Member District VI Present\n"
+        "John Doe City of Waco Council Member District VII Absent\n"
+    )
+    rows = parse_roster(text)
+    assert [(row["name"], row["status"]) for row in rows] == [
+        ("Jane Roe", "present"),
+        ("John Doe", "absent"),
+    ]
+
+
+def test_roster_adds_a_late_joiner_listed_absent_at_roll_call():
+    text = (
+        "PRESENT: Mayor Ann Lee, Council Member Bob Roe.\n"
+        "ABSENT: Council Member Cy Poe.\n"
+        "Council Member Cy Poe arrived for the meeting at 7:05pm.\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == ["Ann Lee", "Bob Roe", "Cy Poe"]
+    assert _names(rows, "absent") == ["Cy Poe"]
+
+
+def test_roster_ignores_vote_absentees_after_a_wrapped_tally():
+    text = (
+        "PRESENT: County Judge Andy Brown, Commissioner Precinct 2 Brigid Shea.\n"
+        "Motion carried.\n"
+        "AYES: Andy Brown,\n"
+        "Brigid Shea\n"
+        "ABSENT: Brigid Shea\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows, "absent") == []
+
+
+def test_roster_keeps_a_one_word_surname_that_also_names_a_department():
+    text = "PRESENT: Parks, Smith\n"
+    assert _names(parse_roster(text)) == ["Parks", "Smith"]
+
+
+def test_roster_reads_a_denton_arrived_late_member_after_the_roll_call():
+    text = (
+        "PRESENT: Mayor Pro Tem Nick Stevens and Council Members George Ferrie, Joe Holland, "
+        "Jill Jester, and Suzi Rumohr.\n"
+        "ARRIVED LATE: Mayor Chris Watts arrived at 2:56 p.m.\n"
+        "ABSENT: Jordan Villarreal\n"
+    )
+    rows = parse_roster(text)
+    assert _names(rows) == [
+        "Nick Stevens",
+        "George Ferrie",
+        "Joe Holland",
+        "Jill Jester",
+        "Suzi Rumohr",
+        "Chris Watts",
+    ]
+    assert _names(rows, "absent") == ["Jordan Villarreal"]
 
 
 def test_roster_reads_a_board_members_heading_without_a_status_word():

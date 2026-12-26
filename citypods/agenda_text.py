@@ -1754,6 +1754,7 @@ _ROSTER_NAME_TITLES: tuple[tuple[str, ...], ...] = tuple(
             ("alternate", "member"),
             ("mayor", "pro", "tem"),
             ("mayor", "pro", "tempore"),
+            ("county", "judge"),
             # OCR/scan variant that shows up in real minutes ("Mayor Pro Tern Paul Meltzer").
             ("mayor", "pro", "tern"),
             # The bare office, as scanned minutes print it before a surname ("Pro Tem Gregory").
@@ -1874,6 +1875,8 @@ _STAFF_ROLE_WORDS = frozenset(
         "chief",
         "city",
         "clerk",
+        "communication",
+        "controller",
         "coordinator",
         "county",
         "deputy",
@@ -1884,6 +1887,7 @@ _STAFF_ROLE_WORDS = frozenset(
         "interim",
         "manager",
         "officer",
+        "outreach",
         "planner",
         "planning",
         "secretary",
@@ -2034,12 +2038,12 @@ def _clean_roster_name(raw: str) -> str | None:
         _repair_ocr_split_titles(_WHITESPACE_RE.sub(" ", _PAREN_NOTE_RE.sub(" ", raw))),
     )
     name = _PRO_TEM_HYPHEN_RE.sub(r"Pro \1", name)
-    # Layout characters only: a printed digit ("Michael 10", "District 1") must still reach the
-    # digit check below, which rejects the span.
+    # Layout characters only: a printed digit ("Michael 10", "Precinct 1") must still reach the
+    # digit check after title and district-prefix stripping, which rejects any digit left in a name.
     name = " ".join(
         word for word in (token.strip(_NAME_EDGE_JUNK) for token in name.split()) if word
     ).strip(" .,:;")
-    if not name or len(name) > _MAX_ROSTER_NAME_CHARS or any(char.isdigit() for char in name):
+    if not name or len(name) > _MAX_ROSTER_NAME_CHARS:
         return None
     words = name.split(" ")
     while words:
@@ -2053,6 +2057,15 @@ def _clean_roster_name(raw: str) -> str | None:
                 words = words[consumed:]
                 break
         else:
+            # Travis County prints "Commissioner Precinct 1 Jeffrey Travillion": strip the
+            # district prefix after the office so the precinct number is not read as a name.
+            if (
+                len(words) > 2
+                and lowered[0] in _DISTRICT_PREFIX_WORDS
+                and _DISTRICT_NUMBER_RE.match(words[1].strip(".,"))
+            ):
+                words = words[2:]
+                continue
             # Staff titles are open-ended phrases ("City Manager", "Interim Assistant Planning
             # Director"), so they are stripped word-by-word from the front rather than enumerated.
             # Leading-only, so a surname that happens to be a role word ("Mark Manager") survives.
@@ -2062,7 +2075,9 @@ def _clean_roster_name(raw: str) -> str | None:
                 words = words[1:]
                 continue
             break
-    if not 0 < len(words) <= _MAX_ROSTER_NAME_WORDS:
+    if not 0 < len(words) <= _MAX_ROSTER_NAME_WORDS or any(
+        char.isdigit() for char in " ".join(words)
+    ):
         return None
     # A slash between office words joins two offices ("Engineering Director/City Engineer"), which
     # is never a person. A slash elsewhere ("Erin Carter/ex-officio") is left to the rest of the
@@ -2086,6 +2101,10 @@ def _clean_roster_name(raw: str) -> str | None:
     # called "Manager" and "Attorney" -- who then narrow `roster_person_ids` and remove correct
     # voice matches for the whole meeting. "Mark Manager" survives: "mark" is not a role word.
     if all(word.casefold().strip(".") in _STAFF_ROLE_WORDS for word in words):
+        return None
+    # A trailing staff title such as "Airport Director" or "Assistant Fire Chief" is not a
+    # person: reject a span built only from office, department and role words.
+    if _is_staff_title_phrase(" ".join(words)):
         return None
     cleaned = " ".join(words).strip(" .,:;")
     if len(cleaned) < 2 or not any(char.isalpha() for char in cleaned):
@@ -2246,6 +2265,27 @@ _PRINTED_LINE_NUMBER_RE = re.compile(r"^\d{1,3}\s+(?=\S)")
 _ABBREVIATED_END_RE = re.compile(r"(?:\b[A-Z]|\bJr|\bSr|\bDr|\bMr|\bMs|\bMrs)\.$")
 
 
+def _continues_wrapped_title(previous: str, line: str) -> bool:
+    before = [word.casefold().strip(".,;:") for word in previous.split()]
+    after = [word.casefold().strip(".,;:") for word in line.split()]
+    if not before or not after:
+        return False
+    return before[-1] in _STAFF_DEPARTMENT_WORDS and (
+        after[0] in _STAFF_ROLE_WORDS or after[0] in _STAFF_ROLE_NOUNS
+    )
+
+
+def _titled_entry_line(line: str) -> bool:
+    """A full member entry like "Commissioner Precinct 1 Jeffrey Travillion", not a heading."""
+    if not line or ":" in line or _SECTION_HEADING_RE.search(line):
+        return False
+    stripped = _DISTRICT_SUFFIX_RE.sub("", line.strip()).strip()
+    if not _starts_with_member_title(stripped):
+        return False
+    name = _clean_roster_name(stripped)
+    return bool(name and _looks_like_cover_name(name))
+
+
 def _ends_a_sentence(line: str) -> bool:
     """A closing period, but not the one on a suffix or initial ("Alice Smith Jr.", "Robert J.")."""
     return line.endswith(".") and not _ABBREVIATED_END_RE.search(line)
@@ -2304,7 +2344,12 @@ def _names_after_heading(
         ):
             ended = True
             break
-        if wrapped and not _continues_a_wrapped_list(before, stripped):
+        wraps_title = _continues_wrapped_title(before, stripped)
+        if wrapped and not (
+            _continues_a_wrapped_list(before, stripped)
+            or _titled_entry_line(stripped)
+            or wraps_title
+        ):
             ended = True
             break
         if len(names) >= _MAX_ROSTER_CONTINUATION_LINES:
@@ -2316,7 +2361,9 @@ def _names_after_heading(
             # Lines are separate entries unless one visibly wraps onto the next: joining
             # "ALICE SMITH" and "BOB JONES" with a space would make one four-word name.
             joiner = (
-                " " if _LIST_OPEN_END_RE.search(before) or _wraps_onto(before, stripped) else ", "
+                " "
+                if _LIST_OPEN_END_RE.search(before) or _wraps_onto(before, stripped) or wraps_title
+                else ", "
             )
             joined += joiner
         joined += stripped
@@ -2387,10 +2434,26 @@ _PUBLIC_PARTICIPANT_RE = re.compile(
     r"|\b\d{2,5}\s+[A-Z][a-z]+\s+(?:[A-Z][a-z]+\s+)?(?:Dr|Drive|St|Street|Ave|Avenue|Rd|Road|Ln|Lane|Blvd|Way|Ct|Court)\b",
 )
 _PROSE_ABSENT_CUE_RE = re.compile(
-    r"\s+(?:was|were)\s+(?P<phrase>absent|not\s+present|excused)\b"
+    r"\s+(?:was|were)\s+(?P<phrase>absent|not\s+present|not\s+in\s+attendance|excused)\b"
     rf"(?!\s+{_PRIOR_MEETING})",
     re.I,
 )
+# A member who arrives after the roll call is still present: "Councilmember Ed Foe joined the
+# meeting at 7:09pm." The sentence names a member by office and a meeting/session noun, so the
+# same conservative sentence and name checks apply as for "were in attendance".
+_MEETING_SESSION_WORDS = (
+    r"(?:meeting|work\s*session|worksession|session|hearing|call|discussion|proceedings)"
+)
+_JOIN_EVENT_PATTERN = (
+    rf"(?:(?:joined|entered)\s+(?:the\s+)?{_MEETING_SESSION_WORDS}\b"
+    rf"|arrived\s+(?:(?:at|for)\s+(?:the\s+)?{_MEETING_SESSION_WORDS}\b"
+    r"|at\s+\d{1,2}(?::\d{2})?(?!\d)))"
+)
+_PROSE_JOIN_CUE_RE = re.compile(
+    rf"\s+{_JOIN_EVENT_PATTERN}(?!\s+{_PRIOR_MEETING})",
+    re.I,
+)
+_LATE_JOIN_EVIDENCE_RE = re.compile(_JOIN_EVENT_PATTERN, re.I)
 # "Mayor Jane Doe called the regular meeting to order": the presiding member is present and, being
 # the one who speaks most, the person a roster most needs to hold.
 _PRESIDER_CUE_RE = re.compile(
@@ -2453,6 +2516,7 @@ _STAFF_ROLE_NOUNS = frozenset(
         "attorney",
         "chief",
         "clerk",
+        "controller",
         "coordinator",
         "director",
         "engineer",
@@ -2468,11 +2532,13 @@ _STAFF_ROLE_NOUNS = frozenset(
 
 _STAFF_DEPARTMENT_WORDS = frozenset(
     {
-        "airport", "animal", "budget", "building", "code", "communications", "community",
-        "compliance", "court", "development", "economic", "emergency", "engineering", "finance",
+        "airport", "animal", "budget", "building", "code", "communication", "communications",
+        "community", "compliance", "court", "development", "economic", "emergency",
+        "engineering", "finance",
         "fire", "human", "information", "legal", "library", "management", "municipal",
-        "parks", "planning", "police", "public", "recreation", "resources", "services",
-        "shelter", "technology", "transportation", "utilities", "water", "works",
+        "outreach", "parks", "planning", "police", "public", "recreation", "resources",
+        "services", "shelter", "technology", "transportation", "utilities", "water",
+        "works",
     }
 )  # fmt: skip
 
@@ -2650,7 +2716,7 @@ def _parse_prose_attendance(text: str) -> list[dict]:
     """
     flat = _opening_window(_WHITESPACE_RE.sub(" ", text))
     rows: list[dict] = []
-    for cue_re in (_PROSE_PRESENT_CUE_RE, _PROSE_ABSENT_CUE_RE):
+    for cue_re in (_PROSE_PRESENT_CUE_RE, _PROSE_JOIN_CUE_RE, _PROSE_ABSENT_CUE_RE):
         for match in cue_re.finditer(flat):
             status = "present"
             if cue_re is _PROSE_ABSENT_CUE_RE:
@@ -2763,7 +2829,11 @@ _MEMBER_HEADING_END_RE = re.compile(
     re.I,
 )
 _MAX_MEMBER_HEADING_CHARS = 400
-_DISTRICT_SUFFIX_RE = re.compile(r",\s*(?:district|place|precinct|seat|ward)\s+\w+\s*$", re.I)
+_DISTRICT_SUFFIX_RE = re.compile(
+    r"(?:\s*,\s*|\s+)(?:district|place|precinct|seat|ward)\s+\w+\s*$", re.I
+)
+_DISTRICT_PREFIX_WORDS = frozenset({"district", "place", "precinct", "seat", "ward"})
+_DISTRICT_NUMBER_RE = re.compile(r"^(?:\d+|[ivxlc]+|[a-z])$", re.I)
 
 
 def _starts_with_member_title(line: str) -> bool:
@@ -2887,8 +2957,278 @@ def _with_implied_present(text: str) -> str:
     return f"{text[: label.start(1)]}{label.group(1)} Present{text[label.start(2) :]}"
 
 
+_MEMBER_OFFICE_PATTERN = (
+    r"(?:mayor\s+pro\s+tem(?:pore)?|mayor|vice\s+mayor|deputy\s+mayor|county\s+judge|"
+    r"vice\s*-?\s*chair(?:man|woman|person)?|council\s*member|councilmember|"
+    r"councilperson|councilman|councilwoman|councilor|councillor|commissioner|"
+    r"chair(?:man|woman|person)?|trustee|supervisor|alderman|alderwoman|alderperson|"
+    r"selectman|selectwoman|assemblyman|assemblywoman|assemblymember|"
+    r"representative|freeholder|senator|delegate)"
+)
+_COVER_TITLE_FIRST_RE = re.compile(rf"^(?P<office>(?i:{_MEMBER_OFFICE_PATTERN}))\s+(?P<name>\S.*)$")
+_COVER_DASH_RE = re.compile(r"(?:\s*[\u2013\u2014]\s*|\s+-\s+)")
+_ATTENDEE_HEADER_RE = re.compile(r"\battendee\s+name\b.*\bstatus\b", re.I)
+_ATTENDEE_MEMBER_TITLE_RE = re.compile(
+    rf"(?P<title>{_MEMBER_OFFICE_PATTERN}"
+    r"(?:\s*,?\s*(?:district|place|precinct|seat|ward)\s+[A-Za-z0-9]+)?\s*)$",
+    re.I,
+)
+_ATTENDEE_STATUS_RE = re.compile(r"\b(?P<status>present|absent|excused|recused)\b", re.I)
+_ATTENDEE_ORG_RE = re.compile(
+    r"\s+(?:(?:City|County|Town|Village|Borough)\s+of\s+\S+"
+    r"|[A-Z][A-Za-z.'-]+\s+(?:City|County|Town|Village|Borough)\b(?!\s+of\b))",
+    re.I,
+)
+_COVER_ABSENT_HEADING_RE = re.compile(
+    r"^[ \t]*(?:[A-Za-z][A-Za-z /&'-]{0,40}?[ \t]*)?"
+    r"(?P<status>absent|excused|recused)[ \t]*:?[ \t]*$",
+    re.I,
+)
+_ROMAN_NUMERAL_RE = re.compile(r"^[IVXLCDM]+$")
+_DISTRICT_LINE_RE = re.compile(r"^(?:district|place|precinct|seat|ward)\s+[A-Za-z0-9]+\s*$", re.I)
+_VOTE_TALLY_LINE_RE = re.compile(r"\b(?:ayes?|nays?|abstain(?:ed)?|result|vote)\s*:", re.I)
+
+
+def _looks_like_cover_name(name: str) -> bool:
+    words = name.split()
+    if not 2 <= len(words) <= _MAX_ROSTER_NAME_WORDS:
+        return False
+    return all(
+        word[0].isupper()
+        or word.casefold().strip(".'\"") in _NAME_PARTICLES
+        or word.startswith(("'", '"'))
+        for word in words
+    )
+
+
+def _cover_roster_name(line: str) -> str | None:
+    """One agenda-cover roster line: title first (Austin) or name then a title (Waco)."""
+    stripped = line.strip()
+    if not stripped or ":" in stripped:
+        return None
+    stripped = _DISTRICT_SUFFIX_RE.sub("", stripped).strip()
+    if _COVER_TITLE_FIRST_RE.match(stripped):
+        name = _clean_roster_name(stripped)
+    else:
+        dash = _COVER_DASH_RE.search(stripped)
+        if dash is None:
+            return None
+        left = stripped[: dash.start()].strip()
+        right = stripped[dash.end() :].strip()
+        if not right or not _starts_with_member_title(right):
+            return None
+        name = _clean_roster_name(left)
+    if not name or not _looks_like_cover_name(name):
+        return None
+    return name
+
+
+def _is_member_office_only(line: str) -> bool:
+    if not line or ":" in line:
+        return False
+    return _starts_with_member_title(line) and _clean_roster_name(line) is None
+
+
+def _vertical_cover_entry(lines: list[str], index: int) -> tuple[str, int, list[str]] | None:
+    """Travis County: a name line, its office on the next line, optional Precinct line."""
+    if index + 1 >= len(lines):
+        return None
+    name_line = lines[index].strip()
+    title_line = lines[index + 1].strip()
+    if not name_line or not title_line or not _is_member_office_only(title_line):
+        return None
+    if _COVER_TITLE_FIRST_RE.match(name_line) or _COVER_DASH_RE.search(name_line):
+        return None
+    name = _clean_roster_name(name_line)
+    if not name or not _looks_like_cover_name(name):
+        return None
+    raw_lines = [name_line, title_line]
+    cursor = index + 2
+    if cursor < len(lines) and _DISTRICT_LINE_RE.match(lines[cursor].strip()):
+        raw_lines.append(lines[cursor].strip())
+        cursor += 1
+    return name, cursor, raw_lines
+
+
+def _cover_block_status(lines: list[str], index: int) -> str | None:
+    """Status printed just above a cover block; None when another parser owns the block."""
+    cursor = index - 1
+    while cursor >= 0 and not lines[cursor].strip():
+        cursor -= 1
+    if cursor < 0:
+        return "present"
+    previous = lines[cursor].strip()
+    status_match = _ATTENDANCE_STATUS_RE.match(previous)
+    if status_match is not None and status_match.group("names").strip():
+        return None  # the structured attendance parser reads this line and its continuation
+    absent_match = _COVER_ABSENT_HEADING_RE.match(previous)
+    if absent_match is not None:
+        return absent_match.group("status").casefold()
+    if _qualifier_words(previous) & (
+        _EXPLICIT_NON_MEMBER_WORDS | _ROSTER_EXCLUDED_WORDS | _ROSTER_STAFF_WORDS
+    ):
+        return None  # a guest or staff block, not the body roster
+    return "present"
+
+
+def _cover_rows(entries: list[tuple[str, list[str]]], status: str = "present") -> list[dict]:
+    evidence = "\n".join(line for _name, raw_lines in entries for line in raw_lines)[:500]
+    return [
+        {"name": name, "status": status, "evidence": evidence, "section": "members"}
+        for name, _raw_lines in entries
+    ]
+
+
+def _parse_cover_roster_blocks(text: str) -> list[dict]:
+    """Roster blocks printed on an agenda cover, without an attendance status heading.
+
+    Cities print the body roster as a block of titled lines at the front of an agenda: Austin
+    lists ``Mayor Kirk Watson`` / ``Council Member ..., District 1``; Waco lists ``Jim Holmes –
+    Mayor``. A block needs at least two lines, and a block under an ``ABSENT:`` / ``EXCUSED:``
+    heading keeps that status so an absentee is never marked present here.
+    """
+    lines = text.splitlines()
+    rows: list[dict] = []
+    index = 0
+    while index < len(lines):
+        vertical = _vertical_cover_entry(lines, index)
+        if vertical is not None:
+            entries: list[tuple[str, list[str]]] = []
+            cursor = index
+            while cursor < len(lines):
+                entry = _vertical_cover_entry(lines, cursor)
+                if entry is None:
+                    break
+                name, cursor, raw_lines = entry
+                entries.append((name, raw_lines))
+                if len(entries) > _MAX_ROSTER_CONTINUATION_LINES:
+                    break
+            status = _cover_block_status(lines, index)
+            if status is not None and 2 <= len(entries) <= _MAX_ROSTER_CONTINUATION_LINES:
+                rows += _cover_rows(entries, status)
+            index = max(index + 1, cursor)
+            continue
+        if _cover_roster_name(lines[index]) is None:
+            index += 1
+            continue
+        block: list[tuple[str, list[str]]] = []
+        cursor = index
+        blanks = 0
+        while cursor < len(lines):
+            raw = lines[cursor]
+            if not raw.strip():
+                blanks += 1
+                if blanks > 2:
+                    break
+                cursor += 1
+                continue
+            name = _cover_roster_name(raw)
+            if name is None:
+                break
+            block.append((name, [raw.strip()]))
+            blanks = 0
+            cursor += 1
+            if len(block) > _MAX_ROSTER_CONTINUATION_LINES:
+                break
+        status = _cover_block_status(lines, index)
+        if status is not None and 2 <= len(block) <= _MAX_ROSTER_CONTINUATION_LINES:
+            rows += _cover_rows(block, status)
+        index = max(index + 1, cursor)
+    return rows
+
+
+def _attendee_name_has_acronym(name: str) -> bool:
+    """Catch an unknown organization acronym left in a fallback name ("Pat Doe Waco ISD")."""
+    words = name.split()
+    mixed_case = any(not word.isupper() for word in words)
+    return mixed_case and any(
+        word.isupper() and len(word) >= 2 and not _ROMAN_NUMERAL_RE.match(word) for word in words
+    )
+
+
+def _parse_attendee_tables(text: str) -> list[dict]:
+    """IQM2 minutes tables: ``Attendee Name Organization Title Status Arrived``.
+
+    Rows hold a member title after the organization, so the title is read from the right and
+    a recognized host organization is cut out before the name. When the organization is missing
+    or named differently, the words before the title are read as the name when they are name-shaped.
+    A non-member staff row has no member title and is skipped. Reading the table as structured
+    attendance also keeps a later vote line (``ABSENT: A, B``) from overriding the table's status
+    for a member who was present.
+    """
+    lines = text.splitlines()
+    rows: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    index = 0
+    while index < len(lines):
+        if not _ATTENDEE_HEADER_RE.search(lines[index]):
+            index += 1
+            continue
+        header = lines[index].strip()
+        index += 1
+        table_rows = 0
+        while index < len(lines):
+            stripped = lines[index].strip()
+            if not stripped:
+                if table_rows:
+                    break
+                index += 1
+                continue
+            status_matches = list(_ATTENDEE_STATUS_RE.finditer(stripped))
+            if not status_matches:
+                break
+            match = status_matches[-1]
+            left = stripped[: match.start()].strip()
+            status = match.group("status").casefold()
+            title_match = _ATTENDEE_MEMBER_TITLE_RE.search(left)
+            if title_match is None:
+                index += 1
+                continue
+            before_title = left[: title_match.start()].strip()
+            org = _ATTENDEE_ORG_RE.search(before_title)
+            name = _clean_roster_name(before_title[: org.start()] if org else before_title)
+            if not name or not _looks_like_cover_name(name) or _attendee_name_has_acronym(name):
+                index += 1
+                continue
+            key = (_roster_key(name), status)
+            if key not in seen:
+                seen.add(key)
+                rows.append(
+                    {
+                        "name": name,
+                        "status": status,
+                        "evidence": f"{header}\n{stripped}"[:500],
+                        "section": "members",
+                    }
+                )
+            table_rows += 1
+            index += 1
+    return rows
+
+
+def _preceded_by_vote_tally(text: str, start: int) -> bool:
+    """Whether the line before a vote ``ABSENT:`` belongs to the same roll-call-free tally."""
+    lines = text[:start].splitlines()
+    checked = 0
+    for line in reversed(lines):
+        stripped = line.strip()
+        if not stripped:
+            break
+        if _VOTE_TALLY_LINE_RE.search(stripped):
+            return True
+        checked += 1
+        if checked >= 5:
+            break
+    return False
+
+
 def parse_roster(text: str) -> list[dict]:
     """Conservative member extraction from attendance lines; never invents names."""
+    attendee_rows = _parse_attendee_tables(text)
+    if attendee_rows:
+        # The IQM2 attendee table is the meeting's own roll call. Later vote lines such as
+        # "ABSENT: A, B" describe one item, so they must not add or change membership rows.
+        return attendee_rows
     text = _with_implied_present(text)
     result: list[dict] = []
     for match in _ATTENDANCE_STATUS_RE.finditer(text):
@@ -2896,10 +3236,12 @@ def parse_roster(text: str) -> list[dict]:
         if _qualifier_words(qualifier) & _ROSTER_EXCLUDED_WORDS:
             continue
         status = match.group("status").lower()
+        if status in {"absent", "recused"} and _preceded_by_vote_tally(text, match.start()):
+            continue
         section = _roster_section(qualifier)
         names_text = match.group("names").strip()
         evidence_end = match.end()
-        if names_text and section != "staff" and not _ends_a_sentence(names_text):
+        if names_text and not _ends_a_sentence(names_text):
             # A long attendance line wraps ("... and Council Members Keely" / "Briggs, Jesse
             # Davis"): without the second line the member is kept as a bare first name.
             wrapped = _names_after_heading(text, match.end(), wrapped=True, previous=names_text)
@@ -2927,7 +3269,7 @@ def parse_roster(text: str) -> list[dict]:
             if section:
                 row["section"] = section
             result.append(row)
-    titled = _parse_titled_member_blocks(text)
+    titled = _parse_titled_member_blocks(text) + _parse_cover_roster_blocks(text)
     # A structured member list stays authoritative for the statuses it covers (reading prose beside
     # it adds junk such as "Minutes Planning" and OCR near-duplicates), but a status it does not
     # cover at all -- "ABSENT: Bob Jones" under prose naming who was present -- is read from the
@@ -2936,15 +3278,31 @@ def parse_roster(text: str) -> list[dict]:
     # the presiding member ("Mayor J. Ross called the meeting to order"), whom such a list can omit
     # when they attended virtually and are named in a sentence below it.
     covered = {row["status"] for row in result if row.get("section") != "staff"}
+    covered_present_names = {
+        _roster_key(row["name"])
+        for row in result
+        if row.get("section") != "staff" and row["status"] == "present"
+    }
     titled_covered = {row["status"] for row in titled}
     titled_names = {_roster_key(row["name"]) for row in titled}
+    titled_present_names = {
+        _roster_key(row["name"]) for row in titled if row["status"] == "present"
+    }
     prose = []
     for row in _parse_prose_attendance(text):
+        name_key = _roster_key(row["name"])
         if row["status"] in covered:
-            continue
+            # A member who arrives after the roll call is present but absent from the roll-call
+            # list: "ARRIVED LATE: Mayor Chris Watts arrived at 2:56 p.m." (Denton).
+            if not (
+                row["status"] == "present"
+                and _LATE_JOIN_EVIDENCE_RE.search(row["evidence"])
+                and name_key not in covered_present_names
+                and name_key not in titled_present_names
+            ):
+                continue
         if row["status"] in titled_covered and not (
-            row["evidence"].endswith(" called to order")
-            and _roster_key(row["name"]) not in titled_names
+            row["evidence"].endswith(" called to order") and name_key not in titled_names
         ):
             continue
         prose.append(row)

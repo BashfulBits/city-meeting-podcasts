@@ -444,6 +444,78 @@ def _build_city(
         aux_provider.validate(aux_source)
         validate_city_sources(aux_provider_name, aux_source, _get("city_website"))
 
+    membership_sources_raw = _get("membership_sources")
+    membership_provider_name = _get("membership_provider")
+    membership_source = _get("membership_source")
+    membership_sources: list[dict] = []
+    if membership_sources_raw is not None:
+        if membership_provider_name is not None or membership_source is not None:
+            raise ValueError(
+                f"{source_file.name}: use membership_sources or "
+                "membership_provider/membership_source, not both"
+            )
+        if not isinstance(membership_sources_raw, list) or not membership_sources_raw:
+            raise ValueError(
+                f"{source_file.name}: membership_sources must be a non-empty list of mappings"
+            )
+        for index, entry in enumerate(membership_sources_raw):
+            label = f"membership_sources[{index}]"
+            if not isinstance(entry, dict) or set(entry) != {"provider", "source"}:
+                raise ValueError(
+                    f"{source_file.name}: {label} must contain exactly provider and source"
+                )
+            provider_name = entry.get("provider")
+            source = entry.get("source")
+            if not isinstance(provider_name, str) or not provider_name.strip():
+                raise ValueError(
+                    f"{source_file.name}: {label}.provider must be a non-empty provider name"
+                )
+            if not isinstance(source, dict):
+                raise ValueError(f"{source_file.name}: {label}.source must be a mapping")
+            provider = get_provider(provider_name)
+            validate_membership_source = getattr(provider, "validate_membership_source", None)
+            if not callable(validate_membership_source):
+                raise ValueError(
+                    f"{source_file.name}: provider {provider_name!r} does not support membership"
+                )
+            validate_membership_source(source)
+            validate_city_sources(provider_name, source, _get("city_website"))
+            membership_sources.append({"provider": provider_name, "source": dict(source)})
+        membership_provider_name = membership_sources[0]["provider"]
+        membership_source = membership_sources[0]["source"]
+    else:
+        if (membership_provider_name is None) != (membership_source is None):
+            raise ValueError(
+                f"{source_file.name}: membership_provider and membership_source "
+                "must be set together"
+            )
+        if membership_provider_name is not None:
+            if (
+                not isinstance(membership_provider_name, str)
+                or not membership_provider_name.strip()
+            ):
+                raise ValueError(
+                    f"{source_file.name}: membership_provider must be a non-empty provider name"
+                )
+            if not isinstance(membership_source, dict):
+                raise ValueError(f"{source_file.name}: membership_source must be a mapping")
+            membership_provider = get_provider(membership_provider_name)
+            validate_membership_source = getattr(
+                membership_provider, "validate_membership_source", None
+            )
+            if not callable(validate_membership_source):
+                raise ValueError(
+                    f"{source_file.name}: provider {membership_provider_name!r} "
+                    "does not support membership"
+                )
+            validate_membership_source(membership_source)
+            validate_city_sources(
+                membership_provider_name, membership_source, _get("city_website")
+            )
+            membership_sources = [
+                {"provider": membership_provider_name, "source": dict(membership_source)}
+            ]
+
     if "slides" in raw:
         # review/61: a per-feed `slides` override; fail the load on a malformed block.
         from citypods.slides import SlidesConfigError, effective_config
@@ -463,6 +535,9 @@ def _build_city(
             "lifecycle",
             "aux_provider",
             "aux_source",
+            "membership_provider",
+            "membership_source",
+            "membership_sources",
             "state",
             "city_website",
             "meetings_url",
@@ -522,6 +597,9 @@ def _build_city(
         lifecycle=lifecycle,
         aux_provider=aux_provider_name,
         aux_source=dict(aux_source) if isinstance(aux_source, dict) else None,
+        membership_provider=membership_provider_name,
+        membership_source=dict(membership_source) if isinstance(membership_source, dict) else None,
+        membership_sources=membership_sources,
         city_entity=entity_slug,
         state=_get("state"),
         city_website=_get("city_website"),

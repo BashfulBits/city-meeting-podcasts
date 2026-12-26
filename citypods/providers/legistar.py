@@ -7,15 +7,16 @@ media-resolution and deep-link behavior.
 
 from __future__ import annotations
 
+import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from html import unescape
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit, urlunsplit
 
 import requests
 
 from citypods.http import DEFAULT_TIMEOUT, make_session
-from citypods.models import AgendaRecord, CalendarIndex, ChangeToken, Episode
+from citypods.models import AgendaRecord, CalendarIndex, ChangeToken, Episode, MembershipRecord
 from citypods.providers.base import ProviderError
 from citypods.providers.granicus import GranicusProvider
 from citypods.providers.swagit import SwagitProvider
@@ -51,6 +52,107 @@ def _calendar_year_url(calendar_url: str, year: int) -> str:
     query = parse_qs(parts.query, keep_blank_values=True)
     query["Mode"] = [str(year)]
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query, doseq=True), ""))
+
+
+_LEGISTAR_API_BASE = "https://webapi.legistar.com/v1"
+_CLIENT_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060]")
+
+
+def _clean_member_text(value: object) -> str:
+    return re.sub(r"\s+", " ", _ZERO_WIDTH_RE.sub("", str(value or ""))).strip()
+
+
+def _parse_member_date(value: object) -> date | None:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value).strip()[:10])
+    except ValueError:
+        return None
+
+
+def _legistar_api_base(source: dict) -> str:
+    """Resolve the Legistar Web API base URL from a membership source.
+
+    Existing auxiliary feeds already carry ``calendar_url``, whose hostname is the
+    Web API client label (``pflugerville.legistar.com`` -> ``pflugerville``).
+    An explicit ``client`` or full ``api_base`` is also accepted.
+    """
+    if source.get("api_base"):
+        return _source_url(source, "api_base").rstrip("/")
+    client = str(source.get("client") or "").strip().lower()
+    if not client:
+        calendar_url = _source_url(source, "calendar_url")
+        host = (urlsplit(calendar_url).hostname or "").lower()
+        client = host.split(".")[0] if host else ""
+    if not _CLIENT_RE.fullmatch(client):
+        raise ValueError(
+            "legistar membership source requires 'calendar_url', 'client' or 'api_base'"
+        )
+    return f"{_LEGISTAR_API_BASE}/{client}"
+
+
+def parse_membership_payloads(
+    bodies_payload: object,
+    records_payload: object,
+    *,
+    api_base: str,
+) -> list[MembershipRecord]:
+    """Normalize Legistar ``bodies`` + ``officerecords`` JSON into membership rows.
+
+    ``officerecords`` also stores staff/department contacts.  Restrict rows to the
+    client's formal bodies when the ``bodies`` list is available; otherwise keep
+    only rows that carry a member title.
+    """
+    records = records_payload if isinstance(records_payload, list) else []
+    bodies = bodies_payload if isinstance(bodies_payload, list) else []
+    body_names = {
+        _clean_member_text(body.get("BodyName")).casefold()
+        for body in bodies
+        if isinstance(body, dict) and _clean_member_text(body.get("BodyName"))
+    }
+    source_url = f"{api_base.rstrip('/')}/officerecords"
+    rows: list[MembershipRecord] = []
+    seen: set[tuple] = set()
+    for row in records:
+        if not isinstance(row, dict):
+            continue
+        body = _clean_member_text(row.get("OfficeRecordBodyName"))
+        title = _clean_member_text(row.get("OfficeRecordTitle"))
+        if body_names:
+            if body.casefold() not in body_names:
+                continue
+        elif not title:
+            continue
+        name = _clean_member_text(row.get("OfficeRecordFullName"))
+        if not name:
+            first = _clean_member_text(row.get("OfficeRecordFirstName"))
+            last = _clean_member_text(row.get("OfficeRecordLastName"))
+            name = f"{first} {last}".strip()
+        if not body or not name:
+            continue
+        start = _parse_member_date(row.get("OfficeRecordStartDate"))
+        end = _parse_member_date(row.get("OfficeRecordEndDate"))
+        person_id = row.get("OfficeRecordPersonId")
+        member_type = _clean_member_text(row.get("OfficeRecordMemberType"))
+        marker = (body.casefold(), name.casefold(), title.casefold(), start, end, member_type)
+        if marker in seen:
+            continue
+        seen.add(marker)
+        rows.append(
+            MembershipRecord(
+                body=body,
+                full_name=name,
+                title=title,
+                start_date=start,
+                end_date=end,
+                person_id=str(person_id) if person_id not in (None, "") else None,
+                member_type=member_type,
+                source_url=source_url,
+            )
+        )
+    return rows
 
 
 def _extract_aspnet_fields(html: str) -> dict[str, str]:
@@ -244,7 +346,7 @@ def _parse_calendar_page(html: str, source: dict) -> list[Episode]:
 
 class LegistarProvider:
     name = "legistar"
-    capabilities: frozenset[str] = frozenset({"deeplink"})
+    capabilities: frozenset[str] = frozenset({"deeplink", "membership"})
 
     def validate(self, source: dict) -> None:
         for key in ("calendar_url", "backfill_since"):
@@ -301,6 +403,38 @@ class LegistarProvider:
                             episode_seen.add(episode.guid)
                             episodes.append(episode)
         return CalendarIndex(episodes=episodes, records=records)
+
+    def validate_membership_source(self, source: dict) -> None:
+        _legistar_api_base(source)
+        if source.get("calendar_url"):
+            _source_url(source, "calendar_url")
+        if source.get("api_base"):
+            _source_url(source, "api_base")
+
+    def fetch_membership(self, source: dict) -> list[MembershipRecord]:
+        """Fetch current and historical terms from the public Legistar Web API."""
+        self.validate_membership_source(source)
+        api_base = _legistar_api_base(source)
+        payloads: dict[str, object] = {}
+        with make_session() as session:
+            for endpoint in ("bodies", "officerecords"):
+                url = f"{api_base}/{endpoint}"
+                try:
+                    response = session.get(url, timeout=DEFAULT_TIMEOUT)
+                except requests.RequestException as exc:
+                    raise ProviderError(f"GET {url} failed: {exc}") from exc
+                if response.status_code >= 400:
+                    raise ProviderError(
+                        f"GET {url} returned {response.status_code}",
+                        status_code=response.status_code,
+                    )
+                try:
+                    payloads[endpoint] = json.loads(response.content)
+                except (TypeError, ValueError) as exc:
+                    raise ProviderError(f"invalid Legistar JSON from {url}: {exc}") from exc
+        return parse_membership_payloads(
+            payloads["bodies"], payloads["officerecords"], api_base=api_base
+        )
 
     def fetch_episodes(self, source: dict) -> list[Episode]:
         """Compatibility entry point for callers that need only recorded rows."""

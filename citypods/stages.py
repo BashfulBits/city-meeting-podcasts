@@ -6019,6 +6019,21 @@ class AgendaTextStage:
                 ep.agenda_text_url = selected_url
                 ep.agenda_text_quality = quality
                 ep.agenda_text_attempts = 0
+                if ctx.state_dir is not None and ep.body:
+                    try:
+                        from citypods.membership import ingest_document_text
+
+                        ingest_document_text(
+                            ctx.state_dir,
+                            city.city_entity or city.slug,
+                            ep.body,
+                            ep.published.date(),
+                            text,
+                            source_kind="agenda",
+                            source_url=selected_url,
+                        )
+                    except Exception:  # noqa: BLE001 — canonical membership is additive
+                        pass
                 stats.quality(
                     "accepted-notice"
                     if assessment.eligibility == "notice"
@@ -6408,6 +6423,21 @@ class MinutesTextStage:
             ep.minutes_text_last_attempt = now.isoformat()
             ep.minutes_votes = votes
             ep.minutes_roster = roster
+            if ctx.state_dir is not None and roster and ep.body:
+                try:
+                    from citypods.membership import ingest_document_roster
+
+                    ingest_document_roster(
+                        ctx.state_dir,
+                        city.city_entity or city.slug,
+                        ep.body,
+                        ep.published.date(),
+                        roster,
+                        source_kind="minutes",
+                        source_url=minutes_url,
+                    )
+                except Exception:  # noqa: BLE001 — canonical membership is additive
+                    pass
             # Set here, beside the data it describes, not at parse time: the storage writes
             # above can raise, and a status of "parsed" sitting next to an unchanged (usually
             # empty) roster would tell the audit the roster is fine while the real defect --
