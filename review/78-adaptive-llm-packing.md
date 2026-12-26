@@ -1,9 +1,10 @@
 # review/78 — Adaptive LLM packing
 
-**Status: L2, designed 2026-12-24, not built.** Related: [`review/58`](58-llm-pipeline-throughput-balance.md)
+**Status: Phase 1 is L3 (development-ready, §8); Phases 2 to 6 are L2. Designed 2026-12-24, not built.** Related: [`review/58`](58-llm-pipeline-throughput-balance.md)
 (slot time and deadlines), [`review/65`](65-locator-split-packet-design.md) and
 [`review/68`](68-moments-split-packet-design.md) (split and merge), [`review/55`](55-adaptive-input-token-admission.md)
-(input-size learning).
+(input-size learning), [`review/79`](79-llm-dispatch-health-and-update-log.md)
+(telemetry and the daily session).
 
 ## 1. Goal
 
@@ -102,7 +103,8 @@ eligible route is left.
 | Size refusal, output cut-off, content policy, request defect | after 1 |
 | Invalid or empty structured reply (including a rejected result) | after 1 |
 | Response timeout | after 2, and only once every other eligible route has had a first try |
-| Capacity, rate limit, server error, gateway limit, payment, route unavailable | never; the job waits |
+| Server error (5xx) | after 3 on that route (proposed, see §7) |
+| Capacity, rate limit, gateway limit, payment, route unavailable | never; the job waits |
 
 Waiting never fails a job: there is no age limit, because it could end a job that no route has
 tried. Long waits are reported by the Worker health report (`llm-worker-health-report.yml`), which
@@ -215,15 +217,14 @@ disables it. Output caps stay fixed runaway guards and are not tuned.
 
 Each ships and is useful alone.
 
-1. **Every eligible route first** (Worker, §4.1), then **split on failure** (§4.2) for every lane
-   in §3. Release exhausted size-related markers for re-planning.
+1. **Outcome record** (§4.4), **every eligible route first** (§4.1), **split on failure** (§4.2).
+   Planned in §8.
 2. **Keep the good answers** (§4.3), judge lanes first.
-3. **Ledger**, with the Worker fields and a report: success rate, time and items by lane, route
-   and size.
+3. **Report** on the record: success rate, time and items by lane, route and size.
 4. **Controlled sizes** on `judge:sibling` (most volume), all three rungs, no automatic moves.
    Answers whether smaller or larger wins.
 5. **Tuner** for `judge:sibling`, then one lane at a time.
-6. **Per-route preferences** (§4.8), only if the ledger shows routes that differ.
+6. **Per-route preferences** (§4.8), only if the record shows routes that differ.
 
 ## 6. Acceptance
 
@@ -238,7 +239,95 @@ Each ships and is useful alone.
 
 ## 7. Open questions
 
+- Server errors: without a limit, and with no age limit, a job that always draws a 5xx loops for
+  ever. §4.1 proposes three per route. Needs the maintainer's yes.
 - Does reply size follow item count, per lane? (Phase 4.)
 - Do bad-format replies fall with smaller packets? (Phases 1 to 3.)
 - Why NVIDIA slots look about a third busy in gateway logs while work is queued. If slots sit
   idle, claim pacing limits throughput more than packet size does.
+
+## 8. L3 plan: Phase 1
+
+Three pull requests, in this order. Line numbers are from `main` at `4366abbe`.
+
+### 8.1 PR 1: outcome record
+
+Lands first, so the effect of PRs 2 and 3 can be measured.
+
+| File | Change |
+|---|---|
+| `workers/llm-dispatch-v2/src/coordinator.js` | `_ensureColumn("jobs", "busy_ms", "INTEGER NOT NULL DEFAULT 0")` and the column lists. `completeBatch` adds `actual_end_at - actual_start_at` in the update that already writes the row. `pollBatch` also returns `busy_ms`, `response_timeout_routes` and `size_excluded_routes`. |
+| `citypods/compute/llm_packing.py` (new) | `record_outcome()` buffers one payload-free row; `flush()` writes `state/llm_packing/<utc_day>/<run>.jsonl`. |
+| `citypods/compute/base.py`, packers | Optional `packet` on the job: `lane`, `items`, `parent_recipe`, `split_depth`. |
+| `citypods/compute/llm_deferred.py` | Keep `packet`, input estimate and output budget on the pending record, preserved on re-write like `recovery_context`. |
+| `citypods/compute/llm.py` | Call `record_outcome()` where a poll answer becomes a result or a terminal error. This one place covers the sweep and inline collection. |
+| `citypods/cli.py`, `scripts/llm_deferred_sweep.py` | `flush()` on exit. A failed write logs and never fails the run. |
+
+Row: day, lane, recipe, parent, split depth, Worker job id, items, estimated input, output budget,
+result, terminal reason, attempts, route, input and output tokens, valid items, busy time, routes
+timed out, routes refused for size. No prompts or replies. Readers de-duplicate by job id. Rows are
+deleted after 90 days.
+
+Before merging, confirm state sync neither downloads nor deletes `state/llm_packing/`.
+
+Tests: `coordinator.test.js` (busy time adds across attempts; poll fields); `test_llm_packing.py`
+(new: no payload fields, write failure tolerated); `test_compute_llm_dispatch_v2.py` (old Worker
+answer without the fields); `test_compute_llm_deferred.py` (`packet` survives re-write).
+
+### 8.2 PR 2: every eligible route first
+
+All in `workers/llm-dispatch-v2/src`.
+
+| Where | Change |
+|---|---|
+| `coordinator.js` columns | `route_turns` JSON: per route, counts of `invalid`, `defect`, `server_error`. Size and timeout turns keep their columns. |
+| `routes.js` `routesEligibleFor` | Exclude routes whose turn is used (§4.1). Hide a route with one timeout while another eligible route has had no try, judged on the full catalog, not the pause-filtered one. |
+| `routes.js` `modelsForJob` | Backup models start when every primary route has had its turn, for any reason. |
+| `coordinator.js` `completeBatch` (~9375) | Requeue while an eligible route remains. Remove the `MAX_5XX_RETRIES`, single-model output-cut and shared upstream-count fail paths for eligibility classes. |
+| `coordinator.js` `rejectResult` (~10854) | Record `invalid` against the route that answered. |
+| `coordinator.js` `_exceedsEveryLiveCeiling` (~2314) and unroutable sweep | Fail `unadmissible` only on configured limits. If learned ceilings block every eligible route, ignore them for that job, so each gets a real try. |
+| `coordinator.js` terminal reasons (~7087, ~8788, ~9975) | When turns run out: `split_required` if any turn was size, timeout, cut-off or invalid; otherwise today's reason. Quota and tag-quota reasons are unchanged. |
+| `route_health.js` caller | A job's second and later request defect does not advance a route's defect ladder, so one bad job cannot cool healthy routes. |
+
+Deploy after PR 3's reader (`split_required` recognised in `llm.py`). An older producer would treat
+it as an ordinary failure, which is safe but wastes a retry.
+
+Tests (`coordinator.test.js`, `dispatch.test.js`): for each failure class, a job with three eligible
+routes reaches all three before failing; paused, cooling and out-of-quota routes hold the job; a
+backup model is tried; second timeouts wait for first tries; learned ceilings never fail a job
+untried; a single-route job still ends; one defective job leaves route health unchanged.
+
+### 8.3 PR 3: split on failure
+
+| File | Change |
+|---|---|
+| `compute/llm.py` (~434) | Accept `terminal_reason` `split_required`. |
+| `compute/llm_deferred.py` | Marker gains `split_required: true`; new `needs_split()` is true for that or today's `unadmissible`. The parent does not count against the children. |
+| `tags.py` (~530) | Use `needs_split()`; `split_unadmissible_tag_request` already halves. |
+| `stages.py` moments (~2127) | Use `needs_split()`; `resplit_window` already halves. |
+| `stages.py` locator (~12962, ~13251) | Use `needs_split()`; `plan_split` already cuts the part budget to 70%. |
+| `judging/runner.py` (~660) | On `needs_split()`, keep `max_items` (half the parent's) and `split_depth` on each question; `PackedItem` packing honors them. |
+| `chapter-titles` (agenda and transcript), audit remedy | No split found. Add halving of the chapter or finding list at the packer. |
+
+Depth limit 3. A single item that still needs a split is parked and listed in the record. A lane
+without a split function keeps today's behaviour, so lanes can land one at a time.
+
+Release old failures: `scripts/llm_release_split_markers.py`, dry run by default, clears
+`exhausted` markers whose reason is size-related. It runs in Actions, since the laptop key cannot
+write state.
+
+Tests: per lane, a `split_required` marker yields two smaller recipes and never the parent again;
+depth limit parks; a marker from before this change behaves as today.
+
+### 8.4 Acceptance for Phase 1
+
+- Worker tests cover every failure class in §4.1.
+- Each §3 lane either splits or is listed here as not yet splitting.
+- After one week live: the record accounts for every terminal job, no job failed with an untried
+  eligible route, and timeouts per completed packet are reported by lane and route.
+
+### 8.5 Do not modify
+
+Output caps and `MAX_ROUTE_OUTPUT_TOKENS`, route pacing and quota accounting, response deadlines,
+the stream hop, decision-batch retries, recipe hashing for work that is not split, ASR and GPU
+dispatch.
