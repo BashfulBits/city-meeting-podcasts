@@ -638,10 +638,27 @@ def _advertised_total_bytes(headers: Mapping[str, str]) -> int | None:
 
 
 _GONE_STATUS = frozenset({404, 410})
+# A real recording is megabytes. A whole object under this size that is an HTML page is an error
+# page stored where the media should be.
+_ERROR_PAGE_MAX_BYTES = 64 * 1024
+
+
+def _is_error_page(resp: requests.Response) -> bool:
+    """True when the whole response is a small HTML page rather than media.
+
+    Swagit's storage answers 200 for some Denton recordings with a 1 KB "404 - File or directory
+    not found" page.
+    """
+    match = _CONTENT_RANGE_TOTAL_RE.search(resp.headers.get("Content-Range") or "")
+    total = match.group(1) if match else resp.headers.get("Content-Length")
+    if total is None or not str(total).isdigit() or int(total) > _ERROR_PAGE_MAX_BYTES:
+        return False
+    head = next(resp.iter_content(chunk_size=512), b"").lstrip().lower()
+    return head.startswith((b"<!doctype html", b"<html"))
 
 
 def source_media_is_gone(url: str, *, session: requests.Session | None = None) -> bool:
-    """True when the server says the media at *url* does not exist (404/410).
+    """True when the media at *url* does not exist: a 404/410, or an HTML page in its place.
 
     Separates a recording the publisher removed from a failed fetch. Every other outcome, including
     403/429, 5xx and a connection error, is ``False``: it says nothing about whether the media
@@ -649,11 +666,20 @@ def source_media_is_gone(url: str, *, session: requests.Session | None = None) -
     """
     sess = session or make_session()
     try:
-        resp = sess.get(url, timeout=DEFAULT_TIMEOUT, headers={"Range": "bytes=0-0"}, stream=True)
+        resp = sess.get(
+            url,
+            timeout=DEFAULT_TIMEOUT,
+            headers={"Range": f"bytes=0-{_ERROR_PAGE_MAX_BYTES - 1}"},
+            stream=True,
+        )
     except requests.RequestException:
         return False
     try:
-        return resp.status_code in _GONE_STATUS
+        if resp.status_code in _GONE_STATUS:
+            return True
+        return resp.status_code in (200, 206) and _is_error_page(resp)
+    except requests.RequestException:
+        return False
     finally:
         resp.close()
 

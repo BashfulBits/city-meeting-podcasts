@@ -87,6 +87,10 @@ def _probe_duration_url(
                 return float(out)
             data = json.loads(out)
             streams = data.get("streams") or []
+            # A video-only part has a container duration but nothing to concatenate: planning it
+            # fails every render with "matches no streams".
+            if "streams" in data and not streams:
+                return None
             if streams and isinstance(streams[0], dict):
                 stream = streams[0]
                 duration_ts = stream.get("duration_ts")

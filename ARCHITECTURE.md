@@ -673,7 +673,8 @@ Model budgets, job recipes, Worker schemas and canonical episode state remain un
   + operator override). It rides the audio lane's `SilencePlanner` decode (no extra ffmpeg pass);
   withheld verdicts drop the episode from both feeds (`feeds.enclosure_url`) and from `AudioStage`,
   so an empty/missing source is never published while metadata stages keep flowing to the meeting
-  page. A source the publisher removed (404/410 on a repeat attempt, no hosted audio) is `missing`
+  page. A source the publisher removed (404/410, or an HTML error page stored as the file,
+  on a repeat attempt with no hosted audio) is `missing`
   rather than an endless `timeline-cache` retry. Confirmation of silence needs two independent
   successful silent fetches — a transport failure never confirms — and re-evaluation (detector version / source fingerprint / detect profile / operator
   override) is decoupled from `AUDIO_PIPELINE_VERSION`, so re-classifying never re-encodes (H16 PR3).
@@ -2382,6 +2383,11 @@ Hard-won facts that bite anyone adding/debugging providers:
   `records.AUDIO_HANDLING_REVISION`. One stored under an older revision ignores its backoff for one
   attempt, so a shipped fix does not wait up to 30 days. Bump it with any change that could let a
   failing recording succeed.
+- **A failure only the planner can clear re-runs the planner.** `stages._is_timeline_failure` covers
+  source-cache/decode failures and multi-part Swagit meetings (`deferred`, `concat-*`), so a
+  timeline completion marker cannot strand them (#2781). A failed ffmpeg run is stored as
+  `ffmpeg-error` and logged with its exit status and stderr. Silence-cut `aselect` expressions are
+  built as balanced trees: ffmpeg refuses a flat chain of about 100 terms.
 - **`403` is retried as a rate-limit signal** by the shared session (`403` in `_ClampedRetry`'s
   `status_forcelist`): media bytes never go through `requests`, so a `403` a `requests` call sees is a
   provider throttle, not auth — retrying with backoff generalizes the old bespoke Granicus loop.

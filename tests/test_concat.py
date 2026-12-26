@@ -572,3 +572,14 @@ def test_measure_decoded_duration_sees_through_truncated_mp4_header(tmp_path):
     assert decoded is not None
     assert decoded < 0.5 * header
     assert measure_decoded_duration(str(full)) == pytest.approx(60.0, abs=0.1)
+
+
+def test_a_video_only_part_is_a_probe_failure():
+    """A container duration without an audio stream cannot be concatenated."""
+    run = MagicMock()
+    run.return_value.stdout = '{"streams": [], "format": {"duration": "2288.05"}}'
+    with (
+        patch("citypods.concat.validate_source_url"),
+        patch("citypods.concat.subprocess.run", run),
+    ):
+        assert _probe_duration_url(SEG_URL_0, "ffprobe") is None

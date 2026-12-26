@@ -24,6 +24,7 @@ from citypods.stages import (
     NativeDiarizeStage,
     StageContext,
     StageStats,
+    TimelineStage,
     _diarize_fits_remaining_budget,
     _mark_stage_complete,
     _read_judge_transcript_bytes,
@@ -3769,3 +3770,15 @@ def test_native_diarize_without_a_private_store_computes_exactly_as_before(tmp_p
     stats = NativeDiarizeStage().process(FakeProvider(), city, [ep], ctx)
 
     assert stats.ran == 1 and ep.speakers_synced is True
+
+
+@pytest.mark.parametrize("code", ["deferred", "concat-fetch", "concat-probe:s4", "concat-cache:s0"])
+def test_a_completed_timeline_marker_does_not_hide_a_multi_part_failure(code):
+    """A marker stamped before the meeting failed left the concat planner never running (#2781)."""
+    city = _city()
+    episode = _ep("one")
+    stage = TimelineStage()
+    _mark_stage_complete(stage, [episode], city, StageStats("timeline"))
+    assert not stage_is_dirty(stage, episode, city)
+    episode.materialize_error = code
+    assert stage_is_dirty(stage, episode, city)
