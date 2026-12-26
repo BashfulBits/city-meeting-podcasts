@@ -39,6 +39,7 @@ from citypods.statesync import (
     reconcile_state,
     record_write_lock,
     snapshot_records,
+    unsaved_record_sources,
 )
 from citypods.storage import StorageReadUnavailable
 from citypods.storage.local import LocalStorage
@@ -1414,8 +1415,14 @@ def test_push_records_merged_skips_unchanged_sources(tmp_path):
     pushed2 = push_records_merged(bucket, state_dir, ["src1", "src2"], protected_blocks=())
     assert pushed2 == 0
 
+    # Unchanged files are saved; a changed or absent one is not.
+    assert unsaved_record_sources(state_dir, ["src1", "src2"]) == []
+    assert unsaved_record_sources(state_dir, ["src1", "gone"]) == ["gone"]
+
     # Modify only src1
     save_records(state_dir, "src1", {"u1": {"uid": "u1", "tags": ["src1", "updated"]}})
+
+    assert unsaved_record_sources(state_dir, ["src1", "src2"]) == ["src1"]
 
     # Third push: only src1 is dirty -> pushes 1
     pushed3 = push_records_merged(bucket, state_dir, ["src1", "src2"], protected_blocks=())

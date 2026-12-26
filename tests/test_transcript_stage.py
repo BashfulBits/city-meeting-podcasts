@@ -3435,3 +3435,37 @@ def test_download_audio_file_stops_at_wall_clock_deadline(tmp_path):
         stages_mod._download_audio_file(
             "https://example.com/audio.m4a", tmp_path / "audio.m4a", deadline_seconds=0.05
         )
+
+
+def test_download_audio_file_retries_server_errors(tmp_path, monkeypatch):
+    import requests
+
+    from citypods import stages as stages_mod
+
+    statuses = [500, 200]
+
+    class _Response:
+        def __init__(self, status):
+            self.status_code = status
+            self.headers = {}
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise requests.exceptions.HTTPError("server error", response=self)
+
+        def iter_content(self, chunk_size):
+            yield b"audio"
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(stages_mod, "validate_source_url", lambda *a, **k: None)
+    monkeypatch.setattr(requests.Session, "get", lambda *a, **k: _Response(statuses.pop(0)))
+    sleeps = []
+
+    stages_mod._download_audio_file(
+        "https://example.com/audio.m4a", tmp_path / "a.m4a", sleep=sleeps.append
+    )
+
+    assert (tmp_path / "a.m4a").read_bytes() == b"audio"
+    assert len(sleeps) == 1

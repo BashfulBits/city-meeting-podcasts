@@ -127,7 +127,12 @@ from citypods.stages import (
     source_roster_rows,
 )
 from citypods.state import resolve_state_dir
-from citypods.statesync import TransientStateSyncError, pull_state, push_records_merged
+from citypods.statesync import (
+    TransientStateSyncError,
+    pull_state,
+    push_records_merged,
+    unsaved_record_sources,
+)
 from citypods.storage import StorageReadUnavailable, make_storage
 from citypods.timeline import timeline_digest
 
@@ -554,6 +559,24 @@ def _is_deterministic_media_decode_error(exc: BaseException) -> bool:
         "InvalidDataError",
         "StreamNotFoundError",
     }
+
+
+def _is_audio_unavailable_error(exc: BaseException) -> bool:
+    """True when the audio server failed or could not be reached. That says nothing about the
+    recording, so it must not settle the episode terminally failed."""
+    import requests
+
+    if isinstance(exc, requests.exceptions.HTTPError):
+        status = getattr(exc.response, "status_code", None)
+        return isinstance(status, int) and status >= 500
+    return isinstance(
+        exc,
+        (
+            requests.exceptions.ConnectionError,
+            requests.exceptions.Timeout,
+            requests.exceptions.ChunkedEncodingError,
+        ),
+    )
 
 
 def _is_rate_limited_error(exc: BaseException) -> bool:
@@ -1063,6 +1086,14 @@ class ExternalTranscribeWorker:
                     raise ClaimDeferred("storage-infrastructure") from exc
                 if _is_rate_limited_error(exc):
                     raise ClaimDeferred("rate-limited") from exc
+                if _is_audio_unavailable_error(exc):
+                    print(
+                        f"[{self.config.backend}-worker] deferred "
+                        f"{item.source_key}/{item.episode_uid}: audio unavailable: "
+                        f"{type(exc).__name__}: {redact_subprocess_text(str(exc))}",
+                        flush=True,
+                    )
+                    raise ClaimDeferred("audio-unavailable") from exc
                 if _is_deterministic_media_decode_error(exc):
                     self._quarantine_media_decode(item, exc)
                     raise ClaimDeferred("media-decode") from exc
@@ -1857,8 +1888,8 @@ class ExternalTranscribeWorker:
             owned_uids={item.source_key: frozenset({item.episode_uid})},
             raise_on_transient=True,
         )
-        if pushed != 1:
-            raise RuntimeError(
+        if pushed != 1 and unsaved_record_sources(self.state_dir, [item.source_key]):
+            raise TransientStateSyncError(
                 f"failed to push owned transcript record for {item.source_key}/{ref_uid}"
             )
 
@@ -1921,9 +1952,10 @@ class ExternalTranscribeWorker:
                 f"payload_bytes={payload_bytes} elapsed_s={elapsed:.2f}",
                 flush=True,
             )
-        if pushed != len(source_keys):
+        if pushed != len(source_keys) and unsaved_record_sources(self.state_dir, source_keys):
             where = f" for {ref_uid}" if ref_uid else ""
-            raise RuntimeError(f"failed to flush batched transcript records{where}")
+            # Not the episode's fault: the claim is handed back, never settled failed.
+            raise TransientStateSyncError(f"failed to flush batched transcript records{where}")
         flushed = [(sk, uid) for sk, uids in owned_uids.items() for uid in uids]
         self._pending_transcript_records = {}
         self._pending_transcript_since = None
@@ -2586,6 +2618,8 @@ class InternalTranscribeWorker(ExternalTranscribeWorker):
         except Exception as exc:
             if _is_rate_limited_error(exc):
                 raise ClaimDeferred("rate-limited") from exc
+            if _is_audio_unavailable_error(exc):
+                raise ClaimDeferred("audio-unavailable") from exc
             if _is_deterministic_media_decode_error(exc):
                 self._quarantine_media_decode(item, exc)
                 raise ClaimDeferred("media-decode") from exc
