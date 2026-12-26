@@ -2353,6 +2353,26 @@ read, not a blind human ranking. Examples: "FY 2019-2020 salary schedules" (was 
 **Result.** Enabled by maintainer decision on 2026-12-22 (GH#3270). It only reaches chapters whose
 episode has a transcript: 2,460 of the 6,923 without a useful agenda window on 2026-12-05.
 
+### 14.33 A fourth model beside MiniMax (2026-12-26)
+
+MiniMax M3.1 flash's one NVIDIA route has answered nothing since 2026-12-18 (timeouts). The
+maintainer asked for another eligible model rather than removing it. Four free models ran the
+window prompt on dev (`--route-max`, one worker, 22 calls each); the app-surface rubric:
+
+| Model | Calls answered | Median s/call | App mean | Full marks | Fits | Provider served | Page mean |
+|---|---|---|---|---|---|---|---|
+| **DeepSeek V4.1 Flash** | 22/22 | 14 | **4.831** | **0.885** | 1.000 | 0.000 | 4.750 |
+| Reflection Beam Contributor | 22/22 | 16 | 4.716 | 0.791 | 0.986 | 0.020 | 4.682 |
+| GLM 5.3 flash (§14.13) | 22/22 | 3 | 4.750 | 0.811 | 1.000 | 0.007 | 4.642 |
+| MiniMax M3.1 flash (§14.16) | 22/22 | 49 | 4.655 | 0.764 | 0.939 | 0.061 | 4.601 |
+| Gemma 4 31B | route failures | | | | | | |
+| GLM 4.7 flash | route failures | | | | | | |
+
+No model named a wrong item. DeepSeek is appended fourth: it takes chapters the first three fail,
+and MiniMax jobs may run on it while MiniMax is unavailable (§15.2). The test split was not run.
+It shares its routes with the chapter locator and the adjudicator (OrcaRouter 800 a day, two
+BeatAPI accounts at 1 a minute).
+
 ## 15. FLAME 64 kbps rollover (2026-12-21)
 
 Status: **Implemented** — tracked in GH#3348. Build PR #3350 (Clang FLAME build and vector-path
