@@ -15,6 +15,10 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **LLM dispatch: backups when primaries are down.** A queued job whose primary routes are all
+  failing now moves to its lane's backup models without first needing two failed calls it could
+  never make. It also picks up backups added to the lane after it was queued.
+
 - **LLM budget monitor: a whole day.** The monitor now reports the previous UTC day instead of the
   few hours GitHub's late cron start happened to cover. `/v2/stats?detail=1` takes `utc_day`.
 
