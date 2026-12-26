@@ -15,6 +15,9 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **TPU dispatcher runs up to two VMs**, and the `gcp-tpu` cap is $160, so older-version
+  transcripts can be redone before the credit expires.
+
 - **LLM dispatch Worker health report.** `GET /v2/stats?health=1` now returns a read-only
   categorized health view: every catalog route is classified as healthy, backoff, exhausted,
   half-open, paused, stood down or misconfigured, alongside queued-lane ages, the last empty-claim
