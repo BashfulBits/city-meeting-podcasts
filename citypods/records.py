@@ -103,7 +103,7 @@ SETTLED_PERSISTENT_ATTEMPTS = 8
 # Bump when a change to how audio is fetched, planned or checked could let a failing recording
 # succeed. Each failure stored under an older value then gets one retry at once, instead of
 # waiting out its backoff (up to 30 days) or needing ``reset-backoff.yml``.
-AUDIO_HANDLING_REVISION = "2"
+AUDIO_HANDLING_REVISION = "3"
 TRANSCRIPT_TIMEOUT_BACKOFF_BASE = timedelta(days=1)
 TRANSCRIPT_TIMEOUT_BACKOFF_MAX = timedelta(days=30)
 TRANSCRIPT_INVALID_WORDS_BACKOFF_BASE = timedelta(days=1)

@@ -251,8 +251,29 @@ _TIMELINE_BACKOFF_ERRORS = frozenset(
         "timeline-partial-source",
         "rate_limited",
         "timeline-plan-error",
+        # A multi-part Swagit meeting the planner has not (or could not) plan: AudioStage records
+        # ``deferred``, the concat planner ``concat-*``. Only the planner can clear either.
+        "deferred",
+        "concat-fetch",
     }
 )
+_CONCAT_PART_ERROR_PREFIXES = ("concat-probe:", "concat-cache:", "concat-decode:")
+
+
+def _is_unplanned_multi_part(ep: Episode) -> bool:
+    """True for a multi-part meeting that failed while its timeline still has at most one source."""
+    code = ep.materialize_error
+    multi_part = code in {"deferred", "concat-fetch"} or bool(
+        code and code.startswith(_CONCAT_PART_ERROR_PREFIXES)
+    )
+    return multi_part and len(ep.sources) <= 1
+
+
+def _is_timeline_failure(code: str | None) -> bool:
+    """True when a stored materialization failure can only clear by planning the episode again."""
+    return bool(code) and (
+        code in _TIMELINE_BACKOFF_ERRORS or code.startswith(_CONCAT_PART_ERROR_PREFIXES)
+    )
 
 
 @dataclass(frozen=True)
@@ -1185,7 +1206,7 @@ def stage_is_dirty(
     # completion marker left by an earlier successful encode must not hide it (#2781).
     if stage.name == "audio" and ep.materialize_error:
         return True
-    if stage.name == "timeline" and ep.materialize_error in _TIMELINE_BACKOFF_ERRORS:
+    if stage.name == "timeline" and _is_timeline_failure(ep.materialize_error):
         return True
     if stage.name == "judge":
         return judge_episode_dirty(ep, judging_config, judge_audit_rows)
@@ -5413,6 +5434,7 @@ class TimelineStage:
                 and not force_replan
                 and not stale_source_basis
                 and not recheck_availability
+                and not _is_unplanned_multi_part(ep)
             ):
                 with lock:
                     stats.reused += 1
@@ -5460,7 +5482,7 @@ class TimelineStage:
             # the flat gate above, not here.
             if (
                 not force_replan
-                and ep.materialize_error in _TIMELINE_BACKOFF_ERRORS
+                and _is_timeline_failure(ep.materialize_error)
                 and _in_backoff(ep, now)
             ):
                 with lock:

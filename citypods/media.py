@@ -326,9 +326,23 @@ def _failure_code(exc: BaseException) -> str:
     status = getattr(exc, "status_code", None)
     if code := getattr(exc, "code", None):
         return code
+    if isinstance(exc, subprocess.CalledProcessError):
+        return "ffmpeg-error"
     if isinstance(status, int) and 500 <= status < 600:
         return f"source-http-{status}"
     return "error"
+
+
+def _failure_detail(exc: BaseException) -> str:
+    """The log text for a failed encode.
+
+    A failed ffmpeg run stringifies as its whole command line and drops stderr, which is the only
+    part that says what went wrong.
+    """
+    if not isinstance(exc, subprocess.CalledProcessError):
+        return str(exc)
+    stderr = redact_worker_endpoint(_stderr_tail(exc.stderr, limit=600), exc.cmd)
+    return f"ffmpeg exit {exc.returncode}: {stderr or 'no stderr'}"
 
 
 def record_materialize_failure(
@@ -2034,6 +2048,18 @@ def _append_audio_filters(
     return ";".join(parts), current
 
 
+def _balanced_sum(terms: list[str]) -> str:
+    """Join ``terms`` with ``+`` as a balanced tree of parentheses.
+
+    FFmpeg refuses a flat chain of about 100 terms or more (``Cannot allocate memory``), so a
+    recording with that many cuts could never encode (#2781). The value is unchanged.
+    """
+    if len(terms) == 1:
+        return terms[0]
+    middle = len(terms) // 2
+    return f"({_balanced_sum(terms[:middle])}+{_balanced_sum(terms[middle:])})"
+
+
 def _build_streaming_single_source_filter(
     segments: tuple[Segment, ...],
     source_input_idx: dict[str, int],
@@ -2109,7 +2135,7 @@ def _build_streaming_single_source_filter(
         )
     )
     input_idx = source_input_idx[source_id]
-    expression = "+".join(terms)
+    expression = _balanced_sum(terms)
     return (
         f"[{input_idx}:a]"
         f"aresample={_TIMELINE_SAMPLE_RATE},"
@@ -4159,13 +4185,14 @@ def materialize_audio(
                 probed_seconds=getattr(exc, "probed_seconds", None),
                 declared_seconds=getattr(exc, "declared_seconds", None),
             )
+            detail = _failure_detail(exc)
             with stats_lock:
-                stats.errors.append(f"{ep.uid or ep.guid}: {exc}")
+                stats.errors.append(f"{ep.uid or ep.guid}: {detail}")
             elapsed = time.perf_counter() - t0
             print(
                 f"[enrich] audio encode error slug={city.slug} provider={city.provider} "
                 f"source={src_key} uid={label} guid={ep.guid} "
-                f"seconds={elapsed:.1f}: {exc}",
+                f"seconds={elapsed:.1f}: {detail}",
                 flush=True,
             )
         finally:

@@ -24,7 +24,9 @@ from citypods.stages import (
     NativeDiarizeStage,
     StageContext,
     StageStats,
+    TimelineStage,
     _diarize_fits_remaining_budget,
+    _is_unplanned_multi_part,
     _mark_stage_complete,
     _read_judge_transcript_bytes,
     default_stages,
@@ -37,6 +39,7 @@ from citypods.stages import (
 )
 from citypods.storage import StorageReadUnavailable
 from citypods.storage.local import LocalStorage
+from citypods.timeline import SourceMedia
 
 
 def test_judge_transcript_reads_accept_a_matching_public_cdn_object():
@@ -3769,3 +3772,28 @@ def test_native_diarize_without_a_private_store_computes_exactly_as_before(tmp_p
     stats = NativeDiarizeStage().process(FakeProvider(), city, [ep], ctx)
 
     assert stats.ran == 1 and ep.speakers_synced is True
+
+
+@pytest.mark.parametrize("code", ["deferred", "concat-fetch", "concat-probe:s4", "concat-cache:s0"])
+def test_a_completed_timeline_marker_does_not_hide_a_multi_part_failure(code):
+    """A marker stamped before the meeting failed left the concat planner never running (#2781)."""
+    city = _city()
+    episode = _ep("one")
+    stage = TimelineStage()
+    _mark_stage_complete(stage, [episode], city, StageStats("timeline"))
+    assert not stage_is_dirty(stage, episode, city)
+    episode.materialize_error = code
+    assert stage_is_dirty(stage, episode, city)
+
+
+def test_an_old_single_source_timeline_does_not_hide_a_multi_part_meeting():
+    episode = _ep("one")
+    episode.materialize_error = "deferred"
+    episode.sources = [
+        SourceMedia(
+            id="s0", provider="swagit", ref="x", media_kind="hls", duration=None, watch_url=None
+        )
+    ]
+    assert _is_unplanned_multi_part(episode)
+    episode.sources = episode.sources * 2
+    assert not _is_unplanned_multi_part(episode)
