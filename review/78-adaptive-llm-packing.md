@@ -154,6 +154,8 @@ check before it rejects the whole reply.
 - Split (§4.2) applies only when nothing in the reply is usable.
 - Both validation layers change. Lanes whose reply is one indivisible object are unaffected.
 - Cut-off replies come second: the Worker does not store them today.
+- Built early (2026-12-26): repeated ids. Judge replies that loop (10 of 87 sampled sibling
+  replies) now keep their agreeing answers instead of failing the reply's unique-id check.
 
 ### 4.4 Packet ledger
 
