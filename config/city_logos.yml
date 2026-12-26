@@ -1,0 +1,17 @@
+# Operator overrides for city logos.
+#
+# An override wins over an approved refreshed logo (citypods/assets/logos/manifest.json)
+# and over the legacy committed seal (citypods/assets/seals/<author-key>.png). The refresh
+# tool never edits existing seal files.
+#
+# Add an override with:
+#   PYTHONPATH=. python scripts/refresh_city_logos.py override dallas-tx \
+#       --file /path/to/logo.png --source-url https://example.gov/logo.png --note "why"
+#
+# Written entry shape:
+# dallas-tx:
+#   key: city-of-dallas-tx
+#   image: citypods/assets/logos/overrides/city-of-dallas-tx.png
+#   source_url: https://example.gov/logo.png
+#   note: "why"
+{}
