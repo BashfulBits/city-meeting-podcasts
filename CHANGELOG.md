@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+- **Fix audio failures that no retry could clear.** (#2781) Recordings with about 100 or more cuts
+  failed every encode, multi-part Swagit meetings stopped being planned once their timeline stage
+  was marked complete, and recordings whose publisher stores an HTML "404" page as the file were
+  retried forever. ffmpeg failures are now stored as `ffmpeg-error` and log their stderr. Every
+  stored audio failure is retried once (`AUDIO_HANDLING_REVISION` 3).
+
 - **LLM dispatch: backups when primaries are down.** A queued job whose primary routes are all
   failing now moves to its lane's backup models without first needing two failed calls it could
   never make. It also picks up backups added to the lane after it was queued.
