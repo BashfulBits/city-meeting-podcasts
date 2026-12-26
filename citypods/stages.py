@@ -260,6 +260,15 @@ _TIMELINE_BACKOFF_ERRORS = frozenset(
 _CONCAT_PART_ERROR_PREFIXES = ("concat-probe:", "concat-cache:", "concat-decode:")
 
 
+def _is_unplanned_multi_part(ep: Episode) -> bool:
+    """True for a multi-part meeting that failed while its timeline still has at most one source."""
+    code = ep.materialize_error
+    multi_part = code in {"deferred", "concat-fetch"} or bool(
+        code and code.startswith(_CONCAT_PART_ERROR_PREFIXES)
+    )
+    return multi_part and len(ep.sources) <= 1
+
+
 def _is_timeline_failure(code: str | None) -> bool:
     """True when a stored materialization failure can only clear by planning the episode again."""
     return bool(code) and (
@@ -5425,6 +5434,7 @@ class TimelineStage:
                 and not force_replan
                 and not stale_source_basis
                 and not recheck_availability
+                and not _is_unplanned_multi_part(ep)
             ):
                 with lock:
                     stats.reused += 1

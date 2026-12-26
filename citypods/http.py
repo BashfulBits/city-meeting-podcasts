@@ -644,7 +644,7 @@ _ERROR_PAGE_MAX_BYTES = 64 * 1024
 
 
 def _is_error_page(resp: requests.Response) -> bool:
-    """True when the whole response is a small HTML page rather than media.
+    """True when the whole response is a small HTML "404" page rather than media.
 
     Swagit's storage answers 200 for some Denton recordings with a 1 KB "404 - File or directory
     not found" page.
@@ -653,8 +653,9 @@ def _is_error_page(resp: requests.Response) -> bool:
     total = match.group(1) if match else resp.headers.get("Content-Length")
     if total is None or not str(total).isdigit() or int(total) > _ERROR_PAGE_MAX_BYTES:
         return False
-    head = next(resp.iter_content(chunk_size=512), b"").lstrip().lower()
-    return head.startswith((b"<!doctype html", b"<html"))
+    head = next(resp.iter_content(chunk_size=4096), b"").lstrip().lower()
+    # The page must say it is a 404: a temporary challenge or error page is not evidence of removal.
+    return head.startswith((b"<!doctype html", b"<html")) and b"<title>404" in head
 
 
 def source_media_is_gone(url: str, *, session: requests.Session | None = None) -> bool:

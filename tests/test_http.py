@@ -1039,9 +1039,10 @@ def test_source_media_is_gone_only_on_not_found(status, gone):
 @pytest.mark.parametrize(
     ("total", "body", "gone"),
     [
-        (1245, b'<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN">', True),
+        (1245, b"<!DOCTYPE html><head><title>404 - File or directory not found.</title>", True),
+        (1245, b"<!DOCTYPE html><head><title>Just a moment...</title>", False),
         (1245, b"\x00\x00\x00\x20ftypisom", False),
-        (5_000_000, b"<html>", False),
+        (5_000_000, b"<html><title>404</title>", False),
     ],
 )
 def test_source_media_is_gone_when_an_error_page_stands_in_for_it(total, body, gone):
