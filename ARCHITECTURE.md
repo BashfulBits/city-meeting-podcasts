@@ -2774,7 +2774,9 @@ A passing episode's hosted M4A is transcoded once to MP3 (`<m4a key stem>-ch<cha
 stored in `audio.embedded` with the chapter plan, encoder (`lame` or `flame`) and bitrate (`kbps`)
 it embeds, and kept live by `referenced_audio_keys`). Each transcode is limited to a twelfth of
 the recording's length, between 20 and 100 minutes (`transcode_timeout_seconds`), so a hung
-encoder cannot outlast the audio step's tail; a timeout is recorded and retried after 24 hours.
+encoder cannot outlast the audio step's tail; a timeout is recorded and retried after 24 hours,
+still with the configured encoder (no LAME fallback for a FLAME timeout; maintainer decision
+2026-12-25).
 The bitrate is
 `embedded_chapters_mp3_kbps` (64 in production since 2026-12-21, default 96; separate from
 `audio_max_kbps` so the M4A recipe does not change); the default LAME/96 key payload is
