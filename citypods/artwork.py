@@ -16,6 +16,7 @@ from __future__ import annotations
 import colorsys
 import hashlib
 import re
+from collections import Counter
 from collections.abc import Sequence
 from functools import cache
 from pathlib import Path
@@ -33,6 +34,9 @@ Palette = dict[str, tuple[int, int, int]]
 DUOTONE_MIN_CONTRAST = 2.0
 WHITE_BG_THRESHOLD = 18
 WHITE_BORDER_MIN_FRACTION = 0.4
+BACKGROUND_BORDER_MIN_OPAQUE = 0.5
+BACKGROUND_BORDER_MIN_SHARE = 0.6
+BACKGROUND_TOLERANCE = 48
 
 
 def author_key(city: City) -> str:
@@ -233,17 +237,62 @@ def is_light_logo(logo: Image.Image) -> bool:
     for y in range(0, rgba.height, step):
         for x in range(0, rgba.width, step):
             r, g, b, a = px[x, y]
-            if a < 128:
+            if a < 16:
                 continue
             total += 0.299 * r + 0.587 * g + 0.114 * b
             weight += 1
     return weight > 0 and total / weight / 255 > 0.78
 
 
+def logo_background_color(logo: Image.Image) -> tuple[int, int, int] | None:
+    """Return a logo's uniform opaque border background color, if it has one."""
+    rgba = logo.convert("RGBA")
+    width, height = rgba.size
+    if width < 2 or height < 2:
+        return None
+    px = rgba.load()
+    border = (
+        [px[x, 0] for x in range(width)]
+        + [px[x, height - 1] for x in range(width)]
+        + [px[0, y] for y in range(height)]
+        + [px[width - 1, y] for y in range(height)]
+    )
+    opaque = [pixel[:3] for pixel in border if pixel[3] >= 240]
+    if len(opaque) < len(border) * BACKGROUND_BORDER_MIN_OPAQUE:
+        return None
+    buckets = Counter((r // 16, g // 16, b // 16) for r, g, b in opaque)
+    bucket, _count = buckets.most_common(1)[0]
+    center = tuple(channel * 16 + 8 for channel in bucket)
+    matching = [
+        rgb
+        for rgb in opaque
+        if sum(abs(a - b) for a, b in zip(rgb, center, strict=True)) <= BACKGROUND_TOLERANCE
+    ]
+    if len(matching) < len(opaque) * BACKGROUND_BORDER_MIN_SHARE:
+        return None
+    return tuple(round(sum(rgb[i] for rgb in matching) / len(matching)) for i in range(3))
+
+
 def _fit_logo(logo: Image.Image, box: int) -> Image.Image:
     scale = min(box / logo.width, box / logo.height)
     size = (max(1, round(logo.width * scale)), max(1, round(logo.height * scale)))
     return logo.resize(size, Image.Resampling.LANCZOS)
+
+
+def logo_tile_color(palette: Palette) -> tuple[int, int, int]:
+    """Return the brand tile color behind a light logo."""
+    primary = palette["primary"]
+    return primary if _luma(primary) < 0.5 else palette["duotone_dark"]
+
+
+def light_logo_preview(
+    logo: Image.Image, color: tuple[int, int, int], size: int = 720
+) -> Image.Image:
+    """Composite a light logo on a solid brand-color tile so it stays visible on white."""
+    img = Image.new("RGB", (size, size), color)
+    fitted = _fit_logo(logo.convert("RGBA"), int(size * 0.82))
+    img.paste(fitted, ((size - fitted.width) // 2, (size - fitted.height) // 2), fitted)
+    return img
 
 
 def _draw_band(draw, primary, accent, author, main, wordmark, band_h):
@@ -335,14 +384,15 @@ def render_logo_cover(
     duotone: bool = False,
 ) -> None:
     """Render a cover from a logo image and feed text (shared by covers and previews)."""
-    img = Image.new("RGB", (SIZE, SIZE), (255, 255, 255))
     raw_logo = Image.open(logo_file).convert("RGBA")
     if palette is None:
         palette = logo_palette(raw_logo, colors, seed=author or feed_title)
     logo = raw_logo
     if duotone:
         logo = two_tone_logo(raw_logo, palette["duotone_dark"], palette["duotone_light"])
-    light = is_light_logo(logo)
+    background = logo_background_color(logo)
+    img = Image.new("RGB", (SIZE, SIZE), background or (255, 255, 255))
+    light = background is None and is_light_logo(logo)
     band_h = 430
     region = SIZE - band_h
     box = int(region * 0.74)
@@ -352,9 +402,7 @@ def render_logo_cover(
         if duotone:
             tile_color = palette["duotone_dark"]
         else:
-            tile_color = (
-                palette["primary"] if _luma(palette["primary"]) < 0.5 else palette["duotone_dark"]
-            )
+            tile_color = logo_tile_color(palette)
         x0 = (SIZE - tile) // 2
         y0 = (region - tile) // 2
         draw.rounded_rectangle([x0, y0, x0 + tile, y0 + tile], radius=48, fill=tile_color)

@@ -318,18 +318,18 @@ def pending_adjudication(
     adjudicator: LaneConfig,
     families: Mapping[str, str],
     identity: str = "",
-    anchor_of: Callable[[Sequence[str | None]], str] | None = None,
+    anchor_of: Callable[[Sequence[Subject]], str] | None = None,
 ) -> bool:
     """Whether any subject-question of this task still needs its adjudication (no transcript).
 
     A question no adjudicator can take (none independent of its producer and sibling) or whose
     evidence is recorded as unbuildable for this transcript is not pending, so it does not keep
-    an episode dirty forever. ``anchor_of`` maps producers to their own anchor when the anchor
+    an episode dirty forever. ``anchor_of`` maps subjects to their own anchor when the anchor
     lane has more than one model (review/58 12.9); without it every subject uses
     ``anchor_model``."""
     for subject in subjects:
         skipped = ledger.unbuildable(subject)
-        own = anchor_of([subject.producer_model]) if anchor_of else anchor_model
+        own = anchor_of([subject]) if anchor_of else anchor_model
         for due in due_questions(
             subject,
             spec,
@@ -346,7 +346,7 @@ def pending_adjudication(
                 continue
             return True
     if anchor_of is not None:
-        anchor_model = anchor_of([subject.producer_model for subject in subjects])
+        anchor_model = anchor_of(subjects)
     group = choose_due(
         subjects,
         spec,

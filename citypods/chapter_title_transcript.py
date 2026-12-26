@@ -34,6 +34,7 @@ from citypods.provider_chapter_titles import (
     TASK,
     chapter_block,
     clean_title,
+    job_models,
 )
 
 TRANSCRIPT_PROMPT_VERSION = "transcript-v1"
@@ -191,7 +192,8 @@ def build_transcript_title_job(
     rows: Sequence[tuple[str, int]],
     model: str,
 ):
-    """Build one transcript-fallback ``InferenceJob`` pinned to ``model``."""
+    """Build one transcript-fallback ``InferenceJob`` for ``model``, with the models that may
+    answer while it is unavailable."""
     from citypods.chapter_artifacts import recipe_hash
     from citypods.compute.base import InferenceJob
     from citypods.compute.llm import TASK_VERSIONS
@@ -201,6 +203,10 @@ def build_transcript_title_job(
     messages = build_transcript_messages(
         body=body, published=published, chapters=chapters, excerpts=excerpts, rows=rows
     )
+    models = job_models(model)
+    # The model list is part of the identity only when there are fallbacks: a job queued without
+    # them cannot gain them, so it needs a new recipe.
+    identity: list[Any] = [messages, list(models)] if len(models) > 1 else messages
     recipe = recipe_hash(
         task=TASK,
         task_version=TASK_VERSIONS[TASK],
@@ -209,7 +215,7 @@ def build_transcript_title_job(
         model=model,
         prompt_version=TRANSCRIPT_PROMPT_VERSION,
         pipeline_version=PIPELINE_VERSION,
-        messages_hash=hashlib.sha256(json.dumps(messages).encode()).hexdigest(),
+        messages_hash=hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
     )
     return InferenceJob(
         task=TASK,
@@ -220,9 +226,7 @@ def build_transcript_title_job(
             "max_tokens": OUTPUT_TOKENS_PER_CHAPTER * len(rows) + OUTPUT_TOKENS_PER_CHAPTER,
             "max_tokens_mode": "route_max",
             "packet": {"items": len(rows)},
-            "llm_policy": LLMRequestPolicy(
-                allowed_models=(model,), purpose=PURPOSE, queue_only=True
-            ),
+            "llm_policy": LLMRequestPolicy(allowed_models=models, purpose=PURPOSE, queue_only=True),
         },
     )
 

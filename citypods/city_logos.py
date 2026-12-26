@@ -8,7 +8,8 @@ This module makes that chain review-first:
 * Discovery never edits ``citypods/assets/seals/`` and never installs a logo by itself.
   It writes proposals under ``.citypods-state/city-logos/`` for a reviewer, with one image
   option per method (``site_crawl``, ``site_metadata``, ``logo_cdn``) so the reviewer can
-  compare them. The first method that finds a logo is marked recommended.
+  compare them. When a legacy committed seal exists, it is added as a final ``existing_seal``
+  option. The first method that finds a logo is marked recommended.
 * Refresh re-fetches an approved/override source URL. When that URL serves a different
   image, the fallback chain runs again and writes a new proposal. The active logo stays
   in place until a reviewer approves the proposal.
@@ -344,22 +345,63 @@ def _svg_is_self_contained(data: bytes) -> bool:
     return True
 
 
+_SVG_ROOT_RE = re.compile(r"<svg\b[^>]*>", re.I | re.S)
+_SVG_DIM_RE = re.compile(r"""\b(width|height)\s*=\s*["']\s*([0-9.]+)\s*(?:px)?\s*["']""", re.I)
+_SVG_VIEWBOX_RE = re.compile(
+    r"""\bviewBox\s*=\s*["']\s*[-0-9.]+[\s,]+[-0-9.]+[\s,]+([0-9.]+)[\s,]+([0-9.]+)\s*["']""",
+    re.I,
+)
+SVG_RENDER_MAX_DIM = 1024
+SVG_RENDER_CAP_DIM = 2048
+
+
+def _svg_size(data: bytes) -> tuple[float, float] | None:
+    """Read the declared SVG width/height, falling back to its viewBox."""
+    match = _SVG_ROOT_RE.search(data.decode("utf-8", "ignore"))
+    if not match:
+        return None
+    root = match.group(0)
+    dims = {
+        key.lower(): float(value) for key, value in _SVG_DIM_RE.findall(root) if float(value) > 0
+    }
+    if "width" in dims and "height" in dims:
+        return dims["width"], dims["height"]
+    viewbox = _SVG_VIEWBOX_RE.search(root)
+    if viewbox:
+        width, height = float(viewbox.group(1)), float(viewbox.group(2))
+        if width > 0 and height > 0:
+            return width, height
+    return None
+
+
+def _svg_render_size(data: bytes) -> tuple[int, int] | None:
+    """Pick a high-resolution raster size for an SVG, keeping its aspect ratio."""
+    size = _svg_size(data)
+    if size is None:
+        return None
+    width, height = size
+    longest = max(width, height)
+    target = min(max(longest, SVG_RENDER_MAX_DIM), SVG_RENDER_CAP_DIM)
+    scale = target / longest
+    return max(1, round(width * scale)), max(1, round(height * scale))
+
+
 def _render_svg_png(data: bytes) -> bytes | None:
     if not data or not _svg_is_self_contained(data):
         return None
+    target = _svg_render_size(data)
     rsvg = shutil.which("rsvg-convert")
     if rsvg:
         with tempfile.TemporaryDirectory() as td:
             svg = Path(td) / "in.svg"
             png = Path(td) / "out.png"
             svg.write_bytes(data)
+            cmd = [rsvg, "-f", "png"]
+            if target:
+                cmd += ["-w", str(target[0]), "-h", str(target[1])]
+            cmd += ["-o", str(png), str(svg)]
             try:
-                subprocess.run(
-                    [rsvg, "-f", "png", "-o", str(png), str(svg)],
-                    capture_output=True,
-                    timeout=30,
-                    check=False,
-                )
+                subprocess.run(cmd, capture_output=True, timeout=30, check=False)
             except Exception:
                 pass
             else:
@@ -371,6 +413,10 @@ def _render_svg_png(data: bytes) -> bytes | None:
         cairosvg = None
     if cairosvg is not None:
         try:
+            if target:
+                return cairosvg.svg2png(
+                    bytestring=data, output_width=target[0], output_height=target[1]
+                )
             return cairosvg.svg2png(bytestring=data)
         except Exception:
             pass
@@ -381,13 +427,17 @@ def _render_svg_png(data: bytes) -> bytes | None:
         svg = Path(td) / "in.svg"
         png = Path(td) / "out.png"
         svg.write_bytes(data)
+        cmd = [exe, "-background", "none"]
+        size = _svg_size(data)
+        if target and size:
+            density = max(72, round(72 * target[0] / size[0]))
+            cmd += ["-density", str(density)]
+        cmd += [str(svg)]
+        if target:
+            cmd += ["-resize", f"{target[0]}x{target[1]}!"]
+        cmd += ["PNG32:" + str(png)]
         try:
-            subprocess.run(
-                [exe, "-background", "none", str(svg), "PNG32:" + str(png)],
-                capture_output=True,
-                timeout=30,
-                check=False,
-            )
+            subprocess.run(cmd, capture_output=True, timeout=30, check=False)
         except Exception:
             return None
         return png.read_bytes() if png.exists() else None
@@ -1462,7 +1512,10 @@ class LogoStore:
     def _render_proposal_covers(self, subject: LogoSubject, pdir: Path, proposal: dict) -> None:
         from citypods.artwork import (
             is_light_logo,
+            light_logo_preview,
+            logo_background_color,
             logo_palette,
+            logo_tile_color,
             palette_from_colors,
             palette_hex,
             render_logo_cover,
@@ -1474,9 +1527,15 @@ class LogoStore:
             image_path = pdir / str(record.get("image") or "image.png")
             logo = Image.open(image_path)
             palette = logo_palette(logo, subject.colors, seed=seed)
-            record["light_logo"] = is_light_logo(logo)
+            record["light_logo"] = logo_background_color(logo) is None and is_light_logo(logo)
             record["palette"] = palette_hex(palette)
             covers = {}
+            if record["light_logo"]:
+                rel = f"covers/option-{record['id']}-logo.png"
+                dest = pdir / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                light_logo_preview(logo, logo_tile_color(palette)).save(dest, "PNG")
+                covers["logo"] = rel
             for variant, duotone in (("normal", False), ("duotone", True)):
                 rel = f"covers/option-{record['id']}-{variant}.jpg"
                 render_logo_cover(
@@ -1593,8 +1652,9 @@ class LogoStore:
             raise FileNotFoundError(f"no pending logo proposal for {identifier!r}")
         pdir, proposal = found
         selected = self._select_option(proposal, option)
+        method = str(selected.get("method") or "").strip()
         source_url = str(selected.get("source_url") or "").strip()
-        if not source_url.startswith(("http://", "https://")):
+        if method != "existing_seal" and not source_url.startswith(("http://", "https://")):
             raise ValueError("proposal has no source URL; refusing to approve")
         src = pdir / str(selected.get("image") or "image.png")
         if not src.exists():
@@ -1763,6 +1823,8 @@ class RefreshResult:
 def check_source(record: dict, fetcher: Fetcher) -> tuple[str, dict]:
     """Fetch the active image source URL and compare it with the stored fingerprint."""
     url = str(record.get("source_url") or "").strip()
+    if record.get("method") == "existing_seal" and not url:
+        return "unchanged", {"source_url": ""}
     if not url:
         return "missing_source_url", {}
     resp = _safe_get(fetcher, url)
@@ -1871,15 +1933,26 @@ def run_refresh(
         if discovery.chosen is None:
             results.append(RefreshResult(subject.entity, subject.key, "not_found"))
             continue
-        seal_exists = (store.seal_dir / f"{subject.key}.png").exists()
+        seal = store.seal_dir / f"{subject.key}.png"
+        seal_exists = seal.exists()
         reason = "existing_seal_review" if seal_exists else "no_approved_logo"
+        options = list(discovery.options)
+        if seal_exists:
+            seal_candidate = decode_image(
+                seal.read_bytes(),
+                source_url="",
+                method="existing_seal",
+                context="current committed seal",
+            )
+            if seal_candidate is not None:
+                options.append(seal_candidate)
         proposal = store.save_proposal(
             subject,
             discovery.chosen,
             reason=reason,
             similar=discovery.similar,
             attempts=discovery.attempts,
-            options=discovery.options,
+            options=options,
             option_similar=discovery.option_similar,
             now=now,
         )

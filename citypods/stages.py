@@ -2678,7 +2678,7 @@ class JudgeStage(LLMProducerStage):
         episodes = [ep for _city, city_episodes in sources for ep in city_episodes]
         if not self._enabled(ctx) or ctx.storage is None:
             return stats
-        from citypods.compute.llm_deferred import look_up_deferred, needs_split
+        from citypods.compute.llm_deferred import content_refused, look_up_deferred, needs_split
         from citypods.compute.llm_lanes import lane_for, load_families
         from citypods.judging import runner
         from citypods.judging.probes import load_probes
@@ -2831,6 +2831,7 @@ class JudgeStage(LLMProducerStage):
             ),
             submit=submit,
             needs_split=lambda recipe: needs_split(storage, recipe),
+            content_refused=lambda recipe: content_refused(storage, recipe),
             all_tiers_sample_rate=float(config.get("all_tiers_sample_rate", 0.05)),
             stop=ctx.stop,
             run_caps=ctx.judge_run_caps,
@@ -12144,6 +12145,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
             build_title_job,
             bundle_prompt_chars,
             finalize_titles,
+            job_models,
             parse_answers,
             reopen_for_locator,
             unbundle_answers,
@@ -12196,6 +12198,12 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 for p in pending
                 if not _chapter_title_entry_is_current(p, chain)
                 or (p.get("tier") == "transcript" and not ctx.chapter_titles_transcript_fallback)
+                # Queued before transcript jobs named their fallback models.
+                or (
+                    p.get("tier") == "transcript"
+                    and len(job_models(str(p.get("model")))) > 1
+                    and not p.get("fallback")
+                )
             ]
             if stale:
                 # Retire a pending job whose model has left the lane: cancel its queued handle,
@@ -12428,6 +12436,8 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                 }
                 if tier:
                     group["tier"] = tier
+                    if len(job_models(model)) > 1:
+                        group["fallback"] = True
                 prepared.append((ep, state, group, work.bind(job), is_new))
             if held_back is not None:
                 pass1_held_episodes.add(id(ep))
@@ -12586,7 +12596,7 @@ class ProviderChapterTitlesStage(LLMProducerStage):
                     )
             else:
                 accepted, abstained, failed = {}, [], {cid: failure for cid, _ in rows}
-            # A fallback model may have answered (provider_chapter_titles._job_models). Titles
+            # A fallback model may have answered (provider_chapter_titles.job_models). Titles
             # name who wrote them; failures keep the job's model, so the chain still advances.
             answered_by = getattr(result, "model", None)
             if answered_by:

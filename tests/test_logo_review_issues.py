@@ -207,6 +207,30 @@ def test_render_issue_body_contains_marker_decisions_and_image_urls(tmp_path):
     assert body.count("https://cdn.example.test/") >= 6
 
 
+def test_render_issue_body_uses_tile_preview_for_light_logo(tmp_path):
+    _store, _subj, proposal, _pdir = make_proposal(tmp_path)
+    option = proposal["options"][0]
+    option["light_logo"] = True
+    option["covers"]["logo"] = "covers/option-1-logo.png"
+    urls = {
+        "image.png": "https://cdn.example.test/image.png",
+        "covers/option-1-logo.png": "https://cdn.example.test/option-1-logo.png",
+    }
+    body = render_issue_body(proposal, image_urls=urls)
+    assert "![Option 1 logo](https://cdn.example.test/option-1-logo.png)" in body
+    assert "![Option 1 logo](https://cdn.example.test/image.png)" not in body
+    assert "light logo: shown on a brand-color tile" in body
+
+
+def test_render_issue_body_labels_existing_seal_option(tmp_path):
+    _store, _subj, proposal, _pdir = make_proposal(tmp_path)
+    proposal["options"][0]["method"] = "existing_seal"
+    proposal["options"][0]["source_url"] = ""
+    body = render_issue_body(proposal)
+    assert "- [ ] Option 1 \u2014 existing_seal" in body
+    assert "- Source: current committed seal" in body
+
+
 def test_parse_issue_body_requires_exactly_one_option_and_reads_duotone(tmp_path):
     _store, _subj, proposal, _pdir = make_proposal(tmp_path)
     base = render_issue_body(proposal)

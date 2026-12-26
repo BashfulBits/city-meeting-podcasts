@@ -606,6 +606,19 @@ test("one primary route that is not down keeps the backups off", async (t) => {
   assert.equal(jobState(f.sql, "j1"), "queued");
 });
 
+// 2026-12-26: NVIDIA's "function not found" blocked all three Nemotron Ultra routes without ever
+// climbing the ladder, so about 460 locator jobs never got their backups.
+for (const [status, activates] of [[404, true], [410, true], [429, false]]) {
+  test(`a primary route blocked by a ${status} ${activates ? "counts" : "does not count"} as down`,
+    async (t) => {
+      const f = await downFixture(t, { "acme-a": down(4), "beta-a": down(0) });
+      f.sql.exec("UPDATE routes SET last_provider_status = ? WHERE route_id = 'beta-a'", status);
+      f.coordinator = f.remake();
+      await f.coordinator.claimDispatchWindow(f.clock.value, 25);
+      assert.equal(policyOf(f.sql, "j1").primaries_down, activates ? true : undefined);
+    });
+}
+
 test("a job keeps waiting when every backup is down too", async (t) => {
   const f = await downFixture(t, { "acme-a": down(4), "beta-a": down(4), "solo-a": down(4) });
   await f.coordinator.claimDispatchWindow(f.clock.value, 25);

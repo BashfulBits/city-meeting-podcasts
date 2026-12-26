@@ -88,13 +88,6 @@ jobs:
 
       # Confirm-before-open (citypods/audit_confirm.py): remembers which transient-prone findings
       # were already bad on an earlier run. A miss just delays an issue by one run.
-      - name: Restore pending-findings state
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: audit-pending.json
-          key: audit-pending-${{ github.run_id }}
-          restore-keys: audit-pending-
-
       - name: Run audit
         env:
           GRANICUS_PROXY_BASE_URL: ${{ secrets.GRANICUS_PROXY_BASE_URL }}
@@ -135,7 +128,7 @@ jobs:
           args=(
             --meetings-urls
             --enclosure-budget 200
-            --pending-file audit-pending.json
+            --confirm-findings
             --timeline-finding-min-delta "${TIMELINE_FINDING_MIN_DELTA:-1.0}"
           )
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$ISSUE_INPUT" ]; then

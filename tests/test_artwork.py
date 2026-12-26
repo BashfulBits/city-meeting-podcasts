@@ -14,6 +14,7 @@ from citypods.artwork import (
     _resolve_colors,
     banner_title,
     is_light_logo,
+    logo_background_color,
     palette_from_colors,
     render_cover,
     render_logo_cover,
@@ -97,6 +98,66 @@ def test_light_logo_renders_on_a_brand_color_tile(tmp_path):
     tile_px = img.getpixel((700, 200))
     assert tile_px != (255, 255, 255)
     assert tile_px[2] > tile_px[0]  # navy brand tile, not a blank white card
+
+
+def test_semi_transparent_white_logo_is_light_and_uses_a_tile(tmp_path):
+    logo = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+    ImageDraw.Draw(logo).rectangle([20, 20, 180, 80], fill=(255, 255, 255, 127))
+    assert is_light_logo(logo) is True
+    src = tmp_path / "faded-white.png"
+    logo.save(src)
+    dest = tmp_path / "cover.jpg"
+    render_logo_cover(
+        src,
+        dest,
+        author="City of Arlington, TX",
+        feed_title="Arlington \u2014 All Meetings",
+        colors=["#082a55", "#990c22"],
+    )
+    img = Image.open(dest)
+    tile_px = img.getpixel((300, 100))
+    assert tile_px[2] > tile_px[0]
+    assert tile_px != (255, 255, 255)
+
+
+def test_opaque_white_logo_background_fills_the_card_without_a_tile(tmp_path):
+    logo = Image.new("RGBA", (400, 400), (254, 254, 254, 255))
+    ImageDraw.Draw(logo).rectangle([80, 80, 320, 320], fill=(10, 60, 140, 255))
+    assert logo_background_color(logo) == (254, 254, 254)
+    src = tmp_path / "white-card.png"
+    logo.save(src)
+    dest = tmp_path / "cover.jpg"
+    render_logo_cover(
+        src,
+        dest,
+        author="City of Dallas, TX",
+        feed_title="Dallas \u2014 City Council",
+        colors=["#87a390", "#1a3b7f"],
+    )
+    img = Image.open(dest)
+    tile_px = img.getpixel((300, 100))
+    assert all(abs(channel - 254) <= 4 for channel in tile_px)
+    logo_px = img.getpixel((700, 400))
+    assert logo_px[2] > logo_px[0]
+
+
+def test_opaque_colored_logo_background_fills_the_card(tmp_path):
+    logo = Image.new("RGBA", (400, 400), (0, 62, 135, 255))
+    ImageDraw.Draw(logo).rectangle([80, 80, 320, 320], fill=(255, 255, 255, 255))
+    assert logo_background_color(logo) == (0, 62, 135)
+    src = tmp_path / "blue-card.png"
+    logo.save(src)
+    dest = tmp_path / "cover.jpg"
+    render_logo_cover(
+        src,
+        dest,
+        author="City of Dallas, TX",
+        feed_title="Dallas \u2014 City Council",
+        colors=["#003e87", "#acc0d7"],
+    )
+    img = Image.open(dest)
+    tile_px = img.getpixel((300, 100))
+    assert all(abs(a - b) <= 4 for a, b in zip(tile_px, (0, 62, 135), strict=True))
 
 
 def test_duotone_uses_city_brand_color_scheme(tmp_path):

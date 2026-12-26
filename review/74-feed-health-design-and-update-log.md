@@ -52,8 +52,7 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
 ## 2. End-to-end run
 
 1. **Workflow setup.** `audit.yml` checks out the repo, installs pinned Python dependencies and the
-   pinned static FFmpeg/ffprobe bundle, and restores the `audit-pending.json` cache used by the
-   confirm-before-open gate.
+   pinned static FFmpeg/ffprobe bundle.
 2. **State and scope.** `audit_feeds.py` loads site/city config. A `--city` run filters to that
    city/entity and sets `audited_slugs`; an unscoped run evaluates every configured feed. It pulls
    the canonical append-only record store from storage (`pull_canonical_state`). If the pull
@@ -71,7 +70,7 @@ per unique city meetings URL), `--timeline-diagnostics <path>`, `--persist-timel
    `view-cap` findings to one finding per provider, emits project-wide `dead-audio` and
    `deferred-audio` findings, appends `provider-errors:<provider>` findings from `run_history`,
    and (when `--meetings-urls` is set) probes each unique meetings URL once.
-5. **Gate.** With `--pending-file` (the workflow always passes `--pending-file audit-pending.json`),
+5. **Gate.** With `--confirm-findings` (the workflow always passes it),
    transient-prone checks must have been bad on an earlier run at least 12 hours before a *new*
    issue opens. Existing open issues keep updating and are not held by the gate.
 6. **Reconcile.** Findings are matched to open GitHub issues by hidden markers, not titles, and
@@ -334,14 +333,14 @@ provider-migration identity contract.
 `dead-enclosure`, `drift`, `view-cap`, `media-too-large`, `roster-quality`, and `meetings-url-dead`.
 With #3470 `dead-enclosure` leaves this list: the rotation confirms each link itself.
 
-- Enabled by `--pending-file` (`audit-pending.json` in the workflow, restored via `actions/cache`).
+- Enabled by `--confirm-findings`. State is `feed-health/pending_confirmations.json` in the bucket.
 - A gated finding passes when the same `(check, feed)` was also bad on an earlier run at least
   `MIN_AGE_HOURS` (12) ago, or when that check already has an open issue (existing issues keep
   updating; no row is held/closed by the gate).
 - State is a JSON map `"<check>|<slug>" -> first_bad_iso`; cleared findings are forgotten, skipped
   checks (e.g. `dead-enclosure` when `--enclosures` was not passed) and out-of-scope feeds carry
-  their entries forward, and unparseable timestamps reset to now. A missing/corrupt file fails
-  quiet (at worst one run's delay). Held findings are printed as `HOLD` lines.
+  their entries forward, and unparseable timestamps reset to now. A missing/corrupt object fails
+  quiet (at worst one run's delay); an unreadable bucket is not saved over. Held findings are printed as `HOLD` lines.
 
 ### 4.4 Closing and scoping rules
 
@@ -406,7 +405,7 @@ re-dispatch. `/remedy` checks live repository write permission, requires the
   `timeline_diagnostics`, `timeline_finding_min_delta` (default `"1.0"`). Permissions are
   `contents: read`, `issues: write`, and narrowly scoped `actions: write` for remedy dispatch.
   Concurrency group `feed-audit`, cancel in progress. The run always passes `--meetings-urls
-  --pending-file audit-pending.json --timeline-finding-min-delta`; `--enclosures` is added only on
+  --confirm-findings --timeline-finding-min-delta`; `--enclosures` is added only on
   manual `enclosures=true`; `timeline_repair=true` requires `main` and a non-empty cohort label and
   adds `--persist-timeline-integrity` plus the repair flags; `--timeline-diagnostics` is added for
   either diagnostic request or repair. With #3470 every run also passes `--enclosure-budget 200`. The diagnostic artifact is uploaded as
@@ -448,7 +447,7 @@ them in the update log.
   outcomes, roster parser statuses and `MINUTES_ROSTER_PARSER_VERSION`, and published minutes
   timestamps. Affects `agenda-quality`, `agenda-quality-settled`, and `roster-quality`.
 - **Storage and state plumbing** — canonical state pull/restore, R2/B2 routing, storage range-read
-  probes for the header-only audio check, the `audit-pending.json` cache, and the timeline
+  probes for the header-only audio check, the `feed-health/pending_confirmations.json` object, and the timeline
   diagnostics artifact. Affects `close_allowed`, probe results, and confirm-gate behavior.
 
 ---
@@ -688,3 +687,4 @@ Rules for entries:
 | 2026-12-26 | A multi-part meeting is published without parts that are missing, silent video or corrupt, once two runs agree; `audio.error_detail` stores the failure message | Concat planner, availability, stage dirtiness, record field | this PR | Such meetings leave `deferred-audio` and publish with the partial notice. `error_detail` is new and optional. `AUDIO_HANDLING_REVISION` 4 retries stored failures once; hosted audio is not re-encoded |
 | 2026-12-26 | The audit fetches a Swagit or Granicus listing once for all feeds that share it | Audit run | this PR | Same findings, far fewer provider requests (San Antonio alone was fetched 27 times at about a minute each). A failed fetch is not cached. No stored data change |
 | 2026-12-26 | `audit_all` parses each source record store once per run | Audit run | this PR | The run is CPU-bound: a source's records (up to 360 MB) were re-parsed for every feed sharing it, up to 72 times, and the garbage drove full collections over a multi-GB heap. Corrects the row above: the shared listing fetch did not shorten the run (115 min on 12-26) |
+| 2026-12-26 | The confirm-before-open gate keeps first-bad times in the bucket instead of the Actions cache | Audit workflow, `audit_confirm` | this PR | The cache is at its 10 GB cap (four 1.7 GB `build-state` entries), so the tiny pending file was missing in 2 of the last 6 runs and held findings restarted their 12 hours |

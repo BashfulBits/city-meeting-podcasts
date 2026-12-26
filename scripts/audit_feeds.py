@@ -1813,12 +1813,12 @@ def reconcile(
     on_issue_created: Callable[[str, int], None] | None = None,
     on_new_rows: Callable[[str, int], None] | None = None,
     close_allowed: bool = True,
-    pending_path: Path | None = None,
+    pending_storage: object | None = None,
     skipped_checks: Collection[str] = (),
 ) -> int:
     """Reconcile the current findings against open GitHub issues.
 
-    ``pending_path`` enables the confirm-before-open gate (:mod:`citypods.audit_confirm`):
+    ``pending_storage`` enables the confirm-before-open gate (:mod:`citypods.audit_confirm`):
     transient-prone checks must be bad on two runs ~a day apart before a *new* issue opens.
 
     ``city_of`` maps feed slug -> owning city/entity slug (for the consolidated model's
@@ -1838,11 +1838,12 @@ def reconcile(
     # preview useless for telling a stamping-everything-new run from a real reconcile.
     existing = _open_issues()
     stale_catalog = _open_stale_catalog()
-    if pending_path is not None:
+    if pending_storage is not None:
         open_checks = {k.split("::")[-1] for k in existing}
+        pending = load_pending(pending_storage)
         findings, new_pending, held = apply_confirmation(
             findings,
-            load_pending(pending_path),
+            pending or {},
             now=now,
             checks_with_open_issue=open_checks,
             audited_slugs=audited_slugs,
@@ -1852,8 +1853,8 @@ def reconcile(
         )
         for f in held:
             print(f"  HOLD  {f.slug} [{f.check}] awaiting a second bad run before opening")
-        if not dry_run:
-            save_pending(pending_path, new_pending)
+        if not dry_run and pending is not None:
+            save_pending(pending_storage, new_pending)
 
     c0, u0, cl0 = _reconcile_stale_incidents(
         findings,
@@ -1913,8 +1914,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--city", help="audit only this slug")
     ap.add_argument(
-        "--pending-file",
-        help="JSON file of first-bad-run times; enables confirm-before-open for transient checks",
+        "--confirm-findings",
+        action="store_true",
+        help="hold transient checks until bad on two runs; first-bad times live in storage",
     )
     ap.add_argument(
         "--timeline-diagnostics",
@@ -2241,7 +2243,11 @@ def main(argv: list[str] | None = None) -> int:
     newly_affected: dict[str, int] = {}
     reconcile(
         findings,
-        pending_path=Path(args.pending_file) if args.pending_file else None,
+        pending_storage=(
+            make_storage(site_config, site_config.get("base_url", ""), output_dir)
+            if args.confirm_findings
+            else None
+        ),
         skipped_checks=skipped_checks,
         dry_run=args.dry_run,
         audited_slugs=audited_slugs,
