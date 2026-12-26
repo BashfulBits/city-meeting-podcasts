@@ -13,8 +13,8 @@ A re-run or a cleared marker without a fix is not a result.
 | Source | Answers | Where | Limits |
 |---|---|---|---|
 | Worker health report | What is stuck **now**, and why can it not move? | `GET /v2/stats?health=1`, `scripts/llm_worker_health.py`, issue "LLM dispatch Worker health" (daily 06:17 UTC) | Snapshot only |
-| Budget monitor | Which budgets and request shapes waste calls **over a day**? | `/v2/stats?detail=1`, `scripts/llm_budget_monitor.py`, issue #3280 | Reads today's counters; see §2.2 |
-| AI Gateway logs | What happened on **one call**? | gateway `citypods-dispatch` | No lane or job id; omits calls the Worker aborts on some providers |
+| Budget monitor | Which budgets and request shapes waste calls **over a day**? | `/v2/stats?detail=1&utc_day=…`, `scripts/llm_budget_monitor.py`, issue #3280 | Today's partial counters until #3531 deploys |
+| AI Gateway logs | What happened on **one call**? | gateway `citypods-dispatch` | Job id and purpose only after #3531 deploys (`cf-aig-metadata`); omits calls the Worker aborts on some providers |
 | Packet outcome record | Did **the work** get done, at what size and cost? | `llm_packing/<utc day>/` in the bucket | No report yet; no valid-item counts yet |
 
 Read them in that order: stuck now, then the day's waste, then single calls. Do not add a fifth
@@ -52,17 +52,20 @@ retry limits, or anything that drops or parks work.
 
 ## 4. Backlog
 
-Observed 2026-12-26 about 02:43 UTC. Causes not investigated.
+First seen 2026-12-26. Numbers are from that day.
 
-| # | Observation |
-|---|---|
-| 1 | `chapter-locator`: 244 queued, oldest about 51 h; no healthy route for MiniMax or Nemotron 3 Ultra (all three Ultra routes cooling on `route_not_found`) |
-| 2 | `chapter-titles`: 148 of 152 queued only on MiniMax, which had no healthy route |
-| 3 | `judge:sibling`: oldest queued about 164 h |
-| 4 | Gemini Decision: 13 `request_defect` 400s that day |
-| 5 | Coordination changes in §2.2 |
-| 6 | review/78 Phase 1 (§8), in its stated order |
-| 7 | NVIDIA slots look about a third busy in gateway logs while work is queued |
+| # | Observation | State on 2026-12-26 |
+|---|---|---|
+| 1 | `chapter-locator`: 429 queued, oldest about 62 h, only on MiniMax M3.1 Flash and Nemotron 3 Ultra | Cause found: both providers down, backups never activated. #3529 |
+| 2 | `chapter-titles`: 154 queued only on MiniMax, which has one route (NVIDIA, hanging) | Open: a lane and model decision for the maintainer |
+| 3 | `judge:sibling`: oldest queued about 174 h (66 jobs pinned to Qwen on Groq) | Cause: Groq's daily token quota. Open: a lane decision |
+| 4 | Gemini Decision 400s (92 that day) | Cause found: content blocks on about 25 questions. #3528 |
+| 5 | Coordination changes in §2.2 | 1 and 2: #3531. 3: not built |
+| 6 | review/78 Phase 1 (§8) | Merged (#3514, #3516, #3520). §8.4 check due 2027-01-02 |
+| 7 | NVIDIA slots look about a third busy in gateway logs while work is queued | Partly explained: aborted hung calls hold slots and are not logged |
+| 8 | `judge:sibling`: 57 of 364 replies failed validation | Repeated answer ids, #3530. Re-measure after deploy |
+| 9 | Gemini moment calls hit 250k input tokens a minute; refusals for 3.5 and 3.7 Flash name the 3.6 and 3.8 quotas | Not investigated: the four may share two quotas |
+| 10 | Invalid replies: locator 16 of 219 (mostly OrcaRouter DeepSeek), moments 4 of 45 | Not investigated |
 
 ## 5. Log
 
@@ -74,3 +77,15 @@ Observed 2026-12-26 about 02:43 UTC. Causes not investigated.
 - **2026-12-25** — Lanes split a packet that ran out of routes (review/78 §8.3). Chapter titles and
   the audit remedy do not split yet. Stuck markers from the old rules are released by the
   `llm-release-split-markers` workflow, not yet run.
+- **2026-12-26** — First daily session. Since the Phase 1 deploy at 06:03 UTC, outcome rows (1,269
+  from 05:58 to 13:40 UTC) show no job failing with an untried route; the three `split_required`
+  chapter titles had only MiniMax. Release run 51917656433 cleared 684 of 24,505 markers. Found:
+  - 658 queued, 583 of them able to run only on NVIDIA's MiniMax M3.1 Flash (no reply headers in
+    280 s) or Nemotron 3 Ultra (404 function not found, so OpenRouter and Kilo fail too). Gateway
+    success for MiniMax fell to one or two a day from 12-13 and stopped after 12-18. #3529.
+  - 309 of 1,443 Gemini anchor packets refused as prohibited content since 12-24; about 25
+    questions explain nearly all, re-packed with new neighbours each time. #3528.
+  - 10 of 87 sampled sibling replies repeated answer ids and were rejected whole. #3530.
+  - Telemetry: #3531 (whole-day budget monitor, job names in gateway logs).
+  - None of these is deployed yet; the next session re-measures queue, failures and invalid rate.
+
