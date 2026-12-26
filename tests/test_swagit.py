@@ -41,6 +41,75 @@ def _bypass_proxy_transport_ssrf(monkeypatch):
     monkeypatch.setattr("citypods.swagit_proxy.validate_source_url", lambda *a, **kw: None)
 
 
+V3_SAMPLE = (
+    b"<table>\n"
+    b'<tr> <td> <a target="_blank" href="/videos/4154">'
+    b"City Council Meeting - December 13, 2007</a> "
+    b"<br/>Dec 12, 2007 </td> <td>09h 00m<br/>1 items</td> </tr>\n"
+    b'<tr> <td> <a target="_blank" href="/videos/4508">'
+    b"City Council A Session on 2015-12-17 9:00 AM</a> "
+    b"<br/>Dec 17, 2015 </td> <td>10h 00m<br/>342 items</td> </tr>\n"
+    b"</table>\n"
+)
+
+
+def test_parse_legacy_v3_rows_reads_date_after_anchor():
+    eps = parse_list(V3_SAMPLE, "https://sanantoniotx.v3.swagit.com")
+
+    assert [e.guid for e in eps] == ["4154", "4508"]
+    ep = eps[0]
+    assert ep.body == "City Council Meeting - December 13, 2007"
+    assert ep.title == "City Council Meeting - December 13, 2007 – Dec 12, 2007"
+    assert ep.published.year == 2007 and ep.published.month == 12 and ep.published.day == 12
+    assert ep.media_kind == "hls"
+    assert ep.video_url == "https://sanantoniotx.v3.swagit.com/videos/4154/download"
+    assert ep.links == {"canonical_video": "https://sanantoniotx.v3.swagit.com/videos/4154"}
+
+
+def test_fetch_episodes_paginates_legacy_year_urls(monkeypatch):
+    import citypods.providers.swagit as sw
+
+    first = b"""
+    <ul><li><a href="/city-council?page=2&amp;year=2008">2</a></li></ul>
+    <table><tr><td><a href="/videos/4167">City Council Meeting - December 11, 2008</a>
+        <br/>Dec 10, 2008 </td><td>09h</td></tr></table>
+    """
+    second = b"""
+    <table><tr><td><a href="/videos/4166">City Council Meeting - December 4, 2008</a>
+        <br/>Dec 03, 2008 </td><td>09h</td></tr></table>
+    """
+    requested = []
+
+    class FakeResp:
+        status_code = 200
+
+        def __init__(self, content):
+            self.content = content
+
+    class FakeSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get(self, url, timeout=None, allow_redirects=True):
+            requested.append(url)
+            return FakeResp(first if url.endswith("year=2008") else second)
+
+    monkeypatch.setattr("citypods.swagit_proxy.validate_source_url", lambda *a, **kw: None)
+    monkeypatch.setattr(sw, "make_session", lambda: FakeSession())
+    eps = SwagitProvider().fetch_episodes(
+        {"list_url": "https://sanantoniotx.v3.swagit.com/city-council?year=2008"}
+    )
+
+    assert [e.guid for e in eps] == ["4167", "4166"]
+    assert requested == [
+        "https://sanantoniotx.v3.swagit.com/city-council?year=2008",
+        "https://sanantoniotx.v3.swagit.com/city-council?year=2008&page=2",
+    ]
+
+
 def test_parse_sets_body_and_media():
     eps = parse_list(SAMPLE, ORIGIN)
     assert [e.guid for e in eps] == ["100", "101", "102"]  # all bodies returned

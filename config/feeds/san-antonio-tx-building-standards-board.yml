@@ -1,0 +1,33 @@
+slug: san-antonio-tx-building-standards-board
+city: san-antonio-tx
+provider: swagit
+source:
+  list_urls:
+    - https://sanantoniotx.new.swagit.com/views/55/city-council-meetings
+    - https://sanantoniotx.new.swagit.com/views/55/council-committees
+    - https://sanantoniotx.new.swagit.com/views/55/past-committees
+    - https://sanantoniotx.new.swagit.com/views/55/boards-and-commissions
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2007
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2008
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2009
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2010
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2011
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2012
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2013
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2014
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2015
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2016
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2017
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2021
+  body_exact:
+    - "Building Standards Board"
+    - "Building Standards Board Meeting"
+    - "Building Standards Board - San Antonio Property Maintenance Code Committee"
+    - "Building Standards Board - San Antonio Property Maintenance Code Subcommittee"
+  body_any:
+    - "Building Standards Board on"
+    - "Building Standards Board 20"
+podcast_title: "San Antonio: Building Standards Board"
+podcast_author: City of San Antonio, TX
+podcast_email: ""
+podcast_description: "Building Standards Board meetings for San Antonio, including its Property Maintenance Code Committee and Subcommittee recordings."

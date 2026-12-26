@@ -1,0 +1,35 @@
+slug: san-antonio-tx-winter-storm-preparedness-committee
+city: san-antonio-tx
+provider: swagit
+source:
+  list_urls:
+    - https://sanantoniotx.new.swagit.com/views/55/city-council-meetings
+    - https://sanantoniotx.new.swagit.com/views/55/council-committees
+    - https://sanantoniotx.new.swagit.com/views/55/past-committees
+    - https://sanantoniotx.new.swagit.com/views/55/boards-and-commissions
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2007
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2008
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2009
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2010
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2011
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2012
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2013
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2014
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2015
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2016
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2017
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2021
+  body_exact:
+    - "Committee on Emergency Preparedness"
+    - "San Antonio Select Committee on the 2021 Winter Storm Preparedness and Response"
+    - "Select Committee on the 2021 Winter Storm Preparedness and Response"
+  body_any:
+    - "Committee on Emergency Preparedness 20"
+lifecycle:
+  status: retired
+  reason: "Temporary select committee; last observed recording 2021-06-11 and absent from the current Council committee roster."
+  evidence_url: https://www.sa.gov/Directory/Departments/Mayor-Council/Committees
+podcast_title: "San Antonio: Winter Storm Preparedness Select Committee"
+podcast_author: City of San Antonio, TX
+podcast_email: ""
+podcast_description: "San Antonio Select Committee on the 2021 Winter Storm Preparedness and Response and Committee on Emergency Preparedness recordings (archive; committee retired)."

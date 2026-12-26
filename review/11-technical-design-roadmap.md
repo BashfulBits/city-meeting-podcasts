@@ -753,6 +753,12 @@ Provenance notes, from the READMEs:
    limits remain.
 
 ### Deferred backlog (ongoing) — §6
+**Alternate-language feeds (new, L0):** separate language feeds for the same bodies are distinct
+from translation (#9). Deferred: the schema has a per-feed `podcast_language` but no per-episode
+language or duplicate-meeting identity policy. San Antonio, TX is the first candidate target —
+its Swagit archive publishes Spanish Council, committee, and board recordings (plus ASL copies)
+that the initial English feeds exclude; see [`san-antonio-coverage-2026-12.md`](san-antonio-coverage-2026-12.md).
+
 #9 translation · #24 bitrate ladders · #25 intro/outro stinger (GH#153) · #34 config-via-issue-comments · #40 B2 actual-cost dashboard · #42 **directory** index sharding
 (review/02 Change 6; trigger-gated by `review/16` client budgets, distinct from R4 transcript-search
 partitioning) · #44 structured logging · #47 map browser · #48 new-since-visit · #10 agenda-packet chapter

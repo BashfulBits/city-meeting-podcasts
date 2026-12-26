@@ -376,9 +376,10 @@ class AgendaRecord:
 
     This is intentionally not an :class:`Episode`: rows without a recording are
     meeting metadata, not synthetic podcast items.  A verified companion may set
-    ``video_guid`` and ``video_url`` for a row that *does* identify a playable
-    recording; the pipeline can then materialize that recording as an Episode
-    while retaining this richer calendar record independently.
+    ``video_guid`` alone to attach this row's links to an existing provider
+    recording, or set both ``video_guid`` and ``video_url`` when the companion itself
+    identifies the playable media; the pipeline can then materialize that recording
+    as an Episode while retaining this richer calendar record independently.
     """
 
     body: str

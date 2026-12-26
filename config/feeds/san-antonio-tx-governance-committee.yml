@@ -1,0 +1,26 @@
+slug: san-antonio-tx-governance-committee
+city: san-antonio-tx
+provider: swagit
+source:
+  list_urls:
+    - https://sanantoniotx.new.swagit.com/views/55/city-council-meetings
+    - https://sanantoniotx.new.swagit.com/views/55/council-committees
+    - https://sanantoniotx.new.swagit.com/views/55/past-committees
+    - https://sanantoniotx.new.swagit.com/views/55/boards-and-commissions
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2007
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2008
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2009
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2010
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2011
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2012
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2013
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2014
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2015
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2016
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2017
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2021
+  body: "Governance Committee"
+podcast_title: "San Antonio: Governance Committee"
+podcast_author: City of San Antonio, TX
+podcast_email: ""
+podcast_description: "Governance Committee meetings for San Antonio."

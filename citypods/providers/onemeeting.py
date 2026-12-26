@@ -2,7 +2,10 @@
 
 PrimeGov exposes archived meetings through a small JSON endpoint.  The endpoint is useful as an
 auxiliary agenda source even when the playable recording is supplied by Swagit: every meeting
-row carries first-party compiled-document links for its agenda, packet, and minutes.
+row carries first-party compiled-document links for its agenda, packet, and minutes, and
+recorded rows also carry ``swagitId`` (``videos/<id>``).  We retain that numeric video id as
+``AgendaRecord.video_guid`` so the calendar row joins the Swagit episode by provider identity;
+``video_url`` stays unset, so agenda-only rows never create duplicate episodes.
 """
 
 from __future__ import annotations
@@ -32,6 +35,26 @@ def _parse_datetime(raw: str) -> datetime | None:
 
 def _body(title: str) -> str:
     return re.sub(r"^\s*\d{1,2}/\d{1,2}(?:/\d{2,4})?\s+", "", title).strip() or title.strip()
+
+
+_SWAGIT_VIDEO_RE = re.compile(r"(?:^|/)videos/(\d+)(?:[/?#]|$)")
+
+
+def _linked_video_guid(row: dict) -> str | None:
+    """Return the numeric Swagit video id for a recorded row, if PrimeGov links one.
+
+    ``swagitId`` is ``videos/<id>`` for recorded meetings and ``events/<id>`` for canceled or
+    upcoming meetings.  Only the video form is a recording identity: it matches ``Episode.guid``
+    in Swagit's archive.  ``video_url`` is deliberately not populated from this link.
+    """
+    for key in ("swagitId", "videoUrl"):
+        value = row.get(key)
+        if not isinstance(value, str):
+            continue
+        match = _SWAGIT_VIDEO_RE.search(value.strip())
+        if match:
+            return match.group(1)
+    return None
 
 
 def _document_url(base: str, template_id: object, output_type: object = 1) -> str | None:
@@ -88,7 +111,13 @@ def parse_archived_meetings(content: bytes, portal_url: str) -> list[AgendaRecor
                 links[key] = url
         if links:
             records.append(
-                AgendaRecord(body=_body(title), published=published, title=title, links=links)
+                AgendaRecord(
+                    body=_body(title),
+                    published=published,
+                    title=title,
+                    links=links,
+                    video_guid=_linked_video_guid(row),
+                )
             )
     return records
 

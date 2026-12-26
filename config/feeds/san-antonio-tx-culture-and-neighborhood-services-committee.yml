@@ -1,0 +1,30 @@
+slug: san-antonio-tx-culture-and-neighborhood-services-committee
+city: san-antonio-tx
+provider: swagit
+source:
+  list_urls:
+    - https://sanantoniotx.new.swagit.com/views/55/city-council-meetings
+    - https://sanantoniotx.new.swagit.com/views/55/council-committees
+    - https://sanantoniotx.new.swagit.com/views/55/past-committees
+    - https://sanantoniotx.new.swagit.com/views/55/boards-and-commissions
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2007
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2008
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2009
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2010
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2011
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2012
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2013
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2014
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2015
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2016
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2017
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2021
+  body: "Culture and Neighborhood Services Committee"
+lifecycle:
+  status: retired
+  reason: "Council committee superseded in reorganization; last observed recording 2021-06-14 and absent from the current Council committee roster."
+  evidence_url: https://www.sa.gov/Directory/Departments/Mayor-Council/Committees
+podcast_title: "San Antonio: Culture and Neighborhood Services Committee"
+podcast_author: City of San Antonio, TX
+podcast_email: ""
+podcast_description: "Culture and Neighborhood Services Committee meetings for San Antonio (archive; committee retired)."

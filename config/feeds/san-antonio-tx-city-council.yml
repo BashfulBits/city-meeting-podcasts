@@ -1,0 +1,66 @@
+slug: san-antonio-tx-city-council
+city: san-antonio-tx
+provider: swagit
+meeting_family: council
+source:
+  list_urls:
+    - https://sanantoniotx.new.swagit.com/views/55/city-council-meetings
+    - https://sanantoniotx.new.swagit.com/views/55/council-committees
+    - https://sanantoniotx.new.swagit.com/views/55/past-committees
+    - https://sanantoniotx.new.swagit.com/views/55/boards-and-commissions
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2007
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2008
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2009
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2010
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2011
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2012
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2013
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2014
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2015
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2016
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2017
+    - https://sanantoniotx.v3.swagit.com/city-council?year=2021
+  body_any:
+    - "City Council A Session *"
+    - "City Council B Session *"
+    - "City Council Special Session *"
+    - "City Council Special Meeting *"
+    - "City Council Special B Session *"
+    - "City Council Budget Work Session *"
+    - "City Council Goal Setting Session *"
+    - "City Council Meeting *"
+    - "Council Meeting *"
+    - "B Session *"
+    - "Budget Work Session *"
+    - "Budget Worksession *"
+    - "Special Council Meeting *"
+    - "Special City Council Meeting *"
+    - "Public Hearing on Tax Rate and Proposed Budget *"
+  body_exact:
+    - "City Council A Session"
+    - "City Council B Session"
+    - "City Council Special Session"
+    - "City Council Special Meeting"
+    - "City Council Special B Session"
+    - "City Council Zoning and Land Use Session"
+    - "City Council Budget Work Session"
+    - "City Council Goal Setting Session"
+    - "City Council Public Comment Session"
+    - "City Council Public Comment Session Includes Budget Public Hearings"
+    - "Public Comment"
+    - "Public Comment Session"
+    - "Special Session Mayor’s Address"
+    - "City Council Meeting"
+    - "Council Meeting"
+    - "B Session"
+    - "Public Hearing"
+    - "Public Hearing - 2017-10-18"
+    - "Public Hearing - 2017-10-11"
+    - "City Council - Feb. 6, 2014"
+    - "City Council 12-3-15 part 1"
+    - "City Council 12-3-15 part 2"
+    - "City Council Meetng 4-9-2015 Part 2"
+podcast_title: "San Antonio: City Council"
+podcast_author: City of San Antonio, TX
+podcast_email: ""
+podcast_description: "City Council meetings for San Antonio, including A and B sessions, zoning and land-use sessions, budget work sessions, special meetings, and public hearings."
