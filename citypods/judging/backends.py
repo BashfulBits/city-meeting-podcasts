@@ -190,6 +190,11 @@ def ensure_contract():
                 max_length=100
             )
 
+            @model_validator(mode="before")
+            @classmethod
+            def collapse_repeats(cls, data: Any) -> Any:
+                return _collapse_repeated_answers(data)
+
             @model_validator(mode="after")
             def unique_ids(self):
                 ids = [answer.id for answer in self.answers]
@@ -201,6 +206,34 @@ def ensure_contract():
     if lenient is None:
         lenient = register_response_model(JUDGE_CONTRACT, Response)
     return lenient
+
+
+def _collapse_repeated_answers(data: Any) -> Any:
+    """Keep the good answers of a reply that repeats ids, as a looping model does.
+
+    Identical repeats count once. An id answered two ways is dropped, so its question is asked
+    again. A reply with nothing left is returned unchanged and fails the unique-id check.
+    """
+    answers = data.get("answers") if isinstance(data, Mapping) else None
+    if not isinstance(answers, list):
+        return data
+    first: dict[str, Mapping[str, Any]] = {}
+    conflicting: set[str] = set()
+    repeated = False
+    for answer in answers:
+        if not isinstance(answer, Mapping) or not isinstance(answer.get("id"), str):
+            return data  # not an answer: leave it for the schema to reject
+        seen = first.setdefault(answer["id"], answer)
+        if seen is answer:
+            continue
+        repeated = True
+        # The reason's wording may differ between repeats; the judgment may not.
+        if any(seen.get(key) != answer.get(key) for key in ("kind", "verdict", "level", "choice")):
+            conflicting.add(answer["id"])
+    kept = [answer for qid, answer in first.items() if qid not in conflicting]
+    if not repeated or not kept:
+        return data
+    return {**data, "answers": kept}
 
 
 def parse_chat_response(output: Any) -> Any:
