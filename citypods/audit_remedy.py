@@ -25,6 +25,7 @@ from __future__ import annotations
 import html
 import itertools
 import json
+import os
 import re
 import subprocess
 import time
@@ -1892,6 +1893,20 @@ def append_routing_regressions(rows: list[dict[str, str]], path: str | Path) -> 
 VERIFY_BUDGET_SECONDS = 900
 
 
+# The tests must not see the job's response deadline, which makes them read as already out of time,
+# or its credentials.
+_JOB_ENV_PREFIXES = ("REMEDY_", "B2_", "R2_", "LLM_", "GEMINI_", "AI_GATEWAY_", "CLOUDFLARE_")
+_JOB_ENV_NAMES = frozenset({"GH_TOKEN", "GITHUB_TOKEN"})
+
+
+def _verification_env() -> dict[str, str]:
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith(_JOB_ENV_PREFIXES) and name not in _JOB_ENV_NAMES
+    }
+
+
 def verify_remedy_mutations(repo_root: str | Path = ".") -> tuple[bool, str]:
     """Run the repository's own gate before any automated change is offered for review.
 
@@ -1918,6 +1933,7 @@ def verify_remedy_mutations(repo_root: str | Path = ".") -> tuple[bool, str]:
             completed = subprocess.run(
                 command,
                 cwd=root,
+                env=_verification_env(),
                 capture_output=True,
                 text=True,
                 timeout=max(1, deadline - time.monotonic()),

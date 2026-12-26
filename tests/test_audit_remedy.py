@@ -2140,3 +2140,22 @@ def test_large_feed_catalog_packs_findings_within_budget():
     for batch in batches:
         compact = _compact_evidence(batch)
         assert estimate_tokens([{"content": json.dumps(compact)}]) <= EVIDENCE_TOKEN_BUDGET
+
+
+def test_verify_remedy_mutations_hides_the_job_environment(repo, monkeypatch):
+    monkeypatch.setenv("REMEDY_DEADLINE_EPOCH", "0")
+    monkeypatch.setenv("B2_APP_KEY", "secret")
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    envs = []
+
+    def _run(command, **kwargs):
+        envs.append(kwargs["env"])
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr("citypods.config.load_city_configs", lambda path, registry: None)
+    monkeypatch.setattr("subprocess.run", _run)
+    success, _message = verify_remedy_mutations(repo)
+    assert success
+    for env in envs:
+        assert not {"REMEDY_DEADLINE_EPOCH", "B2_APP_KEY", "GH_TOKEN"} & env.keys()
+        assert "PATH" in env
