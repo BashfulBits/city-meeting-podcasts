@@ -3273,3 +3273,27 @@ def test_failure_stored_under_older_audio_handling_is_retried_once():
 
     record_materialize_failure(old, "timeline-cache", now=now)
     assert _in_backoff(old, now) is True
+
+
+def test_a_failure_detail_is_stored_redacted_and_cleared_on_success(monkeypatch):
+    from citypods.media import clear_materialize_failure, record_materialize_failure
+
+    monkeypatch.setenv("SWAGIT_PROXY_BASE_URL", "https://worker.example/")
+    ep = Episode(
+        guid="g",
+        uid="u",
+        title="t",
+        published=datetime(2026, 1, 1, tzinfo=UTC),
+        video_url="https://src/x.m3u8",
+        media_kind="hls",
+    )
+    record_materialize_failure(
+        ep, "timeline-cache", detail="GET https://worker.example/v1?sig=secret failed " + "x" * 400
+    )
+    audio = episode_to_record(ep)["audio"]
+    assert audio["error_detail"].startswith("GET <worker>/v1 failed x")
+    assert len(audio["error_detail"]) == 300
+    assert record_to_episode({**episode_to_record(ep)}).materialize_error_detail
+
+    clear_materialize_failure(ep)
+    assert "error_detail" not in episode_to_record(ep)["audio"]

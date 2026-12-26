@@ -26,6 +26,7 @@ from __future__ import annotations
 import collections
 import hashlib
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -345,6 +346,9 @@ def _failure_detail(exc: BaseException) -> str:
     return f"ffmpeg exit {exc.returncode}: {stderr or 'no stderr'}"
 
 
+_ERROR_DETAIL_MAX_CHARS = 300
+
+
 def record_materialize_failure(
     ep: Episode,
     code: str,
@@ -353,6 +357,7 @@ def record_materialize_failure(
     spec_hash: str | None = None,
     probed_seconds: float | None = None,
     declared_seconds: float | None = None,
+    detail: str | None = None,
 ) -> None:
     """Persist one direct materialization failure on an episode.
 
@@ -367,6 +372,29 @@ def record_materialize_failure(
     ep.materialize_error_revision = AUDIO_HANDLING_REVISION
     ep.materialize_error_probed_seconds = probed_seconds
     ep.materialize_error_declared_seconds = declared_seconds
+    ep.materialize_error_detail = _storable_detail(detail)
+
+
+def _storable_detail(detail: str | None) -> str | None:
+    """A failure's message as it is kept on the record: no URL queries or Worker address, short."""
+    if not detail:
+        return None
+    text = " ".join(str(redact_subprocess_text(str(detail))).split())
+    for name in ("GRANICUS_PROXY_BASE_URL", "SWAGIT_PROXY_BASE_URL"):
+        if base := os.environ.get(name, "").rstrip("/"):
+            text = text.replace(base, "<worker>")
+    return text[:_ERROR_DETAIL_MAX_CHARS]
+
+
+def clear_materialize_failure(ep: Episode) -> None:
+    """Forget a stored failure and its backoff."""
+    ep.materialize_attempts = 0
+    ep.materialize_last_attempt = None
+    ep.materialize_error = None
+    ep.materialize_error_spec_hash = None
+    ep.materialize_error_probed_seconds = None
+    ep.materialize_error_declared_seconds = None
+    ep.materialize_error_detail = None
 
 
 def _rate_limited_status(stderr: bytes | str | None) -> str | None:
@@ -4184,6 +4212,7 @@ def materialize_audio(
                 spec_hash=spec,
                 probed_seconds=getattr(exc, "probed_seconds", None),
                 declared_seconds=getattr(exc, "declared_seconds", None),
+                detail=_failure_detail(exc),
             )
             detail = _failure_detail(exc)
             with stats_lock:

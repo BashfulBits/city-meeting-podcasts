@@ -28,6 +28,7 @@ from citypods.stages import (
     _diarize_fits_remaining_budget,
     _is_unplanned_multi_part,
     _mark_stage_complete,
+    _needs_part_replan,
     _read_judge_transcript_bytes,
     default_stages,
     enrich_stages,
@@ -3797,3 +3798,16 @@ def test_an_old_single_source_timeline_does_not_hide_a_multi_part_meeting():
     assert _is_unplanned_multi_part(episode)
     episode.sources = episode.sources * 2
     assert not _is_unplanned_multi_part(episode)
+
+
+@pytest.mark.parametrize(
+    ("code", "replans"), [("corrupt-segment", True), ("ffmpeg-error", True), ("memory", False)]
+)
+def test_a_failed_multi_part_render_is_replanned(code, replans):
+    episode = _ep("one")
+    part = SourceMedia(
+        id="s0", provider="swagit", ref="x", media_kind="direct", duration=1.0, watch_url=None
+    )
+    episode.sources = [part, part]
+    episode.materialize_error = code
+    assert _needs_part_replan(episode) is replans

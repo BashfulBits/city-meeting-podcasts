@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from citypods.concat import SwagitConcatPlanner, _probe_duration_url
 from citypods.http import StopRequested
+from citypods.models import Episode
 from citypods.security import SecurityError
 from citypods.timeline import timeline_digest
 
@@ -50,6 +52,8 @@ def _make_ep(media_kind="hls"):
     ep = MagicMock()
     ep.media_kind = media_kind
     ep.sources = []
+    ep.hosted_audio_url = None
+    ep.media_availability = None
     ep.chapters = []
     ep.chapters_basis = "source:s0"
     ep.links = {"canonical_video": "https://dallastx.new.swagit.com/videos/201667"}
@@ -131,7 +135,7 @@ class TestGuards:
         ):
             result = planner.plan(_make_provider(), _make_city(), ep, _make_ctx(), None)
         assert result is None
-        mock_record.assert_called_once_with(ep, "concat-probe:s1")
+        assert mock_record.call_args.args == (ep, "concat-probe:s1")
 
     def test_defers_when_provider_raises(self):
         """Network failure in fetch_segment_objects → return None (defer, not error)."""
@@ -489,6 +493,7 @@ class TestDecodedSegmentDurations:
                 side_effect=lambda *a, **kw: next(decoded_iter),
             ),
             patch("citypods.silence._stamp_availability", return_value=verdict) as mock_stamp,
+            patch("citypods.concat._validate_segment_decodes", return_value=True),
             patch("citypods.media.record_materialize_failure") as mock_record_media,
             patch("citypods.concat.record_materialize_failure") as mock_record,
         ):
@@ -515,7 +520,7 @@ class TestDecodedSegmentDurations:
         assert ep.sources == []
         assert ep.timeline_defer_reason == "deferred_partial_source"
         assert mock_stamp.call_args.args[1] == "partial"
-        mock_record_media.assert_called_once_with(ep, "timeline-partial-source")
+        assert mock_record_media.call_args.args == (ep, "timeline-partial-source")
 
     def test_confirmed_short_segment_plans_on_decoded_length(self):
         """The EDL, chapters and render must all agree on the 51.84s the file actually holds."""
@@ -530,12 +535,12 @@ class TestDecodedSegmentDurations:
     def test_cache_miss_defers_and_records_segment(self):
         tl, ep, _, _, mock_record, _ = self._run(local=False)
         assert tl is None
-        mock_record.assert_called_once_with(ep, "concat-cache:s0")
+        assert mock_record.call_args.args == (ep, "concat-cache:s0")
 
     def test_decode_failure_defers_and_records_segment(self):
         tl, ep, _, _, mock_record, _ = self._run(decoded=(1800.0, None))
         assert tl is None
-        mock_record.assert_called_once_with(ep, "concat-decode:s1")
+        assert mock_record.call_args.args == (ep, "concat-decode:s1")
 
 
 def test_measure_decoded_duration_sees_through_truncated_mp4_header(tmp_path):
@@ -583,3 +588,90 @@ def test_a_video_only_part_is_a_probe_failure():
         patch("citypods.concat.subprocess.run", run),
     ):
         assert _probe_duration_url(SEG_URL_0, "ffprobe") is None
+
+
+# ---------------------------------------------------------------------------
+# Publishing a meeting without its unreadable parts (#2781)
+# ---------------------------------------------------------------------------
+
+THREE_PARTS = [(f"https://swagit-video.granicus.com/{n}.mp4", f"Item {n}") for n in (1, 2, 3)]
+
+
+def _episode():
+    return Episode(
+        guid="201857",
+        uid="uid1",
+        title="Town hall",
+        published=datetime(2016, 12, 14, tzinfo=UTC),
+        video_url="https://dallastx.new.swagit.com/videos/201857/download",
+        media_kind="hls",
+    )
+
+
+def _plan(ep, durations, parts=THREE_PARTS):
+    """Plan once; ``durations`` maps a part URL to its probed length (``None`` = unreadable)."""
+    with (
+        patch("citypods.concat.shutil.which", return_value="ffmpeg"),
+        patch(
+            "citypods.concat._probe_duration_url",
+            side_effect=lambda url, *a, **kw: durations.get(url, 600.0),
+        ),
+    ):
+        return SwagitConcatPlanner().plan(
+            _make_provider(parts), _make_city(), ep, _make_ctx(), None
+        )
+
+
+def test_an_unreadable_part_is_left_out_once_a_second_run_confirms_it():
+    ep = _episode()
+    bad = {THREE_PARTS[1][0]: None}
+
+    assert _plan(ep, bad) is None
+    assert ep.media_availability.is_suspected_partial()
+    assert ep.materialize_error == "concat-probe:s1"
+    assert ep.sources == []
+
+    timeline = _plan(ep, bad)
+    assert ep.media_availability.is_confirmed_partial()
+    assert [src.id for src in ep.sources] == ["s0", "s2"]
+    assert [seg.source_id for seg in timeline.segments] == ["s0", "s2"]
+    assert timeline.segments[-1].served_end == 1200.0
+    assert [chapter["title"] for chapter in ep.chapters] == ["Item 1", "Item 3"]
+    assert ep.materialize_error is None and ep.materialize_attempts == 0
+
+
+def test_a_different_bad_part_does_not_confirm_the_first():
+    ep = _episode()
+    assert _plan(ep, {THREE_PARTS[1][0]: None}) is None
+    assert _plan(ep, {THREE_PARTS[2][0]: None}) is None
+    assert ep.media_availability.is_suspected_partial()
+
+
+def test_a_meeting_mostly_unreadable_is_not_published():
+    ep = _episode()
+    bad = {THREE_PARTS[0][0]: None, THREE_PARTS[1][0]: None}
+    for _ in range(2):
+        assert _plan(ep, bad) is None
+    assert ep.media_availability is None
+    assert ep.materialize_error.startswith("concat-probe:")
+
+
+def test_hosted_audio_never_loses_a_part_on_a_recheck():
+    ep = _episode()
+    assert _plan(ep, {}) is not None
+    ep.hosted_audio_url = "https://audio.example/x.mp3"
+    for _ in range(2):
+        assert _plan(ep, {THREE_PARTS[1][0]: None}) is None
+    assert [src.id for src in ep.sources] == ["s0", "s1", "s2"]
+    assert ep.media_availability is None  # nothing is concluded from the bad fetch
+
+
+def test_a_recheck_keeps_the_confirmation_for_the_same_bad_part_only():
+    ep = _episode()
+    bad = {THREE_PARTS[1][0]: None}
+    _plan(ep, bad)
+    _plan(ep, bad)
+    assert _plan(ep, bad) is not None
+    assert ep.media_availability.is_confirmed_partial()
+    assert _plan(ep, {THREE_PARTS[0][0]: None}) is None
+    assert ep.media_availability.is_suspected_partial()

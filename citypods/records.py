@@ -103,7 +103,7 @@ SETTLED_PERSISTENT_ATTEMPTS = 8
 # Bump when a change to how audio is fetched, planned or checked could let a failing recording
 # succeed. Each failure stored under an older value then gets one retry at once, instead of
 # waiting out its backoff (up to 30 days) or needing ``reset-backoff.yml``.
-AUDIO_HANDLING_REVISION = "3"
+AUDIO_HANDLING_REVISION = "4"
 TRANSCRIPT_TIMEOUT_BACKOFF_BASE = timedelta(days=1)
 TRANSCRIPT_TIMEOUT_BACKOFF_MAX = timedelta(days=30)
 TRANSCRIPT_INVALID_WORDS_BACKOFF_BASE = timedelta(days=1)
@@ -1785,6 +1785,11 @@ def episode_to_record(ep: Episode) -> dict:
                 if ep.materialize_error_declared_seconds is not None
                 else {}
             ),
+            **(
+                {"error_detail": ep.materialize_error_detail}
+                if ep.materialize_error and ep.materialize_error_detail
+                else {}
+            ),
         },
         # Durable media-availability verdict (H16 PR3): omitted when never classified so the
         # record stays clean for direct enclosures we don't re-host and for pre-PR3 records.
@@ -1988,6 +1993,7 @@ def record_to_episode(rec: dict) -> Episode:
         materialize_error_revision=_stored_error_revision(audio),
         materialize_error_probed_seconds=audio.get("error_probed_seconds"),
         materialize_error_declared_seconds=audio.get("error_declared_seconds"),
+        materialize_error_detail=audio.get("error_detail"),
         audio_bytes=audio.get("bytes"),
         embedded_audio=(audio.get("embedded") if isinstance(audio.get("embedded"), dict) else {}),
         links=rec.get("links") or {},
@@ -2782,6 +2788,7 @@ def merge_persisted(episodes: list[Episode], records: dict) -> None:
         ep.materialize_error_revision = _stored_error_revision(audio)
         ep.materialize_error_probed_seconds = audio.get("error_probed_seconds")
         ep.materialize_error_declared_seconds = audio.get("error_declared_seconds")
+        ep.materialize_error_detail = audio.get("error_detail")
         ep.audio_bytes = audio.get("bytes")
         ep.audio_encode_time = audio.get("encode_time")
         ep.audio_rebuild = audio.get("rebuild") or ""
