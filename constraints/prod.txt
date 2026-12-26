@@ -141,7 +141,7 @@ multidict==6.9.1
     #   yarl
 numpy==2.5.2
     # via opencv-python-headless
-openai==3.74.1
+openai==3.75.0
     # via
     #   instructor
     #   litellm
