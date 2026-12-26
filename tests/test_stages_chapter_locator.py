@@ -952,7 +952,11 @@ def test_locator_stage_sends_overflow_band_to_minimax(tmp_path, monkeypatch):
         NEMOTRON_LOCATOR_MODEL,
     )
     assert job.inputs["max_tokens"] == 6_144
-    assert job.inputs["llm_policy"].backup_models == ("moonshotai/kimi-k3.1-pro",)
+    assert job.inputs["llm_policy"].backup_models == (
+        "moonshotai/kimi-k3.1-pro",
+        "reflection/beam-contributor",
+    )
+    assert job.inputs["llm_policy"].backup_after_attempts == 2
     assert job.inputs["max_tokens_mode"] == "route_max"
 
 

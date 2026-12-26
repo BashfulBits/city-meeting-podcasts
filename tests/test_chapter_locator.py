@@ -490,6 +490,24 @@ def test_minimax_request_output_fits_its_route():
     assert request.max_output_tokens <= route.output_context_limit
 
 
+def test_reflection_backup_route_keeps_its_20k_json_object_budget():
+    from citypods.chapter_locator import locator_max_output_tokens
+    from citypods.compute.llm_policy import ROUTE_CANDIDATES, canonical_model
+
+    model = "reflection/beam-contributor"
+    route = next(
+        route
+        for route in ROUTE_CANDIDATES[canonical_model(model)]
+        if route.route_id == "kilo_reflection_beam_contributor"
+    )
+    assert route.provider == "kilo"
+    assert route.free is True
+    assert route.structured_output_method == "json_object"
+    assert route.structured_output_response_format == "json_object"
+    assert route.output_context_limit == 20_000
+    assert locator_max_output_tokens(model) == 20_000
+
+
 def test_locator_reservation_fits_all_configured_models():
     from citypods.compute.llm_policy import ROUTE_CANDIDATES, canonical_model
 

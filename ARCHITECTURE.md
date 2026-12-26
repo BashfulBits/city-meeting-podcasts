@@ -65,12 +65,16 @@ request's internal token estimate: DeepSeek V4 Flash at or below 76,000 tokens, 
 The cap is derived at import from the compiled MiniMax route, never a literal: its
 `hard_input_ceiling` (inside the context window less the 12,800-token output reserve) divided by the
 route's `input_token_ratio`, so 1,034,675 / 1.59 = 650,738 since the 2026-11-19 probe that admitted
-1,034,675 prompt tokens and saw HTTP 400 `context_length` above NVIDIA's 1,048,576. A larger packet is not submitted: it is held
-as deferred (`locator-over-input-cap` in the run event, `policy_held` work state) and re-measured
-each run, so raising the cap releases it. Each request is pinned to one model, its `max_tokens` is
-clamped to that model's largest route output limit (12,800 for MiniMax), and its recipe records the
-model plus prompt and routing versions, so a policy change requeues generated locator work gradually
-under the lane's 800-jobs-per-day budget. DeepSeek V4.1 Flash left the locator lane in review/58 WP8
+1,034,675 prompt tokens and saw HTTP 400 `context_length` above NVIDIA's 1,048,576. A larger
+packet is not submitted: it is held as deferred (`locator-over-input-cap` in the run event,
+`policy_held` work state) and re-measured each run, so raising the cap releases it. Nemotron Ultra
+pools with the size-selected primary up to 200,000 estimated tokens. Other size-eligible lane
+models, including Reflection Beam Contributor (`kilo_reflection_beam_contributor`, free Kilo
+route, `json_object`, 20,000 output), are failure-triggered backups after 2 failed attempts.
+`route_max` sends the selected route's own output limit (20,000 for Reflection, 12,800 for
+MiniMax). Each recipe records the primary model plus prompt and routing versions, so a policy
+change requeues generated locator work gradually under the lane's 800-jobs-per-day budget.
+DeepSeek V4.1 Flash left the locator lane in review/58 WP8
 (it remains a `judge:adjudicator` model): its accepted locator results stay reusable, and a still
 queued V4.1 locator job is cancelled at the Worker and re-planned, since the Worker checks lane
 membership only at ingress. GLM 5.3 Flash remains documented optional capacity.

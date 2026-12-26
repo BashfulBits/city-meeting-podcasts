@@ -3,12 +3,12 @@
   "_source": "config/site_config.yml (llm_lanes)",
   "_readme": "Do not edit by hand. Keys are exact LLMRequestPolicy.purpose strings; a purpose absent from this map is rejected at ingress with purpose_not_registered rather than falling through to shared headroom.",
   "global_write_budget": 38400,
-  "reserved_total": 23168,
+  "reserved_total": 23326,
   "reservations": {
     "chapter-agenda": {
-      "reserved_write_units": 1674,
-      "daily_write_units": 23168,
-      "max_queued_jobs": 558,
+      "reserved_write_units": 1662,
+      "daily_write_units": 23326,
+      "max_queued_jobs": 554,
       "models": [
         "nvidia/nemotron-3-ultra-550b-a55b:free",
         "tencent/hy3",
@@ -26,30 +26,32 @@
       "write_units_per_job": 6
     },
     "chapter-locator": {
-      "reserved_write_units": 1953,
-      "daily_write_units": 23168,
-      "max_queued_jobs": 558,
+      "reserved_write_units": 2216,
+      "daily_write_units": 23326,
+      "max_queued_jobs": 554,
       "models": [
         "deepseek/deepseek-v4-flash",
         "minimaxai/minimax-m3.1-flash",
         "moonshotai/kimi-k3.1-pro",
-        "nvidia/nemotron-3-ultra-550b-a55b:free"
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "reflection/beam-contributor"
       ],
       "backup_models": [
         "deepseek/deepseek-v4-flash",
         "minimaxai/minimax-m3.1-flash",
         "moonshotai/kimi-k3.1-pro",
-        "nvidia/nemotron-3-ultra-550b-a55b:free"
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "reflection/beam-contributor"
       ],
-      "backup_after_attempts": 12,
+      "backup_after_attempts": 2,
       "dispatch_shape": "pooled",
       "reasoning": {},
-      "write_units_per_job": 7
+      "write_units_per_job": 8
     },
     "chapter-titles": {
-      "reserved_write_units": 2788,
-      "daily_write_units": 23168,
-      "max_queued_jobs": 1394,
+      "reserved_write_units": 2776,
+      "daily_write_units": 23326,
+      "max_queued_jobs": 1388,
       "models": [
         "zai/glm-5.3-flash",
         "openrouter/nvidia/nemotron-3.5-super-vl:free",
@@ -66,7 +68,7 @@
     },
     "interactive-classify": {
       "reserved_write_units": 450,
-      "daily_write_units": 23168,
+      "daily_write_units": 23326,
       "max_queued_jobs": 100,
       "models": [
         "gemini/gemini-helium",
@@ -83,9 +85,9 @@
       "write_units_per_job": 9
     },
     "judge:adjudicator": {
-      "reserved_write_units": 1116,
-      "daily_write_units": 23168,
-      "max_queued_jobs": 558,
+      "reserved_write_units": 1108,
+      "daily_write_units": 23326,
+      "max_queued_jobs": 554,
       "models": [
         "zai/glm-5.3-flash",
         "deepseek/deepseek-v4.1-flash"
@@ -99,9 +101,9 @@
       "write_units_per_job": 4
     },
     "judge:anchor": {
-      "reserved_write_units": 2232,
-      "daily_write_units": 23168,
-      "max_queued_jobs": 1116,
+      "reserved_write_units": 2220,
+      "daily_write_units": 23326,
+      "max_queued_jobs": 1110,
       "models": [
         "gemini/gemini-decision-1",
         "perplexity/pplx-decider-v1.3"
@@ -113,9 +115,9 @@
       "write_units_per_job": 4
     },
     "judge:sibling": {
-      "reserved_write_units": 3348,
-      "daily_write_units": 23168,
-      "max_queued_jobs": 1674,
+      "reserved_write_units": 3332,
+      "daily_write_units": 23326,
+      "max_queued_jobs": 1666,
       "models": [
         "openrouter/nvidia/nemotron-3.5-super-vl:free",
         "perplexity/pplx-decider-v1.3",
@@ -128,9 +130,9 @@
       "write_units_per_job": 4
     },
     "r6-moments": {
-      "reserved_write_units": 1395,
-      "daily_write_units": 23168,
-      "max_queued_jobs": 558,
+      "reserved_write_units": 1385,
+      "daily_write_units": 23326,
+      "max_queued_jobs": 554,
       "models": [
         "zai/glm-5.3-flash",
         "deepseek/deepseek-v4.1-flash"
@@ -149,7 +151,7 @@
     },
     "remedy:p3": {
       "reserved_write_units": 400,
-      "daily_write_units": 23168,
+      "daily_write_units": 23326,
       "max_queued_jobs": 200,
       "models": [
         "zai/glm-5.3-flash",
@@ -163,9 +165,9 @@
       "write_units_per_job": 4
     },
     "topic-tags:tagger": {
-      "reserved_write_units": 7812,
-      "daily_write_units": 23168,
-      "max_queued_jobs": 2232,
+      "reserved_write_units": 7777,
+      "daily_write_units": 23326,
+      "max_queued_jobs": 2222,
       "models": [
         "gemini/gemini-3.5-flash-lite",
         "openrouter/nvidia/nemotron-3.5-super-vl:free",

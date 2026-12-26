@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import DISPATCH_LIMITS from "../src/dispatch_limits.json" with { type: "json" };
+import RESERVATIONS from "../src/ingress_reservations.json" with { type: "json" };
 import {
   backupModelsActive,
   countedInputRatio,
@@ -448,6 +449,52 @@ test("locator refusal unlocks size-eligible backups in the configured catalog", 
   assert.ok(!routesEligibleFor(job, DISPATCH_LIMITS).some(
     (route) => route.route_id === "nvidia_moonshotai_kimi_k3_1_pro"
   ));
+});
+
+test("the compiled Reflection locator backup route has a 20k json_object budget", async () => {
+  const { outputTokensForRoute } = await import("../src/gateway.js");
+  const route = DISPATCH_LIMITS.routes_by_id.kilo_reflection_beam_contributor;
+  assert.ok(
+    DISPATCH_LIMITS.model_routes_map["reflection/beam-contributor"].includes(route.route_id),
+  );
+  assert.equal(route.free, true);
+  assert.equal(route.structured_output_method, "json_object");
+  assert.equal(route.structured_output_response_format, "json_object");
+  assert.equal(route.output_context_limit, 20_000);
+  assert.equal(route.response_timeout_seconds, 720);
+  assert.equal(
+    outputTokensForRoute({ max_tokens: 6_144, max_tokens_mode: "route_max" }, route, 200_000),
+    20_000,
+  );
+});
+
+test("chapter-locator unlocks its Reflection backup after two failed attempts", () => {
+  const lane = RESERVATIONS.reservations["chapter-locator"];
+  assert.equal(lane.backup_after_attempts, 2);
+  assert.ok(lane.backup_after_attempts < 12);
+  assert.ok(lane.models.includes("reflection/beam-contributor"));
+  assert.ok(lane.backup_models.includes("reflection/beam-contributor"));
+  const allowed = [
+    "deepseek/deepseek-v4-flash",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+  ];
+  const policy = {
+    allowed_models: allowed,
+    backup_models: lane.backup_models.filter((model) => !allowed.includes(model)),
+    backup_after_attempts: lane.backup_after_attempts,
+    allow_paid: false,
+  };
+  const job = {
+    attempts: 1,
+    schema_retry_count: 0,
+    input_token_estimate: 90_000,
+    max_output_token_estimate: 6_144,
+    policy_json: JSON.stringify(policy),
+  };
+  assert.deepEqual(modelsForJob(job, policy, DISPATCH_LIMITS), allowed);
+  const active = modelsForJob({ ...job, attempts: 2 }, policy, DISPATCH_LIMITS);
+  assert.ok(active.includes("minimaxai/minimax-m3.1-flash"));
+  assert.ok(active.includes("reflection/beam-contributor"));
 });
 
 test("unpinned primary route does not suppress backup when pinned primary is excluded", () => {
