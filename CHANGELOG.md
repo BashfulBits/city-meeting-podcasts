@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+fix: render SVG logo candidates at high resolution
+
+Render SVG logos at a 1024 px long side (from their vector source) instead
+of the small width/height declared in the SVG, so small site logos stay sharp.
+
 fix: show light logo options on a brand-color tile in the review issue
 
 Detect semi-transparent white logos as light and upload a tile-backed preview
