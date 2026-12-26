@@ -15,6 +15,11 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+fix: show light logo options on a brand-color tile in the review issue
+
+Detect semi-transparent white logos as light and upload a tile-backed preview
+for the issue detail image, so white logos no longer vanish on the white page.
+
 - **LLM dispatch: a missing model counts as a down primary.** Routes blocked because the provider
   says the model is not found, gone or forbidden now turn on a queued job's backups too.
 
