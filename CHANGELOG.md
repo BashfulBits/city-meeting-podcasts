@@ -15,6 +15,12 @@ Once 1.0 ships, entries move under semver tags.
 <!-- NOTICE: Do NOT edit this section directly in pull requests! Add a fragment file in
      changelog.d/<slug>.md instead. A GitHub Action compiles fragments into CHANGELOG.md
      upon merge to main, preventing rebase merge conflicts. See CONTRIBUTING.md. -->
+fix: find high-resolution logo matches by visible content
+
+Compare the cropped visible logo instead of the padded canvas, and let the
+web image search consider visually matching results beyond the city domain.
+Small square icons can now upgrade to high-resolution wide logo files.
+
 - **Held feed-health findings are no longer forgotten between audits.** The first-bad times
   behind the 12-hour confirmation now live in the storage bucket. In the Actions cache they were
   evicted, so a finding could be held indefinitely.
