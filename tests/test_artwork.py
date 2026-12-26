@@ -2,9 +2,23 @@
 
 from __future__ import annotations
 
-from PIL import Image
+from pathlib import Path
 
-from citypods.artwork import _contrast, _hex_to_rgb, _resolve_colors, render_cover
+from PIL import Image, ImageDraw
+
+from citypods.artwork import (
+    DUOTONE_MIN_CONTRAST,
+    _contrast,
+    _contrast_ratio,
+    _hex_to_rgb,
+    _resolve_colors,
+    banner_title,
+    is_light_logo,
+    palette_from_colors,
+    render_cover,
+    render_logo_cover,
+)
+from citypods.config import load_city_configs, load_site_config
 from citypods.models import City
 
 
@@ -45,3 +59,81 @@ def test_resolve_colors_uses_config_then_derives():
     a = _resolve_colors(_city())
     b = _resolve_colors(_city())
     assert a == b and a[0] != (0, 0, 0)
+
+
+def test_banner_title_drops_the_repeated_city_name():
+    assert (
+        banner_title("City of Fort Worth, TX", "Fort Worth \u2014 All Meetings") == "All Meetings"
+    )
+    assert (
+        banner_title("Travis County, TX", "Travis County Commissioners Court")
+        == "Commissioners Court"
+    )
+    assert banner_title("City of Dallas, TX", "Dallas: City Council") == "City Council"
+    assert banner_title("City of Dallas, TX", "Other Board") == "Other Board"
+    assert (
+        banner_title("City of Dallas, TX", "Dallas: City Council", "City Council") == "City Council"
+    )
+
+
+def test_light_logo_renders_on_a_brand_color_tile(tmp_path):
+    logo = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(logo)
+    draw.rectangle([20, 20, 180, 80], fill=(255, 255, 255, 255))
+    assert is_light_logo(logo) is True
+    src = tmp_path / "white-logo.png"
+    logo.save(src)
+    dest = tmp_path / "cover.jpg"
+    render_logo_cover(
+        src,
+        dest,
+        author="City of Arlington, TX",
+        feed_title="Arlington \u2014 All Meetings",
+        colors=["#082a55", "#990c22"],
+    )
+    img = Image.open(dest)
+    assert img.size == (1400, 1400)
+    tile_px = img.getpixel((700, 200))
+    assert tile_px != (255, 255, 255)
+    assert tile_px[2] > tile_px[0]  # navy brand tile, not a blank white card
+
+
+def test_duotone_uses_city_brand_color_scheme(tmp_path):
+    from citypods.artwork import logo_palette
+
+    logo = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(logo)
+    draw.rectangle([10, 10, 190, 190], fill=(195, 63, 61, 255))
+    palette = logo_palette(logo, ["#123456", "#abcdef"], seed="Example")
+    assert palette["duotone_dark"] == (0x12, 0x34, 0x56)
+    assert palette["duotone_light"] == (0xAB, 0xCD, 0xEF)
+    src = tmp_path / "red-logo.png"
+    logo.save(src)
+    normal = tmp_path / "normal.jpg"
+    duotone = tmp_path / "duotone.jpg"
+    kwargs = dict(
+        author="City of Example, TX",
+        feed_title="Example \u2014 All Meetings",
+        colors=["#123456", "#abcdef"],
+    )
+    render_logo_cover(src, normal, duotone=False, **kwargs)
+    render_logo_cover(src, duotone, duotone=True, **kwargs)
+    normal_px = Image.open(normal).convert("RGB").getpixel((700, 400))
+    duotone_px = Image.open(duotone).convert("RGB").getpixel((700, 400))
+    assert normal_px != duotone_px
+    assert normal_px[0] > normal_px[2]  # normal cover keeps the red logo color
+    assert duotone_px[2] > duotone_px[0]  # duotone maps to the city navy scheme
+
+
+def test_every_catalog_city_duotone_palette_has_enough_contrast():
+    root = Path(__file__).resolve().parents[1]
+    site = load_site_config(root / "config" / "site_config.yml")
+    cities = load_city_configs(root / "config", site.get("defaults", {}))
+    by_entity = {}
+    for city in cities:
+        by_entity.setdefault(city.city_entity or city.slug, city)
+    assert len(by_entity) >= 5
+    for entity, city in sorted(by_entity.items()):
+        palette = palette_from_colors(city.colors, city.podcast_author or city.slug)
+        ratio = _contrast_ratio(palette["duotone_dark"], palette["duotone_light"])
+        assert ratio >= DUOTONE_MIN_CONTRAST, f"{entity}: duotone contrast {ratio:.2f}"

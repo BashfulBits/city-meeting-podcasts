@@ -29,6 +29,57 @@ Then copy [`config/feeds/_template.yml`](../config/feeds/_template.yml) to
 `config/feeds/<slug>.yml`, set `city: <entity-slug>` + `provider` + `source` + metadata. This is
 the combined feed (no `body:` filter). Title it `"<City> — All Meetings"`.
 
+### Pick the city logo (three reviewed options)
+
+Run the reviewed logo tool for the new entity. It runs the three benchmark methods
+(`site_crawl`, `site_metadata`, `logo_cdn`), writes one image option per method to a local
+proposal (`.citypods-state/city-logos/`, gitignored), and renders a normal and duotone cover
+preview for each option.
+
+```bash
+PYTHONPATH=. python scripts/refresh_city_logos.py refresh --city <entity-slug>
+PYTHONPATH=. python scripts/refresh_city_logos.py list
+PYTHONPATH=. python scripts/refresh_city_logos.py publish <entity-slug> \
+    --parent-issue <add-city-issue-number>
+PYTHONPATH=. python scripts/refresh_city_logos.py apply-review <entity-slug> \
+    --body-file issue-body.md --actor <name> --issue-url <review-issue-url>
+PYTHONPATH=. python scripts/refresh_city_logos.py approve <entity-slug> \
+    --option 2 --duotone --reviewer <name>
+```
+
+`list` shows each option's method, pixel size, and aspect ratio (`square`, `wide`, `tall`).
+The first found method is marked recommended, but compare all options: a square image usually
+fits the cover card best, yet a wide wordmark can be the better current official logo.
+
+`publish` uploads the previews to the public B2 bucket (`B2_PUBLIC_BASE_URL`, key prefix
+`logo-reviews/<entity>/<stamp>/`) and creates or updates the open `city-logo` sub-issue. If
+`--parent-issue` is omitted, it links under the matching open `Add city: <City, ST>` issue.
+`refresh --publish --city <entity-slug>` does the same for the selected cities only (repeat
+`--city`, pass a comma-separated list, or use `all` for every catalog city; `--publish`
+without `--city` fails before any network call). Unchanged open reviews skip the B2 upload,
+and older duplicate open review issues for the same logo are closed. The **City logo
+reviews** workflow can dispatch this for a city list or `all`, and runs `--city all` on the
+first of each month so every catalog city is checked at least monthly. Both need B2
+credentials plus `GITHUB_TOKEN` and `GITHUB_REPOSITORY`.
+
+The review issue has one checkbox per logo option and one `Convert logo to duotone` checkbox.
+The banner always shows the city name and the feed-title part without it; light logos are shown
+on a brand-color tile so they stay visible. Duotone maps the logo to the city's brand colors,
+while the normal banner uses detected logo colors. Tick one option and close the review issue
+to let the workflow apply it and open an approval PR. The PR body shows normal and duotone
+cover previews rendered from the approved logo, and the workflow removes the
+`needs:logo-review` label from the review issue. If apply fails, dispatch the **City logo
+reviews** workflow with the review issue number in `issue_number` to retry; a retry that still
+fails comments the error and reopens the issue. You can also approve from the issue body
+with `apply-review`, or approve locally with `--option <number|method>` and optional
+`--duotone`.
+Use `reject <key>` to discard a proposal. To pin an image from a brand guide, use
+`override <key> --file <image> --source-url <url> --note "<reason>"` (with optional
+`--duotone`). Approval saves the image under `citypods/assets/logos/` with its source URL and
+`duotone` flag in `manifest.json`; operator overrides live in `citypods/assets/logos/overrides/`,
+so an approval never overwrites an override. Legacy seals in `citypods/assets/seals/` are never
+modified.
+
 ## 3. Assess the complete historical archive before publication
 
 Use a frontier agent with maintainer review for the initial taxonomy assessment. Fetch all available

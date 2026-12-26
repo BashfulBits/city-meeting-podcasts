@@ -1340,7 +1340,9 @@ When the city-request/import form is revisited for Phase R, include a branding-d
 evaluate alternatives to the current `fetch_seals.py` representative-city/favicon fallback for city
 colors, seals, and logos (for example official site metadata, OpenGraph icons, municipal brand pages,
 Wikipedia/Commons, and operator-provided overrides), while keeping the committed entity config as the
-source of truth for published branding.
+source of truth for published branding. The review-first logo tool (`citypods/city_logos.py`,
+`citypods/logo_review_issues.py`, `scripts/refresh_city_logos.py`) now covers the onboarding and
+source-change logo pass with three method options, cover previews, and linked GitHub sub-issues.
 
 **Pluggable inference-execution backend (compute offload).** *Problem:* heavy inference — transcription,
 forced alignment, diarization, and (Phase R) text inference for summaries, topic tags, and soundbite
