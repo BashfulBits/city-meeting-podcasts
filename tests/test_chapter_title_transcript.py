@@ -12,7 +12,7 @@ from citypods.chapter_title_transcript import (
     chapter_transcript_windows,
     finalize_transcript_titles,
 )
-from citypods.compute.base import JobResult
+from citypods.compute.base import JobHandle, JobResult
 from citypods.models import Episode
 from citypods.provider_chapter_titles import LOCATOR_VERSION
 from citypods.stages import ProviderChapterTitlesStage, StageContext, episode_needs_chapter_titles
@@ -403,3 +403,105 @@ def test_a_new_transcript_advances_the_chain_instead_of_retrying(tmp_path, monke
     state = ep.provider_chapter_titles
     assert state["transcript_key"] == tx_key and state["status"] == "completed"
     assert not episode_needs_chapter_titles(ep, transcript_fallback=True)
+
+
+def test_a_transcript_job_names_the_models_that_may_answer_for_minimax():
+    from citypods.provider_chapter_titles import chain_models
+
+    def build(model):
+        return build_transcript_title_job(
+            episode_uid="ep",
+            body="Council",
+            published="2026-12-01T00:00:00+00:00",
+            transcript_source_hash="tx",
+            chapters=[{"title": "Item 3"}],
+            excerpts=["The council discussed the Oak Street water main."],
+            rows=[("c0", 0)],
+            model=model,
+        )
+
+    minimax = build("minimaxai/minimax-m3.1-flash")
+    allowed = minimax.inputs["llm_policy"].allowed_models
+    assert allowed[0] == "minimaxai/minimax-m3.1-flash"
+    assert set(allowed) == set(chain_models())
+    assert build(chain_models()[0]).inputs["llm_policy"].allowed_models == (chain_models()[0],)
+
+
+def test_stage_replaces_a_queued_transcript_job_that_names_no_fallback(tmp_path, monkeypatch):
+    storage = LocalStorage(tmp_path, "https://example.test")
+    agenda_key = "documents/src/ep-1/agenda.txt"
+    tx_key = "transcripts/src/ep-1.vtt"
+    for key, payload in ((agenda_key, b"1. Call to Order\n"), (tx_key, SAMPLE_VTT)):
+        p = storage._path(key)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(payload)
+
+    ep = Episode(
+        uid="ep-1",
+        guid="ep-1",
+        title="Meeting",
+        published=datetime(2026, 12, 1, tzinfo=UTC),
+        video_url="https://example.test/ep-1.mp4",
+        source_chapters=[
+            {"title": "Call to Order", "start": 0.0, "end": 60.0},
+            {"title": "Item 3C", "start": 60.0, "end": 180.0},
+        ],
+        links={"agenda_text_artifact_key": agenda_key},
+    )
+    from citypods.stages import _chapter_title_rows, _chapter_titles_identity
+
+    chapters, ids = _chapter_title_rows(ep)
+    identity = _chapter_titles_identity(ep, chapters, ids)
+    ep.provider_chapter_titles = {
+        **identity,
+        "locator_version": LOCATOR_VERSION,
+        "status": "completed",
+        "titles": {
+            ids[0]: {"short": "Call to Order", "standard": "Call to Order", "match": "item"},
+            ids[1]: {"short": "Item 3C", "standard": "Item 3C", "match": "absent"},
+        },
+        "abstained": [],
+        "failures": {},
+        "pending": [],
+        "provider_fallbacks": [],
+    }
+    ep.transcript_key = tx_key
+    ep.transcript_format = "vtt"
+    old = {
+        "recipe": "old-recipe",
+        "model": "minimaxai/minimax-m3.1-flash",
+        "tier": "transcript",
+        "ids": [ids[1]],
+        "job_ref": "ref-1",
+    }
+    ep.provider_chapter_titles["pending"] = [old]
+    monkeypatch.setattr(
+        "citypods.provider_chapter_titles.chain_models",
+        lambda: ("zai/glm-5.3-flash", "minimaxai/minimax-m3.1-flash"),
+    )
+    cancelled: list[dict] = []
+    monkeypatch.setattr(
+        "citypods.stages._cancel_chapter_title_jobs",
+        lambda _ctx, _stats, entries: cancelled.extend(entries),
+    )
+    monkeypatch.setattr(
+        "citypods.compute.llm.dispatch_job_batch",
+        lambda _storage, jobs: [
+            JobHandle(task=j.task, recipe_hash=j.recipe_hash, backend="v2", ref="new") for j in jobs
+        ],
+    )
+    ctx = StageContext(
+        ffmpeg="ffmpeg",
+        max_kbps=96,
+        dry_run=False,
+        storage=storage,
+        provider_chapter_titles_enabled=True,
+        chapter_titles_bundle_meetings=True,
+    )
+    ctx.chapter_titles_transcript_fallback = True
+    city = SimpleNamespace(slug="test-city", full_artifact_episodes=100, max_episodes=100)
+
+    ProviderChapterTitlesStage().process(None, city, [ep], ctx)
+
+    assert cancelled == [old]
+    assert old["recipe"] not in [p["recipe"] for p in ep.provider_chapter_titles["pending"]]
