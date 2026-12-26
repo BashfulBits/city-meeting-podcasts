@@ -2149,3 +2149,13 @@ def test_confirmation_state_unreadable_is_none_and_corrupt_is_empty():
     bucket = _Bucket()
     bucket.objects[STATE_KEY] = b"not json"
     assert load_pending(bucket) == {}
+
+
+def test_confirmation_state_failed_save_does_not_raise():
+    from citypods.audit_confirm import save_pending
+
+    class _ReadOnly(_Bucket):
+        def put_file(self, key, source, content_type):
+            raise OSError("upload refused")
+
+    save_pending(_ReadOnly(), {"drift|a": "2026-12-13T00:00:00+00:00"})

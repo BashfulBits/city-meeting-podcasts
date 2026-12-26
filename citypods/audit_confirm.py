@@ -70,7 +70,10 @@ def save_pending(storage, pending: dict[str, str]) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "pending.json"
         source.write_text(json.dumps(pending, sort_keys=True))
-        storage.put_file(STATE_KEY, source, "application/json")
+        try:
+            storage.put_file(STATE_KEY, source, "application/json")
+        except Exception as exc:  # noqa: BLE001 - a lost save delays a finding by one run
+            print(f"confirmation gate: state not saved ({redact_subprocess_text(str(exc))})")
 
 
 def _parse(first_seen: str | None, now: datetime) -> datetime | None:
