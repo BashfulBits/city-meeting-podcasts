@@ -1,0 +1,316 @@
+"""Tests for the GitHub sub-issue flow around city logo proposals."""
+
+from __future__ import annotations
+
+import io
+import json
+from datetime import UTC, datetime
+
+import pytest
+from PIL import Image, ImageDraw
+
+from citypods.city_logos import LogoStore, LogoSubject, decode_image
+from citypods.logo_review_issues import (
+    GitHubClient,
+    apply_review_body,
+    find_review_marker,
+    hydrate_proposal_from_storage,
+    parse_issue_body,
+    publish_proposal,
+    render_issue_body,
+    upload_review_images,
+)
+from scripts import refresh_city_logos as cli
+
+NOW = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
+
+
+def logo_png(size: int = 400, color: str = "#844d00") -> bytes:
+    img = Image.new("RGB", (size, size), "white")
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([size * 0.1, size * 0.1, size * 0.9, size * 0.9], fill=color)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def subject() -> LogoSubject:
+    return LogoSubject(
+        entity="fort-worth-tx",
+        key="city-of-fort-worth-tx",
+        name="Fort Worth",
+        state="TX",
+        website="https://www.fortworthtexas.gov",
+        author="City of Fort Worth, TX",
+        feed_title="Fort Worth \u2014 All Meetings",
+        colors=("#844d00", "#5e94be"),
+    )
+
+
+def make_proposal(tmp_path):
+    store = LogoStore(tmp_path)
+    subj = subject()
+    crawl = decode_image(
+        logo_png(400, "#844d00"),
+        source_url="https://city.example.gov/logo.png",
+        method="site_crawl",
+    )
+    meta = decode_image(
+        logo_png(256, "#045b9b"),
+        source_url="https://city.example.gov/icon.png",
+        method="site_metadata",
+    )
+    assert crawl is not None and meta is not None
+    store.save_proposal(
+        subj,
+        crawl,
+        reason="existing_seal_review",
+        options=[crawl, meta],
+        now=NOW,
+    )
+    found = store.find_proposal(subj.entity)
+    assert found is not None
+    return store, subj, found[1], found[0]
+
+
+class FakeStorage:
+    def __init__(self):
+        self.objects: dict[str, bytes] = {}
+        self.content_types: dict[str, str] = {}
+
+    def put_file(self, key: str, path, content_type: str = "") -> str:
+        self.objects[key] = path.read_bytes()
+        self.content_types[key] = content_type
+        return f"https://cdn.example.test/{key}"
+
+    def get_bytes(self, key: str) -> tuple[bytes, str] | None:
+        value = self.objects.get(key)
+        if value is None:
+            return None
+        return value, "etag"
+
+
+class FakeGitHub:
+    def __init__(self, parent: int | None = 42):
+        self.parent = parent
+        self.issues: list[dict] = []
+        self.created: list[dict] = []
+        self.updated: list[int] = []
+        self.links: list[tuple[int, int]] = []
+
+    def find_review_issue(self, key: str) -> dict | None:
+        for issue in self.issues:
+            marker = find_review_marker(str(issue.get("body") or ""))
+            if marker and marker.get("key") == key:
+                return issue
+        return None
+
+    def find_parent_add_city_issue(self, label: str) -> int | None:
+        return self.parent if label == "Fort Worth, TX" else None
+
+    def create_issue(self, *, title: str, body: str, labels: list[str]) -> dict:
+        issue = {
+            "number": 10,
+            "id": 9910,
+            "html_url": "https://github.com/example/repo/issues/10",
+            "title": title,
+            "body": body,
+            "labels": labels,
+        }
+        self.created.append(issue)
+        self.issues.append(issue)
+        return issue
+
+    def update_issue(self, number: int, *, body: str) -> dict:
+        self.updated.append(number)
+        issue = dict(self.issues[0])
+        issue["body"] = body
+        self.issues = [issue]
+        return issue
+
+    def add_sub_issue(self, parent_number: int, child_id: int) -> dict:
+        self.links.append((parent_number, child_id))
+        return {"number": child_id}
+
+
+def test_render_issue_body_contains_marker_decisions_and_image_urls(tmp_path):
+    _store, subj, proposal, _pdir = make_proposal(tmp_path)
+    urls = {
+        "image.png": "https://cdn.example.test/image.png",
+        "option-2.png": "https://cdn.example.test/option-2.png",
+        "covers/option-1-normal.jpg": "https://cdn.example.test/option-1-normal.jpg",
+        "covers/option-1-duotone.jpg": "https://cdn.example.test/option-1-duotone.jpg",
+        "covers/option-2-normal.jpg": "https://cdn.example.test/option-2-normal.jpg",
+        "covers/option-2-duotone.jpg": "https://cdn.example.test/option-2-duotone.jpg",
+    }
+    body = render_issue_body(proposal, image_urls=urls, parent_issue=77)
+    marker = find_review_marker(body)
+    assert marker == {
+        "entity": subj.entity,
+        "key": subj.key,
+        "parent_issue": 77,
+        "reason": "existing_seal_review",
+        "stamp": "20261226T120000",
+        "options": ["site_crawl", "site_metadata"],
+    }
+    assert "## City logo review: Fort Worth, TX" in body
+    assert "Sub-issue of #77" in body
+    assert "- [ ] Option 1 \u2014 site_crawl" in body
+    assert "- [ ] Option 2 \u2014 site_metadata" in body
+    assert "- [ ] Convert logo to duotone" in body
+    assert "city's brand colors" in body
+    assert "city brand colors" in body
+    assert "Show city name" not in body
+    assert "https://cdn.example.test/option-1-duotone.jpg" in body
+    assert body.count("https://cdn.example.test/") >= 6
+
+
+def test_parse_issue_body_requires_exactly_one_option_and_reads_duotone(tmp_path):
+    _store, _subj, proposal, _pdir = make_proposal(tmp_path)
+    base = render_issue_body(proposal)
+    with pytest.raises(ValueError, match="exactly one"):
+        parse_issue_body(base, proposal)
+
+    checked = base.replace(
+        "- [ ] Option 2 \u2014 site_metadata", "- [x] Option 2 \u2014 site_metadata"
+    ).replace("- [ ] Convert logo to duotone", "- [x] Convert logo to duotone")
+    assert parse_issue_body(checked, proposal) == {"option": 2, "duotone": True}
+
+    both = checked.replace("- [ ] Option 1 \u2014 site_crawl", "- [x] Option 1 \u2014 site_crawl")
+    with pytest.raises(ValueError, match="exactly one"):
+        parse_issue_body(both, proposal)
+
+    # A checkbox outside the fixed decision block is ignored.
+    outside = "- [x] Option 1 \u2014 site_crawl\n\n" + base
+    with pytest.raises(ValueError, match="exactly one"):
+        parse_issue_body(outside, proposal)
+
+    tampered = base.replace("- [ ] Option 2 \u2014 site_metadata", "- [x] Option 2 \u2014 logo_cdn")
+    with pytest.raises(ValueError, match="unknown logo option"):
+        parse_issue_body(tampered, proposal)
+
+
+def test_upload_review_images_uses_public_review_prefix(tmp_path):
+    _store, _subj, proposal, pdir = make_proposal(tmp_path)
+    storage = FakeStorage()
+    urls = upload_review_images(proposal, pdir, storage)
+    assert set(urls) == {
+        "image.png",
+        "option-2.png",
+        "covers/option-1-normal.jpg",
+        "covers/option-1-duotone.jpg",
+        "covers/option-2-normal.jpg",
+        "covers/option-2-duotone.jpg",
+    }
+    assert all(
+        url.startswith("https://cdn.example.test/logo-reviews/fort-worth-tx/20261226T120000/")
+        for url in urls.values()
+    )
+    assert all(url.endswith(rel.rsplit("/", 1)[-1]) for rel, url in urls.items())
+    assert storage.content_types["logo-reviews/fort-worth-tx/20261226T120000/image.png"] == (
+        "image/png"
+    )
+    assert storage.objects["logo-reviews/fort-worth-tx/20261226T120000/image.png"]
+
+
+def test_publish_uploads_proposal_json_and_apply_hydrates_fresh_checkout(tmp_path):
+    store, subj, proposal, _pdir = make_proposal(tmp_path)
+    storage = FakeStorage()
+    github = FakeGitHub()
+    publish_proposal(store, proposal["entity"], storage=storage, github=github, now=NOW)
+    proposal_key = "logo-reviews/fort-worth-tx/20261226T120000/proposal.json"
+    assert proposal_key in storage.objects
+    assert storage.content_types[proposal_key] == "application/json"
+    body = github.created[0]["body"]
+    checked = body.replace(
+        "- [ ] Option 2 \u2014 site_metadata", "- [x] Option 2 \u2014 site_metadata"
+    ).replace("- [ ] Convert logo to duotone", "- [x] Convert logo to duotone")
+
+    fresh = LogoStore(tmp_path / "fresh-runner")
+    marker = find_review_marker(checked)
+    assert marker is not None
+    pdir, hydrated = hydrate_proposal_from_storage(fresh, marker, storage)
+    assert hydrated["key"] == subj.key
+    assert (pdir / "covers/option-1-duotone.jpg").exists()
+    result = apply_review_body(fresh, checked, storage=storage, actor="reviewer", now=NOW)
+    assert result["entry"]["method"] == "site_metadata"
+    assert result["decision"] == {"option": 2, "duotone": True}
+    assert fresh.find_proposal(subj.entity) is None
+
+
+def test_refresh_publish_requires_selected_city():
+    assert cli.main(["refresh", "--publish"]) == 2
+    assert cli.main(["refresh", "--publish", "--city", "missing-city"]) == 2
+
+
+def test_publish_proposal_creates_links_and_then_updates_the_same_issue(tmp_path):
+    store, _subj, proposal, _pdir = make_proposal(tmp_path)
+    storage = FakeStorage()
+    github = FakeGitHub()
+    outcome = publish_proposal(store, proposal["entity"], storage=storage, github=github, now=NOW)
+    assert outcome["action"] == "created"
+    assert outcome["linked"] is True
+    assert github.links == [(42, 9910)]
+    assert github.created[0]["labels"] == ["city-logo", "needs:logo-review"]
+    assert "https://cdn.example.test/logo-reviews/" in github.created[0]["body"]
+
+    first = store.find_proposal(proposal["entity"])[1]
+    assert first["review_issue"]["number"] == 10
+    assert first["review_issue"]["parent_issue"] == 42
+    assert first["image_urls"]["image.png"].startswith("https://cdn.example.test/")
+
+    outcome2 = publish_proposal(store, proposal["entity"], storage=storage, github=github, now=NOW)
+    assert outcome2["action"] == "updated"
+    assert len(github.created) == 1
+    assert github.updated == [10]
+    assert len(github.links) == 1
+
+
+def test_apply_review_body_approves_selected_option_and_duotone(tmp_path):
+    store, subj, proposal, _pdir = make_proposal(tmp_path)
+    storage = FakeStorage()
+    urls = upload_review_images(proposal, _pdir, storage)
+    body = render_issue_body(proposal, image_urls=urls, parent_issue=42)
+    checked = body.replace(
+        "- [ ] Option 2 \u2014 site_metadata", "- [x] Option 2 \u2014 site_metadata"
+    ).replace("- [ ] Convert logo to duotone", "- [x] Convert logo to duotone")
+    result = apply_review_body(
+        store,
+        checked,
+        key=subj.entity,
+        actor="reviewer",
+        issue_url="https://github.com/example/repo/issues/10",
+        now=NOW,
+    )
+    entry = result["entry"]
+    assert result["decision"] == {"option": 2, "duotone": True}
+    assert entry["method"] == "site_metadata"
+    assert entry["duotone"] is True
+    assert entry["approved_by"] == "reviewer"
+    assert entry["approval_ref"] == "https://github.com/example/repo/issues/10"
+    assert store.find_proposal(subj.entity) is None
+    manifest = json.loads(store.manifest_path.read_text())
+    assert manifest["logos"][subj.key]["duotone"] is True
+
+
+def test_github_client_posts_issue_and_links_sub_issue_id():
+    calls: list[tuple[str, str, dict | None]] = []
+
+    def request(method, path, payload):
+        calls.append((method, path, payload))
+        if method == "POST" and path == "/repos/example/repo/issues":
+            return {"number": 5, "id": 55, "html_url": "https://github.com/example/repo/issues/5"}
+        if method == "POST" and path.endswith("/sub_issues"):
+            return {"number": 42}
+        return {}
+
+    client = GitHubClient(token="t", repo="example/repo", request=request)
+    issue = client.create_issue(title="City logo review: Fort Worth, TX", body="b", labels=["x"])
+    assert issue["id"] == 55
+    client.add_sub_issue(42, issue["id"])
+    assert calls[0][0] == "POST" and calls[0][2]["labels"] == ["x"]
+    assert calls[1] == (
+        "POST",
+        "/repos/example/repo/issues/42/sub_issues",
+        {"sub_issue_id": 55},
+    )

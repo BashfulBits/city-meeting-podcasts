@@ -1,0 +1,149 @@
+name: City logo reviews
+
+# Manual dispatch refreshes and publishes one selected city's logo review sub-issue. Closing a
+# `city-logo` review issue reads its checked boxes and opens a PR with the approved manifest
+# change. Both paths run with least privilege and verify the maintainer permission first.
+
+on:
+  workflow_dispatch:
+    inputs:
+      city:
+        description: "City entity slug or key to refresh and publish (required)"
+        required: true
+        type: string
+  issues:
+    types: [closed]
+
+permissions: {}
+
+concurrency:
+  group: city-logo-${{ github.event_name == 'workflow_dispatch' && inputs.city || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.city != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install pinned gh CLI
+        uses: ./.github/actions/setup-gh-cli
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - name: Install
+        run: pip install -e ".[storage]" -c constraints/prod.txt
+      - name: Refresh and publish city logo review sub-issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CITY: ${{ inputs.city }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+        run: PYTHONPATH=. python scripts/refresh_city_logos.py refresh --city "$CITY" --publish
+
+  apply:
+    if: >-
+      ${{
+        github.event_name == 'issues' &&
+        github.event.action == 'closed' &&
+        contains(github.event.issue.labels.*.name, 'city-logo') &&
+        contains(github.event.issue.body, '<!-- citypods:city-logo-review ')
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Install pinned gh CLI
+        uses: ./.github/actions/setup-gh-cli
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - name: Install
+        run: pip install -e ".[storage]" -c constraints/prod.txt
+      - name: Apply checked boxes and open approval PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ACTOR: ${{ github.event.sender.login }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          REPOSITORY: ${{ github.repository }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_PUBLIC_BASE_URL: ${{ secrets.B2_PUBLIC_BASE_URL }}
+        run: |
+          set -euo pipefail
+          permission=$(gh api "repos/$REPOSITORY/collaborators/$ACTOR/permission" \
+            --jq .permission 2>/dev/null || echo none)
+          case "$permission" in
+            admin|maintain|write) ;;
+            *)
+              echo "::warning::Ignoring logo review close by $ACTOR (permission: $permission)"
+              exit 0
+              ;;
+          esac
+          gh api "repos/$REPOSITORY/issues/$ISSUE_NUMBER" --jq .body > issue-body.md
+          if ! PYTHONPATH=. python scripts/refresh_city_logos.py apply-review \
+            --body-file issue-body.md --actor "$ACTOR" --issue-url "$ISSUE_URL" \
+            --result-file apply-result.json; then
+            gh issue comment "$ISSUE_NUMBER" --body \
+              "Could not apply this logo review automatically. Tick exactly one logo option (and close the issue again), or run \`apply-review\` locally."
+            exit 1
+          fi
+          ENTITY=$(jq -r .entity apply-result.json)
+          OPTION=$(jq -r .option apply-result.json)
+          DUOTONE=$(jq -r .duotone apply-result.json)
+          BRANCH="feat/city-logo-${ENTITY}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --force-create "$BRANCH"
+          git add citypods/assets/logos
+          if git diff --cached --quiet; then
+            gh issue comment "$ISSUE_NUMBER" --body \
+              "Logo review applied, but the logo manifest already has this approval."
+            exit 0
+          fi
+          git diff --cached --check
+          git commit -m "feat: approve city logo for ${ENTITY}"
+          gh auth setup-git
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH:refs/remotes/origin/$BRANCH"
+            LEASE="refs/heads/$BRANCH:$(git rev-parse "refs/remotes/origin/$BRANCH")"
+            git push --force-with-lease="$LEASE" origin "HEAD:refs/heads/$BRANCH"
+          else
+            git push origin "HEAD:refs/heads/$BRANCH"
+          fi
+          PR_TITLE="Update city logo: ${ENTITY}"
+          PR_BODY=$(printf 'Approved from %s (option %s, duotone: %s).\n\nGenerated by the city logo review workflow.' \
+            "$ISSUE_URL" "$OPTION" "$DUOTONE")
+          PR_URL=$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url' 2>/dev/null || true)
+          if [ -z "$PR_URL" ] || [ "$PR_URL" = "null" ]; then
+            PR_URL=$(gh pr create --base main --head "$BRANCH" --title "$PR_TITLE" --body "$PR_BODY")
+          else
+            gh pr edit "$PR_URL" --title "$PR_TITLE" --body "$PR_BODY" >/dev/null
+          fi
+          gh issue comment "$ISSUE_NUMBER" --body \
+            "Applied option ${OPTION} (duotone: ${DUOTONE}). Changes are in ${PR_URL}."
