@@ -21,6 +21,9 @@ from citypods.compute import tpu_runs
 from scripts.compute import gcp_tpu
 
 WORK_CLASS = "transcript-asr"
+# Items per worker run. Each run reloads the project state and the model, about a fifth of the time
+# at the backend's default of 32. Records are still committed every 32.
+CLAIMS_PER_RUN = 128
 # Two runs in a row that claim work and finish none of it mean something is wrong with this VM.
 BARREN_LIMIT = 2
 
@@ -37,6 +40,8 @@ def load_environment() -> None:
         )
         os.environ[name] = done.stdout
     os.environ.update(gcp_tpu.WORKER_ENVS[WORK_CLASS])
+    # A cap given to the dispatcher for a test run arrives in the environment and wins.
+    os.environ.setdefault("CITYPODS_WORKER_MAX_CLAIMS", str(CLAIMS_PER_RUN))
     home = Path.home()
     os.environ["PYTHONPATH"] = str(home / "wj")
     os.environ["JAX_COMPILATION_CACHE_DIR"] = str(home / "jaxcache")

@@ -1347,5 +1347,10 @@ protects one lane's work from another is per file. Most of its bytes are LLM tag
 provenance (`judging` 28%, `llm_tag_candidates` 18%, then chapter tags and titles), so moving those
 to a sidecar, or compressing the object (539 to 67 MB with gzip), are the next options.
 
+**Batches of 128 (2026-12-26).** With the record fix, VMs ran about 223x within a batch and
+150-160x end to end; reloading state and model between batches of 32 was about a fifth of the cycle.
+Dispatcher VMs now claim 128 per run (records are still committed every 32), and `max_inflight` is
+1000 so preempted VMs' reservations cannot stall claims.
+
 **After the campaign,** remove the workflow, the dispatcher account, the WIF provider and the role
 (GH#3334).

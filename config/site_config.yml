@@ -949,7 +949,7 @@ defaults:
         estimated_dollars_per_runtime_second: 0.00011    # $0.3773/h Spot v5litepod-1 + ~5% pad
         unit_label: dollar
       dispatch:
-        max_inflight: 500              # a preempted VM holds up to 32 until its leases expire
+        max_inflight: 1000             # a preempted VM holds up to 128 until its leases expire
         min_claims_per_run: 1
         max_claims_per_run: 32
         preferred_days: all
