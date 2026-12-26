@@ -3027,7 +3027,9 @@ class LiteLLMBackend(Backend):
             value = results.get(handle.ref)
             if outcome == "failed" and not facts.get("terminal_reason"):
                 failure_class = getattr(value, "failure_class", None)
-                facts["terminal_reason"] = f"provider_{failure_class}" if failure_class else None
+                facts["terminal_reason"] = getattr(value, "terminal_reason", None) or (
+                    f"provider_{failure_class}" if failure_class else None
+                )
             rows.append(
                 outcome_row(
                     recipe_hash=handle.recipe_hash,
@@ -3164,6 +3166,9 @@ class LiteLLMBackend(Backend):
                 is_sse = result_key.endswith(".sse")
                 if is_sse:
                     output = assemble_chat_stream(body)
+                    # Before the schema check: a rejected reply used tokens too.
+                    if isinstance(output.get("usage"), Mapping):
+                        usage_by_ref[h.ref] = output["usage"]
                     if h.structured_output:
                         problem = structured_reply_problem(output)
                         if problem is not None:

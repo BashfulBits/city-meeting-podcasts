@@ -27,7 +27,10 @@ def releasable(marker: object) -> str:
     """The failure kind of a permanently blocked marker this rollout may release, or ``""``."""
     if not isinstance(marker, Mapping) or marker.get("status") != "exhausted":
         return ""
-    failure_class = str(marker.get("failure_class") or "")
+    # A dispatch failure may carry its class only in the diagnostic (response timeouts do).
+    diagnostic = marker.get("diagnostic")
+    nested = diagnostic.get("failure_class") if isinstance(diagnostic, Mapping) else None
+    failure_class = str(marker.get("failure_class") or nested or "")
     if failure_class.startswith("structured_output_"):
         return failure_class
     if failure_class in {"output_budget_exhausted", "provider_response_timeout"}:

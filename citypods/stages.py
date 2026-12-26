@@ -2064,6 +2064,8 @@ class MomentsStage(LLMProducerStage):
         answers: list[PartAnswer] = []
         part_hashes: list[str] = []
         pending = list(windows)
+        # One answer is due per window; halving a window makes it two.
+        due = len(windows)
         while pending:
             window = pending.pop(0)
             part_segments = segments[window.seg_first : window.seg_last]
@@ -2148,6 +2150,7 @@ class MomentsStage(LLMProducerStage):
                 halves = resplit_window(window, segments) if refused else None
                 if halves is not None:
                     pending[:0] = list(halves)
+                    due += len(halves) - 1
                     stats.quality("moments-split-resplit")
                     continue
                 work.defer("errored")
@@ -2240,7 +2243,7 @@ class MomentsStage(LLMProducerStage):
                     model=model,
                 )
             )
-        if len(answers) != len(windows):
+        if len(answers) != due:
             work.defer("errored")
             stats.defer("llm-error", sample=uid)
             return True

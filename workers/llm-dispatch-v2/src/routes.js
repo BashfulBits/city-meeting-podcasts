@@ -423,12 +423,20 @@ export function routesEligibleFor(
   const timeouts = responseTimeoutCounts(job);
   if (!eligible.some((route) => timeouts.has(route.route_id))) return eligible;
   const turns = routeTurns(job);
-  const pool = structuralCatalog === dispatchLimits
-    ? eligible
-    : routesWithATurnLeft(job, structuralCatalog, structuralCatalog, sizingFor);
+  // A learned ceiling only steers, so a route it rules out is still owed its first try.
+  const configuredOnly = sizingFor && ((route, candidate) => {
+    const sizing = sizingFor(route, candidate);
+    return { ...sizing, route: withoutLearnedCeilings(sizing?.route || route) };
+  });
+  const pool = routesWithATurnLeft(job, structuralCatalog, structuralCatalog, configuredOnly);
   return pool.some((route) => !timeouts.has(route.route_id) && !turns.has(route.route_id))
     ? eligible.filter((route) => !timeouts.has(route.route_id))
     : eligible;
+}
+
+/** A route without what it has learned from refusals, leaving only its configured limits. */
+export function withoutLearnedCeilings(route) {
+  return { ...route, prompt_cap_estimate: 0, prompt_cap_tokens: 0, input_rejected_min: 0 };
 }
 
 function routesWithATurnLeft(job, dispatchLimits, structuralCatalog, sizingFor) {
