@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from citypods.compute.llm_deferred import (
@@ -40,24 +41,41 @@ def releasable(marker: object) -> str:
     return ""
 
 
+# There are tens of thousands of markers, nearly all kept: read serially, a run outlasts its job.
+READ_WORKERS = 32
+
+
 def release(storage, *, apply: bool = False, limit: int = 0) -> Counter:
     counts: Counter = Counter()
-    for key, _modified in storage.list_objects(DEFERRED_FAILURE_PREFIX):
+    keys = [key for key, _modified in storage.list_objects(DEFERRED_FAILURE_PREFIX)]
+    print(f"markers listed: {len(keys)}", flush=True)
+
+    def read(key):
+        try:
+            return key, _read_json(storage, key), True
+        except StorageReadUnavailable:
+            return key, None, False
+
+    with ThreadPoolExecutor(READ_WORKERS) as pool:
+        markers = list(pool.map(read, keys))
+    for key, marker, readable in markers:
         if limit and counts["released" if apply else "eligible"] >= limit:
             break
+        if not readable:
+            counts["unreadable"] += 1
+            continue
+        if not releasable(marker):
+            counts["kept"] += 1
+            continue
+        recipe = str(marker.get("recipe_hash") or "")
+        if not recipe:
+            counts["no_recipe_hash"] += 1
+            continue
+        if not apply:
+            counts["eligible"] += 1
+            counts[f"eligible:{releasable(marker)}"] += 1
+            continue
         try:
-            marker = _read_json(storage, key)
-            if not releasable(marker):
-                counts["kept"] += 1
-                continue
-            recipe = str(marker.get("recipe_hash") or "")
-            if not recipe:
-                counts["no_recipe_hash"] += 1
-                continue
-            if not apply:
-                counts["eligible"] += 1
-                counts[f"eligible:{releasable(marker)}"] += 1
-                continue
             with _deferred_record_lock(storage, recipe):
                 # Read again under the lock: a running producer may have changed it.
                 if not releasable(_read_json(storage, key)):
