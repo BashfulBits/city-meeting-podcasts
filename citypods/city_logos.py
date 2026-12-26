@@ -8,7 +8,8 @@ This module makes that chain review-first:
 * Discovery never edits ``citypods/assets/seals/`` and never installs a logo by itself.
   It writes proposals under ``.citypods-state/city-logos/`` for a reviewer, with one image
   option per method (``site_crawl``, ``site_metadata``, ``logo_cdn``) so the reviewer can
-  compare them. The first method that finds a logo is marked recommended.
+  compare them. When a legacy committed seal exists, it is added as a final ``existing_seal``
+  option. The first method that finds a logo is marked recommended.
 * Refresh re-fetches an approved/override source URL. When that URL serves a different
   image, the fallback chain runs again and writes a new proposal. The active logo stays
   in place until a reviewer approves the proposal.
@@ -1651,8 +1652,9 @@ class LogoStore:
             raise FileNotFoundError(f"no pending logo proposal for {identifier!r}")
         pdir, proposal = found
         selected = self._select_option(proposal, option)
+        method = str(selected.get("method") or "").strip()
         source_url = str(selected.get("source_url") or "").strip()
-        if not source_url.startswith(("http://", "https://")):
+        if method != "existing_seal" and not source_url.startswith(("http://", "https://")):
             raise ValueError("proposal has no source URL; refusing to approve")
         src = pdir / str(selected.get("image") or "image.png")
         if not src.exists():
@@ -1821,6 +1823,8 @@ class RefreshResult:
 def check_source(record: dict, fetcher: Fetcher) -> tuple[str, dict]:
     """Fetch the active image source URL and compare it with the stored fingerprint."""
     url = str(record.get("source_url") or "").strip()
+    if record.get("method") == "existing_seal" and not url:
+        return "unchanged", {"source_url": ""}
     if not url:
         return "missing_source_url", {}
     resp = _safe_get(fetcher, url)
@@ -1929,15 +1933,26 @@ def run_refresh(
         if discovery.chosen is None:
             results.append(RefreshResult(subject.entity, subject.key, "not_found"))
             continue
-        seal_exists = (store.seal_dir / f"{subject.key}.png").exists()
+        seal = store.seal_dir / f"{subject.key}.png"
+        seal_exists = seal.exists()
         reason = "existing_seal_review" if seal_exists else "no_approved_logo"
+        options = list(discovery.options)
+        if seal_exists:
+            seal_candidate = decode_image(
+                seal.read_bytes(),
+                source_url="",
+                method="existing_seal",
+                context="current committed seal",
+            )
+            if seal_candidate is not None:
+                options.append(seal_candidate)
         proposal = store.save_proposal(
             subject,
             discovery.chosen,
             reason=reason,
             similar=discovery.similar,
             attempts=discovery.attempts,
-            options=discovery.options,
+            options=options,
             option_similar=discovery.option_similar,
             now=now,
         )

@@ -222,6 +222,15 @@ def test_render_issue_body_uses_tile_preview_for_light_logo(tmp_path):
     assert "light logo: shown on a brand-color tile" in body
 
 
+def test_render_issue_body_labels_existing_seal_option(tmp_path):
+    _store, _subj, proposal, _pdir = make_proposal(tmp_path)
+    proposal["options"][0]["method"] = "existing_seal"
+    proposal["options"][0]["source_url"] = ""
+    body = render_issue_body(proposal)
+    assert "- [ ] Option 1 \u2014 existing_seal" in body
+    assert "- Source: current committed seal" in body
+
+
 def test_parse_issue_body_requires_exactly_one_option_and_reads_duotone(tmp_path):
     _store, _subj, proposal, _pdir = make_proposal(tmp_path)
     base = render_issue_body(proposal)

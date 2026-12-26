@@ -222,6 +222,8 @@ def render_issue_body(
         source = _raw_url(str(opt.get("source_url") or ""))
         if source:
             lines.append(f"- Source: <{source}>")
+        elif opt.get("method") == "existing_seal":
+            lines.append("- Source: current committed seal")
         if isinstance(covers, dict) and covers:
             normal = _raw_url(urls.get(str(covers.get("normal") or "")) or covers.get("normal"))
             duotone = _raw_url(urls.get(str(covers.get("duotone") or "")) or covers.get("duotone"))
