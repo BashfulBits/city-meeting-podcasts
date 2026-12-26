@@ -16,6 +16,9 @@ without hand-tuned sizes. In order:
 
 Occasional timeouts are acceptable when the work is re-planned and completes.
 
+One rule outranks all three: **a job does not fail, and is not re-planned, while an eligible route
+with enough room has not tried it.**
+
 ## 2. What exists, and the gaps
 
 | Mechanism | What it learns | Gap |
@@ -23,7 +26,7 @@ Occasional timeouts are acceptable when the work is re-planned and completes.
 | Provider-catalog probe | What size a provider accepts | Not completion rate, time or items per day. A timeout is never a refusal (`limits.py` `reduction_observation`). |
 | Worker learned input ceilings | Size refusals (7-day TTL) | Only refusals. |
 | Worker ratio calibration and pack ceiling | Token ratios; largest admissible input | An upper limit, not a best size. Packers add static limits under it. |
-| Route failover | Two timeouts exclude a route for the job | Retries the same packet. |
+| Route failover | Two timeouts, or one size refusal, exclude a route for the job | Retries the same packet. Some other failures end the job with routes untried (§4.1). |
 | Split on `unadmissible` | Halves a packet too large for every route | No split after timeout, cut-off or repeated invalid reply. |
 
 A recipe that fails `MAX_TERMINAL_FAILURE_RETRIES` (3) times is `exhausted` and is not submitted
@@ -81,19 +84,57 @@ flowchart LR
   U --> T
 ```
 
-### 4.1 Split on failure (all lanes)
+### 4.1 Every eligible route first
 
-| Terminal result | Action |
+A route is **eligible** for a job when the job's policy allows it (including its backup models,
+paid or free), it is not retired (`rpd: 0`) or cloud-batch only, and the packet fits its context
+window, configured input ceiling and output limit. A busy, paused, cooling or out-of-quota route is
+still eligible: the job waits for it.
+
+Learned limits (from other jobs' refusals) and route health only change the **order** routes are
+tried in. They never make a route ineligible.
+
+The Worker records, per job, each route that has had its turn and why. The job fails only when no
+eligible route is left.
+
+| Failure on a route | Counts as that route's turn |
 |---|---|
-| `unadmissible`, `timeout_recovery_exhausted`, output budget exhausted | split |
-| Invalid or empty structured reply, after the existing retries | split (measure whether it helps) |
-| Quota, rate limit, server error, request defect | unchanged retry rules; size is not the cause |
+| Size refusal, output cut-off, content policy, request defect | after 1 |
+| Invalid or empty structured reply (including a rejected result) | after 1 |
+| Response timeout | after 2 |
+| Capacity, rate limit, server error, gateway limit, payment, route unavailable | never; the job waits |
 
-Halves are new recipes that name their parent; the parent is marked superseded and does not spend
-their retry budget. Depth limit 3. A single item that still fails is parked and reported, never
-dropped. Lanes without a split function add one and, where replies must be joined, a merge.
+A job that only ever meets the last row ends on an age limit (proposed 72 h) as `expired`, which is
+not split.
 
-### 4.2 Packet ledger
+Where today's Worker breaks the rule (`coordinator.js`, 2026-12-25):
+
+| Path | Today |
+|---|---|
+| Server error (5xx) | Fails after `MAX_5XX_RETRIES` (1), whatever routes are left. |
+| Output cut-off | One retry for a single-model job; a shared count of 8 otherwise. |
+| Invalid or empty reply, gateway limit | A shared count of 8; the route is not excluded, so it can be retried in place of an untried one. |
+| Request defect | Fails on the first route. |
+| Claim-time `unadmissible` | Applies learned limits, so a job can fail on routes that never tried it. |
+
+Already correct: timeouts and size refusals move through the remaining routes. `route_stranded`
+(every eligible route blocked for a long time) keeps its alarm but must not trigger a split.
+
+### 4.2 Split on failure (all lanes)
+
+Once every eligible route has had its turn:
+
+| Reasons recorded across the routes | Action |
+|---|---|
+| Any size refusal, timeout, output cut-off or invalid reply | split |
+| Only request defects or content policy | fail to the producer as today |
+
+Halves are new recipes that name their parent, and start with no route history. The parent is
+marked superseded and does not spend their retry budget. Depth limit 3. A single item that still
+fails is parked and reported, never dropped. Lanes without a split function add one and, where
+replies must be joined, a merge.
+
+### 4.3 Packet ledger
 
 One record per packet, written payload-free to `state/llm_packing/`, one object per run.
 
@@ -106,14 +147,14 @@ Worker change: `jobs:poll-batch` returns `response_timeout_routes` and a new per
 written in the update that already touches the row, so it adds no row writes. Without it, a
 timeout followed by a successful failover looks free.
 
-### 4.3 Rungs
+### 4.4 Rungs
 
 A rung is a pair (maximum items, maximum input tokens). Each lane has a ladder with steps of about
 1.4x. Bounds:
 
 - never above the Worker's pack ceiling or a route's provider limit;
-- never above the lane's evaluated quality regime without a new evaluation (chapter titles were
-  evaluated at 10 chapters or fewer);
+- item count is not capped for quality: the maintainer has never seen the number of questions
+  affect it;
 - current constants are the starting rung.
 
 The tuner chooses per (lane, model pool). About 80% of new work uses the best rung and 10% each the
@@ -124,7 +165,7 @@ affects all of them alike.
 recipes, so re-packing pending or finished work would submit it again. Each lane must show that a
 rung change does not do this before it is enabled.
 
-### 4.4 Score
+### 4.5 Score
 
 For each route that served a rung:
 
@@ -137,21 +178,21 @@ resource binds without being told. With no backlog, the same ratio (cost per val
 applies. If the Worker's row or request budget nears its stop, packet count is charged against it
 too.
 
-### 4.5 Moves
+### 4.6 Moves
 
 - Recent data counts more (half-life 3 days).
 - Move one step when a neighbor scores at least 10% better with at least 50 packets on each.
 - Fast step down: more than 30% size-related failures in the last 20 packets.
 - Too few samples: keep the current rung. Low-volume lanes may stay at their defaults for good.
 
-### 4.6 Per route
+### 4.7 Per route
 
 One packet may run on any route in its pool, so the packer sizes for the pool. The ledger also
 shows each route's success by rung. A route that keeps failing a rung that others complete gets a
-per-lane size limit, and the Worker skips it for larger packets, as it does for input ceilings.
-The limit expires after 7 days so the route is tried again.
+per-lane size preference, and the Worker tries it last for larger packets. It stays eligible
+(§4.1). The preference expires after 7 days.
 
-### 4.7 Failure of the tuner
+### 4.8 Failure of the tuner
 
 A missing, stale or invalid rung table means today's constants. `CITYPODS_ADAPTIVE_PACKING=0`
 disables it. Output caps stay fixed runaway guards and are not tuned.
@@ -160,27 +201,29 @@ disables it. Output caps stay fixed runaway guards and are not tuned.
 
 Each ships and is useful alone.
 
-1. **Split on failure** for every lane in §3. Release exhausted size-related markers for re-planning.
+1. **Every eligible route first** (Worker, §4.1), then **split on failure** (§4.2) for every lane
+   in §3. Release exhausted size-related markers for re-planning.
 2. **Ledger**, with the Worker fields and a report: success rate, time and items by lane, route
    and size.
 3. **Controlled sizes** on `judge:sibling` (most volume), all three rungs, no automatic moves.
-   Answers whether smaller or larger wins and checks quality against current judging calibration.
+   Answers whether smaller or larger wins.
 4. **Tuner** for `judge:sibling`, then one lane at a time.
-5. **Per-route limits** (§4.6), only if the ledger shows routes that differ.
+5. **Per-route preferences** (§4.7), only if the ledger shows routes that differ.
 
 ## 6. Acceptance
 
+- No job fails while an eligible route has not had its turn. Worker tests cover every failure
+  class.
 - A packet that fails for a size-related reason is split or parked with a report; none is
   `exhausted` with no successor.
 - A rung change resubmits no finished or pending work.
 - For each enabled lane, valid items per day per unit of the binding resource is no worse than the
-  fixed baseline, run alongside it for two weeks, with no quality regression.
+  fixed baseline, run alongside it for two weeks.
 - Adding a packing lane needs a registry entry, a split function and tests, with no tuner change.
 
 ## 7. Open questions
 
 - Does reply size follow item count, per lane? (Phase 3.)
 - Do bad-format replies fall with smaller packets? (Phases 1 and 2.)
-- What quality measure gates each lane besides schema validity?
 - Why NVIDIA slots look about a third busy in gateway logs while work is queued. If slots sit
   idle, claim pacing limits throughput more than packet size does.
